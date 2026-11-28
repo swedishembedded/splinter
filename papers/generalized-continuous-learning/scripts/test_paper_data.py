@@ -16,6 +16,7 @@ from pathlib import Path
 PAPER = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(PAPER / "scripts"))
 import paper_data  # noqa: E402
+import paper_evidence  # noqa: E402
 import paper_stats  # noqa: E402
 
 
@@ -89,6 +90,73 @@ class VimSteps(unittest.TestCase):
         self.assertLess(first["lo"], first["diff"])
         self.assertGreater(first["hi"], first["diff"])
         self.assertGreater(first["lo"], 0)
+
+
+def evaluation(stage, purpose, against, base, cand, wins, losses, unpaired=0, trials=400):
+    return {"stage": stage, "purpose": purpose, "decision": "inconclusive", "wins": wins, "losses": losses,
+            "p_one_sided": paper_stats.sign_p(wins, losses), "unpaired_slots": unpaired,
+            "difference": cand[0] / cand[1] - base[0] / base[1],
+            "baseline": {"model": against, "trials": trials, "passed": base[0], "counted": base[1]},
+            "candidate": {"model": "candidate", "trials": trials, "passed": cand[0], "counted": cand[1]}}
+
+
+def iterative_run(base_uncounted=3):
+    """Three generations of one size as an iterative run records them: generation 2 is not promoted, so generation 3 is
+    measured against generation 1 again."""
+    base, champion = "brain:Qwen/Qwen3-4B", "champion:s-g1"
+    return {"test": "exact one-sided paired sign test over tasks", "generations": [
+        {"generation": 1, "run": "s-g1", "promoted": True, "evaluations": [
+            evaluation("eval-unseen", "target", base, (6, 200), (60, 200), 56, 2, trials=200),
+            evaluation("eval-exam", "exam", base, (0, 400 - base_uncounted), (11, 400), 11, 0, base_uncounted)]},
+        {"generation": 2, "run": "s-g2", "promoted": False, "evaluations": [
+            evaluation("eval-unseen-g2", "target", champion, (31, 200), (35, 200), 17, 13, trials=200),
+            evaluation("eval-exam-g2", "exam", champion, (12, 400), (11, 400), 10, 11)]},
+        {"generation": 3, "run": "s-g3", "promoted": True, "evaluations": [
+            evaluation("eval-unseen-g3", "target", champion, (27, 200), (41, 200), 24, 10, trials=200),
+            evaluation("eval-exam-g3", "exam", champion, (12, 400), (13, 400), 11, 10)]},
+    ]}
+
+
+class IterativeFigures(unittest.TestCase):
+    """The figure data of the iterative protocol (paper_data.iterative_figures)."""
+
+    def figures(self, comparisons):
+        return {name: [dict(zip(header, row)) for row in rows]
+                for name, (header, rows) in paper_data.iterative_figures(comparisons).items()}
+
+    def test_each_generation_is_shown_beside_the_reference_of_its_own_stage_with_its_marker(self):
+        arms = self.figures(paper_evidence.finish(paper_evidence.protocol_b(iterative_run(base_uncounted=9), "4B")))["iterative-arms.csv"]
+        exam = {(r["generation"], r["side"]): r for r in arms if r["kind"] == "exam"}
+        self.assertEqual((exam[1, "baseline"]["passes"], exam[1, "baseline"]["attempts"]), (0, 391))
+        self.assertAlmostEqual(exam[3, "candidate"]["pct"], 3.25)
+        # above the uncounted bound: both arms drawn as excluded; a rejected candidate is marked, an accepted one too
+        self.assertEqual({exam[1, side]["marker"] for side in ("baseline", "candidate")}, {"excluded"})
+        self.assertEqual([exam[g, "candidate"]["marker"] for g in (2, 3)], ["unpromoted", "accepted"])
+        self.assertEqual(exam[2, "baseline"]["marker"], "reference")
+        for r in arms:
+            self.assertLessEqual(r["lo"], r["pct"])
+            self.assertGreaterEqual(r["hi"], r["pct"])
+
+    def test_the_seeds_of_a_step_are_differences_from_the_one_champion_measurement_they_share(self):
+        seeds = self.figures(paper_evidence.load(str(PAPER / "data"))["comparisons"])["replication-seeds.csv"]
+        steps = {}
+        for r in seeds:
+            self.assertAlmostEqual(r["diff"], r["pct"] - r["champion_pct"])
+            steps.setdefault((r["size"], r["generation"], r["kind"]), []).append(r)
+        self.assertEqual(sorted({(size, generation) for size, generation, _ in steps}),
+                         [("4B", 2), ("4B", 3), ("8B", 2), ("8B", 3)])
+        for rows in steps.values():
+            self.assertEqual(len({r["champion_pct"] for r in rows}), 1)
+            self.assertEqual(len({r["seed"] for r in rows}), len(rows))
+            self.assertEqual(len({r["x"] for r in rows}), len(rows))
+
+    def test_retention_rows_are_later_candidates_on_earlier_tasks_with_an_interval_around_the_difference(self):
+        rows = self.figures(paper_evidence.load(str(PAPER / "data"))["comparisons"])["retention-steps.csv"]
+        self.assertEqual(sorted(r["label"] for r in rows if r["size"] == "8B"),
+                         ["gen. 2 on gen. 1 tasks", "gen. 3 on gen. 1 tasks", "gen. 3 on gen. 2 tasks"])
+        for r in rows:
+            self.assertLess(r["lo"], r["diff"])
+            self.assertGreater(r["hi"], r["diff"])
 
 
 # Sources a reader sees (the paper, its figures and its data copy). The preregistrations are excluded: they are the
