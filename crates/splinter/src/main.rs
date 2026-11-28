@@ -54,6 +54,7 @@ mod objects_output;
 mod observe_output;
 mod output;
 mod panic_report;
+mod plan_session;
 mod release_output;
 mod session;
 mod stage_output;

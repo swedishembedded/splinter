@@ -61,6 +61,7 @@ Every command takes these.
 - `--concurrent-stages <N>`: How many stages of a factory run may run at once; 1 runs them one at a time, in plan order [default: 3]
 - `--brain-adapter-manifest <FILE>`: The release manifest the brain endpoints follow (`brain serve --adapter-manifest FILE`): an adapter they do not list, such as a release candidate, is offered by publishing it there and waited for. A manifest offers one adapter at a time.
 - `--brain-adapter-dir <DIR>`: The adapter directory the brain endpoints serve (`brain serve --serve-adapters DIR`): an adapter they do not list is offered by writing it there and waited for. Every adapter written there is a model of its own, so a champion and its candidate are served at once, as an examination of the pair needs.
+- `--brain-eval-endpoint <URL>...`: A brain server, apart from --brain-endpoint, that an online run's watchdog evaluates its versions on (its base URL, ending in `/v1`); repeat for more. Each serves the base with `--training` and reaches the same artifact store, and is reached with --brain-key-file's key: a version under comparison is served there from the store, and the comparison's tasks are spread over them. Without one, evaluations run on the learner's server.
 - `--brain-artifact-store <DIR>`: The artifact store the brain endpoints train through (`brain serve --training --artifact-store DIR`): a directory both they and this machine reach, in which datasets are published, named by their BLAKE3 digest, and trained adapters are found. With endpoints, a supervised or policy-gradient training run is a job of the service and needs it.
 - `--attempt-concurrency <N>`: How many attempts are asked of the brain server at once, in all (set to its --max-batch) [default: 16 per endpoint]
 - `--solve-deadline <SECONDS>`: How many seconds one task's solve may take on the wall clock [default: 300]
@@ -383,6 +384,10 @@ splinter plan [OPTIONS] <RECIPE>
 Arguments:
 
 - `<RECIPE>` (required): The recipe, relative to the task repository (the working directory)
+
+Options:
+
+- `--expanded`: Show every compiled stage in full: its resolved parameters, the sources bound to each input and its fan-out, after every subrecipe is expanded. What the run computes, stage by stage.
 
 ### splinter generate
 

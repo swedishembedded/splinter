@@ -157,6 +157,10 @@ evaluation is a stage; several evaluations of one experiment state how the
 plan's significance level is shared (`comparisons: N`), and those with the same
 baseline and plan share one baseline arm, run once.
 
+`splinter plan --expanded RECIPE` shows what the run computes, stage by
+stage, after every subrecipe is expanded: each stage's resolved parameters,
+the sources bound to each of its inputs and its fan-out.
+
 Unknown operations, ports and parameters are refused, every seed is written
 down, and `splinter validate` reports every problem at once: a missing file, a
 model role with no connection, a reference to a stage below, a product of the

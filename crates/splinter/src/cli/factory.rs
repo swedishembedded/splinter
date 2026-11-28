@@ -22,6 +22,19 @@ pub struct RecipeArgs {
     pub recipe: PathBuf,
 }
 
+/// `plan`.
+#[derive(Debug, Args)]
+pub struct PlanArgs {
+    /// The recipe.
+    #[command(flatten)]
+    pub recipe: RecipeArgs,
+    /// Show every compiled stage in full: its resolved parameters, the
+    /// sources bound to each input and its fan-out, after every subrecipe is
+    /// expanded. What the run computes, stage by stage.
+    #[arg(long)]
+    pub expanded: bool,
+}
+
 /// `init`.
 #[derive(Debug, Args)]
 pub struct InitArgs {

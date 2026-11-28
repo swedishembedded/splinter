@@ -152,3 +152,20 @@ fn a_run_directory_that_is_not_there_is_refused_and_nothing_is_created() {
     }
     assert!(!repo.root.join("runs").exists(), "no command created a run");
 }
+
+#[test]
+fn an_expanded_plan_shows_each_stage_with_its_parameters_and_sources() {
+    let repo = Repository::new("expanded");
+    write(
+        &repo.root.join("connections.yaml"),
+        "connections:\n  hosted: { protocol: openai, url: \"https://example.invalid/v1\" }\n",
+    );
+    let (code, text) = repo.run(&["--json", "plan", "--expanded", "recipes/demo.yaml"]);
+    assert_eq!(code, 0, "{text}");
+    let plan: serde_json::Value = serde_json::from_str(&text).unwrap();
+    let hosted = &plan["stages"][1];
+    assert_eq!(hosted["key"], "hosted");
+    assert_eq!(hosted["inputs"]["tasks"][0], "$stages.tasks.tasks");
+    assert_eq!(hosted["params"]["attempts"], 1);
+    assert_eq!(hosted["params"]["model"], "teacher");
+}

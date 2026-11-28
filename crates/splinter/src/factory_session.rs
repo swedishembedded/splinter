@@ -24,10 +24,11 @@ use splinter_sdk::factory::{
 use splinter_sdk::{Config, Error};
 
 use crate::cli::{
-    Command, EvalArgs, ExportArgs, ForkArgs, InitArgs, InspectArgs, ObserveArgs, PlayArgs,
-    ProbeArgs, RecipeArgs, RunArgs, RunStatusArgs, VerifyArgs,
+    Command, EvalArgs, ExportArgs, ForkArgs, InitArgs, InspectArgs, ObserveArgs, PlanArgs,
+    PlayArgs, ProbeArgs, RunArgs, RunStatusArgs, VerifyArgs,
 };
 use crate::output::{emit, Report};
+use crate::plan_session;
 use crate::session::Exit;
 
 fn refused(e: impl ToString) -> Error {
@@ -48,8 +49,11 @@ pub fn route(
             emit(json, &Templates(templates::TEMPLATES));
             Ok(Exit::Ok)
         }
-        Command::Validate(args) => plan(config, json, &args, false),
-        Command::Plan(args) => plan(config, json, &args, true),
+        Command::Validate(args) => plan_session::plan(config, json, &args, false),
+        Command::Plan(PlanArgs { recipe, expanded }) if expanded => {
+            plan_session::plan_expanded(config, json, &recipe)
+        }
+        Command::Plan(args) => plan_session::plan(config, json, &args.recipe, true),
         Command::Generate(args) => generate(config, &args.collection),
         Command::Run(args) => run_recipe(config, json, &args),
         Command::Resume(args) => resume(config, json, &args.run),
@@ -145,74 +149,6 @@ fn init(json: bool, args: &InitArgs) -> Result<Exit, Error> {
 /// ([`run::controller_owner`]).
 fn owner(config: &Config) -> String {
     run::controller_owner(&config.jobs.owner)
-}
-
-/// What `validate` and `plan` show.
-#[derive(Serialize)]
-struct PlanReport<'a> {
-    recipe: &'a str,
-    tasks: usize,
-    /// The pins whose tasks the run compiles: counted when it runs.
-    compiled: usize,
-    stages: &'a [splinter_sdk::factory::plan::PlannedStage],
-}
-
-impl Report for PlanReport<'_> {
-    fn human(&self) -> String {
-        let tasks = match (self.tasks, self.compiled) {
-            (_, 0) => format!("{} tasks", self.tasks),
-            (0, _) => "the tasks the run compiles".to_owned(),
-            (n, _) => format!("{n} tasks and the tasks the run compiles"),
-        };
-        if self.stages.is_empty() {
-            return format!("{}: valid; {tasks}\n", self.recipe);
-        }
-        let mut out = format!("{}: {tasks}, {} stages\n", self.recipe, self.stages.len());
-        for stage in self.stages {
-            let after = if stage.depends_on.is_empty() {
-                String::new()
-            } else {
-                format!(" (after {})", stage.depends_on.join(", "))
-            };
-            out.push_str(&format!("  {}{after}\n      {}\n", stage.key, stage.work));
-        }
-        out
-    }
-}
-
-/// `validate` and `plan`.
-pub fn plan(
-    config: &Config,
-    json: bool,
-    args: &RecipeArgs,
-    show_stages: bool,
-) -> Result<Exit, Error> {
-    let resolved = resolve_recipe(config, &args.recipe).map_err(refused)?;
-    let stages = if show_stages {
-        resolved.plan.stages.as_slice()
-    } else {
-        &[]
-    };
-    emit(
-        json,
-        &PlanReport {
-            recipe: resolved.name(),
-            tasks: resolved
-                .collections
-                .values()
-                .map(|c| c.collection.tasks.len())
-                .sum(),
-            compiled: resolved
-                .plan
-                .stages
-                .iter()
-                .filter(|s| s.operation == splinter_sdk::factory::ops::names::PIN)
-                .filter(|s| !resolved.collections.contains_key(&s.key))
-                .count(),
-            stages,
-        },
-    );
-    Ok(Exit::Ok)
 }
 
 /// What a run printed when it ended.
