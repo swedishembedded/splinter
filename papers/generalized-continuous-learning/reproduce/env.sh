@@ -25,6 +25,13 @@ SVEN_REV=01eabb507058cb37d0254a0340cb4dfe87073576
 BRAIN_GIT=https://github.com/swedishembedded/brain.git
 # The public history's copy of b726c045b, the build every server of the recorded run ran.
 BRAIN_REV=d6bd3baaff537ed69b9fdb23b2f0c702b43f7658
+# The reproduction materials (task environments, authoring prompts, schemas, operators and recipes, the Lua prediction
+# environment and the examiner) at the commit the paper pins, for 11-materials.sh and 12-iterative.sh.
+MATERIALS_GIT=${MATERIALS_GIT:-https://github.com/swedishembedded/continuous-learning-materials.git}
+MATERIALS_REV=3b1f8a406092841f9b69bf6b4bd6649029921c55
+M=$REPRO/materials   # where 11-materials.sh puts them
+# The controller commit the Lua lineages ran (the launch record of the Lua registration names it), for 13-lua-lineage.sh.
+LINEAGE_REV=793bb9cef89770bfc58a5a4282cb75ccd9013113
 # The model servers of [serve]; a machine that has servers elsewhere sets these first.
 export BRAIN_KEY_FILE=${BRAIN_KEY_FILE:-$REPRO/brain.key}
 export BRAIN_CHAT_URL=${BRAIN_CHAT_URL:-http://127.0.0.1:8990/v1}
@@ -45,7 +52,7 @@ TRAJECTORIES_REV=bc55f91f923fc5bdc02b398e1eeebb75da421360
 EVIDENCE_REV=413259d233569d0144154e1e2e5198e99095fdc4
 ADAPTERS_REV=96e33e51d1e456b104e9c142d11f03ceb8e4ca3d
 export COURSE_REV TASKS_REV TRAJECTORIES_REV EVIDENCE_REV ADAPTERS_REV X SPLINTER_GIT SPLINTER_REV SVEN_GIT SVEN_REV \
-  BRAIN_GIT BRAIN_REV
+  BRAIN_GIT BRAIN_REV MATERIALS_GIT MATERIALS_REV M LINEAGE_REV
 
 # hfclone REPOSITORY REVISION DIRECTORY: clone a Hub repository with git at one revision. The task datasets hold tens
 # of thousands of small files; a git clone fetches each in seconds, where per-file downloads run into the Hub's request
