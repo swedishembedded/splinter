@@ -2,88 +2,88 @@
 % Copyright (c) 2026 Martin Schröder <info@swedishembedded.com>
 \section{Registrations and internal names}\label{app:registrations}
 
-The Lua run is registered as RSI5 in \texttt{prereg/rsi5.md} (2026-11-16) with its launch record \texttt{prereg/rsi5-launch.md};
+The Lua run is registered as RSI5 (\texttt{prereg/rsi5.md}, launch record \texttt{prereg/rsi5-launch.md});
 its sealed exam is the examiner's exam G and its secondary exam the companion paper's exam F; its criteria G1 (every generation
 better than its predecessor; not met), G2 (generation~4 at least five points above the base; met) and G3 (gain on never-examined
 families; met) are evaluated by \texttt{scripts/rsi5\_criteria.py}. \texttt{prereg/rsi6.md} and \texttt{prereg/rsi7.md} are
 later registrations of this paper with no examined result yet. The Vim experiment is registered in splinter's
-\texttt{.agents/roadmap/source-to-transfer.md} (commit \texttt{c319ff4c3}, 2026-11-26, before any arm trained; outcome-first arm
-added in \texttt{66277f180}). The student-only arm was added on 2026-11-27 after the registered family had been decided, and the iterated loop per
+\texttt{.agents/roadmap/source-to-transfer.md} (commit \texttt{c319ff4c3}, before any arm trained; outcome-first arm
+added in \texttt{66277f180}). The student-only arm was added after the registered family had been decided, and the iterated loop per
 model size became the primary estimand in \texttt{7ddad366e}, before any generation-2 exam result. Its arms are lettered there: A the base, B all verified, C one per task, D productive actions, F
 the shuffled-request control, G outcome first, S student only; the held-out authored tasks are its measurement T1 and the exams
 T2/T4. The evidence files keep these letters (\texttt{arm-<letter>-s<seed>}).
 
 \section{Deviations}\label{app:deviations}
 
-\paragraph{Lua run.} Four dated deviations, all before any candidate was examined, are recorded beside the registration: the
+\paragraph{Lua run.} Four deviations, all before any candidate was examined, are recorded beside the registration: the
 gate's planning target (0.08 to 0.09), the proposer state moved to memory when the disk's file quota filled, one lineage's last
 generation moved to a freed card, and the fourth generation's proposal budget raised after one lineage spent it with 3706 of its
 4000 frontier programs found. None changes a proposal, a training record or a gate decision.
 
-\paragraph{Vim experiment.}
+\paragraph{Vim experiment.} In the order they were made.
 
 {\footnotesize
-\begin{longtable}{>{\raggedright\arraybackslash}p{17mm}>{\raggedright\arraybackslash}p{64mm}>{\raggedright\arraybackslash}p{60mm}}
+\begin{longtable}{>{\raggedright\arraybackslash}p{74mm}>{\raggedright\arraybackslash}p{68mm}}
 \toprule
-Date & Change & Why \\
+Change & Why \\
 \midrule
 \endhead
 
-2026-11-26 & outcome-first arm added; the comparison family grows to four & outcome-first authoring was proposed while the
+outcome-first arm added; the comparison family grows to four & outcome-first authoring was proposed while the
 material run was in progress; added before any arm trained \\
-2026-11-26 & source is the manual's text (\texttt{usr\_*.txt}), not an OCR of its PDF & the OCR copy was lost with a node \\
-2026-11-26 & the material run was forked once; its authoring, review, task and oracle stages reused, all student and teacher
+source is the manual's text (\texttt{usr\_*.txt}), not an OCR of its PDF & the OCR copy was lost with a node \\
+the material run was forked once; its authoring, review, task and oracle stages reused, all student and teacher
 attempts collected again & a node ran out of memory and the serving fleet hung; no attempt of the first run is used \\
-2026-11-26 & servers run without speculative decoding & 7 of 16 servers hung on a device kernel with it; the sampled
+servers run without speculative decoding & 7 of 16 servers hung on a device kernel with it; the sampled
 distribution is unchanged \\
-2026-11-26 & each arm-seed trains on one card and evaluates through its node's four cards & a router does not route training \\
-2026-11-27 & the operational definition (\cref{sec:introduction}) written after generation~1 was examined, before any verdict
+each arm-seed trains on one card and evaluates through its node's four cards & a router does not route training \\
+the operational definition (\cref{sec:introduction}) written after generation~1 was examined, before any verdict
 against it & requested so that the claim is scoped by a fixed definition; adds no registered comparison \\
-2026-11-27 & student-only arm added, decided outside the registered family & to separate the teacher's contribution from
+student-only arm added, decided outside the registered family & to separate the teacher's contribution from
 the learner's own attempts \\
-2026-11-27 & two student-only evaluation stages kept with 21 and 19 of 800 attempts ended by the infrastructure (bound 2\%),
+two student-only evaluation stages kept with 21 and 19 of 800 attempts ended by the infrastructure (bound 2\%),
 its held-out-task evaluation not run & the cards were needed for the loop; the result is reported with this breach, and a repeat
 could add passes \\
-2026-11-27 & primary estimand: exam passes per generation of the outcome-first loop, per model size (\cref{sec:m-loop});
+primary estimand: exam passes per generation of the outcome-first loop, per model size (\cref{sec:m-loop});
 27B learner not run & set as the goal by the user before any generation-2 exam result; a 27B generation could not finish
 twice before the lease ended \\
-2026-11-27 & Qwen3-8B generation~1: 581 of 3736 of its own attempt slots ended as model errors when the node's servers were
+Qwen3-8B generation~1: 581 of 3736 of its own attempt slots ended as model errors when the node's servers were
 restarted, not repeated (3155 counted, 81 passed) & repeating the stage would have changed its identity and the run's time \\
-2026-11-27 & Inkling-2-Mini removed as a second teacher from generations 2 and 3 & its stage would have taken about 3 hours
+Inkling-2-Mini removed as a second teacher from generations 2 and 3 & its stage would have taken about 3 hours
 at the concurrency its cards hold \\
-2026-11-27 & Qwen3-8B generation-1 exam evaluations kept with 19, 21 and 15 of 400 base slots uncounted in seeds 3, 1 and 2
+Qwen3-8B generation-1 exam evaluations kept with 19, 21 and 15 of 400 base slots uncounted in seeds 3, 1 and 2
 (above the 2\% bound); in seeds 1 and 2 both requests of each such trial were rejected by the server, and the cause could not
 be determined after the trials' files were cleaned up & the lease leaves no time to repeat them; every candidate arm counted
 all 400 \\
-2026-11-27 & the loop's recipes fixed in place after the generation-2 analyses (teacher-only training and validation data,
+the loop's recipes fixed in place after the generation-2 analyses (teacher-only training and validation data,
 the champion's attempts as replay at one per task, warm start from the champion, 1.9 epochs, 60 tool rounds, 4 champion attempts
 per task, retention gate on every earlier generation) and the three 8B generations run again from the authoring run; the
 earlier generations' results are kept above & the defects were the recipe's, so the loop was repeated rather than continued;
 the exam, the tasks and the registered tests are unchanged \\
-2026-11-27 & 8B generation-1 exam kept with 9 of 400 base slots uncounted (above the 2\% bound): tool-call loops of the base
+8B generation-1 exam kept with 9 of 400 base slots uncounted (above the 2\% bound): tool-call loops of the base
 recorded as HTTP 499 and classified as endpoint refusals; the classifier was fixed after the runs, not during them & one
 rule for all three generations; with the 9 counted as base wins the test gives $p=0.005$ \\
-2026-11-27 & the 4B chain stopped during generation~1 and resumed after the 8B's generation~3 & the user put every card on
+the 4B chain stopped during generation~1 and resumed after the 8B's generation~3 & the user put every card on
 the 8B until its three generations were evaluated \\
-2026-11-27 & two further 8B generation-1 forks started and stopped; not used & one repeated generation~1's own
+two further 8B generation-1 forks started and stopped; not used & one repeated generation~1's own
 training seed by mistake (its adapter was rightly reused), and the cards were needed for the 8B chain \\
-2026-11-27 & brain's router changed during the loop, on two of the four nodes from 06:35 and 06:58 (brain
+brain's router changed during the loop, on two of the four nodes before the first loop's generation~3 (brain
 \texttt{2104ee58f}): an idle card now takes a LoRA model once the cards holding it carry enough of its requests & it had kept every request for a LoRA model on the one card
 holding the base, so evaluations ran on one card of up to ten; it changes throughput, not what is measured \\
-2026-11-27 & a stage whose trial finished just before a kill could not publish (the worker left that trial's sandbox); fixed
+a stage whose trial finished just before a kill could not publish (the worker left that trial's sandbox); fixed
 in splinter \texttt{2fd05cc42}, the one affected run cleaned up by hand & a manual step; recorded against part (d) of the
 definition \\
-2026-11-27 & the 4B generation-3 recipe keeps generation~2's stages on their own champion, so they are reused, not recomputed &
+the 4B generation-3 recipe keeps generation~2's stages on their own champion, so they are reused, not recomputed &
 generation~2 was not promoted; its tasks and attempts stay valid inputs \\
-2026-11-27 & extra 27B teacher rounds (8 more attempts) on the tasks the teacher never solved in generations 2 (79) and 3 (78) &
+extra 27B teacher rounds (8 more attempts) on the tasks the teacher never solved in generations 2 (79) and 3 (78) &
 for the published dataset only; no arm or generation trains on them \\
-2026-11-27 & brain's router stops reading the servers' nominal decode slots: a cached prefix or session yields to an idle card at
+brain's router stops reading the servers' nominal decode slots: a cached prefix or session yields to an idle card at
 8 requests or a quarter of the lighter load (brain \texttt{685c185d1}), spill at an absolute 8 requests (\texttt{f0423caf8}),
 deployed during generation~3 & four cards had carried all load while eight idled; throughput only, nothing measured changes \\
-2026-11-27 & the 4B generation-3 champion-attempt stage restarted at concurrency 1024 instead of 384 (about 5 minutes of
+the 4B generation-3 champion-attempt stage restarted at concurrency 1024 instead of 384 (about 5 minutes of
 attempts discarded; the 8B's generation~3 runs at 1024 too) & concurrency is not part of a stage's identity; every other stage
 was reused \\
-2026-11-27 09:15 & defect fixed in the training recipe: a fixed cap of 800 LoRA steps over a dataset that grows with every
+defect fixed in the training recipe: a fixed cap of 800 LoRA steps over a dataset that grows with every
 generation (new records plus replay). The rule now holds epochs constant: $\lceil E N / 4\rceil$ steps (4 records per step;
 $N$ the generation's training records with replay; $E$ generation~1's epochs at its selected step, 4B 1.891, 8B 1.92); all
 other settings and early stopping unchanged, exams play no part. The 4B's fixed-cap generation-3 candidate had trained and its

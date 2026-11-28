@@ -9,7 +9,7 @@ This appendix is the procedure a third party runs, from a fresh machine, to repe
 \texttt{bash} session; each block's first line names its part: \texttt{[setup]} (build, fetch, prepare), \texttt{[serve]}
 (the model servers), \texttt{[smoke]} (a check of the whole chain in minutes), \texttt{[full]} (the experiment) and
 \texttt{[analysis]}. The revisions it pins are those of \cref{tab:artifacts,tab:builds}. The procedure was run as written,
-\texttt{[setup]}, \texttt{[smoke]} and \texttt{[analysis]} end to end, on 2026-11-27 (\cref{app:repro-vim-test}).
+\texttt{[setup]}, \texttt{[smoke]} and \texttt{[analysis]} end to end (\cref{app:repro-vim-test}).
 \end{sloppypar}
 
 \subsection{What is published and what each step needs}\label{app:repro-vim-scope}
@@ -571,7 +571,7 @@ clock on 16 GH200, read from the commit times of its stages' products.}
 Product & Published run & Wall clock (run) \\
 \midrule
 forward material & oracle 1026 of 1026 solved; student 8204 counted attempts, pass rate 0.100, 231 tasks solved; teacher 4095,
-0.811, 944 (\texttt{material/funnel.json}) & attempts of both models 5.0~h (14:50--19:48), a restart included \\
+0.811, 944 (\texttt{material/funnel.json}) & attempts of both models 5.0~h, a restart included \\
 outcome-first material & oracle 467 of 467; student 3688, 0.031, 36 solved; teacher 1868, 0.722, 410 & student 33~min,
 teacher 32~min \\
 arm datasets & B and D 3359 train and 380 validation records of 857 tasks, C 771 train, F as B with the requests deranged, G
@@ -671,7 +671,7 @@ decimals and left adapters of different digests), so its exam counts are a new s
 \subsection{The test of this procedure}\label{app:repro-vim-test}
 
 \begin{sloppypar}
-The procedure was run on 2026-11-27 in an empty directory on one node of the cluster that ran the experiment (GH200, Ubuntu
+The procedure was run in an empty directory on one node of the cluster that ran the experiment (GH200, Ubuntu
 26.04 aarch64 in a container; rustc 1.100.0, Python 3.14.4, git-lfs 3.7.1, \texttt{hf} 2.4.0), the blocks extracted from
 this file's source and run in one shell, unchanged: \texttt{[setup]}, \texttt{[serve-build]}, \texttt{[smoke]} and
 \texttt{[analysis]} (the latter over the smoke's runs, \texttt{RUNS} set to them). The \texttt{[serve]} block was not run,

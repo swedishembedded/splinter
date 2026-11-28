@@ -192,7 +192,7 @@ trained on the 4B's own verified successes, passes no exam.}\label{fig:records}
 \paragraph{Tested on.} Qwen3-4B and Qwen3-8B, each from its own base. Generation~2's tasks follow a rule that combines a
 section's idea with ideas of at least two other chapters: 573 were admitted and the oracle solved 572; the 4B's generation-1
 champion passed 0.223 of its 4576 counted attempts on them and solved 280 of the 572. A Qwen3.8-27B learner was not started: one 27B
-generation would have ended at about 08:30 on 2026-11-27, leaving no time for a second before the compute lease ended, and by
+generation would have left no time for a second before the compute lease ended, and by
 the registered rule a size is run only if its generations can finish.
 
 \paragraph{Measured.} Both bases pass none of the exams: Qwen3-4B none of \BaseCalFourAttempts{} counted attempts and
@@ -228,8 +228,8 @@ exams won and \GTwoEightExamLosses{} lost ($p=\GTwoEightExamP$), difference \GTw
 \GTwoEightHeld{} of \GTwoEightHeldAttempts{} against \GTwoEightChampHeld{} (\GTwoEightHeldWins{}/\GTwoEightHeldLosses{},
 $p=\GTwoEightHeldP$); forgetting gate \GTwoEightForget{} of \GTwoEightForgetAttempts{} against \GTwoEightChampForget{}
 (\GTwoEightForgetWins{}/\GTwoEightForgetLosses{}, $p=\GTwoEightForgetP$). It was not promoted either. By the loop's rule the
-champion is the latest promoted release, so generation~3 of each size started from its generation-1 champion (4B at 07:00, 8B
-at 09:08; 528 new tasks shared by both sizes, records of generations 1 to 3, released against generation~1), and generation~4
+champion is the latest promoted release, so generation~3 of each size started from its generation-1 champion (528 new
+tasks shared by both sizes, records of generations 1 to 3, released against generation~1), and generation~4
 of the 4B (tasks one step harder: 6 to 14 interacting changes over at least four other chapters, every job on several files)
 is being authored. No human step chose anything.
 
@@ -315,7 +315,7 @@ Right: the share of generation~1's claims of completion that the grader found fa
 
 \paragraph{Three generations after the fixes (Qwen3-8B).} The defects above were fixed in place in the loop's recipes
 (bench \texttt{d971e5df}, splinter \texttt{578cfec9b}) and the three generations were run again at 8B from the authoring run,
-unattended, from 17:16 to 23:58 on 2026-11-27 (\cref{app:deviations}). The changes: training and validation data are the
+unattended, in 6~h~42~min (\cref{app:deviations}). The changes: training and validation data are the
 teacher's verified attempts; the champion's are replay, one per task drawn at random, at half the draws; from generation~2
 the LoRA continues the champion at a learning rate of $10^{-4}$ with patience 8; the budget is 1.9 epochs at every
 generation; sven's tool rounds are capped at the registered 60 turns; the champion's attempts are 4 per task; and a release
@@ -344,7 +344,7 @@ hang-up as HTTP 499 and the classifier took it for an endpoint's refusal, retrie
 9 lost, $p=0.005$; the claim stays excluded as registered.
 
 \paragraph{Three generations after the fixes (Qwen3-4B).} The same recipes, bound to Qwen3-4B, ran after the 8B's three
-generations, from 23:59 on 2026-11-27 to 04:57 on 2026-11-28 (generation~1 resumed where it had been stopped,
+generations, in 4~h~58~min (generation~1 resumed where it had been stopped,
 \cref{app:deviations}).
 \begin{itemize}
 \item \emph{Generation 1 against the base.} Own held-out tasks 64 of 224 against 6 of 222 (62 won, 4 lost,

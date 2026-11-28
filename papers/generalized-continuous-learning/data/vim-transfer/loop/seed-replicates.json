@@ -1040,6 +1040,6 @@
   }
  ],
  "unfinished_at_lease_end": [
-  "s8b-g3-r4 (seed 4): exam evaluation still running at 09:05, not counted"
+  "s8b-g3-r4 (seed 4): exam evaluation still running when the lease ended, not counted"
  ]
 }

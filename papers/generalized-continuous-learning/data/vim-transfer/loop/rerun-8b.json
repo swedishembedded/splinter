@@ -101,7 +101,7 @@
      "purpose": "target",
      "decision": "improved",
      "baseline": {
-      "model": "champion:/scratch/local/work/ws/runs/s8b-g1",
+      "model": "champion:s8b-g1",
       "trials": 188,
       "counted": 188,
       "passed": 40
@@ -124,7 +124,7 @@
      "purpose": "retention-g1",
      "decision": "inconclusive",
      "baseline": {
-      "model": "champion:/scratch/local/work/ws/runs/s8b-g1",
+      "model": "champion:s8b-g1",
       "trials": 224,
       "counted": 224,
       "passed": 86
@@ -147,7 +147,7 @@
      "purpose": "exam",
      "decision": "not_improved",
      "baseline": {
-      "model": "champion:/scratch/local/work/ws/runs/s8b-g1",
+      "model": "champion:s8b-g1",
       "trials": 400,
       "counted": 400,
       "passed": 30
@@ -182,7 +182,7 @@
      "purpose": "target",
      "decision": "improved",
      "baseline": {
-      "model": "champion:/scratch/local/work/ws/runs/s8b-g2",
+      "model": "champion:s8b-g2",
       "trials": 196,
       "counted": 196,
       "passed": 45
@@ -205,7 +205,7 @@
      "purpose": "retention-g2",
      "decision": "not_improved",
      "baseline": {
-      "model": "champion:/scratch/local/work/ws/runs/s8b-g2",
+      "model": "champion:s8b-g2",
       "trials": 188,
       "counted": 188,
       "passed": 54
@@ -228,7 +228,7 @@
      "purpose": "retention-g1",
      "decision": "inconclusive",
      "baseline": {
-      "model": "champion:/scratch/local/work/ws/runs/s8b-g2",
+      "model": "champion:s8b-g2",
       "trials": 224,
       "counted": 224,
       "passed": 105
@@ -251,7 +251,7 @@
      "purpose": "exam",
      "decision": "not_improved",
      "baseline": {
-      "model": "champion:/scratch/local/work/ws/runs/s8b-g2",
+      "model": "champion:s8b-g2",
       "trials": 400,
       "counted": 400,
       "passed": 32
