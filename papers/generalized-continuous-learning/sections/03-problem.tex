@@ -1,0 +1,62 @@
+% SPDX-License-Identifier: CC-BY-4.0
+% Copyright (c) 2026 Martin Schröder <info@swedishembedded.com>
+\section{Problem formulation}\label{sec:problem}
+
+This section fixes the vocabulary of the paper and the three quantities it measures. Each term is given by what one would
+observe.
+
+\paragraph{Environment, task, attempt.} An \emph{executable environment} $E$ is a program that runs what it is given and
+returns a result: here a Lua~5.1 interpreter, and the editor Vim on a set of files. A \emph{task} $x$ is something to do in
+the environment, with a way to check the outcome. An \emph{attempt} is one run of a model on one task; its
+\emph{trajectory} $\tau$ is everything that happened in it, the model's actions and the environment's responses in order.
+The environment's verifier $V_E(x,\tau)\in\{0,1\}$ says whether the attempt solved the task. An attempt is \emph{verified}
+when $V_E(x,\tau)=1$, and a \emph{record} is the training example made from a verified attempt.
+
+\paragraph{Models and generations.} The \emph{base} is the published model before any training of ours. Training produces a
+low-rank \emph{adapter}, a small set of added weights; a base with an adapter is the model that is evaluated. A
+\emph{generation} is one pass of the loop of \cref{fig:concept}: generate tasks, attempt, verify, train, evaluate. Its
+product is a \emph{candidate} $\pi_g$. The \emph{champion} is the most recent candidate that the release rule accepted, and
+$c(g)$ denotes the champion at the time generation $g$ is evaluated: the base for the first generation, and not necessarily
+generation $g-1$ afterwards, because a candidate can be rejected. A \emph{lineage} is one independent run of the whole
+sequence of generations from the base. A \emph{training-step replication} is narrower: one generation's training repeated
+with another random seed, from the same champion, on the same tasks and records. Replications show how much one training
+step varies; they are not independent lineages. A \emph{teacher} is a larger model whose verified attempts may be used as
+records; the \emph{learner} is the model being trained.
+
+\paragraph{Three distributions.} Generation $g$ draws its tasks from a practice distribution $D_g$ produced by the system's
+own task generator. A fixed share of those tasks, $H_g$, is \emph{held out}: no record made from them enters training. The
+\emph{independent examination} $X$ is a set of tasks that the generator did not produce and that no stage of the pipeline
+reads: not task generation, not training, not the choice of a checkpoint, not the release rule. We say such tasks are
+\emph{excluded from the training pipeline}. This is a statement about information flow in our system, not about what a
+published base model saw before we received it (\cref{sec:m-examiner}).
+
+\paragraph{What is measured.} The competence of a model $\pi$ on a set of tasks $D$ is the probability that an attempt is
+verified,
+\[
+  A(\pi, D) \;=\; \mathbb{E}_{x\sim D,\;\tau\sim\pi(\cdot\mid x)}\bigl[V_E(x,\tau)\bigr],
+\]
+estimated by the share of attempts that pass. Three differences are formed from it, each between a candidate and its
+reference model measured in the same evaluation stage:
+\begin{align*}
+  \text{acquisition}\quad & \Delta^{\mathrm{acq}}_g = A(\pi_g, H_g) - A(\pi_{c(g)}, H_g), \\
+  \text{transfer}\quad    & \Delta^{\mathrm{tr}}_g = A(\pi_g, X) - A(\pi_{c(g)}, X), \\
+  \text{retention}\quad   & R_{g,j} = A(\pi_g, H_j) - A(\pi_{c(g)}, H_j) \;\ge\; -\varepsilon \quad\text{for } j<g .
+\end{align*}
+Acquisition asks whether the candidate is better at new tasks of the kind it practised; transfer whether it is better at
+tasks the system did not make; retention whether it is no worse, beyond a margin $\varepsilon$, at the held-out tasks of
+earlier generations. As an example of reading them: the second generation of the 8-billion-parameter learner passed
+\ev{B/8B/g2/target/cand-passes} of \ev{B/8B/g2/target/cand-counted} attempts on its own held-out tasks, and the champion it
+was compared with passed \ev{B/8B/g2/target/base-passes} of the same \ev{B/8B/g2/target/base-counted}, so the observed
+$\Delta^{\mathrm{acq}}_2$ is \ev{B/8B/g2/target/cand-pct}\% minus \ev{B/8B/g2/target/base-pct}\%, or
+$\ev{B/8B/g2/target/diff-pp}$ percentage points. On the examination both passed \ev{B/8B/g2/exam/cand-passes} of
+\ev{B/8B/g2/exam/cand-counted} attempts, so the observed $\Delta^{\mathrm{tr}}_2$ is zero.
+
+A positive $\Delta^{\mathrm{acq}}_g$ does not imply a positive $\Delta^{\mathrm{tr}}_g$. That is an empirical relation,
+which the Vim experiments investigate, not a theorem. A claim that learning makes further learning cheaper would need a
+fourth quantity, the gain per unit of cost $\eta_g = \Delta^{\mathrm{tr}}_g / C_g$ with $C_g$ the compute a generation
+consumed, rising over generations on matched new tasks. \Cref{sec:r-efficiency} reports which parts of $C_g$ the evidence
+records.
+
+\paragraph{Autonomous.} We call a run \emph{autonomous} when no person writes a training task, a label or a solution, selects
+a checkpoint, or intervenes between generations. People wrote the environments, the examination, the recipes that configure
+the run, and chose the models.

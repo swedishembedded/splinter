@@ -1,0 +1,385 @@
+% SPDX-License-Identifier: CC-BY-4.0
+% Copyright (c) 2026 Martin Schröder <info@swedishembedded.com>
+\section{Results}\label{sec:results}
+
+Each subsection takes one research question: what was tested, the reference point, what changed and how reliably, and the
+answer. Complete numbers are in the tables and in \cref{app:full}.
+
+\subsection{RQ1: Can an executable environment alone supply enough supervision?}\label{sec:r-pool}
+
+\paragraph{What was tested.} Four independent lineages of Qwen3-4B each ran four generations of the Lua cycle of
+\cref{sec:m-pool}: propose programs, let the interpreter label them, train on the ones the model mispredicts. No larger
+model and no person supplied anything. Every candidate of every lineage was handed to the separate examiner, whose
+examination has \ev{lua/gen4-over-base/items} items in \ev{lua/gen4-over-base/families} program families;
+\ev{lua/gen4-over-base/new-families/items} of the items come from \ev{lua/gen4-over-base/new-families/families} families
+that no earlier examination had used.
+
+\paragraph{Result.} The base model answers \ev{lua/gen4-over-base/before-pct}\% of the examination correctly. After four
+generations the lineages answer \ev{lua/gen4-over-base/after-pct}\% on average, a gain of $\ev{lua/gen4-over-base/diff-pp}$
+percentage points (95\% interval $\ev{lua/gen4-over-base/ci-lo-pp}$ to $\ev{lua/gen4-over-base/ci-hi-pp}$), which more than
+doubles the base's accuracy. The lineages agree: their fourth generations answer between \ev{lua/group/gen4/min-pct}\% and
+\ev{lua/group/gen4/max-pct}\% (\cref{fig:lua-generations}). The gain extends to the program families no examination had
+used before, by $\ev{lua/gen4-over-base/new-families/diff-pp}$ points ($\ev{lua/gen4-over-base/new-families/ci-lo-pp}$ to
+$\ev{lua/gen4-over-base/new-families/ci-hi-pp}$).
+
+The gain is concentrated early (\cref{tab:lua}). The first generation adds $\ev{lua/step1/diff-pp}$ points and the second
+$\ev{lua/step2/diff-pp}$; both steps are statistically supported. The third and fourth add $\ev{lua/step3/diff-pp}$ and
+$\ev{lua/step4/diff-pp}$ points, with intervals that include zero: those steps are inconclusive.
+
+\begin{table}[htbp]
+\centering\small
+\begin{tabular}{lrrrl}
+\toprule
+Comparison & After & Before & Difference [95\% interval] & Outcome \\
+\midrule
+\inputrows{generated/lua-steps.tex}
+\bottomrule
+\end{tabular}
+\caption{Lua examination accuracy: the mean share of items answered correctly over four lineages of Qwen3-4B, and
+differences in percentage points with 95\% intervals from the examiner's bootstrap over program families and lineages. The
+last row restricts the comparison with the base to the families never examined before.}
+\label{tab:lua}
+\end{table}
+
+\begin{figure}[htbp]
+\centering
+\input{figures/lua-generations-body}
+\caption{Supervision from an interpreter alone raises examination accuracy, with diminishing successive gains. Left: the
+share of the \ev{lua/gen4-over-base/items} examination items answered correctly by the base and by each generation, for
+each of four lineages of Qwen3-4B (grey circles) and their mean (line); all measurements are on the same examination.
+Right: each comparison of \cref{tab:lua} with its 95\% interval (bootstrap over program families and lineages); filled: the
+interval excludes zero; open: it does not.}\label{fig:lua-generations}
+\end{figure}
+
+\paragraph{Interpretation.} Diminishing gains are a finding, not a failure of the method: the cumulative gain is large and
+replicated across lineages, and each further step buys less. The design cannot say why. The pool doubles at every
+generation and is also made of the programs the current model gets wrong, so the amount of data and the choice of data
+change together. A reader will ask whether the same number of randomly chosen interpreter-labelled programs would have done
+as well; no matched-data control was run, and we attribute the gain to neither.
+
+\paragraph{Answer.} Yes. With an interpreter as the only source of labels, a model improved substantially on an
+independent, privately generated examination, including on program families new to it. Successive improvement is supported
+for the first two generations and not established for the next two.
+
+\FloatBarrier
+\subsection{RQ2: Can automatically authored practice tasks teach transferable skills?}\label{sec:r-authoring}
+
+The Lua task has one action: write the answer. Editing files with a tool needs a sequence of actions, and the environment
+gives a verdict, not a solution. Two things must then work: authoring tasks that are solvable and checkable, and learning
+from verified attempts at them.
+
+\paragraph{Authoring yield.} Both authoring modes were run over the same \ev{funnel/forward/stage/sections/items} items of
+the manual (\cref{fig:vim-funnel}). Section by section, the author proposed \ev{funnel/forward/admission/candidates}
+candidate tasks, of which \ev{funnel/forward/admission/admitted} passed the format, review and duplicate checks, and
+\ev{funnel/forward/oracle/tasks-solved} were admitted after their reference solutions replayed. Outcome first, the author
+proposed \ev{funnel/backward/proposals/proposed} pairs of starting and end files; \ev{funnel/backward/proposals/admitted}
+were well formed; the teacher reached the end state of \ev{funnel/backward/reproduce-attempts/tasks-solved};
+\ev{funnel/backward/stage/describe-items/items} of those solutions replayed; and \ev{funnel/backward/admission/admitted}
+tasks remained after requests that gave the solution away were refused. The two modes propose different things (finished
+tasks in one, file pairs in the other), so their yields are not a controlled comparison of efficiency. What the counts show
+is that most generated material is rejected by automatic checks, the last of them by execution, before any model trains
+on it.
+
+The outcome-first tasks are harder for both models (\cref{tab:vim-attempts}): the base learner passes
+\ev{funnel/backward/student-attempts/pass-pct}\% of its attempts on them against
+\ev{funnel/forward/student-attempts/pass-pct}\% on the section-by-section tasks, and the teacher
+\ev{funnel/backward/teacher-attempts/pass-pct}\% against \ev{funnel/forward/teacher-attempts/pass-pct}\%.
+
+\begin{figure}[htbp]
+\centering
+\input{figures/funnel-body}
+\caption{Automatic checks reject most generated material before training. Counts of items surviving each step of the
+two authoring modes over the same manual, on a logarithmic scale; the author and teacher are Qwen3.8-27B-FP8 and the learner
+Qwen3-4B. ``Teacher solved'' and ``learner solved'' count admitted tasks with at least one verified attempt. The modes'
+proposal units differ, so the two panels are not a comparison of efficiency.}\label{fig:vim-funnel}
+\end{figure}
+
+\begin{table}[htbp]
+\centering\small
+\begin{tabular}{llrrrr}
+\toprule
+Authoring mode & Model & Counted attempts & Pass rate & Tasks & Tasks solved \\
+\midrule
+\inputrows{generated/vim-transfer-attempts.tex}
+\bottomrule
+\end{tabular}
+\caption{Attempts on the admitted tasks, by authoring mode and model (Qwen3-4B: the base learner, eight attempts per task;
+Qwen3.8-27B-FP8: the teacher, four). A task is solved when at least one attempt was verified.}\label{tab:vim-attempts}
+\end{table}
+
+\paragraph{Transfer: what was tested.} Fifteen adapters were trained from the base Qwen3-4B: the five training-material
+conditions of \cref{sec:d-arms}, three training seeds each. Each adapter attempted every one of the \ev{const/exams}
+examination tasks \ev{const/attempts-per-task} times, beside a base model run in the same evaluation stage. The
+examination tasks were written by hand for a Vim course and combine several ideas each; a typical one asks the agent to make
+every underline in a document exactly as long as the heading above it. The reference point is zero: across
+\ev{calibration/4B/attempts} counted attempts in a separate calibration, the base model passed
+\ev{calibration/4B/passes}.
+
+\paragraph{Transfer: result.} Every trained condition except the control solved examination tasks, in every seed
+(\cref{fig:vim-seeds}). The outcome-first condition passed \ev{arms/g/exam/cand-passes} of its \ev{arms/g/exam/cand-counted}
+attempts (\ev{arms/g/exam/cand-pct}\%) and solved \ev{arms/g/exam/tasks-solved} of the \ev{const/exams} tasks at least
+once; the all-verified condition passed \ev{arms/b/exam/cand-passes} and solved \ev{arms/b/exam/tasks-solved}. In the
+registered test each of the four non-control conditions beats its base, with Holm's correction, and beats the
+shuffled-request control (\cref{tab:vim-results}): the registered claim, that trajectories on tasks authored from the manual
+alone teach skills the model applies to examination tasks, is supported.
+
+The effect is real and small. For scale, the teacher passes \ev{teacher/exam/pct}\% of its attempts on the same
+examination. On the held-out generated tasks the same adapters gain far more: the all-verified condition passes
+\ev{arms/b/target/cand-pct}\% of attempts where the base passes \ev{arms/b/target/base-pct}\% (\cref{tab:heldout}). Acquisition
+on the generator's own tasks is an order of magnitude larger than transfer to the examination, a gap that returns in
+\cref{sec:r-loop}.
+
+\begin{table}[htbp]
+\centering\footnotesize
+\setlength{\tabcolsep}{3pt}
+\begin{tabular}{@{}lrlrrll@{}}
+\toprule
+Training material & Records & Passes (per seed) & Tasks & Base & vs base, $p$ & vs control, $p$ \\
+\midrule
+\inputrows{generated/vim-transfer-table.tex}
+\bottomrule
+\end{tabular}
+\caption{The training-material conditions on the \ev{const/exams} examination tasks (Qwen3-4B, three training seeds,
+\ev{const/attempts-per-task} attempts per task and seed; registered analysis). ``Passes'': of \ev{arms/b/exam/cand-counted} attempts; ``Tasks'': examination tasks solved at
+least once; ``Base'': passes of the base runs measured in the same stages over their counted attempts. The last two columns give the tasks won and lost and the $p$ of a one-sided exact
+sign test over examination tasks, on passes pooled over the seeds; all four comparisons with the base hold under Holm's
+correction. The control is not in the comparison family; it and its base pass none.}\label{tab:vim-results}
+\end{table}
+
+\begin{figure}[htbp]
+\centering
+\input{figures/exams-body}
+\caption{Verified trajectories of authored tasks transfer to the independent examination, except when the requests are
+shuffled. A: the \ev{const/exams} examination tasks; B: the held-out generated tasks (note the different scales). Qwen3-4B;
+each blue point is one training seed and each grey square the base measured in the same stage, with Wilson 95\% intervals
+that treat attempts as independent; diamonds pool the three seeds, with the task-bootstrap 95\% interval of the difference
+from the base.}\label{fig:vim-seeds}
+\end{figure}
+
+\paragraph{Answer.} Yes, under the tested conditions: one model size, one environment, a teacher that authored the tasks and
+supplied most of the records. Automatically authored tasks, verified by execution, taught a model to solve independent
+examination tasks its base never solved.
+
+\FloatBarrier
+\subsection{RQ3: Which training material produces transfer?}\label{sec:r-supervision}
+
+\paragraph{The pairing of request and action.} The shuffled-request control was trained on exactly the records of the
+all-verified condition, with every request exchanged for another task's. It passed
+\ev{arms/f-vs-base/exam/cand-passes} of \ev{arms/f-vs-base/exam/cand-counted} examination attempts, in all three seeds. On
+the held-out generated tasks it did worse than the untrained base (\ev{arms/f-vs-base/target/cand-passes} passes against
+\ev{arms/f-vs-base/target/base-passes}; exploratory): trained on actions that answer some other request, it acts without
+regard to what is asked. The transfer of the other conditions therefore does not come from familiarity with the tool's
+format. It requires records in which the action answers the request.
+
+\paragraph{Outcome-first against section-by-section tasks.} Trained with the same selection rule, the outcome-first
+condition passed \ev{arms/g-vs-b/exam/cand-passes} examination attempts against \ev{arms/g-vs-b/exam/base-passes} for the
+all-verified condition, from \ev{material/g/train-records} training records of \ev{material/g/tasks} tasks against
+\ev{material/b/train-records} of \ev{material/b/tasks}. Per examination task it won \ev{arms/g-vs-b/exam/wins} and lost
+\ev{arms/g-vs-b/exam/losses} (two-sided sign test $p=\ev{arms/g-vs-b/exam/p-two-sided}$; difference
+$\ev{arms/g-vs-b/exam/diff-pp}$ points, 95\% interval $\ev{arms/g-vs-b/exam/ci-lo-pp}$ to $\ev{arms/g-vs-b/exam/ci-hi-pp}$). This
+is a comparison of the two modes as they were run, registered as secondary. With a third of the records and the same step
+budget, the outcome-first adapters saw each record about twice where the all-verified adapters saw each about once, and the
+outcome-first tasks are harder (\cref{tab:vim-attempts}); the difference is not attributed to the authoring order alone.
+
+\paragraph{Selecting among verified attempts.} Leaving unproductive actions untrained changed nothing measurable. Keeping
+one attempt per task instead of all verified attempts gave fewer examination passes on a quarter of the records
+($\ev{arms/c-vs-b/exam/diff-pp}$ points, $\ev{arms/c-vs-b/exam/ci-lo-pp}$ to $\ev{arms/c-vs-b/exam/ci-hi-pp}$); the design does
+not separate the diversity of solutions from their number (\cref{app:full}).
+
+\paragraph{The teacher's records and the learner's own.} Most records in these conditions come from the teacher
+(\cref{fig:records}): \ev{material/b/teacher-train-records} of the all-verified condition's
+\ev{material/b/train-records}, and \ev{material/g/teacher-train-records} of the outcome-first condition's
+\ev{material/g/train-records}. The learner-only condition trains on the learner's own
+\ev{material/s/train-records} verified records, from \ev{material/s/tasks} tasks. It passed
+\ev{arms/s/exam/cand-passes} of \ev{arms/s/exam/cand-counted} counted examination attempts. This result is \emph{excluded}
+from claims: the evaluation lost more than \ev{const/uncounted-bound-pct}\% of its attempts to infrastructure. Its training
+set is also a fifth the size of the all-verified one and covers fewer tasks, and its held-out tasks were not evaluated.
+Transfer was thus observed in the conditions that contain teacher records and not in the one learner-only condition tested.
+That motivates a controlled comparison; it does not show that a teacher is necessary, and learner-only self-training has
+produced gains elsewhere~\cite{zelikman2022star,singh2023rest,dou2024rerest}.
+
+\begin{figure}[htbp]
+\centering
+\input{figures/records-body}
+\caption{Transfer was observed in the conditions that contain teacher records. Left: who produced each condition's training
+records (teacher: Qwen3.8-27B-FP8; learner: Qwen3-4B). Right: the condition's examination pass rate pooled over three
+training seeds, with the task-bootstrap 95\% interval of its difference from the base. The learner-only condition is drawn
+faded: its evaluation exceeded the bound on attempts lost to infrastructure and is excluded from claims; its training set is
+also smaller.}\label{fig:records}
+\end{figure}
+
+\paragraph{Answer.} Transfer needs requests paired with the actions that satisfy them. Among the conditions tested, more
+transfer came from fewer, harder, outcome-first tasks than from more section-by-section tasks, with the confounds named
+above. Whether the learner's own verified attempts can produce transfer is not settled by these data.
+
+\FloatBarrier
+\subsection{RQ4: Does repeating the process produce sustained improvement?}\label{sec:r-loop}
+
+\paragraph{What was tested.} The iterative protocol of \cref{sec:m-loop} ran for three generations with Qwen3-8B and with
+Qwen3-4B as the learner, with no intervention between generations. In every generation the candidate and its reference
+model (the base, then the current champion) attempted the same tasks in the same evaluation stage,
+\ev{const/attempts-per-task} attempts per task: the generation's own held-out generated tasks, every earlier generation's
+held-out tasks, and the \ev{const/exams} examination tasks. \Cref{fig:iterative} shows each pair. Each generation has its
+own held-out tasks, so panel~A is read pair by pair, not as a curve.
+
+\begin{figure}[htbp]
+\centering
+\input{figures/iterative-body}
+\caption{Later generations pass more held-out generated tasks than their champions, while the independent examination does
+not move after the first generation. Each candidate (blue) beside the reference it was measured against in the same evaluation stage (grey
+square: the base for generation~1, the champion afterwards). A: the generation's own held-out generated tasks
+(\ev{B/8B/g1/target/tasks}, \ev{B/8B/g2/target/tasks} and \ev{B/8B/g3/target/tasks} tasks for generations 1 to 3). B: the
+\ev{const/exams} examination tasks. One training run per point, \ev{const/attempts-per-task} attempts per task; Wilson 95\%
+intervals over counted attempts, which treat attempts as independent. Faded: excluded from claims (more than
+\ev{const/uncounted-bound-pct}\% of the base's attempts were lost to infrastructure). Open circle: the candidate was not
+accepted, so the next generation is compared with the same champion.}\label{fig:iterative}
+\end{figure}
+
+\paragraph{The first generation acquires.} On its own held-out tasks the first 8B generation passed
+\ev{B/8B/g1/target/cand-passes} of \ev{B/8B/g1/target/cand-counted} attempts where the base passed
+\ev{B/8B/g1/target/base-passes}; the first 4B generation passed \ev{B/4B/g1/target/cand-passes} of
+\ev{B/4B/g1/target/cand-counted} where its base passed \ev{B/4B/g1/target/base-passes}. However the recorded counts fall on
+the tasks, the registered test over tasks is significant (at most $p=\ev{B/8B/g1/target/task-p-high}$ at 8B and
+$\ev{B/4B/g1/target/task-p-high}$ at 4B): this improvement is supported.
+
+\paragraph{Later generations: observed gains on generated tasks.} At 8B the second generation passed
+\ev{B/8B/g2/target/cand-passes} of \ev{B/8B/g2/target/cand-counted} attempts on its held-out tasks against the champion's
+\ev{B/8B/g2/target/base-passes}, and the third \ev{B/8B/g3/target/cand-passes} of \ev{B/8B/g3/target/cand-counted} against
+\ev{B/8B/g3/target/base-passes}; the release rule accepted both. At 4B the second generation passed
+\ev{B/4B/g2/target/cand-passes} against \ev{B/4B/g2/target/base-passes} and was rejected, and the third, compared with the
+same champion, passed \ev{B/4B/g3/target/cand-passes} against \ev{B/4B/g3/target/base-passes} and was accepted. These are
+observations of attempt-level pass rates. The registered test over tasks cannot be computed for them, and its possible range
+includes both significance and its absence (for the 8B second generation, from \ev{B/8B/g2/target/task-p-low} to
+\ev{B/8B/g2/target/task-p-high}), so the later steps are inconclusive as tests.
+
+\paragraph{The examination.} The first generations pass examination attempts where the bases pass none:
+\ev{B/8B/g1/exam/cand-passes} of \ev{B/8B/g1/exam/cand-counted} at 8B and \ev{B/4B/g1/exam/cand-passes} of
+\ev{B/4B/g1/exam/cand-counted} at 4B. Neither is a confirmed result here. The 8B comparison is excluded, because the base
+lost \ev{B/8B/g1/exam/base-uncounted} of its \ev{B/8B/g1/exam/base-scheduled} attempts to infrastructure
+(\ev{B/8B/g1/exam/uncounted-pct}\%, above the bound). The 4B comparison is inconclusive: its
+\ev{B/4B/g1/exam/cand-passes} passing attempts may belong to as few as \ev{B/4B/g1/exam/task-wins-low} tasks, so the test
+over tasks lies between $p=\ev{B/4B/g1/exam/task-p-low}$ and $\ev{B/4B/g1/exam/task-p-high}$. After the first generation
+nothing moves: at 8B the second generation and its champion both pass \ev{B/8B/g2/exam/cand-passes} of
+\ev{B/8B/g2/exam/cand-counted} attempts and the third and its champion both \ev{B/8B/g3/exam/cand-passes}; at 4B the
+candidates pass \ev{B/4B/g2/exam/cand-passes} and \ev{B/4B/g3/exam/cand-passes} against the champion's
+\ev{B/4B/g2/exam/base-passes} and \ev{B/4B/g3/exam/base-passes}.
+
+\paragraph{Training-step replications.}\label{sec:r-seeds} One training run per step could be an accident of its seed, in
+either direction. Each later step was therefore repeated with further training seeds (\cref{fig:seeds}). On held-out
+generated tasks the candidate passed more attempts than the champion in
+\ev{B-R/8B/g2/pooled/target/seeds-positive} of \ev{B-R/8B/g2/pooled/target/seeds} seeds of the 8B second step,
+\ev{B-R/8B/g3/pooled/target/seeds-positive} of \ev{B-R/8B/g3/pooled/target/seeds} of the 8B third step,
+\ev{B-R/4B/g2/pooled/target/seeds-positive} of \ev{B-R/4B/g2/pooled/target/seeds} of the 4B second step and
+\ev{B-R/4B/g3/pooled/target/seeds-positive} of \ev{B-R/4B/g3/pooled/target/seeds} of the 4B third step. On the examination
+the differences are small in every step, at most one and a half percentage points in either direction. At 8B they fall on
+both sides of zero. At 4B most seeds pass a few more examination attempts than the champion; all of them are compared with
+one champion measurement, so a low reading of the champion would move them together, and no test is made. The seeds of a
+step share their tasks and that measurement, so this is not a test over independent runs; it shows that the pattern of the
+single runs persisted across the training seeds tested.
+
+\begin{figure}[htbp]
+\centering
+\input{figures/seeds-body}
+\caption{The distinction between generated-task gains and examination gains persists across training seeds. Each point is
+one training seed of one later step: the candidate's pass rate minus that of the single champion measurement the step's
+seeds share, in percentage points of attempts (A: the step's held-out generated tasks; B: the \ev{const/exams} examination
+tasks; \ev{const/attempts-per-task} attempts per task). The seeds of a step have the same tasks, records and starting
+champion: these are replications of one training step, not independent lineages, and no test is made over them.}
+\label{fig:seeds}
+\end{figure}
+
+\paragraph{Answer.} The process repeats: three generations ran unattended at two model sizes, and the release rule accepted
+five candidates and rejected one. Acquisition continues in observation: every accepted later candidate, and most
+replications, passed more held-out generated tasks than its champion, with statistical support for the first generation
+only. Sustained improvement on the independent examination is not established: after the first generation no step showed a
+gain there.
+
+\FloatBarrier
+\subsection{RQ5: Are earlier capabilities retained, and does learning become more efficient?}\label{sec:r-retention}
+
+\paragraph{Retention across generations.} Each later candidate was measured against its champion on the held-out tasks of
+every earlier generation (\cref{fig:retention}). The observed differences range from
+$\ev{B/8B/g3/retention-g2/diff-pp}$ to $\ev{B/4B/g3/retention-g1/diff-pp}$ percentage points, and all six comparisons passed
+the release's retention rule. The rule is a point rule. Demonstrating retention as non-inferiority needs the outcomes per
+task, which the runs did not record, and the descriptive intervals are wide enough to cross the margin in several
+comparisons. We therefore report that the candidates satisfied the specified retention rule on the evaluated tasks, and
+leave the retention claim inconclusive.
+
+\begin{figure}[htbp]
+\centering
+\input{figures/retention-body}
+\caption{Later candidates satisfied the retention rule on earlier generations' tasks; the data do not establish
+non-inferiority. Each point is a later candidate's pass rate minus its champion's on an earlier generation's held-out
+generated tasks, measured in the same stage (one training run each, \ev{const/attempts-per-task} attempts per task), with a
+95\% interval that treats attempts as independent. Dashed: the retention margin of the release rule.}\label{fig:retention}
+\end{figure}
+
+\paragraph{Competence the base already had.} Training on authored tasks could also damage skills the base model has. The
+Vim course includes \ev{practice/g-s3/all/tasks} hand-written practice tasks, which nothing was trained on and which the
+base partly solves. Three first-generation 4B candidates and the first 8B generation in three training seeds were measured
+on them against their bases (\cref{fig:practice}, \cref{tab:retention}). The 4B outcome-first candidate passed
+\ev{practice/g-s3/all/cand-passes} of \ev{practice/g-s3/all/cand-counted} attempts against the base's
+\ev{practice/g-s3/all/base-passes}; it won \ev{practice/g-s3/all/wins} tasks and lost \ev{practice/g-s3/all/losses}. For
+the three 4B candidates retention is supported, and in fact each improves. The absence of regression is net: each
+candidate does lose some tasks. The 8B candidates show the same gains in all three seeds, but one of the three evaluations
+lost more than \ev{const/uncounted-bound-pct}\% of its base attempts to infrastructure, so the 8B claim as a whole is
+excluded. Almost all of the gain is on the single-idea exercises; on the composite tasks every model stays near zero. This
+measurement is exploratory.
+
+\begin{figure}[htbp]
+\centering
+\input{figures/practice-body}
+\caption{Training on authored tasks did not cost competence the base already had. First-generation candidates (blue)
+against their base in the same stage (grey squares) on the hand-written practice tasks of the Vim course,
+\ev{const/attempts-per-task} attempts per task; Wilson 95\% intervals over attempts, which treat attempts as independent.
+Exploratory; one of the three 8B evaluations (seed~1) exceeded the bound on lost attempts.}\label{fig:practice}
+\end{figure}
+
+\begin{table}[htbp]
+\centering\scriptsize
+\begin{tabular}{@{}lrrll@{}}
+\toprule
+Candidate & Passes & Base & Tasks won/lost, $p$ & Difference [95\%] \\
+\midrule
+\inputrows{generated/retention.tex}
+\bottomrule
+\end{tabular}
+\caption{The \ev{practice/g-s3/all/tasks} hand-written practice tasks, each candidate against its base: passes over
+counted attempts, a one-sided exact sign test over tasks, and the task-bootstrap 95\% interval of the pass-rate
+difference.}\label{tab:retention}
+\end{table}
+
+\paragraph{Efficiency.}\label{sec:r-efficiency} Whether learning makes further learning cheaper needs the cost of each
+generation beside its gain. The evidence records part of that cost (\cref{app:compute}). For the Lua runs it records the
+accelerator time of each generation's proposing and training over the four lineages: \ev{compute/lua/g1/gpu-hours},
+\ev{compute/lua/g2/gpu-hours}, \ev{compute/lua/g3/gpu-hours} and \ev{compute/lua/g4/gpu-hours} card-hours for generations
+1 to 4, without the examiner's time. As recorded, the fourth generation consumed the most and added the least
+(\cref{tab:lua}), and the gain per card-hour fell from each generation to the next. For Vim, the evidence records the training time of the
+fifteen adapters of the training-material experiment, and counts, but not durations, for authoring, attempts and
+evaluation; for the iterative protocol it records no cost. Elapsed time across several accelerators is not a measure of
+accelerator consumption, and we do not estimate what was not recorded.
+
+\paragraph{Answer.} Earlier capabilities were retained in the sense the protocol specified: every accepted candidate
+satisfied the retention rule, and the first-generation candidates did not lose competence the base had. Retention as a
+tested non-inferiority claim is supported for the 4B practice-task measurement only. No improvement in learning efficiency
+is established.
+
+\FloatBarrier
+\subsection{What was and was not established}\label{sec:r-ledger}
+
+\Cref{tab:ledger} collects the capabilities the paper set out to show. Each status is computed from the claim registry
+(\cref{app:claims}), so the table cannot say more than the evidence does.
+
+\begin{table}[htbp]
+\centering\small
+\begin{tabular}{@{}>{\raggedright\arraybackslash}p{60mm}>{\raggedright\arraybackslash}p{42mm}l@{}}
+\toprule
+Capability & Status & Claim \\
+\midrule
+\inputrows{generated/ledger.tex}
+\bottomrule
+\end{tabular}
+\caption{Achievement ledger. ``Demonstrated'': shown by the evidence under its registered or stated test;
+``implemented and exercised'': the mechanism ran and produced both kinds of decision or measurement; ``observed'': seen in
+the measurements without a decided test; ``not established'': the evidence does not support it.}\label{tab:ledger}
+\end{table}

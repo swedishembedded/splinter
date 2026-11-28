@@ -8,7 +8,8 @@
 """The tables and figure data of the paper, made from its data/ directory into OUT (the build's generated/ directory):
 the examiner's signed group verdict of the Lua run (data/rsi5-groups-G.json) and a copy of the aggregate files of the private
 evidence dataset swedishembedded/source-to-transfer-evidence (data/vim-transfer/: evaluation/aggregates.json,
-decision/*.json, material/funnel.json, loop/*.json).
+decision/*.json, material/funnel.json, loop/*.json). Every number the manuscript cites is an \\ev{key} or a row of a
+generated table; the figures read generated CSV files and share one vocabulary of markers (figures/style.tex).
 
 usage: paper_data.py DATA_DIR OUT_DIR"""
 
@@ -16,7 +17,6 @@ from __future__ import annotations
 
 import csv
 import json
-import math
 import os
 import sys
 
@@ -24,12 +24,12 @@ import paper_claims
 import paper_compute
 import paper_evidence
 from paper_evidence import Tex, fmt_p, rate_diff
-from paper_stats import ALPHA, wilson
+from paper_stats import wilson
 
 ARMS = ["b", "c", "d", "f", "g"]
 # The arms by their training material; the registration's letters stay in the appendix and the evidence's file names.
 LABEL = {"b": "all verified", "c": "one per task", "d": "productive actions", "f": "shuffled requests",
-         "g": "outcome first", "s": "student only"}
+         "g": "outcome first", "s": "learner only"}
 
 def write_csv(path: str, header: list[str], rows: list[list]) -> None:
     with open(path, "w", newline="") as f:
@@ -37,68 +37,6 @@ def write_csv(path: str, header: list[str], rows: list[list]) -> None:
         w.writerow(header)
         for r in rows:
             w.writerow([f"{v:.6g}" if isinstance(v, float) else v for v in r])
-
-
-def g2_macros(prefix: str, e: dict) -> dict:
-    """Macros of a generation measured against the standing champion: exam, own held-out tasks, forgetting gate."""
-    m = {}
-    for part, key in (("exam", "Exam"), ("heldout", "Held"), ("forget", "Forget")):
-        x = e[part]
-        m[f"{prefix}{key}"] = x["passes"]
-        m[f"{prefix}Champ{key}"] = x["champion_passes"]
-        m[f"{prefix}{key}Attempts"] = x["attempts"]
-        m[f"{prefix}{key}Wins"] = x["wins"]
-        m[f"{prefix}{key}Losses"] = x["losses"]
-        m[f"{prefix}{key}P"] = f"{x['p_one_sided']:.2f}"
-        m[f"{prefix}{key}Diff"] = f"${x['diff']:+.3f}$ [${x['ci95'][0]:+.3f}$, ${x['ci95'][1]:+.3f}$]"
-    return m
-
-
-def vim_generations(size: str, rerun: dict, replicates: dict) -> list[dict]:
-    """The exam pass rate of one size's rerun lineage by generation, from its paired base (generation 0) through each
-    generation's own exam measurement, plus the other training seeds of every generation step. The seeds of step k are
-    retrained from the same champion as the lineage's generation k, so their spread is between training seeds of one
-    step, not between independent lineages; seeds still running are left out."""
-    def row(generation, kind, side, promoted):
-        return {"generation": generation, "kind": kind, "passes": side[0], "attempts": side[1],
-                "pct": 100 * side[0] / side[1], "promoted": promoted}
-
-    rows, lineage_runs = [], set()
-    for g in rerun["generations"]:
-        e = next(e for e in g["evaluations"] if e["purpose"] == "exam")
-        if g["generation"] == 1:
-            rows.append(row(0, "lineage", (e["baseline"]["passed"], e["baseline"]["counted"]), 1))
-        rows.append(row(g["generation"], "lineage", (e["candidate"]["passed"], e["candidate"]["counted"]),
-                        1 if g["promoted"] else 0))
-        lineage_runs.add(g["run"])
-    for step in replicates["steps"]:
-        if step["size"] != size:
-            continue
-        for s in step["seeds"]:
-            if s["run"] not in lineage_runs and s["seed"] not in step["unfinished"]:
-                rows.append(row(step["generation"], "seed", s["evaluations"]["exam"]["candidate"], ""))
-    return rows
-
-
-def vim_steps(rerun: dict, model: str = "4B") -> list[dict]:
-    """The registered exam comparisons of one size's lineage: each generation against the champion it faced (the base for
-    generation 1). The registered test is a one-sided sign test over exams with Holm over the size's generations; the
-    evidence holds the stage's test over paired attempt slots instead, so a comparison holds only when the task-level
-    test is significant however the slot counts fall over the exams, and is otherwise not computable from the evidence.
-    A comparison with more uncounted slots than the registered 2% bound is excluded. The interval is Newcombe's for a
-    difference of two proportions: it uses neither the pairing nor the exams the attempts belong to (descriptive)."""
-    rows = []
-    for c in paper_evidence.finish(paper_evidence.protocol_b(rerun, model)):
-        if c["purpose"] != "exam":
-            continue
-        a, b = c["candidate"], c["baseline"]
-        lo, hi = c["attempt_interval"]
-        rows.append({"label": f"{c['generation']} vs {c['against'].split()[-1]}", "after": (a["passed"], a["counted"]),
-                     "before": (b["passed"], b["counted"]), "diff": 100 * paper_evidence.rate_diff(c), "lo": 100 * lo,
-                     "hi": 100 * hi, "outcome": c["outcome"], "excluded": int(c["excluded"]),
-                     "holds": int(c["outcome"] == "improvement supported"),
-                     "decidable": int(c["excluded"] or c["task_p_high"] <= ALPHA or c["task_p_low"] > ALPHA)})
-    return rows
 
 
 def iterative_figures(comparisons: list[dict]) -> dict:
@@ -334,21 +272,21 @@ def main(data: str, out: str) -> None:
     fwd = [["sections", st["sections"]["items"]],
            ["proposal sets", st["proposed"]["items"] + st["proposed-b"]["items"] + st["proposed-c"]["items"]],
            ["candidate tasks", fw["admission"]["candidates"]],
-           ["admitted", fw["admission"]["admitted"]],
-           ["oracle solved", fw["attempts"]["oracle"]["tasks_solved"]],
+           ["passed checks", fw["admission"]["admitted"]],
+           ["reference replays", fw["attempts"]["oracle"]["tasks_solved"]],
            ["teacher solved", fw["attempts"]["teacher-attempts"]["tasks_solved"]],
-           ["student solved", fw["attempts"]["student-attempts"]["tasks_solved"]]]
+           ["learner solved", fw["attempts"]["student-attempts"]["tasks_solved"]]]
     bst = bw["stages"]
     bwd = [["sections", bst["sections"]["items"]],
            ["proposal sets", bst["proposed"]["items"]],
            ["candidate tasks", bw["proposals"]["proposed"]],
-           ["to reproduce", bw["proposals"]["admitted"]],
-           ["reached", bw["attempts"]["reproduce-attempts"]["tasks_solved"]],
-           ["replayable", bst["describe-items"]["items"]],
-           ["admitted", bw["admission"]["admitted"]],
-           ["oracle solved", bw["attempts"]["oracle"]["tasks_solved"]],
+           ["well formed", bw["proposals"]["admitted"]],
+           ["end state reached", bw["attempts"]["reproduce-attempts"]["tasks_solved"]],
+           ["solution replays", bst["describe-items"]["items"]],
+           ["request accepted", bw["admission"]["admitted"]],
+           ["reference replays", bw["attempts"]["oracle"]["tasks_solved"]],
            ["teacher solved", bw["attempts"]["teacher-attempts"]["tasks_solved"]],
-           ["student solved", bw["attempts"]["student-attempts"]["tasks_solved"]]]
+           ["learner solved", bw["attempts"]["student-attempts"]["tasks_solved"]]]
     for name, rows in (("forward", fwd), ("backward", bwd)):
         write_csv(os.path.join(out, f"vim-transfer-funnel-{name}.csv"), ["step", "y", "count"],
                   [[s, len(rows) - i, c] for i, (s, c) in enumerate(rows)])
@@ -362,7 +300,7 @@ def main(data: str, out: str) -> None:
     mode = {"forward": "section by section", "backward": "outcome first"}
     open(os.path.join(out, "vim-transfer-attempts.tex"), "w").write(
         "% Generated by scripts/paper_data.py from data/; do not edit.\n" + "\n".join(
-            f"{mode[m]} & {model[w]} & {n} & {r:.3f} & {t} & {sv} \\\\" for m, w, n, _, r, t, sv in rates) + "\n")
+            f"{mode[m]} & {model[w]} & {n} & {100 * r:.1f}\\% & {t} & {sv} \\\\" for m, w, n, _, r, t, sv in rates) + "\n")
 
 
     # Exams and held-out authored tasks per arm and seed, each with its paired base, for the headline figure.
@@ -397,33 +335,6 @@ def main(data: str, out: str) -> None:
               [[i + 1, lab, 100 * c["difference"], 100 * c["interval"][0], 100 * c["interval"][1],
                 1 if c["interval"][0] > 0 else 0] for i, (lab, c) in enumerate(steps)])
 
-    # The Vim loop rerun's exam pass rate by generation per size, like the Lua run's items right by generation.
-    reps = json.load(open(os.path.join(ev, "loop", "seed-replicates.json")))
-    vim_gen = []
-    for size in ("4B", "8B"):
-        rerun = json.load(open(os.path.join(ev, "loop", f"rerun-{size.lower()}.json")))
-        vim_gen += [[size, r["generation"], r["kind"], r["passes"], r["attempts"], r["pct"], r["promoted"]]
-                    for r in vim_generations(size, rerun, reps)]
-    write_csv(os.path.join(out, "vim-generations.csv"),
-              ["size", "generation", "kind", "passes", "attempts", "pct", "promoted"], vim_gen)
-
-    # ... and its registered comparisons per size, for the figure and the table that mirror the Lua run's.
-    vim_cmp, vim_tab = [], []
-    for size in ("4B", "8B"):
-        rerun = json.load(open(os.path.join(ev, "loop", f"rerun-{size.lower()}.json")))
-        vim_tab.append(f"\\multicolumn{{5}}{{@{{}}l}}{{\\emph{{Qwen3-{size}}}}} \\\\")
-        for x, r in enumerate(vim_steps(rerun, size), start=1):
-            vim_cmp.append([size, x, r["label"], r["diff"], r["lo"], r["hi"], r["holds"], r["excluded"]])
-            gen, before = r["label"].split(" vs ")
-            pct = lambda kn: f"{100 * kn[0] / kn[1]:.2f}\\%"
-            verdict = ("excluded$^\\dagger$" if r["excluded"] else "holds" if r["holds"] else
-                       "does not hold" if r["decidable"] else "not computable$^\\ddagger$")
-            vim_tab.append(f"\\quad Generation {gen} vs {before} & {pct(r['after'])} & {pct(r['before'])} & "
-                           f"${r['diff']:+.2f}$ [${r['lo']:+.2f}$, ${r['hi']:+.2f}$] & {verdict} \\\\")
-    write_csv(os.path.join(out, "vim-steps.csv"), ["size", "x", "label", "diff", "lo", "hi", "holds", "excluded"], vim_cmp)
-    open(os.path.join(out, "vim-steps.tex"), "w").write(
-        "% Generated by scripts/paper_data.py from data/; do not edit.\n" + "\n".join(vim_tab) + "\n")
-
     # Training records by the model that made them (train split), per arm.
     # ... with each arm's pooled exam pass rate and the task-bootstrap interval of its difference from the paired base;
     # the student-only arm was decided on its own (decision/student-only-*), outside the registered family.
@@ -436,61 +347,25 @@ def main(data: str, out: str) -> None:
         rate = d["arms"][a]["pass_rate"]
         lo, hi = (r["ci95"] if r else (0.0, 0.0))
         rec.append([i + 1, LABEL[a], bym.get("train:Qwen/Qwen3.8-27B-FP8", 0), bym.get("train:Qwen/Qwen3-4B", 0),
-                    100 * rate, 100 * max(0.0, lo), 100 * hi, d["arms"][a]["passes"], d["arms"][a]["attempts"]])
+                    100 * rate, 100 * max(0.0, lo), 100 * hi, d["arms"][a]["passes"], d["arms"][a]["attempts"],
+                    "excluded" if a == "s" else "pooled"])
     write_csv(os.path.join(out, "vim-records.csv"),
-              ["y", "arm", "teacher", "student", "exam_pct", "lo_pct", "hi_pct", "passes", "attempts"], rec)
-
-    # The headline: exam pass rate per generation of the loop, per model size, and the teacher's level for reference. A
-    # generation examined in one seed carries the Wilson 95% interval over its attempts; one examined in several seeds
-    # (the champion and its replicates) carries the mean over seeds and their range, and its seeds are plotted too.
-    # Generation 0 is the base, pooled over the paired base runs of that generation's seeds.
-    loop = json.load(open(os.path.join(ev, "loop", "loop.json")))
-    lrows, srows = [], []
-    crows = []
-    for size, allgens in loop["sizes"].items():
-        gens = [e for e in allgens if e.get("against") != "champion"]
-        # a later generation's candidate, measured against the standing champion: plotted on its own (open if it
-        # was not promoted), with the champion's measurement in the same stage beside it
-        for e in (e for e in allgens if e.get("against") == "champion"):
-            x = e["exam"]
-            for who, k, n in (("candidate", x["passes"], x["attempts"]), ("champion", x["champion_passes"], x["champion_attempts"])):
-                lo, hi = wilson(k, n)
-                crows.append([size, e["generation"], who, int(e["promoted"]), k, n, 100 * k / n, 100 * lo, 100 * hi])
-        first = [gens[0]] + gens[0]["replicates"]
-        k0, n0 = sum(e["base_passes"] for e in first), sum(e["base_attempts"] for e in first)
-        lo, hi = wilson(k0, n0)
-        lrows.append([size, 0, k0, n0, 100 * k0 / n0, 100 * lo, 100 * hi, 1])
-        for e in gens:
-            seeds = [e] + e["replicates"]
-            rates = [100 * x["passes"] / x["attempts"] for x in seeds]
-            k, n = sum(x["passes"] for x in seeds), sum(x["attempts"] for x in seeds)
-            if len(seeds) == 1:
-                lo, hi = wilson(k, n)
-                lo, hi = 100 * lo, 100 * hi
-            else:
-                lo, hi = min(rates), max(rates)
-            lrows.append([size, e["generation"], k, n, sum(rates) / len(rates), lo, hi, len(seeds)])
-            srows += [[size, e["generation"], r] for r in rates]
-    write_csv(os.path.join(out, "loop.csv"), ["size", "generation", "passes", "attempts", "pct", "lo", "hi", "seeds"], lrows)
-    write_csv(os.path.join(out, "loop-seeds.csv"), ["size", "generation", "pct"], srows)
-    write_csv(os.path.join(out, "loop-candidates.csv"),
-              ["size", "generation", "who", "promoted", "passes", "attempts", "pct", "lo", "hi"], crows)
-    g2 = next(e for e in loop["sizes"]["4B"] if e.get("against") == "champion" and e["generation"] == 2)
-    e2 = next(e for e in loop["sizes"]["8B"] if e.get("against") == "champion" and e["generation"] == 2)
-    teacher = loop["teacher_exam"]
-    g1 = loop["sizes"]["4B"][0]
-    e1 = loop["sizes"]["8B"][0]
-    cal = loop["base_calibration"]
-    s_only = only["arms"]["s"]
+              ["y", "arm", "teacher", "student", "exam_pct", "lo_pct", "hi_pct", "passes", "attempts", "status"], rec)
 
     # Appendix tables: every dataset, model and evidence repository with its pinned revision, and the builds.
     tex = lambda v: v.replace("_", "\\_")
-    art = []
+    art, access = [], []
     for r in csv.DictReader(open(os.path.join(data, "artifacts.csv"))):
-        art.append(f"{r['kind']} & \\href{{{r['url']}}}{{\\nolinkurl{{{r['id']}}}}} & \\texttt{{{r['revision'].split(':')[-1][:12]}}} & "
-                   f"{r['holds']} & {r['used_by']} \\\\")
+        # the reproduction materials are named and pinned by the paper's \\Materials* macros, in one place (paper.tex)
+        revision = f"\\texttt{{{r['revision'].split(':')[-1][:12]}}}" if r["revision"] else "\\texttt{\\MaterialsCommitShort}"
+        link = (f"\\href{{{r['url']}}}{{\\nolinkurl{{{r['id']}}}}}" if r["url"] else
+                "\\href{\\MaterialsRepo}{\\nolinkurl{\\MaterialsName}}")
+        art.append(f"{r['kind']} & {link} & {revision} & {r['used_for']} \\\\")
+        access.append(f"{r['kind']} & {link} & {r['access']} & {r['holds']} \\\\")
     open(os.path.join(out, "artifacts.tex"), "w").write(
         "% Generated by scripts/paper_data.py from data/artifacts.csv; do not edit.\n" + "\n".join(art) + "\n")
+    open(os.path.join(out, "access.tex"), "w").write(
+        "% Generated by scripts/paper_data.py from data/artifacts.csv; do not edit.\n" + "\n".join(access) + "\n")
     builds = []
     for r in csv.DictReader(open(os.path.join(data, "builds.csv"))):
         commit = f"\\texttt{{{r['commit'][:12]}}}" + (f"\\newline (\\texttt{{{r['upstream_commit'][:12]}}})"
@@ -503,9 +378,9 @@ def main(data: str, out: str) -> None:
     # Retention: each generation-1-era candidate against the base on the course's hand-written practice tasks, split into
     # exercises and composites, with Wilson intervals over attempts.
     ret = json.load(open(os.path.join(ev, "retention", "retention.json")))["candidates"]
-    names = {"g-s3": "4B generation 1 (outcome first, s3)", "d-s1": "4B productive actions, s1",
-             "c-s1": "4B one per task, s1", "8b-s1": "8B generation 1, s1", "8b-s2": "8B generation 1, s2",
-             "8b-s3": "8B generation 1, s3"}
+    names = {"g-s3": "4B outcome first, seed 3", "d-s1": "4B productive actions, seed 1",
+             "c-s1": "4B one per task, seed 1", "8b-s1": "8B generation 1, seed 1", "8b-s2": "8B generation 1, seed 2",
+             "8b-s3": "8B generation 1, seed 3"}
     order = [k for k in ["g-s3", "d-s1", "c-s1", "8b-s3", "8b-s1", "8b-s2"] if k in ret]
     rrows = []
     for i, key in enumerate(order):
@@ -523,82 +398,19 @@ def main(data: str, out: str) -> None:
                   f"${a['diff']:+.3f}$ [${a['ci95'][0]:+.3f}$, ${a['ci95'][1]:+.3f}$] \\\\")
     open(os.path.join(out, "retention.tex"), "w").write(
         "% Generated by scripts/paper_data.py from data/; do not edit.\n" + "\n".join(rt) + "\n")
-    g1r = ret["g-s3"]["all"]
-    e1r = ret["8b-s1"]["all"]
-
-    # The loop rerun after the recipe fixes, per size: per generation step, each evaluation's two arms measured in one
-    # stage (the champion it would replace and the new generation), the exam per measurement, and the completion claims
-    # of generation 1's arms.
-    kinds = {"target": "own held-out", "retention-g1": "gen.~1 held-out", "retention-g2": "gen.~2 held-out", "exam": "exams"}
-    steps, exams, claims = [], [], []
+    # Completion claims of generation 1 of the iterative protocol: of the attempts that ended with the model declaring the
+    # task done, the share the environment's check rejected, per size, for the base and the candidate.
+    claims = []
     for size in ("8b", "4b"):
         rerun = json.load(open(os.path.join(ev, "loop", f"rerun-{size}.json")))
-        row = 0
-        for g in rerun["generations"]:
-            for e in g["evaluations"]:
-                row += 1
-                for side in ("baseline", "candidate"):
-                    k, n = e[side]["passed"], e[side]["counted"]
-                    lo, hi = wilson(k, n)
-                    steps.append([size, row, g["generation"], e["purpose"], kinds[e["purpose"]], side, k, n, 100 * k / n,
-                                  100 * lo, 100 * hi, "excluded" if e["unpaired_slots"] > 0.02 * e[side]["trials"] else "counted"])
-                if e["purpose"] == "exam":
-                    for side, x in (("baseline", g["generation"] - 0.5), ("candidate", g["generation"])):
-                        k, n = e[side]["passed"], e[side]["counted"]
-                        lo, hi = wilson(k, n)
-                        exams.append([size, x, g["generation"], side, k, n, 100 * k / n, 100 * lo, 100 * hi])
-        for y, (stage, label) in enumerate((("eval-unseen", "own held-out"), ("eval-exam", "exams")), start=1):
+        for y, stage in enumerate(("eval-unseen", "eval-exam"), start=1):
             for side in ("baseline", "candidate"):
                 c = rerun["generations"][0]["claims"][stage][side]
                 k, n = c["claimed_failed"], c["claimed_failed"] + c["claimed_passed"]
                 lo, hi = wilson(k, n)
-                claims.append([size, y, label, side, k, n, 100 * k / n, 100 * lo, 100 * hi])
-    write_csv(os.path.join(out, "rerun-steps.csv"),
-              ["size", "y", "generation", "purpose", "kind", "side", "passes", "attempts", "pct", "lo", "hi", "claim"], steps)
-    write_csv(os.path.join(out, "rerun-exam.csv"), ["size", "x", "generation", "side", "passes", "attempts", "pct", "lo", "hi"], exams)
-    write_csv(os.path.join(out, "rerun-claims.csv"), ["size", "y", "set", "side", "false", "claims", "pct", "lo", "hi"], claims)
-
-    # Counts the method diagram prints, as macros.
-    macros = {"VimItems": st["sections"]["items"], "VimCandidates": fw["admission"]["candidates"],
-              "VimAdmitted": fw["admission"]["admitted"], "VimOracle": fw["attempts"]["oracle"]["tasks_solved"],
-              "VimBwProposals": bw["proposals"]["proposed"], "VimBwReached": bw["attempts"]["reproduce-attempts"]["tasks_solved"],
-              "VimBwAdmitted": bw["admission"]["admitted"], "VimExams": 100,
-              "TeacherExamPct": f"{100 * teacher['passes'] / teacher['attempts']:.0f}", "TeacherExamPasses": teacher["passes"],
-              "TeacherExamAttempts": teacher["attempts"], "TeacherExamSolved": teacher["exams_solved"],
-              "TeacherFirstAttempt": f"{teacher['first_attempt_rate']:.2f}",
-              "LoopFourGOnePasses": g1["passes"], "LoopFourGOneAttempts": g1["attempts"],
-              "LoopFourGOneBasePasses": g1["base_passes"], "LoopFourGOneBaseAttempts": g1["base_attempts"],
-              "LoopFourGOneWins": g1["vs_base"]["wins"], "LoopFourGOneLosses": g1["vs_base"]["losses"],
-              "LoopFourGOneP": f"{g1['vs_base']['p_one_sided']:.5f}".rstrip("0"),
-              "LoopFourGOneSolved": g1["exams_solved"],
-              "LoopFourGOneHeldout": f"{g1['release_heldout']['passes'] / g1['release_heldout']['attempts']:.3f}",
-              "LoopFourGOneHeldoutBase": f"{g1['release_heldout']['base_passes'] / g1['release_heldout']['base_attempts']:.3f}",
-              "LoopEightGOnePasses": e1["passes"], "LoopEightGOneAttempts": e1["attempts"],
-              "LoopEightGOneBasePasses": e1["base_passes"], "LoopEightGOneBaseAttempts": e1["base_attempts"],
-              "LoopEightGOneWins": e1["vs_base"]["wins"], "LoopEightGOneLosses": e1["vs_base"]["losses"],
-              "LoopEightGOneP": fmt_p(e1["vs_base"]["p_one_sided"]), "LoopEightGOneSolved": e1["exams_solved"],
-              "LoopEightRepOnePasses": e1["replicates"][0]["passes"], "LoopEightRepOneBaseAttempts": e1["replicates"][0]["base_attempts"],
-              "LoopEightRepOneWins": e1["replicates"][0]["vs_base"]["wins"], "LoopEightRepOneSolved": e1["replicates"][0]["exams_solved"],
-              "LoopEightRepTwoPasses": e1["replicates"][1]["passes"], "LoopEightRepTwoBaseAttempts": e1["replicates"][1]["base_attempts"],
-              "LoopEightRepTwoWins": e1["replicates"][1]["vs_base"]["wins"], "LoopEightRepTwoSolved": e1["replicates"][1]["exams_solved"],
-              **g2_macros("GTwo", g2), **g2_macros("GTwoEight", e2),
-              "LoopEightMeanPct": f"{sum(100 * x['passes'] / x['attempts'] for x in [e1] + e1['replicates']) / 3:.1f}",
-              "BaseCalFourAttempts": cal["4B"]["attempts"], "BaseCalFourPasses": cal["4B"]["passes"],
-              "BaseCalEightAttempts": cal["8B"]["attempts"], "BaseCalEightPasses": cal["8B"]["passes"],
-              "StudentOnlyPasses": s_only["passes"], "StudentOnlyAttempts": s_only["attempts"],
-              "StudentOnlyBaseAttempts": s_only["base_attempts"],
-              "RetainPasses": g1r["passes"], "RetainAttempts": g1r["attempts"], "RetainBasePasses": g1r["base_passes"],
-              "RetainBaseAttempts": g1r["base_attempts"], "RetainWins": g1r["task_wins"], "RetainLosses": g1r["task_losses"],
-              "RetainTasks": g1r["tasks"], "RetainEightPasses": e1r["passes"], "RetainEightBasePasses": e1r["base_passes"],
-              "RetainEightBaseAttempts": e1r["base_attempts"], "RetainEightWins": e1r["task_wins"],
-              "RetainEightLosses": e1r["task_losses"],
-              "RetainEightMinWins": min(ret[k]["all"]["task_wins"] for k in ret if k.startswith("8b")),
-              "RetainEightMaxWins": max(ret[k]["all"]["task_wins"] for k in ret if k.startswith("8b")),
-              "RetainEightMinLosses": min(ret[k]["all"]["task_losses"] for k in ret if k.startswith("8b")),
-              "RetainEightMaxLosses": max(ret[k]["all"]["task_losses"] for k in ret if k.startswith("8b"))}
-    open(os.path.join(out, "numbers.tex"), "w").write(
-        "% Generated by scripts/paper_data.py from data/; do not edit.\n"
-        + "".join(f"\\newcommand{{\\{k}}}{{{v}}}\n" for k, v in macros.items()))
+                claims.append([size, y, stage, side, k, n, 100 * k / n, 100 * lo, 100 * hi])
+    write_csv(os.path.join(out, "completion-claims.csv"), ["size", "y", "stage", "side", "false", "claims", "pct", "lo", "hi"],
+              claims)
 
 
 if __name__ == "__main__":

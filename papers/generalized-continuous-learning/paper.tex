@@ -22,7 +22,6 @@
 \usepackage{placeins}
 \usepackage{graphicx}
 \input{figures/style}
-\input{generated/numbers}
 \input{generated/evidence}
 \usepackage{caption}
 \captionsetup{font=small,labelfont=bf}
@@ -30,13 +29,32 @@
 \usepackage[capitalise,nameinlink]{cleveref}
 \widowpenalty=10000
 \clubpenalty=10000
+% Floats share pages with text wherever they fit; a page of floats alone must be nearly full.
+\renewcommand{\topfraction}{0.9}
+\renewcommand{\bottomfraction}{0.8}
+\renewcommand{\textfraction}{0.08}
+\renewcommand{\floatpagefraction}{0.85}
+\setcounter{topnumber}{3}
+\setcounter{totalnumber}{4}
 
 % \input inside a tabular breaks \bottomrule after it; the primitive input expands cleanly.
 \def\UrlBreaks{\do\/\do-\do.}
 \newcommand{\inputrows}[1]{\csname @@input\endcsname #1 }
 
+% The reproduction materials of this paper (task environments, authoring prompts, schemas, operators and recipes, the
+% examination's grading): one public repository, named and pinned here and nowhere else.
+\newcommand{\MaterialsRepo}{https://github.com/swedishembedded/continuous-learning-materials}
+\newcommand{\MaterialsName}{swedishembedded/continuous-learning-materials}
+\newcommand{\MaterialsCommit}{3b1f8a406092841f9b69bf6b4bd6649029921c55}
+% its first twelve digits, for the tables
+\makeatletter
+\def\materials@nine#1#2#3#4#5#6#7#8#9{#1#2#3#4#5#6#7#8#9\materials@three}
+\def\materials@three#1#2#3#4\relax{#1#2#3}
+\edef\MaterialsCommitShort{\expandafter\materials@nine\MaterialsCommit\relax}
+\makeatother
+
 \title{Continuous Learning from Executable Environments\\[0.3em]
-  \large Interpreter-labelled programs and tasks authored from a manual, judged on sealed exams}
+  \large Autonomous Skill Acquisition, Retention, and Transfer in Language Models}
 \author{Martin Schr\"oder\\Swedish Embedded AB\\\texttt{info@swedishembedded.com}}
 \date{}
 
@@ -45,14 +63,23 @@
 
 \input{sections/00-abstract}
 \input{sections/01-introduction}
-\input{sections/02-method}
-\input{sections/03-results}
-\input{sections/04-limitations}
+\input{sections/02-related}
+\input{sections/03-problem}
+\input{sections/04-framework}
+\input{sections/05-design}
+\input{sections/06-results}
+\input{sections/07-discussion}
+\input{sections/08-limitations}
+\input{sections/09-reproducibility}
+\input{sections/10-conclusion}
 
 \bibliographystyle{plain}
 \bibliography{references}
 
-\input{sections/90-appendix}
+\appendix
+\input{sections/90-appendix-artifacts}
+\input{sections/91-appendix-claims}
+\input{sections/92-appendix-results}
+\input{sections/93-appendix-records}
 \input{appendix-reproduction}
-\input{sections/91-appendix-records}
 \end{document}

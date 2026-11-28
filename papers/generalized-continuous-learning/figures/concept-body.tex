@@ -1,0 +1,25 @@
+% SPDX-License-Identifier: CC-BY-4.0
+% Copyright (c) 2026 Martin Schröder <info@swedishembedded.com>
+%
+% Figure (conceptual): how an executable environment turns a model's experience into competence, and where the
+% independent examination stands. No measured data.
+\begin{tikzpicture}[fig, every node/.append style={execute at begin node={\hyphenpenalty=10000\exhyphenpenalty=10000}}]
+  \def\dx{33mm}
+  \node[proc=okOrange!14, text width=24mm] (gen) at (0,0) {practice tasks are generated};
+  \node[proc=okBlue!10, text width=24mm] (att) at (\dx,0) {a model attempts each task};
+  \node[proc=okGreen!14, text width=24mm] (ver) at (2*\dx,0) {the environment runs the attempt and checks it};
+  \node[data, text width=24mm] (rec) at (2*\dx,-24mm) {verified attempts become training records};
+  \node[proc=black!6, text width=24mm] (train) at (\dx,-24mm) {the model is adapted on the records};
+  \node[data, text width=24mm] (model) at (0,-24mm) {the next model};
+  \begin{scope}[on background layer]
+    \node[lane=black!2, fit=(gen)(att)(ver)(rec)(train)(model), inner sep=7pt] (loop) {};
+  \end{scope}
+  \node[note, anchor=south west] at (loop.north west) {the learning loop: no person writes a task, a label or a solution};
+  \draw[flow] (gen) -- (att); \draw[flow] (att) -- (ver); \draw[flow] (ver) -- node[note, left] {only if the\\check passes} (rec);
+  \draw[flow] (rec) -- (train); \draw[flow] (train) -- (model); \draw[flow] (model) -- node[note, left] {repeat} (gen);
+  \node[proc=okGreen!14, text width=30mm] (exam) at (3*\dx+13mm,-12mm) {independent examination\\{\scriptsize tasks that no
+    stage of the loop reads}};
+  \coordinate (below) at ($(loop.south)+(0,-5mm)$);
+  \draw[measure] (model.south) |- (below) -| (exam.south);
+  \node[note, anchor=north] at ($(below)+(18mm,-0.5mm)$) {measured only: nothing returns from the examination to the loop};
+\end{tikzpicture}

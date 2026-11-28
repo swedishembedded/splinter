@@ -194,8 +194,8 @@ class Claims(unittest.TestCase):
         self.assertEqual(len(rows), 14)
         for r in rows.values():
             self.assertIn(r["claim"], self.claims, r["capability"])
-        self.assertEqual(rows["Continue improving on independent exams"]["status"], "not established")
-        self.assertEqual(rows["Continue improving on authored tasks"]["status"], "observed across multiple steps")
+        self.assertEqual(rows["Continue improving on the independent examination"]["status"], "not established")
+        self.assertEqual(rows["Continue improving on generated tasks"]["status"], "observed across multiple steps")
         self.assertEqual(rows["Acquire transferable Vim capabilities"]["status"], "demonstrated under tested conditions")
         self.assertEqual(rows["Improve efficiency of acquiring new skills"]["status"], "not established")
 

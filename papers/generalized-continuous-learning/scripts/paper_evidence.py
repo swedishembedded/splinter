@@ -47,7 +47,7 @@ TASK = "task"
 POOLED = "attempt slot, summed over training seeds"
 FAMILY = "program family and lineage"
 ARM_LABEL = {"b": "all verified", "c": "one per task", "d": "productive actions", "f": "shuffled requests",
-             "g": "outcome first", "s": "student only"}
+             "g": "outcome first", "s": "learner only"}
 STAGE_SCOPE = "evaluation stage (both arms)"
 ARM_SCOPE = "evaluation arm"
 

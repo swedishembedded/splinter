@@ -1,32 +1,21 @@
 % SPDX-License-Identifier: CC-BY-4.0
 % Copyright (c) 2026 Martin Schröder <info@swedishembedded.com>
 \begin{abstract}
-We measure whether a loop of authoring tasks, attempting them and training on the verified attempts improves a local model
-generation after generation, with no human-written training tasks or labels and every generation judged on exams no stage
-reads. The registered estimand is the exam pass rate per generation, per model size. On 100 hand-written Vim exams, the first
-generation of Qwen3-4B, trained on verified trajectories of tasks that a 27B model authored from Vim's user manual, passes 17 of
-400 attempts against its base's 0 of 393 (12 exams won, 0 lost, one-sided sign test $p=0.00024$), and the first generation
-of Qwen3-8B 22 to 28 of 400 in each of three training seeds against bases that pass none (16 to 20 exams won, none lost). At both sizes the second generation did not beat the first (4B: 13 against 11 of 400 exam attempts, 8 exams won and
-5 lost, $p=0.29$; 8B: 30 against 23, 12 won and 7 lost, $p=0.18$), lost nothing on the first generation's held-out tasks, and
-was not promoted. With the recipe defects this exposed fixed in place, three 8B generations ran unattended in under seven
-hours and each was promoted: each beats its predecessor on its own held-out authored tasks (generation~1 85 against 9 of 224
-attempts; generation~2 55 against 40 of 188; generation~3 59 against 45 of 196; only generation~1's step is certain to be
-significant in the registered test over tasks, which the evidence does not let us compute for the later two) without forgetting an
-earlier generation's; on the exams generations 2 and 3 do not beat their champions (30 against 30, 32 against 32 of 400),
-and generation~1's 25 of 400 against the base's 0 is excluded from claims because 2.25\% of the base's slots went
-uncounted (bound 2\%). At 4B the fixed loop's generation~1 passes exam attempts where the base passes none (11 of 400 attempts against 0; between 3 and 11 exams won, so the registered test over exams lies between
-$p=0.0005$ and $p=0.125$ and is not decided), generation~2 is not promoted, and generation~3 beats generation~1 on authored tasks (41 against 27 of
-196 attempts) but not on the exams (13 against 12). Over 3 to 5 training seeds per step, three of the four steps improve on held-out
-authored tasks (e.g.\ 8B generation~2: every one of four seeds passes more attempts than the champion) and none improves on the exams. A 27B learner is not run. The steps that lead there were each measured: an
-executable environment as the only judge of correctness (a Lua~5.1 interpreter, in a first family, raised a 4B model's share
-of a 2040-item sealed exam from 5.1\% to 13.2\% over four generations, +8.2 points [+5.1, +11.5], +3.3 [+0.7, +7.1] on program
-families no exam had used); oracle admission that replays every reference in the task image; outcome-first authoring (start and
-end files first, the request last), whose trajectories pass 42 of 1200 exam attempts against 22 for section-by-section tasks on
-a third of the records; and two controls. Trained on the same records with shuffled requests, the model passes no exam, so the
-gain comes from the pairing of request and action; trained on the 4B's own verified attempts alone, it passes none of 1166, so
-generation~1's gain comes from the 27B teacher's trajectories. On 228 hand-written practice tasks no candidate is worse
-than its base overall (the 4B's generation~1: 378 of 912 attempts against 138; the 8B's, in each of three seeds, 408 to 463 against 134 to 139). Against the operational definition of continuous
-self-improvement stated in the introduction, the first generation holds at both sizes; after the fixes three 8B
-generations each improve within the authored task distribution, at 4B two of three steps do, and the only claimable exam step is
-the 4B's first.
+A language model that completes a task does not thereby become better at similar tasks: its experience is not kept. When the
+correctness of an attempt is decided by executing it, that experience can become supervision without any human-written task,
+label or solution. We study a framework that generates practice tasks, verifies attempts by execution, trains low-rank
+adapters on the verified records and repeats, and we evaluate every candidate on examinations excluded from the training
+pipeline. Two environments are studied: predicting the output of Lua programs, and editing files in Vim through a tool. In
+Lua, four independently trained lineages of a 4-billion-parameter model raise mean examination accuracy from
+\ev{lua/gen4-over-base/before-pct}\% to \ev{lua/gen4-over-base/after-pct}\% over four generations; successive improvement is
+statistically supported for the first two. In Vim, trajectories on tasks authored automatically from the user manual enable
+the same model to solve independent examination tasks that its base never solves. A shuffled-request control produces no
+examination success, and tasks authored outcome first transfer more than tasks authored section by section, from fewer
+records. Transfer is not demonstrated in the tested learner-only condition. An iterative protocol ran three generations
+unattended at two model sizes: the first generation improves on held-out generated tasks at both sizes, later generations
+show further observed gains there, and no later generation shows a gain on the independent examination. Replications of
+individual training steps over training seeds reproduce this distinction. The results demonstrate continuous learning as a
+working process, with acquisition, transfer and retention measured separately, and they leave sustained generalized
+self-improvement as an open objective. We provide the protocols, a claim registry computed from the evidence, artifact
+manifests and reproduction procedures.
 \end{abstract}

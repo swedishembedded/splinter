@@ -1,0 +1,118 @@
+% SPDX-License-Identifier: CC-BY-4.0
+% Copyright (c) 2026 Martin Schröder <info@swedishembedded.com>
+\FloatBarrier
+\section{Registrations and internal names}\label{app:registrations}
+
+\begin{sloppypar}\hbadness=4000
+\paragraph{Lua.} The Lua experiment is registered as RSI5 (\texttt{prereg/rsi5.md}, launch record
+\texttt{prereg/rsi5-launch.md}). Its examination is the examiner's exam~G. Its three criteria are evaluated by
+\texttt{scripts/rsi5\_criteria.py} from the examiner's verdict: G1, every generation better than its predecessor
+(\ev{lua/criterion/G1}); G2, the fourth generation at least five points above the base (\ev{lua/criterion/G2}); G3, a gain
+on the families never examined before (\ev{lua/criterion/G3}). The files \texttt{prereg/rsi6.md} and
+\texttt{prereg/rsi7.md} register experiments that are not part of this paper.
+\end{sloppypar}
+
+\paragraph{Vim.} The Vim experiments are registered in the roadmap file
+\nolinkurl{.agents/roadmap/source-to-transfer.md} of the learning controller's repository: the training-material
+experiment at commit \texttt{c319ff4c3}, before any condition trained, with the outcome-first condition added at
+\texttt{66277f180}, also before any condition trained; the iterated loop per model size as the primary estimand at
+\texttt{7ddad366e}, before any second-generation examination result; and the training-step replications before any result
+of a replication. The registration letters its conditions, and the evidence files keep the letters
+(\texttt{arm-<letter>-s<seed>}): A the base, B all verified, C one per task, D productive actions, F the shuffled-request
+control, G outcome first, S learner only. The held-out generated tasks are its measurement T1 and the examination T2 and T4.
+In the evidence files the iterative protocol of the main text is the \texttt{rerun} record of each model size, and the
+earlier iterative runs of \cref{app:earlier} are the \texttt{loop} record.
+
+\paragraph{The long-term objective as an operational definition.} After the first Vim generation had been examined, and
+before any verdict against it, the following definition was written down so that claims would be scoped by a fixed
+statement. A loop \emph{improves itself continuously} when, run from a recipe with no human-written training tasks, no human
+labels and no human intervention between generations, it shows across at least three successive generations: (a) each
+generation beats its predecessor on examinations that no generation trained on, under a registered paired test; (b) no
+generation regresses on skills earlier generations had, by a registered rule; (c) the gains hold across seeds and beat a
+shuffled-request control; (d) the loop restarts end to end from the recipe and frozen binaries with no manual step. A part
+that was not measured is unmet. This is the long-term objective of \cref{sec:introduction}, not the criterion of success of
+this paper. Scored against it: part (a) holds for the first two Lua generations and is not established for any Vim step
+after the first; part (b) was met as a release rule and not established as a test; part (c) holds for the first Vim
+generation of the training-material experiment; part (d) was not measured. The definition is not met.
+
+\FloatBarrier
+\section{Deviations}\label{app:deviations}
+
+\paragraph{Lua.} Four deviations, all made before any candidate was examined, are recorded beside the registration: the
+planning target of the learner's own acceptance rule, the proposer's state moved to memory, one lineage's last generation
+moved to another accelerator, and the fourth generation's proposal budget raised. None changes a proposal, a training record
+or an acceptance decision.
+
+\paragraph{Vim.} In the order they were made, one line each.
+\begin{enumerate}
+\item The outcome-first condition was added, and the comparison family grew to four, before any condition trained.
+\item The source is the text of the manual as Vim ships it, not a scan of its printed form as first planned.
+\item The authoring run was restarted once after a hardware failure. Its authoring, review, task and admission stages were
+  reused and every attempt was collected again; no attempt of the first run is used.
+\item The model servers ran without speculative decoding; the sampled distribution is unchanged.
+\item The operational definition of \cref{app:registrations} was written after the first generation was examined and before
+  any verdict against it; it adds no registered comparison.
+\item The learner-only condition was added after the registered family had been decided, and is decided outside it. Two of
+  its three evaluation stages lost more attempts to infrastructure than the bound allows and were not repeated; its held-out
+  tasks were not evaluated. The result is excluded from claims.
+\item The iterated loop per model size became the primary estimand before any second-generation examination result.
+\item The registration named a second teacher model from the second generation on; it was not used.
+\item Two generations were first run under an earlier iterative protocol (\cref{app:earlier}). The iterative protocol of the
+  main text (\cref{sec:m-loop}) then replaced it, and three generations were run under it from the authoring stage. The
+  examination, the authored tasks and the registered tests are the same in both.
+\item In the iterative protocol, the 8B first-generation examination left \ev{B/8B/g1/exam/base-uncounted} of the base's
+  \ev{B/8B/g1/exam/base-scheduled} attempts uncounted, above the bound. In each, the base model repeated itself inside a
+  tool call until the agent ended the attempt; the attempt was recorded as a refused request, retried and left uncounted.
+  One counting rule was kept for all generations, and the comparison is excluded as registered.
+\item The evaluation stages of the iterative protocol and of its replications recorded their paired tests over attempt
+  slots, where the registration specifies tasks; the paper reports the bounds of the task-level test
+  (\cref{sec:d-statistics,app:claims}).
+\item The 4B run of the iterative protocol was paused during its first generation and resumed from its recorded state
+  after the 8B run.
+\item The routing of requests across accelerators was changed during the runs. It changes throughput, not what is measured.
+\item One interrupted stage left an attempt's sandbox behind, which was removed by hand: a manual step.
+\item Additional teacher attempts were made on tasks the teacher had not solved in the second and third generations, for the
+  published dataset only; nothing was trained on them.
+\end{enumerate}
+
+\FloatBarrier
+\section{Earlier iterative runs}\label{app:earlier}
+
+This section records, for completeness, the results of the earlier iterative protocol. They are not part of the paper's
+argument and are not a first part of the sequence shown in \cref{sec:r-loop}. Under the earlier protocol each generation
+trained a fresh adapter from the base on the verified attempts of teacher and learner together, with earlier generations'
+records as replay, under a fixed number of training steps.
+
+\emph{First generation.} The 4B first generation is seed~3 of the outcome-first condition of \cref{sec:r-authoring}. It
+passed \ev{A/4B/g1/exam/cand-passes} of \ev{A/4B/g1/exam/cand-counted} examination attempts against its base's
+\ev{A/4B/g1/exam/base-passes} of \ev{A/4B/g1/exam/base-counted}, winning \ev{A/4B/g1/exam/wins} tasks and losing
+\ev{A/4B/g1/exam/losses} (one-sided sign test over tasks, $p=\ev{A/4B/g1/exam/task-p}$): \ev{A/4B/g1/exam/outcome}. The 8B
+first generation passed \ev{A/8B/g1/exam/cand-passes}, \ev{A/8B/g1.seed1/exam/cand-passes} and
+\ev{A/8B/g1.seed2/exam/cand-passes} of \ev{A/8B/g1/exam/cand-counted} attempts in three training seeds against bases that
+passed none. In all three the base lost more attempts to infrastructure than the bound allows
+(\ev{A/8B/g1/exam/uncounted}, \ev{A/8B/g1.seed1/exam/uncounted} and \ev{A/8B/g1.seed2/exam/uncounted} of
+\ev{A/8B/g1/exam/base-scheduled}), so these comparisons are excluded.
+
+\emph{Second generation.} Against its first-generation champion in the same stage, the 4B second generation passed
+\ev{A/4B/g2/exam/cand-passes} examination attempts against \ev{A/4B/g2/exam/base-passes}
+(\ev{A/4B/g2/exam/wins} tasks won, \ev{A/4B/g2/exam/losses} lost, $p=\ev{A/4B/g2/exam/task-p}$), and the 8B second
+generation \ev{A/8B/g2/exam/cand-passes} against \ev{A/8B/g2/exam/base-passes} (\ev{A/8B/g2/exam/wins} won,
+\ev{A/8B/g2/exam/losses} lost, $p=\ev{A/8B/g2/exam/task-p}$): both \ev{A/8B/g2/exam/outcome}. On the first generation's
+held-out tasks the second generations passed \ev{A/4B/g2/retention-g1/cand-passes} against
+\ev{A/4B/g2/retention-g1/base-passes} at 4B and \ev{A/8B/g2/retention-g1/cand-passes} against
+\ev{A/8B/g2/retention-g1/base-passes} at 8B; against a margin of \ev{const/retention-margin-pp} points, applied post hoc,
+retention is supported. Neither second generation was accepted by that protocol's release rule.
+
+\FloatBarrier
+\section{Other measurements}\label{app:other}
+
+\paragraph{Lua.} The learner's own acceptance rule, on its development tasks, accepted every generation, including the
+third and fourth, whose steps on the examination are inconclusive (\cref{tab:lua}); it did not detect the plateau. A
+descriptive examination of the same candidates with the reasoning mode switched on
+(\nolinkurl{data/rsi5-groups-G-thinking.json}) was inconclusive.
+
+\paragraph{Vim.} Leaving unproductive actions untrained changed nothing measurable, and keeping one solution per task
+taught less than keeping all verified solutions, from fewer records (\cref{app:full}). On the held-out generated tasks the
+shuffled-request control passed \ev{arms/f-vs-base/target/cand-passes} of \ev{arms/f-vs-base/target/cand-counted} attempts
+against its base's \ev{arms/f-vs-base/target/base-passes} (\ev{arms/f-vs-base/target/wins} tasks won,
+\ev{arms/f-vs-base/target/losses} lost; exploratory, outside the registration).

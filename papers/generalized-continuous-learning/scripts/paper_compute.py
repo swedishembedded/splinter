@@ -18,6 +18,8 @@ from __future__ import annotations
 import json
 import os
 
+from paper_evidence import ARM_LABEL
+
 
 def row(stage, scope, work, seconds=None, devices=None, source="", note="") -> dict:
     return {"stage": stage, "scope": scope, "work": work, "seconds": seconds, "devices": devices,
@@ -51,7 +53,7 @@ def accounting(data: str, ev: dict) -> dict:
         rs = [r for r in m["arm_training"] if r["arm"] == arm]
         seconds = sum(r["lead_seconds"] + r["timed_seconds"] + r["tail_seconds"] for r in rs)
         assert all(r["devices"] == 1 for r in rs), "an arm training reports more than one device"
-        rows.append(row(f"Vim arm {arm}: adapter training", f"{len(rs)} seeds, one card each",
+        rows.append(row(f"Vim training, condition {ARM_LABEL[arm]}", f"{len(rs)} seeds, one card each",
                         f"{rs[0]['records']} records, {sum(r['steps_completed'] for r in rs)} steps completed, "
                         f"{sum(r['row_tokens'] for r in rs) / 1e6:.1f}M row tokens", seconds, 1, src,
                         "model load, base and tuned scoring included; " + rs[0]["device"]))
@@ -67,9 +69,11 @@ def accounting(data: str, ev: dict) -> dict:
     facts["compute/arms/device"] = m["arm_training"][0]["device"]
 
     mode = {"material2": "section by section", "backward2": "outcome first"}
+    stage_name = {"oracle": "admission replay", "reproduce-attempts": "teacher reaching the end states",
+             "student-attempts": "learner attempts", "teacher-attempts": "teacher attempts"}
     for r in m["rollouts"]:
-        rows.append(row(f"Vim authoring ({mode[r['run']]}): {r['stage']}", "several cards behind a router",
-                        f"{r['trials']} trials, {r['physical_attempts']} physical attempts, {r['counted']} counted, "
+        rows.append(row(f"Vim authoring ({mode[r['run']]}): {stage_name[r['stage']]}", "several cards behind a router",
+                        f"{r['trials']} attempts, {r['physical_attempts']} physical attempts, {r['counted']} counted, "
                         f"{r['verified_successes']} verified", None, None, src, "no duration recorded"))
         k = f"compute/rollouts/{r['run']}/{r['stage']}"
         facts.update({f"{k}/trials": r["trials"], f"{k}/physical-attempts": r["physical_attempts"],

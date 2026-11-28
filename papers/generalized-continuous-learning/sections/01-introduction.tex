@@ -2,63 +2,98 @@
 % Copyright (c) 2026 Martin Schröder <info@swedishembedded.com>
 \section{Introduction}\label{sec:introduction}
 
-Continuous learning in the sense of this paper is not training on everything a model encounters. It is a system that turns
-verified experience into competence that is reused: every generation better than the last on tasks it never trained on, earlier
-competence retained, and, ultimately, new task families acquired faster than before. Each of these is a separate measurement,
-and none follows from a rising training score. A companion paper~\cite{frontier2026} showed that a 4B model trained on programs
-it proposed itself, labelled by a Lua~5.1 interpreter, roughly doubled its accuracy at predicting program output on a fresh exam
-over three generations.
+A language model that has just completed a task is no better at the next similar task than it was before. What it did, what
+the tools answered and whether the result was right are gone when the conversation ends. Models improve when someone prepares
+a dataset and trains them on it, and preparing that dataset (writing tasks, labelling answers, checking solutions) is the
+expensive part.
 
-\paragraph{Scope.} This paper asks whether the same three systems (Splinter as the learning controller, Sven as the model
-client, Brain as the serving and training engine) produce continuous improvement: every generation better than its predecessor
-on held-out exams judged by a separate examiner, with retention and the compute spent reported beside the gain, and on task
-families beyond the first. A finding belongs here if it changes what is claimed about, or how one would measure, improvement
-across successive generations of a model taught by an executable environment. The question it builds towards is whether
-learning makes further learning cheaper.
-
-\paragraph{Operational definition.} The loop \emph{improves itself continuously} when, run as a recipe
-with no human-written training tasks, no human labels and no human intervention between generations, it shows across at least
-three successive generations: (a) each generation beats its predecessor (generation~1: the base) on sealed exams that no
-generation trained on, under a registered paired test; (b) no generation regresses on skills earlier generations had, by a
-registered forgetting gate; (c) the gains hold across seeds and beat a shuffled-request control, which keeps the training
-records and their tool-use format but pairs each record with another task's request; (d) the loop restarts end to end from the
-recipe and the frozen binaries with no manual step. A part that was not measured is unmet. The definition was written
-after the first generation of the Vim family had been examined and before any verdict against it
-(\cref{app:deviations}); the Lua run was registered under its own criteria, which correspond to part~(a).
-
-\paragraph{Primary estimand.} The exam pass rate per generation of the autonomous outcome-first loop
-(\cref{sec:m-loop}), per model size, each generation against the base and against the previous champion on the 100 Vim exams,
-registered before any generation-2 exam result existed (\cref{app:registrations}). \Cref{fig:loop} shows what has been
-measured so far: generation~1 of Qwen3-4B passes \LoopFourGOnePasses{} of \LoopFourGOneAttempts{} exam attempts and
-generation~1 of Qwen3-8B \LoopEightGOnePasses{} to \LoopEightRepOnePasses{} of 400 in each of three training seeds, where
-both bases pass none. At both sizes the second generation did not beat the first and was not promoted; later
-generations are running and are not estimated.
+Some environments remove that cost. A program can be run, and its output is then a fact. A file can be edited by commands, and
+a check can compare the file that results with the file that was wanted. In such an \emph{executable environment} the
+correctness of an attempt is decided by execution, so an attempt that passes is a worked solution that nobody had to write,
+and one that fails is known to have failed. A system can then generate practice tasks, let a model attempt them, keep what the
+environment verifies, train on it, and repeat (\cref{fig:concept}).
 
 \begin{figure}[htbp]
 \centering
-\input{figures/loop-body}
-\caption{The headline: exam pass rate by generation of the loop, per model size, with the base at generation~0. Generation~1
-of Qwen3-4B (one seed: \LoopFourGOnePasses{} of \LoopFourGOneAttempts{} attempts, Wilson 95\% interval) and of Qwen3-8B
-(three training seeds, mean \LoopEightMeanPct\%, bar: range of the seeds, open triangles: the seeds) pass exams their paired
-bases never pass. Generation~2 (open circle: 4B, open triangle: 8B; Wilson intervals) did not beat the generation-1 champion measured in
-the same stage (crosses) at either size and was not promoted. The 27B teacher passes \TeacherExamPct\% of its attempts on
-the same exams. The shaded generations are running and have no measurement yet.}\label{fig:loop}
+\input{figures/concept-body}
+\caption{Turning experience into competence. An executable environment decides which attempts were correct, so the verified
+ones can be used as training material without a person writing a task or a solution. The examination stands outside the
+loop: it measures each model and returns nothing to training, task generation or the choice of a model. (Conceptual diagram;
+no measured data.)}\label{fig:concept}
 \end{figure}
 
-\paragraph{The method, step by step.} \Cref{sec:method} describes one method; \cref{sec:results} reports what each step was
-tested on and what it measured, in the order they build towards the loop:
+The question that decides whether such a loop is useful is whether the competence it produces extends beyond its own practice
+material. A model can get better at the tasks the system generates without getting better at anything else. Answering the
+question needs measurements the loop cannot influence: tasks that no stage of the pipeline reads, graded apart from it.
+
+\paragraph{Continuous learning, and what it is not.} In the machine-learning literature, continual learning means acquiring
+knowledge from experience that arrives incrementally while preserving what was learned
+earlier~\cite{mccloskey1989catastrophic,kirkpatrick2017overcoming,rolnick2019experience}. It does not require that every
+round improves every independent benchmark. We use \emph{continuous learning} in that sense, for a process with three
+measurable parts: \emph{acquisition} (the model improves on tasks of the kind it practised, held out from training),
+\emph{transfer} (it improves on an independent examination) and \emph{retention} (it keeps what earlier rounds acquired).
+\emph{Generalized continuous self-improvement} is a stronger property: successive models that keep improving on independent
+distributions, retain what they had, and acquire new skills at falling cost. It fuses continual learning with autonomous
+curriculum generation, sustained out-of-distribution generalization and learning to learn. We treat it as the long-term
+research objective that our measurements are scored against, and we do not claim it.
+
+\paragraph{Scope.} We demonstrate a functioning approach to continuous learning from executable environments, in which
+language models acquire new training experience through automatically generated tasks, executable verification and successive
+model adaptation. Across two experimental environments we measure cumulative learning, independent skill transfer and
+retention of previously acquired capabilities. We further investigate the conditions under which successive learning
+iterations produce continued improvement, and we identify the limitations that currently prevent sustained generalized
+improvement. A finding belongs in this paper if it changes what is known about, or how one would measure, improvement across
+successive models taught by an executable environment.
+
+\paragraph{What was achieved.} The capabilities build on one another, and the evidence for them is not uniform.
+\begin{itemize}
+\item \emph{Generating learning experience and verifying it by execution} is demonstrated in both environments: programs
+  labelled by an interpreter, and editing tasks authored from a manual, each admitted only after its reference solution was
+  replayed in the task's own environment.
+\item \emph{Converting experience into competence} is demonstrated. With an interpreter as the only source of labels, a
+  4-billion-parameter model's accuracy on an independent examination of Lua program output rose from
+  \ev{lua/gen4-over-base/before-pct}\% to \ev{lua/gen4-over-base/after-pct}\% over four generations, in each of four
+  independently trained lineages.
+\item \emph{Transfer to independent tasks} is demonstrated under the tested conditions. Trained on verified trajectories of
+  automatically authored Vim tasks, the same model solved examination tasks written by hand for a Vim course, none of which
+  its base ever solved; a control trained on the same trajectories with the requests shuffled solved none.
+\item \emph{Repeating the process while retaining capabilities} has promising evidence. An iterative protocol ran three
+  generations at two model sizes without intervention and accepted or rejected each candidate by rule; the first generation's
+  gain on held-out generated tasks is statistically supported, later gains there are observed, and every accepted candidate
+  met the retention rule.
+\item \emph{Continued improvement on independent examinations} is open. After the first generation, no step showed a gain on
+  the Vim examination, in the iterative runs or in their replications over training seeds.
+\item \emph{Becoming better at acquiring new skills} is open: the evidence does not allow learning efficiency to be compared
+  across generations.
+\end{itemize}
+
+\paragraph{Research questions.} The paper is organized around five questions. They are an editorial organization of
+experiments that were registered separately before their results (\cref{app:registrations}), not a registration themselves.
+\begin{description}
+\item[RQ1] Can an executable environment alone supply enough supervision for a model to improve? (\Cref{sec:r-pool})
+\item[RQ2] Can automatically authored practice tasks teach skills that transfer to an independent examination?
+  (\Cref{sec:r-authoring})
+\item[RQ3] Which sources and selections of training material produce that transfer? (\Cref{sec:r-supervision})
+\item[RQ4] Does repeating the process produce sustained improvement? (\Cref{sec:r-loop})
+\item[RQ5] Are earlier capabilities retained, and does learning become more efficient? (\Cref{sec:r-retention})
+\end{description}
+
+\paragraph{Contributions.}
 \begin{enumerate}
-\item an executable environment as the only judge of correctness (\cref{sec:m-teacher});
-\item a separate examiner that holds sealed exams and returns only aggregate verdicts (\cref{sec:m-examiner});
-\item a growing pool of interpreter-labelled programs, retrained from the base at each generation (Lua; \cref{sec:r-pool});
-\item practice tasks authored from raw source material, Vim's user manual (\cref{sec:r-authoring});
-\item oracle admission of each task in the task image (\cref{sec:r-admission});
-\item outcome-first authoring (\cref{sec:r-outcome});
-\item verified trajectories trained into adapters, measured against the base and a shuffled-request control on sealed exams
-  (\cref{sec:r-adapters});
-\item the separation of the teacher's trajectories from the learner's own (\cref{sec:r-teacher});
-\item the iterated loop per model size (\cref{sec:r-loop}), and retention on hand-written practice tasks
-  (\cref{sec:r-retention}).
+\item A learning framework in which executable verification is the only source of supervision, with the independent
+  examination kept outside the loop that trains and releases models (\cref{sec:method}).
+\item Outcome-first generation of practice tasks for a tool-using agent, in which the request is written only after a
+  verified solution exists; it is a variant of the backward construction of Su et al.~\cite{su2025learnbyinteract}
+  (\cref{sec:m-outcome}).
+\item An empirical study of transfer and of the training material that produces it, with a shuffled-request control and
+  registered tests (\cref{sec:r-authoring,sec:r-supervision}).
+\item An analysis of iterated learning that separates improvement on held-out generated tasks from improvement on an
+  independent examination, and shows that the first can continue while the second is not observed (\cref{sec:r-loop}).
 \end{enumerate}
-\Cref{sec:limitations} gives the verdict against the definition and the limitations. Registrations, internal run names,
-deviations, the measurements that showed no gain, and the datasets, models and builds are in the appendix.
+
+\Cref{sec:related} places the work in the literature. \Cref{sec:problem} defines the terms and the three measured
+quantities, \cref{sec:method} the framework with a worked example from the recorded data, and \cref{sec:design} the
+experiments and their statistics. \Cref{sec:results} answers the research questions in order and closes with a ledger of
+what was and was not established. \Cref{sec:discussion,sec:limitations,sec:reproducibility} discuss the findings, their
+limits and how to reproduce them. Every empirical number in the paper is generated from the evidence files by one pipeline,
+and the status of every claim is computed from that evidence (\cref{app:claims}).

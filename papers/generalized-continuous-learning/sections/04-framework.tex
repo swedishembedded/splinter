@@ -1,0 +1,156 @@
+% SPDX-License-Identifier: CC-BY-4.0
+% Copyright (c) 2026 Martin Schröder <info@swedishembedded.com>
+\section{Learning framework}\label{sec:method}
+
+The framework is one loop, instantiated in two environments (\cref{fig:method}). We introduce it in the order in which a
+single piece of experience moves through it: one task, one attempt, one record, one generation, and then the repetition.
+
+\subsection{One task, one attempt, one record}\label{sec:m-teacher}
+
+\Cref{fig:example} shows a real learning experience in each environment, copied from the recorded data.
+
+In the Vim environment the model is an agent with a single tool. A call to the tool runs a list of Ex commands (the commands
+one types after a colon in Vim) in a fresh Vim on the task's files and returns what Vim printed and what changed. The task
+in panel~A asks for two small edits to a changelog. The attempt shown is one tool call with five commands; Vim reports the
+two changed lines; a hidden check, which the agent cannot read, compares the files left behind with the expected files and
+passes. The request, the starting file, the action and the response together are one training record. Nothing in it was
+written by a person: the files and the request came from a model, the solution from a model, and the verdict from Vim.
+
+In the Lua environment the task is to predict what a program prints. The program in panel~B was proposed by the model
+itself; a pinned Lua~5.1 interpreter ran it and printed \texttt{violet2}. The model had predicted the output four times and
+was wrong each time, so the program and the interpreter's output became a record.
+
+\begin{figure}[htbp]
+\centering
+\resizebox{\linewidth}{!}{\input{figures/example-body}}
+\caption{One real learning experience in each environment, from the recorded data. A: an automatically authored Vim task
+(identifier \texttt{backward-46d5246e}), the teacher model's verified attempt and what became the training record; the
+request is abridged at the mark [...]. B: a Lua program proposed in the first generation of one lineage (identifier
+\texttt{prop-f71e30f7abb31903}), the interpreter's output, and the base model's recorded predictions. Green marks what the
+environment decided.}\label{fig:example}
+\end{figure}
+
+The two environments differ in one respect that matters later. The Lua interpreter supplies the correct answer whether or
+not the learner found it, so the learner can be taught exactly the programs it gets wrong. Vim supplies only a verdict. To
+teach the sequence of actions, somebody must first have produced a verified trajectory: the learner itself, or a teacher.
+
+\subsection{Generating practice: a pool of programs the model mispredicts}\label{sec:m-pool}
+
+Each generation of the Lua experiments repeats one cycle, the cycle of the companion paper~\cite{frontier2026}. The current
+champion proposes Lua~5.1 programs from three sections of the language manual, and the interpreter runs them and records
+their output. The champion predicts each program's output four times at temperature~1.0, and a program is kept when at least
+one prediction is wrong. A fresh adapter is trained from the base on every program kept so far, each record pairing the
+program with the interpreter's output. The pool doubles at every generation. A candidate replaces the champion only if it
+passes a rule on development tasks of the learner's own; the examination is not consulted.
+
+\subsection{Generating practice: tasks authored from a manual}\label{sec:m-authoring}
+
+The Vim experiments start from the text of the user manual of Vim~9.1, split into
+\ev{funnel/forward/stage/sections/items} items of at most about 1500 words. A teacher model, larger than the learner, acts as
+\emph{task author}. In the first authoring mode, \emph{section by section}, the author proposes for each item tasks of one to
+six Ex-command steps, each with a request, starting files and a reference solution. Vim runs every reference; a reference
+that Vim refuses is repaired once by the author; the same model, as reviewer, checks each result against its request.
+Malformed tasks, references that change nothing or raise an error in Vim, duplicates, and requests that quote the
+reference's commands are rejected.
+
+\paragraph{Admission by replay.}\label{sec:m-admission} A task is admitted only if its reference solution, replayed inside
+the task's own environment, passes the task's own check, with files compared as exact bytes. A task that cannot be solved by
+its own reference is never attempted, so it cannot produce a record.
+
+\subsection{Outcome-first authoring}\label{sec:m-outcome}
+
+Writing a request and then inventing its solution has a weakness. The request is written before anyone knows what a correct
+result looks like, so it can be ambiguous, and the reference can satisfy the letter of the request by an edit no user would
+want. The tasks also tend to be as small as the section they came from.
+
+\emph{Outcome-first authoring} reverses the order: specify the outcome, verify a solution, then write the request.
+\begin{enumerate}
+\item For each item the author proposes the starting files and the desired end files of a job of several changes. There is
+  no request yet.
+\item The teacher must reach each end state with the Vim tool, within four attempts.
+\item The teacher's commands must reproduce the end state when Vim replays them, and must edit the files rather than retype
+  them.
+\item Only then is the request written, from the files before and after, and the teacher's verified solution becomes the
+  reference. A request that quotes most of the target or of the solution is refused.
+\end{enumerate}
+The task of \cref{fig:example} was made this way. Writing the instruction after the interaction is the backward
+construction of Su et al.~\cite{su2025learnbyinteract}, who synthesise agent trajectories from documentation and summarise
+each into an instruction afterwards. Our variant fixes the end state before any interaction, requires the solution to
+replay, and filters requests that leak it.
+
+\subsection{From verified attempts to an adapter}\label{sec:m-adapters}
+
+Every admitted task is attempted by the learner (eight attempts) and by the teacher (four), each attempt within a budget of
+60 turns and 16384 completion tokens. The verified attempts are the pool from which training sets are drawn, and a tenth of
+each authoring mode's tasks is held out from every training set. A low-rank adapter (rank~16) is trained on the chosen
+records by supervised fine-tuning: the model is trained to produce the recorded actions given the request and the
+environment's responses so far. This is not reinforcement learning; there is no reward signal in the objective, only a
+filter on which trajectories are imitated. A checkpoint is chosen by validation loss on records set aside from the training
+set. No examination result selects a checkpoint, a recipe, a seed or a mix of data. The hyperparameters are in
+\cref{app:hyper}.
+
+\begin{figure}[htbp]
+\centering
+\resizebox{\linewidth}{!}{\input{figures/method-body}}
+\caption{The framework as one loop over both environments. Each ends in the same steps: an adapter trained on records the
+environment verified, a release rule that accepts or rejects the candidate on held-out generated tasks, and the accepted
+model as the champion that proposes or attempts the next generation's tasks. The independent examination is outside the
+loop (dashed): it measures candidates and champions and selects nothing. Boxes with a bar on the left are stored artefacts;
+rounded boxes are processes, green where the environment decides.}\label{fig:method}
+\end{figure}
+
+\subsection{Repeating the process}\label{sec:m-loop}
+
+A generation of the Vim loop has six steps: author new outcome-first tasks from the manual under that generation's authoring
+rule; let the champion and the teacher attempt them; train a candidate on verified records; evaluate the candidate and the
+champion side by side; apply the release rule; and, if the candidate is accepted, make it the champion. The \emph{iterative
+protocol} studied in \cref{sec:r-loop} fixes these choices:
+\begin{itemize}
+\item \emph{Training material.} The training and validation records are the teacher's verified attempts on the new tasks.
+  The champion's own verified attempts enter as replay, at most one per task, drawn at random at half the sampling rate.
+\item \emph{Starting point.} The first generation trains a fresh adapter from the base. Later generations continue the
+  champion's adapter at half the learning rate. Every generation has the same budget of about 1.9 passes over its records.
+\item \emph{Release rule.} A candidate is accepted when it improves on its own generation's held-out tasks (a paired
+  one-sided sign test at $\alpha=\ev{const/alpha}$ with a positive difference) and is retained on every earlier generation's
+  held-out tasks (no significant loss, and a pass-rate difference not below $-\ev{const/retention-margin-pp}$ percentage
+  points), with at most \ev{const/uncounted-bound-pct}\% of the evaluation's attempts lost to infrastructure.
+\item \emph{No other input.} The examination never selects, stops, filters or authors anything.
+\end{itemize}
+
+\subsection{The independent examination}\label{sec:m-examiner}
+
+The learner never controls grading. In the Lua experiments a separate examiner draws the examination from its own program
+generator with a seed only it holds, excludes any item that matches a program a candidate trained on, runs every candidate
+on a pinned build, grades each answer by the interpreter's output and returns aggregate verdicts that carry an authentication code. In the Vim
+experiments the examination is the \ev{const/exams} tasks that form the evaluation side of a Vim course written by hand:
+each combines several ideas, none was authored from the manual, and no stage that produces training data, chooses a
+checkpoint or releases a model reads them. Every candidate is measured beside its reference model in the same evaluation
+stage.
+
+The two examinations are not equally protected. The Lua items are generated privately and freshly, so they cannot be in
+anyone's pre-training data. The Vim examination tasks are published, and the base models, the teacher and the task author
+may have seen them before we received those models~\cite{sainz2023nlp}. That the base learners pass none of them is evidence
+against memorised solutions in the learner; it says nothing about the teacher or the author. Both examinations are excluded
+from our training pipeline; only the Lua examination is also resistant to contamination.
+
+\subsection{Implementation}\label{sec:m-implementation}
+
+The framework is described above without reference to our software. \Cref{tab:mapping} maps its roles to the components
+that implement them; the components are named only here and in the appendices.
+
+\begin{table}[htbp]
+\centering\small
+\begin{tabular}{@{}>{\raggedright\arraybackslash}p{58mm}>{\raggedright\arraybackslash}p{92mm}@{}}
+\toprule
+Role in the framework & Implementation \\
+\midrule
+Learning controller: runs the stages of a generation, builds training sets, applies the release rule & Splinter \\
+Agent and tool execution: one attempt of a model on a task & Sven \\
+Inference and optimisation: serving models, training adapters & Brain \\
+Task environments, authoring prompts, schemas and recipes, examination grading & the reproduction materials of this paper
+(\nolinkurl{\MaterialsName}) \\
+\bottomrule
+\end{tabular}
+\caption{Roles of the framework and the software that implements them (repositories and revisions in
+\cref{app:artifacts}).}\label{tab:mapping}
+\end{table}

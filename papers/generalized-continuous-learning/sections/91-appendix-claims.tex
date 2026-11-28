@@ -1,0 +1,50 @@
+% SPDX-License-Identifier: CC-BY-4.0
+% Copyright (c) 2026 Martin Schröder <info@swedishembedded.com>
+\FloatBarrier
+\section{Claim registry and unit of analysis}\label{app:claims}
+
+Every statement of result in the abstract, the results and the conclusion corresponds to a claim in
+\nolinkurl{data/claims.json}. A claim names its question, its unit of analysis, the comparisons it rests on and the rule
+that combines them; its status is computed from the outcomes of those comparisons by \nolinkurl{scripts/paper_claims.py},
+and the build fails when the committed registry differs from what the evidence gives. \Cref{tab:claims} lists the claims.
+A claim resting on an excluded comparison cannot be supported, and a claim marked exercised states only that a mechanism
+ran and produced the counts named. Claims about the earlier iterative runs (\cref{app:earlier}) are kept for the record and
+are not used in the main text.
+
+{\scriptsize
+\setlength{\tabcolsep}{3pt}
+\begin{longtable}{@{}>{\raggedright\arraybackslash}p{39mm}>{\raggedright\arraybackslash}p{43mm}>{\raggedright\arraybackslash}p{36mm}>{\raggedright\arraybackslash}p{8mm}>{\raggedright\arraybackslash}p{19mm}@{}}
+\caption{The claim registry: each claim, its unit of analysis, whether its test was registered before the result, and its
+computed status.}\label{tab:claims}\\
+\toprule
+Claim & Question & Unit of analysis & Reg. & Status \\
+\midrule
+\endfirsthead
+\toprule
+Claim & Question & Unit of analysis & Reg. & Status \\
+\midrule
+\endhead
+\inputrows{generated/claims-table.tex}
+\bottomrule
+\end{longtable}
+}
+
+\paragraph{Unit of every recorded test.} \Cref{tab:units} gives, for each evidence file, the unit over which its recorded
+wins and losses were counted, established from the software that computed them. Where the unit is the attempt slot, the
+paper never uses the recorded $p$-value as a test: it reports the exact range of the task-level test that the counts allow
+(\cref{sec:d-statistics}).
+
+\begin{table}[htbp]
+\centering\scriptsize
+\setlength{\tabcolsep}{3pt}
+\begin{tabular}{@{}>{\raggedright\arraybackslash}p{58mm}r>{\raggedright\arraybackslash}p{28mm}>{\raggedright\arraybackslash}p{33mm}>{\raggedright\arraybackslash}p{24mm}@{}}
+\toprule
+Evidence file & Tests & Unit as computed & Unit the file states & Task-level test \\
+\midrule
+\inputrows{generated/unit-audit.tex}
+\bottomrule
+\end{tabular}
+\caption{The unit of the recorded paired tests, per evidence file. ``Recorded'': the file's test is the task-level test.
+``Bounds only'': the file holds counts over attempt slots, from which the task-level test is bounded. The last kind of row
+sums seeds that share tasks and a champion measurement and is not a test.}\label{tab:units}
+\end{table}

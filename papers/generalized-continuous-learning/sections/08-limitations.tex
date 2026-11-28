@@ -1,0 +1,45 @@
+% SPDX-License-Identifier: CC-BY-4.0
+% Copyright (c) 2026 Martin Schröder <info@swedishembedded.com>
+\FloatBarrier
+\section{Limitations}\label{sec:limitations}
+
+\paragraph{Scope of the evidence.} Each environment was studied under one task protocol. The learners are two sizes of one
+model family with rank-16 adapters; the Vim tasks have one author and one teacher, from another member of that family, and
+one authoring run. Other tools and domains, other model families, and the stability of the results under a second
+authoring run are not measured. In Vim the learners remain far below the teacher on the examination.
+
+\paragraph{Controls.} There is no matched-data control for the Lua pool, so the gain is not attributed to the selection of
+mispredicted programs as opposed to the volume of labelled programs. The comparison of authoring modes is confounded with
+the number of passes over each record and with task difficulty. The learner-only condition is smaller than the conditions
+it is compared with, and its evaluation is excluded. The iterative protocol was run as a whole: no ablation isolates the
+contribution of any one of its choices (teacher-only training records, replay, continuing the champion's adapter, the
+budget, the release rule).
+
+\paragraph{Statistical validity.} The registered task-level tests of the iterative protocol and of its replications cannot
+be computed, because those runs recorded outcomes per attempt slot and not per task (\cref{sec:d-statistics}). We report
+exact bounds, under which only the first generation's gain on held-out generated tasks is decided. Every later step, every
+retention comparison of that protocol and every one of its examination comparisons is an observation. The replications are
+not independent of one another. Intervals drawn over attempts overstate precision. The bound on attempts lost to
+infrastructure was applied to an evaluation stage as a whole in the training-material experiment, as registered; applied to
+the base's attempts alone, the bases of two conditions would exceed it. The base passes none of its counted attempts in any
+stage, and a lost base attempt could at most have been one base pass.
+
+\paragraph{The examination.} The Vim examination is \ev{const/exams} tasks from one course and is public. A base model, the
+teacher or the task author may have seen it in pre-training. Only the Lua examination is private. With
+\ev{const/attempts-per-task} attempts on \ev{const/exams} tasks, small differences between two trained models are not
+resolved (\cref{sec:d-resolution}).
+
+\paragraph{Autonomy.} Within a run no person wrote a task or a solution, chose a checkpoint or decided a release. People
+wrote the recipes and the authoring rules of each generation in advance and operated the hardware. The 4B iterative run was
+paused once by the operator, for scheduling, and resumed from its recorded state; no decision of the protocol was touched.
+\Cref{app:deviations} lists every deviation from the registrations.
+
+\paragraph{Novelty.} The learning rule is supervised fine-tuning on filtered trajectories, as in earlier self-training
+work, and outcome-first authoring is a variant of an existing construction (\cref{sec:related}). The contribution is the
+framework's separation of acquisition, transfer and retention, and the measurements made with it.
+
+\paragraph{Cost.} The evidence does not record enough of the cost of a generation to measure learning efficiency
+(\cref{app:compute}).
+
+\paragraph{Access.} Several datasets, the adapters and the evidence archives are private, and the reproduction materials
+are not yet public (\cref{sec:reproducibility}). Until they are, the full experiment cannot be reproduced by a third party.

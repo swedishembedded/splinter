@@ -1,0 +1,112 @@
+% SPDX-License-Identifier: CC-BY-4.0
+% Copyright (c) 2026 Martin Schröder <info@swedishembedded.com>
+\FloatBarrier
+\section{Complete results}\label{app:full}
+
+\paragraph{Iterative protocol.} \Cref{tab:iterative} gives every comparison of the iterative protocol: the candidate and
+its reference in the same evaluation stage, the counts the stage recorded over attempt slots, and the range of the
+registered test over tasks that those counts allow.
+
+\begin{table}[htbp]
+\centering\scriptsize
+\setlength{\tabcolsep}{2pt}
+\begin{tabular}{@{}>{\raggedright\arraybackslash}p{32mm}>{\raggedright\arraybackslash}p{25mm}rrrr>{\raggedright\arraybackslash}p{28mm}>{\raggedright\arraybackslash}p{22mm}@{}}
+\toprule
+Step & Tasks & Candidate & Reference & Diff. & Slots & Task-level $p$, range & Outcome \\
+\midrule
+\inputrows{generated/iterative-steps.tex}
+\bottomrule
+\end{tabular}
+\caption{The iterative protocol, every comparison (one training run per step, \ev{const/attempts-per-task} attempts per
+task). ``Candidate'' and ``Reference'': passes over counted attempts; ``Diff.'': percentage points; ``Slots'':
+paired attempt slots won and lost as the evaluation stage recorded them, which are not independent; ``Task-level $p$, range'': the
+smallest and largest value the registered one-sided sign test over tasks can take given those counts. A comparison is
+supported only when the whole range is below $\alpha$ (for the examination, with Holm's correction over the generations of
+a size); the 8B first-generation examination is excluded (attempts lost to infrastructure above the bound).}
+\label{tab:iterative}
+\end{table}
+
+\paragraph{Training-step replications.} \Cref{tab:replications} gives the passes of every training seed of every later
+step beside the one champion measurement the seeds share.
+
+\begin{table}[htbp]
+\centering\scriptsize
+\setlength{\tabcolsep}{2pt}
+\begin{tabular}{@{}>{\raggedright\arraybackslash}p{25mm}>{\raggedright\arraybackslash}p{27mm}r>{\raggedright\arraybackslash}p{24mm}rrr>{\raggedright\arraybackslash}p{17mm}@{}}
+\toprule
+Step & Tasks & Seeds & Passes per seed & Champion & Above/below & Slots, summed & Outcome \\
+\midrule
+\inputrows{generated/replication-steps.tex}
+\bottomrule
+\end{tabular}
+\caption{Training-step replications. The first seed of each step is the run of \cref{tab:iterative}. All seeds of a step
+are compared with one champion measurement on the same tasks (``Above/below'': seeds that pass more or fewer attempts than
+it), so the summed slot counts are not independent observations;
+they are given as recorded and no test is made of them.}\label{tab:replications}
+\end{table}
+
+\paragraph{Held-out generated tasks in the training-material experiment.} \Cref{tab:heldout} is the counterpart of
+\cref{tab:vim-results} on the tenth of each authoring mode's tasks that no condition trained on (registered as secondary).
+
+\begin{table}[htbp]
+\centering\scriptsize
+\setlength{\tabcolsep}{2pt}
+\begin{tabular}{@{}lrlrll@{}}
+\toprule
+Training material & Tasks & Passes (rate) & Base & vs base: won/lost, $p$ & Difference [95\%] \\
+\midrule
+\inputrows{generated/vim-transfer-t1.tex}
+\bottomrule
+\end{tabular}
+\caption{The training-material conditions on held-out generated tasks (Qwen3-4B, three seeds pooled,
+\ev{const/attempts-per-task} attempts per task and seed): one-sided exact sign tests over tasks and task-bootstrap 95\%
+intervals of the pass-rate difference. The control's comparison is two-sided and exploratory.}\label{tab:heldout}
+\end{table}
+
+\paragraph{Comparisons between conditions.} Secondary, two-sided, on the examination, with task-bootstrap intervals:
+
+\begin{center}\footnotesize
+\begin{tabular}{lrll}
+\toprule
+Comparison & Tasks won/lost & $p$ & Pass-rate difference [95\% interval] \\
+\midrule
+\inputrows{generated/vim-transfer-secondary.tex}
+\bottomrule
+\end{tabular}
+\end{center}
+
+\FloatBarrier
+\section{Compute accounting}\label{app:compute}
+
+\Cref{tab:compute} gives what the evidence records of the work and the accelerator time of each stage. Accelerator time is
+stated only where the evidence names the devices a stage ran on; where it does not, the row gives counts and no time.
+\Cref{tab:compute-missing} lists the quantities a complete accounting would need that no evidence file holds. None of them
+is estimated anywhere in the paper.
+
+\begin{table}[htbp]
+\centering\scriptsize
+\setlength{\tabcolsep}{3pt}
+\begin{tabular}{@{}>{\raggedright\arraybackslash}p{48mm}>{\raggedright\arraybackslash}p{28mm}>{\raggedright\arraybackslash}p{58mm}r@{}}
+\toprule
+Stage & Devices & Work recorded & Card-hours \\
+\midrule
+\inputrows{generated/compute-accounting.tex}
+\bottomrule
+\end{tabular}
+\caption{Compute accounting from the recorded evidence. Lua generations: proposing and training over the four lineages as
+the runs recorded them, without the examiner's evaluation. Vim training: the fifteen adapters of the training-material
+experiment, three seeds per condition.}\label{tab:compute}
+\end{table}
+
+\begin{table}[htbp]
+\centering\scriptsize
+\setlength{\tabcolsep}{3pt}
+\begin{tabular}{@{}>{\raggedright\arraybackslash}p{30mm}>{\raggedright\arraybackslash}p{50mm}>{\raggedright\arraybackslash}p{66mm}@{}}
+\toprule
+Quantity & Scope & Why it is not in the evidence \\
+\midrule
+\inputrows{generated/compute-missing.tex}
+\bottomrule
+\end{tabular}
+\caption{Quantities that the evidence does not record.}\label{tab:compute-missing}
+\end{table}

@@ -5,7 +5,7 @@
   {
    "id": "lua-early-steps",
    "rq": "RQ1",
-   "question": "Do the first two Lua generations each improve on their predecessor on the examiner's exam?",
+   "question": "Do the first two Lua generations each improve on their predecessor on the independent examination?",
    "protocol": "lua",
    "analysis_unit": "program family and lineage (examiner's bootstrap)",
    "comparison": "generation 1 against the base and generation 2 against generation 1, registered 95% interval above zero",
@@ -57,7 +57,7 @@
   {
    "id": "lua-total-gain",
    "rq": "RQ1",
-   "question": "Does Lua generation 4 improve on the base on the examiner's exam?",
+   "question": "Does Lua generation 4 improve on the base on the independent examination?",
    "protocol": "lua",
    "analysis_unit": "program family and lineage (examiner's bootstrap)",
    "comparison": "generation 4 against the base, registered 95% interval above zero (criterion G2 asks for a lower bound above 5 points: fact lua/criterion/G2)",
@@ -81,7 +81,7 @@
   {
    "id": "lua-new-families",
    "rq": "RQ1",
-   "question": "Does the Lua gain extend to program families never used in any exam before?",
+   "question": "Does the Lua gain extend to program families never used in any examination before?",
    "protocol": "lua",
    "analysis_unit": "program family and lineage (examiner's bootstrap)",
    "comparison": "generation 4 against the base on the never-examined families",
@@ -105,7 +105,7 @@
   {
    "id": "vim-transfer-arms",
    "rq": "RQ2",
-   "question": "Do trajectories on automatically authored Vim tasks teach a 4B model skills it applies to independent exams?",
+   "question": "Do trajectories on automatically authored Vim tasks teach a 4B model skills it applies to the independent examination?",
    "protocol": "arms",
    "analysis_unit": "task (exam), passes pooled over three training seeds",
    "comparison": "each training-material arm against its paired base, Holm over four arms, and the same arm against the shuffled-request control (the registered decision rule)",
@@ -144,7 +144,7 @@
   {
    "id": "vim-heldout-arms",
    "rq": "RQ2",
-   "question": "Do the arms improve on held-out authored tasks?",
+   "question": "Do the training-material conditions improve on held-out generated tasks?",
    "protocol": "arms",
    "analysis_unit": "task (held-out authored task), passes pooled over three seeds",
    "comparison": "each arm against its paired base on the held-out authored tasks (registered secondary)",
@@ -198,7 +198,7 @@
   {
    "id": "vim-shuffled-control",
    "rq": "RQ3",
-   "question": "Does training on shuffled requests produce exam successes?",
+   "question": "Does training on shuffled requests produce examination successes?",
    "protocol": "arms",
    "analysis_unit": "task (exam)",
    "comparison": "shuffled-request control against its paired base (exploratory)",
@@ -222,7 +222,7 @@
   {
    "id": "vim-learner-only",
    "rq": "RQ3",
-   "question": "Does training on the learner's own verified successes alone transfer to the exams?",
+   "question": "Does training on the learner's own verified successes alone transfer to the examination?",
    "protocol": "arms",
    "analysis_unit": "task (exam), passes pooled over three seeds",
    "comparison": "student-only arm against its paired base; decided outside the registered family, smaller training set, held-out evaluation not run",
@@ -247,7 +247,7 @@
   {
    "id": "vim-a-exam-4b-g1",
    "rq": "RQ4",
-   "question": "Earlier iterative runs: does 4B generation 1 beat the base on the exams?",
+   "question": "Earlier iterative runs: does 4B generation 1 beat the base on the examination?",
    "protocol": "A",
    "analysis_unit": "task (exam)",
    "comparison": "generation 1 against its paired base, sign test over exams, Holm over the generations of the size",
@@ -271,7 +271,7 @@
   {
    "id": "vim-a-exam-8b-g1",
    "rq": "RQ4",
-   "question": "Earlier iterative runs: does 8B generation 1 beat the base on the exams?",
+   "question": "Earlier iterative runs: does 8B generation 1 beat the base on the examination?",
    "protocol": "A",
    "analysis_unit": "task (exam)",
    "comparison": "generation 1 against its paired base in three training seeds",
@@ -299,7 +299,7 @@
   {
    "id": "vim-a-exam-g2",
    "rq": "RQ4",
-   "question": "Earlier iterative runs: does generation 2 beat generation 1 on the exams?",
+   "question": "Earlier iterative runs: does generation 2 beat generation 1 on the examination?",
    "protocol": "A",
    "analysis_unit": "task (exam)",
    "comparison": "generation 2 against the generation-1 champion at 4B and 8B",
@@ -325,7 +325,7 @@
   {
    "id": "vim-b-heldout-g1",
    "rq": "RQ4",
-   "question": "Iterative protocol: does generation 1 beat the base on held-out authored tasks?",
+   "question": "Iterative protocol: does generation 1 beat the base on held-out generated tasks?",
    "protocol": "B",
    "analysis_unit": "attempt slot as recorded; the registered unit is the task, bounded from the slot counts",
    "comparison": "generation 1 against the base at 8B and 4B; supported only if the task-level sign test is below alpha however the slot counts fall over tasks (post hoc bound)",
@@ -352,7 +352,7 @@
   {
    "id": "vim-b-heldout-steps-8b",
    "rq": "RQ4",
-   "question": "Iterative protocol, 8B: do generations 2 and 3 each beat their champion on held-out authored tasks?",
+   "question": "Iterative protocol, 8B: do generations 2 and 3 each beat their champion on held-out generated tasks?",
    "protocol": "B",
    "analysis_unit": "attempt slot as recorded; the registered unit is the task, bounded from the slot counts",
    "comparison": "generation 2 against 1 and generation 3 against 2 on the new generation's held-out tasks",
@@ -378,7 +378,7 @@
   {
    "id": "vim-b-heldout-steps-4b",
    "rq": "RQ4",
-   "question": "Iterative protocol, 4B: do generations 2 and 3 each beat their champion on held-out authored tasks?",
+   "question": "Iterative protocol, 4B: do generations 2 and 3 each beat their champion on held-out generated tasks?",
    "protocol": "B",
    "analysis_unit": "attempt slot as recorded; the registered unit is the task, bounded from the slot counts",
    "comparison": "generation 2 against 1 and generation 3 against 1 (generation 2 was not promoted)",
@@ -404,7 +404,7 @@
   {
    "id": "vim-b-exam-8b-g1",
    "rq": "RQ4",
-   "question": "Iterative protocol: does 8B generation 1 beat the base on the exams?",
+   "question": "Iterative protocol: does 8B generation 1 beat the base on the examination?",
    "protocol": "B",
    "analysis_unit": "attempt slot as recorded; the registered unit is the task, bounded from the slot counts",
    "comparison": "generation 1 against the base; the base arm left more than 2% of its slots uncounted",
@@ -428,7 +428,7 @@
   {
    "id": "vim-b-exam-4b-g1",
    "rq": "RQ4",
-   "question": "Iterative protocol: does 4B generation 1 beat the base on the exams?",
+   "question": "Iterative protocol: does 4B generation 1 beat the base on the examination?",
    "protocol": "B",
    "analysis_unit": "attempt slot as recorded; the registered unit is the task, bounded from the slot counts",
    "comparison": "generation 1 against the base, Holm over the size's three generations on the upper bound of the task-level p",
@@ -452,7 +452,7 @@
   {
    "id": "vim-b-exam-steps",
    "rq": "RQ4",
-   "question": "Iterative protocol: does a later generation beat its champion on the exams?",
+   "question": "Iterative protocol: does a later generation beat its champion on the examination?",
    "protocol": "B",
    "analysis_unit": "attempt slot as recorded; the registered unit is the task, bounded from the slot counts",
    "comparison": "generations 2 and 3 against the champion each faced, both sizes (the registered primary comparisons)",
@@ -483,7 +483,7 @@
   {
    "id": "vim-br-heldout",
    "rq": "RQ4",
-   "question": "Training-step replications: do the steps improve on held-out authored tasks over seeds?",
+   "question": "Training-step replications: do the steps improve on held-out generated tasks over seeds?",
    "protocol": "B-R",
    "analysis_unit": "attempt slot summed over training seeds that share tasks and one champion measurement: not independent units, no valid test",
    "comparison": "each step's seeds against the step's champion",
@@ -513,7 +513,7 @@
   {
    "id": "vim-br-exam",
    "rq": "RQ4",
-   "question": "Training-step replications: do the steps improve on the exams over seeds?",
+   "question": "Training-step replications: do the steps improve on the examination over seeds?",
    "protocol": "B-R",
    "analysis_unit": "attempt slot summed over training seeds that share tasks and one champion measurement: not independent units, no valid test",
    "comparison": "each step's seeds against the step's champion",
@@ -825,7 +825,7 @@
   {
    "id": "eng-independent-evaluation",
    "rq": "engineering",
-   "question": "Were candidates evaluated on tasks outside the training and promotion loop?",
+   "question": "Were candidates evaluated on tasks outside the training and release loop?",
    "protocol": "all",
    "analysis_unit": "count in the evidence",
    "comparison": "the capability was exercised: every named count is positive",
@@ -967,7 +967,7 @@
    "status": "demonstrated"
   },
   {
-   "capability": "Improve interpreter-based exam accuracy",
+   "capability": "Improve interpreter-based examination accuracy",
    "claim": "lua-total-gain",
    "when_supported": "demonstrated",
    "status": "demonstrated"
@@ -1003,14 +1003,14 @@
    "status": "implemented and exercised"
   },
   {
-   "capability": "Continue improving on authored tasks",
+   "capability": "Continue improving on generated tasks",
    "claim": "vim-b-heldout-steps-8b",
    "when_supported": "demonstrated",
    "when_observed": "observed across multiple steps",
    "status": "observed across multiple steps"
   },
   {
-   "capability": "Continue improving on independent exams",
+   "capability": "Continue improving on the independent examination",
    "claim": "vim-b-exam-steps",
    "when_supported": "demonstrated",
    "when_observed": "observed",

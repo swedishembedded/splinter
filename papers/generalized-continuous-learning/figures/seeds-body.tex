@@ -1,0 +1,28 @@
+% SPDX-License-Identifier: CC-BY-4.0
+% Copyright (c) 2026 Martin Schröder <info@swedishembedded.com>
+%
+% Figure (empirical): training-step replications of the later generation steps. Each point is one training seed of one
+% step: the difference, in percentage points of attempts passed, between the candidate trained with that seed and the
+% single champion measurement the seeds of the step share. The seeds of a step have the same tasks, the same starting
+% champion and the same reference measurement: they show the spread of one training step, not independent lineages.
+% Data: generated/replication-seeds.csv.
+\begin{tikzpicture}
+% #1 size, #2 kind
+\newcommand{\seedpoints}[2]{%
+  \addplot[candidate, discard if not={size}{#1}, discard if not={kind}{#2}] table[x=x, y=diff]
+    {generated/replication-seeds.csv};
+}
+\begin{groupplot}[group style={group size=2 by 2, horizontal sep=22mm, vertical sep=20mm}, paper, width=73mm, height=48mm,
+    xmin=1.5, xmax=3.5, xtick={2,3}, xmajorgrids=false, ymin=-6, ymax=12, ylabel={points vs.\ champion},
+    extra y ticks={0}, extra y tick style={grid style={black!60}, tick label style={opacity=0}},
+    x tick label style={align=center, font=\scriptsize}]
+\nextgroupplot[title={A\quad Qwen3-8B: held-out generated tasks}, xticklabels={gen.~2\\vs gen.~1, gen.~3\\vs gen.~2}]
+  \seedpoints{8B}{target}
+\nextgroupplot[title={B\quad Qwen3-8B: independent examination}, xticklabels={gen.~2\\vs gen.~1, gen.~3\\vs gen.~2}]
+  \seedpoints{8B}{exam}
+\nextgroupplot[title={A\quad Qwen3-4B: held-out generated tasks}, xticklabels={gen.~2\\vs gen.~1, gen.~3\\vs gen.~1}]
+  \seedpoints{4B}{target}
+\nextgroupplot[title={B\quad Qwen3-4B: independent examination}, xticklabels={gen.~2\\vs gen.~1, gen.~3\\vs gen.~1}]
+  \seedpoints{4B}{exam}
+\end{groupplot}
+\end{tikzpicture}

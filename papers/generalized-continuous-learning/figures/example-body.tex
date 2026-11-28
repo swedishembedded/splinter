@@ -1,0 +1,59 @@
+% SPDX-License-Identifier: CC-BY-4.0
+% Copyright (c) 2026 Martin Schröder <info@swedishembedded.com>
+%
+% Figure (procedural): one real learning experience in each environment, copied from the recorded data. Vim: the
+% outcome-first task backward-46d5246e (fix-changelog-formatting-and-add-version) and the teacher's verified attempt in
+% slot 2, from the train split of configuration manual-backward of the trajectory dataset; the request is abridged where
+% marked [...]. Lua: program prop-f71e30f7abb31903 of the first generation of one lineage, with the interpreter's output
+% and the base model's four predictions as recorded in that lineage's frontier file.
+\begin{tikzpicture}[fig, x=1mm, y=1mm,
+    every node/.append style={execute at begin node={\hyphenpenalty=10000\exhyphenpenalty=10000}}]
+  \newcommand{\q}{\textquotesingle}
+  \newcommand{\bs}{\textbackslash}
+  % A: Vim
+  \node[listing, anchor=north west, text width=50mm] (start) at (0,0) {%
+    \# Changelog\\\mbox{}\\\#\# 1.2.0\\- added: support for dark mode\\-\ \ fixed: crash on startup\\
+    \ \ - when no config file is present\\\mbox{}\\\#\# 1.1.0\\- added: export to CSV\\- fixed: memory leak in parser};
+  \node[caption] at (start.north west) {1\quad starting file \texttt{CHANGELOG.md}};
+  \node[listing=okOrange!8, anchor=north west, text width=94mm, font=\scriptsize] (req) at (58,0) {%
+    In CHANGELOG.md, update the heading for version 1.2.0 to include a \texttt{v} prefix, changing \texttt{\#\# 1.2.0} to
+    \texttt{\#\# v1.2.0}. On the line that says \texttt{fixed: crash on startup}, reduce the double space after the hyphen
+    to a single space so it matches the formatting of the other list items. Do not change the indentation of the nested
+    list item [...] or any other text in the file.};
+  \node[caption] at (req.north west) {2\quad request (written last, from the files before and after)};
+  \node[listing=okBlue!6, anchor=north west, text width=94mm] (act) at (58,-28) {%
+    args CHANGELOG.md\\\%s/\textasciicircum\#\# 1\bs.2\bs.0\$/\#\# v1.2.0/\\
+    \%s/-\ \ fixed: crash on startup/- fixed: crash on startup/\\write\\1,10p};
+  \node[caption] at (act.north west) {3\quad the agent's action: one tool call of Ex commands};
+  \node[listing=okGreen!8, anchor=north west, text width=50mm] (resp) at (0,-58) {%
+    -\#\# 1.2.0\\+\#\# v1.2.0\\\ - added: support for dark mode\\--\ \ fixed: crash on startup\\+- fixed: crash on startup};
+  \node[caption] at (resp.north west) {4\quad Vim's response: the change made};
+  \node[proc=okGreen!14, anchor=north west, text width=40mm] (check) at (58,-60) {hidden check compares the files left
+    with the expected files: \textbf{pass}};
+  \node[data, anchor=north west, text width=40mm] (record) at (112,-60) {training record: the request, the starting file, the action and the response};
+  \draw[flow] (start.east) -- (start.east -| req.west);
+  \draw[flow] (req.south -| 140,0) -- (act.north -| 140,0);
+  \draw[flow] (act.west) -- ++(-3,0) |- (25,-48) -- (25,-53.5);
+  \draw[flow] (resp.east |- check.west) -- (check.west);
+  \draw[flow] (check) -- (record);
+  \begin{scope}[on background layer]
+    \node[lane=okOrange!5, fit=(start)(req)(act)(resp)(check)(record), inner xsep=5pt, inner ysep=13pt] (vim) {};
+  \end{scope}
+  \node[note, anchor=south west] at (vim.north west) {A\quad file editing in Vim: a recorded task and a verified attempt};
+  % B: Lua
+  \node[listing, anchor=north west, text width=66mm] (prog) at (0,-94) {%
+    local t = \{name=\textquotedbl lua\textquotedbl, version=\textquotedbl 5.1\textquotedbl\}\\
+    local s = \q violet2\q\\
+    local x = string.gsub(s, \textquotedbl\%\$(\%w+)\textquotedbl, t)\\print(x)};
+  \node[caption] at (prog.north west) {1\quad program proposed by the current model};
+  \node[proc=okGreen!14, anchor=west, text width=30mm] (interp) at ($(prog.east)+(8,0)$) {the interpreter runs it and prints
+    \texttt{violet2}: the label};
+  \node[data, anchor=west, text width=33mm] (lrec) at ($(interp.east)+(8,0)$) {the model answered wrongly in 4 of 4 tries, so
+    program and label enter the training pool};
+  \draw[flow] (prog) -- (interp);
+  \draw[flow] (interp) -- (lrec);
+  \begin{scope}[on background layer]
+    \node[lane=okBlue!4, fit=(prog)(interp)(lrec), inner xsep=5pt, inner ysep=13pt] (lua) {};
+  \end{scope}
+  \node[note, anchor=south west] at (lua.north west) {B\quad program-output prediction in Lua: a recorded program and its label};
+\end{tikzpicture}

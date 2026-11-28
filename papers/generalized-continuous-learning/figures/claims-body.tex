@@ -1,0 +1,25 @@
+% SPDX-License-Identifier: CC-BY-4.0
+% Copyright (c) 2026 Martin Schröder <info@swedishembedded.com>
+%
+% Figure (empirical): of the attempts that ended with the model declaring the task done, the share the environment's
+% check rejected, for the base and for generation 1 of the iterative protocol, on generation 1's held-out generated
+% tasks and on the independent examination; Wilson 95% intervals over such attempts. Data: generated/completion-claims.csv.
+\begin{tikzpicture}
+\newcommand{\claimpoints}[1]{%
+  \addplot[reference, discard if not={size}{#1}, discard if not={side}{baseline}, error bars/.cd, y dir=both, y explicit]
+    table[x expr=\thisrow{y}-0.12, y=pct, y error plus expr=\thisrow{hi}-\thisrow{pct},
+      y error minus expr=\thisrow{pct}-\thisrow{lo}] {generated/completion-claims.csv};
+  \addplot[candidate, discard if not={size}{#1}, discard if not={side}{candidate}, error bars/.cd, y dir=both, y explicit]
+    table[x expr=\thisrow{y}+0.12, y=pct, y error plus expr=\thisrow{hi}-\thisrow{pct},
+      y error minus expr=\thisrow{pct}-\thisrow{lo}] {generated/completion-claims.csv};
+}
+\begin{groupplot}[group style={group size=2 by 1, horizontal sep=10mm}, paper, width=66mm, height=50mm, xmin=0.4,
+    xmax=2.6, ymin=50, ymax=102, xtick={1,2}, xticklabels={held-out\\generated tasks, independent\\examination},
+    x tick label style={font=\scriptsize, align=center}, xmajorgrids=false]
+\nextgroupplot[title={Qwen3-8B}, ylabel={completion claims rejected (\%)}]
+  \claimpoints{8b}
+\nextgroupplot[title={Qwen3-4B}, yticklabels={}, legend style={at={(0.96,0.06)}, anchor=south east}]
+  \claimpoints{4b}
+  \legend{base, generation 1}
+\end{groupplot}
+\end{tikzpicture}

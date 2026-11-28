@@ -1,0 +1,69 @@
+% SPDX-License-Identifier: CC-BY-4.0
+% Copyright (c) 2026 Martin Schröder <info@swedishembedded.com>
+\FloatBarrier
+\section{Artefacts and builds}\label{app:artifacts}
+
+\Cref{tab:artifacts} pins every dataset, model, evidence archive and code repository the paper relies on at the revision
+its numbers come from (full hashes in \texttt{data/artifacts.csv}; access in \cref{tab:access}). \Cref{tab:builds} lists the
+source commits and the frozen binaries of the Vim runs (full hashes in \texttt{data/builds.csv}). The three code
+repositories are public at \nolinkurl{github.com/swedishembedded}. The history of Brain was rewritten after the runs of the
+training-material experiment: the binary built from \texttt{b726c045bb34} is tree-equivalent to the public commit
+\texttt{d6bd3baaff53}, given in parentheses. A binary named \texttt{<repository>-<commit>/<file>} is the frozen copy every
+run of that stage used; its sha256 is given to 16 hex digits.
+
+\begin{table}[htbp]
+\centering\scriptsize
+\setlength{\tabcolsep}{3pt}
+\begin{tabular}{@{}>{\raggedright\arraybackslash}p{14mm}>{\raggedright\arraybackslash}p{62mm}>{\raggedright\arraybackslash}p{22mm}>{\raggedright\arraybackslash}p{54mm}@{}}
+\toprule
+Kind & Repository & Revision & Used for \\
+\midrule
+\inputrows{generated/artifacts.tex}
+\bottomrule
+\end{tabular}
+\caption{Datasets, models, evidence archives and code, with the revision every number was taken from. For the code
+repositories the revision is that of the iterative protocol's runs; \cref{tab:builds} has the others.}\label{tab:artifacts}
+\end{table}
+
+\begin{table}[htbp]
+\centering\scriptsize
+\setlength{\tabcolsep}{3pt}
+\begin{tabular}{@{}>{\raggedright\arraybackslash}p{11mm}>{\raggedright\arraybackslash}p{21mm}>{\raggedright\arraybackslash}p{49mm}>{\raggedright\arraybackslash}p{24mm}>{\raggedright\arraybackslash}p{42mm}@{}}
+\toprule
+Repo. & Commit & Frozen binary & sha256 & Used for \\
+\midrule
+\inputrows{generated/builds.tex}
+\bottomrule
+\end{tabular}
+\caption{Source commits and frozen binaries of the Vim runs. The builds of the Lua runs are pinned in
+\texttt{prereg/rsi5-launch.md}.}
+\label{tab:builds}
+\end{table}
+
+\paragraph{Where the evidence is.} Lua: the examiner's verdict over the four lineages is
+\nolinkurl{data/rsi5-groups-G.json}; it carries an authentication code (HMAC-SHA256) made with the examiner's secret key, which
+cannot be verified without that key; adapters, lineage records and the verdicts per candidate are in
+\nolinkurl{swedishembedded/generalized-continuous-learning-evidence}. Vim: the aggregate evidence, the analysis code and
+the data of every figure are in \nolinkurl{swedishembedded/source-to-transfer-evidence}; the files under
+\nolinkurl{data/vim-transfer/} are byte copies of that dataset's (\texttt{make vim-data}). Outcomes per examination item
+stay with the examiner's private evidence. The registered decision of the training-material experiment is recomputed by
+\texttt{decide.py} and \texttt{secondary.py} of the evidence dataset from the outcomes per task; the paper's tables,
+figures and macros are made by \nolinkurl{scripts/paper_data.py} from \nolinkurl{data/}.
+
+\FloatBarrier
+\section{Training settings}\label{app:hyper}
+
+\paragraph{Attempts.} The learner makes eight attempts at each admitted task (temperature 0.7, top-$p$ 0.8, top-$k$ 20) and
+the teacher four, each within 60 turns and 16384 completion tokens.
+
+\paragraph{Training-material experiment.} Low-rank adapters of rank 16 ($\alpha=32$) on Qwen3-4B; learning rate
+$2\times10^{-4}$ on a cosine schedule to a tenth of the peak after a warm-up of a twentieth of the steps; up to 800 steps of
+four records; context of 16384 tokens; the checkpoint with the lowest validation loss, evaluated every 40 steps with
+patience 4; training seeds 1, 2 and 3.
+
+\paragraph{Iterative protocol.} The same adapter shape. The first generation trains from the base at $2\times10^{-4}$;
+later generations continue the champion's adapter at $10^{-4}$ with patience 8. Each generation trains for about 1.9 passes
+over its records. The champion makes four attempts per new task. The release rule is that of \cref{sec:m-loop}.
+
+\paragraph{Lua.} A fresh adapter is trained from the base at every generation on the whole pool; predictions for the pool
+are sampled four times at temperature 1.0. The settings are pinned in \texttt{prereg/rsi5-launch.md}.

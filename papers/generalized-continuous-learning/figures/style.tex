@@ -13,6 +13,10 @@
 \pgfplotsset{compat=1.17}
 
 % Okabe-Ito palette: distinguishable with colour-blindness; series used together also differ in marker or line style.
+% One vocabulary in every figure: the reference model (base or current champion) is a grey open square; the learning
+% model (candidate) a blue filled circle, open when it was not promoted; anything of the teacher is orange; the
+% environment's verification and the independent examination are green; a result pooled over training seeds is a
+% vermillion diamond; an observation excluded from claims is drawn faded.
 \definecolor{okBlue}{HTML}{0072B2}
 \definecolor{okOrange}{HTML}{E69F00}
 \definecolor{okGreen}{HTML}{009E73}
@@ -35,6 +39,10 @@
   measure/.style={->, line width=0.7pt, dashed, black!65, rounded corners=2pt},
   note/.style={font=\scriptsize, text=black!75, align=center, inner sep=1.5pt},
   lane/.style={draw=black!25, rounded corners=4pt, fill=#1, inner sep=4pt},
+  % a block of recorded text (a file, a request, a command, a response), set in the typewriter face
+  listing/.style={draw=black!45, fill=#1, align=left, inner sep=3pt, line width=0.4pt, font=\scriptsize\ttfamily},
+  listing/.default=white,
+  caption/.style={font=\scriptsize\bfseries, text=black!80, inner sep=1pt, anchor=south west},
 }
 \pgfplotsset{
   paper/.style={tick label style={font=\footnotesize}, label style={font=\footnotesize},
@@ -46,4 +54,8 @@
   discard if not/.style 2 args={x filter/.append code={\edef\tempa{\thisrow{#1}}\edef\tempb{#2}%
     \ifx\tempa\tempb\else\def\pgfmathresult{inf}\fi}},
   table/col sep=comma,
+  % the markers of the one vocabulary
+  reference/.style={only marks, mark=square, mark size=1.8pt, okGrey},
+  candidate/.style={only marks, mark=*, mark size=1.8pt, okBlue},
+  pooled/.style={only marks, mark=diamond*, mark size=2.6pt, okVermillion},
 }

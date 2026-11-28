@@ -1,42 +1,50 @@
 % SPDX-License-Identifier: CC-BY-4.0
 % Copyright (c) 2026 Martin Schröder <info@swedishembedded.com>
 %
-% Figure: the method as one loop over both task families. Counts from generated/numbers.tex.
+% Figure (procedural): the framework as one loop over both environments, with the independent examination outside the
+% loop that trains and releases. Counts from generated/evidence.tex.
 \begin{tikzpicture}[fig, every node/.append style={execute at begin node={\hyphenpenalty=10000\exhyphenpenalty=10000}}]
   \def\dx{27.5mm}
   % row 1: Lua
-  \node[data] (lsrc) at (0,0) {Lua 5.1 manual\\{\scriptsize 3 sections}};
+  \node[data] (lsrc) at (0,0) {Lua 5.1 manual\\{\scriptsize three sections}};
   \node[proc=okBlue!10] (lprop) at (\dx,0) {champion proposes programs};
-  \node[proc=okBlue!10] (llab) at (2*\dx,0) {interpreter runs each program: the label};
-  \node[proc=okBlue!10] (lfr) at (3*\dx,0) {a program the champion misses enters the pool};
+  \node[proc=okGreen!14] (llab) at (2*\dx,0) {interpreter runs each program: the label};
+  \node[proc=okBlue!10] (lfr) at (3*\dx,0) {programs the champion mispredicts are kept};
   \node[data] (lpool) at (4*\dx,0) {labelled pool\\{\scriptsize doubles each generation}};
   % row 2: Vim
-  \node[data] (vsrc) at (0,-32mm) {Vim 9.1 user manual\\{\scriptsize \VimItems{} items}};
-  \node[proc=okOrange!14] (vaut) at (\dx,-32mm) {27B authors tasks\\{\scriptsize section by section, or outcome first}};
-  \node[proc=okOrange!14] (vora) at (2*\dx,-32mm) {oracle admission in the task image\\{\scriptsize \VimAdmitted{} + \VimBwAdmitted{} tasks}};
-  \node[proc=okOrange!14] (vatt) at (3*\dx,-32mm) {teacher and student attempt; hidden check grades};
-  \node[data] (vtraj) at (4*\dx,-32mm) {verified trajectories\\{\scriptsize 10\% of tasks held out}};
+  \node[data] (vsrc) at (0,-32mm) {Vim 9.1 user manual\\{\scriptsize \ev{funnel/forward/stage/sections/items} items}};
+  \node[proc=okOrange!14] (vaut) at (\dx,-32mm) {teacher model authors tasks};
+  \node[proc=okGreen!14] (vora) at (2*\dx,-32mm) {admission: Vim replays every reference solution};
+  \node[proc=okBlue!10] (vatt) at (3*\dx,-32mm) {teacher and learner attempt; hidden check grades};
+  \node[data] (vtraj) at (4*\dx,-32mm) {verified trajectories\\{\scriptsize a tenth of the tasks held out}};
   % row 3: shared, right to left
-  \node[proc=black!6] (train) at (4*\dx,-62mm) {LoRA trained from the base};
-  \node[data] (cand) at (3*\dx,-62mm) {candidate adapter};
-  \node[proc=okGreen!14] (exam) at (2*\dx,-62mm) {separate examiner\\{\scriptsize sealed exams; aggregate verdicts}};
-  \node[data] (champ) at (\dx,-62mm) {champion of the next generation};
+  \node[proc=black!6] (train) at (4*\dx,-62mm) {low-rank adapter trained on the records};
+  \node[data] (cand) at (3*\dx,-62mm) {candidate};
+  \node[proc=black!6] (gate) at (2*\dx,-62mm) {release rule\\{\scriptsize accept or reject on held-out generated tasks}};
+  \node[data] (champ) at (\dx,-62mm) {champion\\{\scriptsize the accepted model}};
   \begin{scope}[on background layer]
     \node[lane=okBlue!4, fit=(lsrc)(lprop)(llab)(lfr)(lpool), inner sep=6pt] (lane1) {};
     \node[lane=okOrange!5, fit=(vsrc)(vaut)(vora)(vatt)(vtraj), inner sep=6pt] (lane2) {};
   \end{scope}
-  \node[note, anchor=south west] at (lane1.north west) {program output (Lua)};
-  \node[note, anchor=south west] at (lane2.north west) {file editing (Vim)};
+  \node[note, anchor=south west] at (lane1.north west) {program-output prediction (Lua)};
+  \node[note, anchor=south west] at (lane2.north west) {file editing through a tool (Vim)};
   \draw[flow] (lsrc) -- (lprop); \draw[flow] (lprop) -- (llab); \draw[flow] (llab) -- (lfr); \draw[flow] (lfr) -- (lpool);
   \draw[flow] (vsrc) -- (vaut); \draw[flow] (vaut) -- (vora); \draw[flow] (vora) -- (vatt); \draw[flow] (vatt) -- (vtraj);
   \draw[flow] (lpool.east) -- ++(4mm,0) |- (train.east);
   \draw[flow] (vtraj.east) -- ++(4mm,0);
   \draw[flow] (train) -- (cand);
-  \draw[measure] (cand) -- (exam);
-  \draw[flow] (exam) -- (champ);
-  % the champion of generation g + 1 proposes the programs and attempts the tasks
+  \draw[flow] (cand) -- (gate);
+  \draw[flow] (gate) -- (champ);
+  % the champion proposes the next generation's programs and attempts its tasks
   \coordinate (gapy) at ($(lane1.south)+(0,-2.5mm)$);
   \draw[flow] (champ.west) -- (-18mm,-62mm) |- (gapy -| lprop) -- (lprop.south);
   \draw[flow] (gapy -| lprop) -| (vatt.north);
   \node[note, anchor=east, rotate=90] at (-20mm,-32mm) {next generation};
+  % outside the loop
+  \node[proc=okGreen!14, text width=50mm] (exam) at (2.5*\dx,-88mm) {independent examination\\{\scriptsize tasks that no
+    stage above reads; it selects, stops and filters nothing}};
+  \draw[measure] (cand.south) -- ++(0,-6mm) -| (exam.north);
+  \draw[measure] (champ.south) |- (exam.west);
+  \draw[black!35, densely dotted, line width=0.6pt] (-22mm,-74mm) -- (4*\dx+16mm,-74mm);
+  \node[note, anchor=north east] at (4*\dx+16mm,-75mm) {outside the loop: measurement only};
 \end{tikzpicture}
