@@ -1,0 +1,82 @@
+<!-- SPDX-License-Identifier: CC-BY-4.0 -->
+<!-- Copyright (c) 2026 Martin Schröder <info@swedishembedded.com> -->
+
+# Composable learning: recipe repositories a developer writes by hand
+
+Scope: the user-facing abstraction hierarchy of Splinter (parameterised workflows and their standard library, agent and machine profiles, canonical task and environment contracts, the operator SDK, lineages and studies), measured by how small and self-contained a recipe repository for a new executable environment becomes; the continuous-learning materials repository is migrated onto it as the first consumer.
+
+## Problem
+
+Splinter's internals are tiered (`architecture.toml`); its user-facing model is
+flat. A recipe repository programs the stage engine instruction by instruction,
+so the materials repository's Vim experiment (revision `b6ef00a`) needs:
+
+| Measured at `b6ef00a` | Count |
+|---|---|
+| recipe files / lines | 28 / 8,495 |
+| arm recipes that are a verbatim copy of the material run plus 1-3 changed lines | 18 |
+| lines of `vim-manual-loop-g3.yaml` (generations 1-3 unrolled by hand, ids suffixed `-g2`, `-g3`) | 795 |
+| operators / operator modules / lines of artifact-protocol plumbing in them | 7 / 2 / ~350 |
+| prompts that are another prompt plus one paragraph | 2 (`author-steps-b.md`, `-c.md`) |
+| stages repeating one agent's argv, files, system prompt and budget | 4 per arm |
+| task layout code a domain writes (`harbor_task.py`) | 121 lines |
+
+Root causes in Splinter: a subrecipe took no parameters and bound model roles
+only by name, so an arm or a generation could not be "the workflow with these
+values"; a stage's identity included its name, so reuse across recipes needed
+byte-identical stage ids; no agent profile, no task manifest a person writes,
+no operator SDK; generations and arms have no representation.
+
+## Layers
+
+Each layer compiles into the one below; a recipe may use any layer directly.
+
+| Level | Concept | Written as |
+|---|---|---|
+| 5 | an experiment: learn this environment from this source | a recipe whose stages are standard workflows |
+| 4 | a learning strategy: SFT arm, continual generations, study of arms | `std:` workflows, `splinter.study/v1` |
+| 3 | a method: verified authoring, oracle-gated experience | `std:` workflows |
+| 2 | an operation: `attempt.collect`, `model.train`, an external operator | a stage |
+| 1 | execution: sandboxed agent, training job | adapters, worker |
+| 0 | content-addressed products | the store |
+
+Rules: one recipe language (no separate experiment schema); composition, never
+inheritance or deep merge; a parameter is substituted only as a whole value;
+every effective value is visible in `splinter plan --expanded`; workflows are
+versioned; Splinter owns no domain knowledge (Vim, Lua, Zephyr are repositories).
+
+## Decisions
+
+- **D1. Identity is content, not name.** A stage's identity drops its name
+  (`splinter.stage/3`); two stages that compute the same thing share one
+  product, whatever their ids. No compatibility with runs of earlier builds.
+- **D2. The materials repository is migrated in place.** The paper pins
+  `b6ef00a`; later commits may change everything.
+- **D3. One recipe language.** "Experiment" is a role a recipe plays; a
+  separate frontend is reconsidered only after CL8.
+- **D4. No backward compatibility** for recipes, operators or run stores.
+
+## Increments
+
+| Id | What | Acceptance | Status |
+|---|---|---|---|
+| CL0 | `splinter plan --expanded`; expanded plans of every materials recipe at `b6ef00a` as the equivalence oracle | 26 of 28 recipes expand (the two later loop generations need finished champion runs) | done |
+| CL1 | parameterised subrecipes: typed `params:` with defaults, `$params.NAME` as a whole value in `with:`, `with: { recipe, params, models }` binding roles | arms collapse to one material workflow plus one arm workflow; expanded plans equal the baseline but for id prefixes | open |
+| CL2 | `std:` workflow library shipped with Splinter, versioned (`std:NAME@N`) | a recipe uses a standard workflow with no file of its own | open |
+| CL3 | D1: name-free stage identity; one product, several views | two stages of the same computation under other ids share one product; forks need no id agreement | open |
+| CL4 | agent profiles (`agents:` typed sampling, reasoning, budget, system prompt) translated by the adapter; scheduling concurrency in the machine profile | no stage of a migrated recipe names a sven flag; concurrency absent from recipes | open |
+| CL5 | canonical task manifest (`splinter.task/v1`: initial files, instruction, expected files or command verifier) and environment v2 (image, tools, verifier); Harbor is an export | a task written by hand in one file runs; `harbor_task.py` deleted | open |
+| CL6 | Python operator SDK (`splinter.operator` package beside the worker) owning request, items, products, exit codes | the materials operators keep only domain logic | open |
+| CL7 | standard authoring workflows `practice.forward` and `practice.outcome-first` with a domain `admit` hook; `task.generate`, `environment.build` and agent+operator chains reconciled onto one contract | zero orchestration operators in the Vim repository | open |
+| CL8 | generations as a workflow instantiated per generation (fixed N, compile time); `splinter.study/v1` matrices of arms and seeds sharing products by identity | g1-g3 one recipe; 21 arm recipes one study | open |
+| CL9 | unbounded lineages under a controller with enforced stop rules | `generations: unlimited` with a compute bound stops on it | open |
+| CL10 | examination contracts extracted without the learner reaching the examiner's data or keys | examiner isolation test | open |
+| CL11 | generality: a second and third environment (Lua prediction, Zephyr on vemu) on the same layers | each repository: environment, prompts, exams, domain code only | open |
+
+## Baseline
+
+The expanded plans are made from a copy of the materials repository at
+`b6ef00a` with stub inputs (a one-section manual, a one-task course):
+`splinter --json plan --expanded RECIPE` from its root. A migrated recipe is
+equivalent when its expanded plan equals the baseline's after the id prefix
+its workflow adds is removed from keys and references.
