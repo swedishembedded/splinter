@@ -116,6 +116,11 @@ arxiv/check: $(PDF)
 clean::
 	rm -f $(ARXIV)
 
+.PHONY: final
+# A final paper (status.txt) holds no claim awaiting a result; verify's Final test checks it, as
+# .agents/rules/papers.md asks of a paper's final target.
+final: verify
+
 .PHONY: verify
 # The analysis scripts' tests (the criteria of prereg/rsi5.md as read from the examiner's group verdict, the figure
 # data and the hygiene of the sources) and the tests of the reproduction scripts (reproduce/).

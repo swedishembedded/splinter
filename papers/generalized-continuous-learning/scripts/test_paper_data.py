@@ -9,6 +9,7 @@
 """The paper's generated figure data and the hygiene of its sources: no host paths, no wall-clock dates or times, no
 name of the private task project, and no wording of work in progress."""
 
+import json
 import re
 import sys
 import tempfile
@@ -141,6 +142,21 @@ class Hygiene(unittest.TestCase):
         hits += found(UNREPORTED, [p for p in every if p.suffix in (".tex", ".md", ".py", ".csv", ".json", ".sh")
                                    or p.name == "Makefile"], PAPER)
         self.assertEqual(hits, [], "\n" + "\n".join(hits))
+
+
+class Final(unittest.TestCase):
+    """A final paper holds only measured outcomes (.agents/rules/papers.md): every claim's status is computed from the
+    evidence, none awaits a result."""
+
+    MEASURED = {"improvement supported", "retention supported", "regression supported", "inconclusive", "excluded",
+                "exercised"}
+
+    def test_a_final_paper_has_no_claim_awaiting_a_result(self):
+        if (PAPER / "status.txt").read_text().strip() != "final":
+            self.skipTest("draft paper")
+        claims = json.loads((PAPER / "data" / "claims.json").read_text())["claims"]
+        pending = [c["id"] for c in claims if c["status"] not in self.MEASURED]
+        self.assertEqual(pending, [])
 
 
 if __name__ == "__main__":

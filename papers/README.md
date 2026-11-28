@@ -16,9 +16,9 @@ it holds only what pdflatex reads, with comments removed.
 Each paper has one question, stated as its scope in the introduction. A new
 verified finding goes into the paper whose scope it falls in, in the same change
 that produces it (see `.agents/rules/papers.md`). A paper is a draft until it
-holds validated results only; `splinter-brain-sven-flywheel` is final (`status.txt`), and
-`make -C papers/splinter-brain-sven-flywheel final` checks that it holds no registered or planned
-claim. A finding that fits no
+holds validated results only; `splinter-brain-sven-flywheel` and `generalized-continuous-learning`
+are final (`status.txt`), and each one's `make -C papers/<name> final` checks that it holds no
+registered or planned claim. A finding that fits no
 scope below starts a new paper directory with its own scope; it is not squeezed into
 the nearest one.
 
