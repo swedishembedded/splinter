@@ -68,6 +68,65 @@ def g2_macros(prefix: str, e: dict) -> dict:
     return m
 
 
+def vim_generations(size: str, rerun: dict, replicates: dict) -> list[dict]:
+    """The exam pass rate of one size's rerun lineage by generation, from its paired base (generation 0) through each
+    generation's own exam measurement, plus the other training seeds of every generation step. The seeds of step k are
+    retrained from the same champion as the lineage's generation k, so their spread is between training seeds of one
+    step, not between independent lineages; seeds still running are left out."""
+    def row(generation, kind, side, promoted):
+        return {"generation": generation, "kind": kind, "passes": side[0], "attempts": side[1],
+                "pct": 100 * side[0] / side[1], "promoted": promoted}
+
+    rows, lineage_runs = [], set()
+    for g in rerun["generations"]:
+        e = next(e for e in g["evaluations"] if e["purpose"] == "exam")
+        if g["generation"] == 1:
+            rows.append(row(0, "lineage", (e["baseline"]["passed"], e["baseline"]["counted"]), 1))
+        rows.append(row(g["generation"], "lineage", (e["candidate"]["passed"], e["candidate"]["counted"]),
+                        1 if g["promoted"] else 0))
+        lineage_runs.add(g["run"])
+    for step in replicates["steps"]:
+        if step["size"] != size:
+            continue
+        for s in step["seeds"]:
+            if s["run"] not in lineage_runs and s["seed"] not in step["unfinished"]:
+                rows.append(row(step["generation"], "seed", s["evaluations"]["exam"]["candidate"], ""))
+    return rows
+
+
+def holm(ps: list[float], alpha: float = 0.05) -> list[bool]:
+    """Holm's step-down rejections of a family of p-values at level alpha, in the order given."""
+    reject = [False] * len(ps)
+    for rank, i in enumerate(sorted(range(len(ps)), key=lambda i: ps[i])):
+        if ps[i] > alpha / (len(ps) - rank):
+            break
+        reject[i] = True
+    return reject
+
+
+def vim_steps(rerun: dict) -> list[dict]:
+    """The registered exam comparisons of one size's rerun: each generation against the champion it faced (the base for
+    generation 1), one-sided sign test over exams with Holm over the size's generations. A comparison with more uncounted
+    slots than the registered 2% bound is reported and excluded from claims. The interval is Newcombe's for a difference
+    of two proportions from the arms' Wilson intervals: the committed evidence holds counts, not per-exam outcomes, so the
+    pairing is not used and the interval is wider than a paired one."""
+    rows = []
+    for g in rerun["generations"]:
+        e = next(e for e in g["evaluations"] if e["purpose"] == "exam")
+        against = e["baseline"]["model"]
+        before = "base" if not against.startswith("champion:") else against.rsplit("-g", 1)[1]
+        (k1, n1), (k0, n0) = ((e[s]["passed"], e[s]["counted"]) for s in ("candidate", "baseline"))
+        p1, p0 = k1 / n1, k0 / n0
+        (l1, u1), (l0, u0) = wilson(k1, n1), wilson(k0, n0)
+        d = p1 - p0
+        rows.append({"label": f"{g['generation']} vs {before}", "after": (k1, n1), "before": (k0, n0), "diff": 100 * d,
+                     "lo": 100 * (d - math.hypot(p1 - l1, u0 - p0)), "hi": 100 * (d + math.hypot(u1 - p1, p0 - l0)),
+                     "p": e["p_one_sided"], "excluded": 1 if e["unpaired_slots"] > 0.02 * e["baseline"]["trials"] else 0})
+    for r, rejected in zip(rows, holm([r["p"] for r in rows])):
+        r["holds"] = 1 if rejected and not r["excluded"] else 0
+    return rows
+
+
 def main(data: str, out: str) -> None:
     ev = os.path.join(data, "vim-transfer")
     agg = json.load(open(os.path.join(ev, "evaluation", "aggregates.json")))["arm_seeds"]
@@ -205,15 +264,32 @@ def main(data: str, out: str) -> None:
               [[i + 1, lab, 100 * c["difference"], 100 * c["interval"][0], 100 * c["interval"][1],
                 1 if c["interval"][0] > 0 else 0] for i, (lab, c) in enumerate(steps)])
 
-    # The Vim generation-1 gain over the paired base per arm, with the task-bootstrap interval (percentage points).
-    gain = []
-    for a in ARMS:
-        pr = dec["primary"].get(a)
-        s1 = dec["arms"][a]
-        diff = 100 * (pr["diff"] if pr else s1["pass_rate"])
-        lo, hi = ((100 * pr["ci95"][0], 100 * pr["ci95"][1]) if pr else (diff, diff))
-        gain.append([ARMS.index(a) + 1, LABEL[a], diff, lo, hi, 1 if pr else 0])
-    write_csv(os.path.join(out, "vim-gain.csv"), ["x", "arm", "diff", "lo", "hi", "registered"], gain)
+    # The Vim loop rerun's exam pass rate by generation per size, like the Lua run's items right by generation.
+    reps = json.load(open(os.path.join(ev, "loop", "seed-replicates.json")))
+    vim_gen = []
+    for size in ("4B", "8B"):
+        rerun = json.load(open(os.path.join(ev, "loop", f"rerun-{size.lower()}.json")))
+        vim_gen += [[size, r["generation"], r["kind"], r["passes"], r["attempts"], r["pct"], r["promoted"]]
+                    for r in vim_generations(size, rerun, reps)]
+    write_csv(os.path.join(out, "vim-generations.csv"),
+              ["size", "generation", "kind", "passes", "attempts", "pct", "promoted"], vim_gen)
+
+    # ... and its registered comparisons per size, for the figure and the table that mirror the Lua run's.
+    vim_cmp, vim_tab = [], []
+    for size in ("4B", "8B"):
+        rerun = json.load(open(os.path.join(ev, "loop", f"rerun-{size.lower()}.json")))
+        vim_tab.append(f"\\multicolumn{{5}}{{@{{}}l}}{{\\emph{{Qwen3-{size}}}}} \\\\")
+        for x, r in enumerate(vim_steps(rerun), start=1):
+            vim_cmp.append([size, x, r["label"], r["diff"], r["lo"], r["hi"], r["holds"], r["excluded"]])
+            gen, before = r["label"].split(" vs ")
+            pct = lambda kn: f"{100 * kn[0] / kn[1]:.2f}\\%"
+            verdict = ("excluded$^\\dagger$" if r["excluded"] else
+                       "holds" if r["holds"] else "does not hold")
+            vim_tab.append(f"\\quad Generation {gen} vs {before} & {pct(r['after'])} & {pct(r['before'])} & "
+                           f"${r['diff']:+.2f}$ [${r['lo']:+.2f}$, ${r['hi']:+.2f}$] & {verdict} \\\\")
+    write_csv(os.path.join(out, "vim-steps.csv"), ["size", "x", "label", "diff", "lo", "hi", "holds", "excluded"], vim_cmp)
+    open(os.path.join(out, "vim-steps.tex"), "w").write(
+        "% Generated by scripts/paper_data.py from data/; do not edit.\n" + "\n".join(vim_tab) + "\n")
 
     # Training records by the model that made them (train split), per arm.
     # ... with each arm's pooled exam pass rate and the task-bootstrap interval of its difference from the paired base;

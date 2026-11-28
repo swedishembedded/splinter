@@ -1,0 +1,33 @@
+% SPDX-License-Identifier: CC-BY-4.0
+% Copyright (c) 2026 Martin Schröder <info@swedishembedded.com>
+%
+% Figure: the Vim loop after the fixes on the 100 hand-written exams by generation, per model size, and its registered
+% comparisons with 95% intervals, laid out as figures/lua-generations-body.tex shows the Lua run. Data:
+% generated/vim-generations.csv and vim-steps.csv (from data/vim-transfer/loop/rerun-{4b,8b}.json and seed-replicates.json).
+\begin{tikzpicture}
+% #1 size (4B, 8B), #2 comparison tick labels
+\newcommand{\vimrow}[2]{%
+\nextgroupplot[width=68mm, title={Vim #1: exam attempts passed}, xmin=-0.4, xmax=3.4, ymin=0, ymax=10,
+    xtick={0,1,2,3}, xticklabels={base,1,2,3}, xlabel={generation}, ylabel={\% of 400 attempts}]
+  \addplot[only marks, mark=o, mark size=1.4pt, okGrey, discard if not={size}{#1}, discard if not={kind}{seed}]
+    table[x=generation, y=pct] {generated/vim-generations.csv};
+  \addplot[okBlue, thick, mark=none, discard if not={size}{#1}, discard if not={kind}{lineage}]
+    table[x=generation, y=pct] {generated/vim-generations.csv};
+  % filled: promoted to champion; open: not promoted
+  \addplot[scatter, only marks, mark size=1.6pt, point meta=explicit symbolic, discard if not={size}{#1},
+    discard if not={kind}{lineage}, scatter/classes={1={mark=*, okBlue}, 0={mark=*, draw=okBlue, fill=white}}]
+    table[x=generation, y=pct, meta=promoted] {generated/vim-generations.csv};
+\nextgroupplot[width=78mm, title={Vim #1: registered comparisons, 95\% interval}, xmin=0.4, xmax=3.6, ymin=-5,
+    ymax=10, xtick={1,2,3}, xticklabels={#2}, x tick label style={align=center, font=\scriptsize},
+    ylabel={percentage points}, extra y ticks={0}, extra y tick style={grid style={black!60}, tick label style={opacity=0}}]
+  % filled: the registered comparison holds; open: it does not (or is excluded)
+  \addplot[scatter, only marks, mark size=1.8pt, point meta=explicit symbolic, discard if not={size}{#1},
+    scatter/classes={1={mark=*, okBlue}, 0={mark=o, okGrey}}, error bars/.cd, y dir=both, y explicit]
+    table[x=x, y=diff, meta=holds, y error plus expr=\thisrow{hi}-\thisrow{diff},
+    y error minus expr=\thisrow{diff}-\thisrow{lo}] {generated/vim-steps.csv};
+}
+\begin{groupplot}[group style={group size=2 by 2, horizontal sep=20mm, vertical sep=24mm}, paper, height=56mm]
+  \vimrow{4B}{1 vs\\base, 2 vs\\1, 3 vs\\1}
+  \vimrow{8B}{1 vs\\base$^\dagger$, 2 vs\\1, 3 vs\\2}
+\end{groupplot}
+\end{tikzpicture}

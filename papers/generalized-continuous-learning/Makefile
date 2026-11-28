@@ -29,7 +29,7 @@ $(GENERATED)/.stamp: scripts/paper_data.py data/rsi5-groups-G.json data/artifact
 # The paper inputs the body, so the figure is typeset as vector graphics in the paper's own fonts; figures/<name>.tex
 # wraps the same body as a standalone document, compiled to a vector PDF and a PNG and lossless WebP preview at twice
 # 96 dpi, which are published with the figure data.
-FIGURES := loop method funnel exams generations records retention rerun
+FIGURES := loop method funnel exams lua-generations vim-generations records retention rerun
 PREVIEWS := $(foreach f,$(FIGURES),$(BUILD)/previews/fig-$(f).png $(BUILD)/previews/fig-$(f).webp)
 
 $(BUILD)/figures/fig-%.pdf: figures/%.tex figures/%-body.tex figures/style.tex $(GENERATED)/.stamp
@@ -87,8 +87,10 @@ clean::
 	rm -f $(ARXIV)
 
 .PHONY: verify
-# The analysis scripts' tests (the criteria of prereg/rsi5.md as read from the examiner's group verdict).
+# The analysis scripts' tests (the criteria of prereg/rsi5.md as read from the examiner's group verdict, the figure
+# data and the hygiene of the sources).
 verify:
 	python3 scripts/test_rsi5_criteria.py
+	python3 scripts/test_paper_data.py
 	python3 scripts/test_rsi6_criteria.py
 	python3 $(ARXIV_TOOL_TEST)

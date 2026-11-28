@@ -16,7 +16,7 @@ excluded for overlap with a candidate's training programs (median token-set Jacc
 
 \paragraph{Measured.} Generation~4 answers 13.24\% of the items against the base's 5.05\%: $+8.19$ points, 95\% interval
 $[+5.12, +11.52]$ (bootstrap over program families and lineages). On the 58 never-examined families the gain is $+3.25$
-$[+0.66, +7.10]$. The first two generations each improve on their predecessor (\cref{tab:lua}, \cref{fig:generations}). All
+$[+0.66, +7.10]$. The first two generations each improve on their predecessor (\cref{tab:lua}, \cref{fig:lua-generations}). All
 four lineages move together: generation~4's shares are 12.3\% to 14.0\%.
 
 \begin{table}[htbp]
@@ -42,12 +42,12 @@ Generation 4 vs base & 13.24\% & 5.05\% & $+8.19$ [$+5.12$, $+11.52$] & holds (l
 
 \begin{figure}[htbp]
 \centering
-\input{figures/generations-body}
-\caption{Gains on sealed exams by generation. Top: in the Lua family every lineage (circles) more than doubles the base's
-share of the 2040-item exam by generation~4, with the gain concentrated in the first two generations (filled points: the
-registered comparison holds; open: it does not). Bottom: in the Vim family generation~1 of every trained arm except the control
-beats its paired base; generation~2 is running.}\label{fig:generations}
+\input{figures/lua-generations-body}
+\caption{The Lua run on its sealed exam by generation: every lineage (circles) more than doubles the base's share of the
+2040-item exam by generation~4, with the gain concentrated in the first two generations (filled points: the registered
+comparison holds; open: it does not). \Cref{fig:vim-generations} shows the Vim loop the same way.}\label{fig:lua-generations}
 \end{figure}
+\FloatBarrier
 
 \subsection{Practice tasks authored from the Vim manual}\label{sec:r-authoring}
 
@@ -320,7 +320,8 @@ teacher's verified attempts; the champion's are replay, one per task drawn at ra
 the LoRA continues the champion at a learning rate of $10^{-4}$ with patience 8; the budget is 1.9 epochs at every
 generation; sven's tool rounds are capped at the registered 60 turns; the champion's attempts are 4 per task; and a release
 needs both its target (its own held-out tasks) and retention (every earlier generation's held-out tasks, margin 0.05) with at
-most 2\% unpaired slots. Every generation was promoted (\cref{fig:rerun}). Each comparison is paired, 4 attempts per task, one-sided sign test
+most 2\% unpaired slots. Every generation was promoted (\cref{fig:rerun}; the exams by generation with the other training seeds are in
+\cref{fig:vim-generations}, \cref{tab:vim}). Each comparison is paired, 4 attempts per task, one-sided sign test
 over tasks:
 \begin{itemize}
 \item \emph{Generation 1 against the base.} Own held-out tasks 85 of 224 against 9 (79 won, 3 lost, $p=1.9\times10^{-20}$,
@@ -360,6 +361,37 @@ At 4B the exams show one claimable step of transfer, generation~1 over the base;
 them. On authored tasks generation~2 did not beat generation~1, and generation~3 did, both on its own tasks and on
 generation~1's.
 
+\begin{table}[htbp]
+\centering\small
+\begin{tabular}{lrrrl}
+\toprule
+Comparison & After & Before & Difference [95\% interval] & Registered criterion \\
+\midrule
+\inputrows{generated/vim-steps.tex}
+\bottomrule
+\end{tabular}
+\caption{The Vim loop after the fixes on the 100 hand-written exams, laid out as \cref{tab:lua}: share of the 400 attempts
+passed by each generation and by the champion it faced in the same stage, differences in percentage points. The interval is
+Newcombe's for two proportions from the arms' counts; the evidence holds counts, not per-exam outcomes, so it ignores the
+pairing and is wider than a paired interval. Registered criterion: one-sided sign test over exams, Holm over the generations
+of a size; $^\dagger$a comparison with more than 2\% of its slots uncounted is excluded from claims (the 8B base left 9 of
+400). The 4B's generation~2 was not
+promoted, so its generation~3 faces generation~1. Evidence: \nolinkurl{loop/rerun-4b.json}, \nolinkurl{loop/rerun-8b.json}.}
+\label{tab:vim}
+\end{table}
+
+\begin{figure}[htbp]
+\centering
+\input{figures/vim-generations-body}
+\caption{The Vim loop after the fixes by generation, per model size, laid out as \cref{fig:lua-generations}. Left: the share
+of the 400 attempts on the 100 hand-written exams that pass. The line is the lineage, from its paired base through each
+generation's own exam measurement (filled: promoted; open: not promoted, so the 4B's generation~3 continues from
+generation~1); circles are the other training seeds of the same step, retrained from the same champion, so they show the
+spread of one step's training, not of independent lineages. Right: the registered comparisons with the intervals of
+\cref{tab:vim} (filled: the comparison holds; open: it does not); $^\dagger$excluded from claims, the 8B base left 9 of its
+400 slots uncounted, above the 2\% bound.}\label{fig:vim-generations}
+\end{figure}
+
 \paragraph{Training-seed replicates of the steps (secondary).} Each step after generation~1 was repeated with only its newest
 LoRA's training seed changed, registered before any replicate result (\nolinkurl{loop/seed-replicates.json}): 4 seeds of each
 8B step (generation~3's fourth did not finish its evaluations before the lease ended and is not counted, so 3) and 5 of each
@@ -378,6 +410,7 @@ Over seeds, three of the four steps improve on held-out authored tasks and none 
 4B's second step improves on the first generation's tasks rather than its own. No step improves on the hand-written exams
 (the strongest is 66 won to 57 lost); the single-seed results above are not a seed's accident in either direction.
 
+\FloatBarrier
 \subsection{Retention on hand-written practice tasks}\label{sec:r-retention}
 
 \paragraph{Tested on.} The course's \RetainTasks{} hand-written practice tasks (168 exercises and 60 composites of the

@@ -2,11 +2,11 @@
 % Copyright (c) 2026 Martin Schröder <info@swedishembedded.com>
 %
 % Standalone build of the figure (vector PDF and preview):
-% Figure: gains on sealed exams by generation in both families, with intervals. Data: generated/lua-generations.csv and
-% lua-steps.csv (the examiner's verdict of the Lua run) and vim-gain.csv (the Vim decision).
+% Figure: the Vim loop on the hand-written exams by generation per size, and its registered comparisons. Data:
+% generated/vim-generations.csv and vim-steps.csv (the Vim loop rerun and its training-seed replicates).
 \documentclass[11pt,border=2pt]{standalone}
 \input{style}
 \input{generated/numbers}
 \begin{document}
-\input{generations-body}
+\input{vim-generations-body}
 \end{document}
