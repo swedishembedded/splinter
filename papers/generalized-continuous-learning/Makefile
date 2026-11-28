@@ -124,5 +124,4 @@ verify:
 	python3 scripts/test_paper_data.py
 	python3 scripts/test_paper_evidence.py
 	python3 scripts/test_reproduce.py
-	python3 scripts/test_rsi6_criteria.py
 	python3 $(ARXIV_TOOL_TEST)

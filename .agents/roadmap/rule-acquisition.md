@@ -8,7 +8,7 @@ Scope: whether a model that has acquired more invented rule systems acquires a n
 **Status: planned (2026-11-17).** Design from an advisor review after the external review of "The Frontier Must Grow" (arXiv
 2611.20049: low novelty against arXiv 2207.14502, STaR, Absolute Zero 2505.03335; recursion not isolated). Update this file in the
 same commit that starts, finishes or changes an item. Related: `generalized-autonomous-learning.md` (E8), RSI7 in
-`papers/generalized-continuous-learning/prereg/rsi7.md`.
+`.agents/roadmap/prereg/rsi7.md`.
 
 ## Hypothesis
 
