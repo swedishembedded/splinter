@@ -101,7 +101,7 @@ PRIVATE = re.compile(r"\b" + "be" + r"nch\b", re.IGNORECASE)
 IN_PROGRESS = re.compile(r"\b(?:is|are|still) running\b|\bbeing authored\b|\bpending\b|\blease\b", re.IGNORECASE)
 
 
-def sources(root=PAPER, suffixes=(".tex", ".json", ".csv", ".md", ".txt", ".py", ".bib"), names=("Makefile",)):
+def sources(root=PAPER, suffixes=(".tex", ".json", ".csv", ".md", ".txt", ".py", ".bib", ".sh"), names=("Makefile",)):
     for p in sorted(root.rglob("*")):
         if p.is_file() and (p.suffix in suffixes or p.name in names) and \
                 not EXCLUDED & set(p.relative_to(root).parts) and p.name != Path(__file__).name:

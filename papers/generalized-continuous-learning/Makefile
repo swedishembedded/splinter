@@ -118,10 +118,11 @@ clean::
 
 .PHONY: verify
 # The analysis scripts' tests (the criteria of prereg/rsi5.md as read from the examiner's group verdict, the figure
-# data and the hygiene of the sources).
+# data and the hygiene of the sources) and the tests of the reproduction scripts (reproduce/).
 verify:
 	python3 scripts/test_rsi5_criteria.py
 	python3 scripts/test_paper_data.py
 	python3 scripts/test_paper_evidence.py
+	python3 scripts/test_reproduce.py
 	python3 scripts/test_rsi6_criteria.py
 	python3 $(ARXIV_TOOL_TEST)
