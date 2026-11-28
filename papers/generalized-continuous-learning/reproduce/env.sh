@@ -28,7 +28,7 @@ BRAIN_REV=d6bd3baaff537ed69b9fdb23b2f0c702b43f7658
 # The reproduction materials (task environments, authoring prompts, schemas, operators and recipes, the Lua prediction
 # environment and the examiner) at the commit the paper pins, for 11-materials.sh and 12-iterative.sh.
 MATERIALS_GIT=${MATERIALS_GIT:-https://github.com/swedishembedded/continuous-learning-materials.git}
-MATERIALS_REV=3b1f8a406092841f9b69bf6b4bd6649029921c55
+MATERIALS_REV=b6ef00a64cce5dca67bedac3e2db78d6323d5e3e
 M=$REPRO/materials   # where 11-materials.sh puts them
 # The controller commit the Lua lineages ran (the launch record of the Lua registration names it), for 13-lua-lineage.sh.
 LINEAGE_REV=793bb9cef89770bfc58a5a4282cb75ccd9013113
