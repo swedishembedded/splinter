@@ -10,6 +10,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-11-28
+
 ### Added (an append-only session contract checked on a real brain server)
 - `make test/contract/brain/session` starts `brain serve` on the CPU over a small Qwen3 (`BRAIN_SESSION_MODEL`, `BRAIN_SESSION_PORT`), runs an online group of sven tool sessions with sessions merged, and fails unless brain reported every call's history append-only, at least two rollouts were merged into one record each holding all their answers, brain accepted the group and brain's own scoring reproduced every recorded log-probability within 1e-3. It refuses to start without a brain binary or the checkpoint. The brain data-contract test now also asserts that a packed policy-gradient group is two merged sessions and that brain refuses a merged record whose second request rewrites an id of the first answer (`session_not_append_only`) while the valid record beside it stays valid. The SDK exposes the factory's online module the sample drives.
 
