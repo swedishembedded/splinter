@@ -82,7 +82,7 @@ figures and macros are made by \nolinkurl{scripts/paper_data.py} from \nolinkurl
 and 16384 completion tokens.
 
 \paragraph{Training-material experiment.} Low-rank adapters of rank 16 (scaling factor 32) on Qwen3-4B; learning rate
-$2\times10^{-4}$ on a cosine schedule to a tenth of the peak after a warm-up of a twentieth of the steps; up to 800 steps of
+$2\times10^{-4}$ on a cosine schedule to a tenth of the peak after a warm-up of a twentieth of the steps; up to 800 optimiser steps of
 four records; context of 16384 tokens; the checkpoint with the lowest validation loss, evaluated every 40 steps, stopping
 after 4 evaluations without improvement; training seeds 1, 2 and 3.
 
