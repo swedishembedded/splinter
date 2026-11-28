@@ -350,6 +350,17 @@ Measurement, every exam at the registered 4 attempts per task (no other exam sen
 5. Known limits, stated now: one training seed per generation; no shuffled-request control under the new tool; a baseline
    arm reused by identity when the champion is unchanged (not re-measured under the same load).
 
+## Correction: the unit of the rerun and seed-replicate tests
+
+The win/loss counts and p-values in the rerun and seed-replicate tables below are the stages' own tests, which pair the two
+arms by attempt slot (task, slot), not by task: splinter 578cfec9b `crates/factory/src/run/eval.rs` `decide`. They are not
+the registered task-level sign test (item 1 above), whose per-task inputs are not in the published evidence, so it cannot be
+recomputed; the seed-pooled rows sum slot counts against one champion measurement and are not a test. What can be claimed is
+derived in `papers/generalized-continuous-learning/scripts/paper_stats.py` (bounds from the counts) and recorded in that
+paper's `data/claims.json`: generation 1's gain on its own held-out tasks holds at both sizes whatever the task grouping;
+every later step, retention comparison and exam comparison of the rerun is undetermined at task level. The Protocol A
+results above (`loop.json`) and the arm decisions are task-level as registered.
+
 ## Rerun on the fixed loop: 8B results (2026-11-27 17:16-23:58)
 
 Runs s8b-g1..g3 on n547 `/scratch/local/work/ws/runs` (splinter 578cfec9b, bench d971e5df), all three promoted, unattended.
