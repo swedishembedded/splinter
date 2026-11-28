@@ -1,0 +1,37 @@
+% SPDX-License-Identifier: CC-BY-4.0
+% Copyright (c) 2026 Martin Schröder <info@swedishembedded.com>
+%
+% Figure (empirical, post hoc): what the examination can resolve in each later step of the iterative protocol. Per step:
+% the examination gain that the first generation's ratio of examination gain to held-out gain predicts (a range over
+% the eligible ratios), each training seed's observed difference from the champion and their mean, the 95% interval of
+% the first seed's difference with attempts taken as independent, and the smallest difference the step's paired
+% comparison detects at one-sided 5% with power 80%. Data: generated/resolution-steps.csv and resolution-seeds.csv.
+\begin{tikzpicture}
+\begin{axis}[paper, width=118mm, height=40mm, xmin=-4.6, xmax=4.6, ymin=0.45, ymax=4.6, y dir=reverse,
+    ytick={1,2,3,4}, yticklabels from table={generated/resolution-steps.csv}{label}, ymajorgrids=false, xmajorgrids,
+    xlabel={examination: candidate minus champion (percentage points of attempts)},
+    extra x ticks={0}, extra x tick labels={}, extra x tick style={grid style={black!60}},
+    legend to name=resolutionlegend, legend columns=3,
+    legend style={/tikz/every even column/.append style={column sep=3mm}}]
+  % the first seed's difference with its interval (attempts as independent)
+  \addplot[only marks, mark=o, mark size=1.6pt, okBlue, error bars/.cd, x dir=both, x explicit,
+      error bar style={okBlue!60}]
+    table[y expr=\thisrow{y}-0.24, x=single, x error plus expr=\thisrow{hi}-\thisrow{single},
+      x error minus expr=\thisrow{single}-\thisrow{lo}] {generated/resolution-steps.csv};
+  \addlegendentry{first seed with its 95\% interval}
+  \addplot[candidate, mark size=1.4pt] table[y expr=\thisrow{y}+0.035*(\thisrow{seed}-3), x=diff]
+    {generated/resolution-seeds.csv};
+  \addlegendentry{each training seed}
+  \addplot[pooled] table[y=y, x=observed] {generated/resolution-steps.csv};
+  \addlegendentry{mean of the seeds}
+  % the predicted gain: a bar from the lowest to the highest eligible ratio
+  \addplot[okPurple, line width=2.6pt, forget plot, quiver={u=\thisrow{predicted_hi}-\thisrow{predicted_lo}, v=0}]
+    table[y expr=\thisrow{y}+0.27, x=predicted_lo] {generated/resolution-steps.csv};
+  \addlegendimage{okPurple, line width=2.6pt}
+  \addlegendentry{gain the first generation's ratio predicts}
+  \addplot[only marks, mark=|, mark size=4.5pt, line width=1pt, black] table[y=y, x=detectable]
+    {generated/resolution-steps.csv};
+  \addlegendentry{smallest detectable gain}
+\end{axis}
+\node[anchor=south] at ($(current axis.north)+(0,1mm)$) {\pgfplotslegendfromname{resolutionlegend}};
+\end{tikzpicture}

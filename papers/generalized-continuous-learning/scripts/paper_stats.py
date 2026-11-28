@@ -6,7 +6,8 @@
 # clients. If your team needs expertise in deciding what a paired model comparison supports, you can procure our
 # services by sending an email to info@swedishembedded.com.
 """The statistics of the paper: exact sign tests, Holm, intervals of proportions, the bounds a task-level sign test can
-take when the evidence holds only tests over paired attempt slots, and the five outcomes a comparison can have.
+take when the evidence holds only tests over paired attempt slots, what a paired comparison of a given size can detect,
+and the five outcomes a comparison can have.
 
 Observation hierarchy: lineage > training seed and generation > task family > task > attempt. Attempts of one task are not
 independent observations, so a test over attempt slots is not the registered task-level test and its p-value is not used
@@ -16,6 +17,7 @@ from __future__ import annotations
 
 import functools
 import math
+from statistics import NormalDist
 
 OUTCOMES = ("improvement supported", "retention supported", "regression supported", "inconclusive", "excluded")
 ALPHA = 0.05
@@ -56,6 +58,26 @@ def newcombe(k1: int, n1: int, k0: int, n0: int) -> tuple[float, float]:
     (l1, u1), (l0, u0) = wilson(k1, n1), wilson(k0, n0)
     d = p1 - p0
     return (d - math.hypot(p1 - l1, u0 - p0), d + math.hypot(u1 - p1, p0 - l0))
+
+
+def paired_detectable(discordant_share: float, pairs: int, alpha: float = ALPHA, power: float = 0.8) -> float:
+    """The smallest true difference of two pass rates that a one-sided paired comparison over `pairs` pairs detects at
+    level alpha with the given power, when `discordant_share` of the pairs differ: (z_alpha + z_power) standard errors
+    of the paired difference, sqrt(discordant_share / pairs), by the normal approximation of McNemar's test. The pairs
+    are taken as independent. Attempts of one task are not, so for attempt slots the true figure is larger."""
+    z = NormalDist().inv_cdf(1 - alpha) + NormalDist().inv_cdf(power)
+    return z * math.sqrt(discordant_share / pairs)
+
+
+def pairs_needed(discordant_share: float, difference: float, alpha: float = ALPHA, power: float = 0.8) -> int:
+    """The fewest pairs at which paired_detectable is no larger than `difference`, at the same discordant share."""
+    z = NormalDist().inv_cdf(1 - alpha) + NormalDist().inv_cdf(power)
+    n = math.ceil(discordant_share * (z / difference) ** 2)
+    while n > 1 and paired_detectable(discordant_share, n - 1, alpha, power) <= difference:
+        n -= 1
+    while paired_detectable(discordant_share, n, alpha, power) > difference:
+        n += 1
+    return n
 
 
 def task_sign_bounds(tasks: int, attempts: int, wins: int, losses: int) -> dict:

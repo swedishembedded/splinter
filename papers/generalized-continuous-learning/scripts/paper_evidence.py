@@ -68,7 +68,7 @@ def comparison(cid: str, protocol: str, purpose: str, unit: str, evidence: str, 
          "interval_kind": None, "attempt_interval": None, "uncounted": 0, "bound_scope": None, "uncounted_share": 0.0,
          "excluded": False, "exceeds_bound_per_arm": False, "task_p": None, "task_p_low": None, "task_p_high": None,
          "reverse_p_high": None, "alpha": st.ALPHA, "family": None, "outcome": None, "registered": False,
-         "promoted": None, "gate_passed": None, "decision_recorded": None, "shared_baseline": None, "seeds": None,
+         "promoted": None, "gate_passed": None, "decision_recorded": None, "diff_recorded": None, "shared_baseline": None, "seeds": None,
          "seeds_positive": None, "seeds_negative": None, "metadata_test": None, "note": None}
     c.update(fields)
     return c
@@ -125,15 +125,16 @@ def decide(comparisons: list[dict]) -> None:
 def retention_gate(c: dict) -> bool:
     """The revised protocol's retention gate as its release applied it (splinter 578cfec9b
     crates/factory/src/run/release.rs `retention`): not a loss its sign test finds significant, a point difference not
-    below -margin, and at most the bound of uncounted slots. A point rule, not a non-inferiority test."""
+    below -margin, and at most the bound of uncounted slots. A point rule, not a non-inferiority test. The difference
+    is the one the evaluation stage recorded, over the attempt slots both models have a verdict for."""
     lost = st.sign_p(c["losses"], c["wins"]) < st.ALPHA
-    return not lost and c["diff"] >= -MARGIN and c["uncounted_share"] <= BOUND
+    return not lost and c["diff_recorded"] >= -MARGIN and c["uncounted_share"] <= BOUND
 
 
 def target_gate(c: dict) -> bool:
     """The release's target gate (release.rs `gate`, `improved_within`): the stage's sign test below alpha with a
     positive difference and at most the bound of uncounted slots."""
-    return c["p_recorded"] < st.ALPHA and c["diff"] > 0 and c["uncounted_share"] <= BOUND
+    return c["p_recorded"] < st.ALPHA and c["diff_recorded"] > 0 and c["uncounted_share"] <= BOUND
 
 
 def protocol_a(loop: dict) -> list[dict]:
@@ -209,7 +210,9 @@ def protocol_b(rerun: dict, model: str) -> list[dict]:
                                 family=f"B/{model}/exam" if purpose == "exam" else None,
                                 decision_recorded=e["decision"], metadata_test=rerun["test"],
                                 promoted=g["promoted"] if purpose == "target" else None)
-            c["diff"] = e["difference"]
+            # The stage recorded its difference over the slots both models have a verdict for (the release rule read
+            # that one). The paper prints each model's rate over its own counted attempts, so its difference is theirs.
+            c["diff"], c["diff_recorded"] = rate_diff(c), e["difference"]
             out.append(c)
     return out
 
@@ -325,32 +328,63 @@ def practice(ret: dict) -> list[dict]:
     return out
 
 
+YARDSTICK_ARM = "g"   # the training-material condition on the iterative protocol's kind of task (outcome first)
+MATERIAL_ARMS = ("b", "c", "d", "g")
+
+
 def projection(comparisons: list[dict]) -> dict:
     """What the first generation's ratio of examination gain to held-out gain predicts for the later steps of the
-    iterative protocol. Post hoc and descriptive: no test, and nothing here was registered.
+    iterative protocol, and what its examination can detect. Post hoc and descriptive: no test, nothing registered.
+    Every gain is the difference of the two pass rates the paper prints (each over its own counted attempts).
 
-    ratios: per model size, the first generation's examination difference over its held-out difference (single run
-    against the base); descriptive when that examination comparison is excluded. steps: per later step, the held-out
-    difference and the examination difference averaged over the step's training seeds (each against the one champion
-    measurement they share), the examination difference the ratio predicts, the lowest and highest seed, and the 95%
-    interval of the single run's examination difference with attempts taken as independent, which is narrower than a
-    task-level interval could be. repeats: an accepted candidate's examination passes as measured in its own stage and
-    again as the reference of the next stage that uses it: two readings of one adapter."""
+    ratios: per model size, the first generation's examination gain over its held-out gain in the iterative protocol
+    (one run against the base), marked when that examination is excluded from claims. material: the same ratio for each
+    condition of the training-material experiment with content (three seeds pooled), supported when both of its
+    comparisons are. yardstick: the lowest and highest first-generation ratio on outcome-first tasks that is not from
+    an excluded evaluation (the iterative protocol's eligible size and the outcome-first condition); an excluded
+    evaluation's ratio is reported beside them and never used.
+    steps: per later step, the held-out gain and the examination gain averaged over the step's training seeds (each
+    against the one champion measurement they share), the examination gain the yardstick predicts (low and high), the
+    lowest and highest seed, the 95% interval of the single run's examination difference with attempts taken as
+    independent and the pairing ignored (a task-level interval may be wider or narrower), and the resolution of the
+    single run's paired comparison from the discordant attempt slots its stage recorded: the difference it detects at
+    one-sided alpha with power 0.8, and the tasks at ATTEMPTS attempts needed to detect the predicted gains. Slots are
+    taken as independent there, so the detectable difference and the tasks needed are lower bounds.
+    repeats: an accepted candidate's examination passes as measured in its own stage and again as the reference of the
+    next stage that uses it: two readings of one adapter."""
     by = {c["id"]: c for c in comparisons}
-    ratios, steps, repeats = {}, [], []
+    ratios, material, steps, repeats = {}, {}, [], []
+    for a in MATERIAL_ARMS:
+        exam, target = by[f"arms/{a}/exam"], by[f"arms/{a}/target"]
+        material[a] = {"label": ARM_LABEL[a], "exam_gain": rate_diff(exam), "heldout_gain": rate_diff(target),
+                       "ratio": rate_diff(exam) / rate_diff(target),
+                       "supported": exam["outcome"] == target["outcome"] == "improvement supported"}
     for model in ("8B", "4B"):
         exam, target = by[f"B/{model}/g1/exam"], by[f"B/{model}/g1/target"]
         ratios[model] = {"ratio": exam["diff"] / target["diff"], "exam_gain": exam["diff"], "heldout_gain": target["diff"],
-                         "excluded": exam["excluded"]}
+                         "excluded": exam["excluded"], "outcome": exam["outcome"]}
+    eligible = [r["ratio"] for r in ratios.values() if not r["excluded"]]
+    if material[YARDSTICK_ARM]["supported"]:
+        eligible.append(material[YARDSTICK_ARM]["ratio"])
+    yardstick = (min(eligible), max(eligible))
+    for model in ("8B", "4B"):
         for g in (2, 3):
             held, pooled, single = (by[f"B-R/{model}/g{g}/pooled/target"], by[f"B-R/{model}/g{g}/pooled/exam"],
                                     by[f"B/{model}/g{g}/exam"])
             seeds = [c["diff"] for c in comparisons if c["protocol"] == "B-R" and c["seed"] and c["purpose"] == "exam"
                      and (c["model"], c["generation"]) == (model, g)]
+            pairs = single["tasks"] * ATTEMPTS - single["uncounted"]
+            share = (single["wins"] + single["losses"]) / pairs
+            low, high = (r * held["diff"] for r in yardstick)
             steps.append({"model": model, "generation": g, "against": single["against"], "seeds": len(seeds),
-                          "heldout_gain": held["diff"], "predicted": ratios[model]["ratio"] * held["diff"],
+                          "heldout_gain": held["diff"], "predicted_low": low, "predicted_high": high,
+                          "predicted_own": ratios[model]["ratio"] * held["diff"], "own_excluded": ratios[model]["excluded"],
                           "observed": pooled["diff"], "seed_low": min(seeds), "seed_high": max(seeds),
-                          "interval": single["attempt_interval"]})
+                          "single": single["diff"], "interval": single["attempt_interval"],
+                          "discordant": single["wins"] + single["losses"], "pairs": pairs,
+                          "detectable": st.paired_detectable(share, pairs),
+                          "tasks_needed_high": math.ceil(st.pairs_needed(share, high) / ATTEMPTS),
+                          "tasks_needed_low": math.ceil(st.pairs_needed(share, low) / ATTEMPTS)})
         exams = sorted((c for c in comparisons if c["protocol"] == "B" and c["model"] == model and c["purpose"] == "exam"),
                        key=lambda c: c["generation"])
         accepted = {c["generation"] for c in comparisons if c["protocol"] == "B" and c["model"] == model and c["promoted"]}
@@ -362,7 +396,7 @@ def projection(comparisons: list[dict]) -> dict:
                 repeats.append({"model": model, "generation": first["generation"], "stage": later["generation"],
                                 "first": a["passed"], "second": b["passed"], "attempts": b["counted"],
                                 "diff": b["passed"] / b["counted"] - a["passed"] / a["counted"]})
-    return {"ratios": ratios, "steps": steps, "repeats": repeats}
+    return {"ratios": ratios, "material": material, "yardstick": yardstick, "steps": steps, "repeats": repeats}
 
 
 def practice_transfer_facts(comparisons: list[dict]) -> dict:
@@ -381,25 +415,61 @@ def practice_transfer_facts(comparisons: list[dict]) -> dict:
     return f
 
 
+def two_digits(n: int) -> "Tex":
+    """A count rounded to two significant digits, with a thin space between thousands: a size, not a measurement."""
+    if n >= 100:
+        scale = 10 ** (len(str(n)) - 2)
+        n = round(n / scale) * scale
+    return Tex(f"{n:,}".replace(",", "\\,"))
+
+
 def projection_facts(proj: dict) -> dict:
     pp = lambda v: f"{100 * v:+.2f}"
+    one = lambda v: f"{100 * v:.1f}"
     f = {}
     for model, r in proj["ratios"].items():
         f[f"projection/{model}/ratio"] = f"{r['ratio']:.2f}"
         f[f"projection/{model}/ratio-basis"] = "excluded evaluation, descriptive" if r["excluded"] else "descriptive"
+        f[f"projection/{model}/exam-gain-pp"], f[f"projection/{model}/heldout-gain-pp"] = pp(r["exam_gain"]), pp(r["heldout_gain"])
+    for a, r in proj["material"].items():
+        f[f"projection/arms/{a}/ratio"] = f"{r['ratio']:.2f}"
+    supported = [r["ratio"] for r in proj["material"].values() if r["supported"]]
+    f["projection/arms/ratio-min"], f["projection/arms/ratio-max"] = f"{min(supported):.2f}", f"{max(supported):.2f}"
+    f["projection/arms/ratios"] = len(supported)
+    f["projection/yardstick/low-ratio"], f["projection/yardstick/high-ratio"] = (f"{r:.2f}" for r in proj["yardstick"])
     for s in proj["steps"]:
         k = f"projection/{s['model']}/g{s['generation']}"
-        f.update({f"{k}/heldout-gain-pp": pp(s["heldout_gain"]), f"{k}/predicted-pp": pp(s["predicted"]),
+        f.update({f"{k}/heldout-gain-pp": pp(s["heldout_gain"]), f"{k}/predicted-low-pp": pp(s["predicted_low"]),
+                  f"{k}/predicted-high-pp": pp(s["predicted_high"]), f"{k}/predicted-own-pp": pp(s["predicted_own"]),
                   f"{k}/observed-pp": pp(s["observed"]), f"{k}/seed-low-pp": pp(s["seed_low"]),
-                  f"{k}/seed-high-pp": pp(s["seed_high"]), f"{k}/seeds": s["seeds"]})
-    predicted = [s["predicted"] for s in proj["steps"]]
-    f["projection/predicted-min-pp"] = f"{100 * min(predicted):.1f}"
-    f["projection/predicted-max-pp"] = f"{100 * max(predicted):.1f}"
-    observed = [s["observed"] for s in proj["steps"]]
+                  f"{k}/seed-high-pp": pp(s["seed_high"]), f"{k}/seeds": s["seeds"],
+                  f"resolution/{s['model']}/g{s['generation']}/detectable-pp": one(s["detectable"]),
+                  f"resolution/{s['model']}/g{s['generation']}/discordant": s["discordant"],
+                  f"resolution/{s['model']}/g{s['generation']}/pairs": s["pairs"]})
+    steps = proj["steps"]
+    f["projection/predicted-min-pp"] = one(min(s["predicted_low"] for s in steps))
+    f["projection/predicted-max-pp"] = one(max(s["predicted_high"] for s in steps))
+    f["projection/heldout-gain-min-pp"] = one(min(s["heldout_gain"] for s in steps))
+    f["projection/heldout-gain-max-pp"] = one(max(s["heldout_gain"] for s in steps))
+    own = [s["predicted_own"] for s in steps if s["own_excluded"]]
+    f["projection/excluded-ratio/predicted-min-pp"], f["projection/excluded-ratio/predicted-max-pp"] = one(min(own)), one(max(own))
+    observed = [s["observed"] for s in steps]
     f["projection/observed-min-pp"], f["projection/observed-max-pp"] = pp(min(observed)), pp(max(observed))
-    f["projection/steps"] = len(proj["steps"])
-    f["projection/steps-within-interval"] = sum(s["interval"][0] < s["predicted"] < s["interval"][1] for s in proj["steps"])
-    f["projection/seed-diff-max-pp"] = f"{100 * max(max(abs(s['seed_low']), abs(s['seed_high'])) for s in proj['steps']):.2f}"
+    f["projection/steps"] = len(steps)
+    f["projection/steps-within-interval"] = sum(s["interval"][0] < s["predicted_low"] and s["predicted_high"] < s["interval"][1]
+                                                for s in steps)
+    f["projection/seed-diff-max-pp"] = f"{100 * max(max(abs(s['seed_low']), abs(s['seed_high'])) for s in steps):.2f}"
+    f["projection/interval-half-min-pp"] = one(min((s["interval"][1] - s["interval"][0]) / 2 for s in steps))
+    f["projection/interval-half-max-pp"] = one(max((s["interval"][1] - s["interval"][0]) / 2 for s in steps))
+    f["resolution/detectable-min-pp"] = one(min(s["detectable"] for s in steps))
+    f["resolution/detectable-max-pp"] = one(max(s["detectable"] for s in steps))
+    f["resolution/power"], f["resolution/alpha"] = "80", st.ALPHA
+    # the tasks needed to detect each step's largest predicted gain, and its smallest: the most favourable and the least
+    f["resolution/tasks-needed/high-min"] = two_digits(min(s["tasks_needed_high"] for s in steps))
+    f["resolution/tasks-needed/high-max"] = two_digits(max(s["tasks_needed_high"] for s in steps))
+    f["resolution/tasks-needed/low-min"] = two_digits(min(s["tasks_needed_low"] for s in steps))
+    f["resolution/tasks-needed/low-max"] = two_digits(max(s["tasks_needed_low"] for s in steps))
+    f["resolution/tasks-factor/high-min"] = f"{min(s['tasks_needed_high'] for s in steps) / EXAMS:.0f}"
     for r in proj["repeats"]:
         k = f"repeat/{r['model']}/g{r['generation']}/stage{r['stage']}"
         f.update({f"{k}/first-passes": r["first"], f"{k}/second-passes": r["second"], f"{k}/attempts": r["attempts"],
@@ -659,6 +729,9 @@ def facts(ev: dict, acc: dict) -> dict:
     above, below = sum(c["seeds_positive"] for c in pooled), sum(c["seeds_negative"] for c in pooled)
     f.update({"replications/exam/seeds-positive": above, "replications/exam/seeds-negative": below,
               "replications/exam/seeds-level": sum(c["seeds"] for c in pooled) - above - below})
+    held = [c for c in ev["comparisons"] if c["unit"] == POOLED and c["purpose"] == "target"]
+    f.update({"replications/target/seeds-positive": sum(c["seeds_positive"] for c in held),
+              "replications/target/seeds": sum(c["seeds"] for c in held)})
     f.update(practice_transfer_facts(ev["comparisons"]))
     for c in ev["comparisons"]:  # the base's attempts of a pooled condition that ended without a verdict
         if c["protocol"] == "arms" and c["against"] == "paired base" and c["baseline"]["scheduled"]:

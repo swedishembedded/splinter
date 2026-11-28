@@ -2,20 +2,20 @@
 % Copyright (c) 2026 Martin Schröder <info@swedishembedded.com>
 \section{Experimental design}\label{sec:design}
 
-\label{sec:d-setup}All models are open-weight models run locally; the number in a model's name is its size in billions of parameters. The
+\label{sec:d-setup}All models are open-weight models run locally; the number in a model's name is its size in billions of parameters, so
+4B and 8B are the two learners. The
 learner is Qwen3-4B in both environments and also Qwen3-8B in Vim; the Vim teacher and task author is Qwen3.8-27B-FP8,
 about seven times larger than the smaller learner; Lua has no teacher. The learners run with their reasoning mode switched
-off, so every answer and action is produced directly; the teacher ran in its default reasoning mode, and its reasoning was
-removed from the records. The Lua examination has \ev{lua/gen4-over-base/items} items in
-\ev{lua/gen4-over-base/families} program families; the Vim examination has \ev{const/exams} tasks, each attempted
-\ev{const/attempts-per-task} times.
+off; the teacher ran in its default reasoning mode, and its reasoning was removed from the records. The Lua examination
+has \ev{lua/gen4-over-base/items} items in \ev{lua/gen4-over-base/families} program families; the Vim examination has
+\ev{const/exams} tasks, each attempted \ev{const/attempts-per-task} times.
 
-\label{sec:d-experiments}Six experiments answer the five research questions (registrations in \cref{app:registrations},
-deviations in \cref{app:deviations}): the Lua pool, four lineages of four generations each (RQ1); task authoring in two
+\label{sec:d-experiments}Six experiments answer the five research questions (\cref{app:registrations,app:deviations}):
+the Lua pool, four lineages of four generations each (RQ1); task authoring in two
 modes on the same manual (RQ2); the training-material conditions below (RQ2, RQ3); the iterative protocol of
 \cref{sec:m-loop}, three generations with each learner on the same authored tasks (RQ4, RQ5); training-step replications
 of each later step of that protocol, everything unchanged but the seed (RQ4); and first-generation candidates on the
-hand-written practice tasks (RQ2, RQ5).
+hand-written course exercises (RQ2, RQ5).
 
 \paragraph{Training-material conditions.}\label{sec:d-arms} All conditions start from the same base Qwen3-4B, use the same
 training recipe and three training seeds, measure one generation on the examination and on held-out tasks against the
@@ -25,8 +25,7 @@ the section-by-section tasks. \emph{One per task}: at most one attempt per task,
 trained on. \emph{Outcome first}: the all-verified rule applied to the outcome-first tasks. \emph{Shuffled requests}, the
 control: all verified, with each record's request replaced by another task's. The records, the actions and the tool
 format are unchanged; only the correspondence between what is asked and what is done is destroyed, so if a model trained
-this way passed examination tasks, the gain of the other conditions could be exposure to the tool's format and not learned
-editing skill. A sixth condition, \emph{learner only}, was added after the five had been decided: the learner's own
+this way passed examination tasks, the gain of the other conditions could be exposure to the tool's format. A sixth condition, \emph{learner only}, was added after the five had been decided: the learner's own
 verified attempts on the section-by-section tasks, with no teacher record.
 
 \subsection*{Statistics}\label{sec:d-statistics}
@@ -36,36 +35,39 @@ tasks once each or three tasks several times. The first is far stronger evidence
 passing attempts cannot tell them apart. The unit of every registered test is therefore the task (in Lua, the program
 family), never the attempt.
 
-\paragraph{Tests.} In Lua, the examiner computes each difference with a 95\% interval by a bootstrap that resamples program
-families and lineages; a comparison holds when the interval excludes zero. In the training-material experiment, the
-registered test is a one-sided exact sign test over examination tasks (a task counts for a condition when it passes more
-of its attempts than the reference does), on passes pooled over three seeds, with Holm's correction for multiple
-comparisons over the four non-control conditions at $\alpha=\ev{const/alpha}$; the claim that trajectories teach
-transferable skills also requires the same condition to beat the shuffled-request control. Differences in pass rate carry
-95\% intervals from a bootstrap over tasks.
+\paragraph{Tests.} In Lua, the examiner computes each difference with a 95\% interval by a bootstrap: the difference is
+recomputed many times on program families and lineages drawn again with replacement, and the interval holds the middle
+95\% of the results. A comparison holds when the interval excludes zero. In the training-material experiment the
+registered test is a one-sided exact sign test over examination tasks: count the tasks on which a condition passes more
+of its attempts than the reference and those on which it passes fewer, and ask how probable so uneven a split is by
+chance. Passes are pooled over three seeds, and Holm's correction keeps the chance of any false positive among the four
+non-control comparisons at $\alpha=\ev{const/alpha}$; the claim that trajectories teach transferable skills also requires
+the same condition to beat the shuffled-request control. Differences in pass rate carry 95\% intervals from a bootstrap
+over tasks (\cref{app:claims}).
 
-\paragraph{The iterative protocol recorded attempts, not tasks.} Its registered test is the same sign test over tasks, but
-its evaluation stages recorded a sign test over paired single attempts and the counts of passes, not which task each
-attempt belonged to. We do not use those recorded $p$-values. From the counts we compute the smallest and largest value
-the task-level test could take over every way the attempts can fall on the tasks, and report a comparison as supported
-only when even the largest is below $\alpha$; otherwise it is inconclusive and the pass rates are observations
-(\cref{app:claims}). The seeds of one replicated step share their tasks and one measurement of the champion, so they are
-not tested together. Retention, where outcomes per task exist, is a non-inferiority statement: the 95\% interval of the
-difference lies above $-\ev{const/retention-margin-pp}$ percentage points, the margin the release rule fixed in advance
-(for the practice tasks it is applied after the fact). The release rule itself applied a point rule; passing it is
-reported as passing the rule, not as demonstrated retention.
+\paragraph{The iterative protocol recorded attempts, not tasks.} Its registered test is the same sign test over tasks. The
+runs did not record which task each attempt belonged to: their evaluation stages kept the counts of passes and a sign
+test over paired single attempts. The planned test therefore cannot be run for those steps, and we do not use the
+recorded $p$-values. From the counts we compute the smallest and largest value the task-level test could take over every
+way the attempts can fall on the tasks, and report a comparison as supported only when even the largest is below
+$\alpha$; otherwise it is inconclusive and the pass rates are observations (\cref{app:claims}). Retention, where outcomes
+per task exist, is tested as \emph{non-inferiority}: the candidate is no worse than the reference by more than a margin
+when the 95\% interval of the difference lies wholly above $-\ev{const/retention-margin-pp}$ percentage points, the
+margin the release rule fixed in advance. The release rule itself compared the observed difference with the margin,
+without an interval; passing it is reported as passing the rule, not as retention.
 
-\paragraph{Exclusions.} Some attempts end without a verdict for a reason outside the task, such as a model server that
-refuses or drops a request; they are never counted as failures. An evaluation in which more than
-\ev{const/uncounted-bound-pct}\% of the scheduled attempts ended this way is reported and excluded from claims. The bound
-is applied at the scope each experiment's registration and analysis used: all attempts of an evaluation run, candidate and
-base together, in the training-material experiment, and each model's attempts separately in the iterative protocol. The
-scopes do not always agree: counted on the base alone, the bases of two training-material conditions lost slightly more
-than the bound (\cref{tab:vim-results}), while the first 8B generation's examination of the iterative protocol is excluded
-on its base alone. In all of these stages the base passed none of its counted examination attempts.
+\paragraph{Exclusions.} Attempts that end without a verdict for a reason outside the task, such as a model server that
+drops a request, are never counted as failures. An evaluation in which more than \ev{const/uncounted-bound-pct}\% of the
+scheduled attempts ended this way is reported and excluded from claims. The bound was applied at two scopes, as each
+experiment's registration fixed it, and the difference matters: at the stricter one, used in the iterative protocol,
+the outcome-first and all-verified conditions would be excluded too, and the registered transfer claim would rest on the
+other two conditions (\cref{app:claims}).
 
-\paragraph{Status words.} A \emph{comparison} ends in one of five outcomes: \emph{improvement supported}, \emph{retention
-supported}, \emph{regression supported}, \emph{inconclusive} or \emph{excluded}. A \emph{claim} combines comparisons by a
-stated rule and takes the same words, or \emph{exercised} for a capability of the system that ran and produced counted
-products; the ledger (\cref{tab:ledger}) words these for a reader and gives the mapping. All are computed from the
-evidence (\cref{app:claims}). Intervals on per-attempt pass rates in the figures are Wilson intervals and descriptive.
+\paragraph{Status words.} Four words say how sure a result is, in the text and in every table. \emph{Supported}: the test
+in its registered unit decides it. \emph{Observed}: the measured difference has the stated direction and no test decides
+it; it is not established. \emph{Excluded}: the evaluation lost more attempts than the bound allows and supports
+nothing. \emph{Exercised}: a mechanism of the system ran in the reported runs and produced the counted products, which
+says that it works as built, not that it has an effect. A comparison that is neither supported nor excluded is
+\emph{inconclusive}. Every status is computed from the evidence (\cref{app:claims}). Intervals on per-attempt pass rates
+in the figures are Wilson intervals, a standard interval for a share that here treats attempts as independent; they are
+descriptive.

@@ -20,7 +20,10 @@ of a replication. The registration letters its conditions, and the evidence file
 (\texttt{arm-<letter>-s<seed>}): A the base, B all verified, C one per task, D productive actions, F the shuffled-request
 control, G outcome first, S learner only. The held-out generated tasks are its measurement T1 and the examination T2 and T4.
 In the evidence files the iterative protocol of the main text is the \texttt{rerun} record of each model size, and the
-earlier iterative runs of \cref{app:earlier} are the \texttt{loop} record.
+earlier iterative runs of \cref{app:earlier} are the \texttt{loop} record. The evidence files, the claim identifiers and
+the reproduction materials also keep earlier names: \texttt{exam} for an examination task, \texttt{practice} for the
+course exercises, \texttt{student} for the learner, \texttt{arm} for a condition, \texttt{forward} or
+\texttt{transfer.yaml} for section-by-section authoring and \texttt{backward} for outcome-first authoring.
 
 \paragraph{The long-term objective as an operational definition.} After the first Vim generation had been examined, and
 before any verdict against it, the following definition was written down so that claims would be scoped by a fixed
@@ -38,7 +41,7 @@ generation of the training-material experiment; part (d) was not measured. The d
 \section{Deviations}\label{app:deviations}
 
 \paragraph{Lua.} Four deviations, all made before any candidate was examined, are recorded beside the registration: the
-planning target of the learner's own acceptance rule, the proposer's state moved to memory, one lineage's last generation
+planning target of the learner's own release rule, the proposer's state moved to memory, one lineage's last generation
 moved to another accelerator, and the fourth generation's proposal budget raised. None changes a proposal, a training record
 or an acceptance decision.
 
@@ -81,18 +84,20 @@ or an acceptance decision.
 \item The registration of the replications names a test on wins and losses summed over the seeds of a step. The sums are
   given in \cref{tab:replications} and are not used as a test, because the seeds share their tasks and one measurement of
   the champion.
-\item The measurement on hand-written practice tasks is named in the registration of the iterated loop as a retention
+\item The measurement on hand-written course exercises is named in the registration of the iterated loop as a retention
   check against the base, without a test or a margin. It was made for first-generation candidates only, three of the six
   from the training-material experiment; the margin and the bound on lost attempts were applied afterwards, and its
   reading as transfer (\cref{sec:r-authoring}) is post hoc. The paper labels it exploratory.
-\item The projection of examination gains from the first generation's ratio (\cref{sec:r-projection}) is not registered.
+\item The projection of examination gains from the first generation's ratio and the calculation of what the examination
+  detects (\cref{sec:r-projection}) are not registered.
 \end{enumerate}
 
 \FloatBarrier
 \section{Earlier iterative runs}\label{app:earlier}
 
 This section records, for completeness, the results of the earlier iterative protocol. They are not part of the paper's
-argument and are not a first part of the sequence shown in \cref{sec:r-loop}. Under the earlier protocol each generation
+argument, except that the three 8B adapters of their first generation are the 8B candidates measured on the course
+exercises in \cref{sec:r-authoring}, and they are not a first part of the sequence shown in \cref{sec:r-loop}. Under the earlier protocol each generation
 trained a fresh adapter from the base on the verified attempts of teacher and learner together, with earlier generations'
 records as replay, under a fixed number of training steps.
 
@@ -119,12 +124,14 @@ retention is supported. Neither second generation was accepted by that protocol'
 \FloatBarrier
 \section{Other measurements}\label{app:other}
 
-\paragraph{Lua.} The learner's own acceptance rule, on its development tasks, accepted every generation, including the
-third and fourth, whose steps on the examination are inconclusive (\cref{tab:lua}); it did not detect the plateau. A
+\paragraph{Lua.} The learner's own release rule, on its development programs, accepted every generation, including the
+third and fourth, whose steps on the examination are inconclusive (\cref{tab:lua}): a loop's own rule kept accepting
+candidates whose gain the examination did not confirm. A
 descriptive examination of the same candidates with the reasoning mode switched on
 (\nolinkurl{data/rsi5-groups-G-thinking.json}) was inconclusive.
 
-\paragraph{Vim.} Leaving unproductive actions untrained changed nothing measurable, and keeping one solution per task
+\paragraph{Vim.} Between leaving unproductive actions untrained and training on them no difference was detected
+(interval $\ev{arms/d-vs-b/exam/ci-lo-pp}$ to $\ev{arms/d-vs-b/exam/ci-hi-pp}$ points), and keeping one solution per task
 passed fewer examination attempts than keeping all verified solutions, from fewer records (the interval of the difference
 excludes zero; two-sided sign test $p=\ev{arms/c-vs-b/exam/p-two-sided}$; \cref{app:full}). On the held-out generated tasks the
 shuffled-request control passed \ev{arms/f-vs-base/target/cand-passes} of \ev{arms/f-vs-base/target/cand-counted} attempts
@@ -154,5 +161,6 @@ times they say they are finished; the environment, not the model's report, is wh
 \caption{A model's declaration that it is done is not evidence that it is. Of the attempts that ended with the model
 declaring the task complete, the share the environment's check rejected, for the base (grey squares) and for the first
 generation of the iterative protocol (blue), on that generation's held-out generated tasks and on the examination; Wilson
-95\% intervals over such attempts, which treat attempts as independent. The vertical axis starts at 50\%.}\label{fig:claims}
+95\% intervals over such attempts, which treat attempts as independent. Descriptive: the 8B examination evaluation is
+the one excluded from claims for its lost base attempts (\cref{sec:r-loop}). The vertical axis starts at 50\%.}\label{fig:claims}
 \end{figure}

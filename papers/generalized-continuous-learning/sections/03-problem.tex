@@ -10,12 +10,11 @@ $V_E(x,\tau)\in\{0,1\}$ says whether the attempt solved the task; an attempt is 
 and a \emph{record} is the training example made from a verified attempt.
 
 \paragraph{Models and generations.} The \emph{learner} is the model being trained and a \emph{teacher} a larger model
-whose verified attempts may serve as records; \cref{tab:terms} gives the other terms. Two are easily confused: a
-\emph{lineage} repeats the whole sequence of generations independently, while a \emph{training-step replication} repeats
-one training run with another seed, so replications show how much one training step varies and are not lineages.
+whose verified attempts may serve as records; \cref{tab:terms} gives the other terms. A training-step replication shows
+how much one training step varies and is not a lineage.
 
 \begin{table}[tbp]
-\centering\small
+\centering\footnotesize
 \begin{tabular}{@{}>{\raggedright\arraybackslash}p{37mm}>{\raggedright\arraybackslash}p{118mm}@{}}
 \toprule
 Term & Meaning \\
@@ -28,11 +27,10 @@ Generation; candidate $\pi_g$ & one pass of the loop of \cref{fig:concept} (gene
 Release rule; champion $\pi_{c(g)}$ & the fixed test that accepts or rejects a candidate; the most recently accepted
   model when generation $g$ is evaluated: the base at first, and not necessarily generation $g-1$ afterwards, because a
   candidate can be rejected \\
-Lineage & one independent run of the whole sequence of generations from the base \\
 Training seed & the number that fixes the random choices of one training run (such as the order of the records); two
   seeds give two slightly different adapters from the same data \\
-Training-step replication & one generation's training repeated with another training seed, from the same champion, on the
-  same tasks and records \\
+Lineage; training-step replication & one independent run of the whole sequence of generations from the base; one
+  generation's training repeated with another training seed, from the same champion, on the same tasks and records \\
 \bottomrule
 \end{tabular}
 \caption{Terms for models and for the repetition of the learning loop, as used throughout the paper.}\label{tab:terms}
@@ -40,16 +38,15 @@ Training-step replication & one generation's training repeated with another trai
 
 \paragraph{Two kinds of unseen task.} The paper turns on the difference between two sets of tasks that a model did not
 train on. Generation $g$ draws its tasks from a practice distribution $D_g$ produced by the system's own task generator. A
-fixed share of them, $H_g$, is \emph{held out}: no record made from them enters training. Held-out generated tasks are new
-to the model but come from the same generator as its training material. The \emph{independent examination} $X$ is a set
+fixed share of them, $H_g$, is \emph{held out}: no record made from them enters training. These \emph{held-out generated tasks} are new to the model but come from the same generator as its training
+material. The \emph{independent examination} $X$ is a set
 of tasks that the generator did not produce and that no stage of the pipeline reads: not task generation, not training,
 not the choice of a checkpoint, not the release rule. Independent means outside our pipeline, not that a base model never
 saw the tasks before we received it, nor that a third party operates the examination (\cref{sec:m-examiner}).
 
 \paragraph{What is measured.} The competence of a model $\pi$ on a set of tasks $D$ is the share of its attempts that the
 environment verifies, an estimate of $A(\pi, D) = \mathbb{E}_{x\sim D,\;\tau\sim\pi(\cdot\mid x)}[V_E(x,\tau)]$: the average
-verdict over tasks drawn from $D$ and attempts drawn from the model. For example, the second generation of the
-8-billion-parameter learner passed \ev{B/8B/g2/target/cand-passes} of \ev{B/8B/g2/target/cand-counted} attempts on its own
+verdict over tasks drawn from $D$ and attempts drawn from the model. For example, the second generation of the larger of our two learners passed \ev{B/8B/g2/target/cand-passes} of \ev{B/8B/g2/target/cand-counted} attempts on its own
 held-out tasks and the champion it was compared with passed \ev{B/8B/g2/target/base-passes} of the same
 \ev{B/8B/g2/target/base-counted}: \ev{B/8B/g2/target/cand-pct}\% against \ev{B/8B/g2/target/base-pct}\%, a difference of
 $\ev{B/8B/g2/target/diff-pp}$ percentage points. Three such differences are formed, each between a candidate and its
@@ -63,10 +60,7 @@ Acquisition asks whether the candidate is better at new tasks of the kind it pra
 tasks the system did not make; retention whether it is no worse, beyond a margin $\varepsilon$ (here
 \ev{const/retention-margin-pp} percentage points), at the held-out tasks of earlier generations. The example above is an
 observed $\Delta^{\mathrm{acq}}_2$. A positive $\Delta^{\mathrm{acq}}_g$ does not imply a positive
-$\Delta^{\mathrm{tr}}_g$; how the two relate is the empirical question of the Vim experiments. A claim that learning makes
-further learning cheaper would need a fourth quantity, the transfer gained per unit of compute, rising over generations
-(\cref{sec:r-efficiency}).
+$\Delta^{\mathrm{tr}}_g$; how the two relate is the empirical question of the Vim experiments. Learning efficiency would need a fourth quantity, transfer per unit of compute (\cref{sec:r-efficiency}).
 
-\paragraph{Autonomous.} A run is \emph{autonomous} when no person's decision enters it: nobody writes a training task, a
-label or a solution, selects a checkpoint, or decides a release. People wrote the environments, the examination, the
-recipes and the authoring rule of each generation, chose the models, and operated the hardware.
+\paragraph{Autonomous.} A run is \emph{autonomous} when no person writes a training task, a label or a solution, selects
+a checkpoint, or decides a release. People wrote the environments, the examination and the recipes, and ran the hardware.

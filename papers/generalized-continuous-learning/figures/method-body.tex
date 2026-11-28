@@ -20,7 +20,7 @@
   % row 3: shared, right to left
   \node[proc=black!6] (train) at (4*\dx,-62mm) {low-rank adapter trained on the records};
   \node[data] (cand) at (3*\dx,-62mm) {candidate};
-  \node[proc=black!6] (gate) at (2*\dx,-62mm) {release rule\\{\scriptsize accept or reject on tasks held out from training}};
+  \node[proc=black!6] (gate) at (2*\dx,-62mm) {release rule\\{\scriptsize accept or reject on tasks not trained on}};
   \node[data] (champ) at (\dx,-62mm) {champion\\{\scriptsize the accepted model}};
   \begin{scope}[on background layer]
     \node[lane=okBlue!4, fit=(lsrc)(lprop)(llab)(lfr)(lpool), inner sep=6pt] (lane1) {};

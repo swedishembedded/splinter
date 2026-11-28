@@ -6,30 +6,34 @@
 \Cref{tab:mapping} maps the roles of the framework to the software that implements them. \Cref{tab:artifacts} gives
 every dataset, model, evidence archive and code repository the paper relies on, with its access and the revision its
 numbers come from (full hashes in \texttt{data/artifacts.csv}). \Cref{tab:builds} lists the source commits and the frozen
-binaries of the Vim runs (full hashes in \texttt{data/builds.csv}). The three code repositories are public at
-\nolinkurl{github.com/swedishembedded}. The Brain commit \texttt{b726c045bb34}, from which the servers of the
+binaries of the Vim runs (full hashes in \texttt{data/builds.csv}). The three code repositories and the reproduction materials are public at
+\nolinkurl{github.com/swedishembedded}; the materials are cited at commit \texttt{\MaterialsCommit}
+(\nolinkurl{\MaterialsRepo}). The Brain commit \texttt{b726c045bb34}, from which the servers of the
 training-material experiment were built, corresponds to the public commit \texttt{d6bd3baaff53}, given in parentheses: the
 two trees differ only in the package's version number and the lock file's entries for it. A binary named
 \texttt{<repository>-<commit>/<file>} is the frozen copy every run of that stage used; its sha256 is given to 16 hex
 digits.
 
 \begin{table}[!htb]
-\centering\small
-\begin{tabular}{@{}>{\raggedright\arraybackslash}p{58mm}>{\raggedright\arraybackslash}p{92mm}@{}}
+\centering\footnotesize
+\begin{tabular}{@{}>{\raggedright\arraybackslash}p{70mm}>{\raggedright\arraybackslash}p{84mm}@{}}
 \toprule
 Role in the framework & Implementation \\
 \midrule
 Learning controller: runs the stages of a generation, builds training sets, applies the release rule & Splinter \\
 Agent and tool execution: one attempt of a model on a task & Sven \\
 Inference and optimisation: serving models, training adapters & Brain \\
-Task environments, authoring prompts, schemas and recipes, examination grading & the reproduction materials of this paper
-(\nolinkurl{\MaterialsName}) \\
+Vim task environment, authoring prompts, schemas, operators and recipes; Lua examination generator, its check and the
+examiner & the reproduction materials of this paper (\nolinkurl{\MaterialsName}) \\
+Lua learning cycle: proposing programs, keeping the mispredicted ones, training, the learner's own release rule &
+the \texttt{lineage} program of Splinter's repository (\nolinkurl{samples/campaign-lua}), at the commit pinned in
+\texttt{prereg/rsi5-launch.md} \\
 \bottomrule
 \end{tabular}
 \caption{Roles of the framework and the software that implements them.}\label{tab:mapping}
 \end{table}
 
-\begin{table}[htbp]
+\begin{table}[!htb]
 \centering\scriptsize
 \setlength{\tabcolsep}{3pt}
 \begin{tabular}{@{}>{\raggedright\arraybackslash}p{12mm}>{\raggedright\arraybackslash}p{53mm}>{\raggedright\arraybackslash}p{20mm}>{\raggedright\arraybackslash}p{13mm}>{\raggedright\arraybackslash}p{53mm}@{}}
@@ -45,7 +49,7 @@ For the code repositories the revision is that of the iterative protocol's runs;
 others.}\label{tab:artifacts}
 \end{table}
 
-\begin{table}[htbp]
+\begin{table}[!htb]
 \centering\scriptsize
 \setlength{\tabcolsep}{3pt}
 \begin{tabular}{@{}>{\raggedright\arraybackslash}p{11mm}>{\raggedright\arraybackslash}p{21mm}>{\raggedright\arraybackslash}p{49mm}>{\raggedright\arraybackslash}p{24mm}>{\raggedright\arraybackslash}p{42mm}@{}}
@@ -85,9 +89,12 @@ after 4 evaluations without improvement; training seeds 1, 2 and 3.
 \paragraph{Iterative protocol.} The same adapter shape. The first generation trains from the base at $2\times10^{-4}$;
 later generations continue the champion's adapter at $10^{-4}$, stopping after 8 evaluations without improvement. Each
 generation trains for about 1.9 passes (epochs) over its records. In every generation an action whose tool calls all
-failed is kept as context and not trained on. The champion makes four attempts per new task. The release rule is that of
+failed is kept as context and not trained on. The champion makes four attempts per new task; of its verified attempts at most one per task, chosen at random, enters
+the replay. The release rule is that of
 \cref{sec:m-loop}.
 
 \paragraph{Lua.} A fresh adapter is trained from the base at every generation on the whole pool; predictions for the pool
-are sampled four times at temperature 1.0. The learner's own release rule is a one-sided sign test on development programs
-it generates for itself, with a retention margin. The settings are pinned in \texttt{prereg/rsi5-launch.md}.
+are sampled four times at temperature 1.0. The examiner counts an answer as correct when it equals the interpreter's
+output after whitespace is normalised. The learner's own release rule is a one-sided sign test on development programs
+it generates for itself, with a retention margin. The launch script of a lineage is
+\nolinkurl{reproduce/13-lua-lineage.sh}, with the machine's paths as variables. The settings are pinned in \texttt{prereg/rsi5-launch.md}.

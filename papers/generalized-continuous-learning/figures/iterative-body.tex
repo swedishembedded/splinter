@@ -23,7 +23,7 @@
     table[x expr=\thisrow{generation}+0.14, y=pct, meta=marker, y error plus expr=\thisrow{hi}-\thisrow{pct},
       y error minus expr=\thisrow{pct}-\thisrow{lo}] {generated/iterative-arms.csv};
 }
-\pgfplotsset{iter/.style={paper, width=46mm, height=41mm, xmin=0.5, xmax=3.5, xtick={1,2,3}, xmajorgrids=false,
+\pgfplotsset{iter/.style={paper, width=46mm, height=38mm, xmin=0.5, xmax=3.5, xtick={1,2,3}, xmajorgrids=false,
     xlabel={generation}, title style={font=\scriptsize\bfseries, align=center}}}
 \begin{groupplot}[group style={group size=4 by 1, horizontal sep=4mm}]
 \nextgroupplot[iter, title={A\quad Qwen3-8B\\own held-out tasks}, ymin=0, ymax=50, ylabel={attempts passed (\%)},

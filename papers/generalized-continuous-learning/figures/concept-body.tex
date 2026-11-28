@@ -2,22 +2,25 @@
 % Copyright (c) 2026 Martin Schröder <info@swedishembedded.com>
 %
 % Figure (conceptual): how an executable environment turns a model's experience into competence, and where the
-% independent examination stands. No measured data.
+% independent examination stands, with what the teacher model supplies in the Vim environment. No measured data.
 \begin{tikzpicture}[fig, every node/.append style={execute at begin node={\hyphenpenalty=10000\exhyphenpenalty=10000}}]
-  \def\dx{33mm}
-  \node[proc=okOrange!14, text width=24mm] (gen) at (0,0) {practice tasks are generated};
-  \node[proc=okBlue!10, text width=24mm] (att) at (\dx,0) {a model attempts each task};
-  \node[proc=okGreen!14, text width=24mm] (ver) at (2*\dx,0) {the environment runs the attempt and checks it};
-  \node[data, text width=24mm] (rec) at (2*\dx,-24mm) {verified attempts become training records};
-  \node[proc=black!6, text width=24mm] (train) at (\dx,-24mm) {the model is adapted on the records};
-  \node[data, text width=24mm] (model) at (0,-24mm) {the next model};
+  \def\dx{35mm}
+  \def\dy{-30mm}
+  % what the larger teacher model supplies in the Vim environment, in the teacher's colour
+  \newcommand{\teacher}[1]{\\{\scriptsize\color{okOrange!65!black}#1}}
+  \node[proc=okOrange!14, text width=27mm] (gen) at (0,0) {practice tasks are generated\teacher{Vim: by a larger teacher model}};
+  \node[proc=okBlue!10, text width=27mm] (att) at (\dx,0) {models attempt each task\teacher{Vim: the teacher and the learner}};
+  \node[proc=okGreen!14, text width=27mm] (ver) at (2*\dx,0) {the environment runs the attempt and checks it};
+  \node[data, text width=27mm] (rec) at (2*\dx,\dy) {verified attempts become training records\teacher{Vim: mostly the teacher's}};
+  \node[proc=black!6, text width=27mm] (train) at (\dx,\dy) {the learner is adapted on the records};
+  \node[data, text width=27mm] (model) at (0,\dy) {the next model};
   \begin{scope}[on background layer]
     \node[lane=black!2, fit=(gen)(att)(ver)(rec)(train)(model), inner sep=7pt] (loop) {};
   \end{scope}
   \node[note, anchor=south west] at (loop.north west) {the learning loop: no person writes a task, a label or a solution};
   \draw[flow] (gen) -- (att); \draw[flow] (att) -- (ver); \draw[flow] (ver) -- node[note, left] {only if the\\check passes} (rec);
   \draw[flow] (rec) -- (train); \draw[flow] (train) -- (model); \draw[flow] (model) -- node[note, left] {repeat} (gen);
-  \node[proc=okGreen!14, text width=30mm] (exam) at (3*\dx+13mm,-12mm) {independent examination\\{\scriptsize tasks that no
+  \node[proc=okGreen!14, text width=30mm] (exam) at (3*\dx+13mm,-15mm) {independent examination\\{\scriptsize tasks that no
     stage of the loop reads}};
   \coordinate (below) at ($(loop.south)+(0,-5mm)$);
   \draw[measure] (model.south) |- (below) -| (exam.south);

@@ -5,16 +5,19 @@
 We set out to turn what a model did in an executable environment, and what the environment said about it, into competence
 that is kept. In Lua, an interpreter alone more than doubled a model's accuracy on an independent examination over four
 generations. In Vim, tasks that a larger teacher model authored from a manual, with that teacher's verified solutions,
-taught a smaller model to solve hand-written examination and practice tasks, and a control showed that the pairing of
-request and action is what carried the skill. Three generations then ran at two model sizes with every release decided by
-rule.
+taught a 4B model to solve hand-written examination tasks and, in an exploratory measurement, hand-written course
+exercises; a control showed that without the pairing of request and action nothing transferred.
 
-The process of continuous learning is thus demonstrated: it runs, and its three parts can be measured separately.
-First-generation acquisition and transfer are statistically supported; sustained acquisition, transfer and retention
-across generations are not established, and generalized continuous self-improvement is not claimed. What the iterated runs
-add is a measured reason: later generations kept gaining on tasks from the system's own generator, several times less
-than the first, and at the first generation's ratio those gains predict examination gains of about one point, which a
-hundred-task examination cannot distinguish from none. The bottleneck for verifying continuous learning was the resolution
-of independent evaluation. The next step is an evaluation built for small effects, with outcomes recorded per task and a
-tier on which the base is partly competent, and then controls matched in data for the Lua pool and for learner-only
-training.
+The framework is a result in its own right: three components carried a model from source material to examined releases
+over three generations at two model sizes, every release decided by rule, as a process an AI agent can itself read and
+extend; that is where work towards generalized self-improvement starts, and it is not tested here. Its three parts can be measured separately. Acquisition and
+transfer in the first generation are supported, transfer for the 4B model; sustained acquisition, transfer and retention
+across generations are not established. Two limits stand
+behind that. Later candidates were observed higher than their champions on tasks from the system's own generator, by
+several times less than the first generation gained; whether those differences and the retention of earlier tasks are
+real cannot be tested, because outcomes were recorded per attempt and not per task. For transfer the limit is
+resolution: in proportion to the first generation the later steps would gain \ev{projection/predicted-min-pp} to
+\ev{projection/predicted-max-pp} points on the examination, and a hundred-task examination detects
+\ev{resolution/detectable-min-pp} points or more. The next step is an evaluation built for small effects: outcomes
+recorded per task, several times more tasks, and a tier on which the base is partly competent. Open-ended curricula,
+self-modification and learning to learn are future directions that build on these blocks.

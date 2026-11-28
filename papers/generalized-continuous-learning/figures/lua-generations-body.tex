@@ -5,7 +5,7 @@
 % 95% intervals. Data:
 % generated/lua-generations.csv and lua-steps.csv (the examiner's verdict over the four lineages).
 \begin{tikzpicture}
-\begin{groupplot}[group style={group size=2 by 1, horizontal sep=20mm}, paper, height=40mm]
+\begin{groupplot}[group style={group size=2 by 1, horizontal sep=20mm}, paper, height=36mm]
 \nextgroupplot[width=68mm, title={Lua: examination items answered correctly}, xmin=-0.4, xmax=4.4, ymin=0, ymax=16, xtick={0,1,2,3,4},
     xticklabels={base,1,2,3,4}, xlabel={generation}, ylabel={\% of \ev{lua/gen4-over-base/items} items}]
   \addplot[only marks, mark=o, mark size=1.4pt, okGrey] table[x=generation, y expr=100*\thisrow{share}]
@@ -13,7 +13,7 @@
   \addplot[okBlue, thick, mark=*, mark size=1.6pt, discard if not={lineage}{0}]
     table[x=generation, y expr=100*\thisrow{mean}] {generated/lua-generations.csv};
 \nextgroupplot[width=78mm, title={Lua: registered comparisons, 95\% interval}, xmin=0.4, xmax=6.6, ymin=-2.5, ymax=12.5, xtick={1,...,6},
-    xticklabels={1 vs\\base, 2 vs\\1, 3 vs\\2, 4 vs\\3, 4 vs\\base, new\\families}, x tick label style={align=center, font=\scriptsize},
+    xticklabels={\strut 1 vs\\\strut base, \strut 2 vs\\\strut 1, \strut 3 vs\\\strut 2, \strut 4 vs\\\strut 3, \strut 4 vs\\\strut base, \strut new\\\strut families}, x tick label style={align=center, font=\scriptsize},
     ylabel={percentage points}, extra y ticks={0}, extra y tick style={grid style={black!60}, tick label style={opacity=0}}]
   \addplot[only marks, mark=*, mark size=1.8pt, okBlue, discard if not={holds}{1}, error bars/.cd, y dir=both, y explicit]
     table[x=x, y=diff, y error plus expr=\thisrow{hi}-\thisrow{diff}, y error minus expr=\thisrow{diff}-\thisrow{lo}]

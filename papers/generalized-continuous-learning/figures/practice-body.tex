@@ -2,35 +2,38 @@
 % Copyright (c) 2026 Martin Schröder <info@swedishembedded.com>
 %
 % Figure (empirical): competence the base already partly has. First-generation candidates against their base on the
-% course's hand-written practice tasks, which nothing trained on (exercises and composites, four attempts each), Wilson
-% 95% intervals over attempts.
+% course's hand-written exercises, which nothing trained on (single-idea and composite exercises, four attempts each),
+% Wilson 95% intervals over attempts. An evaluation excluded from claims is drawn faded.
 % Data: generated/retention.csv.
 \begin{tikzpicture}
-\pgfplotsset{ret/.style={paper, height=50mm, ytick={1,2,3,4,5,6}, y dir=reverse, ymin=0.5, ymax=6.5, ymajorgrids=false,
-    xmajorgrids, xmin=0}}
-\begin{groupplot}[group style={group size=2 by 1, horizontal sep=4mm}]
-\nextgroupplot[ret, width=44mm, xmax=75, title={\ev{practice/g-s3/exercises/tasks} exercises}, xlabel={attempts passed (\%)},
-    yticklabels={{4B outcome first}, {4B productive actions}, {4B one per task}, {8B, seed 3}, {8B, seed 1}, {8B, seed 2}}]
-  \addplot[candidate, discard if not={part}{exercises},
-    discard if not={side}{candidate}, error bars/.cd, x dir=both, x explicit]
-    table[y expr=\thisrow{y}-0.12, x=pct, x error plus expr=\thisrow{hi}-\thisrow{pct},
+% #1 part, #2 side, #3 status, #4 style, #5 vertical offset
+\newcommand{\exercisepoints}[5]{%
+  \addplot[#4, discard if not={part}{#1}, discard if not={side}{#2}, discard if not={status}{#3},
+    error bars/.cd, x dir=both, x explicit]
+    table[y expr=\thisrow{y}+#5, x=pct, x error plus expr=\thisrow{hi}-\thisrow{pct},
       x error minus expr=\thisrow{pct}-\thisrow{lo}] {generated/retention.csv};
-  \addplot[reference, discard if not={part}{exercises},
-    discard if not={side}{baseline}, error bars/.cd, x dir=both, x explicit]
-    table[y expr=\thisrow{y}+0.12, x=pct, x error plus expr=\thisrow{hi}-\thisrow{pct},
-      x error minus expr=\thisrow{pct}-\thisrow{lo}] {generated/retention.csv};
-\nextgroupplot[ret, width=31mm, xmax=8.5, xtick={0,4,8}, title={\ev{practice/g-s3/composites/tasks} composites}, xlabel={passed (\%)}, yticklabels={},
-    legend to name=practicelegend, legend columns=2, legend style={/tikz/every even column/.append style={column sep=4mm}}]
-  \addplot[candidate, discard if not={part}{composites},
-    discard if not={side}{candidate}, error bars/.cd, x dir=both, x explicit]
-    table[y expr=\thisrow{y}-0.12, x=pct, x error plus expr=\thisrow{hi}-\thisrow{pct},
-      x error minus expr=\thisrow{pct}-\thisrow{lo}] {generated/retention.csv};
-  \addlegendentry{candidate}
-  \addplot[reference, discard if not={part}{composites},
-    discard if not={side}{baseline}, error bars/.cd, x dir=both, x explicit]
-    table[y expr=\thisrow{y}+0.12, x=pct, x error plus expr=\thisrow{hi}-\thisrow{pct},
-      x error minus expr=\thisrow{pct}-\thisrow{lo}] {generated/retention.csv};
-  \addlegendentry{base}
+}
+\newcommand{\exercises}[1]{%
+  \exercisepoints{#1}{candidate}{counted}{candidate}{-0.12}
+  \exercisepoints{#1}{baseline}{counted}{reference}{0.12}
+  \exercisepoints{#1}{candidate}{excluded}{candidate, okBlue!35}{-0.12}
+  \exercisepoints{#1}{baseline}{excluded}{reference, okGrey!40}{0.12}
+}
+\pgfplotsset{ret/.style={paper, height=45mm, ytick={1,2,3,4,5,6}, y dir=reverse, ymin=0.5, ymax=6.5, ymajorgrids=false,
+    xmajorgrids, xmin=0, title style={font=\footnotesize\bfseries, align=center}}}
+\begin{groupplot}[group style={group size=2 by 1, horizontal sep=6mm}]
+\nextgroupplot[ret, width=44mm, xmax=75, title={\strut C\quad single-idea},
+    xlabel={attempts passed (\%)},
+    yticklabels={{4B outcome first}, {4B productive actions}, {4B one per task}, {8B, seed 1}, {8B, seed 2}, {8B, seed 3}},
+    legend to name=practicelegend, legend columns=3, legend style={/tikz/every even column/.append style={column sep=3mm}}]
+  \addlegendimage{candidate}\addlegendentry{candidate}
+  \addlegendimage{reference}\addlegendentry{base}
+  \addlegendimage{candidate, okBlue!35}\addlegendentry{excluded}
+  \exercises{exercises}
+\nextgroupplot[ret, width=39mm, xmax=8.5, xtick={0,4,8}, title={\strut D\quad composite},
+    xlabel={passed (\%)}, yticklabels={}]
+  \exercises{composites}
 \end{groupplot}
-\node[anchor=south] at ($(group c1r1.north west)!0.5!(group c2r1.north east)+(0,7mm)$) {\pgfplotslegendfromname{practicelegend}};
+\node[anchor=south] (legend) at ($(group c1r1.north west)!0.5!(group c2r1.north east)+(0,7mm)$) {\pgfplotslegendfromname{practicelegend}};
+\node[anchor=south, font=\footnotesize\bfseries] at (legend.north) {Hand-written course exercises};
 \end{tikzpicture}

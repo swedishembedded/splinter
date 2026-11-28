@@ -191,16 +191,76 @@ class Claims(unittest.TestCase):
 
     def test_the_achievement_ledger_rows_are_backed_by_claims_and_agree_with_them(self):
         rows = {r["capability"]: r for r in self.registry["ledger"]}
-        self.assertEqual(len(rows), 16)
+        self.assertEqual(len(rows), 9)
+        self.assertEqual(sum(r["status"] == "exercised" for r in rows.values()), 1)
         for r in rows.values():
-            self.assertIn(r["claim"], self.claims, r["capability"])
+            for claim in r["claims"]:
+                self.assertIn(claim, self.claims, r["capability"])
+            # one vocabulary: a mechanism that ran is exercised, never worded as an effect, and an effect is supported
+            # only when every claim behind the row is
+            engineering = [self.claims[c]["rule"] == "exercised" for c in r["claims"]]
+            self.assertEqual(r["status"] == "exercised", all(engineering), r["capability"])
+            if r["status"].startswith("supported"):
+                self.assertTrue(all(self.claims[c]["status"] in ("improvement supported", "retention supported")
+                                    for c in r["claims"]), r["capability"])
+            self.assertNotIn("demonstrated", r["status"])
         self.assertEqual(rows["Continue improving on the independent examination"]["status"], "not established")
-        self.assertEqual(rows["Continue improving on generated tasks"]["status"], "observed across multiple steps")
-        self.assertEqual(rows["Acquire transferable Vim capabilities"]["status"], "demonstrated under tested conditions")
+        later = rows["Continue improving on held-out generated tasks"]
+        self.assertEqual(later["claims"], ["vim-b-heldout-steps-8b", "vim-b-heldout-steps-4b"])
+        self.assertEqual(later["status"], "observed higher; not established")
+        self.assertEqual(rows["Acquire transferable Vim capabilities"]["status"], "supported, under the tested conditions")
         self.assertEqual(rows["Improve efficiency of acquiring new skills"]["status"], "not established")
         self.assertEqual(rows["Retain earlier capabilities across generations"]["status"],
-                         "release rule satisfied; non-inferiority not established")
-        self.assertEqual(rows["Transfer to hand-written practice tasks"]["status"], "demonstrated (exploratory)")
+                         "release rule satisfied; not established")
+        self.assertEqual(rows["Transfer to hand-written course exercises"]["status"], "supported (exploratory)")
+
+    def test_a_ledger_row_over_several_claims_takes_the_weakest_of_them(self):
+        registry = {"claims": [c for c in self.registry["claims"] if c["id"] in ("lua-early-steps", "lua-late-steps")],
+                    "ledger": [{"capability": "x", "claims": ["lua-early-steps", "lua-late-steps"],
+                                "when_supported": "supported", "when_observed": "observed"},
+                               {"capability": "y", "claims": ["lua-early-steps"], "when_supported": "supported"}]}
+        self.assertEqual([r["status"] for r in paper_claims.evaluate(registry, self.ev)["ledger"]], ["observed", "supported"])
+
+
+class Differences(unittest.TestCase):
+    """A difference the paper prints beside two pass rates is the difference of those two rates."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.by = {c["id"]: c for c in paper_evidence.load(DATA)["comparisons"]}
+
+    def test_an_iterative_step_s_difference_is_computed_from_the_rates_shown_not_from_the_paired_slots(self):
+        exam = self.by["B/8B/g1/exam"]
+        self.assertEqual((exam["candidate"]["passed"], exam["candidate"]["counted"]), (25, 400))
+        self.assertEqual((exam["baseline"]["passed"], exam["baseline"]["counted"]), (0, 391))
+        self.assertAlmostEqual(exam["diff"], 25 / 400)
+        # the evaluation stage recorded the difference over the 391 slots both models have: kept, and never printed
+        self.assertAlmostEqual(exam["diff_recorded"], 25 / 391)
+        for c in self.by.values():
+            if c["protocol"] in ("B", "B-R"):
+                a, b = c["candidate"], c["baseline"]
+                self.assertAlmostEqual(c["diff"], a["passed"] / a["counted"] - b["passed"] / b["counted"], msg=c["id"])
+
+    def test_the_release_rule_is_checked_with_the_difference_the_run_recorded(self):
+        r = self.by["B/8B/g3/retention-g2"]
+        self.assertTrue(paper_evidence.retention_gate(r))
+        self.assertFalse(paper_evidence.retention_gate({**r, "diff_recorded": -0.06}))
+        self.assertTrue(paper_evidence.retention_gate({**r, "diff": -0.06}))
+
+
+class Resolution(unittest.TestCase):
+    """What a paired comparison of a given size can detect (paper_stats.paired_detectable, pairs_needed)."""
+
+    def test_the_detectable_difference_follows_the_discordant_share_and_the_number_of_pairs(self):
+        # 34 discordant of 400 pairs: standard error sqrt(34)/400 = 1.46 points; one-sided 5%, power 80%: 2.49 of them
+        self.assertAlmostEqual(paper_stats.paired_detectable(34 / 400, 400), 0.03625, places=4)
+        self.assertAlmostEqual(paper_stats.paired_detectable(34 / 400, 1600), 0.03625 / 2, places=4)
+
+    def test_the_pairs_needed_are_those_at_which_the_difference_becomes_detectable(self):
+        for share, difference in ((0.085, 0.012), (0.0525, 0.0055), (0.2, 0.05)):
+            n = paper_stats.pairs_needed(share, difference)
+            self.assertLessEqual(paper_stats.paired_detectable(share, n), difference)
+            self.assertGreater(paper_stats.paired_detectable(share, n - 1), difference)
 
 
 class TransferProjection(unittest.TestCase):
@@ -213,30 +273,52 @@ class TransferProjection(unittest.TestCase):
         cls.by = {c["id"]: c for c in cls.ev["comparisons"]}
         cls.proj = paper_evidence.projection(cls.ev["comparisons"])
 
-    def test_the_predicted_gain_is_the_first_generations_ratio_times_the_later_held_out_gain(self):
-        ratio = self.by["B/4B/g1/exam"]["diff"] / self.by["B/4B/g1/target"]["diff"]
-        self.assertAlmostEqual(self.proj["ratios"]["4B"]["ratio"], ratio)
+    def test_a_ratio_is_the_quotient_of_the_two_differences_of_the_rates_shown(self):
+        self.assertAlmostEqual(self.proj["ratios"]["8B"]["ratio"], (25 / 400) / (85 / 224 - 9 / 224))
+        self.assertAlmostEqual(self.proj["ratios"]["4B"]["ratio"], (11 / 400) / (64 / 224 - 6 / 222))
+        g = self.proj["material"]["g"]
+        self.assertAlmostEqual(g["ratio"], (42 / 1200) / (127 / 612 - 22 / 612))
+        self.assertTrue(g["supported"])
+
+    def test_a_ratio_taken_from_an_excluded_evaluation_is_marked_and_never_a_yardstick(self):
+        self.assertTrue(self.by["B/8B/g1/exam"]["excluded"])
+        self.assertEqual({m: r["excluded"] for m, r in self.proj["ratios"].items()}, {"8B": True, "4B": False})
+        low, high = self.proj["yardstick"]
+        self.assertAlmostEqual(low, self.proj["ratios"]["4B"]["ratio"])
+        self.assertAlmostEqual(high, self.proj["material"]["g"]["ratio"])
+        # the excluded ratio is reported as a sensitivity check and changes nothing: it lies inside the eligible range
+        self.assertLess(low, self.proj["ratios"]["8B"]["ratio"])
+        self.assertLess(self.proj["ratios"]["8B"]["ratio"], high)
+
+    def test_the_predicted_gain_is_the_range_of_eligible_ratios_times_the_later_held_out_gain(self):
+        low, high = self.proj["yardstick"]
         step = next(s for s in self.proj["steps"] if (s["model"], s["generation"]) == ("4B", 3))
         self.assertAlmostEqual(step["heldout_gain"], self.by["B-R/4B/g3/pooled/target"]["diff"])
-        self.assertAlmostEqual(step["predicted"], ratio * step["heldout_gain"])
+        self.assertAlmostEqual(step["predicted_low"], low * step["heldout_gain"])
+        self.assertAlmostEqual(step["predicted_high"], high * step["heldout_gain"])
         self.assertAlmostEqual(step["observed"], self.by["B-R/4B/g3/pooled/exam"]["diff"])
         self.assertEqual(len(self.proj["steps"]), 4)
 
-    def test_a_ratio_taken_from_an_excluded_evaluation_is_marked(self):
-        self.assertTrue(self.by["B/8B/g1/exam"]["excluded"])
-        self.assertEqual({m: r["excluded"] for m, r in self.proj["ratios"].items()}, {"8B": True, "4B": False})
-
     def test_every_later_step_predicts_a_gain_the_examination_does_not_resolve(self):
-        # about one point: inside the interval of the step's own examination difference, and no larger than the
-        # difference between two measurements of one adapter
         repeat = max(abs(r["diff"]) for r in self.proj["repeats"])
         for s in self.proj["steps"]:
-            self.assertLess(s["predicted"], 0.015, s)
-            self.assertLess(s["interval"][0], s["predicted"], s)
-            self.assertLess(s["predicted"], s["interval"][1], s)
-            self.assertLess(s["predicted"], repeat, s)
+            self.assertLess(s["predicted_high"], 0.015, s)
+            self.assertLess(s["interval"][0], s["predicted_low"], s)
+            self.assertLess(s["predicted_high"], s["interval"][1], s)
+            self.assertLessEqual(s["predicted_high"], repeat, s)
             self.assertLessEqual(s["seed_low"], s["observed"])
             self.assertLessEqual(s["observed"], s["seed_high"])
+            # the comparison as run detects no less than twice the largest predicted gain, and would need several
+            # times its hundred tasks to detect it
+            self.assertGreater(s["detectable"], 2 * s["predicted_high"], s)
+            self.assertGreater(s["tasks_needed_high"], 5 * paper_evidence.EXAMS, s)
+            self.assertGreaterEqual(s["tasks_needed_low"], s["tasks_needed_high"], s)
+
+    def test_the_detectable_difference_of_a_step_uses_the_discordant_slots_its_stage_recorded(self):
+        step = next(s for s in self.proj["steps"] if (s["model"], s["generation"]) == ("8B", 2))
+        single = self.by["B/8B/g2/exam"]
+        self.assertEqual((single["wins"], single["losses"]), (17, 17))
+        self.assertAlmostEqual(step["detectable"], paper_stats.paired_detectable(34 / 400, 400))
 
     def test_an_adapter_measured_in_two_stages_gives_two_readings(self):
         first = next(r for r in self.proj["repeats"] if (r["model"], r["generation"]) == ("8B", 1))
@@ -248,7 +330,7 @@ class TransferProjection(unittest.TestCase):
 
 
 class PracticeTasks(unittest.TestCase):
-    """The hand-written practice tasks: the recorded task-level test read as transfer, per evaluation."""
+    """The hand-written course exercises: the recorded task-level test read as transfer, per evaluation."""
 
     @classmethod
     def setUpClass(cls):

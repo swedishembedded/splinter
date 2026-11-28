@@ -1,21 +1,25 @@
 % SPDX-License-Identifier: CC-BY-4.0
 % Copyright (c) 2026 Martin Schröder <info@swedishembedded.com>
 \begin{abstract}
-A language model does not keep the experience of a task it completes. Where correctness is decided by executing an
-attempt, that experience can become supervision without human-written tasks or labels. We study a framework that generates practice tasks, verifies attempts by execution, trains a small
-adapter on the verified records and repeats, and we measure every candidate on an examination that no stage of the pipeline reads. In predicting the output of Lua programs, with an interpreter as the only source of labels, a
-4-billion-parameter model's examination accuracy rises from \ev{lua/gen4-over-base/before-pct}\% to
-\ev{lua/gen4-over-base/after-pct}\% over four generations. In editing files with Vim, a larger
-teacher model authors tasks from the user manual and supplies most verified solutions; trained on them, the small model
-solves hand-written examination tasks its base never solves (up to \ev{arms/g/exam/cand-pct}\% of attempts; the teacher
-passes \ev{teacher/exam/pct}\%), a shuffled-request control solves none, and on \ev{practice/g-s3/all/tasks} hand-written
-practice tasks the pass rate rises from
+A language model does not keep the experience of a task it completes. Where an attempt can be checked by executing it,
+that experience can become training data without human-written tasks or labels. We study a framework that generates
+practice tasks, verifies attempts by execution, trains a small adapter (added weights; the model itself stays fixed) on
+the verified records and repeats, one \emph{generation} per repetition; every model is measured on an examination that no
+stage of the pipeline reads. In predicting the output of Lua programs, with an interpreter as the only source of labels, a
+4-billion-parameter (4B) model's examination accuracy rises from \ev{lua/gen4-over-base/before-pct}\% to
+\ev{lua/gen4-over-base/after-pct}\% over four generations. In editing files with Vim, a larger teacher model writes tasks
+from the user manual and supplies most verified solutions; trained on them, the 4B model solves hand-written examination
+tasks its base never solves (up to \ev{arms/g/exam/cand-pct}\% of attempts; the teacher passes \ev{teacher/exam/pct}\%),
+while a control trained on the same records with the requests exchanged between tasks solves none. On
+\ev{practice/g-s3/all/tasks} easier hand-written course exercises the pass rate rises from
 \ev{practice-transfer/4B/base-pct-low}--\ev{practice-transfer/4B/base-pct-high}\% to
-\ev{practice-transfer/4B/cand-pct-low}--\ev{practice-transfer/4B/cand-pct-high}\% (exploratory). An iterative protocol
-then ran three generations at two model sizes. After the first generation, gains on held-out
-generated tasks are several times smaller, and at the first generation's ratio they predict examination gains of about one
-percentage point, below what the \ev{const/exams}-task examination resolves: no later examination gain was established, and
-the data cannot tell whether transfer stopped or continued in proportion. The learning process is demonstrated end to end;
-sustained acquisition, transfer and retention across generations are not established, and the resolution of independent
-evaluation is what limits their verification.
+\ev{practice-transfer/4B/cand-pct-low}--\ev{practice-transfer/4B/cand-pct-high}\% (exploratory). An
+iterative protocol then ran three generations with 4B and 8B models. In its first generation the examination gain was a tenth to a fifth of the gain on \emph{held-out generated tasks}, new tasks from the
+system's own generator. Later generations were observed \ev{projection/heldout-gain-min-pp} to
+\ev{projection/heldout-gain-max-pp} percentage points above their predecessors on such tasks; in the same proportion they
+would gain \ev{projection/predicted-min-pp} to \ev{projection/predicted-max-pp} points on the examination, whose
+\ev{const/exams} tasks detect \ev{resolution/detectable-min-pp} points or more. No later examination gain was established,
+and the data cannot tell whether transfer stopped. Across generations, acquisition and retention are
+undecided because outcomes were recorded per attempt and not per task, and transfer because the predicted effect is
+below what the examination resolves.
 \end{abstract}

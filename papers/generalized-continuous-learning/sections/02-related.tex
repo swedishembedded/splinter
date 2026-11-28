@@ -2,10 +2,20 @@
 % Copyright (c) 2026 Martin Schröder <info@swedishembedded.com>
 \section{Related work}\label{sec:related}
 
-We claim no new learning rule: the training step is supervised fine-tuning on samples that a verifier accepts, and our
-task authoring is a variant of an existing construction. What the paper adds is the measurement around them: acquisition
-on held-out tasks from the system's own generator, transfer to an examination outside the training pipeline, and
-retention, on the same candidates.
+Our contribution is a working, self-contained framework for learning from executable environments, together with the
+measurements needed to judge it. The entire learning process (authoring practice tasks from a source document, admitting
+them by execution, attempting them with an agent, selecting the verified records, training a candidate and deciding its
+release) is run end to end by three components: Splinter, the learning controller; Sven, which executes agents and their
+tools; and Brain, which serves the models and trains them. In the Vim experiments the process is declared as versioned
+recipes that Splinter runs; the Lua cycle is a program of Splinter's repository. Only the examination stands outside the
+learning process, by design, so that nothing in it can see the examination's tasks. Because the process is data that
+three programs execute, an AI agent can read, change and extend it like any other code. This is the property we intend
+to build on towards generalized self-improvement in future work; it is not tested here. The system is incomplete,
+and the following sections show where it stops, but it already carries a model from source material to examined releases
+across successive generations. Its parts are not new in isolation: the training step is supervised fine-tuning on samples
+that a verifier accepts, and our task authoring is a variant of backward construction~\cite{su2025learnbyinteract}. What
+the paper adds is the system that joins them and the measurement around it: acquisition on held-out tasks from the
+system's own generator, transfer to an examination outside the training pipeline, and retention, on the same candidates.
 
 \paragraph{Self-training on generated supervision.} Expert iteration alternates a slow expert with a learner that imitates
 it~\cite{anthony2017thinking}. For language models, STaR fine-tunes on self-generated rationales that reach the known
@@ -14,27 +24,31 @@ accepts~\cite{singh2023rest}, rejection-sampling fine-tuning does the same in on
 Haluptzok et al.\ let the model write the problems as well, keeping those a Python interpreter
 verifies~\cite{haluptzok2022language}. For agents, Re-ReST trains on the agent's own successful
 trajectories~\cite{dou2024rerest} and SWE-Gym on trajectories that pass repository tests~\cite{pan2025swegym}. These works
-evaluate on the benchmark whose training split supplies the questions, or a neighbouring one; we also hold out tasks from
-each generation's generator and compare every candidate with the previously accepted model.
+evaluate mainly on the benchmark whose training split supplies the questions. Singh et al.\ also measure transfer to
+held-out benchmarks and report mixed results over iterations: on a programming benchmark most of the gain came from the
+first iteration and a second one regressed, there and on a held-out benchmark, which they suspect is overfitting to a
+small set of training problems, while on mathematics further iterations kept helping~\cite{singh2023rest}. We measure
+gains on held-out tasks of each generation's own generator and on an outside examination for the same candidates, and
+ask how large an evaluation must be to tell whether the second follows the first.
 
 \paragraph{Writing the task after the solution.} Learn-by-interact synthesises trajectories from documentation and
-summarises each into an instruction, which its authors call backward construction~\cite{su2025learnbyinteract}; BAGEL and
+summarises each into an instruction~\cite{su2025learnbyinteract}; BAGEL and
 NNetNav label explored trajectories in hindsight~\cite{murty2024bagel,murty2024nnetnav}; OS-Genesis derives tasks from
 observed interface changes~\cite{sun2024osgenesis}; SWE-smith injects a fault into working code and writes the issue
 afterwards~\cite{yang2025swesmith}. Our outcome-first authoring (\cref{sec:m-outcome}) belongs to this family and differs
 in fixing the end state before any interaction, requiring the solution to re-run, and filtering requests that give the
 solution away. Most of our first-generation Vim records come from a larger teacher, so that step is knowledge
-distillation~\cite{hinton2015distilling} at least as much as self-training; transfer from the learner's own attempts
-alone was not shown here, in one small condition whose evaluation is excluded (\cref{sec:r-supervision}).
+distillation~\cite{hinton2015distilling} at least as much as self-training (\cref{sec:r-supervision}).
 
 \paragraph{Curricula, self-improvement and execution as supervision.} Open-ended and curriculum methods generate or order
 tasks for a learner~\cite{wang2019poet,wang2023voyager,zhao2025absolutezero,bengio2009curriculum,portelas2020automatic};
 self-modifying systems and meta-learning aim at systems that improve themselves or their own
 learning~\cite{schmidhuber2003godel,zhang2025dgm,cai2026nosecondrun,finn2017maml}; execution has long served as a
 target~\cite{zaremba2014learning,gu2024cruxeval}, as a filter~\cite{wang2018robust} and as a verifiable reward for
-policy-gradient training~\cite{lambert2024tulu3,guo2025deepseekr1,yu2025dapo}. Our generators are simple curricula and
-our verifier is of the same kind; we claim no open-ended curriculum, no self-modification and no learning to learn, and
-our results say nothing about policy-gradient training.
+policy-gradient training~\cite{lambert2024tulu3,guo2025deepseekr1,yu2025dapo}. This paper claims no open-ended curriculum, no self-modification and no learning to learn. These are the next steps of
+our work: once the building blocks shown here are established (verified task authoring, training on verified
+experience, an independent examination, and a learning process that three components run from versioned recipes), we
+intend to build each of them on top.
 
 \paragraph{Continual learning and contamination.} Sequential training can erase earlier
 competence~\cite{mccloskey1989catastrophic}; remedies include penalising changes to important

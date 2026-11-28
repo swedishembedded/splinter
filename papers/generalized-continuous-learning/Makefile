@@ -59,7 +59,7 @@ compute-data:
 # The paper inputs the body, so the figure is typeset as vector graphics in the paper's own fonts; figures/<name>.tex
 # wraps the same body as a standalone document, compiled to a vector PDF and a PNG and lossless WebP preview at twice
 # 96 dpi, which are published with the figure data.
-FIGURES := concept example method lua-generations funnel exams records iterative seeds retention practice claims
+FIGURES := concept example method lua-generations funnel exams records iterative resolution seeds retention practice claims
 PREVIEWS := $(foreach f,$(FIGURES),$(BUILD)/previews/fig-$(f).png $(BUILD)/previews/fig-$(f).webp)
 
 $(BUILD)/figures/fig-%.pdf: figures/%.tex figures/%-body.tex figures/style.tex $(GENERATED)/.stamp

@@ -10,7 +10,8 @@ and the build fails when the committed registry differs from what the evidence g
 Its column ``Reg.'' says whether the claim's test was registered before the result as a primary or as a secondary
 analysis, or not at all. Four points help in reading it. A claim resting on an excluded comparison cannot be supported;
 where a claim is stated per evaluation, an excluded evaluation is dropped and named, and the others decide. A claim marked
-exercised states only that a mechanism ran and produced the counts named. The claim about the shuffled-request control
+exercised states only that a mechanism ran and produced the counts named. Each row of the ledger (\cref{tab:ledger})
+names the claims behind it in the same file and takes the weakest of their statuses. The claim about the shuffled-request control
 asks whether the control improves on its base; it passes nothing, as designed, so the claim is inconclusive by
 construction, and the control's role is in the claim it is the reference of (\texttt{vim-transfer-arms}). And the same
 question can have two statuses in two runs: the first 4B generation's examination gain is supported in the earlier
@@ -35,6 +36,23 @@ Claim & Question & Unit of analysis & Reg. & Status \\
 \bottomrule
 \end{longtable}
 }
+
+\paragraph{How differences are computed.} A difference with a task-bootstrap interval (the training-material experiment,
+the course exercises) is computed per task over the attempts both models have a verdict for, so it can differ in the
+second decimal from the difference of the two rates printed beside it. A difference of the iterative protocol and of
+its replications is the difference of the two rates shown, each over its own counted attempts; the evaluation stages
+also recorded a difference over the attempt slots both models have a verdict for, which the release rule read and
+which the paper does not print. The seeds of one replicated step share their tasks and one measurement of the champion,
+so they are not tested together. For the course exercises the retention margin is applied after the fact.
+
+\paragraph{The two scopes of the bound on lost attempts.} The bound on lost attempts was applied at two scopes, as each experiment's registration and analysis fixed it: over
+all attempts of an evaluation run, candidate and base together, in the training-material experiment, and over each
+model's attempts separately in the iterative protocol. The second is stricter. At the stricter scope the bases of the
+all-verified and outcome-first conditions (\ev{arms/b/exam/base-uncounted-pct}\% and
+\ev{arms/g/exam/base-uncounted-pct}\% lost) would be excluded as the first 8B generation's examination of the iterative
+protocol is (\ev{B/8B/g1/exam/uncounted-pct}\%). The registered transfer claim would then rest on the one-per-task and
+productive-actions conditions, whose bases are within the bound at either scope, and the outcome-first numbers would be
+descriptive. In all of these stages the base passed none of its counted examination attempts.
 
 \paragraph{Unit of every recorded test.} \Cref{tab:units} gives, for each evidence file, the unit over which its recorded
 wins and losses were counted, established from the software that computed them. Where the unit is the attempt slot

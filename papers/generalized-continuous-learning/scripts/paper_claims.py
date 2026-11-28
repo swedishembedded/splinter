@@ -9,8 +9,9 @@
 
 A claim names its question, protocol, unit of analysis, the comparisons (paper_evidence ids) or facts it rests on and
 the rule that combines them. This module computes `status`, `observed`, `basis` and `eligible_for_abstract`, and the
-status of every row of the achievement ledger from the claim behind it; the committed file must equal the computed one
-(the build and `make verify` fail otherwise; `make claims` rewrites it). Nobody types a status.
+status of every row of the achievement ledger from the claims behind it (the weakest of them decides); the committed
+file must equal the computed one (the build and `make verify` fail otherwise; `make claims` rewrites it). Nobody types
+a status.
 
 Rules:
   all improvement   every comparison is improvement supported
@@ -103,9 +104,10 @@ def evaluate(registry: dict, ev: dict) -> dict:
         claim.update(status=status, observed=observed, basis=basis, eligible_for_abstract=eligibility(claim, status))
         claims[claim["id"]] = claim
     for r in out.get("ledger", []):
-        c = claims[r["claim"]]
-        r["status"] = (r["when_supported"] if c["status"] in SUPPORTED else
-                       r["when_observed"] if c["observed"] and r.get("when_observed") else "not established")
+        behind = [claims[c] for c in r["claims"]]
+        r["status"] = (r["when_supported"] if all(c["status"] in SUPPORTED for c in behind) else
+                       r["when_observed"] if all(c["observed"] for c in behind) and r.get("when_observed") else
+                       "not established")
     return out
 
 

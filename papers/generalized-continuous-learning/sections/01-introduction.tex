@@ -13,11 +13,12 @@ environment verifies, train on it, and repeat (\cref{fig:concept}).
 
 \begin{figure}[tbp]
 \centering
-\input{figures/concept-body}
+\resizebox{0.86\linewidth}{!}{\input{figures/concept-body}}
 \caption{Turning experience into competence. An executable environment decides which attempts were correct, so the verified
-ones can be used as training material without a person writing a task or a solution. The examination stands outside the
-loop: it measures each model and returns nothing to training, task generation or the choice of a model. (Conceptual diagram;
-no measured data.)}\label{fig:concept}
+ones can be used as training material without a person writing a task or a solution. In one of our two environments
+(Vim) a larger teacher model writes the tasks and most of the passing attempts (orange text); in the other (Lua) the
+learner proposes its own. The examination stands outside the loop: it measures each model and returns nothing to
+training, task generation or the choice of a model. (Conceptual diagram; no measured data.)}\label{fig:concept}
 \end{figure}
 
 The question that decides whether such a loop is useful is whether the competence it produces extends beyond its own practice
@@ -30,7 +31,8 @@ every answer. In the second the task is to edit files with Vim, a text editor dr
 environment can only say whether an edit is right, so a larger \emph{teacher} model writes the tasks from the editor's
 manual and produces most of the solutions that pass, and a smaller \emph{learner} is trained on them. The first round of
 the Vim loop is thus closer to distilling a larger model~\cite{hinton2015distilling} through an environment that checks
-every example than to a model learning from its own experience alone.
+every example than to a model learning from its own experience alone. Both environments stand in for work whose result a
+machine can check, such as repairing firmware until its test passes (\cref{sec:discussion}).
 
 \paragraph{Continuous learning, and what it is not.} In the machine-learning literature, continual learning means acquiring
 knowledge from experience that arrives incrementally while preserving what was learned
@@ -39,33 +41,34 @@ round improves every independent benchmark. We use \emph{continuous learning} in
 measurable parts: \emph{acquisition} (the model improves on new tasks of the kind it practised), \emph{transfer} (it
 improves on an independent examination) and \emph{retention} (it keeps what earlier rounds acquired). A stronger property,
 which we call \emph{generalized continuous self-improvement}, would have every successive model better on independent
-tasks, with nothing lost, at falling cost. It is the long-term objective our measurements are scored against, and we do not
-claim it.
+tasks, with nothing lost, at falling cost. It is our long-term objective, and we do not claim it.
 
 \paragraph{Scope and findings.} We demonstrate a functioning approach to continuous learning from executable environments,
 in which language models acquire new training experience through automatically generated tasks, executable verification and
-successive model adaptation, and we measure acquisition, transfer and retention separately. The process works end to end,
-with every release decided by a fixed rule. First-generation learning transfers to independent tasks in both
-environments. For later generations the limit we met is measurement: the examination gain that their smaller held-out
-gains would predict is below what the examination resolves, so whether transfer continues is undecided. A finding belongs
-in this paper if it changes what is known about, or how one would measure, improvement across successive models taught by
-an executable environment.
+successive model adaptation, and we measure acquisition, transfer and retention separately. In short: learning from verified practice works on tasks the system did not make, over the first two rounds in Lua
+and the first in Vim; whether further rounds keep working we could not measure, and we show why. The process ran end to end, with every release decided by a fixed rule. For later
+generations two things limited what can be said: the runs recorded which attempts passed but not which task each
+belonged to, so their planned tests over tasks cannot be computed; and the examination gain that their smaller observed
+differences on generated tasks would predict is several times below what our examination can detect.
 
 \paragraph{Research questions.} The paper is organised around five questions. Each experiment behind them was
-\emph{registered}: its test and its exclusions were written down and committed before its data existed
-(\cref{app:registrations}); the questions are our arrangement of those experiments.
+\emph{registered}: its test and its exclusions were written down and committed before its data existed, as a test is
+committed before the code it checks (\cref{app:registrations}). The questions are our arrangement of those experiments,
+and analyses made after the results are labelled post hoc or exploratory.
 \textbf{RQ1}: can an executable environment alone supply enough supervision for a model to improve
 (\cref{sec:r-pool})? \textbf{RQ2}: can automatically authored practice tasks teach skills that transfer to independent
 tasks (\cref{sec:r-authoring})? \textbf{RQ3}: which sources and selections of training material produce that transfer
 (\cref{sec:r-supervision})? \textbf{RQ4}: does repeating the process produce sustained improvement (\cref{sec:r-loop})?
 \textbf{RQ5}: are earlier capabilities retained, and does learning become more efficient (\cref{sec:r-retention})?
 
-\paragraph{Contributions.} (1) A learning framework in which executable verification is the only source of supervision
-and the independent examination stays outside the loop that trains and releases models (\cref{sec:method}). (2)
+\paragraph{Contributions.} (1) A working, self-contained learning framework, run end to end by three components (a
+learning controller, an agent runtime and a model server and trainer; \cref{sec:related}), in which executable
+verification is the only source of supervision and the independent examination stays outside the loop that trains and
+releases models (\cref{sec:method}). (2)
 Outcome-first generation of practice tasks for a tool-using agent, the request written only after a verified solution
 exists (\cref{sec:m-outcome}). (3) An empirical study of transfer and of the training material that produces it, with a
 shuffled-request control and registered tests (\cref{sec:r-authoring,sec:r-supervision}). (4) An analysis of iterated
-learning that measures acquisition and transfer on the same candidates and shows what evaluation resolution is needed to
-decide whether the second follows the first (\cref{sec:r-loop,sec:d-divergence}). Every empirical number in the
+learning that measures acquisition and transfer on the same candidates and quantifies how large an independent evaluation
+must be to decide whether the second follows the first (\cref{sec:r-loop,sec:d-divergence}). Every empirical number in the
 paper is generated from the evidence files by one pipeline, and the status of every claim is computed from that evidence
 (\cref{app:claims}).

@@ -2,19 +2,16 @@
 % Copyright (c) 2026 Martin Schröder <info@swedishembedded.com>
 \section{Reproducibility}\label{sec:reproducibility}
 
-Reproduction has four levels (\cref{tab:levels} in \cref{app:repro-vim}; access and pinned revision of every artefact in
-\cref{tab:artifacts}). \emph{Level 1, the publication}: every table, figure, statistic and claim status is regenerated
-from the evidence files committed beside the paper's sources, on a CPU in minutes, from the public repository alone. It is
-exercised at every build and checks the analysis of all five questions, not the measurements. \emph{Level 2, evaluation}
-of the recorded adapters needs the adapters, which are private, and reaches RQ2 and RQ3 only; it was not exercised.
-\emph{Level 3, training} on the recorded training sets needs those sets, which are private (a public copy of the
-trajectories, without held-out tasks, exists), and also reaches RQ2 and RQ3; we exercised it for a few training steps.
-\emph{Level 4, full replication} needs the reproduction materials, which are not yet public. The stages after authoring
-are version-controlled scripts beside the paper's sources (\nolinkurl{reproduce/}); their build, data, task and recipe
-steps and a small end-to-end run were exercised, and the full experiment was not.
-
-Further limits apply. The iterative runs recorded no outcomes per task and their adapters were not retained, so RQ4 can be
-checked at Level~1 only. The Lua adapters are private and the Lua examination stays with the examiner, whose verdicts
-carry an authentication code a reader cannot verify. The download revision of the 8B base model was not recorded; its
-checkpoint digest is. The composite practice tasks are not public. No independent party has rerun the procedure, and we do
-not describe the full experiment as publicly reproducible.
+Reproduction has four levels (\cref{tab:levels} in \cref{app:repro-vim}; every artefact with its access and pinned
+revision in \cref{tab:artifacts}). \emph{Level 1}: every table, figure, statistic and claim status is regenerated from
+the evidence files committed beside the paper's sources, on a CPU in minutes; it is exercised at every build and checks
+the analysis, not the measurements. \emph{Levels 2 and 3}, evaluating the recorded adapters and training on the recorded
+training sets, need private artefacts and reach RQ2 and RQ3 only. \emph{Level 4}, full replication, starts from public
+material: the three code repositories, the base models, the course and the reproduction materials, a public repository
+pinned by commit that holds the task environments, the authoring prompts and operators, every recipe and the examiner.
+The procedures are scripts beside the paper's sources (\nolinkurl{reproduce/}); a small end-to-end run was exercised and
+the materials' recipes were validated by the controller, and no full experiment was run from them. A replication is a
+new sample, not a copy, and \cref{app:repro-vim-limits} lists what it cannot reach: the recorded tasks, adapters and
+evidence archives are private; the Lua examination cannot be redrawn and its recorded verdicts cannot be verified by a
+reader; and the iterative runs recorded no outcomes per task and kept no adapters, so the recorded RQ4 can be checked at
+Level~1 only. No independent party has rerun the procedure.

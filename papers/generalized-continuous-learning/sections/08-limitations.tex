@@ -4,25 +4,23 @@
 
 \paragraph{Scope and controls.} Each environment was studied under one task protocol, with two sizes of one model family,
 rank-16 adapters, and one author and teacher from the same family. The teacher reasons before it acts while the learners
-are trained on its actions alone, which may bound what imitation transfers. There is no matched-data control for the Lua pool, so the gain is not attributed to the selection
-of mispredicted programs as opposed to the volume of labelled programs. The comparison of authoring modes is confounded
-with passes per record and task difficulty; the learner-only condition is smaller and its evaluation excluded; and the
-iterative protocol was run as a whole, with no ablation of its choices and no shuffled-request control of its own.
+are trained on its actions alone, which may bound what imitation transfers. There is no matched-data control for the Lua
+pool, so the gain is not attributed to the selection of mispredicted programs as opposed to the volume of labelled
+programs. The comparison of authoring modes is confounded with passes per record and task difficulty; the learner-only
+condition is smaller and its evaluation excluded; the shuffled-request control is destructive; and the iterative protocol was run as a whole, with
+no ablation of its choices and no control of its own.
 
 \paragraph{Statistical validity.} The iterative protocol and its replications recorded outcomes per attempt, not per task,
-so their task-level tests cannot be computed: only the first generation's gain on held-out generated tasks is decided, and
-every later step, retention comparison and examination comparison of that protocol is an observation. The replications are not independent, and intervals over attempts
-overstate precision. The projection of \cref{sec:r-projection} and the reading of the
-practice tasks as transfer were made after the results, and the bound on lost attempts was applied at two scopes.
+so only the first generation's gain on held-out generated tasks is decided, and every later step, retention comparison
+and examination comparison of that protocol is an observation. The replications are not independent. The resolution calculation of \cref{sec:r-projection} and the reading of the
+course exercises as transfer were made after the results. The bound on lost attempts was applied at two scopes (\cref{sec:d-statistics}). Supported
+first-generation transfer to the examination is shown for the 4B model only.
 
 \paragraph{The examination.} The Vim examination is \ev{const/exams} tasks from one course and is public, as are the
-practice exercises: a base model, the teacher or the task author may have seen them in pre-training. Only the Lua
-examination is private, and its examiner is operated by the author.
+single-idea course exercises: a base model, the teacher or the task author may have seen them in pre-training~\cite{sainz2023nlp}. The course
+comes from the same organisation as the authoring rules. Only the Lua examination is private, and its examiner is
+operated by the author.
 
-\paragraph{Autonomy, cost and access.} Within a run no person wrote a task or a solution, chose a checkpoint or decided a
-release, but the runs were not unattended: people wrote the recipes and each generation's authoring rule in advance and
-operated the hardware, the 4B iterative run was paused by the operator for scheduling and resumed from its recorded
-state, and one leftover sandbox was removed by hand (\cref{app:deviations} lists every deviation, including registered
-analyses that could not be computed). The cost of a generation is recorded only in part. Several datasets,
-the adapters and the evidence archives are private, the adapters of the iterative protocol were not retained, and the
-reproduction materials are not yet public.
+\paragraph{Autonomy and cost.} The runs were autonomous in the sense of \cref{sec:problem} and not unattended: the 4B
+iterative run was paused by the operator for scheduling and resumed from its recorded state, and one leftover sandbox
+was removed by hand (\cref{app:deviations}). The cost of a generation is recorded only in part.

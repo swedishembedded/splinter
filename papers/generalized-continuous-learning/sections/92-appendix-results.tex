@@ -29,7 +29,8 @@ never examined before.}
 \input{figures/funnel-body}
 \caption{Automatic checks reject most generated material before training. Counts of items surviving each step of the
 two authoring modes over the same manual, on a logarithmic scale; the author and teacher are Qwen3.8-27B-FP8 and the learner
-Qwen3-4B. ``Teacher solved'' and ``learner solved'' count admitted tasks with at least one verified attempt. The modes'
+Qwen3-4B. ``Author replies'': the outputs of the proposing stages, each holding several proposed tasks. ``Teacher solved'' and
+``learner solved'' count admitted tasks with at least one verified attempt. The modes'
 proposal units differ, so the two panels are not a comparison of efficiency.}\label{fig:vim-funnel}
 \end{figure}
 
@@ -62,7 +63,9 @@ Step & Tasks & Candidate & Reference & Diff. & Slots & Task-level $p$, range & O
 \bottomrule
 \end{tabular}
 \caption{The iterative protocol, every comparison (one training run per step, \ev{const/attempts-per-task} attempts per
-task). ``Candidate'' and ``Reference'': passes over counted attempts; ``Diff.'': percentage points; ``Slots'':
+task). ``Candidate'' and ``Reference'': passes over counted attempts; ``Diff.'': the difference of those two rates in
+percentage points (the evaluation stage also recorded a difference over the slots both models have a verdict for, which
+the release rule read and which differs where attempts were lost); ``Slots'':
 paired attempt slots won and lost as the evaluation stage recorded them, which are not independent; ``Task-level $p$,
 range'': the smallest and largest value the one-sided sign test over tasks can take given those counts. A comparison is
 supported only when the whole range is below $\alpha$ (for the examination, with Holm's correction over the generations of
@@ -106,14 +109,57 @@ they are given as recorded and no test is made of them.}\label{tab:replications}
 \begin{figure}[htbp]
 \centering
 \input{figures/seeds-body}
-\caption{Across training seeds, later steps gain several points on held-out generated tasks and at most
-\ev{projection/seed-diff-max-pp} points, in either direction, on the examination. Each point is one training seed of one
+\caption{Across training seeds, later candidates were observed several points above their champion on held-out generated
+tasks and within \ev{projection/seed-diff-max-pp} points of it, in either direction, on the examination. Each point is one training seed of one
 later step: the candidate's pass rate minus that of the single champion measurement the step's seeds share, in percentage
 points of attempts (A, B: the step's held-out generated tasks; C, D: the \ev{const/exams} examination tasks;
 \ev{const/attempts-per-task} attempts per task). The seeds of a step have the same tasks, records and starting champion:
 these are replications of one training step, not independent lineages, and no test is made over them.}
 \label{fig:seeds}
 \end{figure}
+
+\paragraph{What the examination can resolve.} \Cref{tab:ratios,tab:projection} give the numbers behind
+\cref{fig:resolution} (\cref{sec:r-projection}); the calculation was made after the results and is descriptive.
+
+\begin{table}[!htb]
+\centering\footnotesize
+\begin{tabular}{@{}lrrrl@{}}
+\toprule
+First generation & Held-out & Examination & Ratio & Comparison \\
+\midrule
+\inputrows{generated/transfer-ratios.tex}
+\bottomrule
+\end{tabular}
+\caption{The ratio of examination gain to held-out gain in every first generation measured (``Held-out'' and
+``Examination'': the gain, the difference of the pass rates of candidate and base in percentage points of attempts;
+``Comparison'': the status of the examination comparison). The prediction of \cref{sec:r-projection} uses
+the two ratios on outcome-first tasks that do not come from an excluded evaluation, \ev{projection/yardstick/low-ratio}
+and \ev{projection/yardstick/high-ratio}. \textsuperscript{a}From an evaluation excluded from claims; shown as a check
+and not used.}\label{tab:ratios}
+\end{table}
+
+\begin{table}[!htb]
+\centering\scriptsize
+\setlength{\tabcolsep}{3pt}
+\begin{tabular}{@{}lrlrllrl@{}}
+\toprule
+ & Held-out & \multicolumn{4}{c}{Examination difference} & & \\
+\cmidrule(lr){3-6}
+Step & diff. & predicted & mean & seeds, range & first seed, 95\% & Detectable & Tasks needed \\
+\midrule
+\inputrows{generated/transfer-projection.tex}
+\bottomrule
+\end{tabular}
+\caption{What the first generation's ratio predicts for each later step, and what the examination detects (post hoc,
+descriptive; percentage points of attempts). ``Held-out difference'' and ``mean'': averaged over the step's training
+seeds, each against the champion measurement they share. ``Predicted'': the two ratios of \cref{tab:ratios} times the
+held-out difference. The interval takes attempts as independent and ignores the pairing; a task-level interval may be
+wider or narrower. ``Detectable'': the smallest difference a paired comparison detects at one-sided
+$\alpha=\ev{resolution/alpha}$ with \ev{resolution/power}\% power, from the discordant attempt slots the first seed's
+stage recorded (\ev{resolution/8B/g2/discordant} of \ev{resolution/8B/g2/pairs} in the first row). ``Tasks needed'':
+tasks at \ev{const/attempts-per-task} attempts at which the higher and the lower prediction become detectable, rounded
+to two digits. Both take slots as independent, so they are lower bounds.}\label{tab:projection}
+\end{table}
 
 \paragraph{Held-out generated tasks in the training-material experiment.} \Cref{tab:heldout} is the counterpart of
 \cref{tab:vim-results} on the tenth of each authoring mode's tasks that no condition trained on (registered as a secondary
@@ -131,14 +177,15 @@ Training material & Tasks & Passes (rate) & Base & vs base: won/lost, $p$ & Diff
 \end{tabular}
 \caption{The training-material conditions on held-out generated tasks (Qwen3-4B, three seeds pooled,
 \ev{const/attempts-per-task} attempts per task and seed): one-sided exact sign tests over tasks and task-bootstrap 95\%
-intervals of the pass-rate difference in percentage points. The control's comparison is two-sided and exploratory: it is
-a supported regression.}\label{tab:heldout}
+intervals of the pass-rate difference in percentage points, computed per task over the attempts both models have a
+verdict for. The control's comparison is two-sided and exploratory: it is a supported regression.}\label{tab:heldout}
 \end{table}
 
-\paragraph{Comparisons between conditions.} Secondary, two-sided, on the examination, with task-bootstrap intervals in
-percentage points:
+\paragraph{Comparisons between conditions.} \Cref{tab:secondary} gives the registered secondary comparisons between
+conditions on the examination.
 
-\begin{center}\footnotesize
+\begin{table}[!htb]
+\centering\footnotesize
 \begin{tabular}{lrll}
 \toprule
 Comparison & Tasks won/lost & $p$ & Pass-rate difference [95\% interval] \\
@@ -146,9 +193,12 @@ Comparison & Tasks won/lost & $p$ & Pass-rate difference [95\% interval] \\
 \inputrows{generated/vim-transfer-secondary.tex}
 \bottomrule
 \end{tabular}
-\end{center}
+\caption{Comparisons between training-material conditions on the examination (secondary analyses): two-sided exact
+sign tests over tasks and task-bootstrap 95\% intervals of the pass-rate difference in percentage
+points.}\label{tab:secondary}
+\end{table}
 
-\paragraph{Practice tasks.} \Cref{tab:retention} gives every candidate measured on the hand-written practice tasks
+\paragraph{Course exercises.} \Cref{tab:retention} gives every candidate measured on the hand-written course exercises
 (\cref{sec:r-authoring,sec:r-retention}).
 
 \begin{table}[htbp]
@@ -161,9 +211,10 @@ Candidate & Passes & Base & Tasks won/lost, $p$ & Difference [95\%] \\
 \inputrows{generated/retention.tex}
 \bottomrule
 \end{tabular}
-\caption{The \ev{practice/g-s3/all/tasks} hand-written practice tasks, each first-generation candidate against its base
+\caption{The \ev{practice/g-s3/all/tasks} hand-written course exercises, each first-generation candidate against its base
 (exploratory): passes over counted attempts, the one-sided exact sign test over tasks, and the task-bootstrap 95\%
-interval of the pass-rate difference in percentage points. The 8B candidates are three training seeds of the first
+interval of the pass-rate difference in percentage points, computed per task over the attempts both models have a
+verdict for. The 8B candidates are three training seeds of the first
 generation of the earlier iterative runs (\cref{app:earlier}). \textsuperscript{a}Excluded from claims: the base lost
 more than \ev{const/uncounted-bound-pct}\% of its attempts.}\label{tab:retention}
 \end{table}
@@ -171,8 +222,7 @@ more than \ev{const/uncounted-bound-pct}\% of its attempts.}\label{tab:retention
 \FloatBarrier
 \section{Compute accounting}\label{app:compute}
 
-\Cref{tab:compute} gives what the evidence records of the work and the accelerator time of each stage (a card is one
-accelerator). Accelerator time is
+\Cref{tab:compute} gives what the evidence records of the work and the accelerator time of each stage (a card is one accelerator). Accelerator time is
 stated only where the evidence names the devices a stage ran on; where it does not, the row gives counts and no time.
 \Cref{tab:compute-missing} lists the quantities a complete accounting would need that no evidence file holds. None of them
 is estimated anywhere in the paper.

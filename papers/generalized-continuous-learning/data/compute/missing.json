@@ -2,7 +2,7 @@
  "schema": "paper.compute-missing/1",
  "note": "Quantities the compute accounting of the paper asks for that no committed or published evidence file holds. None is estimated anywhere in the paper.",
  "missing": [
-  {"quantity": "evaluation accelerator time", "scope": "every Vim evaluation stage (the training-material experiment, the iterative protocol and its replications, the earlier runs, the practice tasks) and the Lua examiner", "reason": "evaluation results hold counts of attempts, not durations or the cards that served them"},
+  {"quantity": "evaluation accelerator time", "scope": "every Vim evaluation stage (the training-material experiment, the iterative protocol and its replications, the earlier runs, the course exercises) and the Lua examiner", "reason": "evaluation results hold counts of attempts, not durations or the cards that served them"},
   {"quantity": "rollout accelerator time", "scope": "learner, teacher, admission-replay and outcome-reproduction attempt stages of both authoring runs", "reason": "the attempt reports hold attempts, physical attempts and statuses, not durations; requests were routed over several cards"},
   {"quantity": "rollout tokens", "scope": "every agent rollout (authoring attempts and evaluations)", "reason": "prompt and completion tokens per attempt are not in the attempt reports or evaluation results"},
   {"quantity": "rollout tool calls", "scope": "every agent rollout", "reason": "tool-call counts per attempt are in the private attempt data only"},

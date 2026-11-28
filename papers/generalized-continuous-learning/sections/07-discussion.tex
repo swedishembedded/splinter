@@ -2,41 +2,36 @@
 % Copyright (c) 2026 Martin Schröder <info@swedishembedded.com>
 \section{Discussion}\label{sec:discussion}
 
-\label{sec:d-divergence}\emph{Observation.} The first generation gains on both measures, an order of magnitude more on held-out generated tasks
-than on the examination. After it, candidates passed more of their own generation's held-out tasks than their champions,
-in the single runs and in most replications, by several times less than the first generation gained; on the examination
-no gain was established, and none of the size those held-out gains would predict could have been detected
-(\cref{tab:projection}).
+\label{sec:d-divergence}\emph{Interpretation.} Held-out generated tasks measure competence on the generator's distribution, not on that of an
+examination written by people, so a gain on the first is not by itself evidence of the second. In these data the two are
+linked in the first generation by a small ratio, and at that ratio the examination is too coarse an instrument for every
+later step (\cref{fig:resolution}). Two different limits stand behind ``not established''. For later acquisition and for retention the limit is
+the record: outcomes were kept per attempt, so tests over tasks that the collected data might have decided cannot be
+computed. For later transfer the limit is resolution: even with outcomes per task, an examination of this size could not
+have detected the predicted effect. Neither limit was the supply of tasks, of verified records or of accepted
+candidates. The first was an omission of these runs and the second could have been computed before them; both decide
+how a loop of this kind has to be evaluated.
 
-\emph{Interpretation.} Held-out generated tasks measure competence on the generator's distribution, which is not the
-distribution of an examination written by people, so a gain on the first is not by itself evidence of the second. In these
-data the two are linked in the first generation by a small ratio, and at that ratio the examination is too coarse an
-instrument for every later step. The finding about iterated learning is therefore about measurement: what limited the
-verification of continuous learning here was the resolution of the independent evaluation, not the supply of tasks, of
-verified records or of accepted candidates.
-
-\emph{Hypotheses, if the examination gain is in fact absent.} The data isolate none of three. Later generations' tasks ask
-for jobs combining more ideas, but harder for the author is not the same as closer to what the examination demands.
+\emph{Hypotheses, if the examination gain is in fact absent.} The data isolate none of four. Later generations' tasks combine more ideas, but harder for the author is not closer to what the examination demands.
 Verified attempts are concentrated on tasks a model can already solve, so training on them reinforces what is already
-present. And the first generation's examination passes may be the part of the teacher's competence that transfers through
-imitation, exhausted in one round. Each has a direct experiment once an evaluation can see a one-point effect: training
-sets matched in size that differ only in whether the learner already solved their tasks; authoring rules derived from the
-tasks the champion fails; and the same protocol with a second teacher or with none.
+present. The first generation's examination passes may be the part of the teacher's competence that transfers through
+imitation, exhausted in one round. And authored requests may describe the edit more closely than examination tasks do:
+the request of \cref{fig:example} names the change while the examination task quoted in \cref{sec:r-authoring} states a
+goal, a difference whose generality we did not measure.
 
-\paragraph{Evaluation resolution.}\label{sec:d-resolution} Three practices follow for systems of this kind. Record the outcome of every attempt with its task, so that the test over
-tasks can always be computed; the iterative protocol did not, and its later comparisons cannot be decided for that reason.
-Size the independent evaluation for the effect that the previous generation's ratio predicts, not for the first
-generation's large one: more tasks, and more attempts per task for a comparison between two trained models than for a
-comparison with a base that passes nothing. And keep an easier, larger tier of independent tasks on which the base has
-partial competence: on the practice tasks of \cref{sec:r-authoring} a first-generation difference was decided at
-$p\le\ev{practice-transfer/4B/p-max}$ with one training seed per candidate, where the examination's registered test pooled
-three. That tier was measured for first-generation candidates only.
+\paragraph{Evaluation resolution.}\label{sec:d-resolution} Three practices follow for systems of this kind. Record the
+outcome of every attempt with its task, so that the test over tasks can always be computed. Size the independent
+evaluation, before the run, for the effect that the previous generation's ratio predicts and not for the first
+generation's large one: here that means \ev{resolution/tasks-needed/high-min} tasks or more where the examination has
+\ev{const/exams}. And keep an easier, larger tier of independent tasks on which the base is partly competent: on the course exercises a
+first-generation difference was decided at $p\le\ev{practice-transfer/4B/p-max}$ with one training seed per candidate.
 
-\paragraph{Applying the approach elsewhere.} The framework needs three things from an environment: actions that can be executed, a check that decides whether the
-outcome is the wanted one, and source material for authoring tasks. For debugging firmware on an emulated microcontroller,
-the source material is a datasheet and a driver; the outcome-first author proposes a working firmware and a variant with
-an injected fault; the teacher must find and repair the fault with a debugger tool; the check is the firmware's test
-passing on the emulator; and the request, written last, is the bug report. The independent
-examination would be faults found in real projects, kept out of the pipeline. Our results say what to expect: acquisition on
-generated faults is likely, and transfer to real ones must be measured with an instrument sized for a small effect. The verdict must come from the check: most of our models' declarations that a task was done were wrong, before and after
-training (\cref{app:other}).
+\paragraph{What the results mean in practice, and elsewhere.} With a capable teacher, one round of this procedure moved a small model from never solving a class of hand-written
+tasks to solving a few percent of attempts, and more than doubled its pass rate on easier ones. The trained model remains far below its
+teacher, and nothing here shows that repeating the procedure adds more. The framework
+needs three things from an environment: actions that can be executed, a check that decides whether the outcome is the
+wanted one, and source material for authoring tasks. For debugging firmware on an emulated microcontroller, the source
+material is a datasheet and a driver; the outcome-first author proposes a working firmware and a variant with an
+injected fault; the teacher must repair the fault with a debugger tool; the check is the firmware's test passing on the
+emulator; and the request, written last, is the bug report. The independent examination would be faults from real projects. Our results say what to expect: acquisition on generated faults is likely, and transfer to real ones must be
+measured with an instrument sized for a small effect.

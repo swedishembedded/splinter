@@ -118,8 +118,6 @@ def write_evidence(data: str, out: str) -> None:
         facts[f"claim/{c['id']}/status"] = c["status"]
         facts[f"claim/{c['id']}/observed"] = "yes" if c["observed"] else "no"
         facts[f"claim/{c['id']}/abstract"] = c["eligible_for_abstract"]
-    for r in registry["ledger"]:
-        facts[f"ledger/{r['claim']}"] = r["status"]
     with open(os.path.join(out, "evidence.tex"), "w") as f:
         f.write(GENERATED +
                 "% \\ev{key}: a number or label of the evidence; \\claim{id}: the computed status of a claim of data/claims.json.\n"
@@ -147,7 +145,7 @@ def write_evidence(data: str, out: str) -> None:
 
     write_rows(out, "claims-table.tex", [[Tex(f"\\texttt{{{c['id']}}}"), c["question"], c["analysis_unit"],
                                           c["registration"] if c["registered"] else "no", c["status"]] for c in registry["claims"]])
-    write_rows(out, "ledger.tex", [[r["capability"], r["status"], Tex(f"\\texttt{{{r['claim']}}}")] for r in registry["ledger"]])
+    write_rows(out, "ledger.tex", [[r["capability"], r["status"]] for r in registry["ledger"]])
 
     def pair(s):
         return f"{s['passed']}/{s['counted']}"
@@ -177,19 +175,36 @@ def write_evidence(data: str, out: str) -> None:
                          f"{c['seeds_positive']}/{c['seeds_negative']}", f"{c['wins']}/{c['losses']}", c["outcome"]])
     write_rows(out, "replication-steps.tex", reps)
 
-    # The post hoc projection: what the first generation's ratio of examination gain to held-out gain predicts for
-    # each later step, beside what was observed (percentage points of attempts).
+    # The post hoc projection: the first-generation ratios of examination gain to held-out gain, and for each later
+    # step what the eligible ratios predict beside what was observed and what its comparison can detect.
     proj = paper_evidence.projection(cs)
     pp = lambda v: Tex(f"${100 * v:+.2f}$")
-    prow = []
-    for model, r in proj["ratios"].items():
-        prow.append([f"{model} generation 1 vs base", pp(r["heldout_gain"]), pp(r["exam_gain"]),
-                     Tex(f"ratio {r['ratio']:.2f}" + ("\\textsuperscript{a}" if r["excluded"] else "")), "", ""])
-        for st in (x for x in proj["steps"] if x["model"] == model):
-            prow.append([f"{model} generation {st['generation']} vs {st['against']}", pp(st["heldout_gain"]), pp(st["observed"]),
-                         pp(st["predicted"]), Tex(f"${100 * st['seed_low']:+.2f}$ to ${100 * st['seed_high']:+.2f}$"),
-                         Tex(f"${100 * st['interval'][0]:+.1f}$ to ${100 * st['interval'][1]:+.1f}$")])
+    span = lambda lo, hi, digits=2: Tex(f"${100 * lo:+.{digits}f}$ to ${100 * hi:+.{digits}f}$")
+    basis = {"improvement supported": "supported", "inconclusive": "inconclusive", "excluded": "excluded"}
+    rrow = [[f"Iterative protocol, {model} (one run)", pp(r["heldout_gain"]), pp(r["exam_gain"]),
+             Tex(f"{r['ratio']:.2f}" + ("\\textsuperscript{a}" if r["excluded"] else "")), basis[r["outcome"]]]
+            for model, r in sorted(proj["ratios"].items())]
+    rrow += [[f"Training material, {r['label']} (three seeds)", pp(r["heldout_gain"]), pp(r["exam_gain"]),
+              f"{r['ratio']:.2f}", "supported" if r["supported"] else "not supported"]
+             for _, r in sorted(proj["material"].items(), key=lambda kv: -kv[1]["ratio"])]
+    write_rows(out, "transfer-ratios.tex", rrow)
+    prow, fig, dots = [], [], []
+    for i, st in enumerate(proj["steps"], start=1):
+        label = f"{st['model']} generation {st['generation']}"
+        prow.append([label, pp(st["heldout_gain"]), span(st["predicted_low"], st["predicted_high"]), pp(st["observed"]),
+                     span(st["seed_low"], st["seed_high"]), span(*st["interval"], digits=1),
+                     Tex(f"${100 * st['detectable']:.1f}$"),
+                     Tex(f"{paper_evidence.two_digits(st['tasks_needed_high'])} to "
+                         f"{paper_evidence.two_digits(st['tasks_needed_low'])}")])
+        fig.append([i, f"{st['model']} gen. {st['generation']}", 100 * st["predicted_low"], 100 * st["predicted_high"],
+                    100 * st["observed"], 100 * st["single"], 100 * st["interval"][0], 100 * st["interval"][1],
+                    100 * st["detectable"]])
+        dots += [[i, c["seed"], 100 * c["diff"]] for c in cs if c["protocol"] == "B-R" and c["seed"] and
+                 c["purpose"] == "exam" and (c["model"], c["generation"]) == (st["model"], st["generation"])]
     write_rows(out, "transfer-projection.tex", prow)
+    write_csv(os.path.join(out, "resolution-steps.csv"),
+              ["y", "label", "predicted_lo", "predicted_hi", "observed", "single", "lo", "hi", "detectable"], fig)
+    write_csv(os.path.join(out, "resolution-seeds.csv"), ["y", "seed", "diff"], dots)
     for name, (header, rows) in iterative_figures(cs).items():
         write_csv(os.path.join(out, name), header, rows)
 
@@ -288,17 +303,17 @@ def main(data: str, out: str) -> None:
     # (e) the authoring funnel.
     fw, bw = funnel["forward"], funnel["backward"]
     st = fw["stages"]
-    fwd = [["sections", st["sections"]["items"]],
-           ["proposal sets", st["proposed"]["items"] + st["proposed-b"]["items"] + st["proposed-c"]["items"]],
-           ["candidate tasks", fw["admission"]["candidates"]],
+    fwd = [["manual items", st["sections"]["items"]],
+           ["author replies", st["proposed"]["items"] + st["proposed-b"]["items"] + st["proposed-c"]["items"]],
+           ["proposed tasks", fw["admission"]["candidates"]],
            ["passed checks", fw["admission"]["admitted"]],
            ["reference re-runs", fw["attempts"]["oracle"]["tasks_solved"]],
            ["teacher solved", fw["attempts"]["teacher-attempts"]["tasks_solved"]],
            ["learner solved", fw["attempts"]["student-attempts"]["tasks_solved"]]]
     bst = bw["stages"]
-    bwd = [["sections", bst["sections"]["items"]],
-           ["proposal sets", bst["proposed"]["items"]],
-           ["candidate tasks", bw["proposals"]["proposed"]],
+    bwd = [["manual items", bst["sections"]["items"]],
+           ["author replies", bst["proposed"]["items"]],
+           ["proposed tasks", bw["proposals"]["proposed"]],
            ["well formed", bw["proposals"]["admitted"]],
            ["end state reached", bw["attempts"]["reproduce-attempts"]["tasks_solved"]],
            ["solution re-runs", bst["describe-items"]["items"]],
@@ -390,26 +405,28 @@ def main(data: str, out: str) -> None:
     open(os.path.join(out, "builds.tex"), "w").write(
         "% Generated by scripts/paper_data.py from data/builds.csv; do not edit.\n" + "\n".join(builds) + "\n")
 
-    # Retention: each generation-1-era candidate against the base on the course's hand-written practice tasks, split into
-    # exercises and composites, with Wilson intervals over attempts.
+    # The course's hand-written exercises: each first-generation candidate against the base, split into single-idea and
+    # composite exercises, with Wilson intervals over attempts; an evaluation above the bound on lost attempts is marked.
     ret = json.load(open(os.path.join(ev, "retention", "retention.json")))["candidates"]
     names = {"g-s3": "4B outcome first, seed 3", "d-s1": "4B productive actions, seed 1",
              "c-s1": "4B one per task, seed 1", "8b-s1": "8B generation 1, seed 1", "8b-s2": "8B generation 1, seed 2",
              "8b-s3": "8B generation 1, seed 3"}
-    order = [k for k in ["g-s3", "d-s1", "c-s1", "8b-s3", "8b-s1", "8b-s2"] if k in ret]
+    order = [k for k in ["g-s3", "d-s1", "c-s1", "8b-s1", "8b-s2", "8b-s3"] if k in ret]
+    above_bound = {k: max(ret[k]["infrastructure"].values()) / (4 * ret[k]["all"]["tasks"]) > paper_evidence.BOUND for k in order}
     rrows = []
     for i, key in enumerate(order):
         for part in ("exercises", "composites"):
             r = ret[key][part]
             for side, k, n in (("candidate", r["passes"], r["attempts"]), ("baseline", r["base_passes"], r["base_attempts"])):
                 lo, hi = wilson(k, n)
-                rrows.append([i + 1, key, part, side, k, n, 100 * k / n, 100 * lo, 100 * hi])
-    write_csv(os.path.join(out, "retention.csv"), ["y", "candidate", "part", "side", "passes", "attempts", "pct", "lo", "hi"], rrows)
+                rrows.append([i + 1, key, part, side, k, n, 100 * k / n, 100 * lo, 100 * hi,
+                              "excluded" if above_bound[key] else "counted"])
+    write_csv(os.path.join(out, "retention.csv"),
+              ["y", "candidate", "part", "side", "passes", "attempts", "pct", "lo", "hi", "status"], rrows)
     rt = []
     for key in order:
         a = ret[key]["all"]
-        lost = max(ret[key]["infrastructure"].values())
-        note = "\\textsuperscript{a}" if lost / (4 * a["tasks"]) > paper_evidence.BOUND else ""
+        note = "\\textsuperscript{a}" if above_bound[key] else ""
         rt.append(f"{names[key]}{note} & {a['passes']}/{a['attempts']} & {a['base_passes']}/{a['base_attempts']} & "
                   f"{a['task_wins']}/{a['task_losses']}, {fmt_p(a['p_one_sided'])} & {points(a)} \\\\")
     open(os.path.join(out, "retention.tex"), "w").write(

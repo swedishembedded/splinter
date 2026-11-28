@@ -98,7 +98,11 @@ DATE = re.compile(r"\b20\d\d-\d\d-\d\d\b|\b[0-2]?\d:[0-5]\d\b")
 # materials instead (the \Materials* macros of paper.tex).
 PRIVATE = re.compile(r"\b" + "be" + r"nch\b", re.IGNORECASE)
 # Wording of work in progress: the paper presents finished work only.
-IN_PROGRESS = re.compile(r"\b(?:is|are|still) running\b|\bbeing authored\b|\bpending\b|\blease\b", re.IGNORECASE)
+IN_PROGRESS = re.compile(r"\b(?:is|are|still) running\b|\bbeing authored\b|\bpending\b|\blease\b|\bnot yet\b|"
+                         r"\buntil they are\b", re.IGNORECASE)
+# Registered studies whose results this paper does not report: their registrations are kept elsewhere in the
+# repository, and nothing in the paper's directory names them.
+UNREPORTED = re.compile(r"\brsi[67]\b", re.IGNORECASE)
 
 
 def sources(root=PAPER, suffixes=(".tex", ".json", ".csv", ".md", ".txt", ".py", ".bib", ".sh"), names=("Makefile",)):
@@ -127,8 +131,15 @@ class Hygiene(unittest.TestCase):
         self.assertEqual(hits, [], "\n" + "\n".join(hits))
 
     def test_the_manuscript_presents_finished_work_only(self):
-        tex = [p for p in sources() if p.suffix == ".tex"]
-        hits = found(IN_PROGRESS, tex, PAPER)
+        read = [p for p in sources() if p.suffix in (".tex", ".csv")]
+        hits = found(IN_PROGRESS, read, PAPER)
+        self.assertEqual(hits, [], "\n" + "\n".join(hits))
+
+    def test_the_directory_holds_the_registrations_of_the_reported_experiments_only(self):
+        every = [p for p in PAPER.rglob("*") if p.is_file() and "__pycache__" not in p.parts and p.name != Path(__file__).name]
+        hits = [str(p.relative_to(PAPER)) for p in every if UNREPORTED.search(p.name)]
+        hits += found(UNREPORTED, [p for p in every if p.suffix in (".tex", ".md", ".py", ".csv", ".json", ".sh")
+                                   or p.name == "Makefile"], PAPER)
         self.assertEqual(hits, [], "\n" + "\n".join(hits))
 
 

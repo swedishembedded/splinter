@@ -2,16 +2,16 @@
 % Copyright (c) 2026 Martin Schröder <info@swedishembedded.com>
 
 \FloatBarrier
-\section{Reproducing the Vim training-material experiment}\label{app:repro-vim}
+\section{Reproduction procedures}\label{app:repro-vim}
 
 \begin{sloppypar}
-The commands that repeat the Vim training-material experiment (\cref{sec:r-authoring,sec:r-supervision}) from the listed
-artefacts are scripts in the directory \nolinkurl{reproduce/} beside the paper's sources
-(\nolinkurl{papers/generalized-continuous-learning/reproduce/} of the learning controller's repository). Each script
-states at its top what it does and needs; \nolinkurl{reproduce/env.sh} holds the pinned revisions and every path. The
-scripts keep the names of the registration and of the evidence files: the conditions are lettered B, C, D, F and G, the
-held-out generated tasks are T1, the two authoring modes are \texttt{forward} (section by section) and \texttt{backward}
-(outcome first), and the learner's role in a recipe is \texttt{student} (\cref{app:registrations}). The scripts only
+The commands that repeat the experiments from the listed artefacts are scripts in the directory
+\nolinkurl{reproduce/} beside the paper's sources (\nolinkurl{papers/generalized-continuous-learning/reproduce/} of the
+learning controller's repository). Scripts \texttt{01} to \texttt{10} repeat the Vim training-material experiment
+(\cref{sec:r-authoring,sec:r-supervision}) from the recorded tasks; \texttt{11} and \texttt{12} take the reproduction
+materials and run the iterative protocol from their recipes; \texttt{13} runs one lineage of the Lua experiment. Each
+script states at its top what it does and needs; \nolinkurl{reproduce/env.sh} holds the pinned revisions and every
+path. The scripts keep the names of the registration and of the evidence files (\cref{app:registrations}). They only
 configure and call the learning controller, which orchestrates every stage.
 \end{sloppypar}
 
@@ -42,12 +42,15 @@ Level & Needs & Reaches & Exercised \\
   in part: four training steps on one recorded training set, on which the base's validation loss equalled the one the
   recorded run logged \\
 4. Full replication: author tasks and run every stage &
-  the reproduction materials (\nolinkurl{\MaterialsName}, commit \texttt{\MaterialsCommitShort}; not yet public); for
-  the stages after authoring, the scripts of \cref{app:repro-vim}; the recorded run used four nodes of four accelerators;
-  training its fifteen adapters took \ev{compute/arms/total/train-gpu-hours} accelerator-hours, and the time of its
-  attempts and evaluations was not recorded &
-  RQ2 and RQ3 from the authored tasks on; RQ1 and RQ4 only with the reproduction materials &
-  build, data, task and recipe steps and a small end-to-end smoke run: yes; the full experiment from these scripts: no \\
+  the reproduction materials (public; \nolinkurl{\MaterialsName}, commit \texttt{\MaterialsCommitShort}), the Vim
+  manual and a model that can author; for the Lua cycle the controller's repository and a Lua~5.1.5 interpreter; the
+  recorded Vim run used four nodes of four accelerators; training its fifteen adapters took
+  \ev{compute/arms/total/train-gpu-hours} accelerator-hours, and the time of its attempts and evaluations was not
+  recorded &
+  every research question, as a new sample: authored tasks, attempts and examination items are drawn again
+  (\cref{app:repro-vim-limits}) &
+  build, data, task and recipe steps and a small end-to-end run of the training-material experiment: yes; the materials'
+  recipes: validated, not run; a full experiment, the iterative protocol or a Lua lineage from these scripts: no \\
 \bottomrule
 \end{tabular}
 \caption{The four levels of reproduction: what each needs, which research questions it reaches, and what was exercised
@@ -77,6 +80,16 @@ Script & What it does & Needs & Run for this paper \\
   in the smoke's four-step form \\
 \texttt{10-analysis.sh} & the registered decision, the secondary comparisons, and the paper's tables and figures &
   runs to analyse; a \LaTeX{} distribution & as pasted commands, over the smoke's runs \\
+\texttt{11-materials.sh} & clone the reproduction materials at the pinned commit, place the manual and the course, and
+  validate every recipe that needs no earlier run & the built controller; the course; the Vim manual as Markdown &
+  as this script, from a local copy of the materials at the pinned commit: 26 recipes valid \\
+\texttt{12-iterative.sh} & the iterative protocol: the materials' three recipes, one generation each, in order &
+  \texttt{11}; model servers with the author and the learner & no; tested with a stand-in for the materials' run
+  script \\
+\texttt{13-lua-lineage.sh} & one Lua lineage: four generations of the learning cycle with the registered settings &
+  the \texttt{lineage} program built from the controller's repository; a Lua~5.1.5 interpreter; three pages of the Lua
+  manual; one accelerator & no; tested with a stand-in for the program, its options checked against the program's
+  source \\
 \bottomrule
 \end{tabular}
 \end{center}
@@ -175,18 +188,42 @@ held-out generated tasks & B \ev{arms/b/target/cand-passes} of \ev{arms/b/target
 \end{tabular}
 \end{table}
 
-\subsection{What this procedure does not reproduce}\label{app:repro-vim-limits}
+\subsection{The reproduction materials: what they hold and what they do not reproduce}\label{app:repro-vim-limits}
 
 \begin{sloppypar}
-Authoring the tasks from the manual needs the authoring operators, their prompts and output schemas, the recipes and the
-manual's section headings. They are part of the reproduction materials (\cref{tab:artifacts}), which are not yet public; until they are, the procedure starts from the pipeline's recorded
-output, the task dataset. The same holds for the iterative protocol of \cref{sec:r-loop}, whose stages are configured by
-recipes of the reproduction materials (\nolinkurl{recipes/vim-manual/loop/}), and for the Lua experiment, whose
-environment and examination grading are in those materials and whose runs are pinned in \texttt{prereg/rsi5-launch.md}:
-neither has a script here. Tasks generated anew from the materials are named differently in their paths and metadata, so
-they are not byte-identical to the tasks of the task dataset. From the materials repository the following were not run end
-to end: drawing the Lua examination with the pinned interpreter, examining against a model server, and the attempt and
-training stages. The recorded run's outcomes per examination task are private; its registered decision is checked through
-the evidence dataset's \texttt{decision/} and \texttt{evaluation/} files, and a repetition makes its own. No script
-evaluates the recorded adapters. The measurement on practice tasks can be repeated on the public exercises only.
+The reproduction materials are public at \nolinkurl{\MaterialsRepo}, cited at commit \texttt{\MaterialsCommit}, under
+the GPL-3.0-only licence. They hold the Vim task environment (the editing tool, the task image, admission); the seven
+authoring operators with their prompts and output schemas; the recipes of both authoring modes, of the base and teacher
+examinations, of every training-material condition and seed, of the course-exercise evaluations and of the three
+generations of the iterative protocol (\nolinkurl{recipes/vim-manual/loop/}); the evaluation plans; the Lua prediction
+environment with its examination generator and check; and the examiner. A recipe is run by the learning controller
+(\texttt{make recipe/run} of the materials); the materials orchestrate nothing themselves.
+\end{sloppypar}
+
+\begin{sloppypar}
+What they do not reproduce, stated plainly. (1) Tasks generated anew are named differently in their paths and metadata,
+so they are not byte-identical to the tasks of the recorded runs, and the stage digests of a repetition differ from the
+recorded ones. (2) The course-exercise evaluations run on the \ev{practice/g-s3/exercises/tasks} published single-idea
+exercises, not on the \ev{practice/g-s3/all/tasks} of the recorded runs, because the
+\ev{practice/g-s3/composites/tasks} composite exercises are not published. (3) The Lua interpreter of the recorded runs is
+pinned by its sha256 and is not distributed; the examination generator accepts only that binary, and the materials'
+tests can be pointed at another build of Lua~5.1.5. (4) The recorded Lua examination was drawn from a seed only the
+examiner holds: it is not published and cannot be redrawn, and a repetition draws its own. (5) The recorded Lua verdicts
+carry an HMAC made with the examiner's secret key, which only the key's holder can check, so they are not publicly
+verifiable; verdicts made with the materials are signed with a key pair instead. (6) The materials hold the three
+iterative recipes for the 4B learner and none for the 8B learner; the adapters of the iterative runs were not retained,
+and the download revision of the 8B base model was not recorded (its checkpoint digest is). (7) The Lua learning cycle is not in the materials: it
+is the \texttt{lineage} program of the controller's repository (\cref{tab:mapping}), and
+\nolinkurl{reproduce/13-lua-lineage.sh} is the recorded launch script with the machine's paths as variables.
+\end{sloppypar}
+
+\begin{sloppypar}
+What was run from them for this paper. Every recipe that needs no earlier run (26 of the 28) was validated by the
+controller with the course in place; validation checks a recipe and everything it names, and that the inputs exist, not
+their content. The second and third iterative recipes name the earlier generation's finished run as their champion and
+were not validated. Not run end to end from the materials: drawing a Lua examination with the pinned interpreter,
+examining candidates against a model server, and the attempt and training stages of any recipe. The Lua lineage script
+was not run or built from the public repository for this paper. The recorded run's outcomes per examination task are
+private; its registered decision is checked through the evidence dataset's \texttt{decision/} and \texttt{evaluation/}
+files, and a repetition makes its own. No script evaluates the recorded adapters.
 \end{sloppypar}

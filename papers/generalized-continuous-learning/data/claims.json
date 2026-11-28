@@ -180,9 +180,9 @@
   {
    "id": "vim-practice-transfer-4b",
    "rq": "RQ2",
-   "question": "Do first-generation 4B candidates pass more of the hand-written practice tasks, which nothing was trained on, than their base?",
+   "question": "Do first-generation 4B candidates pass more of the hand-written course exercises, which nothing was trained on, than their base?",
    "protocol": "practice",
-   "analysis_unit": "task (practice task)",
+   "analysis_unit": "task (course exercise)",
    "comparison": "three first-generation 4B candidates (outcome first, productive actions, one per task; one training seed each), each against its paired base: the recorded one-sided exact sign test over tasks, Holm over the evaluations within the bound (exploratory; the measurement was made as a retention check and its reading as transfer is post hoc)",
    "rule": "all improvement",
    "comparisons": [
@@ -209,9 +209,9 @@
   {
    "id": "vim-practice-transfer-8b",
    "rq": "RQ2",
-   "question": "Do first-generation 8B candidates pass more of the hand-written practice tasks, which nothing was trained on, than their base?",
+   "question": "Do first-generation 8B candidates pass more of the hand-written course exercises, which nothing was trained on, than their base?",
    "protocol": "practice",
-   "analysis_unit": "task (practice task)",
+   "analysis_unit": "task (course exercise)",
    "comparison": "the 8B first generation of the earlier iterative runs in three training seeds; an evaluation above the bound on uncounted attempts is excluded and the others decide, each against its paired base: the recorded one-sided exact sign test over tasks, Holm over the evaluations within the bound (exploratory; the measurement was made as a retention check and its reading as transfer is post hoc)",
    "rule": "eligible improvement",
    "comparisons": [
@@ -684,9 +684,9 @@
   {
    "id": "vim-practice-retention-4b",
    "rq": "RQ5",
-   "question": "Do the 4B generation-1 candidates retain the base's competence on hand-written practice tasks?",
+   "question": "Do the 4B generation-1 candidates retain the base's competence on hand-written course exercises?",
    "protocol": "practice",
-   "analysis_unit": "task (practice task)",
+   "analysis_unit": "task (course exercise)",
    "comparison": "three 4B candidates against their paired base, task-bootstrap interval against a 5-point margin (exploratory, post hoc)",
    "rule": "all retention",
    "comparisons": [
@@ -713,9 +713,9 @@
   {
    "id": "vim-practice-retention-8b",
    "rq": "RQ5",
-   "question": "Do the 8B first-generation candidates retain the base's competence on hand-written practice tasks, in every evaluation within the bound on uncounted attempts?",
+   "question": "Do the 8B first-generation candidates retain the base's competence on hand-written course exercises, in every evaluation within the bound on uncounted attempts?",
    "protocol": "practice",
-   "analysis_unit": "task (practice task)",
+   "analysis_unit": "task (course exercise)",
    "comparison": "three training seeds against their paired base, task-bootstrap interval against a 5-point margin; an evaluation above the bound is excluded and the others decide (exploratory, post hoc)",
    "rule": "eligible retention",
    "comparisons": [
@@ -1029,102 +1029,87 @@
  ],
  "ledger": [
   {
-   "capability": "Generate executable practice material",
-   "claim": "eng-generate-tasks",
-   "when_supported": "demonstrated",
-   "status": "demonstrated"
-  },
-  {
-   "capability": "Reject invalid generated tasks",
-   "claim": "eng-reject-invalid",
-   "when_supported": "demonstrated",
-   "status": "demonstrated"
-  },
-  {
-   "capability": "Produce verified solutions",
-   "claim": "eng-verified-solutions",
-   "when_supported": "demonstrated",
-   "status": "demonstrated"
-  },
-  {
-   "capability": "Convert solutions to training material",
-   "claim": "eng-training-material",
-   "when_supported": "demonstrated",
-   "status": "demonstrated"
-  },
-  {
-   "capability": "Train local adapters",
-   "claim": "eng-train-adapters",
-   "when_supported": "demonstrated",
-   "status": "demonstrated"
+   "capability": "Generate practice tasks, reject invalid ones, verify solutions by execution, build training sets, train adapters, evaluate outside the pipeline, run successive generations with releases decided by rule, re-measure earlier tasks",
+   "claims": [
+    "eng-generate-tasks",
+    "eng-reject-invalid",
+    "eng-verified-solutions",
+    "eng-training-material",
+    "eng-train-adapters",
+    "eng-independent-evaluation",
+    "eng-successive-generations",
+    "eng-accept-reject",
+    "eng-measure-earlier"
+   ],
+   "when_supported": "exercised",
+   "status": "exercised"
   },
   {
    "capability": "Improve interpreter-based examination accuracy",
-   "claim": "lua-total-gain",
-   "when_supported": "demonstrated",
-   "status": "demonstrated"
+   "claims": [
+    "lua-total-gain"
+   ],
+   "when_supported": "supported",
+   "status": "supported"
+  },
+  {
+   "capability": "Extend that gain to program families never examined before",
+   "claims": [
+    "lua-new-families"
+   ],
+   "when_supported": "supported",
+   "status": "supported"
   },
   {
    "capability": "Acquire transferable Vim capabilities",
-   "claim": "vim-transfer-arms",
-   "when_supported": "demonstrated under tested conditions",
-   "status": "demonstrated under tested conditions"
+   "claims": [
+    "vim-transfer-arms"
+   ],
+   "when_supported": "supported, under the tested conditions",
+   "status": "supported, under the tested conditions"
   },
   {
-   "capability": "Transfer to hand-written practice tasks",
-   "claim": "vim-practice-transfer-4b",
-   "when_supported": "demonstrated (exploratory)",
-   "status": "demonstrated (exploratory)"
-  },
-  {
-   "capability": "Evaluate independently of the training pipeline",
-   "claim": "eng-independent-evaluation",
-   "when_supported": "implemented and exercised",
-   "status": "implemented and exercised"
-  },
-  {
-   "capability": "Execute successive generations automatically",
-   "claim": "eng-successive-generations",
-   "when_supported": "demonstrated",
-   "status": "demonstrated"
-  },
-  {
-   "capability": "Accept or reject candidates automatically",
-   "claim": "eng-accept-reject",
-   "when_supported": "implemented and exercised",
-   "status": "implemented and exercised"
-  },
-  {
-   "capability": "Measure earlier capabilities",
-   "claim": "eng-measure-earlier",
-   "when_supported": "implemented and exercised",
-   "status": "implemented and exercised"
+   "capability": "Transfer to hand-written course exercises",
+   "claims": [
+    "vim-practice-transfer-4b"
+   ],
+   "when_supported": "supported (exploratory)",
+   "status": "supported (exploratory)"
   },
   {
    "capability": "Retain earlier capabilities across generations",
-   "claim": "vim-b-retention",
-   "when_supported": "demonstrated",
-   "when_observed": "release rule satisfied; non-inferiority not established",
-   "status": "release rule satisfied; non-inferiority not established"
+   "claims": [
+    "vim-b-retention"
+   ],
+   "when_supported": "supported",
+   "when_observed": "release rule satisfied; not established",
+   "status": "release rule satisfied; not established"
   },
   {
-   "capability": "Continue improving on generated tasks",
-   "claim": "vim-b-heldout-steps-8b",
-   "when_supported": "demonstrated",
-   "when_observed": "observed across multiple steps",
-   "status": "observed across multiple steps"
+   "capability": "Continue improving on held-out generated tasks",
+   "claims": [
+    "vim-b-heldout-steps-8b",
+    "vim-b-heldout-steps-4b"
+   ],
+   "when_supported": "supported",
+   "when_observed": "observed higher; not established",
+   "status": "observed higher; not established"
   },
   {
    "capability": "Continue improving on the independent examination",
-   "claim": "vim-b-exam-steps",
-   "when_supported": "demonstrated",
-   "when_observed": "observed",
+   "claims": [
+    "vim-b-exam-steps"
+   ],
+   "when_supported": "supported",
+   "when_observed": "observed higher; not established",
    "status": "not established"
   },
   {
    "capability": "Improve efficiency of acquiring new skills",
-   "claim": "learning-efficiency",
-   "when_supported": "demonstrated",
+   "claims": [
+    "learning-efficiency"
+   ],
+   "when_supported": "supported",
    "status": "not established"
   }
  ]
