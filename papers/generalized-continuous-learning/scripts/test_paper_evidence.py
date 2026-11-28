@@ -191,13 +191,91 @@ class Claims(unittest.TestCase):
 
     def test_the_achievement_ledger_rows_are_backed_by_claims_and_agree_with_them(self):
         rows = {r["capability"]: r for r in self.registry["ledger"]}
-        self.assertEqual(len(rows), 14)
+        self.assertEqual(len(rows), 16)
         for r in rows.values():
             self.assertIn(r["claim"], self.claims, r["capability"])
         self.assertEqual(rows["Continue improving on the independent examination"]["status"], "not established")
         self.assertEqual(rows["Continue improving on generated tasks"]["status"], "observed across multiple steps")
         self.assertEqual(rows["Acquire transferable Vim capabilities"]["status"], "demonstrated under tested conditions")
         self.assertEqual(rows["Improve efficiency of acquiring new skills"]["status"], "not established")
+        self.assertEqual(rows["Retain earlier capabilities across generations"]["status"],
+                         "release rule satisfied; non-inferiority not established")
+        self.assertEqual(rows["Transfer to hand-written practice tasks"]["status"], "demonstrated (exploratory)")
+
+
+class TransferProjection(unittest.TestCase):
+    """The post hoc projection of later examination gains from the first generation's ratio of examination gain to
+    held-out gain (paper_evidence.projection)."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.ev = paper_evidence.load(DATA)
+        cls.by = {c["id"]: c for c in cls.ev["comparisons"]}
+        cls.proj = paper_evidence.projection(cls.ev["comparisons"])
+
+    def test_the_predicted_gain_is_the_first_generations_ratio_times_the_later_held_out_gain(self):
+        ratio = self.by["B/4B/g1/exam"]["diff"] / self.by["B/4B/g1/target"]["diff"]
+        self.assertAlmostEqual(self.proj["ratios"]["4B"]["ratio"], ratio)
+        step = next(s for s in self.proj["steps"] if (s["model"], s["generation"]) == ("4B", 3))
+        self.assertAlmostEqual(step["heldout_gain"], self.by["B-R/4B/g3/pooled/target"]["diff"])
+        self.assertAlmostEqual(step["predicted"], ratio * step["heldout_gain"])
+        self.assertAlmostEqual(step["observed"], self.by["B-R/4B/g3/pooled/exam"]["diff"])
+        self.assertEqual(len(self.proj["steps"]), 4)
+
+    def test_a_ratio_taken_from_an_excluded_evaluation_is_marked(self):
+        self.assertTrue(self.by["B/8B/g1/exam"]["excluded"])
+        self.assertEqual({m: r["excluded"] for m, r in self.proj["ratios"].items()}, {"8B": True, "4B": False})
+
+    def test_every_later_step_predicts_a_gain_the_examination_does_not_resolve(self):
+        # about one point: inside the interval of the step's own examination difference, and no larger than the
+        # difference between two measurements of one adapter
+        repeat = max(abs(r["diff"]) for r in self.proj["repeats"])
+        for s in self.proj["steps"]:
+            self.assertLess(s["predicted"], 0.015, s)
+            self.assertLess(s["interval"][0], s["predicted"], s)
+            self.assertLess(s["predicted"], s["interval"][1], s)
+            self.assertLess(s["predicted"], repeat, s)
+            self.assertLessEqual(s["seed_low"], s["observed"])
+            self.assertLessEqual(s["observed"], s["seed_high"])
+
+    def test_an_adapter_measured_in_two_stages_gives_two_readings(self):
+        first = next(r for r in self.proj["repeats"] if (r["model"], r["generation"]) == ("8B", 1))
+        self.assertEqual((first["first"], first["second"]), (25, 30))
+        self.assertAlmostEqual(first["diff"], 5 / 400)
+        # a candidate that was not accepted is never a later reference, and a reference kept for two stages is one reading
+        self.assertEqual([(r["model"], r["generation"], r["stage"]) for r in self.proj["repeats"]],
+                         [("8B", 1, 2), ("8B", 2, 3), ("4B", 1, 2)])
+
+
+class PracticeTasks(unittest.TestCase):
+    """The hand-written practice tasks: the recorded task-level test read as transfer, per evaluation."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.ev = paper_evidence.load(DATA)
+        cls.by = {c["id"]: c for c in cls.ev["comparisons"]}
+        cls.registry = json.loads((PAPER / "data" / "claims.json").read_text())
+        cls.claims = {c["id"]: c for c in cls.registry["claims"]}
+
+    def test_the_gain_is_decided_by_the_recorded_test_over_tasks(self):
+        c = self.by["practice-transfer/g-s3"]
+        self.assertEqual((c["unit"], c["tasks"], c["wins"], c["losses"]), (paper_evidence.TASK, 228, 120, 16))
+        self.assertEqual(c["outcome"], "improvement supported")
+        self.assertFalse(c["registered"])
+
+    def test_an_evaluation_above_the_bound_is_excluded_and_its_neighbours_are_not(self):
+        outcomes = {s: self.by[f"practice-transfer/8b-s{s}"]["outcome"] for s in (1, 2, 3)}
+        self.assertEqual(outcomes, {1: "excluded", 2: "improvement supported", 3: "improvement supported"})
+        self.assertEqual(self.claims["vim-practice-transfer-8b"]["status"], "improvement supported")
+        self.assertIn("practice-transfer/8b-s1: excluded", self.claims["vim-practice-transfer-8b"]["basis"])
+        self.assertEqual(self.claims["vim-practice-transfer-4b"]["status"], "improvement supported")
+
+    def test_a_claim_over_eligible_evaluations_is_excluded_when_none_is_eligible(self):
+        registry = {"claims": [{"id": "x", "rule": "eligible improvement", "comparisons": ["B/8B/g1/exam"]},
+                               {"id": "y", "rule": "eligible improvement",
+                                "comparisons": ["practice-transfer/8b-s1", "B/4B/g2/target"]}], "ledger": []}
+        status = [c["status"] for c in paper_claims.evaluate(registry, self.ev)["claims"]]
+        self.assertEqual(status, ["excluded", "inconclusive"])
 
 
 class Compute(unittest.TestCase):

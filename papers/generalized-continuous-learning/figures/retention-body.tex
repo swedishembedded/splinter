@@ -6,13 +6,14 @@
 % independent (descriptive; the registered unit is the task), and the release rule's retention margin drawn.
 % Data: generated/retention-steps.csv.
 \begin{tikzpicture}
-\begin{groupplot}[group style={group size=2 by 1, horizontal sep=8mm}, paper, width=70mm, height=46mm, y dir=reverse,
+\begin{groupplot}[group style={group size=2 by 1, horizontal sep=8mm}, paper, width=70mm, height=40mm, y dir=reverse,
     ymin=0.5, ymax=3.5, ytick={1,2,3}, ymajorgrids=false, xmajorgrids, xmin=-16, xmax=20,
     xlabel={candidate minus champion (points)}]
 \nextgroupplot[title={Qwen3-8B}, yticklabels={{gen.~2 on gen.~1 tasks}, {gen.~3 on gen.~2 tasks}, {gen.~3 on gen.~1 tasks}}]
   \draw[black!60] (axis cs:0,0.5) -- (axis cs:0,3.5);
   \draw[okVermillion, densely dashed, line width=0.7pt] (axis cs:-\ev{const/retention-margin-pp},0.5) --
     (axis cs:-\ev{const/retention-margin-pp},3.5);
+  \node[note, anchor=north east, text=okVermillion] at (axis cs:-\ev{const/retention-margin-pp},0.5) {margin};
   \addplot[candidate, discard if not={size}{8B}, error bars/.cd, x dir=both, x explicit]
     table[y=y, x=diff, x error plus expr=\thisrow{hi}-\thisrow{diff}, x error minus expr=\thisrow{diff}-\thisrow{lo}]
     {generated/retention-steps.csv};
@@ -23,6 +24,5 @@
   \addplot[candidate, discard if not={size}{4B}, error bars/.cd, x dir=both, x explicit]
     table[y=y, x=diff, x error plus expr=\thisrow{hi}-\thisrow{diff}, x error minus expr=\thisrow{diff}-\thisrow{lo}]
     {generated/retention-steps.csv};
-  \node[note, anchor=south west, text=okVermillion] at (axis cs:-\ev{const/retention-margin-pp},3.5) {margin};
 \end{groupplot}
 \end{tikzpicture}

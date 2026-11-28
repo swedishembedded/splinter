@@ -3,9 +3,53 @@
 \FloatBarrier
 \section{Complete results}\label{app:full}
 
+\paragraph{Lua.} \Cref{tab:lua} gives the registered comparisons of the Lua experiment.
+
+\begin{table}[htbp]
+\centering\small
+\begin{tabular}{lrrrl}
+\toprule
+Comparison & After & Before & Difference [95\% interval] & Outcome \\
+\midrule
+\inputrows{generated/lua-steps.tex}
+\bottomrule
+\end{tabular}
+\caption{Lua examination accuracy: the mean share of items answered correctly over four lineages of Qwen3-4B, and
+differences in percentage points with 95\% intervals from the examiner's bootstrap over program families and lineages
+(unadjusted for the six comparisons, as registered). The last row restricts the comparison with the base to the families
+never examined before.}
+\label{tab:lua}
+\end{table}
+
+\paragraph{Authoring.} \Cref{fig:vim-funnel} shows how many items survive each step of the two authoring modes, and
+\cref{tab:vim-attempts} the attempts of the base learner and of the teacher on the admitted tasks.
+
+\begin{figure}[htbp]
+\centering
+\input{figures/funnel-body}
+\caption{Automatic checks reject most generated material before training. Counts of items surviving each step of the
+two authoring modes over the same manual, on a logarithmic scale; the author and teacher are Qwen3.8-27B-FP8 and the learner
+Qwen3-4B. ``Teacher solved'' and ``learner solved'' count admitted tasks with at least one verified attempt. The modes'
+proposal units differ, so the two panels are not a comparison of efficiency.}\label{fig:vim-funnel}
+\end{figure}
+
+
+\begin{table}[htbp]
+\centering\small
+\begin{tabular}{llrrrr}
+\toprule
+Authoring mode & Model & Counted attempts & Pass rate & Tasks & Tasks solved \\
+\midrule
+\inputrows{generated/vim-transfer-attempts.tex}
+\bottomrule
+\end{tabular}
+\caption{Attempts on the admitted tasks, by authoring mode and model (Qwen3-4B: the base learner, eight attempts per task;
+Qwen3.8-27B-FP8: the teacher, four). A task is solved when at least one attempt was verified.}\label{tab:vim-attempts}
+\end{table}
+
 \paragraph{Iterative protocol.} \Cref{tab:iterative} gives every comparison of the iterative protocol: the candidate and
-its reference in the same evaluation stage, the counts the stage recorded over attempt slots, and the range of the
-registered test over tasks that those counts allow.
+its reference in the same evaluation stage, the counts the stage recorded over attempt slots, and the range of the sign
+test over tasks that those counts allow.
 
 \begin{table}[htbp]
 \centering\scriptsize
@@ -19,12 +63,26 @@ Step & Tasks & Candidate & Reference & Diff. & Slots & Task-level $p$, range & O
 \end{tabular}
 \caption{The iterative protocol, every comparison (one training run per step, \ev{const/attempts-per-task} attempts per
 task). ``Candidate'' and ``Reference'': passes over counted attempts; ``Diff.'': percentage points; ``Slots'':
-paired attempt slots won and lost as the evaluation stage recorded them, which are not independent; ``Task-level $p$, range'': the
-smallest and largest value the registered one-sided sign test over tasks can take given those counts. A comparison is
+paired attempt slots won and lost as the evaluation stage recorded them, which are not independent; ``Task-level $p$,
+range'': the smallest and largest value the one-sided sign test over tasks can take given those counts. A comparison is
 supported only when the whole range is below $\alpha$ (for the examination, with Holm's correction over the generations of
 a size); the 8B first-generation examination is excluded (attempts lost to infrastructure above the bound).}
 \label{tab:iterative}
 \end{table}
+
+\paragraph{Retention across generations.} \Cref{fig:retention} shows each later candidate against its champion on every
+earlier generation's held-out tasks.
+
+\begin{figure}[htbp]
+\centering
+\input{figures/retention-body}
+\caption{Later candidates satisfied the retention rule on earlier generations' tasks; the data do not establish
+non-inferiority. Each point is a later candidate's pass rate minus its champion's on an earlier generation's held-out
+generated tasks, measured in the same stage (one training run each, \ev{const/attempts-per-task} attempts per task), with a
+95\% interval that treats attempts as independent. Dashed: the retention margin of the release rule. The 4B third
+generation is measured on the second generation's tasks although that generation was not accepted: the rule checks every
+earlier generation's tasks.}\label{fig:retention}
+\end{figure}
 
 \paragraph{Training-step replications.} \Cref{tab:replications} gives the passes of every training seed of every later
 step beside the one champion measurement the seeds share.
@@ -45,8 +103,21 @@ it), so the summed slot counts are not independent observations;
 they are given as recorded and no test is made of them.}\label{tab:replications}
 \end{table}
 
+\begin{figure}[htbp]
+\centering
+\input{figures/seeds-body}
+\caption{Across training seeds, later steps gain several points on held-out generated tasks and at most
+\ev{projection/seed-diff-max-pp} points, in either direction, on the examination. Each point is one training seed of one
+later step: the candidate's pass rate minus that of the single champion measurement the step's seeds share, in percentage
+points of attempts (A, B: the step's held-out generated tasks; C, D: the \ev{const/exams} examination tasks;
+\ev{const/attempts-per-task} attempts per task). The seeds of a step have the same tasks, records and starting champion:
+these are replications of one training step, not independent lineages, and no test is made over them.}
+\label{fig:seeds}
+\end{figure}
+
 \paragraph{Held-out generated tasks in the training-material experiment.} \Cref{tab:heldout} is the counterpart of
-\cref{tab:vim-results} on the tenth of each authoring mode's tasks that no condition trained on (registered as secondary).
+\cref{tab:vim-results} on the tenth of each authoring mode's tasks that no condition trained on (registered as a secondary
+analysis).
 
 \begin{table}[htbp]
 \centering\scriptsize
@@ -60,10 +131,12 @@ Training material & Tasks & Passes (rate) & Base & vs base: won/lost, $p$ & Diff
 \end{tabular}
 \caption{The training-material conditions on held-out generated tasks (Qwen3-4B, three seeds pooled,
 \ev{const/attempts-per-task} attempts per task and seed): one-sided exact sign tests over tasks and task-bootstrap 95\%
-intervals of the pass-rate difference. The control's comparison is two-sided and exploratory.}\label{tab:heldout}
+intervals of the pass-rate difference in percentage points. The control's comparison is two-sided and exploratory: it is
+a supported regression.}\label{tab:heldout}
 \end{table}
 
-\paragraph{Comparisons between conditions.} Secondary, two-sided, on the examination, with task-bootstrap intervals:
+\paragraph{Comparisons between conditions.} Secondary, two-sided, on the examination, with task-bootstrap intervals in
+percentage points:
 
 \begin{center}\footnotesize
 \begin{tabular}{lrll}
@@ -75,10 +148,31 @@ Comparison & Tasks won/lost & $p$ & Pass-rate difference [95\% interval] \\
 \end{tabular}
 \end{center}
 
+\paragraph{Practice tasks.} \Cref{tab:retention} gives every candidate measured on the hand-written practice tasks
+(\cref{sec:r-authoring,sec:r-retention}).
+
+\begin{table}[htbp]
+\centering\footnotesize
+\setlength{\tabcolsep}{3.5pt}
+\begin{tabular}{@{}lrrll@{}}
+\toprule
+Candidate & Passes & Base & Tasks won/lost, $p$ & Difference [95\%] \\
+\midrule
+\inputrows{generated/retention.tex}
+\bottomrule
+\end{tabular}
+\caption{The \ev{practice/g-s3/all/tasks} hand-written practice tasks, each first-generation candidate against its base
+(exploratory): passes over counted attempts, the one-sided exact sign test over tasks, and the task-bootstrap 95\%
+interval of the pass-rate difference in percentage points. The 8B candidates are three training seeds of the first
+generation of the earlier iterative runs (\cref{app:earlier}). \textsuperscript{a}Excluded from claims: the base lost
+more than \ev{const/uncounted-bound-pct}\% of its attempts.}\label{tab:retention}
+\end{table}
+
 \FloatBarrier
 \section{Compute accounting}\label{app:compute}
 
-\Cref{tab:compute} gives what the evidence records of the work and the accelerator time of each stage. Accelerator time is
+\Cref{tab:compute} gives what the evidence records of the work and the accelerator time of each stage (a card is one
+accelerator). Accelerator time is
 stated only where the evidence names the devices a stage ran on; where it does not, the row gives counts and no time.
 \Cref{tab:compute-missing} lists the quantities a complete accounting would need that no evidence file holds. None of them
 is estimated anywhere in the paper.
@@ -88,12 +182,12 @@ is estimated anywhere in the paper.
 \setlength{\tabcolsep}{3pt}
 \begin{tabular}{@{}>{\raggedright\arraybackslash}p{48mm}>{\raggedright\arraybackslash}p{28mm}>{\raggedright\arraybackslash}p{58mm}r@{}}
 \toprule
-Stage & Devices & Work recorded & Card-hours \\
+Stage & Devices & Work recorded & Hours \\
 \midrule
 \inputrows{generated/compute-accounting.tex}
 \bottomrule
 \end{tabular}
-\caption{Compute accounting from the recorded evidence. Lua generations: proposing and training over the four lineages as
+\caption{Compute accounting from the recorded evidence; ``Hours'' are accelerator-hours. Lua generations: proposing and training over the four lineages as
 the runs recorded them, without the examiner's evaluation. Vim training: the fifteen adapters of the training-material
 experiment, three seeds per condition.}\label{tab:compute}
 \end{table}

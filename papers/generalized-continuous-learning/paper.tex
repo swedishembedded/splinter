@@ -20,11 +20,13 @@
 \usepackage{array}
 \usepackage{longtable}
 \usepackage{placeins}
+\usepackage{enumitem}
+\setlist{itemsep=1pt, parsep=0pt, topsep=3pt}
 \usepackage{graphicx}
 \input{figures/style}
 \input{generated/evidence}
 \usepackage{caption}
-\captionsetup{font=small,labelfont=bf}
+\captionsetup{font=footnotesize,labelfont=bf}
 \usepackage[hidelinks]{hyperref}
 \usepackage[capitalise,nameinlink]{cleveref}
 \widowpenalty=10000
@@ -77,6 +79,9 @@
 \bibliography{references}
 
 \appendix
+% a reference to a section of the appendix reads "Appendix F"
+\crefalias{section}{appendix}
+\crefalias{subsection}{appendix}
 \input{sections/90-appendix-artifacts}
 \input{sections/91-appendix-claims}
 \input{sections/92-appendix-results}

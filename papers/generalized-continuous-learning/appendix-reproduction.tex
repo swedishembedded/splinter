@@ -2,574 +2,148 @@
 % Copyright (c) 2026 Martin Schröder <info@swedishembedded.com>
 
 \FloatBarrier
-\section{Reproducing the Vim training-material experiment step by step}\label{app:repro-vim}
+\section{Reproducing the Vim training-material experiment}\label{app:repro-vim}
 
 \begin{sloppypar}
-This appendix is the procedure a third party runs, from a fresh machine, to repeat the Vim training-material experiment
-(\cref{sec:r-authoring,sec:r-supervision}) from the listed artefacts, subject to their access (\cref{tab:access}). It keeps
-the names of the registration and of the evidence files: the conditions are lettered B, C, D, F and G, the held-out
-generated tasks are T1, the two authoring modes are \texttt{forward} (section by section) and \texttt{backward} (outcome
-first), and the learner's role in a recipe is \texttt{student} (\cref{app:registrations}). Every command block below is meant to be pasted, in order, into one
-\texttt{bash} session; each block's first line names its part: \texttt{[setup]} (build, fetch, prepare), \texttt{[serve]}
-(the model servers), \texttt{[smoke]} (a check of the whole chain in minutes), \texttt{[full]} (the experiment) and
-\texttt{[analysis]}. The revisions it pins are those of \cref{tab:artifacts,tab:builds}. The procedure was run as written,
-\texttt{[setup]}, \texttt{[smoke]} and \texttt{[analysis]} end to end (\cref{app:repro-vim-test}).
+The commands that repeat the Vim training-material experiment (\cref{sec:r-authoring,sec:r-supervision}) from the listed
+artefacts are scripts in the directory \nolinkurl{reproduce/} beside the paper's sources
+(\nolinkurl{papers/generalized-continuous-learning/reproduce/} of the learning controller's repository). Each script
+states at its top what it does and needs; \nolinkurl{reproduce/env.sh} holds the pinned revisions and every path. The
+scripts keep the names of the registration and of the evidence files: the conditions are lettered B, C, D, F and G, the
+held-out generated tasks are T1, the two authoring modes are \texttt{forward} (section by section) and \texttt{backward}
+(outcome first), and the learner's role in a recipe is \texttt{student} (\cref{app:registrations}). The scripts only
+configure and call the learning controller, which orchestrates every stage.
 \end{sloppypar}
 
-\subsection{What is published and what each step needs}\label{app:repro-vim-scope}
+\Cref{tab:levels} places this procedure among the four levels of reproduction of \cref{sec:reproducibility}.
+
+\begin{table}[htbp]
+\centering\footnotesize
+\setlength{\tabcolsep}{3pt}
+\begin{tabular}{@{}>{\raggedright\arraybackslash}p{23mm}>{\raggedright\arraybackslash}p{44mm}>{\raggedright\arraybackslash}p{43mm}>{\raggedright\arraybackslash}p{43mm}@{}}
+\toprule
+Level & Needs & Reaches & Exercised \\
+\midrule
+1. The publication: every table, figure, statistic and claim status from the committed evidence &
+  the public source repository; Python~3 and a \LaTeX{} distribution on a CPU; minutes &
+  every research question, as arithmetic on recorded aggregates: it checks the analysis, not the measurements &
+  yes, at every build; the build fails on a broken invariant of the evidence or a claim registry that differs from what
+  the evidence gives \\
+2. Evaluation: examine the recorded adapters again &
+  the adapters (private); the Vim course (public); one accelerator that holds a 4B model &
+  RQ2 and RQ3 only. The adapters of RQ4 were not retained; the Lua adapters are private and the Lua examination stays
+  with the examiner &
+  no: no script here evaluates a recorded adapter \\
+3. Training: train again on the recorded training sets &
+  the exact training sets (private; a public copy of the trajectories, without held-out tasks, exists) and the authored
+  tasks (private); one accelerator; a recorded training took \ev{compute/arms/c/train-minutes-per-seed} to
+  \ev{compute/arms/b/train-minutes-per-seed} minutes &
+  RQ2 and RQ3 &
+  in part: four training steps on one recorded training set, on which the base's validation loss equalled the one the
+  recorded run logged \\
+4. Full replication: author tasks and run every stage &
+  the reproduction materials (\nolinkurl{\MaterialsName}, commit \texttt{\MaterialsCommitShort}; not yet public); for
+  the stages after authoring, the scripts of \cref{app:repro-vim}; the recorded run used four nodes of four accelerators;
+  training its fifteen adapters took \ev{compute/arms/total/train-gpu-hours} accelerator-hours, and the time of its
+  attempts and evaluations was not recorded &
+  RQ2 and RQ3 from the authored tasks on; RQ1 and RQ4 only with the reproduction materials &
+  build, data, task and recipe steps and a small end-to-end smoke run: yes; the full experiment from these scripts: no \\
+\bottomrule
+\end{tabular}
+\caption{The four levels of reproduction: what each needs, which research questions it reaches, and what was exercised
+for this paper. Hardware and time are given where they are known.}\label{tab:levels}
+\end{table}
+
+\subsection{The steps, what each needs, and what was run}\label{app:repro-vim-scope}
 
 \begin{center}\footnotesize
-\begin{tabular}{>{\raggedright\arraybackslash}p{38mm}>{\raggedright\arraybackslash}p{56mm}>{\raggedright\arraybackslash}p{50mm}}
+\begin{tabular}{@{}>{\raggedright\arraybackslash}p{36mm}>{\raggedright\arraybackslash}p{46mm}>{\raggedright\arraybackslash}p{31mm}>{\raggedright\arraybackslash}p{34mm}@{}}
 \toprule
-Step & Inputs & Reproducible from the listed artefacts \\
+Script & What it does & Needs & Run for this paper \\
 \midrule
-Tasks from the manual (both authoring modes, review, repair) & the manual, and the authoring operators, prompts, schemas
-and recipes of the reproduction materials (\nolinkurl{\MaterialsName}, commit \texttt{\MaterialsCommitShort}) & not until the
-reproduction materials are public; the pipeline's output, the \ev{funnel/forward/oracle/tasks-solved} section-by-section and
-\ev{funnel/backward/admission/admitted} outcome-first tasks, is in the task dataset and is checked byte for byte against the
-runs' pinned tasks (step~\ref{app:repro-vim-verify}) \\
-Admission by replay & the tasks & yes \\
-Learner and teacher attempts & the tasks, Qwen3-4B, Qwen3.8-27B-FP8 & yes (new samples, not the same attempts) \\
-Training sets of conditions B, C, D, F, G & attempts of the step above & yes; the exact training sets are also in the evidence
-dataset \\
-Training & a training set & yes, from rebuilt or from the recorded training sets \\
-Examination & the examination tasks, candidate and base & yes: the tasks, their checks and reference answers are public \\
-Held-out generated tasks (T1) & held-out tasks of the task dataset & yes \\
-Registered analysis & outcomes per task & yes for a new run; for the recorded run only its aggregates \\
+\texttt{01-build.sh}, \texttt{02-build-brain.sh} & clone the three code repositories at pinned commits and build them &
+  public sources; a Rust toolchain; for Brain, CUDA & as pasted commands \\
+\texttt{03-data.sh} & fetch the five data repositories at pinned revisions & read access to three private repositories &
+  as pasted commands, and again as this script \\
+\texttt{04-tasks.sh} & lay out the task repository and check every task file against the digests the recorded runs pinned
+  & the task and evidence datasets (private) & as pasted commands, and again as this script \\
+\texttt{05-recipes.sh}, \texttt{gen-recipe.sh} & write the evaluation plans and generate and validate the 19 recipes &
+  the built controller & as pasted commands, and again as these scripts \\
+\texttt{06-serve.sh} & pull the two models and start the model servers & accelerators & only its two model downloads \\
+\texttt{07-smoke.sh} & a few tasks through every stage, in minutes & all of the above & as pasted commands \\
+\texttt{08-full.sh} & the experiment: both authoring modes' attempts, five training sets, fifteen adapters and their
+  evaluations & all of the above & no; its recipes were validated \\
+\texttt{09-train-published.sh} & train one condition on its recorded training set & the evidence dataset (private) &
+  in the smoke's four-step form \\
+\texttt{10-analysis.sh} & the registered decision, the secondary comparisons, and the paper's tables and figures &
+  runs to analyse; a \LaTeX{} distribution & as pasted commands, over the smoke's runs \\
 \bottomrule
 \end{tabular}
 \end{center}
 
 \begin{sloppypar}
-The examination tasks are the evaluation side of the public dataset \nolinkurl{swedishembedded/vim-headless-mastery}: each task's
-instruction, starting files, checker (\texttt{tests/test.sh} with the expected files) and reference answer are published, so a
-third party grades its own candidates exactly as the experiment did. At revision \texttt{ff83d49b} the published tasks carry an
-older copy of the environment's three files (the image recipe, the vim tool and its configuration) than the run used; the
-procedure lays the run's copies, which every authored task carries, over them, after which every examination file is
-byte-identical to the ones the run pinned (step~\ref{app:repro-vim-verify}). What a third party cannot recompute is the
-recorded run's own outcomes per examination task: they are kept with the private evidence, and the
-recorded run is checked through its aggregates (the evidence dataset's \texttt{evaluation/} and \texttt{decision/} files,
-\cref{tab:repro-vim-outputs}).
+``As pasted commands'' means that the commands now in the script were run, in order, in one shell session on one node of
+the cluster that ran the experiment, before they were moved into these files. After the move every script was checked for
+syntax, \nolinkurl{gen-recipe.sh} was confirmed to write byte-identical recipes to the generator that had been run, and
+the three steps marked ``again as this script'' were run from the files on a machine without accelerators: the data
+step fetched the five repositories in a few minutes, the task step found every pinned file identical, and the recipe step
+validated all 19 recipes, with a controller built from a later commit than the pinned one. The other scripts were not run
+again in their present form. They differ from the pasted commands in that each script stops at its first error, archives
+are unpacked without restoring file owners, the number of cards is a parameter of \texttt{06} and the number of
+concurrent attempts a parameter of the recipes, and \texttt{10} takes the paper's revision as a parameter.
 \end{sloppypar}
 
 \subsection{Prerequisites and hardware}\label{app:repro-vim-prereq}
 
 \begin{sloppypar}
-\textbf{Software.} Linux (the run: Ubuntu 26.04 on aarch64, in a container on a cluster node) with unprivileged user
-namespaces or a Docker daemon (the sandbox of each attempt; \texttt{unshare -Ur true} must succeed); git with git-lfs; a Rust
-toolchain (the run: rustc 1.100.0; \texttt{rustup} stable); Python~3.12 or later with \texttt{venv} (the run: 3.14);
-\texttt{zstd}; the \texttt{hf} command-line client, logged in (\texttt{hf auth login}) with read access to the private
-\texttt{swedishembedded} datasets; for the model servers the CUDA toolkit~13 (\texttt{nvcc} on \texttt{PATH},
-\texttt{CUDA\_PATH} set) and an NVIDIA driver; network access to github.com, huggingface.co, the Debian snapshot archive and
-the Docker registry (each task image is built from its pinned \texttt{debian:trixie-slim} digest and a fixed snapshot of
-the archive). Vim is not needed on the host: every Vim the experiment runs is the task image's (Debian's 9.1.1230). Sources:
-the three code repositories are public, at \nolinkurl{github.com/swedishembedded/splinter},
-\nolinkurl{github.com/swedishembedded/sven} and \nolinkurl{github.com/swedishembedded/brain}.
+\textbf{Software.} Linux (the run: Ubuntu 26.04 on aarch64, in a container on a cluster node; x86-64 was not tried) with
+unprivileged user namespaces or a Docker daemon (the sandbox of each attempt; \texttt{unshare -Ur true} must succeed); git
+with git-lfs; a Rust toolchain (the run: rustc 1.100.0); Python~3.12 or later with \texttt{venv}; \texttt{zstd}; the
+\texttt{hf} command-line client, logged in with read access to the private \texttt{swedishembedded} repositories; for the
+model servers the CUDA toolkit~13 and an NVIDIA driver; network access to github.com, huggingface.co, the Debian snapshot
+archive and the Docker registry (each task image is built from its pinned \texttt{debian:trixie-slim} digest and a fixed
+snapshot of the archive). Vim is not needed on the host: every Vim the experiment runs is the task image's (Debian's
+9.1.1230).
 \end{sloppypar}
 
 \begin{sloppypar}
-\textbf{Hardware.} The run used four nodes of four NVIDIA GH200 (96~GB of device memory each, 288 Arm cores per node): one
-brain server per card (16), each node's attempts and evaluations through a router over its cards, each adapter's training on
-one card. The weights take 7.5~GiB (Qwen3-4B, bf16) and 28.8~GiB (Qwen3.8-27B-FP8); a machine with fewer or smaller cards
-was not tried.
+\textbf{Hardware, disk and time.} The recorded run used four nodes of four NVIDIA GH200 accelerators (96~GB of device
+memory each, 288 Arm cores per node): one model server per card, each node's attempts and evaluations through a router
+over its cards, each adapter's training on one card. The model weights take 7.5~GiB (Qwen3-4B) and 28.8~GiB
+(Qwen3.8-27B-FP8) on disk and the five data repositories about 4.3~GiB (measured when the data step was run again). A machine with fewer or smaller cards was not
+tried, so no minimum is known. Training the fifteen adapters took \ev{compute/arms/total/train-gpu-hours}
+accelerator-hours in the recorded run (\cref{tab:compute}); the time of its attempts and evaluations was not recorded, so
+the time of the full experiment cannot be stated.
 \end{sloppypar}
 
-\subsection{Sources and builds}\label{app:repro-vim-build}
-
-{\scriptsize
-\begin{verbatim}
-# [setup] Where everything goes, the pinned revisions, and where the model servers are.
-export REPRO=${REPRO:-$HOME/repro}
-mkdir -p "$REPRO/tmp" "$REPRO/cache" && chmod 700 "$REPRO" && cd "$REPRO"
-export TMPDIR=$REPRO/tmp CARGO_BUILD_JOBS=${CARGO_BUILD_JOBS:-48}
-X=$REPRO/experiment   # the task repository the recipes run in
-SPLINTER_GIT=${SPLINTER_GIT:-https://github.com/swedishembedded/splinter.git}
-SPLINTER_REV=bde8e09f94bb584796acfd9e792db788ba54d263
-SVEN_GIT=${SVEN_GIT:-https://github.com/swedishembedded/sven.git}
-SVEN_REV=01eabb507058cb37d0254a0340cb4dfe87073576
-BRAIN_GIT=https://github.com/swedishembedded/brain.git
-BRAIN_REV=d6bd3baaff537ed69b9fdb23b2f0c702b43f7658
-# The model servers of [serve]; a machine that has servers elsewhere sets these first.
-export BRAIN_KEY_FILE=${BRAIN_KEY_FILE:-$REPRO/brain.key}
-export BRAIN_CHAT_URL=${BRAIN_CHAT_URL:-http://127.0.0.1:8990/v1}
-export BRAIN_TRAIN_URL=${BRAIN_TRAIN_URL:-http://127.0.0.1:8813/v1}
-export BRAIN_CA_FILE=${BRAIN_CA_FILE:-}
-export BRAIN_ARTIFACTS=${BRAIN_ARTIFACTS:-$REPRO/brain-store/artifacts}
-export BRAIN_ADAPTERS=${BRAIN_ADAPTERS:-$REPRO/brain-store/adapters}
-# What the builds below make, on PATH; the worker starts the agent from SPLINTER_SVEN_BIN.
-export PATH=$REPRO/splinter/target/release:$REPRO/splinter/workers/harbor/.venv/bin:$PATH
-export PATH=$REPRO/brain/target/release:$PATH SPLINTER_SVEN_BIN=$REPRO/sven/target/release/sven
-\end{verbatim}
-}
+\subsection{Revisions}\label{app:repro-vim-build}
 
 \begin{sloppypar}
-Brain \texttt{d6bd3baa} is the public history's copy of \texttt{b726c045b}, the build every server of the run ran (a later
-rewrite of the history inserted a version bump; the two differ only in the version number and the lock file's entries for
-it). Sven \texttt{01eabb50} is the agent every attempt ran (\texttt{sven 5.9.2}); splinter's own lock pins
-the sven and brain library code it links. The run's controllers were splinter \texttt{cc5581333} (both authoring runs) and
-\texttt{f6661e34} (the conditions); \texttt{SPLINTER\_REV} is the later commit this procedure was tested with, which holds
-every option the conditions used.
+\nolinkurl{reproduce/env.sh} pins the revisions the procedure was tested with, which are not in every case those of
+\cref{tab:artifacts,tab:builds}. The controller is built at a later commit than the controllers of the recorded runs
+(\cref{tab:builds}), one that holds every option the conditions used. Brain is built at the public commit that
+corresponds to the recorded servers' (\cref{app:artifacts}), and the agent at the commit every attempt ran. The course and
+the trajectory dataset are at the revisions of \cref{tab:artifacts}; the authored tasks, the evidence and the adapters
+are at earlier revisions of the same repositories, to which the revisions of \cref{tab:artifacts} add the tasks of the
+later generations, the records of the later experiments and further adapters.
 \end{sloppypar}
 
-{\scriptsize
-\begin{verbatim}
-# [setup] Clone at the pinned commits and build.
-git clone -q "$BRAIN_GIT" brain && git -C brain -c advice.detachedHead=false checkout -q $BRAIN_REV
-git clone -q "$SVEN_GIT" sven && git -C sven -c advice.detachedHead=false checkout -q $SVEN_REV
-git clone -q "$SPLINTER_GIT" splinter
-git -C splinter -c advice.detachedHead=false checkout -q $SPLINTER_REV
-make -C sven build/release JOBS=$CARGO_BUILD_JOBS
-make -C splinter build
-make -C splinter worker/install
-\end{verbatim}
-}
-
-{\scriptsize
-\begin{verbatim}
-# [serve-build] Brain, on the machine with the GPUs (CUDA 13 on PATH, CUDA_PATH set).
-make -C "$REPRO/brain" build/release
-\end{verbatim}
-}
-
-\subsection{Data at pinned revisions}\label{app:repro-vim-data}
+\subsection{What to compare}\label{app:repro-vim-full}
 
 \begin{sloppypar}
-The task datasets hold tens of thousands of small files; a git clone fetches each in seconds, where per-file downloads run into
-the Hub's request limit. The credential helper hands git the \texttt{hf} login's token without writing it anywhere.
+\label{app:repro-vim-verify}\texttt{04-tasks.sh} prints, for each of the three task trees, how many files are identical to
+the ones the recorded runs pinned; every pinned file must be, and the section-by-section tasks whose reference did not
+re-run at admission (\cref{sec:m-admission}) are named as not published. The examination tasks are the evaluation side of
+the public course dataset, with each task's instruction, starting files, checker and reference answer, so a third party
+grades its own candidates exactly as the experiment did; the script lays the run's copies of the environment's three files
+over the published ones, after which every examination file is byte-identical to the one the run pinned.
+\Cref{tab:repro-vim-outputs} lists what the full procedure produces beside what the recorded run measured. The attempts of
+a repetition are new samples, and two trainings of the same records with the same seed on the same server logged the same
+losses to four decimals and left adapters of different digests, so a repetition's counts are a new sample of the same
+measurement, not a copy.
 \end{sloppypar}
 
-{\scriptsize
-\begin{verbatim}
-# [setup] Fetch the five repositories at the revisions the paper reports.
-hfgit() { git -c credential.helper= -c 'credential.helper=!f() { echo username=hf;
-  echo "password=$(hf auth token 2>/dev/null)"; }; f' \
-  -c filter.lfs.process='git-lfs filter-process' -c filter.lfs.required=true "$@"; }
-hfclone() { hfgit clone -q --no-checkout "https://huggingface.co/$1" "$3" &&
-  hfgit -C "$3" -c advice.detachedHead=false checkout -q "$2"; }
-mkdir -p data && cd data
-hfclone datasets/swedishembedded/vim-headless-mastery \
-  ff83d49b1b7d8636300eef73bcc61377af8829b1 vim-headless-mastery
-hfclone datasets/swedishembedded/vim-headless-mastery-manual \
-  3636839122fe6369d023e8d959576f30074a0373 vim-headless-mastery-manual
-hfclone datasets/swedishembedded/vim-headless-mastery-sft-manual \
-  bc55f91f923fc5bdc02b398e1eeebb75da421360 vim-headless-mastery-sft-manual
-hfclone datasets/swedishembedded/source-to-transfer-evidence \
-  413259d233569d0144154e1e2e5198e99095fdc4 source-to-transfer-evidence
-hfclone swedishembedded/vim-manual-transfer-adapters \
-  96e33e51d1e456b104e9c142d11f03ceb8e4ca3d vim-manual-transfer-adapters
-cd "$REPRO"
-\end{verbatim}
-}
-
-\begin{sloppypar}
-\nolinkurl{vim-headless-mastery-manual} holds the authored tasks (\nolinkurl{train-forward/} and \nolinkurl{train-backward/});
-\nolinkurl{vim-headless-mastery} the course, whose \nolinkurl{eval/} side is the examination; \nolinkurl{source-to-transfer-evidence} the
-training sets exactly as trained, the runs' recipes, locks and revisions, every authoring stage's product manifest, the
-aggregates and the analysis code; \nolinkurl{vim-manual-transfer-adapters} the adapters with their training reports;
-\nolinkurl{vim-headless-mastery-sft-manual} the same trajectories as chat records for other trainers (the seed-1 training
-and validation records of conditions B and G with repeated solutions moved to \nolinkurl{duplicates}, the T1 records in \nolinkurl{heldout}, and
-policy-gradient records). The procedure below does not need the last one.
-\end{sloppypar}
-
-\subsection{The task repository}\label{app:repro-vim-repo}
-
-\begin{sloppypar}
-Splinter runs a recipe inside a task repository: the tasks, the collections that name them, the sandbox's environment, the
-evaluation plans and the files the agent is given. The task identifiers must be the run's (\texttt{train/manual-\ldots},
-\texttt{train/backward-\ldots}, \texttt{eval/exam-\ldots}), since the T1 hold-out is a hash of the seed and the task identifier;
-the layout below gives them.
-\end{sloppypar}
-
-{\scriptsize
-\begin{verbatim}
-# [setup] The tasks, with the run's environment files laid over the published exams.
-mkdir -p $X/tasks/forward $X/tasks/backward $X/tasks/course $X/collections $X/eval \
-  $X/environments/vim $X/presets $X/prompts $X/recipes $X/datasets
-cp -r data/vim-headless-mastery-manual/train-forward $X/tasks/forward/train
-cp -r data/vim-headless-mastery-manual/train-backward $X/tasks/backward/train
-cp -r data/vim-headless-mastery/eval $X/tasks/course/eval
-env_src=$X/tasks/forward/train/manual-0007c64a-update-menu-docs/environment
-for exam in $X/tasks/course/eval/*/; do
-  cp $env_src/Dockerfile $env_src/vim_mcp.py $env_src/sven.yaml "$exam/environment/"
-done
-for name in forward backward course; do
-  printf 'schema: splinter.collection/v1\nname: %s\nroot: tasks/%s\n' $name $name \
-    > $X/collections/$name.yaml
-done
-\end{verbatim}
-}
-
-\paragraph{Check against the run.}\label{app:repro-vim-verify}
-The authoring runs' manifests in the evidence dataset list every file of the tasks they pinned with its SHA-256; this compares
-the tree just built with them.
-
-{\scriptsize
-\begin{verbatim}
-# [setup] Every task file byte-identical to what the runs pinned (prints three lines).
-mkdir -p $REPRO/evidence && tar -C $REPRO/evidence --zstd \
-  -xf data/source-to-transfer-evidence/material/material-manifests.tar.zst
-cat > $REPRO/verify-tasks.py <<'EOF'
-import hashlib, json, os, sys
-evidence, tasks = sys.argv[1], sys.argv[2]
-for run, stage, tree in [("material2", "tasks", "forward"), ("backward2", "tasks", "backward"),
-                         ("material2", "exams", "course")]:
-    pinned = json.load(open(f"{evidence}/{run}/{stage}/manifest.json"))["files"]
-    want = {f["path"]: f["digest"] for f in pinned if "/" in f["path"]}
-    have = {}
-    for d, _, names in os.walk(os.path.join(tasks, tree)):
-        for n in names:
-            p = os.path.join(d, n)
-            have[os.path.relpath(p, os.path.join(tasks, tree))] = \
-                "sha256:" + hashlib.sha256(open(p, "rb").read()).hexdigest()
-    same = sum(have.get(k) == v for k, v in want.items())
-    gone = sorted({k.split("/")[1] for k in want if k not in have})
-    print(f"{tree}: {same} of {len(want)} pinned files identical, {len(have) - same} other files;"
-          f" tasks not published: {gone}")
-    if len(have) != same or any(k in have and have[k] != v for k, v in want.items()):
-        sys.exit(f"{tree}: the tree differs from the run's")
-EOF
-python3 -I $REPRO/verify-tasks.py $REPRO/evidence $X/tasks
-\end{verbatim}
-}
-
-\begin{sloppypar}
-Expected: for \texttt{forward}, every file of the published tasks identical to its pinned copy and no other file, with the
-tasks named whose reference did not replay at admission (\cref{sec:m-admission}) and that are therefore not published; for
-\texttt{backward} and \texttt{course}, every pinned file identical.
-\end{sloppypar}
-
-{\scriptsize
-\begin{verbatim}
-# [setup] The sandbox, the plans, the agent's files and the machine's connection.
-cat > $X/environments/vim/environment.yaml <<'EOF'
-schema: splinter.environment/v1
-isolation: confined
-sandbox:
-  resources: { cpus: 2, memory_gb: 4, timeout: 10m }
-network:
-  mode: model-gateway-only
-EOF
-for side in exam:eval unseen:train; do
-  cat > $X/eval/vim-${side%%:*}-transfer.yaml <<EOF
-schema: splinter.evalplan/v1
-split: ${side##*:}
-environment: environments/vim/environment.yaml
-attempts: 4
-concurrency: 64
-seed: 20261126
-decision: { alpha: 0.05, min_difference: 0.0 }
-EOF
-  sed 's/^attempts: 4$/attempts: 1/; s/^concurrency: 64$/concurrency: 8/' \
-    $X/eval/vim-${side%%:*}-transfer.yaml > $X/eval/smoke-${side%%:*}.yaml
-done
-cat > $X/presets/sven-no-thinking.yaml <<'EOF'
-providers:
-  gateway:
-    driver_options:
-      chat_template_kwargs:
-        enable_thinking: false
-model:
-  sampling_best_effort: true
-EOF
-echo 'Before each tool call, state in one or two short sentences what you observed and what you' \
-  'will do next. No long deliberation.' > $X/prompts/narrate-before-each-call.md
-printf 'connections:\n  brain: { protocol: openai, url: "http://127.0.0.1:8990/v1" }\n' \
-  > $X/connections.yaml
-printf 'connections:\n  brain: { protocol: openai, url: "%s", token: "env:SPLINTER_BRAIN_KEY" }\n' \
-  "$BRAIN_CHAT_URL" > $REPRO/machine.yaml
-\end{verbatim}
-}
-
-\begin{sloppypar}
-The system prompt's file is byte-identical to the run's: the narration is appended to sven's own prompt in every attempt
-and every evaluation, and the training records carry it. The preset makes the learner answer without a reasoning block
-and send its sampling parameters; the teacher ran without it, in its default reasoning mode, its reasoning removed from the
-records.
-\end{sloppypar}
-
-\subsection{The recipes}\label{app:repro-vim-recipes}
-
-\begin{sloppypar}
-One generator writes every recipe, so the stages a fork shares with its parent are the same text and are reused, never
-recomputed. A recipe is the material of one authoring mode (the pinned tasks, admission by replay, eight learner attempts and
-four teacher attempts per admitted task, and the T1 split: 10\% of the tasks by a hash of seed 41 and the task's identifier),
-optionally followed by the training sets of every condition of that mode (\texttt{datasets}) or by one condition and seed:
-its training set, an adapter trained from the base, and its evaluations on the examination and on T1 against the base in
-the same stage.
-\texttt{SMOKE=1} shrinks every count and binds the teacher role to the learner's model; \texttt{DATA=published} makes a
-condition train on its recorded training set instead of one rebuilt from the attempts (\cref{app:repro-vim-full}).
-\end{sloppypar}
-
-{\scriptsize
-\begin{verbatim}
-# [setup] gen-recipe.sh FAMILY PART [SEED]: FAMILY forward|backward; PART material,
-# datasets, or an arm letter (b c d f on forward, g on backward) and its seed.
-cat > $X/gen-recipe.sh <<'GEN'
-#!/usr/bin/env bash
-set -euo pipefail
-family=$1 part=$2 seed=${3:-1}
-if [ "${SMOKE:-0}" = 1 ]; then
-  coll=smoke-$family exams=smoke-course author=brain:Qwen/Qwen3-4B
-  s_att=2 t_att=1 steps=4 every=2 plan=smoke
-else
-  coll=$family exams=course author=brain:Qwen/Qwen3.8-27B-FP8
-  s_att=8 t_att=4 steps=800 every=40 plan=vim
-fi
-student_args='[--config, presets/sven-no-thinking.yaml, --temperature, "0.7",
-            --top-p, "0.8", --top-k, "20"]'
-agent="agent: sven
-    system_prompt: prompts/narrate-before-each-call.md
-    budget: { completion_tokens: 16384, turns: 60 }"
-attempts() { # ID MODEL ATTEMPTS CONCURRENCY SEED [ARGS]
-  echo "- id: $1
-  uses: attempt.collect
-  inputs: { tasks: \$stages.tasks.tasks, solved_by: [\$stages.oracle.attempts] }
-  with:
-    $agent
-    model: $2
-    environment: environments/vim/environment.yaml
-    attempts: $3
-    concurrency: $4
-    seed: $5"
-  [ -z "${6:-}" ] || echo "    args: $6
-    files: [presets/sven-no-thinking.yaml]"
-}
-dataset() { # ID OPTIONS
-  echo "- id: $1
-  uses: dataset.project
-  inputs:
-    attempts: [\$stages.student-attempts.attempts, \$stages.teacher-attempts.attempts]
-    tasks: \$stages.practice.tasks
-  with:
-    projection: native-sft
-    target: student
-    max_block: 16384
-    validation: { group_by: task, percent: 10 }
-    seed: 4$2"
-}
-options() { case $1 in
-  c) printf '\n    per_task: 1\n    prefer: fewest-actions' ;;
-  d) printf '\n    supervise: productive' ;;
-  f) printf '\n    control: shuffled-requests' ;;
-esac; }
-course=""; [ "$part" = material ] || [ "$part" = datasets ] ||
-  course="
-  course: { kind: files, path: collections/$exams.yaml }"
-[ "${DATA:-attempts}" = attempts ] || course="$course
-  records: { kind: files, path: datasets/arm-$part }"
-cat <<EOF
-schema: splinter.recipe/v2
-name: vim-manual-$family-$part-s$seed
-inputs:
-  tasks: { kind: files, path: collections/$coll.yaml }$course
-models:
-  author: $author
-  student: brain:Qwen/Qwen3-4B
-stages:
-- id: tasks
-  uses: tasks.pin
-  inputs: { collection: \$inputs.tasks }
-  with: { split: train }
-- id: oracle
-  uses: attempt.collect
-  inputs: { tasks: \$stages.tasks.tasks }
-  with: { agent: oracle, environment: environments/vim/environment.yaml, attempts: 1,
-          seed: 1, concurrency: 64 }
-$(attempts student-attempts student $s_att 512 21 "$student_args")
-$(attempts teacher-attempts author $t_att 384 22)
-- id: practice
-  uses: tasks.pin
-  inputs: { collection: \$inputs.tasks }
-  with: { split: train, holdout: { percent: 10, seed: 41, side: kept } }
-- id: unseen
-  uses: tasks.pin
-  inputs: { collection: \$inputs.tasks }
-  with: { split: train, holdout: { percent: 10, seed: 41, side: held } }
-EOF
-case $part in
-  material) ;;
-  datasets) if [ $family = forward ]; then arms="b c d f"; else arms=g; fi
-    for a in $arms; do dataset sft-$a "$(options $a)"; done ;;
-  *) if [ "${DATA:-attempts}" = attempts ]; then dataset sft "$(options $part)"
-    else printf -- '- id: sft\n  uses: dataset.import\n  inputs: { records: $inputs.records }\n'
-      printf '  with: { target: student, max_block: 16384 }\n'; fi
-    cat <<EOF
-- id: lora
-  uses: model.train
-  inputs: { dataset: \$stages.sft.dataset }
-  with:
-    base: student
-    method: lora
-    seed: $seed
-    params: { rank: 16, alpha: 32, steps: $steps, grad_accum: 4, learning_rate: 0.0002,
-              weight_decay: 0, max_block: 16384, base_precision: bf16,
-              eval_every: $every, patience: 4 }
-- id: exams
-  uses: tasks.pin
-  inputs: { collection: \$inputs.course }
-  with: { split: eval }
-EOF
-    for ev in exam:exams unseen:unseen; do cat <<EOF
-- id: eval-${ev%%:*}
-  uses: evaluation
-  inputs: { candidate: \$stages.lora.model, tasks: \$stages.${ev##*:}.tasks }
-  with:
-    plan: eval/$plan-${ev%%:*}$( [ $plan = vim ] && echo -transfer ).yaml
-    $agent
-    baseline: student
-    args: $student_args
-    files: [presets/sven-no-thinking.yaml]
-    comparisons: 1
-EOF
-    done ;;
-esac
-GEN
-chmod +x $X/gen-recipe.sh
-\end{verbatim}
-}
-
-{\scriptsize
-\begin{verbatim}
-# [setup] factory NAME RECIPE [PARENT]: run a recipe (or fork PARENT's run) into $RUNS/NAME.
-factory() {
-  local runs=${RUNS:-$REPRO/runs} verb=(run "$2")
-  [ -z "${3:-}" ] || verb=(fork "$runs/$3" --recipe "$2")
-  ( cd "$X" && export XDG_CACHE_HOME=$REPRO/cache SPLINTER_BRAIN_KEY=$(cat "$BRAIN_KEY_FILE")
-    splinter "${verb[@]}" \
-      --out "$runs/$1" --state "$runs/.state/$1" --config "$REPRO/machine.yaml" \
-      --brain-endpoint "$BRAIN_TRAIN_URL" ${BRAIN_CA_FILE:+--brain-ca-file "$BRAIN_CA_FILE"} \
-      --brain-key-file "$BRAIN_KEY_FILE" --brain-artifact-store "$BRAIN_ARTIFACTS" \
-      --brain-adapter-dir "$BRAIN_ADAPTERS" --cluster off --job-launcher local )
-}
-mkdir -p $REPRO/runs
-for f in forward backward; do
-  $X/gen-recipe.sh $f material > $X/recipes/$f.yaml
-  $X/gen-recipe.sh $f datasets > $X/recipes/$f-datasets.yaml
-done
-for a in b c d f g; do for s in 1 2 3; do
-  f=forward; [ $a = g ] && f=backward
-  $X/gen-recipe.sh $f $a $s > $X/recipes/arm-$a-s$s.yaml
-done; done
-(cd $X && for r in recipes/*.yaml; do splinter validate "$r" --config "$REPRO/machine.yaml" \
-  >/dev/null || exit 1; done && echo "every recipe valid")
-\end{verbatim}
-}
-
-\subsection{Model servers}\label{app:repro-vim-serve}
-
-\begin{sloppypar}
-On a fresh machine, the models come from the Hub at the revisions the run's store held, and brain serves one server per card
-(here four, ports 8810--8813) behind a router on port 8990 that the attempts and evaluations use; training jobs go to one card's
-server directly (a router does not route jobs). With one card, serve one server on port 8990 and set
-\texttt{BRAIN\_TRAIN\_URL} to it. Servers run without speculative decoding (\cref{app:deviations}).
-\end{sloppypar}
-
-{\scriptsize
-\begin{verbatim}
-# [serve] Models, a key, four servers and a router (one card: start only gpu0, on 8990).
-S=$REPRO/brain-data && mkdir -p $S $BRAIN_ARTIFACTS $BRAIN_ADAPTERS
-brain pull --brain-data-dir $S \
-  https://huggingface.co/Qwen/Qwen3-4B/tree/1cfa9a7208912126459214e8b04321603b3df60c
-brain pull --brain-data-dir $S \
-  https://huggingface.co/Qwen/Qwen3.8-27B-FP8/tree/c3a462cc3d38cf351f3b26cbd763469eeb74ef81
-[ -s "$BRAIN_KEY_FILE" ] || (umask 077 && head -c 32 /dev/urandom | od -An -tx1 | tr -d ' \n' \
-  > "$BRAIN_KEY_FILE")
-for n in 0 1 2 3; do
-  mkdir -p $S/rt-$n && chmod 700 $S/rt-$n && rm -f $S/ready-$n
-  setsid brain serve --openai 127.0.0.1:$((8810 + n)) --device gpu$n --backend cuda --max-batch 64 \
-    --speculative off --api-key-file "$BRAIN_KEY_FILE" --training \
-    --artifact-store $BRAIN_ARTIFACTS --serve-adapters $BRAIN_ADAPTERS --adapter-targets all \
-    --models-dir $S/models --ready-file $S/ready-$n --runtime-dir $S/rt-$n \
-    --cache-dir $S/cache-$n > $S/serve-$n.log 2>&1 < /dev/null &
-  echo http://127.0.0.1:$((8810 + n))
-done > $S/upstreams
-mkdir -p $S/rt-router && chmod 700 $S/rt-router
-CUDA_VISIBLE_DEVICES= setsid brain serve --openai 127.0.0.1:8990 --upstreams-file $S/upstreams \
-  --upstream-key-file "$BRAIN_KEY_FILE" --api-key-file "$BRAIN_KEY_FILE" --models-dir $S/models \
-  --runtime-dir $S/rt-router --ready-file $S/ready-router > $S/router.log 2>&1 < /dev/null &
-until [ -e $S/ready-0 ] && [ -e $S/ready-1 ] && [ -e $S/ready-2 ] && [ -e $S/ready-3 ] &&
-  [ -e $S/ready-router ]; do sleep 5; done
-\end{verbatim}
-}
-
-\subsection{Smoke check}\label{app:repro-vim-smoke}
-
-\begin{sloppypar}
-Before the full run, a few tasks go through every stage: six section-by-section tasks and two of their T1 hold-out, three
-outcome-first tasks and one of its hold-out, and four examination tasks; two learner attempts and one ``teacher'' attempt
-(the learner's model) per task, the training sets of all five conditions, and condition B trained for four steps and
-evaluated once per examination and T1 task, against the base; then condition B again, four steps on its recorded training
-set.
-\end{sloppypar}
-
-{\scriptsize
-\begin{verbatim}
-# [smoke] A handful of tasks through every stage.
-smoke_coll() { # NAME ROOT ID...
-  local name=$1 root=$2; shift 2
-  { printf 'schema: splinter.collection/v1\nname: %s\nroot: %s\ninclude:\n' $name $root
-    printf '  - %s\n' "$@"; } > $X/collections/$name.yaml
-}
-smoke_coll smoke-forward tasks/forward train/manual-044db1d4-clean-the-log-header \
-  train/manual-0c9875ff-remove-trailing-spaces \
-  train/manual-10df275c-strip-trailing-spaces-from-log \
-  train/manual-18ebaac5-replace-tabs-with-spaces \
-  train/manual-2d97698f-remove-first-line-of-notes-md train/manual-2fe2f268-update-navigation-help \
-  train/manual-023bed0c-fix-log-timestamps train/manual-11a434a1-fix-config-indentation
-smoke_coll smoke-backward tasks/backward train/backward-3a1b4802-reformat-netrw-help-tabs \
-  train/backward-b05f6cc7-sort-log-lines-by-timestamp \
-  train/backward-f827e63d-remove-trailing-whitespace-in-config-fil \
-  train/backward-0570782d-clean-up-vim-plugin-configs
-smoke_coll smoke-course tasks/course eval/exam-001-shopping-list eval/exam-002-sensor-readings \
-  eval/exam-003-release-checklist eval/exam-004-request-builder
-for f in forward backward; do SMOKE=1 $X/gen-recipe.sh $f datasets > $X/recipes/smoke-$f.yaml; done
-SMOKE=1 $X/gen-recipe.sh forward b 1 > $X/recipes/smoke-arm-b.yaml
-tar -C $X/datasets --zstd -xf data/source-to-transfer-evidence/arm-datasets/arm-b.tar.zst \
-  arm-b/train.jsonl arm-b/validation.jsonl
-SMOKE=1 DATA=published $X/gen-recipe.sh forward b 1 > $X/recipes/smoke-published-b.yaml
-mkdir -p $REPRO/smoke-runs
-( export RUNS=$REPRO/smoke-runs   # the smoke's runs, apart from the experiment's
-  factory forward recipes/smoke-forward.yaml
-  factory backward recipes/smoke-backward.yaml
-  factory arm-b-s1 recipes/smoke-arm-b.yaml forward
-  factory published-b-s1 recipes/smoke-published-b.yaml forward )
-for r in arm-b-s1 published-b-s1; do grep -A4 '^| arm ' $REPRO/smoke-runs/$r/report.md; done
-\end{verbatim}
-}
-
-\begin{sloppypar}
-The counts this prints are samples and vary. In the test of this procedure (\cref{app:repro-vim-test}) every smoke task was
-admitted, both models passed most of their attempts, the two held-out tasks were left out of every training set, the
-validation loss fell within the four training steps, and the base's validation loss on the recorded training set of
-condition~B equalled the one the recorded run logged for the same records.
-A run stopped at any point is continued by running the same commands again: every committed stage is reused and only lost
-attempts are run again.
-\end{sloppypar}
-
-\subsection{The full experiment}\label{app:repro-vim-full}
-
-{\scriptsize
-\begin{verbatim}
-# [full] Material of both families, every arm's dataset, then 15 arm-seeds as forks.
-factory forward recipes/forward.yaml
-factory backward recipes/backward.yaml
-factory forward-datasets recipes/forward-datasets.yaml forward
-factory backward-datasets recipes/backward-datasets.yaml backward
-for a in b c d f g; do for s in 1 2 3; do
-  parent=forward; [ $a = g ] && parent=backward
-  factory arm-$a-s$s recipes/arm-$a-s$s.yaml $parent
-done; done
-\end{verbatim}
-}
-
-\begin{sloppypar}
-The fifteen adapters are independent: the run started each on its own card (\texttt{BRAIN\_TRAIN\_URL} that card's
-server), all at once. Each run directory's \texttt{report.md} (\texttt{splinter report}) gives every stage's counts;
-\texttt{splinter inspect RUN --stage STAGE} its products. \Cref{tab:repro-vim-outputs} lists what to compare with the recorded
-run.
-\end{sloppypar}
-
-\begin{table}[t]\centering\footnotesize
+\begin{table}[htbp]\centering\footnotesize
 \caption{What the full procedure produces and what the recorded run measured, with the evidence file that holds it.}
 \label{tab:repro-vim-outputs}
 \begin{tabular}{>{\raggedright\arraybackslash}p{34mm}>{\raggedright\arraybackslash}p{112mm}}
@@ -601,110 +175,18 @@ held-out generated tasks & B \ev{arms/b/target/cand-passes} of \ev{arms/b/target
 \end{tabular}
 \end{table}
 
-\paragraph{Training on the exact recorded training sets.}
-The attempts are new samples, so rebuilt training sets differ from the recorded ones in their attempts. To train on exactly
-what the conditions trained on, a condition's recipe imports its recorded training set (\texttt{dataset.import}, the records carried over byte for byte) in place
-of its \texttt{dataset.project} stage; the three seeds of a condition trained on byte-identical files:
-
-{\scriptsize
-\begin{verbatim}
-# [full] Arm ARM, seed SEED trained on its published dataset (here arm B, seed 1).
-ARM=b SEED=1 F=forward; [ $ARM = g ] && F=backward
-tar -C $X/datasets --zstd -xf data/source-to-transfer-evidence/arm-datasets/arm-$ARM.tar.zst \
-  arm-$ARM/train.jsonl arm-$ARM/validation.jsonl
-DATA=published $X/gen-recipe.sh $F $ARM $SEED > $X/recipes/published-$ARM-s$SEED.yaml
-factory published-$ARM-s$SEED recipes/published-$ARM-s$SEED.yaml $F
-\end{verbatim}
-}
-
-\subsection{Registered analysis, tables and figures}\label{app:repro-vim-analysis}
-
-\begin{sloppypar}
-The analysis code is the evidence dataset's. \texttt{export-results.py} reads the outcomes per task of every run's two
-evaluations (it names the run's own directory, which the first line below replaces); \texttt{decide.py} makes the registered
-decision (per examination task, the passes of a condition's attempts over three seeds against its base's; one-sided exact sign test,
-Holm over B, C, D, G against the base; each condition against F) and \texttt{secondary.py} the secondary comparisons with
-task-bootstrap intervals (\texttt{random.Random(20261126)}, 10000 resamples).
-\end{sloppypar}
-
-{\scriptsize
-\begin{verbatim}
-# [analysis] The decision and secondary comparisons of this repetition, and its aggregates.
-A=$REPRO/analysis && mkdir -p $A/results && cp data/source-to-transfer-evidence/analysis/*.py $A/
-sed -i "s|glob.glob(\"[^\"]*/runs/arm-\*\")|glob.glob(\"${RUNS:-$REPRO/runs}/arm-*\")|" \
-  $A/export-results.py
-python3 -I $A/export-results.py
-for ev in eval-exam eval-unseen; do
-  python3 -I $A/decide.py $A/results $ev > $A/decision-$ev.json
-  python3 -I $A/secondary.py $A/results $ev > $A/secondary-$ev.json
-done
-\end{verbatim}
-}
-
-\begin{sloppypar}
-The paper's tables and figures are generated from the evidence dataset's aggregate files, which \texttt{data/vim-transfer/} in
-the paper's directory holds as byte copies. This takes the paper from the current main branch, fetches the evidence revision
-its \texttt{data/artifacts.csv} names (later revisions add files to the earlier ones), copies the aggregates over the paper's
-and builds the PDF (pdflatex and latexmk). To typeset a repetition's own results, copy its decision and secondary files over
-\texttt{paper-evidence/decision/} before \texttt{make vim-data}.
-\end{sloppypar}
-
-{\scriptsize
-\begin{verbatim}
-# [analysis] Tables and figures from the evidence revision the paper pins, and the paper.
-git -C splinter fetch -q origin main
-git -C splinter worktree add -q --detach $REPRO/paper FETCH_HEAD
-P=$REPRO/paper/papers/generalized-continuous-learning
-rev=$(awk -F, '$2 == "swedishembedded/source-to-transfer-evidence" { print $4 }' $P/data/artifacts.csv)
-hfclone datasets/swedishembedded/source-to-transfer-evidence $rev $REPRO/paper-evidence
-make -C $P vim-data EVIDENCE=$REPRO/paper-evidence
-make -C $REPRO/paper papers/generalized-continuous-learning/pdf
-git -C $REPRO/paper status --short papers/generalized-continuous-learning/data
-\end{verbatim}
-}
-
-\begin{sloppypar}
-An empty status means the paper's data equal the published evidence byte for byte; the PDF is
-\texttt{paper/target/papers/generalized-continuous-learning.pdf}. The experiment's code is \texttt{SPLINTER\_REV}'s; the
-paper's text, which includes this appendix, is main's.
-\end{sloppypar}
-
 \subsection{What this procedure does not reproduce}\label{app:repro-vim-limits}
 
 \begin{sloppypar}
-Authoring the tasks from the manual (proposing, Vim's admission of each reference, repair, review, and for outcome-first
-tasks the reproduction of the end state and the writing of the request) needs the authoring operators, their prompts and
-output schemas, the recipes and the manual's section headings. They are part of the reproduction materials
-(\nolinkurl{\MaterialsName} at commit \texttt{\MaterialsCommit}: \nolinkurl{operators/},
-\nolinkurl{prompts/vim-manual/}, \nolinkurl{schemas/}, \nolinkurl{recipes/vim-manual/} and \nolinkurl{environments/vim/};
-the Lua environment is \nolinkurl{environments/predict/} and the examination's grading \nolinkurl{materials/examination/}),
-which are not yet public; until they are, the procedure starts from the pipeline's recorded output, which
-step~\ref{app:repro-vim-verify} shows identical to the tasks the run used. Tasks generated anew from the materials are named
-differently in their paths and metadata, so they are not byte-identical to the tasks of the task dataset and their stages
-do not have the identities of the recorded runs; the task dataset remains the exact input of the recorded runs. The
-materials' agent preset carries the limit of 60 tool rounds that the iterative runs used. Their Lua generator accepts only
-the pinned Lua~5.1 binary, identified by its sha256. From that repository the following were not run end to end: drawing the
-examination with the pinned binary, examining against a model server, and the attempt and training stages. The recorded run's outcomes per examination task are private; its registered decision is checked through
-\texttt{decision/*.json} and \texttt{evaluation/aggregates.json}, and a repetition makes its own. The recorded adapters
-themselves are not evaluated by a command here: a repetition trains again on the recorded training sets (above), and its
-adapters differ from the recorded ones in their weights, so its examination counts are a new sample of the same
-measurement. The iterative protocol of \cref{sec:r-loop} is not covered by this procedure; its stages are configured by
-recipes of the reproduction materials (\nolinkurl{recipes/vim-manual/loop/}). The measurement on practice tasks
-(\cref{sec:r-retention}) can be repeated on the public exercises only; the composite practice tasks are not published.
-\end{sloppypar}
-
-\subsection{The test of this procedure}\label{app:repro-vim-test}
-
-\begin{sloppypar}
-The procedure was run in an empty directory on one node of the cluster that ran the experiment, the blocks extracted from
-this file's source and run in one shell, unchanged: \texttt{[setup]}, \texttt{[serve-build]}, \texttt{[smoke]} and
-\texttt{[analysis]} (the latter over the smoke's runs, \texttt{RUNS} set to them). The \texttt{[serve]} block was not run
-as a whole: the test used model servers of the same build that were already serving on that node, with
-\texttt{BRAIN\_CHAT\_URL} at its default and the other \texttt{BRAIN\_*} variables naming one of those servers and its
-stores. Its two \texttt{brain pull} lines were run alone, and every weight file they fetched is byte-identical to the
-run's model store. The \texttt{[full]} blocks were not run; every recipe they use passed \texttt{splinter validate}. A
-smoke run stopped during its evaluations was continued by running the smoke block again and committed every stage. Two
-trainings of the same records on the same server with the same seed logged the same losses to four decimals and left
-adapters of different digests. The test was made with the code repositories at their earlier addresses; the public
-repositories named above hold the same commits.
+Authoring the tasks from the manual needs the authoring operators, their prompts and output schemas, the recipes and the
+manual's section headings. They are part of the reproduction materials (\cref{tab:artifacts}), which are not yet public; until they are, the procedure starts from the pipeline's recorded
+output, the task dataset. The same holds for the iterative protocol of \cref{sec:r-loop}, whose stages are configured by
+recipes of the reproduction materials (\nolinkurl{recipes/vim-manual/loop/}), and for the Lua experiment, whose
+environment and examination grading are in those materials and whose runs are pinned in \texttt{prereg/rsi5-launch.md}:
+neither has a script here. Tasks generated anew from the materials are named differently in their paths and metadata, so
+they are not byte-identical to the tasks of the task dataset. From the materials repository the following were not run end
+to end: drawing the Lua examination with the pinned interpreter, examining against a model server, and the attempt and
+training stages. The recorded run's outcomes per examination task are private; its registered decision is checked through
+the evidence dataset's \texttt{decision/} and \texttt{evaluation/} files, and a repetition makes its own. No script
+evaluates the recorded adapters. The measurement on practice tasks can be repeated on the public exercises only.
 \end{sloppypar}

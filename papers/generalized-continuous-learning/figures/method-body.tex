@@ -14,13 +14,13 @@
   % row 2: Vim
   \node[data] (vsrc) at (0,-32mm) {Vim 9.1 user manual\\{\scriptsize \ev{funnel/forward/stage/sections/items} items}};
   \node[proc=okOrange!14] (vaut) at (\dx,-32mm) {teacher model authors tasks};
-  \node[proc=okGreen!14] (vora) at (2*\dx,-32mm) {admission: Vim replays every reference solution};
+  \node[proc=okGreen!14] (vora) at (2*\dx,-32mm) {admission: Vim re-runs every reference solution};
   \node[proc=okBlue!10] (vatt) at (3*\dx,-32mm) {teacher and learner attempt; hidden check grades};
   \node[data] (vtraj) at (4*\dx,-32mm) {verified trajectories\\{\scriptsize a tenth of the tasks held out}};
   % row 3: shared, right to left
   \node[proc=black!6] (train) at (4*\dx,-62mm) {low-rank adapter trained on the records};
   \node[data] (cand) at (3*\dx,-62mm) {candidate};
-  \node[proc=black!6] (gate) at (2*\dx,-62mm) {release rule\\{\scriptsize accept or reject on held-out generated tasks}};
+  \node[proc=black!6] (gate) at (2*\dx,-62mm) {release rule\\{\scriptsize accept or reject on tasks held out from training}};
   \node[data] (champ) at (\dx,-62mm) {champion\\{\scriptsize the accepted model}};
   \begin{scope}[on background layer]
     \node[lane=okBlue!4, fit=(lsrc)(lprop)(llab)(lfr)(lpool), inner sep=6pt] (lane1) {};

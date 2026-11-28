@@ -1,49 +1,20 @@
 % SPDX-License-Identifier: CC-BY-4.0
 % Copyright (c) 2026 Martin Schröder <info@swedishembedded.com>
-\FloatBarrier
 \section{Reproducibility}\label{sec:reproducibility}
 
-Reproduction has four levels, and they do not have the same requirements.
-\begin{description}
-\item[Level 1, the publication.] Every table, figure, statistic and claim status of this paper is regenerated from the
-  evidence files committed beside its sources, on a CPU, by \texttt{make} in the paper's directory. The build fails if an
-  invariant of the evidence is broken (for example more wins and losses than paired units, or a $p$-value that does not
-  follow from its counts) or if the claim registry is not what the evidence gives. This level needs only the public source
-  repository.
-\item[Level 2, evaluation.] Re-examining the trained adapters needs the adapters, which are private, and the examination,
-  which is public for Vim and held by the examiner for Lua.
-\item[Level 3, training.] Retraining from the exact training sets needs those datasets, which are private; a public copy of
-  the trajectories without the held-out splits exists.
-\item[Level 4, full replication.] Authoring new tasks and running every stage needs the reproduction materials (the task
-  environments, the authoring prompts, schemas, operators and recipes, and the examination's grading), collected in one
-  repository (\nolinkurl{\MaterialsName}, commit \texttt{\MaterialsCommitShort}) that is not yet public.
-\end{description}
-\Cref{tab:access} states the access of every artefact, and \cref{app:artifacts} its pinned revision. \Cref{app:repro-vim}
-gives the step-by-step procedure for the Vim training-material experiment, and says which of its parts were run as written.
+Reproduction has four levels (\cref{tab:levels} in \cref{app:repro-vim}; access and pinned revision of every artefact in
+\cref{tab:artifacts}). \emph{Level 1, the publication}: every table, figure, statistic and claim status is regenerated
+from the evidence files committed beside the paper's sources, on a CPU in minutes, from the public repository alone. It is
+exercised at every build and checks the analysis of all five questions, not the measurements. \emph{Level 2, evaluation}
+of the recorded adapters needs the adapters, which are private, and reaches RQ2 and RQ3 only; it was not exercised.
+\emph{Level 3, training} on the recorded training sets needs those sets, which are private (a public copy of the
+trajectories, without held-out tasks, exists), and also reaches RQ2 and RQ3; we exercised it for a few training steps.
+\emph{Level 4, full replication} needs the reproduction materials, which are not yet public. The stages after authoring
+are version-controlled scripts beside the paper's sources (\nolinkurl{reproduce/}); their build, data, task and recipe
+steps and a small end-to-end run were exercised, and the full experiment was not.
 
-\begin{table}[htbp]
-\centering\scriptsize
-\setlength{\tabcolsep}{3pt}
-\begin{tabular}{@{}>{\raggedright\arraybackslash}p{14mm}>{\raggedright\arraybackslash}p{58mm}>{\raggedright\arraybackslash}p{19mm}>{\raggedright\arraybackslash}p{62mm}@{}}
-\toprule
-Kind & Artefact & Access & Holds \\
-\midrule
-\inputrows{generated/access.tex}
-\bottomrule
-\end{tabular}
-\caption{Access to every artefact the paper relies on. Private artefacts are not available to readers at the time of
-writing; requests go to the author.}\label{tab:access}
-\end{table}
-
-Further limits apply. The outcomes per task of the iterative runs were not recorded and cannot be recovered. The
-revision under which the 8B base model was downloaded was not recorded; its checkpoint digest is. The procedure of
-\cref{app:repro-vim} covers the training-material experiment, not the iterative protocol, whose stages are configured by
-recipes in the reproduction materials. Tasks generated anew from the reproduction materials are not byte-identical to the
-tasks in the task datasets (paths and metadata are named differently, so the identities of the stages differ from those of
-the recorded runs); the datasets remain the exact inputs of the recorded runs. Of the hand-written practice tasks, the
-exercises are public and the composite tasks are not. The Lua verdicts carry an authentication code made with the
-examiner's secret key, which a reader cannot verify. And the full procedure has not been rerun end to end by an
-independent party, from the reproduction materials or otherwise: drawing the Lua examination, examining against a model
-server, and the attempt and training stages were not run from that repository.
-Subsequent stages can be reproduced using the listed artefacts, subject to their access requirements; we do not describe
-the full experiment as publicly reproducible.
+Further limits apply. The iterative runs recorded no outcomes per task and their adapters were not retained, so RQ4 can be
+checked at Level~1 only. The Lua adapters are private and the Lua examination stays with the examiner, whose verdicts
+carry an authentication code a reader cannot verify. The download revision of the 8B base model was not recorded; its
+checkpoint digest is. The composite practice tasks are not public. No independent party has rerun the procedure, and we do
+not describe the full experiment as publicly reproducible.

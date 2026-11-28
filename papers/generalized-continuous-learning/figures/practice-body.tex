@@ -6,11 +6,11 @@
 % 95% intervals over attempts.
 % Data: generated/retention.csv.
 \begin{tikzpicture}
-\pgfplotsset{ret/.style={paper, height=72mm, ytick={1,2,3,4,5,6}, y dir=reverse, ymin=0.5, ymax=6.5, ymajorgrids=false,
+\pgfplotsset{ret/.style={paper, height=50mm, ytick={1,2,3,4,5,6}, y dir=reverse, ymin=0.5, ymax=6.5, ymajorgrids=false,
     xmajorgrids, xmin=0}}
-\begin{groupplot}[group style={group size=2 by 1, horizontal sep=6mm}]
-\nextgroupplot[ret, width=70mm, xmax=75, title={\ev{practice/g-s3/exercises/tasks} hand-written exercises}, xlabel={attempts passed (\%)},
-    yticklabels={{4B outcome first, seed 3}, {4B productive actions, seed 1}, {4B one per task, seed 1}, {8B gen.~1, seed 3}, {8B gen.~1, seed 1}, {8B gen.~1, seed 2}}]
+\begin{groupplot}[group style={group size=2 by 1, horizontal sep=4mm}]
+\nextgroupplot[ret, width=44mm, xmax=75, title={\ev{practice/g-s3/exercises/tasks} exercises}, xlabel={attempts passed (\%)},
+    yticklabels={{4B outcome first}, {4B productive actions}, {4B one per task}, {8B, seed 3}, {8B, seed 1}, {8B, seed 2}}]
   \addplot[candidate, discard if not={part}{exercises},
     discard if not={side}{candidate}, error bars/.cd, x dir=both, x explicit]
     table[y expr=\thisrow{y}-0.12, x=pct, x error plus expr=\thisrow{hi}-\thisrow{pct},
@@ -19,8 +19,8 @@
     discard if not={side}{baseline}, error bars/.cd, x dir=both, x explicit]
     table[y expr=\thisrow{y}+0.12, x=pct, x error plus expr=\thisrow{hi}-\thisrow{pct},
       x error minus expr=\thisrow{pct}-\thisrow{lo}] {generated/retention.csv};
-\nextgroupplot[ret, width=48mm, xmax=8, title={\ev{practice/g-s3/composites/tasks} hand-written composites}, xlabel={attempts passed (\%)}, yticklabels={},
-    legend style={at={(0.97,0.62)}, anchor=east}]
+\nextgroupplot[ret, width=31mm, xmax=8.5, xtick={0,4,8}, title={\ev{practice/g-s3/composites/tasks} composites}, xlabel={passed (\%)}, yticklabels={},
+    legend to name=practicelegend, legend columns=2, legend style={/tikz/every even column/.append style={column sep=4mm}}]
   \addplot[candidate, discard if not={part}{composites},
     discard if not={side}{candidate}, error bars/.cd, x dir=both, x explicit]
     table[y expr=\thisrow{y}-0.12, x=pct, x error plus expr=\thisrow{hi}-\thisrow{pct},
@@ -32,4 +32,5 @@
       x error minus expr=\thisrow{pct}-\thisrow{lo}] {generated/retention.csv};
   \addlegendentry{base}
 \end{groupplot}
+\node[anchor=south] at ($(group c1r1.north west)!0.5!(group c2r1.north east)+(0,7mm)$) {\pgfplotslegendfromname{practicelegend}};
 \end{tikzpicture}

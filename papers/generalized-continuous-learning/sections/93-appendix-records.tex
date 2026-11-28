@@ -8,8 +8,7 @@
 \texttt{prereg/rsi5-launch.md}). Its examination is the examiner's exam~G. Its three criteria are evaluated by
 \texttt{scripts/rsi5\_criteria.py} from the examiner's verdict: G1, every generation better than its predecessor
 (\ev{lua/criterion/G1}); G2, the fourth generation at least five points above the base (\ev{lua/criterion/G2}); G3, a gain
-on the families never examined before (\ev{lua/criterion/G3}). The files \texttt{prereg/rsi6.md} and
-\texttt{prereg/rsi7.md} register experiments that are not part of this paper.
+on the families never examined before (\ev{lua/criterion/G3}).
 \end{sloppypar}
 
 \paragraph{Vim.} The Vim experiments are registered in the roadmap file
@@ -73,6 +72,20 @@ or an acceptance decision.
 \item One interrupted stage left an attempt's sandbox behind, which was removed by hand: a manual step.
 \item Additional teacher attempts were made on tasks the teacher had not solved in the second and third generations, for the
   published dataset only; nothing was trained on them.
+\item Registered analyses of the iterative protocol that are not reported, because they need outcomes per task: the trend
+  of examination passes over generations (a permutation over examination tasks) and the step test summed over the two
+  model sizes. An earlier registration named a trend test over attempts (Cochran--Armitage) and each champion against the
+  base; the first was replaced by the permutation test before the protocol's runs, and later champions were measured
+  against their predecessor only. The third generation was measured against the first only where the first was still the
+  champion (4B).
+\item The registration of the replications names a test on wins and losses summed over the seeds of a step. The sums are
+  given in \cref{tab:replications} and are not used as a test, because the seeds share their tasks and one measurement of
+  the champion.
+\item The measurement on hand-written practice tasks is named in the registration of the iterated loop as a retention
+  check against the base, without a test or a margin. It was made for first-generation candidates only, three of the six
+  from the training-material experiment; the margin and the bound on lost attempts were applied afterwards, and its
+  reading as transfer (\cref{sec:r-authoring}) is post hoc. The paper labels it exploratory.
+\item The projection of examination gains from the first generation's ratio (\cref{sec:r-projection}) is not registered.
 \end{enumerate}
 
 \FloatBarrier
@@ -112,7 +125,34 @@ descriptive examination of the same candidates with the reasoning mode switched 
 (\nolinkurl{data/rsi5-groups-G-thinking.json}) was inconclusive.
 
 \paragraph{Vim.} Leaving unproductive actions untrained changed nothing measurable, and keeping one solution per task
-taught less than keeping all verified solutions, from fewer records (\cref{app:full}). On the held-out generated tasks the
+passed fewer examination attempts than keeping all verified solutions, from fewer records (the interval of the difference
+excludes zero; two-sided sign test $p=\ev{arms/c-vs-b/exam/p-two-sided}$; \cref{app:full}). On the held-out generated tasks the
 shuffled-request control passed \ev{arms/f-vs-base/target/cand-passes} of \ev{arms/f-vs-base/target/cand-counted} attempts
 against its base's \ev{arms/f-vs-base/target/base-passes} (\ev{arms/f-vs-base/target/wins} tasks won,
 \ev{arms/f-vs-base/target/losses} lost; exploratory, outside the registration).
+
+\paragraph{Who produced the training records.} \Cref{fig:records} shows, for each condition of the training-material
+experiment, how many of its training records came from the teacher and how many from the learner.
+
+\begin{figure}[htbp]
+\centering
+\input{figures/records-body}
+\caption{Most training records come from the teacher. Training records of each condition of the training-material
+experiment by the model that produced them (teacher: Qwen3.8-27B-FP8; learner: Qwen3-4B). The learner-only condition's
+evaluation is excluded from claims (\cref{sec:r-supervision}).}\label{fig:records}
+\end{figure}
+
+\paragraph{What a model's own report is worth.} One behavioural measurement is recorded for the first generation of the
+iterative protocol (\cref{fig:claims}). An attempt normally ends with the model declaring the task done. For the base
+models almost every such declaration was rejected by the environment's check. After one generation the share rejected fell
+markedly on held-out generated tasks and only slightly on the examination. The trained models are still wrong most of the
+times they say they are finished; the environment, not the model's report, is what makes a record trustworthy.
+
+\begin{figure}[htbp]
+\centering
+\input{figures/claims-body}
+\caption{A model's declaration that it is done is not evidence that it is. Of the attempts that ended with the model
+declaring the task complete, the share the environment's check rejected, for the base (grey squares) and for the first
+generation of the iterative protocol (blue), on that generation's held-out generated tasks and on the examination; Wilson
+95\% intervals over such attempts, which treat attempts as independent. The vertical axis starts at 50\%.}\label{fig:claims}
+\end{figure}

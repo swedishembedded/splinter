@@ -1,101 +1,42 @@
 % SPDX-License-Identifier: CC-BY-4.0
 % Copyright (c) 2026 Martin Schröder <info@swedishembedded.com>
-\FloatBarrier
 \section{Discussion}\label{sec:discussion}
 
-\subsection{Three kinds of result}
+\label{sec:d-divergence}\emph{Observation.} The first generation gains on both measures, an order of magnitude more on held-out generated tasks
+than on the examination. After it, candidates passed more of their own generation's held-out tasks than their champions,
+in the single runs and in most replications, by several times less than the first generation gained; on the examination
+no gain was established, and none of the size those held-out gains would predict could have been detected
+(\cref{tab:projection}).
 
-The work produced results of three kinds, and a shortfall in one does not cancel the others. The \emph{engineering} result
-is a system that generates tasks, executes and verifies attempts, prepares training data, trains local models, evaluates
-them apart from training and iterates, with every stage recorded. The \emph{experimental} result is that experience
-verified by execution produced measurable improvement, and transfer to independent tasks, under stated conditions. The
-\emph{scientific} result is a distinction: a model can keep improving on held-out tasks from its own generator while its
-performance on an independent examination stays where the first round left it. That distinction is a concrete open problem,
-and the measurements here locate it.
+\emph{Interpretation.} Held-out generated tasks measure competence on the generator's distribution, which is not the
+distribution of an examination written by people, so a gain on the first is not by itself evidence of the second. In these
+data the two are linked in the first generation by a small ratio, and at that ratio the examination is too coarse an
+instrument for every later step. The finding about iterated learning is therefore about measurement: what limited the
+verification of continuous learning here was the resolution of the independent evaluation, not the supply of tasks, of
+verified records or of accepted candidates.
 
-\subsection{Acquisition is not transfer}\label{sec:d-divergence}
+\emph{Hypotheses, if the examination gain is in fact absent.} The data isolate none of three. Later generations' tasks ask
+for jobs combining more ideas, but harder for the author is not the same as closer to what the examination demands.
+Verified attempts are concentrated on tasks a model can already solve, so training on them reinforces what is already
+present. And the first generation's examination passes may be the part of the teacher's competence that transfers through
+imitation, exhausted in one round. Each has a direct experiment once an evaluation can see a one-point effect: training
+sets matched in size that differ only in whether the learner already solved their tasks; authoring rules derived from the
+tasks the champion fails; and the same protocol with a second teacher or with none.
 
-We keep observation, interpretation, hypothesis and proposed test apart.
+\paragraph{Evaluation resolution.}\label{sec:d-resolution} Three practices follow for systems of this kind. Record the outcome of every attempt with its task, so that the test over
+tasks can always be computed; the iterative protocol did not, and its later comparisons cannot be decided for that reason.
+Size the independent evaluation for the effect that the previous generation's ratio predicts, not for the first
+generation's large one: more tasks, and more attempts per task for a comparison between two trained models than for a
+comparison with a base that passes nothing. And keep an easier, larger tier of independent tasks on which the base has
+partial competence: on the practice tasks of \cref{sec:r-authoring} a first-generation difference was decided at
+$p\le\ev{practice-transfer/4B/p-max}$ with one training seed per candidate, where the examination's registered test pooled
+three. That tier was measured for first-generation candidates only.
 
-\emph{Observation.} After the first generation, candidates passed more of their own generation's held-out tasks than their
-champions did, in the single runs and in most replications, and passed the same number of examination attempts, within a
-few attempts (\cref{fig:iterative,fig:seeds}). The first generation itself gains an order of magnitude more on held-out
-generated tasks than on the examination (\cref{fig:vim-seeds}).
-
-\emph{Interpretation.} Held-out generated tasks measure competence on the generator's distribution. The generator, a model
-reading a manual, and the people who wrote the examination produce different tasks. A gain on the first is evidence of
-learning; it is not, by itself, evidence of the second.
-
-\emph{Hypotheses.} We can name three, and the data isolate none of them. First, the frontier of tasks is not the frontier of
-competence: later generations' tasks were authored under rules that ask for jobs combining more ideas, but harder for the author
-is not the same as closer to what the examination demands. Second, selection: verified attempts are, by construction, concentrated on tasks a
-model can already solve, since the probability that a task contributes a record is proportional to the probability of
-solving it. Training on them reinforces what is already present. The iterative protocol limits this for the learner's own
-attempts by training on the teacher's, but the teacher's successes are selected in the same way. Third, the teacher as a
-ceiling of a particular kind: the examination passes of the first generation may be the part of the teacher's competence
-that transfers through imitation of these tasks, exhausted in one round.
-
-\emph{Proposed tests.} Each hypothesis has a direct experiment: training sets matched in size that differ only in whether
-their tasks were ones the learner already solved; authoring rules derived from the kinds of task the champion fails on the
-held-out sets; and the same protocol with a second teacher or with none. None was run, and we report no result for them.
-
-\subsection{What the training changed in behaviour}
-
-One behavioural measurement is recorded for the first generation of the iterative protocol (\cref{fig:claims}). An attempt
-normally ends with the model declaring the task done. For the base models almost every such declaration was rejected by the
-environment's check. After one generation the share rejected fell markedly on held-out generated tasks and only slightly on
-the examination. The trained models are still wrong most of the times they say they are finished; the environment, not the
-model's report, is what makes a record trustworthy.
-
-\begin{figure}[htbp]
-\centering
-\input{figures/claims-body}
-\caption{A model's declaration that it is done is not evidence that it is. Of the attempts that ended with the model
-declaring the task complete, the share the environment's check rejected, for the base (grey squares) and for the first
-generation of the iterative protocol (blue), on that generation's held-out generated tasks and on the examination; Wilson
-95\% intervals over such attempts, which treat attempts as independent.}\label{fig:claims}
-\end{figure}
-
-\subsection{Evaluation resolution}\label{sec:d-resolution}
-
-Small effects on a hundred tasks are hard to decide. A model that passes eleven of four hundred examination attempts may
-have solved eleven tasks once or three tasks several times, and the registered test gives different answers for the two
-(\cref{sec:r-loop}). Three practices follow for systems of this kind. Record the outcome of every attempt with its task, so
-that the test over tasks can always be computed. Spend attempts where the question is: more attempts per examination task
-for a comparison between two trained models than for a comparison with a base that passes nothing. And keep an easier,
-larger tier of independent tasks, such as the practice tasks of \cref{sec:r-retention}, on which a base model has partial
-competence and differences are easier to resolve.
-
-\subsection{Diminishing gains in Lua}
-
-The Lua result has the same shape as the Vim result seen from further away: a large first step and smaller later ones.
-There the examination and the practice come from related generators, and the gain did continue for a second supported step.
-What it cannot answer is the question a reviewer will ask first, whether the curriculum (programs the model mispredicts)
-matters or only the volume of interpreter-labelled data. A matched-data control, the same number of records chosen at
-random from the proposals, would answer it.
-
-\subsection{Relation to self-training}
-
-The training step is filtered behaviour cloning, as in STaR, ReST$^{EM}$ and
-Re-ReST~\cite{zelikman2022star,singh2023rest,dou2024rerest}; outcome-first authoring is a variant of backward
-construction~\cite{su2025learnbyinteract}. What this paper adds is not a new learning rule. It is the measurement design
-around a known one: held-out tasks per generation, an examination outside the pipeline, a release rule with retention, a
-control that removes the pairing of request and action, and claims whose status is computed from the evidence. In the first
-Vim generation most records come from a larger teacher, so that step is distillation at least as much as self-training, and
-we describe the whole as iterative environment-supervised learning.
-
-\subsection{Applying the approach elsewhere}
-
-The framework needs three things from an environment: actions that can be executed, a check that decides whether the
-outcome is the wanted one, and a source of material from which tasks can be authored. Consider debugging firmware on an
-emulated microcontroller. The source material is a datasheet and a driver; the outcome-first author proposes a working
-firmware and a variant with an injected fault; the teacher must find and repair the fault with a debugger tool; the check
-is the firmware's test passing on the emulator; and the request, written last, is the bug report. The independent
+\paragraph{Applying the approach elsewhere.} The framework needs three things from an environment: actions that can be executed, a check that decides whether the
+outcome is the wanted one, and source material for authoring tasks. For debugging firmware on an emulated microcontroller,
+the source material is a datasheet and a driver; the outcome-first author proposes a working firmware and a variant with
+an injected fault; the teacher must find and repair the fault with a debugger tool; the check is the firmware's test
+passing on the emulator; and the request, written last, is the bug report. The independent
 examination would be faults found in real projects, kept out of the pipeline. Our results say what to expect: acquisition on
-generated faults is likely, and transfer to real ones must be measured, not assumed.
-
-\subsection{Future directions}
-
-These are directions for later work, none of them part of this study: the three tests of \cref{sec:d-divergence}; the
-matched-data control for Lua; a learner-only condition matched in size and fully evaluated; an examination tier that is
-both private and hand-written; and cost accounting recorded per stage, so that learning efficiency can be measured.
+generated faults is likely, and transfer to real ones must be measured with an instrument sized for a small effect. The verdict must come from the check: most of our models' declarations that a task was done were wrong, before and after
+training (\cref{app:other}).

@@ -1,21 +1,21 @@
 % SPDX-License-Identifier: CC-BY-4.0
 % Copyright (c) 2026 Martin Schröder <info@swedishembedded.com>
 \begin{abstract}
-A language model that completes a task does not thereby become better at similar tasks: its experience is not kept. When the
-correctness of an attempt is decided by executing it, that experience can become supervision without any human-written task,
-label or solution. We study a framework that generates practice tasks, verifies attempts by execution, trains low-rank
-adapters on the verified records and repeats, and we evaluate every candidate on examinations excluded from the training
-pipeline. Two environments are studied: predicting the output of Lua programs, and editing files in Vim through a tool. In
-Lua, four independently trained lineages of a 4-billion-parameter model raise mean examination accuracy from
-\ev{lua/gen4-over-base/before-pct}\% to \ev{lua/gen4-over-base/after-pct}\% over four generations; successive improvement is
-statistically supported for the first two. In Vim, trajectories on tasks authored automatically from the user manual enable
-the same model to solve independent examination tasks that its base never solves. A shuffled-request control produces no
-examination success, and tasks authored outcome first transfer more than tasks authored section by section, from fewer
-records. Transfer is not demonstrated in the tested learner-only condition. An iterative protocol ran three generations
-unattended at two model sizes: the first generation improves on held-out generated tasks at both sizes, later generations
-show further observed gains there, and no later generation shows a gain on the independent examination. Replications of
-individual training steps over training seeds reproduce this distinction. The results demonstrate continuous learning as a
-working process, with acquisition, transfer and retention measured separately, and they leave sustained generalized
-self-improvement as an open objective. We provide the protocols, a claim registry computed from the evidence, artifact
-manifests and reproduction procedures.
+A language model does not keep the experience of a task it completes. Where correctness is decided by executing an
+attempt, that experience can become supervision without human-written tasks or labels. We study a framework that generates practice tasks, verifies attempts by execution, trains a small
+adapter on the verified records and repeats, and we measure every candidate on an examination that no stage of the pipeline reads. In predicting the output of Lua programs, with an interpreter as the only source of labels, a
+4-billion-parameter model's examination accuracy rises from \ev{lua/gen4-over-base/before-pct}\% to
+\ev{lua/gen4-over-base/after-pct}\% over four generations. In editing files with Vim, a larger
+teacher model authors tasks from the user manual and supplies most verified solutions; trained on them, the small model
+solves hand-written examination tasks its base never solves (up to \ev{arms/g/exam/cand-pct}\% of attempts; the teacher
+passes \ev{teacher/exam/pct}\%), a shuffled-request control solves none, and on \ev{practice/g-s3/all/tasks} hand-written
+practice tasks the pass rate rises from
+\ev{practice-transfer/4B/base-pct-low}--\ev{practice-transfer/4B/base-pct-high}\% to
+\ev{practice-transfer/4B/cand-pct-low}--\ev{practice-transfer/4B/cand-pct-high}\% (exploratory). An iterative protocol
+then ran three generations at two model sizes. After the first generation, gains on held-out
+generated tasks are several times smaller, and at the first generation's ratio they predict examination gains of about one
+percentage point, below what the \ev{const/exams}-task examination resolves: no later examination gain was established, and
+the data cannot tell whether transfer stopped or continued in proportion. The learning process is demonstrated end to end;
+sustained acquisition, transfer and retention across generations are not established, and the resolution of independent
+evaluation is what limits their verification.
 \end{abstract}

@@ -15,7 +15,8 @@ the five outcomes of paper_stats. Protocols:
   B     the revised loop (loop/rerun-*.json): continues the champion's adapter, explicit retention margin.
   B-R   training-seed replications of single steps of B (loop/seed-replicates.json).
   arms  the registered training-material arms on generation 1's data (decision/*.json).
-  practice  the exploratory retention measurement on hand-written practice tasks (retention/retention.json).
+  practice  the exploratory measurement on hand-written practice tasks (retention/retention.json): read as retention
+            (practice/...) and, by the same recorded test over tasks, as a gain over the base (practice-transfer/...).
   lua   the Lua run (rsi5-groups-G.json, the examiner's signed group verdict).
 
 The unit of each recorded test was established from the software that computed it, not from the files' own `test` field:
@@ -266,7 +267,8 @@ def arms(dec: dict, sec: dict, eval_name: str, purpose: str, ev_dir: str) -> lis
         if r:
             out.append(comparison(
                 f"arms/{a}/{purpose}", "arms", purpose, TASK, ev, against="paired base", tasks=r["tasks"],
-                baseline=side(s["base_passes"], s["base_attempts"]), wins=r["wins"], losses=r["losses"],
+                baseline=side(s["base_passes"], s["base_attempts"], s["seeds"] * r["tasks"] * ATTEMPTS),
+                wins=r["wins"], losses=r["losses"],
                 p_recorded=r["p"], diff=r["diff"], interval=tuple(r["ci95"]), interval_kind="task bootstrap",
                 registered=eval_name == "exam" and a != "s", family="arms/exam" if eval_name == "exam" and a != "s" else None,
                 holm_recorded=r.get("significant_holm"), tasks_solved=s["tasks_solved"], **common))
@@ -310,7 +312,101 @@ def practice(ret: dict) -> list[dict]:
                 interval=tuple(r["ci95"]), interval_kind="task bootstrap",
                 uncounted=max(infra.values()) if whole else 0, bound_scope=ARM_SCOPE,
                 note="exploratory; margin and bound applied post hoc; counts are over the tasks both arms counted"))
+        a = parts["all"]
+        out.append(comparison(
+            f"practice-transfer/{key}", "practice-transfer", "practice", TASK, "data/vim-transfer/retention/retention.json",
+            model="8B" if key.startswith("8b") else "4B", generation=1, against="paired base", tasks=a["tasks"],
+            attempts_per_task=ATTEMPTS, candidate=side(a["passes"], a["attempts"]),
+            baseline=side(a["base_passes"], a["base_attempts"]), wins=a["task_wins"], losses=a["task_losses"],
+            p_recorded=a["p_one_sided"], diff=a["diff"], interval=tuple(a["ci95"]), interval_kind="task bootstrap",
+            uncounted=max(infra.values()), bound_scope=ARM_SCOPE, family="practice",
+            note="exploratory: the recorded one-sided sign test over tasks of the retention measurement, read as a gain "
+                 "over the base; Holm over the evaluations within the bound"))
     return out
+
+
+def projection(comparisons: list[dict]) -> dict:
+    """What the first generation's ratio of examination gain to held-out gain predicts for the later steps of the
+    iterative protocol. Post hoc and descriptive: no test, and nothing here was registered.
+
+    ratios: per model size, the first generation's examination difference over its held-out difference (single run
+    against the base); descriptive when that examination comparison is excluded. steps: per later step, the held-out
+    difference and the examination difference averaged over the step's training seeds (each against the one champion
+    measurement they share), the examination difference the ratio predicts, the lowest and highest seed, and the 95%
+    interval of the single run's examination difference with attempts taken as independent, which is narrower than a
+    task-level interval could be. repeats: an accepted candidate's examination passes as measured in its own stage and
+    again as the reference of the next stage that uses it: two readings of one adapter."""
+    by = {c["id"]: c for c in comparisons}
+    ratios, steps, repeats = {}, [], []
+    for model in ("8B", "4B"):
+        exam, target = by[f"B/{model}/g1/exam"], by[f"B/{model}/g1/target"]
+        ratios[model] = {"ratio": exam["diff"] / target["diff"], "exam_gain": exam["diff"], "heldout_gain": target["diff"],
+                         "excluded": exam["excluded"]}
+        for g in (2, 3):
+            held, pooled, single = (by[f"B-R/{model}/g{g}/pooled/target"], by[f"B-R/{model}/g{g}/pooled/exam"],
+                                    by[f"B/{model}/g{g}/exam"])
+            seeds = [c["diff"] for c in comparisons if c["protocol"] == "B-R" and c["seed"] and c["purpose"] == "exam"
+                     and (c["model"], c["generation"]) == (model, g)]
+            steps.append({"model": model, "generation": g, "against": single["against"], "seeds": len(seeds),
+                          "heldout_gain": held["diff"], "predicted": ratios[model]["ratio"] * held["diff"],
+                          "observed": pooled["diff"], "seed_low": min(seeds), "seed_high": max(seeds),
+                          "interval": single["attempt_interval"]})
+        exams = sorted((c for c in comparisons if c["protocol"] == "B" and c["model"] == model and c["purpose"] == "exam"),
+                       key=lambda c: c["generation"])
+        accepted = {c["generation"] for c in comparisons if c["protocol"] == "B" and c["model"] == model and c["promoted"]}
+        for first in exams:
+            # the first later stage only: a champion kept for two stages is measured once and reused
+            later = next((c for c in exams if c["against"] == f"generation {first['generation']}"), None)
+            if first["generation"] in accepted and later:
+                a, b = first["candidate"], later["baseline"]
+                repeats.append({"model": model, "generation": first["generation"], "stage": later["generation"],
+                                "first": a["passed"], "second": b["passed"], "attempts": b["counted"],
+                                "diff": b["passed"] / b["counted"] - a["passed"] / a["counted"]})
+    return {"ratios": ratios, "steps": steps, "repeats": repeats}
+
+
+def practice_transfer_facts(comparisons: list[dict]) -> dict:
+    """The practice-task gain per model size over the evaluations within the bound: how many there are, the range of
+    the pass rates of candidates and bases in whole percent, and the largest p of their tests over tasks."""
+    f = {}
+    for model in ("4B", "8B"):
+        cs = [c for c in comparisons if c["protocol"] == "practice-transfer" and c["model"] == model]
+        eligible = [c for c in cs if not c["excluded"]]
+        k = f"practice-transfer/{model}"
+        f[f"{k}/evaluations"], f[f"{k}/eligible"] = len(cs), len(eligible)
+        f[f"{k}/p-max"] = fmt_p(max(c["task_p"] for c in eligible))
+        for name, arm in (("cand", "candidate"), ("base", "baseline")):
+            rates = [100 * c[arm]["passed"] / c[arm]["counted"] for c in eligible]
+            f[f"{k}/{name}-pct-low"], f[f"{k}/{name}-pct-high"] = f"{min(rates):.0f}", f"{max(rates):.0f}"
+    return f
+
+
+def projection_facts(proj: dict) -> dict:
+    pp = lambda v: f"{100 * v:+.2f}"
+    f = {}
+    for model, r in proj["ratios"].items():
+        f[f"projection/{model}/ratio"] = f"{r['ratio']:.2f}"
+        f[f"projection/{model}/ratio-basis"] = "excluded evaluation, descriptive" if r["excluded"] else "descriptive"
+    for s in proj["steps"]:
+        k = f"projection/{s['model']}/g{s['generation']}"
+        f.update({f"{k}/heldout-gain-pp": pp(s["heldout_gain"]), f"{k}/predicted-pp": pp(s["predicted"]),
+                  f"{k}/observed-pp": pp(s["observed"]), f"{k}/seed-low-pp": pp(s["seed_low"]),
+                  f"{k}/seed-high-pp": pp(s["seed_high"]), f"{k}/seeds": s["seeds"]})
+    predicted = [s["predicted"] for s in proj["steps"]]
+    f["projection/predicted-min-pp"] = f"{100 * min(predicted):.1f}"
+    f["projection/predicted-max-pp"] = f"{100 * max(predicted):.1f}"
+    observed = [s["observed"] for s in proj["steps"]]
+    f["projection/observed-min-pp"], f["projection/observed-max-pp"] = pp(min(observed)), pp(max(observed))
+    f["projection/steps"] = len(proj["steps"])
+    f["projection/steps-within-interval"] = sum(s["interval"][0] < s["predicted"] < s["interval"][1] for s in proj["steps"])
+    f["projection/seed-diff-max-pp"] = f"{100 * max(max(abs(s['seed_low']), abs(s['seed_high'])) for s in proj['steps']):.2f}"
+    for r in proj["repeats"]:
+        k = f"repeat/{r['model']}/g{r['generation']}/stage{r['stage']}"
+        f.update({f"{k}/first-passes": r["first"], f"{k}/second-passes": r["second"], f"{k}/attempts": r["attempts"],
+                  f"{k}/diff-pp": pp(r["diff"])})
+    f["repeat/max-diff-pp"] = f"{100 * max(abs(r['diff']) for r in proj['repeats']):.2f}"
+    f["repeat/count"] = len(proj["repeats"])
+    return f
 
 
 def lua(verdict: dict) -> list[dict]:
@@ -558,6 +654,16 @@ def facts(ev: dict, acc: dict) -> dict:
         f[f"B/{model}/rejected-generations"] = sum(not c["promoted"] for c in targets)
     for step in raw["reps"]["steps"]:
         f[f"B-R/{step['size']}/g{step['generation']}/unfinished-seeds"] = len(step["unfinished"])
+    f.update(projection_facts(projection(ev["comparisons"])))
+    pooled = [c for c in ev["comparisons"] if c["unit"] == POOLED and c["purpose"] == "exam"]
+    above, below = sum(c["seeds_positive"] for c in pooled), sum(c["seeds_negative"] for c in pooled)
+    f.update({"replications/exam/seeds-positive": above, "replications/exam/seeds-negative": below,
+              "replications/exam/seeds-level": sum(c["seeds"] for c in pooled) - above - below})
+    f.update(practice_transfer_facts(ev["comparisons"]))
+    for c in ev["comparisons"]:  # the base's attempts of a pooled condition that ended without a verdict
+        if c["protocol"] == "arms" and c["against"] == "paired base" and c["baseline"]["scheduled"]:
+            b = c["baseline"]
+            f[f"{c['id']}/base-uncounted-pct"] = f"{100 * (b['scheduled'] - b['counted']) / b['scheduled']:.2f}"
     f.update(acc["facts"])
     return f
 

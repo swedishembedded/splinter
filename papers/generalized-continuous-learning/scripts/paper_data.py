@@ -31,6 +31,11 @@ ARMS = ["b", "c", "d", "f", "g"]
 LABEL = {"b": "all verified", "c": "one per task", "d": "productive actions", "f": "shuffled requests",
          "g": "outcome first", "s": "learner only"}
 
+def points(r: dict) -> str:
+    """A pass-rate difference with its 95% interval, in percentage points, as a table cell."""
+    return f"${100 * r['diff']:+.2f}$ [${100 * r['ci95'][0]:+.2f}$, ${100 * r['ci95'][1]:+.2f}$]"
+
+
 def write_csv(path: str, header: list[str], rows: list[list]) -> None:
     with open(path, "w", newline="") as f:
         w = csv.writer(f, lineterminator="\n")
@@ -141,7 +146,7 @@ def write_evidence(data: str, out: str) -> None:
                "task_p_high", "excluded", "outcome"], crow)
 
     write_rows(out, "claims-table.tex", [[Tex(f"\\texttt{{{c['id']}}}"), c["question"], c["analysis_unit"],
-                                          "yes" if c["registered"] else "no", c["status"]] for c in registry["claims"]])
+                                          c["registration"] if c["registered"] else "no", c["status"]] for c in registry["claims"]])
     write_rows(out, "ledger.tex", [[r["capability"], r["status"], Tex(f"\\texttt{{{r['claim']}}}")] for r in registry["ledger"]])
 
     def pair(s):
@@ -152,7 +157,7 @@ def write_evidence(data: str, out: str) -> None:
             return fmt_p(c["task_p"])
         return "none" if c["task_p_high"] is None else Tex(f"{fmt_p(c['task_p_low'])} to {fmt_p(c['task_p_high'])}")
 
-    kinds = {"target": "own held-out tasks", "retention": "earlier held-out tasks", "exam": "exams"}
+    kinds = {"target": "own held-out tasks", "retention": "earlier held-out tasks", "exam": "examination"}
     steps = []
     for c in cs:
         if c["protocol"] == "B":
@@ -171,12 +176,27 @@ def write_evidence(data: str, out: str) -> None:
                          ", ".join(str(s["candidate"]["passed"]) for s in seeds), pair(c["baseline"]),
                          f"{c['seeds_positive']}/{c['seeds_negative']}", f"{c['wins']}/{c['losses']}", c["outcome"]])
     write_rows(out, "replication-steps.tex", reps)
+
+    # The post hoc projection: what the first generation's ratio of examination gain to held-out gain predicts for
+    # each later step, beside what was observed (percentage points of attempts).
+    proj = paper_evidence.projection(cs)
+    pp = lambda v: Tex(f"${100 * v:+.2f}$")
+    prow = []
+    for model, r in proj["ratios"].items():
+        prow.append([f"{model} generation 1 vs base", pp(r["heldout_gain"]), pp(r["exam_gain"]),
+                     Tex(f"ratio {r['ratio']:.2f}" + ("\\textsuperscript{a}" if r["excluded"] else "")), "", ""])
+        for st in (x for x in proj["steps"] if x["model"] == model):
+            prow.append([f"{model} generation {st['generation']} vs {st['against']}", pp(st["heldout_gain"]), pp(st["observed"]),
+                         pp(st["predicted"]), Tex(f"${100 * st['seed_low']:+.2f}$ to ${100 * st['seed_high']:+.2f}$"),
+                         Tex(f"${100 * st['interval'][0]:+.1f}$ to ${100 * st['interval'][1]:+.1f}$")])
+    write_rows(out, "transfer-projection.tex", prow)
     for name, (header, rows) in iterative_figures(cs).items():
         write_csv(os.path.join(out, name), header, rows)
 
     by_file: dict[str, dict] = {}
     for c in cs:
-        if c["wins"] is not None:
+        # the practice-transfer comparisons are the practice file's recorded tests read a second way, not further tests
+        if c["wins"] is not None and c["protocol"] != "practice-transfer":
             e = by_file.setdefault((c["evidence"], c["unit"]), {"n": 0, "meta": c["metadata_test"]})
             e["n"] += 1
     how = {paper_evidence.TASK: "recorded", paper_evidence.SLOT: "bounds only",
@@ -216,7 +236,8 @@ def main(data: str, out: str) -> None:
         per_seed = ", ".join(str(r["eval-exam"]["candidate"]["passed"]) for r in sorted(rows, key=lambda r: r["seed"]))
         cell = lambda r, holm: (f"{r['wins']}/{r['losses']}, {fmt_p(r['p'])}" + ("" if not holm else
                                 ("" if r["significant_holm"] else " (n.s.)"))) if r else "--"
-        table.append(f"{LABEL[a]} & {comp['train_records']} & {s['passes']} ({per_seed}) & "
+        teacher = rows[0]["records_by_model"].get("train:Qwen/Qwen3.8-27B-FP8", 0)
+        table.append(f"{LABEL[a]} & {comp['train_records']} ({teacher}) & {s['passes']} ({per_seed}) & "
                      f"{s['tasks_solved']} & {s['base_passes']}/{s['base_attempts']} & {cell(pr, True)} & "
                      f"{cell(vf, False)} \\\\")
     open(os.path.join(out, "vim-transfer-table.tex"), "w").write(
@@ -225,8 +246,7 @@ def main(data: str, out: str) -> None:
     sec_rows = []
     for k, r in sec["secondary"].items():
         x, y = k.split("-vs-")
-        sec_rows.append(f"{LABEL[x]} vs {LABEL[y]} & {r['wins']}/{r['losses']} & {fmt_p(r['p_two_sided'])} & "
-                        f"${r['diff']:+.3f}$ [${r['ci95'][0]:+.3f}$, ${r['ci95'][1]:+.3f}$] \\\\")
+        sec_rows.append(f"{LABEL[x]} vs {LABEL[y]} & {r['wins']}/{r['losses']} & {fmt_p(r['p_two_sided'])} & {points(r)} \\\\")
     open(os.path.join(out, "vim-transfer-secondary.tex"), "w").write(
         "% Generated by scripts/paper_data.py from data/; do not edit.\n" + "\n".join(sec_rows) + "\n")
 
@@ -250,9 +270,8 @@ def main(data: str, out: str) -> None:
         r = t1_dec["primary"].get(a) or t1_sec["exploratory"]["f-vs-base"]
         test = (f"{r['wins']}/{r['losses']}, {fmt_p(r['p'])}" if a in t1_dec["primary"] else
                 f"{r['wins']}/{r['losses']}, {fmt_p(r['p_two_sided'])} (two-sided)")
-        t1.append(f"{LABEL[a]} & {r['tasks']} & {s1['passes']}/{s1['attempts']} ({s1['pass_rate']:.3f}) & "
-                  f"{s1['base_passes']}/{s1['base_attempts']} & {test} & "
-                  f"${r['diff']:+.3f}$ [${r['ci95'][0]:+.3f}$, ${r['ci95'][1]:+.3f}$] \\\\")
+        t1.append(f"{LABEL[a]} & {r['tasks']} & {s1['passes']}/{s1['attempts']} ({100 * s1['pass_rate']:.1f}\\%) & "
+                  f"{s1['base_passes']}/{s1['base_attempts']} & {test} & {points(r)} \\\\")
     open(os.path.join(out, "vim-transfer-t1.tex"), "w").write(
         "% Generated by scripts/paper_data.py from data/; do not edit.\n" + "\n".join(t1) + "\n")
 
@@ -273,7 +292,7 @@ def main(data: str, out: str) -> None:
            ["proposal sets", st["proposed"]["items"] + st["proposed-b"]["items"] + st["proposed-c"]["items"]],
            ["candidate tasks", fw["admission"]["candidates"]],
            ["passed checks", fw["admission"]["admitted"]],
-           ["reference replays", fw["attempts"]["oracle"]["tasks_solved"]],
+           ["reference re-runs", fw["attempts"]["oracle"]["tasks_solved"]],
            ["teacher solved", fw["attempts"]["teacher-attempts"]["tasks_solved"]],
            ["learner solved", fw["attempts"]["student-attempts"]["tasks_solved"]]]
     bst = bw["stages"]
@@ -282,9 +301,9 @@ def main(data: str, out: str) -> None:
            ["candidate tasks", bw["proposals"]["proposed"]],
            ["well formed", bw["proposals"]["admitted"]],
            ["end state reached", bw["attempts"]["reproduce-attempts"]["tasks_solved"]],
-           ["solution replays", bst["describe-items"]["items"]],
+           ["solution re-runs", bst["describe-items"]["items"]],
            ["request accepted", bw["admission"]["admitted"]],
-           ["reference replays", bw["attempts"]["oracle"]["tasks_solved"]],
+           ["reference re-runs", bw["attempts"]["oracle"]["tasks_solved"]],
            ["teacher solved", bw["attempts"]["teacher-attempts"]["tasks_solved"]],
            ["learner solved", bw["attempts"]["student-attempts"]["tasks_solved"]]]
     for name, rows in (("forward", fwd), ("backward", bwd)):
@@ -319,13 +338,12 @@ def main(data: str, out: str) -> None:
     for name, d, sd in (("exam", dec, sec), ("t1", t1_dec, t1_sec)):
         for a in ARMS:
             if a in d["arms"]:
-                # the registered comparison with the base, or for the control its exploratory one
-                r = d["primary"].get(a) or sd.get("exploratory", {}).get(f"{a}-vs-base")
+                # the pooled rate alone: the interval of its difference from the base is a different quantity from the
+                # per-seed intervals of a rate on the same axis, and is given in the tables
                 rate = d["arms"][a]["pass_rate"]
-                lo, hi = r["ci95"]
                 base = d["arms"][a]["base_passes"] / d["arms"][a]["base_attempts"]
-                pooled.append([name, LABEL[a], ARMS.index(a) + 1, rate, base, max(0.0, base + lo), base + hi])  # a rate is >= 0
-    write_csv(os.path.join(out, "vim-transfer-pooled.csv"), ["eval", "arm", "x", "rate", "base", "lo", "hi"], pooled)
+                pooled.append([name, LABEL[a], ARMS.index(a) + 1, rate, base])
+    write_csv(os.path.join(out, "vim-transfer-pooled.csv"), ["eval", "arm", "x", "rate", "base"], pooled)
 
     # The Lua run's registered comparisons with the examiner's 95% intervals (percentage points).
     comp = json.load(open(os.path.join(data, "rsi5-groups-G.json")))["comparisons"]
@@ -354,18 +372,15 @@ def main(data: str, out: str) -> None:
 
     # Appendix tables: every dataset, model and evidence repository with its pinned revision, and the builds.
     tex = lambda v: v.replace("_", "\\_")
-    art, access = [], []
+    art = []
     for r in csv.DictReader(open(os.path.join(data, "artifacts.csv"))):
         # the reproduction materials are named and pinned by the paper's \\Materials* macros, in one place (paper.tex)
         revision = f"\\texttt{{{r['revision'].split(':')[-1][:12]}}}" if r["revision"] else "\\texttt{\\MaterialsCommitShort}"
         link = (f"\\href{{{r['url']}}}{{\\nolinkurl{{{r['id']}}}}}" if r["url"] else
                 "\\href{\\MaterialsRepo}{\\nolinkurl{\\MaterialsName}}")
-        art.append(f"{r['kind']} & {link} & {revision} & {r['used_for']} \\\\")
-        access.append(f"{r['kind']} & {link} & {r['access']} & {r['holds']} \\\\")
+        art.append(f"{r['kind']} & {link} & {revision} & {r['access']} & {r['holds']} \\\\")
     open(os.path.join(out, "artifacts.tex"), "w").write(
         "% Generated by scripts/paper_data.py from data/artifacts.csv; do not edit.\n" + "\n".join(art) + "\n")
-    open(os.path.join(out, "access.tex"), "w").write(
-        "% Generated by scripts/paper_data.py from data/artifacts.csv; do not edit.\n" + "\n".join(access) + "\n")
     builds = []
     for r in csv.DictReader(open(os.path.join(data, "builds.csv"))):
         commit = f"\\texttt{{{r['commit'][:12]}}}" + (f"\\newline (\\texttt{{{r['upstream_commit'][:12]}}})"
@@ -393,9 +408,10 @@ def main(data: str, out: str) -> None:
     rt = []
     for key in order:
         a = ret[key]["all"]
-        rt.append(f"{names[key]} & {a['passes']}/{a['attempts']} & {a['base_passes']}/{a['base_attempts']} & "
-                  f"{a['task_wins']}/{a['task_losses']}, {fmt_p(a['p_one_sided'])} & "
-                  f"${a['diff']:+.3f}$ [${a['ci95'][0]:+.3f}$, ${a['ci95'][1]:+.3f}$] \\\\")
+        lost = max(ret[key]["infrastructure"].values())
+        note = "\\textsuperscript{a}" if lost / (4 * a["tasks"]) > paper_evidence.BOUND else ""
+        rt.append(f"{names[key]}{note} & {a['passes']}/{a['attempts']} & {a['base_passes']}/{a['base_attempts']} & "
+                  f"{a['task_wins']}/{a['task_losses']}, {fmt_p(a['p_one_sided'])} & {points(a)} \\\\")
     open(os.path.join(out, "retention.tex"), "w").write(
         "% Generated by scripts/paper_data.py from data/; do not edit.\n" + "\n".join(rt) + "\n")
     # Completion claims of generation 1 of the iterative protocol: of the attempts that ended with the model declaring the

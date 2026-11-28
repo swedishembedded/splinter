@@ -12,4 +12,4 @@ sven,01eabb507058cb37d0254a0340cb4dfe87073576,,sven-01eabb507/sven,d63fc391f8ac6
 sven,704496d626cbe6253527f8b34e9f45ba3c6efcb4,,(library),,the agent library linked into the learning controller in every run
 splinter,578cfec9b9318f41cb27e4672020c05125ca1366,,(source revision),,the iterative protocol and its training-step replications
 brain,b2f46a22c8793d71e0bc21054e0cb2f3e3fe54ab,,(source revision),,serving and training of the iterative protocol
-splinter,2fd05cc42a7016c201454dbfa8711cb5543e3d58,,(source revision),,removes a finished attempt's sandbox left behind by an interrupted stage
+splinter,2fd05cc42a7016c201454dbfa8711cb5543e3d58,,(source revision),,used once, by hand, to remove the sandbox of one finished attempt

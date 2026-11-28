@@ -7,14 +7,21 @@ Every statement of result in the abstract, the results and the conclusion corres
 \nolinkurl{data/claims.json}. A claim names its question, its unit of analysis, the comparisons it rests on and the rule
 that combines them; its status is computed from the outcomes of those comparisons by \nolinkurl{scripts/paper_claims.py},
 and the build fails when the committed registry differs from what the evidence gives. \Cref{tab:claims} lists the claims.
-A claim resting on an excluded comparison cannot be supported, and a claim marked exercised states only that a mechanism
-ran and produced the counts named. Claims about the earlier iterative runs (\cref{app:earlier}) are kept for the record and
-are not used in the main text.
+Its column ``Reg.'' says whether the claim's test was registered before the result as a primary or as a secondary
+analysis, or not at all. Four points help in reading it. A claim resting on an excluded comparison cannot be supported;
+where a claim is stated per evaluation, an excluded evaluation is dropped and named, and the others decide. A claim marked
+exercised states only that a mechanism ran and produced the counts named. The claim about the shuffled-request control
+asks whether the control improves on its base; it passes nothing, as designed, so the claim is inconclusive by
+construction, and the control's role is in the claim it is the reference of (\texttt{vim-transfer-arms}). And the same
+question can have two statuses in two runs: the first 4B generation's examination gain is supported in the earlier
+iterative runs, where outcomes per task were recorded, and inconclusive in the iterative protocol, where they were not.
+Claims about the earlier iterative runs (\cref{app:earlier}) are kept for the record and are not used in the main text.
+The projection of \cref{sec:r-projection} is a description computed by the same pipeline, not a claim.
 
 {\scriptsize
 \setlength{\tabcolsep}{3pt}
-\begin{longtable}{@{}>{\raggedright\arraybackslash}p{39mm}>{\raggedright\arraybackslash}p{43mm}>{\raggedright\arraybackslash}p{36mm}>{\raggedright\arraybackslash}p{8mm}>{\raggedright\arraybackslash}p{19mm}@{}}
-\caption{The claim registry: each claim, its unit of analysis, whether its test was registered before the result, and its
+\begin{longtable}{@{}>{\raggedright\arraybackslash}p{39.5mm}>{\raggedright\arraybackslash}p{41mm}>{\raggedright\arraybackslash}p{31.5mm}>{\raggedright\arraybackslash}p{14mm}>{\raggedright\arraybackslash}p{19mm}@{}}
+\caption{The claim registry: each claim, its unit of analysis, how its test was registered before the result, and its
 computed status.}\label{tab:claims}\\
 \toprule
 Claim & Question & Unit of analysis & Reg. & Status \\
@@ -30,9 +37,13 @@ Claim & Question & Unit of analysis & Reg. & Status \\
 }
 
 \paragraph{Unit of every recorded test.} \Cref{tab:units} gives, for each evidence file, the unit over which its recorded
-wins and losses were counted, established from the software that computed them. Where the unit is the attempt slot, the
-paper never uses the recorded $p$-value as a test: it reports the exact range of the task-level test that the counts allow
-(\cref{sec:d-statistics}).
+wins and losses were counted, established from the software that computed them. Where the unit is the attempt slot
+(attempt $k$ of a task by one model paired with attempt $k$ by the other), the paper never uses the recorded $p$-value as
+a test. It reports the exact range of the task-level test that the counts allow: for example, the
+\ev{B/4B/g1/exam/cand-passes} passing examination attempts of the first 4B generation may belong to as few as
+\ev{B/4B/g1/exam/task-wins-low} tasks or to \ev{B/4B/g1/exam/task-wins-high}, so the sign test over tasks lies between
+$p=\ev{B/4B/g1/exam/task-p-low}$ and $\ev{B/4B/g1/exam/task-p-high}$, and for the second 8B generation's held-out tasks
+between \ev{B/8B/g2/target/task-p-low} and \ev{B/8B/g2/target/task-p-high}.
 
 \begin{table}[htbp]
 \centering\scriptsize

@@ -5,9 +5,9 @@
 % 95% intervals. Data:
 % generated/lua-generations.csv and lua-steps.csv (the examiner's verdict over the four lineages).
 \begin{tikzpicture}
-\begin{groupplot}[group style={group size=2 by 1, horizontal sep=20mm}, paper, height=56mm]
-\nextgroupplot[width=68mm, title={Lua: exam items right}, xmin=-0.4, xmax=4.4, ymin=0, ymax=16, xtick={0,1,2,3,4},
-    xticklabels={base,1,2,3,4}, xlabel={generation}, ylabel={\% of 2040 items}]
+\begin{groupplot}[group style={group size=2 by 1, horizontal sep=20mm}, paper, height=40mm]
+\nextgroupplot[width=68mm, title={Lua: examination items answered correctly}, xmin=-0.4, xmax=4.4, ymin=0, ymax=16, xtick={0,1,2,3,4},
+    xticklabels={base,1,2,3,4}, xlabel={generation}, ylabel={\% of \ev{lua/gen4-over-base/items} items}]
   \addplot[only marks, mark=o, mark size=1.4pt, okGrey] table[x=generation, y expr=100*\thisrow{share}]
     {generated/lua-generations.csv};
   \addplot[okBlue, thick, mark=*, mark size=1.6pt, discard if not={lineage}{0}]

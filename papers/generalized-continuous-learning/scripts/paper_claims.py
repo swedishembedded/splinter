@@ -17,6 +17,9 @@ Rules:
   registered arms   the arms' registered rule: an arm of {all verified, one per task, productive actions} beats the base
                     in the Holm family and the same arm beats the shuffled-request control
   all retention     every comparison is retention supported (non-inferiority against the margin)
+  eligible improvement, eligible retention
+                    the same over the claim's eligible evaluations: an evaluation above the bound on uncounted attempts is
+                    excluded and named in the basis, and the others decide; excluded when none is eligible
   needs measurements  inconclusive while any quantity it needs is in data/compute/missing.json
   exercised         an engineering capability: every fact it names is a positive count in the evidence
 A claim resting on an excluded comparison is excluded; one with a supported regression is a regression; otherwise a
@@ -59,6 +62,11 @@ def status_of(claim: dict, by_id: dict, facts: dict, missing: set[str]) -> tuple
     if rule == "needs measurements":
         absent = sorted(set(claim["needs"]) & missing)
         return ("inconclusive" if absent else "improvement supported"), False, [f"not measured: {q}" for q in absent]
+    if rule in ("eligible improvement", "eligible retention"):
+        eligible = [c for c in members if not c["excluded"]]
+        wanted = "improvement supported" if rule == "eligible improvement" else "retention supported"
+        observed = all(c["diff"] > (0 if rule == "eligible improvement" else -paper_evidence.MARGIN) for c in eligible)
+        return (combine([c["outcome"] for c in eligible], wanted) if eligible else "excluded"), observed, basis
     if rule == "all retention":
         observed = all(c["diff"] >= -paper_evidence.MARGIN for c in members)
         return combine([c["outcome"] for c in members], "retention supported"), observed, basis

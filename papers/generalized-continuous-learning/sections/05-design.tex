@@ -2,111 +2,70 @@
 % Copyright (c) 2026 Martin Schröder <info@swedishembedded.com>
 \section{Experimental design}\label{sec:design}
 
-\subsection{Environments and models}\label{sec:d-setup}
+\label{sec:d-setup}All models are open-weight models run locally; the number in a model's name is its size in billions of parameters. The
+learner is Qwen3-4B in both environments and also Qwen3-8B in Vim; the Vim teacher and task author is Qwen3.8-27B-FP8,
+about seven times larger than the smaller learner; Lua has no teacher. The learners run with their reasoning mode switched
+off, so every answer and action is produced directly; the teacher ran in its default reasoning mode, and its reasoning was
+removed from the records. The Lua examination has \ev{lua/gen4-over-base/items} items in
+\ev{lua/gen4-over-base/families} program families; the Vim examination has \ev{const/exams} tasks, each attempted
+\ev{const/attempts-per-task} times.
 
-\Cref{tab:setup} lists the two environments. All models are open-weight models run locally. The learners run with their
-reasoning mode switched off, so every answer and every action is produced directly; the teacher ran in its default reasoning
-mode, and its reasoning was removed from the records.
+\label{sec:d-experiments}Six experiments answer the five research questions (registrations in \cref{app:registrations},
+deviations in \cref{app:deviations}): the Lua pool, four lineages of four generations each (RQ1); task authoring in two
+modes on the same manual (RQ2); the training-material conditions below (RQ2, RQ3); the iterative protocol of
+\cref{sec:m-loop}, three generations with each learner on the same authored tasks (RQ4, RQ5); training-step replications
+of each later step of that protocol, everything unchanged but the seed (RQ4); and first-generation candidates on the
+hand-written practice tasks (RQ2, RQ5).
 
-\begin{table}[htbp]
-\centering\small
-\begin{tabular}{@{}>{\raggedright\arraybackslash}p{30mm}>{\raggedright\arraybackslash}p{56mm}>{\raggedright\arraybackslash}p{62mm}@{}}
-\toprule
- & Lua: program-output prediction & Vim: file editing through a tool \\
-\midrule
-A task & predict what a program prints & carry out a requested edit with Ex commands \\
-Verification & the interpreter's output & a hidden check on the files left behind \\
-Learner & Qwen3-4B & Qwen3-4B and Qwen3-8B \\
-Task source & programs the learner proposes & tasks a teacher model authors from the user manual \\
-Teacher and author & none & Qwen3.8-27B-FP8 \\
-Independent examination & \ev{lua/gen4-over-base/items} items in \ev{lua/gen4-over-base/families} program families,
-  generated privately by a separate examiner & \ev{const/exams} hand-written tasks of a Vim course, public,
-  \ev{const/attempts-per-task} attempts per task \\
-\bottomrule
-\end{tabular}
-\caption{The two environments.}\label{tab:setup}
-\end{table}
+\paragraph{Training-material conditions.}\label{sec:d-arms} All conditions start from the same base Qwen3-4B, use the same
+training recipe and three training seeds, measure one generation on the examination and on held-out tasks against the
+base, and differ only in the records they train on. \emph{All verified}: every verified attempt of teacher and learner on
+the section-by-section tasks. \emph{One per task}: at most one attempt per task, the one with the fewest actions.
+\emph{Productive actions}: all verified, but an action whose tool calls all returned an error is kept as context and not
+trained on. \emph{Outcome first}: the all-verified rule applied to the outcome-first tasks. \emph{Shuffled requests}, the
+control: all verified, with each record's request replaced by another task's. The records, the actions and the tool
+format are unchanged; only the correspondence between what is asked and what is done is destroyed, so if a model trained
+this way passed examination tasks, the gain of the other conditions could be exposure to the tool's format and not learned
+editing skill. A sixth condition, \emph{learner only}, was added after the five had been decided: the learner's own
+verified attempts on the section-by-section tasks, with no teacher record.
 
-\subsection{Experiments}\label{sec:d-experiments}
+\subsection*{Statistics}\label{sec:d-statistics}
 
-Six experiments answer the five research questions (\cref{tab:experiments}). Each was registered before its results, with
-its test and its exclusions; \cref{app:registrations} gives the registrations and \cref{app:deviations} every deviation from
-them.
+\paragraph{Attempts are not tasks.} A model that passes eleven of four hundred examination attempts may have solved eleven
+tasks once each or three tasks several times. The first is far stronger evidence of a general gain, and a count of
+passing attempts cannot tell them apart. The unit of every registered test is therefore the task (in Lua, the program
+family), never the attempt.
 
-\begin{table}[htbp]
-\centering\small
-\begin{tabular}{@{}l>{\raggedright\arraybackslash}p{40mm}>{\raggedright\arraybackslash}p{76mm}l@{}}
-\toprule
- & Experiment & What is varied and measured & Question \\
-\midrule
-E1 & Lua pool & four lineages of four generations each; examination accuracy per generation & RQ1 \\
-E2 & Task authoring & two authoring modes on the same manual; how many tasks survive each check & RQ2 \\
-E3 & Training material & five training sets and one follow-up, three training seeds each, one generation; examination
-  and held-out tasks against the base & RQ2, RQ3 \\
-E4 & Iterative protocol & three generations at two model sizes; each candidate against its champion & RQ4, RQ5 \\
-E5 & Training-step replications & each later step of E4 repeated with further training seeds & RQ4 \\
-E6 & Practice tasks & first-generation candidates against their base on hand-written tasks the base partly solves & RQ5 \\
-\bottomrule
-\end{tabular}
-\caption{The experiments and the research questions they answer.}\label{tab:experiments}
-\end{table}
-
-\paragraph{Training-material conditions (E3).}\label{sec:d-arms} All conditions start from the same base Qwen3-4B, use the
-same training recipe and three training seeds, and differ only in the records they train on:
-\begin{itemize}
-\item \emph{all verified}: every verified attempt of teacher and learner on the section-by-section tasks;
-\item \emph{one per task}: at most one attempt per task, the one with the fewest actions;
-\item \emph{productive actions}: all verified, but an action whose tool calls all returned an error is kept as context and
-  not trained on;
-\item \emph{outcome first}: the all-verified rule applied to the outcome-first tasks;
-\item \emph{shuffled requests} (control): all verified, with each record's request replaced by the request of another task.
-  The records, the actions and the tool format are unchanged; only the correspondence between what is asked and what is done
-  is destroyed. If a model trained this way passed examination tasks, the gain of the other conditions could be exposure to
-  the tool's format and not learned editing skill.
-\end{itemize}
-A sixth condition, \emph{learner only}, was added after the five had been decided: the learner's own verified attempts on
-the section-by-section tasks, with no teacher record.
-
-\paragraph{Iterative protocol and its replications (E4, E5).} The protocol of \cref{sec:m-loop} was run for three
-generations with Qwen3-8B and with Qwen3-4B as the learner, each from its own base, on the same authored tasks. Each later
-step (a second or third generation trained from its champion) was then repeated with further training seeds, everything else
-unchanged: the tasks, the records, the starting champion, and the champion's measurement that each seed is compared with.
-
-\subsection{Statistics}\label{sec:d-statistics}
-
-\paragraph{Units.} Observations are nested: a lineage contains generations, a generation is examined on tasks, and a task is
-attempted several times. Attempts at one task are not independent, so the unit of every registered test is the task (or, in
-Lua, the program family), never the attempt.
-
-\paragraph{Tests.} In Lua, the examiner computes each difference with a 95\% interval by a bootstrap over program families
-and lineages; a comparison holds when the interval excludes zero. In the training-material experiment, the registered test
-is a one-sided exact sign test over examination tasks, on passes pooled over three seeds and four attempts, with Holm's
-correction over the four non-control conditions at $\alpha=\ev{const/alpha}$; the claim that trajectories teach transferable
-skills additionally requires the same condition to beat the shuffled-request control. Differences in pass rate carry
+\paragraph{Tests.} In Lua, the examiner computes each difference with a 95\% interval by a bootstrap that resamples program
+families and lineages; a comparison holds when the interval excludes zero. In the training-material experiment, the
+registered test is a one-sided exact sign test over examination tasks (a task counts for a condition when it passes more
+of its attempts than the reference does), on passes pooled over three seeds, with Holm's correction for multiple
+comparisons over the four non-control conditions at $\alpha=\ev{const/alpha}$; the claim that trajectories teach
+transferable skills also requires the same condition to beat the shuffled-request control. Differences in pass rate carry
 95\% intervals from a bootstrap over tasks.
 
-\paragraph{What the iterative runs recorded.} The registered test of the iterative protocol is the same sign test over
-tasks, with Holm's correction over the generations of a model size. The evaluation stages of those runs recorded something
-else: a paired sign test over \emph{attempt slots} (attempt $k$ of a task by the candidate against attempt $k$ of the same
-task by the reference), and the counts of passes, but not which task each attempt belonged to. Because the slots of one task
-are dependent, we do not use the recorded $p$-values as tests. From the recorded counts we compute instead the exact range
-the task-level test can take: its smallest and largest $p$ over every way the slot counts can fall on the tasks. A
-comparison is reported as supported only when the whole range lies below $\alpha$, as inconclusive otherwise. Pass rates
-and their differences are reported as observations.
+\paragraph{The iterative protocol recorded attempts, not tasks.} Its registered test is the same sign test over tasks, but
+its evaluation stages recorded a sign test over paired single attempts and the counts of passes, not which task each
+attempt belonged to. We do not use those recorded $p$-values. From the counts we compute the smallest and largest value
+the task-level test could take over every way the attempts can fall on the tasks, and report a comparison as supported
+only when even the largest is below $\alpha$; otherwise it is inconclusive and the pass rates are observations
+(\cref{app:claims}). The seeds of one replicated step share their tasks and one measurement of the champion, so they are
+not tested together. Retention, where outcomes per task exist, is a non-inferiority statement: the 95\% interval of the
+difference lies above $-\ev{const/retention-margin-pp}$ percentage points, the margin the release rule fixed in advance
+(for the practice tasks it is applied after the fact). The release rule itself applied a point rule; passing it is
+reported as passing the rule, not as demonstrated retention.
 
-\paragraph{Replications.} The seeds of one step share their tasks and one measurement of the champion. Summed over seeds,
-their counts are not independent observations and are not tested. We report each seed's difference and how many seeds point
-each way.
+\paragraph{Exclusions.} Some attempts end without a verdict for a reason outside the task, such as a model server that
+refuses or drops a request; they are never counted as failures. An evaluation in which more than
+\ev{const/uncounted-bound-pct}\% of the scheduled attempts ended this way is reported and excluded from claims. The bound
+is applied at the scope each experiment's registration and analysis used: all attempts of an evaluation run, candidate and
+base together, in the training-material experiment, and each model's attempts separately in the iterative protocol. The
+scopes do not always agree: counted on the base alone, the bases of two training-material conditions lost slightly more
+than the bound (\cref{tab:vim-results}), while the first 8B generation's examination of the iterative protocol is excluded
+on its base alone. In all of these stages the base passed none of its counted examination attempts.
 
-\paragraph{Retention.} Where outcomes per task exist, retention is a non-inferiority statement: the 95\% interval of the
-difference lies above $-\ev{const/retention-margin-pp}$ percentage points. The iterative protocol's release applied a point
-rule instead (\cref{sec:m-loop}); passing it is reported as passing the rule, not as demonstrated retention.
-
-\paragraph{Exclusions.} An evaluation in which more than \ev{const/uncounted-bound-pct}\% of the scheduled attempts
-produced no countable result, for reasons of infrastructure, is reported and excluded from claims, as registered.
-
-\paragraph{Outcomes.} Every comparison ends in one of four words: \emph{improvement supported}, \emph{retention
-supported}, \emph{inconclusive}, or \emph{excluded}. The pipeline that produces the paper's numbers computes these outcomes
-from the evidence and derives from them the status of each claim (\cref{app:claims}); the wording in the text follows that
-registry. Intervals drawn on per-attempt pass rates in the figures are Wilson intervals; they treat attempts as independent
-and are descriptive.
+\paragraph{Status words.} A \emph{comparison} ends in one of five outcomes: \emph{improvement supported}, \emph{retention
+supported}, \emph{regression supported}, \emph{inconclusive} or \emph{excluded}. A \emph{claim} combines comparisons by a
+stated rule and takes the same words, or \emph{exercised} for a capability of the system that ran and produced counted
+products; the ledger (\cref{tab:ledger}) words these for a reader and gives the mapping. All are computed from the
+evidence (\cref{app:claims}). Intervals on per-attempt pass rates in the figures are Wilson intervals and descriptive.

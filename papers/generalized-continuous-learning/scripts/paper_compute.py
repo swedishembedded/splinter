@@ -54,7 +54,7 @@ def accounting(data: str, ev: dict) -> dict:
         seconds = sum(r["lead_seconds"] + r["timed_seconds"] + r["tail_seconds"] for r in rs)
         assert all(r["devices"] == 1 for r in rs), "an arm training reports more than one device"
         rows.append(row(f"Vim training, condition {ARM_LABEL[arm]}", f"{len(rs)} seeds, one card each",
-                        f"{rs[0]['records']} records, {sum(r['steps_completed'] for r in rs)} steps completed, "
+                        f"{rs[0]['records']} training and validation records, {sum(r['steps_completed'] for r in rs)} steps completed, "
                         f"{sum(r['row_tokens'] for r in rs) / 1e6:.1f}M row tokens", seconds, 1, src,
                         "model load, base and tuned scoring included; " + rs[0]["device"]))
         facts.update({f"compute/arms/{arm}/train-gpu-hours": f"{seconds / 3600:.2f}",

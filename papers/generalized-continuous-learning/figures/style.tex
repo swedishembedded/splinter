@@ -32,8 +32,8 @@
   % a process: something that runs
   proc/.style={box, rounded corners=2.5pt, fill=#1},
   proc/.default=white,
-  % an artefact: something that is stored (marked by the bar on its left edge)
-  data/.style={box, fill=white, path picture={\draw[line width=2pt,black!55] (path picture bounding box.north west) --
+  % an artefact: something that is stored (square corners and a heavy left edge)
+  data/.style={box, fill=white, path picture={\draw[line width=3.2pt,black!75] (path picture bounding box.north west) --
     (path picture bounding box.south west);}},
   flow/.style={->, line width=0.7pt, black!80, rounded corners=2pt},
   measure/.style={->, line width=0.7pt, dashed, black!65, rounded corners=2pt},

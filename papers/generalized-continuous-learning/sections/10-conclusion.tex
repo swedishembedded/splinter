@@ -1,21 +1,20 @@
 % SPDX-License-Identifier: CC-BY-4.0
 % Copyright (c) 2026 Martin Schröder <info@swedishembedded.com>
-\FloatBarrier
 \section{Conclusion}\label{sec:conclusion}
 
-We set out to make a model's experience in an executable environment count: to turn what it did, and what the environment
-said about it, into competence it keeps. The system built for this generates its own practice tasks, verifies every attempt
-by execution, trains on what was verified, accepts or rejects each new model by rule, and is examined on tasks it never
-sees. In Lua, an interpreter alone more than doubled a model's accuracy on an independent examination over four generations.
-In Vim, tasks authored automatically from a manual taught a model to solve hand-written examination tasks its base never
-solved, and a control showed that the pairing of request and action is what carried the skill. Three generations then ran
-unattended at two model sizes, each candidate measured against the champion before it and against the tasks of every
-generation before it.
+We set out to turn what a model did in an executable environment, and what the environment said about it, into competence
+that is kept. In Lua, an interpreter alone more than doubled a model's accuracy on an independent examination over four
+generations. In Vim, tasks that a larger teacher model authored from a manual, with that teacher's verified solutions,
+taught a smaller model to solve hand-written examination and practice tasks, and a control showed that the pairing of
+request and action is what carried the skill. Three generations then ran at two model sizes with every release decided by
+rule.
 
-What we discovered is where such a process stops, for now. Improvement on tasks from the system's own generator continued
-in observation, while the independent examination did not move after the first generation. Continuous learning, as a
-process of acquisition, transfer and retention that can be run, measured and repeated, is demonstrated. Generalized
-continuous self-improvement is not, and the gap between them is measurable: it is the difference between held-out generated
-tasks and an examination the generator did not write. Closing it is a question about which experience is worth generating,
-and the framework and the evidence pipeline presented here are a way to ask it in any environment that can execute an
-attempt and check the outcome.
+The process of continuous learning is thus demonstrated: it runs, and its three parts can be measured separately.
+First-generation acquisition and transfer are statistically supported; sustained acquisition, transfer and retention
+across generations are not established, and generalized continuous self-improvement is not claimed. What the iterated runs
+add is a measured reason: later generations kept gaining on tasks from the system's own generator, several times less
+than the first, and at the first generation's ratio those gains predict examination gains of about one point, which a
+hundred-task examination cannot distinguish from none. The bottleneck for verifying continuous learning was the resolution
+of independent evaluation. The next step is an evaluation built for small effects, with outcomes recorded per task and a
+tier on which the base is partly competent, and then controls matched in data for the Lua pool and for learner-only
+training.

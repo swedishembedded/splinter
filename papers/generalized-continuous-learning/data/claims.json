@@ -18,6 +18,7 @@
     "data/rsi5-groups-G.json"
    ],
    "registered": true,
+   "registration": "primary",
    "abstract": true,
    "placement": "main",
    "status": "improvement supported",
@@ -44,6 +45,7 @@
     "data/rsi5-groups-G.json"
    ],
    "registered": true,
+   "registration": "primary",
    "abstract": true,
    "placement": "main",
    "status": "inconclusive",
@@ -69,6 +71,7 @@
     "data/rsi5-groups-G.json"
    ],
    "registered": true,
+   "registration": "primary",
    "abstract": true,
    "placement": "main",
    "status": "improvement supported",
@@ -93,6 +96,7 @@
     "data/rsi5-groups-G.json"
    ],
    "registered": true,
+   "registration": "primary",
    "abstract": true,
    "placement": "main",
    "status": "improvement supported",
@@ -107,8 +111,8 @@
    "rq": "RQ2",
    "question": "Do trajectories on automatically authored Vim tasks teach a 4B model skills it applies to the independent examination?",
    "protocol": "arms",
-   "analysis_unit": "task (exam), passes pooled over three training seeds",
-   "comparison": "each training-material arm against its paired base, Holm over four arms, and the same arm against the shuffled-request control (the registered decision rule)",
+   "analysis_unit": "task (examination task), passes pooled over three training seeds",
+   "comparison": "each training-material condition against its paired base, Holm over four conditions, and the same condition against the shuffled-request control (the registered decision rule)",
    "rule": "registered arms",
    "comparisons": [
     "arms/b/exam",
@@ -125,6 +129,7 @@
     "data/vim-transfer/decision/decision-eval-exam.json"
    ],
    "registered": true,
+   "registration": "primary",
    "abstract": true,
    "placement": "main",
    "status": "improvement supported",
@@ -146,8 +151,8 @@
    "rq": "RQ2",
    "question": "Do the training-material conditions improve on held-out generated tasks?",
    "protocol": "arms",
-   "analysis_unit": "task (held-out authored task), passes pooled over three seeds",
-   "comparison": "each arm against its paired base on the held-out authored tasks (registered secondary)",
+   "analysis_unit": "task (held-out generated task), passes pooled over three seeds",
+   "comparison": "each condition against its paired base on the held-out generated tasks (registered secondary)",
    "rule": "all improvement",
    "comparisons": [
     "arms/b/target",
@@ -158,7 +163,8 @@
    "evidence": [
     "data/vim-transfer/decision/decision-eval-unseen.json"
    ],
-   "registered": false,
+   "registered": true,
+   "registration": "secondary",
    "abstract": false,
    "placement": "main",
    "status": "improvement supported",
@@ -172,11 +178,69 @@
    "eligible_for_abstract": "no"
   },
   {
+   "id": "vim-practice-transfer-4b",
+   "rq": "RQ2",
+   "question": "Do first-generation 4B candidates pass more of the hand-written practice tasks, which nothing was trained on, than their base?",
+   "protocol": "practice",
+   "analysis_unit": "task (practice task)",
+   "comparison": "three first-generation 4B candidates (outcome first, productive actions, one per task; one training seed each), each against its paired base: the recorded one-sided exact sign test over tasks, Holm over the evaluations within the bound (exploratory; the measurement was made as a retention check and its reading as transfer is post hoc)",
+   "rule": "all improvement",
+   "comparisons": [
+    "practice-transfer/g-s3",
+    "practice-transfer/d-s1",
+    "practice-transfer/c-s1"
+   ],
+   "evidence": [
+    "data/vim-transfer/retention/retention.json"
+   ],
+   "registered": false,
+   "registration": "none",
+   "abstract": true,
+   "placement": "main",
+   "status": "improvement supported",
+   "observed": true,
+   "basis": [
+    "practice-transfer/g-s3: improvement supported",
+    "practice-transfer/d-s1: improvement supported",
+    "practice-transfer/c-s1: improvement supported"
+   ],
+   "eligible_for_abstract": "as confirmed"
+  },
+  {
+   "id": "vim-practice-transfer-8b",
+   "rq": "RQ2",
+   "question": "Do first-generation 8B candidates pass more of the hand-written practice tasks, which nothing was trained on, than their base?",
+   "protocol": "practice",
+   "analysis_unit": "task (practice task)",
+   "comparison": "the 8B first generation of the earlier iterative runs in three training seeds; an evaluation above the bound on uncounted attempts is excluded and the others decide, each against its paired base: the recorded one-sided exact sign test over tasks, Holm over the evaluations within the bound (exploratory; the measurement was made as a retention check and its reading as transfer is post hoc)",
+   "rule": "eligible improvement",
+   "comparisons": [
+    "practice-transfer/8b-s1",
+    "practice-transfer/8b-s2",
+    "practice-transfer/8b-s3"
+   ],
+   "evidence": [
+    "data/vim-transfer/retention/retention.json"
+   ],
+   "registered": false,
+   "registration": "none",
+   "abstract": true,
+   "placement": "main",
+   "status": "improvement supported",
+   "observed": true,
+   "basis": [
+    "practice-transfer/8b-s1: excluded",
+    "practice-transfer/8b-s2: improvement supported",
+    "practice-transfer/8b-s3: improvement supported"
+   ],
+   "eligible_for_abstract": "as confirmed"
+  },
+  {
    "id": "vim-outcome-first",
    "rq": "RQ3",
    "question": "Does outcome-first authoring transfer more than section-by-section authoring?",
    "protocol": "arms",
-   "analysis_unit": "task (exam), passes pooled over three seeds",
+   "analysis_unit": "task (examination task), passes pooled over three seeds",
    "comparison": "outcome first against all verified, two-sided task-bootstrap interval (registered secondary, no multiplicity correction, training sets differ in size and tasks)",
    "rule": "all improvement",
    "comparisons": [
@@ -185,7 +249,8 @@
    "evidence": [
     "data/vim-transfer/decision/secondary-eval-exam.json"
    ],
-   "registered": false,
+   "registered": true,
+   "registration": "secondary",
    "abstract": true,
    "placement": "main",
    "status": "improvement supported",
@@ -198,9 +263,9 @@
   {
    "id": "vim-shuffled-control",
    "rq": "RQ3",
-   "question": "Does training on shuffled requests produce examination successes?",
+   "question": "Does the shuffled-request control pass examination attempts its base does not? (It is the reference of vim-transfer-arms; a control that passes nothing cannot be supported as an improvement.)",
    "protocol": "arms",
-   "analysis_unit": "task (exam)",
+   "analysis_unit": "task (examination task)",
    "comparison": "shuffled-request control against its paired base (exploratory)",
    "rule": "all improvement",
    "comparisons": [
@@ -210,6 +275,7 @@
     "data/vim-transfer/decision/secondary-eval-exam.json"
    ],
    "registered": false,
+   "registration": "none",
    "abstract": true,
    "placement": "main",
    "status": "inconclusive",
@@ -224,8 +290,8 @@
    "rq": "RQ3",
    "question": "Does training on the learner's own verified successes alone transfer to the examination?",
    "protocol": "arms",
-   "analysis_unit": "task (exam), passes pooled over three seeds",
-   "comparison": "student-only arm against its paired base; decided outside the registered family, smaller training set, held-out evaluation not run",
+   "analysis_unit": "task (examination task), passes pooled over three seeds",
+   "comparison": "learner-only condition against its paired base; decided outside the registered family, smaller training set, held-out evaluation not run",
    "rule": "all improvement",
    "comparisons": [
     "arms/s/exam"
@@ -235,6 +301,7 @@
     "data/vim-transfer/decision/student-only-secondary-eval-exam.json"
    ],
    "registered": false,
+   "registration": "none",
    "abstract": true,
    "placement": "main",
    "status": "excluded",
@@ -249,8 +316,8 @@
    "rq": "RQ4",
    "question": "Earlier iterative runs: does 4B generation 1 beat the base on the examination?",
    "protocol": "A",
-   "analysis_unit": "task (exam)",
-   "comparison": "generation 1 against its paired base, sign test over exams, Holm over the generations of the size",
+   "analysis_unit": "task (examination task)",
+   "comparison": "generation 1 against its paired base, sign test over examination tasks, Holm over the generations of the size",
    "rule": "all improvement",
    "comparisons": [
     "A/4B/g1/exam"
@@ -259,6 +326,7 @@
     "data/vim-transfer/loop/loop.json"
    ],
    "registered": true,
+   "registration": "primary",
    "abstract": false,
    "placement": "appendix (integrity record)",
    "status": "improvement supported",
@@ -273,7 +341,7 @@
    "rq": "RQ4",
    "question": "Earlier iterative runs: does 8B generation 1 beat the base on the examination?",
    "protocol": "A",
-   "analysis_unit": "task (exam)",
+   "analysis_unit": "task (examination task)",
    "comparison": "generation 1 against its paired base in three training seeds",
    "rule": "all improvement",
    "comparisons": [
@@ -285,6 +353,7 @@
     "data/vim-transfer/loop/loop.json"
    ],
    "registered": true,
+   "registration": "primary",
    "abstract": false,
    "placement": "appendix (integrity record)",
    "status": "excluded",
@@ -301,7 +370,7 @@
    "rq": "RQ4",
    "question": "Earlier iterative runs: does generation 2 beat generation 1 on the examination?",
    "protocol": "A",
-   "analysis_unit": "task (exam)",
+   "analysis_unit": "task (examination task)",
    "comparison": "generation 2 against the generation-1 champion at 4B and 8B",
    "rule": "all improvement",
    "comparisons": [
@@ -312,6 +381,7 @@
     "data/vim-transfer/loop/loop.json"
    ],
    "registered": true,
+   "registration": "primary",
    "abstract": false,
    "placement": "appendix (integrity record)",
    "status": "inconclusive",
@@ -339,6 +409,7 @@
     "data/vim-transfer/loop/rerun-4b.json"
    ],
    "registered": false,
+   "registration": "none",
    "abstract": true,
    "placement": "main",
    "status": "improvement supported",
@@ -365,6 +436,7 @@
     "data/vim-transfer/loop/rerun-8b.json"
    ],
    "registered": false,
+   "registration": "none",
    "abstract": true,
    "placement": "main",
    "status": "inconclusive",
@@ -391,6 +463,7 @@
     "data/vim-transfer/loop/rerun-4b.json"
    ],
    "registered": false,
+   "registration": "none",
    "abstract": true,
    "placement": "main",
    "status": "inconclusive",
@@ -407,7 +480,7 @@
    "question": "Iterative protocol: does 8B generation 1 beat the base on the examination?",
    "protocol": "B",
    "analysis_unit": "attempt slot as recorded; the registered unit is the task, bounded from the slot counts",
-   "comparison": "generation 1 against the base; the base arm left more than 2% of its slots uncounted",
+   "comparison": "generation 1 against the base; the base left more than 2% of its attempts without a verdict",
    "rule": "all improvement",
    "comparisons": [
     "B/8B/g1/exam"
@@ -416,6 +489,7 @@
     "data/vim-transfer/loop/rerun-8b.json"
    ],
    "registered": true,
+   "registration": "secondary",
    "abstract": true,
    "placement": "main",
    "status": "excluded",
@@ -440,6 +514,7 @@
     "data/vim-transfer/loop/rerun-4b.json"
    ],
    "registered": true,
+   "registration": "secondary",
    "abstract": true,
    "placement": "main",
    "status": "inconclusive",
@@ -468,6 +543,7 @@
     "data/vim-transfer/loop/rerun-4b.json"
    ],
    "registered": true,
+   "registration": "primary",
    "abstract": true,
    "placement": "main",
    "status": "inconclusive",
@@ -497,7 +573,8 @@
    "evidence": [
     "data/vim-transfer/loop/seed-replicates.json"
    ],
-   "registered": false,
+   "registered": true,
+   "registration": "secondary",
    "abstract": true,
    "placement": "main",
    "status": "inconclusive",
@@ -527,7 +604,8 @@
    "evidence": [
     "data/vim-transfer/loop/seed-replicates.json"
    ],
-   "registered": false,
+   "registered": true,
+   "registration": "secondary",
    "abstract": true,
    "placement": "main",
    "status": "inconclusive",
@@ -545,7 +623,7 @@
    "rq": "RQ5",
    "question": "Earlier iterative runs: does generation 2 retain generation 1's held-out tasks?",
    "protocol": "A",
-   "analysis_unit": "task (held-out authored task)",
+   "analysis_unit": "task (held-out generated task)",
    "comparison": "generation 2 against the generation-1 champion, task-bootstrap interval against a 5-point margin (post hoc: this protocol registered no margin)",
    "rule": "all retention",
    "comparisons": [
@@ -556,6 +634,7 @@
     "data/vim-transfer/loop/loop.json"
    ],
    "registered": false,
+   "registration": "none",
    "abstract": false,
    "placement": "appendix (integrity record)",
    "status": "retention supported",
@@ -587,6 +666,7 @@
     "data/vim-transfer/loop/rerun-4b.json"
    ],
    "registered": false,
+   "registration": "none",
    "abstract": true,
    "placement": "main",
    "status": "inconclusive",
@@ -618,6 +698,7 @@
     "data/vim-transfer/retention/retention.json"
    ],
    "registered": false,
+   "registration": "none",
    "abstract": false,
    "placement": "main",
    "status": "retention supported",
@@ -632,11 +713,11 @@
   {
    "id": "vim-practice-retention-8b",
    "rq": "RQ5",
-   "question": "Do the 8B generation-1 candidates retain the base's competence on hand-written practice tasks?",
+   "question": "Do the 8B first-generation candidates retain the base's competence on hand-written practice tasks, in every evaluation within the bound on uncounted attempts?",
    "protocol": "practice",
    "analysis_unit": "task (practice task)",
-   "comparison": "three training seeds against their paired base (exploratory, post hoc)",
-   "rule": "all retention",
+   "comparison": "three training seeds against their paired base, task-bootstrap interval against a 5-point margin; an evaluation above the bound is excluded and the others decide (exploratory, post hoc)",
+   "rule": "eligible retention",
    "comparisons": [
     "practice/8b-s1/all",
     "practice/8b-s2/all",
@@ -646,9 +727,10 @@
     "data/vim-transfer/retention/retention.json"
    ],
    "registered": false,
+   "registration": "none",
    "abstract": false,
    "placement": "main",
-   "status": "excluded",
+   "status": "retention supported",
    "observed": true,
    "basis": [
     "practice/8b-s1/all: excluded",
@@ -677,6 +759,7 @@
     "data/compute/missing.json"
    ],
    "registered": false,
+   "registration": "none",
    "abstract": true,
    "placement": "main",
    "status": "inconclusive",
@@ -706,6 +789,7 @@
     "data/vim-transfer/material/funnel.json"
    ],
    "registered": false,
+   "registration": "none",
    "abstract": false,
    "placement": "main",
    "status": "exercised",
@@ -732,6 +816,7 @@
     "data/vim-transfer/material/funnel.json"
    ],
    "registered": false,
+   "registration": "none",
    "abstract": false,
    "placement": "main",
    "status": "exercised",
@@ -759,6 +844,7 @@
     "data/vim-transfer/material/funnel.json"
    ],
    "registered": false,
+   "registration": "none",
    "abstract": false,
    "placement": "main",
    "status": "exercised",
@@ -786,6 +872,7 @@
     "data/vim-transfer/evaluation/aggregates.json"
    ],
    "registered": false,
+   "registration": "none",
    "abstract": false,
    "placement": "main",
    "status": "exercised",
@@ -812,6 +899,7 @@
     "data/compute/measurements.json"
    ],
    "registered": false,
+   "registration": "none",
    "abstract": false,
    "placement": "main",
    "status": "exercised",
@@ -841,6 +929,7 @@
     "data/rsi5-groups-G.json"
    ],
    "registered": false,
+   "registration": "none",
    "abstract": false,
    "placement": "main",
    "status": "exercised",
@@ -855,7 +944,7 @@
   {
    "id": "eng-successive-generations",
    "rq": "engineering",
-   "question": "Did successive generations run and release without intervention in the iterative protocol?",
+   "question": "Did successive generations run and release in the iterative protocol with no person deciding between them?",
    "protocol": "all",
    "analysis_unit": "count in the evidence",
    "comparison": "the capability was exercised: every named count is positive",
@@ -869,6 +958,7 @@
     "data/vim-transfer/loop/rerun-4b.json"
    ],
    "registered": false,
+   "registration": "none",
    "abstract": true,
    "placement": "main",
    "status": "exercised",
@@ -895,6 +985,7 @@
     "data/vim-transfer/loop/rerun-4b.json"
    ],
    "registered": false,
+   "registration": "none",
    "abstract": false,
    "placement": "main",
    "status": "exercised",
@@ -923,6 +1014,7 @@
     "data/vim-transfer/loop/rerun-4b.json"
    ],
    "registered": false,
+   "registration": "none",
    "abstract": false,
    "placement": "main",
    "status": "exercised",
@@ -979,6 +1071,12 @@
    "status": "demonstrated under tested conditions"
   },
   {
+   "capability": "Transfer to hand-written practice tasks",
+   "claim": "vim-practice-transfer-4b",
+   "when_supported": "demonstrated (exploratory)",
+   "status": "demonstrated (exploratory)"
+  },
+  {
    "capability": "Evaluate independently of the training pipeline",
    "claim": "eng-independent-evaluation",
    "when_supported": "implemented and exercised",
@@ -1001,6 +1099,13 @@
    "claim": "eng-measure-earlier",
    "when_supported": "implemented and exercised",
    "status": "implemented and exercised"
+  },
+  {
+   "capability": "Retain earlier capabilities across generations",
+   "claim": "vim-b-retention",
+   "when_supported": "demonstrated",
+   "when_observed": "release rule satisfied; non-inferiority not established",
+   "status": "release rule satisfied; non-inferiority not established"
   },
   {
    "capability": "Continue improving on generated tasks",

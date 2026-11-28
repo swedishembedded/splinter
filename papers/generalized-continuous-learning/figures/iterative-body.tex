@@ -3,9 +3,9 @@
 %
 % Figure (empirical): three generations of the iterative protocol per model size. Each generation's candidate beside the
 % reference model it was measured against in the same evaluation stage (the base for generation 1, the champion after),
-% A on that generation's own held-out generated tasks and B on the independent examination, with Wilson 95% intervals
-% over counted attempts. Measurements of different generations are not joined: each pair has its own stage, and in A
-% its own tasks. Data: generated/iterative-arms.csv.
+% A and B on that generation's own held-out generated tasks, C and D on the independent examination, with Wilson 95%
+% intervals over counted attempts. Measurements of different generations are not joined: each pair has its own stage,
+% and in A and B its own tasks. Data: generated/iterative-arms.csv.
 \begin{tikzpicture}
 % #1 size, #2 kind (target, exam)
 \newcommand{\pairs}[2]{%
@@ -13,20 +13,20 @@
     discard if not={kind}{#2}, discard if not={side}{baseline},
     scatter/classes={reference={mark=square, okGrey}, excluded={mark=square, okGrey!40}},
     error bars/.cd, x dir=none, y dir=both, y explicit, error bar style={okGrey!70}]
-    table[x expr=\thisrow{generation}-0.13, y=pct, meta=marker, y error plus expr=\thisrow{hi}-\thisrow{pct},
+    table[x expr=\thisrow{generation}-0.14, y=pct, meta=marker, y error plus expr=\thisrow{hi}-\thisrow{pct},
       y error minus expr=\thisrow{pct}-\thisrow{lo}] {generated/iterative-arms.csv};
   \addplot[scatter, only marks, mark size=1.8pt, point meta=explicit symbolic, discard if not={size}{#1},
     discard if not={kind}{#2}, discard if not={side}{candidate},
     scatter/classes={accepted={mark=*, okBlue}, unpromoted={mark=*, draw=okBlue, fill=white},
       excluded={mark=*, okBlue!35}},
     error bars/.cd, x dir=none, y dir=both, y explicit, error bar style={okBlue!60}]
-    table[x expr=\thisrow{generation}+0.13, y=pct, meta=marker, y error plus expr=\thisrow{hi}-\thisrow{pct},
+    table[x expr=\thisrow{generation}+0.14, y=pct, meta=marker, y error plus expr=\thisrow{hi}-\thisrow{pct},
       y error minus expr=\thisrow{pct}-\thisrow{lo}] {generated/iterative-arms.csv};
 }
-\begin{groupplot}[group style={group size=2 by 2, horizontal sep=22mm, vertical sep=22mm}, paper, width=75mm, height=54mm,
-    xmin=0.5, xmax=3.5, xtick={1,2,3}, xmajorgrids=false, x tick label style={align=center, font=\scriptsize}]
-\nextgroupplot[title={A\quad Qwen3-8B: own held-out generated tasks}, ymin=0, ymax=50, ylabel={attempts passed (\%)},
-    xticklabels={gen.~1\\vs base, gen.~2\\vs gen.~1, gen.~3\\vs gen.~2},
+\pgfplotsset{iter/.style={paper, width=46mm, height=41mm, xmin=0.5, xmax=3.5, xtick={1,2,3}, xmajorgrids=false,
+    xlabel={generation}, title style={font=\scriptsize\bfseries, align=center}}}
+\begin{groupplot}[group style={group size=4 by 1, horizontal sep=4mm}]
+\nextgroupplot[iter, title={A\quad Qwen3-8B\\own held-out tasks}, ymin=0, ymax=50, ylabel={attempts passed (\%)},
     legend to name=iterativelegend, legend columns=4,
     legend style={/tikz/every even column/.append style={column sep=4mm}}]
   \addlegendimage{reference}\addlegendentry{reference (base or champion)}
@@ -34,15 +34,12 @@
   \addlegendimage{only marks, mark=*, mark size=1.8pt, draw=okBlue, fill=white}\addlegendentry{candidate, not accepted}
   \addlegendimage{only marks, mark=*, mark size=1.8pt, okBlue!35}\addlegendentry{excluded from claims}
   \pairs{8B}{target}
-\nextgroupplot[title={B\quad Qwen3-8B: independent examination}, ymin=0, ymax=12, ylabel={exam attempts passed (\%)},
-    xticklabels={gen.~1\\vs base, gen.~2\\vs gen.~1, gen.~3\\vs gen.~2}]
-  \pairs{8B}{exam}
-\nextgroupplot[title={A\quad Qwen3-4B: own held-out generated tasks}, ymin=0, ymax=50, ylabel={attempts passed (\%)},
-    xticklabels={gen.~1\\vs base, gen.~2\\vs gen.~1, gen.~3\\vs gen.~1}]
+\nextgroupplot[iter, title={B\quad Qwen3-4B\\own held-out tasks}, ymin=0, ymax=50, yticklabels={}]
   \pairs{4B}{target}
-\nextgroupplot[title={B\quad Qwen3-4B: independent examination}, ymin=0, ymax=12, ylabel={exam attempts passed (\%)},
-    xticklabels={gen.~1\\vs base, gen.~2\\vs gen.~1, gen.~3\\vs gen.~1}]
+\nextgroupplot[iter, title={C\quad Qwen3-8B\\examination}, ymin=0, ymax=12, xshift=11mm, ylabel={attempts passed (\%)}]
+  \pairs{8B}{exam}
+\nextgroupplot[iter, title={D\quad Qwen3-4B\\examination}, ymin=0, ymax=12, yticklabels={}]
   \pairs{4B}{exam}
 \end{groupplot}
-\node[anchor=south] at ($(group c1r1.north)!0.5!(group c2r1.north)+(0,9mm)$) {\pgfplotslegendfromname{iterativelegend}};
+\node[anchor=south] at ($(group c1r1.north west)!0.5!(group c4r1.north east)+(0,11mm)$) {\pgfplotslegendfromname{iterativelegend}};
 \end{tikzpicture}

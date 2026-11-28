@@ -2,67 +2,45 @@
 % Copyright (c) 2026 Martin Schröder <info@swedishembedded.com>
 \section{Related work}\label{sec:related}
 
-This paper separates three quantities that prior work does not necessarily report together: acquisition on held-out tasks
-from the system's own task generator, transfer to an examination outside the training pipeline, and retention, each under
-tests registered before the result. The paragraphs below say what each line of work established and what we measure in
-addition.
+We claim no new learning rule: the training step is supervised fine-tuning on samples that a verifier accepts, and our
+task authoring is a variant of an existing construction. What the paper adds is the measurement around them: acquisition
+on held-out tasks from the system's own generator, transfer to an examination outside the training pipeline, and
+retention, on the same candidates.
 
-\paragraph{Iterative self-training on generated supervision.} Expert iteration alternates a slow expert with a learner that
-imitates it~\cite{anthony2017thinking}. For language models, STaR fine-tunes on self-generated rationales that reach the known
-answer~\cite{zelikman2022star}, ReST$^{EM}$ alternates sampling with fine-tuning on samples that a binary reward accepts and
-also reports transfer to related benchmarks~\cite{singh2023rest}, and rejection-sampling fine-tuning does the same in one
-round~\cite{yuan2023scaling}; Haluptzok et al.\ let the model write the problems as well, keeping those a Python interpreter
-verifies~\cite{haluptzok2022language}. Our loop is of this family: supervised fine-tuning on filtered samples, and we claim no novelty for that step. These works
-evaluate on the benchmark whose training split supplies the questions, or on a neighbouring one. We also hold out tasks from
-each generation's own generator, compare every candidate with the previously accepted model rather than only with the base,
-and report acquisition and transfer on the same candidates, where they diverge.
+\paragraph{Self-training on generated supervision.} Expert iteration alternates a slow expert with a learner that imitates
+it~\cite{anthony2017thinking}. For language models, STaR fine-tunes on self-generated rationales that reach the known
+answer~\cite{zelikman2022star}, ReST$^{EM}$ alternates sampling with fine-tuning on samples that a binary reward
+accepts~\cite{singh2023rest}, rejection-sampling fine-tuning does the same in one round~\cite{yuan2023scaling}, and
+Haluptzok et al.\ let the model write the problems as well, keeping those a Python interpreter
+verifies~\cite{haluptzok2022language}. For agents, Re-ReST trains on the agent's own successful
+trajectories~\cite{dou2024rerest} and SWE-Gym on trajectories that pass repository tests~\cite{pan2025swegym}. These works
+evaluate on the benchmark whose training split supplies the questions, or a neighbouring one; we also hold out tasks from
+each generation's generator and compare every candidate with the previously accepted model.
 
-\paragraph{Agent self-training on trajectories.} Re-ReST self-trains language agents on their own successful trajectories and
-repairs failed ones with a reflector that reads environment feedback~\cite{dou2024rerest}; SWE-Gym fine-tunes software agents on
-trajectories that pass repository tests~\cite{pan2025swegym}; Learn-by-interact synthesises trajectories from documentation and
-writes the instruction afterwards from the interaction, which its authors call backward
-construction~\cite{su2025learnbyinteract}. Our outcome-first authoring (\cref{sec:m-outcome}) is a variant of that idea, not
-a new one: the author model first proposes the files before and after, a teacher must reach the end state with the tool and
-the solution must replay, and only then is the request written, with a filter against requests that give the solution away.
-These studies train against a fixed benchmark; we iterate, accept candidates by rule and test retention. Most of our
-first-generation records come from a larger teacher, so that step is distillation as much as self-training. Our learner-only
-condition showed no transfer, but with fewer records and tasks and an incomplete evaluation; it does not contradict the
-self-training gains those works report.
+\paragraph{Writing the task after the solution.} Learn-by-interact synthesises trajectories from documentation and
+summarises each into an instruction, which its authors call backward construction~\cite{su2025learnbyinteract}; BAGEL and
+NNetNav label explored trajectories in hindsight~\cite{murty2024bagel,murty2024nnetnav}; OS-Genesis derives tasks from
+observed interface changes~\cite{sun2024osgenesis}; SWE-smith injects a fault into working code and writes the issue
+afterwards~\cite{yang2025swesmith}. Our outcome-first authoring (\cref{sec:m-outcome}) belongs to this family and differs
+in fixing the end state before any interaction, requiring the solution to re-run, and filtering requests that give the
+solution away. Most of our first-generation Vim records come from a larger teacher, so that step is knowledge
+distillation~\cite{hinton2015distilling} at least as much as self-training; transfer from the learner's own attempts
+alone was not shown here, in one small condition whose evaluation is excluded (\cref{sec:r-supervision}).
 
-\paragraph{Autonomous curricula and open-endedness.} POET co-evolves environments with the agents that solve
-them~\cite{wang2019poet}; Voyager proposes its own tasks and accumulates a library of verified skills without updating model
-parameters~\cite{wang2023voyager}; Absolute Zero trains a model on code-reasoning tasks it proposes, with a code executor as
-validator and reward~\cite{zhao2025absolutezero}. Curriculum learning orders examples by difficulty~\cite{bengio2009curriculum},
-and automatic curriculum learning adapts the task distribution to the learner~\cite{portelas2020automatic}. Our generators are
-simple instances: the Lua pool keeps programs the current model mispredicts, and the Vim authoring rule changes per generation.
-We claim no open-ended curriculum; we measure whether progress on generated tasks is also progress on a distribution the
-generator did not produce.
+\paragraph{Curricula, self-improvement and execution as supervision.} Open-ended and curriculum methods generate or order
+tasks for a learner~\cite{wang2019poet,wang2023voyager,zhao2025absolutezero,bengio2009curriculum,portelas2020automatic};
+self-modifying systems and meta-learning aim at systems that improve themselves or their own
+learning~\cite{schmidhuber2003godel,zhang2025dgm,cai2026nosecondrun,finn2017maml}; execution has long served as a
+target~\cite{zaremba2014learning,gu2024cruxeval}, as a filter~\cite{wang2018robust} and as a verifiable reward for
+policy-gradient training~\cite{lambert2024tulu3,guo2025deepseekr1,yu2025dapo}. Our generators are simple curricula and
+our verifier is of the same kind; we claim no open-ended curriculum, no self-modification and no learning to learn, and
+our results say nothing about policy-gradient training.
 
-\paragraph{Verifiable and execution-based supervision.} Program execution has long served as a target, as in learning to
-predict program output~\cite{zaremba2014learning,gu2024cruxeval}, and as a filter on generated programs~\cite{wang2018robust}.
-Reinforcement learning with verifiable rewards, a term from Lambert et al.~\cite{lambert2024tulu3}, optimises a policy-gradient
-objective against a programmatic checker~\cite{guo2025deepseekr1,yu2025dapo}. We use the same kind of verifier but not that
-objective: every update here is supervised fine-tuning of a low-rank adapter on records the environment verified, and our
-results say nothing about policy-gradient training.
-
-\paragraph{Continual learning.} Sequential training can erase earlier competence~\cite{mccloskey1989catastrophic}; remedies
-include penalising changes to important weights~\cite{kirkpatrick2017overcoming} and replaying stored
-experience~\cite{rolnick2019experience}, and models trained recursively on generated data can lose the tails of the original
-distribution~\cite{shumailov2024collapse}. Our iterative protocol replays earlier verified records and applies a retention rule with a fixed margin. This is narrower
-than the task-incremental benchmarks of that literature: the candidates met the rule on earlier generations' held-out tasks
-within one environment, which is not absence of forgetting in general. We use the word continuous for the process and keep
-the literature's meaning of what is required of it (\cref{sec:introduction}).
-
-\paragraph{Generalisation and benchmark contamination.} Accuracy can fall on a fresh sample of nominally the same
-distribution~\cite{recht2019imagenet}, public test items can enter pre-training data~\cite{sainz2023nlp}, and privately or
-freshly generated items limit that risk~\cite{white2025livebench}. Our two examinations differ here: the Lua items
-are generated privately by the examiner, while the Vim examination tasks are public and may be in the pre-training data of the
-learner, the teacher and the task author. Both are excluded from the training pipeline; only the first is also
-resistant to contamination.
-
-\paragraph{Recursive self-improvement and learning to learn.} G\"odel machines formalise provably beneficial
-self-modification~\cite{schmidhuber2003godel}, recent systems apply empirical self-modification to coding
-agents~\cite{zhang2025dgm} and to the training pipeline itself~\cite{cai2026nosecondrun}, and meta-learning optimises for fast
-adaptation to new tasks~\cite{finn2017maml}. A claim of either kind requires later rounds to improve faster or more cheaply on matched
-new tasks. We report no such result: independent-examination gains were not shown after the first generation, and learning
-efficiency across generations was not established.
+\paragraph{Continual learning and contamination.} Sequential training can erase earlier
+competence~\cite{mccloskey1989catastrophic}; remedies include penalising changes to important
+weights~\cite{kirkpatrick2017overcoming} and replaying stored experience~\cite{rolnick2019experience}, and models trained
+recursively on generated data can lose the tails of the original distribution~\cite{shumailov2024collapse}. Our Vim
+protocol replays earlier verified records and applies a retention rule within one environment, which is narrower than the
+task-incremental benchmarks of that literature. Accuracy can fall on a fresh sample of nominally the same
+distribution~\cite{recht2019imagenet} and public test items can enter pre-training data~\cite{sainz2023nlp}, a risk that
+privately generated items limit~\cite{white2025livebench}: our Lua examination is private, our Vim examination public.

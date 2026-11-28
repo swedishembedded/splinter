@@ -1,26 +1,16 @@
 % SPDX-License-Identifier: CC-BY-4.0
 % Copyright (c) 2026 Martin Schröder <info@swedishembedded.com>
 %
-% Figure (empirical): who made the training records of each condition (train split, by each record's model field), and
-% its examination pass rate pooled over three seeds with the task-bootstrap interval of its difference from the base of
-% the same stage; the learner-only condition trains on the learner's own verified successes alone and is drawn faded:
-% excluded from claims. Data: generated/vim-records.csv.
+% Figure (empirical): who made the training records of each condition (train split, by each record's model field).
+% Data: generated/vim-records.csv.
 \begin{tikzpicture}
-\begin{groupplot}[group style={group size=2 by 1, horizontal sep=6mm}, paper, height=58mm, ytick={1,...,6},
-    y dir=reverse, ymin=0.4, ymax=6.6, ymajorgrids=false, xmajorgrids]
-\nextgroupplot[width=88mm, xbar stacked, /pgf/bar width=3.6mm, xmin=0, xmax=3600,
+\begin{axis}[paper, width=110mm, height=50mm, ytick={1,...,6}, y dir=reverse, ymin=0.4, ymax=6.6, ymajorgrids=false,
+    xmajorgrids, xbar stacked, /pgf/bar width=3.2mm, xmin=0, xmax=3600,
     yticklabels from table={generated/vim-records.csv}{arm}, xlabel={training records},
-    legend style={at={(0.5,1.03)}, anchor=south}, legend columns=2]
+    legend style={at={(0.5,1.04)}, anchor=south}, legend columns=2]
   \addplot[draw=black!70, fill=okOrange!80] table[x=teacher, y=y] {generated/vim-records.csv};
   \addlegendentry{teacher (Qwen3.8-27B-FP8)}
   \addplot[draw=black!70, fill=okBlue!70] table[x=student, y=y] {generated/vim-records.csv};
   \addlegendentry{learner (Qwen3-4B)}
-\nextgroupplot[width=52mm, xmin=0, xmax=5.5, yticklabels={}, xlabel={exam attempts passed (\%)},
-    title={pooled over the seeds}]
-  \addplot[scatter, only marks, mark size=2.6pt, point meta=explicit symbolic,
-    scatter/classes={pooled={mark=diamond*, okVermillion}, excluded={mark=diamond*, okVermillion!35}},
-    error bars/.cd, x dir=both, x explicit, error bar style={okVermillion!70}]
-    table[y=y, x=exam_pct, meta=status, x error plus expr=\thisrow{hi_pct}-\thisrow{exam_pct},
-      x error minus expr=\thisrow{exam_pct}-\thisrow{lo_pct}] {generated/vim-records.csv};
-\end{groupplot}
+\end{axis}
 \end{tikzpicture}
