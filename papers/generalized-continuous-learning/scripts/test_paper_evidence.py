@@ -1,0 +1,236 @@
+#!/usr/bin/env python3
+# SPDX-License-Identifier: Apache-2.0
+# Copyright (c) 2026 Martin Schröder <info@swedishembedded.com>
+#
+# Swedish Embedded AB implements evaluation pipelines in which every test is run over its declared unit of analysis and
+# every published claim is computed from the evidence, for its clients. If your team needs expertise in auditing what a
+# model evaluation actually shows, you can procure our services by sending an email to info@swedishembedded.com.
+
+"""The paper's statistics layer, evidence invariants, claim registry and compute accounting, against the committed data."""
+
+import copy
+import itertools
+import json
+import re
+import sys
+import unittest
+from pathlib import Path
+
+PAPER = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(PAPER / "scripts"))
+import paper_claims  # noqa: E402
+import paper_compute  # noqa: E402
+import paper_evidence  # noqa: E402
+import paper_stats  # noqa: E402
+
+DATA = str(PAPER / "data")
+
+
+def brute_force_task_tests(tasks, attempts, wins, losses):
+    """Every (task wins, task losses) a split of the paired slot wins and losses over the tasks can give."""
+    cells = [(w, l) for w in range(attempts + 1) for l in range(attempts + 1 - w)]
+    seen = set()
+    for split in itertools.product(cells, repeat=tasks):
+        if sum(w for w, _ in split) == wins and sum(l for _, l in split) == losses:
+            seen.add((sum(w > l for w, l in split), sum(l > w for w, l in split)))
+    return seen
+
+
+class TaskLevelBounds(unittest.TestCase):
+    def test_the_bounds_are_the_extremes_over_every_split_of_the_slot_counts_over_tasks(self):
+        for tasks, attempts, wins, losses in ((3, 2, 3, 1), (3, 3, 4, 2), (4, 2, 2, 2), (2, 4, 5, 1), (3, 4, 0, 3)):
+            ps = [paper_stats.sign_p(w, l) for w, l in brute_force_task_tests(tasks, attempts, wins, losses)]
+            b = paper_stats.task_sign_bounds(tasks, attempts, wins, losses)
+            self.assertAlmostEqual(b["p_low"], min(ps), msg=(tasks, attempts, wins, losses))
+            self.assertAlmostEqual(b["p_high"], max(ps), msg=(tasks, attempts, wins, losses))
+
+    def test_a_large_slot_level_gain_is_significant_over_tasks_however_the_slots_fall(self):
+        # 79 slot wins fill at least 20 of the 56 tasks; the 3 losses are at most 3 losing tasks
+        b = paper_stats.task_sign_bounds(56, 4, 79, 3)
+        self.assertAlmostEqual(b["p_high"], paper_stats.sign_p(20, 3))
+        self.assertLess(b["p_high"], 0.001)
+
+    def test_eleven_passing_attempts_may_be_three_exams_so_the_task_level_test_is_undetermined(self):
+        b = paper_stats.task_sign_bounds(100, 4, 11, 0)
+        self.assertAlmostEqual(b["p_low"], 2 ** -11)
+        self.assertAlmostEqual(b["p_high"], 0.125)
+
+
+class Outcomes(unittest.TestCase):
+    def test_an_improvement_is_supported_only_when_the_whole_range_of_the_task_level_p_clears_alpha(self):
+        f = paper_stats.improvement_outcome
+        self.assertEqual(f(p_low=1e-9, p_high=1e-4, reverse_p_high=1.0, alpha=0.05, excluded=False), "improvement supported")
+        self.assertEqual(f(p_low=1e-9, p_high=0.125, reverse_p_high=1.0, alpha=0.05, excluded=False), "inconclusive")
+        self.assertEqual(f(p_low=0.9, p_high=1.0, reverse_p_high=0.01, alpha=0.05, excluded=False), "regression supported")
+        self.assertEqual(f(p_low=1e-9, p_high=1e-9, reverse_p_high=1.0, alpha=0.05, excluded=True), "excluded")
+
+    def test_retention_is_non_inferiority_against_the_margin_not_the_absence_of_a_significant_loss(self):
+        f = paper_stats.retention_outcome
+        self.assertEqual(f(interval=(-0.015, 0.12), margin=0.05, excluded=False), "retention supported")
+        self.assertEqual(f(interval=(-0.08, 0.03), margin=0.05, excluded=False), "inconclusive")
+        self.assertEqual(f(interval=(-0.12, -0.01), margin=0.05, excluded=False), "regression supported")
+        self.assertEqual(f(interval=None, margin=0.05, excluded=False), "inconclusive")
+        self.assertEqual(f(interval=(0.1, 0.2), margin=0.05, excluded=True), "excluded")
+
+
+class UnitAudit(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.ev = paper_evidence.load(DATA)
+        cls.c = {c["id"]: c for c in cls.ev["comparisons"]}
+
+    def test_the_revised_protocol_tests_are_over_attempt_slots_and_the_initial_protocol_and_arms_over_tasks(self):
+        self.assertEqual(self.c["B/8B/g1/target"]["unit"], "attempt slot")
+        self.assertEqual(self.c["B-R/4B/g3/s2/exam"]["unit"], "attempt slot")
+        self.assertEqual(self.c["A/4B/g1/exam"]["unit"], "task")
+        self.assertEqual(self.c["arms/g/exam"]["unit"], "task")
+        self.assertEqual(self.c["lua/step1"]["unit"], "program family and lineage")
+
+    def test_the_task_level_test_of_a_slot_level_record_is_a_bound_never_the_recorded_p(self):
+        target, exam = self.c["B/8B/g1/target"], self.c["B/4B/g1/exam"]
+        self.assertEqual((target["tasks"], target["wins"] + target["losses"]), (56, 82))
+        self.assertIsNone(target["task_p"])
+        self.assertLess(target["task_p_high"], 0.05)
+        self.assertEqual(target["outcome"], "improvement supported")
+        self.assertGreater(exam["task_p_high"], 0.05)
+        self.assertEqual(exam["outcome"], "inconclusive")
+
+    def test_an_evaluation_above_the_uncounted_bound_is_excluded(self):
+        self.assertEqual(self.c["B/8B/g1/exam"]["outcome"], "excluded")
+        self.assertEqual(self.c["A/8B/g1/exam"]["outcome"], "excluded")
+
+    def test_seed_pooled_counts_are_not_a_test_and_share_one_champion_measurement(self):
+        pooled = self.c["B-R/8B/g2/pooled/target"]
+        self.assertEqual(pooled["unit"], "attempt slot, summed over training seeds")
+        self.assertGreater(pooled["wins"] + pooled["losses"], pooled["tasks"])
+        self.assertTrue(pooled["shared_baseline"])
+        self.assertIsNone(pooled["task_p"])
+        self.assertEqual(pooled["outcome"], "inconclusive")
+        self.assertEqual((pooled["seeds"], pooled["seeds_positive"]), (4, 4))
+
+    def test_revised_protocol_retention_passed_its_gate_but_non_inferiority_is_not_computable(self):
+        r = self.c["B/8B/g3/retention-g2"]
+        self.assertTrue(r["gate_passed"])
+        self.assertEqual(r["outcome"], "inconclusive")
+        self.assertEqual(self.c["A/4B/g2/retention-g1"]["outcome"], "retention supported")
+
+
+class Invariants(unittest.TestCase):
+    def setUp(self):
+        self.ev = paper_evidence.load(DATA)
+
+    def broken(self, cid, **changes):
+        cs = copy.deepcopy(self.ev["comparisons"])
+        target = next(c for c in cs if c["id"] == cid)
+        for k, v in changes.items():
+            if isinstance(v, dict):
+                target[k].update(v)
+            else:
+                target[k] = v
+        return cs
+
+    def test_the_committed_evidence_meets_every_invariant(self):
+        paper_evidence.check_invariants(self.ev["comparisons"])
+
+    def test_a_task_level_test_with_more_discordant_units_than_tasks_fails_the_build(self):
+        with self.assertRaisesRegex(paper_evidence.EvidenceError, "paired units"):
+            paper_evidence.check_invariants(self.broken("B/8B/g1/target", unit="task"))
+
+    def test_counts_out_of_order_an_irreproducible_p_and_an_interval_missing_its_estimate_fail(self):
+        for cid, changes, message in (
+                ("B/8B/g2/exam", {"candidate": {"passed": 401}}, "passed <= counted <= scheduled"),
+                ("A/4B/g2/exam", {"p_recorded": 0.01}, "p-value"),
+                ("A/4B/g2/exam", {"interval": (0.01, 0.02)}, "interval"),
+                ("B/8B/g1/exam", {"outcome": "improvement supported"}, "excluded"),
+                ("B/4B/g2/target", {"promoted": True}, "promotion")):
+            with self.assertRaisesRegex(paper_evidence.EvidenceError, message, msg=cid):
+                paper_evidence.check_invariants(self.broken(cid, **changes))
+
+
+class Claims(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.ev = paper_evidence.load(DATA)
+        cls.registry = json.loads((PAPER / "data" / "claims.json").read_text())
+        cls.claims = {c["id"]: c for c in cls.registry["claims"]}
+
+    def test_every_committed_status_is_the_one_computed_from_the_evidence(self):
+        self.assertEqual(paper_claims.evaluate(self.registry, self.ev), self.registry)
+
+    def test_every_claim_states_its_question_protocol_unit_comparison_and_evidence(self):
+        for c in self.registry["claims"]:
+            for field in ("id", "question", "protocol", "analysis_unit", "comparison", "evidence", "status", "registered",
+                          "eligible_for_abstract"):
+                self.assertIn(field, c, c.get("id"))
+            self.assertIn(c["status"], paper_stats.OUTCOMES + paper_claims.ENGINEERING)
+            for path in c["evidence"]:
+                self.assertTrue((PAPER / path).is_file(), f"{c['id']}: {path}")
+
+    def test_the_statuses_the_audit_decides(self):
+        status = {k: v["status"] for k, v in self.claims.items()}
+        self.assertEqual(status["vim-transfer-arms"], "improvement supported")
+        self.assertEqual(status["lua-total-gain"], "improvement supported")
+        self.assertEqual(status["vim-b-exam-8b-g1"], "excluded")
+        self.assertEqual(status["vim-b-exam-steps"], "inconclusive")
+        self.assertEqual(status["vim-b-heldout-steps-8b"], "inconclusive")
+        self.assertEqual(status["vim-br-exam"], "inconclusive")
+        self.assertEqual(status["learning-efficiency"], "inconclusive")
+
+    def test_nothing_excluded_or_inconclusive_is_eligible_for_the_abstract_as_a_confirmed_result(self):
+        for c in self.registry["claims"]:
+            if c["eligible_for_abstract"] == "as confirmed":
+                self.assertIn(c["status"], ("improvement supported", "retention supported", "regression supported",
+                                            "exercised"), c["id"])
+            if c["protocol"] == "A":  # the earlier runs are an integrity record, not a result of the paper
+                self.assertEqual((c["eligible_for_abstract"], c["placement"]), ("no", "appendix (integrity record)"), c["id"])
+
+    def test_a_claim_resting_on_an_excluded_comparison_cannot_be_supported(self):
+        registry = {"claims": [{"id": "x", "rule": "all improvement", "comparisons": ["A/4B/g1/exam", "B/8B/g1/exam"]}],
+                    "ledger": []}
+        self.assertEqual(paper_claims.evaluate(registry, self.ev)["claims"][0]["status"], "excluded")
+
+    def test_the_achievement_ledger_rows_are_backed_by_claims_and_agree_with_them(self):
+        rows = {r["capability"]: r for r in self.registry["ledger"]}
+        self.assertEqual(len(rows), 14)
+        for r in rows.values():
+            self.assertIn(r["claim"], self.claims, r["capability"])
+        self.assertEqual(rows["Continue improving on independent exams"]["status"], "not established")
+        self.assertEqual(rows["Continue improving on authored tasks"]["status"], "observed across multiple steps")
+        self.assertEqual(rows["Acquire transferable Vim capabilities"]["status"], "demonstrated under tested conditions")
+        self.assertEqual(rows["Improve efficiency of acquiring new skills"]["status"], "not established")
+
+
+class Compute(unittest.TestCase):
+    def setUp(self):
+        self.acc = paper_compute.accounting(DATA, paper_evidence.load(DATA))
+
+    def test_accelerator_time_is_reported_only_where_the_evidence_names_the_devices(self):
+        for row in self.acc["rows"]:
+            if row["gpu_hours"] is not None:
+                self.assertEqual(row["devices"], 1, row["stage"])
+        self.assertTrue(any(r["gpu_hours"] is not None for r in self.acc["rows"]))
+
+    def test_what_cannot_be_reconstructed_is_listed_and_never_given_a_number(self):
+        missing = {m["quantity"] for m in self.acc["missing"]}
+        for needed in ("evaluation accelerator time", "iterative-protocol training time", "rollout tokens",
+                       "authoring tokens"):
+            self.assertIn(needed, missing)
+        self.assertGreaterEqual(len(self.acc["missing"]), 8)
+
+
+class Macros(unittest.TestCase):
+    def test_every_evidence_key_and_claim_the_sources_cite_is_generated(self):
+        ev = paper_evidence.load(DATA)
+        keys = set(paper_evidence.facts(ev, paper_compute.accounting(DATA, ev)))
+        registry = json.loads((PAPER / "data" / "claims.json").read_text())
+        claims = {c["id"] for c in registry["claims"]}
+        sources = "\n".join(p.read_text() for p in sorted(PAPER.rglob("*.tex")))
+        self.assertEqual(sorted(set(re.findall(r"\\ev\{([^}]*)\}", sources)) - keys), [])
+        self.assertEqual(sorted(set(re.findall(r"\\claim(?:status)?\{([^}]*)\}", sources)) - claims), [])
+        for k in ("B/8B/g2/target/wins", "arms/g/exam/task-p", "lua/gen4-over-base/diff-pp", "compute/arms/b/train-gpu-hours",
+                  "B-R/4B/g3/pooled/exam/seeds-positive", "practice/g-s3/all/wins"):
+            self.assertIn(k, keys)
+
+
+if __name__ == "__main__":
+    unittest.main()

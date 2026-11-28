@@ -20,23 +20,16 @@ import math
 import os
 import sys
 
+import paper_claims
+import paper_compute
+import paper_evidence
+from paper_evidence import Tex, fmt_p
+from paper_stats import ALPHA, wilson
+
 ARMS = ["b", "c", "d", "f", "g"]
 # The arms by their training material; the registration's letters stay in the appendix and the evidence's file names.
 LABEL = {"b": "all verified", "c": "one per task", "d": "productive actions", "f": "shuffled requests",
          "g": "outcome first", "s": "student only"}
-Z = 1.959963984540054
-
-
-def wilson(k: int, n: int) -> tuple[float, float]:
-    """95% Wilson score interval of a binomial proportion k/n."""
-    if n == 0:
-        return (math.nan, math.nan)
-    p = k / n
-    d = 1 + Z * Z / n
-    c = (p + Z * Z / (2 * n)) / d
-    h = Z * math.sqrt(p * (1 - p) / n + Z * Z / (4 * n * n)) / d
-    return (0.0 if k == 0 else max(0.0, c - h), min(1.0, c + h))
-
 
 def write_csv(path: str, header: list[str], rows: list[list]) -> None:
     with open(path, "w", newline="") as f:
@@ -44,13 +37,6 @@ def write_csv(path: str, header: list[str], rows: list[list]) -> None:
         w.writerow(header)
         for r in rows:
             w.writerow([f"{v:.6g}" if isinstance(v, float) else v for v in r])
-
-
-def fmt_p(p: float) -> str:
-    if p < 1e-4:
-        m, e = f"{p:.1e}".split("e")
-        return f"${m}\\times 10^{{{int(e)}}}$"
-    return f"{p:.2g}" if p < 0.01 else f"{p:.3f}".rstrip("0")
 
 
 def g2_macros(prefix: str, e: dict) -> dict:
@@ -94,37 +80,138 @@ def vim_generations(size: str, rerun: dict, replicates: dict) -> list[dict]:
     return rows
 
 
-def holm(ps: list[float], alpha: float = 0.05) -> list[bool]:
-    """Holm's step-down rejections of a family of p-values at level alpha, in the order given."""
-    reject = [False] * len(ps)
-    for rank, i in enumerate(sorted(range(len(ps)), key=lambda i: ps[i])):
-        if ps[i] > alpha / (len(ps) - rank):
-            break
-        reject[i] = True
-    return reject
-
-
-def vim_steps(rerun: dict) -> list[dict]:
-    """The registered exam comparisons of one size's rerun: each generation against the champion it faced (the base for
-    generation 1), one-sided sign test over exams with Holm over the size's generations. A comparison with more uncounted
-    slots than the registered 2% bound is reported and excluded from claims. The interval is Newcombe's for a difference
-    of two proportions from the arms' Wilson intervals: the committed evidence holds counts, not per-exam outcomes, so the
-    pairing is not used and the interval is wider than a paired one."""
+def vim_steps(rerun: dict, model: str = "4B") -> list[dict]:
+    """The registered exam comparisons of one size's lineage: each generation against the champion it faced (the base for
+    generation 1). The registered test is a one-sided sign test over exams with Holm over the size's generations; the
+    evidence holds the stage's test over paired attempt slots instead, so a comparison holds only when the task-level
+    test is significant however the slot counts fall over the exams, and is otherwise not computable from the evidence.
+    A comparison with more uncounted slots than the registered 2% bound is excluded. The interval is Newcombe's for a
+    difference of two proportions: it uses neither the pairing nor the exams the attempts belong to (descriptive)."""
     rows = []
-    for g in rerun["generations"]:
-        e = next(e for e in g["evaluations"] if e["purpose"] == "exam")
-        against = e["baseline"]["model"]
-        before = "base" if not against.startswith("champion:") else against.rsplit("-g", 1)[1]
-        (k1, n1), (k0, n0) = ((e[s]["passed"], e[s]["counted"]) for s in ("candidate", "baseline"))
-        p1, p0 = k1 / n1, k0 / n0
-        (l1, u1), (l0, u0) = wilson(k1, n1), wilson(k0, n0)
-        d = p1 - p0
-        rows.append({"label": f"{g['generation']} vs {before}", "after": (k1, n1), "before": (k0, n0), "diff": 100 * d,
-                     "lo": 100 * (d - math.hypot(p1 - l1, u0 - p0)), "hi": 100 * (d + math.hypot(u1 - p1, p0 - l0)),
-                     "p": e["p_one_sided"], "excluded": 1 if e["unpaired_slots"] > 0.02 * e["baseline"]["trials"] else 0})
-    for r, rejected in zip(rows, holm([r["p"] for r in rows])):
-        r["holds"] = 1 if rejected and not r["excluded"] else 0
+    for c in paper_evidence.finish(paper_evidence.protocol_b(rerun, model)):
+        if c["purpose"] != "exam":
+            continue
+        a, b = c["candidate"], c["baseline"]
+        lo, hi = c["attempt_interval"]
+        rows.append({"label": f"{c['generation']} vs {c['against'].split()[-1]}", "after": (a["passed"], a["counted"]),
+                     "before": (b["passed"], b["counted"]), "diff": 100 * paper_evidence.rate_diff(c), "lo": 100 * lo,
+                     "hi": 100 * hi, "outcome": c["outcome"], "excluded": int(c["excluded"]),
+                     "holds": int(c["outcome"] == "improvement supported"),
+                     "decidable": int(c["excluded"] or c["task_p_high"] <= ALPHA or c["task_p_low"] > ALPHA)})
     return rows
+
+
+GENERATED = "% Generated by scripts/paper_data.py from data/; do not edit.\n"
+
+
+def tex(v) -> str:
+    """A value as LaTeX text; a value that is already LaTeX (paper_evidence.Tex) passes through."""
+    if isinstance(v, Tex):
+        return v
+    return str(v).replace("\\", "/").replace("&", "\\&").replace("%", "\\%").replace("_", "\\_").replace("#", "\\#")
+
+
+def write_rows(out: str, name: str, rows: list[list]) -> None:
+    with open(os.path.join(out, name), "w") as f:
+        f.write(GENERATED + "".join(" & ".join(tex(v) for v in r) + " \\\\\n" for r in rows))
+
+
+def write_evidence(data: str, out: str) -> None:
+    """The evidence layer's products: every number as \\ev{key}, every claim's status as \\claim{id}, and the tables of
+    the claims, the achievement ledger, the unit audit, the iterative protocol, its training-step replications, the Lua
+    steps and the compute accounting. Fails when data/claims.json is not what the evidence gives."""
+    ev = paper_evidence.load(data)
+    with open(os.path.join(data, "claims.json")) as f:
+        registry = json.load(f)
+    if paper_claims.evaluate(registry, ev) != registry:
+        raise SystemExit("data/claims.json is not what the evidence gives; run `make claims`")
+    acc = paper_compute.accounting(data, ev)
+    facts = paper_evidence.facts(ev, acc)
+    for c in registry["claims"]:
+        facts[f"claim/{c['id']}/status"] = c["status"]
+        facts[f"claim/{c['id']}/observed"] = "yes" if c["observed"] else "no"
+        facts[f"claim/{c['id']}/abstract"] = c["eligible_for_abstract"]
+    for r in registry["ledger"]:
+        facts[f"ledger/{r['claim']}"] = r["status"]
+    with open(os.path.join(out, "evidence.tex"), "w") as f:
+        f.write(GENERATED +
+                "% \\ev{key}: a number or label of the evidence; \\claim{id}: the computed status of a claim of data/claims.json.\n"
+                "\\newcommand{\\ev}[1]{\\ifcsname ev@#1\\endcsname\\csname ev@#1\\endcsname\\else"
+                "\\errmessage{No evidence key #1 (see generated/evidence-keys.csv)}\\fi}\n"
+                "\\newcommand{\\claim}[1]{\\ev{claim/#1/status}}\n"
+                + "".join(f"\\expandafter\\def\\csname ev@{k}\\endcsname{{{tex(v)}}}\n" for k, v in sorted(facts.items())))
+    write_csv(os.path.join(out, "evidence-keys.csv"), ["key", "value"], [[k, v] for k, v in sorted(facts.items())])
+
+    cs = ev["comparisons"]
+    crow = []
+    for c in cs:
+        a, b = c["candidate"] or {}, c["baseline"] or {}
+        iv, kind = (c["interval"], c["interval_kind"]) if c["interval"] else (c["attempt_interval"], "attempts as independent")
+        crow.append([c["id"], c["protocol"], c["model"], c["generation"], c["seed"] or "", c["purpose"], c["unit"],
+                     a.get("passed", ""), a.get("counted", ""), b.get("passed", ""), b.get("counted", ""),
+                     100 * c["diff"], 100 * iv[0] if iv else "", 100 * iv[1] if iv else "", kind if iv else "",
+                     c["wins"] if c["wins"] is not None else "", c["losses"] if c["losses"] is not None else "",
+                     c["task_p_low"] if c["task_p_low"] is not None else "",
+                     c["task_p_high"] if c["task_p_high"] is not None else "", int(c["excluded"]), c["outcome"]])
+    write_csv(os.path.join(out, "comparisons.csv"),
+              ["id", "protocol", "model", "generation", "seed", "purpose", "unit", "cand_passes", "cand_counted",
+               "base_passes", "base_counted", "diff_pp", "lo_pp", "hi_pp", "interval", "wins", "losses", "task_p_low",
+               "task_p_high", "excluded", "outcome"], crow)
+
+    write_rows(out, "claims-table.tex", [[Tex(f"\\texttt{{{c['id']}}}"), c["question"], c["analysis_unit"],
+                                          "yes" if c["registered"] else "no", c["status"]] for c in registry["claims"]])
+    write_rows(out, "ledger.tex", [[r["capability"], r["status"], Tex(f"\\texttt{{{r['claim']}}}")] for r in registry["ledger"]])
+
+    def pair(s):
+        return f"{s['passed']}/{s['counted']}"
+
+    def task_p(c):
+        if c["task_p"] is not None:
+            return fmt_p(c["task_p"])
+        return "none" if c["task_p_high"] is None else Tex(f"{fmt_p(c['task_p_low'])} to {fmt_p(c['task_p_high'])}")
+
+    kinds = {"target": "own held-out tasks", "retention": "earlier held-out tasks", "exam": "exams"}
+    steps = []
+    for c in cs:
+        if c["protocol"] == "B":
+            what = kinds[c["purpose"]] if c["purpose"] != "retention" else f"generation {c['id'][-1]} held-out tasks"
+            steps.append([f"{c['model']} generation {c['generation']} vs {c['against']}", what, pair(c["candidate"]),
+                          pair(c["baseline"]), Tex(f"${100 * c['diff']:+.2f}$"), f"{c['wins']}/{c['losses']}", task_p(c),
+                          c["outcome"]])
+    write_rows(out, "iterative-steps.tex", steps)
+    reps = []
+    for c in cs:
+        if c["unit"] == paper_evidence.POOLED:
+            seeds = [s for s in cs if s["protocol"] == "B-R" and s["seed"] and (s["model"], s["generation"]) ==
+                     (c["model"], c["generation"]) and s["id"].rsplit("/", 1)[1] == c["id"].rsplit("/", 1)[1]]
+            what = kinds[c["purpose"]] if c["purpose"] != "retention" else f"generation {c['id'][-1]} held-out tasks"
+            reps.append([f"{c['model']} generation {c['generation']}", what, c["seeds"],
+                         ", ".join(str(s["candidate"]["passed"]) for s in seeds), pair(c["baseline"]),
+                         f"{c['seeds_positive']}/{c['seeds_negative']}", f"{c['wins']}/{c['losses']}", c["outcome"]])
+    write_rows(out, "replication-steps.tex", reps)
+
+    by_file: dict[str, dict] = {}
+    for c in cs:
+        if c["wins"] is not None:
+            e = by_file.setdefault((c["evidence"], c["unit"]), {"n": 0, "meta": c["metadata_test"]})
+            e["n"] += 1
+    how = {paper_evidence.TASK: "recorded", paper_evidence.SLOT: "bounds only",
+           paper_evidence.POOLED: "no (shared tasks and champion)"}
+    write_rows(out, "unit-audit.tex", [[Tex(f"\\nolinkurl{{{f.split('data/')[-1]}}}"), e["n"], unit, e["meta"] or "not stated",
+                                        how[unit]] for (f, unit), e in sorted(by_file.items())])
+
+    names = {"lua/step1": "Generation 1 vs base", "lua/step2": "Generation 2 vs 1", "lua/step3": "Generation 3 vs 2",
+             "lua/step4": "Generation 4 vs 3", "lua/gen4-over-base": "Generation 4 vs base",
+             "lua/gen4-over-base/new-families": Tex("\\quad never-examined families")}
+    write_rows(out, "lua-steps.tex", [
+        [names[c["id"]], f"{100 * c['after_share']:.2f}%", f"{100 * c['before_share']:.2f}%",
+         Tex(f"${100 * c['diff']:+.2f}$ [${100 * c['interval'][0]:+.2f}$, ${100 * c['interval'][1]:+.2f}$]"), c["outcome"]]
+        for c in cs if c["protocol"] == "lua"])
+
+    write_rows(out, "compute-accounting.tex", [
+        [r["stage"], r["scope"], r["work"], f"{r['gpu_hours']:.2f}" if r["gpu_hours"] is not None else "not recorded"]
+        for r in acc["rows"]])
+    write_rows(out, "compute-missing.tex", [[m["quantity"], m["scope"], m["reason"]] for m in acc["missing"]])
 
 
 def main(data: str, out: str) -> None:
@@ -279,12 +366,12 @@ def main(data: str, out: str) -> None:
     for size in ("4B", "8B"):
         rerun = json.load(open(os.path.join(ev, "loop", f"rerun-{size.lower()}.json")))
         vim_tab.append(f"\\multicolumn{{5}}{{@{{}}l}}{{\\emph{{Qwen3-{size}}}}} \\\\")
-        for x, r in enumerate(vim_steps(rerun), start=1):
+        for x, r in enumerate(vim_steps(rerun, size), start=1):
             vim_cmp.append([size, x, r["label"], r["diff"], r["lo"], r["hi"], r["holds"], r["excluded"]])
             gen, before = r["label"].split(" vs ")
             pct = lambda kn: f"{100 * kn[0] / kn[1]:.2f}\\%"
-            verdict = ("excluded$^\\dagger$" if r["excluded"] else
-                       "holds" if r["holds"] else "does not hold")
+            verdict = ("excluded$^\\dagger$" if r["excluded"] else "holds" if r["holds"] else
+                       "does not hold" if r["decidable"] else "not computable$^\\ddagger$")
             vim_tab.append(f"\\quad Generation {gen} vs {before} & {pct(r['after'])} & {pct(r['before'])} & "
                            f"${r['diff']:+.2f}$ [${r['lo']:+.2f}$, ${r['hi']:+.2f}$] & {verdict} \\\\")
     write_csv(os.path.join(out, "vim-steps.csv"), ["size", "x", "label", "diff", "lo", "hi", "holds", "excluded"], vim_cmp)
@@ -470,3 +557,4 @@ def main(data: str, out: str) -> None:
 
 if __name__ == "__main__":
     main(sys.argv[1], sys.argv[2])
+    write_evidence(sys.argv[1], sys.argv[2])

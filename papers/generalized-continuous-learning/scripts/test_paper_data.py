@@ -16,22 +16,26 @@ from pathlib import Path
 PAPER = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(PAPER / "scripts"))
 import paper_data  # noqa: E402
+import paper_stats  # noqa: E402
 
 
-def exam(stage, against, base, cand, p, unpaired=0):
-    return {"stage": stage, "purpose": "exam", "p_one_sided": p, "unpaired_slots": unpaired,
+def exam(stage, against, base, cand, wins, losses, unpaired=0):
+    return {"stage": stage, "purpose": "exam", "decision": "inconclusive", "wins": wins, "losses": losses,
+            "p_one_sided": paper_stats.sign_p(wins, losses), "unpaired_slots": unpaired,
+            "difference": cand[0] / cand[1] - base[0] / base[1],
             "baseline": {"model": against, "trials": 400, "passed": base[0], "counted": base[1]},
-            "candidate": {"passed": cand[0], "counted": cand[1]}}
+            "candidate": {"model": "candidate", "trials": 400, "passed": cand[0], "counted": cand[1]}}
 
 
-def rerun(base_uncounted=3):
-    return {"generations": [
+def rerun(base_uncounted=3, first_passes=11):
+    return {"test": "exact one-sided paired sign test over tasks", "generations": [
         {"generation": 1, "run": "s-g1", "promoted": True, "evaluations": [
-            exam("eval-exam", "brain:Qwen/Qwen3-4B", (0, 400 - base_uncounted), (11, 400), 0.0005, base_uncounted)]},
+            exam("eval-exam", "brain:Qwen/Qwen3-4B", (0, 400 - base_uncounted), (first_passes, 400), first_passes, 0,
+                 base_uncounted)]},
         {"generation": 2, "run": "s-g2", "promoted": False, "evaluations": [
-            exam("eval-exam-g2", "champion:s-g1", (12, 400), (11, 400), 0.67)]},
+            exam("eval-exam-g2", "champion:s-g1", (12, 400), (11, 400), 10, 11)]},
         {"generation": 3, "run": "s-g3", "promoted": True, "evaluations": [
-            exam("eval-exam-g3", "champion:s-g1", (12, 400), (13, 400), 0.03)]},
+            exam("eval-exam-g3", "champion:s-g1", (12, 400), (13, 400), 11, 10)]},
     ]}
 
 
@@ -69,12 +73,14 @@ class VimSteps(unittest.TestCase):
     def test_each_generation_is_compared_with_the_champion_it_faced(self):
         self.assertEqual([r["label"] for r in paper_data.vim_steps(rerun())], ["1 vs base", "2 vs 1", "3 vs 1"])
 
-    def test_holm_over_the_generations_of_a_size_decides_which_comparisons_hold(self):
-        # 0.03 alone would pass at 0.05, but is the second smallest of three: it must clear 0.05 / 2
-        self.assertEqual([r["holds"] for r in paper_data.vim_steps(rerun())], [1, 0, 0])
+    def test_a_test_over_attempt_slots_holds_only_when_the_test_over_exams_must(self):
+        # 11 passing attempts may be 3 exams (p 0.125 over exams): the recorded slot-level p of 0.0005 decides nothing;
+        # 60 passing attempts are at least 15 exams, significant with Holm over the three generations
+        self.assertEqual([(r["holds"], r["decidable"]) for r in paper_data.vim_steps(rerun())], [(0, 0), (0, 0), (0, 0)])
+        self.assertEqual([r["holds"] for r in paper_data.vim_steps(rerun(first_passes=60))], [1, 0, 0])
 
     def test_a_comparison_above_the_uncounted_bound_is_excluded_and_never_holds(self):
-        first = paper_data.vim_steps(rerun(base_uncounted=9))[0]
+        first = paper_data.vim_steps(rerun(base_uncounted=9, first_passes=60))[0]
         self.assertEqual((first["excluded"], first["holds"]), (1, 0))
 
     def test_the_interval_is_in_percentage_points_and_contains_the_difference(self):

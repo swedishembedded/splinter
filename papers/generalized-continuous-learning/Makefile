@@ -21,9 +21,39 @@ VIM_FILES := evaluation/aggregates.json decision/decision-eval-exam.json decisio
 	retention/retention.json material/funnel.json
 export TEXINPUTS := $(BUILD):
 
-$(GENERATED)/.stamp: scripts/paper_data.py data/rsi5-groups-G.json data/artifacts.csv data/builds.csv $(addprefix data/vim-transfer/,$(VIM_FILES))
+# The evidence layer: paper_evidence.py normalises every comparison of data/ and checks the invariants, paper_stats.py
+# decides each one, paper_claims.py computes the claim registry (data/claims.json) and paper_compute.py the compute
+# accounting (data/compute/). The build fails on a broken invariant or a registry that is not what the evidence gives.
+EVIDENCE_SCRIPTS := $(addprefix scripts/,paper_data.py paper_evidence.py paper_stats.py paper_claims.py paper_compute.py \
+	rsi5_criteria.py)
+EVIDENCE_DATA := data/claims.json data/compute/measurements.json data/compute/missing.json
+
+$(GENERATED)/.stamp: $(EVIDENCE_SCRIPTS) $(EVIDENCE_DATA) data/rsi5-groups-G.json data/artifacts.csv data/builds.csv \
+		$(addprefix data/vim-transfer/,$(VIM_FILES))
 	python3 scripts/paper_data.py data $(GENERATED)
 	touch $@
+
+.PHONY: evidence/validate claims numbers/inventory compute-data
+# Check the evidence's invariants and that the claim registry is the computed one, without building anything.
+evidence/validate:
+	python3 scripts/paper_evidence.py data > /dev/null
+	python3 scripts/paper_claims.py data
+
+# Recompute the status of every claim and ledger row of data/claims.json from the evidence.
+claims:
+	python3 scripts/paper_claims.py data --write
+
+# The numeric literals typed into the LaTeX sources, each a candidate for \ev{key} (generated/evidence-keys.csv).
+numbers/inventory:
+	python3 scripts/hardcoded_numbers.py .
+
+# Refresh data/compute/measurements.json from the unpacked archives of the evidence datasets
+# (runs/arm-runs.tar.zst and material/material-manifests.tar.zst of source-to-transfer-evidence,
+# records/rsi5-lineages.tar.xz of generalized-continuous-learning-evidence):
+#   make compute-data ARM_RUNS=DIR MATERIAL=DIR LUA=DIR
+compute-data:
+	test -n "$(ARM_RUNS)" -a -n "$(MATERIAL)" -a -n "$(LUA)"
+	python3 -I scripts/extract_compute.py $(ARM_RUNS) $(MATERIAL) $(LUA) > data/compute/measurements.json
 
 # Every figure is a TikZ/pgfplots picture in figures/<name>-body.tex that reads generated/ and shares figures/style.tex.
 # The paper inputs the body, so the figure is typeset as vector graphics in the paper's own fonts; figures/<name>.tex
@@ -92,5 +122,6 @@ clean::
 verify:
 	python3 scripts/test_rsi5_criteria.py
 	python3 scripts/test_paper_data.py
+	python3 scripts/test_paper_evidence.py
 	python3 scripts/test_rsi6_criteria.py
 	python3 $(ARXIV_TOOL_TEST)

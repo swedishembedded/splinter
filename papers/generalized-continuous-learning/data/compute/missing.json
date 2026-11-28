@@ -1,0 +1,18 @@
+{
+ "schema": "paper.compute-missing/1",
+ "note": "Quantities the compute accounting of the paper asks for that no committed or published evidence file holds. None is estimated anywhere in the paper.",
+ "missing": [
+  {"quantity": "evaluation accelerator time", "scope": "every Vim evaluation stage (training-material arms, the iterative protocol and its replications, the earlier runs, practice retention) and the Lua examiner", "reason": "evaluation results hold counts of trials, not durations or the cards that served them"},
+  {"quantity": "rollout accelerator time", "scope": "student, teacher, oracle and reproduce attempt stages of both authoring runs", "reason": "the attempt reports hold trials, physical attempts and statuses, not durations; requests were routed over several cards"},
+  {"quantity": "rollout tokens", "scope": "every agent rollout (authoring attempts and evaluations)", "reason": "prompt and completion tokens per trial are not in the attempt reports or evaluation results"},
+  {"quantity": "rollout tool calls", "scope": "every agent rollout", "reason": "per-trial tool-call counts are in the private trial data only; the paper's tool-call table has no committed evidence file"},
+  {"quantity": "authoring tokens", "scope": "task proposal, review and repair by the 27B author, both authoring modes", "reason": "the stage manifests hold item counts and rejections, not token usage or durations"},
+  {"quantity": "sandbox time", "scope": "oracle admission and replay verification", "reason": "executions are counted (trials); their durations are not recorded in the published reports"},
+  {"quantity": "earlier-run training time", "scope": "generation 2 and the 8B generation-1 adapters of the earlier iterative runs", "reason": "their training reports are not in the evidence dataset (only the fifteen arm-seed runs are); the 4B generation 1 is arm outcome-first seed 3 and is covered"},
+  {"quantity": "iterative-protocol training time", "scope": "generations 1 to 3 at both sizes and every training-step replication", "reason": "the records hold evaluation counts and revisions only; the run directories no longer exist"},
+  {"quantity": "iterative-protocol steps, epochs and records per generation", "scope": "the iterative protocol and its training-step replications", "reason": "stated in the registration (budget 1.9 epochs) but no training report is in the evidence, so steps completed and records are not verifiable from it"},
+  {"quantity": "generation wall clock with the accelerators engaged", "scope": "the iterative protocol (the durations the manuscript quotes) and the earlier iterative runs", "reason": "elapsed times come from the operator's log, not from an evidence file, and the number of cards engaged per stage is not recorded: elapsed time on several cards is not accelerator-hours"},
+  {"quantity": "infrastructure overhead", "scope": "queueing, retries and failures of every run", "reason": "only uncounted slots and physical attempts per stage are recorded; no queue or retry timing"},
+  {"quantity": "learning efficiency", "scope": "improvement per accelerator-hour or per token, per generation", "reason": "needs the missing evaluation, rollout and iterative-protocol training costs; computable only for the Lua rounds and the arm trainings, which have no matched cost of their transfer"}
+ ]
+}

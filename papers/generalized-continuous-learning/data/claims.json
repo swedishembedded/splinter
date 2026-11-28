@@ -1,0 +1,1026 @@
+{
+ "schema": "paper.claims/1",
+ "note": "status, observed, basis and eligible_for_abstract of every claim and the status of every ledger row are computed by scripts/paper_claims.py from the evidence; edit the other fields and run `make claims`. Protocol ids are internal: A the earlier iterative runs (appendix only), B the iterative protocol the paper presents, B-R its training-step replications.",
+ "claims": [
+  {
+   "id": "lua-early-steps",
+   "rq": "RQ1",
+   "question": "Do the first two Lua generations each improve on their predecessor on the examiner's exam?",
+   "protocol": "lua",
+   "analysis_unit": "program family and lineage (examiner's bootstrap)",
+   "comparison": "generation 1 against the base and generation 2 against generation 1, registered 95% interval above zero",
+   "rule": "all improvement",
+   "comparisons": [
+    "lua/step1",
+    "lua/step2"
+   ],
+   "evidence": [
+    "data/rsi5-groups-G.json"
+   ],
+   "registered": true,
+   "abstract": true,
+   "placement": "main",
+   "status": "improvement supported",
+   "observed": true,
+   "basis": [
+    "lua/step1: improvement supported",
+    "lua/step2: improvement supported"
+   ],
+   "eligible_for_abstract": "as confirmed"
+  },
+  {
+   "id": "lua-late-steps",
+   "rq": "RQ1",
+   "question": "Do Lua generations 3 and 4 each improve on their predecessor?",
+   "protocol": "lua",
+   "analysis_unit": "program family and lineage (examiner's bootstrap)",
+   "comparison": "generation 3 against 2 and generation 4 against 3, registered 95% interval above zero",
+   "rule": "all improvement",
+   "comparisons": [
+    "lua/step3",
+    "lua/step4"
+   ],
+   "evidence": [
+    "data/rsi5-groups-G.json"
+   ],
+   "registered": true,
+   "abstract": true,
+   "placement": "main",
+   "status": "inconclusive",
+   "observed": true,
+   "basis": [
+    "lua/step3: inconclusive",
+    "lua/step4: inconclusive"
+   ],
+   "eligible_for_abstract": "as not established"
+  },
+  {
+   "id": "lua-total-gain",
+   "rq": "RQ1",
+   "question": "Does Lua generation 4 improve on the base on the examiner's exam?",
+   "protocol": "lua",
+   "analysis_unit": "program family and lineage (examiner's bootstrap)",
+   "comparison": "generation 4 against the base, registered 95% interval above zero (criterion G2 asks for a lower bound above 5 points: fact lua/criterion/G2)",
+   "rule": "all improvement",
+   "comparisons": [
+    "lua/gen4-over-base"
+   ],
+   "evidence": [
+    "data/rsi5-groups-G.json"
+   ],
+   "registered": true,
+   "abstract": true,
+   "placement": "main",
+   "status": "improvement supported",
+   "observed": true,
+   "basis": [
+    "lua/gen4-over-base: improvement supported"
+   ],
+   "eligible_for_abstract": "as confirmed"
+  },
+  {
+   "id": "lua-new-families",
+   "rq": "RQ1",
+   "question": "Does the Lua gain extend to program families never used in any exam before?",
+   "protocol": "lua",
+   "analysis_unit": "program family and lineage (examiner's bootstrap)",
+   "comparison": "generation 4 against the base on the never-examined families",
+   "rule": "all improvement",
+   "comparisons": [
+    "lua/gen4-over-base/new-families"
+   ],
+   "evidence": [
+    "data/rsi5-groups-G.json"
+   ],
+   "registered": true,
+   "abstract": true,
+   "placement": "main",
+   "status": "improvement supported",
+   "observed": true,
+   "basis": [
+    "lua/gen4-over-base/new-families: improvement supported"
+   ],
+   "eligible_for_abstract": "as confirmed"
+  },
+  {
+   "id": "vim-transfer-arms",
+   "rq": "RQ2",
+   "question": "Do trajectories on automatically authored Vim tasks teach a 4B model skills it applies to independent exams?",
+   "protocol": "arms",
+   "analysis_unit": "task (exam), passes pooled over three training seeds",
+   "comparison": "each training-material arm against its paired base, Holm over four arms, and the same arm against the shuffled-request control (the registered decision rule)",
+   "rule": "registered arms",
+   "comparisons": [
+    "arms/b/exam",
+    "arms/c/exam",
+    "arms/d/exam",
+    "arms/g/exam",
+    "arms/b/exam-vs-control",
+    "arms/c/exam-vs-control",
+    "arms/d/exam-vs-control",
+    "arms/g/exam-vs-control"
+   ],
+   "note": "at the scope of one evaluation arm (400 slots) rather than the evaluation stage (800), the base arms of some arm-seeds exceed the 2% bound (fact exceeds_bound_per_arm); per-task outcomes to recompute without them are not in the evidence",
+   "evidence": [
+    "data/vim-transfer/decision/decision-eval-exam.json"
+   ],
+   "registered": true,
+   "abstract": true,
+   "placement": "main",
+   "status": "improvement supported",
+   "observed": true,
+   "basis": [
+    "arms/b/exam: improvement supported",
+    "arms/c/exam: improvement supported",
+    "arms/d/exam: improvement supported",
+    "arms/g/exam: improvement supported",
+    "arms/b/exam-vs-control: improvement supported",
+    "arms/c/exam-vs-control: improvement supported",
+    "arms/d/exam-vs-control: improvement supported",
+    "arms/g/exam-vs-control: improvement supported"
+   ],
+   "eligible_for_abstract": "as confirmed"
+  },
+  {
+   "id": "vim-heldout-arms",
+   "rq": "RQ2",
+   "question": "Do the arms improve on held-out authored tasks?",
+   "protocol": "arms",
+   "analysis_unit": "task (held-out authored task), passes pooled over three seeds",
+   "comparison": "each arm against its paired base on the held-out authored tasks (registered secondary)",
+   "rule": "all improvement",
+   "comparisons": [
+    "arms/b/target",
+    "arms/c/target",
+    "arms/d/target",
+    "arms/g/target"
+   ],
+   "evidence": [
+    "data/vim-transfer/decision/decision-eval-unseen.json"
+   ],
+   "registered": false,
+   "abstract": false,
+   "placement": "main",
+   "status": "improvement supported",
+   "observed": true,
+   "basis": [
+    "arms/b/target: improvement supported",
+    "arms/c/target: improvement supported",
+    "arms/d/target: improvement supported",
+    "arms/g/target: improvement supported"
+   ],
+   "eligible_for_abstract": "no"
+  },
+  {
+   "id": "vim-outcome-first",
+   "rq": "RQ3",
+   "question": "Does outcome-first authoring transfer more than section-by-section authoring?",
+   "protocol": "arms",
+   "analysis_unit": "task (exam), passes pooled over three seeds",
+   "comparison": "outcome first against all verified, two-sided task-bootstrap interval (registered secondary, no multiplicity correction, training sets differ in size and tasks)",
+   "rule": "all improvement",
+   "comparisons": [
+    "arms/g-vs-b/exam"
+   ],
+   "evidence": [
+    "data/vim-transfer/decision/secondary-eval-exam.json"
+   ],
+   "registered": false,
+   "abstract": true,
+   "placement": "main",
+   "status": "improvement supported",
+   "observed": true,
+   "basis": [
+    "arms/g-vs-b/exam: improvement supported"
+   ],
+   "eligible_for_abstract": "as confirmed"
+  },
+  {
+   "id": "vim-shuffled-control",
+   "rq": "RQ3",
+   "question": "Does training on shuffled requests produce exam successes?",
+   "protocol": "arms",
+   "analysis_unit": "task (exam)",
+   "comparison": "shuffled-request control against its paired base (exploratory)",
+   "rule": "all improvement",
+   "comparisons": [
+    "arms/f-vs-base/exam"
+   ],
+   "evidence": [
+    "data/vim-transfer/decision/secondary-eval-exam.json"
+   ],
+   "registered": false,
+   "abstract": true,
+   "placement": "main",
+   "status": "inconclusive",
+   "observed": false,
+   "basis": [
+    "arms/f-vs-base/exam: inconclusive"
+   ],
+   "eligible_for_abstract": "as not established"
+  },
+  {
+   "id": "vim-learner-only",
+   "rq": "RQ3",
+   "question": "Does training on the learner's own verified successes alone transfer to the exams?",
+   "protocol": "arms",
+   "analysis_unit": "task (exam), passes pooled over three seeds",
+   "comparison": "student-only arm against its paired base; decided outside the registered family, smaller training set, held-out evaluation not run",
+   "rule": "all improvement",
+   "comparisons": [
+    "arms/s/exam"
+   ],
+   "evidence": [
+    "data/vim-transfer/decision/student-only-decision-eval-exam.json",
+    "data/vim-transfer/decision/student-only-secondary-eval-exam.json"
+   ],
+   "registered": false,
+   "abstract": true,
+   "placement": "main",
+   "status": "excluded",
+   "observed": false,
+   "basis": [
+    "arms/s/exam: excluded"
+   ],
+   "eligible_for_abstract": "descriptive only"
+  },
+  {
+   "id": "vim-a-exam-4b-g1",
+   "rq": "RQ4",
+   "question": "Earlier iterative runs: does 4B generation 1 beat the base on the exams?",
+   "protocol": "A",
+   "analysis_unit": "task (exam)",
+   "comparison": "generation 1 against its paired base, sign test over exams, Holm over the generations of the size",
+   "rule": "all improvement",
+   "comparisons": [
+    "A/4B/g1/exam"
+   ],
+   "evidence": [
+    "data/vim-transfer/loop/loop.json"
+   ],
+   "registered": true,
+   "abstract": false,
+   "placement": "appendix (integrity record)",
+   "status": "improvement supported",
+   "observed": true,
+   "basis": [
+    "A/4B/g1/exam: improvement supported"
+   ],
+   "eligible_for_abstract": "no"
+  },
+  {
+   "id": "vim-a-exam-8b-g1",
+   "rq": "RQ4",
+   "question": "Earlier iterative runs: does 8B generation 1 beat the base on the exams?",
+   "protocol": "A",
+   "analysis_unit": "task (exam)",
+   "comparison": "generation 1 against its paired base in three training seeds",
+   "rule": "all improvement",
+   "comparisons": [
+    "A/8B/g1/exam",
+    "A/8B/g1.seed1/exam",
+    "A/8B/g1.seed2/exam"
+   ],
+   "evidence": [
+    "data/vim-transfer/loop/loop.json"
+   ],
+   "registered": true,
+   "abstract": false,
+   "placement": "appendix (integrity record)",
+   "status": "excluded",
+   "observed": true,
+   "basis": [
+    "A/8B/g1/exam: excluded",
+    "A/8B/g1.seed1/exam: excluded",
+    "A/8B/g1.seed2/exam: excluded"
+   ],
+   "eligible_for_abstract": "no"
+  },
+  {
+   "id": "vim-a-exam-g2",
+   "rq": "RQ4",
+   "question": "Earlier iterative runs: does generation 2 beat generation 1 on the exams?",
+   "protocol": "A",
+   "analysis_unit": "task (exam)",
+   "comparison": "generation 2 against the generation-1 champion at 4B and 8B",
+   "rule": "all improvement",
+   "comparisons": [
+    "A/4B/g2/exam",
+    "A/8B/g2/exam"
+   ],
+   "evidence": [
+    "data/vim-transfer/loop/loop.json"
+   ],
+   "registered": true,
+   "abstract": false,
+   "placement": "appendix (integrity record)",
+   "status": "inconclusive",
+   "observed": true,
+   "basis": [
+    "A/4B/g2/exam: inconclusive",
+    "A/8B/g2/exam: inconclusive"
+   ],
+   "eligible_for_abstract": "no"
+  },
+  {
+   "id": "vim-b-heldout-g1",
+   "rq": "RQ4",
+   "question": "Iterative protocol: does generation 1 beat the base on held-out authored tasks?",
+   "protocol": "B",
+   "analysis_unit": "attempt slot as recorded; the registered unit is the task, bounded from the slot counts",
+   "comparison": "generation 1 against the base at 8B and 4B; supported only if the task-level sign test is below alpha however the slot counts fall over tasks (post hoc bound)",
+   "rule": "all improvement",
+   "comparisons": [
+    "B/8B/g1/target",
+    "B/4B/g1/target"
+   ],
+   "evidence": [
+    "data/vim-transfer/loop/rerun-8b.json",
+    "data/vim-transfer/loop/rerun-4b.json"
+   ],
+   "registered": false,
+   "abstract": true,
+   "placement": "main",
+   "status": "improvement supported",
+   "observed": true,
+   "basis": [
+    "B/8B/g1/target: improvement supported",
+    "B/4B/g1/target: improvement supported"
+   ],
+   "eligible_for_abstract": "as confirmed"
+  },
+  {
+   "id": "vim-b-heldout-steps-8b",
+   "rq": "RQ4",
+   "question": "Iterative protocol, 8B: do generations 2 and 3 each beat their champion on held-out authored tasks?",
+   "protocol": "B",
+   "analysis_unit": "attempt slot as recorded; the registered unit is the task, bounded from the slot counts",
+   "comparison": "generation 2 against 1 and generation 3 against 2 on the new generation's held-out tasks",
+   "rule": "all improvement",
+   "comparisons": [
+    "B/8B/g2/target",
+    "B/8B/g3/target"
+   ],
+   "evidence": [
+    "data/vim-transfer/loop/rerun-8b.json"
+   ],
+   "registered": false,
+   "abstract": true,
+   "placement": "main",
+   "status": "inconclusive",
+   "observed": true,
+   "basis": [
+    "B/8B/g2/target: inconclusive",
+    "B/8B/g3/target: inconclusive"
+   ],
+   "eligible_for_abstract": "as not established"
+  },
+  {
+   "id": "vim-b-heldout-steps-4b",
+   "rq": "RQ4",
+   "question": "Iterative protocol, 4B: do generations 2 and 3 each beat their champion on held-out authored tasks?",
+   "protocol": "B",
+   "analysis_unit": "attempt slot as recorded; the registered unit is the task, bounded from the slot counts",
+   "comparison": "generation 2 against 1 and generation 3 against 1 (generation 2 was not promoted)",
+   "rule": "all improvement",
+   "comparisons": [
+    "B/4B/g2/target",
+    "B/4B/g3/target"
+   ],
+   "evidence": [
+    "data/vim-transfer/loop/rerun-4b.json"
+   ],
+   "registered": false,
+   "abstract": true,
+   "placement": "main",
+   "status": "inconclusive",
+   "observed": true,
+   "basis": [
+    "B/4B/g2/target: inconclusive",
+    "B/4B/g3/target: inconclusive"
+   ],
+   "eligible_for_abstract": "as not established"
+  },
+  {
+   "id": "vim-b-exam-8b-g1",
+   "rq": "RQ4",
+   "question": "Iterative protocol: does 8B generation 1 beat the base on the exams?",
+   "protocol": "B",
+   "analysis_unit": "attempt slot as recorded; the registered unit is the task, bounded from the slot counts",
+   "comparison": "generation 1 against the base; the base arm left more than 2% of its slots uncounted",
+   "rule": "all improvement",
+   "comparisons": [
+    "B/8B/g1/exam"
+   ],
+   "evidence": [
+    "data/vim-transfer/loop/rerun-8b.json"
+   ],
+   "registered": true,
+   "abstract": true,
+   "placement": "main",
+   "status": "excluded",
+   "observed": true,
+   "basis": [
+    "B/8B/g1/exam: excluded"
+   ],
+   "eligible_for_abstract": "descriptive only"
+  },
+  {
+   "id": "vim-b-exam-4b-g1",
+   "rq": "RQ4",
+   "question": "Iterative protocol: does 4B generation 1 beat the base on the exams?",
+   "protocol": "B",
+   "analysis_unit": "attempt slot as recorded; the registered unit is the task, bounded from the slot counts",
+   "comparison": "generation 1 against the base, Holm over the size's three generations on the upper bound of the task-level p",
+   "rule": "all improvement",
+   "comparisons": [
+    "B/4B/g1/exam"
+   ],
+   "evidence": [
+    "data/vim-transfer/loop/rerun-4b.json"
+   ],
+   "registered": true,
+   "abstract": true,
+   "placement": "main",
+   "status": "inconclusive",
+   "observed": true,
+   "basis": [
+    "B/4B/g1/exam: inconclusive"
+   ],
+   "eligible_for_abstract": "as not established"
+  },
+  {
+   "id": "vim-b-exam-steps",
+   "rq": "RQ4",
+   "question": "Iterative protocol: does a later generation beat its champion on the exams?",
+   "protocol": "B",
+   "analysis_unit": "attempt slot as recorded; the registered unit is the task, bounded from the slot counts",
+   "comparison": "generations 2 and 3 against the champion each faced, both sizes (the registered primary comparisons)",
+   "rule": "all improvement",
+   "comparisons": [
+    "B/8B/g2/exam",
+    "B/8B/g3/exam",
+    "B/4B/g2/exam",
+    "B/4B/g3/exam"
+   ],
+   "evidence": [
+    "data/vim-transfer/loop/rerun-8b.json",
+    "data/vim-transfer/loop/rerun-4b.json"
+   ],
+   "registered": true,
+   "abstract": true,
+   "placement": "main",
+   "status": "inconclusive",
+   "observed": false,
+   "basis": [
+    "B/8B/g2/exam: inconclusive",
+    "B/8B/g3/exam: inconclusive",
+    "B/4B/g2/exam: inconclusive",
+    "B/4B/g3/exam: inconclusive"
+   ],
+   "eligible_for_abstract": "as not established"
+  },
+  {
+   "id": "vim-br-heldout",
+   "rq": "RQ4",
+   "question": "Training-step replications: do the steps improve on held-out authored tasks over seeds?",
+   "protocol": "B-R",
+   "analysis_unit": "attempt slot summed over training seeds that share tasks and one champion measurement: not independent units, no valid test",
+   "comparison": "each step's seeds against the step's champion",
+   "rule": "all improvement",
+   "comparisons": [
+    "B-R/8B/g2/pooled/target",
+    "B-R/8B/g3/pooled/target",
+    "B-R/4B/g2/pooled/target",
+    "B-R/4B/g3/pooled/target"
+   ],
+   "evidence": [
+    "data/vim-transfer/loop/seed-replicates.json"
+   ],
+   "registered": false,
+   "abstract": true,
+   "placement": "main",
+   "status": "inconclusive",
+   "observed": true,
+   "basis": [
+    "B-R/8B/g2/pooled/target: inconclusive",
+    "B-R/8B/g3/pooled/target: inconclusive",
+    "B-R/4B/g2/pooled/target: inconclusive",
+    "B-R/4B/g3/pooled/target: inconclusive"
+   ],
+   "eligible_for_abstract": "as not established"
+  },
+  {
+   "id": "vim-br-exam",
+   "rq": "RQ4",
+   "question": "Training-step replications: do the steps improve on the exams over seeds?",
+   "protocol": "B-R",
+   "analysis_unit": "attempt slot summed over training seeds that share tasks and one champion measurement: not independent units, no valid test",
+   "comparison": "each step's seeds against the step's champion",
+   "rule": "all improvement",
+   "comparisons": [
+    "B-R/8B/g2/pooled/exam",
+    "B-R/8B/g3/pooled/exam",
+    "B-R/4B/g2/pooled/exam",
+    "B-R/4B/g3/pooled/exam"
+   ],
+   "evidence": [
+    "data/vim-transfer/loop/seed-replicates.json"
+   ],
+   "registered": false,
+   "abstract": true,
+   "placement": "main",
+   "status": "inconclusive",
+   "observed": false,
+   "basis": [
+    "B-R/8B/g2/pooled/exam: inconclusive",
+    "B-R/8B/g3/pooled/exam: inconclusive",
+    "B-R/4B/g2/pooled/exam: inconclusive",
+    "B-R/4B/g3/pooled/exam: inconclusive"
+   ],
+   "eligible_for_abstract": "as not established"
+  },
+  {
+   "id": "vim-a-retention",
+   "rq": "RQ5",
+   "question": "Earlier iterative runs: does generation 2 retain generation 1's held-out tasks?",
+   "protocol": "A",
+   "analysis_unit": "task (held-out authored task)",
+   "comparison": "generation 2 against the generation-1 champion, task-bootstrap interval against a 5-point margin (post hoc: this protocol registered no margin)",
+   "rule": "all retention",
+   "comparisons": [
+    "A/4B/g2/retention-g1",
+    "A/8B/g2/retention-g1"
+   ],
+   "evidence": [
+    "data/vim-transfer/loop/loop.json"
+   ],
+   "registered": false,
+   "abstract": false,
+   "placement": "appendix (integrity record)",
+   "status": "retention supported",
+   "observed": true,
+   "basis": [
+    "A/4B/g2/retention-g1: retention supported",
+    "A/8B/g2/retention-g1: retention supported"
+   ],
+   "eligible_for_abstract": "no"
+  },
+  {
+   "id": "vim-b-retention",
+   "rq": "RQ5",
+   "question": "Iterative protocol: do the candidates retain earlier generations' held-out tasks?",
+   "protocol": "B",
+   "analysis_unit": "attempt slot as recorded; the registered unit is the task, bounded from the slot counts",
+   "comparison": "each candidate against its champion on earlier generations' held-out tasks; the release gate is a point rule (difference not below the margin, no significant loss), non-inferiority needs per-task outcomes",
+   "rule": "all retention",
+   "comparisons": [
+    "B/8B/g2/retention-g1",
+    "B/8B/g3/retention-g2",
+    "B/8B/g3/retention-g1",
+    "B/4B/g2/retention-g1",
+    "B/4B/g3/retention-g2",
+    "B/4B/g3/retention-g1"
+   ],
+   "evidence": [
+    "data/vim-transfer/loop/rerun-8b.json",
+    "data/vim-transfer/loop/rerun-4b.json"
+   ],
+   "registered": false,
+   "abstract": true,
+   "placement": "main",
+   "status": "inconclusive",
+   "observed": true,
+   "basis": [
+    "B/8B/g2/retention-g1: inconclusive",
+    "B/8B/g3/retention-g2: inconclusive",
+    "B/8B/g3/retention-g1: inconclusive",
+    "B/4B/g2/retention-g1: inconclusive",
+    "B/4B/g3/retention-g2: inconclusive",
+    "B/4B/g3/retention-g1: inconclusive"
+   ],
+   "eligible_for_abstract": "as not established"
+  },
+  {
+   "id": "vim-practice-retention-4b",
+   "rq": "RQ5",
+   "question": "Do the 4B generation-1 candidates retain the base's competence on hand-written practice tasks?",
+   "protocol": "practice",
+   "analysis_unit": "task (practice task)",
+   "comparison": "three 4B candidates against their paired base, task-bootstrap interval against a 5-point margin (exploratory, post hoc)",
+   "rule": "all retention",
+   "comparisons": [
+    "practice/g-s3/all",
+    "practice/d-s1/all",
+    "practice/c-s1/all"
+   ],
+   "evidence": [
+    "data/vim-transfer/retention/retention.json"
+   ],
+   "registered": false,
+   "abstract": false,
+   "placement": "main",
+   "status": "retention supported",
+   "observed": true,
+   "basis": [
+    "practice/g-s3/all: retention supported",
+    "practice/d-s1/all: retention supported",
+    "practice/c-s1/all: retention supported"
+   ],
+   "eligible_for_abstract": "no"
+  },
+  {
+   "id": "vim-practice-retention-8b",
+   "rq": "RQ5",
+   "question": "Do the 8B generation-1 candidates retain the base's competence on hand-written practice tasks?",
+   "protocol": "practice",
+   "analysis_unit": "task (practice task)",
+   "comparison": "three training seeds against their paired base (exploratory, post hoc)",
+   "rule": "all retention",
+   "comparisons": [
+    "practice/8b-s1/all",
+    "practice/8b-s2/all",
+    "practice/8b-s3/all"
+   ],
+   "evidence": [
+    "data/vim-transfer/retention/retention.json"
+   ],
+   "registered": false,
+   "abstract": false,
+   "placement": "main",
+   "status": "excluded",
+   "observed": true,
+   "basis": [
+    "practice/8b-s1/all: excluded",
+    "practice/8b-s2/all: retention supported",
+    "practice/8b-s3/all: retention supported"
+   ],
+   "eligible_for_abstract": "no"
+  },
+  {
+   "id": "learning-efficiency",
+   "rq": "RQ5",
+   "question": "Does learning make further learning cheaper?",
+   "protocol": "all",
+   "analysis_unit": "generation",
+   "comparison": "improvement per unit of compute across generations",
+   "rule": "needs measurements",
+   "needs": [
+    "evaluation accelerator time",
+    "rollout accelerator time",
+    "rollout tokens",
+    "iterative-protocol training time",
+    "learning efficiency"
+   ],
+   "evidence": [
+    "data/compute/measurements.json",
+    "data/compute/missing.json"
+   ],
+   "registered": false,
+   "abstract": true,
+   "placement": "main",
+   "status": "inconclusive",
+   "observed": false,
+   "basis": [
+    "not measured: evaluation accelerator time",
+    "not measured: iterative-protocol training time",
+    "not measured: learning efficiency",
+    "not measured: rollout accelerator time",
+    "not measured: rollout tokens"
+   ],
+   "eligible_for_abstract": "as not established"
+  },
+  {
+   "id": "eng-generate-tasks",
+   "rq": "engineering",
+   "question": "Was executable practice material generated without hand-written tasks?",
+   "protocol": "all",
+   "analysis_unit": "count in the evidence",
+   "comparison": "the capability was exercised: every named count is positive",
+   "rule": "exercised",
+   "facts": [
+    "funnel/forward/admission/admitted",
+    "funnel/backward/admission/admitted"
+   ],
+   "evidence": [
+    "data/vim-transfer/material/funnel.json"
+   ],
+   "registered": false,
+   "abstract": false,
+   "placement": "main",
+   "status": "exercised",
+   "observed": true,
+   "basis": [
+    "funnel/forward/admission/admitted = 1030",
+    "funnel/backward/admission/admitted = 467"
+   ],
+   "eligible_for_abstract": "no"
+  },
+  {
+   "id": "eng-reject-invalid",
+   "rq": "engineering",
+   "question": "Were invalid generated tasks rejected automatically?",
+   "protocol": "all",
+   "analysis_unit": "count in the evidence",
+   "comparison": "the capability was exercised: every named count is positive",
+   "rule": "exercised",
+   "facts": [
+    "funnel/forward/admission/refused",
+    "funnel/forward/admission/malformed"
+   ],
+   "evidence": [
+    "data/vim-transfer/material/funnel.json"
+   ],
+   "registered": false,
+   "abstract": false,
+   "placement": "main",
+   "status": "exercised",
+   "observed": true,
+   "basis": [
+    "funnel/forward/admission/refused = 5675",
+    "funnel/forward/admission/malformed = 349"
+   ],
+   "eligible_for_abstract": "no"
+  },
+  {
+   "id": "eng-verified-solutions",
+   "rq": "engineering",
+   "question": "Were verified solutions produced for the admitted tasks?",
+   "protocol": "all",
+   "analysis_unit": "count in the evidence",
+   "comparison": "the capability was exercised: every named count is positive",
+   "rule": "exercised",
+   "facts": [
+    "funnel/forward/teacher-attempts/passed",
+    "funnel/backward/teacher-attempts/passed",
+    "funnel/backward/oracle/tasks-solved"
+   ],
+   "evidence": [
+    "data/vim-transfer/material/funnel.json"
+   ],
+   "registered": false,
+   "abstract": false,
+   "placement": "main",
+   "status": "exercised",
+   "observed": true,
+   "basis": [
+    "funnel/forward/teacher-attempts/passed = 3319",
+    "funnel/backward/teacher-attempts/passed = 1348",
+    "funnel/backward/oracle/tasks-solved = 467"
+   ],
+   "eligible_for_abstract": "no"
+  },
+  {
+   "id": "eng-training-material",
+   "rq": "engineering",
+   "question": "Were verified solutions converted to training records?",
+   "protocol": "all",
+   "analysis_unit": "count in the evidence",
+   "comparison": "the capability was exercised: every named count is positive",
+   "rule": "exercised",
+   "facts": [
+    "material/b/train-records",
+    "material/g/train-records"
+   ],
+   "evidence": [
+    "data/vim-transfer/evaluation/aggregates.json"
+   ],
+   "registered": false,
+   "abstract": false,
+   "placement": "main",
+   "status": "exercised",
+   "observed": true,
+   "basis": [
+    "material/b/train-records = 3359",
+    "material/g/train-records = 1100"
+   ],
+   "eligible_for_abstract": "no"
+  },
+  {
+   "id": "eng-train-adapters",
+   "rq": "engineering",
+   "question": "Were adapters trained locally on those records?",
+   "protocol": "all",
+   "analysis_unit": "count in the evidence",
+   "comparison": "the capability was exercised: every named count is positive",
+   "rule": "exercised",
+   "facts": [
+    "compute/arms/runs",
+    "compute/arms/total-steps-completed"
+   ],
+   "evidence": [
+    "data/compute/measurements.json"
+   ],
+   "registered": false,
+   "abstract": false,
+   "placement": "main",
+   "status": "exercised",
+   "observed": true,
+   "basis": [
+    "compute/arms/runs = 15",
+    "compute/arms/total-steps-completed = 11240"
+   ],
+   "eligible_for_abstract": "no"
+  },
+  {
+   "id": "eng-independent-evaluation",
+   "rq": "engineering",
+   "question": "Were candidates evaluated on tasks outside the training and promotion loop?",
+   "protocol": "all",
+   "analysis_unit": "count in the evidence",
+   "comparison": "the capability was exercised: every named count is positive",
+   "rule": "exercised",
+   "facts": [
+    "arms/g/exam/cand-counted",
+    "B/8B/g3/exam/cand-counted",
+    "lua/gen4-over-base/items"
+   ],
+   "evidence": [
+    "data/vim-transfer/decision/decision-eval-exam.json",
+    "data/vim-transfer/loop/rerun-8b.json",
+    "data/rsi5-groups-G.json"
+   ],
+   "registered": false,
+   "abstract": false,
+   "placement": "main",
+   "status": "exercised",
+   "observed": true,
+   "basis": [
+    "arms/g/exam/cand-counted = 1200",
+    "B/8B/g3/exam/cand-counted = 400",
+    "lua/gen4-over-base/items = 2040"
+   ],
+   "eligible_for_abstract": "no"
+  },
+  {
+   "id": "eng-successive-generations",
+   "rq": "engineering",
+   "question": "Did successive generations run and release without intervention in the iterative protocol?",
+   "protocol": "all",
+   "analysis_unit": "count in the evidence",
+   "comparison": "the capability was exercised: every named count is positive",
+   "rule": "exercised",
+   "facts": [
+    "B/8B/promoted-generations",
+    "B/4B/promoted-generations"
+   ],
+   "evidence": [
+    "data/vim-transfer/loop/rerun-8b.json",
+    "data/vim-transfer/loop/rerun-4b.json"
+   ],
+   "registered": false,
+   "abstract": true,
+   "placement": "main",
+   "status": "exercised",
+   "observed": true,
+   "basis": [
+    "B/8B/promoted-generations = 3",
+    "B/4B/promoted-generations = 2"
+   ],
+   "eligible_for_abstract": "as confirmed"
+  },
+  {
+   "id": "eng-accept-reject",
+   "rq": "engineering",
+   "question": "Did the release rule both accept and reject candidates?",
+   "protocol": "all",
+   "analysis_unit": "count in the evidence",
+   "comparison": "the capability was exercised: every named count is positive",
+   "rule": "exercised",
+   "facts": [
+    "B/4B/promoted-generations",
+    "B/4B/rejected-generations"
+   ],
+   "evidence": [
+    "data/vim-transfer/loop/rerun-4b.json"
+   ],
+   "registered": false,
+   "abstract": false,
+   "placement": "main",
+   "status": "exercised",
+   "observed": true,
+   "basis": [
+    "B/4B/promoted-generations = 2",
+    "B/4B/rejected-generations = 1"
+   ],
+   "eligible_for_abstract": "no"
+  },
+  {
+   "id": "eng-measure-earlier",
+   "rq": "engineering",
+   "question": "Were earlier generations' tasks re-measured for every later candidate?",
+   "protocol": "all",
+   "analysis_unit": "count in the evidence",
+   "comparison": "the capability was exercised: every named count is positive",
+   "rule": "exercised",
+   "facts": [
+    "B/8B/g3/retention-g1/cand-counted",
+    "B/8B/g3/retention-g2/cand-counted",
+    "B/4B/g3/retention-g1/cand-counted"
+   ],
+   "evidence": [
+    "data/vim-transfer/loop/rerun-8b.json",
+    "data/vim-transfer/loop/rerun-4b.json"
+   ],
+   "registered": false,
+   "abstract": false,
+   "placement": "main",
+   "status": "exercised",
+   "observed": true,
+   "basis": [
+    "B/8B/g3/retention-g1/cand-counted = 224",
+    "B/8B/g3/retention-g2/cand-counted = 188",
+    "B/4B/g3/retention-g1/cand-counted = 224"
+   ],
+   "eligible_for_abstract": "no"
+  }
+ ],
+ "ledger": [
+  {
+   "capability": "Generate executable practice material",
+   "claim": "eng-generate-tasks",
+   "when_supported": "demonstrated",
+   "status": "demonstrated"
+  },
+  {
+   "capability": "Reject invalid generated tasks",
+   "claim": "eng-reject-invalid",
+   "when_supported": "demonstrated",
+   "status": "demonstrated"
+  },
+  {
+   "capability": "Produce verified solutions",
+   "claim": "eng-verified-solutions",
+   "when_supported": "demonstrated",
+   "status": "demonstrated"
+  },
+  {
+   "capability": "Convert solutions to training material",
+   "claim": "eng-training-material",
+   "when_supported": "demonstrated",
+   "status": "demonstrated"
+  },
+  {
+   "capability": "Train local adapters",
+   "claim": "eng-train-adapters",
+   "when_supported": "demonstrated",
+   "status": "demonstrated"
+  },
+  {
+   "capability": "Improve interpreter-based exam accuracy",
+   "claim": "lua-total-gain",
+   "when_supported": "demonstrated",
+   "status": "demonstrated"
+  },
+  {
+   "capability": "Acquire transferable Vim capabilities",
+   "claim": "vim-transfer-arms",
+   "when_supported": "demonstrated under tested conditions",
+   "status": "demonstrated under tested conditions"
+  },
+  {
+   "capability": "Evaluate independently of the training pipeline",
+   "claim": "eng-independent-evaluation",
+   "when_supported": "implemented and exercised",
+   "status": "implemented and exercised"
+  },
+  {
+   "capability": "Execute successive generations automatically",
+   "claim": "eng-successive-generations",
+   "when_supported": "demonstrated",
+   "status": "demonstrated"
+  },
+  {
+   "capability": "Accept or reject candidates automatically",
+   "claim": "eng-accept-reject",
+   "when_supported": "implemented and exercised",
+   "status": "implemented and exercised"
+  },
+  {
+   "capability": "Measure earlier capabilities",
+   "claim": "eng-measure-earlier",
+   "when_supported": "implemented and exercised",
+   "status": "implemented and exercised"
+  },
+  {
+   "capability": "Continue improving on authored tasks",
+   "claim": "vim-b-heldout-steps-8b",
+   "when_supported": "demonstrated",
+   "when_observed": "observed across multiple steps",
+   "status": "observed across multiple steps"
+  },
+  {
+   "capability": "Continue improving on independent exams",
+   "claim": "vim-b-exam-steps",
+   "when_supported": "demonstrated",
+   "when_observed": "observed",
+   "status": "not established"
+  },
+  {
+   "capability": "Improve efficiency of acquiring new skills",
+   "claim": "learning-efficiency",
+   "when_supported": "demonstrated",
+   "status": "not established"
+  }
+ ]
+}

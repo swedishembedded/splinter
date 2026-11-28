@@ -321,8 +321,16 @@ the LoRA continues the champion at a learning rate of $10^{-4}$ with patience 8;
 generation; sven's tool rounds are capped at the registered 60 turns; the champion's attempts are 4 per task; and a release
 needs both its target (its own held-out tasks) and retention (every earlier generation's held-out tasks, margin 0.05) with at
 most 2\% unpaired slots. Every generation was promoted (\cref{fig:rerun}; the exams by generation with the other training seeds are in
-\cref{fig:vim-generations}, \cref{tab:vim}). Each comparison is paired, 4 attempts per task, one-sided sign test
-over tasks:
+\cref{fig:vim-generations}, \cref{tab:vim}). Each comparison is paired, 4 attempts per task. The counts won and lost below, and their $p$, are the evaluation stage's
+own one-sided sign test, which pairs \emph{attempt slots} (attempt $k$ of a task in one arm with attempt $k$ in the other),
+not tasks: generation~1 has \ev{B/8B/g1/target/wins} and \ev{B/8B/g1/target/losses} of them on
+\ev{B/8B/g1/target/tasks} tasks. Attempts of one task are not independent, so these $p$-values are not those of the
+registered test over tasks, and the per-task outcomes that test needs are in no published evidence. What the counts do fix
+is its range: for generation~1 on its own held-out tasks it is at most $p=\ev{B/8B/g1/target/task-p-high}$ at 8B and
+$\ev{B/4B/g1/target/task-p-high}$ at 4B however the slots fall over the tasks, so that step is significant over tasks; for
+every later step and for every retention and exam comparison the range includes both significance and its absence (for
+example \ev{B/8B/g2/target/task-p-low} to \ev{B/8B/g2/target/task-p-high} for 8B generation~2 on its own tasks). The
+statements below about later steps are therefore observations of attempt-level pass rates, not confirmed tests:
 \begin{itemize}
 \item \emph{Generation 1 against the base.} Own held-out tasks 85 of 224 against 9 (79 won, 3 lost, $p=1.9\times10^{-20}$,
   difference $+0.339$ [$+0.237$, $+0.442$]); exams 25 of 400 against 0 of 391 (25 won, 0 lost, $p=3.0\times10^{-8}$).
@@ -357,8 +365,10 @@ generations, in 4~h~58~min (generation~1 resumed where it had been stopped,
   $p=0.012$); generation~2's held-out tasks 30 of 188 against 31 (11/12); generation~1's 83 of 224 against 68 (28/13,
   $p=0.014$); exams 13 of 400 against 12 (11/10, $p=0.50$). Promoted.
 \end{itemize}
-At 4B the exams show one claimable step of transfer, generation~1 over the base; no later generation beats its champion on
-them. On authored tasks generation~2 did not beat generation~1, and generation~3 did, both on its own tasks and on
+At 4B generation~1 passes 11 exam attempts where the base passes none; these 11 attempts are between
+\ev{B/4B/g1/exam/task-wins-low} and \ev{B/4B/g1/exam/task-wins-high} exams, so the registered test over exams lies between
+$p=\ev{B/4B/g1/exam/task-p-low}$ and $\ev{B/4B/g1/exam/task-p-high}$ and is not decided by the evidence. No later
+generation passes more exam attempts than its champion by more than one. On authored tasks generation~2 did not beat generation~1, and generation~3 did, both on its own tasks and on
 generation~1's.
 
 \begin{table}[htbp]
@@ -374,7 +384,8 @@ Comparison & After & Before & Difference [95\% interval] & Registered criterion 
 passed by each generation and by the champion it faced in the same stage, differences in percentage points. The interval is
 Newcombe's for two proportions from the arms' counts; the evidence holds counts, not per-exam outcomes, so it ignores the
 pairing and is wider than a paired interval. Registered criterion: one-sided sign test over exams, Holm over the generations
-of a size; $^\dagger$a comparison with more than 2\% of its slots uncounted is excluded from claims (the 8B base left 9 of
+of a size; $^\ddagger$the evidence holds the stage's test over paired attempt slots, from which the test over exams cannot
+be computed, and its possible range includes both outcomes; $^\dagger$a comparison with more than 2\% of its slots uncounted is excluded from claims (the 8B base left 9 of
 400). The 4B's generation~2 was not
 promoted, so its generation~3 faces generation~1. Evidence: \nolinkurl{loop/rerun-4b.json}, \nolinkurl{loop/rerun-8b.json}.}
 \label{tab:vim}
@@ -395,9 +406,11 @@ spread of one step's training, not of independent lineages. Right: the registere
 \paragraph{Training-seed replicates of the steps (secondary).} Each step after generation~1 was repeated with only its newest
 LoRA's training seed changed, registered before any replicate result (\nolinkurl{loop/seed-replicates.json}): 4 seeds of each
 8B step (generation~3's fourth did not finish its evaluations before the lease ended and is not counted, so 3) and 5 of each
-4B step. Pooled over seeds (tasks won and lost summed, one-sided sign test), against the same champion:
+4B step. The counts below sum each seed's attempt slots won and lost against the same champion. Every seed is paired with one and
+the same champion measurement on the same tasks, so the summed counts are not independent observations and their $p$ is
+not a test; they are given as recorded:
 \begin{itemize}
-\item \emph{8B generation~2.} Own held-out tasks 99 won, 53 lost ($p=0.0001$); generation~1's held-out tasks 115/84
+\item \emph{8B generation~2.} Own held-out tasks 99 slots won, 53 lost ($p=0.0001$); generation~1's held-out tasks 115/84
   ($p=0.017$); exams 63/64 ($p=0.57$). Every seed gains on its own tasks (49 to 55 of 188 against 40).
 \item \emph{8B generation~3.} Own held-out tasks 64/35 ($p=0.002$); generation~2's 61/59, generation~1's 52/48; exams 66/57
   ($p=0.24$).
