@@ -22,7 +22,7 @@ use splinter_core::factory::operation::plain_name;
 use super::{empty_object, parse, Compiler, Scope, StageSpec};
 
 /// The keys a subrecipe stage's `with:` takes.
-const SUBRECIPE_KEYS: [&str; 3] = ["recipe", "params", "models"];
+const SUBRECIPE_KEYS: [&str; 4] = ["recipe", "params", "models", "agents"];
 /// How deep subrecipes may nest; deeper is refused as a likely cycle.
 const MAX_NESTING: usize = 16;
 
@@ -320,6 +320,7 @@ impl Compiler<'_> {
                 )),
             }
         }
+        let agents = self.bind_profiles(id, &inner.agents, with.get("agents"), scope);
         let given = with.get("params").cloned().unwrap_or_else(empty_object);
         let params = self.instantiate(id, &inner.params, &given);
         let inner_scope = Scope {
@@ -328,6 +329,7 @@ impl Compiler<'_> {
             input_kinds,
             models: &models,
             params,
+            agents,
         };
         self.expand(&inner, &inner_scope, depth + 1);
         let mut ports = BTreeMap::new();

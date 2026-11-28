@@ -415,3 +415,62 @@ stages:
         assert!(problems.contains(expected), "{expected:?} in:\n{problems}");
     }
 }
+
+#[test]
+fn a_stage_takes_the_settings_of_the_agent_profile_it_names() {
+    let workflow = r#"
+schema: splinter.recipe/v2
+name: workflow
+agents: { worker: ~ }
+stages:
+  - { id: made, uses: source.make, with: { profile: worker, count: 2 } }
+"#;
+    let recipe = r#"
+schema: splinter.recipe/v2
+name: outer
+agents:
+  plain: { label: plain }
+  fancy: { label: fancy }
+stages:
+  - { id: base, uses: source.make, with: { profile: plain, count: 1 } }
+  - { id: one, uses: recipe, with: { recipe: workflow.yaml, agents: { worker: fancy } } }
+"#;
+    let load = |path: &str| match path {
+        "workflow.yaml" => Ok(workflow.to_owned()),
+        other => Err(format!("{other}: no such file")),
+    };
+    let plan = compile(recipe, &registry(), &load).unwrap();
+    assert_eq!(
+        stage(&plan.stages, "base").params,
+        json!({ "count": 1, "label": "plain" })
+    );
+    assert_eq!(
+        stage(&plan.stages, "one.made").params,
+        json!({ "count": 2, "label": "fancy" })
+    );
+
+    let refused = r#"
+schema: splinter.recipe/v2
+name: outer
+models: { student: "brain:Qwen/Qwen3-4B" }
+agents:
+  plain: { label: plain }
+  chosen: { model: student }
+stages:
+  - { id: twice, uses: source.make, with: { profile: plain, count: 1, label: again } }
+  - { id: missing, uses: source.make, with: { profile: nobody, count: 1 } }
+  - { id: unbound, uses: recipe, with: { recipe: workflow.yaml, agents: { worker: nobody } } }
+"#;
+    let problems = compile(refused, &registry(), &load)
+        .unwrap_err()
+        .0
+        .join("\n");
+    for expected in [
+        "stage twice: label is given by profile plain and by the stage",
+        "stage missing: no agent profile nobody",
+        "profile chosen names a model",
+        "stage unbound: profile worker is bound to nobody, which is not in the recipe's `agents:`",
+    ] {
+        assert!(problems.contains(expected), "{expected:?} in:\n{problems}");
+    }
+}

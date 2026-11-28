@@ -60,6 +60,7 @@ use splinter_core::factory::operation::{plain_name, ArtifactKind, Port};
 use crate::recipe::{ModelRef, RecipeError};
 use crate::registry::Registry;
 
+mod profiles;
 mod workflow;
 
 pub use workflow::{ParamSpec, ParamType};
@@ -158,6 +159,11 @@ pub struct RecipeV2 {
     /// Model roles, by name.
     #[serde(default)]
     pub models: BTreeMap<String, ModelRef>,
+    /// Agent profiles, by name: the settings of how an agent works that a
+    /// stage takes by naming one (`with: { profile: NAME }`); a workflow's
+    /// profile is `~`, its caller binds it.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub agents: BTreeMap<String, Option<Value>>,
     /// Its stages.
     pub stages: Vec<StageSpec>,
     /// What it produces, by name.
@@ -304,6 +310,8 @@ struct Scope<'s> {
     models: &'s BTreeMap<String, String>,
     /// Its parameters' values (null for absent).
     params: BTreeMap<String, Value>,
+    /// Its agent profiles' settings, by the name its stages use.
+    agents: BTreeMap<String, Value>,
 }
 
 /// The compiler's working state.
@@ -403,6 +411,7 @@ impl Compiler<'_> {
         };
         let descriptor = operation.descriptor();
         let given = self.substitute(id, &stage.params, scope);
+        let given = self.with_profile(id, given, scope);
         if let Err(why) = operation.check(&given) {
             self.problems.push(format!("stage {id}: {why}"));
         }
@@ -675,6 +684,7 @@ pub fn compile_partly(
             .collect(),
         models: &roles,
         params,
+        agents: profiles::top_level(&recipe.agents, &mut problems),
     };
     let mut compiler = Compiler {
         registry,

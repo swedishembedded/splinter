@@ -239,6 +239,40 @@ refused by name. A recipe run on its own takes each parameter's default, so a
 parameter there needs one. `splinter plan --expanded` shows every stage with
 the values it was instantiated with.
 
+## Agent profiles
+
+How an agent works - its runtime, arguments, the files they name, the system
+prompt, the budget - is usually the same for every stage that runs it. State
+it once under `agents:` and name it from each stage with `profile:`; the
+profile's settings join the stage's own:
+
+```yaml
+agents:
+  chat:
+    agent: sven
+    args: [--config, presets/no-thinking.yaml]
+    files: [presets/no-thinking.yaml]
+    system_prompt: prompts/agent.md
+    budget: { completion_tokens: 16384, turns: 60 }
+stages:
+  - id: local
+    uses: attempt.collect
+    inputs: { tasks: $stages.tasks.tasks }
+    with: { profile: chat, model: student, environment: environments/vim/environment.yaml,
+            attempts: 4, seed: 1 }
+  - id: eval
+    uses: evaluation
+    inputs: { candidate: $stages.lora.model }
+    with: { profile: chat, plan: eval/vim-dev.yaml, baseline: student }
+```
+
+A setting given by both the profile and the stage is refused, never one
+silently winning. A profile names no model: the model is what stages vary (a
+candidate against its baseline), so each stage names its own. A workflow
+declares the profiles it needs as `agents: { chat: ~ }`, and its caller binds
+each to one of its own with `with: { agents: { chat: OUTER } }` (by default the
+profile of the same name).
+
 ## Training records made elsewhere
 
 A published dataset of chat records trains without being rebuilt from trials. A `dataset.import` stage reads a
