@@ -46,9 +46,9 @@ saw the tasks before we received it, nor that a third party operates the examina
 
 \paragraph{What is measured.} The competence of a model $\pi$ on a set of tasks $D$ is the share of its attempts that the
 environment verifies, an estimate of $A(\pi, D) = \mathbb{E}_{x\sim D,\;\tau\sim\pi(\cdot\mid x)}[V_E(x,\tau)]$: the average
-verdict over tasks drawn from $D$ and attempts drawn from the model. For example, the second generation of the larger of our two learners passed \ev{B/8B/g2/target/cand-passes} of \ev{B/8B/g2/target/cand-counted} attempts on its own
-held-out tasks and the champion it was compared with passed \ev{B/8B/g2/target/base-passes} of the same
-\ev{B/8B/g2/target/base-counted}: \ev{B/8B/g2/target/cand-pct}\% against \ev{B/8B/g2/target/base-pct}\%, a difference of
+verdict over tasks drawn from $D$ and attempts drawn from the model. For example, the second 8B generation passed \ev{B/8B/g2/target/cand-passes} of \ev{B/8B/g2/target/cand-counted}
+attempts on its own held-out tasks and its champion \ev{B/8B/g2/target/base-passes}:
+\ev{B/8B/g2/target/cand-pct}\% against \ev{B/8B/g2/target/base-pct}\%, a difference of
 $\ev{B/8B/g2/target/diff-pp}$ percentage points. Three such differences are formed, each between a candidate and its
 reference model measured in the same evaluation stage:
 \begin{align*}
@@ -56,11 +56,10 @@ reference model measured in the same evaluation stage:
   \text{transfer}\quad    & \Delta^{\mathrm{tr}}_g = A(\pi_g, X) - A(\pi_{c(g)}, X), \\
   \text{retention}\quad   & R_{g,j} = A(\pi_g, H_j) - A(\pi_{c(g)}, H_j) \;\ge\; -\varepsilon \quad\text{for } j<g .
 \end{align*}
-Acquisition asks whether the candidate is better at new tasks of the kind it practised; transfer whether it is better at
-tasks the system did not make; retention whether it is no worse, beyond a margin $\varepsilon$ (here
-\ev{const/retention-margin-pp} percentage points), at the held-out tasks of earlier generations. The example above is an
+The retention margin $\varepsilon$ is \ev{const/retention-margin-pp} percentage points. The example above is an
 observed $\Delta^{\mathrm{acq}}_2$. A positive $\Delta^{\mathrm{acq}}_g$ does not imply a positive
-$\Delta^{\mathrm{tr}}_g$; how the two relate is the empirical question of the Vim experiments. Learning efficiency would need a fourth quantity, transfer per unit of compute (\cref{sec:r-efficiency}).
+$\Delta^{\mathrm{tr}}_g$; how the two relate is the empirical question of the Vim experiments. Learning efficiency would need a fourth quantity, transfer per unit of compute, which these runs recorded only in
+part (\cref{sec:r-efficiency}).
 
 \paragraph{Autonomous.} A run is \emph{autonomous} when no person writes a training task, a label or a solution, selects
 a checkpoint, or decides a release. People wrote the environments, the examination and the recipes, and ran the hardware.

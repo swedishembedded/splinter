@@ -221,7 +221,8 @@ def write_evidence(data: str, out: str) -> None:
 
     names = {"lua/step1": "Generation 1 vs base", "lua/step2": "Generation 2 vs 1", "lua/step3": "Generation 3 vs 2",
              "lua/step4": "Generation 4 vs 3", "lua/gen4-over-base": "Generation 4 vs base",
-             "lua/gen4-over-base/new-families": Tex("\\quad never-examined families")}
+             "lua/gen4-over-base/new-families": Tex("\\quad never-examined families"),
+             "lua/gen4-over-base/old-families": Tex("\\quad families examined before")}
     write_rows(out, "lua-steps.tex", [
         [names[c["id"]], f"{100 * c['after_share']:.2f}%", f"{100 * c['before_share']:.2f}%",
          Tex(f"${100 * c['diff']:+.2f}$ [${100 * c['interval'][0]:+.2f}$, ${100 * c['interval'][1]:+.2f}$]"), c["outcome"]]

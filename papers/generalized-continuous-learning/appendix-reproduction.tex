@@ -70,7 +70,8 @@ Script & What it does & Needs & Run for this paper \\
   as pasted commands, and again as this script \\
 \texttt{04-tasks.sh} & lay out the task repository and check every task file against the digests the recorded runs pinned
   & the task and evidence datasets (private) & as pasted commands, and again as this script \\
-\texttt{05-recipes.sh}, \texttt{gen-recipe.sh} & write the evaluation plans and generate and validate the 19 recipes &
+\texttt{05-recipes.sh}, \texttt{gen-recipe.sh} & write the evaluation plans and generate and validate the 19 recipes of the training-material experiment (two
+  authoring modes, their two training sets, fifteen adapters) &
   the built controller & as pasted commands, and again as these scripts \\
 \texttt{06-serve.sh} & pull the two models and start the model servers & accelerators & only its two model downloads \\
 \texttt{07-smoke.sh} & a few tasks through every stage, in minutes & all of the above & as pasted commands \\
@@ -82,7 +83,7 @@ Script & What it does & Needs & Run for this paper \\
   runs to analyse; a \LaTeX{} distribution & as pasted commands, over the smoke's runs \\
 \texttt{11-materials.sh} & clone the reproduction materials at the pinned commit, place the manual and the course, and
   validate every recipe that needs no earlier run & the built controller; the course; the Vim manual as Markdown &
-  as this script, from a local copy of the materials at the pinned commit: 26 recipes valid \\
+  as this script, from a local copy of the materials at the pinned commit: 26 of its 28 recipes valid \\
 \texttt{12-iterative.sh} & the iterative protocol: the materials' three recipes, one generation each, in order &
   \texttt{11}; model servers with the author and the learner & no; tested with a stand-in for the materials' run
   script \\
@@ -173,7 +174,7 @@ learner \ev{funnel/backward/student-attempts/counted}, \ev{funnel/backward/stude
 \ev{funnel/backward/student-attempts/tasks-solved} solved; teacher \ev{funnel/backward/teacher-attempts/counted},
 \ev{funnel/backward/teacher-attempts/pass-pct}\%, \ev{funnel/backward/teacher-attempts/tasks-solved} \\
 training sets & B and D \ev{material/b/train-records} training and \ev{material/b/validation-records} validation records of
-\ev{material/b/tasks} tasks, C \ev{material/c/train-records} training records, F as B with the requests deranged, G
+\ev{material/b/tasks} tasks, C \ev{material/c/train-records} training records, F as B with the requests shuffled, G
 \ev{material/g/train-records} training records of \ev{material/g/tasks} tasks
 (\texttt{arm-datasets/*/composition.json}) \\
 training & up to 800 steps, the checkpoint of lowest validation loss of every 40

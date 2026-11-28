@@ -8,14 +8,13 @@ generations. In Vim, tasks that a larger teacher model authored from a manual, w
 taught a 4B model to solve hand-written examination tasks and, in an exploratory measurement, hand-written course
 exercises; a control showed that without the pairing of request and action nothing transferred.
 
-The framework is a result in its own right: three components carried a model from source material to examined releases
+The framework is a result in its own right: three components (Splinter, Sven and Brain) carried a model from source material to examined releases
 over three generations at two model sizes, every release decided by rule, as a process an AI agent can itself read and
-extend; that is where work towards generalized self-improvement starts, and it is not tested here. Its three parts can be measured separately. Acquisition and
-transfer in the first generation are supported, transfer for the 4B model; sustained acquisition, transfer and retention
-across generations are not established. Two limits stand
-behind that. Later candidates were observed higher than their champions on tasks from the system's own generator, by
-several times less than the first generation gained; whether those differences and the retention of earlier tasks are
-real cannot be tested, because outcomes were recorded per attempt and not per task. For transfer the limit is
+extend; that is where work towards generalized self-improvement starts, and it is not tested here. Continuous learning has three parts that can be measured separately. Acquisition and
+transfer are supported in the first generation, transfer for the 4B model; sustained acquisition, transfer and
+retention across generations are not established. Later candidates were observed higher than their champions on tasks
+from the system's own generator, by several times less than the first generation gained; neither those differences nor
+retention can be tested, because outcomes were recorded per attempt and not per task. For transfer the limit is
 resolution: in proportion to the first generation the later steps would gain \ev{projection/predicted-min-pp} to
 \ev{projection/predicted-max-pp} points on the examination, and a hundred-task examination detects
 \ev{resolution/detectable-min-pp} points or more. The next step is an evaluation built for small effects: outcomes

@@ -4,8 +4,8 @@
 
 \label{sec:d-setup}All models are open-weight models run locally; the number in a model's name is its size in billions of parameters, so
 4B and 8B are the two learners. The
-learner is Qwen3-4B in both environments and also Qwen3-8B in Vim; the Vim teacher and task author is Qwen3.8-27B-FP8,
-about seven times larger than the smaller learner; Lua has no teacher. The learners run with their reasoning mode switched
+learner is Qwen3-4B in both environments and also Qwen3-8B in Vim; the Vim teacher and task author is Qwen3.8-27B-FP8
+(the suffix names its 8-bit weight format), about seven times larger than the smaller learner; Lua has no teacher. The learners run with their reasoning mode switched
 off; the teacher ran in its default reasoning mode, and its reasoning was removed from the records. The Lua examination
 has \ev{lua/gen4-over-base/items} items in \ev{lua/gen4-over-base/families} program families; the Vim examination has
 \ev{const/exams} tasks, each attempted \ev{const/attempts-per-task} times.
@@ -35,9 +35,9 @@ tasks once each or three tasks several times. The first is far stronger evidence
 passing attempts cannot tell them apart. The unit of every registered test is therefore the task (in Lua, the program
 family), never the attempt.
 
-\paragraph{Tests.} In Lua, the examiner computes each difference with a 95\% interval by a bootstrap: the difference is
-recomputed many times on program families and lineages drawn again with replacement, and the interval holds the middle
-95\% of the results. A comparison holds when the interval excludes zero. In the training-material experiment the
+\paragraph{Tests.} In Lua, the examiner computes each difference with a 95\% bootstrap interval over program families and
+lineages (with four lineages, the lineage part of the resampling is coarse); a comparison holds when the interval
+excludes zero. In the training-material experiment the
 registered test is a one-sided exact sign test over examination tasks: count the tasks on which a condition passes more
 of its attempts than the reference and those on which it passes fewer, and ask how probable so uneven a split is by
 chance. Passes are pooled over three seeds, and Holm's correction keeps the chance of any false positive among the four
@@ -63,11 +63,11 @@ experiment's registration fixed it, and the difference matters: at the stricter 
 the outcome-first and all-verified conditions would be excluded too, and the registered transfer claim would rest on the
 other two conditions (\cref{app:claims}).
 
-\paragraph{Status words.} Four words say how sure a result is, in the text and in every table. \emph{Supported}: the test
-in its registered unit decides it. \emph{Observed}: the measured difference has the stated direction and no test decides
+\paragraph{Status words.} Four words say how sure a result is, in the text and in every table. \emph{Supported}: a test
+over the claim's unit of analysis (the task, or the program family) decides it; \cref{tab:claims} says whether that
+test was registered in advance. \emph{Observed}: the measured difference has the stated direction and no test decides
 it; it is not established. \emph{Excluded}: the evaluation lost more attempts than the bound allows and supports
 nothing. \emph{Exercised}: a mechanism of the system ran in the reported runs and produced the counted products, which
 says that it works as built, not that it has an effect. A comparison that is neither supported nor excluded is
 \emph{inconclusive}. Every status is computed from the evidence (\cref{app:claims}). Intervals on per-attempt pass rates
-in the figures are Wilson intervals, a standard interval for a share that here treats attempts as independent; they are
-descriptive.
+in the figures are Wilson intervals, which treat attempts as independent; they are descriptive.

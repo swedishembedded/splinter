@@ -7,11 +7,10 @@ revision in \cref{tab:artifacts}). \emph{Level 1}: every table, figure, statisti
 the evidence files committed beside the paper's sources, on a CPU in minutes; it is exercised at every build and checks
 the analysis, not the measurements. \emph{Levels 2 and 3}, evaluating the recorded adapters and training on the recorded
 training sets, need private artefacts and reach RQ2 and RQ3 only. \emph{Level 4}, full replication, starts from public
-material: the three code repositories, the base models, the course and the reproduction materials, a public repository
-pinned by commit that holds the task environments, the authoring prompts and operators, every recipe and the examiner.
-The procedures are scripts beside the paper's sources (\nolinkurl{reproduce/}); a small end-to-end run was exercised and
-the materials' recipes were validated by the controller, and no full experiment was run from them. A replication is a
-new sample, not a copy, and \cref{app:repro-vim-limits} lists what it cannot reach: the recorded tasks, adapters and
-evidence archives are private; the Lua examination cannot be redrawn and its recorded verdicts cannot be verified by a
-reader; and the iterative runs recorded no outcomes per task and kept no adapters, so the recorded RQ4 can be checked at
-Level~1 only. No independent party has rerun the procedure.
+material: the three code repositories, the base models, the course and the reproduction materials (task environments,
+authoring prompts and operators, every recipe and the examiner; one public repository pinned by commit), with the
+scripts in \nolinkurl{reproduce/}. A small end-to-end run was exercised and the materials' recipes were validated by
+the controller; no full experiment was run from them. A replication is a new sample
+(\cref{app:repro-vim-limits}): the recorded tasks, adapters and evidence archives are private, the Lua examination
+cannot be redrawn nor its recorded verdicts verified by a reader, and the iterative runs recorded no outcomes per task
+and kept no adapters, so the recorded RQ4 can be checked at Level~1 only. No independent party has rerun the procedure.

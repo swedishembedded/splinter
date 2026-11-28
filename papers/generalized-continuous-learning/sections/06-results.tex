@@ -12,7 +12,10 @@ families that the examiner had used in no earlier examination, including those o
 \ev{lua/gen4-over-base/after-pct}\% on average, a gain of $\ev{lua/gen4-over-base/diff-pp}$ percentage points (95\%
 interval $\ev{lua/gen4-over-base/ci-lo-pp}$ to $\ev{lua/gen4-over-base/ci-hi-pp}$), which more than doubles the base's
 accuracy. The lineages agree (\ev{lua/group/gen4/min-pct}\% to \ev{lua/group/gen4/max-pct}\%; \cref{fig:lua-generations}). The gain extends to the families never examined before, by
-$\ev{lua/gen4-over-base/new-families/diff-pp}$ points. It is concentrated early: the first generation adds
+$\ev{lua/gen4-over-base/new-families/diff-pp}$ points from \ev{lua/gen4-over-base/new-families/before-pct}\%; on the
+\ev{lua/gen4-over-base/old-families/families} families that earlier examinations had used, which the base finds
+easier (\ev{lua/gen4-over-base/old-families/before-pct}\%), it is $\ev{lua/gen4-over-base/old-families/diff-pp}$
+points, so most of the total is on families that were not new (\cref{tab:lua}). It is concentrated early: the first generation adds
 $\ev{lua/step1/diff-pp}$ points and the second $\ev{lua/step2/diff-pp}$, both supported (each interval excludes zero;
 the intervals are not adjusted for the six registered comparisons, and the second step's lower end is
 $\ev{lua/step2/ci-lo-pp}$); the third and fourth add $\ev{lua/step3/diff-pp}$ and $\ev{lua/step4/diff-pp}$ points with
@@ -34,9 +37,10 @@ not.}\label{fig:lua-generations}
 \paragraph{Interpretation and answer.} The observed gains diminish, which is a result and not a failure of the method:
 the cumulative gain is large and replicated across lineages, and each further step was observed to add less. The design cannot say why: the pool doubles at
 every generation and is also made of the programs the current model gets wrong, so the amount and the choice of data
-change together; as many randomly chosen interpreter-labelled programs were not tested.
-The answer to RQ1 is yes: with an interpreter as the only source of labels, a model improved substantially on an
-independent, privately generated examination; successive improvement is supported for the first two generations and not
+change together, and there is no control trained on as many randomly chosen programs. The learner's own release rule
+accepted all four generations, including the two whose step the examination does not confirm (\cref{app:other}).
+The answer to RQ1 is yes: with an interpreter as the only source of labels, a model more than doubled a low accuracy
+on a privately generated examination outside the loop; successive improvement is supported for the first two generations and not
 established for the next two.
 
 \subsection{RQ2: Can automatically authored practice tasks teach transferable skills?}\label{sec:r-authoring}
@@ -64,9 +68,9 @@ tasks, is supported.
 The effect is real and small: the teacher passes \ev{teacher/exam/pct}\% of its attempts on the same examination. A
 model that passes a few percent of attempts is not a usable editing agent; what the result establishes is that verified
 practice moved a model from never solving such tasks to sometimes solving them. On the
-held-out generated tasks the same adapters gain far more (the all-verified condition passes
+held-out generated tasks the same adapters gain many times more (the all-verified condition passes
 \ev{arms/b/target/cand-pct}\% of attempts where the base passes \ev{arms/b/target/base-pct}\%; \cref{tab:heldout}),
-many times more than on the examination, a gap that returns in \cref{sec:r-loop}.
+a gap that returns in \cref{sec:r-loop}.
 
 \begin{table}[tbp]
 \centering\footnotesize
@@ -94,7 +98,7 @@ of \ev{arms/g/exam/tasks-solved} solved for outcome first. The bases of all veri
 \centering
 \resizebox{\linewidth}{!}{\input{figures/exams-body}\hspace{5mm}\input{figures/practice-body}}
 \caption{Training on verified records of authored tasks transfers to hand-written tasks, except when the requests are
-shuffled. Two experiments share this figure. Left, the training-material experiment: each condition on (A) the
+shuffled. Left, the training-material experiment: each condition on (A) the
 \ev{const/exams} examination tasks and (B) its held-out generated tasks, on different scales; a blue point is one
 training seed, a grey square the base measured in the same stage, a diamond the pass rate pooled over the three seeds
 (tests in \cref{tab:vim-results,tab:heldout}). Right, the hand-written course exercises, which nothing was trained on:
@@ -109,13 +113,19 @@ independent.}\label{fig:vim-seeds}\label{fig:practice}
 The \ev{practice/g-s3/all/tasks} course exercises of \cref{sec:m-examiner} are easier: the base passes about
 \ev{practice-transfer/4B/base-pct-low}\% of its attempts on them, and no model here was trained on them. Three
 first-generation 4B candidates, one training seed each of the outcome-first, productive-actions and one-per-task
-conditions, were measured on them against their base (\cref{fig:practice}). The outcome-first candidate passed
+conditions, were measured on them against their base (\cref{fig:practice}). No rule fixed in advance chose these seeds: the
+outcome-first one is seed~\ev{seeds/g/lowest-validation-loss}, which has the lowest validation loss and was the 4B
+first generation of the earlier iterative runs (\cref{app:earlier}), and the other two are
+seed~\ev{seeds/c/most-exam-passes}, with no rule recorded. Each is also the seed of its condition with the most
+examination passes (\cref{tab:vim-results}), known by then, so another seed might gain less. The outcome-first
+candidate passed
 \ev{practice-transfer/g-s3/cand-passes} of \ev{practice-transfer/g-s3/cand-counted} attempts against the base's
 \ev{practice-transfer/g-s3/base-passes}, winning \ev{practice-transfer/g-s3/wins} tasks and losing
 \ev{practice-transfer/g-s3/losses} (one-sided sign test over tasks, $p=\ev{practice-transfer/g-s3/task-p}$), and the
 improvement is supported for all three (\cref{tab:retention}). An 8B adapter trained on outcome-first tasks, in three
-training seeds (the first generation of the earlier runs of \cref{app:earlier}), gains as much: supported in the
-\ev{practice-transfer/8B/eligible} evaluations within the bound on lost attempts, the third being excluded. Almost all of
+training seeds (the first generation of the earlier runs of \cref{app:earlier}; all three were measured), gains at least as much:
+supported in \ev{practice-transfer/8B/eligible} of the \ev{practice-transfer/8B/evaluations} evaluations, those
+within the bound on lost attempts, the third being excluded. Almost all of
 the gain is on the single-idea exercises; on the composite ones every model stays near zero. This measurement is
 exploratory: it was made as a check that training had not damaged what the base could already do, which the
 registration of the iterative protocol names without fixing a test or a margin, and reading it as transfer is post hoc.
@@ -142,8 +152,9 @@ condition passed \ev{arms/g-vs-b/exam/cand-passes} examination attempts against 
 all-verified condition, from \ev{material/g/train-records} training records against \ev{material/b/train-records}. Per
 examination task it won \ev{arms/g-vs-b/exam/wins} and lost \ev{arms/g-vs-b/exam/losses} (two-sided sign test
 $p=\ev{arms/g-vs-b/exam/p-two-sided}$; a registered secondary analysis, \cref{tab:secondary}). The modes are
-compared as they were run: with a third of the records and the same step budget, the outcome-first adapters saw each
-record about twice as often, and their tasks are harder, so the difference is not attributed to the authoring order.
+compared as they were run: with a third of the records and a checkpoint selected at step \ev{material/g/selected-step} against
+\ev{material/b/selected-step}, the outcome-first adapters had seen each record about twice as often, and their tasks
+are harder, so the difference is not attributed to the authoring order.
 
 \paragraph{Selection, and whose records.} Between leaving unproductive actions untrained and training on them no
 difference was detected (interval $\ev{arms/d-vs-b/exam/ci-lo-pp}$ to $\ev{arms/d-vs-b/exam/ci-hi-pp}$ points), and
@@ -153,8 +164,7 @@ trained on the learner's own \ev{material/s/train-records} verified records alon
 \ev{arms/s/exam/cand-passes} of \ev{arms/s/exam/cand-counted} counted examination attempts. This result is
 \emph{excluded} from claims: two of its three evaluation runs lost more than \ev{const/uncounted-bound-pct}\% of their
 attempts, its training set is a fifth the size of the all-verified one, and its held-out tasks were not evaluated. Whether
-a learner's own verified attempts can produce transfer here is therefore open in both directions: this paper neither
-shows it nor shows that it fails.
+a learner's own verified attempts can produce transfer here is therefore open in both directions.
 
 \paragraph{Answer.} Transfer needs requests paired with the actions that satisfy them; more of it came from fewer, harder,
 outcome-first tasks, with the confounds named above; and all supported transfer here comes from training sets that are
@@ -178,8 +188,7 @@ set each time, so a pair is read within itself and the panels are not curves). C
 tasks, on a finer scale. One training run per point, \ev{const/attempts-per-task} attempts per task; Wilson 95\%
 intervals, which treat attempts as independent. Faded: excluded from claims. Open circle: not accepted, so the next
 candidate is compared with the same champion again. A stage's champion is the previous accepted candidate measured
-anew: in C the same adapter passes \ev{repeat/8B/g1/stage2/first-passes} attempts as candidate and
-\ev{repeat/8B/g1/stage2/second-passes} as the next reference, which is the noise of one measurement.}\label{fig:iterative}
+anew (\cref{sec:r-projection}).}\label{fig:iterative}
 \end{figure}
 
 \paragraph{Held-out generated tasks.} On its own held-out tasks the first 8B generation passed
@@ -213,7 +222,8 @@ each later step was repeated with further training seeds (\cref{fig:resolution};
 from its champion by more than \ev{projection/seed-diff-max-pp} percentage points: \ev{replications/exam/seeds-positive}
 seeds are above it, \ev{replications/exam/seeds-negative} below and \ev{replications/exam/seeds-level} level. That
 direction is untested, because the seeds of a step share their tasks and one measurement of the champion, so a low
-reading of the champion would move them all together.
+reading of the champion would move them all together. The adapters of the iterative protocol and of its replications
+were not kept, so these evaluations cannot be run again with the task of each attempt recorded.
 
 \begin{figure}[tbp]
 \centering
@@ -221,7 +231,7 @@ reading of the champion would move them all together.
 \caption{If transfer continued in proportion, its examination gain would be several times smaller than the smallest gain
 this examination detects. For each later step of the iterative protocol: each training seed's examination difference
 from the champion measurement the seeds share, and their mean; the first seed's 95\% interval, with attempts taken as
-independent and the pairing ignored (a task-level interval may be wider or narrower); the gain predicted from the
+independent and the pairing ignored; the gain predicted from the
 step's held-out difference by the first generation's ratio (bar: ratio \ev{projection/yardstick/low-ratio} to
 \ev{projection/yardstick/high-ratio}); and the smallest gain a paired comparison of this size detects (one-sided
 $\alpha=\ev{resolution/alpha}$, \ev{resolution/power}\% power). Post hoc and descriptive; values in
@@ -262,17 +272,16 @@ only that transfer continuing in proportion and transfer having stopped are both
 
 \paragraph{Answer.} The process repeats: three generations ran at two model sizes, and the release rule accepted five
 candidates and rejected one. Acquisition is supported for the first generation; afterwards candidates were observed
-higher than their champions on held-out generated tasks, by several times less, and no test decides it. Sustained improvement on the independent examination is not established, and neither is its absence:
-in proportion to the first generation the later steps would gain at most \ev{projection/predicted-max-pp} points, and
-the examination detects \ev{resolution/detectable-min-pp} or more. Deciding the question needs outcomes recorded per task and a larger or easier independent evaluation, not more
+higher than their champions on held-out generated tasks, by several times less, and no test decides it. Sustained improvement on the independent examination is not established, and neither is its absence. Deciding the question needs outcomes recorded per task and a larger or easier independent evaluation, not more
 generations measured the same way.
 
 \subsection{RQ5: Are earlier capabilities retained, and does learning become more efficient?}\label{sec:r-retention}
 
 \paragraph{Retention across generations.} Each later candidate was measured against its champion on the held-out tasks of
 every earlier generation (\cref{fig:retention} in \cref{app:full}). The observed differences range from
-$\ev{B/8B/g3/retention-g2/diff-pp}$ to $\ev{B/4B/g3/retention-g1/diff-pp}$ percentage points, and all six comparisons passed
-the release's retention rule. Showing retention as non-inferiority needs the outcomes per task, which the runs did not
+$\ev{B/8B/g3/retention-g2/diff-pp}$ to $\ev{B/4B/g3/retention-g1/diff-pp}$ percentage points, and all six comparisons satisfied
+the retention condition of the release rule. Its margin is as large as the later differences on held-out tasks, so
+it guards only against a large loss. Showing retention as non-inferiority needs the outcomes per task, which the runs did not
 record, and the descriptive intervals cross the margin in several comparisons. We therefore report that the candidates
 satisfied the specified rule and leave the retention claim inconclusive.
 
@@ -302,7 +311,7 @@ Capability & Status \\
 \inputrows{generated/ledger.tex}
 \bottomrule
 \end{tabular}
-\caption{Achievement ledger, in the status words of \cref{sec:d-statistics}. \emph{Exercised} says that the mechanisms
+\caption{Summary of claims (the ledger of \cref{app:claims}), in the status words of \cref{sec:d-statistics}. \emph{Exercised} says that the mechanisms
 ran and produced the counted products, not that they have an effect. \emph{Observed higher} and \emph{release rule
 satisfied}: the measured differences have the claimed direction, or lie within the rule's margin, and no test decides
 them.}\label{tab:ledger}

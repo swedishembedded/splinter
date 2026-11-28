@@ -16,8 +16,8 @@ Comparison & After & Before & Difference [95\% interval] & Outcome \\
 \end{tabular}
 \caption{Lua examination accuracy: the mean share of items answered correctly over four lineages of Qwen3-4B, and
 differences in percentage points with 95\% intervals from the examiner's bootstrap over program families and lineages
-(unadjusted for the six comparisons, as registered). The last row restricts the comparison with the base to the families
-never examined before.}
+(unadjusted for the six comparisons, as registered). The last two rows split the comparison with the base into the
+families never examined before (a registered criterion) and those that earlier examinations had used (descriptive).}
 \label{tab:lua}
 \end{table}
 
@@ -239,7 +239,8 @@ Stage & Devices & Work recorded & Hours \\
 \end{tabular}
 \caption{Compute accounting from the recorded evidence; ``Hours'' are accelerator-hours. Lua generations: proposing and training over the four lineages as
 the runs recorded them, without the examiner's evaluation. Vim training: the fifteen adapters of the training-material
-experiment, three seeds per condition.}\label{tab:compute}
+experiment, three seeds per condition. Physical attempts include the repetitions of an attempt whose request was lost;
+counted attempts are those with a verdict.}\label{tab:compute}
 \end{table}
 
 \begin{table}[htbp]

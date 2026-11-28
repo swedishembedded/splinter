@@ -2,7 +2,7 @@
 % Copyright (c) 2026 Martin Schröder <info@swedishembedded.com>
 \begin{abstract}
 A language model does not keep the experience of a task it completes. Where an attempt can be checked by executing it,
-that experience can become training data without human-written tasks or labels. We study a framework that generates
+that experience can become training data without human-written tasks or labels. We present and evaluate a framework that generates
 practice tasks, verifies attempts by execution, trains a small adapter (added weights; the model itself stays fixed) on
 the verified records and repeats, one \emph{generation} per repetition; every model is measured on an examination that no
 stage of the pipeline reads. In predicting the output of Lua programs, with an interpreter as the only source of labels, a
@@ -14,12 +14,13 @@ while a control trained on the same records with the requests exchanged between 
 \ev{practice/g-s3/all/tasks} easier hand-written course exercises the pass rate rises from
 \ev{practice-transfer/4B/base-pct-low}--\ev{practice-transfer/4B/base-pct-high}\% to
 \ev{practice-transfer/4B/cand-pct-low}--\ev{practice-transfer/4B/cand-pct-high}\% (exploratory). An
-iterative protocol then ran three generations with 4B and 8B models. In its first generation the examination gain was a tenth to a fifth of the gain on \emph{held-out generated tasks}, new tasks from the
-system's own generator. Later generations were observed \ev{projection/heldout-gain-min-pp} to
-\ev{projection/heldout-gain-max-pp} percentage points above their predecessors on such tasks; in the same proportion they
+iterative protocol then ran three generations with 4B and 8B models, every release decided by a fixed rule. In a first
+generation the examination gain was a tenth to a fifth of the gain on \emph{held-out generated tasks}, new tasks from the
+system's own generator. Later candidates were observed, on average over training seeds,
+\ev{projection/heldout-gain-min-pp} to \ev{projection/heldout-gain-max-pp} percentage points above the models they
+were compared with on such tasks; in the same proportion they
 would gain \ev{projection/predicted-min-pp} to \ev{projection/predicted-max-pp} points on the examination, whose
 \ev{const/exams} tasks detect \ev{resolution/detectable-min-pp} points or more. No later examination gain was established,
-and the data cannot tell whether transfer stopped. Across generations, acquisition and retention are
-undecided because outcomes were recorded per attempt and not per task, and transfer because the predicted effect is
-below what the examination resolves.
+and the data cannot tell whether transfer stopped; later acquisition and retention are undecided because outcomes
+were recorded per attempt and not per task.
 \end{abstract}

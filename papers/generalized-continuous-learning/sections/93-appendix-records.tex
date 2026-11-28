@@ -14,11 +14,12 @@ on the families never examined before (\ev{lua/criterion/G3}).
 \paragraph{Vim.} The Vim experiments are registered in the roadmap file
 \nolinkurl{.agents/roadmap/source-to-transfer.md} of the learning controller's repository: the training-material
 experiment at commit \texttt{c319ff4c3}, before any condition trained, with the outcome-first condition added at
-\texttt{66277f180}, also before any condition trained; the iterated loop per model size as the primary estimand at
+\texttt{66277f180}, also before any condition trained; the iterative protocol per model size as the primary estimand at
 \texttt{7ddad366e}, before any second-generation examination result; and the training-step replications before any result
 of a replication. The registration letters its conditions, and the evidence files keep the letters
 (\texttt{arm-<letter>-s<seed>}): A the base, B all verified, C one per task, D productive actions, F the shuffled-request
-control, G outcome first, S learner only. The held-out generated tasks are its measurement T1 and the examination T2 and T4.
+control, G outcome first, S learner only. The held-out generated tasks are its measurement T1 and the examination T2 and T4;
+\texttt{unseen} in a file name also means the held-out generated tasks.
 In the evidence files the iterative protocol of the main text is the \texttt{rerun} record of each model size, and the
 earlier iterative runs of \cref{app:earlier} are the \texttt{loop} record. The evidence files, the claim identifiers and
 the reproduction materials also keep earlier names: \texttt{exam} for an examination task, \texttt{practice} for the
@@ -57,11 +58,13 @@ or an acceptance decision.
 \item The learner-only condition was added after the registered family had been decided, and is decided outside it. Two of
   its three evaluation stages lost more attempts to infrastructure than the bound allows and were not repeated; its held-out
   tasks were not evaluated. The result is excluded from claims.
-\item The iterated loop per model size became the primary estimand before any second-generation examination result.
+\item The iterative protocol per model size became the primary estimand before any second-generation examination
+  result and after the first-generation results of the training-material experiment.
 \item The registration named a second teacher model from the second generation on; it was not used.
 \item Two generations were first run under an earlier iterative protocol (\cref{app:earlier}). The iterative protocol of the
   main text (\cref{sec:m-loop}) then replaced it, and three generations were run under it from the authoring stage. The
-  examination, the authored tasks and the registered tests are the same in both.
+  examination and the registered tests are the same in both, and the earlier protocol's examination results were known
+  when the present one was written.
 \item In the iterative protocol, the 8B first-generation examination left \ev{B/8B/g1/exam/base-uncounted} of the base's
   \ev{B/8B/g1/exam/base-scheduled} attempts uncounted, above the bound. In each, the base model repeated itself inside a
   tool call until the agent ended the attempt; the attempt was recorded as a refused request, retried and left uncounted.
@@ -84,9 +87,11 @@ or an acceptance decision.
 \item The registration of the replications names a test on wins and losses summed over the seeds of a step. The sums are
   given in \cref{tab:replications} and are not used as a test, because the seeds share their tasks and one measurement of
   the champion.
-\item The measurement on hand-written course exercises is named in the registration of the iterated loop as a retention
-  check against the base, without a test or a margin. It was made for first-generation candidates only, three of the six
-  from the training-material experiment; the margin and the bound on lost attempts were applied afterwards, and its
+\item The measurement on hand-written course exercises is named in the registration of the iterative protocol as a
+  retention check against the base, without a test or a margin. It was made for first-generation candidates only, three
+  of the six from the training-material experiment (seed~\ev{seeds/g/lowest-validation-loss} of outcome first, and
+  seed~\ev{seeds/c/most-exam-passes} of productive actions and of one per task; no rule for the choice was registered,
+  and each is the seed of its condition with the most examination passes); the margin and the bound on lost attempts were applied afterwards, and its
   reading as transfer (\cref{sec:r-authoring}) is post hoc. The paper labels it exploratory.
 \item The projection of examination gains from the first generation's ratio and the calculation of what the examination
   detects (\cref{sec:r-projection}) are not registered.
@@ -101,7 +106,9 @@ exercises in \cref{sec:r-authoring}, and they are not a first part of the sequen
 trained a fresh adapter from the base on the verified attempts of teacher and learner together, with earlier generations'
 records as replay, under a fixed number of training steps.
 
-\emph{First generation.} The 4B first generation is seed~3 of the outcome-first condition of \cref{sec:r-authoring}. It
+\emph{First generation.} The 4B first generation is seed~\ev{seeds/g/lowest-validation-loss} of the outcome-first
+condition of \cref{sec:r-authoring}: the seed with the lowest validation loss, as the registration names it, and also
+the one with the most examination passes, which were known when it was registered. It
 passed \ev{A/4B/g1/exam/cand-passes} of \ev{A/4B/g1/exam/cand-counted} examination attempts against its base's
 \ev{A/4B/g1/exam/base-passes} of \ev{A/4B/g1/exam/base-counted}, winning \ev{A/4B/g1/exam/wins} tasks and losing
 \ev{A/4B/g1/exam/losses} (one-sided sign test over tasks, $p=\ev{A/4B/g1/exam/task-p}$): \ev{A/4B/g1/exam/outcome}. The 8B

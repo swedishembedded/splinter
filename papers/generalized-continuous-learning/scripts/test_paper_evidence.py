@@ -314,6 +314,14 @@ class TransferProjection(unittest.TestCase):
             self.assertGreater(s["tasks_needed_high"], 5 * paper_evidence.EXAMS, s)
             self.assertGreaterEqual(s["tasks_needed_low"], s["tasks_needed_high"], s)
 
+    def test_the_printed_range_of_predicted_gains_holds_every_step_s_prediction(self):
+        f = paper_evidence.projection_facts(self.proj)
+        low, high = float(f["projection/predicted-min-pp"]), float(f["projection/predicted-max-pp"])
+        for s in self.proj["steps"]:
+            self.assertLessEqual(low, 100 * s["predicted_low"])
+            self.assertGreaterEqual(high, 100 * s["predicted_high"])
+        self.assertEqual((f["projection/predicted-min-pp"], f["projection/predicted-max-pp"]), ("0.1", "1.3"))
+
     def test_the_detectable_difference_of_a_step_uses_the_discordant_slots_its_stage_recorded(self):
         step = next(s for s in self.proj["steps"] if (s["model"], s["generation"]) == ("8B", 2))
         single = self.by["B/8B/g2/exam"]
@@ -358,6 +366,40 @@ class PracticeTasks(unittest.TestCase):
                                 "comparisons": ["practice-transfer/8b-s1", "B/4B/g2/target"]}], "ledger": []}
         status = [c["status"] for c in paper_claims.evaluate(registry, self.ev)["claims"]]
         self.assertEqual(status, ["excluded", "inconclusive"])
+
+
+class SeedsAndStrata(unittest.TestCase):
+    """What the paper says about which training seed was measured further, and about the two sets of Lua families."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.ev = paper_evidence.load(DATA)
+        cls.facts = paper_evidence.facts(cls.ev, paper_compute.accounting(DATA, cls.ev))
+        cls.by = {c["id"]: c for c in cls.ev["comparisons"]}
+
+    def test_the_seed_with_the_lowest_validation_loss_and_the_one_with_most_examination_passes_are_read_per_condition(self):
+        f = self.facts
+        self.assertEqual({a: f[f"seeds/{a}/lowest-validation-loss"] for a in "cdg"}, {"c": "1", "d": "3", "g": "3"})
+        self.assertEqual({a: f[f"seeds/{a}/most-exam-passes"] for a in "cdg"}, {"c": "1", "d": "1", "g": "3"})
+
+    def test_a_tie_between_seeds_names_every_tied_seed(self):
+        rows = [{"arm": "x", "seed": s, "training": {"validation_loss": [2.0, 0.5], "selected_step": 100 * s},
+                 "eval-exam": {"candidate": {"passed": 3}}} for s in (1, 2)]
+        f = paper_evidence.seed_facts(rows)
+        self.assertEqual((f["seeds/x/lowest-validation-loss"], f["seeds/x/most-exam-passes"]), ("1/2", "1/2"))
+        self.assertNotIn("material/x/selected-step", f)  # stated only when every seed selected the same checkpoint
+
+    def test_the_selected_checkpoint_of_a_condition_is_stated_when_its_seeds_agree(self):
+        self.assertEqual((self.facts["material/g/selected-step"], self.facts["material/b/selected-step"]), (520, 800))
+
+    def test_the_two_sets_of_lua_families_partition_the_examination_and_reproduce_its_rates(self):
+        whole, new, old = (self.by[f"lua/gen4-over-base{k}"] for k in ("", "/new-families", "/old-families"))
+        self.assertEqual(new["items"] + old["items"], whole["items"])
+        self.assertEqual(new["families"] + old["families"], whole["families"])
+        for share in ("before_share", "after_share"):
+            mixed = (new[share] * new["items"] + old[share] * old["items"]) / whole["items"]
+            self.assertAlmostEqual(mixed, whole[share], places=9)
+        self.assertEqual(old["outcome"], "improvement supported")
 
 
 class Compute(unittest.TestCase):

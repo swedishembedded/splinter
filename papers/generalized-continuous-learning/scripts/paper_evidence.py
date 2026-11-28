@@ -447,8 +447,9 @@ def projection_facts(proj: dict) -> dict:
                   f"resolution/{s['model']}/g{s['generation']}/discordant": s["discordant"],
                   f"resolution/{s['model']}/g{s['generation']}/pairs": s["pairs"]})
     steps = proj["steps"]
-    f["projection/predicted-min-pp"] = one(min(s["predicted_low"] for s in steps))
-    f["projection/predicted-max-pp"] = one(max(s["predicted_high"] for s in steps))
+    # the ends of a range the text calls "at most": rounded outwards, so the printed range holds every step's prediction
+    f["projection/predicted-min-pp"] = f"{math.floor(1000 * min(s['predicted_low'] for s in steps)) / 10:.1f}"
+    f["projection/predicted-max-pp"] = f"{math.ceil(1000 * max(s['predicted_high'] for s in steps)) / 10:.1f}"
     f["projection/heldout-gain-min-pp"] = one(min(s["heldout_gain"] for s in steps))
     f["projection/heldout-gain-max-pp"] = one(max(s["heldout_gain"] for s in steps))
     own = [s["predicted_own"] for s in steps if s["own_excluded"]]
@@ -496,6 +497,7 @@ def lua(verdict: dict) -> list[dict]:
     for name, (after, before) in names.items():
         add(f"lua/{name}", comp[name], after, before)
     add("lua/gen4-over-base/new-families", comp["gen4-over-base"]["strata"]["family_set:v2"], "gen4", "base")
+    add("lua/gen4-over-base/old-families", comp["gen4-over-base"]["strata"]["family_set:v1"], "gen4", "base")
     return out
 
 
@@ -665,6 +667,27 @@ def comparison_facts(c: dict) -> dict:
     return f
 
 
+def seed_facts(aggregates: list[dict]) -> dict:
+    """Per training-material condition: the training seed whose selected checkpoint has the lowest validation loss, the
+    seed that passed the most examination attempts (every tied seed is named), and the selected checkpoint's step where
+    all seeds selected the same one. They let the paper say which seed was measured further and whether that seed is
+    also the best one on the examination."""
+    f = {}
+    for arm in sorted({r["arm"] for r in aggregates}):
+        rows = [r for r in aggregates if r["arm"] == arm]
+
+        def best(value, pick):
+            target = pick(value(r) for r in rows)
+            return "/".join(str(r["seed"]) for r in rows if value(r) == target)
+
+        f[f"seeds/{arm}/lowest-validation-loss"] = best(lambda r: r["training"]["validation_loss"][-1], min)
+        f[f"seeds/{arm}/most-exam-passes"] = best(lambda r: r["eval-exam"]["candidate"]["passed"], max)
+        steps = {r["training"]["selected_step"] for r in rows}
+        if len(steps) == 1:
+            f[f"material/{arm}/selected-step"] = steps.pop()
+    return f
+
+
 def facts(ev: dict, acc: dict) -> dict:
     """Every printable number of the paper, by key: the comparisons, the authoring funnel, the training material, the
     teacher and base calibrations, the Lua groups and the compute accounting."""
@@ -704,6 +727,7 @@ def facts(ev: dict, acc: dict) -> dict:
                       f"{a}/supervised-characters": comp["supervised_characters"],
                       f"{a}/teacher-train-records": by.get("train:Qwen/Qwen3.8-27B-FP8", 0),
                       f"{a}/student-train-records": by.get("train:Qwen/Qwen3-4B", 0)})
+    f.update(seed_facts(raw["aggregates"]))
     for name, grp in raw["lua"]["groups"].items():
         f[f"lua/group/{name}/pct"] = f"{100 * grp['share']:.2f}"
         f[f"lua/group/{name}/min-pct"] = f"{100 * min(grp['shares']):.1f}"

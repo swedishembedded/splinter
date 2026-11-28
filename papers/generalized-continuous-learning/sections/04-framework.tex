@@ -2,7 +2,7 @@
 % Copyright (c) 2026 Martin Schröder <info@swedishembedded.com>
 \section{Learning framework}\label{sec:method}
 
-The framework is one loop, instantiated in two environments. We introduce it in the order in which a single piece of
+The framework is one pattern, a loop that the two environments instantiate differently. We introduce it in the order in which a single piece of
 experience moves through it (\cref{fig:example}), then as a whole (\cref{fig:method}); \cref{app:artifacts} maps its
 roles to the software and pins the revisions.
 
@@ -18,17 +18,17 @@ model had predicted its output wrongly, the program and the interpreter's output
 
 \begin{figure}[tbp]
 \centering
-\resizebox{0.72\linewidth}{!}{\input{figures/example-body}}
+\resizebox{0.69\linewidth}{!}{\input{figures/example-body}}
 \caption{One real learning experience in each environment, from the recorded data. A: an automatically authored Vim task
 (\texttt{backward-46d5246e}), the teacher model's verified attempt and what became the training record; the request is
 abridged at [...], and in box~4 Vim's tool reports each changed line as removed ($-$) and added ($+$). B: a Lua program
 proposed in the first generation of one lineage (\texttt{prop-f71e30f7abb31903}), the interpreter's output, and the
-base model's recorded predictions. Green marks what the environment decided.}\label{fig:example}
+recorded predictions of the base model, which is the current model in a first generation. Green marks what the environment decided.}\label{fig:example}
 \end{figure}
 
-The environments differ in one respect that matters later. The Lua interpreter supplies the correct answer whether or not
-the learner found it, so the learner can be taught exactly the programs it gets wrong. Vim supplies only a verdict: to
-teach the sequence of actions, somebody must first have produced a verified trajectory, the learner itself or a teacher.
+The environments differ in one respect that matters later: the Lua interpreter supplies the correct answer whether or
+not the learner found it, while Vim supplies only a verdict, so a verified trajectory must first come from the learner
+itself or from a teacher.
 
 \subsection{Generating practice}\label{sec:m-pool}
 
@@ -36,7 +36,8 @@ teach the sequence of actions, somebody must first have produced a verified traj
 the interpreter runs them and records their output. The champion predicts each program's output four times, sampling
 freely (temperature~1.0), and a program is kept when at least one prediction is wrong. A fresh adapter is then trained
 from the base on every program kept so far, each record pairing the program with the interpreter's output. The
-registration fixes the size of this pool so that it doubles at every generation. A candidate replaces the champion only
+registration fixes the size of this pool so that it doubles at every generation (\ev{compute/lua/g1/trained-records}
+records over the four lineages in the first, \ev{compute/lua/g4/trained-records} in the fourth). A candidate replaces the champion only
 if it passes the learner's own release rule, a sign test on development programs the learner generates for itself and
 does not train on. The examination is not consulted. These programs are not a held-out share of each generation's pool,
 so the Lua environment has no $H_g$ and its acquisition is not measured separately from its examination. The cycle was introduced in a companion
@@ -68,12 +69,12 @@ Admitted tasks are attempted by the models whose records are wanted (the base le
 budgets in \cref{app:hyper}), and a tenth of the tasks is held out from every training set. An adapter is trained on the chosen records by supervised fine-tuning: the model is trained to produce the
 recorded actions given the request and the environment's responses so far. There is no reward signal in the objective,
 only a filter on which trajectories are imitated. The checkpoint (a saved state of the adapter) with the lowest loss on
-validation records set aside from the training set is kept; no examination result selects a checkpoint, a recipe, a seed
-or a mix of data (hyperparameters in \cref{app:hyper}).
+validation records set aside from the training set is kept; no examination result selects a checkpoint, a recipe or a
+mix of data, and every training seed of an experiment is reported (hyperparameters in \cref{app:hyper}).
 
 \begin{figure}[tbp]
 \centering
-\resizebox{0.64\linewidth}{!}{\input{figures/method-body}}
+\resizebox{0.61\linewidth}{!}{\input{figures/method-body}}
 \caption{The framework as one loop over both environments. Each ends in the same steps: an adapter trained on records the
 environment verified, a release rule that accepts or rejects the candidate on tasks it did not train on (in Vim the
 generation's held-out tasks, in Lua development programs the learner generates for itself), and the accepted model as the
@@ -84,7 +85,8 @@ are stored artefacts; rounded boxes are processes, green where the environment d
 
 \paragraph{Repeating the process.}\label{sec:m-loop} A generation of the Vim loop authors new outcome-first tasks, lets the champion and the teacher attempt them, trains a
 candidate on verified records, evaluates candidate and champion side by side, and applies the release rule; an accepted
-candidate becomes the champion. The \emph{iterative protocol} studied in \cref{sec:r-loop} fixes these choices:
+candidate becomes the champion. The \emph{iterative protocol} studied in \cref{sec:r-loop} fixes three choices.
+
 \emph{Authoring rule.} Each generation's rule, written in advance, asks for larger jobs than the one before: three
 to eight interacting changes built on the manual section at hand; then four to ten, combining ideas from at least two
 other chapters; then five to twelve, from at least three other chapters and spanning two or more files. Both model
@@ -100,10 +102,12 @@ tasks (\cref{app:hyper}).
 \emph{Release rule.} In plain terms, a candidate is accepted if it clearly beats the champion on the new generation's
 held-out tasks and is not noticeably worse on those of earlier generations. Precisely: a paired one-sided sign test at
 $\alpha=\ev{const/alpha}$ with a positive difference on its own held-out tasks; no significant loss and a pass-rate
-difference not below $-\ev{const/retention-margin-pp}$ percentage points on every earlier generation's; and at most
+difference not below $-\ev{const/retention-margin-pp}$ percentage points on the held-out tasks of every earlier
+generation; and at most
 \ev{const/uncounted-bound-pct}\% of the evaluation's attempts ended without a verdict. As run, the rule's sign test
 paired single attempts, not tasks (\cref{sec:d-statistics}): we report its decisions as decisions of the rule, not as
-evidence of improvement. The examination never selects, stops, filters or authors anything.
+evidence of improvement. Within a protocol the examination selects, stops, filters and authors nothing; earlier
+iterative runs had been examined on the same tasks before this protocol was written (\cref{app:earlier}).
 
 \subsection{The independent examination}\label{sec:m-examiner}
 
@@ -113,7 +117,7 @@ candidate trained on, grades each answer against the interpreter's output, and r
 authentication code. The examiner is operated by the author of this paper,
 not by a third party. Its items are of the same kind as the practice; they are drawn from \emph{program families}, each
 one template of the examiner's generator. In the Vim experiments the examination is the \ev{const/exams} tasks that form
-the evaluation side of a Vim course written by hand: each combines several ideas, none was authored from the manual, and
+the evaluation side of a public Vim course written by hand at the author's organisation: each combines several ideas, none was authored from the manual, and
 no stage that produces training data, chooses a checkpoint or releases a model reads them. The course also has
 \ev{practice/g-s3/all/tasks} hand-written \emph{course exercises}, \ev{practice/g-s3/exercises/tasks} on a single idea
 and \ev{practice/g-s3/composites/tasks} composite. They are not the practice tasks the system generates: no model in this paper was trained on them, and they serve as a

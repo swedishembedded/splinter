@@ -42,7 +42,7 @@ def accounting(data: str, ev: dict) -> dict:
                         f"{sum(r['proposed'] for r in rs)} programs proposed, {sum(r['trained_records'] for r in rs)} "
                         f"records trained, {sum(r['steps'] for r in rs)} steps", seconds, 1, src,
                         "the round as the lineage process recorded it; the examiner's evaluation is not included"))
-        facts.update({f"compute/lua/g{g}/gpu-hours": f"{seconds / 3600:.1f}",
+        facts.update({f"compute/lua/g{g}/gpu-hours": f"{seconds / 3600:.2f}",
                       f"compute/lua/g{g}/proposed": sum(r["proposed"] for r in rs),
                       f"compute/lua/g{g}/trained-records": sum(r["trained_records"] for r in rs),
                       f"compute/lua/g{g}/steps": sum(r["steps"] for r in rs),
