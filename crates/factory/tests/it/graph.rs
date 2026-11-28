@@ -4,8 +4,8 @@
 //! The v2 recipe compiler against a registry of two test operations: a
 //! branching graph compiles into stages each after what it consumes; every
 //! problem of a recipe is reported at once; a subrecipe is expanded into the
-//! graph under its stage's id; `foreach` binds `$item` to the collection's
-//! kind.
+//! graph under its stage's id, given its parameters, roles and inputs by the
+//! stage; `foreach` binds `$item` to the collection's kind.
 
 use serde::Deserialize;
 use serde_json::{json, Value};
@@ -14,7 +14,7 @@ use splinter_core::factory::operation::{
     ArtifactKind, OperationDescriptor, Port, Reproducibility, OPERATION_SCHEMA,
 };
 use splinter_factory::execute::{Call, Execute, Outcome};
-use splinter_factory::graph::{compile, Source};
+use splinter_factory::graph::{compile, CompiledStage, Source};
 use splinter_factory::registry::{OperationSpec, Registry};
 
 fn port(name: &str, kind: ArtifactKind, many: bool, optional: bool) -> Port {
@@ -48,6 +48,8 @@ struct Make;
 #[allow(dead_code)]
 struct MakeParams {
     count: u32,
+    #[serde(default)]
+    label: Option<String>,
 }
 
 impl OperationSpec for Make {
@@ -311,5 +313,105 @@ fn the_task_repositorys_recipes_compile_against_the_built_in_operations() {
             "{name}: {:?}",
             descriptor.problems()
         );
+    }
+}
+
+/// A workflow: parameters with and without defaults, a role of its own and an
+/// input its caller binds.
+const WORKFLOW: &str = r#"
+schema: splinter.recipe/v2
+name: workflow
+params:
+  count: { type: integer }
+  label: { type: string, default: null }
+inputs: { extra: { kind: files } }
+models: { writer: "brain:unused" }
+stages:
+  - { id: made, uses: source.make, with: { count: $params.count, label: $params.label } }
+  - { id: used, uses: files.use, inputs: { files: $stages.made.files, extra: $inputs.extra }, with: { model: writer } }
+outputs: { dataset: $stages.used.dataset }
+"#;
+
+fn load_workflow(path: &str) -> Result<String, String> {
+    match path {
+        "workflow.yaml" => Ok(WORKFLOW.to_owned()),
+        other => Err(format!("{other}: no such file")),
+    }
+}
+
+fn stage<'p>(stages: &'p [CompiledStage], id: &str) -> &'p CompiledStage {
+    stages.iter().find(|s| s.id == id).unwrap()
+}
+
+#[test]
+fn a_workflow_is_instantiated_with_its_callers_parameters_roles_and_inputs() {
+    let recipe = r#"
+schema: splinter.recipe/v2
+name: outer
+params:
+  seed: { type: integer, default: 7 }
+models: { student: "brain:Qwen/Qwen3-4B", teacher: "brain:Qwen/Qwen3-8B" }
+stages:
+  - { id: base, uses: source.make, with: { count: $params.seed } }
+  - id: one
+    uses: recipe
+    inputs: { extra: [$stages.base.files] }
+    with: { recipe: workflow.yaml, params: { count: 3, label: first }, models: { writer: student } }
+  - id: two
+    uses: recipe
+    inputs: { extra: [$stages.base.files, $stages.one.made.files] }
+    with: { recipe: workflow.yaml, params: { count: 4 }, models: { writer: teacher } }
+"#;
+    let plan = compile(recipe, &registry(), &load_workflow).unwrap();
+    // A top-level parameter takes its default.
+    assert_eq!(stage(&plan.stages, "base").params, json!({ "count": 7 }));
+    // Each instance has its own values; a parameter that is null leaves its
+    // key out, as if the stage never named it.
+    assert_eq!(
+        stage(&plan.stages, "one.made").params,
+        json!({ "count": 3, "label": "first" })
+    );
+    assert_eq!(
+        stage(&plan.stages, "two.made").params,
+        json!({ "count": 4 })
+    );
+    // The workflow's role is the role its caller binds it to.
+    assert_eq!(stage(&plan.stages, "one.used").params["model"], "student");
+    assert_eq!(stage(&plan.stages, "two.used").params["model"], "teacher");
+    // An input without a path is the caller's to bind, with any number of
+    // sources for a port that takes several.
+    assert_eq!(stage(&plan.stages, "two.used").inputs["extra"].len(), 2);
+}
+
+#[test]
+fn every_parameter_problem_is_reported_at_once() {
+    let recipe = r#"
+schema: splinter.recipe/v2
+name: outer
+params:
+  open: { type: integer }
+inputs: { loose: { kind: files } }
+models: { student: "brain:Qwen/Qwen3-4B" }
+stages:
+  - { id: base, uses: source.make, with: { count: $params.missing } }
+  - id: one
+    uses: recipe
+    inputs: { extra: [$stages.base.files] }
+    with: { recipe: workflow.yaml, params: { label: 5, unknown: 1 }, models: { writer: nobody } }
+"#;
+    let problems = compile(recipe, &registry(), &load_workflow)
+        .unwrap_err()
+        .0
+        .join("\n");
+    for expected in [
+        "parameter open has no value",
+        "$params.missing is not a parameter",
+        "the workflow's parameter count is not given",
+        "parameter label takes a string",
+        "the workflow has no parameter unknown",
+        "role writer is bound to nobody, which is not in the recipe's `models:`",
+        "input loose has no path",
+    ] {
+        assert!(problems.contains(expected), "{expected:?} in:\n{problems}");
     }
 }

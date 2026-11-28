@@ -33,6 +33,16 @@
 //! the stage's id (`book.sft`), its inputs bound to the stage's, its outputs
 //! the stage's ports - there is no nested controller.
 //!
+//! A recipe used as a subrecipe is a *workflow*: it declares typed
+//! `params:` (with a `default`, or none when its caller must give one), and
+//! inputs without a `path` that its caller binds. A stage instantiates it
+//! with `with: { recipe: PATH, params: { NAME: VALUE }, models: { ROLE:
+//! OUTER_ROLE } }`; a role it does not map is the outer role of the same
+//! name. `$params.NAME` stands for a parameter's value wherever it is a whole
+//! value in `with:` (never inside a string), and a parameter whose value is
+//! null leaves out the key or list element that names it, as if it were
+//! never written. A top-level recipe's parameters take their defaults.
+//!
 //! A stage consumes only stages declared above it, so a recipe reads top to
 //! bottom, cannot express a cycle, and its stages run in the order written. [`compile`] reports every problem at once - an unknown operation, port or
 //! parameter, an unresolved or ill-typed reference, an unbound input, a
@@ -50,12 +60,14 @@ use splinter_core::factory::operation::{plain_name, ArtifactKind, Port};
 use crate::recipe::{ModelRef, RecipeError};
 use crate::registry::Registry;
 
+mod workflow;
+
+pub use workflow::{ParamSpec, ParamType};
+
 /// The schema every v2 recipe names.
 pub const RECIPE_V2_SCHEMA: &str = "splinter.recipe/v2";
 /// The operation name of a subrecipe stage.
 pub const SUBRECIPE: &str = "recipe";
-/// How deep subrecipes may nest; deeper is refused as a likely cycle.
-const MAX_NESTING: usize = 16;
 
 /// An input of the recipe: a product of a kind, read from a path of the
 /// task repository.
@@ -66,6 +78,18 @@ pub struct InputSpec {
     pub kind: ArtifactKind,
     /// Where it is, relative to the task repository.
     pub path: String,
+}
+
+/// An input as a recipe declares it: a workflow's input has no path, its
+/// caller binds it.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct InputDecl {
+    /// What it holds.
+    pub kind: ArtifactKind,
+    /// Where it is, relative to the task repository; required at the top.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub path: Option<String>,
 }
 
 /// One or several references bound to a port.
@@ -125,9 +149,12 @@ pub struct RecipeV2 {
     pub schema: String,
     /// Its name.
     pub name: String,
+    /// Its parameters, by name.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub params: BTreeMap<String, ParamSpec>,
     /// Its inputs, by name.
     #[serde(default)]
-    pub inputs: BTreeMap<String, InputSpec>,
+    pub inputs: BTreeMap<String, InputDecl>,
     /// Model roles, by name.
     #[serde(default)]
     pub models: BTreeMap<String, ModelRef>,
@@ -275,6 +302,8 @@ struct Scope<'s> {
     input_kinds: BTreeMap<String, ArtifactKind>,
     /// Its model roles, mapped to the top recipe's roles.
     models: &'s BTreeMap<String, String>,
+    /// Its parameters' values (null for absent).
+    params: BTreeMap<String, Value>,
 }
 
 /// The compiler's working state.
@@ -373,16 +402,17 @@ impl Compiler<'_> {
             return;
         };
         let descriptor = operation.descriptor();
-        if let Err(why) = operation.check(&stage.params) {
+        let given = self.substitute(id, &stage.params, scope);
+        if let Err(why) = operation.check(&given) {
             self.problems.push(format!("stage {id}: {why}"));
         }
-        for role in operation.model_roles(&stage.params) {
+        for role in operation.model_roles(&given) {
             if !scope.models.contains_key(&role) {
                 self.problems
                     .push(format!("stage {id}: model role {role} is not in `models:`"));
             }
         }
-        let params = rename_roles(&stage.params, &operation.model_roles(&stage.params), scope);
+        let params = rename_roles(&given, &operation.model_roles(&given), scope);
         let foreach = stage.foreach.as_ref().and_then(|text| {
             match self.resolve(text, scope).map(|mut s| s.pop()) {
                 Ok(Some(source)) if source != Source::Item => {
@@ -482,6 +512,8 @@ impl Compiler<'_> {
         });
     }
 
+    /// `value` with every `$params.NAME` replaced by the parameter's value
+    /// in `scope`; a parameter that is null leaves out the key or element.
     fn check_kind(
         &mut self,
         id: &str,
@@ -508,120 +540,6 @@ impl Compiler<'_> {
                 .problems
                 .push(format!("stage {id}: {}: {why}", port.name)),
         }
-    }
-
-    fn subrecipe(&mut self, id: &str, stage: &StageSpec, scope: &Scope<'_>, depth: usize) {
-        if depth >= MAX_NESTING {
-            self.problems.push(format!(
-                "stage {id}: subrecipes nest deeper than {MAX_NESTING}; is one including itself?"
-            ));
-            return;
-        }
-        if let Some(extra) = stage
-            .params
-            .as_object()
-            .and_then(|m| m.keys().find(|k| *k != "recipe"))
-        {
-            self.problems.push(format!(
-                "stage {id}: a subrecipe stage takes only `recipe`, not {extra:?}"
-            ));
-        }
-        if stage.foreach.is_some()
-            || stage.concurrency.is_some()
-            || stage.tolerate_failed_items.is_some()
-        {
-            self.problems.push(format!(
-                "stage {id}: a subrecipe runs once; foreach, concurrency and tolerate_failed_items belong on its stages"
-            ));
-        }
-        let Some(path) = stage.params.get("recipe").and_then(Value::as_str) else {
-            self.problems.push(format!(
-                "stage {id}: a subrecipe stage names `with: {{ recipe: PATH }}`"
-            ));
-            return;
-        };
-        let inner =
-            match (self.load)(path).and_then(|text| parse(&text).map_err(|e| e.0.join("; "))) {
-                Ok(inner) => inner,
-                Err(why) => {
-                    self.problems.push(format!("stage {id}: {path}: {why}"));
-                    return;
-                }
-            };
-        let (mut inputs, mut input_kinds) = (BTreeMap::new(), BTreeMap::new());
-        for (name, spec) in &inner.inputs {
-            let Some(binding) = stage.inputs.get(name) else {
-                self.problems.push(format!(
-                    "stage {id}: the subrecipe's input {name} is not bound"
-                ));
-                continue;
-            };
-            let mut sources = Vec::new();
-            for text in binding.references() {
-                match self.resolve(text, scope) {
-                    Ok(resolved) => sources.extend(resolved),
-                    Err(why) => self.problems.push(format!("stage {id}: {name}: {why}")),
-                }
-            }
-            for source in &sources {
-                match self.kind_of(source, scope) {
-                    Ok(kind) if kind != spec.kind => self.problems.push(format!(
-                        "stage {id}: the subrecipe's input {name} takes {:?}, and it is bound to {kind:?}",
-                        spec.kind
-                    )),
-                    Ok(_) => {}
-                    Err(why) => self.problems.push(format!("stage {id}: {name}: {why}")),
-                }
-            }
-            inputs.insert(name.clone(), sources);
-            input_kinds.insert(name.clone(), spec.kind);
-        }
-        for name in stage.inputs.keys() {
-            if !inner.inputs.contains_key(name) {
-                self.problems
-                    .push(format!("stage {id}: the subrecipe has no input {name}"));
-            }
-        }
-        // The subrecipe's roles are the outer recipe's of the same name.
-        let mut models = BTreeMap::new();
-        for role in inner.models.keys() {
-            match scope.models.get(role) {
-                Some(outer) => {
-                    models.insert(role.clone(), outer.clone());
-                }
-                None => self.problems.push(format!(
-                    "stage {id}: the subrecipe's model role {role} is not in the recipe's `models:`"
-                )),
-            }
-        }
-        let inner_scope = Scope {
-            prefix: format!("{id}."),
-            inputs,
-            input_kinds,
-            models: &models,
-        };
-        self.expand(&inner, &inner_scope, depth + 1);
-        let mut ports = BTreeMap::new();
-        for (name, text) in &inner.outputs {
-            match self.resolve(text, &inner_scope).map(|mut s| s.pop()) {
-                Ok(Some(source)) => {
-                    match self.kind_of(&source, &inner_scope) {
-                        Ok(kind) => {
-                            ports.insert(name.clone(), kind);
-                        }
-                        Err(why) => self
-                            .problems
-                            .push(format!("stage {id}: output {name}: {why}")),
-                    }
-                    self.aliases.insert((id.to_owned(), name.clone()), source);
-                }
-                Ok(None) => {}
-                Err(why) => self
-                    .problems
-                    .push(format!("stage {id}: output {name}: {why}")),
-            }
-        }
-        self.ports.insert(id.to_owned(), ports);
     }
 }
 
@@ -720,6 +638,24 @@ pub fn compile_partly(
             problems.push(format!("{name:?} is not a plain name"));
         }
     }
+    let params = workflow::defaults(&recipe.params, &mut problems);
+    let mut inputs = BTreeMap::new();
+    for (name, decl) in &recipe.inputs {
+        match &decl.path {
+            Some(path) => {
+                inputs.insert(
+                    name.clone(),
+                    InputSpec {
+                        kind: decl.kind,
+                        path: path.clone(),
+                    },
+                );
+            }
+            None => problems.push(format!(
+                "input {name} has no path: only a workflow's caller binds an input without one"
+            )),
+        }
+    }
     let roles: BTreeMap<String, String> = recipe
         .models
         .keys()
@@ -738,6 +674,7 @@ pub fn compile_partly(
             .map(|(n, s)| (n.clone(), s.kind))
             .collect(),
         models: &roles,
+        params,
     };
     let mut compiler = Compiler {
         registry,
@@ -766,7 +703,7 @@ pub fn compile_partly(
     let (problems, stages) = (compiler.problems, compiler.stages);
     let plan = CompiledPlan {
         name: recipe.name,
-        inputs: recipe.inputs,
+        inputs,
         models: recipe.models,
         stages,
         outputs,

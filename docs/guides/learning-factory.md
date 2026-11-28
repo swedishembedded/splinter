@@ -152,7 +152,7 @@ outputs: { dataset: $stages.sft.dataset }
 A stage consumes only stages above it, so a recipe reads top to bottom and runs
 in that order. A stage that `uses: recipe` (`with: { recipe: PATH }`) is a
 subrecipe: its stages join the graph under the stage's id (`book.sft`), its
-inputs bound to the stage's and its outputs the stage's ports. Each candidate's
+inputs bound to the stage's and its outputs the stage's ports ([workflows](#workflows)). Each candidate's
 evaluation is a stage; several evaluations of one experiment state how the
 plan's significance level is shared (`comparisons: N`), and those with the same
 baseline and plan share one baseline arm, run once.
@@ -190,6 +190,54 @@ wrong kind, a credential written as a literal.
   with `hint: solution` works each task from the run's own copy of it whose
   instruction carries the task's reference solution (`solution/solve.sh`), in
   the task's own sandbox and graded by its own verifier (below).
+
+## Workflows
+
+A recipe meant to be used by others is a workflow: it declares its parameters
+and leaves the paths of its inputs to its caller. A stage instantiates it with
+the values of its parameters, the recipe's roles its own roles stand for, and
+the products bound to its inputs; the same workflow used twice is two sets of
+stages, each under its stage's id.
+
+```yaml
+# workflows/sft-arm.yaml
+schema: splinter.recipe/v2
+name: sft-arm
+params:
+  seed: { type: integer }
+  per_task: { type: integer, default: null }   # null: the key is left out
+inputs:
+  attempts: { kind: attempts }                 # no path: the caller binds it
+  tasks: { kind: tasks }
+models: { student: "brain:Qwen/Qwen3-4B" }
+stages:
+  - id: sft
+    uses: dataset.project
+    inputs: { attempts: $inputs.attempts, tasks: $inputs.tasks }
+    with: { target: student, seed: 4, per_task: $params.per_task }
+  - id: lora
+    uses: model.train
+    inputs: { dataset: $stages.sft.dataset }
+    with: { base: student, method: lora, seed: $params.seed }
+outputs: { model: $stages.lora.model }
+```
+
+```yaml
+  - id: arm-b
+    uses: recipe
+    inputs: { attempts: [$stages.local.attempts, $stages.hosted.attempts], tasks: $stages.tasks.tasks }
+    with: { recipe: workflows/sft-arm.yaml, params: { seed: 1 }, models: { student: small } }
+```
+
+`$params.NAME` stands for the parameter's whole value wherever it is a value
+in `with:`, never part of a string. A parameter whose value is null leaves out
+the key or list element that names it, so one workflow covers a stage with and
+without an optional setting. A parameter without a `default` must be given;
+one given with another type, a parameter the workflow does not declare, a role
+bound to a role the recipe does not have and an input left unbound are each
+refused by name. A recipe run on its own takes each parameter's default, so a
+parameter there needs one. `splinter plan --expanded` shows every stage with
+the values it was instantiated with.
 
 ## Training records made elsewhere
 

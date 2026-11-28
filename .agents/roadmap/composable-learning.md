@@ -61,7 +61,7 @@ versioned; Splinter owns no domain knowledge (Vim, Lua, Zephyr are repositories)
 | Id | What | Acceptance | Status |
 |---|---|---|---|
 | CL0 | `splinter plan --expanded`; expanded plans of every materials recipe at `b6ef00a` as the equivalence oracle | 26 of 28 recipes expand (the two later loop generations need finished champion runs) | done |
-| CL1 | parameterised subrecipes: typed `params:` with defaults, `$params.NAME` as a whole value in `with:`, `with: { recipe, params, models }` binding roles | arms collapse to one material workflow plus one arm workflow; expanded plans equal the baseline but for id prefixes | open |
+| CL1 | parameterised subrecipes: typed `params:` with defaults, `$params.NAME` as a whole value in `with:` (null leaves the key out), `with: { recipe, params, models }` binding roles, inputs without a path bound by the caller | arms collapse to one material workflow plus one arm workflow; expanded plans equal the baseline but for id prefixes | compiler done (`graph/workflow.rs`, tests `crates/factory/tests/it/graph.rs`); the materials migration is its acceptance |
 | CL2 | `std:` workflow library shipped with Splinter, versioned (`std:NAME@N`) | a recipe uses a standard workflow with no file of its own | open |
 | CL3 | D1: name-free stage identity; one product, several views | two stages of the same computation under other ids share one product; forks need no id agreement | open |
 | CL4 | agent profiles (`agents:` typed sampling, reasoning, budget, system prompt) translated by the adapter; scheduling concurrency in the machine profile | no stage of a migrated recipe names a sven flag; concurrency absent from recipes | open |
