@@ -108,24 +108,13 @@ built its replacement.
   `practice_episodes`) move unchanged and pass unchanged; the architecture gate runs on the new tier.
 - **Depends on.** SC-2 and SC-3 (they rewrite the files that move).
 
-## SC-5 Retire `generation run` (L, open; carried from `campaigns.md` and `acquisition.md`)
+## SC-5 Retire `generation run` (done)
 
-- **Update (composable learning, CL9).** Recipe lineages (`splinter.lineage/v1`, `splinter loop run`) are now a
-  third multi-generation driver, the one inside the recipe graph: every generation an ordinary, forkable recipe
-  composed of standard workflows. The target is that both `generation run` and `campaign run` retire into it,
-  once the sealed-examiner promotion gate, the budgets and rollback are expressible as recipe stages.
-
-- **Problem.** Two multi-generation drivers: `pipelines::generations` (1.3k lines, `splinter generation run|matrix`)
-  and `pipelines::campaign` (`splinter campaign run|status|rollback`). Both release through the one promotion rule
-  (baa35b8fe), but each has its own ledger, replay choices and stage order.
-- **Target.** As `acquisition.md` "Generations on the coding path" lists: a campaign rollouts/examiner pair over a
-  repository (rollouts through repository practice's solve stage, examination by the in-process panels), a gate stage
-  that decides with `promotion::decide_unexamined` when no signed verdict exists, the failure-targeted and
-  learning-progress replay choices as campaign curriculum options. Then delete `pipelines::generations`, the
-  `generation` command and their specs; move `scripts/qualify/plan.toml`'s generation steps to `campaign`.
-  `generation matrix` (the retention matrix) becomes `campaign matrix` over the campaign's champion history.
-- **Safety net.** `campaign::generations` (7 specs) extended with a repository campaign; the `generations` specs'
-  assertions (retention limit, regression limit, ledger contents) ported to it before the module is deleted.
+- Both earlier multi-generation drivers are gone: `d631cd0f` removed the `generation` command and `803fa47c` the
+  `campaign` command and its controller. The one multi-generation driver is the recipe lineage
+  (`splinter.lineage/v1`, `splinter loop plan|run`, `crates/factory/src/lineage.rs`): every generation an ordinary,
+  forkable recipe composed of standard workflows, stopped by a number of generations, generations that promoted
+  nothing, or the hours they took.
 
 ## SC-6 Hand-copied training-records contract (S, open)
 
