@@ -1,0 +1,46 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright (c) 2026 Martin Schröder <info@swedishembedded.com>
+#
+# Forward practice for an environment whose state is files: per section of the documentation, the author proposes
+# whole tasks (the request, the start files, the expected files); those that pass their shape checks and whose request
+# does not quote its answer are attempted by the teacher, and the ones an attempt solved are the practice. The prompt is
+# Splinter's own unless the caller gives its environment's.
+schema: splinter.recipe/v2
+name: practice.forward
+summary: practice tasks proposed whole and kept when an agent solved them
+params:
+  environment: { type: string, description: "the environment file every task runs in" }
+  propose: { type: string, default: "std:prompts/propose-tasks@1.md" }
+  max_output_tokens: { type: integer, default: 16000 }
+  deadline_seconds: { type: integer, default: 900 }
+  attempts: { type: integer, default: 4 }
+  attempt_seed: { type: integer }
+  concurrency: { type: integer, default: null }
+  family: { type: string, default: forward }
+inputs:
+  sections: { kind: files, description: "the documentation, one item per section (source.ingest)" }
+models: { author: ~, teacher: ~ }
+agents: { teacher: ~ }
+stages:
+  - id: proposed
+    uses: agent
+    foreach: $inputs.sections
+    inputs: { input: $item }
+    with: { instruction: $params.propose, output_schema: "std:schemas/tasks@1.json", model: author,
+            max_output_tokens: $params.max_output_tokens, deadline_seconds: $params.deadline_seconds }
+  - id: made
+    uses: practice.propose
+    inputs: { proposals: [$stages.proposed.output] }
+    with: { environment: $params.environment, family: $params.family }
+  - { id: candidates, uses: tasks.pin, inputs: { collection: $stages.made.tasks }, with: { split: train } }
+  - id: tried
+    uses: attempt.collect
+    inputs: { tasks: $stages.candidates.tasks }
+    with: { profile: teacher, model: teacher, environment: $params.environment, attempts: $params.attempts,
+            seed: $params.attempt_seed, concurrency: $params.concurrency }
+  - id: proven
+    uses: tasks.select
+    inputs: { tasks: $stages.candidates.tasks, attempts: [$stages.tried.attempts] }
+    with: { keep_mastered: true }
+outputs:
+  tasks: $stages.proven.selected

@@ -175,3 +175,86 @@ fn practice_is_proposed_as_outcomes_proven_reachable_and_asked_for_last() {
         .all(|s| s.task.id.starts_with("train/reproduce-")));
     assert_eq!(attempted.len(), 2 * 4);
 }
+
+/// An author of whole tasks: one sound, one whose request pastes its answer,
+/// one that changes nothing.
+struct Proposer;
+
+#[async_trait::async_trait]
+impl ModelProvider for Proposer {
+    fn name(&self) -> &str {
+        "scripted"
+    }
+    fn model_name(&self) -> &str {
+        "proposer-1"
+    }
+    async fn complete(&self, _: CompletionRequest) -> anyhow::Result<ResponseStream> {
+        let reply = serde_json::json!({ "tasks": [
+            { "title": "Sort the names", "instruction": "Put the lines of names.txt in alphabetical order, each line once.",
+              "files": { "names.txt": "pear\napple\n" }, "expected": { "names.txt": "apple\npear\n" } },
+            { "title": "Leaky", "instruction": "Replace the text of notes.txt with: version 2.0 brings the new parser to everyone",
+              "files": { "notes.txt": "old\n" }, "expected": { "notes.txt": "version 2.0 brings the new parser to everyone\n" } },
+            { "title": "Nothing", "instruction": "Leave a.txt exactly as it is now, without changing anything in it.",
+              "files": { "a.txt": "a\n" }, "expected": { "a.txt": "a\n" } }
+        ]});
+        Ok(Box::pin(futures::stream::iter(vec![
+            Ok(ResponseEvent::TextDelta(reply.to_string())),
+            Ok(ResponseEvent::Done),
+        ])))
+    }
+}
+
+struct ProposerModels;
+
+impl Models for ProposerModels {
+    fn model(&self, _: &ModelBinding) -> Result<Model, String> {
+        Ok(Model::new(Arc::new(Proposer), "scripted/proposer-1"))
+    }
+}
+
+#[test]
+fn whole_tasks_are_kept_when_their_request_hides_the_answer_and_an_agent_solved_them() {
+    let repo = Repo::new();
+    repo.write(
+        "manual/sort.md",
+        "# Sorting\n\nThe sort command orders lines.\n",
+    );
+    repo.write(
+        "environments/edit/environment.yaml",
+        "schema: splinter.environment/v1\nimage: { dockerfile: Dockerfile }\n",
+    );
+    repo.write("environments/edit/Dockerfile", "FROM debian:trixie-slim\n");
+    let recipe = RECIPE
+        .replace("std:practice.outcome-first@1", "std:practice.forward@1")
+        .replace("reproduce_seed: 1", "attempt_seed: 1");
+    let resolved = resolve(&repo.root, &recipe, connections()).unwrap();
+    let backend = FakeBackend::with(Trial::Pass);
+    let dir = tempfile::tempdir().unwrap();
+    let services = Services {
+        backend: &backend,
+        trainer: None,
+        models: Some(&ProposerModels),
+        variables: None,
+        online: None,
+        build: splinter_core::build::BuildInfo::this_executable(),
+    };
+    Factory::open(&resolved, dir.path(), services, "test")
+        .unwrap()
+        .run()
+        .unwrap();
+    let refused = std::fs::read_to_string(dir.path().join("practice.made/refused.jsonl")).unwrap();
+    assert!(
+        refused.contains("quotes the target of notes.txt") && refused.contains("changes nothing"),
+        "{refused}"
+    );
+    let tasks: Vec<_> = std::fs::read_dir(dir.path().join("tasks/train"))
+        .unwrap()
+        .collect();
+    assert_eq!(tasks.len(), 1);
+    let task = tasks[0].as_ref().unwrap().path();
+    assert_eq!(
+        reward(&task),
+        "1",
+        "the reference writes the expected files the verifier accepts"
+    );
+}

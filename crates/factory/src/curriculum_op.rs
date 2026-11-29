@@ -58,6 +58,10 @@ pub struct SelectParams {
     /// Whether a task no attempt was made at is kept (with the signal of no evidence).
     #[serde(default)]
     pub keep_unattempted: bool,
+    /// Whether a task every attempt solved is kept too: what admission
+    /// asks (solved at least once), where a curriculum asks the band.
+    #[serde(default)]
+    pub keep_mastered: bool,
     /// The most tasks of one family kept, the strongest signals first.
     #[serde(default)]
     pub per_family: Option<usize>,
@@ -150,7 +154,9 @@ impl Execute for Select {
             let attempts = posterior.passes + posterior.failures;
             let rate = (attempts > 0.0).then(|| posterior.passes / attempts);
             let in_band = match rate {
-                Some(rate) => rate > p.above && rate < p.below,
+                Some(rate) => {
+                    rate > p.above && (rate < p.below || (p.keep_mastered && rate >= 1.0))
+                }
                 None => p.keep_unattempted,
             };
             let reason = match rate {

@@ -1,0 +1,22 @@
+{
+  "type": "object",
+  "properties": {
+    "tasks": {
+      "type": "array",
+      "maxItems": 8,
+      "items": {
+        "type": "object",
+        "properties": {
+          "title": { "type": "string", "minLength": 3, "maxLength": 120 },
+          "instruction": { "type": "string", "minLength": 40, "maxLength": 1600 },
+          "files": { "type": "object", "maxProperties": 8, "additionalProperties": { "type": "string", "maxLength": 8192 } },
+          "expected": { "type": "object", "minProperties": 1, "maxProperties": 8, "additionalProperties": { "type": "string", "maxLength": 8192 } }
+        },
+        "required": ["title", "instruction", "files", "expected"],
+        "additionalProperties": false
+      }
+    }
+  },
+  "required": ["tasks"],
+  "additionalProperties": false
+}

@@ -35,6 +35,7 @@
 //! | `environment.build` | `documents` (files, optional) | `environments` ([`crate::env_ops`]) |
 //! | `environment.qualify` | `environments`, `attempts` | `environments` ([`crate::env_ops`]) |
 //! | `tasks.select` | `tasks`, `attempts` (many) | `selected` ([`crate::curriculum_op`]) |
+//! | `practice.propose` | `proposals` (files, many) | `tasks` ([`crate::practice_forward`]) |
 //! | `practice.reproduce` | `proposals` (files, many) | `tasks` ([`crate::practice_ops`]) |
 //! | `practice.describe` | `reproduce`, `attempts` (many) | `items` ([`crate::practice_ops`]) |
 //! | `practice.final` | `items`, `descriptions` | `tasks` ([`crate::practice_ops`]) |
@@ -569,6 +570,7 @@ pub fn registry() -> Registry {
         .with(crate::agent_op::Agent)
         .with(crate::failures_op::Failures)
         .with(crate::curriculum_op::Select)
+        .with(crate::practice_forward::Propose)
         .with(crate::practice_ops::Reproduce)
         .with(crate::practice_ops::Describe)
         .with(crate::practice_ops::Final)

@@ -40,6 +40,10 @@ pub const WORKFLOWS: &[(&str, &str)] = &[
         include_str!("../stdlib/learning.generation@1.yaml"),
     ),
     (
+        "practice.forward@1",
+        include_str!("../stdlib/practice.forward@1.yaml"),
+    ),
+    (
         "practice.outcome-first@1",
         include_str!("../stdlib/practice.outcome-first@1.yaml"),
     ),
@@ -84,12 +88,20 @@ pub const FILES: &[(&str, &str)] = &[
         include_str!("../stdlib/prompts/describe@1.md"),
     ),
     (
+        "prompts/propose-tasks@1.md",
+        include_str!("../stdlib/prompts/propose-tasks@1.md"),
+    ),
+    (
         "prompts/propose-outcomes@1.md",
         include_str!("../stdlib/prompts/propose-outcomes@1.md"),
     ),
     (
         "schemas/outcomes@1.json",
         include_str!("../stdlib/schemas/outcomes@1.json"),
+    ),
+    (
+        "schemas/tasks@1.json",
+        include_str!("../stdlib/schemas/tasks@1.json"),
     ),
     (
         "schemas/request@1.json",

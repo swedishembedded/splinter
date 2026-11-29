@@ -57,7 +57,7 @@ pub const DESCRIBE: &str = "practice.describe";
 pub const FINAL: &str = "practice.final";
 
 /// Where a product keeps its tasks: practice is never an exam.
-const SIDE: &str = "train";
+pub(crate) const SIDE: &str = "train";
 /// Where the reproduce product keeps each outcome.
 const OUTCOMES: &str = "outcomes";
 /// The outcome file of a describe item.
@@ -65,7 +65,7 @@ const OUTCOME_FILE: &str = "outcome.json";
 /// The refusals of a product.
 const REFUSED: &str = "refused.jsonl";
 /// The schema of the manifests written.
-const TASK_SCHEMA: &str = crate::task_manifest::TASK_SCHEMA;
+pub(crate) const TASK_SCHEMA: &str = crate::task_manifest::TASK_SCHEMA;
 
 fn max_files() -> usize {
     8
@@ -140,19 +140,19 @@ pub struct FinalParams {
 /// An outcome as proposed and kept.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
-struct ProposedOutcome {
-    title: String,
-    goal: String,
-    files: BTreeMap<String, String>,
-    target: BTreeMap<String, String>,
+pub(crate) struct ProposedOutcome {
+    pub(crate) title: String,
+    pub(crate) goal: String,
+    pub(crate) files: BTreeMap<String, String>,
+    pub(crate) target: BTreeMap<String, String>,
     #[serde(default)]
-    notes: Vec<String>,
+    pub(crate) notes: Vec<String>,
     /// The proposal it came from (`ITEM/N`), filled in when kept.
     #[serde(default)]
-    source: String,
+    pub(crate) source: String,
 }
 
-fn port(name: &str, kind: ArtifactKind, many: bool) -> Port {
+pub(crate) fn port(name: &str, kind: ArtifactKind, many: bool) -> Port {
     Port {
         name: name.into(),
         kind,
@@ -161,7 +161,7 @@ fn port(name: &str, kind: ArtifactKind, many: bool) -> Port {
     }
 }
 
-fn descriptor(
+pub(crate) fn descriptor(
     name: &str,
     summary: &str,
     inputs: Vec<Port>,
@@ -181,18 +181,18 @@ fn descriptor(
     }
 }
 
-fn parse<T: for<'de> Deserialize<'de>>(value: &Value) -> Result<T, String> {
+pub(crate) fn parse<T: for<'de> Deserialize<'de>>(value: &Value) -> Result<T, String> {
     serde_json::from_value(value.clone()).map_err(|e| e.to_string())
 }
 
-fn read_index(view: &Path) -> Result<ItemIndex, String> {
+pub(crate) fn read_index(view: &Path) -> Result<ItemIndex, String> {
     let path = view.join(ITEMS_FILE);
     let text = std::fs::read_to_string(&path).map_err(|e| format!("{}: {e}", path.display()))?;
     serde_json::from_str(&text).map_err(|e| format!("{}: {e}", path.display()))
 }
 
 /// Every answered item of an agent product: its id and its `output.json`.
-fn answers(view: &Path) -> Result<Vec<(String, Value)>, String> {
+pub(crate) fn answers(view: &Path) -> Result<Vec<(String, Value)>, String> {
     let mut found = Vec::new();
     for item in read_index(view)?.items {
         let path = view.join(&item.path).join("output.json");
@@ -204,19 +204,19 @@ fn answers(view: &Path) -> Result<Vec<(String, Value)>, String> {
     Ok(found)
 }
 
-fn write(path: &Path, text: &str) -> Result<(), String> {
+pub(crate) fn write(path: &Path, text: &str) -> Result<(), String> {
     if let Some(parent) = path.parent() {
         std::fs::create_dir_all(parent).map_err(|e| format!("{}: {e}", parent.display()))?;
     }
     std::fs::write(path, text).map_err(|e| format!("{}: {e}", path.display()))
 }
 
-fn write_json(path: &Path, value: &impl Serialize) -> Result<(), String> {
+pub(crate) fn write_json(path: &Path, value: &impl Serialize) -> Result<(), String> {
     let text = serde_json::to_string_pretty(value).map_err(|e| e.to_string())?;
     write(path, &(text + "\n"))
 }
 
-fn write_refused(out: &Path, refused: &[(String, String)]) -> Result<(), String> {
+pub(crate) fn write_refused(out: &Path, refused: &[(String, String)]) -> Result<(), String> {
     let text: String = refused
         .iter()
         .map(|(id, reason)| json!({ "id": id, "reason": reason }).to_string() + "\n")
@@ -225,7 +225,7 @@ fn write_refused(out: &Path, refused: &[(String, String)]) -> Result<(), String>
 }
 
 /// A short, stable name of `parts`.
-fn name_of(prefix: &str, parts: &impl Serialize) -> String {
+pub(crate) fn name_of(prefix: &str, parts: &impl Serialize) -> String {
     let digest = Digest::of(serde_json::to_string(parts).unwrap_or_default().as_bytes());
     format!("{prefix}-{}", &digest.hex()[..16])
 }
@@ -241,7 +241,7 @@ fn workspace_path(name: &str) -> bool {
 }
 
 /// Why `outcome` cannot be a task, if it cannot.
-fn shape_problem(outcome: &ProposedOutcome, p: &ReproduceParams) -> Option<String> {
+pub(crate) fn shape_problem(outcome: &ProposedOutcome, p: &ReproduceParams) -> Option<String> {
     for (kind, files) in [("start", &outcome.files), ("target", &outcome.target)] {
         if files.len() > p.max_files {
             return Some(format!("more than {} {kind} files", p.max_files));
@@ -272,7 +272,7 @@ fn shape_problem(outcome: &ProposedOutcome, p: &ReproduceParams) -> Option<Strin
 }
 
 /// The text of `files` shown in an instruction.
-fn shown(files: &BTreeMap<String, String>) -> String {
+pub(crate) fn shown(files: &BTreeMap<String, String>) -> String {
     files
         .iter()
         .map(|(name, text)| format!("`{name}`\n\n```text\n{}\n```", text.trim_end_matches('\n')))
@@ -282,7 +282,10 @@ fn shown(files: &BTreeMap<String, String>) -> String {
 
 /// A shell script that leaves exactly `target` in the workspace it runs in,
 /// byte for byte, the files of `start` it does not keep removed.
-fn writes_target(start: &BTreeMap<String, String>, target: &BTreeMap<String, String>) -> String {
+pub(crate) fn writes_target(
+    start: &BTreeMap<String, String>,
+    target: &BTreeMap<String, String>,
+) -> String {
     use base64::Engine as _;
     let mut script = String::from(
         "#!/bin/sh\n# Writes the target files: reaching them was proven by a verified attempt.\nset -e\n",
@@ -497,7 +500,11 @@ impl OperationSpec for Final {
 }
 
 /// Why `request` cannot be asked of an agent working toward `outcome`.
-fn request_problem(request: &str, outcome: &ProposedOutcome, p: &FinalParams) -> Option<String> {
+pub(crate) fn request_problem(
+    request: &str,
+    outcome: &ProposedOutcome,
+    p: &FinalParams,
+) -> Option<String> {
     if request.trim().chars().count() < p.min_request_chars {
         return Some(format!(
             "the request says too little (under {} characters)",

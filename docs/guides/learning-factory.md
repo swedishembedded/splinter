@@ -150,6 +150,7 @@ outputs: { dataset: $stages.sft.dataset }
 | `environment.build` | `documents` (optional) | `environments` |
 | `environment.qualify` | `environments`, `attempts` | `environments` |
 | `tasks.select` | `tasks`, `attempts` (one or more) | `selected` |
+| `practice.propose` | `proposals` (agent products, one or more) | `tasks` |
 | `practice.reproduce` | `proposals` (agent products, one or more) | `tasks` |
 | `practice.describe` | `reproduce`, `attempts` (one or more) | `items` |
 | `practice.final` | `items`, `descriptions` (an agent product) | `tasks` |
@@ -312,6 +313,7 @@ computes the same graph on every later build.
 | `std:experience.student-teacher@1` | pins a collection's split, has the oracle prove each task by its reference solution, then has a student and a teacher attempt the proven tasks |
 | `std:learning.sft@1` | splits authored tasks by a seeded holdout, projects the verified attempts on the practice side into a dataset, trains an adapter, and measures it on exams and on the held-out tasks |
 | `std:curriculum.frontier@1` | the tasks a model can just learn: it is probed on a collection's split, and the tasks it passes sometimes are kept and pinned, the strongest learning signal first (below) |
+| `std:practice.forward@1` | practice from documentation, proposed whole (request, start and expected files) and kept when the teacher solved it (below) |
 | `std:practice.outcome-first@1` | practice from documentation for an environment whose state is files: outcomes proposed, proven reachable by the teacher, asked for last (below) |
 | `std:learning.generation@1` | one later generation of a loop: new practice authored by the workflow given, attempted by the champion and the teacher; the teacher's attempts the new dataset, the champion's replay beside every earlier dataset; the candidate continues the champion and is measured against it (the release and the retention measurements on earlier generations are the caller's) |
 | `std:assessment.retention@1` | measures a candidate against its baseline on tasks it must not have forgotten |
@@ -393,6 +395,15 @@ Every refusal is kept with its reason (`refused.jsonl`).
       params: { environment: environments/edit/environment.yaml, reproduce_seed: 1 }
 ```
 
+`std:practice.forward@1` is the shorter road: the author proposes whole tasks
+(`std:schemas/tasks@1.json`: the request, the start files, the expected files),
+`practice.propose` refuses one that changes nothing, breaks its bounds or
+whose request quotes its answer, and the teacher's attempts decide the rest:
+`tasks.select` with `keep_mastered: true` keeps every task an attempt solved.
+Outcome first costs a second model call per task and asks for the request
+only once the result is proven; forward trusts the author's request and lets
+the attempts prove it.
+
 The prompts are Splinter's own (`std:prompts/propose-outcomes@1.md`,
 `std:prompts/describe@1.md`) unless `propose` and `describe` name the
 environment's. Any stage may name a standard file as `std:PATH` wherever it
@@ -407,7 +418,8 @@ collection, the tasks whose pass rate among the attempts given lies in a band
 by their learning signal (the expected reward variance of each task's Beta
 posterior, the measure the online frontier draws by), at most `per_family` of
 one family and `limit` in all. `selection.json` records every task's counts,
-signal and why it was kept or left out. `std:curriculum.frontier@1` probes the
+signal and why it was kept or left out; `keep_mastered: true` keeps the tasks
+every attempt solved too, which is what admission (solved at least once) asks. `std:curriculum.frontier@1` probes the
 model on a collection's split, selects and pins the result:
 
 ```yaml

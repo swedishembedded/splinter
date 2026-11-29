@@ -35,6 +35,7 @@ fn the_registry_holds_exactly_the_documented_operations() {
         "model.train",
         "practice.describe",
         "practice.final",
+        "practice.propose",
         "practice.reproduce",
         "promotion",
         "source.ingest",
