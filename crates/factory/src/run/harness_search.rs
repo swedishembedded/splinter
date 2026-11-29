@@ -121,7 +121,7 @@ pub(crate) fn identity(
         .get(&params.space)
         .ok_or_else(|| stage_error(&stage.key, format!("{} was not resolved", params.space)))?;
     let pin = pin(stage)?;
-    Ok(super::identity_of(
+    Ok(factory.identity_of(
         &stage.versioned_operation(),
         &stage.key,
         json!({

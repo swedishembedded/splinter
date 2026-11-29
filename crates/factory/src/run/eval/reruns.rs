@@ -43,7 +43,7 @@ pub(super) fn with_reruns(
     // The reruns draw their own seeds: a rerun that repeated the first attempt would be no chance.
     again.pass.seed = arm.pass.seed.wrapping_add(1_000_003);
     let mut inputs = inputs;
-    inputs.push(("first-attempts".into(), first_product.clone()));
+    inputs.push(("first-attempts#0".into(), first_product.clone()));
     let (reruns, rerun_product) = arm_trials(factory, &again.key.clone(), &again, inputs)?;
     let digest = digest_of(&(first_product.to_string(), rerun_product.to_string()));
     Ok((solved_per_task(arm, first, reruns), digest))

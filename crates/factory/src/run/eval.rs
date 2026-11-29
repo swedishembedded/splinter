@@ -264,7 +264,7 @@ pub(crate) fn identity(
     } else {
         factory.services.backend.identity()
     };
-    Ok(super::identity_of(
+    Ok(factory.identity_of(
         &stage.versioned_operation(),
         &stage.key,
         parameters,
@@ -283,7 +283,7 @@ fn pinned_tasks(
 ) -> Result<std::path::PathBuf, RunError> {
     let loaded = collection(factory, section)?;
     let selected = tasks(factory, section, plan)?;
-    let identity = super::identity_of(
+    let identity = factory.identity_of(
         EVAL_TASKS,
         "eval",
         json!({ "plan": plan_digest(factory, section)?, "tasks": selected.iter().map(|t| json!([t.id, t.digest])).collect::<Vec<_>>() }),
@@ -309,9 +309,9 @@ pub(crate) fn arm_trials(
     arm: &Arm<'_>,
     inputs: Vec<(String, Digest)>,
 ) -> Result<(Vec<TrialResult>, Digest), RunError> {
-    let identity = super::identity_of(
+    let identity = factory.identity_of(
         EVAL_ARM,
-        &arm.name,
+        &arm.key,
         arm.parameters(factory)?,
         inputs,
         &factory.services.backend.identity(),
@@ -453,7 +453,7 @@ pub(crate) fn produce(
         factory,
         &baseline_key,
         &baseline,
-        vec![("tasks".into(), tasks_digest.clone())],
+        vec![("plan-tasks#0".into(), tasks_digest.clone())],
         plan.rerun_failed,
     )?;
     // The candidate is served again here: the trainer's server may have
@@ -489,7 +489,7 @@ pub(crate) fn produce(
         continue_from: None,
     };
     let inputs = vec![
-        ("tasks".into(), tasks_digest),
+        ("plan-tasks#0".into(), tasks_digest),
         (
             training_key.clone(),
             factory.product(&training_key)?.1.digest(),
@@ -562,7 +562,7 @@ fn tasks_identity_id(
     plan: &EvalPlan,
 ) -> Result<Digest, RunError> {
     let selected = tasks(factory, section, plan)?;
-    Ok(super::identity_of(
+    Ok(factory.identity_of(
         EVAL_TASKS,
         "eval",
         json!({ "plan": plan_digest(factory, section)?, "tasks": selected.iter().map(|t| json!([t.id, t.digest])).collect::<Vec<_>>() }),

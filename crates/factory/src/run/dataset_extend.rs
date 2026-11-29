@@ -272,7 +272,7 @@ pub(crate) fn identity(
             factory.product(&extend.candidates)?.1.digest(),
         ),
     ];
-    Ok(super::identity_of(
+    Ok(factory.identity_of(
         &stage.versioned_operation(),
         &stage.key,
         json!({

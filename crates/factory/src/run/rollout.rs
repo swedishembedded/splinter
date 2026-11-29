@@ -317,9 +317,9 @@ pub(crate) fn identity(
     {
         inputs.push((upstream.to_owned(), factory.product(upstream)?.1.digest()));
     }
-    Ok(super::identity_of(
+    Ok(factory.identity_of(
         &stage.versioned_operation(),
-        &arm.name,
+        &arm.key,
         arm.parameters(factory)?,
         inputs,
         &factory.services.backend.identity(),

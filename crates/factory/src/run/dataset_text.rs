@@ -84,7 +84,7 @@ pub(crate) fn identity(
         .files
         .get(&text.documents)
         .ok_or_else(|| stage_error(&stage.key, format!("{} was not resolved", text.documents)))?;
-    Ok(super::identity_of(
+    Ok(factory.identity_of(
         &stage.versioned_operation(),
         &stage.key,
         json!({

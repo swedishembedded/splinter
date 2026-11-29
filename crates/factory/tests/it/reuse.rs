@@ -235,3 +235,74 @@ fn a_fork_of_several_runs_reuses_what_each_committed_first_match_first_and_compu
     let alone_dir = std::fs::canonicalize(alone.path()).unwrap();
     assert_eq!(forked.conflicts, [("tasks".to_owned(), alone_dir)]);
 }
+
+#[test]
+fn a_stage_renamed_is_the_same_stage_and_a_fork_reuses_everything_it_made() {
+    let repo = Repo::new();
+    decisive(&repo);
+    let backend = FakeBackend {
+        candidate: Some(Outcome::Pass),
+        ..FakeBackend::with(Outcome::Pass)
+    };
+    let trainer = FakeTrainer::default();
+    let first = tempfile::tempdir().unwrap();
+    run(&resolved(&repo, RECIPE), first.path(), &backend, &trainer).unwrap();
+    let (executed, trained) = (
+        backend.executed().len(),
+        trainer.trained.lock().unwrap().len(),
+    );
+
+    // The key a recipe gives a stage is a name, not part of what it computes.
+    let renamed = RECIPE
+        .replace("id: local\n", "id: mine\n")
+        .replace("$stages.local.", "$stages.mine.");
+    let second = tempfile::tempdir().unwrap();
+    fork(first.path(), second.path()).unwrap();
+    let stages = run(
+        &resolved(&repo, &renamed),
+        second.path(),
+        &backend,
+        &trainer,
+    )
+    .unwrap();
+    let computed: Vec<&String> = stages.iter().filter(|(_, c)| *c).map(|(k, _)| k).collect();
+    assert!(computed.is_empty(), "{computed:?}");
+    assert_eq!(backend.executed().len(), executed, "no attempt runs again");
+    assert_eq!(
+        trainer.trained.lock().unwrap().len(),
+        trained,
+        "no candidate is trained again"
+    );
+    assert_eq!(verify(second.path()).unwrap(), Vec::<String>::new());
+
+    // A release made afresh names its candidates by the keys this recipe
+    // gives them, whatever keys the reused products were made under.
+    let promoted = renamed.replace("lora-r8", "small").replace(
+        "with: { promote: false }",
+        "with: { promote: true, requires: [target] }",
+    );
+    let third = tempfile::tempdir().unwrap();
+    fork(second.path(), third.path()).unwrap();
+    let stages = run(
+        &resolved(&repo, &promoted),
+        third.path(),
+        &backend,
+        &trainer,
+    )
+    .unwrap();
+    let computed: Vec<&String> = stages.iter().filter(|(_, c)| *c).map(|(k, _)| k).collect();
+    assert_eq!(computed, ["release"]);
+    let release: serde_json::Value =
+        serde_json::from_slice(&std::fs::read(third.path().join("release/release.json")).unwrap())
+            .unwrap();
+    let named: Vec<&str> = release["candidates"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|c| c["candidate"].as_str().unwrap())
+        .collect();
+    assert!(
+        named.contains(&"small") && !named.contains(&"lora-r8"),
+        "{release}"
+    );
+}

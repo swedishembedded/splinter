@@ -283,7 +283,7 @@ pub(crate) fn identity(
     if dataset.sessions != Sessions::PerCall {
         parameters["sessions"] = json!(dataset.sessions);
     }
-    Ok(super::identity_of(
+    Ok(factory.identity_of(
         &stage.versioned_operation(),
         &dataset.name,
         parameters,

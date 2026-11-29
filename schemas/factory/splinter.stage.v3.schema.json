@@ -9,7 +9,7 @@
       "type": "string"
     },
     "inputs": {
-      "description": "The digests of the products the stage consumes, by role.",
+      "description": "The digests of the products the stage consumes, by the role each\nplays (the port it is bound to, `dataset#0`), never by the key of\nthe stage that made it.",
       "type": "array",
       "items": {
         "type": "array",
@@ -24,10 +24,6 @@
           }
         ]
       }
-    },
-    "name": {
-      "description": "The stage's name in its recipe (`local`, `sft`, `lora-r16`).",
-      "type": "string"
     },
     "operation": {
       "description": "The operation the stage runs (`attempt.collect`), with its revision\n(`attempt.collect@1`).",
@@ -53,7 +49,6 @@
   "required": [
     "schema",
     "operation",
-    "name",
     "parameters",
     "inputs",
     "implementation"

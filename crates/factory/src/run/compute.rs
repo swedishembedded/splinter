@@ -208,7 +208,7 @@ impl<'f, 'a> Context<'f, 'a> {
             .map(|(role, (b, _))| (role, b))
             .collect();
         inputs.extend(self.file_digests.iter().cloned());
-        super::identity_of(
+        self.factory.identity_of(
             &self.stage.versioned_operation(),
             name,
             json!({ "params": self.stage.params, "models": models }),
@@ -303,7 +303,7 @@ fn input(factory: &Factory<'_>, name: &str) -> Result<(PathBuf, Digest), RunErro
         .get(&spec.path)
         .ok_or_else(|| stage_error(&key, format!("{} is not in the lock", spec.path)))?
         .clone();
-    let identity = super::identity_of(
+    let identity = factory.identity_of(
         INPUT,
         name,
         Value::Null,
@@ -643,7 +643,7 @@ fn reduce(
         // complete one, and one a resume that computes them replaces.
         parameters["failed"] = json!(failed.iter().map(|f| &f.id).collect::<Vec<_>>());
     }
-    let identity = super::identity_of(
+    let identity = factory.identity_of(
         &stage.versioned_operation(),
         &stage.key,
         parameters,

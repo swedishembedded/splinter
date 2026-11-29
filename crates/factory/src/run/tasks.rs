@@ -17,7 +17,7 @@ use splinter_core::factory::identity::StageIdentity;
 use splinter_core::factory::task::TaskCollection;
 use splinter_store::factory::products::Staging;
 
-use super::{identity_of, stage_error, write_json, Factory, RunError};
+use super::{stage_error, write_json, Factory, RunError};
 use crate::collection::LoadedCollection;
 use crate::plan::PlannedStage;
 use crate::tree::link_tree;
@@ -30,7 +30,7 @@ pub(crate) fn identity(
     stage: &PlannedStage,
 ) -> Result<StageIdentity, RunError> {
     let loaded = collection(factory, stage)?;
-    Ok(identity_of(
+    Ok(factory.identity_of(
         &stage.versioned_operation(),
         &stage.key,
         json!({ "collection": digest_of(&loaded.collection) }),

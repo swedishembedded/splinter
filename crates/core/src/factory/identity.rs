@@ -10,10 +10,12 @@
 //!
 //! A stage's identity is the digest of everything its output depends on: the
 //! schema of the stage, its resolved parameters, the digests of the products
-//! it consumes, the implementation that computes it and its explicit seed.
-//! Two stages with one identity produce interchangeable products, so a
-//! completed one is reused; any change makes a new identity and leaves the
-//! old product for whichever run still wants it.
+//! it consumes (by the role each plays), the implementation that computes it
+//! and its explicit seed. The key a recipe gives the stage is not among them:
+//! it names the product in a run, and a stage renamed is the same stage. Two
+//! stages with one identity produce interchangeable products, so a completed
+//! one is reused; any change makes a new identity and leaves the old product
+//! for whichever run still wants it.
 
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
@@ -22,7 +24,7 @@ use serde_json::Value;
 use crate::digest::{digest_of, Digest};
 
 /// The schema of a [`StageIdentity`].
-pub const STAGE_SCHEMA: &str = "splinter.stage/2";
+pub const STAGE_SCHEMA: &str = "splinter.stage/3";
 
 /// Everything a stage's output depends on.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
@@ -32,12 +34,12 @@ pub struct StageIdentity {
     /// The operation the stage runs (`attempt.collect`), with its revision
     /// (`attempt.collect@1`).
     pub operation: String,
-    /// The stage's name in its recipe (`local`, `sft`, `lora-r16`).
-    pub name: String,
     /// The resolved parameters, after defaults and file contents (as their
     /// digests) are substituted.
     pub parameters: Value,
-    /// The digests of the products the stage consumes, by role.
+    /// The digests of the products the stage consumes, by the role each
+    /// plays (the port it is bound to, `dataset#0`), never by the key of
+    /// the stage that made it.
     pub inputs: Vec<(String, Digest)>,
     /// The implementation that computes it: Splinter's version plus any
     /// worker or trainer digest the stage runs.
@@ -52,7 +54,6 @@ impl StageIdentity {
     #[must_use]
     pub fn new(
         operation: impl Into<String>,
-        name: impl Into<String>,
         parameters: Value,
         mut inputs: Vec<(String, Digest)>,
         implementation: impl Into<String>,
@@ -62,7 +63,6 @@ impl StageIdentity {
         Self {
             schema: STAGE_SCHEMA.into(),
             operation: operation.into(),
-            name: name.into(),
             parameters,
             inputs,
             implementation: implementation.into(),

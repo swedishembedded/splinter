@@ -62,7 +62,7 @@ pub(crate) fn identity(
         inputs.push((key.to_owned(), factory.product(key)?.1.digest()));
     }
     let promote = promote(stage)?;
-    Ok(super::identity_of(
+    Ok(factory.identity_of(
         &stage.versioned_operation(),
         &stage.key,
         gates_of(factory, stage, promote)?,
@@ -81,7 +81,17 @@ pub(crate) fn produce(
     let params: PromotionParams = stage.params().map_err(|e| stage_error(&stage.key, e))?;
     let mut evaluated = Vec::new();
     for key in stage.sources("evaluations") {
-        evaluated.push((purpose_of(factory, key)?, result_of(&factory.view(key))?));
+        let mut result = result_of(&factory.view(key))?;
+        // The candidate by the key this recipe gives it: a reused
+        // evaluation names the key it was made under.
+        result.name = factory
+            .resolved
+            .plan
+            .stage(key)
+            .and_then(|s| s.source("candidate"))
+            .ok_or_else(|| stage_error(&stage.key, format!("{key} evaluates no candidate")))?
+            .to_owned();
+        evaluated.push((purpose_of(factory, key)?, result));
     }
     // Each candidate's gates, by purpose: the weakest evaluation decides.
     let mut gates: std::collections::BTreeMap<String, std::collections::BTreeMap<Purpose, Gate>> =

@@ -1,7 +1,6 @@
 {
- "schema": "splinter.stage/2",
+ "schema": "splinter.stage/3",
  "operation": "attempt.collect@1",
- "name": "local",
  "parameters": {
   "agent": "sven",
   "attempts": 4,
@@ -9,7 +8,7 @@
  },
  "inputs": [
   [
-   "tasks",
+   "tasks#0",
    "blake3:1111111111111111111111111111111111111111111111111111111111111111"
   ]
  ],

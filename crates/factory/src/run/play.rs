@@ -80,9 +80,9 @@ pub(crate) fn identity(
     let pin = stage
         .source("tasks")
         .ok_or_else(|| stage_error(&stage.key, "its tasks come from no stage"))?;
-    Ok(super::identity_of(
+    Ok(factory.identity_of(
         &stage.versioned_operation(),
-        &arm.name,
+        &arm.key,
         parameters,
         vec![(pin.to_owned(), factory.product(pin)?.1.digest())],
         &factory.services.backend.identity(),

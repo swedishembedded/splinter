@@ -55,13 +55,13 @@ fn params(stage: &PlannedStage) -> Result<MutateParams, RunError> {
 }
 
 pub(crate) fn identity(
-    _factory: &Factory<'_>,
+    factory: &Factory<'_>,
     stage: &PlannedStage,
 ) -> Result<StageIdentity, RunError> {
     let params = params(stage)?;
     // The repository's path is where the tree is read from, not what it is:
     // the commit names the tree.
-    Ok(super::identity_of(
+    Ok(factory.identity_of(
         &stage.versioned_operation(),
         &stage.key,
         json!({

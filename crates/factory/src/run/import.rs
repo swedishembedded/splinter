@@ -114,7 +114,7 @@ pub(crate) fn identity(
         .iter()
         .map(|t| json!([t.id, t.digest]))
         .collect();
-    Ok(super::identity_of(
+    Ok(factory.identity_of(
         &stage.versioned_operation(),
         &stage.key,
         json!({ "harbor_jobs": jobs, "model_label": import.params.model_label, "tasks": tasks }),

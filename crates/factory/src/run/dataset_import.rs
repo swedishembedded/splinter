@@ -106,7 +106,7 @@ pub(crate) fn identity(
         .trainer
         .filter(|_| import.params.max_block.is_some())
         .map(|t| t.identity());
-    Ok(super::identity_of(
+    Ok(factory.identity_of(
         &stage.versioned_operation(),
         &stage.key,
         json!({

@@ -203,7 +203,7 @@ pub(crate) fn identity(
     if !stage.sources("replay").is_empty() {
         parameters["replay_share"] = json!(share);
     }
-    Ok(super::identity_of(
+    Ok(factory.identity_of(
         &stage.versioned_operation(),
         &variant.name,
         parameters,

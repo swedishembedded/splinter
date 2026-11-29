@@ -35,6 +35,7 @@ mod directory;
 pub mod eval;
 pub mod fork;
 pub mod harness_search;
+mod identity;
 pub mod import;
 mod lease;
 pub mod online;
@@ -746,24 +747,4 @@ pub(crate) fn read_lines<T: serde::de::DeserializeOwned>(path: &Path) -> Result<
             })
         })
         .collect()
-}
-
-/// The identity of a stage with no randomness and no parameters beyond
-/// those given.
-pub(crate) fn identity_of(
-    operation: &str,
-    name: &str,
-    parameters: serde_json::Value,
-    inputs: Vec<(String, Digest)>,
-    extra: &str,
-    seed: Option<u64>,
-) -> StageIdentity {
-    StageIdentity::new(
-        operation,
-        name,
-        parameters,
-        inputs,
-        Factory::implementation(extra),
-        seed,
-    )
 }

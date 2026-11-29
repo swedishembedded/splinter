@@ -468,7 +468,7 @@ pub(crate) fn identity(
         )
     })?;
     let parameters = json!({"params": params, "base": base.to_string()});
-    Ok(super::identity_of(
+    Ok(factory.identity_of(
         &stage.versioned_operation(),
         &stage.key,
         parameters,

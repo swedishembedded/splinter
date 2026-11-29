@@ -1260,7 +1260,11 @@ compiles its collection evaluates on the same compiled tasks:
 ## Changing an experiment
 
 A run refuses to continue on inputs that changed since it started. Change the
-recipe and fork the run: every product the change leaves alone is reused.
+recipe and fork the run: every product the change leaves alone is reused. A
+stage's key is a name, not part of what it computes: renaming a stage (or a
+recipe input) reuses its product and everything downstream, and a product
+made under the old key keeps that key in its own records while the run, a
+release among them, names it by the new one.
 
 A run also pins the code it started on (`revisions.json` in the run
 directory: the Splinter, sven and brain commits of the build, whether its
