@@ -1512,13 +1512,15 @@ splinter fork runs/vim-g1 runs/vim-g2-material --recipe recipes/vim-g2.yaml --ou
 ```
 
 The new run's `fork.json` names, for every product the fork brought in, its
-stage identity, its stage key and the run it came from. A product's digest
-(which includes when it was committed) is an input of every stage
-downstream of it, so the runs must share their upstream products: start the
-material run as a fork of a run the lineage descends from too. A stage the
-runs computed apart (a task pin each made for itself) is taken from the first,
-and the fork warns that the stages a later run computed downstream of it are
-not reused.
+stage identity, its stage key and the run it came from. A product is
+addressed by what it holds (the stage that made it and its files, not when
+it was committed or under which key), and its digest is an input of every
+stage downstream of it: runs that computed the same thing apart (a task pin
+each made for itself from the same collection) hold the same product, and
+what each computed over it is reused. Where the runs hold different products
+of one stage (a nondeterministic stage run twice), the first is taken, and
+the fork warns that the stages a later run computed downstream of it are not
+reused.
 
 `champion:RUN` names the run directory, relative to the task repository or
 absolute. A run may hold several releases (one per generation of a loop:

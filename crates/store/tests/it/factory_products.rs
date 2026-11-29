@@ -373,3 +373,46 @@ fn a_reused_product_is_its_committed_bytes_or_refused() {
         Err(ProductError::BlobCorrupt { .. })
     ));
 }
+
+#[test]
+fn a_product_is_addressed_by_what_it_holds_not_when_or_under_which_name_it_was_committed() {
+    let (one, two) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+    let early = store(one.path());
+    let late = ProductStore::new(
+        two.path(),
+        Box::new(FixedClock::new("2027-06-01T12:00:00.000Z")),
+    );
+    let id = stage("pin");
+    let files = [("tasks.json", "[1, 2]\n")];
+    let a = early
+        .publish(
+            &id,
+            "tasks",
+            stage_output(&early, &files),
+            &one.path().join("tasks"),
+        )
+        .unwrap();
+    let b = late
+        .publish(
+            &id,
+            "renamed",
+            stage_output(&late, &files),
+            &two.path().join("renamed"),
+        )
+        .unwrap();
+    assert_ne!(a.created_at, b.created_at);
+    assert_eq!(
+        a.digest(),
+        b.digest(),
+        "the same stage holding the same files is the same product"
+    );
+    let other = late
+        .publish(
+            &stage("other"),
+            "x",
+            stage_output(&late, &[("tasks.json", "[3]\n")]),
+            &two.path().join("x"),
+        )
+        .unwrap();
+    assert_ne!(other.digest(), a.digest());
+}

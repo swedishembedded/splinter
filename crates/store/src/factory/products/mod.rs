@@ -172,10 +172,11 @@ pub struct ProductManifest {
 }
 
 impl ProductManifest {
-    /// The content address of the manifest's canonical form.
+    /// The content address: the stage that made it and its files, not when or
+    /// under which name it was committed, so it is the same product in any run.
     #[must_use]
     pub fn digest(&self) -> Digest {
-        digest_of(self)
+        digest_of(&(&self.schema, &self.stage, &self.files))
     }
 }
 

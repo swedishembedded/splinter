@@ -220,8 +220,9 @@ fn a_fork_of_several_runs_reuses_what_each_committed_first_match_first_and_compu
     assert_eq!(computed, ["material"], "{stages:?}");
     assert!(backend.executed().len() > executed);
 
-    // A run that pinned the tasks again holds another product of the pin,
-    // so nothing downstream of it can be reused: the fork says so.
+    // A run that pinned the same tasks on its own holds the same product of
+    // the pin (a product is what it holds, not when it was made), so what it
+    // computed over it is reused too, and the fork reports no conflict.
     let alone = tempfile::tempdir().unwrap();
     run(
         &resolved(&repo, &attempts_recipe(&[("material", 21)], false)),
@@ -232,8 +233,20 @@ fn a_fork_of_several_runs_reuses_what_each_committed_first_match_first_and_compu
     .unwrap();
     let mixed = tempfile::tempdir().unwrap();
     let forked = fork_from(&[lineage.path(), alone.path()], mixed.path()).unwrap();
-    let alone_dir = std::fs::canonicalize(alone.path()).unwrap();
-    assert_eq!(forked.conflicts, [("tasks".to_owned(), alone_dir)]);
+    assert!(forked.conflicts.is_empty(), "{:?}", forked.conflicts);
+    let attempts = backend.executed().len();
+    let stages = run(
+        &resolved(
+            &repo,
+            &attempts_recipe(&[("local", 11), ("material", 21)], false),
+        ),
+        mixed.path(),
+        &backend,
+        &trainer,
+    )
+    .unwrap();
+    assert!(stages.iter().all(|(_, computed)| !computed), "{stages:?}");
+    assert_eq!(backend.executed().len(), attempts, "no attempt ran again");
 }
 
 #[test]
