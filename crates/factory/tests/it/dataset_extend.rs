@@ -41,13 +41,13 @@ stages:
 fn record(task: &str, command: &str, intent: &str) -> String {
     json!({
         "messages": [
-            {"role": "system", "content": "be brief"},
-            {"role": "user", "content": "do it"},
+            {"role": "system", "content": "be brief", "train": false},
+            {"role": "user", "content": "do it", "train": false},
             {"role": "assistant", "content": "ok", "train": true, "tool_calls": [{
                 "id": "c0", "type": "function",
                 "function": {"name": "vim", "arguments": json!({"commands": [command], "intent": intent}).to_string()}
             }]},
-            {"role": "tool", "tool_call_id": "c0", "content": "done"},
+            {"role": "tool", "tool_call_id": "c0", "content": "done", "train": false},
         ],
         "tools": [],
         "metadata": {"task": task},
