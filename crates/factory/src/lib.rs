@@ -69,6 +69,7 @@ pub mod run;
 mod stage_checks;
 pub mod stdlib;
 pub mod study;
+pub mod task_manifest;
 pub mod task_ops;
 pub mod templates;
 pub mod training;

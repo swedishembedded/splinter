@@ -16,6 +16,12 @@
 //!   - { source: knowledge/vim, target: /knowledge/vim, read_only: true }
 //! network: { mode: model-gateway-only }
 //! isolation: confined
+//! image:                     # what a task written as a manifest runs in
+//!   dockerfile: Dockerfile
+//!   context: [vim_mcp.py]
+//!   workspace: /workspace/repo
+//! tools:
+//!   - { name: vim, command: python3, args: [/usr/local/lib/vim_mcp.py] }
 //! ```
 //!
 //! An environment states what the sandbox must enforce, not which sandbox:
@@ -136,6 +142,45 @@ pub struct Environment {
     /// The isolation it demands.
     #[serde(default)]
     pub isolation: Isolation,
+    /// The image a task written as a manifest runs in.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub image: Option<Image>,
+    /// The tools every such task offers the agent: MCP servers over stdio.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub tools: Vec<Tool>,
+}
+
+/// The image of the tasks written as manifests: a Dockerfile and its build
+/// context beside the environment file; each task's initial files are copied
+/// to `workspace`.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Image {
+    /// The Dockerfile, relative to the environment file.
+    pub dockerfile: String,
+    /// The files it copies, relative to the environment file.
+    #[serde(default)]
+    pub context: Vec<String>,
+    /// Where a task's initial files are, and where the agent works.
+    #[serde(default = "workspace")]
+    pub workspace: String,
+}
+
+fn workspace() -> String {
+    "/workspace/repo".into()
+}
+
+/// A tool the agent is offered: an MCP server the sandbox starts over stdio.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Tool {
+    /// Its name.
+    pub name: String,
+    /// The program, inside the image.
+    pub command: String,
+    /// Its arguments.
+    #[serde(default)]
+    pub args: Vec<String>,
 }
 
 fn rank(isolation: Isolation) -> u8 {
@@ -206,6 +251,28 @@ impl Environment {
                 problems.push(format!(
                     "mount target {:?} is not an absolute path",
                     mount.target
+                ));
+            }
+        }
+        if let Some(image) = &env.image {
+            for name in std::iter::once(&image.dockerfile).chain(&image.context) {
+                if !splinter_core::factory::task::plain_relative(name)
+                    || name.split('/').any(|p| p == "..")
+                {
+                    problems.push(format!(
+                        "image file {name:?} is not a plain path beside the environment"
+                    ));
+                }
+                if name == "workspace" || name.starts_with("workspace/") {
+                    problems.push(format!(
+                        "image file {name:?}: workspace/ holds each task's initial files"
+                    ));
+                }
+            }
+            if !image.workspace.starts_with('/') || image.workspace.split('/').any(|s| s == "..") {
+                problems.push(format!(
+                    "image workspace {:?} is not an absolute path",
+                    image.workspace
                 ));
             }
         }

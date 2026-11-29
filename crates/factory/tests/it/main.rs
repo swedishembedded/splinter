@@ -48,6 +48,7 @@ mod revisions;
 mod sft_arms;
 mod stage_concurrency;
 mod study;
+mod task_manifests;
 mod template_runs;
 mod templates;
 mod text_dataset;

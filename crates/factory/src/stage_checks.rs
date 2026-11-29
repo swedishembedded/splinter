@@ -368,7 +368,7 @@ pub(crate) fn examination_material(
                 .filter(move |t| plan.split.is_none() || t.split == plan.split)
                 .map(|task| Examined {
                     task,
-                    instruction: instruction_of(&loaded.root.join(&task.id)),
+                    instruction: instruction_of(&loaded.dir(&task.id)),
                 })
         })
         .collect();

@@ -249,3 +249,37 @@ fn a_studys_cells_run_in_order_and_share_what_they_have_in_common() {
     assert_ne!(code, 0, "{text}");
     assert!(text.contains("its cells: kept, held"), "{text}");
 }
+
+#[test]
+fn a_task_written_as_a_manifest_is_pinned_as_the_harbor_task_it_stands_for() {
+    let repo = Repository::new("manifest");
+    write(
+        &repo.root.join("environments/edit/environment.yaml"),
+        "schema: splinter.environment/v1\nimage: { dockerfile: Dockerfile }\n",
+    );
+    write(
+        &repo.root.join("environments/edit/Dockerfile"),
+        "FROM debian:trixie-slim\n",
+    );
+    write(
+        &repo.root.join("tasks/demo/train/002-manifest.yaml"),
+        "schema: splinter.task/v1\nenvironment: environments/edit/environment.yaml\n\
+         instruction: Write hello to a.txt.\nexpected: { files: { a.txt: \"hello\\n\" } }\n",
+    );
+    write(
+        &repo.root.join("recipes/pin.yaml"),
+        "schema: splinter.recipe/v2\nname: pin\n\
+         inputs: { course: { kind: files, path: collections/demo.yaml } }\nstages:\n\
+         \x20 - { id: tasks, uses: tasks.pin, inputs: { collection: $inputs.course }, with: { split: train } }\n",
+    );
+    let out = repo.home.join("runs/pin");
+    let (code, text) = repo.run(&["run", "recipes/pin.yaml", "--out", out.to_str().unwrap()]);
+    assert_eq!(code, 0, "{text}");
+    let task = out.join("tasks/train/002-manifest");
+    assert!(task.join("task.toml").is_file(), "{text}");
+    assert_eq!(
+        std::fs::read_to_string(task.join("tests/expected/a.txt")).unwrap(),
+        "hello\n"
+    );
+    assert!(out.join("tasks/train/001-one/task.toml").is_file());
+}

@@ -292,7 +292,7 @@ fn pinned_tasks(
     );
     let produce = |_: &Factory<'_>, staging: &Staging| -> Result<(), RunError> {
         for task in &selected {
-            link_tree(&loaded.root.join(&task.id), &staging.path().join(&task.id))?;
+            link_tree(&loaded.dir(&task.id), &staging.path().join(&task.id))?;
         }
         write_json(&staging.path().join("tasks.json"), &selected)
     };

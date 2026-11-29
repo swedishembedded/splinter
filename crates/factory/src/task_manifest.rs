@@ -1,0 +1,435 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright (c) 2026 Martin Schröder <info@swedishembedded.com>
+//
+// Swedish Embedded AB implements executable practice tasks for AI agents that
+// a domain expert writes in one file, for its clients. If your team needs
+// expertise in verifiable task design for agent training, you can procure
+// our services by sending an email to info@swedishembedded.com.
+
+//! Task manifests (`splinter.task/v1`): a task written as one file.
+//!
+//! ```yaml
+//! schema: splinter.task/v1
+//! environment: environments/vim/environment.yaml
+//! instruction: Remove the duplicate lines of names.txt, keeping the first of each.
+//! initial:
+//!   files: { names.txt: "Alice\nBob\nAlice\n" }
+//! expected:
+//!   files: { names.txt: "Alice\nBob\n" }
+//! family: deduplication
+//! ```
+//!
+//! A collection's root may hold manifests (`*.yaml` files naming this
+//! schema) beside Harbor task directories; a manifest's id is its path
+//! without `.yaml`, its split the first segment. Pinning compiles it into the
+//! Harbor task every worker runs, so a task's digest is the digest of what
+//! runs: `instruction.md`; `task.toml` (name, family and metadata, limits, the
+//! environment's tools as MCP servers); `environment/` (the environment's
+//! Dockerfile with the initial files copied to its workspace, the files its
+//! build context lists, and `workspace/`); `tests/` (the verifier); and
+//! `solution/solve.sh` when a reference solution is given.
+//!
+//! Verification is the files verifier unless the manifest names a command:
+//! the workspace the agent leaves must hold exactly the expected files, byte
+//! for byte, no more and no fewer. A command verifier runs the manifest's
+//! `verify.command` from a copy of its `verify.directory`, and writes the
+//! reward itself (`/logs/verifier/reward.txt`). Either runs after the agent,
+//! from files the agent never saw.
+
+use std::collections::BTreeMap;
+use std::path::{Path, PathBuf};
+
+use serde::Deserialize;
+use serde_json::Value;
+
+use crate::environment::Environment;
+
+/// The schema every task manifest names.
+pub const TASK_SCHEMA: &str = "splinter.task/v1";
+
+/// The longest a manifest file may be; a task is small by design.
+const MAX_MANIFEST_BYTES: u64 = 4 * 1024 * 1024;
+
+/// A task manifest as written.
+#[derive(Clone, Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct TaskManifest {
+    /// Always [`TASK_SCHEMA`].
+    pub schema: String,
+    /// The task's name; its id when not given.
+    #[serde(default)]
+    pub name: Option<String>,
+    /// The environment file it runs in, relative to the task repository.
+    pub environment: String,
+    /// What the agent is asked, as it is shown.
+    pub instruction: String,
+    /// The workspace the agent starts in.
+    #[serde(default)]
+    pub initial: Files,
+    /// The workspace a solution leaves, for the files verifier.
+    #[serde(default)]
+    pub expected: Option<Files>,
+    /// How the result is verified; the files verifier when not given.
+    #[serde(default)]
+    pub verify: Option<Verify>,
+    /// A reference solution, a shell script run in the workspace.
+    #[serde(default)]
+    pub solution: Option<Solution>,
+    /// The family it is grouped and split by.
+    #[serde(default)]
+    pub family: Option<String>,
+    /// Further metadata, kept in `task.toml` (strings, numbers, booleans).
+    #[serde(default)]
+    pub metadata: BTreeMap<String, Value>,
+    /// How long the agent and the verifier may take.
+    #[serde(default)]
+    pub limits: Limits,
+}
+
+/// Files by their path in the workspace.
+#[derive(Clone, Debug, Default, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Files {
+    /// Each file's text, by its path relative to the workspace.
+    #[serde(default)]
+    pub files: BTreeMap<String, String>,
+}
+
+/// How a task's result is verified.
+#[derive(Clone, Debug, Deserialize)]
+#[serde(deny_unknown_fields, rename_all = "snake_case")]
+pub enum Verify {
+    /// The workspace must hold exactly the expected files.
+    Files(FilesComparison),
+    /// A command, run from the verifier's directory, writes the reward.
+    Command {
+        /// The shell command.
+        run: String,
+        /// The directory, relative to the manifest, copied into `tests/`.
+        #[serde(default)]
+        directory: Option<String>,
+    },
+}
+
+/// How the files verifier compares.
+#[derive(Clone, Copy, Debug, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+pub enum FilesComparison {
+    /// Byte for byte, every file, no more and no fewer.
+    Exact,
+}
+
+/// A reference solution.
+#[derive(Clone, Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Solution {
+    /// The shell script, run in the workspace.
+    pub script: String,
+}
+
+/// Time limits.
+#[derive(Clone, Copy, Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Limits {
+    /// The agent's, in seconds.
+    #[serde(default = "agent_seconds")]
+    pub agent_seconds: u32,
+    /// The verifier's, in seconds.
+    #[serde(default = "verifier_seconds")]
+    pub verifier_seconds: u32,
+}
+
+impl Default for Limits {
+    fn default() -> Self {
+        Self {
+            agent_seconds: agent_seconds(),
+            verifier_seconds: verifier_seconds(),
+        }
+    }
+}
+
+fn agent_seconds() -> u32 {
+    600
+}
+
+fn verifier_seconds() -> u32 {
+    60
+}
+
+/// The files verifier: the workspace against `expected/`, byte for byte.
+/// The workspace and the log directory are overridable so the script can be
+/// checked outside a sandbox.
+const FILES_TEST_SH: &str = r#"#!/bin/sh
+# Generated by Splinter from a task manifest: the workspace must hold exactly the expected files.
+logs="${SPLINTER_LOGS:-/logs}/verifier"
+expected="$(cd "$(dirname "$0")" && pwd)/expected"
+mkdir -p "$logs"
+cd "${SPLINTER_WORKSPACE:-@WORKSPACE@}" || { echo 0 > "$logs/reward.txt"; echo "no workspace" > "$logs/reason.txt"; exit 0; }
+if diff -rq --no-dereference --exclude=.git "$expected" . > "$logs/reason.txt" 2>&1; then
+    echo 1 > "$logs/reward.txt"
+else
+    echo 0 > "$logs/reward.txt"
+fi
+"#;
+
+/// Whether `path` is a task manifest: a YAML file naming [`TASK_SCHEMA`].
+#[must_use]
+pub fn is_manifest(path: &Path) -> bool {
+    if path.extension().and_then(|e| e.to_str()) != Some("yaml") || !path.is_file() {
+        return false;
+    }
+    std::fs::read_to_string(path).is_ok_and(|text| {
+        text.lines()
+            .any(|line| line.trim() == format!("schema: {TASK_SCHEMA}"))
+    })
+}
+
+/// The manifest at `path`, read and checked.
+///
+/// # Errors
+/// Too large, not its shape, or a problem with what it names (every one).
+pub fn read(path: &Path) -> Result<TaskManifest, String> {
+    let size = std::fs::metadata(path).map_err(|e| e.to_string())?.len();
+    if size > MAX_MANIFEST_BYTES {
+        return Err(format!(
+            "{size} bytes, more than a task may be ({MAX_MANIFEST_BYTES})"
+        ));
+    }
+    let text = std::fs::read_to_string(path).map_err(|e| e.to_string())?;
+    let manifest: TaskManifest = serde_yaml::from_str(&text).map_err(|e| e.to_string())?;
+    let mut problems = Vec::new();
+    if manifest.schema != TASK_SCHEMA {
+        problems.push(format!(
+            "schema is {:?}; expected {TASK_SCHEMA}",
+            manifest.schema
+        ));
+    }
+    if manifest.instruction.trim().is_empty() {
+        problems.push("the instruction is empty".into());
+    }
+    for name in manifest
+        .initial
+        .files
+        .keys()
+        .chain(manifest.expected.iter().flat_map(|e| e.files.keys()))
+    {
+        if !workspace_path(name) {
+            problems.push(format!("{name:?} is not a plain path inside the workspace"));
+        }
+    }
+    match (&manifest.verify, &manifest.expected) {
+        (None | Some(Verify::Files(_)), None) => {
+            problems.push("the files verifier needs the `expected` files".into());
+        }
+        (Some(Verify::Command { .. }), Some(_)) => {
+            problems.push("a command verifier decides alone: leave `expected` out".into());
+        }
+        _ => {}
+    }
+    if let Some(Verify::Command {
+        directory: Some(dir),
+        ..
+    }) = &manifest.verify
+    {
+        if !splinter_core::factory::task::plain_relative(dir) {
+            problems.push(format!(
+                "verify.directory {dir:?} is not a plain relative path"
+            ));
+        }
+    }
+    for (key, value) in &manifest.metadata {
+        if !(value.is_string() || value.is_number() || value.is_boolean()) {
+            problems.push(format!("metadata {key} is not a string, number or boolean"));
+        }
+    }
+    if problems.is_empty() {
+        Ok(manifest)
+    } else {
+        Err(problems.join("; "))
+    }
+}
+
+/// A path a task may write in its workspace: relative, plain, no `..`.
+fn workspace_path(name: &str) -> bool {
+    splinter_core::factory::task::plain_relative(name)
+        && !name
+            .split('/')
+            .any(|part| part.is_empty() || part == "." || part == "..")
+}
+
+/// The environment `manifest` names, and the directory it is in.
+fn environment_of(
+    manifest: &TaskManifest,
+    repository: &Path,
+) -> Result<(Environment, PathBuf), String> {
+    if !splinter_core::factory::task::plain_relative(&manifest.environment) {
+        return Err(format!(
+            "environment {:?} is not a plain path of the repository",
+            manifest.environment
+        ));
+    }
+    let file = repository.join(&manifest.environment);
+    let text =
+        std::fs::read_to_string(&file).map_err(|e| format!("{}: {e}", manifest.environment))?;
+    let environment =
+        Environment::parse(&text).map_err(|e| format!("{}: {e}", manifest.environment))?;
+    if environment.image.is_none() {
+        return Err(format!(
+            "{} has no `image:`, which a task written as a manifest runs in",
+            manifest.environment
+        ));
+    }
+    let dir = file.parent().map(Path::to_path_buf).unwrap_or_default();
+    Ok((environment, dir))
+}
+
+/// Compile the manifest at `path` (id `id`) into the Harbor task directory
+/// `out`, its environment read from `repository`.
+///
+/// # Errors
+/// The manifest or its environment is refused, or a file cannot be written.
+pub fn compile(path: &Path, id: &str, repository: &Path, out: &Path) -> Result<(), String> {
+    let manifest = read(path)?;
+    let (environment, environment_dir) = environment_of(&manifest, repository)?;
+    let Some(image) = &environment.image else {
+        return Err("the environment has no image".into());
+    };
+    let write = |relative: &str, text: &str| -> Result<(), String> {
+        let file = out.join(relative);
+        if let Some(parent) = file.parent() {
+            std::fs::create_dir_all(parent).map_err(|e| format!("{}: {e}", parent.display()))?;
+        }
+        std::fs::write(&file, text).map_err(|e| format!("{}: {e}", file.display()))
+    };
+    let dockerfile = std::fs::read_to_string(environment_dir.join(&image.dockerfile))
+        .map_err(|e| format!("{}: {e}", image.dockerfile))?;
+    write(
+        "environment/Dockerfile",
+        &format!(
+            "{}\n# Added by Splinter: the task's initial files.\nCOPY workspace/ {ws}/\nWORKDIR {ws}\n",
+            dockerfile.trim_end(),
+            ws = image.workspace
+        ),
+    )?;
+    for name in &image.context {
+        let text = std::fs::read(environment_dir.join(name)).map_err(|e| format!("{name}: {e}"))?;
+        let file = out.join("environment").join(name);
+        if let Some(parent) = file.parent() {
+            std::fs::create_dir_all(parent).map_err(|e| e.to_string())?;
+        }
+        std::fs::write(&file, text).map_err(|e| format!("{}: {e}", file.display()))?;
+    }
+    std::fs::create_dir_all(out.join("environment/workspace")).map_err(|e| e.to_string())?;
+    for (name, text) in &manifest.initial.files {
+        write(&format!("environment/workspace/{name}"), text)?;
+    }
+    write(
+        "instruction.md",
+        &format!("{}\n", manifest.instruction.trim_end()),
+    )?;
+    write("task.toml", &task_toml(&manifest, id, &environment))?;
+    match &manifest.verify {
+        Some(Verify::Command { run, directory }) => {
+            if let Some(dir) = directory {
+                let base = path.parent().unwrap_or(Path::new("."));
+                crate::tree::copy_input(&base.join(dir), &out.join("tests"))
+                    .map_err(|e| format!("verify.directory {dir}: {e}"))?;
+            }
+            write(
+                "tests/test.sh",
+                &format!("#!/bin/sh\n# Generated by Splinter from a task manifest.\ncd \"$(dirname \"$0\")\" && {run}\n"),
+            )?;
+        }
+        None | Some(Verify::Files(FilesComparison::Exact)) => {
+            std::fs::create_dir_all(out.join("tests/expected")).map_err(|e| e.to_string())?;
+            for (name, text) in manifest.expected.iter().flat_map(|e| &e.files) {
+                write(&format!("tests/expected/{name}"), text)?;
+            }
+            write(
+                "tests/test.sh",
+                &FILES_TEST_SH.replace("@WORKSPACE@", &image.workspace),
+            )?;
+        }
+    }
+    executable(&out.join("tests/test.sh"))?;
+    if let Some(solution) = &manifest.solution {
+        write(
+            "solution/solve.sh",
+            &format!(
+                "#!/bin/sh\nset -e\ncd {}\n{}\n",
+                image.workspace,
+                solution.script.trim_end()
+            ),
+        )?;
+        executable(&out.join("solution/solve.sh"))?;
+    }
+    Ok(())
+}
+
+fn executable(file: &Path) -> Result<(), String> {
+    use std::os::unix::fs::PermissionsExt;
+    std::fs::set_permissions(file, std::fs::Permissions::from_mode(0o755))
+        .map_err(|e| format!("{}: {e}", file.display()))
+}
+
+/// The value `value` as TOML.
+fn toml_value(value: &Value) -> String {
+    match value {
+        Value::String(text) => toml::Value::String(text.clone()).to_string(),
+        other => other.to_string(),
+    }
+}
+
+fn toml_string(text: &str) -> String {
+    toml::Value::String(text.to_owned()).to_string()
+}
+
+/// The Harbor `task.toml` of a manifest.
+fn task_toml(manifest: &TaskManifest, id: &str, environment: &Environment) -> String {
+    let name = manifest.name.as_deref().unwrap_or(id);
+    let mut lines = vec![
+        "schema_version = \"1.4\"".to_owned(),
+        "artifacts = []".into(),
+        String::new(),
+        "[task]".into(),
+        format!("name = {}", toml_string(name)),
+        "authors = []".into(),
+        "keywords = []".into(),
+        String::new(),
+        "[metadata]".into(),
+    ];
+    if let Some(family) = &manifest.family {
+        lines.push(format!("family = {}", toml_string(family)));
+    }
+    for (key, value) in &manifest.metadata {
+        lines.push(format!("{} = {}", toml_string(key), toml_value(value)));
+    }
+    lines.extend([
+        String::new(),
+        "[verifier]".into(),
+        format!("timeout_sec = {}.0", manifest.limits.verifier_seconds),
+        String::new(),
+        "[agent]".into(),
+        format!("timeout_sec = {}.0", manifest.limits.agent_seconds),
+        String::new(),
+        "[environment]".into(),
+        "os = \"linux\"".into(),
+    ]);
+    for tool in &environment.tools {
+        lines.extend([
+            "[[environment.mcp_servers]]".into(),
+            format!("name = {}", toml_string(&tool.name)),
+            "transport = \"stdio\"".into(),
+            format!("command = {}", toml_string(&tool.command)),
+            format!(
+                "args = [{}]",
+                tool.args
+                    .iter()
+                    .map(|a| toml_string(a))
+                    .collect::<Vec<_>>()
+                    .join(", ")
+            ),
+        ]);
+    }
+    lines.join("\n") + "\n"
+}

@@ -19,8 +19,11 @@
 //! Every directory under `root` holding a `task.toml` is a task (Harbor's
 //! format); its id is its path relative to `root`, its split the first
 //! segment of that path, its family the `family` (or `bench_family`)
-//! metadata key, and its digest the digest of its whole directory. `include`
-//! keeps only the ids under the given prefixes.
+//! metadata key, and its digest the digest of its whole directory. Every
+//! task manifest under `root` (a `.yaml` file naming `splinter.task/v1`) is
+//! a task too, its id its path without `.yaml`: it is compiled into the
+//! Harbor task it stands for ([`crate::task_manifest`]), and its digest is
+//! that task's. `include` keeps only the ids under the given prefixes.
 
 use std::path::{Path, PathBuf};
 
@@ -83,9 +86,34 @@ pub struct LoadedCollection {
     pub collection: TaskCollection,
     /// The directory the task ids are relative to.
     pub root: PathBuf,
+    /// The Harbor tasks compiled from the manifests among them, kept for as
+    /// long as the collection is.
+    compiled: Option<Compiled>,
 }
 
+/// The directory a collection's manifests were compiled into.
+#[derive(Clone, Debug)]
+struct Compiled(std::sync::Arc<tempfile::TempDir>);
+
+impl PartialEq for Compiled {
+    fn eq(&self, other: &Self) -> bool {
+        self.0.path() == other.0.path()
+    }
+}
+
+impl Eq for Compiled {}
+
 impl LoadedCollection {
+    /// The Harbor task directory of the task `id`: under the root, or where
+    /// its manifest was compiled.
+    #[must_use]
+    pub fn dir(&self, id: &str) -> PathBuf {
+        match &self.compiled {
+            Some(compiled) if compiled.0.path().join(id).is_dir() => compiled.0.path().join(id),
+            _ => self.root.join(id),
+        }
+    }
+
     /// The tasks of `split`, or every task.
     #[must_use]
     pub fn split(&self, split: Option<&str>) -> Vec<&TaskRef> {
@@ -136,25 +164,38 @@ pub fn load(repository: &Path, relative: &str) -> Result<LoadedCollection, LoadE
         )])
         .into());
     }
-    scan(&root, file.name, &file.include)
+    scan(repository, &root, file.name, &file.include)
 }
 
-/// The tasks below `root` (every directory holding a `task.toml`), as the
-/// collection `name`; with `include`, only the tasks at or below those
+/// The tasks below `root` (every directory holding a `task.toml`, and every
+/// task manifest, compiled with its environment read from `repository`), as
+/// the collection `name`; with `include`, only the tasks at or below those
 /// prefixes. A collection a stage produced is read this way, its root the
 /// product's view.
 ///
 /// # Errors
-/// A task cannot be read, or two share an id.
-pub fn scan(root: &Path, name: String, include: &[String]) -> Result<LoadedCollection, LoadError> {
+/// A task cannot be read or compiled, or two share an id.
+pub fn scan(
+    repository: &Path,
+    root: &Path,
+    name: String,
+    include: &[String],
+) -> Result<LoadedCollection, LoadError> {
     let mut found = Vec::new();
     find_tasks(root, root, &mut found)?;
     let mut tasks = Vec::new();
-    for dir in found {
-        let id = dir
+    let mut compiled: Option<tempfile::TempDir> = None;
+    for path in found {
+        let manifest = path.is_file();
+        let relative = if manifest {
+            path.with_extension("")
+        } else {
+            path.clone()
+        };
+        let id = relative
             .strip_prefix(root)
             .map_err(|e| LoadError::Task {
-                path: dir.clone(),
+                path: path.clone(),
                 message: e.to_string(),
             })?
             .to_string_lossy()
@@ -163,13 +204,34 @@ pub fn scan(root: &Path, name: String, include: &[String]) -> Result<LoadedColle
             || include
                 .iter()
                 .any(|prefix| id == *prefix || id.starts_with(&format!("{prefix}/")));
-        if wanted {
-            tasks.push(task_ref(&dir, id)?);
+        if !wanted {
+            continue;
         }
+        let dir = if manifest {
+            let into = match &compiled {
+                Some(dir) => dir,
+                None => compiled.insert(tempfile::tempdir().map_err(|e| LoadError::Task {
+                    path: path.clone(),
+                    message: e.to_string(),
+                })?),
+            };
+            let dir = into.path().join(&id);
+            crate::task_manifest::compile(&path, &id, repository, &dir).map_err(|message| {
+                LoadError::Task {
+                    path: path.clone(),
+                    message,
+                }
+            })?;
+            dir
+        } else {
+            path
+        };
+        tasks.push(task_ref(&dir, id)?);
     }
     Ok(LoadedCollection {
         collection: TaskCollection::new(name, tasks)?,
         root: root.to_path_buf(),
+        compiled: compiled.map(|dir| Compiled(std::sync::Arc::new(dir))),
     })
 }
 
@@ -195,6 +257,8 @@ fn find_tasks(root: &Path, dir: &Path, found: &mut Vec<PathBuf>) -> Result<(), L
             .unwrap_or_default();
         if entry.is_dir() && !entry.is_symlink() && !name.starts_with('.') {
             find_tasks(root, &entry, found)?;
+        } else if !entry.is_symlink() && crate::task_manifest::is_manifest(&entry) {
+            found.push(entry);
         }
     }
     Ok(())

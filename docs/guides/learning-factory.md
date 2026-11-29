@@ -191,6 +191,48 @@ wrong kind, a credential written as a literal.
   instruction carries the task's reference solution (`solution/solve.sh`), in
   the task's own sandbox and graded by its own verifier (below).
 
+## Tasks written as one file
+
+A task can be written by hand as one YAML file in a collection's root, beside
+or instead of Harbor task directories. Its id is its path without `.yaml`
+(`train/dedupe`), its split the first segment:
+
+```yaml
+# tasks/edit/train/dedupe.yaml
+schema: splinter.task/v1
+environment: environments/edit/environment.yaml
+instruction: Remove the duplicate lines of names.txt, keeping the first of each.
+initial:
+  files: { names.txt: "Alice\nBob\nAlice\n" }
+expected:
+  files: { names.txt: "Alice\nBob\n" }
+solution:
+  script: awk '!seen[$0]++' names.txt > n && mv n names.txt
+family: deduplication
+```
+
+Pinning compiles it into the Harbor task the worker runs, so its digest is
+that of what runs: the instruction, `task.toml` (name, family, `metadata`,
+`limits`), the environment's image with the initial files copied into its
+workspace, the verifier and the reference solution. The files verifier passes
+a workspace holding exactly the expected files, byte for byte; a task that
+judges otherwise names a command (`verify: { command: { run: ./check.sh,
+directory: checks } }`, the directory copied beside it) that writes the reward
+to `/logs/verifier/reward.txt`. Either runs after the agent, from files it
+never saw. The environment says what such a task runs in:
+
+```yaml
+# environments/edit/environment.yaml
+schema: splinter.environment/v1
+isolation: confined
+image:
+  dockerfile: Dockerfile          # beside this file; Splinter appends the workspace copy
+  context: [tool.py]              # the files the Dockerfile copies
+  workspace: /workspace/repo      # the default
+tools:
+  - { name: edit, command: python3, args: [/usr/local/lib/tool.py] }   # MCP servers over stdio
+```
+
 ## Workflows
 
 A recipe meant to be used by others is a workflow: it declares its parameters

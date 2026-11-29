@@ -63,8 +63,13 @@ pub(crate) fn produced_collection(
         .ok_or_else(|| stage_error(&stage.key, "its collection was not resolved"))?;
     factory.product(source)?;
     let params: crate::ops::PinParams = stage.params().map_err(|e| stage_error(&stage.key, e))?;
-    let mut loaded = crate::collection::scan(&factory.view(source), stage.key.clone(), &[])
-        .map_err(|e| stage_error(&stage.key, e))?;
+    let mut loaded = crate::collection::scan(
+        &factory.resolved.repository,
+        &factory.view(source),
+        stage.key.clone(),
+        &[],
+    )
+    .map_err(|e| stage_error(&stage.key, e))?;
     loaded
         .collection
         .tasks
@@ -85,7 +90,7 @@ pub(crate) fn produce(
 ) -> Result<(), RunError> {
     let loaded = collection(factory, stage)?;
     for task in &loaded.collection.tasks {
-        link_tree(&loaded.root.join(&task.id), &staging.path().join(&task.id))?;
+        link_tree(&loaded.dir(&task.id), &staging.path().join(&task.id))?;
     }
     write_json(&staging.path().join(COLLECTION_FILE), &loaded.collection)
 }
