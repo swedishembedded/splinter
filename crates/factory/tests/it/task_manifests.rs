@@ -263,3 +263,19 @@ fn a_task_that_starts_from_nothing_builds_without_a_workspace_to_copy() {
         "{dockerfile}"
     );
 }
+
+#[test]
+fn an_executable_in_the_image_context_stays_executable() {
+    use std::os::unix::fs::PermissionsExt;
+    let repo = repository();
+    let tool = repo.path().join("environments/edit/tool.py");
+    std::fs::set_permissions(&tool, std::fs::Permissions::from_mode(0o755)).unwrap();
+    let loaded = collection::load(repo.path(), "collections/edit.yaml").unwrap();
+    let compiled = loaded.dir("train/dedupe").join("environment/tool.py");
+    let mode = std::fs::metadata(&compiled).unwrap().permissions().mode();
+    assert_ne!(
+        mode & 0o111,
+        0,
+        "{mode:o}: a tool the image runs keeps its executable bit"
+    );
+}

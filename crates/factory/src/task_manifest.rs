@@ -346,12 +346,18 @@ pub fn compile(path: &Path, id: &str, repository: &Path, out: &Path) -> Result<(
         ),
     )?;
     for name in &image.context {
-        let text = std::fs::read(environment_dir.join(name)).map_err(|e| format!("{name}: {e}"))?;
+        let source = environment_dir.join(name);
+        let text = std::fs::read(&source).map_err(|e| format!("{name}: {e}"))?;
         let file = out.join("environment").join(name);
         if let Some(parent) = file.parent() {
             std::fs::create_dir_all(parent).map_err(|e| e.to_string())?;
         }
         std::fs::write(&file, text).map_err(|e| format!("{}: {e}", file.display()))?;
+        // A program the image runs keeps its executable bit, which COPY carries.
+        let mode = std::fs::metadata(&source).map_err(|e| format!("{name}: {e}"))?;
+        if std::os::unix::fs::PermissionsExt::mode(&mode.permissions()) & 0o111 != 0 {
+            executable(&file)?;
+        }
     }
     std::fs::create_dir_all(out.join("environment/workspace")).map_err(|e| e.to_string())?;
     for (name, text) in &manifest.initial.files {
