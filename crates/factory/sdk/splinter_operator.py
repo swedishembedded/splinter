@@ -106,9 +106,11 @@ def passed(trial: dict) -> bool:
     return bool((trial.get("grade") or {}).get("passed"))
 
 
-def write_json(path: Path, value: object) -> None:
+def write_json(path: Path, value: object, ensure_ascii: bool = True) -> None:
+    """``value`` as JSON, keys sorted, one space of indent; non-ASCII escaped as JSON's default unless told not to (what
+    a model is shown of an item is these bytes)."""
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(json.dumps(value, indent=1, sort_keys=True, ensure_ascii=False) + "\n", encoding="utf-8")
+    path.write_text(json.dumps(value, indent=1, sort_keys=True, ensure_ascii=ensure_ascii) + "\n", encoding="utf-8")
 
 
 def write_items(out: Path, made: list[tuple[str, dict[str, object]]], rejected: list[tuple[str, str]] = ()) -> None:
