@@ -57,6 +57,7 @@ pub mod hint;
 mod holdout;
 pub mod knobs;
 pub mod knowledge_ops;
+pub mod lineage;
 pub mod machine_config;
 pub mod observe;
 pub mod online;

@@ -92,6 +92,9 @@ Every command takes these.
 - [splinter workflows](#splinter-workflows) - List the standard workflows a recipe instantiates as `std:NAME@VERSION`
 - [splinter validate](#splinter-validate) - Check a factory recipe and everything it names, reporting every problem at once
 - [splinter plan](#splinter-plan) - Show the graph of stages a factory recipe runs and the work each does
+- [splinter loop](#splinter-loop) - A loop of generations (a `splinter.lineage/v1` file) written once, run generation after generation until its stop rule says
+  - [splinter loop plan](#splinter-loop-plan) - Print the recipe the lineage is after this many more generations, as each generation's run is given it
+  - [splinter loop run](#splinter-loop-run) - Run generation after generation into DIR/gN, each a fork of the one before (the first of --from), until the lineage's stop rule says
 - [splinter study](#splinter-study) - A study
   - [splinter study plan](#splinter-study-plan) - List a study's cells with the parameters each sets, and check each cell's recipe and everything it names
   - [splinter study run](#splinter-study-run) - Run every cell of a study (or those named) into DIR/CELL, in the study's order, each a fork of the cells already run so that what they share is computed once
@@ -249,6 +252,7 @@ Subcommands:
 - [`workflows`](#splinter-workflows) - List the standard workflows a recipe instantiates as `std:NAME@VERSION`
 - [`validate`](#splinter-validate) - Check a factory recipe and everything it names, reporting every problem at once
 - [`plan`](#splinter-plan) - Show the graph of stages a factory recipe runs and the work each does
+- [`loop`](#splinter-loop) - A loop of generations (a `splinter.lineage/v1` file) written once, run generation after generation until its stop rule says
 - [`study`](#splinter-study) - A study
 - [`generate`](#splinter-generate) - Write a factory collection's task directories with the command its file names (the task repository's own compiler)
 - [`run`](#splinter-run) - Run a factory recipe into a run directory, each stage reused when its product is already committed
@@ -420,6 +424,52 @@ Arguments:
 Options:
 
 - `--expanded`: Show every compiled stage in full: its resolved parameters, the sources bound to each input and its fan-out, after every subrecipe is expanded. What the run computes, stage by stage.
+
+### splinter loop
+
+A loop of generations (a `splinter.lineage/v1` file) written once, run generation after generation until its stop rule says
+
+```text
+splinter loop [OPTIONS] <COMMAND>
+```
+
+Subcommands:
+
+- [`plan`](#splinter-loop-plan) - Print the recipe the lineage is after this many more generations, as each generation's run is given it
+- [`run`](#splinter-loop-run) - Run generation after generation into DIR/gN, each a fork of the one before (the first of --from), until the lineage's stop rule says
+
+#### splinter loop plan
+
+Print the recipe the lineage is after this many more generations, as each generation's run is given it; runs nothing
+
+```text
+splinter loop plan [OPTIONS] <LINEAGE>
+```
+
+Arguments:
+
+- `<LINEAGE>` (required): The lineage, relative to the task repository.
+
+Options:
+
+- `--generations <N>`: How many generations past the recipe's own. Default: `1`.
+
+#### splinter loop run
+
+Run generation after generation into DIR/gN, each a fork of the one before (the first of --from), until the lineage's stop rule says; run again, it resumes, every finished stage reused
+
+```text
+splinter loop run [OPTIONS] --from <RUN> --out <DIR> <LINEAGE>
+```
+
+Arguments:
+
+- `<LINEAGE>` (required): The lineage, relative to the task repository.
+
+Options:
+
+- `--from <RUN>` (required): The finished run of the lineage's recipe the first generation forks.
+- `--out <DIR>` (required): The lineage's directory: each generation's run is a directory in it.
 
 ### splinter study
 

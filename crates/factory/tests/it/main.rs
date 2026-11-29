@@ -31,6 +31,7 @@ mod import;
 mod interrupted_runs;
 mod interventions;
 mod knowledge;
+mod lineage;
 mod machine_config;
 mod native;
 mod observe;

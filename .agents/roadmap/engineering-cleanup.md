@@ -110,6 +110,11 @@ built its replacement.
 
 ## SC-5 Retire `generation run` (L, open; carried from `campaigns.md` and `acquisition.md`)
 
+- **Update (composable learning, CL9).** Recipe lineages (`splinter.lineage/v1`, `splinter loop run`) are now a
+  third multi-generation driver, the one inside the recipe graph: every generation an ordinary, forkable recipe
+  composed of standard workflows. The target is that both `generation run` and `campaign run` retire into it,
+  once the sealed-examiner promotion gate, the budgets and rollback are expressible as recipe stages.
+
 - **Problem.** Two multi-generation drivers: `pipelines::generations` (1.3k lines, `splinter generation run|matrix`)
   and `pipelines::campaign` (`splinter campaign run|status|rollback`). Both release through the one promotion rule
   (baa35b8fe), but each has its own ledger, replay choices and stage order.

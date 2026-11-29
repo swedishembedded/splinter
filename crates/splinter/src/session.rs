@@ -254,6 +254,7 @@ impl Session {
             | Command::Workflows(_)
             | Command::OperatorSdk(_)
             | Command::Study(_)
+            | Command::Loop(_)
             | Command::Validate(_)
             | Command::Plan(_)
             | Command::Generate(_)

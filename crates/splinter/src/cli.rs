@@ -79,6 +79,10 @@ pub enum Command {
     Validate(RecipeArgs),
     /// Show the graph of stages a factory recipe runs and the work each does.
     Plan(PlanArgs),
+    /// A loop of generations (a `splinter.lineage/v1` file) written once,
+    /// run generation after generation until its stop rule says.
+    #[command(subcommand)]
+    Loop(LoopCommand),
     /// A study: one recipe run once per cell of a matrix of its
     /// parameters, each cell reusing the products of the cells before it.
     #[command(subcommand)]
@@ -575,9 +579,9 @@ pub use eval::{EvalArgs, EvalCommand, ExperimentCommand, LineageArgs, ReleaseCom
 pub use exam::{ExamArgs, ExamReportCommand, ExamSetArgs, ExamSetCommand, PowerArgs, SelectArgs};
 pub use experiences::{CapabilitiesArgs, CompareArmsArgs, DiagnoseArgs, ImportArgs, StrataArgs};
 pub use factory::{
-    ExportArgs, ForkArgs, GenerateArgs, InitArgs, InspectArgs, ObserveArgs, OperatorSdkArgs,
-    PlanArgs, PlayArgs, ProbeArgs, RecipeArgs, RunArgs, RunDirArgs, StudyCommand, ViewArgs,
-    WorkflowsArgs,
+    ExportArgs, ForkArgs, GenerateArgs, InitArgs, InspectArgs, LoopCommand, ObserveArgs,
+    OperatorSdkArgs, PlanArgs, PlayArgs, ProbeArgs, RecipeArgs, RunArgs, RunDirArgs, StudyCommand,
+    ViewArgs, WorkflowsArgs,
 };
 pub use global::Global;
 pub use goal::GoalCommand;

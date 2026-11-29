@@ -22,6 +22,36 @@ pub struct RecipeArgs {
     pub recipe: PathBuf,
 }
 
+/// `loop ...`.
+#[derive(Debug, clap::Subcommand)]
+pub enum LoopCommand {
+    /// Print the recipe the lineage is after this many more generations,
+    /// as each generation's run is given it; runs nothing.
+    Plan {
+        /// The lineage, relative to the task repository.
+        #[arg(value_name = "LINEAGE")]
+        lineage: PathBuf,
+        /// How many generations past the recipe's own.
+        #[arg(long, value_name = "N", default_value_t = 1)]
+        generations: u32,
+    },
+    /// Run generation after generation into DIR/gN, each a fork of the one
+    /// before (the first of --from), until the lineage's stop rule says;
+    /// run again, it resumes, every finished stage reused.
+    Run {
+        /// The lineage, relative to the task repository.
+        #[arg(value_name = "LINEAGE")]
+        lineage: PathBuf,
+        /// The finished run of the lineage's recipe the first generation
+        /// forks.
+        #[arg(long, value_name = "RUN")]
+        from: PathBuf,
+        /// The lineage's directory: each generation's run is a directory in it.
+        #[arg(long, value_name = "DIR")]
+        out: PathBuf,
+    },
+}
+
 /// `study ...`.
 #[derive(Debug, clap::Subcommand)]
 pub enum StudyCommand {

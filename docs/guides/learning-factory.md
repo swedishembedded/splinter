@@ -420,6 +420,42 @@ model on a collection's split, selects and pins the result:
       params: { environment: environments/edit/environment.yaml, probe_seed: 1, per_family: 20 }
 ```
 
+## Loops that run until the evidence says stop
+
+A loop with no fixed number of generations is written once, as a lineage
+(`splinter.lineage/v1`): the recipe of the generations so far, where it leaves
+off (its last generation's number and release, every dataset and every
+held-out set so far), the workflow each further generation instantiates and
+how to bind it, and when to stop.
+
+```yaml
+schema: splinter.lineage/v1
+name: vim-loop
+recipe: recipes/loop.yaml
+from: { generation: 3, release: release-g3,
+        replay: [$stages.arm.dataset, $stages.g2.dataset, $stages.g3.dataset],
+        held_out: [$stages.arm.held_out, $stages.g2.held_out, $stages.g3.held_out] }
+generation:
+  workflow: std:learning.generation@1
+  inputs: { sections: $stages.sections.sections, exams: $stages.exams.tasks }
+  models: { teacher: author }
+  params: { ... }                                  # the same in every generation
+  seeds: { champion_seed: 61, teacher_seed: 62 }    # the next generation's
+  seed_step: 10                                     # what each grows by per generation
+  retention: { plan: eval/unseen.yaml, profile: student }
+  promotion: { requires: [target, retention] }
+stop: { generations: 6, unpromoted: 2 }
+```
+
+Generation `N` adds the workflow as stage `gN`, its champion the release
+before (`champion:.#release-g(N-1)`), its replay every earlier dataset; a
+retention evaluation of its candidate on every earlier held-out set; and its
+release. `splinter loop plan FILE --generations K` prints the recipe K
+generations on; `splinter loop run FILE --from RUN --out DIR` runs each
+generation into `DIR/gN` as a fork of the one before (the first of `RUN`, a
+finished run of the recipe) until `stop` says: after `generations` added, or
+once `unpromoted` generations in a row promoted nothing. Run again, it resumes.
+
 ## Agent profiles
 
 How an agent works - its runtime, arguments, the files they name, the system

@@ -293,3 +293,23 @@ fn the_operator_sdk_is_written_where_asked_to_run_an_operator_outside_splinter()
     let module = std::fs::read_to_string(out.join("splinter_operator.py")).unwrap();
     assert!(module.contains("REQUEST_SCHEMA = \"splinter.operator-request/1\""));
 }
+
+#[test]
+fn a_loop_is_planned_as_the_recipe_its_next_generations_run() {
+    let repo = Repository::new("loop");
+    // seed: a generation's seed is data the plan prints; nothing runs.
+    write(
+        &repo.root.join("lineage.yaml"),
+        "schema: splinter.lineage/v1\nname: demo-loop\nrecipe: recipes/demo.yaml\n\
+         from: { generation: 1, release: release, replay: [$stages.sft.dataset], held_out: [$stages.tasks.tasks] }\n\
+         generation:\n  workflow: workflows/generation.yaml\n  seeds: { champion_seed: 41 }\n  seed_step: 10\n\
+         \x20 retention: { plan: eval/held.yaml, profile: chat }\nstop: { generations: 3 }\n",
+    );
+    let (code, text) = repo.run(&["loop", "plan", "lineage.yaml", "--generations", "2"]);
+    assert_eq!(code, 0, "{text}");
+    assert!(
+        text.contains("champion-g3: champion:.#release-g2"),
+        "{text}"
+    );
+    assert!(text.contains("champion_seed: 51"), "{text}");
+}

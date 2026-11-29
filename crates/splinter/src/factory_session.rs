@@ -49,6 +49,7 @@ pub fn route(
             emit(json, &Templates(templates::TEMPLATES));
             Ok(Exit::Ok)
         }
+        Command::Loop(command) => crate::lineage_session::run(config, json, command),
         Command::Study(command) => crate::study_session::study(config, json, command),
         Command::OperatorSdk(args) => plan_session::operator_sdk(args.out.as_deref()),
         Command::Workflows(args) => plan_session::workflows(json, args.name.as_deref()),
