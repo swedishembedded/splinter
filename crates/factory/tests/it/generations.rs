@@ -246,7 +246,7 @@ fn a_protected_plan_examines_a_candidate_against_the_champion_as_its_predecessor
     repo.write("eval/examiner.pub", &public);
     repo.write(
         "eval/verdict.json",
-        &signed_verdict(&signer, &candidate, Some(&champion), 0.05, "Promote"),
+        &signed_verdict(&signer, &candidate, Some(&champion), 0.05, true),
     );
     // The examiner keeps what it was handed and answers with the verdict.
     repo.write(

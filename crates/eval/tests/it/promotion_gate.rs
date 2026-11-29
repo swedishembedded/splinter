@@ -11,9 +11,13 @@
 //! public key alone.
 //!
 //! * A verdict the examiner signed verifies here, on either protocol (a
-//!   direct-completion `bench.examination/2`, an agent-protocol
-//!   `bench.verdict/3`); any change to it, a signature under another key, a
-//!   legacy shared-key MAC, or none at all does not.
+//!   direct-completion `bench.examination/2` or the paper examiner's
+//!   `materials.examination/2`, an agent-protocol `bench.verdict/3`); any
+//!   change to it, a signature under another key, a legacy shared-key MAC,
+//!   or none at all does not.
+//! * The examiner's own outcome is the one its protocol states: whether the
+//!   step holds for a direct-completion verdict, `Promote` or `Reject` for an
+//!   agent-protocol one.
 //! * A verdict about another candidate or predecessor, or at another level, is
 //!   rejected, typed.
 //! * The examiner's public key is read from its hex line and nothing else.
@@ -24,7 +28,7 @@
 use ed25519_dalek::{Signer as _, SigningKey};
 use serde_json::{json, Value};
 use splinter_eval::promotion::canonical::canonical_bytes;
-use splinter_eval::promotion::{verify, Pair, PublicKey, Rejection, Role};
+use splinter_eval::promotion::{verify, Outcome, Pair, PublicKey, Rejection, Role};
 
 /// The level the verdicts were issued at: two-sided 95% intervals.
 const ALPHA: f64 = 0.05;
@@ -64,6 +68,15 @@ fn examination() -> Value {
     serde_json::from_str(include_str!("../fixtures/bench-examination-signed.json")).unwrap()
 }
 
+/// The same examination as the paper's examiner signs it, by its own code
+/// (`materials.signing`).
+fn materials_examination() -> Value {
+    serde_json::from_str(include_str!(
+        "../fixtures/materials-examination-signed.json"
+    ))
+    .unwrap()
+}
+
 /// `bench verdict` on the agent protocol over the sealed exam `exam-s1` and
 /// the public anchor, the same pair, retention measured.
 fn agentic() -> Value {
@@ -90,7 +103,11 @@ fn edited(fixture: Value, edit: impl FnOnce(&mut Value)) -> Value {
 #[test]
 fn a_verdict_the_examiner_signed_verifies_with_the_public_key_and_an_altered_or_forged_one_does_not(
 ) {
-    for (fixture, role) in [(examination(), Role::Sealed), (agentic(), Role::Sealed)] {
+    for (fixture, role) in [
+        (examination(), Role::Sealed),
+        (materials_examination(), Role::Sealed),
+        (agentic(), Role::Sealed),
+    ] {
         let verified = verify(&fixture, &key(), &pair(), ALPHA, role).unwrap();
         assert!(verified.aggregate().sealed);
         assert_eq!(
@@ -211,4 +228,23 @@ fn a_verdict_about_another_candidate_or_predecessor_or_at_another_level_is_rejec
         verify(&level, &key(), &pair(), ALPHA, Role::Dev).unwrap_err(),
         Rejection::Level { .. }
     ));
+}
+
+#[test]
+fn the_outcome_is_the_one_the_examiners_protocol_states() {
+    let outcome = |doc: &Value| {
+        verify(doc, &key(), &pair(), ALPHA, Role::Sealed)
+            .unwrap()
+            .outcome()
+    };
+    for fixture in [examination(), materials_examination()] {
+        assert_eq!(outcome(&fixture), Outcome::Promote, "the step holds");
+        let failed = edited(fixture, |d| d["step_holds"] = json!(false));
+        assert_eq!(outcome(&failed), Outcome::Reject);
+    }
+    assert_eq!(outcome(&agentic()), Outcome::Promote);
+    let rejected = edited(agentic(), |d| d["verdict"] = json!("Reject"));
+    assert_eq!(outcome(&rejected), Outcome::Reject);
+    let undecided = edited(agentic(), |d| d["verdict"] = json!("Inconclusive"));
+    assert_eq!(outcome(&undecided), Outcome::Inconclusive);
 }

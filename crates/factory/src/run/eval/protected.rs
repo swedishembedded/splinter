@@ -103,8 +103,8 @@ fn examine_by_operator(
 /// only when the promotion gate's check passes: the examiner's signature
 /// under the plan's public key, its schema, its own validity, that it is
 /// about this candidate against the base, and its level. The examiner's
-/// outcome decides: `Promote` is improved, `Reject` not improved, anything
-/// else inconclusive. The signed document is kept verbatim as
+/// outcome as its protocol states it decides (whether the step holds, or
+/// its `Promote`/`Reject`): improved, not improved, else inconclusive. The signed document is kept verbatim as
 /// `verdict.json`.
 pub(super) fn protected(
     factory: &Factory<'_>,
@@ -204,10 +204,10 @@ pub(super) fn protected(
             format!("the examiner's verdict does not verify: {e:?}"),
         )
     })?;
-    let decision = match document.get("verdict").and_then(serde_json::Value::as_str) {
-        Some("Promote") => Decision::Improved,
-        Some("Reject") => Decision::NotImproved,
-        _ => Decision::Inconclusive,
+    let decision = match verified.outcome() {
+        Outcome::Promote => Decision::Improved,
+        Outcome::Reject => Decision::NotImproved,
+        Outcome::Inconclusive => Decision::Inconclusive,
     };
     let result = EvalResult {
         schema: EVAL_SCHEMA.into(),

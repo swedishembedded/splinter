@@ -1221,7 +1221,10 @@ compiles its collection evaluates on the same compiled tasks:
   instead name a `command`, to which Splinter appends `--candidate FILE --out
   FILE`. Either way the verdict counts only when its signature verifies under
   the public key and it is about this candidate against the base at the plan's
-  level.
+  level, and the examiner's own outcome decides: whether the step holds for a
+  direct-completion examination (`bench.examination/2`, or the same document
+  as the paper's examiner signs it, `materials.examination/2`), `Promote` or
+  `Reject` for an agent-protocol verdict (`bench.verdict/3`).
 - **Release** (`promotion`). Records every decision and the gates each candidate met; with
   `promote: true` it promotes the best candidate that meets them all. Each evaluation states its
   `purpose`: `target` (the default: what it was trained for, must be `improved`), `transfer`

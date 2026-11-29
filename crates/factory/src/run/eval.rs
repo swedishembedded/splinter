@@ -39,7 +39,7 @@ use splinter_core::factory::identity::StageIdentity;
 use splinter_core::factory::product::{ArmResult, Decision, EvalResult, TrialResult, EVAL_SCHEMA};
 use splinter_core::factory::task::TaskRef;
 use splinter_core::factory::trial::RunBudget;
-use splinter_eval::promotion::{verify, Pair, PublicKey, Role};
+use splinter_eval::promotion::{verify, Outcome, Pair, PublicKey, Role};
 use splinter_model::stats::one_sided_p;
 use splinter_store::factory::products::Staging;
 

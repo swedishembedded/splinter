@@ -30,7 +30,9 @@ pub mod verdict;
 use serde::{Deserialize, Serialize};
 
 pub use key::{KeyError, PublicKey};
-pub use verdict::{verify, verify_signature, Aggregate, Burn, Exam, Pair, Rejection, Verified};
+pub use verdict::{
+    verify, verify_signature, Aggregate, Burn, Exam, Outcome, Pair, Rejection, Verified,
+};
 
 /// Which of the three verdicts a reason is about, and which comparison of an
 /// agent-protocol verdict the gate reads.

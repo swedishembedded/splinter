@@ -12,13 +12,14 @@
 //! What comes out is the verdict's aggregates only ([`Aggregate`]); a
 //! document that fails any check is a typed [`Rejection`] and yields nothing.
 //!
-//! Two schemas, one per protocol: `bench.examination/2` (direct completion,
-//! `bench examine`: one paired comparison over one exam, its burn record as
-//! `burn`) and `bench.verdict/3` (the agent protocol, `bench run` judged by
+//! Two protocols: direct completion, `bench.examination/2` (`bench
+//! examine`) or the same document as the paper's examiner signs it,
+//! `materials.examination/2`: one paired comparison over one exam, its burn
+//! record as `burn`, decided by `step_holds`; and `bench.verdict/3` (the agent protocol, `bench run` judged by
 //! `bench verdict`: the comparison sections `overall` and `retention`, the
 //! sealed exams it compares as `sealed_exams` and one burn record per exam
-//! as `burns`). For a verdict/3 the gate reads the `retention` section for
-//! the retention role and `overall` otherwise.
+//! as `burns`, decided by `verdict`). For a verdict/3 the gate reads the
+//! `retention` section for the retention role and `overall` otherwise.
 //!
 //! The signature is the examiner's: Ed25519 under its private key over the
 //! document's canonical bytes without its `signature` field
@@ -36,6 +37,9 @@ use super::Role;
 
 /// The schema of the direct-completion verdicts the gate reads.
 pub const EXAMINATION_SCHEMA: &str = "bench.examination/2";
+
+/// The paper examiner's name for the same direct-completion document.
+pub const MATERIALS_EXAMINATION_SCHEMA: &str = "materials.examination/2";
 
 /// The schema of the agent-protocol verdicts the gate reads.
 pub const AGENT_SCHEMA: &str = "bench.verdict/3";
@@ -62,7 +66,7 @@ pub enum Rejection {
     )]
     BadSignature,
     /// It is not a verdict of a schema the gate reads.
-    #[error("the verdict's schema is {found:?}, not {EXAMINATION_SCHEMA} or {AGENT_SCHEMA}")]
+    #[error("the verdict's schema is {found:?}, not {EXAMINATION_SCHEMA}, {MATERIALS_EXAMINATION_SCHEMA} or {AGENT_SCHEMA}")]
     Schema {
         /// The schema it names.
         found: Option<String>,
@@ -199,6 +203,19 @@ pub struct Aggregate {
 pub struct Verified {
     pair: Pair,
     aggregate: Aggregate,
+    outcome: Outcome,
+}
+
+/// What the examiner decided, as its protocol states it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Outcome {
+    /// The step holds (direct completion) or `Promote` (agent protocol).
+    Promote,
+    /// The step does not hold, or `Reject`.
+    Reject,
+    /// Any other agent-protocol verdict.
+    Inconclusive,
 }
 
 impl Verified {
@@ -212,6 +229,12 @@ impl Verified {
     #[must_use]
     pub fn aggregate(&self) -> &Aggregate {
         &self.aggregate
+    }
+
+    /// The examiner's own outcome.
+    #[must_use]
+    pub fn outcome(&self) -> Outcome {
+        self.outcome
     }
 }
 
@@ -315,9 +338,29 @@ pub fn verify(
 ) -> Result<Verified, Rejection> {
     verify_signature(document, key)?;
     let schema = text(document, "/schema")?;
-    let (found, aggregate) = match schema.as_deref() {
-        Some(EXAMINATION_SCHEMA) => examination(document)?,
-        Some(AGENT_SCHEMA) => agentic(document, role)?,
+    let (found, aggregate, outcome) = match schema.as_deref() {
+        Some(EXAMINATION_SCHEMA | MATERIALS_EXAMINATION_SCHEMA) => {
+            let (found, aggregate) = examination(document)?;
+            let holds = document
+                .get("step_holds")
+                .and_then(Value::as_bool)
+                .ok_or_else(|| malformed("/step_holds"))?;
+            let outcome = if holds {
+                Outcome::Promote
+            } else {
+                Outcome::Reject
+            };
+            (found, aggregate, outcome)
+        }
+        Some(AGENT_SCHEMA) => {
+            let (found, aggregate) = agentic(document, role)?;
+            let outcome = match text(document, "/verdict")?.as_deref() {
+                Some("Promote") => Outcome::Promote,
+                Some("Reject") => Outcome::Reject,
+                _ => Outcome::Inconclusive,
+            };
+            (found, aggregate, outcome)
+        }
         _ => return Err(Rejection::Schema { found: schema }),
     };
     if found.candidate != expected.candidate {
@@ -352,6 +395,7 @@ pub fn verify(
     Ok(Verified {
         pair: found,
         aggregate,
+        outcome,
     })
 }
 
@@ -382,7 +426,7 @@ fn examination(document: &Value) -> Result<(Pair, Aggregate), Rejection> {
         Some(_) => vec![burn_of(document, "/burn")?],
     };
     let aggregate = Aggregate {
-        schema: EXAMINATION_SCHEMA.into(),
+        schema: text(document, "/schema")?.unwrap_or_default(),
         exams: vec![Exam {
             collection: collection.clone(),
             digest: exam,

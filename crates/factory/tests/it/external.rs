@@ -414,7 +414,7 @@ fn an_examiner_operator_examines_a_candidate_and_its_verdict_is_verified() {
     repo.write("eval/examiner.pub", &public);
     repo.write(
         "eval/verdict.json",
-        &signed_verdict(&signer, &digest, None, 0.05, "Promote"),
+        &signed_verdict(&signer, &digest, None, 0.05, true),
     );
     repo.write("operators/exam.yaml", EXAMINER);
     repo.write("eval/exam.sh", EXAM);
