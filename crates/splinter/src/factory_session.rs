@@ -49,6 +49,7 @@ pub fn route(
             emit(json, &Templates(templates::TEMPLATES));
             Ok(Exit::Ok)
         }
+        Command::Workflows(args) => plan_session::workflows(json, args.name.as_deref()),
         Command::Validate(args) => plan_session::plan(config, json, &args, false),
         Command::Plan(PlanArgs { recipe, expanded }) if expanded => {
             plan_session::plan_expanded(config, json, &recipe)

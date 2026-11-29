@@ -88,6 +88,7 @@ Every command takes these.
 - [splinter status](#splinter-status) - Show the policy in use, recent runs and what the stores hold
 - [splinter init](#splinter-init) - Write a template, a task repository that works as written, into a directory
 - [splinter templates](#splinter-templates) - List the templates `init` writes
+- [splinter workflows](#splinter-workflows) - List the standard workflows a recipe instantiates as `std:NAME@VERSION`
 - [splinter validate](#splinter-validate) - Check a factory recipe and everything it names, reporting every problem at once
 - [splinter plan](#splinter-plan) - Show the graph of stages a factory recipe runs and the work each does
 - [splinter generate](#splinter-generate) - Write a factory collection's task directories with the command its file names (the task repository's own compiler)
@@ -240,6 +241,7 @@ Subcommands:
 - [`status`](#splinter-status) - Show the policy in use, recent runs and what the stores hold
 - [`init`](#splinter-init) - Write a template, a task repository that works as written, into a directory
 - [`templates`](#splinter-templates) - List the templates `init` writes
+- [`workflows`](#splinter-workflows) - List the standard workflows a recipe instantiates as `std:NAME@VERSION`
 - [`validate`](#splinter-validate) - Check a factory recipe and everything it names, reporting every problem at once
 - [`plan`](#splinter-plan) - Show the graph of stages a factory recipe runs and the work each does
 - [`generate`](#splinter-generate) - Write a factory collection's task directories with the command its file names (the task repository's own compiler)
@@ -360,6 +362,18 @@ List the templates `init` writes
 ```text
 splinter templates [OPTIONS]
 ```
+
+### splinter workflows
+
+List the standard workflows a recipe instantiates as `std:NAME@VERSION`; with a name, print that workflow's recipe
+
+```text
+splinter workflows [OPTIONS] [NAME]
+```
+
+Arguments:
+
+- `<NAME>`: A standard workflow (`NAME@VERSION`) to print in full.
 
 ### splinter validate
 

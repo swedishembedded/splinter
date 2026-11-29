@@ -22,6 +22,14 @@ pub struct RecipeArgs {
     pub recipe: PathBuf,
 }
 
+/// `workflows`.
+#[derive(Debug, Args)]
+pub struct WorkflowsArgs {
+    /// A standard workflow (`NAME@VERSION`) to print in full.
+    #[arg(value_name = "NAME")]
+    pub name: Option<String>,
+}
+
 /// `plan`.
 #[derive(Debug, Args)]
 pub struct PlanArgs {

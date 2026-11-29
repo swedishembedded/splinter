@@ -242,14 +242,15 @@ impl Compiler<'_> {
             ));
             return;
         };
-        let inner =
-            match (self.load)(path).and_then(|text| parse(&text).map_err(|e| e.0.join("; "))) {
-                Ok(inner) => inner,
-                Err(why) => {
-                    self.problems.push(format!("stage {id}: {path}: {why}"));
-                    return;
-                }
-            };
+        let inner = match crate::stdlib::load(path, self.load)
+            .and_then(|text| parse(&text).map_err(|e| e.0.join("; ")))
+        {
+            Ok(inner) => inner,
+            Err(why) => {
+                self.problems.push(format!("stage {id}: {path}: {why}"));
+                return;
+            }
+        };
         let (mut inputs, mut input_kinds) = (BTreeMap::new(), BTreeMap::new());
         for (name, spec) in &inner.inputs {
             let Some(binding) = stage.inputs.get(name) else {

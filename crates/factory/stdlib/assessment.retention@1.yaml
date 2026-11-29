@@ -1,0 +1,28 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright (c) 2026 Martin Schröder <info@swedishembedded.com>
+#
+# Retention: a candidate against its baseline on tasks it never trained on and that its training should not have
+# made it worse at, under the plan given and the agent profile both arms run with.
+schema: splinter.recipe/v2
+name: assessment.retention
+summary: measure a candidate against its baseline on tasks it must not have forgotten
+params:
+  split: { type: string, default: train }
+  plan: { type: string }
+  comparisons: { type: integer, default: 1 }
+inputs:
+  candidate: { kind: model }
+  collection: { kind: files }
+models: { baseline: ~ }
+agents: { agent: ~ }
+stages:
+  - id: tasks
+    uses: tasks.pin
+    inputs: { collection: $inputs.collection }
+    with: { split: $params.split }
+  - id: retention
+    uses: evaluation
+    inputs: { candidate: $inputs.candidate, tasks: $stages.tasks.tasks }
+    with: { profile: agent, plan: $params.plan, baseline: baseline, comparisons: $params.comparisons }
+outputs:
+  evaluation: $stages.retention.evaluation

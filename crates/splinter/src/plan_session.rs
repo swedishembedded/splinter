@@ -7,13 +7,14 @@
 // our services by sending an email to info@swedishembedded.com.
 
 //! `validate` and `plan`: a recipe compiled and checked, and the graph of
-//! stages it runs shown, in outline or in full (`--expanded`).
+//! stages it runs shown, in outline or in full (`--expanded`); `workflows`:
+//! the standard workflows a recipe may instantiate, listed or printed.
 
 use std::collections::BTreeMap;
 
 use serde::Serialize;
 use splinter_sdk::factory::graph::Source;
-use splinter_sdk::factory::resolve_recipe;
+use splinter_sdk::factory::{resolve_recipe, stdlib};
 use splinter_sdk::{Config, Error};
 
 use crate::cli::RecipeArgs;
@@ -162,6 +163,73 @@ pub fn plan_expanded(config: &Config, json: bool, args: &RecipeArgs) -> Result<E
         &ExpandedPlan {
             recipe: resolved.name().to_owned(),
             stages,
+        },
+    );
+    Ok(Exit::Ok)
+}
+
+/// The standard workflows, each with what it does.
+#[derive(Serialize)]
+struct Workflows {
+    workflows: Vec<WorkflowEntry>,
+}
+
+/// One standard workflow, as `workflows` lists it.
+#[derive(Serialize)]
+struct WorkflowEntry {
+    name: String,
+    summary: String,
+}
+
+impl Report for Workflows {
+    fn human(&self) -> String {
+        self.workflows
+            .iter()
+            .map(|w| format!("std:{:<32} {}\n", w.name, w.summary))
+            .collect()
+    }
+}
+
+/// One standard workflow's recipe.
+#[derive(Serialize)]
+struct WorkflowText {
+    name: String,
+    text: &'static str,
+}
+
+impl Report for WorkflowText {
+    fn human(&self) -> String {
+        self.text.to_owned()
+    }
+}
+
+/// `workflows [NAME]`.
+pub fn workflows(json: bool, name: Option<&str>) -> Result<Exit, Error> {
+    let Some(name) = name else {
+        let workflows = stdlib::WORKFLOWS
+            .iter()
+            .map(|(name, text)| WorkflowEntry {
+                name: (*name).to_owned(),
+                summary: splinter_sdk::factory::graph::parse(text)
+                    .ok()
+                    .and_then(|r| r.summary)
+                    .unwrap_or_default(),
+            })
+            .collect();
+        emit(json, &Workflows { workflows });
+        return Ok(Exit::Ok);
+    };
+    let name = name.strip_prefix(stdlib::PREFIX).unwrap_or(name);
+    let text = stdlib::workflow(name).ok_or_else(|| {
+        refused(format!(
+            "no standard workflow {name}; `splinter workflows` lists them"
+        ))
+    })?;
+    emit(
+        json,
+        &WorkflowText {
+            name: name.to_owned(),
+            text,
         },
     );
     Ok(Exit::Ok)

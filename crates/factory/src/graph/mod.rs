@@ -91,6 +91,9 @@ pub struct InputDecl {
     /// Where it is, relative to the task repository; required at the top.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub path: Option<String>,
+    /// What it is, for a person.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub description: Option<String>,
 }
 
 /// One or several references bound to a port.
@@ -156,9 +159,12 @@ pub struct RecipeV2 {
     /// Its inputs, by name.
     #[serde(default)]
     pub inputs: BTreeMap<String, InputDecl>,
-    /// Model roles, by name.
+    /// What it does, in a line.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub summary: Option<String>,
+    /// Model roles, by name; a workflow's role is `~`, its caller binds it.
     #[serde(default)]
-    pub models: BTreeMap<String, ModelRef>,
+    pub models: BTreeMap<String, Option<ModelRef>>,
     /// Agent profiles, by name: the settings of how an agent works that a
     /// stage takes by naming one (`with: { profile: NAME }`); a workflow's
     /// profile is `~`, its caller binds it.
@@ -665,6 +671,17 @@ pub fn compile_partly(
             )),
         }
     }
+    let mut models = BTreeMap::new();
+    for (role, model) in &recipe.models {
+        match model {
+            Some(model) => {
+                models.insert(role.clone(), model.clone());
+            }
+            None => problems.push(format!(
+                "model role {role} has no model: only a workflow's caller binds a role left `~`"
+            )),
+        }
+    }
     let roles: BTreeMap<String, String> = recipe
         .models
         .keys()
@@ -714,7 +731,7 @@ pub fn compile_partly(
     let plan = CompiledPlan {
         name: recipe.name,
         inputs,
-        models: recipe.models,
+        models,
         stages,
         outputs,
         revisions: recipe.revisions,

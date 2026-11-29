@@ -169,3 +169,23 @@ fn an_expanded_plan_shows_each_stage_with_its_parameters_and_sources() {
     assert_eq!(hosted["params"]["attempts"], 1);
     assert_eq!(hosted["params"]["model"], "teacher");
 }
+
+#[test]
+fn the_standard_workflows_are_listed_and_each_can_be_read() {
+    let repo = Repository::new("workflows");
+    let (code, text) = repo.run(&["--json", "workflows"]);
+    assert_eq!(code, 0, "{text}");
+    let listed: serde_json::Value = serde_json::from_str(&text).unwrap();
+    let names: Vec<&str> = listed["workflows"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|w| w["name"].as_str().unwrap())
+        .collect();
+    assert!(names.contains(&"learning.sft@1"), "{names:?}");
+    let (code, text) = repo.run(&["workflows", "std:learning.sft@1"]);
+    assert_eq!(code, 0, "{text}");
+    assert!(text.contains("name: learning.sft"), "{text}");
+    let (code, text) = repo.run(&["workflows", "no.such@1"]);
+    assert_ne!(code, 0, "{text}");
+}

@@ -1,0 +1,61 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright (c) 2026 Martin Schröder <info@swedishembedded.com>
+//
+// Swedish Embedded AB implements learning pipelines assembled from a
+// maintained library of verified workflows, for its clients. If your team
+// needs expertise in reproducible model training and evaluation, you can
+// procure our services by sending an email to info@swedishembedded.com.
+
+//! The standard workflows: recipes Splinter ships and maintains, which a
+//! stage instantiates as `with: { recipe: "std:NAME@VERSION" }` with no file
+//! in its repository. Each is an ordinary workflow, written in the language
+//! every recipe is (`splinter workflows NAME` prints it), versioned so that a
+//! change of what one computes is a new version, never a silent change of
+//! an old one. A workflow binds no model, profile or path of its own: its
+//! caller gives all three.
+
+/// The prefix that names a standard workflow.
+pub const PREFIX: &str = "std:";
+
+/// Every standard workflow, by `NAME@VERSION`, with its text.
+pub const WORKFLOWS: &[(&str, &str)] = &[
+    (
+        "assessment.retention@1",
+        include_str!("../stdlib/assessment.retention@1.yaml"),
+    ),
+    (
+        "experience.student-teacher@1",
+        include_str!("../stdlib/experience.student-teacher@1.yaml"),
+    ),
+    (
+        "learning.sft@1",
+        include_str!("../stdlib/learning.sft@1.yaml"),
+    ),
+];
+
+/// The text of the standard workflow `name` (`NAME@VERSION`).
+#[must_use]
+pub fn workflow(name: &str) -> Option<&'static str> {
+    WORKFLOWS
+        .iter()
+        .find(|(known, _)| *known == name)
+        .map(|(_, text)| *text)
+}
+
+/// The text of the workflow `path` names: a standard one (`std:NAME@N`), or
+/// a file of the repository read by `load`.
+///
+/// # Errors
+/// No such standard workflow (naming those there are), or `load`'s error.
+pub fn load(path: &str, load: &dyn Fn(&str) -> Result<String, String>) -> Result<String, String> {
+    let Some(name) = path.strip_prefix(PREFIX) else {
+        return load(path);
+    };
+    workflow(name).map(str::to_owned).ok_or_else(|| {
+        let known: Vec<&str> = WORKFLOWS.iter().map(|(n, _)| *n).collect();
+        format!(
+            "no standard workflow {name}; there are: {}",
+            known.join(", ")
+        )
+    })
+}

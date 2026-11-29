@@ -67,6 +67,9 @@ pub enum Command {
     Init(InitArgs),
     /// List the templates `init` writes.
     Templates,
+    /// List the standard workflows a recipe instantiates as
+    /// `std:NAME@VERSION`; with a name, print that workflow's recipe.
+    Workflows(WorkflowsArgs),
     /// Check a factory recipe and everything it names, reporting every
     /// problem at once; runs nothing.
     Validate(RecipeArgs),
@@ -565,7 +568,7 @@ pub use exam::{ExamArgs, ExamReportCommand, ExamSetArgs, ExamSetCommand, PowerAr
 pub use experiences::{CapabilitiesArgs, CompareArmsArgs, DiagnoseArgs, ImportArgs, StrataArgs};
 pub use factory::{
     ExportArgs, ForkArgs, GenerateArgs, InitArgs, InspectArgs, ObserveArgs, PlanArgs, PlayArgs,
-    ProbeArgs, RecipeArgs, RunArgs, RunDirArgs, ViewArgs,
+    ProbeArgs, RecipeArgs, RunArgs, RunDirArgs, ViewArgs, WorkflowsArgs,
 };
 pub use global::Global;
 pub use goal::GoalCommand;

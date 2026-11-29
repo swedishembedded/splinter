@@ -239,6 +239,32 @@ refused by name. A recipe run on its own takes each parameter's default, so a
 parameter there needs one. `splinter plan --expanded` shows every stage with
 the values it was instantiated with.
 
+## Standard workflows
+
+Splinter ships workflows for the steps most experiments share, so a recipe
+instantiates them instead of writing their stages out. `splinter workflows`
+lists them; `splinter workflows NAME` prints one, an ordinary recipe that can
+be read, copied and changed like any other. A stage names one as
+`std:NAME@VERSION`; a version is never changed once published, so a recipe
+computes the same graph on every later build.
+
+| Workflow | What it does |
+|---|---|
+| `std:experience.student-teacher@1` | pins a collection's split, has the oracle prove each task by its reference solution, then has a student and a teacher attempt the proven tasks |
+| `std:learning.sft@1` | splits authored tasks by a seeded holdout, projects the verified attempts on the practice side into a dataset, trains an adapter, and measures it on exams and on the held-out tasks |
+| `std:assessment.retention@1` | measures a candidate against its baseline on tasks it must not have forgotten |
+
+```yaml
+  - id: experience
+    uses: recipe
+    inputs: { collection: $stages.made.tasks }
+    with:
+      recipe: std:experience.student-teacher@1
+      params: { environment: environments/vim/environment.yaml, oracle_seed: 1,
+                student_attempts: 8, student_seed: 21, teacher_attempts: 4, teacher_seed: 22 }
+      models: { teacher: author }
+```
+
 ## Agent profiles
 
 How an agent works - its runtime, arguments, the files they name, the system

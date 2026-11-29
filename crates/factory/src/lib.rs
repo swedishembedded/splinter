@@ -67,6 +67,7 @@ pub mod resolve;
 pub mod rlvr_op;
 pub mod run;
 mod stage_checks;
+pub mod stdlib;
 pub mod task_ops;
 pub mod templates;
 pub mod training;

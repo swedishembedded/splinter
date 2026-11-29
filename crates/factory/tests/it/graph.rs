@@ -474,3 +474,101 @@ stages:
         assert!(problems.contains(expected), "{expected:?} in:\n{problems}");
     }
 }
+
+#[test]
+fn a_standard_workflow_is_named_by_its_version_and_leaves_its_roles_to_its_caller() {
+    for (name, text) in splinter_factory::stdlib::WORKFLOWS {
+        let recipe = splinter_factory::graph::parse(text).unwrap();
+        let (plain, version) = name.split_once('@').unwrap();
+        assert_eq!(recipe.name, plain, "{name}");
+        assert!(version.parse::<u32>().is_ok(), "{name}");
+        assert!(recipe.summary.is_some(), "{name} says what it does");
+        assert!(
+            recipe.models.values().all(Option::is_none)
+                && recipe.agents.values().all(Option::is_none)
+                && recipe.inputs.values().all(|i| i.path.is_none()),
+            "{name}: a standard workflow binds no model, profile or path of its own"
+        );
+    }
+    let recipe = r#"
+schema: splinter.recipe/v2
+name: outer
+stages:
+  - { id: one, uses: recipe, with: { recipe: "std:no.such@1" } }
+"#;
+    let problems = compile(recipe, &registry(), &no_files)
+        .unwrap_err()
+        .0
+        .join("\n");
+    assert!(
+        problems.contains("no standard workflow no.such@1") && problems.contains("there are:"),
+        "{problems}"
+    );
+    // A role left to the caller is refused at the top, where no caller binds it.
+    let unbound = r#"
+schema: splinter.recipe/v2
+name: outer
+models: { student: ~ }
+stages: []
+"#;
+    let problems = compile(unbound, &registry(), &no_files)
+        .unwrap_err()
+        .0
+        .join("\n");
+    assert!(
+        problems.contains("model role student has no model"),
+        "{problems}"
+    );
+}
+
+/// A value of `kind` for a required parameter: compiling checks shapes, not
+/// files, so any path will do.
+fn sample(kind: splinter_factory::graph::ParamType) -> Value {
+    use splinter_factory::graph::ParamType;
+    match kind {
+        ParamType::Integer | ParamType::Number => json!(1),
+        ParamType::String => json!("some/file.yaml"),
+        ParamType::Boolean => json!(true),
+        ParamType::Array => json!([]),
+        ParamType::Object => json!({}),
+    }
+}
+
+#[test]
+fn every_standard_workflow_compiles_against_the_built_in_operations() {
+    let registry = splinter_factory::ops::registry();
+    for (name, text) in splinter_factory::stdlib::WORKFLOWS {
+        let workflow = splinter_factory::graph::parse(text).unwrap();
+        let params: serde_json::Map<String, Value> = workflow
+            .params
+            .iter()
+            .filter(|(_, spec)| spec.default.is_none())
+            .map(|(param, spec)| (param.clone(), sample(spec.kind)))
+            .collect();
+        let inputs: serde_json::Map<String, Value> = workflow
+            .inputs
+            .keys()
+            .map(|input| (input.clone(), json!(format!("$inputs.{input}"))))
+            .collect();
+        let outer = json!({
+            "schema": "splinter.recipe/v2",
+            "name": "outer",
+            "inputs": workflow.inputs.iter().map(|(input, decl)| {
+                (input.clone(), json!({ "kind": decl.kind, "path": "some/input" }))
+            }).collect::<serde_json::Map<_, _>>(),
+            "models": workflow.models.keys().map(|role| {
+                (role.clone(), json!("brain:some/model"))
+            }).collect::<serde_json::Map<_, _>>(),
+            "agents": workflow.agents.keys().map(|profile| {
+                (profile.clone(), json!({ "agent": "sven" }))
+            }).collect::<serde_json::Map<_, _>>(),
+            "stages": [{
+                "id": "it", "uses": "recipe", "inputs": inputs,
+                "with": { "recipe": format!("std:{name}"), "params": params },
+            }],
+        });
+        let text = serde_json::to_string(&outer).unwrap();
+        compile(&text, &registry, &no_files)
+            .unwrap_or_else(|e| panic!("std:{name}: {}", e.0.join("\n")));
+    }
+}

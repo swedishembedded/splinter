@@ -1,0 +1,65 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright (c) 2026 Martin Schröder <info@swedishembedded.com>
+#
+# One supervised arm: the authored tasks split by a seeded holdout into practice and unseen tasks, the verified
+# attempts on the practice tasks projected into a dataset of the student's own format, an adapter trained on it from
+# the student, and the candidate measured against the student on the exams and on the unseen tasks, under the plans
+# given and the student's agent profile.
+schema: splinter.recipe/v2
+name: learning.sft
+summary: train an adapter on verified attempts and measure it on exams and on held-out practice
+params:
+  holdout_percent: { type: integer, default: 10 }
+  holdout_seed: { type: integer }
+  projection: { type: string, default: native-sft }
+  max_block: { type: integer }
+  validation: { type: object, default: { group_by: task, percent: 10 } }
+  dataset_seed: { type: integer }
+  supervise: { type: string, default: null }
+  per_task: { type: integer, default: null }
+  prefer: { type: string, default: null }
+  control: { type: string, default: null }
+  method: { type: string, default: lora }
+  training: { type: object, description: "the trainer's parameters (rank, steps, learning_rate, ...)" }
+  train_seed: { type: integer }
+  exam_plan: { type: string }
+  unseen_plan: { type: string }
+  comparisons: { type: integer, default: 1 }
+inputs:
+  collection: { kind: files, description: "the authored tasks (their train split)" }
+  attempts: { kind: attempts }
+  exams: { kind: tasks }
+models: { student: ~ }
+agents: { student: ~ }
+stages:
+  - id: practice
+    uses: tasks.pin
+    inputs: { collection: $inputs.collection }
+    with: { split: train, holdout: { percent: $params.holdout_percent, seed: $params.holdout_seed, side: kept } }
+  - id: unseen
+    uses: tasks.pin
+    inputs: { collection: $inputs.collection }
+    with: { split: train, holdout: { percent: $params.holdout_percent, seed: $params.holdout_seed, side: held } }
+  - id: sft
+    uses: dataset.project
+    inputs: { attempts: $inputs.attempts, tasks: $stages.practice.tasks }
+    with: { projection: $params.projection, target: student, max_block: $params.max_block,
+            validation: $params.validation, seed: $params.dataset_seed, supervise: $params.supervise,
+            per_task: $params.per_task, prefer: $params.prefer, control: $params.control }
+  - id: train
+    uses: model.train
+    inputs: { dataset: $stages.sft.dataset }
+    with: { base: student, method: $params.method, seed: $params.train_seed, params: $params.training }
+  - id: exam
+    uses: evaluation
+    inputs: { candidate: $stages.train.model, tasks: $inputs.exams }
+    with: { profile: student, plan: $params.exam_plan, baseline: student, comparisons: $params.comparisons }
+  - id: transfer
+    uses: evaluation
+    inputs: { candidate: $stages.train.model, tasks: $stages.unseen.tasks }
+    with: { profile: student, plan: $params.unseen_plan, baseline: student, comparisons: $params.comparisons }
+outputs:
+  dataset: $stages.sft.dataset
+  model: $stages.train.model
+  exam: $stages.exam.evaluation
+  unseen: $stages.transfer.evaluation

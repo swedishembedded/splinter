@@ -1,0 +1,51 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright (c) 2026 Martin Schröder <info@swedishembedded.com>
+#
+# Verified practice and the experience of two models on it. The collection's tasks of one split are pinned; the
+# oracle runs each task's reference solution, so only a task its own verifier passes is attempted; then the student
+# and the teacher attempt every such task, each under its own agent profile.
+schema: splinter.recipe/v2
+name: experience.student-teacher
+summary: tasks proven solvable by their reference, attempted by a student and by a teacher
+params:
+  environment: { type: string, description: "the environment file every attempt runs in" }
+  split: { type: string, default: train }
+  oracle_seed: { type: integer }
+  oracle_concurrency: { type: integer, default: 64 }
+  student_attempts: { type: integer }
+  student_seed: { type: integer }
+  student_concurrency: { type: integer, default: 64 }
+  teacher_attempts: { type: integer }
+  teacher_seed: { type: integer }
+  teacher_concurrency: { type: integer, default: 64 }
+inputs:
+  collection: { kind: files }
+models: { student: ~, teacher: ~ }
+agents: { student: ~, teacher: ~ }
+stages:
+  - id: tasks
+    uses: tasks.pin
+    inputs: { collection: $inputs.collection }
+    with: { split: $params.split }
+  - id: oracle
+    uses: attempt.collect
+    inputs: { tasks: $stages.tasks.tasks }
+    with: { agent: oracle, environment: $params.environment, attempts: 1, seed: $params.oracle_seed,
+            concurrency: $params.oracle_concurrency }
+  - id: student
+    uses: attempt.collect
+    inputs: { tasks: $stages.tasks.tasks, solved_by: [$stages.oracle.attempts] }
+    with: { profile: student, model: student, environment: $params.environment,
+            attempts: $params.student_attempts, seed: $params.student_seed,
+            concurrency: $params.student_concurrency }
+  - id: teacher
+    uses: attempt.collect
+    inputs: { tasks: $stages.tasks.tasks, solved_by: [$stages.oracle.attempts] }
+    with: { profile: teacher, model: teacher, environment: $params.environment,
+            attempts: $params.teacher_attempts, seed: $params.teacher_seed,
+            concurrency: $params.teacher_concurrency }
+outputs:
+  tasks: $stages.tasks.tasks
+  oracle: $stages.oracle.attempts
+  student: $stages.student.attempts
+  teacher: $stages.teacher.attempts
