@@ -112,14 +112,15 @@ def _built(dockerfile: Path, context: Path, cache: Path, name: str, client: Regi
 
 
 def _context_digest(context: Path) -> str:
-    """The digest of the whole build context (the Dockerfile and every file a step may COPY): the archive's name carries
-    it, so a context republished with any changed file is built again instead of reusing the old image."""
+    """The digest of the whole build context (the Dockerfile and every file a step may COPY, with whether it is
+    executable, which COPY carries): the archive's name carries it, so a context republished with any changed file is
+    built again instead of reusing the old image."""
     h = hashlib.sha256()
     for path in sorted(p for p in context.rglob("*") if p.is_file() or p.is_symlink()):
         rel = path.relative_to(context).as_posix().encode()
         body = os.readlink(path).encode() if path.is_symlink() else path.read_bytes()
-        h.update(len(rel).to_bytes(8, "big") + rel + (b"L" if path.is_symlink() else b"F")
-                 + len(body).to_bytes(8, "big") + body)
+        kind = b"L" if path.is_symlink() else b"X" if os.stat(path).st_mode & 0o111 else b"F"
+        h.update(len(rel).to_bytes(8, "big") + rel + kind + len(body).to_bytes(8, "big") + body)
     return h.hexdigest()
 
 

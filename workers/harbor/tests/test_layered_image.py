@@ -82,3 +82,16 @@ def test_one_layer_built_by_many_threads_at_once_is_built_whole_for_each(tmp_pat
         names = {m.name for m in archive}
     assert len([n for n in names if n.startswith("workspace/repo/f")]) == 200
     assert not [p for p in (cache / "images").iterdir() if p.name != built[0].name], "nothing is left half written"
+
+
+def test_a_context_file_made_executable_is_another_image(tmp_path) -> None:
+    """A tool the image runs that becomes executable must not reuse the image built when it was not."""
+    from splinter_harbor_worker.rootfs.images import _context_digest
+
+    tool = tmp_path / "bin" / "tool"
+    tool.parent.mkdir()
+    tool.write_text("#!/bin/sh\necho tool\n")
+    tool.chmod(0o644)
+    before = _context_digest(tmp_path)
+    tool.chmod(0o755)
+    assert _context_digest(tmp_path) != before
