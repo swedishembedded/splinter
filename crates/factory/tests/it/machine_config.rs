@@ -212,3 +212,71 @@ fn connections_come_from_the_machine_file_and_a_repository_only_credential_is_un
         .to_string();
     assert!(refused.contains("splinter config import"), "{refused}");
 }
+
+#[test]
+fn the_machine_says_how_many_run_at_once_where_a_recipe_does_not() {
+    use splinter_factory::machine_config::MachineConfig;
+    use splinter_factory::resolve::resolve_on;
+
+    let repo = crate::repo::Repo::new();
+    // seed: a recipe states every pass's seed; nothing runs here.
+    let recipe = "schema: splinter.recipe/v2
+name: busy
+inputs: { course: { kind: files, path: collections/vim.yaml } }
+models: { student: \"brain:Qwen/Qwen3-4B\" }
+stages:
+  - { id: tasks, uses: tasks.pin, inputs: { collection: $inputs.course }, with: { split: train } }
+  - id: quiet
+    uses: attempt.collect
+    inputs: { tasks: $stages.tasks.tasks }
+    with: { agent: sven, model: student, environment: environments/vim.yaml, attempts: 1, seed: 1 }
+  - id: stated
+    uses: attempt.collect
+    inputs: { tasks: $stages.tasks.tasks }
+    with: { agent: sven, model: student, environment: environments/vim.yaml, attempts: 1, seed: 2, concurrency: 3 }
+";
+    let machine = MachineConfig::parse(
+        "schema: splinter.config/v1\nexecution: { concurrency: { attempt.collect: 48 } }\n",
+    )
+    .unwrap();
+    let resolved = resolve_on(&repo.root, recipe, crate::repo::connections(), &machine).unwrap();
+    let stage = |key: &str| resolved.plan.stages.iter().find(|s| s.key == key).unwrap();
+    assert_eq!(
+        stage("quiet").params["concurrency"],
+        48,
+        "the machine's bound"
+    );
+    assert_eq!(stage("stated").params["concurrency"], 3, "the recipe's own");
+    // The bound is scheduling, not science: the attempts are the same stage either way.
+    let plain =
+        splinter_factory::resolve::resolve(&repo.root, recipe, crate::repo::connections()).unwrap();
+    assert!(plain
+        .plan
+        .stages
+        .iter()
+        .find(|s| s.key == "quiet")
+        .unwrap()
+        .params
+        .get("concurrency")
+        .is_none());
+    assert!(MachineConfig::parse(
+        "schema: splinter.config/v1\nexecution: { concurrency: { agent: 0 } }\n"
+    )
+    .is_err());
+}
+
+#[test]
+fn the_schedule_set_on_a_machine_is_kept_in_its_file() {
+    use splinter_factory::machine_config::{set, MachineConfig};
+
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("config.yaml");
+    set(
+        &path,
+        "execution.concurrency",
+        "{agent: 240, attempt.collect: 512}",
+    )
+    .unwrap();
+    let machine = MachineConfig::load(&path).unwrap();
+    assert_eq!(machine.execution.concurrency["attempt.collect"], 512);
+}

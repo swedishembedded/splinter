@@ -19,7 +19,7 @@
 //! run compares the repository against it and refuses to continue on inputs
 //! that changed under it.
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
@@ -29,7 +29,7 @@ use splinter_core::factory::task::plain_relative;
 
 use crate::champion::{self, Champion};
 use crate::collection::{self, LoadedCollection};
-use crate::connections::{Connection, Connections};
+use crate::connections::Connections;
 use crate::environment::Environment;
 use crate::eval_plan::EvalPlan;
 use crate::graph::{self, CompiledPlan};
@@ -41,6 +41,13 @@ use crate::plan::{Plan, PlannedStage};
 use crate::recipe::{ModelRef, RecipeError};
 use crate::registry::Registry;
 use crate::tree::tree_digest;
+
+mod machine;
+mod models;
+
+pub use machine::resolve_on;
+use machine::{scheduled_concurrency, scheduled_params};
+use models::{bind_models, used_connections};
 
 /// The schema of a [`Lock`].
 pub const LOCK_SCHEMA: &str = "splinter.lock/v2";
@@ -239,6 +246,24 @@ pub fn resolve_with(
     connections: Connections,
     registry: Registry,
 ) -> Result<Resolved, RecipeError> {
+    resolve_scheduled(
+        repository,
+        recipe_text,
+        connections,
+        registry,
+        &BTreeMap::new(),
+    )
+}
+
+/// [`resolve_with`], each stage's concurrency defaulted from `concurrency`
+/// (by operation name) where its recipe states none.
+pub(super) fn resolve_scheduled(
+    repository: &Path,
+    recipe_text: &str,
+    connections: Connections,
+    registry: Registry,
+    concurrency: &BTreeMap<String, u32>,
+) -> Result<Resolved, RecipeError> {
     let load = |path: &str| -> Result<String, String> {
         if !plain_relative(path) {
             return Err(format!(
@@ -267,9 +292,9 @@ pub fn resolve_with(
                 depends_on: s.depends_on.clone(),
                 work: String::new(),
                 inputs: s.inputs.clone(),
-                params: s.params.clone(),
+                params: scheduled_params(s, concurrency),
                 foreach: s.foreach.clone(),
-                concurrency: s.concurrency,
+                concurrency: scheduled_concurrency(s, concurrency),
                 tolerate_failed_items: s.tolerate_failed_items,
             })
             .collect(),
@@ -378,38 +403,6 @@ fn pin_inputs(stage: &PlannedStage, compiled: &CompiledPlan, reader: &mut Reader
             Err(e) => reader.problems.push(format!("input {name}: {e}")),
         }
     }
-}
-
-/// Every model role bound: a champion loaded (and its base's connection
-/// checked), any other model's connection checked.
-fn bind_models(
-    compiled: &CompiledPlan,
-    connections: &Connections,
-    repository: &Path,
-    reader: &mut Reader<'_>,
-) -> BTreeMap<String, Champion> {
-    let mut champions = BTreeMap::new();
-    for (role, model) in &compiled.models {
-        // A champion of this run is read when its stage has committed.
-        if champion::in_run(model).is_some() {
-            continue;
-        }
-        if champion::is_champion(model) {
-            match champion::load(repository, model) {
-                Ok(found) => {
-                    if let Err(e) = connections.bind(&found.record.base) {
-                        reader.problems.push(format!("model {role} ({model}): {e}"));
-                    }
-                    reader.files.insert(model.to_string(), found.digest.clone());
-                    champions.insert(model.to_string(), found);
-                }
-                Err(e) => reader.problems.push(format!("model {role}: {e}")),
-            }
-        } else if let Err(e) = connections.bind(model) {
-            reader.problems.push(format!("model {role}: {e}"));
-        }
-    }
-    champions
 }
 
 /// Every check of one stage that reading its files allows.
@@ -734,30 +727,6 @@ fn check(
         }
         _ => {}
     }
-}
-
-/// The connections the recipe's models are reached through (a champion's
-/// through its base): what a run's lock pins. Another connection of the
-/// machine or the repository, added or changed, changes no run.
-fn used_connections<'c>(
-    connections: &'c Connections,
-    compiled: &CompiledPlan,
-    champions: &BTreeMap<String, Champion>,
-) -> BTreeMap<&'c str, &'c Connection> {
-    let names: BTreeSet<&str> = compiled
-        .models
-        .values()
-        .map(|m| match champions.get(&m.to_string()) {
-            Some(champion) => champion.record.base.connection.as_str(),
-            None => m.connection.as_str(),
-        })
-        .collect();
-    connections
-        .connections
-        .iter()
-        .filter(|(name, _)| names.contains(name.as_str()))
-        .map(|(name, c)| (name.as_str(), c))
-        .collect()
 }
 
 impl Lock {

@@ -21,7 +21,7 @@ use splinter_factory::connections::Connections;
 use splinter_factory::execute::Models;
 use splinter_factory::grants::Grants;
 use splinter_factory::machine_config::MachineConfig;
-use splinter_factory::resolve::{resolve_in, Resolved};
+use splinter_factory::resolve::{resolve_on, Resolved};
 use splinter_factory::training::BrainTrainer;
 use splinter_model::selection::{ModelSelection, RemoteModel};
 use splinter_orchestrator::config::credential;
@@ -119,6 +119,19 @@ pub fn connections_of(config: &Config, repository: &Path) -> Result<Connections,
     Ok(Connections::layered(repository, &config.factory.config)?)
 }
 
+/// This machine's settings: what it grants the task repository's operators
+/// and how it schedules their work.
+///
+/// # Errors
+/// The machine configuration is invalid, or absent beside the older files
+/// it replaces.
+pub fn machine_of(config: &Config) -> Result<MachineConfig, SetupError> {
+    MachineConfig::load(&config.factory.config).map_err(|e| SetupError::Read {
+        path: config.factory.config.display().to_string(),
+        message: e.to_string(),
+    })
+}
+
 /// What this machine grants the task repository's operators.
 ///
 /// # Errors
@@ -188,11 +201,11 @@ pub fn resolve_recipe(config: &Config, recipe: &Path) -> Result<Resolved, SetupE
         path: path.display().to_string(),
         message: e.to_string(),
     })?;
-    Ok(resolve_in(
+    Ok(resolve_on(
         &config.working_dir,
         &text,
         connections_of(config, &config.working_dir)?,
-        &grants_of(config)?,
+        &machine_of(config)?,
     )?)
 }
 
@@ -203,11 +216,11 @@ pub fn resolve_recipe(config: &Config, recipe: &Path) -> Result<Resolved, SetupE
 /// The run's record, or what it names, cannot be read.
 pub fn resolve_run(config: &Config, run: &Path) -> Result<Resolved, SetupError> {
     let (repository, text) = splinter_factory::run::started_with(run)?;
-    Ok(resolve_in(
+    Ok(resolve_on(
         &repository,
         &text,
         connections_of(config, &repository)?,
-        &grants_of(config)?,
+        &machine_of(config)?,
     )?)
 }
 
@@ -221,11 +234,11 @@ pub fn resolve_text(
     repository: &Path,
     text: &str,
 ) -> Result<Resolved, SetupError> {
-    Ok(resolve_in(
+    Ok(resolve_on(
         repository,
         text,
         connections_of(config, repository)?,
-        &grants_of(config)?,
+        &machine_of(config)?,
     )?)
 }
 
@@ -241,11 +254,11 @@ pub fn resolve_run_under_plan(
 ) -> Result<Resolved, SetupError> {
     let (repository, text) = splinter_factory::run::started_with(run)?;
     let text = splinter_factory::recipe::with_eval_plan(&text, &plan.to_string_lossy())?;
-    Ok(resolve_in(
+    Ok(resolve_on(
         &repository,
         &text,
         connections_of(config, &repository)?,
-        &grants_of(config)?,
+        &machine_of(config)?,
     )?)
 }
 

@@ -15,6 +15,8 @@
 //!   brain: { protocol: openai, url: "http://127.0.0.1:8990/v1", token: "env:BRAIN_KEY" }
 //! operators:     # what task repositories' operators may have (see `crate::grants`)
 //!   exam.sealed: { read: [/srv/sealed], network: true, env: [BRAIN_KEY] }
+//! execution:     # how work is scheduled here (`concurrency`, by operation)
+//!   concurrency: { agent: 240, attempt.collect: 512 }
 //! ```
 //!
 //! The file is the typed [`MachineConfig`]: unknown keys are refused, and its
@@ -80,6 +82,26 @@ pub struct MachineConfig {
     /// What each task-repository operator is granted, by operator name.
     #[serde(default)]
     pub operators: BTreeMap<String, Grant>,
+    /// How work is scheduled on this machine.
+    #[serde(default, skip_serializing_if = "Execution::is_empty")]
+    pub execution: Execution,
+}
+
+/// How work is scheduled on this machine: scheduling, never science, so no
+/// product depends on it.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct Execution {
+    /// How many items (of a fan-out) or attempts (of an attempt stage) an
+    /// operation runs at once, by operation name, where a recipe names none.
+    #[serde(default)]
+    pub concurrency: BTreeMap<String, u32>,
+}
+
+impl Execution {
+    fn is_empty(&self) -> bool {
+        self.concurrency.is_empty()
+    }
 }
 
 fn current_schema() -> String {
@@ -96,6 +118,7 @@ impl Default for MachineConfig {
             schema: current_schema(),
             connections: BTreeMap::new(),
             operators: BTreeMap::new(),
+            execution: Execution::default(),
         }
     }
 }
@@ -121,6 +144,11 @@ impl MachineConfig {
             return refuse(format!("schema must be {SCHEMA}, not {}", self.schema));
         }
         Connections::validate(&self.connections).map_err(|e| ConfigError(e.to_string()))?;
+        if let Some((operation, _)) = self.execution.concurrency.iter().find(|(_, n)| **n == 0) {
+            return refuse(format!(
+                "execution.concurrency.{operation} is 0; it is at least 1"
+            ));
+        }
         Grants::validate(&self.operators).map_err(|e| ConfigError(format!("operators: {e}")))
     }
 
@@ -168,13 +196,19 @@ impl MachineConfig {
             return refuse("the configuration is not a mapping");
         };
         let mut ordered = serde_yaml::Mapping::new();
-        for key in ["schema", "connections", "operators"] {
+        for key in ["schema", "connections", "operators", "execution"] {
             if let Some(section) = sections.remove(key) {
                 ordered.insert(
                     key.into(),
                     serde_yaml::to_value(section).map_err(|e| ConfigError(e.to_string()))?,
                 );
             }
+        }
+        // A section written in no place above would be lost on every write.
+        if let Some(unplaced) = sections.keys().next() {
+            return refuse(format!(
+                "the configuration's section {unplaced} has no place in its file"
+            ));
         }
         serde_yaml::to_string(&ordered).map_err(|e| ConfigError(e.to_string()))
     }

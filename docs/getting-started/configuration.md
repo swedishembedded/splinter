@@ -15,11 +15,15 @@ under [global options](../reference/cli.md#global-options).
 
 What is particular to this machine and not to a run lives in one file,
 `$XDG_CONFIG_HOME/splinter/config.yaml` (else `~/.config/splinter/config.yaml`;
-`--config FILE` or `SPLINTER_CONFIG` names another). It has two sections:
+`--config FILE` or `SPLINTER_CONFIG` names another). It has three sections:
 `connections:` (how each model is reached: protocol, URL, and the environment
-variable that holds the credential as `env:NAME`, never the credential) and
+variable that holds the credential as `env:NAME`, never the credential),
 `operators:` (what a task repository's operators may read, write, reach and be
-passed from the environment). `splinter config` reads and changes it, and
+passed from the environment) and `execution:` (how this machine schedules
+work: `concurrency`, by operation name, is how many items of a fan-out or
+attempts of an attempt stage run at once where a recipe names none; a recipe's
+own value wins, and since concurrency is no part of a stage's identity, the
+same recipe makes the same products on any machine). `splinter config` reads and changes it, and
 validates every write against the file's schema, so a refused write leaves the
 file as it was:
 
@@ -30,6 +34,7 @@ splinter config set connections.hosted.token env:SVEN_KEY
 splinter config get connections.hosted.token
 splinter config set 'operators[exam.sealed]' '{read: [/srv/bench/sealed], network: true}'
 splinter config get 'operators[exam.sealed].network'
+splinter config set execution.concurrency '{agent: 240, attempt.collect: 512}'
 splinter config reset connections.hosted.token
 splinter config reset --all
 splinter config schema
