@@ -162,6 +162,9 @@ pub struct AttemptParams {
     /// The agent's own arguments, passed as they are.
     #[serde(default)]
     pub args: Vec<String>,
+    /// How the agent samples, translated to its flags after `args`.
+    #[serde(default)]
+    pub sampling: Option<crate::sampling::Sampling>,
     /// Files the arguments refer to, pinned into the run.
     #[serde(default)]
     pub files: Vec<String>,
@@ -399,6 +402,10 @@ pub struct EvaluationParams {
     /// The agent's arguments, identical for every arm.
     #[serde(default)]
     pub args: Vec<String>,
+    /// How the agent samples in every arm, translated to its flags after
+    /// `args`.
+    #[serde(default)]
+    pub sampling: Option<crate::sampling::Sampling>,
     /// Files the arguments refer to, pinned into the run and given to every
     /// arm's agent as an attempt stage's are.
     #[serde(default)]

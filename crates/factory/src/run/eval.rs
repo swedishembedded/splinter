@@ -111,8 +111,9 @@ fn section<'r>(
     Ok((
         Evaluation {
             plan: params.plan,
+            args: crate::sampling::args(&params.agent, params.args, params.sampling.as_ref())
+                .map_err(|e| stage_error(&stage.key, e))?,
             agent: params.agent,
-            args: params.args,
             files: params.files,
             system_prompt: params.system_prompt,
             budget: params.budget,

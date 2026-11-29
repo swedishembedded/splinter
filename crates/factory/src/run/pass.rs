@@ -104,8 +104,9 @@ pub(crate) fn pass(factory: &Factory<'_>, stage: &PlannedStage) -> Result<Rollou
             .transpose()?;
     Ok(RolloutPass {
         name: stage.key.clone(),
+        args: crate::sampling::args(&params.agent, params.args, params.sampling.as_ref())
+            .map_err(|e| stage_error(&stage.key, e))?,
         agent: params.agent,
-        args: params.args,
         files: params.files,
         model,
         system_prompt: params.system_prompt,

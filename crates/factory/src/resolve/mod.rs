@@ -458,6 +458,11 @@ fn check(
             let Ok(params) = stage.params::<AttemptParams>() else {
                 return;
             };
+            if let Err(why) =
+                crate::sampling::args(&params.agent, params.args.clone(), params.sampling.as_ref())
+            {
+                problem(reader, &why);
+            }
             reader.environment(&params.environment, &mut found.environments);
             for file in params.files.iter().chain(params.system_prompt.iter()) {
                 reader.read(file);
@@ -673,6 +678,11 @@ fn check(
             let Ok(params) = stage.params::<EvaluationParams>() else {
                 return;
             };
+            if let Err(why) =
+                crate::sampling::args(&params.agent, params.args.clone(), params.sampling.as_ref())
+            {
+                problem(reader, &why);
+            }
             for file in params.files.iter().chain(params.system_prompt.iter()) {
                 reader.read(file);
             }

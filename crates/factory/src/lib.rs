@@ -69,6 +69,7 @@ pub mod registry;
 pub mod resolve;
 pub mod rlvr_op;
 pub mod run;
+pub mod sampling;
 mod stage_checks;
 pub mod stdlib;
 pub mod study;

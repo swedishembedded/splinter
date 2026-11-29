@@ -484,6 +484,12 @@ stages:
     with: { profile: chat, plan: eval/vim-dev.yaml, baseline: student }
 ```
 
+How the agent samples is stated as what it means, `sampling: { temperature:
+0.7, top_p: 0.8, top_k: 20 }` (on a profile, an attempt stage or an
+evaluation): sven is given the flags after the stage's own `args`, an agent
+whose flags Splinter does not know refuses it, and so does a stage that also
+spells one of those flags in `args`.
+
 A setting given by both the profile and the stage is refused, never one
 silently winning. A profile names no model: the model is what stages vary (a
 candidate against its baseline), so each stage names its own. A workflow

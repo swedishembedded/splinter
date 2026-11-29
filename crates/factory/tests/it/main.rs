@@ -48,6 +48,7 @@ mod repo;
 mod resolve;
 mod reuse;
 mod revisions;
+mod sampling;
 mod sft_arms;
 mod stage_concurrency;
 mod study;
