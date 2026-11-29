@@ -592,3 +592,45 @@ stages:
     assert_eq!(used.inputs["extra"].len(), 2);
     assert_eq!(used.depends_on, ["a", "b"]);
 }
+
+#[test]
+fn a_stage_is_left_out_when_its_condition_is_false() {
+    let recipe = r#"
+schema: splinter.recipe/v2
+name: outer
+params:
+  extra: { type: boolean, default: false }
+  other: { type: boolean, default: true }
+stages:
+  - { id: base, uses: source.make, with: { count: 1 } }
+  - { id: more, uses: source.make, when: $params.extra, with: { count: 2 } }
+  - { id: kept, uses: source.make, when: $params.other, with: { count: 3 } }
+outputs: { more: $stages.more.files, kept: $stages.kept.files }
+"#;
+    let plan = compile(recipe, &registry(), &no_files).unwrap();
+    let ids: Vec<&str> = plan.stages.iter().map(|s| s.id.as_str()).collect();
+    assert_eq!(ids, ["base", "kept"]);
+    // An output of a stage left out is left out with it.
+    assert!(plan.outputs.contains_key("kept") && !plan.outputs.contains_key("more"));
+
+    let refused = r#"
+schema: splinter.recipe/v2
+name: outer
+params: { extra: { type: boolean, default: false } }
+models: { model: "brain:Qwen/Qwen3-4B" }
+stages:
+  - { id: more, uses: source.make, when: $params.extra, with: { count: 2 } }
+  - { id: used, uses: files.use, inputs: { files: $stages.more.files }, with: { model: model } }
+  - { id: odd, uses: source.make, when: sometimes, with: { count: 2 } }
+"#;
+    let problems = compile(refused, &registry(), &no_files)
+        .unwrap_err()
+        .0
+        .join("\n");
+    for expected in [
+        "stage used: files: stage more is left out (its `when:` is false)",
+        "stage odd: `when:` is true, false or a boolean parameter, not \"sometimes\"",
+    ] {
+        assert!(problems.contains(expected), "{expected:?} in:\n{problems}");
+    }
+}

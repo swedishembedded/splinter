@@ -139,6 +139,11 @@ pub struct StageSpec {
     /// recorded as absent rather than fail the stage (none by default).
     #[serde(default)]
     pub tolerate_failed_items: Option<crate::fan_out::FailedItems>,
+    /// Whether the stage is part of the graph: `true`, `false` or a boolean
+    /// parameter (`$params.NAME`); a stage left out computes nothing and
+    /// consuming it is refused.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub when: Option<Value>,
 }
 
 fn empty_object() -> Value {
@@ -329,6 +334,8 @@ struct Compiler<'r> {
     ports: BTreeMap<String, BTreeMap<String, ArtifactKind>>,
     /// A subrecipe stage's outputs, as the sources they stand for.
     aliases: BTreeMap<(String, String), Source>,
+    /// The stages a false `when:` left out, by expanded id.
+    left_out: BTreeSet<String>,
     problems: Vec<String>,
 }
 
@@ -341,6 +348,9 @@ impl Compiler<'_> {
                 .get(name)
                 .copied()
                 .ok_or_else(|| format!("$inputs.{name} is not an input of the recipe")),
+            Source::Stage { stage, .. } if self.left_out.contains(stage) => Err(format!(
+                "stage {stage} is left out (its `when:` is false)"
+            )),
             Source::Stage { stage, port } => self
                 .ports
                 .get(stage)
@@ -384,8 +394,12 @@ impl Compiler<'_> {
                     .push(format!("stage id {:?} is not a plain name", stage.id));
                 continue;
             }
-            if self.ports.contains_key(&id) {
+            if self.ports.contains_key(&id) || self.left_out.contains(&id) {
                 self.problems.push(format!("stage {id} is declared twice"));
+                continue;
+            }
+            if !self.included(&id, stage, scope) {
+                self.left_out.insert(id);
                 continue;
             }
             if stage.uses == SUBRECIPE {
@@ -709,12 +723,15 @@ pub fn compile_partly(
         stages: Vec::new(),
         ports: BTreeMap::new(),
         aliases: BTreeMap::new(),
+        left_out: BTreeSet::new(),
         problems,
     };
     compiler.expand(&recipe, &scope, 0);
     let mut outputs = BTreeMap::new();
     for (name, text) in &recipe.outputs {
         match compiler.resolve(text, &scope).map(|mut s| s.pop()) {
+            // An output of a stage left out is left out with it.
+            Ok(Some(Source::Stage { stage, .. })) if compiler.left_out.contains(&stage) => {}
             Ok(Some(source)) => {
                 if let Err(why) = compiler.kind_of(&source, &scope) {
                     compiler.problems.push(format!("output {name}: {why}"));

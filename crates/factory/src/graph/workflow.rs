@@ -162,6 +162,28 @@ impl Compiler<'_> {
         }
     }
 
+    /// Whether `stage` is part of the graph, by its `when:`.
+    pub(super) fn included(&mut self, id: &str, stage: &StageSpec, scope: &Scope<'_>) -> bool {
+        let Some(when) = &stage.when else {
+            return true;
+        };
+        match self.substitute(id, when, scope) {
+            Value::Bool(included) => included,
+            _ if when.as_str().is_some_and(|w| w.starts_with(PARAM_PREFIX)) => {
+                self.problems.push(format!(
+                    "stage {id}: `when:` names {when}, which is not a boolean"
+                ));
+                true
+            }
+            _ => {
+                self.problems.push(format!(
+                    "stage {id}: `when:` is true, false or a boolean parameter, not {when}"
+                ));
+                true
+            }
+        }
+    }
+
     /// The references `binding` names, a parameter (`$params.NAME`, a
     /// reference or a list of them) standing for those it holds.
     pub(super) fn references(

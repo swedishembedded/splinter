@@ -238,7 +238,12 @@ without an optional setting. A parameter without a `default` must be given;
 one given with another type, a parameter the workflow does not declare, a role
 bound to a role the recipe does not have and an input left unbound are each
 refused by name. A recipe run on its own takes each parameter's default, so a
-parameter there needs one. `splinter plan --expanded` shows every stage with
+parameter there needs one.
+
+A stage with `when: $params.NAME` (a boolean parameter, or `true` or `false`)
+is part of the graph only when it holds: one recipe then covers an arm with
+and without an extra measurement. A stage left out computes nothing, an output
+of it is left out with it, and a stage that consumes it is refused. `splinter plan --expanded` shows every stage with
 the values it was instantiated with.
 
 ## Standard workflows
