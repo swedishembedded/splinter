@@ -129,7 +129,12 @@ model good enough, and fast enough, for attempts that succeed (a GPU host: the z
 the devices times the time less the wait. A CPU counts as a device here: `gpu_hours` bounds whatever brain trained on. The same candidate was then examined by the paper's examiner for real (a protected
 plan's command: `materials.examination examine`, its own key and sealed exam of eight Lua items, both models served by
 brain): the candidate answered one right, the base none, one win and no loss, one-sided p 0.5, so the step does not hold;
-Splinter verified the signed `materials.examination/2` verdict, decided `not_improved`, and the release promoted nothing. Seen in brain, not Splinter: it keeps computing a request whose
+Splinter verified the signed `materials.examination/2` verdict, decided `not_improved`, and the release promoted nothing. The Zephyr domain has its own examiner (zephyr-learning `d3242f4`): sealed firmware tasks
+the learner never sees, both models answering each by direct completion, every answer built and run on vemu, a signed
+`bench.examination/2` verdict. Examining the same candidate on four sealed tasks (none a practice task; each checked
+broken-fails, fixed-passes first), both models fixed none (about 2.5 minutes a task on CPU); Splinter verified the
+signature (the examiner's own canonical bytes, in Python, matching the verifier's), decided `not_improved`, and the
+release promoted nothing. Seen in brain, not Splinter: it keeps computing a request whose
 client disconnected (CPU busy for minutes after every connection closed).
 
 ## Measured
