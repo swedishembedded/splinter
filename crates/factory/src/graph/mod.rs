@@ -475,13 +475,13 @@ impl Compiler<'_> {
                 }
                 continue;
             };
-            let references = binding.references();
+            let references = self.references(id, binding, scope);
             if references.len() != 1 && !port.many {
                 self.problems
                     .push(format!("stage {id}: input {} takes one product", port.name));
             }
             let mut sources = Vec::new();
-            for text in references {
+            for text in &references {
                 match self.resolve(text, scope) {
                     Ok(resolved) => {
                         for source in resolved {

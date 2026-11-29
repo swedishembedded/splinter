@@ -230,7 +230,9 @@ outputs: { model: $stages.lora.model }
 ```
 
 `$params.NAME` stands for the parameter's whole value wherever it is a value
-in `with:`, never part of a string. A parameter whose value is null leaves out
+in `with:`, never part of a string. Bound to an input, a parameter holds the
+references that input is bound to (`default: [$stages.local.attempts]`), so a
+parameter can also choose what a stage consumes. A parameter whose value is null leaves out
 the key or list element that names it, so one workflow covers a stage with and
 without an optional setting. A parameter without a `default` must be given;
 one given with another type, a parameter the workflow does not declare, a role

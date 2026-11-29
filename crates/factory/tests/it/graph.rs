@@ -572,3 +572,23 @@ fn every_standard_workflow_compiles_against_the_built_in_operations() {
             .unwrap_or_else(|e| panic!("std:{name}: {}", e.0.join("\n")));
     }
 }
+
+#[test]
+fn a_parameter_may_name_the_products_an_input_is_bound_to() {
+    let recipe = r#"
+schema: splinter.recipe/v2
+name: outer
+params:
+  extra: { type: array, default: [$stages.a.files, $stages.b.files] }
+  only: { type: string, default: $stages.a.files }
+models: { model: "brain:Qwen/Qwen3-4B" }
+stages:
+  - { id: a, uses: source.make, with: { count: 1 } }
+  - { id: b, uses: source.make, with: { count: 2 } }
+  - { id: used, uses: files.use, inputs: { files: $params.only, extra: $params.extra }, with: { model: model } }
+"#;
+    let plan = compile(recipe, &registry(), &no_files).unwrap();
+    let used = stage(&plan.stages, "used");
+    assert_eq!(used.inputs["extra"].len(), 2);
+    assert_eq!(used.depends_on, ["a", "b"]);
+}

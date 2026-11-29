@@ -162,6 +162,35 @@ impl Compiler<'_> {
         }
     }
 
+    /// The references `binding` names, a parameter (`$params.NAME`, a
+    /// reference or a list of them) standing for those it holds.
+    pub(super) fn references(
+        &mut self,
+        id: &str,
+        binding: &super::Binding,
+        scope: &Scope<'_>,
+    ) -> Vec<String> {
+        let mut found = Vec::new();
+        for text in binding.references() {
+            if !text.starts_with(PARAM_PREFIX) {
+                found.push(text.to_owned());
+                continue;
+            }
+            match self.substitute(id, &Value::from(text), scope) {
+                Value::String(one) => found.push(one),
+                Value::Array(many) if many.iter().all(Value::is_string) => found.extend(
+                    many.into_iter()
+                        .filter_map(|v| v.as_str().map(str::to_owned)),
+                ),
+                Value::Null => {}
+                other => self.problems.push(format!(
+                    "stage {id}: {text} is bound to an input, and its value {other} is not references"
+                )),
+            }
+        }
+        found
+    }
+
     /// The values of a workflow's `declared` parameters from those `given`
     /// by the stage `id`, defaults filling in.
     pub(super) fn instantiate(
@@ -260,7 +289,7 @@ impl Compiler<'_> {
                 continue;
             };
             let mut sources = Vec::new();
-            for text in binding.references() {
+            for text in &self.references(id, binding, scope) {
                 match self.resolve(text, scope) {
                     Ok(resolved) => sources.extend(resolved),
                     Err(why) => self.problems.push(format!("stage {id}: {name}: {why}")),
