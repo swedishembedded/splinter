@@ -78,7 +78,7 @@ pub struct TaskManifest {
     /// The family it is grouped and split by.
     #[serde(default)]
     pub family: Option<String>,
-    /// Further metadata, kept in `task.toml` (strings, numbers, booleans).
+    /// Further metadata, kept in `task.toml` (any value but null).
     #[serde(default)]
     pub metadata: BTreeMap<String, Value>,
     /// How long the agent and the verifier may take.
@@ -123,7 +123,8 @@ pub enum FilesComparison {
 #[derive(Clone, Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Solution {
-    /// The shell script, run in the workspace.
+    /// The shell commands, run in the workspace; a script that begins with
+    /// `#!` is the whole `solve.sh`, as written.
     pub script: String,
 }
 
@@ -172,16 +173,20 @@ else
 fi
 "#;
 
-/// Whether `path` is a task manifest: a YAML file naming [`TASK_SCHEMA`].
+/// Whether `path` is a task manifest: a `.yaml` file (YAML, or JSON, which
+/// is YAML too) whose `schema` is [`TASK_SCHEMA`].
 #[must_use]
 pub fn is_manifest(path: &Path) -> bool {
     if path.extension().and_then(|e| e.to_str()) != Some("yaml") || !path.is_file() {
         return false;
     }
-    std::fs::read_to_string(path).is_ok_and(|text| {
-        text.lines()
-            .any(|line| line.trim() == format!("schema: {TASK_SCHEMA}"))
-    })
+    std::fs::metadata(path).is_ok_and(|m| m.len() <= MAX_MANIFEST_BYTES)
+        && std::fs::read_to_string(path)
+            .ok()
+            .and_then(|text| serde_yaml::from_str::<serde_yaml::Value>(&text).ok())
+            .is_some_and(|value| {
+                value.get("schema").and_then(serde_yaml::Value::as_str) == Some(TASK_SCHEMA)
+            })
 }
 
 /// The manifest at `path`, read and checked.
@@ -238,8 +243,8 @@ pub fn read(path: &Path) -> Result<TaskManifest, String> {
         }
     }
     for (key, value) in &manifest.metadata {
-        if !(value.is_string() || value.is_number() || value.is_boolean()) {
-            problems.push(format!("metadata {key} is not a string, number or boolean"));
+        if let Err(e) = toml::Value::try_from(value) {
+            problems.push(format!("metadata {key} cannot be kept in task.toml: {e}"));
         }
     }
     if problems.is_empty() {
@@ -353,14 +358,16 @@ pub fn compile(path: &Path, id: &str, repository: &Path, out: &Path) -> Result<(
     }
     executable(&out.join("tests/test.sh"))?;
     if let Some(solution) = &manifest.solution {
-        write(
-            "solution/solve.sh",
-            &format!(
+        let script = if solution.script.starts_with("#!") {
+            solution.script.clone()
+        } else {
+            format!(
                 "#!/bin/sh\nset -e\ncd {}\n{}\n",
                 image.workspace,
                 solution.script.trim_end()
-            ),
-        )?;
+            )
+        };
+        write("solution/solve.sh", &script)?;
         executable(&out.join("solution/solve.sh"))?;
     }
     Ok(())
@@ -372,64 +379,73 @@ fn executable(file: &Path) -> Result<(), String> {
         .map_err(|e| format!("{}: {e}", file.display()))
 }
 
-/// The value `value` as TOML.
-fn toml_value(value: &Value) -> String {
-    match value {
-        Value::String(text) => toml::Value::String(text.clone()).to_string(),
-        other => other.to_string(),
-    }
-}
-
-fn toml_string(text: &str) -> String {
-    toml::Value::String(text.to_owned()).to_string()
-}
-
-/// The Harbor `task.toml` of a manifest.
+/// The Harbor `task.toml` of a manifest, written by the TOML serializer.
 fn task_toml(manifest: &TaskManifest, id: &str, environment: &Environment) -> String {
-    let name = manifest.name.as_deref().unwrap_or(id);
-    let mut lines = vec![
-        "schema_version = \"1.4\"".to_owned(),
-        "artifacts = []".into(),
-        String::new(),
-        "[task]".into(),
-        format!("name = {}", toml_string(name)),
-        "authors = []".into(),
-        "keywords = []".into(),
-        String::new(),
-        "[metadata]".into(),
-    ];
+    use toml::{Table, Value as Toml};
+    let table = |entries: Vec<(&str, Toml)>| -> Toml {
+        Toml::Table(
+            entries
+                .into_iter()
+                .map(|(k, v)| (k.to_owned(), v))
+                .collect(),
+        )
+    };
+    let mut metadata = Table::new();
     if let Some(family) = &manifest.family {
-        lines.push(format!("family = {}", toml_string(family)));
+        metadata.insert("family".into(), Toml::String(family.clone()));
     }
     for (key, value) in &manifest.metadata {
-        lines.push(format!("{} = {}", toml_string(key), toml_value(value)));
+        if let Ok(value) = Toml::try_from(value) {
+            metadata.insert(key.clone(), value);
+        }
     }
-    lines.extend([
-        String::new(),
-        "[verifier]".into(),
-        format!("timeout_sec = {}.0", manifest.limits.verifier_seconds),
-        String::new(),
-        "[agent]".into(),
-        format!("timeout_sec = {}.0", manifest.limits.agent_seconds),
-        String::new(),
-        "[environment]".into(),
-        "os = \"linux\"".into(),
+    let servers: Vec<Toml> = environment
+        .tools
+        .iter()
+        .map(|tool| {
+            table(vec![
+                ("name", Toml::String(tool.name.clone())),
+                ("transport", Toml::String("stdio".into())),
+                ("command", Toml::String(tool.command.clone())),
+                (
+                    "args",
+                    Toml::Array(tool.args.iter().cloned().map(Toml::String).collect()),
+                ),
+            ])
+        })
+        .collect();
+    let mut environment_table = vec![("os", Toml::String("linux".into()))];
+    if !servers.is_empty() {
+        environment_table.push(("mcp_servers", Toml::Array(servers)));
+    }
+    let name = manifest.name.clone().unwrap_or_else(|| id.to_owned());
+    let document = table(vec![
+        ("schema_version", Toml::String("1.4".into())),
+        ("artifacts", Toml::Array(Vec::new())),
+        (
+            "task",
+            table(vec![
+                ("name", Toml::String(name)),
+                ("authors", Toml::Array(Vec::new())),
+                ("keywords", Toml::Array(Vec::new())),
+            ]),
+        ),
+        ("metadata", Toml::Table(metadata)),
+        (
+            "verifier",
+            table(vec![(
+                "timeout_sec",
+                Toml::Float(f64::from(manifest.limits.verifier_seconds)),
+            )]),
+        ),
+        (
+            "agent",
+            table(vec![(
+                "timeout_sec",
+                Toml::Float(f64::from(manifest.limits.agent_seconds)),
+            )]),
+        ),
+        ("environment", table(environment_table)),
     ]);
-    for tool in &environment.tools {
-        lines.extend([
-            "[[environment.mcp_servers]]".into(),
-            format!("name = {}", toml_string(&tool.name)),
-            "transport = \"stdio\"".into(),
-            format!("command = {}", toml_string(&tool.command)),
-            format!(
-                "args = [{}]",
-                tool.args
-                    .iter()
-                    .map(|a| toml_string(a))
-                    .collect::<Vec<_>>()
-                    .join(", ")
-            ),
-        ]);
-    }
-    lines.join("\n") + "\n"
+    toml::to_string(&document).unwrap_or_default()
 }

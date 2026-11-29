@@ -36,7 +36,7 @@ expected:
 solution:
   script: printf 'Alice\nBob\n' > names.txt
 family: deduplication
-metadata: { difficulty: 1 }
+metadata: { difficulty: 1, ideas: [sort, unique], source: { section: 3 } }
 "#;
 
 fn repository() -> tempfile::TempDir {
@@ -105,6 +105,8 @@ fn a_manifest_is_compiled_into_the_harbor_task_it_stands_for() {
     let toml: toml::Value = read("task.toml").parse().unwrap();
     assert_eq!(toml["metadata"]["family"].as_str(), Some("deduplication"));
     assert_eq!(toml["metadata"]["difficulty"].as_integer(), Some(1));
+    assert_eq!(toml["metadata"]["ideas"][1].as_str(), Some("unique"));
+    assert_eq!(toml["metadata"]["source"]["section"].as_integer(), Some(3));
     assert_eq!(
         toml["environment"]["mcp_servers"][0]["name"].as_str(),
         Some("edit")
@@ -153,4 +155,30 @@ fn a_manifest_that_cannot_run_is_refused_naming_why() {
         "schema: splinter.environment/v1\n",
     );
     assert!(refused(MANIFEST).contains("has no `image:`"));
+}
+
+#[test]
+fn a_manifest_written_as_json_keeps_every_byte_and_a_whole_script_is_its_own() {
+    let repo = repository();
+    let manifest = serde_json::json!({
+        "schema": "splinter.task/v1",
+        "environment": "environments/edit/environment.yaml",
+        "instruction": "Set debug to true in app.conf.",
+        "initial": { "files": { "app.conf": "host=a\r\ndebug=false\r\n" } },
+        "expected": { "files": { "app.conf": "host=a\r\ndebug=true\r\n" } },
+        "solution": { "script": "#!/usr/bin/env bash\nset -euo pipefail\nsed -i s/false/true/ app.conf\n" },
+    });
+    write(
+        &repo.path().join("tasks/edit/train/dedupe.yaml"),
+        &serde_json::to_string_pretty(&manifest).unwrap(),
+    );
+    let loaded = collection::load(repo.path(), "collections/edit.yaml").unwrap();
+    let dir = loaded.dir("train/dedupe");
+    assert_eq!(
+        std::fs::read(dir.join("tests/expected/app.conf")).unwrap(),
+        b"host=a\r\ndebug=true\r\n"
+    );
+    assert!(std::fs::read_to_string(dir.join("solution/solve.sh"))
+        .unwrap()
+        .starts_with("#!/usr/bin/env bash\nset -euo pipefail"));
 }

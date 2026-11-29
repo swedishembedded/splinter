@@ -214,7 +214,10 @@ family: deduplication
 Pinning compiles it into the Harbor task the worker runs, so its digest is
 that of what runs: the instruction, `task.toml` (name, family, `metadata`,
 `limits`), the environment's image with the initial files copied into its
-workspace, the verifier and the reference solution. The files verifier passes
+workspace, the verifier and the reference solution (commands run in the
+workspace, or a whole script when it begins with `#!`). A program that writes
+tasks may write a manifest as JSON, which is YAML too, so every byte of a file
+(a carriage return, a tab) is kept as written. The files verifier passes
 a workspace holding exactly the expected files, byte for byte; a task that
 judges otherwise names a command (`verify: { command: { run: ./check.sh,
 directory: checks } }`, the directory copied beside it) that writes the reward
