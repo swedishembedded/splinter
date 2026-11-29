@@ -113,9 +113,11 @@ equals the baseline's expanded plan stage by stage once keys are mapped (`materi
 migration found in Splinter and fixed: a workflow input bound to a top-level input was refused
 (`54fb5a12`); an unbound workflow role was reported at every stage using it (`7d1c3371`).
 
-Known: `stage_concurrency::the_default_bound_runs_independent_stages_together` measures how many
-stages ran at once and failed once under the load of the full factory suite; it passed alone
-(not touched by this work).
+Known: the `stage_concurrency` tests measure how many stages ran at once with timed fakes; two of
+them (`the_default_bound_runs_independent_stages_together`,
+`independent_stages_run_together_up_to_the_bound_and_a_dependency_waits_for_its_inputs`) each failed
+once under the load of the full factory suite and pass alone, repeatedly. They resolve with
+`resolve`, which this work left as it was; the timing bound is the suspect, not recorded here as fixed.
 
 ## Baseline
 

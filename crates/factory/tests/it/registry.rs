@@ -33,11 +33,15 @@ fn the_registry_holds_exactly_the_documented_operations() {
         "knowledge.admit",
         "knowledge.query",
         "model.train",
+        "practice.describe",
+        "practice.final",
+        "practice.reproduce",
         "promotion",
         "source.ingest",
         "task.generate",
         "task.mutate",
         "tasks.pin",
+        "tasks.select",
         "train.online",
     ];
     assert_eq!(names, documented);

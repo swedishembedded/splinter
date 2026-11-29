@@ -34,6 +34,10 @@
 //! | `answer.collect` | `task` | `answers` ([`crate::task_ops`]) |
 //! | `environment.build` | `documents` (files, optional) | `environments` ([`crate::env_ops`]) |
 //! | `environment.qualify` | `environments`, `attempts` | `environments` ([`crate::env_ops`]) |
+//! | `tasks.select` | `tasks`, `attempts` (many) | `selected` ([`crate::curriculum_op`]) |
+//! | `practice.reproduce` | `proposals` (files, many) | `tasks` ([`crate::practice_ops`]) |
+//! | `practice.describe` | `reproduce`, `attempts` (many) | `items` ([`crate::practice_ops`]) |
+//! | `practice.final` | `items`, `descriptions` | `tasks` ([`crate::practice_ops`]) |
 //!
 //! Each operation's parameters are one struct that refuses unknown fields;
 //! the descriptor's parameter schema is generated from that struct, so the
