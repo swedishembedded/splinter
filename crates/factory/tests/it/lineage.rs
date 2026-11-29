@@ -112,10 +112,10 @@ fn each_generation_is_served_the_release_before_and_replays_every_dataset_before
 #[test]
 fn a_lineage_stops_by_its_rule_and_one_that_never_would_is_refused() {
     let lineage = Lineage::parse(LINEAGE).unwrap();
-    assert!(!lineage.stops(1, &[true]));
-    assert!(!lineage.stops(2, &[true, false]) && lineage.stops(2, &[false, false]));
+    assert!(!lineage.stops(1, &[true], 0.0));
+    assert!(!lineage.stops(2, &[true, false], 0.0) && lineage.stops(2, &[false, false], 0.0));
     assert!(
-        lineage.stops(3, &[true, true, true]),
+        lineage.stops(3, &[true, true, true], 0.0),
         "at most three generations"
     );
     let never = LINEAGE.replace("stop: { generations: 3, unpromoted: 2 }", "stop: {}");
@@ -186,7 +186,7 @@ fn a_lineage_runs_generation_after_generation_each_a_fork_of_the_one_before() {
                 .map_err(|e| e.to_string())?;
             runs.insert(n, dir.clone());
             let release = released(&dir, n);
-            Ok(release["promoted"].is_string())
+            Ok((release["promoted"].is_string(), 0.0))
         })
         .unwrap();
     assert_eq!(
@@ -209,4 +209,25 @@ fn released(dir: &Path, n: u32) -> Value {
 
 fn released_at(file: &Path) -> Value {
     serde_json::from_slice(&std::fs::read(file).unwrap()).unwrap()
+}
+
+#[test]
+fn a_lineage_stops_once_its_generations_took_the_hours_it_was_given() {
+    let lineage = Lineage::parse(&LINEAGE.replace(
+        "stop: { generations: 3, unpromoted: 2 }",
+        "stop: { hours: 2 }",
+    ))
+    .unwrap();
+    // Every generation promotes and takes 50 minutes: the third crosses two hours.
+    let ran = lineage.drive(&first(), |_, _| Ok((true, 3000.0))).unwrap();
+    assert_eq!(ran.len(), 3);
+    let none = LINEAGE.replace(
+        "stop: { generations: 3, unpromoted: 2 }",
+        "stop: { hours: 0 }",
+    );
+    assert!(Lineage::parse(&none)
+        .unwrap_err()
+        .0
+        .join("")
+        .contains("positive number of hours"));
 }

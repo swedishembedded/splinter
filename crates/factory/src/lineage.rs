@@ -27,7 +27,7 @@
 //!   seed_step: 10                     # what each grows by per generation
 //!   retention: { plan: eval/unseen.yaml, profile: student }
 //!   promotion: { requires: [target, retention] }
-//! stop: { generations: 10, unpromoted: 2 }
+//! stop: { generations: 10, unpromoted: 2, hours: 500 }
 //! ```
 //!
 //! Generation `n` after `from` is the recipe with, for each generation up to
@@ -127,7 +127,7 @@ pub struct Retention {
 }
 
 /// When a lineage stops.
-#[derive(Clone, Debug, Default, Deserialize, PartialEq, Eq)]
+#[derive(Clone, Debug, Default, Deserialize, PartialEq)]
 #[serde(deny_unknown_fields)]
 pub struct Stop {
     /// The most generations added.
@@ -136,6 +136,10 @@ pub struct Stop {
     /// Stop once this many generations in a row promoted nothing.
     #[serde(default)]
     pub unpromoted: Option<u32>,
+    /// Stop once the generations run have taken this many hours, as the
+    /// controller measured running them (a generation under way finishes).
+    #[serde(default)]
+    pub hours: Option<f64>,
 }
 
 impl Lineage {
@@ -153,11 +157,21 @@ impl Lineage {
                 lineage.schema
             ));
         }
-        if lineage.stop.generations.is_none() && lineage.stop.unpromoted.is_none() {
+        if lineage.stop.generations.is_none()
+            && lineage.stop.unpromoted.is_none()
+            && lineage.stop.hours.is_none()
+        {
             problems.push(
-                "stop names neither `generations` nor `unpromoted`: the lineage would never stop"
+                "stop names none of `generations`, `unpromoted` and `hours`: the lineage would never stop"
                     .into(),
             );
+        }
+        if lineage
+            .stop
+            .hours
+            .is_some_and(|h| !(h > 0.0 && h.is_finite()))
+        {
+            problems.push("stop.hours is a positive number of hours".into());
         }
         if lineage.stop.generations == Some(0) || lineage.stop.unpromoted == Some(0) {
             problems.push("a stop rule of 0 stops before anything runs".into());
@@ -277,7 +291,8 @@ impl Lineage {
 
     /// Run generation after generation until the lineage stops: `run` is
     /// given each added generation's number and recipe text and says whether
-    /// its release promoted a candidate. Returns what each promoted.
+    /// its release promoted a candidate and how many seconds running it took.
+    /// Returns what each promoted.
     ///
     /// # Errors
     /// The base is not a recipe, or `run` failed (the generations it ran
@@ -285,13 +300,15 @@ impl Lineage {
     pub fn drive(
         &self,
         base: &str,
-        mut run: impl FnMut(u32, &str) -> Result<bool, String>,
+        mut run: impl FnMut(u32, &str) -> Result<(bool, f64), String>,
     ) -> Result<Vec<bool>, String> {
-        let mut promoted = Vec::new();
+        let (mut promoted, mut seconds) = (Vec::new(), 0.0);
         for added in 1.. {
             let text = self.extended(base, added).map_err(|e| e.to_string())?;
-            promoted.push(run(self.number(added), &text)?);
-            if self.stops(added, &promoted) {
+            let (released, took) = run(self.number(added), &text)?;
+            promoted.push(released);
+            seconds += took;
+            if self.stops(added, &promoted, seconds) {
                 break;
             }
         }
@@ -299,10 +316,17 @@ impl Lineage {
     }
 
     /// Whether the lineage stops after `added` generations whose releases
-    /// promoted as `promoted` says, in order.
+    /// promoted as `promoted` says, in order, and that took `seconds` in all.
     #[must_use]
-    pub fn stops(&self, added: u32, promoted: &[bool]) -> bool {
+    pub fn stops(&self, added: u32, promoted: &[bool], seconds: f64) -> bool {
         if self.stop.generations.is_some_and(|most| added >= most) {
+            return true;
+        }
+        if self
+            .stop
+            .hours
+            .is_some_and(|hours| seconds >= hours * 3600.0)
+        {
             return true;
         }
         self.stop.unpromoted.is_some_and(|k| {

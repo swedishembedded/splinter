@@ -64,6 +64,7 @@ fn run_lineage(
     let mut previous: PathBuf = from.to_path_buf();
     let mut failed = None;
     let promoted = lineage.drive(&base, |n, text| {
+        let started = std::time::Instant::now();
         let dir = out.join(format!("g{n}"));
         let forked = run::fork_from(&[previous.as_path()], &dir).map_err(|e| e.to_string())?;
         report_fork(&forked, &[previous.as_path()]);
@@ -84,7 +85,10 @@ fn run_lineage(
             &std::fs::read(&release).map_err(|e| format!("{}: {e}", release.display()))?,
         )
         .map_err(|e| format!("{}: {e}", release.display()))?;
-        Ok(record["promoted"].is_string())
+        Ok((
+            record["promoted"].is_string(),
+            started.elapsed().as_secs_f64(),
+        ))
     });
     match (promoted, failed) {
         (Ok(promoted), _) => {

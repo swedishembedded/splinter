@@ -445,7 +445,7 @@ generation:
   seed_step: 10                                     # what each grows by per generation
   retention: { plan: eval/unseen.yaml, profile: student }
   promotion: { requires: [target, retention] }
-stop: { generations: 6, unpromoted: 2 }
+stop: { generations: 6, unpromoted: 2, hours: 500 }
 ```
 
 Generation `N` adds the workflow as stage `gN`, its champion the release
@@ -454,8 +454,10 @@ retention evaluation of its candidate on every earlier held-out set; and its
 release. `splinter loop plan FILE --generations K` prints the recipe K
 generations on; `splinter loop run FILE --from RUN --out DIR` runs each
 generation into `DIR/gN` as a fork of the one before (the first of `RUN`, a
-finished run of the recipe) until `stop` says: after `generations` added, or
-once `unpromoted` generations in a row promoted nothing. Run again, it resumes.
+finished run of the recipe) until `stop` says: after `generations` added,
+once `unpromoted` generations in a row promoted nothing, or once the
+generations run took `hours` as the controller measured them (the generation
+under way finishes). Run again, it resumes.
 
 ## Agent profiles
 
