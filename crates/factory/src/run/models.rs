@@ -16,6 +16,35 @@ use super::{stage_error, Factory, RunError};
 use crate::champion::{Champion, CHAMPION};
 use crate::recipe::ModelRef;
 
+impl Factory<'_> {
+    /// The champion `model` names, if it names one: a finished run's, read
+    /// when the recipe was resolved, or one of this run's own release stages
+    /// (`champion:.#STAGE`), read from its committed product the first time
+    /// a stage asks (the compiler made every such stage wait for it).
+    pub(crate) fn champion(
+        &self,
+        key: &str,
+        model: &ModelRef,
+    ) -> Result<Option<Champion>, RunError> {
+        if let Some(found) = self.resolved.champions.get(&model.to_string()) {
+            return Ok(Some(found.clone()));
+        }
+        if crate::champion::in_run(model).is_none() {
+            return Ok(None);
+        }
+        let mut own = self
+            .own_champions
+            .lock()
+            .map_err(|_| stage_error(key, "the champions of this run are poisoned"))?;
+        if let Some(found) = own.get(&model.to_string()) {
+            return Ok(Some(found.clone()));
+        }
+        let found = crate::champion::load(&self.run, model).map_err(|e| stage_error(key, e))?;
+        own.insert(model.to_string(), found.clone());
+        Ok(Some(found))
+    }
+}
+
 /// The binding a stage's identity sees for `model`, and the champion it is:
 /// a connection's model as named; a champion as its base's connection and
 /// its digest, since the id it is served under is the server's to choose.
@@ -24,7 +53,7 @@ pub(crate) fn binding_of(
     key: &str,
     model: &ModelRef,
 ) -> Result<(ModelBinding, Option<Champion>), RunError> {
-    let Some(champion) = factory.resolved.champions.get(&model.to_string()) else {
+    let Some(champion) = factory.champion(key, model)? else {
         let binding = factory
             .resolved
             .connections
@@ -39,7 +68,7 @@ pub(crate) fn binding_of(
         .map_err(|e| stage_error(key, e))?;
     // By content, not by where its run is: the same champion is the same input.
     binding.model = format!("{CHAMPION}@{}", champion.digest.hex());
-    Ok((binding, Some(champion.clone())))
+    Ok((binding, Some(champion)))
 }
 
 /// `binding` as a model is reached: itself, or the champion it is, served

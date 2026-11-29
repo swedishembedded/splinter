@@ -30,7 +30,12 @@ fn refused(e: impl ToString) -> Error {
 /// `study ...`.
 pub fn study(config: &Config, json: bool, command: StudyCommand) -> Result<Exit, Error> {
     match command {
-        StudyCommand::Plan { study } => plan(config, json, &study),
+        StudyCommand::Plan {
+            study,
+            cell: Some(cell),
+            expanded: true,
+        } => plan_cell(config, json, &study, &cell),
+        StudyCommand::Plan { study, .. } => plan(config, json, &study),
         StudyCommand::Run { study, out, cell } => run_cells(config, json, &study, &out, &cell),
     }
 }
@@ -113,6 +118,28 @@ fn plan(config: &Config, json: bool, path: &Path) -> Result<Exit, Error> {
     Ok(Exit::Ok)
 }
 
+/// `study plan --expanded --cell CELL`: that cell's compiled stages.
+fn plan_cell(config: &Config, json: bool, path: &Path, name: &str) -> Result<Exit, Error> {
+    let (_, cells) = cells_of(config, path)?;
+    let cell = cells
+        .iter()
+        .find(|c| c.name == name)
+        .ok_or_else(|| refused(no_cell(name, &cells)))?;
+    let resolved = resolve_text(config, &config.working_dir, &cell.recipe_text)
+        .map_err(|e| refused(format!("cell {name}: {e}")))?;
+    crate::plan_session::emit_expanded(json, &resolved);
+    Ok(Exit::Ok)
+}
+
+/// Why `name` is refused: the study has no such cell.
+fn no_cell(name: &str, cells: &[Cell]) -> String {
+    let names: Vec<&str> = cells.iter().map(|c| c.name.as_str()).collect();
+    format!(
+        "the study has no cell {name}; its cells: {}",
+        names.join(", ")
+    )
+}
+
 /// `study run`: the cells named (every cell when none is) run in the
 /// study's order, each into `out/CELL` and forked first from the study's
 /// `reuse` runs and every cell run before it.
@@ -125,11 +152,7 @@ fn run_cells(
 ) -> Result<Exit, Error> {
     let (study, cells) = cells_of(config, path)?;
     if let Some(unknown) = only.iter().find(|n| !cells.iter().any(|c| &c.name == *n)) {
-        let names: Vec<&str> = cells.iter().map(|c| c.name.as_str()).collect();
-        return Err(refused(format!(
-            "the study has no cell {unknown}; its cells: {}",
-            names.join(", ")
-        )));
+        return Err(refused(no_cell(unknown, &cells)));
     }
     let mut sources: Vec<PathBuf> = study
         .reuse

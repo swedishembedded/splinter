@@ -31,6 +31,13 @@ pub enum StudyCommand {
         /// The study, relative to the task repository.
         #[arg(value_name = "STUDY")]
         study: PathBuf,
+        /// With --expanded: the cell whose compiled stages are shown.
+        #[arg(long, value_name = "CELL", requires = "expanded")]
+        cell: Option<String>,
+        /// Show the cell named by --cell stage by stage, as
+        /// `plan --expanded` shows a recipe.
+        #[arg(long, requires = "cell")]
+        expanded: bool,
     },
     /// Run every cell of a study (or those named) into DIR/CELL, in the
     /// study's order, each a fork of the cells already run so that what

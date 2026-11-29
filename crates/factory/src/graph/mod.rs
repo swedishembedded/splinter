@@ -260,8 +260,11 @@ pub struct CompiledStage {
     pub concurrency: u32,
     /// How many items may fail and be recorded as absent.
     pub tolerate_failed_items: Option<crate::fan_out::FailedItems>,
-    /// The stages it consumes.
+    /// The stages it consumes, and the release stages whose champion it is
+    /// served (`champion:.#STAGE`).
     pub depends_on: Vec<String>,
+    /// The model roles of the recipe it uses.
+    pub models: Vec<String>,
 }
 
 /// A compiled recipe.
@@ -442,7 +445,14 @@ impl Compiler<'_> {
                     .push(format!("stage {id}: model role {role} is not in `models:`"));
             }
         }
-        let params = rename_roles(&given, &operation.model_roles(&given), scope);
+        let roles = operation.model_roles(&given);
+        let params = rename_roles(&given, &roles, scope);
+        let mut models: Vec<String> = roles
+            .iter()
+            .filter_map(|role| scope.models.get(role).cloned())
+            .collect();
+        models.sort();
+        models.dedup();
         let foreach = stage.foreach.as_ref().and_then(|text| {
             match self.resolve(text, scope).map(|mut s| s.pop()) {
                 Ok(Some(source)) if source != Source::Item => {
@@ -539,7 +549,43 @@ impl Compiler<'_> {
             concurrency,
             tolerate_failed_items: stage.tolerate_failed_items,
             depends_on: depends_on.into_iter().collect(),
+            models,
         });
+    }
+
+    /// Every stage served a champion of this run (`champion:.#STAGE`) made
+    /// to wait for that release stage, which must be above it.
+    fn wait_for_champions(&mut self, models: &BTreeMap<String, ModelRef>) {
+        for i in 0..self.stages.len() {
+            for role in self.stages[i].models.clone() {
+                let Some(release) = models.get(&role).and_then(crate::champion::in_run) else {
+                    continue;
+                };
+                let id = self.stages[i].id.clone();
+                let above = self.stages[..i].iter().any(|s| s.id == release);
+                if !above {
+                    self.problems.push(format!(
+                        "stage {id}: model {role} is the champion of stage {release}, which is not above it"
+                    ));
+                    continue;
+                }
+                let releases = self
+                    .ports
+                    .get(release)
+                    .is_some_and(|ports| ports.values().any(|k| *k == ArtifactKind::Release));
+                if !releases {
+                    self.problems.push(format!(
+                        "stage {id}: model {role} is the champion of stage {release}, which makes no release"
+                    ));
+                    continue;
+                }
+                let stage = &mut self.stages[i];
+                if !stage.depends_on.iter().any(|d| d == release) {
+                    stage.depends_on.push(release.to_owned());
+                    stage.depends_on.sort();
+                }
+            }
+        }
     }
 
     /// Refuses `source` bound to `port` of stage `id` unless it holds the
@@ -736,6 +782,7 @@ pub fn compile_partly(
             Err(why) => compiler.problems.push(format!("output {name}: {why}")),
         }
     }
+    compiler.wait_for_champions(&models);
     // Declaration order is an order in which each stage comes after what it
     // consumes: a stage consumes only stages declared above it.
     let (problems, stages) = (compiler.problems, compiler.stages);

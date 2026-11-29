@@ -14,6 +14,7 @@ use std::collections::BTreeMap;
 
 use serde::Serialize;
 use splinter_sdk::factory::graph::Source;
+use splinter_sdk::factory::resolution::Resolved;
 use splinter_sdk::factory::{resolve_recipe, stdlib};
 use splinter_sdk::{Config, Error};
 
@@ -136,6 +137,12 @@ impl Report for ExpandedPlan {
 /// `plan --expanded`.
 pub fn plan_expanded(config: &Config, json: bool, args: &RecipeArgs) -> Result<Exit, Error> {
     let resolved = resolve_recipe(config, &args.recipe).map_err(refused)?;
+    emit_expanded(json, &resolved);
+    Ok(Exit::Ok)
+}
+
+/// Every compiled stage of `resolved` in full, as `plan --expanded` shows it.
+pub fn emit_expanded(json: bool, resolved: &Resolved) {
     let stages = resolved
         .plan
         .stages
@@ -165,7 +172,6 @@ pub fn plan_expanded(config: &Config, json: bool, args: &RecipeArgs) -> Result<E
             stages,
         },
     );
-    Ok(Exit::Ok)
 }
 
 /// The standard workflows, each with what it does.

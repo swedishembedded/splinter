@@ -469,7 +469,7 @@ fn kept_champion(
         .model(&role)
         .cloned()
         .ok_or_else(|| stage_error(&stage.key, format!("model role {role} is not bound")))?;
-    let champion = factory.resolved.champions.get(&model.to_string()).cloned();
+    let champion = factory.champion(&stage.key, &model)?;
     Ok((model, champion))
 }
 

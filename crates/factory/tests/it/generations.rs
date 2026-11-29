@@ -284,3 +284,49 @@ fn a_protected_plan_examines_a_candidate_against_the_champion_as_its_predecessor
         "a verified Promote against the champion promotes"
     );
 }
+
+#[test]
+fn a_later_generation_in_the_same_run_is_served_the_champion_its_release_stage_left() {
+    let repo = Repo::new();
+    decisive(&repo);
+    let backend = FakeBackend {
+        candidate: Some(Outcome::Pass),
+        ..FakeBackend::with(Outcome::Fail)
+    };
+    backend.script("train/001-first", &[Outcome::Pass, Outcome::Pass]);
+    let trainer = FakeTrainer::default();
+    // Generation 2 is written in the same recipe as generation 1: its
+    // champion is the release stage above it, decided in this run.
+    // seed: a recipe states every pass's seed; the fake backend draws nothing from it.
+    let recipe = RECIPE
+        .replace(
+            "with: { promote: false }",
+            "with: { promote: true, requires: [target] }",
+        )
+        .replace(
+            "  teacher: \"hosted:deepseek/deepseek-v4.1-flash\"\n",
+            "  teacher: \"hosted:deepseek/deepseek-v4.1-flash\"\n  champion: \"champion:.#release\"\n",
+        )
+        + "  - id: g2\n    uses: attempt.collect\n    \
+           inputs: { tasks: $stages.tasks.tasks, unsolved_by: [$stages.local.attempts, $stages.remote.attempts] }\n    \
+           with: { agent: sven, model: champion, environment: environments/vim.yaml, attempts: 2, seed: 21 }\n";
+    let resolved = resolved(&repo, &recipe);
+    let dir = tempfile::tempdir().unwrap();
+    run(&resolved, dir.path(), &backend, &trainer).unwrap();
+    assert!(release(dir.path())["promoted"].is_string());
+    let g2: Vec<_> = backend
+        .executed()
+        .into_iter()
+        .filter(|s| s.slot.pass == "g2")
+        .collect();
+    assert!(!g2.is_empty());
+    assert!(
+        g2.iter()
+            .all(|s| s.model.as_ref().unwrap().model.contains("candidate")),
+        "the champion generation 1 promoted, served, not the base"
+    );
+    // Run again, nothing is recomputed: the champion is the same input.
+    let executed = backend.executed().len();
+    run(&resolved, dir.path(), &backend, &trainer).unwrap();
+    assert_eq!(backend.executed().len(), executed);
+}

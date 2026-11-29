@@ -113,8 +113,24 @@ impl Execute for Use {
     }
 }
 
+/// Decides a release from nothing.
+struct Decide;
+
+impl OperationSpec for Decide {
+    fn descriptor(&self) -> OperationDescriptor {
+        descriptor(
+            "test.release",
+            vec![],
+            vec![port("release", ArtifactKind::Release, false, false)],
+        )
+    }
+    fn check(&self, _: &Value) -> Result<(), String> {
+        Ok(())
+    }
+}
+
 fn registry() -> Registry {
-    Registry::default().with(Make).with(Use)
+    Registry::default().with(Make).with(Use).with(Decide)
 }
 
 fn no_files(path: &str) -> Result<String, String> {
@@ -659,4 +675,43 @@ stages:
         stage(&plan.stages, "book.used").inputs["files"],
         [Source::Input("notes".into())]
     );
+}
+
+#[test]
+fn a_champion_of_this_run_is_the_release_of_a_stage_above_the_stages_using_it() {
+    let recipe = r#"
+schema: splinter.recipe/v2
+name: outer
+models: { model: "brain:Qwen/Qwen3-4B", champion: "champion:.#decided" }
+stages:
+  - { id: made, uses: source.make, with: { count: 1 } }
+  - { id: decided, uses: test.release }
+  - { id: used, uses: files.use, inputs: { files: $stages.made.files }, with: { model: champion } }
+"#;
+    let plan = compile(recipe, &registry(), &no_files).unwrap();
+    let used = stage(&plan.stages, "used");
+    assert_eq!(used.models, ["champion"]);
+    // The stage waits for the release it is served from.
+    assert_eq!(used.depends_on, ["decided", "made"]);
+
+    let refused = r#"
+schema: splinter.recipe/v2
+name: outer
+models: { early: "champion:.#decided", wrong: "champion:.#made" }
+stages:
+  - { id: made, uses: source.make, with: { count: 1 } }
+  - { id: before, uses: files.use, inputs: { files: $stages.made.files }, with: { model: early } }
+  - { id: decided, uses: test.release }
+  - { id: odd, uses: files.use, inputs: { files: $stages.made.files }, with: { model: wrong } }
+"#;
+    let problems = compile(refused, &registry(), &no_files)
+        .unwrap_err()
+        .0
+        .join("\n");
+    for expected in [
+        "stage before: model early is the champion of stage decided, which is not above it",
+        "stage odd: model wrong is the champion of stage made, which makes no release",
+    ] {
+        assert!(problems.contains(expected), "{expected:?} in:\n{problems}");
+    }
 }

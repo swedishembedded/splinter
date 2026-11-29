@@ -324,6 +324,9 @@ pub struct Factory<'a> {
     /// The tasks each `tasks.pin` stage pins: read when the recipe was
     /// resolved, or, for a collection a stage produced, when the pin runs.
     collections: BTreeMap<String, OnceLock<crate::collection::LoadedCollection>>,
+    /// The champions of this run's own release stages (`champion:.#STAGE`),
+    /// read once each, after their stage committed.
+    pub(crate) own_champions: std::sync::Mutex<BTreeMap<String, crate::champion::Champion>>,
     cancel: Box<dyn Fn() -> bool + Send + Sync + 'a>,
     /// How many stages may run at once.
     concurrent_stages: NonZeroUsize,
@@ -444,6 +447,7 @@ impl<'a> Factory<'a> {
                 .map(|s| (s.key.clone(), OnceLock::new()))
                 .collect(),
             collections: collection_cells(resolved),
+            own_champions: std::sync::Mutex::default(),
             cancel: Box::new(|| false),
             concurrent_stages: DEFAULT_CONCURRENT_STAGES,
             evaluation: None,

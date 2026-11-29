@@ -1306,6 +1306,10 @@ the run's recipe declares as `outputs.release`, else in its only release, else
 in its newest release that promoted a candidate (by when the product was
 committed). A run of several releases none of which promoted is refused.
 `champion:RUN#STAGE` names the release stage `STAGE` itself, promoted or not.
+`champion:.#STAGE` names a release stage of the run itself, so the generations
+of a loop can be one recipe: each stage that uses the role runs after `STAGE`
+(which must be above it and make a release) and is served the champion that
+stage left, read once it is committed.
 The champion is served from its base and adapter wherever an agent's
 model role goes, and it is never trained from (a `model.train` base or a
 dataset target that is the champion is refused): every variant trains from the base

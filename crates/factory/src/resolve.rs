@@ -389,6 +389,10 @@ fn bind_models(
 ) -> BTreeMap<String, Champion> {
     let mut champions = BTreeMap::new();
     for (role, model) in &compiled.models {
+        // A champion of this run is read when its stage has committed.
+        if champion::in_run(model).is_some() {
+            continue;
+        }
         if champion::is_champion(model) {
             match champion::load(repository, model) {
                 Ok(found) => {

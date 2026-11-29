@@ -142,9 +142,7 @@ pub(super) fn protected(
     // A champion baseline with an adapter is the examiner's predecessor; the
     // base model as it is otherwise.
     let champion = factory
-        .resolved
-        .champions
-        .get(&section.baseline.to_string())
+        .champion(&stage.key, &section.baseline)?
         .filter(|c| c.adapter.is_some());
     let mut predecessor = None;
     let mut predecessor_digest = None;

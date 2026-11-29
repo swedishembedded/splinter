@@ -77,6 +77,20 @@ pub struct Champion {
     pub release: PathBuf,
 }
 
+/// The release stage of the run itself that `model` names
+/// (`champion:.#STAGE`): a champion decided earlier in the same run, served
+/// once that stage has committed.
+#[must_use]
+pub fn in_run(model: &ModelRef) -> Option<&str> {
+    if !is_champion(model) {
+        return None;
+    }
+    model.model.strip_prefix(THIS_RUN)
+}
+
+/// How a champion reference names the run it is in.
+const THIS_RUN: &str = ".#";
+
 /// Whether `model` names a champion rather than a connection's model.
 #[must_use]
 pub fn is_champion(model: &ModelRef) -> bool {

@@ -68,10 +68,7 @@ pub(crate) fn variant(factory: &Factory<'_>, stage: &PlannedStage) -> Result<Var
                 stage_error(&stage.key, format!("model role {role} is not bound"))
             })?;
             let champion = factory
-                .resolved
-                .champions
-                .get(&reference.to_string())
-                .cloned()
+                .champion(&stage.key, reference)?
                 .ok_or_else(|| stage_error(&stage.key, format!("start {role} is not a champion")))?;
             if champion.record.base != base {
                 return Err(stage_error(
