@@ -240,3 +240,17 @@ pub fn workflows(json: bool, name: Option<&str>) -> Result<Exit, Error> {
     );
     Ok(Exit::Ok)
 }
+
+/// `operator-sdk [--out DIR]`: the operator SDK, printed or written.
+pub fn operator_sdk(out: Option<&std::path::Path>) -> Result<Exit, Error> {
+    let sdk = splinter_sdk::factory::external_op::SDK;
+    let Some(dir) = out else {
+        print!("{sdk}");
+        return Ok(Exit::Ok);
+    };
+    std::fs::create_dir_all(dir).map_err(|e| refused(format!("{}: {e}", dir.display())))?;
+    let file = dir.join("splinter_operator.py");
+    std::fs::write(&file, sdk).map_err(|e| refused(format!("{}: {e}", file.display())))?;
+    eprintln!("wrote {}", file.display());
+    Ok(Exit::Ok)
+}

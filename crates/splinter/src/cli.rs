@@ -67,6 +67,10 @@ pub enum Command {
     Init(InitArgs),
     /// List the templates `init` writes.
     Templates,
+    /// Print the operator SDK Splinter puts on every operator's import path
+    /// (`import splinter_operator`), or write it into a directory, to run or
+    /// test an operator outside Splinter.
+    OperatorSdk(OperatorSdkArgs),
     /// List the standard workflows a recipe instantiates as
     /// `std:NAME@VERSION`; with a name, print that workflow's recipe.
     Workflows(WorkflowsArgs),
@@ -571,8 +575,9 @@ pub use eval::{EvalArgs, EvalCommand, ExperimentCommand, LineageArgs, ReleaseCom
 pub use exam::{ExamArgs, ExamReportCommand, ExamSetArgs, ExamSetCommand, PowerArgs, SelectArgs};
 pub use experiences::{CapabilitiesArgs, CompareArmsArgs, DiagnoseArgs, ImportArgs, StrataArgs};
 pub use factory::{
-    ExportArgs, ForkArgs, GenerateArgs, InitArgs, InspectArgs, ObserveArgs, PlanArgs, PlayArgs,
-    ProbeArgs, RecipeArgs, RunArgs, RunDirArgs, StudyCommand, ViewArgs, WorkflowsArgs,
+    ExportArgs, ForkArgs, GenerateArgs, InitArgs, InspectArgs, ObserveArgs, OperatorSdkArgs,
+    PlanArgs, PlayArgs, ProbeArgs, RecipeArgs, RunArgs, RunDirArgs, StudyCommand, ViewArgs,
+    WorkflowsArgs,
 };
 pub use global::Global;
 pub use goal::GoalCommand;

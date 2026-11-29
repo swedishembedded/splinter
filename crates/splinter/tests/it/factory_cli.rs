@@ -283,3 +283,13 @@ fn a_task_written_as_a_manifest_is_pinned_as_the_harbor_task_it_stands_for() {
     );
     assert!(out.join("tasks/train/001-one/task.toml").is_file());
 }
+
+#[test]
+fn the_operator_sdk_is_written_where_asked_to_run_an_operator_outside_splinter() {
+    let repo = Repository::new("operator-sdk");
+    let out = repo.home.join("sdk");
+    let (code, text) = repo.run(&["operator-sdk", "--out", out.to_str().unwrap()]);
+    assert_eq!(code, 0, "{text}");
+    let module = std::fs::read_to_string(out.join("splinter_operator.py")).unwrap();
+    assert!(module.contains("REQUEST_SCHEMA = \"splinter.operator-request/1\""));
+}

@@ -28,7 +28,7 @@ use splinter_orchestrator::config::credential;
 use splinter_orchestrator::config::Config;
 
 pub use splinter_factory::{
-    backend, collection, connections, environment, eval_plan, execute, graph, knobs,
+    backend, collection, connections, environment, eval_plan, execute, external_op, graph, knobs,
     machine_config, observe, online, ops, plan, recipe, registry, resolve as resolution, run,
     stdlib, study, templates, training, tree,
 };

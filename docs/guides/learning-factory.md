@@ -794,7 +794,8 @@ op.run(upper)                                     # several modes: op.run({"a": 
 `op.answers(view)` reads an `agent` stage's answered items, `op.items(view)` any
 item collection, `op.trials(views)` the trials of attempt stages (`op.passed`
 says which passed), and `op.write_items(out, made, rejected)` writes a fan-out's
-items and its `items.json`.
+items and its `items.json`. To run or test an operator outside Splinter,
+`splinter operator-sdk --out DIR` writes the module into `DIR`.
 
 An operator file is the same on every machine; what a machine lets an operator
 have beyond its inputs and its code is the machine's to say, in the

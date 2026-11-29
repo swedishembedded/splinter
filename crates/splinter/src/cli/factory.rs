@@ -55,6 +55,14 @@ pub enum StudyCommand {
     },
 }
 
+/// `operator-sdk`.
+#[derive(Debug, Args)]
+pub struct OperatorSdkArgs {
+    /// The directory to write `splinter_operator.py` into; printed when not given.
+    #[arg(long, value_name = "DIR")]
+    pub out: Option<PathBuf>,
+}
+
 /// `workflows`.
 #[derive(Debug, Args)]
 pub struct WorkflowsArgs {

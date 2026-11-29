@@ -88,6 +88,7 @@ Every command takes these.
 - [splinter status](#splinter-status) - Show the policy in use, recent runs and what the stores hold
 - [splinter init](#splinter-init) - Write a template, a task repository that works as written, into a directory
 - [splinter templates](#splinter-templates) - List the templates `init` writes
+- [splinter operator-sdk](#splinter-operator-sdk) - Print the operator SDK Splinter puts on every operator's import path (`import splinter_operator`), or write it into a directory, to run or test an operator outside Splinter
 - [splinter workflows](#splinter-workflows) - List the standard workflows a recipe instantiates as `std:NAME@VERSION`
 - [splinter validate](#splinter-validate) - Check a factory recipe and everything it names, reporting every problem at once
 - [splinter plan](#splinter-plan) - Show the graph of stages a factory recipe runs and the work each does
@@ -244,6 +245,7 @@ Subcommands:
 - [`status`](#splinter-status) - Show the policy in use, recent runs and what the stores hold
 - [`init`](#splinter-init) - Write a template, a task repository that works as written, into a directory
 - [`templates`](#splinter-templates) - List the templates `init` writes
+- [`operator-sdk`](#splinter-operator-sdk) - Print the operator SDK Splinter puts on every operator's import path (`import splinter_operator`), or write it into a directory, to run or test an operator outside Splinter
 - [`workflows`](#splinter-workflows) - List the standard workflows a recipe instantiates as `std:NAME@VERSION`
 - [`validate`](#splinter-validate) - Check a factory recipe and everything it names, reporting every problem at once
 - [`plan`](#splinter-plan) - Show the graph of stages a factory recipe runs and the work each does
@@ -366,6 +368,18 @@ List the templates `init` writes
 ```text
 splinter templates [OPTIONS]
 ```
+
+### splinter operator-sdk
+
+Print the operator SDK Splinter puts on every operator's import path (`import splinter_operator`), or write it into a directory, to run or test an operator outside Splinter
+
+```text
+splinter operator-sdk [OPTIONS]
+```
+
+Options:
+
+- `--out <DIR>`: The directory to write `splinter_operator.py` into; printed when not given.
 
 ### splinter workflows
 

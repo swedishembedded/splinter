@@ -50,6 +50,7 @@ pub fn route(
             Ok(Exit::Ok)
         }
         Command::Study(command) => crate::study_session::study(config, json, command),
+        Command::OperatorSdk(args) => plan_session::operator_sdk(args.out.as_deref()),
         Command::Workflows(args) => plan_session::workflows(json, args.name.as_deref()),
         Command::Validate(args) => plan_session::plan(config, json, &args, false),
         Command::Plan(PlanArgs { recipe, expanded }) if expanded => {
