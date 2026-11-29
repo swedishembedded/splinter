@@ -79,6 +79,10 @@ pub struct FakeBackend {
     pub candidate_on: BTreeMap<String, Outcome>,
     /// Fail the next `execute` after writing this many reports.
     pub crash_after: Mutex<Option<usize>>,
+    /// Ask the run in this directory to stop once the next batch wrote this
+    /// many reports, as an operator would while it runs; a cancellable
+    /// batch then stops there.
+    pub cancel_after: Mutex<Option<(usize, PathBuf)>>,
     /// Every spec executed, in order.
     pub executed: Mutex<Vec<ExecutionSpec>>,
     /// Every played session: its spec and the trial it continued.
@@ -398,6 +402,32 @@ impl ExecutionBackend for FakeBackend {
 
     fn reconcile(&self, out: &Path) -> Result<Vec<AttemptReport>, BackendError> {
         read_reports(out)
+    }
+
+    fn execute_cancellable(
+        &self,
+        batch: Batch<'_>,
+        cancelled: &(dyn Fn() -> bool + Sync),
+    ) -> Result<Vec<AttemptReport>, BackendError> {
+        let Some((after, run)) = self.cancel_after.lock().unwrap().take() else {
+            return self.execute(batch);
+        };
+        // The first `after` attempts finish; the operator cancels; the rest
+        // are killed while they run, reporting nothing.
+        let (finished, killed) = batch.specs.split_at(after.min(batch.specs.len()));
+        self.execute(Batch {
+            specs: finished,
+            ..batch
+        })?;
+        splinter_factory::run::request_cancel(&run).unwrap();
+        if cancelled() && !killed.is_empty() {
+            return Err(BackendError::Cancelled);
+        }
+        self.execute(Batch {
+            specs: killed,
+            ..batch
+        })?;
+        read_reports(batch.out)
     }
 
     /// As the worker imports, except that a trial is matched to its task by

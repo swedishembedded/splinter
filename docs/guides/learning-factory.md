@@ -938,7 +938,9 @@ compiles its collection evaluates on the same compiled tasks:
   trial is a graded failure and is kept; a sandbox, model-endpoint, verifier or
   agent failure is retried up to `retries` times and then kept as what it was,
   never as the agent's 0. A killed controller resumes without repeating an
-  attempt that reported. The trials, every attempt's report and the native Harbor
+  attempt that reported. `splinter cancel RUN`, Ctrl-C or SIGTERM stops the
+  attempts running (their sandboxes with them); the resume runs them again
+  without spending a retry. The trials, every attempt's report and the native Harbor
   output are in the stage's directory (`hosted/`).
 - **Dataset** (`dataset.project`, `projection: native-sft`). Every verified success becomes one record: the
   conversation exactly as the agent's model was sent it - its own system prompt

@@ -15,9 +15,11 @@
 //! dying: every recorded run ([`crate::runs::record`]) watches
 //! [`interrupted`] as it watches a `runs cancel` request, fires its cancel
 //! token, and the model adapter asks brain to cancel the job it is following
-//! (`DELETE /v1/jobs/{id}`) and says whether brain confirmed it. A second
-//! signal exits at once. With nothing in progress a signal exits at once, as
-//! it would without the handler.
+//! (`DELETE /v1/jobs/{id}`) and says whether brain confirmed it. A factory
+//! run ([`InProgress`]) watches it as it watches its cancel file, and kills
+//! the attempt batch it is running with its sandboxes. A second signal exits
+//! at once. With nothing in progress a signal exits at once, as it would
+//! without the handler.
 //!
 //! [`Interrupts::Detach`] keeps the jobs running instead: the process exits on
 //! the signal, and submitting the same command again continues each job from
@@ -61,11 +63,14 @@ pub fn interrupted() -> bool {
     INTERRUPTED.load(Ordering::SeqCst)
 }
 
-/// Marks a recorded run in progress until the guard drops.
-pub(crate) struct InProgress(());
+/// Marks a run in progress until the guard drops: while one is, a first
+/// signal asks it to stop (it watches [`interrupted`]) instead of exiting.
+pub struct InProgress(());
 
 impl InProgress {
-    pub(crate) fn enter() -> Self {
+    /// A run that watches [`interrupted`] is in progress.
+    #[must_use]
+    pub fn enter() -> Self {
         ACTIVE.fetch_add(1, Ordering::SeqCst);
         Self(())
     }

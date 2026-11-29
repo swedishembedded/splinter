@@ -101,7 +101,7 @@ Every command takes these.
 - [splinter generate](#splinter-generate) - Write a factory collection's task directories with the command its file names (the task repository's own compiler)
 - [splinter run](#splinter-run) - Run a factory recipe into a run directory, each stage reused when its product is already committed
 - [splinter resume](#splinter-resume) - Continue a factory run from what it recorded
-- [splinter cancel](#splinter-cancel) - Ask a running factory run to stop at its next stage or batch
+- [splinter cancel](#splinter-cancel) - Ask a running factory run to stop, killing the attempts it runs
 - [splinter inspect](#splinter-inspect) - Show a factory run's products and reports, or open its trials
 - [splinter view](#splinter-view) - Open a factory run in the browser
 - [splinter fork](#splinter-fork) - Start a factory run on a changed recipe, reusing the products of one or more earlier runs that the change leaves unchanged
@@ -257,7 +257,7 @@ Subcommands:
 - [`generate`](#splinter-generate) - Write a factory collection's task directories with the command its file names (the task repository's own compiler)
 - [`run`](#splinter-run) - Run a factory recipe into a run directory, each stage reused when its product is already committed
 - [`resume`](#splinter-resume) - Continue a factory run from what it recorded
-- [`cancel`](#splinter-cancel) - Ask a running factory run to stop at its next stage or batch
+- [`cancel`](#splinter-cancel) - Ask a running factory run to stop, killing the attempts it runs
 - [`inspect`](#splinter-inspect) - Show a factory run's products and reports, or open its trials
 - [`view`](#splinter-view) - Open a factory run in the browser
 - [`fork`](#splinter-fork) - Start a factory run on a changed recipe, reusing the products of one or more earlier runs that the change leaves unchanged
@@ -560,7 +560,7 @@ Arguments:
 
 ### splinter cancel
 
-Ask a running factory run to stop at its next stage or batch
+Ask a running factory run to stop, killing the attempts it runs
 
 ```text
 splinter cancel [OPTIONS] <RUN>

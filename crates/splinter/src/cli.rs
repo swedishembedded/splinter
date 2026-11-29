@@ -95,7 +95,7 @@ pub enum Command {
     Run(RunArgs),
     /// Continue a factory run from what it recorded.
     Resume(RunDirArgs),
-    /// Ask a running factory run to stop at its next stage or batch.
+    /// Ask a running factory run to stop, killing the attempts it runs.
     Cancel(RunDirArgs),
     /// Show a factory run's products and reports, or open its trials.
     Inspect(InspectArgs),

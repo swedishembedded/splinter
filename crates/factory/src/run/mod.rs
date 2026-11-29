@@ -459,11 +459,14 @@ impl<'a> Factory<'a> {
         .with_cancel_file())
     }
 
-    /// Stop between stages and between rollout batches once `cancelled`
-    /// returns true; what is committed stays, and a resume continues.
+    /// Stop once `cancelled` returns true, as well as on a cancel request
+    /// (`request_cancel`): between stages, and within an attempt batch
+    /// (killing the attempts it runs). What is committed stays, and a
+    /// resume continues.
     #[must_use]
     pub fn with_cancel(mut self, cancelled: impl Fn() -> bool + Send + Sync + 'a) -> Self {
-        self.cancel = Box::new(cancelled);
+        let earlier = std::mem::replace(&mut self.cancel, Box::new(|| false));
+        self.cancel = Box::new(move || earlier() || cancelled());
         self
     }
 

@@ -450,6 +450,38 @@ fn a_cancelled_run_stops_at_a_boundary_and_resumes_from_what_it_recorded() {
 }
 
 #[test]
+fn a_cancel_stops_the_batch_running_and_a_resume_runs_what_it_killed_again() {
+    let repo = Repo::new();
+    let recipe = RECIPE.split(DATASET).next().unwrap();
+    let resolved = resolved(&repo, recipe);
+    let dir = tempfile::tempdir().unwrap();
+    let backend = FakeBackend::with(Outcome::Pass);
+    *backend.cancel_after.lock().unwrap() = Some((1, dir.path().to_owned()));
+    let trainer = FakeTrainer::default();
+    let services = Services {
+        backend: &backend,
+        trainer: Some(&trainer),
+        models: None,
+        variables: None,
+        online: None,
+        build: splinter_core::build::BuildInfo::this_executable(),
+    };
+    let stopped = Factory::open(&resolved, dir.path(), services, OWNER)
+        .unwrap()
+        .run();
+    // The batch did not run to its end: the attempts it killed reported nothing.
+    assert!(matches!(stopped, Err(RunError::Cancelled)), "{stopped:?}");
+    assert_eq!(backend.executed().len(), 1);
+    Factory::open(&resolved, dir.path(), services, OWNER)
+        .unwrap()
+        .run()
+        .unwrap();
+    // The killed attempts ran again, and none of them was spent as a retry.
+    assert_eq!(trials_of(&dir.path().join("local")).unwrap().len(), 4);
+    assert_eq!(backend.executed().len(), 4);
+}
+
+#[test]
 fn a_played_session_is_a_guided_trial_that_the_next_run_trains_on_with_the_rest_reused() {
     let repo = Repo::new();
     // seed: a recipe states every seed; nothing here draws from them.

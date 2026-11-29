@@ -294,7 +294,12 @@ fn carry_out(
     if let Some(servers) = &evaluation {
         factory = factory.with_evaluation_servers(servers);
     }
-    Ok(factory.run())
+    // Ctrl-C and SIGTERM stop the run as `splinter cancel` does, killing the
+    // attempts it runs, instead of exiting and leaving them running.
+    let _in_progress = splinter_sdk::interrupt::InProgress::enter();
+    let mut factory = factory.with_cancel(splinter_sdk::interrupt::interrupted);
+    let ran = factory.run();
+    Ok(ran)
 }
 
 /// `run`.
@@ -313,7 +318,7 @@ pub fn resume(config: &Config, json: bool, dir: &Path) -> Result<Exit, Error> {
 pub fn cancel(dir: &Path) -> Result<Exit, Error> {
     run::request_cancel(dir).map_err(refused)?;
     eprintln!(
-        "asked the controller of {} to stop at its next stage or batch",
+        "asked the controller of {} to stop and kill the attempts it runs",
         dir.display()
     );
     Ok(Exit::Ok)

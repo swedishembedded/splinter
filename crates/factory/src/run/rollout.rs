@@ -65,7 +65,7 @@ use super::pass::{pass, pin, RolloutPass};
 use super::rollout_record::{record, Lost};
 use super::rollout_report::report;
 use super::{io, read_lines, stage_error, write_lines, Factory, RunError};
-use crate::backend::Batch;
+use crate::backend::{BackendError, Batch};
 use crate::champion::Champion;
 use crate::plan::PlannedStage;
 use crate::tree::{link_tree, tree_digest};
@@ -595,13 +595,27 @@ pub(crate) fn run_arm(
         for attempt in &claimed {
             specs.push(run.spec(&attempt.slot, attempt_number(factory, attempt)?));
         }
-        let reports = factory.services.backend.execute(Batch {
-            specs: &specs,
-            tasks: task_root,
-            files: &run.work.join("files"),
-            out: &run.batch_dir(batch),
-            concurrency: arm.pass.concurrency,
-        })?;
+        // A cancel kills the batch while it runs, its sandboxes with it: a
+        // batch can run for hours. What it claimed stays unfinished, and the
+        // resume reconciles it as interrupted, spending no retry.
+        let cancelled = || factory.cancelled().is_err();
+        let reports = factory
+            .services
+            .backend
+            .execute_cancellable(
+                Batch {
+                    specs: &specs,
+                    tasks: task_root,
+                    files: &run.work.join("files"),
+                    out: &run.batch_dir(batch),
+                    concurrency: arm.pass.concurrency,
+                },
+                &cancelled,
+            )
+            .map_err(|e| match e {
+                BackendError::Cancelled => RunError::Cancelled,
+                other => other.into(),
+            })?;
         let entries = record(factory, &run, batch, &claimed, &reports, Lost::Unreported)?;
         append_entries(&run.work, &entries)?;
         batch += 1;
