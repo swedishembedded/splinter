@@ -66,6 +66,17 @@ impl ChatRecord {
             .or_else(|| self.task())
     }
 
+    /// The first message (from 1) that does not state whether it is trained
+    /// on: the training-record contract needs a boolean `train` on every
+    /// message, so the trainer refuses a record with one missing.
+    #[must_use]
+    pub fn unstated_train(&self) -> Option<usize> {
+        self.messages()
+            .iter()
+            .position(|m| !m.get("train").is_some_and(Value::is_boolean))
+            .map(|i| i + 1)
+    }
+
     /// The indices of the supervised messages (`train: true`).
     #[must_use]
     pub fn supervised(&self) -> Vec<usize> {

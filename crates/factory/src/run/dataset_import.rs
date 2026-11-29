@@ -10,8 +10,8 @@
 //!
 //! The stage's input is a recipe input naming a directory that holds
 //! `train.jsonl` and, optionally, `validation.jsonl`: chat records in the
-//! form `dataset.project` writes (`messages`, `tools`, `metadata`, a
-//! supervised message carrying `train: true`). Nothing is projected and no
+//! form `dataset.project` writes (`messages`, `tools`, `metadata`, every
+//! message stating `train` and a supervised one carrying `train: true`). Nothing is projected and no
 //! record is rewritten: the lines are carried over byte for byte, so a
 //! published dataset trains exactly as published. A record that is not a
 //! supervised chat is refused with its line and the stage fails, never
@@ -132,6 +132,11 @@ fn read_lines(path: &Path, thinking: bool) -> Result<Vec<Line>, String> {
     let mut lines = Vec::new();
     for (number, record) in read_records::<ChatRecord>(path).map_err(|e| e.to_string())? {
         let at = |why: &str| format!("{} line {number}: {why}", path.display());
+        if let Some(message) = record.unstated_train() {
+            return Err(at(&format!(
+                "message {message} states no `train` (the trainer needs it on every message)"
+            )));
+        }
         let supervised = record.supervised();
         if supervised.is_empty() {
             return Err(at("supervises no message (`train: true`)"));

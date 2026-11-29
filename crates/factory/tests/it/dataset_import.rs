@@ -46,8 +46,8 @@ stages:
 fn record(group: &str, supervised: bool) -> String {
     json!({
         "messages": [
-            {"role": "system", "content": "be brief"},
-            {"role": "user", "content": "do it"},
+            {"role": "system", "content": "be brief", "train": false},
+            {"role": "user", "content": "do it", "train": false},
             {"role": "assistant", "content": "done", "train": supervised},
         ],
         "tools": [],
@@ -147,6 +147,17 @@ fn a_record_that_cannot_train_is_refused_with_its_line_never_dropped() {
         unsupervised.contains("train.jsonl line 2")
             && unsupervised.contains("supervises no message"),
         "{unsupervised}"
+    );
+    // The trainer takes a record only when every message says whether it is trained on.
+    let unstated = json!({
+        "messages": [{"role": "user", "content": "do it"}, {"role": "assistant", "content": "done", "train": true}],
+        "metadata": {"group": "u"},
+    })
+    .to_string();
+    let silent = failure(&repo(&[record("a", true), unstated], &[]));
+    assert!(
+        silent.contains("train.jsonl line 2") && silent.contains("message 1 states no `train`"),
+        "{silent}"
     );
     let not_chat = failure(&repo(&["{\"text\": \"x\"}".to_owned()], &[]));
     assert!(not_chat.contains("no `messages`"), "{not_chat}");

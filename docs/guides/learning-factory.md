@@ -545,8 +545,8 @@ stages:
     with: { target: student, max_block: 16384 }
 ```
 
-Every line must be a chat record with a supervised message (`train: true`); one that is not is refused with its
-file and line, and the stage fails rather than drop it. A task in both files is refused, and so is a record that
+Every line must be a chat record in which every message states `train` (the trainer's contract) and at least one
+is supervised (`train: true`); one that is not is refused with its file and line, and the stage fails rather than drop it. A task in both files is refused, and so is a record that
 keeps a turn's reasoning while `thinking` is false (the default, no-think mode). A record longer than `max_block`
 tokens of the target is excluded and listed in `excluded.jsonl`. The records are the caller's word: the stage cannot
 tell whether a trial was verified or a task is examination material, so keep exam tasks out of the files.
