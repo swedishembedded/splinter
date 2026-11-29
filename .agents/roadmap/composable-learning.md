@@ -107,6 +107,18 @@ fault; fixed `0e8bc514`), and a task manifest with no initial files compiled to 
 workspace that pinning does not keep (fixed `2385428c`). The documented YAML form of a command verifier never
 parsed (an externally tagged enum; fixed `05166c9c`).
 
+With both fixed, every task built its image and six sven attempts ran in their sandboxes, and the run surfaced a
+third defect: Ctrl-C or SIGTERM on `splinter run` exited the controller at once and left the worker and every
+sandboxed agent running against the model server, and `splinter cancel` waited for the whole attempt batch
+(fixed `17aa5f1f`: a cancel or signal kills the batch, the resume reruns it without spending retries; verified
+live, no process survived).
+
+No attempt reached a model reply. Brain on this CPU took 22 s for a 16-token reply to a one-line prompt and 79 s
+to prefill 522 tokens, and a sven request is about 3k tokens, so the first turn alone outlasts the 480 s attempt
+timeout (every attempt ended `timeout` with no tool call). The rest of the chain (dataset, LoRA, exam, release)
+needs a GPU-served model; the fakes cover it. Seen in brain, not Splinter: it keeps computing a request whose
+client disconnected (CPU busy for minutes after every connection closed).
+
 ## Measured
 
 | Materials repository | `b6ef00a` | `2fd5f62` |
