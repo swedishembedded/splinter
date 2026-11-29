@@ -773,6 +773,29 @@ program found on `PATH`, or a `./` program outside `code` (a virtualenv the
 repository keeps: its top directory is readable), is the machine's, like its
 toolchain, and is not pinned.
 
+A Python operator need not speak the protocol itself. Splinter puts its
+operator SDK on the import path of every operator it runs (`PYTHONPATH` names
+it; the module is the running build's, standard library only, and its digest
+is part of the operator's identity), so the program holds its domain logic and
+nothing else:
+
+```python
+import splinter_operator as op
+
+def upper(request: op.Request) -> None:
+    source = request.input("text")                # the one product bound to the port
+    if "REJECT" in source.read_text():
+        raise op.Rejected("asks to be rejected")  # exit 3, the reason last
+    (request.out / source.name).write_text(source.read_text().upper())
+
+op.run(upper)                                     # several modes: op.run({"a": a, "b": b}) and --mode
+```
+
+`op.answers(view)` reads an `agent` stage's answered items, `op.items(view)` any
+item collection, `op.trials(views)` the trials of attempt stages (`op.passed`
+says which passed), and `op.write_items(out, made, rejected)` writes a fan-out's
+items and its `items.json`.
+
 An operator file is the same on every machine; what a machine lets an operator
 have beyond its inputs and its code is the machine's to say, in the
 `operators:` section of its configuration file

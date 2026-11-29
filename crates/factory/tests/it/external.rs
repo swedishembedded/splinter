@@ -628,3 +628,40 @@ fn an_operator_lists_the_directories_of_its_code_and_reads_only_what_it_pins() {
         "secret.txt,upper.sh refused"
     );
 }
+
+/// The same operator written with the SDK Splinter puts on its import path.
+const SDK_PROGRAM: &str = r#"#!/bin/sh
+exec python3 - "$@" <<'PY'
+import sys
+import splinter_operator as op
+
+def upper(request):
+    source = request.input("text")
+    text = source.read_text()
+    if "REJECT" in text:
+        raise op.Rejected("asks to be rejected")
+    (request.out / source.name).write_text(text.upper() + request.params.get("suffix", ""))
+
+op.run(upper, sys.argv[1:])
+PY
+"#;
+
+#[test]
+fn an_operator_written_with_the_sdk_imports_it_with_nothing_installed() {
+    if splinter_sandbox::landlock::abi_version().is_none() {
+        return;
+    }
+    let repo = repo();
+    program(&repo, SDK_PROGRAM);
+    let dir = tempfile::tempdir().unwrap();
+    run(&repo, dir.path());
+    assert_eq!(
+        std::fs::read_to_string(dir.path().join("upper/a.txt/a.txt")).unwrap(),
+        "ALPHA!"
+    );
+    let index: ItemIndex = serde_json::from_str(
+        &std::fs::read_to_string(dir.path().join("upper").join(ITEMS_FILE)).unwrap(),
+    )
+    .unwrap();
+    assert_eq!(index.rejected[0].reason, "asks to be rejected");
+}

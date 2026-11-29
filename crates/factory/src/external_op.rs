@@ -50,6 +50,12 @@ pub const REQUEST_SCHEMA: &str = "splinter.operator-request/1";
 pub const OPERATORS_DIR: &str = "operators";
 /// The exit code of an operator that rejects its input.
 pub const REJECTED: i32 = 3;
+/// The operator SDK Splinter puts on the import path of every operator it
+/// runs (`import splinter_operator`), so a Python operator needs nothing
+/// installed and always speaks this build's protocol.
+pub const SDK: &str = include_str!("../sdk/splinter_operator.py");
+/// The SDK's module file name.
+const SDK_FILE: &str = "splinter_operator.py";
 
 fn hour() -> u64 {
     3600
@@ -393,8 +399,11 @@ impl OperationSpec for External {
 impl Execute for External {
     fn implementation(&self) -> String {
         format!(
-            "external {}@{} {}",
-            self.file.name, self.file.revision, self.code
+            "external {}@{} {} sdk {}",
+            self.file.name,
+            self.file.revision,
+            self.code,
+            Digest::of(SDK.as_bytes())
         )
     }
 
@@ -412,6 +421,10 @@ impl Execute for External {
             "repository": self.repository,
         });
         std::fs::write(&request, body.to_string()).map_err(|e| e.to_string())?;
+        // The SDK beside the request, which the operator may read.
+        let sdk = request_dir.join("sdk");
+        std::fs::create_dir(&sdk).map_err(|e| e.to_string())?;
+        std::fs::write(sdk.join(SDK_FILE), SDK).map_err(|e| e.to_string())?;
         let readable: Vec<PathBuf> = call
             .inputs
             .values()
@@ -421,12 +434,13 @@ impl Execute for External {
             .chain(self.pinned_paths.iter().cloned())
             .chain(self.grant.read.iter().cloned())
             .collect();
-        let variables: BTreeMap<String, String> = self
+        let mut variables: BTreeMap<String, String> = self
             .file
             .env
             .iter()
             .filter_map(|name| Some((name.clone(), (call.variables?)(name)?)))
             .collect();
+        variables.insert("PYTHONPATH".into(), sdk.to_string_lossy().into_owned());
 
         let limits = self.file.resources.apply(Limits {
             wall_time_ms: self.file.timeout_seconds.saturating_mul(1000),
