@@ -36,4 +36,5 @@ stages:
   - { id: tasks, uses: tasks.pin, inputs: { collection: $stages.selected.selected }, with: { split: $params.split } }
 outputs:
   tasks: $stages.tasks.tasks
+  selected: $stages.selected.selected
   probe: $stages.probe.attempts
