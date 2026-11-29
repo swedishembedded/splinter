@@ -121,7 +121,10 @@ trainer refuses (a message stating no `train`; fixed `f1588557`). The agent atte
 and the no-model oracle have run end to end. On a brain built with the job account (`6e7cda7e`), a fork retraining the LoRA
 (seed 2; the dataset reused) recorded brain's account in the candidate's report: one device (`cpu`), 93.4 s of wall time
 (15.9 s loading the model, 72.5 s of optimiser steps, 5.0 s finalising, no wait for a card), and `device_seconds` 93.388,
-the devices times the time less the wait. A CPU counts as a device here: `gpu_hours` bounds whatever brain trained on. Seen in brain, not Splinter: it keeps computing a request whose
+the devices times the time less the wait. A CPU counts as a device here: `gpu_hours` bounds whatever brain trained on. The same candidate was then examined by the paper's examiner for real (a protected
+plan's command: `materials.examination examine`, its own key and sealed exam of eight Lua items, both models served by
+brain): the candidate answered one right, the base none, one win and no loss, one-sided p 0.5, so the step does not hold;
+Splinter verified the signed `materials.examination/2` verdict, decided `not_improved`, and the release promoted nothing. Seen in brain, not Splinter: it keeps computing a request whose
 client disconnected (CPU busy for minutes after every connection closed).
 
 ## Measured
