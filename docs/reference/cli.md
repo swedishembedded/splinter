@@ -432,6 +432,11 @@ Arguments:
 
 - `<STUDY>` (required): The study, relative to the task repository.
 
+Options:
+
+- `--cell <CELL>`: With --expanded: the cell whose compiled stages are shown.
+- `--expanded`: Show the cell named by --cell stage by stage, as `plan --expanded` shows a recipe.
+
 #### splinter study run
 
 Run every cell of a study (or those named) into DIR/CELL, in the study's order, each a fork of the cells already run so that what they share is computed once

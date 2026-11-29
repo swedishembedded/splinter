@@ -345,7 +345,8 @@ matrix:
 The cells are the product of the axes in the order written (`b-s1`, `b-s2`,
 `c-s1`, ...). Each is the recipe with the cell's values as its parameters'
 defaults, so a cell's run is an ordinary run that resumes, forks and reports
-like any other. `splinter study plan STUDY` lists the cells and checks each;
+like any other. `splinter study plan STUDY` lists the cells and checks each
+(`--expanded --cell CELL` shows one cell stage by stage);
 `splinter study run STUDY --out DIR` runs them in order into `DIR/CELL`, each
 a fork of the cells already run, so what they share - the authored tasks and
 the attempts on them, when no arm changes them - is computed once and is the
