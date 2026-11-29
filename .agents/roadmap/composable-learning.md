@@ -118,7 +118,10 @@ step), the candidate served by brain from the adapter directory it serves (`--se
 to a protected plan's examiner (a stand-in signer: it decides nothing) whose Ed25519 verdict Splinter verified, and
 released and promoted as the champion with its adapter digest. It found that `dataset.import` admitted records the
 trainer refuses (a message stating no `train`; fixed `f1588557`). The agent attempts remain the one stage only fakes
-and the no-model oracle have run end to end. Seen in brain, not Splinter: it keeps computing a request whose
+and the no-model oracle have run end to end. On a brain built with the job account (`6e7cda7e`), a fork retraining the LoRA
+(seed 2; the dataset reused) recorded brain's account in the candidate's report: one device (`cpu`), 93.4 s of wall time
+(15.9 s loading the model, 72.5 s of optimiser steps, 5.0 s finalising, no wait for a card), and `device_seconds` 93.388,
+the devices times the time less the wait. A CPU counts as a device here: `gpu_hours` bounds whatever brain trained on. Seen in brain, not Splinter: it keeps computing a request whose
 client disconnected (CPU busy for minutes after every connection closed).
 
 ## Measured
