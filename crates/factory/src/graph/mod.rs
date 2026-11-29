@@ -315,8 +315,6 @@ struct Scope<'s> {
     /// The recipe's inputs, bound: to the outer recipe's sources in a
     /// subrecipe, to themselves at the top.
     inputs: BTreeMap<String, Vec<Source>>,
-    /// The kinds of those inputs.
-    input_kinds: BTreeMap<String, ArtifactKind>,
     /// Its model roles, mapped to the top recipe's roles.
     models: &'s BTreeMap<String, String>,
     /// Its parameters' values (null for absent).
@@ -336,15 +334,18 @@ struct Compiler<'r> {
     aliases: BTreeMap<(String, String), Source>,
     /// The stages a false `when:` left out, by expanded id.
     left_out: BTreeSet<String>,
+    /// The kinds of the top recipe's inputs, which every bound input names.
+    inputs: BTreeMap<String, ArtifactKind>,
     problems: Vec<String>,
 }
 
 impl Compiler<'_> {
-    /// The kind of `source` as `scope` sees it, or why it is unknown.
-    fn kind_of(&self, source: &Source, scope: &Scope<'_>) -> Result<ArtifactKind, String> {
+    /// The kind of `source`, or why it is unknown.
+    fn kind_of(&self, source: &Source) -> Result<ArtifactKind, String> {
         match source {
-            Source::Input(name) => scope
-                .input_kinds
+            // A bound input names the top recipe's input, in every scope.
+            Source::Input(name) => self
+                .inputs
                 .get(name)
                 .copied()
                 .ok_or_else(|| format!("$inputs.{name} is not an input of the recipe")),
@@ -445,7 +446,7 @@ impl Compiler<'_> {
         let foreach = stage.foreach.as_ref().and_then(|text| {
             match self.resolve(text, scope).map(|mut s| s.pop()) {
                 Ok(Some(source)) if source != Source::Item => {
-                    if let Err(why) = self.kind_of(&source, scope) {
+                    if let Err(why) = self.kind_of(&source) {
                         self.problems.push(format!("stage {id}: foreach: {why}"));
                     }
                     Some(source)
@@ -499,7 +500,7 @@ impl Compiler<'_> {
                 match self.resolve(text, scope) {
                     Ok(resolved) => {
                         for source in resolved {
-                            self.check_kind(id, port, &source, foreach.as_ref(), scope);
+                            self.check_kind(id, port, &source, foreach.as_ref());
                             sources.push(source);
                         }
                     }
@@ -541,23 +542,16 @@ impl Compiler<'_> {
         });
     }
 
-    /// `value` with every `$params.NAME` replaced by the parameter's value
-    /// in `scope`; a parameter that is null leaves out the key or element.
-    fn check_kind(
-        &mut self,
-        id: &str,
-        port: &Port,
-        source: &Source,
-        foreach: Option<&Source>,
-        scope: &Scope<'_>,
-    ) {
+    /// Refuses `source` bound to `port` of stage `id` unless it holds the
+    /// port's kind (an item, the kind of its stage's `foreach` collection).
+    fn check_kind(&mut self, id: &str, port: &Port, source: &Source, foreach: Option<&Source>) {
         let found = match source {
             // An item has the kind of the collection it is an item of.
             Source::Item => match foreach {
-                Some(collection) => self.kind_of(collection, scope),
+                Some(collection) => self.kind_of(collection),
                 None => Err("$item is only for a stage with `foreach`".into()),
             },
-            other => self.kind_of(other, scope),
+            other => self.kind_of(other),
         };
         match found {
             Ok(kind) if kind != port.kind => self.problems.push(format!(
@@ -708,11 +702,6 @@ pub fn compile_partly(
             .keys()
             .map(|name| (name.clone(), vec![Source::Input(name.clone())]))
             .collect(),
-        input_kinds: recipe
-            .inputs
-            .iter()
-            .map(|(n, s)| (n.clone(), s.kind))
-            .collect(),
         models: &roles,
         params,
         agents: profiles::top_level(&recipe.agents, &mut problems),
@@ -724,6 +713,11 @@ pub fn compile_partly(
         ports: BTreeMap::new(),
         aliases: BTreeMap::new(),
         left_out: BTreeSet::new(),
+        inputs: recipe
+            .inputs
+            .iter()
+            .map(|(n, d)| (n.clone(), d.kind))
+            .collect(),
         problems,
     };
     compiler.expand(&recipe, &scope, 0);
@@ -733,7 +727,7 @@ pub fn compile_partly(
             // An output of a stage left out is left out with it.
             Ok(Some(Source::Stage { stage, .. })) if compiler.left_out.contains(&stage) => {}
             Ok(Some(source)) => {
-                if let Err(why) = compiler.kind_of(&source, &scope) {
+                if let Err(why) = compiler.kind_of(&source) {
                     compiler.problems.push(format!("output {name}: {why}"));
                 }
                 outputs.insert(name.clone(), source);

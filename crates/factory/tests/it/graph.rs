@@ -634,3 +634,29 @@ stages:
         assert!(problems.contains(expected), "{expected:?} in:\n{problems}");
     }
 }
+
+#[test]
+fn a_workflow_input_may_be_bound_to_an_input_of_the_recipe() {
+    let fragment = r#"
+schema: splinter.recipe/v2
+name: fragment
+inputs: { docs: { kind: files } }
+models: { model: ~ }
+stages:
+  - { id: used, uses: files.use, inputs: { files: $inputs.docs }, with: { model: model } }
+"#;
+    let recipe = r#"
+schema: splinter.recipe/v2
+name: outer
+inputs: { notes: { kind: files, path: notes } }
+models: { model: "brain:Qwen/Qwen3-4B" }
+stages:
+  - { id: book, uses: recipe, inputs: { docs: $inputs.notes }, with: { recipe: fragment.yaml } }
+"#;
+    let load = |_: &str| Ok(fragment.to_owned());
+    let plan = compile(recipe, &registry(), &load).unwrap();
+    assert_eq!(
+        stage(&plan.stages, "book.used").inputs["files"],
+        [Source::Input("notes".into())]
+    );
+}

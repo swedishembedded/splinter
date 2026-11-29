@@ -126,6 +126,8 @@ pub(super) fn defaults(
 }
 
 impl Compiler<'_> {
+    /// `value` with every `$params.NAME` replaced by the parameter's value
+    /// in `scope`; a parameter that is null leaves out the key or element.
     pub(super) fn substitute(&mut self, id: &str, value: &Value, scope: &Scope<'_>) -> Value {
         self.substituted(id, value, scope).unwrap_or(Value::Null)
     }
@@ -302,7 +304,7 @@ impl Compiler<'_> {
                 return;
             }
         };
-        let (mut inputs, mut input_kinds) = (BTreeMap::new(), BTreeMap::new());
+        let mut inputs = BTreeMap::new();
         for (name, spec) in &inner.inputs {
             let Some(binding) = stage.inputs.get(name) else {
                 self.problems.push(format!(
@@ -318,7 +320,7 @@ impl Compiler<'_> {
                 }
             }
             for source in &sources {
-                match self.kind_of(source, scope) {
+                match self.kind_of(source) {
                     Ok(kind) if kind != spec.kind => self.problems.push(format!(
                         "stage {id}: the subrecipe's input {name} takes {:?}, and it is bound to {kind:?}",
                         spec.kind
@@ -328,7 +330,6 @@ impl Compiler<'_> {
                 }
             }
             inputs.insert(name.clone(), sources);
-            input_kinds.insert(name.clone(), spec.kind);
         }
         for name in stage.inputs.keys() {
             if !inner.inputs.contains_key(name) {
@@ -378,7 +379,6 @@ impl Compiler<'_> {
         let inner_scope = Scope {
             prefix: format!("{id}."),
             inputs,
-            input_kinds,
             models: &models,
             params,
             agents,
@@ -388,7 +388,7 @@ impl Compiler<'_> {
         for (name, text) in &inner.outputs {
             match self.resolve(text, &inner_scope).map(|mut s| s.pop()) {
                 Ok(Some(source)) => {
-                    match self.kind_of(&source, &inner_scope) {
+                    match self.kind_of(&source) {
                         Ok(kind) => {
                             ports.insert(name.clone(), kind);
                         }
