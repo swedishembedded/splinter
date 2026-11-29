@@ -117,8 +117,13 @@ Zephyr tasks imported (`dataset.import`), a LoRA trained by brain (4 steps, its 
 step), the candidate served by brain from the adapter directory it serves (`--serve-adapters`; its load checked), handed
 to a protected plan's examiner (a stand-in signer: it decides nothing) whose Ed25519 verdict Splinter verified, and
 released and promoted as the champion with its adapter digest. It found that `dataset.import` admitted records the
-trainer refuses (a message stating no `train`; fixed `f1588557`). The agent attempts remain the one stage only fakes
-and the no-model oracle have run end to end. On a brain built with the job account (`6e7cda7e`), a fork retraining the LoRA
+trainer refuses (a message stating no `train`; fixed `f1588557`). The agent attempts then ran with a real model too: one sven attempt by Qwen3-0.6B, served by
+brain on CPU, at the Zephyr `train/sum-array` task in the confined sandbox (the toolchains mounted read-only, the network
+the model gateway only; the timeout raised to 90 minutes, the first token taking about 14 of them on CPU). The model
+wrote 748 tokens and called `edit_file` on a file that does not exist (`/workspace/app/firmware/main.rs`), the tool
+refused it, the step timed out, and the firmware check built and ran the untouched application: reward 0, `it did
+not print: sum=15`, counted as a graded `timeout`. Every stage has now run on real services; what a CPU cannot give is a
+model good enough, and fast enough, for attempts that succeed (a GPU host: the zephyr-learning README). On a brain built with the job account (`6e7cda7e`), a fork retraining the LoRA
 (seed 2; the dataset reused) recorded brain's account in the candidate's report: one device (`cpu`), 93.4 s of wall time
 (15.9 s loading the model, 72.5 s of optimiser steps, 5.0 s finalising, no wait for a card), and `device_seconds` 93.388,
 the devices times the time less the wait. A CPU counts as a device here: `gpu_hours` bounds whatever brain trained on. The same candidate was then examined by the paper's examiner for real (a protected
