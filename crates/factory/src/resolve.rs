@@ -115,20 +115,21 @@ struct Reader<'r> {
 
 impl Reader<'_> {
     fn read(&mut self, relative: &str) -> Option<String> {
-        if !plain_relative(relative) {
+        // A standard file (`std:PATH`) is Splinter's; any other, the repository's.
+        if !relative.starts_with(crate::stdlib::PREFIX) && !plain_relative(relative) {
             self.problems.push(format!(
                 "{relative:?} is not a plain path relative to the repository"
             ));
             return None;
         }
-        match std::fs::read_to_string(self.repository.join(relative)) {
+        match crate::stdlib::read_file(self.repository, relative) {
             Ok(text) => {
                 self.files
                     .insert(relative.to_owned(), Digest::of(text.as_bytes()));
                 Some(text)
             }
-            Err(e) => {
-                self.problems.push(format!("{relative}: {e}"));
+            Err(why) => {
+                self.problems.push(why);
                 None
             }
         }

@@ -1,0 +1,9 @@
+{
+  "type": "object",
+  "properties": {
+    "title": { "type": "string", "minLength": 3, "maxLength": 120 },
+    "instruction": { "type": "string", "minLength": 40, "maxLength": 1600 }
+  },
+  "required": ["title", "instruction"],
+  "additionalProperties": false
+}

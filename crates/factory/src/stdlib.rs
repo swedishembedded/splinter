@@ -32,6 +32,10 @@ pub const WORKFLOWS: &[(&str, &str)] = &[
         include_str!("../stdlib/learning.generation@1.yaml"),
     ),
     (
+        "practice.outcome-first@1",
+        include_str!("../stdlib/practice.outcome-first@1.yaml"),
+    ),
+    (
         "learning.sft@1",
         include_str!("../stdlib/learning.sft@1.yaml"),
     ),
@@ -62,4 +66,45 @@ pub fn load(path: &str, load: &dyn Fn(&str) -> Result<String, String>) -> Result
             known.join(", ")
         )
     })
+}
+
+/// Every standard file a stage may name as `std:PATH` where it names a
+/// repository file: the schemas and prompts the standard workflows use.
+pub const FILES: &[(&str, &str)] = &[
+    (
+        "prompts/describe@1.md",
+        include_str!("../stdlib/prompts/describe@1.md"),
+    ),
+    (
+        "prompts/propose-outcomes@1.md",
+        include_str!("../stdlib/prompts/propose-outcomes@1.md"),
+    ),
+    (
+        "schemas/outcomes@1.json",
+        include_str!("../stdlib/schemas/outcomes@1.json"),
+    ),
+    (
+        "schemas/request@1.json",
+        include_str!("../stdlib/schemas/request@1.json"),
+    ),
+];
+
+/// The text of the file `path` names: a standard file (`std:PATH`), or the
+/// repository's file at `path` under `repository`.
+///
+/// # Errors
+/// No such standard file (naming those there are), or the file cannot be
+/// read.
+pub fn read_file(repository: &std::path::Path, path: &str) -> Result<String, String> {
+    let Some(name) = path.strip_prefix(PREFIX) else {
+        return std::fs::read_to_string(repository.join(path)).map_err(|e| format!("{path}: {e}"));
+    };
+    FILES
+        .iter()
+        .find(|(known, _)| *known == name)
+        .map(|(_, text)| (*text).to_owned())
+        .ok_or_else(|| {
+            let known: Vec<&str> = FILES.iter().map(|(n, _)| *n).collect();
+            format!("no standard file {name}; there are: {}", known.join(", "))
+        })
 }

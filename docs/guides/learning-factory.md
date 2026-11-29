@@ -148,6 +148,9 @@ outputs: { dataset: $stages.sft.dataset }
 | `answer.collect` | `task` | `answers` |
 | `environment.build` | `documents` (optional) | `environments` |
 | `environment.qualify` | `environments`, `attempts` | `environments` |
+| `practice.reproduce` | `proposals` (agent products, one or more) | `tasks` |
+| `practice.describe` | `reproduce`, `attempts` (one or more) | `items` |
+| `practice.final` | `items`, `descriptions` (an agent product) | `tasks` |
 
 A stage consumes only stages above it, so a recipe reads top to bottom and runs
 in that order. A stage that `uses: recipe` (`with: { recipe: PATH }`) is a
@@ -304,6 +307,7 @@ computes the same graph on every later build.
 |---|---|
 | `std:experience.student-teacher@1` | pins a collection's split, has the oracle prove each task by its reference solution, then has a student and a teacher attempt the proven tasks |
 | `std:learning.sft@1` | splits authored tasks by a seeded holdout, projects the verified attempts on the practice side into a dataset, trains an adapter, and measures it on exams and on the held-out tasks |
+| `std:practice.outcome-first@1` | practice from documentation for an environment whose state is files: outcomes proposed, proven reachable by the teacher, asked for last (below) |
 | `std:learning.generation@1` | one later generation of a loop: new practice authored by the workflow given, attempted by the champion and the teacher; the teacher's attempts the new dataset, the champion's replay beside every earlier dataset; the candidate continues the champion and is measured against it (the release and the retention measurements on earlier generations are the caller's) |
 | `std:assessment.retention@1` | measures a candidate against its baseline on tasks it must not have forgotten |
 
@@ -353,6 +357,39 @@ measurement only some arms make:
 cells:
   c-s1: { retention: true }
 ```
+
+## Practice from documentation, with no code
+
+`std:practice.outcome-first@1` makes verified practice tasks for any
+environment whose state is files, from its documentation alone. Per section,
+the author proposes outcomes - start files, the files wanted at the end, a
+goal and private notes of the changes, never commands
+(`std:schemas/outcomes@1.json`). `practice.reproduce` makes each outcome that
+passes its shape checks a reproduce task (make the files exactly the target
+shown); the teacher attempts them; `practice.describe` keeps the outcomes an
+attempt reached, and the author, shown each, writes the request a person would
+make (`std:schemas/request@1.json`). `practice.final` makes each request over
+its start files, graded against its target, a task manifest, and refuses a
+request that quotes a line of the target or says too little. Its reference
+solution writes the target: reaching it was proven by the attempt, and the
+oracle running it proves the image builds and the verifier accepts the target.
+Every refusal is kept with its reason (`refused.jsonl`).
+
+```yaml
+  - { id: sections, uses: source.ingest, inputs: { documents: $inputs.docs } }
+  - id: practice
+    uses: recipe
+    inputs: { sections: $stages.sections.sections }
+    with:
+      recipe: std:practice.outcome-first@1
+      models: { author: teacher }
+      params: { environment: environments/edit/environment.yaml, reproduce_seed: 1 }
+```
+
+The prompts are Splinter's own (`std:prompts/propose-outcomes@1.md`,
+`std:prompts/describe@1.md`) unless `propose` and `describe` name the
+environment's. Any stage may name a standard file as `std:PATH` wherever it
+names a file of the repository.
 
 ## Agent profiles
 

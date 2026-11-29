@@ -143,8 +143,8 @@ impl<'f, 'a> Context<'f, 'a> {
                 .files
                 .get(&path)
                 .ok_or_else(|| stage_error(&stage.key, format!("{path} is not in the lock")))?;
-            let full = factory.resolved.repository.join(&path);
-            let text = std::fs::read_to_string(&full).map_err(io(&full))?;
+            let text = crate::stdlib::read_file(&factory.resolved.repository, &path)
+                .map_err(|e| stage_error(&stage.key, e))?;
             if &Digest::of(text.as_bytes()) != pinned {
                 return Err(stage_error(
                     &stage.key,

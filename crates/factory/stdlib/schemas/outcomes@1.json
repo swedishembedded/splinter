@@ -1,0 +1,23 @@
+{
+  "type": "object",
+  "properties": {
+    "outcomes": {
+      "type": "array",
+      "maxItems": 8,
+      "items": {
+        "type": "object",
+        "properties": {
+          "title": { "type": "string", "minLength": 3, "maxLength": 120 },
+          "goal": { "type": "string", "minLength": 10, "maxLength": 600 },
+          "files": { "type": "object", "maxProperties": 8, "additionalProperties": { "type": "string", "maxLength": 8192 } },
+          "target": { "type": "object", "minProperties": 1, "maxProperties": 8, "additionalProperties": { "type": "string", "maxLength": 8192 } },
+          "notes": { "type": "array", "maxItems": 12, "items": { "type": "string", "maxLength": 400 } }
+        },
+        "required": ["title", "goal", "files", "target", "notes"],
+        "additionalProperties": false
+      }
+    }
+  },
+  "required": ["outcomes"],
+  "additionalProperties": false
+}

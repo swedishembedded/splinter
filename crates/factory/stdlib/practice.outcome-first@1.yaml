@@ -1,0 +1,57 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright (c) 2026 Martin Schröder <info@swedishembedded.com>
+#
+# Outcome-first practice for an environment whose state is files: per section of the documentation, the author proposes
+# outcomes (start files, target files, a goal, private notes); each becomes a reproduce task (make the files exactly the
+# target shown) the teacher attempts; an outcome some attempt reached is shown to the author, who writes the request a
+# person would make; the request over the start files, graded against the target, is a practice task. The prompts are
+# Splinter's own unless the caller gives its environment's.
+schema: splinter.recipe/v2
+name: practice.outcome-first
+summary: practice tasks whose result is proposed first, proven reachable by an agent, and asked for last
+params:
+  environment: { type: string, description: "the environment file every task runs in" }
+  propose: { type: string, default: "std:prompts/propose-outcomes@1.md" }
+  describe: { type: string, default: "std:prompts/describe@1.md" }
+  max_output_tokens: { type: integer, default: 16000 }
+  deadline_seconds: { type: integer, default: 900 }
+  reproduce_attempts: { type: integer, default: 4 }
+  reproduce_seed: { type: integer }
+  reproduce_concurrency: { type: integer, default: 64 }
+  family: { type: string, default: outcome-first }
+inputs:
+  sections: { kind: files, description: "the documentation, one item per section (source.ingest)" }
+models: { author: ~, teacher: ~ }
+agents: { teacher: ~ }
+stages:
+  - id: proposed
+    uses: agent
+    foreach: $inputs.sections
+    inputs: { input: $item }
+    with: { instruction: $params.propose, output_schema: "std:schemas/outcomes@1.json", model: author,
+            max_output_tokens: $params.max_output_tokens, deadline_seconds: $params.deadline_seconds }
+  - id: reproduce
+    uses: practice.reproduce
+    inputs: { proposals: [$stages.proposed.output] }
+    with: { environment: $params.environment }
+  - { id: reproduce-tasks, uses: tasks.pin, inputs: { collection: $stages.reproduce.tasks }, with: { split: train } }
+  - id: reached
+    uses: attempt.collect
+    inputs: { tasks: $stages.reproduce-tasks.tasks }
+    with: { profile: teacher, model: teacher, environment: $params.environment, attempts: $params.reproduce_attempts,
+            seed: $params.reproduce_seed, concurrency: $params.reproduce_concurrency }
+  - id: outcomes
+    uses: practice.describe
+    inputs: { reproduce: $stages.reproduce.tasks, attempts: [$stages.reached.attempts] }
+  - id: requested
+    uses: agent
+    foreach: $stages.outcomes.items
+    inputs: { input: $item }
+    with: { instruction: $params.describe, output_schema: "std:schemas/request@1.json", model: author,
+            max_output_tokens: 6000, deadline_seconds: 600 }
+  - id: made
+    uses: practice.final
+    inputs: { items: $stages.outcomes.items, descriptions: $stages.requested.output }
+    with: { environment: $params.environment, family: $params.family }
+outputs:
+  tasks: $stages.made.tasks
