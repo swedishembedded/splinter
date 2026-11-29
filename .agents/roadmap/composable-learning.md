@@ -61,17 +61,36 @@ versioned; Splinter owns no domain knowledge (Vim, Lua, Zephyr are repositories)
 | Id | What | Acceptance | Status |
 |---|---|---|---|
 | CL0 | `splinter plan --expanded`; expanded plans of every materials recipe at `b6ef00a` as the equivalence oracle | 26 of 28 recipes expand (the two later loop generations need finished champion runs) | done |
-| CL1 | parameterised subrecipes: typed `params:` with defaults, `$params.NAME` as a whole value in `with:` (null leaves the key out), `with: { recipe, params, models }` binding roles, inputs without a path bound by the caller | arms collapse to one material workflow plus one arm workflow; expanded plans equal the baseline but for id prefixes | compiler done (`graph/workflow.rs`, tests `crates/factory/tests/it/graph.rs`); the materials migration is its acceptance |
+| CL1 | parameterised subrecipes: typed `params:` with defaults, `$params.NAME` as a whole value in `with:` and in input bindings (null leaves the key out), `with: { recipe, params, models, agents }`, inputs without a path bound by the caller, `when:` on a stage | arms collapse to one material workflow plus one arm workflow; expanded plans equal the baseline but for id prefixes | done (`graph/workflow.rs`); accepted by the materials migration: every transfer cell, both calibration cells and the loop compile to the baseline's stages, parameters and bindings |
 | CL2 | `std:` workflow library shipped with Splinter, versioned (`std:NAME@N`), listed and printed by `splinter workflows`; a workflow leaves roles, profiles and input paths to its caller (`~`) | a recipe uses a standard workflow with no file of its own; every standard workflow compiles against the built-in operations (test) | done: `crates/factory/stdlib/` (`experience.student-teacher@1`, `learning.sft@1`, `assessment.retention@1`), `stdlib.rs` |
 | CL3 | D1: name-free stage identity; one product, several views | two stages of the same computation under other ids share one product; forks need no id agreement | open; blocked on key-free products: the store already gives one product several views (`ensure_view`), but products carry their stage key (a trial's `pass`, `lineage.json` `name` in `dataset.import`/`dataset.extend`, `attempt.import` filters trials by `slot.pass`), so a name-free identity would name different bytes. First make products independent of their key. Until then a study's cells reuse by keeping their stage ids (`when:` keeps optional stages in one recipe) |
 | CL4 | agent profiles: `agents:` bundles of how an agent works, taken by a stage with `profile:`, bound into workflows like roles (CL4a, done: `graph/profiles.rs`); typed sampling and reasoning translated by the agent adapter instead of sven argv (CL4b); scheduling concurrency in the machine profile (CL4c) | no stage of a migrated recipe repeats an agent's settings (CL4a); no recipe names a sven flag or a concurrency (CL4b, CL4c) | CL4a done |
 | CL5 | canonical task manifest (`splinter.task/v1`: initial files, instruction, expected files or command verifier) and environment v2 (image, tools, verifier); Harbor is an export | a task written by hand in one file runs; `harbor_task.py` deleted | open |
 | CL6 | Python operator SDK (`splinter.operator` package beside the worker) owning request, items, products, exit codes | the materials operators keep only domain logic | open |
 | CL7 | standard authoring workflows `practice.forward` and `practice.outcome-first` with a domain `admit` hook; `task.generate`, `environment.build` and agent+operator chains reconciled onto one contract | zero orchestration operators in the Vim repository | open |
-| CL8 | studies: `splinter.study/v1` matrices of a recipe's parameters, each cell the recipe with its values, run as forks of the cells before it (CL8a, done: `study.rs`, `splinter study plan|run`); generations as a workflow instantiated per generation, each bound to the previous release (CL8b) | 21 arm recipes one recipe and one study (CL8a); g1-g3 one recipe (CL8b) | CL8a done |
+| CL8 | studies: `splinter.study/v1` matrices of a recipe's parameters plus per-cell parameters, each cell the recipe with its values, run as forks of the cells before it (CL8a: `study.rs`, `splinter study plan\|run`); generations in one run: `champion:.#STAGE` and `std:learning.generation@1` (CL8b) | 21 arm recipes one recipe and one study (CL8a); g1-g3 one recipe (CL8b) | done (materials `2fd5f62`) |
 | CL9 | unbounded lineages under a controller with enforced stop rules | `generations: unlimited` with a compute bound stops on it | open |
 | CL10 | examination contracts extracted without the learner reaching the examiner's data or keys | examiner isolation test | open |
 | CL11 | generality: a second and third environment (Lua prediction, Zephyr on vemu) on the same layers | each repository: environment, prompts, exams, domain code only | open |
+
+## Measured
+
+| Materials repository | `b6ef00a` | `2fd5f62` |
+|---|---|---|
+| recipe and study files / lines | 28 / 8,495 | 7 / 817 |
+| arm recipes | 21 (generated copies) | 1 recipe + 1 study of 18 cells |
+| loop | 3 recipes, 1,577 lines | 1 recipe, 277 lines |
+| stages repeating an agent's settings | every attempt and evaluation stage | none: 2 profiles per recipe |
+
+Equivalence: every cell's `splinter study plan --expanded --cell CELL` (and the loop's `plan --expanded`)
+equals the baseline's expanded plan stage by stage once keys are mapped (`material.proposed` for
+`proposed`): operation, revision, parameters, bound inputs, fan-out and concurrency. Defects the
+migration found in Splinter and fixed: a workflow input bound to a top-level input was refused
+(`54fb5a12`); an unbound workflow role was reported at every stage using it (`7d1c3371`).
+
+Known: `stage_concurrency::the_default_bound_runs_independent_stages_together` measures how many
+stages ran at once and failed once under the load of the full factory suite; it passed alone
+(not touched by this work).
 
 ## Baseline
 
