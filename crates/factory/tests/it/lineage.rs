@@ -10,7 +10,7 @@ use std::path::Path;
 
 use serde_json::Value;
 use splinter_factory::graph::compile;
-use splinter_factory::lineage::Lineage;
+use splinter_factory::lineage::{generation_device_seconds, Lineage, Spent};
 use splinter_factory::resolve::resolve;
 use splinter_factory::run::{fork, Factory, Services};
 
@@ -112,10 +112,11 @@ fn each_generation_is_served_the_release_before_and_replays_every_dataset_before
 #[test]
 fn a_lineage_stops_by_its_rule_and_one_that_never_would_is_refused() {
     let lineage = Lineage::parse(LINEAGE).unwrap();
-    assert!(!lineage.stops(1, &[true], 0.0));
-    assert!(!lineage.stops(2, &[true, false], 0.0) && lineage.stops(2, &[false, false], 0.0));
+    let none = Spent::default();
+    assert!(!lineage.stops(1, &[true], &none));
+    assert!(!lineage.stops(2, &[true, false], &none) && lineage.stops(2, &[false, false], &none));
     assert!(
-        lineage.stops(3, &[true, true, true], 0.0),
+        lineage.stops(3, &[true, true, true], &none),
         "at most three generations"
     );
     let never = LINEAGE.replace("stop: { generations: 3, unpromoted: 2 }", "stop: {}");
@@ -155,7 +156,14 @@ fn a_lineage_runs_generation_after_generation_each_a_fork_of_the_one_before() {
         ..FakeBackend::with(Outcome::Fail)
     };
     backend.script("train/001-first", &[Outcome::Pass, Outcome::Pass]);
-    let trainer = FakeTrainer::default();
+    // brain's account of every training job: two cards for 30 s, 5 s of it waiting for them.
+    let trainer = FakeTrainer {
+        account: Some(
+            serde_json::json!({"devices": ["cuda:0", "cuda:1"], "wall_secs": 30.0,
+                                         "phases_secs": {"waiting_for_card": 5.0}}),
+        ),
+        ..FakeTrainer::default()
+    };
     let lineage = Lineage::parse(LINEAGE).unwrap();
     let out = tempfile::tempdir().unwrap();
     let mut runs: BTreeMap<u32, std::path::PathBuf> = BTreeMap::new();
@@ -186,7 +194,11 @@ fn a_lineage_runs_generation_after_generation_each_a_fork_of_the_one_before() {
                 .map_err(|e| e.to_string())?;
             runs.insert(n, dir.clone());
             let release = released(&dir, n);
-            Ok((release["promoted"].is_string(), 0.0))
+            let spent = Spent {
+                seconds: 0.0,
+                device_seconds: generation_device_seconds(&dir, n).map_err(|e| e.to_string())?,
+            };
+            Ok((release["promoted"].is_string(), spent))
         })
         .unwrap();
     assert_eq!(
@@ -194,6 +206,12 @@ fn a_lineage_runs_generation_after_generation_each_a_fork_of_the_one_before() {
         [false, false],
         "stopped after two generations promoted nothing"
     );
+    // Each candidate records the device time brain accounted for its training: two cards, 25 s each.
+    let candidate: Value =
+        serde_json::from_slice(&std::fs::read(runs[&2].join("g2.train/report.json")).unwrap())
+            .unwrap();
+    assert_eq!(candidate["device_seconds"], 50.0, "{candidate}");
+    assert_eq!(generation_device_seconds(&runs[&2], 2).unwrap(), 50.0);
     // The champion generation 1 promoted is kept through both.
     let first_release = released_at(&runs[&1].join("release/release.json"));
     let last = released(&runs[&3], 3);
@@ -219,7 +237,13 @@ fn a_lineage_stops_once_its_generations_took_the_hours_it_was_given() {
     ))
     .unwrap();
     // Every generation promotes and takes 50 minutes: the third crosses two hours.
-    let ran = lineage.drive(&first(), |_, _| Ok((true, 3000.0))).unwrap();
+    let fifty_minutes = Spent {
+        seconds: 3000.0,
+        device_seconds: 0.0,
+    };
+    let ran = lineage
+        .drive(&first(), |_, _| Ok((true, fifty_minutes)))
+        .unwrap();
     assert_eq!(ran.len(), 3);
     let none = LINEAGE.replace(
         "stop: { generations: 3, unpromoted: 2 }",
@@ -230,4 +254,31 @@ fn a_lineage_stops_once_its_generations_took_the_hours_it_was_given() {
         .0
         .join("")
         .contains("positive number of hours"));
+}
+
+#[test]
+fn a_lineage_stops_once_its_training_held_the_device_hours_it_was_given() {
+    let lineage = Lineage::parse(&LINEAGE.replace(
+        "stop: { generations: 3, unpromoted: 2 }",
+        "stop: { gpu_hours: 1 }",
+    ))
+    .unwrap();
+    // Every generation promotes and trains on two cards for 20 minutes: the second crosses one device-hour.
+    let forty_device_minutes = Spent {
+        seconds: 1500.0,
+        device_seconds: 2400.0,
+    };
+    let ran = lineage
+        .drive(&first(), |_, _| Ok((true, forty_device_minutes)))
+        .unwrap();
+    assert_eq!(ran.len(), 2);
+    let none = LINEAGE.replace(
+        "stop: { generations: 3, unpromoted: 2 }",
+        "stop: { gpu_hours: 0 }",
+    );
+    assert!(Lineage::parse(&none)
+        .unwrap_err()
+        .0
+        .join("")
+        .contains("positive number of device-hours"));
 }

@@ -81,6 +81,9 @@ use crate::train_checks::check_request;
 const ADAPTER_FILE: &str = "adapter.safetensors";
 /// brain's training record as the in-process trainer names it in the attempt's directory.
 const RECORD_FILE: &str = "training.json";
+/// brain's account of the training job (devices, wall time, phases), when it
+/// keeps one: what the caller budgets device time by.
+pub const ACCOUNT_FILE: &str = "account.json";
 
 /// Fine-tunes a LoRA on `request.train` as a job of the brain service, and
 /// scores base and tuned on the held-out records, the work
@@ -350,6 +353,13 @@ fn deliver(
         return Err(failed(format!(
             "the adapter fetched hashes to {actual}, not the {reported} the service reported"
         )));
+    }
+    // brain's account of the job (devices, wall time, phases), where the
+    // trainer's caller finds it: beside the adapter and its record.
+    if let Some(account) = report.get(job::ACCOUNT) {
+        let file = attempt_dir.join(ACCOUNT_FILE);
+        let text = serde_json::to_vec_pretty(account).map_err(|e| failed(e.to_string()))?;
+        std::fs::write(&file, text).map_err(|source| PolicyError::Io { path: file, source })?;
     }
     Ok(Delivered {
         adapter,

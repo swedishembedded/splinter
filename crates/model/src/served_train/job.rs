@@ -310,7 +310,18 @@ fn drive(
             .create(urls, refused_wait, first, action, params)
             .await?;
         let outcome = match api.follow(&url, &id, frames).await {
-            Ok(()) => api.result(&url, &id).await,
+            Ok(()) => match api.result(&url, &id).await {
+                // brain's account of the job (its devices and time), beside its outputs.
+                Ok(mut outputs) => {
+                    if let (Some(account), Some(map)) =
+                        (api.account(&url, &id).await, outputs.as_object_mut())
+                    {
+                        map.insert(ACCOUNT.into(), account);
+                    }
+                    Ok(outputs)
+                }
+                Err(e) => Err(e),
+            },
             Err(JobError::Cancelled(_)) if cancel.is_some_and(Cancel::cancelled) => {
                 Err(JobError::Cancelled(Some(api.cancel(&url, &id).await)))
             }
@@ -320,6 +331,9 @@ fn drive(
         outcome
     })
 }
+
+/// Where a finished job's outputs carry brain's account of it.
+pub(crate) const ACCOUNT: &str = "account";
 
 struct Api<'a> {
     client: reqwest::Client,
@@ -542,6 +556,22 @@ impl Api<'_> {
                 }
             }
         }
+    }
+
+    /// The account the job published of itself (`GET /v1/jobs/{id}`'s
+    /// `account`: its devices, wall time and phases); `None` from a brain
+    /// that keeps none, or when it cannot be read: no outcome depends on it.
+    async fn account(&self, url: &str, id: &str) -> Option<Value> {
+        let response = self
+            .client
+            .get(format!("{url}/jobs/{id}"))
+            .bearer_auth(self.key)
+            .timeout(SHORT_CALL)
+            .send()
+            .await
+            .ok()?;
+        let mut status: Value = response.json().await.ok()?;
+        Some(status.get_mut(ACCOUNT)?.take()).filter(Value::is_object)
     }
 
     async fn result(&self, url: &str, id: &str) -> Result<Value, JobError> {

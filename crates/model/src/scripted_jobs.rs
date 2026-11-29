@@ -72,6 +72,9 @@ pub struct JobScript {
     pub max_held: Option<usize>,
     /// How a streaming run (a `train` job with a `stream` document) behaves.
     pub stream: crate::scripted_stream::StreamScript,
+    /// The account a job's status carries once it ended, as a brain that
+    /// keeps one reports it; `None` reports none.
+    pub account: Option<Value>,
 }
 
 impl JobScript {
@@ -90,6 +93,7 @@ impl JobScript {
             parallel: None,
             max_held: None,
             stream: crate::scripted_stream::StreamScript::default(),
+            account: None,
         }
     }
 }
@@ -229,6 +233,13 @@ pub(crate) fn route(
             "application/json",
             &json!({"outputs": outputs, "blobs": {}}).to_string(),
         );
+    } else if request_line.starts_with(&format!("GET /v1/jobs/{JOB_ID} ")) {
+        // The job's status, with its account once it ended (as brain keeps it).
+        let mut status = json!({"id": JOB_ID, "status": if jobs.finished.load(Ordering::SeqCst) { "succeeded" } else { "running" }});
+        if let (Some(account), true) = (&script.account, jobs.finished.load(Ordering::SeqCst)) {
+            status["account"] = account.clone();
+        }
+        let _ = respond(stream, "200 OK", "application/json", &status.to_string());
     } else if request_line.starts_with(&format!("DELETE /v1/jobs/{JOB_ID}"))
         && jobs.stream_runs.cancel()
     {

@@ -549,6 +549,9 @@ pub struct FakeTrainer {
     /// Report a curve that ran and selected the last of the steps it was
     /// given (what a trainer whose validation never plateaus does).
     pub curve_to_the_last_step: bool,
+    /// brain's account of each training job, delivered beside the adapter as
+    /// the served trainer delivers it (`account.json`); `None` delivers none.
+    pub account: Option<serde_json::Value>,
 }
 
 impl Trainer for FakeTrainer {
@@ -605,6 +608,13 @@ impl Trainer for FakeTrainer {
             format!("{} {} {records}", request.params, request.seed),
         )
         .unwrap();
+        if let Some(account) = &self.account {
+            std::fs::write(
+                request.out.join(splinter_model::served_train::ACCOUNT_FILE),
+                account.to_string(),
+            )
+            .unwrap();
+        }
         let record = request.out.join("training.json");
         std::fs::write(&record, json!({"records": records}).to_string()).unwrap();
         Ok(Trained {

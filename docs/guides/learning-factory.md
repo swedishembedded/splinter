@@ -476,8 +476,11 @@ generations on; `splinter loop run FILE --from RUN --out DIR` runs each
 generation into `DIR/gN` as a fork of the one before (the first of `RUN`, a
 finished run of the recipe) until `stop` says: after `generations` added,
 once `unpromoted` generations in a row promoted nothing, or once the
-generations run took `hours` as the controller measured them (the generation
-under way finishes). Run again, it resumes.
+generations run took `hours` as the controller measured them, or once their
+training jobs held `gpu_hours` device-hours as brain accounted them (each job's
+devices times the time it ran on them, its wait for a card left out; every
+candidate records its `device_seconds` and brain's `account` in its report).
+The generation under way finishes. Run again, it resumes.
 
 ## Agent profiles
 

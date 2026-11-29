@@ -259,6 +259,14 @@ pub(crate) fn produce(
             start: variant.start.as_ref().and_then(|c| c.adapter.as_deref()),
         })
         .map_err(|e| stage_error(&stage.key, e))?;
+    // brain's account of the job, when the trainer delivered one: the devices
+    // it held and for how long, which device-hour budgets are counted in.
+    let account = out.join(splinter_model::served_train::ACCOUNT_FILE);
+    if account.is_file() {
+        let account: serde_json::Value = super::read_json(&account)?;
+        trained.report["device_seconds"] = json!(device_seconds(&account));
+        trained.report["account"] = account;
+    }
     if let Some(budget) = &budget {
         trained.report["budget"] = json!(budget);
         if let Some(record) = &trained.record {
@@ -327,4 +335,15 @@ pub(crate) fn produce(
 /// Its description cannot be read.
 pub fn candidate_of(view: &std::path::Path) -> Result<ModelCandidate, RunError> {
     super::read_json(&view.join(CANDIDATE_FILE))
+}
+
+/// The device-seconds brain's `account` of a training job says it held: its
+/// devices times the time it ran, its wait for a card left out.
+fn device_seconds(account: &serde_json::Value) -> f64 {
+    let devices = account["devices"].as_array().map_or(0, Vec::len) as f64;
+    let wall = account["wall_secs"].as_f64().unwrap_or(0.0);
+    let waiting = account["phases_secs"]["waiting_for_card"]
+        .as_f64()
+        .unwrap_or(0.0);
+    devices * (wall - waiting).max(0.0)
 }

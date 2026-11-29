@@ -84,3 +84,42 @@ fn a_service_that_never_places_the_run_ends_it_as_an_endpoint_failure() {
     );
     assert!(service.jobs().created().is_empty());
 }
+
+#[test]
+fn a_fine_tune_delivers_brains_account_of_its_job_beside_the_adapter() {
+    let rig = rig();
+    let (train, held_out) = (
+        rig.dir.path().join("t.jsonl"),
+        rig.dir.path().join("h.jsonl"),
+    );
+    records(&train, false);
+    records(&held_out, false);
+    let account = serde_json::json!({"devices": ["cuda:0"], "wall_secs": 30.0,
+                                     "phases_secs": {"waiting_for_card": 5.0}});
+    let mut script = JobScript::over(rig.store.clone());
+    script.account = Some(account.clone());
+    let service = ScriptedEndpoint::start(vec![]).with_training(script);
+    let attempt = rig.dir.path().join("accounted");
+    fine_tune_served(
+        &endpoints(&service, &rig),
+        &fine_tune_request(&rig, &attempt, &train, &held_out),
+    )
+    .unwrap();
+    let delivered: serde_json::Value = serde_json::from_slice(
+        &std::fs::read(attempt.join(splinter_model::served_train::ACCOUNT_FILE)).unwrap(),
+    )
+    .unwrap();
+    assert_eq!(delivered, account);
+
+    // A service that keeps no account delivers none, and the training stands.
+    let plain = ScriptedEndpoint::start(vec![]).with_training(JobScript::over(rig.store.clone()));
+    let bare = rig.dir.path().join("bare");
+    fine_tune_served(
+        &endpoints(&plain, &rig),
+        &fine_tune_request(&rig, &bare, &train, &held_out),
+    )
+    .unwrap();
+    assert!(!bare
+        .join(splinter_model::served_train::ACCOUNT_FILE)
+        .exists());
+}

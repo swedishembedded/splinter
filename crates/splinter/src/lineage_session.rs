@@ -12,7 +12,7 @@
 
 use std::path::{Path, PathBuf};
 
-use splinter_sdk::factory::lineage::Lineage;
+use splinter_sdk::factory::lineage::{generation_device_seconds, Lineage, Spent};
 use splinter_sdk::factory::{resolve_text, run};
 use splinter_sdk::{Config, Error};
 
@@ -85,10 +85,11 @@ fn run_lineage(
             &std::fs::read(&release).map_err(|e| format!("{}: {e}", release.display()))?,
         )
         .map_err(|e| format!("{}: {e}", release.display()))?;
-        Ok((
-            record["promoted"].is_string(),
-            started.elapsed().as_secs_f64(),
-        ))
+        let spent = Spent {
+            seconds: started.elapsed().as_secs_f64(),
+            device_seconds: generation_device_seconds(&dir, n)?,
+        };
+        Ok((record["promoted"].is_string(), spent))
     });
     match (promoted, failed) {
         (Ok(promoted), _) => {

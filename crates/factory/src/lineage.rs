@@ -140,6 +140,21 @@ pub struct Stop {
     /// controller measured running them (a generation under way finishes).
     #[serde(default)]
     pub hours: Option<f64>,
+    /// Stop once the generations' training jobs held accelerators this many
+    /// device-hours, as brain accounted them (each job's devices times the
+    /// time it ran on them, its wait for a card left out).
+    #[serde(default)]
+    pub gpu_hours: Option<f64>,
+}
+
+/// What a generation spent: the wall time the controller measured running it
+/// and the device time its training jobs held, as brain accounted it.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct Spent {
+    /// Seconds of wall time.
+    pub seconds: f64,
+    /// Device-seconds of training.
+    pub device_seconds: f64,
 }
 
 impl Lineage {
@@ -160,11 +175,19 @@ impl Lineage {
         if lineage.stop.generations.is_none()
             && lineage.stop.unpromoted.is_none()
             && lineage.stop.hours.is_none()
+            && lineage.stop.gpu_hours.is_none()
         {
             problems.push(
-                "stop names none of `generations`, `unpromoted` and `hours`: the lineage would never stop"
+                "stop names none of `generations`, `unpromoted`, `hours` and `gpu_hours`: the lineage would never stop"
                     .into(),
             );
+        }
+        if lineage
+            .stop
+            .gpu_hours
+            .is_some_and(|h| !(h > 0.0 && h.is_finite()))
+        {
+            problems.push("stop.gpu_hours is a positive number of device-hours".into());
         }
         if lineage
             .stop
@@ -300,15 +323,16 @@ impl Lineage {
     pub fn drive(
         &self,
         base: &str,
-        mut run: impl FnMut(u32, &str) -> Result<(bool, f64), String>,
+        mut run: impl FnMut(u32, &str) -> Result<(bool, Spent), String>,
     ) -> Result<Vec<bool>, String> {
-        let (mut promoted, mut seconds) = (Vec::new(), 0.0);
+        let (mut promoted, mut spent) = (Vec::new(), Spent::default());
         for added in 1.. {
             let text = self.extended(base, added).map_err(|e| e.to_string())?;
             let (released, took) = run(self.number(added), &text)?;
             promoted.push(released);
-            seconds += took;
-            if self.stops(added, &promoted, seconds) {
+            spent.seconds += took.seconds;
+            spent.device_seconds += took.device_seconds;
+            if self.stops(added, &promoted, &spent) {
                 break;
             }
         }
@@ -316,16 +340,20 @@ impl Lineage {
     }
 
     /// Whether the lineage stops after `added` generations whose releases
-    /// promoted as `promoted` says, in order, and that took `seconds` in all.
+    /// promoted as `promoted` says, in order, and that spent `spent` in all.
     #[must_use]
-    pub fn stops(&self, added: u32, promoted: &[bool], seconds: f64) -> bool {
+    pub fn stops(&self, added: u32, promoted: &[bool], spent: &Spent) -> bool {
         if self.stop.generations.is_some_and(|most| added >= most) {
             return true;
         }
         if self
             .stop
             .hours
-            .is_some_and(|hours| seconds >= hours * 3600.0)
+            .is_some_and(|hours| spent.seconds >= hours * 3600.0)
+            || self
+                .stop
+                .gpu_hours
+                .is_some_and(|hours| spent.device_seconds >= hours * 3600.0)
         {
             return true;
         }
@@ -334,4 +362,30 @@ impl Lineage {
             promoted.len() >= k && promoted[promoted.len() - k..].iter().all(|p| !p)
         })
     }
+}
+
+/// The device-seconds generation `n` of the run in `run` trained for: the sum
+/// over its training stages (`g{n}.` keys) of what each candidate records
+/// brain accounted (`device_seconds` in its `report.json`; none when the
+/// trainer keeps no account).
+///
+/// # Errors
+/// The run's manifest or a candidate's report cannot be read.
+pub fn generation_device_seconds(run: &std::path::Path, n: u32) -> Result<f64, String> {
+    let read = |path: std::path::PathBuf| -> Result<serde_json::Value, String> {
+        let bytes = std::fs::read(&path).map_err(|e| format!("{}: {e}", path.display()))?;
+        serde_json::from_slice(&bytes).map_err(|e| format!("{}: {e}", path.display()))
+    };
+    let manifest = read(run.join(crate::run::RUN_MANIFEST))?;
+    let prefix = format!("g{n}.");
+    let mut total = 0.0;
+    for stage in manifest["stages"].as_array().into_iter().flatten() {
+        let key = stage["key"].as_str().unwrap_or_default();
+        if stage["operation"] == crate::ops::names::TRAIN && key.starts_with(&prefix) {
+            total += read(run.join(key).join("report.json"))?["device_seconds"]
+                .as_f64()
+                .unwrap_or(0.0);
+        }
+    }
+    Ok(total)
 }
