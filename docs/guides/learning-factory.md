@@ -33,6 +33,7 @@ repository of and names by its commit in the recipe.
 
 | Template | What its recipe does |
 |---|---|
+| `learning` | a domain written by hand with no code: an environment, its documentation, exams written one task per file, and one recipe on the standard workflows (practice authored outcome first, an SFT arm, the exams) |
 | `agent-sft` | a model learns a task collection from its own verified attempts |
 | `knowledge-learning` | a model learns what documents say from closed-book tasks generated from them |
 | `generations` | a generation of a model, promoted only when it improves, transfers and retains |
@@ -40,8 +41,8 @@ repository of and names by its commit in the recipe.
 | `repository-practice` | a model learns a repository from its own tests, by faults seeded into it |
 
 ```sh
-splinter init --template agent-sft my-repo
-cd my-repo && splinter validate recipes/agent-sft.yaml
+splinter init --template learning my-domain     # start a new domain here
+cd my-domain && splinter validate recipes/learn.yaml
 ```
 
 ## What a run needs on this machine

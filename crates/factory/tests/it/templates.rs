@@ -26,6 +26,7 @@ fn every_template_is_a_task_repository_whose_recipes_validate() {
             "generations",
             "harness-search",
             "knowledge-learning",
+            "learning",
             "repository-practice"
         ]
         .into()
@@ -70,4 +71,27 @@ fn a_template_never_writes_over_a_file_and_an_unknown_one_is_named() {
     );
     let unknown = init("no-such", dir.path()).unwrap_err().to_string();
     assert!(unknown.contains("agent-sft"), "{unknown}");
+}
+
+#[test]
+fn the_learning_template_is_a_domain_written_by_hand_with_no_code() {
+    let dir = tempfile::tempdir().unwrap();
+    let written = init("learning", dir.path()).unwrap();
+    // What a person writes for a new domain: an environment, its documentation,
+    // the exams, one recipe and a README; no program.
+    let code: Vec<_> = written
+        .iter()
+        .filter(|p| {
+            p.extension()
+                .is_some_and(|e| e == "py" || e == "rs" || e == "sh")
+        })
+        .collect();
+    assert!(code.is_empty(), "{code:?}");
+    let loaded = splinter_factory::collection::load(dir.path(), "collections/exams.yaml").unwrap();
+    assert!(loaded.collection.tasks.len() >= 3);
+    assert!(loaded
+        .collection
+        .tasks
+        .iter()
+        .all(|t| t.split.as_deref() == Some("eval")));
 }

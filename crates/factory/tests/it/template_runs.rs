@@ -170,7 +170,12 @@ fn assert_run_of(recipe: &str, out: &Path) {
     for (id, uses) in stages_of(recipe) {
         let committed = report
             .iter()
-            .filter(|s| s.key == id || s.key.starts_with(&format!("{id}/")))
+            .filter(|s| {
+                // A workflow's stages are committed under its stage's id.
+                s.key == id
+                    || s.key.starts_with(&format!("{id}/"))
+                    || s.key.starts_with(&format!("{id}."))
+            })
             .collect::<Vec<_>>();
         assert!(
             !committed.is_empty()
@@ -314,4 +319,80 @@ fn generations_run_as_written_and_the_next_is_a_fork_naming_the_champion() {
         g2["champion"]["adapter"].is_string(),
         "the next generation holds a champion: {g2:#}"
     );
+}
+
+/// The author of outcome-first practice: proposes an outcome of the template's
+/// documentation, then writes the request for the outcome it is shown.
+struct Author;
+
+#[async_trait::async_trait]
+impl ModelProvider for Author {
+    fn name(&self) -> &str {
+        "scripted"
+    }
+    fn model_name(&self) -> &str {
+        "author-1"
+    }
+    async fn complete(&self, request: CompletionRequest) -> anyhow::Result<ResponseStream> {
+        let text = serde_json::to_string(&request.messages).unwrap_or_default();
+        let reply = if text.contains("Propose up to four outcomes") {
+            let outcome = |name: &str, start: &str, end: &str| {
+                serde_json::json!({
+                "title": format!("Tidy {name}"), "goal": format!("The team wants {name} in order, each line once."),
+                "files": { name: start }, "target": { name: end }, "notes": ["sort the lines", "drop repeats"] })
+            };
+            serde_json::json!({ "outcomes": [
+                outcome("roster.txt", "pear\napple\nfig\n", "apple\nfig\npear\n"),
+                outcome("fruit.txt", "kiwi\nkiwi\nlime\n", "kiwi\nlime\n"),
+                outcome("hosts.txt", "b.example\na.example\n", "a.example\nb.example\n"),
+                outcome("tags.txt", "red\nblue\nred\ngreen\n", "blue\ngreen\nred\n"),
+                outcome("users.txt", "zoe\nann\n", "ann\nzoe\n"),
+                outcome("ports.txt", "80\n22\n80\n", "22\n80\n"),
+                outcome("words.txt", "beta\nalpha\n", "alpha\nbeta\n"),
+                outcome("dirs.txt", "/usr\n/etc\n/usr\n", "/etc\n/usr\n"),
+            ] })
+        } else {
+            serde_json::json!({ "title": "Sort", "instruction":
+                "Put the lines of the file in alphabetical order and keep every line exactly once." })
+        };
+        Ok(Box::pin(futures::stream::iter(vec![
+            Ok(ResponseEvent::TextDelta(reply.to_string())),
+            Ok(ResponseEvent::Done),
+        ])))
+    }
+}
+
+impl Models for Author {
+    fn model(&self, _: &ModelBinding) -> Result<Model, String> {
+        Ok(Model::new(Arc::new(Author), "scripted/author-1"))
+    }
+}
+
+#[test]
+fn learning_runs_as_written() {
+    let repo = written("learning");
+    let out = repo.path().join("runs/learning");
+    let text = std::fs::read_to_string(repo.path().join("recipes/learn.yaml")).unwrap();
+    let resolved = resolve(repo.path(), &text, connections()).unwrap();
+    // Every attempt passes: the practice is reached, attempted and trained on.
+    let backend = FakeBackend::with(Outcome::Pass);
+    let trainer = FakeTrainer::default();
+    let services = Services {
+        backend: &backend,
+        trainer: Some(&trainer),
+        models: Some(&Author),
+        variables: None,
+        online: None,
+        build: splinter_core::build::BuildInfo::this_executable(),
+    };
+    Factory::open(&resolved, &out, services, "template-test")
+        .unwrap()
+        .run()
+        .unwrap_or_else(|e| panic!("{}: {e}", out.display()));
+    assert_run_of(&text, &out);
+    // The practice it authored is a task of its own, graded against the target.
+    let practice = std::fs::read_dir(out.join("practice.made/train"))
+        .unwrap()
+        .count();
+    assert_eq!(practice, 8);
 }

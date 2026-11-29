@@ -1,0 +1,12 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright (c) 2026 Martin Schröder <info@swedishembedded.com>
+# Written by `splinter init`; yours to change.
+# Where the agent works a task: the image below, with each task's files in its workspace; the agent's own shell is its
+# tool. The network is limited to the model gateway and the sandbox is the machine's strongest.
+schema: splinter.environment/v1
+sandbox:
+  resources: { cpus: 2, memory_gb: 4, timeout: 10m }
+network: { mode: model-gateway-only }
+image:
+  dockerfile: Dockerfile
+  workspace: /workspace/repo

@@ -1,0 +1,13 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright (c) 2026 Martin Schröder <info@swedishembedded.com>
+# Written by `splinter init`; yours to change.
+schema: splinter.task/v1
+environment: environment/environment.yaml
+instruction: The guest list names.txt has people listed more than once. Keep each name once, where it first appears.
+initial:
+  files:
+    names.txt: "Alice\nBob\nAlice\nCarol\nBob\n"
+expected:
+  files:
+    names.txt: "Alice\nBob\nCarol\n"
+family: deduplication

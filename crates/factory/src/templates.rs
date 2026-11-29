@@ -14,7 +14,9 @@
 //! recipe of every template validates as written (the templates' spec says
 //! so). A template is what a removed command did, as a recipe a team can
 //! read and change: `knowledge-learning` is `learn`, `agent-sft` the plainest
-//! learning loop, `generations` a campaign of promotions, `harness-search`
+//! learning loop, `learning` a domain written by hand on the standard
+//! workflows (practice from its documentation, an arm, its exams),
+//! `generations` a campaign of promotions, `harness-search`
 //! is `harness optimise` and `repository-practice` is `practice`; `init`
 //! makes the latter's example project a git repository and names its commit
 //! in the recipe. [`init`] writes a
@@ -138,6 +140,54 @@ pub const TEMPLATES: &[Template] = &[
             file(
                 "recipes/knowledge-learning.yaml",
                 include_str!("../templates/knowledge-learning/recipes/knowledge-learning.yaml"),
+            ),
+        ],
+        shared: Shared::Nothing,
+        repository: None,
+    },
+    Template {
+        name: "learning",
+        summary: "a domain written by hand: practice authored from its documentation, trained on, examined",
+        files: &[
+            file(
+                "README.md",
+                include_str!("../templates/learning/README.md"),
+            ),
+            file(
+                "collections/exams.yaml",
+                include_str!("../templates/learning/collections/exams.yaml"),
+            ),
+            file(
+                "environment/Dockerfile",
+                include_str!("../templates/learning/environment/Dockerfile"),
+            ),
+            file(
+                "environment/environment.yaml",
+                include_str!("../templates/learning/environment/environment.yaml"),
+            ),
+            file(
+                "eval/exam.yaml",
+                include_str!("../templates/learning/eval/exam.yaml"),
+            ),
+            file(
+                "exams/eval/dedupe-names.yaml",
+                include_str!("../templates/learning/exams/eval/dedupe-names.yaml"),
+            ),
+            file(
+                "exams/eval/rename-host.yaml",
+                include_str!("../templates/learning/exams/eval/rename-host.yaml"),
+            ),
+            file(
+                "exams/eval/sort-scores.yaml",
+                include_str!("../templates/learning/exams/eval/sort-scores.yaml"),
+            ),
+            file(
+                "recipes/learn.yaml",
+                include_str!("../templates/learning/recipes/learn.yaml"),
+            ),
+            file(
+                "sources/text-tools.md",
+                include_str!("../templates/learning/sources/text-tools.md"),
             ),
         ],
         shared: Shared::Nothing,

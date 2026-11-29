@@ -1,0 +1,7 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright (c) 2026 Martin Schröder <info@swedishembedded.com>
+# Written by `splinter init`; yours to change.
+# The exams, held out from practice: every task under exams/eval/.
+schema: splinter.collection/v1
+name: exams
+root: exams

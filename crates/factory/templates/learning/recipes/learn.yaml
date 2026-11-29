@@ -1,0 +1,52 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright (c) 2026 Martin Schröder <info@swedishembedded.com>
+# Written by `splinter init`; yours to change.
+# Learn the shell's text tools from their documentation: the teacher authors practice outcome first (proposed, proven
+# reachable, asked for last), the oracle checks every task, the student and the teacher attempt them, an adapter is
+# trained on the verified attempts and compared with the student on the exams and on held-out practice.
+#   splinter run recipes/learn.yaml --out runs/learn
+schema: splinter.recipe/v2
+name: learn-text-tools
+inputs:
+  sources: { kind: files, path: sources }
+  exams: { kind: files, path: collections/exams.yaml }
+models:
+  student: "brain:Qwen/Qwen3-4B"
+  teacher: "brain:Qwen/Qwen3-8B"
+agents:
+  agent: { agent: sven, budget: { completion_tokens: 16384, turns: 30 } }
+stages:
+  - { id: sections, uses: source.ingest, inputs: { documents: $inputs.sources } }
+  - { id: exams, uses: tasks.pin, inputs: { collection: $inputs.exams }, with: { split: eval } }
+  - id: practice
+    uses: recipe
+    inputs: { sections: $stages.sections.sections }
+    with:
+      recipe: std:practice.outcome-first@1
+      models: { author: teacher }
+      agents: { teacher: agent }
+      params: { environment: environment/environment.yaml, reproduce_seed: 1 }
+  - id: experience
+    uses: recipe
+    inputs: { collection: $stages.practice.tasks }
+    with:
+      recipe: std:experience.student-teacher@1
+      agents: { student: agent, teacher: agent }
+      params: { environment: environment/environment.yaml, oracle_seed: 2,
+                student_attempts: 4, student_seed: 3, teacher_attempts: 2, teacher_seed: 4 }
+  - id: learn
+    uses: recipe
+    inputs: { collection: $stages.practice.tasks, attempts: [$stages.experience.student, $stages.experience.teacher],
+              exams: $stages.exams.tasks }
+    with:
+      recipe: std:learning.sft@1
+      agents: { student: agent }
+      params: { holdout_percent: 25, holdout_seed: 5, max_block: 8192, dataset_seed: 6, training: { rank: 16, steps: 200 },
+                train_seed: 7, exam_plan: eval/exam.yaml, unseen_plan: eval/exam.yaml }
+  - id: release
+    uses: promotion
+    inputs: { evaluations: [$stages.learn.exam] }
+    with: { promote: false }
+outputs:
+  tasks: $stages.practice.tasks
+  exam: $stages.learn.exam

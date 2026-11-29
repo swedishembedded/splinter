@@ -1,0 +1,13 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright (c) 2026 Martin Schröder <info@swedishembedded.com>
+# Written by `splinter init`; yours to change.
+schema: splinter.task/v1
+environment: environment/environment.yaml
+instruction: Order the lines of scores.csv from the highest score to the lowest. The score is the second column.
+initial:
+  files:
+    scores.csv: "ann,7\nbo,12\ncy,9\n"
+expected:
+  files:
+    scores.csv: "bo,12\ncy,9\nann,7\n"
+family: sorting

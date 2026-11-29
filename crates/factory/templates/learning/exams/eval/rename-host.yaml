@@ -1,0 +1,13 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright (c) 2026 Martin Schröder <info@swedishembedded.com>
+# Written by `splinter init`; yours to change.
+schema: splinter.task/v1
+environment: environment/environment.yaml
+instruction: The service moved from old.example to new.example. Update every mention in app.conf and drop the debug line.
+initial:
+  files:
+    app.conf: "host=old.example\nmirror=old.example\ndebug=true\n"
+expected:
+  files:
+    app.conf: "host=new.example\nmirror=new.example\n"
+family: substitution
