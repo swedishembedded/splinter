@@ -200,12 +200,19 @@ impl Arm<'_> {
 
     fn invocation(&self, factory: &Factory<'_>) -> Result<AgentInvocation, RunError> {
         let repository = &factory.resolved.repository;
-        let files = self
+        let mut files: Vec<FileRef> = self
             .pass
             .files
             .iter()
             .map(|f| file_ref(repository, f))
             .collect::<Result<_, _>>()?;
+        if let Some((published, made)) = &self.pass.made_config {
+            let file = std::fs::File::open(made).map_err(io(made))?;
+            files.push(FileRef {
+                path: published.clone(),
+                digest: Digest::sha256_of_reader(file).map_err(io(made))?,
+            });
+        }
         let system_prompt = self
             .pass
             .system_prompt
@@ -653,8 +660,9 @@ pub(crate) fn pin_files(factory: &Factory<'_>, run: &Running<'_, '_>) -> Result<
             if let Some(parent) = to.parent() {
                 std::fs::create_dir_all(parent).map_err(io(parent))?;
             }
-            let from = match &run.arm.pass.made_harness {
-                Some(made) if made_path(made) == relative => made.clone(),
+            let from = match (&run.arm.pass.made_harness, &run.arm.pass.made_config) {
+                (Some(made), _) if made_path(made) == relative => made.clone(),
+                (_, Some((published, made))) if *published == relative => made.clone(),
                 _ => repository.join(&relative),
             };
             std::fs::copy(&from, &to).map_err(io(&to))?;

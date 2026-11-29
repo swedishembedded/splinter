@@ -73,6 +73,8 @@ pub(crate) struct Evaluation {
     agent: String,
     args: Vec<String>,
     files: Vec<String>,
+    /// The agent configuration made of its typed settings, as an attempt pass's.
+    made_config: Option<super::pass::MadeConfig>,
     system_prompt: Option<String>,
     budget: Option<RunBudget>,
     baseline: ModelRef,
@@ -108,13 +110,27 @@ fn section<'r>(
         .source("candidate")
         .ok_or_else(|| stage_error(&stage.key, "evaluates no candidate"))?
         .to_owned();
+    let super::pass::AgentSetup {
+        args,
+        files,
+        made_config,
+    } = super::pass::configured(
+        factory,
+        &stage.key,
+        &params.agent,
+        params.args,
+        params.files,
+        params.thinking,
+        params.budget.as_ref(),
+    )?;
     Ok((
         Evaluation {
             plan: params.plan,
-            args: crate::sampling::args(&params.agent, params.args, params.sampling.as_ref())
+            args: crate::sampling::args(&params.agent, args, params.sampling.as_ref())
                 .map_err(|e| stage_error(&stage.key, e))?,
             agent: params.agent,
-            files: params.files,
+            files,
+            made_config,
             system_prompt: params.system_prompt,
             budget: params.budget,
             baseline,
@@ -224,6 +240,7 @@ fn arm_pass(section: &Evaluation, plan: &EvalPlan, name: &str) -> Result<Rollout
         hint: None,
         harness: None,
         made_harness: None,
+        made_config: section.made_config.clone(),
     })
 }
 

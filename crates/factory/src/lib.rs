@@ -35,6 +35,7 @@
 
 #![warn(missing_docs)]
 
+pub mod agent_config;
 pub mod agent_op;
 pub mod backend;
 pub mod budget;

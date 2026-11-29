@@ -94,6 +94,7 @@ fn arm<'r>(
             hint: None,
             harness: Some(params.harness.clone()),
             made_harness: made,
+            made_config: None,
         },
         tasks: tasks.iter().collect(),
         task_root: factory.view(pin),

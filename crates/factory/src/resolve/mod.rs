@@ -463,6 +463,18 @@ fn check(
             {
                 problem(reader, &why);
             }
+            let repository = reader.repository;
+            let read = |path: &str| crate::stdlib::read_file(repository, path);
+            if let Err(why) = crate::agent_config::configure(
+                &params.agent,
+                params.args.clone(),
+                params.files.clone(),
+                params.thinking,
+                params.budget.as_ref(),
+                &read,
+            ) {
+                problem(reader, &why);
+            }
             reader.environment(&params.environment, &mut found.environments);
             for file in params.files.iter().chain(params.system_prompt.iter()) {
                 reader.read(file);
@@ -681,6 +693,18 @@ fn check(
             if let Err(why) =
                 crate::sampling::args(&params.agent, params.args.clone(), params.sampling.as_ref())
             {
+                problem(reader, &why);
+            }
+            let repository = reader.repository;
+            let read = |path: &str| crate::stdlib::read_file(repository, path);
+            if let Err(why) = crate::agent_config::configure(
+                &params.agent,
+                params.args.clone(),
+                params.files.clone(),
+                params.thinking,
+                params.budget.as_ref(),
+                &read,
+            ) {
                 problem(reader, &why);
             }
             for file in params.files.iter().chain(params.system_prompt.iter()) {

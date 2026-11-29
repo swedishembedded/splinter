@@ -164,6 +164,7 @@ impl OnlineAgent {
             hint: None,
             harness: None,
             made_harness: None,
+            made_config: None,
         }
     }
 }

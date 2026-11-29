@@ -166,6 +166,10 @@ pub struct AttemptParams {
     /// How the agent samples, translated to its flags after `args`.
     #[serde(default)]
     pub sampling: Option<crate::sampling::Sampling>,
+    /// Whether the model reasons before it answers, made into the agent's
+    /// configuration (`agent_config`).
+    #[serde(default)]
+    pub thinking: Option<bool>,
     /// Files the arguments refer to, pinned into the run.
     #[serde(default)]
     pub files: Vec<String>,
@@ -407,6 +411,10 @@ pub struct EvaluationParams {
     /// `args`.
     #[serde(default)]
     pub sampling: Option<crate::sampling::Sampling>,
+    /// Whether the model reasons in every arm, made into the agent's
+    /// configuration (`agent_config`).
+    #[serde(default)]
+    pub thinking: Option<bool>,
     /// Files the arguments refer to, pinned into the run and given to every
     /// arm's agent as an attempt stage's are.
     #[serde(default)]

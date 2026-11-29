@@ -87,7 +87,14 @@ pub struct RolloutPass {
     /// runs instead: read from this file, published to the worker as
     /// `harness/<its file name>`.
     pub made_harness: Option<PathBuf>,
+    /// The agent configuration the run made of the pass's typed settings
+    /// (`agent_config`): its published path and the file it is read from.
+    pub made_config: Option<MadeConfig>,
 }
+
+/// An agent configuration the run made: its published path and the file
+/// it is read from.
+pub(crate) type MadeConfig = (String, PathBuf);
 
 /// The pass an `attempt.collect` stage runs.
 pub(crate) fn pass(factory: &Factory<'_>, stage: &PlannedStage) -> Result<RolloutPass, RunError> {
@@ -102,12 +109,25 @@ pub(crate) fn pass(factory: &Factory<'_>, stage: &PlannedStage) -> Result<Rollou
                 })
             })
             .transpose()?;
+    let AgentSetup {
+        args,
+        files,
+        made_config,
+    } = configured(
+        factory,
+        &stage.key,
+        &params.agent,
+        params.args,
+        params.files,
+        params.thinking,
+        params.budget.as_ref(),
+    )?;
     Ok(RolloutPass {
         name: stage.key.clone(),
-        args: crate::sampling::args(&params.agent, params.args, params.sampling.as_ref())
+        args: crate::sampling::args(&params.agent, args, params.sampling.as_ref())
             .map_err(|e| stage_error(&stage.key, e))?,
         agent: params.agent,
-        files: params.files,
+        files,
         model,
         system_prompt: params.system_prompt,
         environment_variables: params.environment_variables,
@@ -137,7 +157,50 @@ pub(crate) fn pass(factory: &Factory<'_>, stage: &PlannedStage) -> Result<Rollou
         hint: params.hint,
         harness: params.harness,
         made_harness: None,
+        made_config,
     })
+}
+
+/// The agent's arguments and files with its typed settings made into its
+/// configuration (`agent_config`), the made file written under the stage's
+/// work directory: its published path and where it is.
+pub(crate) fn configured(
+    factory: &Factory<'_>,
+    key: &str,
+    agent: &str,
+    args: Vec<String>,
+    files: Vec<String>,
+    thinking: Option<bool>,
+    budget: Option<&RunBudget>,
+) -> Result<AgentSetup, RunError> {
+    let repository = &factory.resolved.repository;
+    let read = |path: &str| crate::stdlib::read_file(repository, path);
+    let configured = crate::agent_config::configure(agent, args, files, thinking, budget, &read)
+        .map_err(|e| stage_error(key, e))?;
+    let made = match configured.made {
+        Some((published, text)) => {
+            let file = factory.work(key).join(&published);
+            if let Some(parent) = file.parent() {
+                std::fs::create_dir_all(parent).map_err(super::io(parent))?;
+            }
+            std::fs::write(&file, text).map_err(super::io(&file))?;
+            Some((published, file))
+        }
+        None => None,
+    };
+    Ok(AgentSetup {
+        args: configured.args,
+        files: configured.files,
+        made_config: made,
+    })
+}
+
+/// A pass's agent arguments, its repository files and the configuration the
+/// run made of its typed settings.
+pub(crate) struct AgentSetup {
+    pub(crate) args: Vec<String>,
+    pub(crate) files: Vec<String>,
+    pub(crate) made_config: Option<MadeConfig>,
 }
 
 /// The `tasks.pin` stage feeding `stage`.

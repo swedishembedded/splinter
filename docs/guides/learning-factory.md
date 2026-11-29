@@ -483,8 +483,7 @@ profile's settings join the stage's own:
 agents:
   chat:
     agent: sven
-    args: [--config, presets/no-thinking.yaml]
-    files: [presets/no-thinking.yaml]
+    thinking: false
     system_prompt: prompts/agent.md
     budget: { completion_tokens: 16384, turns: 60 }
 stages:
@@ -503,7 +502,15 @@ How the agent samples is stated as what it means, `sampling: { temperature:
 0.7, top_p: 0.8, top_k: 20 }` (on a profile, an attempt stage or an
 evaluation): sven is given the flags after the stage's own `args`, an agent
 whose flags Splinter does not know refuses it, and so does a stage that also
-spells one of those flags in `args`.
+spells one of those flags in `args`. Whether the model reasons first is
+`thinking: true|false`, and a budget's `turns` is a limit the agent keeps to,
+not only one a trial is judged against afterwards. Sven reads both only from
+its configuration file, so Splinter writes one: the file the profile names
+with `--config` (one of its `files`), if any, with `model.enable_thinking`
+and `agent.max_tool_rounds` set. It is published to the worker as
+`agent/sven-DIGEST.yaml` and pinned by its digest like the profile's files.
+A setting the profile's file also states is refused; another agent takes no
+`thinking`, and its budget is judged after each trial.
 
 A setting given by both the profile and the stage is refused, never one
 silently winning. A profile names no model: the model is what stages vary (a
