@@ -365,12 +365,16 @@ impl Compiler<'_> {
                 Some(top) => {
                     models.insert(role.clone(), top.clone());
                 }
-                None if named.is_some() => self.problems.push(format!(
-                    "stage {id}: role {role} is bound to {outer}, which is not in the recipe's `models:`"
-                )),
-                None => self.problems.push(format!(
-                    "stage {id}: the subrecipe's model role {role} is not in the recipe's `models:`"
-                )),
+                None => {
+                    self.problems.push(if named.is_some() {
+                        format!("stage {id}: role {role} is bound to {outer}, which is not in the recipe's `models:`")
+                    } else {
+                        format!("stage {id}: the subrecipe's model role {role} is not in the recipe's `models:`")
+                    });
+                    // Refused once, here: the workflow's stages that use it
+                    // compile against the name as given.
+                    models.insert(role.clone(), outer.to_owned());
+                }
             }
         }
         let agents = self.bind_profiles(id, &inner.agents, with.get("agents"), scope);

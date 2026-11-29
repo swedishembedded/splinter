@@ -259,6 +259,7 @@ computes the same graph on every later build.
 |---|---|
 | `std:experience.student-teacher@1` | pins a collection's split, has the oracle prove each task by its reference solution, then has a student and a teacher attempt the proven tasks |
 | `std:learning.sft@1` | splits authored tasks by a seeded holdout, projects the verified attempts on the practice side into a dataset, trains an adapter, and measures it on exams and on the held-out tasks |
+| `std:learning.generation@1` | one later generation of a loop: new practice authored by the workflow given, attempted by the champion and the teacher; the teacher's attempts the new dataset, the champion's replay beside every earlier dataset; the candidate continues the champion and is measured against it (the release and the retention measurements on earlier generations are the caller's) |
 | `std:assessment.retention@1` | measures a candidate against its baseline on tasks it must not have forgotten |
 
 ```yaml

@@ -59,6 +59,7 @@ stages:
     inputs: { candidate: $stages.train.model, tasks: $stages.unseen.tasks }
     with: { profile: student, plan: $params.unseen_plan, baseline: student, comparisons: $params.comparisons }
 outputs:
+  held_out: $stages.unseen.tasks
   dataset: $stages.sft.dataset
   model: $stages.train.model
   exam: $stages.exam.evaluation

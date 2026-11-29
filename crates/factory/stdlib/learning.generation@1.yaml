@@ -1,0 +1,101 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright (c) 2026 Martin Schröder <info@swedishembedded.com>
+#
+# One later generation of a continual-learning loop. New practice is authored by the workflow given (its roles bound by
+# name: author, teacher), proven by the oracle, and attempted by the champion and by the teacher. The teacher's verified
+# attempts on the practice side of a seeded holdout are the new dataset; the champion's are replay, at most a few per
+# task. The candidate continues the champion's adapter from the student base, with every earlier dataset given as
+# replay beside the champion's, and is measured against the champion on the exams and on the held-out practice. The
+# release and the retention measurements on earlier generations' held-out tasks are the caller's: they depend on how
+# many generations came before.
+schema: splinter.recipe/v2
+name: learning.generation
+summary: one later generation of a loop, trained on from its champion and measured against it
+params:
+  authoring: { type: string, description: "the workflow that authors the generation's tasks from the sections" }
+  authoring_params: { type: object, default: {} }
+  environment: { type: string }
+  oracle_seed: { type: integer }
+  champion_attempts: { type: integer }
+  champion_seed: { type: integer }
+  champion_concurrency: { type: integer, default: 64 }
+  teacher_attempts: { type: integer }
+  teacher_seed: { type: integer }
+  teacher_concurrency: { type: integer, default: 64 }
+  holdout_percent: { type: integer, default: 10 }
+  holdout_seed: { type: integer }
+  projection: { type: string, default: native-sft }
+  max_block: { type: integer }
+  validation: { type: object, default: { group_by: task, percent: 10 } }
+  supervise: { type: string, default: null }
+  dataset_seed: { type: integer }
+  replay_per_task: { type: integer, default: 1 }
+  replay_prefer: { type: string, default: random }
+  replay_share: { type: number, default: 0.5 }
+  method: { type: string, default: lora }
+  training: { type: object, description: "the trainer's parameters (rank, learning_rate, epochs, ...)" }
+  train_seed: { type: integer }
+  exam_plan: { type: string }
+  unseen_plan: { type: string }
+  comparisons: { type: integer, default: 1 }
+inputs:
+  sections: { kind: files, description: "the sections the authoring workflow reads" }
+  exams: { kind: tasks }
+  replay: { kind: dataset, description: "the datasets of every earlier generation" }
+models: { student: ~, champion: ~, teacher: ~, author: ~ }
+agents: { student: ~, teacher: ~ }
+stages:
+  - id: material
+    uses: recipe
+    inputs: { sections: $inputs.sections }
+    with: { recipe: $params.authoring, params: $params.authoring_params }
+  - id: experience
+    uses: recipe
+    inputs: { collection: $stages.material.tasks }
+    with:
+      recipe: std:experience.student-teacher@1
+      models: { student: champion, teacher: teacher }
+      params: { environment: $params.environment, oracle_seed: $params.oracle_seed,
+                student_attempts: $params.champion_attempts, student_seed: $params.champion_seed,
+                student_concurrency: $params.champion_concurrency,
+                teacher_attempts: $params.teacher_attempts, teacher_seed: $params.teacher_seed,
+                teacher_concurrency: $params.teacher_concurrency }
+  - id: practice
+    uses: tasks.pin
+    inputs: { collection: $stages.material.tasks }
+    with: { split: train, holdout: { percent: $params.holdout_percent, seed: $params.holdout_seed, side: kept } }
+  - id: unseen
+    uses: tasks.pin
+    inputs: { collection: $stages.material.tasks }
+    with: { split: train, holdout: { percent: $params.holdout_percent, seed: $params.holdout_seed, side: held } }
+  - id: sft
+    uses: dataset.project
+    inputs: { attempts: [$stages.experience.teacher], tasks: $stages.practice.tasks }
+    with: { projection: $params.projection, target: student, max_block: $params.max_block,
+            validation: $params.validation, supervise: $params.supervise, seed: $params.dataset_seed }
+  - id: replay
+    uses: dataset.project
+    inputs: { attempts: [$stages.experience.student], tasks: $stages.practice.tasks }
+    with: { projection: $params.projection, target: student, max_block: $params.max_block,
+            per_task: $params.replay_per_task, prefer: $params.replay_prefer, supervise: $params.supervise,
+            seed: $params.dataset_seed }
+  - id: train
+    uses: model.train
+    inputs: { dataset: $stages.sft.dataset, replay: [$inputs.replay, $stages.replay.dataset] }
+    with: { base: student, method: $params.method, start: champion, replay_share: $params.replay_share,
+            seed: $params.train_seed, params: $params.training }
+  - id: exam
+    uses: evaluation
+    inputs: { candidate: $stages.train.model, tasks: $inputs.exams }
+    with: { profile: student, plan: $params.exam_plan, baseline: champion, comparisons: $params.comparisons }
+  - id: transfer
+    uses: evaluation
+    inputs: { candidate: $stages.train.model, tasks: $stages.unseen.tasks }
+    with: { profile: student, plan: $params.unseen_plan, baseline: champion, comparisons: $params.comparisons }
+outputs:
+  tasks: $stages.experience.tasks
+  held_out: $stages.unseen.tasks
+  dataset: $stages.sft.dataset
+  model: $stages.train.model
+  exam: $stages.exam.evaluation
+  unseen: $stages.transfer.evaluation

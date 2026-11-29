@@ -550,6 +550,17 @@ fn sample(kind: splinter_factory::graph::ParamType) -> Value {
     }
 }
 
+/// A workflow of the shape an authoring workflow has: sections in, a
+/// collection of tasks out.
+const GIVEN_WORKFLOW: &str = r#"
+schema: splinter.recipe/v2
+name: given
+inputs: { sections: { kind: files } }
+stages:
+  - { id: made, uses: source.ingest, inputs: { documents: $inputs.sections } }
+outputs: { tasks: $stages.made.sections }
+"#;
+
 #[test]
 fn every_standard_workflow_compiles_against_the_built_in_operations() {
     let registry = splinter_factory::ops::registry();
@@ -584,7 +595,10 @@ fn every_standard_workflow_compiles_against_the_built_in_operations() {
             }],
         });
         let text = serde_json::to_string(&outer).unwrap();
-        compile(&text, &registry, &no_files)
+        // A workflow a standard one is given (an authoring workflow) is any
+        // workflow of the right shape.
+        let given = |_: &str| Ok(GIVEN_WORKFLOW.to_owned());
+        compile(&text, &registry, &given)
             .unwrap_or_else(|e| panic!("std:{name}: {}", e.0.join("\n")));
     }
 }
@@ -714,4 +728,24 @@ stages:
     ] {
         assert!(problems.contains(expected), "{expected:?} in:\n{problems}");
     }
+}
+
+#[test]
+fn an_unbound_workflow_role_is_refused_once() {
+    let recipe = r#"
+schema: splinter.recipe/v2
+name: outer
+models: { student: "brain:Qwen/Qwen3-4B" }
+stages:
+  - { id: base, uses: source.make, with: { count: 1 } }
+  - id: one
+    uses: recipe
+    inputs: { extra: [$stages.base.files] }
+    with: { recipe: workflow.yaml, params: { count: 3 } }
+"#;
+    let problems = compile(recipe, &registry(), &load_workflow).unwrap_err().0;
+    assert_eq!(
+        problems,
+        ["stage one: the subrecipe's model role writer is not in the recipe's `models:`"]
+    );
 }
