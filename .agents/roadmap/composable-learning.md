@@ -139,6 +139,14 @@ client disconnected (CPU busy for minutes after every connection closed).
 
 ## Measured
 
+- Reproducibility, the Zephyr check run twice from scratch with separate state (oracle and nop over six tasks, confined
+  sandbox, real builds on vemu): every stage identity equal in both runs; the task pins' products byte-identical, the
+  attempt products not (trials record their own timings and logs); all ten trials graded the same in both (every
+  reference fix passed, every untouched application failed). Before `4dc73ce2` the attempt stages had a different
+  identity in each run, a product's digest then carrying when it was committed; before `29fce58` a verifier under load
+  overran its 60-second default and the trials were lost to it.
+- Reuse: a fork of the finished check ran nothing in 3 s, against 289 s and 327 s for the two runs from scratch.
+
 | Materials repository | `b6ef00a` | `2fd5f62` |
 |---|---|---|
 | recipe and study files / lines | 28 / 8,495 | 7 / 817 |
