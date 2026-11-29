@@ -20,6 +20,10 @@ pub const PREFIX: &str = "std:";
 /// Every standard workflow, by `NAME@VERSION`, with its text.
 pub const WORKFLOWS: &[(&str, &str)] = &[
     (
+        "assessment.independent@1",
+        include_str!("../stdlib/assessment.independent@1.yaml"),
+    ),
+    (
         "assessment.retention@1",
         include_str!("../stdlib/assessment.retention@1.yaml"),
     ),

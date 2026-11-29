@@ -315,6 +315,7 @@ computes the same graph on every later build.
 | `std:practice.outcome-first@1` | practice from documentation for an environment whose state is files: outcomes proposed, proven reachable by the teacher, asked for last (below) |
 | `std:learning.generation@1` | one later generation of a loop: new practice authored by the workflow given, attempted by the champion and the teacher; the teacher's attempts the new dataset, the champion's replay beside every earlier dataset; the candidate continues the champion and is measured against it (the release and the retention measurements on earlier generations are the caller's) |
 | `std:assessment.retention@1` | measures a candidate against its baseline on tasks it must not have forgotten |
+| `std:assessment.independent@1` | has a candidate examined by the examiner a protected plan names: its sealed tasks are never the learner's, and its verdict counts only signed and about this candidate |
 
 ```yaml
   - id: experience

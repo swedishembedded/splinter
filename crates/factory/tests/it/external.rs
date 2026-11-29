@@ -443,6 +443,26 @@ fn an_examiner_operator_examines_a_candidate_and_its_verdict_is_verified() {
         splinter_factory::run::eval::result_of(&examined.path().join("eval-lora-r8")).unwrap();
     assert!(result.protected && result.signature.is_some());
     assert_eq!(result.decision, Decision::Improved);
+
+    // The same examination as a recipe asks for it on the standard library.
+    let standard = training_only
+        .replace("stages:\n", "agents: { chat: { agent: sven } }\nstages:\n")
+        + "  - id: exam\n    uses: recipe\n    inputs: { candidate: $stages.lora-r8.model }\n    \
+           with: { recipe: std:assessment.independent@1, models: { baseline: student }, \
+           agents: { agent: chat }, params: { plan: eval/sealed.yaml } }\n";
+    let through = tempfile::tempdir().unwrap();
+    splinter_factory::run::fork(dir.path(), through.path()).unwrap();
+    run(
+        &resolved(&repo, &standard),
+        through.path(),
+        &backend,
+        &trainer,
+    )
+    .unwrap();
+    let result =
+        splinter_factory::run::eval::result_of(&through.path().join("exam.examined")).unwrap();
+    assert!(result.protected && result.signature.is_some());
+    assert_eq!(result.decision, Decision::Improved);
 }
 
 #[test]

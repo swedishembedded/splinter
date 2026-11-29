@@ -1,0 +1,26 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright (c) 2026 Martin Schröder <info@swedishembedded.com>
+#
+# Independent examination: a candidate examined against its baseline by the examiner a protected plan names (its
+# `authority`), never by tasks of the learner's. The examiner's sealed tasks, keys and servers are its machine's grants,
+# which no recipe can read; its verdict counts only when its signature verifies under the plan's public key and it is
+# about this candidate. The learner sees the verdict and nothing it was made from.
+schema: splinter.recipe/v2
+name: assessment.independent
+summary: a candidate examined by an independent examiner, whose sealed tasks the learner never sees
+params:
+  plan: { type: string, description: "a protected evaluation plan: its authority names the examiner" }
+  purpose: { type: string, default: transfer }
+  comparisons: { type: integer, default: 1 }
+inputs:
+  candidate: { kind: model }
+models: { baseline: ~ }
+agents: { agent: ~ }
+stages:
+  - id: examined
+    uses: evaluation
+    inputs: { candidate: $inputs.candidate }
+    with: { profile: agent, plan: $params.plan, baseline: baseline, purpose: $params.purpose,
+            comparisons: $params.comparisons }
+outputs:
+  evaluation: $stages.examined.evaluation
