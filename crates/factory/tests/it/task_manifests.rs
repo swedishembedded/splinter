@@ -182,3 +182,65 @@ fn a_manifest_written_as_json_keeps_every_byte_and_a_whole_script_is_its_own() {
         .unwrap()
         .starts_with("#!/usr/bin/env bash\nset -euo pipefail"));
 }
+
+#[test]
+fn a_command_verifier_may_carry_its_files_in_the_manifest() {
+    let repo = repository();
+    let manifest = serde_json::json!({
+        "schema": "splinter.task/v1",
+        "environment": "environments/edit/environment.yaml",
+        "instruction": "Write the answer, 42, into answer.txt.",
+        "verify": { "command": {
+            "run": "sh check.sh",
+            "files": { "check.sh": "grep -qx 42 \"${SPLINTER_WORKSPACE:-/workspace/repo}/answer.txt\" && r=1 || r=0\nmkdir -p \"${SPLINTER_LOGS:-/logs}/verifier\"; echo $r > \"${SPLINTER_LOGS:-/logs}/verifier/reward.txt\"\n" },
+        } },
+    });
+    write(
+        &repo.path().join("tasks/edit/train/dedupe.yaml"),
+        &serde_json::to_string(&manifest).unwrap(),
+    );
+    let loaded = collection::load(repo.path(), "collections/edit.yaml").unwrap();
+    let dir = loaded.dir("train/dedupe");
+    assert_eq!(reward(&dir, &[("answer.txt", "42\n")]), "1");
+    assert_eq!(reward(&dir, &[("answer.txt", "41\n")]), "0");
+}
+
+#[test]
+fn both_verifiers_are_written_in_yaml_as_the_guide_shows() {
+    let repo = repository();
+    // The files verifier named explicitly.
+    write(
+        &repo.path().join("tasks/edit/train/dedupe.yaml"),
+        &MANIFEST.replace(
+            "family: deduplication",
+            "verify: { files: exact }\nfamily: deduplication",
+        ),
+    );
+    collection::load(repo.path(), "collections/edit.yaml").unwrap();
+    // A command verifier with a directory of checks beside the manifest.
+    write(
+        &repo.path().join("tasks/edit/train/checks/check.sh"),
+        "echo 1 > \"${SPLINTER_LOGS:-/logs}/verifier/reward.txt\"\n",
+    );
+    write(
+        &repo.path().join("tasks/edit/train/dedupe.yaml"),
+        "schema: splinter.task/v1\nenvironment: environments/edit/environment.yaml\ninstruction: Do anything at all here.\n\
+         verify: { command: { run: sh check.sh, directory: checks } }\n",
+    );
+    let loaded = collection::load(repo.path(), "collections/edit.yaml").unwrap();
+    assert!(loaded.dir("train/dedupe").join("tests/check.sh").is_file());
+    write(
+        &repo.path().join("tasks/edit/train/dedupe.yaml"),
+        &MANIFEST.replace(
+            "family: deduplication",
+            "verify: { files: exact, command: { run: x } }",
+        ),
+    );
+    let refused = collection::load(repo.path(), "collections/edit.yaml")
+        .unwrap_err()
+        .to_string();
+    assert!(
+        refused.contains("exactly one of `files` and `command`"),
+        "{refused}"
+    );
+}

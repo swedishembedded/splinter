@@ -226,8 +226,9 @@ tasks may write a manifest as JSON, which is YAML too, so every byte of a file
 (a carriage return, a tab) is kept as written. The files verifier passes
 a workspace holding exactly the expected files, byte for byte; a task that
 judges otherwise names a command (`verify: { command: { run: ./check.sh,
-directory: checks } }`, the directory copied beside it) that writes the reward
-to `/logs/verifier/reward.txt`. Either runs after the agent, from files it
+directory: checks } }`, the directory copied beside it, or its files given
+inline as `files: { check.sh: ... }`, which keeps a generated task in its one
+file) that writes the reward to `/logs/verifier/reward.txt`. Either runs after the agent, from files it
 never saw. The environment says what such a task runs in:
 
 ```yaml
