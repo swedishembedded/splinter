@@ -20,6 +20,7 @@ navigation:
       - docs/getting-started/configuration.md
   - title: Guides
     pages:
+      - docs/guides/recipe-repositories.md
       - docs/guides/learning-factory.md
       - docs/guides/workspace.md
       - docs/guides/documents.md
