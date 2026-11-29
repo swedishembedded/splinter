@@ -244,3 +244,22 @@ fn both_verifiers_are_written_in_yaml_as_the_guide_shows() {
         "{refused}"
     );
 }
+
+#[test]
+fn a_task_that_starts_from_nothing_builds_without_a_workspace_to_copy() {
+    let repo = repository();
+    write(
+        &repo.path().join("tasks/edit/train/dedupe.yaml"),
+        "schema: splinter.task/v1\nenvironment: environments/edit/environment.yaml\n\
+         instruction: Write hello into greeting.txt.\nexpected: { files: { greeting.txt: \"hello\\n\" } }\n",
+    );
+    let loaded = collection::load(repo.path(), "collections/edit.yaml").unwrap();
+    let dockerfile =
+        std::fs::read_to_string(loaded.dir("train/dedupe").join("environment/Dockerfile")).unwrap();
+    // A pinned task keeps files, not empty directories: a COPY of an empty workspace finds nothing.
+    assert!(!dockerfile.contains("COPY workspace/"), "{dockerfile}");
+    assert!(
+        dockerfile.contains("WORKDIR /workspace/repo"),
+        "{dockerfile}"
+    );
+}

@@ -330,12 +330,19 @@ pub fn compile(path: &Path, id: &str, repository: &Path, out: &Path) -> Result<(
     };
     let dockerfile = std::fs::read_to_string(environment_dir.join(&image.dockerfile))
         .map_err(|e| format!("{}: {e}", image.dockerfile))?;
+    // A pinned task keeps files, not empty directories: a task that starts
+    // from nothing copies no workspace, and WORKDIR makes it.
+    let copy = if manifest.initial.files.is_empty() {
+        String::new()
+    } else {
+        format!("COPY workspace/ {}/\n", image.workspace)
+    };
     write(
         "environment/Dockerfile",
         &format!(
-            "{}\n# Added by Splinter: the task's initial files.\nCOPY workspace/ {ws}/\nWORKDIR {ws}\n",
+            "{}\n# Added by Splinter: the task's initial files.\n{copy}WORKDIR {}\n",
             dockerfile.trim_end(),
-            ws = image.workspace
+            image.workspace
         ),
     )?;
     for name in &image.context {
