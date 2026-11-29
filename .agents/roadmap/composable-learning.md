@@ -116,7 +116,10 @@ migration found in Splinter and fixed: a workflow input bound to a top-level inp
 Known: the `stage_concurrency` tests measure how many stages ran at once with timed fakes; two of
 them (`the_default_bound_runs_independent_stages_together`,
 `independent_stages_run_together_up_to_the_bound_and_a_dependency_waits_for_its_inputs`) each failed
-once under the load of the full factory suite and pass alone, repeatedly. They resolve with
+once under the load of the full factory suite and pass alone, repeatedly. So did two pipelines tests
+in an 18-minute full run (`powered::a_batching_model_is_asked_every_draw_of_every_task_at_once_up_to_its_slots_and_judged_alike`,
+`timeline_release::a_better_candidate_is_released_and_a_worse_one_is_rejected_and_recorded`): both pass
+alone. They resolve with
 `resolve`, which this work left as it was; the timing bound is the suspect, not recorded here as fixed.
 
 ## Baseline
