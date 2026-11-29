@@ -199,7 +199,13 @@ async def _exit_status(proc: asyncio.subprocess.Process) -> int:
     which a process the command left running (a server in the background) may hold open for as long as it runs; a
     pidfd says when the child itself is gone, and asyncio's own watcher, which reaps it, sets the code."""
     loop = asyncio.get_running_loop()
-    fd = os.pidfd_open(proc.pid)
+    try:
+        fd = os.pidfd_open(proc.pid)
+    except ProcessLookupError:
+        # It ended, and the watcher reaped it, before a handle could be taken: its code is the watcher's.
+        while proc.returncode is None:
+            await asyncio.sleep(0.01)
+        return proc.returncode
     try:
         exited = loop.create_future()
         loop.add_reader(fd, lambda: exited.done() or exited.set_result(None))

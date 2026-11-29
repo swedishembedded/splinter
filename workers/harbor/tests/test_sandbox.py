@@ -130,3 +130,18 @@ def test_the_host_runtime_is_found_once_per_process(monkeypatch) -> None:
     monkeypatch.setattr(Path, "read_text", scanned)
     monkeypatch.setattr(Path, "glob", scanned)
     assert userns._host_runtime() == first
+
+
+def test_the_exit_status_of_a_command_already_reaped_is_its_return_code():
+    """A command can end, and asyncio's watcher reap it, before the sandbox takes a handle on it: its status is then
+    the return code the watcher recorded, never an error that fails the trial as an infrastructure fault."""
+    import asyncio
+
+    from splinter_harbor_worker.sandbox.userns import _exit_status
+
+    async def ended() -> int:
+        proc = await asyncio.create_subprocess_exec("sh", "-c", "exit 7")
+        await proc.wait()  # reaped: the pid is gone
+        return await _exit_status(proc)
+
+    assert asyncio.run(ended()) == 7
