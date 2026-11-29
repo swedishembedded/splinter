@@ -15,6 +15,7 @@ name: arm
 params:
   seed: { type: integer, default: 1 }
   per_task: { type: integer, default: null }
+  retention: { type: boolean, default: false }
 stages: []
 "#;
 
@@ -78,4 +79,27 @@ matrix:
         assert!(problems.contains(expected), "{expected:?} in:\n{problems}");
     }
     assert!(Study::parse("schema: splinter.recipe/v2\nname: x\nstages: []\n").is_err());
+}
+
+#[test]
+fn a_named_cell_may_set_parameters_its_axes_leave_alone() {
+    let study = Study::parse(&format!("{STUDY}cells:\n  c-s2: {{ retention: true }}\n")).unwrap();
+    let cells = study.cells(&load).unwrap();
+    assert_eq!(
+        cells[3].params,
+        json!({ "per_task": 1, "seed": 2, "retention": true })
+    );
+    assert_eq!(cells[0].params, json!({ "seed": 1 }));
+    // seed: refused before anything could draw from these values.
+    let refused = Study::parse(&format!(
+        "{STUDY}cells:\n  z-s9: {{ retention: true }}\n  c-s1: {{ seed: 5 }}\n"
+    ))
+    .unwrap();
+    let problems = refused.cells(&load).unwrap_err().0.join("\n");
+    for expected in [
+        "cells: the matrix has no cell z-s9",
+        "cell c-s1: parameter seed is set by axis seed and by the cell",
+    ] {
+        assert!(problems.contains(expected), "{expected:?} in:\n{problems}");
+    }
 }

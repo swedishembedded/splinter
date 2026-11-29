@@ -299,7 +299,14 @@ like any other. `splinter study plan STUDY` lists the cells and checks each;
 a fork of the cells already run, so what they share - the authored tasks and
 the attempts on them, when no arm changes them - is computed once and is the
 same pinned product in every arm. `--cell NAME` runs only the cells named; a
-study's `reuse:` names earlier runs every cell forks from.
+study's `reuse:` names earlier runs every cell forks from. `cells:` sets
+further parameters of single cells by name, never one an axis sets - a
+measurement only some arms make:
+
+```yaml
+cells:
+  c-s1: { retention: true }
+```
 
 ## Agent profiles
 

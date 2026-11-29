@@ -17,7 +17,9 @@
 //!   seed: { s1: { seed: 1 }, s2: { seed: 2 } }
 //! ```
 //!
-//! Each axis names its values, and each value the recipe parameters it sets.
+//! Each axis names its values, and each value the recipe parameters it sets;
+//! `cells:` sets further parameters for single cells by name (an extra
+//! measurement of some arms), never one an axis sets.
 //! The cells are the product of the axes in the order written (`b-s1`,
 //! `b-s2`, `c-s1`, `c-s2`); a cell is the recipe with its values as the
 //! parameters' defaults and the cell's name appended to the recipe's, so
@@ -48,6 +50,8 @@ struct StudyFile {
     recipe: String,
     matrix: Mapping,
     #[serde(default)]
+    cells: Mapping,
+    #[serde(default)]
     reuse: Vec<String>,
 }
 
@@ -71,6 +75,8 @@ pub struct Study {
     pub recipe: String,
     /// Its axes, in the order written.
     pub axes: Vec<Axis>,
+    /// Parameters set for single cells, by cell name, beside their axes'.
+    pub cells: Vec<(String, Map<String, Value>)>,
     /// Earlier runs (directories) whose products every cell reuses.
     pub reuse: Vec<String>,
 }
@@ -139,6 +145,13 @@ impl Study {
         if axes.is_empty() {
             problems.push("the study's matrix has no axis".into());
         }
+        let mut cells = Vec::new();
+        for (cell, params) in &file.cells {
+            match (cell.as_str(), serde_json::to_value(params)) {
+                (Some(cell), Ok(Value::Object(params))) => cells.push((cell.to_owned(), params)),
+                _ => problems.push(format!("cells: {cell:?} does not map parameters to values")),
+            }
+        }
         if !problems.is_empty() {
             return Err(RecipeError(problems));
         }
@@ -147,6 +160,7 @@ impl Study {
             summary: file.summary,
             recipe: file.recipe,
             axes,
+            cells,
             reuse: file.reuse,
         })
     }
@@ -164,12 +178,21 @@ impl Study {
         let text = load(&self.recipe).map_err(|why| RecipeError(vec![why]))?;
         let mut cells = Vec::new();
         let mut problems = Vec::new();
-        for combination in product(&self.axes) {
-            let name = combination
+        let combinations = product(&self.axes);
+        let name_of = |combination: &[Choice<'_>]| {
+            combination
                 .iter()
                 .map(|(_, value, _)| *value)
                 .collect::<Vec<_>>()
-                .join("-");
+                .join("-")
+        };
+        for (cell, _) in &self.cells {
+            if !combinations.iter().any(|c| &name_of(c) == cell) {
+                problems.push(format!("cells: the matrix has no cell {cell}"));
+            }
+        }
+        for combination in combinations {
+            let name = name_of(&combination);
             let mut params = Map::new();
             let mut set_by: Map<String, Value> = Map::new();
             for (axis, _, values) in &combination {
@@ -183,6 +206,20 @@ impl Study {
                     set_by.insert(param.clone(), Value::from(*axis));
                     params.insert(param.clone(), value.clone());
                 }
+            }
+            for (param, value) in self
+                .cells
+                .iter()
+                .filter(|(cell, _)| *cell == name)
+                .flat_map(|(_, params)| params)
+            {
+                if let Some(axis) = set_by.get(param) {
+                    problems.push(format!(
+                        "cell {name}: parameter {param} is set by axis {} and by the cell",
+                        axis.as_str().unwrap_or_default()
+                    ));
+                }
+                params.insert(param.clone(), value.clone());
             }
             match with_params(&text, &name, &params) {
                 Ok(recipe_text) => cells.push(Cell {
