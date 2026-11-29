@@ -200,6 +200,17 @@ pub struct Mount {
     pub read_only: bool,
 }
 
+/// A toolchain the machine has, by the name an environment gives it.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct MachineMount {
+    /// Its name, which the machine grants.
+    pub name: String,
+    /// Where it appears in the sandbox (absolute), read-only.
+    pub target: String,
+    /// The digest of the files that identify it on the machine that ran.
+    pub identity: Digest,
+}
+
 /// The least isolation a sandbox must give.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
@@ -247,6 +258,10 @@ pub struct SandboxSpec {
     /// Extra directories.
     #[serde(default)]
     pub mounts: Vec<Mount>,
+    /// The machine's toolchains, mounted read-only; where each is on this
+    /// machine is the backend's to be told, never part of the spec.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub machine_mounts: Vec<MachineMount>,
     /// The least isolation the provider must give; left out when any.
     #[serde(default, skip_serializing_if = "Isolation::is_any")]
     pub isolation: Isolation,

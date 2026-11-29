@@ -60,6 +60,9 @@ pub struct Batch<'a> {
     pub out: &'a Path,
     /// Attempts at once.
     pub concurrency: u32,
+    /// Where this machine keeps each toolchain the specs' sandboxes mount
+    /// (`machine_mounts`), by name.
+    pub machine_mounts: &'a std::collections::BTreeMap<String, PathBuf>,
 }
 
 /// What an import reads and where it writes.
@@ -354,7 +357,10 @@ impl ExecutionBackend for HarborWorker {
                 .arg("--out")
                 .arg(batch.out)
                 .arg("--concurrency")
-                .arg(batch.concurrency.to_string()),
+                .arg(batch.concurrency.to_string())
+                .args(batch.machine_mounts.iter().flat_map(|(name, path)| {
+                    ["--mount".into(), format!("{name}={}", path.display())]
+                })),
             cancelled,
         )?;
         read_reports(batch.out)
@@ -381,7 +387,12 @@ impl ExecutionBackend for HarborWorker {
             .arg("--files")
             .arg(batch.files)
             .arg("--out")
-            .arg(batch.out);
+            .arg(batch.out)
+            .args(
+                batch.machine_mounts.iter().flat_map(|(name, path)| {
+                    ["--mount".into(), format!("{name}={}", path.display())]
+                }),
+            );
         if let Some(trial) = continue_from {
             command.arg("--continue").arg(trial);
         }

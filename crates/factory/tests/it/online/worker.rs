@@ -474,6 +474,7 @@ fn a_cancelled_batch_kills_the_worker_and_everything_it_started() {
             files: dir.path(),
             out: &out,
             concurrency: 1,
+            machine_mounts: &std::collections::BTreeMap::new(),
         },
         &cancelled,
     );

@@ -172,6 +172,23 @@ class Mount(_Strict):
         return value
 
 
+class MachineMount(_Strict):
+    """A toolchain of the machine's, mounted read-only at ``target``. Splinter names it and its identity; where it is on
+    this machine the worker is told on its command line (``--mount NAME=PATH``) and fills in as ``path``."""
+
+    name: str
+    target: str
+    identity: str
+    path: str | None = None
+
+    @field_validator("target")
+    @classmethod
+    def _target(cls, value: str) -> str:
+        if not value.startswith("/") or ".." in value.split("/"):
+            raise ValueError(f"machine mount target {value!r} is not an absolute path")
+        return value
+
+
 class SandboxSpec(_Strict):
     provider: str
     image: str | None = None
@@ -180,6 +197,7 @@ class SandboxSpec(_Strict):
     timeout_seconds: int | None = None
     network: Literal["model-gateway-only", "none", "open"] = "model-gateway-only"
     mounts: list[Mount] = []
+    machine_mounts: list[MachineMount] = []
     # The least a provider must give: strong (process and filesystem isolation), confined (filesystem writes and
     # network confined by the kernel) or any.
     isolation: Literal["strong", "confined", "any"] = "any"
@@ -290,3 +308,21 @@ def load_specs(path: Path, environ: Mapping[str, str] | None = None,
 
 def _summary(error: ValidationError) -> str:
     return "; ".join(f"{'.'.join(str(p) for p in e['loc'])}: {e['msg']}" for e in error.errors()[:5])
+
+
+def with_machine_paths(specs: list[ExecutionSpec], paths: dict[str, Path]) -> list[ExecutionSpec]:
+    """``specs`` with each machine mount's path the one the worker was told (``--mount NAME=PATH``); a mount it was not
+    told of, or whose path is not a directory, is refused."""
+    told = []
+    for spec in specs:
+        mounts = []
+        for mount in spec.sandbox.machine_mounts:
+            path = paths.get(mount.name)
+            if path is None:
+                raise UsageError(f"{spec.slot.label()}: machine mount {mount.name!r} has no path: give --mount {mount.name}=DIR")
+            if not path.is_dir():
+                raise UsageError(f"{spec.slot.label()}: machine mount {mount.name!r}: {path} is not a directory")
+            mounts.append(mount.model_copy(update={"path": str(path.resolve())}))
+        sandbox = spec.sandbox.model_copy(update={"machine_mounts": mounts})
+        told.append(spec.model_copy(update={"sandbox": sandbox}))
+    return told

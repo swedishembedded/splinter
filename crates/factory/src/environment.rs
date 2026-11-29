@@ -14,6 +14,8 @@
 //!   resources: { cpus: 2, memory_gb: 4, timeout: 10m }
 //! mounts:
 //!   - { source: knowledge/vim, target: /knowledge/vim, read_only: true }
+//! machine_mounts:            # a toolchain this machine has, granted by name
+//!   - { name: zephyr, target: /toolchains/zephyr }
 //! network: { mode: model-gateway-only }
 //! isolation: confined
 //! image:                     # what a task written as a manifest runs in
@@ -111,6 +113,16 @@ pub struct MountSetting {
     pub read_only: bool,
 }
 
+/// A toolchain of the machine's, visible read-only in the sandbox.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct MachineMountSetting {
+    /// The name the machine grants it under.
+    pub name: String,
+    /// Where it appears in the sandbox.
+    pub target: String,
+}
+
 fn yes() -> bool {
     true
 }
@@ -136,6 +148,10 @@ pub struct Environment {
     /// Extra directories.
     #[serde(default)]
     pub mounts: Vec<MountSetting>,
+    /// The machine's toolchains, by the name a machine grants them under
+    /// (its `mounts:` section), read-only where they appear.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub machine_mounts: Vec<MachineMountSetting>,
     /// The network.
     #[serde(default)]
     pub network: Network,
@@ -230,9 +246,13 @@ impl Environment {
             Some(("proot", _)) if env.network.mode != NetworkMode::Open => problems.push(
                 "proot cannot restrict the network; an environment on proot must say `network: { mode: open }`".into(),
             ),
-            Some(("proot", _)) if env.mounts.iter().any(|m| m.read_only) => problems.push(
-                "proot cannot make read-only mounts; leave the provider to `auto` or name a stronger one".into(),
-            ),
+            Some(("proot", _))
+                if env.mounts.iter().any(|m| m.read_only) || !env.machine_mounts.is_empty() =>
+            {
+                problems.push(
+                    "proot cannot make read-only mounts (a machine mount is read-only); leave the provider to `auto` or name a stronger one".into(),
+                );
+            }
             Some(_) => {}
         }
         if let Some(timeout) = &env.sandbox.resources.timeout {
@@ -250,6 +270,23 @@ impl Environment {
             if !mount.target.starts_with('/') || mount.target.split('/').any(|s| s == "..") {
                 problems.push(format!(
                     "mount target {:?} is not an absolute path",
+                    mount.target
+                ));
+            }
+        }
+        let mut named = std::collections::BTreeSet::new();
+        for mount in &env.machine_mounts {
+            if !splinter_core::factory::operation::plain_name(&mount.name)
+                || !named.insert(&mount.name)
+            {
+                problems.push(format!(
+                    "machine mount {:?} is not a plain name, or is named twice",
+                    mount.name
+                ));
+            }
+            if !mount.target.starts_with('/') || mount.target.split('/').any(|s| s == "..") {
+                problems.push(format!(
+                    "machine mount target {:?} is not an absolute path",
                     mount.target
                 ));
             }

@@ -208,6 +208,7 @@ impl Factory<'_> {
                 files: &dir.join("files"),
                 out: &run.batch_dir(n),
                 concurrency: 1,
+                machine_mounts: &super::rollout::machine_paths(self),
             },
             previous.as_deref(),
         )?;

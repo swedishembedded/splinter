@@ -85,6 +85,8 @@ pub struct FakeBackend {
     pub cancel_after: Mutex<Option<(usize, PathBuf)>>,
     /// Every spec executed, in order.
     pub executed: Mutex<Vec<ExecutionSpec>>,
+    /// The machine mounts the last batch was told of: name and path.
+    pub machine_mounts: Mutex<Vec<(String, PathBuf)>>,
     /// Every played session: its spec and the trial it continued.
     pub played: Mutex<Vec<(ExecutionSpec, Option<PathBuf>)>>,
     /// The outcome of an attempt whose harness holds the text, before any
@@ -359,6 +361,11 @@ impl ExecutionBackend for FakeBackend {
     }
 
     fn execute(&self, batch: Batch<'_>) -> Result<Vec<AttemptReport>, BackendError> {
+        *self.machine_mounts.lock().unwrap() = batch
+            .machine_mounts
+            .iter()
+            .map(|(n, p)| (n.clone(), p.clone()))
+            .collect();
         let crash = self.crash_after.lock().unwrap().take();
         for (done, spec) in batch.specs.iter().enumerate() {
             spec.validate()

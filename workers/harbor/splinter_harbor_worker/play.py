@@ -38,7 +38,7 @@ from splinter_harbor_worker.guidance import HUMAN_GUIDED_KWARG
 from splinter_harbor_worker.plan import Guided, preflight, resolve_sandboxes, trial_name
 from splinter_harbor_worker.runner import SPECS_COPY, default_image_cache, report_path_relative, run_job
 from splinter_harbor_worker.seat import TerminalSeat
-from splinter_harbor_worker.spec import ExecutionSpec, load_specs, parse_specs
+from splinter_harbor_worker.spec import ExecutionSpec, load_specs, parse_specs, with_machine_paths
 
 # Agents with an interface a person can drive, and the sandboxes that give them a terminal.
 INTERACTIVE_AGENTS = ("sven", "claude-code")
@@ -128,7 +128,8 @@ def _stage_continued(out: Path, trajectory: Path, source: dict) -> Path:
 
 
 def play(spec_path: Path, tasks_root: Path, out: Path, *, files_root: Path | None = None,
-         image_cache: Path | None = None, continue_from: Path | None = None, stdin: int = 0, stdout: int = 1) -> int:
+         image_cache: Path | None = None, continue_from: Path | None = None, stdin: int = 0, stdout: int = 1,
+         machine_mounts: dict[str, Path] | None = None) -> int:
     """Play the specification; the exit code: 0 when the attempt has a report, 1 when the worker failed or it has
     none, 2 for a refused specification, argument or terminal."""
     out = out.resolve()
@@ -153,6 +154,7 @@ def play(spec_path: Path, tasks_root: Path, out: Path, *, files_root: Path | Non
             # A new attempt of the same slot: never the earlier trial's own identity.
             raw["attempt"] = max(spec.attempt, earlier.attempt + 1)
             spec = parse_specs(json.dumps(raw), source=str(spec_path))[0]
+        (spec,) = with_machine_paths([spec], machine_mounts or {})
         checked = preflight([spec], tasks_root, files_root)
         _fresh_output(out)
         guided = Guided(_stage_continued(out, trajectory, source), source) if trajectory is not None else Guided()

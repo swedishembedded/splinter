@@ -184,7 +184,14 @@ wrong kind, a credential written as a literal.
   plain `proot` (open network only). The same recipe runs on a
   full machine and in a hardened container; each trial records the sandbox it
   ran in and what it enforced, the run report lists them per pass, and an
-  environment no sandbox here can honour is refused, never run weaker.
+  environment no sandbox here can honour is refused, never run weaker. A
+  toolchain the machine has (a Zephyr tree, an SDK, an emulator) is a
+  `machine_mounts: [{ name: zephyr, target: /toolchains/zephyr }]` entry, always
+  read-only: each machine says in its configuration where it keeps it and
+  which of its files identify it, and an attempt depends on that identity,
+  never on the path, so the same toolchain makes the same products on any
+  machine and an upgraded one makes new ones. A machine that has no such
+  mount is refused, naming it.
 - **Import stages** (`attempt.import`) read the trials of Harbor jobs run
   elsewhere as attempts and run nothing ([below](#importing-harbor-jobs)).
 - **Attempt stages** (`attempt.collect`) name an agent and its own argv (`args`, passed as given,

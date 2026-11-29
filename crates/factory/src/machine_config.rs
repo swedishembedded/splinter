@@ -17,6 +17,8 @@
 //!   exam.sealed: { read: [/srv/sealed], network: true, env: [BRAIN_KEY] }
 //! execution:     # how work is scheduled here (`concurrency`, by operation)
 //!   concurrency: { agent: 240, attempt.collect: 512 }
+//! mounts:        # toolchains this machine has, by the name environments mount them under
+//!   zephyr: { path: /srv/zephyr, identify: [zephyr/VERSION, .west/config] }
 //! ```
 //!
 //! The file is the typed [`MachineConfig`]: unknown keys are refused, and its
@@ -85,6 +87,23 @@ pub struct MachineConfig {
     /// How work is scheduled on this machine.
     #[serde(default, skip_serializing_if = "Execution::is_empty")]
     pub execution: Execution,
+    /// The toolchains this machine has, by the name an environment's
+    /// `machine_mounts` names them.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub mounts: BTreeMap<String, MountGrant>,
+}
+
+/// A toolchain this machine has: where it is, and the files (relative to
+/// it) whose contents identify it. What an attempt computes depends on that
+/// identity, never on the path, so the same toolchain makes the same
+/// products on every machine.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct MountGrant {
+    /// Where it is (absolute).
+    pub path: std::path::PathBuf,
+    /// The files that identify it, relative to `path`; at least one.
+    pub identify: Vec<String>,
 }
 
 /// How work is scheduled on this machine: scheduling, never science, so no
@@ -119,6 +138,7 @@ impl Default for MachineConfig {
             connections: BTreeMap::new(),
             operators: BTreeMap::new(),
             execution: Execution::default(),
+            mounts: BTreeMap::new(),
         }
     }
 }
@@ -148,6 +168,21 @@ impl MachineConfig {
             return refuse(format!(
                 "execution.concurrency.{operation} is 0; it is at least 1"
             ));
+        }
+        for (name, mount) in &self.mounts {
+            if !mount.path.is_absolute() {
+                return refuse(format!("mounts.{name}.path is not absolute"));
+            }
+            if mount.identify.is_empty()
+                || !mount
+                    .identify
+                    .iter()
+                    .all(|f| splinter_core::factory::task::plain_relative(f))
+            {
+                return refuse(format!(
+                    "mounts.{name}.identify names the files, relative to its path, that identify it"
+                ));
+            }
         }
         Grants::validate(&self.operators).map_err(|e| ConfigError(format!("operators: {e}")))
     }
@@ -196,7 +231,7 @@ impl MachineConfig {
             return refuse("the configuration is not a mapping");
         };
         let mut ordered = serde_yaml::Mapping::new();
-        for key in ["schema", "connections", "operators", "execution"] {
+        for key in ["schema", "connections", "operators", "execution", "mounts"] {
             if let Some(section) = sections.remove(key) {
                 ordered.insert(
                     key.into(),

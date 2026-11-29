@@ -151,3 +151,22 @@ def test_a_conversation_is_continued_by_sven_alone(tmp_path, capsys, monkeypatch
     spec = make_spec(TASK, agent="claude-code", model=MODEL,
                      agent_continuation={"trace": HARNESS, "prompt": ""})
     assert "only sven continues one" in refuse(tmp_path, spec, capsys, monkeypatch)
+
+
+def test_a_machine_mount_the_worker_was_not_told_of_is_refused(tmp_path, capsys, monkeypatch) -> None:
+    mount = {"name": "zephyr", "target": "/toolchains/zephyr", "identity": "blake3:" + "a" * 64}
+    spec = make_spec(TASK, agent="nop", sandbox={"machine_mounts": [mount]})
+    detail = refuse(tmp_path, spec, capsys, monkeypatch)
+    assert "zephyr" in detail and "--mount" in detail
+
+
+def test_a_machine_mount_is_bound_read_only_where_the_environment_says(tmp_path) -> None:
+    from splinter_harbor_worker.plan import _mounts
+    from splinter_harbor_worker.spec import ExecutionSpec, with_machine_paths
+
+    (tmp_path / "zephyr").mkdir()
+    mount = {"name": "zephyr", "target": "/toolchains/zephyr", "identity": "blake3:" + "a" * 64}
+    spec = ExecutionSpec.model_validate(make_spec(TASK, agent="nop", sandbox={"machine_mounts": [mount]}))
+    [told] = with_machine_paths([spec], {"zephyr": tmp_path / "zephyr"})
+    bound = _mounts(told, tmp_path, tmp_path / "out")
+    assert {"type": "bind", "source": str(tmp_path / "zephyr"), "target": "/toolchains/zephyr", "read_only": True} in bound

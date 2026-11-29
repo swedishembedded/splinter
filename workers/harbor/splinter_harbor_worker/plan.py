@@ -319,6 +319,8 @@ def _agent_config(spec: ExecutionSpec, files_root: Path, gateway: GatewayAddress
 def _mounts(spec: ExecutionSpec, files_root: Path, out: Path) -> list[dict]:
     mounts = [{"type": "bind", "source": str(_inside(files_root, m.source, "mount source", spec.slot.label())),
                "target": m.target, **({"read_only": True} if m.read_only else {})} for m in spec.sandbox.mounts]
+    # A machine's toolchain, where the worker was told it is (``spec.with_machine_paths``), never written to.
+    mounts += [{"type": "bind", "source": m.path, "target": m.target, "read_only": True} for m in spec.sandbox.machine_mounts]
     if spec.agent.name in AGENT_BINARIES:
         mounts.append({"type": "bind", "source": str(tool_dir(out, spec.agent.name)), "target": TOOLS_DIR,
                        "read_only": True})

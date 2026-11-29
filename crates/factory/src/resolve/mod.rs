@@ -45,7 +45,7 @@ use crate::tree::tree_digest;
 mod machine;
 mod models;
 
-pub use machine::resolve_on;
+pub use machine::{resolve_on, Mounted};
 use machine::{scheduled_concurrency, scheduled_params};
 use models::{bind_models, used_connections};
 
@@ -84,6 +84,8 @@ pub struct Resolved {
     pub collections: BTreeMap<String, LoadedCollection>,
     /// Environments by path.
     pub environments: BTreeMap<String, Environment>,
+    /// The machine's toolchains the environments mount, by name.
+    pub machine_mounts: BTreeMap<String, machine::Mounted>,
     /// Evaluation plans, with their own collection, by path.
     pub eval_plans: BTreeMap<String, (EvalPlan, Option<LoadedCollection>)>,
     /// The champions the recipe's models name, by reference.
@@ -252,6 +254,7 @@ pub fn resolve_with(
         connections,
         registry,
         &BTreeMap::new(),
+        &BTreeMap::new(),
     )
 }
 
@@ -263,6 +266,7 @@ pub(super) fn resolve_scheduled(
     connections: Connections,
     registry: Registry,
     concurrency: &BTreeMap<String, u32>,
+    mounts: &BTreeMap<String, crate::machine_config::MountGrant>,
 ) -> Result<Resolved, RecipeError> {
     let load = |path: &str| -> Result<String, String> {
         if !plain_relative(path) {
@@ -341,6 +345,7 @@ pub(super) fn resolve_scheduled(
                 &found.eval_plans,
             ));
     }
+    let machine_mounts = machine::mounted(&found.environments, mounts, &mut reader.problems);
     let Reader {
         files, problems, ..
     } = reader;
@@ -366,6 +371,7 @@ pub(super) fn resolve_scheduled(
         compiled,
         collections: found.collections,
         environments: found.environments,
+        machine_mounts,
         eval_plans: found.eval_plans,
         champions,
         connections,

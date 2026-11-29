@@ -253,6 +253,29 @@
         }
       ]
     },
+    "MachineMount": {
+      "description": "A toolchain the machine has, by the name an environment gives it.",
+      "type": "object",
+      "properties": {
+        "identity": {
+          "description": "The digest of the files that identify it on the machine that ran.",
+          "$ref": "#/$defs/Digest"
+        },
+        "name": {
+          "description": "Its name, which the machine grants.",
+          "type": "string"
+        },
+        "target": {
+          "description": "Where it appears in the sandbox (absolute), read-only.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "name",
+        "target",
+        "identity"
+      ]
+    },
     "ModelBinding": {
       "description": "The model an agent is pointed at.",
       "type": "object",
@@ -416,6 +439,13 @@
         "isolation": {
           "description": "The least isolation the provider must give; left out when any.",
           "$ref": "#/$defs/Isolation"
+        },
+        "machine_mounts": {
+          "description": "The machine's toolchains, mounted read-only; where each is on this\nmachine is the backend's to be told, never part of the spec.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/MachineMount"
+          }
         },
         "memory_mib": {
           "description": "Memory in MiB.",

@@ -40,7 +40,7 @@ from splinter_harbor_worker.plan import (
     staged_task_dir, trial_config, trial_name, unenforced_limits,
 )
 from splinter_harbor_worker.rootfs.layers import remove_tree
-from splinter_harbor_worker.spec import ExecutionSpec, load_specs
+from splinter_harbor_worker.spec import ExecutionSpec, load_specs, with_machine_paths
 
 _log = logging.getLogger(__name__)
 
@@ -197,14 +197,15 @@ def _copy_specs(out: Path, specs_path: Path, specs: list[ExecutionSpec]) -> None
 
 
 def run(specs_path: Path, tasks_root: Path, out: Path, *, concurrency: int = DEFAULT_CONCURRENCY,
-        files_root: Path | None = None, image_cache: Path | None = None) -> int:
+        files_root: Path | None = None, image_cache: Path | None = None,
+        machine_mounts: dict[str, Path] | None = None) -> int:
     """Run the specifications; the exit code: 0 when every attempt has a report, 1 when the worker failed or an
     attempt has none, 2 for a refused specification or arguments."""
     out = out.resolve()
     out.mkdir(parents=True, exist_ok=True)
     events = EventLog(out / "events.jsonl")
     try:
-        specs = load_specs(specs_path)
+        specs = with_machine_paths(load_specs(specs_path), machine_mounts or {})
         tasks_root = tasks_root.resolve()
         files_root = (files_root or tasks_root).resolve()
         image_cache = (image_cache or default_image_cache()).resolve()

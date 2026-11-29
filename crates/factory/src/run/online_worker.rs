@@ -245,6 +245,8 @@ pub(crate) struct WorkerRollouts<'a, 'r> {
     backend: &'a dyn ExecutionBackend,
     base: ModelBinding,
     identity: String,
+    /// Where this machine keeps the toolchains the arm's sandbox mounts.
+    machine_mounts: std::collections::BTreeMap<String, PathBuf>,
 }
 
 impl<'a, 'r> WorkerRollouts<'a, 'r> {
@@ -269,6 +271,7 @@ impl<'a, 'r> WorkerRollouts<'a, 'r> {
             running,
             backend: factory.services.backend,
             base,
+            machine_mounts: super::rollout::machine_paths(factory),
         })
     }
 }
@@ -371,6 +374,7 @@ impl Shared<'_, '_, '_> {
                     files: &running.work.join("files"),
                     out,
                     concurrency: 1,
+                    machine_mounts: &self.rollouts.machine_mounts,
                 },
                 &cancelled,
             )

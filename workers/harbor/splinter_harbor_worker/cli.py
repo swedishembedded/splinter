@@ -39,6 +39,8 @@ def _parser() -> argparse.ArgumentParser:
     run_parser.add_argument("--out", type=Path, required=True, metavar="OUT_DIR",
                             help="results: harbor/ (harbor view OUT_DIR/harbor), attempts/, events.jsonl")
     run_parser.add_argument("--concurrency", type=int, default=DEFAULT_CONCURRENCY, help="trials at once")
+    run_parser.add_argument("--mount", action="append", default=[], type=_machine_mount, metavar="NAME=DIR",
+                            help="where this machine keeps the toolchain a spec's machine mount names (repeatable)")
     run_parser.add_argument("--files", type=Path, metavar="FILES_ROOT",
                             help="where agent files, system prompts and mount sources are found (default TASK_ROOT)")
     run_parser.add_argument("--image-cache", type=Path, metavar="DIR",
@@ -56,6 +58,8 @@ def _parser() -> argparse.ArgumentParser:
                              help="where agent files, system prompts and mount sources are found (default TASK_ROOT)")
     play_parser.add_argument("--image-cache", type=Path, metavar="DIR",
                              help="the userns and proot providers' image cache (default ~/.cache/splinter-harbor-worker)")
+    play_parser.add_argument("--mount", action="append", default=[], type=_machine_mount, metavar="NAME=DIR",
+                             help="where this machine keeps the toolchain the spec's machine mount names (repeatable)")
     play_parser.add_argument("--continue", dest="continue_from", type=Path, metavar="TRIAL_DIR",
                              help="go on with the conversation of this earlier played sven trial "
                                   "(OUT_DIR/harbor/job/<trial>) as a new attempt; the earlier trial is not modified")
@@ -79,15 +83,24 @@ def _parser() -> argparse.ArgumentParser:
     return parser
 
 
+def _machine_mount(value: str) -> tuple[str, Path]:
+    name, equals, path = value.partition("=")
+    if not (name and equals and path):
+        raise argparse.ArgumentTypeError(f"{value!r} is not NAME=DIR")
+    return name, Path(path)
+
+
 def main(argv: list[str] | None = None) -> int:
     arguments = _parser().parse_args(argv)
     try:
         if arguments.command == "run":
             return run(arguments.specs, arguments.tasks, arguments.out, concurrency=arguments.concurrency,
-                       files_root=arguments.files, image_cache=arguments.image_cache)
+                       files_root=arguments.files, image_cache=arguments.image_cache,
+                       machine_mounts=dict(arguments.mount))
         if arguments.command == "play":
             return play(arguments.spec, arguments.tasks, arguments.out, files_root=arguments.files,
-                        image_cache=arguments.image_cache, continue_from=arguments.continue_from)
+                        image_cache=arguments.image_cache, continue_from=arguments.continue_from,
+                        machine_mounts=dict(arguments.mount))
         if arguments.command == "import":
             return import_jobs(arguments.pass_, arguments.tasks, arguments.task_list, arguments.job, arguments.out)
         return reconcile(arguments.out)

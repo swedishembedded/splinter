@@ -70,7 +70,7 @@ def refusal(provider: str, sandbox: SandboxSpec, available: dict[str, str | None
         return f"isolation {sandbox.isolation!r} needs {' or '.join(ISOLATION[sandbox.isolation])}"
     if provider == "proot" and sandbox.network != "open":
         return f"it cannot enforce network {sandbox.network!r}"
-    if provider == "proot" and any(m.read_only for m in sandbox.mounts):
+    if provider == "proot" and (any(m.read_only for m in sandbox.mounts) or sandbox.machine_mounts):
         return "it cannot make read-only mounts"
     if provider == "confined" and sandbox.network != "open" and not kernel_confines().get("network"):
         return f"this kernel cannot confine the network (Landlock below ABI 4), as {sandbox.network!r} needs"

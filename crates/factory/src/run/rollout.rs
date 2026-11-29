@@ -50,8 +50,8 @@ use splinter_core::clock::unix_now;
 use splinter_core::digest::{digest_of, Digest};
 use splinter_core::factory::attempt::AttemptReport;
 use splinter_core::factory::execution::{
-    AgentInvocation, Continuation, EnvValue, ExecutionSpec, FileRef, ModelBinding, Mount,
-    SandboxSpec, SlotKey, EXECUTION_SCHEMA,
+    AgentInvocation, Continuation, EnvValue, ExecutionSpec, FileRef, MachineMount, ModelBinding,
+    Mount, SandboxSpec, SlotKey, EXECUTION_SCHEMA,
 };
 use splinter_core::factory::identity::StageIdentity;
 use splinter_core::factory::product::{AgentIdentity, TrialResult, TRIAL_SCHEMA};
@@ -180,6 +180,21 @@ pub(crate) fn sandbox_of(
             read_only: mount.read_only,
         });
     }
+    let mut machine_mounts = Vec::new();
+    for mount in &environment.machine_mounts {
+        let mounted = factory
+            .resolved
+            .machine_mounts
+            .get(&mount.name)
+            .ok_or_else(|| {
+                stage_error(key, format!("machine mount {} is not resolved", mount.name))
+            })?;
+        machine_mounts.push(MachineMount {
+            name: mount.name.clone(),
+            target: mount.target.clone(),
+            identity: mounted.identity.clone(),
+        });
+    }
     let spec = SandboxSpec {
         provider: environment.sandbox.provider.clone(),
         image: environment.sandbox.image.clone(),
@@ -188,6 +203,7 @@ pub(crate) fn sandbox_of(
         timeout_seconds: environment.timeout_seconds(),
         network: environment.network.mode,
         mounts,
+        machine_mounts,
         isolation: environment.isolation,
     };
     Ok((spec, digest_of(environment)))
@@ -616,6 +632,7 @@ pub(crate) fn run_arm(
                     files: &run.work.join("files"),
                     out: &run.batch_dir(batch),
                     concurrency: arm.pass.concurrency,
+                    machine_mounts: &machine_paths(factory),
                 },
                 &cancelled,
             )
@@ -628,6 +645,16 @@ pub(crate) fn run_arm(
         batch += 1;
     }
     publish_into(factory, &run, staging)
+}
+
+/// Where this machine keeps each toolchain the environments mount.
+pub(crate) fn machine_paths(factory: &Factory<'_>) -> BTreeMap<String, PathBuf> {
+    factory
+        .resolved
+        .machine_mounts
+        .iter()
+        .map(|(name, mounted)| (name.clone(), mounted.path.clone()))
+        .collect()
 }
 
 /// The first batch number no earlier invocation used.
