@@ -22,6 +22,32 @@ pub struct RecipeArgs {
     pub recipe: PathBuf,
 }
 
+/// `study ...`.
+#[derive(Debug, clap::Subcommand)]
+pub enum StudyCommand {
+    /// List a study's cells with the parameters each sets, and check each
+    /// cell's recipe and everything it names; runs nothing.
+    Plan {
+        /// The study, relative to the task repository.
+        #[arg(value_name = "STUDY")]
+        study: PathBuf,
+    },
+    /// Run every cell of a study (or those named) into DIR/CELL, in the
+    /// study's order, each a fork of the cells already run so that what
+    /// they share is computed once.
+    Run {
+        /// The study, relative to the task repository.
+        #[arg(value_name = "STUDY")]
+        study: PathBuf,
+        /// The study's directory: each cell's run is a directory in it.
+        #[arg(long, value_name = "DIR")]
+        out: PathBuf,
+        /// Only this cell (repeat for more); the others are not run.
+        #[arg(long, value_name = "CELL")]
+        cell: Vec<String>,
+    },
+}
+
 /// `workflows`.
 #[derive(Debug, Args)]
 pub struct WorkflowsArgs {

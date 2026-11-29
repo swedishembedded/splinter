@@ -189,3 +189,63 @@ fn the_standard_workflows_are_listed_and_each_can_be_read() {
     let (code, text) = repo.run(&["workflows", "no.such@1"]);
     assert_ne!(code, 0, "{text}");
 }
+
+#[test]
+fn a_studys_cells_run_in_order_and_share_what_they_have_in_common() {
+    let repo = Repository::new("study");
+    for n in 2..=8 {
+        let task = repo.root.join(format!("tasks/demo/train/00{n}-more"));
+        write(
+            &task.join("task.toml"),
+            &format!("[task]\nname = \"demo/{n}\"\n"),
+        );
+        write(&task.join("instruction.md"), "Do it.\n");
+        write(&task.join("tests/test.sh"), "exit 0\n");
+    }
+    // seed: the holdout's seed only fixes which tasks are on each side; the test
+    // asserts reuse, which holds for any seed.
+    write(
+        &repo.root.join("recipes/split.yaml"),
+        "schema: splinter.recipe/v2\nname: split\n\
+         params: { side: { type: string, default: kept } }\n\
+         inputs: { course: { kind: files, path: collections/demo.yaml } }\nstages:\n\
+         \x20 - { id: all, uses: tasks.pin, inputs: { collection: $inputs.course }, with: { split: train } }\n\
+         \x20 - { id: part, uses: tasks.pin, inputs: { collection: $inputs.course }, \
+         with: { split: train, holdout: { percent: 50, seed: 3, side: $params.side } } }\n",
+    );
+    write(
+        &repo.root.join("studies/sides.yaml"),
+        "schema: splinter.study/v1\nname: sides\nrecipe: recipes/split.yaml\n\
+         matrix: { side: { kept: { side: kept }, held: { side: held } } }\n",
+    );
+    let (code, text) = repo.run(&["study", "plan", "studies/sides.yaml"]);
+    assert_eq!(code, 0, "{text}");
+    assert!(text.contains("kept") && text.contains("held"), "{text}");
+    let out = repo.home.join("runs/sides");
+    let out = out.to_str().unwrap();
+    let (code, text) = repo.run(&["study", "run", "studies/sides.yaml", "--out", out]);
+    assert_eq!(code, 0, "{text}");
+    // The second cell reuses the stage both cells share and computes its own.
+    let held = text.split("of split-held").nth(1).unwrap();
+    assert!(
+        held.lines()
+            .any(|l| l.contains("all") && l.contains("reused")),
+        "{text}"
+    );
+    assert!(
+        held.lines()
+            .any(|l| l.contains("part") && l.contains("computed")),
+        "{text}"
+    );
+    let (code, text) = repo.run(&[
+        "study",
+        "run",
+        "studies/sides.yaml",
+        "--out",
+        out,
+        "--cell",
+        "nope",
+    ]);
+    assert_ne!(code, 0, "{text}");
+    assert!(text.contains("its cells: kept, held"), "{text}");
+}

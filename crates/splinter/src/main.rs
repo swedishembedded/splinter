@@ -59,6 +59,7 @@ mod release_output;
 mod session;
 mod stage_output;
 mod state_output;
+mod study_session;
 mod tasks_output;
 mod tasks_session;
 mod train_output;

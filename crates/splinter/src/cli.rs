@@ -75,6 +75,10 @@ pub enum Command {
     Validate(RecipeArgs),
     /// Show the graph of stages a factory recipe runs and the work each does.
     Plan(PlanArgs),
+    /// A study: one recipe run once per cell of a matrix of its
+    /// parameters, each cell reusing the products of the cells before it.
+    #[command(subcommand)]
+    Study(StudyCommand),
     /// Write a factory collection's task directories with the command its
     /// file names (the task repository's own compiler).
     Generate(GenerateArgs),
@@ -568,7 +572,7 @@ pub use exam::{ExamArgs, ExamReportCommand, ExamSetArgs, ExamSetCommand, PowerAr
 pub use experiences::{CapabilitiesArgs, CompareArmsArgs, DiagnoseArgs, ImportArgs, StrataArgs};
 pub use factory::{
     ExportArgs, ForkArgs, GenerateArgs, InitArgs, InspectArgs, ObserveArgs, PlanArgs, PlayArgs,
-    ProbeArgs, RecipeArgs, RunArgs, RunDirArgs, ViewArgs, WorkflowsArgs,
+    ProbeArgs, RecipeArgs, RunArgs, RunDirArgs, StudyCommand, ViewArgs, WorkflowsArgs,
 };
 pub use global::Global;
 pub use goal::GoalCommand;

@@ -49,6 +49,7 @@ pub fn route(
             emit(json, &Templates(templates::TEMPLATES));
             Ok(Exit::Ok)
         }
+        Command::Study(command) => crate::study_session::study(config, json, command),
         Command::Workflows(args) => plan_session::workflows(json, args.name.as_deref()),
         Command::Validate(args) => plan_session::plan(config, json, &args, false),
         Command::Plan(PlanArgs { recipe, expanded }) if expanded => {
@@ -185,7 +186,12 @@ fn services(config: &Config) -> (Box<dyn ExecutionBackend>, Option<BrainTrainer>
 }
 
 /// Run `resolved` into `dir`.
-fn execute(config: &Config, json: bool, resolved: &Resolved, dir: &Path) -> Result<Exit, Error> {
+pub(crate) fn execute(
+    config: &Config,
+    json: bool,
+    resolved: &Resolved,
+    dir: &Path,
+) -> Result<Exit, Error> {
     match carry_out(config, resolved, dir)? {
         Ok(manifest) => {
             emit(
@@ -323,7 +329,7 @@ pub fn fork(config: &Config, json: bool, args: &ForkArgs) -> Result<Exit, Error>
 /// Says what a fork brought over from each source; copying is said, as it
 /// is the slow path, and so is a stage two sources computed apart, as what
 /// is downstream of it in the later one is not reused.
-fn report_fork(forked: &run::Forked, sources: &[&Path]) {
+pub(crate) fn report_fork(forked: &run::Forked, sources: &[&Path]) {
     for (source, products) in sources.iter().zip(&forked.per_source) {
         eprintln!("reusing {products} products of {}", source.display());
     }

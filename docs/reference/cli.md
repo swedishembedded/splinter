@@ -91,6 +91,9 @@ Every command takes these.
 - [splinter workflows](#splinter-workflows) - List the standard workflows a recipe instantiates as `std:NAME@VERSION`
 - [splinter validate](#splinter-validate) - Check a factory recipe and everything it names, reporting every problem at once
 - [splinter plan](#splinter-plan) - Show the graph of stages a factory recipe runs and the work each does
+- [splinter study](#splinter-study) - A study
+  - [splinter study plan](#splinter-study-plan) - List a study's cells with the parameters each sets, and check each cell's recipe and everything it names
+  - [splinter study run](#splinter-study-run) - Run every cell of a study (or those named) into DIR/CELL, in the study's order, each a fork of the cells already run so that what they share is computed once
 - [splinter generate](#splinter-generate) - Write a factory collection's task directories with the command its file names (the task repository's own compiler)
 - [splinter run](#splinter-run) - Run a factory recipe into a run directory, each stage reused when its product is already committed
 - [splinter resume](#splinter-resume) - Continue a factory run from what it recorded
@@ -244,6 +247,7 @@ Subcommands:
 - [`workflows`](#splinter-workflows) - List the standard workflows a recipe instantiates as `std:NAME@VERSION`
 - [`validate`](#splinter-validate) - Check a factory recipe and everything it names, reporting every problem at once
 - [`plan`](#splinter-plan) - Show the graph of stages a factory recipe runs and the work each does
+- [`study`](#splinter-study) - A study
 - [`generate`](#splinter-generate) - Write a factory collection's task directories with the command its file names (the task repository's own compiler)
 - [`run`](#splinter-run) - Run a factory recipe into a run directory, each stage reused when its product is already committed
 - [`resume`](#splinter-resume) - Continue a factory run from what it recorded
@@ -402,6 +406,48 @@ Arguments:
 Options:
 
 - `--expanded`: Show every compiled stage in full: its resolved parameters, the sources bound to each input and its fan-out, after every subrecipe is expanded. What the run computes, stage by stage.
+
+### splinter study
+
+A study: one recipe run once per cell of a matrix of its parameters, each cell reusing the products of the cells before it
+
+```text
+splinter study [OPTIONS] <COMMAND>
+```
+
+Subcommands:
+
+- [`plan`](#splinter-study-plan) - List a study's cells with the parameters each sets, and check each cell's recipe and everything it names
+- [`run`](#splinter-study-run) - Run every cell of a study (or those named) into DIR/CELL, in the study's order, each a fork of the cells already run so that what they share is computed once
+
+#### splinter study plan
+
+List a study's cells with the parameters each sets, and check each cell's recipe and everything it names; runs nothing
+
+```text
+splinter study plan [OPTIONS] <STUDY>
+```
+
+Arguments:
+
+- `<STUDY>` (required): The study, relative to the task repository.
+
+#### splinter study run
+
+Run every cell of a study (or those named) into DIR/CELL, in the study's order, each a fork of the cells already run so that what they share is computed once
+
+```text
+splinter study run [OPTIONS] --out <DIR> <STUDY>
+```
+
+Arguments:
+
+- `<STUDY>` (required): The study, relative to the task repository.
+
+Options:
+
+- `--out <DIR>` (required): The study's directory: each cell's run is a directory in it.
+- `--cell <CELL>...`: Only this cell (repeat for more); the others are not run.
 
 ### splinter generate
 

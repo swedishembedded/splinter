@@ -252,6 +252,7 @@ impl Session {
             Command::Init(_)
             | Command::Templates
             | Command::Workflows(_)
+            | Command::Study(_)
             | Command::Validate(_)
             | Command::Plan(_)
             | Command::Generate(_)

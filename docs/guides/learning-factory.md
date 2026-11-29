@@ -267,6 +267,35 @@ computes the same graph on every later build.
       models: { teacher: author }
 ```
 
+## Studies
+
+An experiment of several arms and seeds is one recipe whose parameters say
+what an arm changes, and a study that names the values of each:
+
+```yaml
+schema: splinter.study/v1
+name: transfer
+recipe: recipes/arm.yaml
+matrix:
+  arm:
+    b: {}
+    c: { per_task: 1, prefer: fewest-actions }
+    s: { training: [$stages.experience.student] }
+  seed:
+    s1: { train_seed: 1 }
+    s2: { train_seed: 2 }
+```
+
+The cells are the product of the axes in the order written (`b-s1`, `b-s2`,
+`c-s1`, ...). Each is the recipe with the cell's values as its parameters'
+defaults, so a cell's run is an ordinary run that resumes, forks and reports
+like any other. `splinter study plan STUDY` lists the cells and checks each;
+`splinter study run STUDY --out DIR` runs them in order into `DIR/CELL`, each
+a fork of the cells already run, so what they share - the authored tasks and
+the attempts on them, when no arm changes them - is computed once and is the
+same pinned product in every arm. `--cell NAME` runs only the cells named; a
+study's `reuse:` names earlier runs every cell forks from.
+
 ## Agent profiles
 
 How an agent works - its runtime, arguments, the files they name, the system

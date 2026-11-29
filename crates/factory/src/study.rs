@@ -1,0 +1,260 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright (c) 2026 Martin Schröder <info@swedishembedded.com>
+//
+// Swedish Embedded AB implements controlled learning experiments whose arms
+// and seeds share every product they can, for its clients. If your team
+// needs expertise in reproducible model-training studies, you can procure
+// our services by sending an email to info@swedishembedded.com.
+
+//! Studies (`splinter.study/v1`): one recipe run once per cell of a matrix.
+//!
+//! ```yaml
+//! schema: splinter.study/v1
+//! name: transfer
+//! recipe: recipes/arm.yaml
+//! matrix:
+//!   arm:  { b: {}, c: { per_task: 1 } }
+//!   seed: { s1: { seed: 1 }, s2: { seed: 2 } }
+//! ```
+//!
+//! Each axis names its values, and each value the recipe parameters it sets.
+//! The cells are the product of the axes in the order written (`b-s1`,
+//! `b-s2`, `c-s1`, `c-s2`); a cell is the recipe with its values as the
+//! parameters' defaults and the cell's name appended to the recipe's, so
+//! its run is an ordinary run of an ordinary recipe that resumes, forks and
+//! reports as any other. Cells share every stage whose identity they share:
+//! each is run as a fork of the cells before it, so the material an arm does
+//! not change is computed once and is the same pinned product in every arm.
+
+use serde::Deserialize;
+use serde_json::{Map, Value};
+use serde_yaml::Mapping;
+
+use splinter_core::factory::operation::plain_name;
+
+use crate::recipe::RecipeError;
+
+/// The schema every study names.
+pub const STUDY_SCHEMA: &str = "splinter.study/v1";
+
+/// A study as written.
+#[derive(Clone, Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct StudyFile {
+    schema: String,
+    name: String,
+    #[serde(default)]
+    summary: Option<String>,
+    recipe: String,
+    matrix: Mapping,
+    #[serde(default)]
+    reuse: Vec<String>,
+}
+
+/// One axis: its name and its values, each with the parameters it sets.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Axis {
+    /// The axis's name.
+    pub name: String,
+    /// Its values in the order written: a name and the parameters it sets.
+    pub values: Vec<(String, Map<String, Value>)>,
+}
+
+/// A parsed study.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Study {
+    /// Its name.
+    pub name: String,
+    /// What it compares, in a line.
+    pub summary: Option<String>,
+    /// The recipe each cell runs, relative to the task repository.
+    pub recipe: String,
+    /// Its axes, in the order written.
+    pub axes: Vec<Axis>,
+    /// Earlier runs (directories) whose products every cell reuses.
+    pub reuse: Vec<String>,
+}
+
+/// One cell of a study.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Cell {
+    /// Its name: its values' names joined by `-`.
+    pub name: String,
+    /// The parameters it sets.
+    pub params: Value,
+    /// The study's recipe with those values as its parameters' defaults.
+    pub recipe_text: String,
+}
+
+impl Study {
+    /// `text` as a study.
+    ///
+    /// # Errors
+    /// Not a study, or not its shape.
+    pub fn parse(text: &str) -> Result<Self, RecipeError> {
+        let refuse = |why: String| RecipeError(vec![why]);
+        let file: StudyFile = serde_yaml::from_str(text).map_err(|e| refuse(e.to_string()))?;
+        if file.schema != STUDY_SCHEMA {
+            return Err(refuse(format!(
+                "this is a {} file, not a study ({STUDY_SCHEMA})",
+                file.schema
+            )));
+        }
+        let mut problems = Vec::new();
+        let mut axes = Vec::new();
+        for (axis, values) in &file.matrix {
+            let Some(axis) = axis.as_str() else {
+                problems.push(format!("axis {axis:?} is not a name"));
+                continue;
+            };
+            let Some(values) = values.as_mapping() else {
+                problems.push(format!("axis {axis} does not name its values"));
+                continue;
+            };
+            let mut found = Vec::new();
+            for (value, params) in values {
+                let name = value.as_str().unwrap_or_default();
+                if !plain_name(name) || name.contains('-') {
+                    problems.push(format!(
+                        "axis {axis}: value {value:?} is not a plain name without a dash"
+                    ));
+                    continue;
+                }
+                match serde_json::to_value(params) {
+                    Ok(Value::Object(params)) => found.push((name.to_owned(), params)),
+                    Ok(Value::Null) => found.push((name.to_owned(), Map::new())),
+                    _ => problems.push(format!(
+                        "axis {axis}: value {name} does not map parameters to values"
+                    )),
+                }
+            }
+            if found.is_empty() {
+                problems.push(format!("axis {axis} has no values"));
+            }
+            axes.push(Axis {
+                name: axis.to_owned(),
+                values: found,
+            });
+        }
+        if axes.is_empty() {
+            problems.push("the study's matrix has no axis".into());
+        }
+        if !problems.is_empty() {
+            return Err(RecipeError(problems));
+        }
+        Ok(Self {
+            name: file.name,
+            summary: file.summary,
+            recipe: file.recipe,
+            axes,
+            reuse: file.reuse,
+        })
+    }
+
+    /// Every cell, in the order the axes are written; `load` reads the
+    /// recipe by its path in the task repository.
+    ///
+    /// # Errors
+    /// The recipe cannot be read, or a cell sets a parameter the recipe does
+    /// not have or sets one twice; every problem at once.
+    pub fn cells(
+        &self,
+        load: &dyn Fn(&str) -> Result<String, String>,
+    ) -> Result<Vec<Cell>, RecipeError> {
+        let text = load(&self.recipe).map_err(|why| RecipeError(vec![why]))?;
+        let mut cells = Vec::new();
+        let mut problems = Vec::new();
+        for combination in product(&self.axes) {
+            let name = combination
+                .iter()
+                .map(|(_, value, _)| *value)
+                .collect::<Vec<_>>()
+                .join("-");
+            let mut params = Map::new();
+            let mut set_by: Map<String, Value> = Map::new();
+            for (axis, _, values) in &combination {
+                for (param, value) in *values {
+                    if let Some(earlier) = set_by.get(param) {
+                        problems.push(format!(
+                            "cell {name}: parameter {param} is set by axis {} and by axis {axis}",
+                            earlier.as_str().unwrap_or_default()
+                        ));
+                    }
+                    set_by.insert(param.clone(), Value::from(*axis));
+                    params.insert(param.clone(), value.clone());
+                }
+            }
+            match with_params(&text, &name, &params) {
+                Ok(recipe_text) => cells.push(Cell {
+                    name,
+                    params: Value::Object(params),
+                    recipe_text,
+                }),
+                Err(why) => problems.extend(why.into_iter().map(|w| format!("cell {name}: {w}"))),
+            }
+        }
+        if problems.is_empty() {
+            Ok(cells)
+        } else {
+            Err(RecipeError(problems))
+        }
+    }
+}
+
+/// One axis's value in a cell: `(axis, value, the parameters it sets)`.
+type Choice<'a> = (&'a str, &'a str, &'a Map<String, Value>);
+
+/// Every combination of one value per axis.
+fn product(axes: &[Axis]) -> Vec<Vec<Choice<'_>>> {
+    let mut combinations: Vec<Vec<Choice<'_>>> = vec![Vec::new()];
+    for axis in axes {
+        combinations = combinations
+            .into_iter()
+            .flat_map(|prefix| {
+                axis.values.iter().map(move |(value, params)| {
+                    let mut next = prefix.clone();
+                    next.push((axis.name.as_str(), value.as_str(), params));
+                    next
+                })
+            })
+            .collect();
+    }
+    combinations
+}
+
+/// `text` with each of `params` as its parameter's default and `-cell`
+/// appended to its name.
+fn with_params(text: &str, cell: &str, params: &Map<String, Value>) -> Result<String, Vec<String>> {
+    let mut recipe: serde_yaml::Value =
+        serde_yaml::from_str(text).map_err(|e| vec![e.to_string()])?;
+    let name = recipe
+        .get("name")
+        .and_then(serde_yaml::Value::as_str)
+        .unwrap_or_default()
+        .to_owned();
+    recipe["name"] = serde_yaml::Value::from(format!("{name}-{cell}"));
+    let mut problems = Vec::new();
+    for (param, value) in params {
+        let declared = recipe
+            .get_mut("params")
+            .and_then(|p| p.get_mut(param.as_str()))
+            .and_then(serde_yaml::Value::as_mapping_mut);
+        let Some(declared) = declared else {
+            problems.push(format!("the recipe has no parameter {param}"));
+            continue;
+        };
+        match serde_yaml::to_value(value) {
+            Ok(value) => {
+                declared.insert("default".into(), value);
+            }
+            Err(e) => problems.push(format!("parameter {param}: {e}")),
+        }
+    }
+    if !problems.is_empty() {
+        return Err(problems);
+    }
+    let body = serde_yaml::to_string(&recipe).map_err(|e| vec![e.to_string()])?;
+    Ok(format!(
+        "# Cell {cell} of a study: the recipe with the cell's parameter values.\n{body}"
+    ))
+}
