@@ -740,16 +740,17 @@ recipes like a built-in one.
 ```yaml
 schema: splinter.operator/v1
 name: text.upper
-revision: 1
 summary: a text file upper-cased
-inputs: [{ name: text, kind: files, many: false, optional: false }]
-output: { name: upper, kind: files, many: false, optional: false }
+inputs: [{ name: text, kind: files }]                 # many, optional: false unless given
+output: { name: upper, kind: files }
 parameters: { type: object, properties: { suffix: { type: string } },
-              additionalProperties: false }
-reproducibility: deterministic
+              additionalProperties: false }          # none taken unless given
 command: [./bin/upper.sh]
 code: [bin/upper.sh]
 ```
+
+`revision` is 1 and `reproducibility` deterministic unless the file says
+otherwise; a parameter the operator does not declare is refused by name.
 
 Splinter runs the command with `--request FILE`, a `splinter.operator-request/1`
 naming its `params`, its `inputs` (each port's paths), the directory `out` it

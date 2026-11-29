@@ -665,3 +665,31 @@ fn an_operator_written_with_the_sdk_imports_it_with_nothing_installed() {
     .unwrap();
     assert_eq!(index.rejected[0].reason, "asks to be rejected");
 }
+
+#[test]
+fn an_operator_file_states_only_what_differs_from_the_defaults() {
+    let repo = repo();
+    // No revision (1), no parameters (none taken) and no reproducibility
+    // (deterministic): a plain operator says its ports, command and code.
+    repo.write(
+        "operators/upper.yaml",
+        "schema: splinter.operator/v1
+name: text.upper
+summary: a text file upper-cased
+inputs: [{ name: text, kind: files }]
+output: { name: upper, kind: files }
+command: [./bin/upper.sh]
+code: [bin/upper.sh]
+",
+    );
+    let recipe = RECIPE.replace("    with: { suffix: \"!\" }\n", "");
+    resolve(&repo.root, &recipe, connections()).unwrap();
+    let refused = resolve(&repo.root, RECIPE, connections())
+        .unwrap_err()
+        .0
+        .join("\n");
+    assert!(
+        refused.contains("text.upper takes no parameter suffix; it takes: none"),
+        "{refused}"
+    );
+}

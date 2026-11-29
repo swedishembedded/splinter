@@ -61,6 +61,18 @@ fn hour() -> u64 {
     3600
 }
 
+fn first_revision() -> u32 {
+    1
+}
+
+fn no_parameters() -> Value {
+    json!({ "type": "object", "additionalProperties": false })
+}
+
+fn deterministic() -> Reproducibility {
+    Reproducibility::Deterministic
+}
+
 /// An operator file as written.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -69,7 +81,9 @@ pub struct OperatorFile {
     pub schema: String,
     /// Its name (dotted plain names).
     pub name: String,
-    /// Its revision: raise it when what it computes changes.
+    /// Its revision: raise it when what it computes changes (1 unless
+    /// given).
+    #[serde(default = "first_revision")]
     pub revision: u32,
     /// What it does, in a line.
     pub summary: String,
@@ -78,9 +92,12 @@ pub struct OperatorFile {
     pub inputs: Vec<Port>,
     /// Its one output port.
     pub output: Port,
-    /// The JSON Schema of its parameters.
+    /// The JSON Schema of its parameters; none taken unless given.
+    #[serde(default = "no_parameters")]
     pub parameters: Value,
-    /// Whether the same request computes the same product.
+    /// Whether the same request computes the same product; deterministic
+    /// unless given.
+    #[serde(default = "deterministic")]
     pub reproducibility: Reproducibility,
     /// The program and its arguments; a program written `./PATH` is the
     /// repository's.
@@ -375,6 +392,41 @@ impl OperationSpec for External {
     }
 
     fn check(&self, params: &Value) -> Result<(), String> {
+        // A parameter the schema does not declare is named, with those it
+        // does, before the validator words it as its own schema logic.
+        let declared = self
+            .file
+            .parameters
+            .get("properties")
+            .and_then(Value::as_object);
+        let closed = self.file.parameters.get("additionalProperties") == Some(&Value::Bool(false));
+        if let (true, Some(given)) = (closed, params.as_object()) {
+            let unknown: Vec<&String> = given
+                .keys()
+                .filter(|k| declared.is_none_or(|d| !d.contains_key(*k)))
+                .collect();
+            if !unknown.is_empty() {
+                let takes: Vec<&String> = declared.into_iter().flat_map(|d| d.keys()).collect();
+                return Err(format!(
+                    "{} takes no parameter {}; it takes: {}",
+                    self.file.name,
+                    unknown
+                        .iter()
+                        .map(|k| k.as_str())
+                        .collect::<Vec<_>>()
+                        .join(", "),
+                    if takes.is_empty() {
+                        "none".to_owned()
+                    } else {
+                        takes
+                            .iter()
+                            .map(|k| k.as_str())
+                            .collect::<Vec<_>>()
+                            .join(", ")
+                    }
+                ));
+            }
+        }
         let problems: Vec<String> = self
             .validator
             .iter_errors(params)
