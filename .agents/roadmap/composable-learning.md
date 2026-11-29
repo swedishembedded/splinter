@@ -112,7 +112,13 @@ live, no process survived).
 No attempt reached a model reply. Brain on this CPU took 22 s for a 16-token reply to a one-line prompt and 79 s
 to prefill 522 tokens, and a sven request is about 3k tokens, so the first turn alone outlasts the 480 s attempt
 timeout (every attempt ended `timeout` with no tool call). The rest of the chain (dataset, LoRA, exam, release)
-needs a GPU-served model; the fakes cover it. Seen in brain, not Splinter: it keeps computing a request whose
+needs a GPU-served model; the fakes cover it. Everything after the attempts then ran against the real brain on CPU (Qwen3-0.6B): chat records made of the
+Zephyr tasks imported (`dataset.import`), a LoRA trained by brain (4 steps, its loss falling 0.45 to 0.16 before the last
+step), the candidate served by brain from the adapter directory it serves (`--serve-adapters`; its load checked), handed
+to a protected plan's examiner (a stand-in signer: it decides nothing) whose Ed25519 verdict Splinter verified, and
+released and promoted as the champion with its adapter digest. It found that `dataset.import` admitted records the
+trainer refuses (a message stating no `train`; fixed `f1588557`). The agent attempts remain the one stage only fakes
+and the no-model oracle have run end to end. Seen in brain, not Splinter: it keeps computing a request whose
 client disconnected (CPU busy for minutes after every connection closed).
 
 ## Measured
