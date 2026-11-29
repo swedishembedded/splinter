@@ -149,6 +149,7 @@ outputs: { dataset: $stages.sft.dataset }
 | `answer.collect` | `task` | `answers` |
 | `environment.build` | `documents` (optional) | `environments` |
 | `environment.qualify` | `environments`, `attempts` | `environments` |
+| `tasks.select` | `tasks`, `attempts` (one or more) | `selected` |
 | `practice.reproduce` | `proposals` (agent products, one or more) | `tasks` |
 | `practice.describe` | `reproduce`, `attempts` (one or more) | `items` |
 | `practice.final` | `items`, `descriptions` (an agent product) | `tasks` |
@@ -308,6 +309,7 @@ computes the same graph on every later build.
 |---|---|
 | `std:experience.student-teacher@1` | pins a collection's split, has the oracle prove each task by its reference solution, then has a student and a teacher attempt the proven tasks |
 | `std:learning.sft@1` | splits authored tasks by a seeded holdout, projects the verified attempts on the practice side into a dataset, trains an adapter, and measures it on exams and on the held-out tasks |
+| `std:curriculum.frontier@1` | the tasks a model can just learn: it is probed on a collection's split, and the tasks it passes sometimes are kept and pinned, the strongest learning signal first (below) |
 | `std:practice.outcome-first@1` | practice from documentation for an environment whose state is files: outcomes proposed, proven reachable by the teacher, asked for last (below) |
 | `std:learning.generation@1` | one later generation of a loop: new practice authored by the workflow given, attempted by the champion and the teacher; the teacher's attempts the new dataset, the champion's replay beside every earlier dataset; the candidate continues the champion and is measured against it (the release and the retention measurements on earlier generations are the caller's) |
 | `std:assessment.retention@1` | measures a candidate against its baseline on tasks it must not have forgotten |
@@ -392,6 +394,29 @@ The prompts are Splinter's own (`std:prompts/propose-outcomes@1.md`,
 `std:prompts/describe@1.md`) unless `propose` and `describe` name the
 environment's. Any stage may name a standard file as `std:PATH` wherever it
 names a file of the repository.
+
+## A curriculum: what a model can just learn
+
+Training on what a model always solves teaches it nothing, and on what it never
+solves gives it nothing to imitate. `tasks.select` keeps, of a pinned
+collection, the tasks whose pass rate among the attempts given lies in a band
+(`above: 0.0`, `below: 1.0` by default: passed sometimes, not always), ordered
+by their learning signal (the expected reward variance of each task's Beta
+posterior, the measure the online frontier draws by), at most `per_family` of
+one family and `limit` in all. `selection.json` records every task's counts,
+signal and why it was kept or left out. `std:curriculum.frontier@1` probes the
+model on a collection's split, selects and pins the result:
+
+```yaml
+  - id: frontier
+    uses: recipe
+    inputs: { collection: $stages.practice.tasks }
+    with:
+      recipe: std:curriculum.frontier@1
+      models: { model: student }
+      agents: { agent: chat }
+      params: { environment: environments/edit/environment.yaml, probe_seed: 1, per_family: 20 }
+```
 
 ## Agent profiles
 

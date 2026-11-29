@@ -10,6 +10,7 @@ mod brain_trainer;
 mod champion_release;
 mod closed_book;
 mod concurrent_passes;
+mod curriculum;
 mod dataset_extend;
 mod dataset_import;
 mod eval_given;

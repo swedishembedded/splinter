@@ -557,6 +557,7 @@ pub fn registry() -> Registry {
     Registry::default()
         .with(crate::agent_op::Agent)
         .with(crate::failures_op::Failures)
+        .with(crate::curriculum_op::Select)
         .with(crate::practice_ops::Reproduce)
         .with(crate::practice_ops::Describe)
         .with(crate::practice_ops::Final)

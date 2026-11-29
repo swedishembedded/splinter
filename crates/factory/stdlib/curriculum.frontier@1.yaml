@@ -1,0 +1,39 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright (c) 2026 Martin Schröder <info@swedishembedded.com>
+#
+# The learnable frontier of a collection for one model: the model attempts every task of the split, and the tasks it
+# passes sometimes - neither never nor always, unless the band says otherwise - are kept, the strongest learning signal
+# first, at most per_family of a family and limit in all, and pinned. What it already masters and what it cannot yet
+# reach are left out, each with its reason in the selection's record.
+schema: splinter.recipe/v2
+name: curriculum.frontier
+summary: the tasks a model can just learn, found by probing it and kept by their pass rate
+params:
+  environment: { type: string }
+  split: { type: string, default: train }
+  probe_attempts: { type: integer, default: 4 }
+  probe_seed: { type: integer }
+  probe_concurrency: { type: integer, default: 64 }
+  above: { type: number, default: 0.0 }
+  below: { type: number, default: 1.0 }
+  per_family: { type: integer, default: null }
+  limit: { type: integer, default: null }
+inputs:
+  collection: { kind: files }
+models: { model: ~ }
+agents: { agent: ~ }
+stages:
+  - { id: pool, uses: tasks.pin, inputs: { collection: $inputs.collection }, with: { split: $params.split } }
+  - id: probe
+    uses: attempt.collect
+    inputs: { tasks: $stages.pool.tasks }
+    with: { profile: agent, model: model, environment: $params.environment, attempts: $params.probe_attempts,
+            seed: $params.probe_seed, concurrency: $params.probe_concurrency }
+  - id: selected
+    uses: tasks.select
+    inputs: { tasks: $stages.pool.tasks, attempts: [$stages.probe.attempts] }
+    with: { above: $params.above, below: $params.below, per_family: $params.per_family, limit: $params.limit }
+  - { id: tasks, uses: tasks.pin, inputs: { collection: $stages.selected.selected }, with: { split: $params.split } }
+outputs:
+  tasks: $stages.tasks.tasks
+  probe: $stages.probe.attempts
