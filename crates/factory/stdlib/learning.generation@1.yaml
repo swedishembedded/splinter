@@ -18,10 +18,10 @@ params:
   oracle_seed: { type: integer }
   champion_attempts: { type: integer }
   champion_seed: { type: integer }
-  champion_concurrency: { type: integer, default: 64 }
+  champion_concurrency: { type: integer, default: null }
   teacher_attempts: { type: integer }
   teacher_seed: { type: integer }
-  teacher_concurrency: { type: integer, default: 64 }
+  teacher_concurrency: { type: integer, default: null }
   holdout_percent: { type: integer, default: 10 }
   holdout_seed: { type: integer }
   projection: { type: string, default: native-sft }

@@ -301,7 +301,9 @@ the values it was instantiated with.
 Splinter ships workflows for the steps most experiments share, so a recipe
 instantiates them instead of writing their stages out. `splinter workflows`
 lists them; `splinter workflows NAME` prints one, an ordinary recipe that can
-be read, copied and changed like any other. A stage names one as
+be read, copied and changed like any other. A standard workflow's concurrency parameters
+are unset unless given, so the machine's `execution.concurrency` decides how
+many run at once. A stage names one as
 `std:NAME@VERSION`; a version is never changed once published, so a recipe
 computes the same graph on every later build.
 

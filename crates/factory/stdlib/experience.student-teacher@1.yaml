@@ -11,13 +11,13 @@ params:
   environment: { type: string, description: "the environment file every attempt runs in" }
   split: { type: string, default: train }
   oracle_seed: { type: integer }
-  oracle_concurrency: { type: integer, default: 64 }
+  oracle_concurrency: { type: integer, default: null }
   student_attempts: { type: integer }
   student_seed: { type: integer }
-  student_concurrency: { type: integer, default: 64 }
+  student_concurrency: { type: integer, default: null }
   teacher_attempts: { type: integer }
   teacher_seed: { type: integer }
-  teacher_concurrency: { type: integer, default: 64 }
+  teacher_concurrency: { type: integer, default: null }
 inputs:
   collection: { kind: files }
 models: { student: ~, teacher: ~ }

@@ -17,7 +17,7 @@ params:
   deadline_seconds: { type: integer, default: 900 }
   reproduce_attempts: { type: integer, default: 4 }
   reproduce_seed: { type: integer }
-  reproduce_concurrency: { type: integer, default: 64 }
+  reproduce_concurrency: { type: integer, default: null }
   family: { type: string, default: outcome-first }
 inputs:
   sections: { kind: files, description: "the documentation, one item per section (source.ingest)" }

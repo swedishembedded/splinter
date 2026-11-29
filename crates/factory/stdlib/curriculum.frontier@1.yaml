@@ -13,7 +13,7 @@ params:
   split: { type: string, default: train }
   probe_attempts: { type: integer, default: 4 }
   probe_seed: { type: integer }
-  probe_concurrency: { type: integer, default: 64 }
+  probe_concurrency: { type: integer, default: null }
   above: { type: number, default: 0.0 }
   below: { type: number, default: 1.0 }
   per_family: { type: integer, default: null }
