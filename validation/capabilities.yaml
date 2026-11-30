@@ -1866,6 +1866,30 @@ capabilities:
   state: SPECIFIED
   risk: medium
   tier: integration
+- id: FACT-033
+  crate: splinter-factory
+  entry: source.prepare / source.split
+  source: crates/factory/src/source_ops.rs; crates/knowledge/src/corpus.rs (the one document reader); crates/factory/src/run/transmission.rs
+  contract: Documents of any shape (text files, JSON Lines records, a manifest's metadata, a prepared corpus) are read by
+    one reader and prepared into scrubbed, deduplicated documents grouped into families with their terms; a document whose
+    terms forbid training is rejected and listed; whole families are partitioned by their own draw so a new document moves
+    no other; a document under restricted_DUA is never sent to a model that is not local.
+  tests:
+  - factory/tests/it/corpus.rs::a_mixed_corpus_is_prepared_into_deduplicated_scrubbed_documents_with_terms
+  - corpus.rs::whole_families_are_partitioned_and_a_new_document_moves_no_other
+  - corpus.rs::documents_are_read_the_same_from_a_plain_tree_and_a_prepared_corpus
+  - corpus.rs::a_continued_pretraining_dataset_reads_documents_bound_at_invocation
+  - corpus.rs::a_restricted_document_is_never_sent_to_a_model_that_is_not_local
+  - knowledge/src/corpus.rs (reader_spec, 3 tests)
+  - core/src/factory/execution.rs::binding_spec::only_a_loopback_endpoint_is_local
+  oracle: the fixture's documents, families and rejections stated by hand
+  missing:
+  - a corpus larger than memory (overlap_groups holds every text)
+  - a family that grows by a new near-duplicate can move with it (its name is its least digest)
+  - the terms of a task do not reach its answers' items
+  state: INTEGRATION_PASS
+  risk: high
+  tier: integration
 - id: ORCH-001
   crate: splinter-orchestrator
   entry: pipeline::run stages (Stage, Flow, StageEnd)
@@ -5809,6 +5833,8 @@ operations:
 - attempts.failures
 - harness
 - dataset.rlvr
+- source.prepare
+- source.split
 - source.ingest
 - knowledge.admit
 - knowledge.query

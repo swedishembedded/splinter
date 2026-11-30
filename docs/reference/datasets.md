@@ -13,7 +13,7 @@ using them is [Build datasets and train a candidate](../guides/training.md).
 | Operation | Makes |
 |---|---|
 | `dataset.project` | Training records projected from the `attempts` of an attempt stage, for one objective. |
-| `dataset.text` | A continued-pretraining dataset from the documents under a directory input. |
+| `dataset.text` | A continued-pretraining dataset from the documents of an input or of a stage's product. |
 | `dataset.import` | A dataset from training records made elsewhere. |
 | `dataset.extend` | A dataset that admits new records of an existing one only as new solutions of their task. |
 | `dataset.rlvr` | The tasks a reinforcement learner can learn from, selected by their measured pass rate. It makes a task collection, not a dataset. |
@@ -111,8 +111,8 @@ By objective:
 
 ### dataset.text
 
-`dataset.text` captures every file under its directory input (hidden entries are left out) and makes one
-record of each file's text: a single assistant turn with nothing before it, supervised whole, so training
+`dataset.text` reads the documents of its input (a directory, a directory bound at invocation, or a prepared
+corpus; see the learning factory guide) and makes one record of each document's text: a single assistant turn with nothing before it, supervised whole, so training
 minimises the next-token loss over all of its tokens. A text that two documents share is trained on once
 (`duplicate`); a file that is not text or is empty is left out and counted. The dataset's objective is `cpt`.
 Parameters: `target` (required), `seed` (required) and `validation: {percent}`, which holds whole documents out.

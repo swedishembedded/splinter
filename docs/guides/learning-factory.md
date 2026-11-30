@@ -131,7 +131,7 @@ outputs: { dataset: $stages.sft.dataset }
 | `dataset.import` | `records` (a recipe input) | `dataset` |
 | `dataset.project` | `attempts`, `answers` (one or more of either), `tasks` (optional) | `dataset` |
 | `dataset.extend` | `base`, `candidates` (datasets) | `dataset` |
-| `dataset.text` | `documents` (a recipe input) | `dataset` |
+| `dataset.text` | `documents` (a recipe input, or the product of a stage) | `dataset` |
 | `harness.search` | `tasks` | `harness` |
 | `task.mutate` | (a repository and a commit) | `tasks` |
 | `model.train` | `dataset` | `model` |
@@ -142,6 +142,8 @@ outputs: { dataset: $stages.sft.dataset }
 | `attempts.failures` | `tasks`, `attempts` (one or more) | `failures` |
 | `dataset.rlvr` | `tasks`, `attempts` (one or more) | `tasks` |
 | `train.online` | `tasks`, `start` (a model, optional) | `model` |
+| `source.prepare` | `documents` (files, one or more) | `corpus` |
+| `source.split` | `corpus` | `corpus` |
 | `source.ingest` | `documents` (files) | `sections` |
 | `knowledge.admit` | `sections`, `proposals` | `knowledge` |
 | `knowledge.query` | `sections` | `passages` |
@@ -385,9 +387,10 @@ the run started; when the path is gone altogether, it continues from the copy
 the run committed.
 
 An input bound this way is a `files` product for the stages that consume
-products (`source.ingest`, `agent` over its items, ...). A stage that reads a
-repository path itself (`tasks.pin`'s collection, `dataset.text`,
-`dataset.import`, Harbor job directories) needs an input with a path.
+products (`source.prepare`, `source.ingest`, `task.generate`, `dataset.text`,
+`agent` over its items, ...). A stage that reads a repository path itself
+(`tasks.pin`'s collection, `dataset.import`, Harbor job directories) needs an
+input with a path.
 
 ## Studies
 
@@ -752,9 +755,82 @@ as an attempt stage's `harness:`.
     with: { harness: harnesses/summary.yaml, model: writer }
 ```
 
+## Documents, prepared
+
+Every stage that reads documents (`source.prepare`, `source.ingest`,
+`task.generate`, `dataset.text`) reads them with one reader, so what a document
+is does not depend on the stage. In a directory every UTF-8 `.md`, `.markdown`
+and `.txt` file, and every file with no extension, is a document; a `.jsonl` or
+`.json` file is one document per record, its text the record's `text_field`
+(`text` unless a stage says otherwise), named `file#N`. Hidden entries and files
+that are not text are left out. A `manifest.jsonl` gives per-path metadata and is
+never a document:
+
+```jsonl
+{"path": "letters/first.md", "title": "On industry", "author": "A. Merchant", "year": 1790, "language": "en", "type": "letter", "source_url": "https://example.invalid/1", "usage_policy": "redistributable"}
+{"path": "secret/notes.md", "usage_policy": "research_only", "training": "forbidden"}
+```
+
+A manifest applies to the paths below the directory it is in; an entry for
+`data.jsonl` applies to every record of it and one for `data.jsonl#2` to that
+record, and a record's own `title`, `author`, `year`, `language`, `type`,
+`source_url`, `usage_policy` or `training` outrank both. A manifest line that
+names no document, or states a key not listed here, is refused with its line.
+`usage_policy` is one of `redistributable`, `research_only`, `noncommercial`,
+`restricted_DUA` and `unknown`; `training: forbidden` states that nothing may be
+trained on the document whatever its label.
+
+`source.prepare` makes a prepared corpus of them: one item per document holding
+its text and `document.json` (id, path, title, author, year, language, type,
+source URL, media type, content digest, length, usage policy, whether training
+is permitted, family, the paths of the exact copies collapsed into it, and how
+many secrets of each kind were removed), and `corpus.json` at the root
+(`splinter.corpus/1`: the documents, the families, what was left out and why,
+the secrets removed in all). It takes `text_field`, `usage_policy` (the label of
+a document that states none; `unknown` when absent, which trains and is carried
+so a release stays restricted) and `min_chars` (1 when absent). Secrets are
+removed from every text; a document whose terms forbid
+training, one that is not text and one shorter than `min_chars` are left out and
+listed with the reason; a text that is another's exact copy is collapsed into
+the first path in order; texts that print one text more than once, in part or in
+whole, are one family. The same documents prepare to the same bytes.
+
+`source.split` takes one side of a partition of a prepared corpus. Each family
+goes to `train`, `validation` or `transfer` by its own draw from `seed` and the
+family, `validation_percent` and `transfer_percent` of them to the last two, so
+a family is never split, and the stages of the three sides, given one seed and
+shares, are disjoint and cover the corpus. A document added to the input moves
+no family it does not join. A prepared corpus (or a side) is read by every
+document stage exactly as the directory was:
+
+```yaml
+  - id: corpus
+    uses: source.prepare
+    inputs: { documents: $inputs.docs }
+    with: { usage_policy: noncommercial, min_chars: 40 }
+  - id: train
+    uses: source.split
+    inputs: { corpus: $stages.corpus.corpus }
+    with: { seed: 7, validation_percent: 10, transfer_percent: 10, side: train }
+  - id: text
+    uses: dataset.text
+    inputs: { documents: $stages.train.corpus }
+    with: { target: student, seed: 3 }
+```
+
+A document under `restricted_DUA` is never sent to a model whose connection is
+not local (its endpoint is `localhost` or a loopback address). A stage that
+sends document text to a model role (`task.generate`, `answer.collect`, `agent`)
+and reads such a document, or an item made from one (sections and tasks carry
+their document's terms), is refused before it asks anything, naming the
+documents and the role. Every other label, `unknown` included, may be sent to
+any connection of the machine, and each such stage's report (and so the run's
+`report.md`) lists the connections that received document text.
+
 ## Knowledge from documents
 
-`source.ingest` splits each document of its input into sections (at headings
+`source.ingest` splits each document of its input (a directory or a prepared
+corpus) into sections (at headings
 for Markdown, at blank lines otherwise), one item per section holding its
 `text.md` and `source.json` (the document, its title, the section's number and
 byte range, the document's digest). An `agent` stage over the sections proposes
