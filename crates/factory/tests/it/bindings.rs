@@ -196,6 +196,8 @@ fn every_unknown_ill_typed_or_missing_binding_is_reported_at_once() {
 /// What a run of `BOUND` is started with.
 struct Started {
     run: tempfile::TempDir,
+    /// The repository the run was started in, which a resume reads again.
+    _repository: Repo,
 }
 
 fn services(backend: &FakeBackend) -> Services<'_> {
@@ -220,7 +222,10 @@ fn start(docs: &Path) -> Started {
         .unwrap()
         .run()
         .unwrap();
-    Started { run }
+    Started {
+        run,
+        _repository: repo,
+    }
 }
 
 /// The run in `started` resolved again as a resume does: from what the run
