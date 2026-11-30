@@ -278,7 +278,10 @@ impl Bound {
 }
 
 /// The view and the product digest of a recipe input or a stage's output.
-fn product_of(factory: &Factory<'_>, source: &Source) -> Result<(PathBuf, Digest), RunError> {
+pub(super) fn product_of(
+    factory: &Factory<'_>,
+    source: &Source,
+) -> Result<(PathBuf, Digest), RunError> {
     match source {
         Source::Input(name) => input(factory, name),
         Source::Stage { stage, .. } => {

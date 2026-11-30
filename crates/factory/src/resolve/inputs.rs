@@ -73,7 +73,6 @@ pub(super) fn repository_reads(stage: &PlannedStage, compiled: &CompiledPlan) ->
     let port = match stage.operation.as_str() {
         names::PIN => "collection",
         names::IMPORT => "jobs",
-        names::TEXT_DATASET => "documents",
         names::IMPORT_DATASET => "records",
         _ => return None,
     };

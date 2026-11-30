@@ -9,7 +9,8 @@
 //! Knowledge operations: documents into sections, and a model's proposed
 //! knowledge into what the sections support.
 //!
-//! * `source.ingest` splits each document of its input into sections (at
+//! * `source.ingest` splits each document of its input (a plain tree or a
+//!   prepared corpus, read by [`splinter_knowledge::corpus`]) into sections (at
 //!   headings for Markdown, at blank lines otherwise;
 //!   [`splinter_knowledge::sections`]): one item per section, holding its
 //!   `text.md` and `source.json` (the document, its title, the section's
@@ -46,9 +47,10 @@ use splinter_core::factory::items::{item_id, Item, ItemIndex, ITEMS_FILE};
 use splinter_core::factory::operation::{
     ArtifactKind, OperationDescriptor, Port, Reproducibility, OPERATION_SCHEMA,
 };
+use splinter_knowledge::corpus::{read, TEXT_FIELD};
 use splinter_knowledge::objects::{admit, Document, ProposedObject};
 use splinter_knowledge::retrieve::{Bm25, Passage};
-use splinter_knowledge::sections::{sections, title, MARKDOWN};
+use splinter_knowledge::sections::{sections, title};
 
 use crate::execute::{Call, Execute, Outcome};
 use crate::registry::OperationSpec;
@@ -152,46 +154,9 @@ impl OperationSpec for Ingest {
     }
 }
 
-/// Every document below `dir`, by its path relative to `root`, in order.
-fn documents(
-    root: &Path,
-    dir: &Path,
-    out: &mut Vec<(String, std::path::PathBuf)>,
-) -> Result<(), String> {
-    let unreadable = |e: std::io::Error| format!("{}: {e}", dir.display());
-    let mut entries = std::fs::read_dir(dir)
-        .map_err(unreadable)?
-        .map(|e| e.map(|e| e.path()).map_err(unreadable))
-        .collect::<Result<Vec<_>, _>>()?;
-    entries.sort();
-    for path in entries {
-        let name = path
-            .file_name()
-            .and_then(|n| n.to_str())
-            .unwrap_or_default();
-        if name.starts_with('.')
-            || [ITEMS_FILE, "manifest.json", "stage.json"].contains(&name) && dir == root
-        {
-            continue;
-        }
-        if path.is_dir() {
-            documents(root, &path, out)?;
-        } else {
-            let relative = path
-                .strip_prefix(root)
-                .unwrap_or(&path)
-                .to_string_lossy()
-                .replace('\\', "/");
-            out.push((relative, path));
-        }
-    }
-    Ok(())
-}
-
 /// An item id for section `n` of the document at `relative`.
 fn section_id(relative: &str, n: usize) -> String {
     let stem: String = relative
-        .trim_start_matches("files/")
         .chars()
         .map(|c| if c == '/' || c.is_control() { '-' } else { c })
         .collect();
@@ -206,25 +171,21 @@ impl Execute for Ingest {
     fn execute(&self, call: &Call<'_>) -> Result<Outcome, String> {
         let mut found = Vec::new();
         for root in call.inputs.get("documents").into_iter().flatten() {
-            documents(root, root, &mut found)?;
+            found.extend(read(root, TEXT_FIELD).map_err(|e| e.to_string())?.documents);
         }
         let mut items = Vec::new();
-        for (relative, path) in found {
-            let bytes = std::fs::read(&path).map_err(|e| format!("{}: {e}", path.display()))?;
-            let Ok(text) = String::from_utf8(bytes.clone()) else {
-                continue; // not a text document
-            };
-            let media = if relative.ends_with(".md") || relative.ends_with(".markdown") {
-                MARKDOWN
-            } else {
-                "text/plain"
-            };
-            let heading = title(&text, media);
-            for (n, section) in sections(&text, media).iter().enumerate() {
-                let Some(body) = section.text(&text).filter(|b| !b.trim().is_empty()) else {
+        for document in found {
+            let (relative, text, media) = (&document.path, &document.text, document.media_type);
+            let heading = document
+                .metadata
+                .title
+                .clone()
+                .or_else(|| title(text, media));
+            for (n, section) in sections(text, media).iter().enumerate() {
+                let Some(body) = section.text(text).filter(|b| !b.trim().is_empty()) else {
                     continue;
                 };
-                let id = section_id(&relative, n + 1);
+                let id = section_id(relative, n + 1);
                 if !item_id(&id) {
                     return Err(format!("{relative}: its sections cannot be named ({id:?})"));
                 }
@@ -234,11 +195,11 @@ impl Execute for Ingest {
                 write(
                     &dir.join(SOURCE),
                     &SectionSource {
-                        document: relative.trim_start_matches("files/").to_owned(),
+                        document: relative.clone(),
                         title: heading.clone(),
                         section: n + 1,
                         range: [section.range.start, section.range.end],
-                        digest: Digest::of(&bytes),
+                        digest: document.content(),
                     },
                 )?;
                 items.push(Item {

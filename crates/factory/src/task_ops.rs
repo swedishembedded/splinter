@@ -53,6 +53,7 @@ use splinter_core::factory::operation::{
 use splinter_core::source::{CapturedSource, Origin, PartContent};
 use splinter_eval::verifiers::Strongest;
 use splinter_eval::verifiers::Verifier;
+use splinter_knowledge::corpus::{read, TEXT_FIELD};
 use splinter_knowledge::tasks::verifiers::{evidence_verifier, plain_verifier, runtime_verifier};
 use splinter_knowledge::tasks::{
     Catalogue, GenerationPolicy, ModelTaskGenerator, SolverEnvironment, SourceText, TaskKind,
@@ -196,38 +197,6 @@ impl OperationSpec for Generate {
     }
 }
 
-/// Every text document below `dir`, by its path relative to `root`.
-fn texts(root: &Path, dir: &Path, out: &mut Vec<(String, String)>) -> Result<(), String> {
-    let unreadable = |e: std::io::Error| format!("{}: {e}", dir.display());
-    let mut entries = std::fs::read_dir(dir)
-        .map_err(unreadable)?
-        .map(|e| e.map(|e| e.path()).map_err(unreadable))
-        .collect::<Result<Vec<_>, _>>()?;
-    entries.sort();
-    for path in entries {
-        let name = path
-            .file_name()
-            .and_then(|n| n.to_str())
-            .unwrap_or_default();
-        if name.starts_with('.')
-            || (dir == root && [ITEMS_FILE, "manifest.json", "stage.json"].contains(&name))
-        {
-            continue;
-        }
-        if path.is_dir() {
-            texts(root, &path, out)?;
-        } else if let Ok(text) = std::fs::read_to_string(&path) {
-            let relative = path
-                .strip_prefix(root)
-                .unwrap_or(&path)
-                .to_string_lossy()
-                .replace('\\', "/");
-            out.push((relative.trim_start_matches("files/").to_owned(), text));
-        }
-    }
-    Ok(())
-}
-
 impl Execute for Generate {
     fn implementation(&self) -> String {
         format!("{GENERATE} 1")
@@ -263,16 +232,12 @@ impl Execute for Generate {
                 .with_runtimes(offered);
         let mut found = Vec::new();
         for root in call.inputs.get("documents").into_iter().flatten() {
-            texts(root, root, &mut found)?;
+            found.extend(read(root, TEXT_FIELD).map_err(|e| e.to_string())?.documents);
         }
         let runtime = runtime()?;
         let (mut items, mut rejected) = (Vec::new(), Vec::new());
-        for (document, text) in found {
-            let media = if document.ends_with(".md") {
-                "text/markdown"
-            } else {
-                "text/plain"
-            };
+        for found in found {
+            let (document, media) = (found.path, found.media_type);
             let part = document.rsplit('/').next().unwrap_or(&document).to_owned();
             let captured = CapturedSource::new(
                 Origin::Document {
@@ -281,7 +246,7 @@ impl Execute for Generate {
                 vec![PartContent {
                     name: part.clone(),
                     media_type: media.into(),
-                    bytes: text.into_bytes(),
+                    bytes: found.text.into_bytes(),
                 }],
                 &SystemClock,
             )

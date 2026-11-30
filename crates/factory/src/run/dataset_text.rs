@@ -8,11 +8,13 @@
 
 //! `dataset.text`: documents as a continued-pretraining dataset.
 //!
-//! Every file under the stage's input (a recipe input naming a directory;
-//! hidden entries left out) is captured into a source store of the stage's
-//! own, and splinter-data's CPT view ([`splinter_data::Cpt`]) makes a record
-//! of each one's text: a text two documents share is trained on once
-//! (`duplicate`), a file that is not text or is empty is left out and
+//! The documents of the stage's input (a recipe input, bound to a repository
+//! directory or to host paths, or another stage's product; read by the one
+//! document reader, [`splinter_knowledge::corpus`], so a plain tree and a
+//! prepared corpus are read alike) are captured into a source store of the
+//! stage's own, and splinter-data's CPT view ([`splinter_data::Cpt`]) makes
+//! a record of each one's text: a text two documents share is trained on
+//! once (`duplicate`), a file that is not text or is empty is left out and
 //! counted. A record is one supervised turn of the document's text
 //! (`generic-messages-v2`), so the dataset trains like any chat dataset.
 //! Validation holds out whole documents, drawn by the stage's seed.
@@ -21,7 +23,6 @@
 //! `cpt` and its projection the view's name.
 
 use std::collections::{BTreeMap, BTreeSet};
-use std::path::Path;
 
 use serde_json::json;
 use splinter_core::clock::SystemClock;
@@ -30,13 +31,16 @@ use splinter_core::factory::identity::StageIdentity;
 use splinter_core::factory::product::{DatasetProduct, WaterfallStep, DATASET_SCHEMA};
 use splinter_core::source::{CapturedSource, Origin, PartContent};
 use splinter_data::{Corpus, Cpt, Objective, View};
+use splinter_knowledge::corpus::{read, TEXT_FIELD};
 use splinter_store::factory::products::Staging;
 use splinter_store::sources::SourceStore;
 use splinter_store::workspace::Workspace;
 use splinter_store::StateRoot;
 
+use super::compute::product_of;
 use super::dataset::{file_ref, held_out, Accepted, Excluded, DATASET_FILE};
 use super::{io, stage_error, write_json, write_lines, Factory, RunError};
+use crate::graph::Source;
 use crate::ops::TextDatasetParams;
 use crate::plan::PlannedStage;
 use crate::recipe::ModelRef;
@@ -45,8 +49,8 @@ use crate::recipe::ModelRef;
 struct Resolved {
     params: TextDatasetParams,
     target: ModelRef,
-    /// The input directory, as the recipe names it.
-    documents: String,
+    /// What the documents are bound to.
+    documents: Source,
 }
 
 fn resolved(factory: &Factory<'_>, stage: &PlannedStage) -> Result<Resolved, RunError> {
@@ -62,10 +66,11 @@ fn resolved(factory: &Factory<'_>, stage: &PlannedStage) -> Result<Resolved, Run
             )
         })?;
     let documents = stage
-        .input("documents")
-        .and_then(|input| factory.resolved.compiled.inputs.get(input))
-        .and_then(|input| input.path.clone())
-        .ok_or_else(|| stage_error(&stage.key, "reads no documents of the repository"))?;
+        .inputs
+        .get("documents")
+        .and_then(|sources| sources.first())
+        .cloned()
+        .ok_or_else(|| stage_error(&stage.key, "reads no documents"))?;
     Ok(Resolved {
         params,
         target,
@@ -78,17 +83,12 @@ pub(crate) fn identity(
     stage: &PlannedStage,
 ) -> Result<StageIdentity, RunError> {
     let text = resolved(factory, stage)?;
-    let digest = factory
-        .resolved
-        .lock
-        .files
-        .get(&text.documents)
-        .ok_or_else(|| stage_error(&stage.key, format!("{} was not resolved", text.documents)))?;
+    let (_, digest) = product_of(factory, &text.documents)?;
     Ok(factory.identity_of(
         &stage.versioned_operation(),
         &stage.key,
         json!({
-            "documents": [text.documents, digest], "target": text.target,
+            "documents": digest, "target": text.target,
             "validation": text.params.validation,
         }),
         Vec::new(),
@@ -97,32 +97,13 @@ pub(crate) fn identity(
     ))
 }
 
-/// Every file under `dir`, by its path relative to `root`, in order;
-/// hidden entries left out.
-fn files(root: &Path, dir: &Path, out: &mut Vec<(String, Vec<u8>)>) -> Result<(), String> {
-    let unreadable = |e: std::io::Error| format!("{}: {e}", dir.display());
-    let mut entries = Vec::new();
-    for entry in std::fs::read_dir(dir).map_err(unreadable)? {
-        let entry = entry.map_err(unreadable)?;
-        if !entry.file_name().to_string_lossy().starts_with('.') {
-            entries.push(entry.path());
-        }
+/// What `source` is called in a message.
+fn label(source: &Source) -> String {
+    match source {
+        Source::Input(name) => format!("input {name}"),
+        Source::Stage { stage, port } => format!("{stage}.{port}"),
+        Source::Item => "the item".into(),
     }
-    entries.sort();
-    for path in entries {
-        if path.is_dir() {
-            files(root, &path, out)?;
-        } else {
-            let relative = path
-                .strip_prefix(root)
-                .map_err(|e| e.to_string())?
-                .to_string_lossy()
-                .into_owned();
-            let bytes = std::fs::read(&path).map_err(|e| format!("{}: {e}", path.display()))?;
-            out.push((relative, bytes));
-        }
-    }
-    Ok(())
 }
 
 pub(crate) fn produce(
@@ -132,27 +113,24 @@ pub(crate) fn produce(
 ) -> Result<(), RunError> {
     let fail = |why: String| stage_error(&stage.key, why);
     let text = resolved(factory, stage)?;
-    let root = factory.resolved.repository.join(&text.documents);
-    let mut found = Vec::new();
-    files(&root, &root, &mut found).map_err(fail)?;
+    let (root, _) = product_of(factory, &text.documents)?;
+    let found = read(&root, TEXT_FIELD).map_err(|e| fail(e.to_string()))?;
+    let files = found.documents.len() + found.skipped.len();
+    let named = label(&text.documents);
     let state = tempfile::tempdir().map_err(io(staging.path()))?;
     let store = SourceStore::new(&Workspace::at(&StateRoot::new(state.path().to_path_buf())));
     let mut corpus = Corpus::new();
     // Each part's content, by the document it is.
     let mut documents: BTreeMap<Digest, String> = BTreeMap::new();
-    for (path, bytes) in &found {
-        let media = if path.ends_with(".md") {
-            "text/markdown"
-        } else {
-            "text/plain"
-        };
+    for document in &found.documents {
+        let path = &document.path;
         let name = path.rsplit('/').next().unwrap_or(path).to_owned();
         let captured = CapturedSource::new(
             Origin::Document { path: path.clone() },
             vec![PartContent {
                 name,
-                media_type: media.into(),
-                bytes: bytes.clone(),
+                media_type: document.media_type.into(),
+                bytes: document.text.clone().into_bytes(),
             }],
             &SystemClock,
         )
@@ -175,9 +153,7 @@ pub(crate) fn produce(
     let projection = view.project(&corpus).map_err(|e| fail(e.to_string()))?;
     if projection.records.is_empty() {
         return Err(fail(format!(
-            "no text among {} files of {}; left out {:?}",
-            found.len(),
-            text.documents,
+            "no text among {files} files of {named}; left out {:?}",
             projection.excluded
         )));
     }
@@ -242,7 +218,7 @@ pub(crate) fn produce(
         &Vec::<Excluded>::new(),
     )?;
     write_lines(&staging.path().join("supervision.jsonl"), &supervision)?;
-    let exclusions: BTreeMap<String, u64> = projection
+    let mut exclusions: BTreeMap<String, u64> = projection
         .excluded
         .iter()
         .map(|(reason, count)| {
@@ -253,10 +229,13 @@ pub(crate) fn produce(
             (name, *count as u64)
         })
         .collect();
+    if !found.skipped.is_empty() {
+        *exclusions.entry("not_text".into()).or_default() += found.skipped.len() as u64;
+    }
     let waterfall = vec![
         WaterfallStep {
             step: "files".into(),
-            remaining: found.len() as u64,
+            remaining: files as u64,
         },
         WaterfallStep {
             step: "records".into(),
@@ -288,8 +267,8 @@ pub(crate) fn produce(
         "# {}\n\n{} texts of {} files of {} ({} train, {} validation documents).\n\n",
         stage.key,
         projection.records.len(),
-        found.len(),
-        text.documents,
+        files,
+        named,
         train.len(),
         validation.len()
     );

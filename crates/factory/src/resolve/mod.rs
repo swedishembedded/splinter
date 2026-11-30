@@ -605,10 +605,10 @@ fn check(
             }
         }
         names::TEXT_DATASET => {
-            if stage.input("documents").is_none() {
+            if stage.inputs.get("documents").is_none_or(Vec::is_empty) {
                 problem(
                     reader,
-                    "reads no documents: bind `documents` to a recipe input (a directory)",
+                    "reads no documents: bind `documents` to a recipe input or a stage's product",
                 );
             }
             pin_inputs(stage, compiled, reader);

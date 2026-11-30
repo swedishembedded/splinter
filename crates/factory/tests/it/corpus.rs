@@ -13,11 +13,19 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
+use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::{Arc, Mutex};
 
 use serde_json::Value;
+use splinter_agent::solve::Model;
+use splinter_core::factory::execution::ModelBinding;
+use splinter_factory::bindings::Bindings;
 use splinter_factory::execute::Models;
-use splinter_factory::resolve::resolve;
+use splinter_factory::machine_config::MachineConfig;
+use splinter_factory::resolve::{resolve, resolve_bound};
 use splinter_factory::run::{Factory, Services};
+
+use sven_sdk::model::{CompletionRequest, ModelProvider, ResponseEvent, ResponseStream};
 
 use crate::fakes::{FakeBackend, Outcome};
 use crate::repo::{connections, Repo};
@@ -328,4 +336,211 @@ fn whole_families_are_partitioned_and_a_new_document_moves_no_other() {
     for (path, side) in &before {
         assert_eq!(after[path], *side, "{path} moved");
     }
+}
+
+/// A teacher that proposes one recall task about the pump where the pump is
+/// shown, and counts the requests it is asked.
+struct Teacher(Arc<AtomicUsize>);
+
+#[async_trait::async_trait]
+impl ModelProvider for Teacher {
+    fn name(&self) -> &str {
+        "scripted"
+    }
+    fn model_name(&self) -> &str {
+        "teacher-1"
+    }
+    async fn complete(&self, request: CompletionRequest) -> anyhow::Result<ResponseStream> {
+        self.0.fetch_add(1, Ordering::SeqCst);
+        let shown = serde_json::to_string(&request.messages).unwrap_or_default();
+        let tasks = if shown.contains("The pump runs at 1450 rpm") {
+            serde_json::json!([{
+                "instruction": "At what speed does the pump run under full load?",
+                "reference": "1450 rpm",
+                "subject": "pump",
+                "evidence": [{ "section": 0, "quote": "The pump runs at 1450 rpm under full load" }],
+            }])
+        } else {
+            serde_json::json!([])
+        };
+        let reply = serde_json::json!({ "tasks": tasks });
+        Ok(Box::pin(futures::stream::iter(vec![
+            Ok(ResponseEvent::TextDelta(reply.to_string())),
+            Ok(ResponseEvent::Done),
+        ])))
+    }
+}
+
+struct Teachers {
+    requests: Arc<AtomicUsize>,
+    served: Mutex<Vec<String>>,
+}
+
+impl Teachers {
+    fn new() -> Self {
+        Self {
+            requests: Arc::new(AtomicUsize::new(0)),
+            served: Mutex::new(Vec::new()),
+        }
+    }
+}
+
+impl Models for Teachers {
+    fn model(&self, binding: &ModelBinding) -> Result<Model, String> {
+        self.served.lock().unwrap().push(binding.reference());
+        Ok(Model::new(
+            Arc::new(Teacher(self.requests.clone())),
+            "scripted/teacher-1",
+        ))
+    }
+}
+
+/// One recipe reading `documents` three ways: sections, tasks and a
+/// continued-pretraining dataset.
+fn readers(documents: &str, teacher: &str) -> String {
+    // seed: the dataset stage states its seed; no document is held out.
+    format!(
+        "schema: splinter.recipe/v2
+name: readers
+inputs:
+  docs: {{ kind: files, path: documents }}
+models:
+  teacher: \"{teacher}\"
+  student: \"brain:org/student\"
+stages:
+  - id: corpus
+    uses: source.prepare
+    inputs: {{ documents: $inputs.docs }}
+    with: {{ usage_policy: noncommercial, min_chars: 20 }}
+  - {{ id: sections, uses: source.ingest, inputs: {{ documents: {documents} }} }}
+  - id: tasks
+    uses: task.generate
+    inputs: {{ documents: {documents} }}
+    with: {{ model: teacher, kinds: [recall] }}
+  - id: text
+    uses: dataset.text
+    inputs: {{ documents: {documents} }}
+    with: {{ target: student, seed: 3 }}
+"
+    )
+}
+
+/// What the three readers made of `recipe_documents`: the documents the sections
+/// came from, the tasks' ids, and the texts of the dataset.
+fn read(recipe_documents: &str) -> (BTreeSet<String>, Vec<String>, String) {
+    let repo = Repo::new();
+    fixture(&repo);
+    let teachers = Teachers::new();
+    let (dir, result) = run(
+        &repo,
+        &readers(recipe_documents, "brain:org/teacher"),
+        Some(&teachers),
+    );
+    result.unwrap();
+    let sections = json(&dir.path().join("sections/items.json"));
+    let from: BTreeSet<String> = sections["items"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|i| {
+            json(
+                &dir.path()
+                    .join("sections")
+                    .join(i["path"].as_str().unwrap())
+                    .join("source.json"),
+            )["document"]
+                .as_str()
+                .unwrap()
+                .to_owned()
+        })
+        .collect();
+    let tasks = json(&dir.path().join("tasks/items.json"));
+    let tasks = tasks["items"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|i| i["id"].as_str().unwrap().to_owned())
+        .collect();
+    let train = std::fs::read_to_string(dir.path().join("text/train.jsonl")).unwrap();
+    (from, tasks, train)
+}
+
+#[test]
+fn documents_are_read_the_same_from_a_plain_tree_and_a_prepared_corpus() {
+    let (plain_sections, plain_tasks, plain_text) = read("$inputs.docs");
+    let (prepared_sections, prepared_tasks, prepared_text) = read("$stages.corpus.corpus");
+
+    // A metadata file is never a document, in either.
+    for text in [&plain_text, &prepared_text] {
+        assert!(!text.contains("usage_policy"), "{text}");
+        assert!(text.contains("The pump runs at 1450 rpm"), "{text}");
+    }
+    assert!(plain_sections.iter().all(|d| !d.contains("manifest")));
+    assert!(plain_sections.contains("data/records.jsonl#2"));
+    assert!(plain_sections.contains("secret/forbidden.md"));
+
+    // A prepared corpus holds the documents it admitted, scrubbed.
+    assert!(!prepared_sections.contains("secret/forbidden.md"));
+    assert!(!prepared_sections.contains("reprint/first.md"));
+    assert!(prepared_sections.contains("manuals/valve.md"));
+    assert!(plain_text.contains("hunter2hunter2"));
+    assert!(!prepared_text.contains("hunter2hunter2"));
+
+    // Both generate the pump's task from the pump's text.
+    for tasks in [&plain_tasks, &prepared_tasks] {
+        assert!(
+            tasks.iter().any(|id| id.starts_with("pump.txt--")),
+            "{tasks:?}"
+        );
+    }
+}
+
+/// A directory bound at invocation (`--input`), not one of the repository's,
+/// is read by `dataset.text` through the run's copy of it, as any other
+/// document stage reads it.
+#[test]
+fn a_continued_pretraining_dataset_reads_documents_bound_at_invocation() {
+    let outside = Repo::new();
+    fixture(&outside);
+    let mut bound = Bindings::default();
+    bound
+        .bind_input(&format!(
+            "docs={}",
+            outside.root.join("documents").display()
+        ))
+        .unwrap();
+    // seed: a dataset stage states its seed; no document is held out.
+    let recipe = "schema: splinter.recipe/v2
+name: external
+inputs:
+  docs: { kind: files }
+models:
+  student: \"brain:org/student\"
+stages:
+  - id: text
+    uses: dataset.text
+    inputs: { documents: $inputs.docs }
+    with: { target: student, seed: 3 }
+";
+    let repo = Repo::new();
+    let resolved = resolve_bound(
+        &repo.root,
+        recipe,
+        connections(),
+        &MachineConfig::parse("schema: splinter.config/v1\n").unwrap(),
+        &bound.bound_inputs(),
+    )
+    .unwrap();
+    let backend = FakeBackend::with(Outcome::Pass);
+    let dir = tempfile::tempdir().unwrap();
+    Factory::open(&resolved, dir.path(), services(&backend, None), "test")
+        .unwrap()
+        .run()
+        .unwrap();
+    let train = std::fs::read_to_string(dir.path().join("text/train.jsonl")).unwrap();
+    assert!(train.contains("The pump runs at 1450 rpm"), "{train}");
+    assert!(
+        !train.contains("usage_policy"),
+        "the manifest is no document"
+    );
 }
