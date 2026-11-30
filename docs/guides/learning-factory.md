@@ -338,6 +338,57 @@ computes the same graph on every later build.
       models: { teacher: author }
 ```
 
+## Binding a recipe at invocation
+
+A recipe leaves to whoever runs it what is theirs to decide: a parameter
+without a default, a model role left `~`, and an input declared without a path.
+`validate`, `plan`, `run` and `fork` take the values as flags. The recipe may
+also be a standard workflow (`std:NAME@N`), which runs on its own with the
+working directory as its repository, once everything it leaves open is bound
+(an agent profile left `~` is stated by a recipe, never bound by a flag).
+
+```bash
+splinter run recipes/read.yaml --out runs/read \
+  --input docs=/archive/contracts --model judge=hosted:org/judge --param passages=2
+```
+
+| Flag | Binds |
+|---|---|
+| `--param NAME=VALUE` | a parameter's value, read as YAML and checked against the type the recipe declares |
+| `--model ROLE=CONNECTION:MODEL` | a model role, replacing the one the recipe gives or leaves `~` |
+| `--input NAME=PATH` | an input declared without a path, to a file or directory of this machine; repeat the flag to bind several paths |
+| `--bindings FILE` | all three from a `splinter.bindings/v1` file, YAML or JSON |
+
+```yaml
+schema: splinter.bindings/v1
+inputs: { documents: [/archive/contracts, /archive/policies] }
+models: { student: "brain:Qwen/Qwen3-4B" }
+params: { train: false }
+```
+
+The recipe's own values come first, then the file's, then the flags'; a flag
+that repeats a key of the file wins. Every problem with the bindings is
+reported at once, before anything runs: a parameter, role or input the recipe
+does not have, a value of the wrong type, an input the recipe already gives a
+repository path, and everything the recipe leaves open that is not bound.
+
+A bound recipe is the recipe stating the same values: the run keeps it as
+`recipe.yaml`, so `resume`, `fork`, `verify` and every identity work without
+the flags. A recipe can never name a path outside its repository; only the
+person at the command line can, with `--input`. An input bound that way is
+copied into the run (never linked or read in place), one entry per path under
+the last component of the path, and pinned in the lock as `input:NAME` by the
+digest of the copy. The run's `origin.json` records the canonical paths. A
+symbolic link in the input is refused, as is a path inside the run directory
+and two paths of the same name. A resume refuses an input that changed since
+the run started; when the path is gone altogether, it continues from the copy
+the run committed.
+
+An input bound this way is a `files` product for the stages that consume
+products (`source.ingest`, `agent` over its items, ...). A stage that reads a
+repository path itself (`tasks.pin`'s collection, `dataset.text`,
+`dataset.import`, Harbor job directories) needs an input with a path.
+
 ## Studies
 
 An experiment of several arms and seeds is one recipe whose parameters say

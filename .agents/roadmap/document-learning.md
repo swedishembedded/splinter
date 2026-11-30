@@ -115,7 +115,7 @@ its own commit. A new file stays under the 800-line limit; `task_ops.rs` and
 
 | # | Work | Acceptance | Status |
 |---|---|---|---|
-| DL-1 | Runtime bindings and standalone standard workflows | the target commands validate, plan and resume with flags alone | open |
+| DL-1 | Runtime bindings and standalone standard workflows | the target commands validate, plan and resume with flags alone | done: `bindings::apply` is the one binder (`study::with_params` deleted); `--input`, `--model`, `--param`, `--bindings` on `validate`, `plan`, `run` and `fork`; `std:NAME@N` accepted as the recipe. An input without a path is `External`, recorded in `origin.json`, pinned as `input:NAME` and copied by the existing capture, one entry per path under the path's last component. Every role left `~` must be bound even where only a stage a `when:` leaves out uses it. Today's standard workflows each leave an agent profile `~`, which no flag binds, so none is yet complete from flags alone (the document workflow of DL-7 has no profile). Tests: `crates/factory/tests/it/bindings.rs` (a bound recipe plans as the recipe stating its values; every unknown, ill-typed or missing binding in one report; an external directory is copied, pinned and recorded; a symbolic link, a path inside the run and a changed input refused; a resume without flags, also after the path is gone), `crates/splinter/tests/it/factory_cli.rs` (the binary binds a recipe by flags and by file with the flag winning, and a standard workflow names everything it needs) |
 | DL-2 | Corpus preparation: one document reader, `source.prepare`, `source.split` | a mixed corpus becomes partitioned, deduplicated, scrubbed documents with terms | open |
 | DL-3 | Catalogue files, windowed fanned-out generation, `collection.flatten`, `task.split` | a kind defined in a file is generated and graded with no rebuild; one changed document regenerates alone | open |
 | DL-4 | Teacher, judge, calibration and candidate in `answer.collect`; `judge.calibrate`; judged admission | judge-only kinds give verified records only under a calibrated judge | open |
@@ -265,8 +265,9 @@ is missing, with nothing claimed.
 - Nothing in this ledger has been built; the grounding was done by reading
   the code, not by running it. Not verified: the upper bound of a stage's
   `concurrency`; whether a role named only by stages a `when:` leaves out
-  must still be bound (decides whether `judge` is optional at the command
-  line); what `dataset.project` needs of the target's server when `max_block`
+  need not be bound (a role left `~` is bound today whatever uses it, so
+  `judge` is required at the command line; decides whether it becomes
+  optional); what `dataset.project` needs of the target's server when `max_block`
   is set and no trainer is configured (decides whether `--param train=false`
   is free of brain entirely); how brain treats a continued adapter of another
   rank.
