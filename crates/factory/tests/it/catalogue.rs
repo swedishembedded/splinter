@@ -1,0 +1,540 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright (c) 2026 Martin Schröder <info@swedishembedded.com>
+//
+// Swedish Embedded AB implements pipelines that turn any body of documents
+// into verified closed-book tasks, at the scale of a whole archive, for its
+// clients. If your team needs expertise in task synthesis you can trust, you
+// can procure our services by sending an email to info@swedishembedded.com.
+
+//! Task kinds are data: a kind defined in a catalogue file of the repository
+//! is proposed, admitted, answered and graded with no rebuild; a bad
+//! catalogue is refused before anything runs. Generation scales by fan-out
+//! over documents and by windows inside one: a long document is covered
+//! window by window and its evidence still resolves against the whole
+//! document; one changed document regenerates alone, a changed catalogue
+//! regenerates every document; the collection of collections a fan-out makes
+//! flattens into one, and tasks split into two sides that share no
+//! near-duplicate.
+
+use std::collections::{BTreeMap, BTreeSet};
+use std::path::Path;
+use std::sync::{Arc, Mutex};
+
+use serde_json::{json, Value};
+use splinter_agent::solve::Model;
+use splinter_core::factory::execution::ModelBinding;
+use splinter_core::factory::items::{ItemIndex, ITEMS_FILE};
+use splinter_factory::execute::Models;
+use splinter_factory::resolve::resolve;
+use splinter_factory::run::{fork, Factory, Services};
+use sven_sdk::model::{CompletionRequest, ModelProvider, ResponseEvent, ResponseStream};
+
+use crate::fakes::{FakeBackend, Outcome};
+use crate::repo::{connections, Repo};
+
+/// The catalogue of the repository: one kind that exists nowhere else.
+const PLANT: &str = "schema: splinter.task-catalogue/v1
+name: plant
+kinds:
+  - name: setpoint
+    brief: \"Write up to {count} questions, each asking for one pump speed the sections state. The reference is the speed with its unit.\"
+    answer: text
+    verifiers: [stated]
+";
+
+/// What the teacher is shown, and what it proposes about it.
+type Proposer = dyn Fn(&str) -> Value + Send + Sync;
+
+/// A model whose reply is a function of everything it was shown.
+struct Scripted(Arc<dyn Fn(&str) -> String + Send + Sync>);
+
+#[async_trait::async_trait]
+impl ModelProvider for Scripted {
+    fn name(&self) -> &str {
+        "scripted"
+    }
+    fn model_name(&self) -> &str {
+        "model-1"
+    }
+    async fn complete(&self, request: CompletionRequest) -> anyhow::Result<ResponseStream> {
+        let shown = serde_json::to_string(&request.messages).unwrap_or_default();
+        let reply = (self.0)(&shown);
+        Ok(Box::pin(futures::stream::iter(vec![
+            Ok(ResponseEvent::TextDelta(reply)),
+            Ok(ResponseEvent::Done),
+        ])))
+    }
+}
+
+/// A teacher that proposes what `proposer` makes of each request, and
+/// remembers each request it was sent; and a student that gives one answer.
+struct Room {
+    teacher: Arc<Scripted>,
+    student: Arc<Scripted>,
+    requests: Arc<Mutex<Vec<String>>>,
+}
+
+impl Room {
+    fn new(proposer: Arc<Proposer>, answer: &str) -> Self {
+        let requests = Arc::new(Mutex::new(Vec::new()));
+        let seen = Arc::clone(&requests);
+        let teacher = Scripted(Arc::new(move |shown| {
+            seen.lock().unwrap().push(shown.to_owned());
+            json!({ "tasks": proposer(shown) }).to_string()
+        }));
+        let answer = answer.to_owned();
+        Self {
+            teacher: Arc::new(teacher),
+            student: Arc::new(Scripted(Arc::new(move |_| answer.clone()))),
+            requests,
+        }
+    }
+
+    /// How many requests showed `needle`.
+    fn showing(&self, needle: &str) -> usize {
+        let escaped = needle.replace('"', "\\\"");
+        self.requests
+            .lock()
+            .unwrap()
+            .iter()
+            .filter(|shown| shown.contains(&escaped))
+            .count()
+    }
+}
+
+impl Models for Room {
+    fn model(&self, binding: &ModelBinding) -> Result<Model, String> {
+        let provider = if binding.model == "org/teacher" {
+            &self.teacher
+        } else {
+            &self.student
+        };
+        Ok(Model::new(provider.clone(), "scripted/model-1"))
+    }
+}
+
+/// The sentence a document states of station `k`.
+fn fact(k: usize) -> String {
+    format!(
+        "The pump at station {k} runs at {} rpm under full load.",
+        1000 + 50 * k
+    )
+}
+
+/// A plain text of one section per station in `stations`.
+fn stations(stations: impl IntoIterator<Item = usize>) -> String {
+    let facts: Vec<String> = stations.into_iter().map(fact).collect();
+    facts.join("\n\n") + "\n"
+}
+
+/// A teacher that writes one task for each station sentence it is shown,
+/// citing the sentence by its position among the sections shown.
+fn pump_teacher() -> Arc<Proposer> {
+    Arc::new(|shown| {
+        let tasks: Vec<Value> = (1..=99)
+            .filter(|k| shown.contains(&fact(*k)))
+            .enumerate()
+            .map(|(position, k)| {
+                json!({
+                    "instruction": format!("At what speed does the pump at station {k} run under full load?"),
+                    "reference": format!("{} rpm", 1000 + 50 * k),
+                    "subject": format!("pump at station {k}"),
+                    "evidence": [{ "section": position, "quote": fact(k) }],
+                })
+            })
+            .collect();
+        Value::Array(tasks)
+    })
+}
+
+fn services<'a>(backend: &'a FakeBackend, room: &'a Room) -> Services<'a> {
+    Services {
+        backend,
+        trainer: None,
+        models: Some(room),
+        variables: None,
+        online: None,
+        build: splinter_core::build::BuildInfo::this_executable(),
+    }
+}
+
+/// `recipe` run over `repo` into `dir`.
+fn run_in(repo: &Repo, recipe: &str, room: &Room, dir: &Path) -> Result<(), String> {
+    let resolved = resolve(&repo.root, recipe, connections()).map_err(|e| e.0.join("\n"))?;
+    let backend = FakeBackend::with(Outcome::Pass);
+    let mut factory = Factory::open(&resolved, dir, services(&backend, room), "test")
+        .map_err(|e| e.to_string())?;
+    factory.run().map(|_| ()).map_err(|e| e.to_string())
+}
+
+fn run(repo: &Repo, recipe: &str, room: &Room) -> tempfile::TempDir {
+    let dir = tempfile::tempdir().unwrap();
+    run_in(repo, recipe, room, dir.path()).unwrap();
+    dir
+}
+
+fn json_of(path: &Path) -> Value {
+    serde_json::from_str(&std::fs::read_to_string(path).unwrap()).unwrap()
+}
+
+fn ids(product: &Path) -> Vec<String> {
+    let index: ItemIndex = serde_json::from_value(json_of(&product.join(ITEMS_FILE))).unwrap();
+    index.items.into_iter().map(|i| i.id).collect()
+}
+
+/// The generation and answering of the documents under `documents`, by the
+/// catalogue `catalogue`.
+fn single(catalogue: &str, extra: &str) -> String {
+    format!(
+        "schema: splinter.recipe/v2
+name: single
+inputs:
+  docs: {{ kind: files, path: documents }}
+models:
+  teacher: \"brain:org/teacher\"
+  student: \"brain:org/student\"
+stages:
+  - id: generated
+    uses: task.generate
+    inputs: {{ documents: $inputs.docs }}
+    with: {{ model: teacher, catalogue: {catalogue}{extra} }}
+  - id: answered
+    uses: answer.collect
+    foreach: $stages.generated.tasks
+    inputs: {{ task: $item }}
+    with: {{ model: student }}
+"
+    )
+}
+
+/// The stated verdict of the one answer to the one task generated from a
+/// document of a single station, as the student answers `answer`.
+fn setpoint_verdict(answer: &str) -> (Value, String) {
+    let repo = Repo::new();
+    repo.write("catalogues/plant.yaml", PLANT);
+    repo.write("documents/pumps.txt", &stations([1]));
+    let room = Room::new(pump_teacher(), answer);
+    let dir = run(&repo, &single("catalogues/plant.yaml", ""), &room);
+    let task = ids(&dir.path().join("generated")).remove(0);
+    let kind = json_of(&dir.path().join("generated").join(&task).join("kind.json"));
+    let verdicts = json_of(
+        &dir.path()
+            .join("answered")
+            .join(&task)
+            .join("verdicts-0.json"),
+    );
+    let stated = verdicts
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|v| v["producer"]["name"] == "splinter-lab/reference-stated:lenient")
+        .expect("the kind's stated verdict");
+    (kind, stated["body"]["outcome"].as_str().unwrap().to_owned())
+}
+
+#[test]
+fn a_kind_defined_only_in_a_repository_catalogue_is_proposed_admitted_answered_and_graded() {
+    let (kind, passed) = setpoint_verdict("It runs at 1050 rpm.");
+    assert_eq!(kind["name"], "setpoint");
+    assert_eq!(passed, "pass");
+    assert_eq!(setpoint_verdict("It runs at 900 rpm.").1, "fail");
+}
+
+#[test]
+fn the_standard_catalogue_holds_the_code_graded_kinds_and_the_judged_ones_worth_their_cost() {
+    let text =
+        splinter_factory::stdlib::read_file(Path::new("."), "std:catalogues/knowledge@1.yaml")
+            .unwrap();
+    let catalogue = splinter_knowledge::tasks::catalogue_file::parse(&text).unwrap();
+    let kinds = |judged: bool| -> BTreeSet<&str> {
+        catalogue
+            .kinds()
+            .filter(|k| k.needs_judge() == judged)
+            .map(|k| k.name.as_str())
+            .collect()
+    };
+    for graded_by_code in [
+        "recall",
+        "arithmetic",
+        "format",
+        "classify",
+        "retrieve",
+        "transform",
+    ] {
+        assert!(kinds(false).contains(graded_by_code), "{graded_by_code}");
+    }
+    for judged in [
+        "explain",
+        "combine",
+        "counterexample",
+        "multi-turn",
+        "summary",
+        "unanswerable",
+        "false-premise",
+    ] {
+        assert!(kinds(true).contains(judged), "{judged}");
+    }
+    // Written for any documents, and asking for what code can check.
+    for kind in ["summary", "unanswerable", "false-premise"] {
+        let brief = &catalogue.get(kind).unwrap().brief;
+        assert!(
+            brief.contains("quote") && brief.contains("word for word"),
+            "{brief}"
+        );
+        assert!(!brief.to_lowercase().contains("letter"), "{brief}");
+    }
+}
+
+/// What `resolve` says of the recipe `single(catalogue, extra)` over a
+/// repository whose catalogue file holds `text`.
+fn refused(text: &str, extra: &str) -> String {
+    let repo = Repo::new();
+    repo.write("catalogues/mine.yaml", text);
+    repo.write("documents/pumps.txt", &stations([1]));
+    resolve(
+        &repo.root,
+        &single("catalogues/mine.yaml", extra),
+        connections(),
+    )
+    .unwrap_err()
+    .0
+    .join("\n")
+}
+
+#[test]
+fn an_unknown_kind_an_invalid_kind_and_a_catalogue_of_another_schema_are_refused() {
+    let why = refused(PLANT, ", kinds: [setpoint, nonesuch]");
+    assert!(why.contains("nonesuch"), "{why}");
+
+    let other = PLANT.replace("splinter.task-catalogue/v1", "splinter.task-catalogue/v9");
+    let why = refused(&other, "");
+    assert!(why.contains("splinter.task-catalogue/v9"), "{why}");
+
+    // Every problem of the file is reported at once.
+    let broken = "schema: splinter.task-catalogue/v1
+name: broken
+include: [recall, nonesuch]
+kinds:
+  - { name: ungraded, brief: \"Ask.\", answer: text, verifiers: [] }
+  - { name: runs-code, brief: \"Ask.\", answer: program, verifiers: [stated] }
+";
+    let why = refused(broken, "");
+    for named in ["nonesuch", "ungraded", "runs-code"] {
+        assert!(why.contains(named), "{named} is not reported in {why}");
+    }
+}
+
+/// Seven sections, three to a request: three windows, each shown once, and
+/// every task's evidence is where its quote is in the whole document.
+#[test]
+fn a_long_document_is_covered_window_by_window_and_its_evidence_resolves_in_the_whole() {
+    let text = stations(1..=7);
+    let recipe = single("catalogues/plant.yaml", ", sections_per_request: 3");
+    let repo = Repo::new();
+    repo.write("catalogues/plant.yaml", PLANT);
+    repo.write("documents/pumps.txt", &text);
+    let room = Room::new(pump_teacher(), "Any answer.");
+    let dir = run(&repo, &recipe, &room);
+
+    assert_eq!(room.requests.lock().unwrap().len(), 3, "one per window");
+    let tasks = ids(&dir.path().join("generated"));
+    assert_eq!(tasks.len(), 7, "every section was asked about: {tasks:?}");
+    for k in 1..=7 {
+        let task = tasks
+            .iter()
+            .find(|id| {
+                let task = json_of(&dir.path().join("generated").join(id).join("task.json"));
+                task["instruction"]
+                    .as_str()
+                    .unwrap()
+                    .contains(&format!("station {k} "))
+            })
+            .unwrap_or_else(|| panic!("no task about station {k}"));
+        let task = json_of(&dir.path().join("generated").join(task).join("task.json"));
+        let (start, end) = (
+            task["evidence"][0]["start"].as_u64().unwrap() as usize,
+            task["evidence"][0]["end"].as_u64().unwrap() as usize,
+        );
+        assert_eq!(&text[start..end], fact(k), "the span is in the whole text");
+    }
+
+    // The most windows asked of a document are spread from its first to its last.
+    let capped = single(
+        "catalogues/plant.yaml",
+        ", sections_per_request: 3, max_requests: 2",
+    );
+    let room = Room::new(pump_teacher(), "Any answer.");
+    let dir = run(&repo, &capped, &room);
+    assert_eq!(room.requests.lock().unwrap().len(), 2);
+    assert_eq!(ids(&dir.path().join("generated")).len(), 4);
+}
+
+const FANNED: &str = "schema: splinter.recipe/v2
+name: fanned
+inputs:
+  docs: { kind: files, path: documents }
+models:
+  teacher: \"brain:org/teacher\"
+  student: \"brain:org/student\"
+stages:
+  - id: corpus
+    uses: source.prepare
+    inputs: { documents: $inputs.docs }
+    with: { min_chars: 20 }
+  - id: tasks
+    uses: task.generate
+    foreach: $stages.corpus.corpus
+    inputs: { documents: [$item] }
+    with: { model: teacher, catalogue: catalogues/plant.yaml }
+  - id: flat
+    uses: collection.flatten
+    inputs: { collections: $stages.tasks.tasks }
+  - id: answered
+    uses: answer.collect
+    foreach: $stages.flat.collection
+    inputs: { task: $item }
+    with: { model: student }
+";
+
+#[test]
+fn over_a_fan_out_one_changed_document_regenerates_alone_and_a_changed_catalogue_regenerates_all() {
+    let repo = Repo::new();
+    repo.write("catalogues/plant.yaml", PLANT);
+    for k in 1..=3 {
+        repo.write(&format!("documents/station-{k}.txt"), &stations([k]));
+    }
+    let room = Room::new(pump_teacher(), "Any answer.");
+    let first = run(&repo, FANNED, &room);
+
+    // One task per document, named by its document and itself, and each
+    // answered and graded: the fan-out's collections are one collection.
+    let flat = ids(&first.path().join("flat"));
+    assert_eq!(flat.len(), 3, "{flat:?}");
+    assert_eq!(flat.iter().collect::<BTreeSet<_>>().len(), 3);
+    assert!(flat.iter().all(|id| id.contains("--")), "{flat:?}");
+    assert_eq!(ids(&first.path().join("answered")), flat);
+    let again = run(&repo, FANNED, &Room::new(pump_teacher(), "Any answer."));
+    assert_eq!(ids(&again.path().join("flat")), flat, "ids are stable");
+    for id in &flat {
+        assert!(first
+            .path()
+            .join("answered")
+            .join(id)
+            .join("verdicts-0.json")
+            .is_file());
+        let kind = json_of(&first.path().join("flat").join(id).join("kind.json"));
+        assert_eq!(kind["name"], "setpoint");
+    }
+    let asked = |room: &Room| -> Vec<usize> { (1..=3).map(|k| room.showing(&fact(k))).collect() };
+    assert_eq!(asked(&room), [1, 1, 1]);
+
+    // A document that changes is the only one asked about again.
+    repo.write(
+        "documents/station-2.txt",
+        &(stations([2]) + "\nThe pump logs are kept in the east office.\n"),
+    );
+    let second = tempfile::tempdir().unwrap();
+    fork(first.path(), second.path()).unwrap();
+    run_in(&repo, FANNED, &room, second.path()).unwrap();
+    assert_eq!(asked(&room), [1, 2, 1]);
+
+    // A changed catalogue is a changed file every document is generated by.
+    repo.write(
+        "catalogues/plant.yaml",
+        &PLANT.replace("one pump speed", "one speed of a pump"),
+    );
+    let third = tempfile::tempdir().unwrap();
+    fork(second.path(), third.path()).unwrap();
+    run_in(&repo, FANNED, &room, third.path()).unwrap();
+    assert_eq!(asked(&room), [2, 3, 2]);
+}
+
+/// A tasks collection of `instructions` (by item id), each a task of the
+/// answered-closed-book fixture asking that.
+fn tasks_of(repo: &Repo, instructions: &BTreeMap<String, String>) {
+    let fixture =
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/it/fixtures/closed-book/recall.json");
+    let task: Value = json_of(&fixture);
+    for (id, instruction) in instructions {
+        let mut task = task.clone();
+        task["instruction"] = json!(instruction);
+        repo.write(
+            &format!("questions/{id}/task.json"),
+            &serde_json::to_string_pretty(&task).unwrap(),
+        );
+    }
+}
+
+// seed: which side a task is on is the seed's draw; the pairs below are
+// built so that this seed puts one of them on each side.
+const SPLIT: &str = "schema: splinter.recipe/v2
+name: split
+inputs:
+  tasks: { kind: files, path: questions }
+stages:
+  - id: train
+    uses: task.split
+    inputs: { tasks: $inputs.tasks }
+    with: { seed: 5, percent: 50, side: train }
+  - id: held
+    uses: task.split
+    inputs: { tasks: $inputs.tasks }
+    with: { seed: 5, percent: 50, side: held_out }
+";
+
+/// Six questions each asked twice, by two tasks, and one other.
+fn pairs() -> BTreeMap<String, String> {
+    let mut tasks = BTreeMap::new();
+    for k in 1..=6 {
+        let question = format!("At what speed does the pump at station {k} run under full load?");
+        tasks.insert(format!("a-{k:02}"), question.clone());
+        tasks.insert(format!("b-{k:02}"), question);
+    }
+    tasks.insert("c-01".into(), "Which valve opens at six bar?".into());
+    tasks
+}
+
+#[test]
+fn the_sides_of_a_task_split_are_complementary_and_share_no_near_duplicate() {
+    let room = Room::new(pump_teacher(), "");
+    let sides = |tasks: &BTreeMap<String, String>| {
+        let repo = Repo::new();
+        tasks_of(&repo, tasks);
+        let dir = run(&repo, SPLIT, &room);
+        let held: ItemIndex =
+            serde_json::from_value(json_of(&dir.path().join("held").join(ITEMS_FILE))).unwrap();
+        (
+            ids(&dir.path().join("train")),
+            held.items.into_iter().map(|i| i.id).collect::<Vec<_>>(),
+            held.rejected,
+        )
+    };
+    let tasks = pairs();
+    let (train, held, dropped) = sides(&tasks);
+
+    // Every task is on one side, or dropped and listed with why.
+    let mut every: Vec<String> = train.iter().chain(&held).cloned().collect();
+    every.extend(dropped.iter().map(|d| d.id.clone()));
+    every.sort();
+    assert_eq!(every, tasks.keys().cloned().collect::<Vec<_>>());
+    assert!(!dropped.is_empty() && !train.is_empty() && !held.is_empty());
+    assert!(
+        dropped.iter().all(|d| d.reason.contains("repeats")),
+        "{dropped:?}"
+    );
+
+    // No question is asked on both sides.
+    let asked =
+        |side: &[String]| -> BTreeSet<&String> { side.iter().map(|id| &tasks[id]).collect() };
+    assert!(asked(&train).is_disjoint(&asked(&held)));
+
+    // A task that joins moves no other.
+    let mut more = tasks.clone();
+    more.insert(
+        "d-01".into(),
+        "Who keeps the pump logs of the east office?".into(),
+    );
+    let (train_more, held_more, _) = sides(&more);
+    assert!(train.iter().all(|id| train_more.contains(id)));
+    assert!(held.iter().all(|id| held_more.contains(id)));
+}

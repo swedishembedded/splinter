@@ -1,0 +1,50 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright (c) 2026 Martin Schröder <info@swedishembedded.com>
+#
+# The task kinds the standard document-learning workflow generates, for any
+# documents: manuals, papers, archives, legislation, correspondence. The
+# kinds code can grade come first; the judged ones are those worth what a
+# judge costs. A repository that wants other kinds copies this file and
+# changes it; a stage names its own with `catalogue:`.
+schema: splinter.task-catalogue/v1
+name: knowledge
+include:
+  - recall
+  - arithmetic
+  - format
+  - classify
+  - retrieve
+  - transform
+  - explain
+  - combine
+  - counterexample
+  - multi-turn
+kinds:
+  - name: summary
+    brief: >-
+      Write up to {count} requests to summarize one matter the sections treat. Each request
+      names the matter itself, so that someone who has never seen the documents knows what is
+      asked. The reference is a summary of two or three sentences, in the sections' own words,
+      that states nothing the sections do not state. Cite the sections the summary rests on, and
+      quote the passage it rests on word for word.
+    answer: text
+    verifiers: [judged, grounding]
+  - name: unanswerable
+    brief: >-
+      Write up to {count} questions about a matter the sections treat, each asking for one detail
+      the sections never give: a figure, a date, a name or a reason. Each question names its
+      subject and stands on its own. The reference says what the sections do state about the
+      matter, in their own words, and then that they do not give the detail asked for. Cite the
+      section that treats the matter, and quote the passage that comes closest to the detail
+      word for word.
+    answer: text
+    verifiers: [judged, grounding]
+  - name: false-premise
+    brief: >-
+      Write up to {count} questions that rest on a premise the sections contradict: a wrong
+      figure, date, name, cause or order of events, stated as fact inside the question. Each
+      question names its subject and stands on its own. The reference corrects the premise by
+      stating, in the sections' own words, what they say instead. Cite the section that
+      contradicts the premise, and quote the contradicting passage word for word.
+    answer: text
+    verifiers: [judged, grounding]

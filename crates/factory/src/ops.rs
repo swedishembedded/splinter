@@ -29,6 +29,8 @@
 //! | `train.online` | `tasks`, `start` (model, optional) | `model` ([`crate::run::online`]) |
 //! | `source.prepare` | `documents` (files, many) | `corpus` ([`crate::source_ops`]) |
 //! | `source.split` | `corpus` | `corpus` ([`crate::source_ops`]) |
+//! | `collection.flatten` | `collections` (files) | `collection` ([`crate::collection_ops`]) |
+//! | `task.split` | `tasks` (files) | `tasks` ([`crate::collection_ops`]) |
 //! | `source.ingest` | `documents` (files) | `sections` ([`crate::knowledge_ops`]) |
 //! | `knowledge.admit` | `sections`, `proposals` | `knowledge` ([`crate::knowledge_ops`]) |
 //! | `knowledge.query` | `sections` | `passages` ([`crate::knowledge_ops`]) |
@@ -589,6 +591,8 @@ pub fn registry() -> Registry {
         .with(crate::harness_op::HarnessOp)
         .with(crate::source_ops::Prepare)
         .with(crate::source_ops::Split)
+        .with(crate::collection_ops::Flatten)
+        .with(crate::collection_ops::Split)
         .with(crate::knowledge_ops::Ingest)
         .with(crate::knowledge_ops::Admit)
         .with(crate::knowledge_ops::Query)

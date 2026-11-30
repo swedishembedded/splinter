@@ -51,39 +51,63 @@ impl ModelProvider for Reply {
     }
 }
 
-/// The recipe's teacher (a hosted model) proposes `proposal`; its student
-/// (a brain model) answers `answer`.
+/// The teacher (a hosted model) proposes one task about the guide's logging
+/// section wherever it is shown, citing the section by its position among
+/// those shown; the student (a brain model) answers `answer`.
 struct Classroom {
-    proposal: Arc<Reply>,
+    teacher: Arc<Teacher>,
     answer: Arc<Reply>,
+}
+
+struct Teacher;
+
+#[async_trait::async_trait]
+impl ModelProvider for Teacher {
+    fn name(&self) -> &str {
+        "scripted"
+    }
+    fn model_name(&self) -> &str {
+        "teacher-1"
+    }
+    async fn complete(&self, request: CompletionRequest) -> anyhow::Result<ResponseStream> {
+        let shown = serde_json::to_string(&request.messages).unwrap_or_default();
+        let tasks = match shown.find(QUOTE) {
+            Some(at) => {
+                let position = shown[..at].matches("position\\\":").count() - 1;
+                serde_json::json!([{
+                    "instruction": "How many logs does the example tool keep?",
+                    "subject": "example tool",
+                    "reference": "the last 7 logs",
+                    "evidence": [{ "section": position, "quote": QUOTE }],
+                }])
+            }
+            None => serde_json::json!([]),
+        };
+        let reply = serde_json::json!({ "tasks": tasks }).to_string();
+        Ok(Box::pin(futures::stream::iter(vec![
+            Ok(ResponseEvent::TextDelta(reply)),
+            Ok(ResponseEvent::Done),
+        ])))
+    }
 }
 
 impl Models for Classroom {
     fn model(&self, binding: &ModelBinding) -> Result<Model, String> {
-        let provider = if binding.model.contains("deepseek") {
-            &self.proposal
+        let provider: Arc<dyn ModelProvider> = if binding.model.contains("deepseek") {
+            self.teacher.clone()
         } else {
-            &self.answer
+            self.answer.clone()
         };
-        Ok(Model::new(provider.clone(), "scripted/model-1"))
+        Ok(Model::new(provider, "scripted/model-1"))
     }
 }
 
-/// One task the teacher proposes from the template's guide, and the
-/// student's answer to it.
+/// The sentence of the template's guide the teacher's task is about.
 const QUOTE: &str = "The example tool writes its log to example.log and keeps the last 7 logs";
 
 fn classroom() -> Classroom {
-    // Section 3 of the guide is its logging section; the licence comments
-    // and the title come first.
-    let proposal = serde_json::json!({ "tasks": [{
-        "instruction": "How many logs does the example tool keep?",
-        "subject": "example tool",
-        "reference": "the last 7 logs",
-        "evidence": [{ "section": 3, "quote": QUOTE }],
-    }]});
     Classroom {
-        proposal: Arc::new(Reply(proposal.to_string())),
+        teacher: Arc::new(Teacher),
         answer: Arc::new(Reply("It keeps the last 7 logs.".into())),
     }
 }

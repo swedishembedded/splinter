@@ -1,0 +1,349 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright (c) 2026 Martin Schröder <info@swedishembedded.com>
+//
+// Swedish Embedded AB implements pipelines that turn any body of documents
+// into verified closed-book tasks, at the scale of a whole archive, for its
+// clients. If your team needs expertise in task synthesis you can trust, you
+// can procure our services by sending an email to info@swedishembedded.com.
+
+//! `task.generate`: closed-book tasks a generator model proposes from
+//! documents, admitted by code; see the module documentation of [`super`].
+//!
+//! The kinds are those of a catalogue file (`splinter.task-catalogue/v1`),
+//! pinned in the lock like every file a stage names, so a changed catalogue
+//! is a changed stage. Inside one document the sections are shown
+//! `sections_per_request` at a time, every window to every kind, and what a
+//! task cites is resolved against the whole document, which the task's item
+//! holds. Across documents, scale is `foreach`.
+
+use std::collections::BTreeMap;
+use std::sync::Arc;
+use std::time::Duration;
+
+use schemars::{schema_for, JsonSchema};
+use serde::{Deserialize, Serialize};
+use serde_json::{json, Value};
+use splinter_agent::proposer::SvenProposer;
+use splinter_core::clock::SystemClock;
+use splinter_core::factory::execution::Isolation;
+use splinter_core::factory::items::{item_id, Item, ItemIndex, ITEMS_FILE};
+use splinter_core::factory::operation::{
+    ArtifactKind, OperationDescriptor, Reproducibility, OPERATION_SCHEMA,
+};
+use splinter_core::source::{CapturedSource, Origin, PartContent};
+use splinter_core::terms::UsagePolicy;
+use splinter_knowledge::corpus::{read, ItemTerms, TERMS_FILE, TEXT_FIELD};
+use splinter_knowledge::tasks::catalogue_file::parse;
+use splinter_knowledge::tasks::dedup::Seen;
+use splinter_knowledge::tasks::{
+    windows, Catalogue, GenerationPolicy, ModelTaskGenerator, SourceText, TaskKind,
+    SECTIONS_PER_REQUEST,
+};
+
+use super::{port, runtime, runtimes, source_store, write, KIND_FILE, SOURCES_DIR, TASK_FILE};
+use crate::execute::{Call, Execute, Outcome};
+use crate::registry::OperationSpec;
+
+/// `task.generate`.
+pub const GENERATE: &str = "task.generate";
+
+/// The catalogue a stage that names none generates from.
+const STANDARD_CATALOGUE: &str = "std:catalogues/knowledge@1.yaml";
+
+fn standard_catalogue() -> String {
+    STANDARD_CATALOGUE.into()
+}
+
+/// `task.generate`'s parameters.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct GenerateParams {
+    /// The catalogue file (`splinter.task-catalogue/v1`) the kinds are
+    /// those of: a repository file, or a standard one (`std:PATH`).
+    #[serde(default = "standard_catalogue")]
+    pub catalogue: String,
+    /// The task kinds asked for, by name in the catalogue; every kind of it
+    /// a model can propose when this is not given.
+    #[serde(default)]
+    pub kinds: Option<Vec<String>>,
+    /// The generator model's role.
+    pub model: String,
+    /// Output tokens one request may generate (the generator's default
+    /// otherwise); a model that reasons before it answers needs more.
+    #[serde(default)]
+    pub max_output_tokens: Option<u64>,
+    /// How long one request may take, in seconds (the generator's default
+    /// otherwise).
+    #[serde(default)]
+    pub deadline_seconds: Option<u64>,
+    /// The most tasks one request asks for (the generator's default
+    /// otherwise).
+    #[serde(default)]
+    pub tasks_per_request: Option<usize>,
+    /// Sections of a document one request shows (3 otherwise); a longer
+    /// document is shown window by window.
+    #[serde(default)]
+    pub sections_per_request: Option<usize>,
+    /// The most windows asked of one document, each a request per kind; a
+    /// document with more windows is sampled from its first to its last.
+    /// Every window otherwise.
+    #[serde(default)]
+    pub max_requests: Option<usize>,
+    /// How many of a window's requests (one per kind) may be with the model
+    /// at once (the generator's default otherwise).
+    #[serde(default)]
+    pub requests_in_flight: Option<usize>,
+}
+
+/// The `task.generate` operation.
+pub struct Generate;
+
+fn generate_params(value: &Value) -> Result<GenerateParams, String> {
+    serde_json::from_value(value.clone()).map_err(|e| e.to_string())
+}
+
+/// The kinds `p` asks of `catalogue`, in the order named (the catalogue's
+/// order when none is named); why one cannot be.
+fn chosen<'c>(p: &GenerateParams, catalogue: &'c Catalogue) -> Result<Vec<&'c TaskKind>, String> {
+    let Some(names) = &p.kinds else {
+        let all: Vec<&TaskKind> = catalogue.kinds().filter(|k| k.model_proposable()).collect();
+        return if all.is_empty() {
+            Err("holds no kind a model can propose".into())
+        } else {
+            Ok(all)
+        };
+    };
+    if names.is_empty() {
+        return Err("`kinds` names no task kind".into());
+    }
+    let mut kinds: Vec<&TaskKind> = Vec::new();
+    let mut problems = Vec::new();
+    for name in names {
+        match catalogue.get(name) {
+            None => problems.push(format!("no task kind {name:?} in the catalogue")),
+            Some(kind) if !kind.model_proposable() => problems.push(format!(
+                "task kind {name:?} is built by code, not proposed by a model"
+            )),
+            Some(kind) if !kinds.iter().any(|k| k.name == kind.name) => kinds.push(kind),
+            Some(_) => {}
+        }
+    }
+    if problems.is_empty() {
+        Ok(kinds)
+    } else {
+        Err(problems.join("; "))
+    }
+}
+
+impl OperationSpec for Generate {
+    fn descriptor(&self) -> OperationDescriptor {
+        OperationDescriptor {
+            schema: OPERATION_SCHEMA.into(),
+            name: GENERATE.into(),
+            revision: 2,
+            summary: "closed-book tasks a generator proposes from documents, admitted by code"
+                .into(),
+            inputs: vec![port("documents", ArtifactKind::Files, true)],
+            outputs: vec![port("tasks", ArtifactKind::Files, false)],
+            parameters: serde_json::to_value(schema_for!(GenerateParams)).unwrap_or(Value::Null),
+            reproducibility: Reproducibility::Nondeterministic,
+            isolation: Isolation::Any,
+        }
+    }
+
+    fn check(&self, value: &Value) -> Result<(), String> {
+        let p = generate_params(value)?;
+        let nonzero = [
+            ("sections_per_request", p.sections_per_request),
+            ("max_requests", p.max_requests),
+            ("requests_in_flight", p.requests_in_flight),
+            ("tasks_per_request", p.tasks_per_request),
+        ];
+        match nonzero.iter().find(|(_, n)| *n == Some(0)) {
+            Some((name, _)) => Err(format!("{name} is at least 1")),
+            None => Ok(()),
+        }
+    }
+
+    fn files(&self, value: &Value) -> Vec<String> {
+        generate_params(value)
+            .map(|p| vec![p.catalogue])
+            .unwrap_or_default()
+    }
+
+    fn check_files(&self, value: &Value, files: &BTreeMap<String, String>) -> Vec<String> {
+        let Ok(p) = generate_params(value) else {
+            return Vec::new();
+        };
+        let Some(text) = files.get(&p.catalogue) else {
+            return Vec::new();
+        };
+        let said = |why: String| format!("{}: {why}", p.catalogue);
+        match parse(text) {
+            Err(e) => e.0.into_iter().map(said).collect(),
+            Ok(catalogue) => chosen(&p, &catalogue).err().map(said).into_iter().collect(),
+        }
+    }
+
+    fn sends_document_text(&self) -> bool {
+        true
+    }
+
+    fn model_roles(&self, value: &Value) -> Vec<String> {
+        generate_params(value)
+            .map(|p| vec![p.model])
+            .unwrap_or_default()
+    }
+
+    fn executor(&self) -> Option<&dyn Execute> {
+        Some(self)
+    }
+}
+
+/// The generator's policy as `p` states it.
+fn policy_of(p: &GenerateParams) -> GenerationPolicy {
+    let mut policy = GenerationPolicy::default();
+    if let Some(tokens) = p.max_output_tokens {
+        policy.max_output_tokens = Some(tokens);
+    }
+    if let Some(seconds) = p.deadline_seconds {
+        policy.deadline = Duration::from_secs(seconds);
+    }
+    if let Some(count) = p.tasks_per_request {
+        policy.tasks_per_request = count;
+    }
+    if let Some(count) = p.requests_in_flight {
+        policy.requests_in_flight = count;
+    }
+    policy
+}
+
+impl Execute for Generate {
+    fn implementation(&self) -> String {
+        format!("{GENERATE} 2")
+    }
+
+    fn execute(&self, call: &Call<'_>) -> Result<Outcome, String> {
+        let p = generate_params(call.params)?;
+        let model = call
+            .models
+            .get(&p.model)
+            .ok_or_else(|| format!("model role {} is not bound", p.model))?;
+        let text = call
+            .files
+            .get(&p.catalogue)
+            .ok_or_else(|| format!("{} is not pinned", p.catalogue))?;
+        let catalogue = parse(text).map_err(|e| format!("{}: {e}", p.catalogue))?;
+        let kinds = chosen(&p, &catalogue).map_err(|e| format!("{}: {e}", p.catalogue))?;
+        let state = tempfile::tempdir().map_err(|e| e.to_string())?;
+        let store = source_store(&state.path().join(SOURCES_DIR));
+        let offered = runtimes(
+            &state.path().join("sandbox"),
+            kinds.iter().filter_map(|k| k.runtime.as_deref()),
+        );
+        let policy = policy_of(&p);
+        let generator =
+            ModelTaskGenerator::new(Arc::new(SvenProposer::new(model.clone())), store.clone())
+                .with_policy(policy)
+                .with_runtimes(offered);
+        let mut found = Vec::new();
+        for root in call.inputs.get("documents").into_iter().flatten() {
+            found.extend(read(root, TEXT_FIELD).map_err(|e| e.to_string())?.documents);
+        }
+        let runtime = runtime()?;
+        let (mut items, mut rejected) = (Vec::new(), Vec::new());
+        for found in found {
+            let (document, media) = (found.path, found.media_type);
+            let terms = ItemTerms {
+                usage_policy: found.metadata.usage_policy.unwrap_or(UsagePolicy::Unknown),
+            };
+            let part = document.rsplit('/').next().unwrap_or(&document).to_owned();
+            let captured = CapturedSource::new(
+                Origin::Document {
+                    path: document.clone(),
+                },
+                vec![PartContent {
+                    name: part.clone(),
+                    media_type: media.into(),
+                    bytes: found.text.into_bytes(),
+                }],
+                &SystemClock,
+            )
+            .map_err(|e| format!("{document}: {e}"))?;
+            let id = store.put_source(&captured).map_err(|e| e.to_string())?;
+            let mut source = SourceText::load(&store, &id, &part).map_err(|e| e.to_string())?;
+            if let Some(title) = &found.metadata.title {
+                source = source.titled(title);
+            }
+            if let Some(author) = &found.metadata.author {
+                source = source.by(author);
+            }
+            let positions: Vec<usize> = (0..source.sections().len()).collect();
+            if positions.is_empty() {
+                rejected
+                    .push(json!({ "document": document, "reason": "the text has no sections" }));
+            }
+            // What the document's earlier windows made: shown to the model
+            // as tasks not to repeat, and held to by code.
+            let mut written: Vec<String> = Vec::new();
+            let mut seen = Seen::new(policy.shingle_words, policy.max_overlap);
+            let per_request = p.sections_per_request.unwrap_or(SECTIONS_PER_REQUEST);
+            for window in windows(&positions, per_request, p.max_requests) {
+                let shown = source.clone().select(window).map_err(|e| e.to_string())?;
+                let report = runtime
+                    .block_on(generator.generate_avoiding(
+                        &shown,
+                        &kinds,
+                        &BTreeMap::new(),
+                        &written,
+                    ))
+                    .map_err(|e| format!("{document}: {e}"))?;
+                for rejection in &report.rejections {
+                    rejected.push(json!({
+                        "document": document, "kind": rejection.kind, "index": rejection.index,
+                        "reason": format!("{:?}", rejection.reason), "detail": rejection.detail,
+                    }));
+                }
+                for generated in report.admitted {
+                    let instruction = generated.task.instruction.clone();
+                    if seen.repeats(&instruction).is_some() {
+                        rejected.push(json!({
+                            "document": document, "kind": generated.task.task.kind,
+                            "reason": "Repeat",
+                            "detail": "repeats a task admitted from another window of the document",
+                        }));
+                        continue;
+                    }
+                    seen.admit(&instruction);
+                    written.push(instruction);
+                    // Named by its content: the same task is the same item.
+                    let id = format!("{part}--{}", &generated.task.task.id.hex()[..16]);
+                    if !item_id(&id) {
+                        return Err(format!("{document}: a task cannot be named {id:?}"));
+                    }
+                    let kind = catalogue.get(&generated.task.task.kind).ok_or_else(|| {
+                        format!("{document}: no kind {}", generated.task.task.kind)
+                    })?;
+                    let dir = call.out.join(&id);
+                    std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+                    write(&dir.join(TASK_FILE), &generated.task)?;
+                    write(&dir.join(KIND_FILE), kind)?;
+                    write(&dir.join(TERMS_FILE), &terms)?;
+                    source_store(&dir.join(SOURCES_DIR))
+                        .put_source(&captured)
+                        .map_err(|e| e.to_string())?;
+                    items.push(Item {
+                        path: id.clone(),
+                        id,
+                    });
+                }
+            }
+        }
+        let lines: Vec<String> = rejected.iter().map(Value::to_string).collect();
+        std::fs::write(call.out.join("rejected.jsonl"), lines.join("\n") + "\n")
+            .map_err(|e| e.to_string())?;
+        let index = ItemIndex::new(items, Vec::new()).map_err(|e| e.to_string())?;
+        write(&call.out.join(ITEMS_FILE), &index)?;
+        Ok(Outcome::Produced)
+    }
+}

@@ -77,7 +77,7 @@ pub(crate) fn port(name: &str, kind: ArtifactKind) -> Port {
     }
 }
 
-fn no_params(value: &Value) -> Result<(), String> {
+pub(crate) fn no_params(value: &Value) -> Result<(), String> {
     match value.as_object() {
         Some(map) if map.is_empty() => Ok(()),
         _ => Err("takes no parameters".into()),
@@ -104,7 +104,7 @@ pub(crate) fn descriptor(
     }
 }
 
-fn empty_schema() -> Value {
+pub(crate) fn empty_schema() -> Value {
     json!({ "type": "object", "additionalProperties": false })
 }
 
@@ -260,7 +260,7 @@ impl OperationSpec for Admit {
     }
 }
 
-fn read_index(view: &Path) -> Result<ItemIndex, String> {
+pub(crate) fn read_index(view: &Path) -> Result<ItemIndex, String> {
     let path = view.join(ITEMS_FILE);
     let text = std::fs::read_to_string(&path).map_err(|e| format!("{}: {e}", path.display()))?;
     serde_json::from_str(&text).map_err(|e| format!("{}: {e}", path.display()))

@@ -81,8 +81,12 @@ pub fn load(path: &str, load: &dyn Fn(&str) -> Result<String, String>) -> Result
 }
 
 /// Every standard file a stage may name as `std:PATH` where it names a
-/// repository file: the schemas and prompts the standard workflows use.
+/// repository file: the catalogues, schemas and prompts the standard workflows use.
 pub const FILES: &[(&str, &str)] = &[
+    (
+        "catalogues/knowledge@1.yaml",
+        include_str!("../stdlib/catalogues/knowledge@1.yaml"),
+    ),
     (
         "prompts/describe@1.md",
         include_str!("../stdlib/prompts/describe@1.md"),

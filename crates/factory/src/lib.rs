@@ -42,6 +42,7 @@ pub mod bindings;
 pub mod budget;
 pub mod champion;
 pub mod collection;
+pub mod collection_ops;
 pub mod connections;
 pub mod curriculum_op;
 mod describe;
