@@ -1,0 +1,101 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "CorpusReport",
+  "description": "What a prepared corpus holds, at its root.",
+  "type": "object",
+  "properties": {
+    "documents": {
+      "description": "The ids of its documents, in order.",
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "families": {
+      "description": "Each family's documents, by family.",
+      "type": "object",
+      "additionalProperties": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        }
+      }
+    },
+    "redactions": {
+      "description": "How many secrets of each kind were removed from all documents.",
+      "type": "object",
+      "additionalProperties": {
+        "type": "integer",
+        "format": "uint32",
+        "minimum": 0
+      },
+      "default": {}
+    },
+    "rejected": {
+      "description": "The documents left out, in path order.",
+      "type": "array",
+      "default": [],
+      "items": {
+        "$ref": "#/$defs/RejectedDocument"
+      }
+    },
+    "schema": {
+      "description": "Always [`CORPUS_SCHEMA`].",
+      "type": "string"
+    },
+    "side": {
+      "description": "The side of a partition this corpus is (`train`, `validation`,\n`transfer`); absent for a corpus that was not partitioned.",
+      "type": [
+        "string",
+        "null"
+      ]
+    }
+  },
+  "additionalProperties": false,
+  "required": [
+    "schema",
+    "documents",
+    "families"
+  ],
+  "$defs": {
+    "RejectedDocument": {
+      "description": "A document left out, and why.",
+      "type": "object",
+      "properties": {
+        "path": {
+          "description": "Where it was read from.",
+          "type": "string"
+        },
+        "reason": {
+          "description": "Why it is not in the corpus.",
+          "$ref": "#/$defs/RejectionReason"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "path",
+        "reason"
+      ]
+    },
+    "RejectionReason": {
+      "description": "Why a document is not in the corpus.",
+      "oneOf": [
+        {
+          "description": "Its terms forbid training on it.",
+          "type": "string",
+          "const": "forbids_training"
+        },
+        {
+          "description": "It has fewer characters than the preparation asks for.",
+          "type": "string",
+          "const": "too_short"
+        },
+        {
+          "description": "It is not UTF-8 text.",
+          "type": "string",
+          "const": "not_text"
+        }
+      ]
+    }
+  }
+}

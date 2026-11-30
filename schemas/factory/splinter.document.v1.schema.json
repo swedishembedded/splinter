@@ -1,0 +1,175 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "DocumentRecord",
+  "description": "What a prepared document is, as its item records it.",
+  "type": "object",
+  "properties": {
+    "author": {
+      "description": "Its author, when stated.",
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "chars": {
+      "description": "Its length in characters.",
+      "type": "integer",
+      "format": "uint64",
+      "minimum": 0
+    },
+    "content": {
+      "description": "The digest of its stored text (after scrubbing): two documents with\none digest are one document.",
+      "$ref": "#/$defs/Digest"
+    },
+    "duplicates": {
+      "description": "The paths of the exact copies collapsed into it.",
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "family": {
+      "description": "The family of editions of one text it belongs to (documents of one\nfamily are never split apart).",
+      "type": "string"
+    },
+    "id": {
+      "description": "The document's item id, stable for its path and content.",
+      "type": "string"
+    },
+    "language": {
+      "description": "Its language, when stated.",
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "media_type": {
+      "description": "`text/markdown` or `text/plain`.",
+      "type": "string"
+    },
+    "path": {
+      "description": "Where it was read from, relative to the input; a record of a JSON\nLines file is `file#N`, N counting records from 1.",
+      "type": "string"
+    },
+    "redactions": {
+      "description": "How many secrets of each kind were removed from its text.",
+      "type": "object",
+      "additionalProperties": {
+        "type": "integer",
+        "format": "uint32",
+        "minimum": 0
+      }
+    },
+    "schema": {
+      "description": "Always [`DOCUMENT_SCHEMA`].",
+      "type": "string"
+    },
+    "source_url": {
+      "description": "Where it can be found, when stated.",
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "title": {
+      "description": "Its title, when stated.",
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "training": {
+      "description": "Whether training on it is permitted: what the usage policy gives,\nunless the document states otherwise.",
+      "$ref": "#/$defs/Permission"
+    },
+    "type": {
+      "description": "What kind of text it is (a letter, a manual), when stated.",
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "usage_policy": {
+      "description": "The usage policy it came under: the one stated for it, else the one\nthe preparation was given for documents that state none.",
+      "$ref": "#/$defs/UsagePolicy"
+    },
+    "year": {
+      "description": "The year it was written, when stated.",
+      "type": [
+        "integer",
+        "null"
+      ],
+      "format": "uint32",
+      "minimum": 0
+    }
+  },
+  "additionalProperties": false,
+  "required": [
+    "schema",
+    "id",
+    "path",
+    "media_type",
+    "content",
+    "chars",
+    "usage_policy",
+    "training",
+    "family"
+  ],
+  "$defs": {
+    "Digest": {
+      "description": "A content address: blake3 or sha256, 64 lowercase hex digits.",
+      "type": "string",
+      "pattern": "^(blake3|sha256):[0-9a-f]{64}$"
+    },
+    "Permission": {
+      "description": "Whether one kind of use is permitted.",
+      "oneOf": [
+        {
+          "description": "Explicitly allowed.",
+          "type": "string",
+          "const": "allowed"
+        },
+        {
+          "description": "Not stated, or not yet read: treated as not allowed.",
+          "type": "string",
+          "const": "unknown"
+        },
+        {
+          "description": "Explicitly forbidden.",
+          "type": "string",
+          "const": "forbidden"
+        }
+      ]
+    },
+    "UsagePolicy": {
+      "description": "The usage-policy classification a source's data is under: the label a\nperson states, mapped by [`UsagePolicy::terms`] onto the three axes of\n[`Terms`]. The mapping is a decision recorded here, not inferred:\n\n| label | training | commercial use | redistribution |\n|---|---|---|---|\n| `redistributable` | allowed | allowed | allowed |\n| `research_only` | allowed | forbidden | forbidden |\n| `noncommercial` | allowed | forbidden | allowed |\n| `restricted_DUA` | allowed | forbidden | forbidden, plus the condition that the data use agreement governs every use |\n| `unknown` | unknown | unknown | unknown |\n\n`unknown` fails closed: no axis is allowed, so no release made from it is\ndistributable. A label allows training only where the data holder permits\nit; a source whose licence forbids training has no label here and is\nstated as explicit [`Terms`] instead.",
+      "oneOf": [
+        {
+          "description": "Free to use, release and pass on.",
+          "type": "string",
+          "const": "redistributable"
+        },
+        {
+          "description": "Research use only: no commercial use, no redistribution.",
+          "type": "string",
+          "const": "research_only"
+        },
+        {
+          "description": "Any non-commercial use; may be passed on.",
+          "type": "string",
+          "const": "noncommercial"
+        },
+        {
+          "description": "Held under a data use agreement that restricts every use.",
+          "type": "string",
+          "const": "restricted_DUA"
+        },
+        {
+          "description": "Not stated or not read.",
+          "type": "string",
+          "const": "unknown"
+        }
+      ]
+    }
+  }
+}

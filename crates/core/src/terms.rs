@@ -19,10 +19,13 @@
 //! one that binds. Whether a release may be handed to others is decided from
 //! those terms by [`Terms::permits_unrestricted_release`].
 
+use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
 /// Whether one kind of use is permitted.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+#[derive(
+    Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize, JsonSchema,
+)]
 #[serde(rename_all = "snake_case")]
 pub enum Permission {
     /// Explicitly allowed.
@@ -61,7 +64,7 @@ pub enum Use {
 /// distributable. A label allows training only where the data holder permits
 /// it; a source whose licence forbids training has no label here and is
 /// stated as explicit [`Terms`] instead.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub enum UsagePolicy {
     /// Free to use, release and pass on.
     #[serde(rename = "redistributable")]

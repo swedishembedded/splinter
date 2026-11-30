@@ -14,6 +14,7 @@
 use schemars::{schema_for, Schema};
 
 use super::attempt::{AttemptReport, ATTEMPT_SCHEMA};
+use super::corpus::{CorpusReport, DocumentRecord, CORPUS_SCHEMA, DOCUMENT_SCHEMA};
 use super::execution::{ExecutionSpec, EXECUTION_SCHEMA};
 use super::identity::{StageIdentity, STAGE_SCHEMA};
 use super::items::{ItemIndex, ITEMS_SCHEMA};
@@ -38,6 +39,8 @@ pub fn all() -> Vec<(&'static str, Schema)> {
         (EVAL_SCHEMA, schema_for!(EvalResult)),
         (OPERATION_SCHEMA, schema_for!(OperationDescriptor)),
         (ITEMS_SCHEMA, schema_for!(ItemIndex)),
+        (CORPUS_SCHEMA, schema_for!(CorpusReport)),
+        (DOCUMENT_SCHEMA, schema_for!(DocumentRecord)),
     ]
 }
 

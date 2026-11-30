@@ -22,6 +22,8 @@
 //! * [`trial`] - how one executed trial ended: the one outcome classifier.
 //! * [`truncation`] - which limit ended an agent's run early, wherever it
 //!   ran: the one truncation classifier.
+//! * [`corpus`] - documents prepared to learn from: scrubbed, counted once,
+//!   grouped into families, with their terms.
 //! * [`product`] - trial results, datasets, model candidates and evaluation
 //!   results.
 //! * [`schemas`] - the JSON Schema of every contract, by its schema name.
@@ -29,6 +31,7 @@
 //! Nothing here performs I/O.
 
 pub mod attempt;
+pub mod corpus;
 pub mod execution;
 pub mod group;
 pub mod identity;

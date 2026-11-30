@@ -172,6 +172,71 @@ impl ModelBinding {
     pub fn reference(&self) -> String {
         format!("{}:{}", self.connection, self.model)
     }
+
+    /// Whether the endpoint is on this machine: its host is `localhost` or a
+    /// loopback address. A connection with no endpoint of its own (a
+    /// provider's default) is not local. Only what is local keeps what it is
+    /// sent from leaving the machine.
+    #[must_use]
+    pub fn is_local(&self) -> bool {
+        let Some(url) = self.url.as_deref() else {
+            return false;
+        };
+        let rest = url.split_once("://").map_or(url, |(_, rest)| rest);
+        let authority = rest.split(['/', '?', '#']).next().unwrap_or_default();
+        let host_port = authority.rsplit_once('@').map_or(authority, |(_, h)| h);
+        let host = match host_port.strip_prefix('[') {
+            Some(v6) => v6.split(']').next().unwrap_or_default(),
+            None => host_port.split(':').next().unwrap_or_default(),
+        };
+        host.eq_ignore_ascii_case("localhost")
+            || host
+                .parse::<std::net::IpAddr>()
+                .is_ok_and(|ip| ip.is_loopback())
+    }
+}
+
+#[cfg(test)]
+mod binding_spec {
+    use super::*;
+
+    fn at(url: Option<&str>) -> ModelBinding {
+        ModelBinding {
+            connection: "c".into(),
+            model: "m".into(),
+            protocol: Protocol::Openai,
+            url: url.map(str::to_owned),
+            token_env: None,
+            drop_headers: Vec::new(),
+            driver: None,
+        }
+    }
+
+    /// Loopback endpoints are local, whatever the port, path or user
+    /// information; a named host, a private address and a connection with
+    /// no endpoint are not.
+    #[test]
+    fn only_a_loopback_endpoint_is_local() {
+        for url in [
+            "http://127.0.0.1:8990/v1",
+            "http://localhost/v1",
+            "https://user@LOCALHOST:1/v1",
+            "http://[::1]:8990/v1",
+            "http://127.1.2.3/v1",
+        ] {
+            assert!(at(Some(url)).is_local(), "{url}");
+        }
+        for url in [
+            "https://example.invalid/v1",
+            "http://10.0.0.5:8990/v1",
+            "http://localhost.example.invalid/v1",
+            "https://127.0.0.1.example.invalid/v1",
+            "http://evil@example.invalid/127.0.0.1",
+        ] {
+            assert!(!at(Some(url)).is_local(), "{url}");
+        }
+        assert!(!at(None).is_local());
+    }
 }
 
 /// What the agent's sandbox may reach on the network.
