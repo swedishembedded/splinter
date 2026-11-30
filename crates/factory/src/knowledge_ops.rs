@@ -65,7 +65,7 @@ const TEXT: &str = "text.md";
 /// A section's provenance in its item.
 const SOURCE: &str = "source.json";
 
-fn port(name: &str, kind: ArtifactKind) -> Port {
+pub(crate) fn port(name: &str, kind: ArtifactKind) -> Port {
     Port {
         name: name.into(),
         kind,
@@ -81,7 +81,7 @@ fn no_params(value: &Value) -> Result<(), String> {
     }
 }
 
-fn descriptor(
+pub(crate) fn descriptor(
     name: &str,
     summary: &str,
     inputs: Vec<Port>,
@@ -105,12 +105,12 @@ fn empty_schema() -> Value {
     json!({ "type": "object", "additionalProperties": false })
 }
 
-fn write(path: &Path, value: &impl Serialize) -> Result<(), String> {
+pub(crate) fn write(path: &Path, value: &impl Serialize) -> Result<(), String> {
     let text = serde_json::to_string_pretty(value).map_err(|e| e.to_string())?;
     std::fs::write(path, text + "\n").map_err(|e| format!("{}: {e}", path.display()))
 }
 
-fn index(out: &Path, items: Vec<Item>) -> Result<(), String> {
+pub(crate) fn index(out: &Path, items: Vec<Item>) -> Result<(), String> {
     let index = ItemIndex::new(items, Vec::new()).map_err(|e| e.to_string())?;
     write(&out.join(ITEMS_FILE), &index)
 }

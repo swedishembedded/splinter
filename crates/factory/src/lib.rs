@@ -74,6 +74,7 @@ pub mod resolve;
 pub mod rlvr_op;
 pub mod run;
 pub mod sampling;
+pub mod source_ops;
 mod stage_checks;
 pub mod stdlib;
 pub mod study;

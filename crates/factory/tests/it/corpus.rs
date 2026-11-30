@@ -1,0 +1,331 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright (c) 2026 Martin Schröder <info@swedishembedded.com>
+//
+// Swedish Embedded AB implements corpus preparation that makes an
+// organisation's documents safe and fair to learn from, for its clients. If
+// your team needs expertise in preparing document collections for model
+// training, you can procure our services by sending an email to
+// info@swedishembedded.com.
+
+//! A mixed corpus becomes partitioned, deduplicated, scrubbed documents with
+//! terms (`source.prepare`, `source.split`), and every operation that reads
+//! documents reads a plain tree and a prepared corpus alike.
+
+use std::collections::{BTreeMap, BTreeSet};
+use std::path::Path;
+
+use serde_json::Value;
+use splinter_factory::execute::Models;
+use splinter_factory::resolve::resolve;
+use splinter_factory::run::{Factory, Services};
+
+use crate::fakes::{FakeBackend, Outcome};
+use crate::repo::{connections, Repo};
+
+const FIRST: &str = "# On industry\n\nI have received your favour of the tenth and enclose the bill of lading for the hogsheads of tobacco shipped on the brig Eliza, which should reach Havre within the month. Let me urge you to keep your accounts with great exactness, for the credit of a merchant rests upon the order of his books, and a careless clerk has ruined more houses than any storm at sea.\n";
+
+const SECOND_EDITION: &str = "# On industry, second edition\n\nI have received your favour of the tenth and enclose the bill of lading for the hogsheads of tobacco shipped on the brig Eliza, which should reach Havre within the month. Let me urge you to keep your accounts with great exactness, for the credit of a merchant rests upon the order of his books, and a careless clerk has ruined more houses than any storm at sea.\n\nI add that the winter has been mild.\n";
+
+const PUMP: &str = "The pump runs at 1450 rpm under full load and its seals must be replaced every two thousand hours of operation, as the manufacturer's service notes require.\n";
+
+const VALVE: &str = "# Valve\n\nThe relief valve opens at 6 bar. Service login: password=hunter2hunter2 for the maintenance panel.\n\nThe valve body is cast bronze.\n";
+
+const MANIFEST: &str = r#"{"path": "letters/first.md", "title": "On industry", "author": "A. Merchant", "year": 1790, "language": "en", "type": "letter", "source_url": "https://example.invalid/letters/1", "usage_policy": "redistributable"}
+{"path": "secret/forbidden.md", "usage_policy": "research_only", "training": "forbidden"}
+{"path": "dua/clinical.md", "usage_policy": "restricted_DUA"}
+{"path": "data/records.jsonl", "author": "Anon", "usage_policy": "noncommercial"}
+"#;
+
+/// About a dozen documents of every shape a corpus comes in: a letter, its
+/// exact copy and its second edition, a text with a planted credential, a
+/// JSON Lines file of three records, a text without metadata, one that
+/// forbids training, one under a data use agreement, an empty-ish one and
+/// a file that is no text; and the manifest, which is no document.
+fn fixture(repo: &Repo) {
+    repo.write("documents/letters/first.md", FIRST);
+    repo.write("documents/reprint/first.md", FIRST);
+    repo.write("documents/letters/first-second-edition.md", SECOND_EDITION);
+    repo.write("documents/manuals/pump.txt", PUMP);
+    repo.write("documents/manuals/valve.md", VALVE);
+    repo.write(
+        "documents/notes/readme",
+        "Store the spare filters on the second shelf of the cold room, never near the boiler.\n",
+    );
+    repo.write(
+        "documents/data/records.jsonl",
+        "{\"text\": \"The kettle in the staff room boils a full litre in about three minutes.\", \"title\": \"Kettle\"}\n\
+         {\"text\": \"The lift to the third floor is closed for inspection on the first Monday of each month.\"}\n\
+         {\"text\": \"Visitors sign the book at the front desk and are given a badge to wear until they leave.\"}\n",
+    );
+    repo.write(
+        "documents/secret/forbidden.md",
+        "The terms of this archive do not allow anything to be trained on its contents.\n",
+    );
+    repo.write(
+        "documents/dua/clinical.md",
+        "Patients in the trial were seen weekly and their blood pressure was recorded at each visit.\n",
+    );
+    repo.write(
+        "documents/plain/nometa.txt",
+        "The canteen opens at half past seven and serves hot meals until two in the afternoon.\n",
+    );
+    repo.write("documents/tiny.txt", "ok\n");
+    repo.write("documents/manifest.jsonl", MANIFEST);
+    std::fs::write(
+        repo.root.join("documents/image.bin"),
+        [0xff, 0xfe, 0x00, 0x80],
+    )
+    .unwrap();
+}
+
+// seed: which side a family is on is the seed's draw; these values leave a
+// document on every side of the fixture and nothing else depends on them.
+const PREPARED: &str = "schema: splinter.recipe/v2
+name: prepared
+inputs:
+  docs: { kind: files, path: documents }
+stages:
+  - id: corpus
+    uses: source.prepare
+    inputs: { documents: $inputs.docs }
+    with: { usage_policy: noncommercial, min_chars: 20 }
+  - id: train
+    uses: source.split
+    inputs: { corpus: $stages.corpus.corpus }
+    with: { seed: 7, validation_percent: 30, transfer_percent: 30, side: train }
+  - id: validation
+    uses: source.split
+    inputs: { corpus: $stages.corpus.corpus }
+    with: { seed: 7, validation_percent: 30, transfer_percent: 30, side: validation }
+  - id: transfer
+    uses: source.split
+    inputs: { corpus: $stages.corpus.corpus }
+    with: { seed: 7, validation_percent: 30, transfer_percent: 30, side: transfer }
+";
+
+fn services<'a>(backend: &'a FakeBackend, models: Option<&'a dyn Models>) -> Services<'a> {
+    Services {
+        backend,
+        trainer: None,
+        models,
+        variables: None,
+        online: None,
+        build: splinter_core::build::BuildInfo::this_executable(),
+    }
+}
+
+/// Run `recipe` over the repository into a fresh run directory.
+fn run(
+    repo: &Repo,
+    recipe: &str,
+    models: Option<&dyn Models>,
+) -> (tempfile::TempDir, Result<(), String>) {
+    let resolved = resolve(&repo.root, recipe, connections()).unwrap();
+    let backend = FakeBackend::with(Outcome::Pass);
+    let dir = tempfile::tempdir().unwrap();
+    let result = Factory::open(&resolved, dir.path(), services(&backend, models), "test")
+        .unwrap()
+        .run()
+        .map(|_| ())
+        .map_err(|e| e.to_string());
+    (dir, result)
+}
+
+fn prepared(repo: &Repo) -> tempfile::TempDir {
+    let (dir, result) = run(repo, PREPARED, None);
+    result.unwrap();
+    dir
+}
+
+fn json(path: &Path) -> Value {
+    serde_json::from_str(&std::fs::read_to_string(path).unwrap()).unwrap()
+}
+
+/// Each document record of the prepared corpus `stage`, by origin path.
+fn records(run: &Path, stage: &str) -> BTreeMap<String, Value> {
+    let index = json(&run.join(stage).join("items.json"));
+    index["items"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|item| {
+            let record = json(
+                &run.join(stage)
+                    .join(item["path"].as_str().unwrap())
+                    .join("document.json"),
+            );
+            (record["path"].as_str().unwrap().to_owned(), record)
+        })
+        .collect()
+}
+
+/// Every file under `dir`, by relative path.
+fn tree(dir: &Path) -> BTreeMap<String, Vec<u8>> {
+    fn walk(root: &Path, dir: &Path, out: &mut BTreeMap<String, Vec<u8>>) {
+        for entry in std::fs::read_dir(dir).unwrap() {
+            let path = entry.unwrap().path();
+            if path.is_dir() {
+                walk(root, &path, out);
+            } else {
+                let relative = path.strip_prefix(root).unwrap().to_string_lossy();
+                out.insert(relative.into_owned(), std::fs::read(&path).unwrap());
+            }
+        }
+    }
+    let mut out = BTreeMap::new();
+    walk(dir, dir, &mut out);
+    out
+}
+
+#[test]
+fn a_mixed_corpus_is_prepared_into_deduplicated_scrubbed_documents_with_terms() {
+    let repo = Repo::new();
+    fixture(&repo);
+    let dir = prepared(&repo);
+    let documents = records(dir.path(), "corpus");
+
+    let paths: Vec<&str> = documents.keys().map(String::as_str).collect();
+    assert_eq!(
+        paths,
+        [
+            "data/records.jsonl#1",
+            "data/records.jsonl#2",
+            "data/records.jsonl#3",
+            "dua/clinical.md",
+            "letters/first-second-edition.md",
+            "letters/first.md",
+            "manuals/pump.txt",
+            "manuals/valve.md",
+            "notes/readme",
+            "plain/nometa.txt",
+        ],
+        "the manifest, the copy and the three refused files are no documents"
+    );
+
+    let first = &documents["letters/first.md"];
+    assert_eq!(first["duplicates"], serde_json::json!(["reprint/first.md"]));
+    assert_eq!(first["title"], "On industry");
+    assert_eq!(first["author"], "A. Merchant");
+    assert_eq!(first["year"], 1790);
+    assert_eq!(first["type"], "letter");
+    assert_eq!(first["usage_policy"], "redistributable");
+    assert_eq!(documents["data/records.jsonl#1"]["title"], "Kettle");
+    assert_eq!(documents["data/records.jsonl#2"]["author"], "Anon");
+    assert_eq!(
+        documents["dua/clinical.md"]["usage_policy"],
+        "restricted_DUA"
+    );
+    assert_eq!(
+        documents["plain/nometa.txt"]["usage_policy"], "noncommercial",
+        "a document that states no terms takes the preparation's"
+    );
+
+    // Two editions of one text are one family; nothing else shares one.
+    assert_eq!(
+        first["family"],
+        documents["letters/first-second-edition.md"]["family"]
+    );
+    let families: BTreeSet<&str> = documents
+        .values()
+        .map(|d| d["family"].as_str().unwrap())
+        .collect();
+    assert_eq!(families.len(), documents.len() - 1);
+
+    // The credential is gone from the stored text and counted.
+    let valve = &documents["manuals/valve.md"];
+    assert_eq!(valve["redactions"], serde_json::json!({ "credential": 1 }));
+    let stored = std::fs::read_to_string(
+        dir.path()
+            .join("corpus")
+            .join(valve["id"].as_str().unwrap())
+            .join("text.md"),
+    )
+    .unwrap();
+    assert!(!stored.contains("hunter2hunter2"), "{stored}");
+    assert!(stored.contains("[REDACTED:credential]"), "{stored}");
+
+    let report = json(&dir.path().join("corpus/corpus.json"));
+    assert_eq!(report["schema"], "splinter.corpus/1");
+    assert_eq!(report["redactions"], serde_json::json!({ "credential": 1 }));
+    let rejected: BTreeMap<&str, &str> = report["rejected"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|r| (r["path"].as_str().unwrap(), r["reason"].as_str().unwrap()))
+        .collect();
+    assert_eq!(
+        rejected,
+        BTreeMap::from([
+            ("image.bin", "not_text"),
+            ("secret/forbidden.md", "forbids_training"),
+            ("tiny.txt", "too_short"),
+        ])
+    );
+
+    // The same documents prepare to the same bytes.
+    let again = prepared(&repo);
+    // The product's own manifest names the run; the documents are the bytes.
+    let (a, b) = (
+        tree(&dir.path().join("corpus")),
+        tree(&again.path().join("corpus")),
+    );
+    for name in ["manifest.json", "stage.json"] {
+        assert!(a.contains_key(name), "{name}");
+    }
+    let content = |t: BTreeMap<String, Vec<u8>>| -> BTreeMap<String, Vec<u8>> {
+        t.into_iter()
+            .filter(|(name, _)| name != "manifest.json" && name != "stage.json")
+            .collect()
+    };
+    assert!(
+        content(a) == content(b),
+        "the same documents prepare to other bytes"
+    );
+}
+
+/// The side of every document of the three split stages, by origin path.
+fn sides(run: &Path) -> BTreeMap<String, &'static str> {
+    let mut out = BTreeMap::new();
+    for side in ["train", "validation", "transfer"] {
+        for path in records(run, side).into_keys() {
+            assert_eq!(
+                out.insert(path.clone(), side),
+                None,
+                "{path} is on two sides"
+            );
+        }
+        assert_eq!(json(&run.join(side).join("corpus.json"))["side"], side);
+    }
+    out
+}
+
+#[test]
+fn whole_families_are_partitioned_and_a_new_document_moves_no_other() {
+    let repo = Repo::new();
+    fixture(&repo);
+    let dir = prepared(&repo);
+    let before = sides(dir.path());
+
+    let all: BTreeSet<String> = records(dir.path(), "corpus").into_keys().collect();
+    assert_eq!(before.keys().cloned().collect::<BTreeSet<_>>(), all);
+    assert_eq!(
+        before["letters/first.md"], before["letters/first-second-edition.md"],
+        "two editions never straddle a split"
+    );
+    for side in ["train", "validation", "transfer"] {
+        assert!(
+            before.values().any(|s| *s == side),
+            "the fixture reaches {side}: {before:?}"
+        );
+    }
+
+    repo.write(
+        "documents/extra/new.txt",
+        "The loading bay is open to deliveries between six and ten in the morning only.\n",
+    );
+    let after = sides(prepared(&repo).path());
+    assert_eq!(after.len(), before.len() + 1);
+    for (path, side) in &before {
+        assert_eq!(after[path], *side, "{path} moved");
+    }
+}

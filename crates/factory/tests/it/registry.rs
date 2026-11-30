@@ -39,6 +39,8 @@ fn the_registry_holds_exactly_the_documented_operations() {
         "practice.reproduce",
         "promotion",
         "source.ingest",
+        "source.prepare",
+        "source.split",
         "task.generate",
         "task.mutate",
         "tasks.pin",

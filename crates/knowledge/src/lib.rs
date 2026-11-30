@@ -11,6 +11,8 @@
 //!   for Markdown, at paragraphs otherwise.
 //! * [`claims`] - what a person taught an agent in conversation: proposals
 //!   by a model, rulings by code, and the ledger that keeps them.
+//! * [`corpus`] - the one document reader: a plain tree or a prepared corpus
+//!   read alike, families of editions, and secrets scrubbed.
 //! * [`concepts`] - the concepts a task exercises: those it declares, else
 //!   the (source, section) pairs its evidence falls in, else its kind.
 //! * [`material`] - what a teacher is shown of a task: the source
@@ -62,6 +64,7 @@ pub mod capture;
 pub mod claims;
 pub mod codebook;
 pub mod concepts;
+pub mod corpus;
 pub mod denoise;
 pub mod factory;
 pub mod gates;

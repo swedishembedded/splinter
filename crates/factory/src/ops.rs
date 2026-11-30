@@ -27,6 +27,8 @@
 //! | `harness` | `input` (files, many, optional) | `output` ([`crate::harness_op`]) |
 //! | `dataset.rlvr` | `tasks`, `attempts` (many) | `tasks` ([`crate::rlvr_op`]) |
 //! | `train.online` | `tasks`, `start` (model, optional) | `model` ([`crate::run::online`]) |
+//! | `source.prepare` | `documents` (files, many) | `corpus` ([`crate::source_ops`]) |
+//! | `source.split` | `corpus` | `corpus` ([`crate::source_ops`]) |
 //! | `source.ingest` | `documents` (files) | `sections` ([`crate::knowledge_ops`]) |
 //! | `knowledge.admit` | `sections`, `proposals` | `knowledge` ([`crate::knowledge_ops`]) |
 //! | `knowledge.query` | `sections` | `passages` ([`crate::knowledge_ops`]) |
@@ -585,6 +587,8 @@ pub fn registry() -> Registry {
         .with(crate::rlvr_op::Rlvr)
         .with(crate::run::online::Online)
         .with(crate::harness_op::HarnessOp)
+        .with(crate::source_ops::Prepare)
+        .with(crate::source_ops::Split)
         .with(crate::knowledge_ops::Ingest)
         .with(crate::knowledge_ops::Admit)
         .with(crate::knowledge_ops::Query)
