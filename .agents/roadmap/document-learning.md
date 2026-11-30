@@ -1,0 +1,282 @@
+<!-- SPDX-License-Identifier: CC-BY-4.0 -->
+<!-- Copyright (c) 2026 Martin Schröder <info@swedishembedded.com> -->
+
+# Document learning: one command from any documents to datasets and an evaluated model
+
+Scope: the learning factory's path from user-supplied documents (files, directories, JSON Lines) to verified closed-book tasks, datasets (SFT, continued pretraining, preference, policy-gradient, portable exports) and a trained, evaluated, released candidate through brain's API, run by one `splinter run` that binds inputs, models and parameters at invocation (milestones DL-1 to DL-8 below).
+
+## Target
+
+```
+splinter run std:learning.documents@1 \
+  --input documents=/path/to/any/documents \
+  --model student=brain:Qwen/Qwen3-4B \
+  --model teacher=hosted:TEACHER --model judge=hosted:JUDGE \
+  --out runs/learned
+
+splinter run std:learning.documents@1 --input documents=DIR \
+  --model student=... --model teacher=... --model judge=... \
+  --param train=false --out runs/datasets      # datasets and exports only: no trainer, no GPU
+
+splinter plan std:learning.documents@1 --bindings archive.yaml --expanded
+splinter resume runs/learned
+splinter status|inspect --stage STAGE|verify|report|view runs/learned
+```
+
+No recipe file, no task repository and no intermediate command is needed: the
+standard workflow is the recipe, the flags are its bindings. A repository that
+wants its own catalogue, prompts or stages starts from
+`splinter init --template document-learning`.
+
+The run is the existing factory run: one controller, content-addressed
+products, a lock, item-level reuse. Nothing here adds a second engine,
+scheduler, dataset builder, trainer or release gate.
+
+## Grounding
+
+An externally written proposal for this work was checked claim by claim
+against the code at `d88acebc` (2026-11-30), by reading it; nothing was
+compiled or run for the check. CONFIRMED means the code is as claimed, WRONG
+that it is not, PARTIAL that part of the claim holds.
+
+### Claims about the existing code
+
+| # | Claim | Verdict | Evidence |
+|---|---|---|---|
+| 1 | `task.generate` and `answer.collect` build `Catalogue::builtin()` themselves, so a custom task kind cannot be used end to end | CONFIRMED | `crates/factory/src/task_ops.rs:181` (check), `:242` (generation), `:399` (grading); `GenerateParams.kinds` is "by name in the built-in catalogue" (`:134`) |
+| 2 | Task kinds are data (`TaskKind`), deserializable, validated by a `Catalogue` | CONFIRMED | `crates/knowledge/src/tasks/kind.rs:185` (`deny_unknown_fields`, serde), `:351` `Catalogue`, `insert` validates |
+| 3 | The built-in kinds are recall, arithmetic, format, explain, transform, classify, retrieve, multi-turn, combine | PARTIAL | also `taught`, `advise`, `converse`, `counterexample`, `predict`, `construct`, `debug` (each again as `-lua`, and `predict-python`) and the workspace kind (`kind.rs:428-680`). `TaskKind` also has `runtime`, `requires`, `focus`, `subject_required` |
+| 4 | `answer.collect` takes `model`, `attempts`, `deadline_seconds`, runs the kind's verifiers, leaves the judge out, rejects a judge-only kind, records `teacher: false` | CONFIRMED | `task_ops.rs:337` (params), `:426` (judge skipped), `:430-436` (rejection), `:518` |
+| 5 | A teacher mode, a judge and its calibration have to be built | WRONG | they exist below the factory and are only not handed in: `splinter_agent::solve::open_book_prompt` and `solve_prompted` (`crates/agent/src/solve.rs:504`), `splinter_knowledge::material::teacher_material` (`crates/knowledge/src/material.rs:41`), `Provenance::teacher` (`crates/core/src/experience.rs:271`), `JudgeVerifier` (`crates/agent/src/judge.rs:83`, refuses its own model's answers), `calibrate` and `CalibratedJudge` (`crates/eval/src/verifiers/calibration.rs:78`, `:156`) |
+| 6 | `validate`, `plan` and `run` take no `--input`, `--param` or `--model` | CONFIRMED | `crates/splinter/src/cli/factory.rs:19` (`RecipeArgs`), `:106` (`PlanArgs`: `--expanded` only), `:130` (`RunArgs`: recipe and `--out`) |
+| 7 | Parameters can be given to subrecipes only | PARTIAL | a top-level recipe's parameters take their defaults (`crates/factory/src/graph/workflow.rs:103`, a parameter without one is refused at `:121`), but a study already sets top-level parameters by rewriting the recipe's defaults (`crates/factory/src/study.rs:264` `with_params`), and `recipe::with_eval_plan` rewrites a recipe the same way. The mechanism exists; it has no flag |
+| 8 | Inputs are paths declared in repository recipes | CONFIRMED | `InputSpec.path` is repository-relative (`crates/factory/src/graph/mod.rs:78`); `plain_relative` is enforced at `crates/factory/src/resolve/mod.rs:128`, `:272`, `:398`; a `std:` workflow cannot be run on its own |
+| 9 | External inputs need new capture, digest and symlink rules | PARTIAL | the capture exists for repository inputs and is what an external path needs: copied (never linked) into the product `_inputs/NAME`, checked against the lock's digest, a symbolic link refused (`crates/factory/src/run/compute.rs:292-330`, `crates/factory/src/tree.rs:96`, `:141`). Missing: an absolute path as the source, and where the binding is recorded |
+| 10 | A run lock has to be designed | PARTIAL | `splinter.lock/v2` pins the recipe text, every named file, the tasks and the used connections (`crates/factory/src/resolve/mod.rs:53-72`); the run keeps `recipe.yaml`, `recipe.lock.json` and `origin.json` (`crates/factory/src/run/mod.rs:89-95`); a resume re-resolves and refuses changed inputs. Missing only: the bindings |
+| 11 | New artifact kinds (corpus, sections, proposals, answers, verdicts, ...) | WRONG | `ArtifactKind` is twelve kinds (`crates/core/src/factory/operation.rs:35`); the universal-factory ledger decided that domain schemas live inside an artifact's contract and never become Rust kinds. Sections, tasks and answers are `files` collections with an item index today |
+| 12 | Bounded fan-out with per-item reuse exists | CONFIRMED | `foreach` commits each item as `_items/STAGE/ID` keyed by the item's content, retries transient failures, tolerates a stated share (`run/compute.rs:14-36`). The upper bound of `concurrency` was not verified |
+| 13 | Fan-out aggregation is solved by the item index | PARTIAL | the reduction is one level: each item's output under its id (`run/compute.rs:629-686`). A fanned-out `task.generate` yields a collection of collections that no `foreach` can iterate task by task; nothing flattens |
+| 14 | Document generation reads every document in one stage | CONFIRMED | `task_ops.rs:270-292`: one loop, one document after another, each shown whole (every section in one request per kind). The windowed generation (`SECTIONS_PER_REQUEST`, budgets, cross-set contradictions) is in `crates/pipelines/src/tasks/mod.rs:12`, a tier the factory cannot depend on; `SourceText::select` (`crates/knowledge/src/tasks/generator.rs:210`) is the part of it below the factory |
+| 15 | A content-addressed generation key and a recompute table must be built | WRONG | a computed stage's identity already names its operation revision, parameters, the models of its roles only, the files it reads, its inputs and its implementation (`run/compute.rs:204-222`), per item. Changing the judge reuses generation; changing a training parameter reuses the dataset; this is tested (`recompute::`, `reuse::`, `foreach::one_changed_item_recomputes_only_itself`) |
+| 16 | A source manifest vocabulary (licence, usage policy, commercial training, redistribution) must be designed | WRONG | `splinter_core::terms` has `UsagePolicy` (five labels), `Terms`, `Use::{Training, CommercialUse, Redistribution}`, `combine_stated` and `permits_unrestricted_release` (`crates/core/src/terms.rs:39-266`); a `Source` carries its terms in its address (`crates/core/src/source.rs:229`). The factory does not read them yet: no file under `crates/factory/src` names `terms` |
+| 17 | Exact, near-document and passage deduplication must be built | PARTIAL | exact: the CPT view trains a content once (`crates/data/src/views/cpt.rs`); near-document with boilerplate discounted and transitive merging: `splinter_eval::overlap::overlap_groups` (`crates/eval/src/overlap.rs:44`); cross-split content overlap: `splinter_data::overlap` (`verify_no_overlap`); task near-duplicates and contradictions: `splinter_knowledge::tasks::dedup`. None is an operation of the factory |
+| 18 | Source-level partitioning must be built | PARTIAL | the complementary by-id draw exists (`crates/factory/src/holdout.rs:38` `held_out_by_id`, used by `tasks.pin holdout`) and `dataset.text` holds out whole documents; no operation partitions documents before generation |
+| 19 | `dataset.text` is continued pretraining "as supervised turns"; its mask must be verified | CONFIRMED | a text is one assistant message with `train: true` and nothing before it (`crates/data/src/dataset.rs:663`); brain renders it through the chat template and supervises the answer segment only, the header being context (`brain/crates/data/src/chat.rs`, `render_with_supervised_suffix`). It trains as a chat record under the LoRA regime (`crates/factory/src/training.rs:553`). Brain's raw-text `pretrain` job trains every weight (`brain/crates/trainjob/src/pretrain.rs:34`) and is not what `model.train` reaches: the brain trainer takes `lora` only (`training.rs:475`) |
+| 20 | `dataset.text` integrates with corpus partitioning by configuration | WRONG | it reads only a recipe input, straight from the repository path and not from the pinned copy (`crates/factory/src/run/dataset_text.rs:64-66`, `:133`), so it cannot take a partition's output or an external input; a document is one record whatever its length, and brain refuses a record past `max_block` (`brain/crates/sdk/src/finetune.rs:2624`) |
+| 21 | Dataset views SFT, preference, feedback, policy-gradient, CPT exist and one body of evidence gives several | CONFIRMED | `crates/data/src/lib.rs:20-37`; `dataset.project` takes `answers` for every objective (`crates/factory/src/run/dataset/views.rs:252`, `crates/factory/src/ops.rs:708-727`) |
+| 22 | The `Strip` policy must learn to tell shown material from privileged context | WRONG | it does: an open-book kind (`shows_material`) carries its material in the instruction, privileged items are stripped by default also from a teacher's solve, and an instruction that does not stand alone is excluded (`crates/data/src/strip.rs`, `crates/data/src/lib.rs:39-46`) |
+| 23 | Judged answers can be filtered into SFT | WRONG today | the factory's views admit `Strength::Formal` or stronger only (`run/dataset/views.rs:83`: "never a judge's opinion") |
+| 24 | Interoperable exports exist to "expose" | WRONG | none exists; `generic-messages-v2` (brain's format) and Splinter's export-only line are the two written (`crates/data/src/dataset.rs:81-99`); `splinter export` bundles a run, `dataset export` copies a stored dataset |
+| 25 | A trained candidate can start the next training stage | PARTIAL | `model.train start:` names a champion role, so a release must sit between (`crates/factory/src/ops.rs:256-260`, `champion:.#STAGE` at `crates/factory/src/champion.rs:84`); `train.online` already takes a `start` port of kind `model` (`crates/factory/src/run/online.rs:344`, `:402`), and `TrainRequest.start` is an adapter path (`crates/factory/src/training.rs:76`) |
+| 26 | Evaluation is implemented and needs document suites | WRONG | the factory's `evaluation` runs an agent on pinned Harbor tasks under an evaluation plan (`crates/factory/src/ops.rs:402`, `crates/factory/src/run/eval.rs`). Nothing evaluates a candidate on closed-book tasks, and `promotion` requires evaluations: the `knowledge-learning` template stops at the adapter |
+| 27 | Online RL can take document tasks through an adapter | WRONG | `train.online` takes a pinned Harbor collection and rolls it out through the episode executor the SDK injects (`crates/sdk/src/factory.rs:155`); the composable-learning ledger decided (D5) that closed-book items are a protocol of their own, never wrapped as workspace tasks |
+| 28 | `champion:` references, `study`, `fork`, `loop run`, `inspect`, `verify`, `report`, `view`, `status`, `resume`, `plan --expanded` exist | CONFIRMED | `crates/splinter/src/cli.rs:64-130`, `cli/factory.rs` |
+| 29 | Eight standard workflows exist, as plain recipes with no model, path or domain | CONFIRMED | `crates/factory/src/stdlib.rs:22-55`; all eight are built on Harbor attempts, none on documents |
+| 30 | Runnable recipes belong under `samples/` | PARTIAL | a recipe a user starts from is a template (`crates/factory/templates/`, run end to end on fakes by `tests/it/template_runs.rs`); a sample is a program on the SDK that states what it measures. A documents-to-LoRA template exists already (`templates/knowledge-learning`), as does factory scenario A (`tests/it/closed_book.rs:408`) |
+
+### What the proposal duplicates, over-scopes or misses
+
+- **Parallel abstractions.** `RecipeBindings` as a second resolver beside the study's parameter rewrite; a manifest vocabulary beside `splinter_core::terms`; `dataset.mix` beside `model.train`'s `replay` port and `replay_share`; `dataset.audit` beside the dataset product's waterfall, exclusions and `supervision.jsonl` and the split and examination checks of `stage_checks`; an online-RL bridge against D5. Each is replaced below by an extension of the canonical mechanism.
+- **Over-scope.** Twenty-one operations, twelve workflows, twenty-six task kinds, component-level partial verdicts, entity and event extraction, retrieval-based source groups, budgets in currency. The verifier set is a closed enum (`VerifierKind`); a new kind is a brief, an answer form and verifiers that exist, so the kinds that matter are the ones a calibrated judge or an existing code verifier can grade. Four new deterministic operations, one model operation, two extended operations and six workflows carry the target.
+- **Missed: closed-book evaluation.** Without it no document run can reach `promotion` (row 26). This is the largest gap and the proposal lists evaluation as implemented.
+- **Missed: three document walkers.** `knowledge_ops::documents`, `task_ops::texts` and `dataset_text::files` each walk an input tree and decide what a document is. A prepared corpus has to be read the same way by all three; one reader replaces them.
+- **Missed: records longer than the block.** Whole-document CPT records fail at the trainer for any long document (row 20).
+- **Missed: scrubbing.** Documents become training material; the security rule requires scrubbing first, and `splinter_knowledge::redact` exists and is not on this path.
+- **Missed: the recipe needs a repository.** `splinter run` takes a recipe path in a task repository; "one command on any documents" needs a standard workflow to be runnable on its own.
+- **Ordering.** The proposal puts catalogues before the teacher and verification work and evaluation last. A judged kind is useless until the judge is wired, and a pipeline that cannot evaluate cannot release; the order below builds a thin path to a released candidate first on the kinds code can grade, then widens it.
+
+## Design decisions
+
+1. **Bindings rewrite the recipe; the run stores the bound recipe.** `--param`, `--model` and `--bindings FILE` are applied to the recipe text before it is compiled (a parameter's default, a role's model), by the one function a study's cells use. The bound text is what the lock digests and what `recipe.yaml` in the run holds, so resume, fork, verify and identity need no new concept. Precedence: recipe, then the file, then the flags; a flag that repeats a file's key wins.
+2. **An external input is a recorded location and a pinned copy.** `--input NAME=PATH` (repeatable per name) binds an input the recipe declares without a path. The canonical absolute paths are kept in the run's `origin.json` beside the repository (both are where things were on the machine that started the run); the lock pins `input:NAME` by the digest of what is copied; the existing capture copies it into `_inputs/NAME`. A symbolic link is refused, a path inside the run directory is refused, an input changed after the run started is refused as a repository input is, and a resume whose external path is gone continues from the committed `_inputs/NAME` under the lock's digest. A recipe can never name a host path: only the person at the command line can.
+3. **A standard workflow runs on its own.** `RECIPE` may be `std:NAME@N`; the working directory is the repository (for connections and files the bindings name). Every input, role and parameter without a default must be bound, and all missing ones are reported at once.
+4. **Documents are a `files` collection with a corpus contract.** `source.prepare` writes one item per document (its text and `document.json`: id, origin path, title, author, year, language, type, content digest, terms as a `UsagePolicy`, duplicate family, redaction counts) and `corpus.json`. One reader in `splinter-knowledge` reads either a plain tree or a prepared corpus and is the only code that decides what a document is.
+5. **Partition by duplicate family, by its own draw.** `source.split` assigns each family (from `overlap_groups`) to `train`, `validation` or `transfer` by `held_out_by_id`, so adding a document moves no other, near-duplicates never straddle a split, and each side is a stage of its own that shares one draw.
+6. **A task item describes itself.** `task.generate` reads a catalogue file (`splinter.task-catalogue/v1`, pinned in the lock like every named file, `std:catalogues/knowledge@1.yaml` by default) and writes the task's kind beside the task (`kind.json`), as it already writes the task's sources. `answer.collect` grades from the item; no stage reads a built-in catalogue.
+7. **Scale is fan-out over documents and windows inside one.** `task.generate` runs `foreach` document; inside a document it shows `sections_per_request` sections at a time. `collection.flatten` turns the fan-out's collection of collections into one collection of tasks, so `answer.collect` runs `foreach` task as it does today.
+8. **One answering operation, three uses.** `answer.collect` gains `role: teacher` (the task's evidence beside the instruction, recorded as a teacher's solve), an optional `judge` role with a `calibration` input (the existing judge behind the existing gate), and an optional `candidate` input of kind `model` (the stage's model served with that adapter). Teacher data, student practice and both arms of an evaluation are the same operation.
+9. **A judge is calibrated inside the run against code.** `judge.calibrate` asks the judge about answers that a code verifier already decided, and records its precision on passes and on fails; `answer.collect` lets a judged verdict stand only above `min_precision`, and `dataset.project` admits judged passes only when the recipe states `min_strength: judged`. The default stays `formal`.
+10. **Continued pretraining stays a chat-framed LoRA stage.** `dataset.text` takes any documents product, cuts a text at section boundaries into records that fit `max_block`, and holds out by family. Raw-text full-weight pretraining is brain's `pretrain` job, which this path does not use.
+11. **A candidate continues a candidate through a port.** `model.train` gains the optional `start` input of kind `model` that `train.online` has; CPT then SFT is two stages and no release between.
+12. **Closed-book evaluation is a paired comparison of answer collections.** `evaluation.paired` takes the candidate (so `promotion` finds it), the baseline's answers and the candidate's answers on the same tasks, pairs them by task and attempt, and decides by the sign test `evaluation` uses, writing the same `EvalResult`. Its tasks are held-out tasks of the trained documents (target), open-book tasks of the transfer documents (transfer) and code-built form tasks (retention, `splinter_knowledge::rehearsal::form_tasks`).
+13. **RLVR for documents is the policy-gradient dataset and one offline round.** The student's repeated answers to tasks code can grade, grouped by task, are projected by the existing `policy-gradient` objective and trained by the existing regime. Online rollouts of closed-book tasks are deferred (see Deferred).
+14. **Exports are projections of a dataset product.** `dataset.export` writes a committed dataset in `messages-jsonl`, `alpaca` and `sharegpt` with a manifest (counts, source digests, verification strengths, combined terms) and a dataset card. Brain's format stays the authority; an export is never trained from.
+
+## Milestones
+
+Each milestone is a set of self-contained commits; its tests are written first
+and seen to fail. Tests use the factory's fakes (`Classroom` of scripted
+models, `FakeTrainer`, `FakeBackend` in `crates/factory/tests/it/`) unless
+stated. Every new operation is added to the registry, to the operation table
+in `crates/factory/src/ops.rs` (the registry test holds the two equal), to
+`docs/guides/learning-factory.md` and to `validation/capabilities.yaml` in
+its own commit. A new file stays under the 800-line limit; `task_ops.rs` and
+`knowledge_ops.rs` are not grown.
+
+| # | Work | Acceptance | Status |
+|---|---|---|---|
+| DL-1 | Runtime bindings and standalone standard workflows | the target commands validate, plan and resume with flags alone | open |
+| DL-2 | Corpus preparation: one document reader, `source.prepare`, `source.split` | a mixed corpus becomes partitioned, deduplicated, scrubbed documents with terms | open |
+| DL-3 | Catalogue files, windowed fanned-out generation, `collection.flatten`, `task.split` | a kind defined in a file is generated and graded with no rebuild; one changed document regenerates alone | open |
+| DL-4 | Teacher, judge, calibration and candidate in `answer.collect`; `judge.calibrate`; judged admission | judge-only kinds give verified records only under a calibrated judge | open |
+| DL-5 | Datasets: block-bounded CPT from any documents product, `dataset.export` | SFT, CPT, preference, policy-gradient and three export formats from one run with no upstream rerun | open |
+| DL-6 | `model.train` `start` port, `task.anchor`, `evaluation.paired`, promotion over them | CPT then SFT then a paired closed-book evaluation then a release, on fakes | open |
+| DL-7 | Standard workflows, template, sample, documentation | `splinter run std:learning.documents@1 ...` runs end to end on scripted services from the real binary | open |
+| DL-8 | Qualification on a real teacher, judge and brain student | a released candidate that beats its base on held-out knowledge, with the numbers recorded here | open |
+
+### DL-1 Runtime bindings
+
+Files:
+- `crates/factory/src/bindings.rs` (new): `Bindings { inputs, models, params }`; parsing of `NAME=VALUE` (a parameter's value read as YAML and checked against its `ParamType`), of a bindings file (`splinter.bindings/v1`: `inputs`, `models`, `params`), their merge, and `apply(recipe_text, &Bindings)` returning the bound recipe or every problem (unknown parameter, role or input; ill-typed value; an input the recipe gives a path). `study::with_params` is deleted in favour of it.
+- `crates/factory/src/graph/mod.rs`: a top-level input may have no path when it is bound externally; `InputSpec` says which (`Repository(path)` or `External`); an input with neither is the existing error.
+- `crates/factory/src/resolve/mod.rs`, `run/compute.rs`, `run/mod.rs`: the reader pins `input:NAME`; `RunOrigin` gains `inputs`; `input()` copies from the recorded paths (one entry per bound path under `files/`, a name collision refused); a missing external path with a committed `_inputs/NAME` resolves to the lock's digest.
+- `crates/factory/src/stdlib.rs`, `crates/sdk/src/factory.rs`: `resolve_recipe(config, recipe, &Bindings)` accepts `std:NAME@N`; `resolve_run` reads the origin's inputs.
+- `crates/splinter/src/cli/factory.rs`, `factory_session.rs`: one flattened `BindingArgs` (`--input`, `--model`, `--param`, `--bindings`) on `validate`, `plan`, `run` and `fork`; `docs/reference/cli.md` regenerated.
+
+Tests first (`crates/factory/tests/it/bindings.rs`, `crates/splinter/tests/it/factory_cli.rs`):
+- a recipe bound at invocation compiles to the plan of the recipe that states the same values (the expanded plan is the oracle);
+- every unknown, ill-typed or missing binding is refused before anything runs, all in one report;
+- an external directory is copied, pinned and read-only to the run; a symbolic link in it is refused; changing it after the start refuses the resume; a resume needs no flags;
+- `splinter plan std:... --expanded` with flags prints the bound stages from an empty directory.
+
+### DL-2 Corpus preparation
+
+Files:
+- `crates/core/src/factory/corpus.rs` (new): `DocumentRecord`, `CorpusReport`, `CORPUS_SCHEMA` (`splinter.corpus/1`), using `terms::UsagePolicy`; schema generated into `schemas/factory/`.
+- `crates/knowledge/src/corpus.rs` (new): the one reader. A plain tree: every UTF-8 `.md`, `.markdown`, `.txt` and extensionless text file is a document; a `.jsonl` or `.json` file is one document per record, its text taken from `text_field`; an optional `manifest.jsonl` at the root gives per-path metadata and terms. A prepared corpus (recognised by `corpus.json`) is read by its items. `families(texts)` wraps `overlap_groups`; `scrub(text)` wraps `redact`.
+- `crates/factory/src/source_ops.rs` (new): `source.prepare` (parameters `text_field`, `usage_policy` for documents that state none, `min_chars`; deterministic) and `source.split` (parameters `seed`, `validation_percent`, `transfer_percent`, `side`; seeded). A document whose terms forbid training is rejected with that reason; unknown terms train and are carried, as a stored source's are, so the release stays restricted.
+- `knowledge_ops.rs`, `task_ops.rs`, `run/dataset_text.rs`: their walkers are replaced by the reader.
+
+Tests first (`tests/it/corpus.rs`, a fixture of a dozen short documents: an exact copy, a second edition of one text, a JSON Lines file, a document with a planted credential, one whose manifest forbids training, one with no metadata):
+- preparation yields exactly the expected documents, families, rejections and redaction counts, and the same bytes on a second run;
+- no family is on two sides; the three sides are disjoint and cover every admitted document; adding a document leaves every other document's side unchanged;
+- `source.ingest`, `task.generate` and `dataset.text` read a prepared corpus and a plain tree alike (metadata files are never documents).
+
+### DL-3 Catalogues and generation at scale
+
+Files:
+- `crates/knowledge/src/tasks/catalogue_file.rs` (new): `splinter.task-catalogue/v1` (`name`, `include:` built-in kinds by name, `kinds:` of `TaskKind`), parsed into a `Catalogue`, every problem reported.
+- `crates/factory/stdlib/catalogues/knowledge@1.yaml` (new, in `stdlib::FILES`): the kinds code grades (`recall`, `arithmetic`, `format`, `classify`, `retrieve`, `transform`) and the judged ones worth their cost (`explain`, `combine`, `counterexample`, `multi-turn`, and new briefs: `summary`, `unanswerable`, `false-premise`, each `judged` with `grounding`).
+- `crates/factory/src/task_ops.rs`: `task.generate` revision 2: `catalogue` (a file, returned by `files()` so the lock pins it and `check_files` validates it), `kinds` optional (all model-proposable kinds otherwise), `sections_per_request`, `max_requests`, `requests_in_flight`; the author and title of `document.json` reach `SourceText`; each task item gets `kind.json`. Grading reads `kind.json`. The three `Catalogue::builtin()` calls go.
+- `crates/factory/src/collection_ops.rs` (new): `collection.flatten` (ids `OUTER--INNER`, trees linked) and `task.split` (`seed`, `percent`, `side`, by `held_out_by_id`; a held task that repeats a kept one by the generator's near-duplicate rule is dropped and listed).
+
+Tests first (`tests/it/catalogue.rs`, `tests/it/closed_book.rs`):
+- a kind that exists only in a repository's catalogue file is proposed, admitted, answered and graded;
+- an unknown kind, an invalid kind and a catalogue of another schema are refused by `validate`;
+- a document of more sections than one request shows is covered window by window, and evidence still resolves against the whole document;
+- over a fan-out, one changed document regenerates only its item, and a changed catalogue regenerates all (stated: a catalogue is one pinned file, so per-kind reuse is a stage per catalogue);
+- flattened ids are stable and unique; the two sides of `task.split` are complementary and share no near-duplicate.
+
+### DL-4 Teacher, judge and candidate
+
+Files:
+- `crates/factory/src/task_ops.rs` (split into `task_ops/generate.rs` and `task_ops/answer.rs` to stay under the limit): `answer.collect` revision 2: `role` (`student` default, `teacher`), `judge` (a role), `min_precision`, optional inputs `calibration` (`files`) and `candidate` (`model`); each attempt's token usage written beside its verdicts.
+- `crates/factory/src/judge_ops.rs` (new): `judge.calibrate` (inputs `answers`, several; parameters `judge`, `sample`, `seed`, `deadline_seconds`): labels are the code verdicts, the product is `calibration.json` (the existing `Calibration`) and `measurements.jsonl`. Refused when the answers hold fewer than a stated number of passes or of fails.
+- `crates/factory/src/run/compute.rs`: a computed stage whose `candidate` port is bound is handed its role's model served with that candidate's adapter (the helper `evaluation` and `train.online` use).
+- `crates/factory/src/ops/dataset.rs`, `run/dataset/views.rs`: `min_strength` (`formal` default, `judged`).
+
+Tests first:
+- a teacher's answer was prompted with the task's evidence, is recorded as a teacher's solve, and its SFT record shows the student the instruction alone;
+- a judge-only kind is rejected without a judge, kept with a judge whose calibration clears `min_precision`, and abstained on below it; a judge of the solver's own identity is refused;
+- judged passes enter an SFT dataset only under `min_strength: judged`, and each such record names its calibration;
+- an answer stage bound to a candidate asks the served adapter and its identity names the candidate's digest.
+
+### DL-5 Datasets and exports
+
+Files:
+- `crates/data/src/views/cpt.rs`: an optional block (`tokens`, a sectioner) that cuts a text into consecutive records at section boundaries, each within the block, every byte once (the chunker of the voice view is the shared code).
+- `crates/factory/src/run/dataset_text.rs`, `ops/dataset.rs`: `dataset.text` revision 2 reads its `documents` port from any `files` product through the reader, takes `max_block`, holds out by family.
+- `crates/data/src/export.rs` (new): pure functions from a record to a line of `messages-jsonl`, `alpaca`, `sharegpt`; a record with tools or several supervised turns is written where the format can hold it and counted as left out where it cannot.
+- `crates/factory/src/export_op.rs` (new): `dataset.export` (input `dataset`, parameters `formats`): the lines, `manifest.json` and `README.md`.
+
+Tests first (`tests/it/text_dataset.rs`, `tests/it/projections.rs`, `crates/data` unit specs):
+- a document longer than the block becomes records that each fit, concatenating to the document;
+- one set of student answers gives preference and policy-gradient datasets, one set of teacher answers an SFT dataset, with no stage upstream recomputed; a teacher's solve never enters a preference pair or a reward group;
+- each export line parses back to the turns of its record; no export line carries privileged material; the manifest's terms are the combination of the documents'.
+
+### DL-6 Training chain, evaluation, release
+
+Files:
+- `crates/factory/src/ops.rs`, `run/training.rs`, `stage_checks.rs`: `model.train`'s optional `start` input of kind `model`; a stage that names both a `start` role and a `start` port is refused; the adapter lookup is the one `train.online` has, moved to one place.
+- `crates/factory/src/collection_ops.rs`: `task.anchor` (`seed`, `count`): form tasks as task items with their `kind.json`.
+- `crates/factory/src/run/eval_answers.rs` (new): `evaluation.paired` (inputs `candidate`, `baseline`, `answers`; parameters `decision: { alpha, min_difference }`, `comparisons`, `purpose`): slots are task and attempt; the decision is `run::eval::decide`; the product is an `EvalResult`. `run/release.rs` reads its purpose as it reads an evaluation's.
+
+Tests first (`tests/it/document_learning.rs`):
+- the SFT stage's trainer request carries the CPT candidate's adapter as its start, and a changed SFT parameter retrains SFT alone;
+- candidate answers that pass where the baseline's fail decide `improved`, the reverse `not_improved`, an unanswered slot `inconclusive`;
+- with `promote: true` a candidate is released only when its target evaluation improved and its retention evaluation did not regress; the release's champion is served by `champion:RUN`.
+
+### DL-7 Workflows, template, sample, documentation
+
+Files:
+- `crates/factory/stdlib/`: `corpus.prepare@1` (prepare and the three sides), `knowledge.tasks@1` (generate per document, flatten, split into practice and exam), `knowledge.experience@1` (teacher answers; student answers when `practice`; calibration when `judge`), `knowledge.datasets@1` (SFT, CPT when `cpt`, preference and policy-gradient when `practice`, exports), `knowledge.assessment@1` (baseline and candidate answers on exam, transfer and anchor tasks, three paired evaluations), `learning.documents@1` (all of them, training and `promotion` when `train`). Parameters with defaults for everything but seeds; no model, path or domain in any.
+- `crates/factory/templates/document-learning/`: a recipe of one stage on `learning.documents@1`, a catalogue to edit, a small corpus, `bindings.example.yaml`.
+- `samples/document-learning/`: `README.md` (what it measures: held-out knowledge of the trained documents against the base, with retention), the fixture corpus, `run.sh`; make targets `samples/document-learning/smoke` and `samples/document-learning/learn`.
+- `docs/guides/documents.md` (rewritten around the one command), `docs/reference/datasets.md` (exports, CPT blocks), `docs/reference/tasks.md` (catalogue files), `README.md`.
+
+Tests first:
+- every standard workflow compiles against the built-in operations (the existing stdlib test covers the new ones);
+- the template runs end to end on the fakes (`tests/it/template_runs.rs`): every dataset, the candidate, three evaluations and a release are read from the run directory;
+- `crates/splinter/tests/it/documents_cli.rs`: the real binary, an empty home, a scripted endpoint started by the test (chat replies by model name, the scripted training jobs), `splinter run std:learning.documents@1 --input ... --model ... --out ...` to a release, then killed midway in a second case and resumed with no repeated item.
+
+### DL-8 Qualification on real services
+
+`scripts/e2e/documents.sh` and `make test/e2e/documents`: a hosted teacher and
+judge through a connection of the machine's configuration, a small brain
+student (Qwen3-0.6B or Qwen3-4B) on a brain server with training, the sample's
+corpus and then a corpus of some hundred documents. Generation and answering
+run at the machine profile's concurrency so the endpoint's slots are filled.
+Recorded here when run: tasks proposed, admitted and rejected by reason and
+kind; the judge's calibration; dataset sizes; tokens per verified record;
+base and candidate pass rates on the exam, transfer and anchor tasks with the
+sign test's statistics; wall time by stage; the result of killing the
+controller during generation and during training. Exit 3 when a prerequisite
+is missing, with nothing claimed.
+
+## The two paths every change is held to
+
+- **GPU-free smoke (minutes, in `make test`).** The factory tests on scripted
+  models and the scripted trainer, the template run, and the binary-level
+  test against the scripted endpoint. Deterministic: scripted replies, stated
+  seeds, a fixture corpus with known facts, an exact and a near duplicate, a
+  planted credential and a forbidden document.
+- **Real path (`make test/e2e/documents`).** One command against real
+  services, as DL-8 states; its numbers are the only learning claim.
+
+## Dropped or deferred, and why
+
+| Proposal | Decision | Reason |
+|---|---|---|
+| New artifact kinds | dropped | decided against in the universal-factory ledger; a collection with a schema carries each |
+| `dataset.mix`, `dataset.audit`, `task.qualify`, `answer.verify`, `answer.refine`, `source.group`, `source.select`, `source.deduplicate` as operations | dropped | each is a parameter or a part of an operation above, or exists (`replay`, the dataset waterfall, admission inside `task.generate`, verifiers inside `answer.collect`, families inside `source.prepare`) |
+| Reference reuse without a teacher call | deferred | an experience with no rollout is a new provenance class of the immutable vocabulary; the saving is one batched call per task |
+| Component-level verdicts and partial-success projections | deferred | a verdict is pass, fail or abstain throughout `splinter-core` and every view; no code verifier produces components |
+| Cross-document synthesis beyond `combine` within a document | deferred | needs retrieval over the corpus at generation time; `knowledge.query` (BM25) is the starting point |
+| Online RL on document tasks | deferred | D5 keeps closed-book items out of the workspace protocol; it needs an in-process implementation of the online `RolloutExecutor` seam for closed-book tasks. The offline policy-gradient round covers eligible RLVR |
+| Raw-text full-weight pretraining | deferred | brain's `pretrain` job trains every weight; reaching it from `model.train` is a second method beside `lora` and belongs with the api-only-brain work |
+| CSV, Parquet, PDF, EPUB, OCR formats; include and exclude patterns | deferred | each needs a new dependency to be evaluated; a manifest or a directory selects documents meanwhile |
+| Parquet and Hub layouts of exports | deferred | publishing is the distribution ledger's; JSON Lines is read by the common loaders |
+| Budgets in tokens and currency reported by `plan` | deferred | token usage is recorded per attempt from DL-4; an estimate before the run needs a tokenizer the controller does not hold |
+| Study arms (base, CPT, SFT, CPT+SFT, with RLVR) | deferred to after DL-8 | `splinter.study/v1` over `learning.documents@1`'s boolean parameters needs no code once bindings reach `study` |
+| Learning which generation strategies help | deferred | needs DL-8's per-kind yield and gain first |
+
+## Open
+
+- Nothing in this ledger has been built; the grounding was done by reading
+  the code, not by running it. Not verified: the upper bound of a stage's
+  `concurrency`; whether a role named only by stages a `when:` leaves out
+  must still be bound (decides whether `judge` is optional at the command
+  line); what `dataset.project` needs of the target's server when `max_block`
+  is set and no trainer is configured (decides whether `--param train=false`
+  is free of brain entirely); how brain treats a continued adapter of another
+  rank.
+- `overlap_groups` holds every text in memory; a corpus larger than memory
+  needs an index. Measure on DL-8's larger corpus before deciding.
+- A judge calibrated on answers code can grade is then trusted on kinds code
+  cannot grade. That is an assumption the calibration does not test;
+  `splinter judge calibrate` with labels a person wrote remains the stronger
+  measurement and its file is accepted as the `calibration` input.
+- Sending document text to a hosted teacher or judge is permitted by the
+  machine's connections alone. Whether an input's terms should be able to
+  forbid it is undecided; until then the run's report lists which connections
+  were sent document text.
