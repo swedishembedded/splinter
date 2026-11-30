@@ -117,6 +117,10 @@ impl OperationSpec for Agent {
         Ok(())
     }
 
+    fn sends_document_text(&self) -> bool {
+        true
+    }
+
     fn model_roles(&self, value: &Value) -> Vec<String> {
         params(value).map(|p| vec![p.model]).unwrap_or_default()
     }

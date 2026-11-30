@@ -47,7 +47,8 @@ use splinter_core::factory::items::{item_id, Item, ItemIndex, ITEMS_FILE};
 use splinter_core::factory::operation::{
     ArtifactKind, OperationDescriptor, Port, Reproducibility, OPERATION_SCHEMA,
 };
-use splinter_knowledge::corpus::{read, TEXT_FIELD};
+use splinter_core::terms::UsagePolicy;
+use splinter_knowledge::corpus::{read, ItemTerms, TERMS_FILE, TEXT_FIELD};
 use splinter_knowledge::objects::{admit, Document, ProposedObject};
 use splinter_knowledge::retrieve::{Bm25, Passage};
 use splinter_knowledge::sections::{sections, title};
@@ -192,6 +193,15 @@ impl Execute for Ingest {
                 let dir = call.out.join(&id);
                 std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
                 std::fs::write(dir.join(TEXT), body).map_err(|e| e.to_string())?;
+                write(
+                    &dir.join(TERMS_FILE),
+                    &ItemTerms {
+                        usage_policy: document
+                            .metadata
+                            .usage_policy
+                            .unwrap_or(UsagePolicy::Unknown),
+                    },
+                )?;
                 write(
                     &dir.join(SOURCE),
                     &SectionSource {

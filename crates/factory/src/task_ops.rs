@@ -51,9 +51,10 @@ use splinter_core::factory::operation::{
     ArtifactKind, OperationDescriptor, Port, Reproducibility, OPERATION_SCHEMA,
 };
 use splinter_core::source::{CapturedSource, Origin, PartContent};
+use splinter_core::terms::UsagePolicy;
 use splinter_eval::verifiers::Strongest;
 use splinter_eval::verifiers::Verifier;
-use splinter_knowledge::corpus::{read, TEXT_FIELD};
+use splinter_knowledge::corpus::{read, ItemTerms, TERMS_FILE, TEXT_FIELD};
 use splinter_knowledge::tasks::verifiers::{evidence_verifier, plain_verifier, runtime_verifier};
 use splinter_knowledge::tasks::{
     Catalogue, GenerationPolicy, ModelTaskGenerator, SolverEnvironment, SourceText, TaskKind,
@@ -186,6 +187,10 @@ impl OperationSpec for Generate {
         }
     }
 
+    fn sends_document_text(&self) -> bool {
+        true
+    }
+
     fn model_roles(&self, value: &Value) -> Vec<String> {
         generate_params(value)
             .map(|p| vec![p.model])
@@ -238,6 +243,9 @@ impl Execute for Generate {
         let (mut items, mut rejected) = (Vec::new(), Vec::new());
         for found in found {
             let (document, media) = (found.path, found.media_type);
+            let terms = ItemTerms {
+                usage_policy: found.metadata.usage_policy.unwrap_or(UsagePolicy::Unknown),
+            };
             let part = document.rsplit('/').next().unwrap_or(&document).to_owned();
             let captured = CapturedSource::new(
                 Origin::Document {
@@ -271,6 +279,7 @@ impl Execute for Generate {
                 let dir = call.out.join(&id);
                 std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
                 write(&dir.join(TASK_FILE), &generated.task)?;
+                write(&dir.join(TERMS_FILE), &terms)?;
                 source_store(&dir.join(SOURCES_DIR))
                     .put_source(&captured)
                     .map_err(|e| e.to_string())?;
@@ -339,6 +348,10 @@ impl OperationSpec for Answer {
             return Err("needs at least one attempt and a deadline of 1 second".into());
         }
         Ok(())
+    }
+
+    fn sends_document_text(&self) -> bool {
+        true
     }
 
     fn model_roles(&self, value: &Value) -> Vec<String> {

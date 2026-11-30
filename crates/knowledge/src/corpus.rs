@@ -56,6 +56,10 @@ pub const MANIFEST_FILE: &str = "manifest.jsonl";
 /// What a plain text is when it is not Markdown.
 pub const PLAIN: &str = "text/plain";
 
+/// Where an item that was made from a document (a section, a task) keeps
+/// the terms the document came under.
+pub const TERMS_FILE: &str = "terms.json";
+
 /// The files a product directory keeps at its root, which are never
 /// documents.
 const PRODUCT_FILES: [&str; 3] = [ITEMS_FILE, "manifest.json", "stage.json"];
@@ -138,6 +142,23 @@ impl Metadata {
             .collect();
         serde_json::from_value(Value::Object(stated)).map_err(|e| e.to_string())
     }
+}
+
+/// The terms an item made from a document carries on, in its
+/// [`TERMS_FILE`], so a stage that sees only the item still knows them.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ItemTerms {
+    /// The usage policy of the document the item was made from.
+    pub usage_policy: UsagePolicy,
+}
+
+/// The terms the item at `dir` carries, when it states any.
+#[must_use]
+pub fn item_terms(dir: &Path) -> Option<UsagePolicy> {
+    read_json::<ItemTerms>(&dir.join(TERMS_FILE))
+        .ok()
+        .map(|t| t.usage_policy)
 }
 
 /// One document.

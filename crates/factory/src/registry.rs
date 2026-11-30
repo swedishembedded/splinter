@@ -47,6 +47,12 @@ pub trait OperationSpec: Send + Sync {
     fn pinned(&self) -> Option<(String, splinter_core::digest::Digest)> {
         None
     }
+    /// Whether it sends the text of the documents it reads (or of what was
+    /// made from them) to its model roles. Such a stage is held to where a
+    /// document's terms allow its text to go (`run::transmission`).
+    fn sends_document_text(&self) -> bool {
+        false
+    }
     /// Its implementation, when the controller runs it as a plain
     /// computation ([`Execute`]); only such an operation runs once per item.
     fn executor(&self) -> Option<&dyn Execute> {

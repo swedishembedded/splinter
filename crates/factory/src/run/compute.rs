@@ -51,6 +51,7 @@ use splinter_core::factory::items::{Item, ItemIndex, Rejection, ITEMS_FILE};
 use splinter_store::factory::products::{ProductManifest, Staging};
 
 use super::models::{binding_of, serve};
+use super::transmission::Transmission;
 use super::{io, stage_error, write_json, Begun, Factory, RunError};
 use crate::champion::Champion;
 use crate::execute::{Call, Execute, Outcome};
@@ -95,7 +96,7 @@ pub(super) fn stage(
                     out: staging.path().to_path_buf(),
                 };
                 match ctx.executor.execute(&call) {
-                    Ok(Outcome::Produced) => Ok(()),
+                    Ok(Outcome::Produced) => ctx.note_transmission(staging.path()),
                     Ok(Outcome::Rejected(why)) => Err(stage_error(
                         &stage.key,
                         format!("{} rejected its inputs: {why}", stage.operation),
@@ -124,6 +125,8 @@ struct Context<'f, 'a> {
     bindings: BTreeMap<String, (ModelBinding, Option<Champion>)>,
     /// The models, reached once something must be computed.
     models: OnceCell<BTreeMap<String, Model>>,
+    /// What the stage sends document text to, when it does.
+    transmission: Option<Transmission>,
 }
 
 impl<'f, 'a> Context<'f, 'a> {
@@ -162,16 +165,44 @@ impl<'f, 'a> Context<'f, 'a> {
             })?;
             bindings.insert(role, binding_of(factory, &stage.key, model)?);
         }
+        let bound = Bound::of(factory, stage)?;
+        let transmission = if operation.sends_document_text() && !bindings.is_empty() {
+            let mut views: Vec<PathBuf> = bound.views();
+            if let Some(collection) = &stage.foreach {
+                views.push(product_of(factory, collection)?.0);
+            }
+            Transmission::of(
+                views.iter().map(PathBuf::as_path),
+                bindings.iter().map(|(role, (binding, _))| (role, binding)),
+            )
+            .map_err(|why| stage_error(&stage.key, why))?
+        } else {
+            None
+        };
         Ok(Self {
             factory,
             stage,
             executor,
-            bound: Bound::of(factory, stage)?,
+            bound,
             files,
             file_digests,
             bindings,
             models: OnceCell::new(),
+            transmission,
         })
+    }
+
+    /// The stage's report of what it sent document text to, kept in its
+    /// product beside what the operation wrote.
+    fn note_transmission(&self, product: &Path) -> Result<(), RunError> {
+        let Some(transmission) = &self.transmission else {
+            return Ok(());
+        };
+        let path = product.join("report.md");
+        if path.exists() {
+            return Ok(());
+        }
+        std::fs::write(&path, transmission.report(&self.stage.key)).map_err(io(&path))
     }
 
     /// The models of the stage's roles, reached through the host on first
@@ -240,6 +271,16 @@ impl Bound {
             ports.insert(port.clone(), bound);
         }
         Ok(Self { ports })
+    }
+
+    /// The view of every product the ports are bound to, but not the item.
+    fn views(&self) -> Vec<PathBuf> {
+        self.ports
+            .values()
+            .flatten()
+            .flatten()
+            .map(|(view, _)| view.clone())
+            .collect()
     }
 
     /// Each port's products, the item (if any) where `$item` is bound.
@@ -429,7 +470,7 @@ fn fan_out(
             ),
         ));
     }
-    reduce(factory, stage, ctx.executor, &committed, &failed)
+    reduce(ctx, &committed, &failed)
 }
 
 /// How a fan-out's item that failed transiently is asked again: up to
@@ -657,12 +698,11 @@ fn record(
 /// The fan-out's own product: every item's output under its id, and the
 /// index of what was produced and rejected.
 fn reduce(
-    factory: &Factory<'_>,
-    stage: &PlannedStage,
-    executor: &dyn Execute,
+    ctx: &Context<'_, '_>,
     committed: &[(String, ProductManifest)],
     failed: &[Rejection],
 ) -> Result<(StageIdentity, (ProductManifest, bool)), RunError> {
+    let (factory, stage, executor) = (ctx.factory, ctx.stage, ctx.executor);
     let inputs = committed
         .iter()
         .map(|(id, manifest)| (format!("item:{id}"), manifest.digest()))
@@ -709,7 +749,8 @@ fn reduce(
             reason: format!("failed: {}", f.reason),
         }));
         let index = ItemIndex::new(items, rejected).map_err(|e| stage_error(&stage.key, e))?;
-        write_json(&staging.path().join(ITEMS_FILE), &index)
+        write_json(&staging.path().join(ITEMS_FILE), &index)?;
+        ctx.note_transmission(staging.path())
     };
     let committed = factory.commit(&stage.key, &stage.operation, &identity, &produce)?;
     Ok((identity, committed))

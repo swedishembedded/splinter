@@ -360,6 +360,13 @@ impl ModelProvider for Teacher {
                 "subject": "pump",
                 "evidence": [{ "section": 0, "quote": "The pump runs at 1450 rpm under full load" }],
             }])
+        } else if shown.contains("Patients in the trial") {
+            serde_json::json!([{
+                "instruction": "How often were the patients in the trial seen?",
+                "reference": "weekly",
+                "subject": "trial",
+                "evidence": [{ "section": 0, "quote": "Patients in the trial were seen weekly" }],
+            }])
         } else {
             serde_json::json!([])
         };
@@ -493,6 +500,90 @@ fn documents_are_read_the_same_from_a_plain_tree_and_a_prepared_corpus() {
             "{tasks:?}"
         );
     }
+}
+
+/// Where the corpus holds a document under a data use agreement, a stage
+/// that sends document text to a model that is not local is refused before
+/// it asks anything; where nothing is restricted, or the model is local,
+/// the run's report says which connection was sent document text.
+#[test]
+fn a_restricted_document_is_never_sent_to_a_model_that_is_not_local() {
+    let repo = Repo::new();
+    fixture(&repo);
+    let recipe = "schema: splinter.recipe/v2
+name: hosted
+inputs:
+  docs: { kind: files, path: documents }
+models:
+  teacher: \"hosted:org/teacher\"
+stages:
+  - id: corpus
+    uses: source.prepare
+    inputs: { documents: $inputs.docs }
+    with: { usage_policy: noncommercial, min_chars: 20 }
+  - id: tasks
+    uses: task.generate
+    inputs: { documents: $stages.corpus.corpus }
+    with: { model: teacher, kinds: [recall] }
+";
+    let teachers = Teachers::new();
+    let (_, refused) = run(&repo, recipe, Some(&teachers));
+    let why = refused.unwrap_err();
+    assert!(
+        why.contains("dua/clinical.md") && why.contains("teacher") && why.contains("hosted"),
+        "{why}"
+    );
+    assert_eq!(
+        teachers.requests.load(Ordering::SeqCst),
+        0,
+        "nothing was sent"
+    );
+    assert!(teachers.served.lock().unwrap().is_empty());
+
+    // The same corpus is sent to a local model, and the report says so.
+    let local = recipe.replace("hosted:org/teacher", "brain:org/teacher");
+    let teachers = Teachers::new();
+    let (dir, result) = run(&repo, &local, Some(&teachers));
+    result.unwrap();
+    assert!(teachers.requests.load(Ordering::SeqCst) > 0);
+    let report = std::fs::read_to_string(dir.path().join("report.md")).unwrap();
+    assert!(
+        report.contains("brain") && report.contains("document text"),
+        "{report}"
+    );
+
+    // The tasks made of a restricted document carry its terms: a hosted
+    // student is refused them, though the local teacher made them.
+    let answered = format!(
+        "{local}  - id: answered
+    uses: answer.collect
+    foreach: $stages.tasks.tasks
+    inputs: {{ task: $item }}
+    with: {{ model: student }}
+"
+    )
+    .replace("models:\n", "models:\n  student: \"hosted:org/student\"\n");
+    let teachers = Teachers::new();
+    let (_, refused) = run(&repo, &answered, Some(&teachers));
+    let why = refused.unwrap_err();
+    assert!(why.contains("student") && why.contains("hosted"), "{why}");
+
+    // Without the restricted document the hosted teacher is sent text.
+    std::fs::remove_file(repo.root.join("documents/dua/clinical.md")).unwrap();
+    let manifest: String = MANIFEST
+        .lines()
+        .filter(|l| !l.contains("clinical"))
+        .map(|l| format!("{l}\n"))
+        .collect();
+    repo.write("documents/manifest.jsonl", &manifest);
+    let teachers = Teachers::new();
+    let (dir, result) = run(&repo, recipe, Some(&teachers));
+    result.unwrap();
+    let report = std::fs::read_to_string(dir.path().join("report.md")).unwrap();
+    assert!(
+        report.contains("hosted") && report.contains("document text"),
+        "{report}"
+    );
 }
 
 /// A directory bound at invocation (`--input`), not one of the repository's,
