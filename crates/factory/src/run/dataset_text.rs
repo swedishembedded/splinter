@@ -64,8 +64,8 @@ fn resolved(factory: &Factory<'_>, stage: &PlannedStage) -> Result<Resolved, Run
     let documents = stage
         .input("documents")
         .and_then(|input| factory.resolved.compiled.inputs.get(input))
-        .map(|input| input.path.clone())
-        .ok_or_else(|| stage_error(&stage.key, "reads no documents"))?;
+        .and_then(|input| input.path.clone())
+        .ok_or_else(|| stage_error(&stage.key, "reads no documents of the repository"))?;
     Ok(Resolved {
         params,
         target,

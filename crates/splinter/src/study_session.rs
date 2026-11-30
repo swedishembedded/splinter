@@ -13,6 +13,7 @@
 use std::path::{Path, PathBuf};
 
 use serde::Serialize;
+use splinter_sdk::factory::external_input::BoundInputs;
 use splinter_sdk::factory::resolve_text;
 use splinter_sdk::factory::run;
 use splinter_sdk::factory::study::{Cell, Study};
@@ -95,7 +96,12 @@ fn plan(config: &Config, json: bool, path: &Path) -> Result<Exit, Error> {
     let mut planned = Vec::new();
     let mut problems = Vec::new();
     for cell in cells {
-        match resolve_text(config, &config.working_dir, &cell.recipe_text) {
+        match resolve_text(
+            config,
+            &config.working_dir,
+            &cell.recipe_text,
+            &BoundInputs::default(),
+        ) {
             Ok(resolved) => planned.push(PlannedCell {
                 name: cell.name,
                 params: cell.params,
@@ -125,8 +131,13 @@ fn plan_cell(config: &Config, json: bool, path: &Path, name: &str) -> Result<Exi
         .iter()
         .find(|c| c.name == name)
         .ok_or_else(|| refused(no_cell(name, &cells)))?;
-    let resolved = resolve_text(config, &config.working_dir, &cell.recipe_text)
-        .map_err(|e| refused(format!("cell {name}: {e}")))?;
+    let resolved = resolve_text(
+        config,
+        &config.working_dir,
+        &cell.recipe_text,
+        &BoundInputs::default(),
+    )
+    .map_err(|e| refused(format!("cell {name}: {e}")))?;
     crate::plan_session::emit_expanded(json, &resolved);
     Ok(Exit::Ok)
 }
@@ -162,8 +173,13 @@ fn run_cells(
     for cell in cells {
         let dir = out.join(&cell.name);
         if only.is_empty() || only.contains(&cell.name) {
-            let resolved = resolve_text(config, &config.working_dir, &cell.recipe_text)
-                .map_err(|e| refused(format!("cell {}: {e}", cell.name)))?;
+            let resolved = resolve_text(
+                config,
+                &config.working_dir,
+                &cell.recipe_text,
+                &BoundInputs::default(),
+            )
+            .map_err(|e| refused(format!("cell {}: {e}", cell.name)))?;
             let ran: Vec<&Path> = sources
                 .iter()
                 .map(PathBuf::as_path)

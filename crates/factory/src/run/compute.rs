@@ -54,9 +54,10 @@ use super::models::{binding_of, serve};
 use super::{io, stage_error, write_json, Begun, Factory, RunError};
 use crate::champion::Champion;
 use crate::execute::{Call, Execute, Outcome};
+use crate::external_input;
 use crate::graph::Source;
 use crate::plan::PlannedStage;
-use crate::tree::{copy_input, entry_digest, link_tree};
+use crate::tree::{copy_input, entry_digest, link_tree, TreeError};
 
 /// The operation that pins a recipe input.
 const INPUT: &str = "input@1";
@@ -296,12 +297,26 @@ fn input(factory: &Factory<'_>, name: &str) -> Result<(PathBuf, Digest), RunErro
         .inputs
         .get(name)
         .ok_or_else(|| stage_error(&key, "is not an input of the recipe"))?;
+    // A repository input is pinned under its path, an input bound to host
+    // paths under `input:NAME`.
+    let (lock_key, source) = match &spec.path {
+        Some(path) => (path.clone(), vec![factory.resolved.repository.join(path)]),
+        None => (
+            external_input::lock_key(name),
+            factory
+                .resolved
+                .external
+                .get(name)
+                .cloned()
+                .unwrap_or_default(),
+        ),
+    };
     let pinned = factory
         .resolved
         .lock
         .files
-        .get(&spec.path)
-        .ok_or_else(|| stage_error(&key, format!("{} is not in the lock", spec.path)))?
+        .get(&lock_key)
+        .ok_or_else(|| stage_error(&key, format!("{lock_key} is not in the lock")))?
         .clone();
     let identity = factory.identity_of(
         INPUT,
@@ -311,15 +326,14 @@ fn input(factory: &Factory<'_>, name: &str) -> Result<(PathBuf, Digest), RunErro
         "",
         None,
     );
-    let source = factory.resolved.repository.join(&spec.path);
     let produce = |_: &Factory<'_>, staging: &Staging| {
         let files = staging.path().join("files");
-        copy_input(&source, &files).map_err(|e| stage_error(&key, e))?;
-        let copied = entry_digest(&files).map_err(|e| stage_error(&key, e))?;
+        let copied = capture_input(spec.path.is_some(), &source, &files)
+            .map_err(|e| stage_error(&key, e))?;
         if copied != pinned {
             return Err(stage_error(
                 &key,
-                format!("{} changed since the run was resolved", spec.path),
+                format!("{lock_key} changed since the run was resolved"),
             ));
         }
         let mut items = Vec::new();
@@ -339,6 +353,19 @@ fn input(factory: &Factory<'_>, name: &str) -> Result<(PathBuf, Digest), RunErro
     };
     let (manifest, _) = factory.commit(&key, INPUT, &identity, &produce)?;
     Ok((factory.view(&key), manifest.digest()))
+}
+
+/// `sources` copied into `files`, and the digest of the copy: a repository
+/// input's one path as [`entry_digest`] sees it, or each path bound at
+/// invocation as an entry of its own ([`external_input::capture`]).
+fn capture_input(repository: bool, sources: &[PathBuf], files: &Path) -> Result<Digest, TreeError> {
+    match sources {
+        [source] if repository => {
+            copy_input(source, files)?;
+            entry_digest(files)
+        }
+        _ => external_input::capture(sources, files),
+    }
 }
 
 /// One item of a fan-out, before it runs.

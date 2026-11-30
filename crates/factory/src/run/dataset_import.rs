@@ -75,8 +75,8 @@ fn resolved(factory: &Factory<'_>, stage: &PlannedStage) -> Result<Resolved, Run
     let records = stage
         .input("records")
         .and_then(|input| factory.resolved.compiled.inputs.get(input))
-        .map(|input| input.path.clone())
-        .ok_or_else(|| stage_error(&stage.key, "imports no records"))?;
+        .and_then(|input| input.path.clone())
+        .ok_or_else(|| stage_error(&stage.key, "imports no records of the repository"))?;
     Ok(Resolved {
         params,
         target,

@@ -59,6 +59,12 @@ impl Report for PlanReport<'_> {
     }
 }
 
+/// The recipe of `args`, bound and resolved.
+fn resolved_recipe(config: &Config, args: &RecipeArgs) -> Result<Resolved, Error> {
+    let bindings = crate::factory_session::bound(config, &args.bindings)?;
+    resolve_recipe(config, &args.recipe, &bindings).map_err(refused)
+}
+
 /// `validate` and `plan`.
 pub fn plan(
     config: &Config,
@@ -66,7 +72,7 @@ pub fn plan(
     args: &RecipeArgs,
     show_stages: bool,
 ) -> Result<Exit, Error> {
-    let resolved = resolve_recipe(config, &args.recipe).map_err(refused)?;
+    let resolved = resolved_recipe(config, args)?;
     let stages = if show_stages {
         resolved.plan.stages.as_slice()
     } else {
@@ -136,7 +142,7 @@ impl Report for ExpandedPlan {
 
 /// `plan --expanded`.
 pub fn plan_expanded(config: &Config, json: bool, args: &RecipeArgs) -> Result<Exit, Error> {
-    let resolved = resolve_recipe(config, &args.recipe).map_err(refused)?;
+    let resolved = resolved_recipe(config, args)?;
     emit_expanded(json, &resolved);
     Ok(Exit::Ok)
 }

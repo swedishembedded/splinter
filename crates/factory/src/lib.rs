@@ -38,6 +38,7 @@
 pub mod agent_config;
 pub mod agent_op;
 pub mod backend;
+pub mod bindings;
 pub mod budget;
 pub mod champion;
 pub mod collection;
@@ -48,6 +49,7 @@ pub mod env_ops;
 pub mod environment;
 pub mod eval_plan;
 pub mod execute;
+pub mod external_input;
 pub mod external_op;
 pub mod failures_op;
 pub mod fan_out;

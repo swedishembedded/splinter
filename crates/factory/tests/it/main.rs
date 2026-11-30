@@ -6,6 +6,7 @@
 #![allow(clippy::expect_used, clippy::unwrap_used)]
 
 mod agent_op;
+mod bindings;
 mod brain_trainer;
 mod champion_release;
 mod closed_book;

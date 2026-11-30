@@ -1,0 +1,271 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright (c) 2026 Martin Schröder <info@swedishembedded.com>
+//
+// Swedish Embedded AB implements learning pipelines that run on any
+// organisation's documents without a rewritten recipe, for its clients. If
+// your team needs expertise in reproducible machine-learning runs over
+// documents you cannot move, you can procure our services by sending an
+// email to info@swedishembedded.com.
+
+//! Bindings: what a recipe leaves to the person who runs it.
+//!
+//! A recipe declares parameters (some without a default), model roles left
+//! `~` and inputs without a path. A [`Bindings`] gives them at invocation:
+//! `--param NAME=VALUE` (read as YAML, checked against the parameter's
+//! declared type), `--model ROLE=CONNECTION:MODEL`, `--input NAME=PATH`
+//! (repeatable per name) and `--bindings FILE`, a `splinter.bindings/v1` file
+//! in YAML or JSON:
+//!
+//! ```yaml
+//! schema: splinter.bindings/v1
+//! inputs: { documents: [/archive/contracts, /archive/policies] }
+//! models: { student: "brain:Qwen/Qwen3-4B" }
+//! params: { train: false }
+//! ```
+//!
+//! Precedence is the recipe, then the file, then the flags ([`Bindings::over`]).
+//! [`apply`] is the one function that binds: it rewrites the recipe text (a
+//! parameter's default, a role's model) and checks every binding and every
+//! missing one, reporting all problems at once. The bound text is what the
+//! run locks and keeps as `recipe.yaml`, so a resume, a fork and a
+//! verification need no flags. An input is not written into the text: its
+//! host paths are recorded beside the run ([`crate::external_input`]), as a
+//! recipe can never name a host path.
+
+use std::collections::BTreeMap;
+use std::path::PathBuf;
+
+use serde::Deserialize;
+use serde_json::Value;
+use splinter_core::factory::operation::plain_name;
+
+use crate::external_input::BoundInputs;
+use crate::graph;
+use crate::recipe::{ModelRef, RecipeError};
+
+/// The schema of a bindings file.
+pub const BINDINGS_SCHEMA: &str = "splinter.bindings/v1";
+
+/// Values given to a recipe at invocation.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Bindings {
+    /// The host paths of each input, in the order bound.
+    pub inputs: BTreeMap<String, Vec<PathBuf>>,
+    /// The model of each role.
+    pub models: BTreeMap<String, ModelRef>,
+    /// The value of each parameter.
+    pub params: BTreeMap<String, Value>,
+}
+
+/// One path or several.
+#[derive(Deserialize)]
+#[serde(untagged)]
+enum Paths {
+    One(PathBuf),
+    Many(Vec<PathBuf>),
+}
+
+/// A bindings file as written.
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct BindingsFile {
+    schema: String,
+    #[serde(default)]
+    inputs: BTreeMap<String, Paths>,
+    #[serde(default)]
+    models: BTreeMap<String, ModelRef>,
+    #[serde(default)]
+    params: BTreeMap<String, Value>,
+}
+
+/// `NAME` and `VALUE` of a `NAME=VALUE` flag.
+fn split<'a>(what: &str, spec: &'a str) -> Result<(&'a str, &'a str), String> {
+    match spec.split_once('=') {
+        Some((name, value)) if plain_name(name) && !value.is_empty() => Ok((name, value)),
+        _ => Err(format!("{what} {spec:?} is not of the form NAME=VALUE")),
+    }
+}
+
+impl Bindings {
+    /// Bind the input of a `--input NAME=PATH` flag; repeating a name binds
+    /// another path to it.
+    ///
+    /// # Errors
+    /// The flag is not `NAME=PATH`.
+    pub fn bind_input(&mut self, spec: &str) -> Result<(), String> {
+        let (name, path) = split("input binding", spec)?;
+        self.inputs
+            .entry(name.to_owned())
+            .or_default()
+            .push(PathBuf::from(path));
+        Ok(())
+    }
+
+    /// Bind the role of a `--model ROLE=CONNECTION:MODEL` flag.
+    ///
+    /// # Errors
+    /// The flag is not `ROLE=CONNECTION:MODEL`.
+    pub fn bind_model(&mut self, spec: &str) -> Result<(), String> {
+        let (role, model) = split("model binding", spec)?;
+        self.models.insert(role.to_owned(), model.parse()?);
+        Ok(())
+    }
+
+    /// Bind the parameter of a `--param NAME=VALUE` flag, the value read as
+    /// YAML (`false`, `3`, `[a, b]`, `{rank: 8}`; text otherwise).
+    ///
+    /// # Errors
+    /// The flag is not `NAME=VALUE`, or the value is not YAML.
+    pub fn bind_param(&mut self, spec: &str) -> Result<(), String> {
+        let (name, text) = split("parameter binding", spec)?;
+        let value = serde_yaml::from_str(text)
+            .map_err(|e| format!("parameter {name}: {text:?} is not YAML: {e}"))?;
+        self.params.insert(name.to_owned(), value);
+        Ok(())
+    }
+
+    /// The bindings of a `splinter.bindings/v1` file (YAML or JSON).
+    ///
+    /// # Errors
+    /// The text is not a bindings file.
+    pub fn from_file(text: &str) -> Result<Self, RecipeError> {
+        let file: BindingsFile =
+            serde_yaml::from_str(text).map_err(|e| RecipeError(vec![e.to_string()]))?;
+        if file.schema != BINDINGS_SCHEMA {
+            return Err(RecipeError(vec![format!(
+                "this is a {} file, not bindings ({BINDINGS_SCHEMA})",
+                file.schema
+            )]));
+        }
+        Ok(Self {
+            inputs: file
+                .inputs
+                .into_iter()
+                .map(|(name, paths)| {
+                    let paths = match paths {
+                        Paths::One(path) => vec![path],
+                        Paths::Many(paths) => paths,
+                    };
+                    (name, paths)
+                })
+                .collect(),
+            models: file.models,
+            params: file.params,
+        })
+    }
+
+    /// These bindings with `flags` laid over them: a name `flags` binds
+    /// replaces the one bound here (an input's whole list of paths).
+    #[must_use]
+    pub fn over(mut self, flags: Self) -> Self {
+        self.inputs.extend(flags.inputs);
+        self.models.extend(flags.models);
+        self.params.extend(flags.params);
+        self
+    }
+
+    /// The host paths bound to inputs, as a run captures them.
+    #[must_use]
+    pub fn bound_inputs(&self) -> BoundInputs {
+        BoundInputs {
+            paths: self.inputs.clone(),
+            pinned: BTreeMap::new(),
+        }
+    }
+}
+
+/// `recipe_text` with `bindings` applied: each bound parameter as its
+/// parameter's default and each bound role as its model. The text is
+/// returned unchanged when it binds neither.
+///
+/// # Errors
+/// Every problem at once: the text is not a v2 recipe; a binding names a
+/// parameter, role or input the recipe lacks, gives a parameter a value of
+/// another type, or binds an input the recipe gives a repository path; and
+/// what the recipe leaves to its runner is not bound (a parameter without a
+/// default, a role left `~`, an input without a path).
+pub fn apply(recipe_text: &str, bindings: &Bindings) -> Result<String, RecipeError> {
+    let recipe = graph::parse(recipe_text)?;
+    let mut problems = Vec::new();
+    for (name, value) in &bindings.params {
+        match recipe.params.get(name) {
+            None => problems.push(format!("the recipe has no parameter {name}")),
+            Some(spec) if !spec.kind.admits(value) => problems.push(format!(
+                "parameter {name} takes {}, and its value is {value}",
+                spec.kind.name()
+            )),
+            Some(_) => {}
+        }
+    }
+    for role in bindings.models.keys() {
+        if !recipe.models.contains_key(role) {
+            problems.push(format!("the recipe has no model role {role}"));
+        }
+    }
+    for name in bindings.inputs.keys() {
+        match recipe.inputs.get(name) {
+            None => problems.push(format!("the recipe has no input {name}")),
+            Some(decl) => {
+                if let Some(path) = &decl.path {
+                    problems.push(format!(
+                        "input {name} is a repository path in the recipe ({path}); only an input declared without a path is bound with --input"
+                    ));
+                }
+            }
+        }
+    }
+    for (name, spec) in &recipe.params {
+        if spec.default.is_none() && !bindings.params.contains_key(name) {
+            problems.push(format!(
+                "parameter {name} has no value: give --param {name}=VALUE"
+            ));
+        }
+    }
+    for (name, decl) in &recipe.inputs {
+        if decl.path.is_none() && !bindings.inputs.contains_key(name) {
+            problems.push(format!(
+                "input {name} is not bound: give --input {name}=PATH"
+            ));
+        }
+    }
+    for (role, model) in &recipe.models {
+        if model.is_none() && !bindings.models.contains_key(role) {
+            problems.push(format!(
+                "model role {role} is not bound: give --model {role}=CONNECTION:MODEL"
+            ));
+        }
+    }
+    if !problems.is_empty() {
+        return Err(RecipeError(problems));
+    }
+    if bindings.params.is_empty() && bindings.models.is_empty() {
+        return Ok(recipe_text.to_owned());
+    }
+    rewritten(recipe_text, bindings)
+}
+
+/// The text with the bound defaults and models written in, the names
+/// already checked against the recipe.
+fn rewritten(text: &str, bindings: &Bindings) -> Result<String, RecipeError> {
+    let fail = |e: serde_yaml::Error| RecipeError(vec![e.to_string()]);
+    let mut recipe: serde_yaml::Value = serde_yaml::from_str(text).map_err(fail)?;
+    for (name, value) in &bindings.params {
+        let value = serde_yaml::to_value(value).map_err(fail)?;
+        if let Some(declared) = recipe
+            .get_mut("params")
+            .and_then(|params| params.get_mut(name.as_str()))
+            .and_then(serde_yaml::Value::as_mapping_mut)
+        {
+            declared.insert("default".into(), value);
+        }
+    }
+    for (role, model) in &bindings.models {
+        if let Some(models) = recipe
+            .get_mut("models")
+            .and_then(serde_yaml::Value::as_mapping_mut)
+        {
+            models.insert(role.as_str().into(), model.to_string().into());
+        }
+    }
+    serde_yaml::to_string(&recipe).map_err(fail)
+}

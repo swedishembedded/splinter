@@ -12,6 +12,7 @@
 
 use std::path::{Path, PathBuf};
 
+use splinter_sdk::factory::external_input::BoundInputs;
 use splinter_sdk::factory::lineage::{generation_device_seconds, Lineage, Spent};
 use splinter_sdk::factory::{resolve_text, run};
 use splinter_sdk::{Config, Error};
@@ -68,8 +69,8 @@ fn run_lineage(
         let dir = out.join(format!("g{n}"));
         let forked = run::fork_from(&[previous.as_path()], &dir).map_err(|e| e.to_string())?;
         report_fork(&forked, &[previous.as_path()]);
-        let resolved =
-            resolve_text(config, &config.working_dir, text).map_err(|e| e.to_string())?;
+        let resolved = resolve_text(config, &config.working_dir, text, &BoundInputs::default())
+            .map_err(|e| e.to_string())?;
         eprintln!("generation {n}");
         match execute(config, json, &resolved, &dir) {
             Ok(Exit::Ok) => {}

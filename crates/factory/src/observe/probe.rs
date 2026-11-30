@@ -243,11 +243,12 @@ pub fn probe<R>(
     knob: &str,
     value: &Value,
     options: &Options,
-    resolve: impl FnOnce(&Path, &str) -> Result<R, String>,
+    resolve: impl FnOnce(&Path, &str, &crate::external_input::BoundInputs) -> Result<R, String>,
     execute: impl FnOnce(&R, &Path) -> Result<(), String>,
 ) -> Result<ProbeReport, ProbeError> {
     let fail = |e: String| ProbeError(e);
-    let (repository, text) = crate::run::started_with(control).map_err(|e| fail(e.to_string()))?;
+    let started = crate::run::started_with(control).map_err(|e| fail(e.to_string()))?;
+    let (repository, text) = (started.repository, started.recipe);
     let recipe = crate::graph::parse(&text).map_err(|e| fail(e.0.join("; ")))?;
     let spec = recipe
         .knobs
@@ -255,7 +256,7 @@ pub fn probe<R>(
         .cloned()
         .ok_or_else(|| fail(format!("the run's recipe declares no knob {knob:?}")))?;
     let perturbed = perturb(&text, knob, value).map_err(fail)?;
-    let resolved = resolve(&repository, &perturbed).map_err(fail)?;
+    let resolved = resolve(&repository, &perturbed, &started.bound).map_err(fail)?;
     crate::run::fork(control, out).map_err(|e| fail(e.to_string()))?;
     execute(&resolved, out).map_err(fail)?;
     let before = observe(control, options).map_err(|e| fail(e.to_string()))?;

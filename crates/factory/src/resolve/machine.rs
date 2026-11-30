@@ -19,6 +19,7 @@ use splinter_core::digest::Digest;
 
 use crate::connections::Connections;
 use crate::environment::Environment;
+use crate::external_input::BoundInputs;
 use crate::graph::CompiledStage;
 use crate::machine_config::MountGrant;
 use crate::ops::{self, names};
@@ -40,6 +41,28 @@ pub fn resolve_on(
     connections: Connections,
     machine: &crate::machine_config::MachineConfig,
 ) -> Result<Resolved, RecipeError> {
+    resolve_bound(
+        repository,
+        recipe_text,
+        connections,
+        machine,
+        &BoundInputs::default(),
+    )
+}
+
+/// [`resolve_on`] with the host paths bound to the recipe's path-less
+/// inputs ([`crate::bindings`]); a resumed run gives what it recorded.
+///
+/// # Errors
+/// As [`resolve_on`], and an input that is not bound, is missing, holds a
+/// symbolic link, or shares a name with another path bound to it.
+pub fn resolve_bound(
+    repository: &Path,
+    recipe_text: &str,
+    connections: Connections,
+    machine: &crate::machine_config::MachineConfig,
+    bound: &BoundInputs,
+) -> Result<Resolved, RecipeError> {
     let grants = crate::grants::Grants::from_config(machine);
     let registry = crate::external_op::with_operators(ops::registry(), repository, &grants)
         .map_err(RecipeError)?;
@@ -50,6 +73,7 @@ pub fn resolve_on(
         registry,
         &machine.execution.concurrency,
         &machine.mounts,
+        bound,
     )
 }
 

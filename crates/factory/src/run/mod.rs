@@ -70,6 +70,7 @@ use splinter_store::factory::products::{ProductError, ProductManifest, ProductSt
 use splinter_store::factory::runstate::{Fence, RunState, RunStateError};
 
 use crate::backend::{BackendError, ExecutionBackend};
+use crate::external_input::{self, BoundInputs};
 use crate::ops::names;
 use crate::plan::PlannedStage;
 use crate::resolve::{Lock, Resolved};
@@ -97,23 +98,56 @@ pub const ORIGIN_FILE: &str = "origin.json";
 pub const CANCEL_FILE: &str = "state/cancel";
 
 /// Where a run was started from: the repository its recipe's paths are
-/// relative to.
+/// relative to, and the host paths bound to its inputs. Both are where
+/// things were on the machine that started the run.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct RunOrigin {
     /// The repository root.
     pub repository: PathBuf,
+    /// The canonical host paths of each input bound at invocation, by name.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub inputs: BTreeMap<String, Vec<PathBuf>>,
 }
 
-/// The repository and recipe text a run was started with, for a resume.
+/// What a run was started with, for a resume: no flag is needed, as the run
+/// keeps the recipe as bound.
+#[derive(Clone, Debug)]
+pub struct Started {
+    /// The repository root.
+    pub repository: PathBuf,
+    /// The recipe text, as bound.
+    pub recipe: String,
+    /// The host paths of its bound inputs, with what the run pinned for them.
+    pub bound: BoundInputs,
+}
+
+/// The repository, recipe text and bound inputs a run was started with.
 ///
 /// # Errors
-/// The run's recipe or origin cannot be read.
-pub fn started_with(run: &Path) -> Result<(PathBuf, String), RunError> {
+/// The run's recipe, origin or lock cannot be read.
+pub fn started_with(run: &Path) -> Result<Started, RunError> {
     require_run(run)?;
     let origin: RunOrigin = read_json(&run.join(ORIGIN_FILE))?;
     let recipe = run.join(RECIPE_FILE);
     let text = std::fs::read_to_string(&recipe).map_err(io(&recipe))?;
-    Ok((origin.repository, text))
+    let lock: Lock = read_json(&run.join(LOCK_FILE))?;
+    let pinned = origin
+        .inputs
+        .keys()
+        .filter_map(|name| {
+            lock.files
+                .get(&external_input::lock_key(name))
+                .map(|digest| (name.clone(), digest.clone()))
+        })
+        .collect();
+    Ok(Started {
+        repository: origin.repository,
+        recipe: text,
+        bound: BoundInputs {
+            paths: origin.inputs,
+            pinned,
+        },
+    })
 }
 
 /// Ask the controller of `run` to stop at its next stage or batch boundary;
@@ -381,6 +415,20 @@ impl<'a> Factory<'a> {
         // mounts) is read from another working directory, so the run is
         // named by its absolute path from here on.
         let run = &std::fs::canonicalize(run).map_err(io(run))?;
+        if let Some((name, path)) = resolved
+            .external
+            .iter()
+            .flat_map(|(name, paths)| paths.iter().map(move |path| (name, path)))
+            .find(|(_, path)| path.starts_with(run))
+        {
+            return Err(stage_error(
+                &format!("_inputs/{name}"),
+                format!(
+                    "{} is inside the run directory; an input is copied into the run, never read from it",
+                    path.display()
+                ),
+            ));
+        }
         let lock_path = run.join(LOCK_FILE);
         match std::fs::read_to_string(&lock_path) {
             Ok(text) => {
@@ -399,6 +447,7 @@ impl<'a> Factory<'a> {
                     .map_err(io(&run.join(RECIPE_FILE)))?;
                 let origin = RunOrigin {
                     repository: resolved.repository.clone(),
+                    inputs: resolved.external.clone(),
                 };
                 write_json(&run.join(ORIGIN_FILE), &origin)?;
             }

@@ -32,6 +32,7 @@ use crate::collection::{self, LoadedCollection};
 use crate::connections::Connections;
 use crate::environment::Environment;
 use crate::eval_plan::EvalPlan;
+use crate::external_input::BoundInputs;
 use crate::graph::{self, CompiledPlan};
 use crate::ops::{
     self, names, AttemptParams, EvaluationParams, Hint, ImportDatasetParams, ImportParams,
@@ -42,10 +43,12 @@ use crate::recipe::{ModelRef, RecipeError};
 use crate::registry::Registry;
 use crate::tree::tree_digest;
 
+mod inputs;
 mod machine;
 mod models;
 
-pub use machine::{resolve_on, Mounted};
+use inputs::{pin_inputs, repository_reads};
+pub use machine::{resolve_bound, resolve_on, Mounted};
 use machine::{scheduled_concurrency, scheduled_params};
 use models::{bind_models, used_connections};
 
@@ -90,6 +93,9 @@ pub struct Resolved {
     pub eval_plans: BTreeMap<String, (EvalPlan, Option<LoadedCollection>)>,
     /// The champions the recipe's models name, by reference.
     pub champions: BTreeMap<String, Champion>,
+    /// The canonical host paths of the inputs bound at invocation that a
+    /// stage reads, by input name: what the run records and captures.
+    pub external: BTreeMap<String, Vec<PathBuf>>,
     /// The connections.
     pub connections: Connections,
     /// The lock.
@@ -118,7 +124,9 @@ impl Resolved {
 /// Reads repository files, recording each one's digest and every problem.
 struct Reader<'r> {
     repository: &'r Path,
+    bound: &'r BoundInputs,
     files: BTreeMap<String, Digest>,
+    external: BTreeMap<String, Vec<PathBuf>>,
     problems: Vec<String>,
 }
 
@@ -255,6 +263,7 @@ pub fn resolve_with(
         registry,
         &BTreeMap::new(),
         &BTreeMap::new(),
+        &BoundInputs::default(),
     )
 }
 
@@ -267,6 +276,7 @@ pub(super) fn resolve_scheduled(
     registry: Registry,
     concurrency: &BTreeMap<String, u32>,
     mounts: &BTreeMap<String, crate::machine_config::MountGrant>,
+    bound: &BoundInputs,
 ) -> Result<Resolved, RecipeError> {
     let load = |path: &str| -> Result<String, String> {
         if !plain_relative(path) {
@@ -280,7 +290,9 @@ pub(super) fn resolve_scheduled(
     let (compiled, problems) = graph::compile_partly(recipe_text, &registry, &load)?;
     let mut reader = Reader {
         repository,
+        bound,
         files: BTreeMap::new(),
+        external: BTreeMap::new(),
         problems,
     };
     let champions = bind_models(&compiled, &connections, repository, &mut reader);
@@ -347,7 +359,10 @@ pub(super) fn resolve_scheduled(
     }
     let machine_mounts = machine::mounted(&found.environments, mounts, &mut reader.problems);
     let Reader {
-        files, problems, ..
+        files,
+        external,
+        problems,
+        ..
     } = reader;
     if !problems.is_empty() {
         return Err(RecipeError(problems));
@@ -374,41 +389,12 @@ pub(super) fn resolve_scheduled(
         machine_mounts,
         eval_plans: found.eval_plans,
         champions,
+        external,
         connections,
         lock,
         plan,
         registry: Arc::new(registry),
     })
-}
-
-/// The recipe inputs a computed stage reads (bound to a port or fanned out
-/// over), each pinned in the lock by the digest of what the run copies.
-fn pin_inputs(stage: &PlannedStage, compiled: &CompiledPlan, reader: &mut Reader<'_>) {
-    let named = stage.inputs.values().flatten().chain(stage.foreach.iter());
-    for source in named {
-        let graph::Source::Input(name) = source else {
-            continue;
-        };
-        let Some(spec) = compiled.inputs.get(name) else {
-            continue;
-        };
-        if reader.files.contains_key(&spec.path) {
-            continue;
-        }
-        if !plain_relative(&spec.path) {
-            reader.problems.push(format!(
-                "input {name}: {:?} is not a plain path relative to the repository",
-                spec.path
-            ));
-            continue;
-        }
-        match crate::tree::entry_digest(&reader.repository.join(&spec.path)) {
-            Ok(digest) => {
-                reader.files.insert(spec.path.clone(), digest);
-            }
-            Err(e) => reader.problems.push(format!("input {name}: {e}")),
-        }
-    }
 }
 
 /// Every check of one stage that reading its files allows.
@@ -422,6 +408,10 @@ fn check(
     let problem = |reader: &mut Reader<'_>, text: &str| {
         reader.problems.push(format!("stage {id}: {text}"));
     };
+    if let Some(why) = repository_reads(stage, compiled) {
+        problem(reader, &why);
+        return;
+    }
     match stage.operation.as_str() {
         names::PIN => {
             let Ok(params) = stage.params::<PinParams>() else {
@@ -442,7 +432,7 @@ fn check(
             let Some(input) = stage.input("collection") else {
                 return;
             };
-            let Some(path) = compiled.inputs.get(input).map(|i| i.path.clone()) else {
+            let Some(path) = compiled.inputs.get(input).and_then(|i| i.path.clone()) else {
                 return;
             };
             let Some(mut loaded) = reader.collection(&path) else {
@@ -568,7 +558,7 @@ fn check(
                 );
             }
             for input in jobs {
-                if let Some(path) = compiled.inputs.get(input).map(|i| i.path.clone()) {
+                if let Some(path) = compiled.inputs.get(input).and_then(|i| i.path.clone()) {
                     reader.harbor_job(&path);
                 }
             }

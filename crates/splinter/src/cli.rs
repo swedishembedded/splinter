@@ -579,9 +579,9 @@ pub use eval::{EvalArgs, EvalCommand, ExperimentCommand, LineageArgs, ReleaseCom
 pub use exam::{ExamArgs, ExamReportCommand, ExamSetArgs, ExamSetCommand, PowerArgs, SelectArgs};
 pub use experiences::{CapabilitiesArgs, CompareArmsArgs, DiagnoseArgs, ImportArgs, StrataArgs};
 pub use factory::{
-    ExportArgs, ForkArgs, GenerateArgs, InitArgs, InspectArgs, LoopCommand, ObserveArgs,
-    OperatorSdkArgs, PlanArgs, PlayArgs, ProbeArgs, RecipeArgs, RunArgs, RunDirArgs, StudyCommand,
-    ViewArgs, WorkflowsArgs,
+    BindingArgs, ExportArgs, ForkArgs, GenerateArgs, InitArgs, InspectArgs, LoopCommand,
+    ObserveArgs, OperatorSdkArgs, PlanArgs, PlayArgs, ProbeArgs, RecipeArgs, RunArgs, RunDirArgs,
+    StudyCommand, ViewArgs, WorkflowsArgs,
 };
 pub use global::Global;
 pub use goal::GoalCommand;

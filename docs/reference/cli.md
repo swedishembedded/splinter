@@ -407,7 +407,14 @@ splinter validate [OPTIONS] <RECIPE>
 
 Arguments:
 
-- `<RECIPE>` (required): The recipe, relative to the task repository (the working directory)
+- `<RECIPE>` (required): The recipe, relative to the task repository (the working directory), or a standard workflow, `std:NAME@N` (`splinter workflows` lists them)
+
+Options:
+
+- `--input <NAME=PATH>...`: Bind an input the recipe declares without a path to a file or directory of this machine, NAME=PATH; repeat for more paths. It is copied into the run, never read in place.
+- `--model <ROLE=REF>...`: Bind a model role the recipe leaves open, ROLE=CONNECTION:MODEL (`student=brain:Qwen/Qwen3-4B`)
+- `--param <NAME=VALUE>...`: Set a recipe parameter, NAME=VALUE, the value read as YAML and checked against the parameter's declared type (`train=false`)
+- `--bindings <FILE>`: A `splinter.bindings/v1` file (YAML or JSON) with `inputs`, `models` and `params`, relative to the task repository; the flags win over it.
 
 ### splinter plan
 
@@ -419,10 +426,14 @@ splinter plan [OPTIONS] <RECIPE>
 
 Arguments:
 
-- `<RECIPE>` (required): The recipe, relative to the task repository (the working directory)
+- `<RECIPE>` (required): The recipe, relative to the task repository (the working directory), or a standard workflow, `std:NAME@N` (`splinter workflows` lists them)
 
 Options:
 
+- `--input <NAME=PATH>...`: Bind an input the recipe declares without a path to a file or directory of this machine, NAME=PATH; repeat for more paths. It is copied into the run, never read in place.
+- `--model <ROLE=REF>...`: Bind a model role the recipe leaves open, ROLE=CONNECTION:MODEL (`student=brain:Qwen/Qwen3-4B`)
+- `--param <NAME=VALUE>...`: Set a recipe parameter, NAME=VALUE, the value read as YAML and checked against the parameter's declared type (`train=false`)
+- `--bindings <FILE>`: A `splinter.bindings/v1` file (YAML or JSON) with `inputs`, `models` and `params`, relative to the task repository; the flags win over it.
 - `--expanded`: Show every compiled stage in full: its resolved parameters, the sources bound to each input and its fan-out, after every subrecipe is expanded. What the run computes, stage by stage.
 
 ### splinter loop
@@ -540,11 +551,15 @@ splinter run [OPTIONS] --out <DIR> <RECIPE>
 
 Arguments:
 
-- `<RECIPE>` (required): The recipe, relative to the task repository (the working directory)
+- `<RECIPE>` (required): The recipe, relative to the task repository (the working directory), or a standard workflow, `std:NAME@N`, which runs on its own with the working directory as its repository.
 
 Options:
 
-- `--out <DIR>` (required): The run directory; an existing run of the same recipe is continued.
+- `--input <NAME=PATH>...`: Bind an input the recipe declares without a path to a file or directory of this machine, NAME=PATH; repeat for more paths. It is copied into the run, never read in place.
+- `--model <ROLE=REF>...`: Bind a model role the recipe leaves open, ROLE=CONNECTION:MODEL (`student=brain:Qwen/Qwen3-4B`)
+- `--param <NAME=VALUE>...`: Set a recipe parameter, NAME=VALUE, the value read as YAML and checked against the parameter's declared type (`train=false`)
+- `--bindings <FILE>`: A `splinter.bindings/v1` file (YAML or JSON) with `inputs`, `models` and `params`, relative to the task repository; the flags win over it.
+- `--out <DIR>` (required): The run directory; an existing run of the same recipe is continued (`resume` needs no bindings: the run keeps the recipe as bound)
 
 ### splinter resume
 
@@ -618,7 +633,11 @@ Arguments:
 
 Options:
 
-- `--recipe <RECIPE>` (required): The changed recipe, relative to the task repository.
+- `--recipe <RECIPE>` (required): The changed recipe, relative to the task repository, or a standard workflow, `std:NAME@N`.
+- `--input <NAME=PATH>...`: Bind an input the recipe declares without a path to a file or directory of this machine, NAME=PATH; repeat for more paths. It is copied into the run, never read in place.
+- `--model <ROLE=REF>...`: Bind a model role the recipe leaves open, ROLE=CONNECTION:MODEL (`student=brain:Qwen/Qwen3-4B`)
+- `--param <NAME=VALUE>...`: Set a recipe parameter, NAME=VALUE, the value read as YAML and checked against the parameter's declared type (`train=false`)
+- `--bindings <FILE>`: A `splinter.bindings/v1` file (YAML or JSON) with `inputs`, `models` and `params`, relative to the task repository; the flags win over it.
 - `--out <DIR>` (required): The new run directory.
 
 ### splinter observe

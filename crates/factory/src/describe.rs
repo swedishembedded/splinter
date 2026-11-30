@@ -19,6 +19,13 @@ use crate::ops::{
 };
 use crate::plan::PlannedStage;
 
+/// Where the recipe input `name` is, for a person (`?` when the stage binds
+/// none).
+fn located(compiled: &CompiledPlan, name: Option<&str>) -> String {
+    name.and_then(|n| compiled.inputs.get(n).map(|spec| spec.location(n)))
+        .unwrap_or_else(|| "?".to_owned())
+}
+
 /// What `stage` will do, for a person.
 pub(crate) fn work(
     stage: &PlannedStage,
@@ -34,10 +41,7 @@ pub(crate) fn work(
     match stage.operation.as_str() {
         names::PIN => match collections.get(&stage.key) {
             Some(loaded) => {
-                let file = stage
-                    .input("collection")
-                    .and_then(|i| compiled.inputs.get(i))
-                    .map_or("?", |i| i.path.as_str());
+                let file = located(compiled, stage.input("collection"));
                 format!("pin {} tasks of {file}", loaded.collection.tasks.len())
             }
             None => {
@@ -93,11 +97,10 @@ pub(crate) fn work(
             } else {
                 format!("{} named tasks", p.tasks.len())
             };
-            let jobs: Vec<&str> = stage
+            let jobs: Vec<String> = stage
                 .inputs_of("jobs")
                 .into_iter()
-                .filter_map(|i| compiled.inputs.get(i))
-                .map(|i| i.path.as_str())
+                .map(|name| located(compiled, Some(name)))
                 .collect();
             format!(
                 "import the trials of {selected} from Harbor jobs {}, running nothing",
@@ -107,10 +110,7 @@ pub(crate) fn work(
         names::TEXT_DATASET => stage.params::<crate::ops::TextDatasetParams>().map_or_else(
             |_| String::new(),
             |p| {
-                let from = stage
-                    .input("documents")
-                    .and_then(|i| compiled.inputs.get(i))
-                    .map_or("?", |i| i.path.as_str());
+                let from = located(compiled, stage.input("documents"));
                 format!(
                     "the texts of {from} for continued pretraining of {}",
                     model(&p.target)
@@ -120,10 +120,7 @@ pub(crate) fn work(
         names::IMPORT_DATASET => stage.params::<ImportDatasetParams>().map_or_else(
             |_| String::new(),
             |p| {
-                let from = stage
-                    .input("records")
-                    .and_then(|i| compiled.inputs.get(i))
-                    .map_or("?", |i| i.path.as_str());
+                let from = located(compiled, stage.input("records"));
                 format!(
                     "import the training records of {from} for {}",
                     model(&p.target)

@@ -313,3 +313,95 @@ fn a_loop_is_planned_as_the_recipe_its_next_generations_run() {
     );
     assert!(text.contains("champion_seed: 51"), "{text}");
 }
+
+/// A recipe that leaves a parameter, a model role and its documents to
+/// whoever runs it.
+const UNBOUND: &str = "schema: splinter.recipe/v2\nname: read\n\
+    params: { passages: { type: integer } }\n\
+    inputs: { docs: { kind: files } }\n\
+    models: { judge: ~ }\nstages:\n\
+    \x20 - { id: sections, uses: source.ingest, inputs: { documents: $inputs.docs } }\n\
+    \x20 - { id: found, uses: knowledge.query, inputs: { sections: $stages.sections.sections }, \
+    with: { questions: questions.yaml, passages: $params.passages } }\n";
+
+#[test]
+fn a_recipe_is_bound_at_the_command_line_and_every_missing_binding_is_reported_together() {
+    let repo = Repository::new("bindings");
+    write(&repo.root.join("recipes/read.yaml"), UNBOUND);
+    write(&repo.root.join("questions.yaml"), "- What is the policy?\n");
+    write(
+        &repo.root.join("connections.yaml"),
+        "connections:\n  hosted: { protocol: openai, url: \"https://example.invalid/v1\" }\n",
+    );
+    let docs = repo.home.join("documents");
+    write(
+        &docs.join("policy.md"),
+        "# Policy\n\nOrders ship on weekdays.\n",
+    );
+
+    let (code, text) = repo.run(&["validate", "recipes/read.yaml"]);
+    assert_ne!(code, 0, "{text}");
+    for missing in [
+        "parameter passages has no value",
+        "input docs is not bound",
+        "model role judge is not bound",
+    ] {
+        assert!(text.contains(missing), "{missing:?} in {text}");
+    }
+
+    let docs = docs.to_string_lossy().into_owned();
+    let input = format!("docs={docs}");
+    let by_flags = [
+        "plan",
+        "recipes/read.yaml",
+        "--expanded",
+        "--input",
+        input.as_str(),
+        "--model",
+        "judge=hosted:some/model",
+        "--param",
+        "passages=2",
+    ];
+    let (code, expanded) = repo.run(&by_flags);
+    assert_eq!(code, 0, "{expanded}");
+    assert!(expanded.contains("\"passages\": 2"), "{expanded}");
+
+    // The same bindings from a file give the same plan; a flag beats the file.
+    write(
+        &repo.root.join("archive.yaml"),
+        &format!(
+            "schema: splinter.bindings/v1\ninputs: {{ docs: {docs} }}\n\
+             models: {{ judge: \"hosted:some/model\" }}\nparams: {{ passages: 9 }}\n"
+        ),
+    );
+    let (code, from_file) = repo.run(&[
+        "plan",
+        "recipes/read.yaml",
+        "--expanded",
+        "--bindings",
+        "archive.yaml",
+        "--param",
+        "passages=2",
+    ]);
+    assert_eq!(code, 0, "{from_file}");
+    assert_eq!(from_file, expanded);
+}
+
+#[test]
+fn a_standard_workflow_is_planned_on_its_own_and_names_everything_it_still_needs() {
+    let repo = Repository::new("standard");
+    let (code, text) = repo.run(&["plan", "std:learning.sft@1"]);
+    assert_ne!(code, 0, "{text}");
+    for missing in [
+        "input collection is not bound",
+        "input attempts is not bound",
+        "input exams is not bound",
+        "model role student is not bound",
+        "parameter holdout_seed has no value",
+    ] {
+        assert!(text.contains(missing), "{missing:?} in {text}");
+    }
+    let (code, text) = repo.run(&["plan", "std:nothing@1"]);
+    assert_ne!(code, 0, "{text}");
+    assert!(text.contains("no standard workflow nothing@1"), "{text}");
+}

@@ -438,12 +438,12 @@ fn a_cancelled_run_stops_at_a_boundary_and_resumes_from_what_it_recorded() {
     assert!(matches!(stopped, Err(RunError::Cancelled)), "{stopped:?}");
     assert!(backend.executed().is_empty());
 
-    let (repository, text) = splinter_factory::run::started_with(dir.path()).unwrap();
+    let started = splinter_factory::run::started_with(dir.path()).unwrap();
     assert_eq!(
-        (repository.as_path(), text.as_str()),
+        (started.repository.as_path(), started.recipe.as_str()),
         (repo.root.as_path(), recipe)
     );
-    let again = resolve(&repository, &text, connections()).unwrap();
+    let again = resolve(&started.repository, &started.recipe, connections()).unwrap();
     let mut factory = Factory::open(&again, dir.path(), services, OWNER).unwrap();
     factory.run().unwrap();
     assert_eq!(trials_of(&dir.path().join("local")).unwrap().len(), 4);

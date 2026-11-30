@@ -34,6 +34,7 @@ use serde_yaml::Mapping;
 
 use splinter_core::factory::operation::plain_name;
 
+use crate::bindings::{apply, Bindings};
 use crate::recipe::RecipeError;
 
 /// The schema every study names.
@@ -221,13 +222,19 @@ impl Study {
                 }
                 params.insert(param.clone(), value.clone());
             }
-            match with_params(&text, &name, &params) {
+            let bound = Bindings {
+                params: params.clone().into_iter().collect(),
+                ..Bindings::default()
+            };
+            match apply(&text, &bound).and_then(|bound| named_for_cell(&bound, &name)) {
                 Ok(recipe_text) => cells.push(Cell {
                     name,
                     params: Value::Object(params),
                     recipe_text,
                 }),
-                Err(why) => problems.extend(why.into_iter().map(|w| format!("cell {name}: {w}"))),
+                Err(RecipeError(why)) => {
+                    problems.extend(why.into_iter().map(|w| format!("cell {name}: {w}")));
+                }
             }
         }
         if problems.is_empty() {
@@ -259,38 +266,18 @@ fn product(axes: &[Axis]) -> Vec<Vec<Choice<'_>>> {
     combinations
 }
 
-/// `text` with each of `params` as its parameter's default and `-cell`
-/// appended to its name.
-fn with_params(text: &str, cell: &str, params: &Map<String, Value>) -> Result<String, Vec<String>> {
-    let mut recipe: serde_yaml::Value =
-        serde_yaml::from_str(text).map_err(|e| vec![e.to_string()])?;
+/// `text` as the recipe of the cell `cell`: its name suffixed `-cell`, and
+/// a header saying where it comes from.
+fn named_for_cell(text: &str, cell: &str) -> Result<String, RecipeError> {
+    let fail = |e: serde_yaml::Error| RecipeError(vec![e.to_string()]);
+    let mut recipe: serde_yaml::Value = serde_yaml::from_str(text).map_err(fail)?;
     let name = recipe
         .get("name")
         .and_then(serde_yaml::Value::as_str)
         .unwrap_or_default()
         .to_owned();
     recipe["name"] = serde_yaml::Value::from(format!("{name}-{cell}"));
-    let mut problems = Vec::new();
-    for (param, value) in params {
-        let declared = recipe
-            .get_mut("params")
-            .and_then(|p| p.get_mut(param.as_str()))
-            .and_then(serde_yaml::Value::as_mapping_mut);
-        let Some(declared) = declared else {
-            problems.push(format!("the recipe has no parameter {param}"));
-            continue;
-        };
-        match serde_yaml::to_value(value) {
-            Ok(value) => {
-                declared.insert("default".into(), value);
-            }
-            Err(e) => problems.push(format!("parameter {param}: {e}")),
-        }
-    }
-    if !problems.is_empty() {
-        return Err(problems);
-    }
-    let body = serde_yaml::to_string(&recipe).map_err(|e| vec![e.to_string()])?;
+    let body = serde_yaml::to_string(&recipe).map_err(fail)?;
     Ok(format!(
         "# Cell {cell} of a study: the recipe with the cell's parameter values.\n{body}"
     ))

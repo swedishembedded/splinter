@@ -72,14 +72,28 @@ pub const RECIPE_V2_SCHEMA: &str = "splinter.recipe/v2";
 pub const SUBRECIPE: &str = "recipe";
 
 /// An input of the recipe: a product of a kind, read from a path of the
-/// task repository.
+/// task repository or, when the recipe gives none, from host paths its
+/// runner binds at invocation ([`crate::bindings`]).
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct InputSpec {
     /// What it holds.
     pub kind: ArtifactKind,
-    /// Where it is, relative to the task repository.
-    pub path: String,
+    /// Where it is, relative to the task repository; `None` for an input
+    /// bound to host paths. A recipe can never name a host path.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub path: Option<String>,
+}
+
+impl InputSpec {
+    /// Where the input is, for a person: its repository path, or the name it
+    /// is bound under.
+    #[must_use]
+    pub fn location(&self, name: &str) -> String {
+        self.path
+            .clone()
+            .unwrap_or_else(|| format!("the paths bound to input {name}"))
+    }
 }
 
 /// An input as a recipe declares it: a workflow's input has no path, its
@@ -89,7 +103,8 @@ pub struct InputSpec {
 pub struct InputDecl {
     /// What it holds.
     pub kind: ArtifactKind,
-    /// Where it is, relative to the task repository; required at the top.
+    /// Where it is, relative to the task repository; a top-level input
+    /// without one is bound to host paths at invocation.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub path: Option<String>,
     /// What it is, for a person.
@@ -679,20 +694,13 @@ pub fn compile_partly(
     let params = workflow::defaults(&recipe.params, &mut problems);
     let mut inputs = BTreeMap::new();
     for (name, decl) in &recipe.inputs {
-        match &decl.path {
-            Some(path) => {
-                inputs.insert(
-                    name.clone(),
-                    InputSpec {
-                        kind: decl.kind,
-                        path: path.clone(),
-                    },
-                );
-            }
-            None => problems.push(format!(
-                "input {name} has no path: only a workflow's caller binds an input without one"
-            )),
-        }
+        inputs.insert(
+            name.clone(),
+            InputSpec {
+                kind: decl.kind,
+                path: decl.path.clone(),
+            },
+        );
     }
     let mut models = BTreeMap::new();
     for (role, model) in &recipe.models {

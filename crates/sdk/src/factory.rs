@@ -17,20 +17,23 @@ use std::path::Path;
 use splinter_agent::solve::Model;
 use splinter_core::factory::execution::{ModelBinding, Protocol};
 use splinter_factory::backend::HarborWorker;
+use splinter_factory::bindings::{apply, Bindings};
 use splinter_factory::connections::Connections;
 use splinter_factory::execute::Models;
+use splinter_factory::external_input::BoundInputs;
 use splinter_factory::grants::Grants;
 use splinter_factory::machine_config::MachineConfig;
-use splinter_factory::resolve::{resolve_on, Resolved};
+use splinter_factory::recipe::RecipeError;
+use splinter_factory::resolve::{resolve_bound, Resolved};
 use splinter_factory::training::BrainTrainer;
 use splinter_model::selection::{ModelSelection, RemoteModel};
 use splinter_orchestrator::config::credential;
 use splinter_orchestrator::config::Config;
 
 pub use splinter_factory::{
-    backend, collection, connections, environment, eval_plan, execute, external_op, graph, knobs,
-    lineage, machine_config, observe, online, ops, plan, recipe, registry, resolve as resolution,
-    run, stdlib, study, templates, training, tree,
+    backend, bindings, collection, connections, environment, eval_plan, execute, external_input,
+    external_op, graph, knobs, lineage, machine_config, observe, online, ops, plan, recipe,
+    registry, resolve as resolution, run, stdlib, study, templates, training, tree,
 };
 
 /// The models a run's computed stages call in process: each binding's
@@ -190,22 +193,83 @@ pub fn host_variable(name: &str) -> Option<String> {
     credential(name)
 }
 
-/// The recipe at `recipe` (relative to the working directory, the task
-/// repository), resolved with this machine's connections.
+fn bad_recipe(why: String) -> SetupError {
+    SetupError::Recipe(RecipeError(vec![why]))
+}
+
+/// The bindings of a command line: the `--bindings` file, if any, with the
+/// `--input`, `--model` and `--param` flags laid over it.
 ///
 /// # Errors
-/// The recipe, a file it names, or the connections are invalid.
-pub fn resolve_recipe(config: &Config, recipe: &Path) -> Result<Resolved, SetupError> {
-    let path = config.working_dir.join(recipe);
-    let text = std::fs::read_to_string(&path).map_err(|e| SetupError::Read {
-        path: path.display().to_string(),
-        message: e.to_string(),
-    })?;
-    Ok(resolve_on(
+/// The file cannot be read or is not a bindings file, or a flag is
+/// malformed.
+pub fn bindings_of(
+    config: &Config,
+    file: Option<&Path>,
+    inputs: &[String],
+    models: &[String],
+    params: &[String],
+) -> Result<Bindings, SetupError> {
+    let bad = bad_recipe;
+    let from_file = match file {
+        Some(file) => {
+            let path = config.working_dir.join(file);
+            let text = std::fs::read_to_string(&path).map_err(|e| SetupError::Read {
+                path: path.display().to_string(),
+                message: e.to_string(),
+            })?;
+            Bindings::from_file(&text)?
+        }
+        None => Bindings::default(),
+    };
+    let mut flags = Bindings::default();
+    for spec in inputs {
+        flags.bind_input(spec).map_err(bad)?;
+    }
+    for spec in models {
+        flags.bind_model(spec).map_err(bad)?;
+    }
+    for spec in params {
+        flags.bind_param(spec).map_err(bad)?;
+    }
+    Ok(from_file.over(flags))
+}
+
+/// The recipe at `recipe` (relative to the working directory, the task
+/// repository) or the standard workflow `std:NAME@N`, bound by `bindings`
+/// and resolved with this machine's connections.
+///
+/// # Errors
+/// The recipe, a binding, a file the recipe names, or the connections are
+/// invalid.
+pub fn resolve_recipe(
+    config: &Config,
+    recipe: &Path,
+    bindings: &Bindings,
+) -> Result<Resolved, SetupError> {
+    let text = match recipe.to_str().and_then(|r| r.strip_prefix(stdlib::PREFIX)) {
+        Some(name) => stdlib::workflow(name).map(str::to_owned).ok_or_else(|| {
+            let known: Vec<&str> = stdlib::WORKFLOWS.iter().map(|(n, _)| *n).collect();
+            bad_recipe(format!(
+                "no standard workflow {name}; there are: {}",
+                known.join(", ")
+            ))
+        })?,
+        None => {
+            let path = config.working_dir.join(recipe);
+            std::fs::read_to_string(&path).map_err(|e| SetupError::Read {
+                path: path.display().to_string(),
+                message: e.to_string(),
+            })?
+        }
+    };
+    let bound = apply(&text, bindings)?;
+    Ok(resolve_bound(
         &config.working_dir,
-        &text,
+        &bound,
         connections_of(config, &config.working_dir)?,
         &machine_of(config)?,
+        &bindings.bound_inputs(),
     )?)
 }
 
@@ -215,12 +279,13 @@ pub fn resolve_recipe(config: &Config, recipe: &Path) -> Result<Resolved, SetupE
 /// # Errors
 /// The run's record, or what it names, cannot be read.
 pub fn resolve_run(config: &Config, run: &Path) -> Result<Resolved, SetupError> {
-    let (repository, text) = splinter_factory::run::started_with(run)?;
-    Ok(resolve_on(
-        &repository,
-        &text,
-        connections_of(config, &repository)?,
+    let started = splinter_factory::run::started_with(run)?;
+    Ok(resolve_bound(
+        &started.repository,
+        &started.recipe,
+        connections_of(config, &started.repository)?,
         &machine_of(config)?,
+        &started.bound,
     )?)
 }
 
@@ -233,12 +298,14 @@ pub fn resolve_text(
     config: &Config,
     repository: &Path,
     text: &str,
+    bound: &BoundInputs,
 ) -> Result<Resolved, SetupError> {
-    Ok(resolve_on(
+    Ok(resolve_bound(
         repository,
         text,
         connections_of(config, repository)?,
         &machine_of(config)?,
+        bound,
     )?)
 }
 
@@ -252,13 +319,14 @@ pub fn resolve_run_under_plan(
     run: &Path,
     plan: &Path,
 ) -> Result<Resolved, SetupError> {
-    let (repository, text) = splinter_factory::run::started_with(run)?;
-    let text = splinter_factory::recipe::with_eval_plan(&text, &plan.to_string_lossy())?;
-    Ok(resolve_on(
-        &repository,
+    let started = splinter_factory::run::started_with(run)?;
+    let text = splinter_factory::recipe::with_eval_plan(&started.recipe, &plan.to_string_lossy())?;
+    Ok(resolve_bound(
+        &started.repository,
         &text,
-        connections_of(config, &repository)?,
+        connections_of(config, &started.repository)?,
         &machine_of(config)?,
+        &started.bound,
     )?)
 }
 

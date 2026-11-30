@@ -79,8 +79,13 @@ fn resolved<'r>(
                 .compiled
                 .inputs
                 .get(input)
-                .map(|i| i.path.clone())
-                .ok_or_else(|| stage_error(&stage.key, format!("input {input} is not declared")))
+                .and_then(|i| i.path.clone())
+                .ok_or_else(|| {
+                    stage_error(
+                        &stage.key,
+                        format!("input {input} is not a repository path"),
+                    )
+                })
         })
         .collect::<Result<_, _>>()?;
     let tasks = collection

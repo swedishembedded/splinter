@@ -426,7 +426,6 @@ stages:
         "parameter label takes a string",
         "the workflow has no parameter unknown",
         "role writer is bound to nobody, which is not in the recipe's `models:`",
-        "input loose has no path",
     ] {
         assert!(problems.contains(expected), "{expected:?} in:\n{problems}");
     }

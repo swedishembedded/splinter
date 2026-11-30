@@ -14,6 +14,7 @@ use std::process::Command as Process;
 
 use serde::Serialize;
 use splinter_sdk::factory::backend::{ExecutionBackend, NoWorker};
+use splinter_sdk::factory::bindings::Bindings;
 use splinter_sdk::factory::resolution::Resolved;
 use splinter_sdk::factory::run::{self, Factory, RunError, RunManifest, Services, REPORT_FILE};
 use splinter_sdk::factory::templates;
@@ -24,8 +25,8 @@ use splinter_sdk::factory::{
 use splinter_sdk::{Config, Error};
 
 use crate::cli::{
-    Command, EvalArgs, ExportArgs, ForkArgs, InitArgs, InspectArgs, ObserveArgs, PlanArgs,
-    PlayArgs, ProbeArgs, RunArgs, RunStatusArgs, VerifyArgs,
+    BindingArgs, Command, EvalArgs, ExportArgs, ForkArgs, InitArgs, InspectArgs, ObserveArgs,
+    PlanArgs, PlayArgs, ProbeArgs, RunArgs, RunStatusArgs, VerifyArgs,
 };
 use crate::output::{emit, Report};
 use crate::plan_session;
@@ -302,9 +303,22 @@ fn carry_out(
     Ok(ran)
 }
 
+/// The bindings a command line gives its recipe.
+pub(crate) fn bound(config: &Config, args: &BindingArgs) -> Result<Bindings, Error> {
+    splinter_sdk::factory::bindings_of(
+        config,
+        args.bindings.as_deref(),
+        &args.input,
+        &args.model,
+        &args.param,
+    )
+    .map_err(refused)
+}
+
 /// `run`.
 pub fn run_recipe(config: &Config, json: bool, args: &RunArgs) -> Result<Exit, Error> {
-    let resolved = resolve_recipe(config, &args.recipe).map_err(refused)?;
+    let bindings = bound(config, &args.bindings)?;
+    let resolved = resolve_recipe(config, &args.recipe, &bindings).map_err(refused)?;
     execute(config, json, &resolved, &args.out)
 }
 
@@ -326,7 +340,8 @@ pub fn cancel(dir: &Path) -> Result<Exit, Error> {
 
 /// `fork`.
 pub fn fork(config: &Config, json: bool, args: &ForkArgs) -> Result<Exit, Error> {
-    let resolved = resolve_recipe(config, &args.recipe).map_err(refused)?;
+    let bindings = bound(config, &args.bindings)?;
+    let resolved = resolve_recipe(config, &args.recipe, &bindings).map_err(refused)?;
     let sources: Vec<&Path> = args.runs.iter().map(PathBuf::as_path).collect();
     let forked = run::fork_from(&sources, &args.out).map_err(refused)?;
     report_fork(&forked, &sources);
@@ -470,8 +485,9 @@ pub fn probe(config: &Config, json: bool, args: &ProbeArgs) -> Result<Exit, Erro
         &knob,
         &value,
         &options,
-        |repository, text| {
-            splinter_sdk::factory::resolve_text(config, repository, text).map_err(|e| e.to_string())
+        |repository, text, bound| {
+            splinter_sdk::factory::resolve_text(config, repository, text, bound)
+                .map_err(|e| e.to_string())
         },
         |resolved, out| match carry_out(config, resolved, out) {
             Ok(Ok(_)) => Ok(()),

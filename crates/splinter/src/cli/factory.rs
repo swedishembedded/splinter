@@ -14,12 +14,42 @@ use std::path::PathBuf;
 
 use clap::Args;
 
+/// The values a recipe leaves to its runner, given at invocation: what
+/// `validate`, `plan`, `run` and `fork` bind it with. A bound recipe is the
+/// recipe stating the same values; precedence is the recipe, then
+/// `--bindings`, then the flags.
+#[derive(Debug, Args)]
+pub struct BindingArgs {
+    /// Bind an input the recipe declares without a path to a file or
+    /// directory of this machine, NAME=PATH; repeat for more paths. It is
+    /// copied into the run, never read in place.
+    #[arg(long, value_name = "NAME=PATH")]
+    pub input: Vec<String>,
+    /// Bind a model role the recipe leaves open, ROLE=CONNECTION:MODEL
+    /// (`student=brain:Qwen/Qwen3-4B`).
+    #[arg(long, value_name = "ROLE=REF")]
+    pub model: Vec<String>,
+    /// Set a recipe parameter, NAME=VALUE, the value read as YAML and
+    /// checked against the parameter's declared type (`train=false`).
+    #[arg(long, value_name = "NAME=VALUE")]
+    pub param: Vec<String>,
+    /// A `splinter.bindings/v1` file (YAML or JSON) with `inputs`, `models`
+    /// and `params`, relative to the task repository; the flags win over it.
+    #[arg(long, value_name = "FILE")]
+    pub bindings: Option<PathBuf>,
+}
+
 /// `validate` and `plan`.
 #[derive(Debug, Args)]
 pub struct RecipeArgs {
-    /// The recipe, relative to the task repository (the working directory).
+    /// The recipe, relative to the task repository (the working
+    /// directory), or a standard workflow, `std:NAME@N`
+    /// (`splinter workflows` lists them).
     #[arg(value_name = "RECIPE")]
     pub recipe: PathBuf,
+    /// What the recipe leaves to its runner.
+    #[command(flatten)]
+    pub bindings: BindingArgs,
 }
 
 /// `loop ...`.
@@ -128,10 +158,16 @@ pub struct InitArgs {
 /// `run`.
 #[derive(Debug, Args)]
 pub struct RunArgs {
-    /// The recipe, relative to the task repository (the working directory).
+    /// The recipe, relative to the task repository (the working
+    /// directory), or a standard workflow, `std:NAME@N`, which runs on its
+    /// own with the working directory as its repository.
     #[arg(value_name = "RECIPE")]
     pub recipe: PathBuf,
-    /// The run directory; an existing run of the same recipe is continued.
+    /// What the recipe leaves to its runner.
+    #[command(flatten)]
+    pub bindings: BindingArgs,
+    /// The run directory; an existing run of the same recipe is continued
+    /// (`resume` needs no bindings: the run keeps the recipe as bound).
     #[arg(long, value_name = "DIR")]
     pub out: PathBuf,
 }
@@ -180,9 +216,13 @@ pub struct ForkArgs {
     /// run that committed its identity, in the order given.
     #[arg(value_name = "RUN", required = true, num_args = 1..)]
     pub runs: Vec<PathBuf>,
-    /// The changed recipe, relative to the task repository.
+    /// The changed recipe, relative to the task repository, or a standard
+    /// workflow, `std:NAME@N`.
     #[arg(long, value_name = "RECIPE")]
     pub recipe: PathBuf,
+    /// What the recipe leaves to its runner.
+    #[command(flatten)]
+    pub bindings: BindingArgs,
     /// The new run directory.
     #[arg(long, value_name = "DIR")]
     pub out: PathBuf,

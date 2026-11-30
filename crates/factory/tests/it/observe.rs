@@ -291,10 +291,11 @@ fn a_probe_turns_one_knob_and_reports_a_knob_that_does_not_move_its_variable_as_
         seed: 5,
         utilisation: None,
     };
-    let resolve = |root: &std::path::Path, text: &str| {
-        splinter_factory::resolve::resolve(root, text, crate::repo::connections())
-            .map_err(|e| e.0.join("; "))
-    };
+    let resolve =
+        |root: &std::path::Path, text: &str, _: &splinter_factory::external_input::BoundInputs| {
+            splinter_factory::resolve::resolve(root, text, crate::repo::connections())
+                .map_err(|e| e.0.join("; "))
+        };
     let execute = |resolved: &splinter_factory::resolve::Resolved, out: &std::path::Path| {
         run(resolved, out, &backend, &trainer)
             .map(|_| ())
@@ -338,10 +339,11 @@ fn a_probe_turns_one_knob_and_reports_a_knob_that_does_not_move_its_variable_as_
     }
 
     let rank = tempfile::tempdir().unwrap();
-    let resolve = |root: &std::path::Path, text: &str| {
-        splinter_factory::resolve::resolve(root, text, crate::repo::connections())
-            .map_err(|e| e.0.join("; "))
-    };
+    let resolve =
+        |root: &std::path::Path, text: &str, _: &splinter_factory::external_input::BoundInputs| {
+            splinter_factory::resolve::resolve(root, text, crate::repo::connections())
+                .map_err(|e| e.0.join("; "))
+        };
     let execute = |resolved: &splinter_factory::resolve::Resolved, out: &std::path::Path| {
         run(resolved, out, &backend, &trainer)
             .map(|_| ())
@@ -370,7 +372,7 @@ fn a_probe_turns_one_knob_and_reports_a_knob_that_does_not_move_its_variable_as_
         "nope",
         &json!(1),
         &options,
-        |_, _| Ok(()),
+        |_, _, _| Ok(()),
         |_: &(), _| Ok(()),
     );
     assert!(refused.unwrap_err().to_string().contains("no knob"));
