@@ -140,10 +140,10 @@ pub use trajectory::{projection_refusal, session_dialogue};
 pub use unprojectable::Unprojectable;
 pub use views::signals;
 pub use views::{
-    chars_as_tokens, description, Control, Cpt, Critic, DecisionView, DenoiseView, DescriptionOf,
-    Feedback, FeedbackBalance, OutcomeView, PairingPolicy, PolicyGradient, Preference, Rehearsal,
-    Retrieval, Sectioner, SftFinal, SftStep, Transition, VerifierView, Voice,
-    DEFAULT_MAX_FAMILY_SHARE, DEFAULT_PER_TRANSITION_CAP, PAIRING_RULE,
+    chars_as_tokens, cut_text, description, Control, Cpt, Critic, DecisionView, DenoiseView,
+    DescriptionOf, Feedback, FeedbackBalance, Measure, OutcomeView, PairingPolicy, PolicyGradient,
+    Preference, Rehearsal, Retrieval, Sectioner, SftFinal, SftStep, TextBlock, Transition,
+    VerifierView, Voice, DEFAULT_MAX_FAMILY_SHARE, DEFAULT_PER_TRANSITION_CAP, PAIRING_RULE,
 };
 pub use views::{
     AdvantageFloor, AdvantageKind, AdvantageNorm, Distill, GroupKind, GroupReport, Overlong,

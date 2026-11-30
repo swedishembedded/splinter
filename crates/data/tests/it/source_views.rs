@@ -8,7 +8,8 @@
 //!   spans of that content the corpus knows are its negatives.
 //! * denoise: a denoise task's corrupted passage and its original, with no
 //!   solve needed, once per task.
-//! * cpt: the raw text of source parts, once per content.
+//! * cpt: the raw text of source parts, once per content, cut into records
+//!   that fit a block when one is given.
 
 // Helpers outside a #[test] fn unwrap too: a panic is the failure report.
 #![allow(clippy::unwrap_used)]
@@ -21,7 +22,9 @@ use splinter_core::clock::FixedClock;
 use splinter_core::experience::{Digest, PrivilegedKind, Span};
 use splinter_core::kinds::DENOISE;
 use splinter_core::source::{CapturedSource, Origin, PartContent, PartRef, SourceId};
-use splinter_data::{Corpus, Cpt, DenoiseView, Exclusion, Objective, RecordBody, Retrieval, View};
+use splinter_data::{
+    Corpus, Cpt, DenoiseView, Exclusion, Objective, RecordBody, Retrieval, TextBlock, View,
+};
 use splinter_store::sources::SourceStore;
 use splinter_store::StateRoot;
 
@@ -189,6 +192,42 @@ fn denoise_restores_the_passage_of_each_task_once_without_a_solve() {
         "the failed solve does not matter; the task is its own supervision"
     );
     assert_eq!(projection.count(Exclusion::Duplicate), 1);
+}
+
+/// A text longer than the block is several records that each fit and that
+/// joined are the text, each naming the text it is a part of.
+#[test]
+fn cpt_cuts_a_long_text_into_records_that_each_fit() {
+    let scratch = Scratch::new("cpt-block");
+    let sources = SourceStore::new(&splinter_store::workspace::Workspace::at(&StateRoot::new(
+        &scratch.0,
+    )));
+    let long: String = (0..60)
+        .map(|n| format!("Sentence {n} says nothing new."))
+        .collect::<Vec<_>>()
+        .join(" ");
+    let id = capture(&sources, "/long", &[("long.txt", long.as_bytes())]);
+    let mut corpus = Corpus::new();
+    corpus.add_source(id);
+
+    let words = |text: &str| text.split_whitespace().count();
+    let block = TextBlock::of(50).measured_by(&words);
+    let projection = Cpt::new(&sources).within(block).project(&corpus).unwrap();
+    let texts: Vec<&str> = projection
+        .records
+        .iter()
+        .map(|r| match &r.body {
+            RecordBody::Text { text } => text.as_str(),
+            other => panic!("a text record, got {other:?}"),
+        })
+        .collect();
+    assert!(texts.len() > 1, "{texts:?}");
+    assert!(texts.iter().all(|t| words(t) <= 50), "{texts:?}");
+    assert_eq!(texts.concat(), long);
+    assert!(projection
+        .records
+        .iter()
+        .all(|r| r.metadata.sources == [Digest::of(long.as_bytes())]));
 }
 
 #[test]

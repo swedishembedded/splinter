@@ -18,13 +18,14 @@ mod rehearsal;
 mod rendering;
 mod retrieval;
 mod rewards;
+mod sentences;
 mod sft_final;
 mod sft_step;
 mod transition;
 mod verifier;
 mod voice;
 
-pub use cpt::Cpt;
+pub use cpt::{cut_text, Cpt, TextBlock};
 pub use critic::Critic;
 pub use decision::DecisionView;
 pub use denoise::DenoiseView;
@@ -44,7 +45,9 @@ pub use sft_step::{Control, SftStep};
 pub use transition::{Transition, DEFAULT_PER_TRANSITION_CAP};
 pub use verifier::VerifierView;
 pub use voice::description;
-pub use voice::{chars_as_tokens, DescriptionOf, Sectioner, Voice, DEFAULT_MAX_FAMILY_SHARE};
+pub use voice::{
+    chars_as_tokens, DescriptionOf, Measure, Sectioner, Voice, DEFAULT_MAX_FAMILY_SHARE,
+};
 
 use splinter_store::experiences::StoreError;
 
