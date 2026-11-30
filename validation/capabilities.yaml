@@ -1740,7 +1740,7 @@ capabilities:
 - id: FACT-026
   crate: splinter-factory
   entry: task.generate / answer.collect / dataset.rlvr / attempts.failures / agent op
-  source: crates/factory/src/task_ops.rs, rlvr_op.rs, failures_op.rs, agent_op.rs
+  source: crates/factory/src/task_ops/, rlvr_op.rs, failures_op.rs, agent_op.rs
   contract: Agent-op stages answer each item in their schema or reject it; closed-book answers are graded by their kind's
     verifiers; RLVR collections contain only tasks attempts solve sometimes; failures summarise failed attempts.
   tests:
@@ -1889,6 +1889,27 @@ capabilities:
   - the terms of a task do not reach its answers' items
   state: INTEGRATION_PASS
   risk: high
+  tier: integration
+- id: FACT-034
+  crate: splinter-factory
+  entry: task.generate / collection.flatten / task.split / catalogue files
+  source: crates/factory/src/task_ops/generate.rs, collection_ops.rs; crates/knowledge/src/tasks/catalogue_file.rs, windows.rs; crates/factory/stdlib/catalogues/knowledge@1.yaml
+  contract: Task kinds are data in a pinned catalogue file (a kind defined only there is proposed, admitted, answered and
+    graded; every problem of a file is refused at validation); a long document is shown window by window with evidence
+    resolved against the whole document; one changed document regenerates only its tasks over a fan-out and a changed
+    catalogue regenerates all; flattened ids are stable and unique; the two sides of a task split are complementary and share
+    no near-duplicate.
+  tests:
+  - factory/tests/it/catalogue.rs (6 tests)
+  - knowledge/src/tasks/catalogue_file.rs (spec, 3 tests: file problems at once, committed schema)
+  - knowledge/src/tasks/windows.rs::spec::a_capped_source_is_sampled_from_its_first_window_to_its_last
+  - factory/tests/it/closed_book.rs (grading from kind.json)
+  oracle: the fixture's documents, facts and sections stated by hand
+  missing:
+  - a judge-graded kind of the standard catalogue (judged admission is not built)
+  - a document longer than a model's context in one window
+  state: INTEGRATION_PASS
+  risk: medium
   tier: integration
 - id: ORCH-001
   crate: splinter-orchestrator
@@ -5835,6 +5856,8 @@ operations:
 - dataset.rlvr
 - source.prepare
 - source.split
+- collection.flatten
+- task.split
 - source.ingest
 - knowledge.admit
 - knowledge.query

@@ -144,6 +144,8 @@ outputs: { dataset: $stages.sft.dataset }
 | `train.online` | `tasks`, `start` (a model, optional) | `model` |
 | `source.prepare` | `documents` (files, one or more) | `corpus` |
 | `source.split` | `corpus` | `corpus` |
+| `collection.flatten` | `collections` | `collection` |
+| `task.split` | `tasks` | `tasks` |
 | `source.ingest` | `documents` (files) | `sections` |
 | `knowledge.admit` | `sections`, `proposals` | `knowledge` |
 | `knowledge.query` | `sections` | `passages` |
@@ -874,32 +876,76 @@ section, document, title, score and text), for a stage over the items to read:
 
 ## Tasks from documents
 
-`task.generate` asks a generator model for tasks of the named kinds (`recall`,
-`advise`, `debug`, ...) from each document, and code admits a task only when
-its evidence quotes the document verbatim, it stands on its own, names its
-subject and is new; a kind that runs code is offered its runtime, found on the
-default search path. Each admitted task is an item: `task.json`, and
-`sources/`, the document its evidence is in. `rejected.jsonl` keeps every
+`task.generate` asks a generator model for tasks from each document, and code
+admits a task only when its evidence quotes the document verbatim, it stands on
+its own, names its subject and is new; a kind that runs code is offered its
+runtime, found on the default search path. The kinds are those of a
+**catalogue file** (`catalogue:`, a repository file or a standard one, pinned in
+the lock like every file a stage names; `std:catalogues/knowledge@1.yaml` when
+none is given), the stage's `kinds:` choosing among them (every kind a model can
+propose when not given). A document's sections are shown `sections_per_request`
+at a time (3 when not given), every window to every kind, at most `max_requests`
+windows of a long document (sampled from its first to its last), and a task
+cites a quote of its window that is resolved against the whole document, which
+its item holds. `requests_in_flight` bounds the requests of one window that are
+with the model at once. Each admitted task is an item: `task.json`, `kind.json`
+(the kind it is graded by, so no stage reads a catalogue of its own),
+`terms.json` and `sources/`, the document its evidence is in; the title and
+author of a prepared document reach the generator. `rejected.jsonl` keeps every
 refusal with its reason. `answer.collect`, run once per task, has a model answer
 it in Splinter's own process (closed-book, or in its kind's runtime) and grades
-the answer with the verifiers the task's kind names, the same verdicts as
+the answer with the verifiers the item's `kind.json` names, the same verdicts as
 wherever an answer is graded: a quotation or grounding check reads the item's
 `sources/`, a code check runs in the process sandbox. A judge grades only where
 one is given; a kind solved in a workspace, or whose check's evidence or
-runtime is missing, is refused by name. Each item holds `experience-N.json` and
-`verdicts-N.json`.
+runtime is missing, is refused by name, as is an item with no `kind.json`. Each
+item holds `experience-N.json` and `verdicts-N.json`.
+
+A catalogue file (`splinter.task-catalogue/v1`, its schema in
+`schemas/factory/splinter.task-catalogue.v1.schema.json`) names the built-in
+kinds it holds and defines kinds of its own; every problem of it is reported when
+the recipe is validated. See [tasks](../reference/tasks.md#catalogue-files).
 
 ```yaml
   - id: generated
     uses: task.generate
     inputs: { documents: [$inputs.docs] }
-    with: { kinds: [recall, arithmetic], model: teacher, max_output_tokens: 16000 }
+    with: { catalogue: catalogues/manuals.yaml, kinds: [recall, arithmetic], model: teacher, max_output_tokens: 16000 }
   - id: answered
     uses: answer.collect
     foreach: $stages.generated.tasks
     inputs: { task: $item }
     with: { model: student, attempts: 4 }
 ```
+
+At scale, `task.generate` runs once per document, so a changed document
+regenerates only its own tasks (a changed catalogue, being one pinned file,
+regenerates every document's), and `collection.flatten` turns the fan-out's
+collection of collections into one collection of tasks, the item `INNER` of
+`OUTER` named `OUTER--INNER` and its tree linked rather than copied, so
+`answer.collect` runs once per task as above:
+
+```yaml
+  - id: tasks
+    uses: task.generate
+    foreach: $stages.corpus.corpus
+    inputs: { documents: [$item] }
+    with: { model: teacher }
+  - id: flat
+    uses: collection.flatten
+    inputs: { collections: $stages.tasks.tasks }
+  - id: answered
+    uses: answer.collect
+    foreach: $stages.flat.collection
+    inputs: { task: $item }
+    with: { model: student }
+```
+
+`task.split` takes one side (`train` or `held_out`) of a split of tasks: each task
+goes to a side by its own draw from `seed` and its id (`percent` of them are
+held out), so a task added moves no other. A held-out task that repeats a task of
+the training side under the generator's near-duplicate rule is dropped, and
+listed among the held-out stage's rejected items with the reason.
 
 ## Tasks from a repository's own tests
 

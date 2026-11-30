@@ -5,7 +5,8 @@
 
 A task is a request with a reference and the verifiers that grade an answer to it, written
 from sources and addressed by content. Tasks are grouped in task sets; a `task.generate` stage
-makes them, `tasks list` and `tasks show` read them. This page lists the kinds and what
+makes them, `tasks list` and `tasks show` read them. The kinds a stage may ask for are those of its
+[catalogue file](#catalogue-files). This page lists the kinds and what
 each is graded by; the checks themselves are described in
 [verification](../concepts/verification.md).
 
@@ -31,6 +32,36 @@ with its executed output as the reference, whatever the claim; any other program
 `relabelled-from-execution` record, JSON with the `claimed` and the `executed` output, and an
 acquisition round counts such tasks in `relabelled`, beside `refused`, in its record and in each of
 its `batches`. Only `predict` kinds are relabelled; the record never reaches the student.
+
+## Catalogue files
+
+A `task.generate` stage takes its kinds from a catalogue file, `catalogue:` (a file of the
+repository, or a standard one: `std:catalogues/knowledge@1.yaml`, the default). The file
+names the built-in kinds it holds and defines kinds of its own:
+
+```yaml
+schema: splinter.task-catalogue/v1
+name: manuals
+include: [recall, explain]
+kinds:
+  - name: setpoint
+    brief: "Write up to {count} questions, each asking for one setpoint the sections state. The reference is the setpoint with its unit."
+    answer: text
+    verifiers: [stated]
+```
+
+A kind's fields are those of the built-in ones (`schemas/factory/splinter.task-catalogue.v1.schema.json`
+states them): `name`, `brief` (`{count}` and `{runtime}` are filled in), `answer` (`text`,
+`program`, `output`, `patch`), `verifiers`, and optionally `shows_material`, `environment`,
+`runtime`, `requires`, `min_sections`, `focus`, `reference_verbatim`, `subject_required`
+and `dialogue`. Validating a recipe reads the file and reports every problem of it at
+once: another schema, an included name that is no built-in kind, a kind that does not
+parse or is inconsistent, a name used twice, a stage naming a kind the file does not hold.
+The standard catalogue holds `recall`, `arithmetic`, `format`, `classify`, `retrieve`,
+`transform`, the judged `explain`, `combine`, `counterexample` and `multi-turn`, and
+`summary`, `unanswerable` and `false-premise` (graded by a judge and by what the answer
+may state), written for any documents. Each admitted task keeps its kind beside it
+(`kind.json`), and `answer.collect` grades from that.
 
 ## Concepts
 

@@ -21,13 +21,15 @@ exam reports both. See [limitations](../concepts/limitations.md).
 splinter source add ./jefferson
 ```
 
-The kinds are the `kinds` of a `task.generate` stage over the writing:
+The kinds are the `kinds` of a `task.generate` stage over the writing, from a catalogue file that
+includes them (`include: [advise, converse, explain]`; the standard catalogue holds the kinds for any
+documents, not these):
 
 ```yaml
   - id: generated
     uses: task.generate
     inputs: { documents: [$inputs.writing] }
-    with: { kinds: [advise, converse, explain], model: teacher }
+    with: { catalogue: catalogues/persona.yaml, kinds: [advise, converse, explain], model: teacher }
 ```
 
 A task kind is chosen from a menu; facts alone are no way to think like someone, so
