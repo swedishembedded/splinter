@@ -407,23 +407,9 @@ fn start_adapter(
     let Some(key) = stage.source("start") else {
         return Ok(None);
     };
-    let view = factory.view(key);
-    let candidate = super::training::candidate_of(&view)?;
-    if candidate.base != base.to_string() || candidate.kind != CandidateKind::Adapter {
-        return Err(stage_error(
-            &stage.key,
-            format!(
-                "start {key} is a {:?} candidate of {}, not an adapter of the base {base}",
-                candidate.kind, candidate.base
-            ),
-        ));
-    }
-    let adapter = candidate
-        .artifacts
-        .iter()
-        .find(|a| a.path.ends_with(".safetensors"))
-        .ok_or_else(|| stage_error(&stage.key, format!("start {key} holds no adapter file")))?;
-    Ok(Some(view.join(&adapter.path)))
+    let adapter = super::training::adapter_for(&factory.view(key), base)
+        .map_err(|why| stage_error(&stage.key, format!("start {key} {why}")))?;
+    Ok(Some(adapter))
 }
 
 fn tasks_key(stage: &PlannedStage) -> Result<String, RunError> {

@@ -45,7 +45,7 @@ use splinter_store::factory::products::Staging;
 
 use super::pass::{RolloutPass, TaskSelector};
 use super::rollout::{run_arm, sandbox_of, trials_of, Arm};
-use super::training::candidate_of;
+use super::training::{adapter_of, candidate_of};
 use super::{io, read_json, stage_error, write_json, Factory, RunError};
 use crate::eval_plan::EvalPlan;
 use crate::ops::{names, EvaluationParams, TrainParams};
@@ -475,11 +475,7 @@ pub(crate) fn produce(
     )?;
     // The candidate is served again here: the trainer's server may have
     // restarted since it was trained.
-    let adapter = candidate
-        .artifacts
-        .iter()
-        .find(|a| a.path.ends_with(".safetensors"))
-        .map(|a| factory.view(&training_key).join(&a.path));
+    let adapter = adapter_of(&factory.view(&training_key), &candidate);
     // A candidate is served from the base it was trained from, which is the
     // baseline unless the baseline is a champion.
     let base = &training_base(factory, &section.candidate)?;

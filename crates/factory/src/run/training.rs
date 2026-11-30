@@ -337,6 +337,39 @@ pub fn candidate_of(view: &std::path::Path) -> Result<ModelCandidate, RunError> 
     super::read_json(&view.join(CANDIDATE_FILE))
 }
 
+/// The adapter file of `candidate`, committed at `view`, when it holds one.
+pub(crate) fn adapter_of(
+    view: &std::path::Path,
+    candidate: &ModelCandidate,
+) -> Option<std::path::PathBuf> {
+    candidate
+        .artifacts
+        .iter()
+        .find(|a| a.path.ends_with(".safetensors"))
+        .map(|a| view.join(&a.path))
+}
+
+/// The adapter of the candidate committed at `view`, which must be an
+/// adapter of `base`: what a stage that continues or serves a candidate
+/// from a model role of its own is given.
+///
+/// # Errors
+/// The candidate is another base's, or is not an adapter, or holds no adapter
+/// file.
+pub(crate) fn adapter_for(
+    view: &std::path::Path,
+    base: &crate::recipe::ModelRef,
+) -> Result<std::path::PathBuf, String> {
+    let candidate = candidate_of(view).map_err(|e| e.to_string())?;
+    if candidate.base != base.to_string() || candidate.kind != CandidateKind::Adapter {
+        return Err(format!(
+            "is a {:?} candidate of {}, not an adapter of the base {base}",
+            candidate.kind, candidate.base
+        ));
+    }
+    adapter_of(view, &candidate).ok_or_else(|| "holds no adapter file".to_owned())
+}
+
 /// The device-seconds brain's `account` of a training job says it held: its
 /// devices times the time it ran, its wait for a card left out.
 fn device_seconds(account: &serde_json::Value) -> f64 {
