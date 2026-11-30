@@ -53,6 +53,7 @@
 //! What was admitted and what was rejected, by [`Rejection`] and by kind,
 //! is the [`GenerationReport`].
 
+pub mod catalogue_file;
 pub mod generator;
 pub mod grounding;
 pub mod kind;
@@ -61,6 +62,7 @@ pub mod workspace;
 pub mod dedup;
 pub mod variants;
 pub mod verifiers;
+pub mod windows;
 
 mod admit;
 pub mod propose;
@@ -84,6 +86,7 @@ pub use kind::{
     TAUGHT,
 };
 pub use variants::{can_vary, DEFAULT_VARIANTS_PER_TASK};
+pub use windows::{windows, SECTIONS_PER_REQUEST};
 
 /// The generator's name in a task's provenance, before the model identity.
 pub const GENERATOR: &str = "splinter-knowledge/model-tasks@1";

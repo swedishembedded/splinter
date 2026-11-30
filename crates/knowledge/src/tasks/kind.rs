@@ -33,10 +33,11 @@
 
 use std::collections::BTreeMap;
 
+use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
 /// What a task's answer is, and so how its reference is grounded.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum AnswerForm {
     /// Text: its content words must be found in the evidence.
@@ -70,7 +71,7 @@ impl AnswerForm {
 }
 
 /// Where the student works on a task of the kind.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum SolverEnvironment {
     /// No tools at all.
@@ -85,7 +86,7 @@ pub enum SolverEnvironment {
 }
 
 /// Privileged material a task must carry beyond its reference.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum Material {
     /// At least one hint.
@@ -99,7 +100,7 @@ pub enum Material {
 }
 
 /// A verifier that grades answers to tasks of a kind.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum VerifierKind {
     /// Exact match with the reference under a normalisation.
@@ -164,7 +165,7 @@ impl VerifierKind {
 
 /// Which sections of a source a kind is asked about: a kind that is only
 /// about some of what a source says is shown only those sections.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum Focus {
     /// Sections that read as advice: a writer telling a correspondent what
@@ -180,7 +181,7 @@ fn one() -> usize {
 }
 
 /// One kind of task; see the module documentation.
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct TaskKind {
     /// The kind every task of it records.

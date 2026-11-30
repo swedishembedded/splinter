@@ -39,8 +39,8 @@ use splinter_knowledge::advice::{advice_sections, judgment_sections};
 use splinter_knowledge::concepts::SectionRef;
 use splinter_knowledge::denoise::{Denoise, GENERATOR as DENOISE_GENERATOR};
 use splinter_knowledge::tasks::{
-    Catalogue, Focus, GenerateError, GenerationPolicy, ModelTaskGenerator, SourceText, TaskKind,
-    DEFAULT_REQUEST_DEADLINE,
+    windows, Catalogue, Focus, GenerateError, GenerationPolicy, ModelTaskGenerator, SourceText,
+    TaskKind, DEFAULT_REQUEST_DEADLINE, SECTIONS_PER_REQUEST,
 };
 use splinter_store::tasks::{TaskSet, TaskSetId};
 
@@ -48,11 +48,6 @@ use splinter_core::model_ref::ModelRef;
 use splinter_orchestrator::context::Context;
 use splinter_orchestrator::error::OrchestratorError;
 use splinter_orchestrator::ids;
-
-/// Sections one generation request shows the model: enough context for
-/// tasks that combine sections, few enough that a small model keeps its
-/// answers tied to what it was shown instead of to the reply example.
-pub const SECTIONS_PER_REQUEST: usize = 3;
 
 /// The most windows of [`SECTIONS_PER_REQUEST`] sections a text part is shown
 /// through for the kinds that read every section. A longer part is sampled at
@@ -455,17 +450,6 @@ fn generate_part(
     Ok(())
 }
 
-/// At most `cap` of `windows`, evenly spaced from the first to the last; all
-/// of them when there are no more than `cap` (or no cap).
-fn spread<T: Copy>(windows: Vec<T>, cap: Option<usize>) -> Vec<T> {
-    match cap {
-        Some(cap) if cap >= 2 && windows.len() > cap => (0..cap)
-            .map(|i| windows[i * (windows.len() - 1) / (cap - 1)])
-            .collect(),
-        _ => windows,
-    }
-}
-
 /// One pass over a text part: which of its sections, for which kinds, and
 /// how many requests it may make.
 #[derive(Clone, Copy)]
@@ -492,8 +476,7 @@ fn run_windows(
         kinds,
         cap,
     } = *pass;
-    let windows = spread(positions.chunks(SECTIONS_PER_REQUEST).collect(), cap);
-    for window in windows {
+    for window in windows(positions, SECTIONS_PER_REQUEST, cap) {
         if batch.deadline.is_some_and(|d| Instant::now() >= d) {
             batch.expired = true;
             return Ok(());

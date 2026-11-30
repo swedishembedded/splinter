@@ -267,6 +267,7 @@ schemas: schemas/generate
 ## schemas/generate - regenerate schemas/factory/*.schema.json, the learning factory contracts' JSON Schemas, from their Rust types (a test fails when the committed files differ)
 schemas/generate:
 	cargo run -q --release -p splinter-core --example factory-schemas -- schemas/factory
+	cargo run -q --release -p splinter-knowledge --example catalogue-schema -- schemas/factory
 
 ##@ Checks
 ## Every gate over the whole tree: what the hooks check per commit.

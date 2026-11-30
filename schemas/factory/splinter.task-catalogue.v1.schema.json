@@ -1,0 +1,286 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "CatalogueFile",
+  "description": "A catalogue file as written.",
+  "type": "object",
+  "properties": {
+    "include": {
+      "description": "Built-in kinds the catalogue holds, by name.",
+      "type": "array",
+      "default": [],
+      "items": {
+        "type": "string"
+      }
+    },
+    "kinds": {
+      "description": "The kinds the file defines; each is checked on its own, so every\nproblem of the file is reported.",
+      "type": "array",
+      "default": [],
+      "items": {
+        "$ref": "#/$defs/TaskKind"
+      }
+    },
+    "name": {
+      "description": "The catalogue's name.",
+      "type": "string"
+    },
+    "schema": {
+      "description": "Always [`CATALOGUE_SCHEMA`].",
+      "type": "string"
+    }
+  },
+  "additionalProperties": false,
+  "required": [
+    "schema",
+    "name"
+  ],
+  "$defs": {
+    "AnswerForm": {
+      "description": "What a task's answer is, and so how its reference is grounded.",
+      "oneOf": [
+        {
+          "description": "Text: its content words must be found in the evidence.",
+          "type": "string",
+          "const": "text"
+        },
+        {
+          "description": "A program: the reference must pass the task's executable checks and\nevery generated test must be admitted by mutation validation.",
+          "type": "string",
+          "const": "program"
+        },
+        {
+          "description": "The output of code the instruction shows: running that code in the\nkind's runtime must produce the reference.",
+          "type": "string",
+          "const": "output"
+        },
+        {
+          "description": "A change to a source tree: the patch the solver leaves in it, graded\nby running the project's own commands in a fresh copy of the tree.",
+          "type": "string",
+          "const": "patch"
+        }
+      ]
+    },
+    "Focus": {
+      "description": "Which sections of a source a kind is asked about: a kind that is only\nabout some of what a source says is shown only those sections.",
+      "oneOf": [
+        {
+          "description": "Sections that read as advice: a writer telling a correspondent what\nto do, what to avoid or what to value.",
+          "type": "string",
+          "const": "advice"
+        },
+        {
+          "description": "Sections in which a writer judges: advises or states a position,\nwhere the rest of a correspondence is business and news.",
+          "type": "string",
+          "const": "judgment"
+        }
+      ]
+    },
+    "Material": {
+      "description": "Privileged material a task must carry beyond its reference.",
+      "oneOf": [
+        {
+          "description": "At least one hint.",
+          "type": "string",
+          "const": "hints"
+        },
+        {
+          "description": "At least one executable check.",
+          "type": "string",
+          "const": "checks"
+        },
+        {
+          "description": "At least one generated test.",
+          "type": "string",
+          "const": "tests"
+        },
+        {
+          "description": "At least one executable check or generated test.",
+          "type": "string",
+          "const": "checks_or_tests"
+        }
+      ]
+    },
+    "SolverEnvironment": {
+      "description": "Where the student works on a task of the kind.",
+      "oneOf": [
+        {
+          "description": "No tools at all.",
+          "type": "string",
+          "const": "closed_book"
+        },
+        {
+          "description": "The kind's runtime, through the one tool that runs code.",
+          "type": "string",
+          "const": "runtime"
+        },
+        {
+          "description": "A source tree to change, with commands that run in it. Tasks of such\na kind are built by code from a repository, never proposed by a\nmodel.",
+          "type": "string",
+          "const": "workspace"
+        }
+      ]
+    },
+    "TaskKind": {
+      "description": "One kind of task; see the module documentation.",
+      "type": "object",
+      "properties": {
+        "answer": {
+          "description": "What the answer is.",
+          "$ref": "#/$defs/AnswerForm"
+        },
+        "brief": {
+          "description": "What the generator model is asked to write. `{count}` becomes the\nmost tasks one request may return, `{runtime}` the kind's runtime.",
+          "type": "string"
+        },
+        "dialogue": {
+          "description": "Whether the answer is a dialogue: the instruction is the opening\nmessage of someone speaking to the writer, and the teacher's answer\nis a conversation that continues it.",
+          "type": "boolean",
+          "default": false
+        },
+        "environment": {
+          "description": "Where the student works.",
+          "$ref": "#/$defs/SolverEnvironment",
+          "default": "closed_book"
+        },
+        "focus": {
+          "description": "Which sections of a source the generator is shown for this kind;\nevery section when `None`.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Focus"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "min_sections": {
+          "description": "Distinct sections the evidence must span; at least one.",
+          "type": "integer",
+          "format": "uint",
+          "default": 1,
+          "minimum": 0
+        },
+        "name": {
+          "description": "The kind every task of it records.",
+          "type": "string"
+        },
+        "reference_verbatim": {
+          "description": "Whether the reference must be a passage of the cited evidence word for\nword: for a kind whose answer is what a source's author wrote, so the\ntask cannot teach a paraphrase the model made up.",
+          "type": "boolean",
+          "default": false
+        },
+        "requires": {
+          "description": "Privileged material beyond the reference.",
+          "type": "array",
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/Material"
+          }
+        },
+        "runtime": {
+          "description": "The runtime the kind's code runs in, by registry name.",
+          "type": [
+            "string",
+            "null"
+          ],
+          "default": null
+        },
+        "shows_material": {
+          "description": "Whether the instruction carries the material it asks about.",
+          "type": "boolean",
+          "default": false
+        },
+        "subject_required": {
+          "description": "Whether the instruction must name its subject; see\n[`TaskKind::names_subject`]. A kind addressed to the author of the\nsource (what would you advise) names none.",
+          "type": "boolean",
+          "default": true
+        },
+        "verifiers": {
+          "description": "Which verifiers grade an answer.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/VerifierKind"
+          }
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "name",
+        "brief",
+        "answer",
+        "verifiers"
+      ]
+    },
+    "VerifierKind": {
+      "description": "A verifier that grades answers to tasks of a kind.",
+      "oneOf": [
+        {
+          "description": "Exact match with the reference under a normalisation.",
+          "type": "string",
+          "const": "formal"
+        },
+        {
+          "description": "The answer states the reference: contains it, as whole words, in a\nbounded answer. For short facts a model answers in a sentence.",
+          "type": "string",
+          "const": "stated"
+        },
+        {
+          "description": "The answer carries every number, name and quoted term of the\nreference and adds none the task does not give: the claim gate's own\nterm rule ([`crate::claims::answer`]), for a reference that is a\nsentence a correct answer words differently.",
+          "type": "string",
+          "const": "terms"
+        },
+        {
+          "description": "The task's executable checks run against the answer.",
+          "type": "string",
+          "const": "executable"
+        },
+        {
+          "description": "The task's generated tests, admitted by mutation, run against it.",
+          "type": "string",
+          "const": "mutation_validated"
+        },
+        {
+          "description": "The task's workspace check: the project's own commands run in a\nfresh copy of the tree with the answer's patch applied.",
+          "type": "string",
+          "const": "workspace"
+        },
+        {
+          "description": "Agreement among independent answers.",
+          "type": "string",
+          "const": "consistency"
+        },
+        {
+          "description": "A judge model of another identity.",
+          "type": "string",
+          "const": "judged"
+        },
+        {
+          "description": "Every passage the answer quotes is in the task's source text word for\nword, and the answer gives the reference advice.",
+          "type": "string",
+          "const": "quotation"
+        },
+        {
+          "description": "Every number, name and quotation the answer states is in the task's\nsource text, its instruction or what the other speaker said.",
+          "type": "string",
+          "const": "grounding"
+        },
+        {
+          "description": "The reply speaks in the person's own voice, and not about the\nmaterial the teacher was shown, which the student never sees.",
+          "type": "string",
+          "const": "speech"
+        },
+        {
+          "description": "The last number the answer states is the reference: a worked sum is\ngraded by where it ends.",
+          "type": "string",
+          "const": "final_number"
+        },
+        {
+          "description": "The answer has exactly as many non-empty lines as the reference\ncounts: a format is graded by whether it was followed.",
+          "type": "string",
+          "const": "line_count"
+        }
+      ]
+    }
+  }
+}

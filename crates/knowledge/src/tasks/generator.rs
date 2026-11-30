@@ -204,6 +204,17 @@ impl SourceText {
         self
     }
 
+    /// The same text under the title its document states, over the first
+    /// heading it may have.
+    #[must_use]
+    pub fn titled(mut self, title: &str) -> Self {
+        let title = title.trim();
+        if !title.is_empty() {
+            self.identity.title = Some(title.to_string());
+        }
+        self
+    }
+
     /// Only the sections at `positions` (in the order given), so a batch
     /// can cover part of a large source; refused for a position past the
     /// last section.
