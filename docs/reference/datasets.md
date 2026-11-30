@@ -38,6 +38,13 @@ held-out tasks out of a dataset built from attempts that cover all of them. Its 
   objective is projected by its own view, and the stage is refused if it names another projection or admission.
 - `preference.pairs_per_task`: for `preference` only, the most pairs one task of one policy gives, drawn by
   the seed when it has more; every pair when unset.
+- `min_strength`: for the `answers` of `answer.collect` stages, the weakest verdict a record may rest on.
+  `formal` (the default) admits what code decided and never a judge's opinion; `judged` also admits a pass of
+  a calibrated judge (an `answer.collect` stage's `judge`), and such a record names its calibration in
+  `metadata.trial.calibration` and in its line of `supervision.jsonl`. It is refused where no answers are bound.
+  Whatever its value, a teacher's solve (an `answer.collect` stage's `role: teacher`, shown the evidence) enters
+  an `sft` dataset only, shown the student the instruction alone, and is excluded as `teacher_solve` from every
+  other objective.
 - `max_block`: the longest record in the target's tokens; a longer one is excluded and listed.
 - `thinking`: train the target to reason before it answers; off means no-think mode.
 - `validation`: `{group_by, percent}` holds out whole groups for validation, so that no group is in both files.

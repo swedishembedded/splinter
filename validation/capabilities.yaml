@@ -1886,7 +1886,6 @@ capabilities:
   missing:
   - a corpus larger than memory (overlap_groups holds every text)
   - a family that grows by a new near-duplicate can move with it (its name is its least digest)
-  - the terms of a task do not reach its answers' items
   state: INTEGRATION_PASS
   risk: high
   tier: integration
@@ -1906,10 +1905,28 @@ capabilities:
   - factory/tests/it/closed_book.rs (grading from kind.json)
   oracle: the fixture's documents, facts and sections stated by hand
   missing:
-  - a judge-graded kind of the standard catalogue (judged admission is not built)
   - a document longer than a model's context in one window
   state: INTEGRATION_PASS
   risk: medium
+  tier: integration
+- id: FACT-035
+  crate: splinter-factory
+  entry: answer.collect (teacher, judge, candidate) / judge.calibrate / dataset.project min_strength
+  source: crates/factory/src/task_ops/answer.rs, grading.rs; crates/factory/src/judge_ops.rs; crates/factory/src/run/dataset/views.rs; crates/factory/src/run/compute.rs
+  contract: A teacher is shown the task's evidence and recorded as a teacher, and the student learns from its answer under the
+    instruction alone; a judge grades only what code cannot, behind a calibration whose precision must reach min_precision
+    (below it the judge abstains), and is refused when it is the answering model; a stage bound to a candidate asks the
+    candidate's served adapter and its identity names the candidate; a judge is calibrated against the decisions of code and
+    refused on too few passes or fails; judged passes enter a dataset only under min_strength judged and the record names its
+    calibration; a teacher's solve enters no reward dataset; restricted_DUA answers are never sent to a judge that is not local.
+  tests:
+  - factory/tests/it/teacher_judge.rs (9 tests)
+  oracle: the fixture's facts, scripted models and calibrations stated by hand
+  missing:
+  - a judge calibrated on answers code can grade is trusted on kinds code cannot (an assumption the calibration does not test)
+  - real judges and teachers (a hosted model's replies are not scripted)
+  state: INTEGRATION_PASS
+  risk: high
   tier: integration
 - id: ORCH-001
   crate: splinter-orchestrator
@@ -5863,6 +5880,7 @@ operations:
 - knowledge.query
 - task.generate
 - answer.collect
+- judge.calibrate
 - environment.build
 - environment.qualify
 cli_commands:

@@ -150,7 +150,8 @@ outputs: { dataset: $stages.sft.dataset }
 | `knowledge.admit` | `sections`, `proposals` | `knowledge` |
 | `knowledge.query` | `sections` | `passages` |
 | `task.generate` | `documents` (one or more) | `tasks` |
-| `answer.collect` | `task` | `answers` |
+| `answer.collect` | `task`, `calibration` (optional), `candidate` (a model, optional) | `answers` |
+| `judge.calibrate` | `answers` (one or more) | `calibration` |
 | `environment.build` | `documents` (optional) | `environments` |
 | `environment.qualify` | `environments`, `attempts` | `environments` |
 | `tasks.select` | `tasks`, `attempts` (one or more) | `selected` |
@@ -825,9 +826,11 @@ not local (its endpoint is `localhost` or a loopback address). A stage that
 sends document text to a model role (`task.generate`, `answer.collect`, `agent`)
 and reads such a document, or an item made from one (sections and tasks carry
 their document's terms), is refused before it asks anything, naming the
-documents and the role. Every other label, `unknown` included, may be sent to
-any connection of the machine, and each such stage's report (and so the run's
-`report.md`) lists the connections that received document text.
+documents and the role. Answers carry their task's terms, so a judge that is
+not local is refused them too, whether it grades them (`answer.collect`) or is
+measured on them (`judge.calibrate`). Every other label, `unknown` included, may
+be sent to any connection of the machine, and each such stage's report (and so
+the run's `report.md`) lists the connections that received document text.
 
 ## Knowledge from documents
 
@@ -896,10 +899,53 @@ refusal with its reason. `answer.collect`, run once per task, has a model answer
 it in Splinter's own process (closed-book, or in its kind's runtime) and grades
 the answer with the verifiers the item's `kind.json` names, the same verdicts as
 wherever an answer is graded: a quotation or grounding check reads the item's
-`sources/`, a code check runs in the process sandbox. A judge grades only where
-one is given; a kind solved in a workspace, or whose check's evidence or
-runtime is missing, is refused by name, as is an item with no `kind.json`. Each
-item holds `experience-N.json` and `verdicts-N.json`.
+`sources/`, a code check runs in the process sandbox. A kind solved in a
+workspace, or whose check's evidence or runtime is missing, is refused by name,
+as is an item with no `kind.json`. Each item holds `experience-N.json`,
+`verdicts-N.json` and `usage-N.json` (the tokens the provider reported for the
+attempt; one it did not report is `null`), and carries the task's `sources/` and
+`terms.json`, so a stage that reads answers is held to the terms of the document
+they came from.
+
+One operation answers in three ways. With `role: teacher` the model is shown the
+task's evidence beside the instruction (the passages its evidence falls in, its
+privileged passages and hints, never the reference), and its solves are recorded
+as a teacher's: a dataset learns from one only as an SFT record, which shows the
+student the instruction alone, and never as a preference pair, a feedback record
+or a policy-gradient group, since a teacher is no attempt of the policy. With a
+`candidate` (the `model` product of `model.train`) the stage's `model` role is
+served from that candidate's adapter, so an exam asks what training made; the
+stage's identity names the candidate, and the candidate must be an adapter of
+that role's own model. With a `judge` (another model role, never the answering
+model's own identity) a kind that names a judge among its verifiers is graded
+by it, gated by the `calibration` input: the judge's verdict stands only where
+its measured precision on that verdict (pass or fail) reaches `min_precision`
+(0.9 when not given), and abstains otherwise. A kind graded by a judge alone is
+refused where no judge is given. The calibration is the product of
+`judge.calibrate`, or the `calibration.json` that `splinter judge calibrate`
+wrote from labels a person gave, which is the stronger measurement.
+
+```yaml
+  - id: calibrated
+    uses: judge.calibrate
+    inputs: { answers: [$stages.practised.answers] }
+    with: { judge: judge, seed: 3, sample: 200, min_passes: 20, min_fails: 20 }
+  - id: judged
+    uses: answer.collect
+    foreach: $stages.flat.collection
+    inputs: { task: $item, calibration: $stages.calibrated.calibration }
+    with: { model: student, judge: judge, min_precision: 0.9 }
+```
+
+`judge.calibrate` asks the judge about answers a code verifier already decided
+(a verdict at formal strength or stronger is the label) and writes
+`calibration.json` (the precision on its passes and on its fails and the share
+it abstained on) and `measurements.jsonl` (each answer beside its label and the
+judge's verdict and reason). `sample` bounds the answers measured, drawn by
+`seed`; the stage is refused when the answers hold fewer than `min_passes`
+passes or `min_fails` fails (10 each when not given), or when the judge gave one
+of the answers itself. Calibrating on answers code can grade is then trusted on
+kinds code cannot, which the measurement does not test.
 
 A catalogue file (`splinter.task-catalogue/v1`, its schema in
 `schemas/factory/splinter.task-catalogue.v1.schema.json`) names the built-in
@@ -1165,7 +1211,10 @@ compiles its collection evaluates on the same compiled tasks:
   read `answers`: the experiences `answer.collect` made in process, each with
   its verdicts and the sources its evidence is in. An SFT dataset of answers
   (and no attempts) supervises each passed answer's final reply under its
-  question. `reward: { penalties_percent: { loop: 50, repeat_after_error: 25 } }` lessens a
+  question; the dataset's `min_strength` (`formal` when not given) is the
+  weakest verdict a record may rest on, so a calibrated judge's pass enters only
+  under `min_strength: judged`, and that record's `metadata.trial.calibration`
+  and its line of `supervision.jsonl` name the calibration. `reward: { penalties_percent: { loop: 50, repeat_after_error: 25 } }` lessens a
   policy-gradient attempt's reward by that percent of a pass's at the metric's value 1, whatever the outcome:
   `loop` is 1 when the agent's loop watchdog ended the attempt, `repeat_after_error` the share of the calls
   after a failed call that repeated it (both read from the attempt's files).
