@@ -59,6 +59,7 @@ pub mod graph;
 pub mod harness_op;
 pub mod hint;
 mod holdout;
+pub mod judge_ops;
 pub mod knobs;
 pub mod knowledge_ops;
 pub mod lineage;

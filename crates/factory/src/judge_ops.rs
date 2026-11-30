@@ -1,0 +1,312 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright (c) 2026 Martin Schröder <info@swedishembedded.com>
+//
+// Swedish Embedded AB implements calibrated model judges whose verdicts
+// carry the precision they were measured at, for its clients. If your team
+// needs expertise in LLM-as-judge evaluation or reward modelling, you can
+// procure our services by sending an email to info@swedishembedded.com.
+
+//! A judge measured against code, inside the run.
+//!
+//! `judge.calibrate` asks a judge about answers a code verifier already
+//! decided, and records how often its passes and its fails agreed with
+//! code: the product holds `calibration.json` (the
+//! [`Calibration`] every judged verdict is gated by) and
+//! `measurements.jsonl` (each labelled answer beside the judge's verdict
+//! and reason). The labels are the decisions of verdicts at formal strength
+//! or stronger; an answer only a judge graded is no label. The
+//! measurement is refused when the answers hold fewer passes or fewer fails
+//! than the stage states, and when the judge would grade its own answer.
+//!
+//! The calibration file a person wrote (`splinter judge calibrate`) has
+//! the same format and is read the same way: it is the `calibration` input
+//! of `answer.collect` wherever it is bound, and it is the stronger
+//! measurement, since a judge calibrated on answers code can grade is
+//! trusted on kinds code cannot.
+//!
+//! The answers' terms travel with the calibration: it is a product made of
+//! the documents' text (a judge's reasons quote it), so one made of a
+//! document under a data use agreement is itself restricted.
+
+use std::collections::BTreeMap;
+use std::path::Path;
+use std::time::Duration;
+
+use schemars::{schema_for, JsonSchema};
+use serde::{Deserialize, Serialize};
+use serde_json::{json, Value};
+use splinter_agent::judge::JudgeVerifier;
+use splinter_agent::solve::Model;
+use splinter_core::annotation::{Outcome, Strength};
+use splinter_core::digest::Digest;
+use splinter_core::experience::{Experience, Task};
+use splinter_core::factory::execution::Isolation;
+use splinter_core::factory::operation::{
+    ArtifactKind, OperationDescriptor, Port, Reproducibility, OPERATION_SCHEMA,
+};
+use splinter_core::terms::UsagePolicy;
+use splinter_eval::verifiers::calibration::{measure, Calibration};
+use splinter_knowledge::corpus::{item_terms, ItemTerms, TERMS_FILE};
+use splinter_store::decision::decide;
+
+use crate::execute::{Call, Execute, Outcome as Computed};
+use crate::knowledge_ops::{read_index, write};
+use crate::registry::OperationSpec;
+use crate::task_ops::read_attempts;
+
+/// `judge.calibrate`.
+pub const CALIBRATE: &str = "judge.calibrate";
+
+/// The file a calibration is kept in: the product of `judge.calibrate`, and
+/// what a person's calibration is read from.
+pub(crate) const CALIBRATION_FILE: &str = "calibration.json";
+
+/// Each labelled answer beside the verdict the judge gave it.
+const MEASUREMENTS_FILE: &str = "measurements.jsonl";
+
+/// How long a judge may take for one verdict, in seconds, unless stated.
+pub(crate) const DEADLINE_SECONDS: u64 = 300;
+
+/// The passes, and the fails, a calibration rests on at least, unless stated:
+/// a precision measured on fewer is a guess.
+const MIN_LABELS: usize = 10;
+
+fn deadline() -> u64 {
+    DEADLINE_SECONDS
+}
+fn labels() -> usize {
+    MIN_LABELS
+}
+
+/// `judge.calibrate`'s parameters.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct CalibrateParams {
+    /// The judge model's role.
+    pub judge: String,
+    /// The most labelled answers the judge is measured on, drawn by `seed`;
+    /// every one when unset.
+    #[serde(default)]
+    pub sample: Option<usize>,
+    /// The seed of the draw.
+    pub seed: u64,
+    /// How long one verdict may take, in seconds.
+    #[serde(default = "deadline")]
+    pub deadline_seconds: u64,
+    /// The fewest labelled passes the measurement is made on.
+    #[serde(default = "labels")]
+    pub min_passes: usize,
+    /// The fewest labelled fails the measurement is made on.
+    #[serde(default = "labels")]
+    pub min_fails: usize,
+}
+
+fn params_of(value: &Value) -> Result<CalibrateParams, String> {
+    serde_json::from_value(value.clone()).map_err(|e| e.to_string())
+}
+
+/// The `judge.calibrate` operation.
+pub struct Calibrate;
+
+impl OperationSpec for Calibrate {
+    fn descriptor(&self) -> OperationDescriptor {
+        let port = |name: &str, many: bool| Port {
+            name: name.into(),
+            kind: ArtifactKind::Files,
+            many,
+            optional: false,
+        };
+        OperationDescriptor {
+            schema: OPERATION_SCHEMA.into(),
+            name: CALIBRATE.into(),
+            revision: 1,
+            summary: "a judge's precision on passes and on fails, measured on answers code graded"
+                .into(),
+            inputs: vec![port("answers", true)],
+            outputs: vec![port("calibration", false)],
+            parameters: serde_json::to_value(schema_for!(CalibrateParams)).unwrap_or(Value::Null),
+            reproducibility: Reproducibility::Nondeterministic,
+            isolation: Isolation::Any,
+        }
+    }
+
+    fn check(&self, value: &Value) -> Result<(), String> {
+        let p = params_of(value)?;
+        if p.deadline_seconds == 0 || p.sample == Some(0) {
+            return Err("needs a deadline of 1 second and a sample of at least one".into());
+        }
+        Ok(())
+    }
+
+    fn sends_document_text(&self) -> bool {
+        true
+    }
+
+    fn model_roles(&self, value: &Value) -> Vec<String> {
+        params_of(value).map(|p| vec![p.judge]).unwrap_or_default()
+    }
+
+    fn executor(&self) -> Option<&dyn Execute> {
+        Some(self)
+    }
+}
+
+/// The judge on `model`, and the runtime its verdicts are asked on: the
+/// runtime lives as long as the judge is used, and is multi-threaded because
+/// the judge blocks on it from threads of its own.
+pub(crate) struct Judging {
+    runtime: tokio::runtime::Runtime,
+}
+
+impl Judging {
+    pub(crate) fn new() -> Result<Self, String> {
+        tokio::runtime::Builder::new_multi_thread()
+            .worker_threads(1)
+            .enable_all()
+            .build()
+            .map(|runtime| Self { runtime })
+            .map_err(|e| e.to_string())
+    }
+
+    /// The judged verifier on `model`.
+    pub(crate) fn verifier(&self, model: &Model, deadline_seconds: u64) -> JudgeVerifier {
+        JudgeVerifier::new(
+            model.clone(),
+            self.runtime.handle().clone(),
+            Duration::from_secs(deadline_seconds),
+        )
+    }
+}
+
+/// The calibration at `view`: the product of `judge.calibrate`, or the file a
+/// person's `judge calibrate` wrote, which a recipe input holds under
+/// `files/`, alone or in the directory bound.
+pub(crate) fn read_calibration(view: &Path) -> Result<Calibration, String> {
+    let direct = [
+        view.join(CALIBRATION_FILE),
+        view.join("files").join(CALIBRATION_FILE),
+    ];
+    let bound = std::fs::read_dir(view.join("files"))
+        .into_iter()
+        .flatten()
+        .flatten()
+        .map(|entry| entry.path().join(CALIBRATION_FILE));
+    let path = direct
+        .into_iter()
+        .chain(bound)
+        .find(|path| path.is_file())
+        .ok_or_else(|| format!("{} holds no {CALIBRATION_FILE}", view.display()))?;
+    let text = std::fs::read_to_string(&path).map_err(|e| format!("{}: {e}", path.display()))?;
+    serde_json::from_str(&text).map_err(|e| format!("{}: not a calibration: {e}", path.display()))
+}
+
+/// What the judge is measured on: an answer code decided, with its label.
+struct Labelled {
+    task: Task,
+    experience: Experience,
+    label: Outcome,
+}
+
+/// The answers of `views` code decided, by experience, with the most
+/// restrictive terms any item of them carries.
+fn labelled(views: &[std::path::PathBuf]) -> Result<(BTreeMap<String, Labelled>, bool), String> {
+    let mut found = BTreeMap::new();
+    let mut restricted = false;
+    for view in views {
+        for item in read_index(view)?.items {
+            let dir = view.join(&item.path);
+            restricted |= item_terms(&dir) == Some(UsagePolicy::RestrictedDua);
+            for attempt in read_attempts(&dir)? {
+                let Some(decision) =
+                    decide(&attempt.notes).filter(|d| d.strength >= Strength::Formal)
+                else {
+                    continue;
+                };
+                let id = attempt.experience.id().map_err(|e| e.to_string())?;
+                found.entry(id.to_string()).or_insert_with(|| Labelled {
+                    task: attempt.experience.to_task(),
+                    label: if decision.passed {
+                        Outcome::Pass
+                    } else {
+                        Outcome::Fail
+                    },
+                    experience: attempt.experience,
+                });
+            }
+        }
+    }
+    Ok((found, restricted))
+}
+
+impl Execute for Calibrate {
+    fn implementation(&self) -> String {
+        format!("{CALIBRATE} 1")
+    }
+
+    fn execute(&self, call: &Call<'_>) -> Result<Computed, String> {
+        let p = params_of(call.params)?;
+        let model = call
+            .models
+            .get(&p.judge)
+            .ok_or_else(|| format!("model role {} is not bound", p.judge))?;
+        let views = call.inputs.get("answers").ok_or("no answers are bound")?;
+        let (mut found, restricted) = labelled(views)?;
+        // The draw: by the seed and the answer, so one more answer moves no other.
+        let mut drawn: Vec<(String, Labelled)> = found.into_iter().collect();
+        drawn.sort_by_cached_key(|(id, _)| {
+            Digest::of(format!("{}:{id}", p.seed).as_bytes())
+                .hex()
+                .to_owned()
+        });
+        drawn.truncate(p.sample.unwrap_or(usize::MAX));
+        found = drawn.into_iter().collect();
+        let count = |label| found.values().filter(|l| l.label == label).count();
+        let (passes, fails) = (count(Outcome::Pass), count(Outcome::Fail));
+        if passes < p.min_passes || fails < p.min_fails {
+            return Ok(Computed::Rejected(format!(
+                "the answers hold {passes} passes and {fails} fails that code decided, and a calibration needs {} passes and {} fails",
+                p.min_passes, p.min_fails
+            )));
+        }
+        if let Some(own) = found.values().find(|l| {
+            let provenance = &l.experience.provenance;
+            provenance.solver == model.identity
+                || provenance.policy.as_deref() == Some(&model.identity)
+        }) {
+            return Err(format!(
+                "judge role {} is the model that gave the answer to {:?}: a model does not grade its own answers",
+                p.judge, own.task.instruction
+            ));
+        }
+        let ids: Vec<&String> = found.keys().collect();
+        let controls: Vec<(Task, Experience, Outcome)> = found
+            .values()
+            .map(|l| (l.task.clone(), l.experience.clone(), l.label))
+            .collect();
+        let judging = Judging::new()?;
+        let verifier = judging.verifier(model, p.deadline_seconds);
+        let (calibration, measurements) =
+            measure(&verifier, &controls).map_err(|e| e.to_string())?;
+        write(&call.out.join(CALIBRATION_FILE), &calibration)?;
+        let lines: Vec<String> = ids
+            .iter()
+            .zip(&measurements)
+            .map(|(id, m)| {
+                json!({ "experience": id, "label": m.label, "judged": m.judged, "evidence": m.evidence })
+                    .to_string()
+            })
+            .collect();
+        let path = call.out.join(MEASUREMENTS_FILE);
+        std::fs::write(&path, lines.join("\n") + "\n")
+            .map_err(|e| format!("{}: {e}", path.display()))?;
+        if restricted {
+            write(
+                &call.out.join(TERMS_FILE),
+                &ItemTerms {
+                    usage_policy: UsagePolicy::RestrictedDua,
+                },
+            )?;
+        }
+        Ok(Computed::Produced)
+    }
+}

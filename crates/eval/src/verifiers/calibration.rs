@@ -29,6 +29,10 @@ use super::{annotation, Finding, Verifier, VerifyError};
 /// stand.
 pub const DEFAULT_MIN_PRECISION: f64 = 0.9;
 
+/// What a calibrated judge's producer name adds to the judge's own: how a
+/// verdict is told to have been gated by a calibration.
+pub const CALIBRATED_SUFFIX: &str = "+calibrated";
+
 /// How a judge's verdicts compared with known outcomes.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Calibration {
@@ -201,7 +205,7 @@ impl<V: Verifier> Verifier for CalibratedJudge<V> {
     fn producer(&self) -> Producer {
         let inner = self.inner.producer();
         Producer {
-            name: format!("{}+calibrated", inner.name),
+            name: format!("{}{CALIBRATED_SUFFIX}", inner.name),
             version: inner.version,
         }
     }

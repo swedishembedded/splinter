@@ -167,6 +167,19 @@ pub enum Prefer {
     Random,
 }
 
+/// The weakest verdict a projection of answers admits.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum MinStrength {
+    /// What code decided: a formal comparison, an executed check. Never a
+    /// judge's opinion.
+    #[default]
+    Formal,
+    /// Also a calibrated judge's pass: an opinion measured precise enough
+    /// to stand, whose record names the calibration.
+    Judged,
+}
+
 /// How a policy-gradient dataset writes an attempt's agent session.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "kebab-case")]
@@ -255,6 +268,10 @@ pub struct ProjectParams {
     /// `per-call` (the default) or `merged`.
     #[serde(default)]
     pub sessions: Sessions,
+    /// The weakest verdict of answers a record may rest on (`formal`, the
+    /// default, or `judged`).
+    #[serde(default)]
+    pub min_strength: MinStrength,
     /// The seed of the split and of every draw the projection makes.
     pub seed: u64,
 }

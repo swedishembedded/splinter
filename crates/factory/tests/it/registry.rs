@@ -31,6 +31,7 @@ fn the_registry_holds_exactly_the_documented_operations() {
         "evaluation",
         "harness",
         "harness.search",
+        "judge.calibrate",
         "knowledge.admit",
         "knowledge.query",
         "model.train",

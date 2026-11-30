@@ -647,6 +647,14 @@ fn check(
                 problem(reader, &text);
             }
         }
+        crate::task_ops::ANSWER => {
+            let Ok(params) = stage.params::<crate::task_ops::AnswerParams>() else {
+                return;
+            };
+            for text in crate::stage_checks::answer_problems(stage, &params) {
+                problem(reader, &text);
+            }
+        }
         crate::run::online::ONLINE => {
             let Ok(params) = stage.params::<crate::run::online::OnlineParams>() else {
                 return;

@@ -6,33 +6,38 @@
 // expertise in rigorous answer verification, you can procure our services
 // by sending an email to info@swedishembedded.com.
 
-//! `answer.collect`: a task answered closed-book in process and graded by
-//! the verifiers of the kind its item states; see the module documentation
-//! of [`super`].
+//! `answer.collect`: a task answered in process and graded by the verifiers
+//! of the kind its item states; see the module documentation of [`super`].
+//!
+//! The one answering operation has three uses. A student answers the
+//! instruction closed-book. A teacher (`role: teacher`) is shown the task's
+//! evidence beside it, as every open-book solve is
+//! ([`splinter_agent::solve::open_book_prompt`]), and its solves are recorded
+//! as a teacher's. A candidate bound to the stage serves the stage's model
+//! from its adapter, so an exam asks what training made. A judge grades what
+//! code cannot, behind the calibration it was measured by.
 
-use std::path::Path;
 use std::time::Duration;
 
 use schemars::{schema_for, JsonSchema};
 use serde::{Deserialize, Serialize};
-use serde_json::Value;
-use splinter_agent::solve::{solve, SolveOptions};
+use serde_json::{json, Value};
+use splinter_agent::solve::{open_book_prompt, solve_prompted, Solution, SolveOptions};
 use splinter_core::clock::{Clock, SystemClock};
 use splinter_core::experience::{Provenance, Task};
 use splinter_core::factory::execution::Isolation;
 use splinter_core::factory::operation::{
-    ArtifactKind, OperationDescriptor, Reproducibility, OPERATION_SCHEMA,
+    ArtifactKind, OperationDescriptor, Port, Reproducibility, OPERATION_SCHEMA,
 };
-use splinter_eval::verifiers::Strongest;
+use splinter_eval::verifiers::calibration::{CalibratedJudge, DEFAULT_MIN_PRECISION};
 use splinter_eval::verifiers::Verifier;
-use splinter_knowledge::tasks::verifiers::{evidence_verifier, plain_verifier, runtime_verifier};
-use splinter_knowledge::tasks::{SolverEnvironment, TaskKind, VerifierKind};
-use splinter_sandbox::environment::{ResolvedEnvironment, RUNTIME_KIND_PREFIX};
-use splinter_sandbox::RuntimeEnvironment;
-use splinter_store::sources::SourceStore;
+use splinter_knowledge::corpus::TERMS_FILE;
+use splinter_knowledge::material::teacher_material;
 
-use super::{port, runtime, runtimes, source_store, write, KIND_FILE, SOURCES_DIR, TASK_FILE};
+use super::grading::{grading, item_kind, Grading};
+use super::{attempt_file, port, runtime, source_store, write, SOURCES_DIR, TASK_FILE};
 use crate::execute::{Call, Execute, Outcome};
+use crate::judge_ops::{read_calibration, Judging, DEADLINE_SECONDS};
 use crate::registry::OperationSpec;
 
 /// `answer.collect`.
@@ -41,22 +46,50 @@ pub const ANSWER: &str = "answer.collect";
 fn one() -> u32 {
     1
 }
-fn default_deadline() -> u64 {
-    300
+fn deadline() -> u64 {
+    DEADLINE_SECONDS
+}
+fn min_precision() -> f64 {
+    DEFAULT_MIN_PRECISION
+}
+
+/// Who the answering model is.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum Role {
+    /// The student: asked the instruction alone, closed-book.
+    #[default]
+    Student,
+    /// The teacher: shown the evidence the task rests on beside the
+    /// instruction. Its verified answers are training data for a student; they
+    /// say nothing of what a student knows.
+    Teacher,
 }
 
 /// `answer.collect`'s parameters.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct AnswerParams {
     /// The answering model's role.
     pub model: String,
+    /// Who the answering model is: `student` (the default) or `teacher`.
+    #[serde(default)]
+    pub role: Role,
     /// Answers per task.
     #[serde(default = "one")]
     pub attempts: u32,
     /// How long one answer may take, in seconds.
-    #[serde(default = "default_deadline")]
+    #[serde(default = "deadline")]
     pub deadline_seconds: u64,
+    /// The role of the model that grades what code cannot. It is another
+    /// model than `model`, and the stage binds the `calibration` it was
+    /// measured by.
+    #[serde(default)]
+    pub judge: Option<String>,
+    /// The precision, on its passes and on its fails, a judge's verdict
+    /// needs to stand; below it the judge abstains.
+    #[serde(default = "min_precision")]
+    pub min_precision: f64,
 }
 
 /// The `answer.collect` operation.
@@ -68,13 +101,21 @@ fn answer_params(value: &Value) -> Result<AnswerParams, String> {
 
 impl OperationSpec for Answer {
     fn descriptor(&self) -> OperationDescriptor {
+        let optional = |name: &str, kind| Port {
+            optional: true,
+            ..port(name, kind, false)
+        };
         OperationDescriptor {
             schema: OPERATION_SCHEMA.into(),
             name: ANSWER.into(),
-            revision: 1,
-            summary: "a closed-book task answered in process and graded by its kind's verifiers"
+            revision: 2,
+            summary: "a task answered in process by a student or a teacher and graded by its kind's verifiers, a calibrated judge among them"
                 .into(),
-            inputs: vec![port("task", ArtifactKind::Files, false)],
+            inputs: vec![
+                port("task", ArtifactKind::Files, false),
+                optional("calibration", ArtifactKind::Files),
+                optional("candidate", ArtifactKind::Model),
+            ],
             outputs: vec![port("answers", ArtifactKind::Files, false)],
             parameters: serde_json::to_value(schema_for!(AnswerParams)).unwrap_or(Value::Null),
             reproducibility: Reproducibility::Nondeterministic,
@@ -87,6 +128,12 @@ impl OperationSpec for Answer {
         if p.attempts == 0 || p.deadline_seconds == 0 {
             return Err("needs at least one attempt and a deadline of 1 second".into());
         }
+        if !(0.0..=1.0).contains(&p.min_precision) {
+            return Err(format!(
+                "min_precision {} is not in [0, 1]",
+                p.min_precision
+            ));
+        }
         Ok(())
     }
 
@@ -96,8 +143,12 @@ impl OperationSpec for Answer {
 
     fn model_roles(&self, value: &Value) -> Vec<String> {
         answer_params(value)
-            .map(|p| vec![p.model])
+            .map(|p| std::iter::once(p.model).chain(p.judge).collect())
             .unwrap_or_default()
+    }
+
+    fn candidate_role(&self, value: &Value) -> Option<String> {
+        answer_params(value).ok().map(|p| p.model)
     }
 
     fn executor(&self) -> Option<&dyn Execute> {
@@ -105,90 +156,59 @@ impl OperationSpec for Answer {
     }
 }
 
-/// Where `task` is answered, and the verifiers its kind grades it with:
-/// the evidence read from `sources`, code run in `runtimes`. A reason
-/// names what is missing for either.
-struct Grading {
-    environment: ResolvedEnvironment,
-    verifiers: Strongest,
-}
-
-fn grading(
-    task: &Task,
-    kind: &TaskKind,
-    sources: Option<&SourceStore>,
-    scratch: &Path,
-) -> Result<Grading, String> {
-    let solved_in = task.environment.kind.strip_prefix(RUNTIME_KIND_PREFIX);
-    let found = runtimes(
-        scratch,
-        kind.runtime.as_deref().into_iter().chain(solved_in),
-    );
-    let environment = match kind.environment {
-        SolverEnvironment::ClosedBook => ResolvedEnvironment::ClosedBook,
-        SolverEnvironment::Runtime => {
-            let name = solved_in.ok_or("it names no runtime to be solved in")?;
-            let env = found
-                .iter()
-                .find(|env| env.runtime().spec.name == name)
-                .ok_or_else(|| format!("runtime {name} is not installed here"))?;
-            ResolvedEnvironment::Runtime(env.clone())
-        }
-        SolverEnvironment::Workspace => {
-            return Err(format!("its kind {} is solved in a workspace", kind.name))
-        }
+/// The calibrated judge a stage grades with: the model of its role, held to
+/// the calibration bound, as precise as `min_precision` asks.
+fn calibrated_judge(
+    call: &Call<'_>,
+    p: &AnswerParams,
+    judging: &Judging,
+) -> Result<Option<Box<dyn Verifier>>, String> {
+    let Some(role) = &p.judge else {
+        return Ok(None);
     };
-    let mut out = Vec::new();
-    for verifier in &kind.verifiers {
-        // A judge grades only where one is given, as everywhere answers are
-        // graded; none is given here.
-        if *verifier != VerifierKind::Judged {
-            out.push(verifier_of(kind, *verifier, sources, &found)?);
-        }
-    }
-    // A kind graded by a judge alone has nothing here to grade it: its
-    // attempts would be kept with no verdict, as if they had been graded.
-    if out.is_empty() {
+    let judge = call
+        .models
+        .get(role)
+        .ok_or_else(|| format!("model role {role} is not bound"))?;
+    let answering = &call.models[&p.model];
+    if judge.identity == answering.identity {
         return Err(format!(
-            "its kind {} is graded by a judge alone, and answer.collect is given none",
-            kind.name
+            "judge role {role} is the answering model {}: a model does not grade its own answers",
+            answering.identity
         ));
     }
-    Ok(Grading {
-        environment,
-        verifiers: Strongest::new(out),
-    })
+    let view = call
+        .inputs
+        .get("calibration")
+        .and_then(|v| v.first())
+        .ok_or_else(|| format!("judge role {role} has no calibration bound: a judge's verdict stands only above the precision it was measured at"))?;
+    let calibration = read_calibration(view)?;
+    let gated = CalibratedJudge::new(
+        judging.verifier(judge, p.deadline_seconds),
+        calibration,
+        p.min_precision,
+    )
+    .map_err(|e| format!("the calibration is not of judge role {role}: {e}"))?;
+    Ok(Some(Box::new(gated)))
 }
 
-fn verifier_of(
-    kind: &TaskKind,
-    verifier: VerifierKind,
-    sources: Option<&SourceStore>,
-    runtimes: &[RuntimeEnvironment],
-) -> Result<Box<dyn Verifier>, String> {
-    let made = plain_verifier(verifier)
-        .or_else(|| sources.and_then(|store| evidence_verifier(verifier, store)))
-        .or_else(|| {
-            (!runtimes.is_empty())
-                .then(|| runtime_verifier(verifier, runtimes.to_vec()))
-                .flatten()
-        });
-    made.ok_or_else(|| {
-        let missing = match verifier {
-            VerifierKind::Quotation | VerifierKind::Grounding => "the sources of its evidence",
-            VerifierKind::Executable | VerifierKind::MutationValidated => "its runtime",
-            _ => "what only a run has",
-        };
-        format!(
-            "its kind {} is graded by {verifier:?}, which needs {missing}",
-            kind.name
-        )
+/// What one attempt cost, as the provider reported it: a figure it did not
+/// report is absent.
+fn usage_of(solution: &Solution) -> Value {
+    let usage = &solution.usage;
+    json!({
+        "input_tokens": usage.input_tokens,
+        "output_tokens": usage.output_tokens,
+        "cached_tokens": usage.cached_tokens,
+        "cost_usd": usage.cost_usd,
+        "turns": usage.turns,
+        "wall_seconds": usage.wall_time.as_secs_f64(),
     })
 }
 
 impl Execute for Answer {
     fn implementation(&self) -> String {
-        format!("{ANSWER} 1")
+        format!("{ANSWER} 2")
     }
 
     fn execute(&self, call: &Call<'_>) -> Result<Outcome, String> {
@@ -197,6 +217,8 @@ impl Execute for Answer {
             .models
             .get(&p.model)
             .ok_or_else(|| format!("model role {} is not bound", p.model))?;
+        let judging = Judging::new()?;
+        let judge = calibrated_judge(call, &p, &judging)?;
         let dir = call
             .inputs
             .get("task")
@@ -217,63 +239,82 @@ impl Execute for Answer {
             crate::tree::link_tree(&stored, &call.out.join(SOURCES_DIR))
                 .map_err(|e| e.to_string())?;
         }
+        // And the terms of the document it came from, which the stages that
+        // read the answers are held to.
+        if dir.join(TERMS_FILE).is_file() {
+            std::fs::copy(dir.join(TERMS_FILE), call.out.join(TERMS_FILE))
+                .map_err(|e| format!("{TERMS_FILE}: {e}"))?;
+        }
+        let prompt = match (p.role, &sources) {
+            (Role::Student, _) => task.instruction.clone(),
+            (Role::Teacher, Some(store)) => {
+                let material = teacher_material(store, &task).map_err(|e| e.to_string())?;
+                if material.is_empty() {
+                    return Ok(Outcome::Rejected(
+                        "the task rests on no material to show a teacher".into(),
+                    ));
+                }
+                open_book_prompt(&task.instruction, &material)
+            }
+            (Role::Teacher, None) => {
+                return Ok(Outcome::Rejected(
+                    "the item holds no sources to show a teacher".into(),
+                ))
+            }
+        };
         let scratch = tempfile::tempdir().map_err(|e| e.to_string())?;
-        let grading = match grading(&task, &kind, sources.as_ref(), scratch.path()) {
+        let Grading {
+            environment,
+            verifiers,
+        } = match grading(&task, &kind, sources.as_ref(), scratch.path(), judge) {
             Ok(grading) => grading,
             Err(why) => return Ok(Outcome::Rejected(why)),
         };
         let runtime = runtime()?;
         for attempt in 0..p.attempts {
             let solution = runtime
-                .block_on(solve(
+                .block_on(solve_prompted(
                     &task,
-                    &grading.environment,
+                    &prompt,
+                    &environment,
                     model.provider.clone(),
                     SolveOptions::new(Duration::from_secs(p.deadline_seconds)),
                 ))
                 .map_err(|e| e.to_string())?;
+            write(
+                &call.out.join(attempt_file("usage", attempt)),
+                &usage_of(&solution),
+            )?;
             let provenance = Provenance {
                 solver: model.identity.clone(),
                 generator: None,
                 policy: None,
                 prompt_digests: Vec::new(),
                 attempt: (p.attempts > 1).then_some(attempt),
-                teacher: false,
+                teacher: p.role == Role::Teacher,
                 created_at: SystemClock.utc_now(),
             };
             let experience = solution
                 .into_experience(task.clone(), provenance)
                 .map_err(|e| e.to_string())?;
-            let report = grading
-                .verifiers
+            let report = verifiers
                 .run(&task, &experience)
                 .map_err(|e| e.to_string())?;
+            if let Some((producer, why)) = report.errors.first() {
+                return Err(format!(
+                    "{} could not grade the answer: {why}",
+                    producer.name
+                ));
+            }
             write(
-                &call.out.join(format!("experience-{attempt}.json")),
+                &call.out.join(attempt_file("experience", attempt)),
                 &experience,
             )?;
             write(
-                &call.out.join(format!("verdicts-{attempt}.json")),
+                &call.out.join(attempt_file("verdicts", attempt)),
                 &report.annotations,
             )?;
         }
         Ok(Outcome::Produced)
     }
-}
-
-/// The kind the item at `dir` states for `task`: what it is graded by.
-fn item_kind(dir: &Path, task: &Task) -> Result<TaskKind, String> {
-    let path = dir.join(KIND_FILE);
-    let text = std::fs::read_to_string(&path)
-        .map_err(|e| format!("the task states no kind ({}: {e})", path.display()))?;
-    let kind: TaskKind =
-        serde_json::from_str(&text).map_err(|e| format!("{KIND_FILE} is not a task kind: {e}"))?;
-    kind.validate().map_err(|e| e.to_string())?;
-    if kind.name != task.task.kind {
-        return Err(format!(
-            "the task is of kind {:?}, and {KIND_FILE} states {:?}",
-            task.task.kind, kind.name
-        ));
-    }
-    Ok(kind)
 }

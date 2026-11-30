@@ -50,7 +50,7 @@ use splinter_core::factory::identity::StageIdentity;
 use splinter_core::factory::items::{Item, ItemIndex, Rejection, ITEMS_FILE};
 use splinter_store::factory::products::{ProductManifest, Staging};
 
-use super::models::{binding_of, serve};
+use super::models::{binding_of, serve, serve_candidate};
 use super::transmission::Transmission;
 use super::{io, stage_error, write_json, Begun, Factory, RunError};
 use crate::champion::Champion;
@@ -127,6 +127,9 @@ struct Context<'f, 'a> {
     models: OnceCell<BTreeMap<String, Model>>,
     /// What the stage sends document text to, when it does.
     transmission: Option<Transmission>,
+    /// The role served as the candidate its `candidate` input is, with the
+    /// candidate's view.
+    candidate: Option<(String, PathBuf)>,
 }
 
 impl<'f, 'a> Context<'f, 'a> {
@@ -179,6 +182,12 @@ impl<'f, 'a> Context<'f, 'a> {
         } else {
             None
         };
+        let candidate = operation.candidate_role(&stage.params).zip(
+            bound
+                .ports
+                .get("candidate")
+                .and_then(|bound| bound.first().cloned().flatten()),
+        );
         Ok(Self {
             factory,
             stage,
@@ -189,6 +198,7 @@ impl<'f, 'a> Context<'f, 'a> {
             bindings,
             models: OnceCell::new(),
             transmission,
+            candidate: candidate.map(|(role, (view, _))| (role, view)),
         })
     }
 
@@ -221,7 +231,12 @@ impl<'f, 'a> Context<'f, 'a> {
                     ),
                 )
             })?;
-            let served = serve(self.factory, &self.stage.key, binding, champion.as_ref())?;
+            let served = match (&self.candidate, self.factory.resolved.model(role)) {
+                (Some((named, view)), Some(model)) if named == role => {
+                    serve_candidate(self.factory, &self.stage.key, model, binding, view)?
+                }
+                _ => serve(self.factory, &self.stage.key, binding, champion.as_ref())?,
+            };
             let model = host
                 .model(&served)
                 .map_err(|e| stage_error(&self.stage.key, format!("model role {role}: {e}")))?;

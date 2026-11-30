@@ -41,7 +41,12 @@
 //! `experience-N.json` with its `verdicts-N.json`), whose items' source
 //! stores (`sources/`) are merged into one for the views that read
 //! evidence. A view admits what code decided, a formal comparison or an
-//! executed check, never a judge's opinion.
+//! executed check, never a judge's opinion, unless the stage states
+//! `min_strength: judged`: then a calibrated judge's pass is admitted too, and
+//! the record's `metadata.trial.calibration` and its line of
+//! `supervision.jsonl` name the calibration it rests on. A teacher's solve is
+//! shown the evidence, so it is no attempt of the policy: it enters an SFT
+//! dataset (shown the student's instruction alone) and no other.
 //!
 //! Every trial that did not become an experience is listed in
 //! `excluded.jsonl` with why; what a view left out is counted by its reason
@@ -52,15 +57,16 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use serde_json::json;
-use splinter_core::annotation::Annotation;
-use splinter_core::annotation::Strength;
-use splinter_core::experience::{Experience, ExperienceId};
+use splinter_core::annotation::{Annotation, AnnotationBody, Strength};
+use splinter_core::digest::Digest;
+use splinter_core::experience::ExperienceId;
 use splinter_core::factory::items::{ItemIndex, ITEMS_FILE};
 use splinter_core::factory::product::{DatasetProduct, WaterfallStep, DATASET_SCHEMA};
 use splinter_data::{
     Corpus, Distill, Feedback, Objective, PolicyGradient, Preference, Record, RecordBody,
-    Retrieval, SftFinal, View,
+    Retrieval, SftFinal, TrialSource, View,
 };
+use splinter_eval::verifiers::calibration::CALIBRATED_SUFFIX;
 use splinter_store::factory::products::Staging;
 use splinter_store::sources::SourceStore;
 use splinter_store::workspace::Workspace;
@@ -70,6 +76,7 @@ use super::super::corpus::{corpus_of, Source};
 use super::super::rollout::trials_of;
 use super::super::{io, stage_error, write_json, write_lines, Factory, RunError};
 use super::{file_ref, group_of, held_out, Accepted, Dataset, Excluded, DATASET_FILE};
+use crate::ops::MinStrength;
 use crate::plan::PlannedStage;
 
 /// The view `dataset`'s objective is projected by, reading evidence in
@@ -79,8 +86,11 @@ fn view_of<'s>(
     sources: &'s SourceStore,
 ) -> Result<(Box<dyn View + 's>, Objective), String> {
     // What code decided: a trial's executed check, an answer's formal
-    // comparison; never a judge's opinion.
-    let strength = Strength::Formal;
+    // comparison; a judge's opinion only where the stage says so.
+    let strength = match dataset.min_strength {
+        MinStrength::Formal => Strength::Formal,
+        MinStrength::Judged => Strength::Judged,
+    };
     match dataset.objective.as_str() {
         // Answers made in process: each passed one's final reply.
         "sft" => Ok((Box::new(SftFinal::new(strength)), Objective::Sft)),
@@ -239,6 +249,32 @@ struct Member {
     agent: String,
     model: Option<String>,
     guided: bool,
+    /// A teacher's solve: shown the evidence.
+    teacher: bool,
+    /// The calibration of the judge whose verdict is among the answer's.
+    calibration: Option<Digest>,
+}
+
+impl Member {
+    /// Where an answer's record came from: the answer stage and item, what
+    /// the target was produced with that the record leaves out (a teacher's
+    /// material), and the calibration a judge's verdict stood under.
+    fn trial(&self) -> TrialSource {
+        TrialSource {
+            pass: self.source.clone(),
+            slot: self.name.clone(),
+            agent: self.agent.clone(),
+            model: self.model.clone(),
+            withheld: if self.teacher {
+                vec!["material".to_owned()]
+            } else {
+                Vec::new()
+            },
+            guided: false,
+            imported: None,
+            calibration: self.calibration.clone(),
+        }
+    }
 }
 
 fn read_json<T: serde::de::DeserializeOwned>(path: &std::path::Path) -> Result<T, String> {
@@ -246,18 +282,44 @@ fn read_json<T: serde::de::DeserializeOwned>(path: &std::path::Path) -> Result<T
     serde_json::from_str(&text).map_err(|e| format!("{}: {e}", path.display()))
 }
 
+/// What [`add_answers`] took from an `answer.collect` product.
+struct Answered {
+    /// The experiences it held.
+    held: usize,
+    /// The teacher's solves left out, for a view that learns from attempts
+    /// of the policy alone.
+    teacher_solves: Vec<Excluded>,
+}
+
+/// The calibration a verdict among `notes` was gated by, when one was.
+fn calibration_of(notes: &[Annotation]) -> Option<Digest> {
+    notes.iter().find_map(|note| match &note.body {
+        AnnotationBody::Verdict { evidence, .. }
+            if note.producer.name.ends_with(CALIBRATED_SUFFIX) =>
+        {
+            serde_json::from_value(evidence.get("calibration")?.clone()).ok()
+        }
+        _ => None,
+    })
+}
+
 /// Adds the experiences of the `answer.collect` product `source` at `view`
 /// to `corpus`, each with its verdicts, and copies its items' sources into
-/// `store`. How many experiences it held.
+/// `store`. A teacher's solve is added only where `teacher_solves` says a
+/// view may learn from one.
 fn add_answers(
     source: &str,
     view: &std::path::Path,
     corpus: &mut Corpus,
     members: &mut BTreeMap<ExperienceId, Member>,
     store: &SourceStore,
-) -> Result<usize, String> {
+    teacher_solves: bool,
+) -> Result<Answered, String> {
     let index: ItemIndex = read_json(&view.join(ITEMS_FILE))?;
-    let mut held = 0;
+    let mut answered = Answered {
+        held: 0,
+        teacher_solves: Vec::new(),
+    };
     for item in &index.items {
         let dir = view.join(&item.path);
         let sources = dir.join("sources");
@@ -268,19 +330,30 @@ fn add_answers(
                 corpus.add_source(id);
             }
         }
-        for attempt in 0.. {
-            let path = dir.join(format!("experience-{attempt}.json"));
-            if !path.is_file() {
-                break;
-            }
-            let experience: Experience = read_json(&path)?;
-            let notes: Vec<Annotation> = read_json(&dir.join(format!("verdicts-{attempt}.json")))?;
+        for crate::task_ops::Attempt {
+            number: attempt,
+            experience,
+            notes,
+        } in crate::task_ops::read_attempts(&dir)?
+        {
             let id = experience.id().map_err(|e| e.to_string())?;
-            held += 1;
+            answered.held += 1;
             if members.contains_key(&id) {
                 continue;
             }
+            let teacher = experience.provenance.teacher;
+            if teacher && !teacher_solves {
+                answered.teacher_solves.push(Excluded {
+                    pass: source.to_owned(),
+                    slot: format!("{}#{attempt}", item.id),
+                    task: item.id.clone(),
+                    reason: "teacher_solve".into(),
+                    detail: "shown the evidence, it is no attempt of the policy".into(),
+                });
+                continue;
+            }
             let model = Some(experience.provenance.solver.clone());
+            let calibration = calibration_of(&notes);
             corpus
                 .insert(experience, notes)
                 .map_err(|e| e.to_string())?;
@@ -293,11 +366,13 @@ fn add_answers(
                     agent: crate::task_ops::ANSWER.into(),
                     model,
                     guided: false,
+                    teacher,
+                    calibration,
                 },
             );
         }
     }
-    Ok(held)
+    Ok(answered)
 }
 
 pub(super) fn produce(
@@ -348,20 +423,26 @@ pub(super) fn produce(
                 agent,
                 model: trial.model.clone(),
                 guided: trial.guided,
+                teacher: false,
+                calibration: None,
             };
             (id.clone(), member)
         })
         .collect();
+    let mut teacher_solves = Vec::new();
     for source in &dataset.answers {
         sources.push(factory.product(source)?.1.digest());
-        raw += add_answers(
+        let answered = add_answers(
             source,
             &factory.view(source),
             &mut trials.corpus,
             &mut members,
             &store,
+            objective == Objective::Sft,
         )
         .map_err(fail)?;
+        raw += answered.held;
+        teacher_solves.extend(answered.teacher_solves);
     }
     let mut projection = view
         .project(&trials.corpus)
@@ -377,7 +458,18 @@ pub(super) fn produce(
             detail: why.clone(),
         })
         .collect();
+    excluded.extend(teacher_solves);
     excluded.sort_by(|a, b| (&a.pass, &a.slot).cmp(&(&b.pass, &b.slot)));
+    for record in &mut projection.records {
+        let first = record
+            .metadata
+            .experiences
+            .first()
+            .and_then(|id| members.get(id));
+        if let Some(member) = first.filter(|m| m.agent == crate::task_ops::ANSWER) {
+            record.metadata.trial = Some(member.trial());
+        }
+    }
     let mut reasoning_removed = 0;
     if !dataset.thinking {
         for record in &mut projection.records {
@@ -499,7 +591,13 @@ pub(super) fn produce(
         }
         let named: Vec<_> = made_of
             .iter()
-            .map(|m| json!({ "pass": m.source, "slot": m.name, "task": m.task }))
+            .map(|m| {
+                let mut named = json!({ "pass": m.source, "slot": m.name, "task": m.task });
+                if let Some(calibration) = &m.calibration {
+                    named["calibration"] = json!(calibration);
+                }
+                named
+            })
             .collect();
         supervision.push(json!({ "split": split, "line": index, "trials": named }));
     }

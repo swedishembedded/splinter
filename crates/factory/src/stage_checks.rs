@@ -99,6 +99,34 @@ pub(crate) fn authority_problems(
         .collect()
 }
 
+/// What is wrong with an `answer.collect` stage's judge, calibration and
+/// candidate: a judge stands only on a calibration, and a model is answered
+/// by one candidate in one role.
+pub(crate) fn answer_problems(
+    stage: &PlannedStage,
+    params: &crate::task_ops::AnswerParams,
+) -> Vec<String> {
+    let mut out = Vec::new();
+    let calibrated = stage.inputs.contains_key("calibration");
+    match (&params.judge, calibrated) {
+        (Some(_), false) => out.push(
+            "names a judge and binds no calibration: its verdict stands only above the precision it was measured at"
+                .to_owned(),
+        ),
+        (None, true) => out.push("binds a calibration and names no judge".to_owned()),
+        _ => {}
+    }
+    if params.judge.as_deref() == Some(params.model.as_str()) {
+        out.push(
+            "grades with the model that answers: a model does not grade its own answers".to_owned(),
+        );
+    }
+    if params.role == crate::task_ops::Role::Teacher && stage.inputs.contains_key("candidate") {
+        out.push("serves a candidate as its teacher: a teacher is shown the evidence, a candidate is examined without it".to_owned());
+    }
+    out
+}
+
 /// What is wrong with a `dataset.project` stage: its sources, its split,
 /// and its objective's parameters and sources.
 pub(crate) fn projection_problems(
@@ -114,6 +142,12 @@ pub(crate) fn projection_problems(
     if answers && params.objective == "sft" && !stage.sources("attempts").is_empty() {
         out.push(
             "an SFT dataset projects attempts or answers, not both: an attempt is learned action by action, an answer as its final reply"
+                .to_owned(),
+        );
+    }
+    if params.min_strength != ops::MinStrength::Formal && !answers {
+        out.push(
+            "min_strength admits the verdict of a judge, which only answers carry: bind answers"
                 .to_owned(),
         );
     }

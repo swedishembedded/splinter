@@ -94,3 +94,28 @@ pub(crate) fn serve(
         ..binding.clone()
     })
 }
+
+/// `binding`, the connection of the model role `model`, served from the
+/// adapter of the candidate committed at `view` through the trainer. The
+/// candidate must be an adapter of `model`, which is not a champion.
+pub(crate) fn serve_candidate(
+    factory: &Factory<'_>,
+    key: &str,
+    model: &ModelRef,
+    binding: &ModelBinding,
+    view: &std::path::Path,
+) -> Result<ModelBinding, RunError> {
+    let adapter = super::training::adapter_for(view, model)
+        .map_err(|why| stage_error(key, format!("the candidate {why}")))?;
+    let trainer = factory
+        .services
+        .trainer
+        .ok_or_else(|| stage_error(key, "a candidate is served through the trainer"))?;
+    let id = trainer
+        .serve(model, Some(&adapter))
+        .map_err(|e| stage_error(key, e))?;
+    Ok(ModelBinding {
+        model: id,
+        ..binding.clone()
+    })
+}

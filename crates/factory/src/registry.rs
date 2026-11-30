@@ -33,6 +33,12 @@ pub trait OperationSpec: Send + Sync {
     fn model_roles(&self, _params: &Value) -> Vec<String> {
         Vec::new()
     }
+    /// The model role a bound `candidate` input is served as: the stage's
+    /// calls to that role reach the candidate's adapter, not the role's own
+    /// model. None for an operation that takes no candidate.
+    fn candidate_role(&self, _params: &Value) -> Option<String> {
+        None
+    }
     /// The repository files `params` name, which the lock pins and the
     /// implementation is given.
     fn files(&self, _params: &Value) -> Vec<String> {

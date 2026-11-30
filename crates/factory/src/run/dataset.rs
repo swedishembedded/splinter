@@ -71,8 +71,8 @@ use super::corpus::{policy_calls, CALL_LOG};
 use super::rollout::trials_of;
 use super::{io, stage_error, write_json, write_lines, Factory, RunError};
 use crate::ops::{
-    Control, Prefer, PreferenceOptions, ProjectParams, RewardOptions, Sessions, Supervise,
-    ValidationSplit,
+    Control, MinStrength, Prefer, PreferenceOptions, ProjectParams, RewardOptions, Sessions,
+    Supervise, ValidationSplit,
 };
 use crate::plan::PlannedStage;
 use crate::recipe::ModelRef;
@@ -145,6 +145,8 @@ struct Dataset {
     control: Option<Control>,
     /// How a policy-gradient dataset writes a session.
     sessions: Sessions,
+    /// The weakest verdict of answers a record rests on.
+    min_strength: MinStrength,
     seed: u64,
 }
 
@@ -206,6 +208,7 @@ fn section(factory: &Factory<'_>, stage: &PlannedStage) -> Result<Dataset, RunEr
             .per_task
             .map(|limit| (limit, params.prefer.unwrap_or_default())),
         control: params.control,
+        min_strength: params.min_strength,
         seed: params.seed,
     })
 }
@@ -282,6 +285,9 @@ pub(crate) fn identity(
     }
     if dataset.sessions != Sessions::PerCall {
         parameters["sessions"] = json!(dataset.sessions);
+    }
+    if dataset.min_strength != MinStrength::Formal {
+        parameters["min_strength"] = json!(dataset.min_strength);
     }
     Ok(factory.identity_of(
         &stage.versioned_operation(),
@@ -479,6 +485,7 @@ pub(crate) fn produce(
                         withheld: provenance::withheld(factory, source),
                         guided: trial.guided,
                         imported: trial.imported.clone(),
+                        calibration: None,
                     });
                     projected.push(Admitted {
                         source: source.clone(),

@@ -28,19 +28,30 @@
 //!   the same producer names, as everywhere else. A quotation or grounding
 //!   check reads the item's own `sources/`; a code check, and the answer
 //!   of a kind solved in its runtime, runs in the process sandbox. A judge
-//!   grades only where one is given, and none is here; a kind solved in a
+//!   grades only where one is given (`judge`, a model role of another
+//!   identity than the answering model, held to the precision its
+//!   `calibration` measured: [`crate::judge_ops`]); a kind solved in a
 //!   workspace, or graded by a check whose evidence or runtime is not
-//!   there, is rejected by name. The item holds each attempt's
-//!   `experience-N.json` and `verdicts-N.json`, and the task's `sources/`,
-//!   so the answers carry the evidence they were graded against.
+//!   there, or by a judge alone where none is given, is rejected by name.
+//!   As a teacher (`role: teacher`) the model is shown the task's evidence
+//!   beside the instruction and its solves are recorded as a teacher's; bound
+//!   to a `candidate`, the stage's model is served with that candidate's
+//!   adapter. The item holds each attempt's `experience-N.json`,
+//!   `verdicts-N.json` and `usage-N.json` (the tokens the provider
+//!   reported), the task's `sources/` and its `terms.json`, so the answers
+//!   carry the evidence they were graded against and the terms of the
+//!   document it came from.
 
 mod answer;
 mod generate;
+mod grading;
 
 use std::path::Path;
 use std::sync::Arc;
 
 use serde::Serialize;
+use splinter_core::annotation::Annotation;
+use splinter_core::experience::Experience;
 use splinter_core::factory::operation::{ArtifactKind, Port};
 use splinter_sandbox::runtime::RuntimeRegistry;
 use splinter_sandbox::{Limits, ProcessSandbox, RuntimeEnvironment, Sandbox};
@@ -48,7 +59,7 @@ use splinter_store::sources::SourceStore;
 use splinter_store::workspace::Workspace;
 use splinter_store::StateRoot;
 
-pub use answer::{Answer, AnswerParams, ANSWER};
+pub use answer::{Answer, AnswerParams, Role, ANSWER};
 pub use generate::{Generate, GenerateParams, GENERATE};
 
 /// An admitted task in its item.
@@ -87,6 +98,44 @@ fn runtimes<'a>(
         }
     }
     found
+}
+
+/// An attempt an answer item holds, with the verdicts it was graded by.
+pub(crate) struct Attempt {
+    /// Which attempt of the task, from zero.
+    pub number: usize,
+    /// The answer.
+    pub experience: Experience,
+    /// Every verdict on it.
+    pub notes: Vec<Annotation>,
+}
+
+fn attempt_file(kind: &str, number: impl std::fmt::Display) -> String {
+    format!("{kind}-{number}.json")
+}
+
+/// The attempts of the answer item at `dir`, in order.
+///
+/// # Errors
+/// A file of an attempt cannot be read.
+pub(crate) fn read_attempts(dir: &Path) -> Result<Vec<Attempt>, String> {
+    fn read<T: serde::de::DeserializeOwned>(path: &Path) -> Result<T, String> {
+        let text = std::fs::read_to_string(path).map_err(|e| format!("{}: {e}", path.display()))?;
+        serde_json::from_str(&text).map_err(|e| format!("{}: {e}", path.display()))
+    }
+    let mut attempts = Vec::new();
+    for number in 0.. {
+        let experience = dir.join(attempt_file("experience", number));
+        if !experience.is_file() {
+            break;
+        }
+        attempts.push(Attempt {
+            number,
+            experience: read(&experience)?,
+            notes: read(&dir.join(attempt_file("verdicts", number)))?,
+        });
+    }
+    Ok(attempts)
 }
 
 fn port(name: &str, kind: ArtifactKind, many: bool) -> Port {

@@ -405,6 +405,11 @@ pub struct TrialSource {
     /// it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub imported: Option<ImportedFrom>,
+    /// The calibration of the judge whose verdict admitted the attempt, when
+    /// a judge's pass is what did: the record rests on an opinion measured
+    /// that precise, and says which measurement.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub calibration: Option<Digest>,
 }
 
 /// Which attempts a preference pair or a judged completion comes from: the

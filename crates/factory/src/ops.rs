@@ -35,7 +35,8 @@
 //! | `knowledge.admit` | `sections`, `proposals` | `knowledge` ([`crate::knowledge_ops`]) |
 //! | `knowledge.query` | `sections` | `passages` ([`crate::knowledge_ops`]) |
 //! | `task.generate` | `documents` (files, many) | `tasks` ([`crate::task_ops`]) |
-//! | `answer.collect` | `task` | `answers` ([`crate::task_ops`]) |
+//! | `answer.collect` | `task`, `calibration` (optional), `candidate` (model, optional) | `answers` ([`crate::task_ops`]) |
+//! | `judge.calibrate` | `answers` (files, many) | `calibration` ([`crate::judge_ops`]) |
 //! | `environment.build` | `documents` (files, optional) | `environments` ([`crate::env_ops`]) |
 //! | `environment.qualify` | `environments`, `attempts` | `environments` ([`crate::env_ops`]) |
 //! | `tasks.select` | `tasks`, `attempts` (many) | `selected` ([`crate::curriculum_op`]) |
@@ -65,9 +66,9 @@ use crate::registry::{OperationSpec, Registry};
 
 mod dataset;
 pub use dataset::{
-    Control, DocumentSplit, ExtendDatasetParams, ImportDatasetParams, Prefer, PreferenceOptions,
-    ProjectParams, RewardOptions, Sessions, Supervise, TextDatasetParams, ValidationSplit,
-    OBJECTIVES,
+    Control, DocumentSplit, ExtendDatasetParams, ImportDatasetParams, MinStrength, Prefer,
+    PreferenceOptions, ProjectParams, RewardOptions, Sessions, Supervise, TextDatasetParams,
+    ValidationSplit, OBJECTIVES,
 };
 
 /// `tasks.pin`: the tasks of a collection, pinned into the run.
@@ -598,6 +599,7 @@ pub fn registry() -> Registry {
         .with(crate::knowledge_ops::Query)
         .with(crate::task_ops::Generate)
         .with(crate::task_ops::Answer)
+        .with(crate::judge_ops::Calibrate)
         .with(crate::env_ops::Build)
         .with(crate::env_ops::Qualify)
         .with(Builtin::<PinParams> {

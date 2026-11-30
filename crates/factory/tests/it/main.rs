@@ -57,6 +57,7 @@ mod sft_arms;
 mod stage_concurrency;
 mod study;
 mod task_manifests;
+mod teacher_judge;
 mod template_runs;
 mod templates;
 mod text_dataset;
