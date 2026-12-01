@@ -17,8 +17,7 @@
 //! ([`SYSTEM_PROMPT`], or the person's it was trained to be). So the solving
 //! model is wrapped: every request it receives carries that prompt as its one
 //! system turn, first, with
-//! whatever system turns sven put in the conversation replaced and no
-//! dynamic suffix appended.
+//! whatever system turns sven put in the conversation replaced.
 
 use std::sync::{Arc, RwLock};
 
@@ -40,12 +39,10 @@ impl UnderSystemPrompt {
     }
 }
 
-/// `request` with `system` as its one system turn, first, and no dynamic
-/// suffix.
+/// `request` with `system` as its one system turn, first.
 fn under_system_prompt(system: &str, mut request: CompletionRequest) -> CompletionRequest {
     request.messages.retain(|m| m.role != Role::System);
     request.messages.insert(0, Message::system(system));
-    request.system_dynamic_suffix = None;
     request
 }
 

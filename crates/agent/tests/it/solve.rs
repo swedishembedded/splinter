@@ -377,7 +377,6 @@ async fn every_request_runs_under_splinters_system_prompt() {
             .collect();
         assert_eq!(system, [SYSTEM_PROMPT], "{:?}", request.messages);
         assert_eq!(request.messages[0].role, Role::System);
-        assert_eq!(request.system_dynamic_suffix, None);
     }
 }
 
