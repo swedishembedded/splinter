@@ -13,7 +13,7 @@ model, and releases the result only when held-out evidence shows it improved.
 You start from a recipe that says what to learn, and ask in plain language:
 
 ```
-splinter init --template knowledge-learning my-repo    # learn what your documents say
+splinter run std:learning.documents@1 --input documents=DIR --model student=... --model teacher=... --model judge=... --out runs/learned   # learn what your documents say
 splinter "Learn from my sessions in ~/sessions/today"
 splinter "Explain brain command line flags without interacting with brain"
 ```

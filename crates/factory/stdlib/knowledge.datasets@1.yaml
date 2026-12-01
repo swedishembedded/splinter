@@ -1,0 +1,66 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright (c) 2026 Martin Schröder <info@swedishembedded.com>
+#
+# Every dataset the answers and the documents make, with no rerun of anything upstream. The teacher's verified answers
+# become the supervised dataset (the student is shown the instruction alone); the documents themselves become the
+# continued-pretraining dataset, cut at section boundaries into records that fit the block and held out by family; the
+# student's own passes and fails become the preference and policy-gradient datasets. The supervised and continued
+# pretraining datasets are also written as portable files (messages-jsonl, alpaca, sharegpt) with a manifest of counts,
+# verification strengths and the combined terms of the documents, and a card. An export is never trained from.
+schema: splinter.recipe/v2
+name: knowledge.datasets
+summary: supervised, continued-pretraining, preference and policy-gradient datasets, and their portable exports
+params:
+  seed: { type: integer, description: "the draw of every split and sample the datasets make" }
+  cpt: { type: boolean, default: true, description: "also make the continued-pretraining dataset of the documents" }
+  practice: { type: boolean, default: false, description: "also make the preference and policy-gradient datasets of the student's own answers (they need tasks it passes on some attempts and fails on others)" }
+  max_block: { type: integer, default: 2048, description: "the longest continued-pretraining record, in the target's tokens" }
+  validation_percent: { type: integer, default: 10 }
+  min_strength: { type: string, default: judged, description: "the weakest verdict an answer may rest on: formal (code) or judged (a calibrated judge too)" }
+  per_task: { type: integer, default: null, description: "the most verified answers of one task a supervised dataset keeps" }
+  formats: { type: array, default: [messages-jsonl, alpaca, sharegpt] }
+inputs:
+  documents: { kind: files, description: "the prepared documents trained on" }
+  teacher: { kind: files, description: "the teacher's answers" }
+  student: { kind: files, description: "the student's closed-book answers" }
+models: { student: ~ }
+stages:
+  - id: sft
+    uses: dataset.project
+    inputs: { answers: [$inputs.teacher] }
+    with: { target: student, min_strength: $params.min_strength, per_task: $params.per_task,
+            validation: { group_by: task, percent: $params.validation_percent }, seed: $params.seed }
+  - id: cpt
+    uses: dataset.text
+    when: $params.cpt
+    inputs: { documents: $inputs.documents }
+    with: { target: student, max_block: $params.max_block,
+            validation: { percent: $params.validation_percent }, seed: $params.seed }
+  - id: preference
+    uses: dataset.project
+    when: $params.practice
+    inputs: { answers: [$inputs.student] }
+    with: { objective: preference, target: student,
+            validation: { group_by: task, percent: $params.validation_percent }, seed: $params.seed }
+  - id: policy
+    uses: dataset.project
+    when: $params.practice
+    inputs: { answers: [$inputs.student] }
+    with: { objective: policy-gradient, target: student,
+            validation: { group_by: task, percent: $params.validation_percent }, seed: $params.seed }
+  - id: sft_export
+    uses: dataset.export
+    inputs: { dataset: $stages.sft.dataset }
+    with: { formats: $params.formats }
+  - id: cpt_export
+    uses: dataset.export
+    when: $params.cpt
+    inputs: { dataset: $stages.cpt.dataset }
+    with: { formats: $params.formats }
+outputs:
+  sft: $stages.sft.dataset
+  cpt: $stages.cpt.dataset
+  preference: $stages.preference.dataset
+  policy: $stages.policy.dataset
+  sft_export: $stages.sft_export.export
+  cpt_export: $stages.cpt_export.export

@@ -30,7 +30,7 @@ const RECIPES: [&str; 5] = [
     include_str!("../../templates/agent-sft/recipes/agent-sft.yaml"),
     include_str!("../../templates/generations/recipes/generation.yaml"),
     include_str!("../../templates/harness-search/recipes/harness-search.yaml"),
-    include_str!("../../templates/knowledge-learning/recipes/knowledge-learning.yaml"),
+    include_str!("../../templates/document-learning/recipes/document-learning.yaml"),
     include_str!("../../templates/repository-practice/recipes/repository-practice.yaml"),
 ];
 const ENVIRONMENT: &str = include_str!("../../templates/common/environments/default.yaml");

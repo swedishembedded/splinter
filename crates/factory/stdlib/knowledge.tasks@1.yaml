@@ -1,0 +1,46 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright (c) 2026 Martin Schröder <info@swedishembedded.com>
+#
+# Closed-book tasks from documents. The teacher proposes tasks from each document in its own stage (a changed document
+# regenerates alone), every task is admitted only when its evidence quotes the document verbatim, and the tasks of all
+# documents are one collection. A seeded draw splits that collection by task into the practice a model learns from and
+# the exam it is measured on; an exam task that repeats a practice task is dropped. The exam asks about the very
+# documents that were trained on, so it measures what was learned of them.
+schema: splinter.recipe/v2
+name: knowledge.tasks
+summary: tasks generated from each document, flattened and split into practice and exam
+params:
+  seed: { type: integer, description: "the draw that splits the tasks into practice and exam" }
+  catalogue: { type: string, default: "std:catalogues/knowledge@1.yaml", description: "the task kinds, a splinter.task-catalogue/v1 file" }
+  kinds: { type: array, default: null, description: "the kinds asked for, by name in the catalogue; every kind a model can propose when not given" }
+  sections_per_request: { type: integer, default: null }
+  max_requests: { type: integer, default: null }
+  tasks_per_request: { type: integer, default: null }
+  max_output_tokens: { type: integer, default: null }
+  exam_percent: { type: integer, default: 20 }
+inputs:
+  documents: { kind: files, description: "prepared documents, one item each" }
+models: { teacher: ~ }
+stages:
+  - id: generated
+    uses: task.generate
+    foreach: $inputs.documents
+    inputs: { documents: [$item] }
+    with: { model: teacher, catalogue: $params.catalogue, kinds: $params.kinds,
+            sections_per_request: $params.sections_per_request, max_requests: $params.max_requests,
+            tasks_per_request: $params.tasks_per_request, max_output_tokens: $params.max_output_tokens }
+  - id: flat
+    uses: collection.flatten
+    inputs: { collections: $stages.generated.tasks }
+  - id: practice
+    uses: task.split
+    inputs: { tasks: $stages.flat.collection }
+    with: { seed: $params.seed, percent: $params.exam_percent, side: train }
+  - id: exam
+    uses: task.split
+    inputs: { tasks: $stages.flat.collection }
+    with: { seed: $params.seed, percent: $params.exam_percent, side: held_out }
+outputs:
+  tasks: $stages.flat.collection
+  practice: $stages.practice.tasks
+  exam: $stages.exam.tasks

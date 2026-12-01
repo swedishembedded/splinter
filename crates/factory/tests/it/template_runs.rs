@@ -31,92 +31,14 @@ use sven_sdk::model::{CompletionRequest, ModelProvider, ResponseEvent, ResponseS
 
 use crate::fakes::{FakeBackend, FakeTrainer, Outcome};
 use crate::repo::connections;
+use crate::teacher_judge::{exact_judge, Roles, Scripted};
 
-/// A model that always gives one reply.
-struct Reply(String);
-
-#[async_trait::async_trait]
-impl ModelProvider for Reply {
-    fn name(&self) -> &str {
-        "scripted"
-    }
-    fn model_name(&self) -> &str {
-        "scripted-1"
-    }
-    async fn complete(&self, _: CompletionRequest) -> anyhow::Result<ResponseStream> {
-        Ok(Box::pin(futures::stream::iter(vec![
-            Ok(ResponseEvent::TextDelta(self.0.clone())),
-            Ok(ResponseEvent::Done),
-        ])))
-    }
-}
-
-/// The teacher (a hosted model) proposes one task about the guide's logging
-/// section wherever it is shown, citing the section by its position among
-/// those shown; the student (a brain model) answers `answer`.
-struct Classroom {
-    teacher: Arc<Teacher>,
-    answer: Arc<Reply>,
-}
-
-struct Teacher;
-
-#[async_trait::async_trait]
-impl ModelProvider for Teacher {
-    fn name(&self) -> &str {
-        "scripted"
-    }
-    fn model_name(&self) -> &str {
-        "teacher-1"
-    }
-    async fn complete(&self, request: CompletionRequest) -> anyhow::Result<ResponseStream> {
-        let shown = serde_json::to_string(&request.messages).unwrap_or_default();
-        let tasks = match shown.find(QUOTE) {
-            Some(at) => {
-                let position = shown[..at].matches("position\\\":").count() - 1;
-                serde_json::json!([{
-                    "instruction": "How many logs does the example tool keep?",
-                    "subject": "example tool",
-                    "reference": "the last 7 logs",
-                    "evidence": [{ "section": position, "quote": QUOTE }],
-                }])
-            }
-            None => serde_json::json!([]),
-        };
-        let reply = serde_json::json!({ "tasks": tasks }).to_string();
-        Ok(Box::pin(futures::stream::iter(vec![
-            Ok(ResponseEvent::TextDelta(reply)),
-            Ok(ResponseEvent::Done),
-        ])))
-    }
-}
-
-impl Models for Classroom {
-    fn model(&self, binding: &ModelBinding) -> Result<Model, String> {
-        let provider: Arc<dyn ModelProvider> = if binding.model.contains("deepseek") {
-            self.teacher.clone()
-        } else {
-            self.answer.clone()
-        };
-        Ok(Model::new(provider, "scripted/model-1"))
-    }
-}
-
-/// The sentence of the template's guide the teacher's task is about.
-const QUOTE: &str = "The example tool writes its log to example.log and keeps the last 7 logs";
-
-fn classroom() -> Classroom {
-    Classroom {
-        teacher: Arc::new(Teacher),
-        answer: Arc::new(Reply("It keeps the last 7 logs.".into())),
-    }
-}
-
-/// The repository's fake services, with the models a recipe's typed calls use.
+/// The repository's fake services, with the models a recipe's typed calls use
+/// when it has any.
 struct Fakes {
     backend: FakeBackend,
     trainer: FakeTrainer,
-    models: Classroom,
+    models: Option<Box<dyn Models>>,
 }
 
 impl Fakes {
@@ -134,7 +56,7 @@ impl Fakes {
         Self {
             backend,
             trainer: FakeTrainer::default(),
-            models: classroom(),
+            models: None,
         }
     }
 }
@@ -153,7 +75,7 @@ fn run_text(repo: &Path, text: &str, out: &Path, fakes: &Fakes) {
     let services = Services {
         backend: &fakes.backend,
         trainer: Some(&fakes.trainer),
-        models: Some(&fakes.models),
+        models: fakes.models.as_deref(),
         variables: None,
         online: None,
         build: splinter_core::build::BuildInfo::this_executable(),
@@ -273,15 +195,6 @@ fn agent_sft_runs_as_written() {
         "agent-sft",
         "recipes/agent-sft.yaml",
         &Fakes::new(&["train/001-hello"], 4),
-    );
-}
-
-#[test]
-fn knowledge_learning_runs_as_written() {
-    runs_as_written(
-        "knowledge-learning",
-        "recipes/knowledge-learning.yaml",
-        &Fakes::new(&[], 0),
     );
 }
 
@@ -419,4 +332,337 @@ fn learning_runs_as_written() {
         .unwrap()
         .count();
     assert_eq!(practice, 8);
+}
+
+/// What the document template's four documents state: a quotation of the
+/// passage, the question it answers, its subject and the reference.
+const STATEMENTS: [(&str, &str, &str, &str); 12] = [
+    (
+        "the tool exits with status 2",
+        "With what status does the example tool exit when it meets an unknown setting?",
+        "example tool",
+        "status 2",
+    ),
+    (
+        "keeps the last 7 logs",
+        "How many logs does the example tool keep?",
+        "example tool",
+        "the last 7 logs",
+    ),
+    (
+        "was built in 1881",
+        "In which year was the Harbour Light built?",
+        "Harbour Light",
+        "1881",
+    ),
+    (
+        "stands 42 metres tall",
+        "How tall does the Harbour Light stand?",
+        "Harbour Light",
+        "42 metres",
+    ),
+    (
+        "flashes once every 12 seconds",
+        "How often does the lamp of the Harbour Light flash?",
+        "lamp",
+        "every 12 seconds",
+    ),
+    (
+        "leaves the central station at 07:15",
+        "At what time does the coastal train leave the central station?",
+        "coastal train",
+        "07:15",
+    ),
+    (
+        "A single ticket costs 14 euros.",
+        "What does a single ticket on the coastal train cost?",
+        "single ticket",
+        "14 euros",
+    ),
+    (
+        "Children under 6 travel free",
+        "Up to what age do children travel free on the coastal train?",
+        "children",
+        "under 6",
+    ),
+    (
+        "has 40 plots",
+        "How many plots does the community garden have?",
+        "community garden",
+        "40 plots",
+    ),
+    (
+        "rented for 25 euros a year",
+        "What does it cost to rent a plot for a year?",
+        "plot",
+        "25 euros",
+    ),
+    (
+        "between 06:00 and 09:00 only",
+        "Between which hours is watering allowed in the community garden?",
+        "watering",
+        "06:00 and 09:00",
+    ),
+    (
+        "turned every second Sunday",
+        "How often is the compost heap turned?",
+        "compost heap",
+        "every second Sunday",
+    ),
+];
+
+/// The seed of the template's recipe, which draws its retention tasks too.
+// seed: the retention tasks are built from the recipe's stated seed.
+const TEMPLATE_SEED: u64 = 2;
+
+/// The teacher: proposes a recall task for each statement a request shows,
+/// and answers a task shown the evidence it rests on.
+fn document_teacher() -> Arc<Scripted> {
+    Scripted::new(|shown| {
+        if shown.contains("Reference material:") {
+            return STATEMENTS
+                .iter()
+                .find(|(_, question, ..)| shown.contains(question))
+                .map_or("Nobody can say.", |(.., reference)| reference)
+                .to_owned();
+        }
+        if !shown.contains("each asking for one fact the sections state") {
+            return serde_json::json!({ "tasks": [] }).to_string();
+        }
+        let tasks: Vec<Value> = STATEMENTS
+            .iter()
+            .filter_map(|(quote, question, subject, reference)| {
+                let at = shown.find(quote)?;
+                let position = shown[..at]
+                    .matches("\"position\":")
+                    .count()
+                    .checked_sub(1)?;
+                Some(serde_json::json!({
+                    "instruction": question,
+                    "subject": subject,
+                    "reference": reference,
+                    "evidence": [{ "section": position, "quote": quote }],
+                }))
+            })
+            .collect();
+        serde_json::json!({ "tasks": tasks }).to_string()
+    })
+}
+
+/// A student that knows every third statement, is right every other time
+/// about every third of the others, and works the retention tasks right; `all` knows them all.
+fn document_student(all: bool) -> Arc<Scripted> {
+    let anchors = anchor_replies(TEMPLATE_SEED, 24);
+    let asked = std::sync::Mutex::new(std::collections::BTreeMap::<usize, usize>::new());
+    Scripted::new(move |shown| {
+        if let Some((_, reply)) = anchors.iter().find(|(q, _)| shown.contains(q.as_str())) {
+            return reply.clone();
+        }
+        let Some(at) = STATEMENTS
+            .iter()
+            .position(|(_, question, ..)| shown.contains(question))
+        else {
+            return "Nobody can say.".into();
+        };
+        let times = {
+            let mut asked = asked.lock().unwrap();
+            let times = asked.entry(at).or_default();
+            *times += 1;
+            *times
+        };
+        if all || at % 3 == 2 || (at % 3 == 1 && times % 2 == 0) {
+            STATEMENTS[at].3.to_owned()
+        } else {
+            "Nobody can say.".into()
+        }
+    })
+}
+
+/// The retention tasks `task.anchor` builds from `seed` and `count`, each
+/// with the reply that is right for it.
+fn anchor_replies(seed: u64, count: usize) -> Vec<(String, String)> {
+    splinter_knowledge::rehearsal::form_tasks(seed, count)
+        .into_iter()
+        .map(|task| {
+            let reference = task
+                .privileged
+                .iter()
+                .find(|p| p.kind == splinter_core::experience::PrivilegedKind::Reference)
+                .map(|p| p.content.clone())
+                .unwrap_or_default();
+            let reply = if task.task.kind == "arithmetic" {
+                format!("The answer is {reference}")
+            } else {
+                vec!["item"; reference.parse().unwrap_or(0)].join("\n")
+            };
+            (task.instruction, reply)
+        })
+        .collect()
+}
+
+/// The student of the template's recipe and its candidate, served under the
+/// name a trainer gives an adapter, beside the teacher and the judge.
+struct DocumentClassroom {
+    roles: Roles,
+    candidate: Arc<Scripted>,
+}
+
+impl Models for DocumentClassroom {
+    fn model(&self, binding: &ModelBinding) -> Result<Model, String> {
+        if binding.model.contains(":candidate:") {
+            return Ok(Model::new(
+                self.candidate.clone(),
+                format!("scripted/{}", binding.model),
+            ));
+        }
+        self.roles.model(binding)
+    }
+}
+
+/// The template as `init` writes it, run on a classroom whose student knows
+/// a third of what the documents state before it is trained and all of it after.
+fn document_learning() -> (
+    tempfile::TempDir,
+    std::path::PathBuf,
+    Vec<Option<std::path::PathBuf>>,
+) {
+    let repo = written("document-learning");
+    let classroom = DocumentClassroom {
+        roles: Roles::new([
+            ("deepseek/deepseek-v4.1-flash", document_teacher()),
+            ("inclusionai/ling-3.0-flash", exact_judge()),
+            ("Qwen/Qwen3-4B", document_student(false)),
+        ]),
+        candidate: document_student(true),
+    };
+    let fakes = Fakes {
+        models: Some(Box::new(classroom)),
+        ..Fakes::new(&[], 0)
+    };
+    let out = repo.path().join("runs/document-learning");
+    let recipe = "recipes/document-learning.yaml";
+    run_recipe(repo.path(), recipe, &out, &fakes);
+    let text = std::fs::read_to_string(repo.path().join(recipe)).unwrap();
+    assert_run_of(&text, &out);
+    let starts = fakes.trainer.starts.lock().unwrap().clone();
+    (repo, out, starts)
+}
+
+/// The document template runs as its recipe says: every dataset is made, a
+/// candidate is trained from the documents and then from the verified
+/// answers, three paired evaluations decide it, and it is released.
+#[test]
+fn document_learning_runs_as_written_to_a_release() {
+    let (_repo, out, starts) = document_learning();
+    let read = |path: &str| -> Value {
+        serde_json::from_slice(&std::fs::read(out.join(path)).unwrap())
+            .unwrap_or_else(|e| panic!("{path}: {e}"))
+    };
+    for dataset in ["sft", "cpt", "preference", "policy"] {
+        let view = out.join(format!("learn.datasets.{dataset}"));
+        assert!(
+            dataset_of(&view).is_ok()
+                && std::fs::read_to_string(view.join("train.jsonl"))
+                    .unwrap()
+                    .lines()
+                    .count()
+                    >= 1,
+            "{dataset} holds records"
+        );
+    }
+    for export in ["sft_export", "cpt_export"] {
+        assert!(out
+            .join(format!("learn.datasets.{export}/export.json"))
+            .is_file());
+    }
+    for stage in ["learn.cpt_train", "learn.sft_train"] {
+        assert!(candidate_of(&out.join(stage)).is_ok(), "{stage}");
+    }
+    // The supervised stage continues the adapter the documents trained.
+    assert_eq!(starts.len(), 2, "{starts:?}");
+    assert_eq!(starts[0], None);
+    assert_eq!(
+        std::fs::read(starts[1].clone().unwrap()).unwrap(),
+        std::fs::read(out.join("learn.cpt_train/adapter.safetensors")).unwrap()
+    );
+    // Documents held out of training are the transfer side, and tasks were
+    // made of them.
+    let transfer = read("learn.corpus.transfer/corpus.json");
+    assert_eq!(
+        transfer["documents"].as_array().unwrap().len(),
+        1,
+        "{transfer:#}"
+    );
+    let decisions: Vec<String> = ["target", "transfer", "retention"]
+        .iter()
+        .map(|purpose| {
+            let result = read(&format!("learn.assessment.{purpose}/result.json"));
+            result["decision"].as_str().unwrap().to_owned()
+        })
+        .collect();
+    assert_eq!(decisions[0], "improved", "{decisions:?}");
+    assert_eq!(
+        decisions[2], "not_improved",
+        "retention is held, not raised: {decisions:?}"
+    );
+    let release = read("learn.release/release.json");
+    assert_eq!(release["promoted"], "learn.sft_train", "{release:#}");
+}
+
+/// The template's own bindings file stops the run at the datasets and their
+/// exports: no stage trains or measures, and the run needs no trainer.
+#[test]
+fn document_learning_bound_to_stop_at_datasets_needs_no_trainer() {
+    let repo = written("document-learning");
+    let file = std::fs::read_to_string(repo.path().join("bindings.example.yaml")).unwrap();
+    let bindings = splinter_factory::bindings::Bindings::from_file(&file).unwrap();
+    let recipe =
+        std::fs::read_to_string(repo.path().join("recipes/document-learning.yaml")).unwrap();
+    let bound = splinter_factory::bindings::apply(&recipe, &bindings).unwrap();
+    let classroom = DocumentClassroom {
+        roles: Roles::new([
+            ("deepseek/deepseek-v4.1-flash", document_teacher()),
+            ("inclusionai/ling-3.0-flash", exact_judge()),
+            ("Qwen/Qwen3-4B", document_student(false)),
+        ]),
+        candidate: document_student(true),
+    };
+    let backend = FakeBackend::with(Outcome::Fail);
+    let resolved = resolve(repo.path(), &bound, connections()).unwrap();
+    let services = Services {
+        backend: &backend,
+        trainer: None,
+        models: Some(&classroom),
+        variables: None,
+        online: None,
+        build: splinter_core::build::BuildInfo::this_executable(),
+    };
+    let out = repo.path().join("runs/datasets");
+    Factory::open(&resolved, &out, services, "template-test")
+        .unwrap()
+        .run()
+        .unwrap();
+    for stage in [
+        "sft",
+        "cpt",
+        "preference",
+        "policy",
+        "sft_export",
+        "cpt_export",
+    ] {
+        assert!(
+            out.join(format!("learn.datasets.{stage}")).is_dir(),
+            "{stage}"
+        );
+    }
+    for stage in ["cpt_train", "sft_train", "assessment", "release"] {
+        assert!(
+            !std::fs::read_dir(&out).unwrap().flatten().any(|e| e
+                .file_name()
+                .to_string_lossy()
+                .starts_with(&format!("learn.{stage}"))),
+            "{stage} is not part of the run"
+        );
+    }
+    assert!(verify(&out).unwrap().is_empty());
 }

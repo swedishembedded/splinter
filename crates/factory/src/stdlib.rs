@@ -28,6 +28,10 @@ pub const WORKFLOWS: &[(&str, &str)] = &[
         include_str!("../stdlib/assessment.retention@1.yaml"),
     ),
     (
+        "corpus.prepare@1",
+        include_str!("../stdlib/corpus.prepare@1.yaml"),
+    ),
+    (
         "curriculum.frontier@1",
         include_str!("../stdlib/curriculum.frontier@1.yaml"),
     ),
@@ -36,8 +40,32 @@ pub const WORKFLOWS: &[(&str, &str)] = &[
         include_str!("../stdlib/experience.student-teacher@1.yaml"),
     ),
     (
+        "knowledge.assessment@1",
+        include_str!("../stdlib/knowledge.assessment@1.yaml"),
+    ),
+    (
+        "knowledge.datasets@1",
+        include_str!("../stdlib/knowledge.datasets@1.yaml"),
+    ),
+    (
+        "knowledge.experience@1",
+        include_str!("../stdlib/knowledge.experience@1.yaml"),
+    ),
+    (
+        "knowledge.tasks@1",
+        include_str!("../stdlib/knowledge.tasks@1.yaml"),
+    ),
+    (
+        "learning.documents@1",
+        include_str!("../stdlib/learning.documents@1.yaml"),
+    ),
+    (
         "learning.generation@1",
         include_str!("../stdlib/learning.generation@1.yaml"),
+    ),
+    (
+        "learning.sft@1",
+        include_str!("../stdlib/learning.sft@1.yaml"),
     ),
     (
         "practice.forward@1",
@@ -46,10 +74,6 @@ pub const WORKFLOWS: &[(&str, &str)] = &[
     (
         "practice.outcome-first@1",
         include_str!("../stdlib/practice.outcome-first@1.yaml"),
-    ),
-    (
-        "learning.sft@1",
-        include_str!("../stdlib/learning.sft@1.yaml"),
     ),
 ];
 

@@ -1,0 +1,128 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright (c) 2026 Martin Schröder <info@swedishembedded.com>
+#
+# A model learns what a body of documents says, from the documents alone, and is released only if it is measured to know
+# more of them and to have lost nothing. The documents are prepared and partitioned (corpus.prepare); a teacher proposes
+# closed-book tasks from each, split into practice and an exam (knowledge.tasks); the student practises, a judge is
+# calibrated against code, and the teacher answers (knowledge.experience); the answers and the documents become the
+# datasets and their exports (knowledge.datasets). With `train`, the student's adapter is trained on the documents
+# (continued pretraining, when `cpt`) and then on the teacher's verified answers, continuing the first adapter, and the
+# candidate is measured against the student on the exam, on documents it never saw and on retention tasks
+# (knowledge.assessment); `promotion` releases it only when it improved on the exam and lost nothing. With `train: false`
+# the run stops at the datasets and their exports, and needs no trainer.
+#
+# The teacher, the judge and the student are roles the caller binds: no model, endpoint, path or domain is written here.
+# A role left unused still has to be bound (the judge is part of every run; bind it to any model to keep it idle).
+# A seed that is not given is drawn and printed.
+schema: splinter.recipe/v2
+name: learning.documents
+summary: documents to verified tasks, datasets and exports, and a trained, evaluated, released candidate
+params:
+  seed: { type: integer, description: "the draw of every partition, split and sample of the run" }
+  train: { type: boolean, default: true, description: "train a candidate, measure it and decide its release; false stops at the datasets and exports" }
+  cpt: { type: boolean, default: true, description: "continue pretraining on the documents before the supervised stage" }
+  practice: { type: boolean, default: false, description: "also make the preference and policy-gradient datasets of the student's own answers (they need tasks it passes on some attempts and fails on others)" }
+  promote: { type: boolean, default: true, description: "release the candidate when it is eligible; false is an experiment that releases nothing" }
+  catalogue: { type: string, default: "std:catalogues/knowledge@1.yaml" }
+  kinds: { type: array, default: null }
+  text_field: { type: string, default: null }
+  usage_policy: { type: string, default: null }
+  transfer_percent: { type: integer, default: 10 }
+  exam_percent: { type: integer, default: 20 }
+  validation_percent: { type: integer, default: 10 }
+  sections_per_request: { type: integer, default: null }
+  max_requests: { type: integer, default: null }
+  tasks_per_request: { type: integer, default: null }
+  student_attempts: { type: integer, default: 4 }
+  teacher_attempts: { type: integer, default: 1 }
+  min_precision: { type: number, default: 0.9 }
+  calibration_labels: { type: integer, default: 10 }
+  min_strength: { type: string, default: judged }
+  max_block: { type: integer, default: 2048 }
+  method: { type: string, default: lora }
+  training: { type: object, default: { rank: 16, epochs: 3 }, description: "the trainer's parameters, for both stages (a continued adapter keeps its rank)" }
+  assessment_attempts: { type: integer, default: 8 }
+  anchors: { type: integer, default: 24 }
+  alpha: { type: number, default: 0.05 }
+  min_difference: { type: number, default: 0.0 }
+inputs:
+  documents: { kind: files, description: "the documents, any directory or file the document reader takes" }
+models: { student: ~, teacher: ~, judge: ~ }
+stages:
+  - id: corpus
+    uses: recipe
+    inputs: { documents: $inputs.documents }
+    with:
+      recipe: std:corpus.prepare@1
+      params: { seed: $params.seed, text_field: $params.text_field, usage_policy: $params.usage_policy,
+                transfer_percent: $params.transfer_percent }
+  - id: tasks
+    uses: recipe
+    inputs: { documents: $stages.corpus.train }
+    with:
+      recipe: std:knowledge.tasks@1
+      params: { seed: $params.seed, catalogue: $params.catalogue, kinds: $params.kinds,
+                sections_per_request: $params.sections_per_request, max_requests: $params.max_requests,
+                tasks_per_request: $params.tasks_per_request, exam_percent: $params.exam_percent }
+  - id: unseen
+    uses: recipe
+    when: $params.train
+    inputs: { documents: $stages.corpus.transfer }
+    with:
+      recipe: std:knowledge.tasks@1
+      params: { seed: $params.seed, catalogue: $params.catalogue, kinds: $params.kinds,
+                sections_per_request: $params.sections_per_request, max_requests: $params.max_requests,
+                tasks_per_request: $params.tasks_per_request, exam_percent: $params.exam_percent }
+  - id: experience
+    uses: recipe
+    inputs: { tasks: $stages.tasks.practice }
+    with:
+      recipe: std:knowledge.experience@1
+      params: { seed: $params.seed, student_attempts: $params.student_attempts,
+                teacher_attempts: $params.teacher_attempts, min_precision: $params.min_precision,
+                calibration_labels: $params.calibration_labels }
+  - id: datasets
+    uses: recipe
+    inputs: { documents: $stages.corpus.train, teacher: $stages.experience.teacher, student: $stages.experience.student }
+    with:
+      recipe: std:knowledge.datasets@1
+      params: { seed: $params.seed, cpt: $params.cpt, practice: $params.practice, max_block: $params.max_block,
+                validation_percent: $params.validation_percent, min_strength: $params.min_strength }
+  - id: cpt_train
+    uses: model.train
+    when: [$params.train, $params.cpt]
+    inputs: { dataset: $stages.datasets.cpt }
+    with: { base: student, method: $params.method, params: $params.training, seed: $params.seed }
+  - id: sft_train
+    uses: model.train
+    when: $params.train
+    inputs: { dataset: $stages.datasets.sft, start: $stages.cpt_train.model }
+    with: { base: student, method: $params.method, params: $params.training, seed: $params.seed }
+  - id: assessment
+    uses: recipe
+    when: $params.train
+    inputs: { candidate: $stages.sft_train.model, exam: $stages.tasks.exam, transfer: $stages.unseen.tasks,
+              calibration: $stages.experience.calibration }
+    with:
+      recipe: std:knowledge.assessment@1
+      params: { seed: $params.seed, attempts: $params.assessment_attempts, anchors: $params.anchors,
+                alpha: $params.alpha, min_difference: $params.min_difference, min_precision: $params.min_precision }
+  - id: release
+    uses: promotion
+    when: $params.train
+    inputs: { evaluations: [$stages.assessment.target, $stages.assessment.retention] }
+    with: { promote: $params.promote, requires: [target, retention] }
+outputs:
+  corpus: $stages.corpus.corpus
+  exam: $stages.tasks.exam
+  sft: $stages.datasets.sft
+  cpt: $stages.datasets.cpt
+  preference: $stages.datasets.preference
+  policy: $stages.datasets.policy
+  sft_export: $stages.datasets.sft_export
+  cpt_export: $stages.datasets.cpt_export
+  model: $stages.sft_train.model
+  target: $stages.assessment.target
+  transfer: $stages.assessment.transfer
+  retention: $stages.assessment.retention
+  release: $stages.release.release

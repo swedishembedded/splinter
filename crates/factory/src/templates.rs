@@ -13,7 +13,7 @@
 //! environment and plans they name, and nothing a run would make. Every
 //! recipe of every template validates as written (the templates' spec says
 //! so). A template is what a removed command did, as a recipe a team can
-//! read and change: `knowledge-learning` is `learn`, `agent-sft` the plainest
+//! read and change: `document-learning` is `learn`, `agent-sft` the plainest
 //! learning loop, `learning` a domain written by hand on the standard
 //! workflows (practice from its documentation, an arm, its exams),
 //! `generations` a campaign of promotions, `harness-search`
@@ -130,16 +130,36 @@ pub const TEMPLATES: &[Template] = &[
         repository: None,
     },
     Template {
-        name: "knowledge-learning",
-        summary: "a model learns what documents say from closed-book tasks generated from them",
+        name: "document-learning",
+        summary: "a model learns what documents say: one stage on the standard documents workflow, a catalogue of task kinds to edit, a small corpus",
         files: &[
             file(
-                "documents/guide.md",
-                include_str!("../templates/knowledge-learning/documents/guide.md"),
+                "bindings.example.yaml",
+                include_str!("../templates/document-learning/bindings.example.yaml"),
             ),
             file(
-                "recipes/knowledge-learning.yaml",
-                include_str!("../templates/knowledge-learning/recipes/knowledge-learning.yaml"),
+                "catalogues/documents.yaml",
+                include_str!("../templates/document-learning/catalogues/documents.yaml"),
+            ),
+            file(
+                "documents/guide.md",
+                include_str!("../templates/document-learning/documents/guide.md"),
+            ),
+            file(
+                "documents/garden.md",
+                include_str!("../templates/document-learning/documents/garden.md"),
+            ),
+            file(
+                "documents/lighthouse.md",
+                include_str!("../templates/document-learning/documents/lighthouse.md"),
+            ),
+            file(
+                "documents/timetable.md",
+                include_str!("../templates/document-learning/documents/timetable.md"),
+            ),
+            file(
+                "recipes/document-learning.yaml",
+                include_str!("../templates/document-learning/recipes/document-learning.yaml"),
             ),
         ],
         shared: Shared::Nothing,

@@ -1,0 +1,26 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright (c) 2026 Martin Schröder <info@swedishembedded.com>
+# Written by `splinter init`; yours to change.
+# The kinds of closed-book task the teacher proposes from each document. `include` takes kinds
+# Splinter ships by name; `kinds` defines your own, each
+# with a brief the teacher is given, the form of the answer and the verifiers that grade it.
+# A kind graded only by `judged` is graded by the judge role, once its calibration shows it
+# precise. A task is kept only when the passage it cites is in the document word for word.
+schema: splinter.task-catalogue/v1
+name: documents
+include:
+  - recall
+  - arithmetic
+  - classify
+  - retrieve
+  - explain
+kinds:
+  - name: summary
+    brief: >-
+      Write up to {count} requests to summarize one matter the sections treat. Each request
+      names the matter itself, so that someone who has never seen the documents knows what is
+      asked. The reference is a summary of two or three sentences, in the sections' own words,
+      that states nothing the sections do not state. Cite the sections the summary rests on, and
+      quote the passage it rests on word for word.
+    answer: text
+    verifiers: [judged, grounding]

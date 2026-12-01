@@ -7,7 +7,7 @@
 # learned an unfamiliar domain, you can procure our services by sending an
 # email to info@swedishembedded.com.
 
-# A documented domain learned through the factory: the knowledge-learning
+# A documented domain learned through the factory: the document-learning
 # template written into OUT/repo with the manual as its documents, run into
 # OUT/run, and a summary printed as JSON for the qualification's assertions:
 #
@@ -35,11 +35,11 @@ shift 3
 repo=$out/repo
 run=$out/run
 mkdir -p "$out"
-"$splinter" init --template knowledge-learning "$repo" >&2 || exit 2
+"$splinter" init --template document-learning "$repo" >&2 || exit 2
 rm -rf "$repo/documents"
 mkdir -p "$repo/documents"
 cp -r "$manual" "$repo/documents/" || exit 2
-(cd "$repo" && "$splinter" --json run recipes/knowledge-learning.yaml --out "$run" "$@") >&2
+(cd "$repo" && "$splinter" --json run recipes/document-learning.yaml --out "$run" "$@") >&2
 status=$?
 
 python3 -I - "$run" "$status" <<'PY'
@@ -50,6 +50,12 @@ from pathlib import Path
 run, status = Path(sys.argv[1]), int(sys.argv[2])
 
 
+# The stages of the standard workflow, by the id each has in the run: the
+# tasks admitted from the documents, the student's graded practice answers,
+# and the supervised stage that trains the candidate.
+TASKS, PRACTICE, CANDIDATE = "learn.tasks.flat", "learn.experience.student", "learn.sft_train"
+
+
 def items(stage):
     index = run / stage / "items.json"
     if not index.is_file():
@@ -58,15 +64,15 @@ def items(stage):
 
 
 passed = 0
-for item in items("answered"):
-    for verdicts in (run / "answered" / item["path"]).glob("verdicts-*.json"):
+for item in items(PRACTICE):
+    for verdicts in (run / PRACTICE / item["path"]).glob("verdicts-*.json"):
         for verdict in json.loads(verdicts.read_text(encoding="utf-8")):
             if verdict.get("body", {}).get("outcome") == "pass":
                 passed += 1
                 break
 print(json.dumps({
-    "accepted": status == 0 and (run / "lora").is_dir(),
-    "admitted_tasks": len(items("generated")),
+    "accepted": status == 0 and (run / CANDIDATE).is_dir(),
+    "admitted_tasks": len(items(TASKS)),
     "passed_answers": passed,
 }))
 PY

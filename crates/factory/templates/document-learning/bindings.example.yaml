@@ -1,0 +1,14 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright (c) 2026 Martin Schröder <info@swedishembedded.com>
+# Written by `splinter init`; yours to change.
+# What a run gives its recipe at the command line instead of in the recipe's text: the model of a
+# role, the value of a parameter. A flag beside the file wins over it, and the recipe's own value
+# loses to both:
+#   splinter run recipes/document-learning.yaml --bindings bindings.example.yaml --out runs/datasets
+# This one stops after the datasets and their exports, which needs no trainer and no GPU.
+# The documents are the recipe's `documents` directory; point its `path:` at yours.
+schema: splinter.bindings/v1
+models:
+  teacher: "hosted:deepseek/deepseek-v4.1-flash"
+params:
+  train: false

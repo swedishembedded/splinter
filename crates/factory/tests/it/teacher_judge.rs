@@ -210,7 +210,7 @@ pub(crate) fn student() -> Arc<Scripted> {
 }
 
 /// The text between `after` and the next blank line of `shown`.
-fn section<'a>(shown: &'a str, after: &str) -> &'a str {
+pub(crate) fn section<'a>(shown: &'a str, after: &str) -> &'a str {
     shown
         .split_once(after)
         .map_or("", |(_, rest)| {
@@ -221,7 +221,7 @@ fn section<'a>(shown: &'a str, after: &str) -> &'a str {
 
 /// A judge that passes an answer that holds its reference and fails any
 /// other: right every time.
-fn exact_judge() -> Arc<Scripted> {
+pub(crate) fn exact_judge() -> Arc<Scripted> {
     Scripted::new(|shown| {
         let (reference, answer) = (section(shown, "REFERENCE:"), section(shown, "ANSWER:"));
         if answer.contains(reference) {

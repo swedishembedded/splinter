@@ -1,0 +1,46 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright (c) 2026 Martin Schröder <info@swedishembedded.com>
+#
+# Documents made fit to learn from: read by the one document reader (files, directories, JSON Lines, a manifest),
+# scrubbed of credentials, counted once, grouped into families of near-duplicates and labelled with their terms, then
+# partitioned by family into the sides a learning run needs. The train side is what is trained on and what the training
+# questions are drawn from, the validation side is for a person's own checks (none unless `validation_percent` says), and
+# the transfer side is never trained on: it tests that learning carries to documents it did not see. The same seed and
+# shares give every family the same side whatever else is in the corpus.
+schema: splinter.recipe/v2
+name: corpus.prepare
+summary: documents scrubbed, deduplicated into families and partitioned into train, validation and transfer sides
+params:
+  seed: { type: integer, description: "the draw that partitions the families" }
+  text_field: { type: string, default: null, description: "the field of a JSON or JSON Lines record that holds its text" }
+  usage_policy: { type: string, default: null, description: "the usage policy of a document that states none (unknown when not given)" }
+  min_chars: { type: integer, default: 1 }
+  validation_percent: { type: integer, default: 0 }
+  transfer_percent: { type: integer, default: 10 }
+inputs:
+  documents: { kind: files, description: "the documents, as any directory or file the document reader takes" }
+stages:
+  - id: prepared
+    uses: source.prepare
+    inputs: { documents: [$inputs.documents] }
+    with: { text_field: $params.text_field, usage_policy: $params.usage_policy, min_chars: $params.min_chars }
+  - id: train
+    uses: source.split
+    inputs: { corpus: $stages.prepared.corpus }
+    with: { seed: $params.seed, validation_percent: $params.validation_percent,
+            transfer_percent: $params.transfer_percent, side: train }
+  - id: validation
+    uses: source.split
+    inputs: { corpus: $stages.prepared.corpus }
+    with: { seed: $params.seed, validation_percent: $params.validation_percent,
+            transfer_percent: $params.transfer_percent, side: validation }
+  - id: transfer
+    uses: source.split
+    inputs: { corpus: $stages.prepared.corpus }
+    with: { seed: $params.seed, validation_percent: $params.validation_percent,
+            transfer_percent: $params.transfer_percent, side: transfer }
+outputs:
+  corpus: $stages.prepared.corpus
+  train: $stages.train.corpus
+  validation: $stages.validation.corpus
+  transfer: $stages.transfer.corpus

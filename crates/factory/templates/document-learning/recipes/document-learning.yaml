@@ -1,0 +1,39 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright (c) 2026 Martin Schröder <info@swedishembedded.com>
+# Written by `splinter init`; yours to change.
+# A model learns what a body of documents says. The standard workflow does all of it: the documents are
+# scrubbed, deduplicated and partitioned; a teacher proposes closed-book tasks from each (the kinds are
+# catalogues/documents.yaml); the student practises, a judge is calibrated against code, and the teacher
+# answers; datasets and portable exports are written; a LoRA is trained on the documents and then on the
+# teacher's verified answers; and the candidate is released only when it answers more of the held-out
+# tasks and has lost nothing. Everything is a parameter of the workflow (`splinter workflows
+# learning.documents@1` prints them); the seed is drawn and printed when it is not given.
+#   splinter run recipes/document-learning.yaml --out runs/learned
+# The same without a trainer (datasets and exports only):
+#   splinter run recipes/document-learning.yaml --param train=false --out runs/datasets
+# A run of the standard workflow needs no recipe at all:
+#   splinter run std:learning.documents@1 --input documents=PATH --model student=... \
+#     --model teacher=... --model judge=... --out runs/learned
+schema: splinter.recipe/v2
+name: document-learning
+params:
+  train: { type: boolean, default: true, description: "false stops after the datasets and exports" }
+inputs:
+  documents: { kind: files, path: documents }
+models:
+  student: "brain:Qwen/Qwen3-4B"
+  teacher: "hosted:deepseek/deepseek-v4.1-flash"
+  judge: "hosted:inclusionai/ling-3.0-flash"
+stages:
+  - id: learn
+    uses: recipe
+    inputs: { documents: $inputs.documents }
+    with:
+      recipe: std:learning.documents@1
+      # A corpus of four documents: a quarter of them are never trained on, two tasks in five are the
+      # exam, and the judge is measured on the four passes and four fails it needs at least (10 each
+      # by default, for a corpus of a real size). `practice: true` also makes the preference and
+      # policy-gradient datasets of the student's own answers, which need tasks it passes on some
+      # attempts and fails on others.
+      params: { seed: 2, train: $params.train, catalogue: catalogues/documents.yaml, transfer_percent: 25,
+                exam_percent: 40, calibration_labels: 4, practice: true }

@@ -25,7 +25,7 @@ fn every_template_is_a_task_repository_whose_recipes_validate() {
             "agent-sft",
             "generations",
             "harness-search",
-            "knowledge-learning",
+            "document-learning",
             "learning",
             "repository-practice"
         ]

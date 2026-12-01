@@ -32,7 +32,7 @@ use splinter_sdk::vocabulary::terms::UsagePolicy;
                   what it makes under the state root by content address, so any stage can be \
                   rerun or inspected alone.\n\n\
                   Start here: `splinter doctor` says whether a run can start; \
-                  `splinter init --template knowledge-learning` starts a run that learns from a document; \
+                  `splinter run std:learning.documents@1 --input documents=DIR --model student=... --model teacher=... --model judge=... --out RUN` learns what documents say, and `splinter init --template document-learning` starts a repository of your own for it; \
                   `splinter status` shows what the policy is now; `splinter ask <QUESTION>` \
                   asks it. A worked example is examples/first-run."
 )]

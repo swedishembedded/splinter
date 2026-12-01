@@ -70,7 +70,7 @@ exit_is_evidence = true
 
 [[check]]
 id = "autonomous-curriculum"
-title = "An unfamiliar documented domain becomes admitted tasks, verified answers and a trained candidate (the knowledge-learning template)"
+title = "An unfamiliar documented domain becomes admitted tasks, verified answers and a trained candidate (the document-learning template)"
 command = [
   "bash", "{splinter_dir}/scripts/qualify/knowledge-run.sh", "{splinter}", "{manual}", "{state}/knowledge",
   "--device", "{device}", "--backend", "{backend}",
