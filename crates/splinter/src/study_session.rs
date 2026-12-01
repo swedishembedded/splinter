@@ -13,14 +13,15 @@
 use std::path::{Path, PathBuf};
 
 use serde::Serialize;
-use splinter_sdk::factory::external_input::BoundInputs;
+use splinter_sdk::factory::bindings::Bindings;
+use splinter_sdk::factory::resolution::Resolved;
 use splinter_sdk::factory::resolve_text;
 use splinter_sdk::factory::run;
 use splinter_sdk::factory::study::{Cell, Study};
 use splinter_sdk::{Config, Error};
 
 use crate::cli::StudyCommand;
-use crate::factory_session::{execute, report_fork};
+use crate::factory_session::{bound, execute, report_fork};
 use crate::output::{emit, Report};
 use crate::session::Exit;
 
@@ -35,14 +36,45 @@ pub fn study(config: &Config, json: bool, command: StudyCommand) -> Result<Exit,
             study,
             cell: Some(cell),
             expanded: true,
-        } => plan_cell(config, json, &study, &cell),
-        StudyCommand::Plan { study, .. } => plan(config, json, &study),
-        StudyCommand::Run { study, out, cell } => run_cells(config, json, &study, &out, &cell),
+            bindings,
+        } => plan_cell(config, json, &study, &cell, &bound(config, &bindings)?),
+        StudyCommand::Plan {
+            study, bindings, ..
+        } => plan(config, json, &study, &bound(config, &bindings)?),
+        StudyCommand::Run {
+            study,
+            out,
+            cell,
+            bindings,
+        } => run_cells(
+            config,
+            json,
+            &study,
+            &out,
+            &cell,
+            &bound(config, &bindings)?,
+        ),
     }
 }
 
+/// `cell`'s recipe, already bound, resolved with the host paths the command
+/// line bound to its inputs.
+fn resolve_cell(config: &Config, cell: &Cell, bindings: &Bindings) -> Result<Resolved, String> {
+    resolve_text(
+        config,
+        &config.working_dir,
+        &cell.recipe_text,
+        &bindings.bound_inputs(),
+    )
+    .map_err(|e| e.to_string())
+}
+
 /// The study at `path` and its cells.
-fn cells_of(config: &Config, path: &Path) -> Result<(Study, Vec<Cell>), Error> {
+fn cells_of(
+    config: &Config,
+    path: &Path,
+    bindings: &Bindings,
+) -> Result<(Study, Vec<Cell>), Error> {
     let file = config.working_dir.join(path);
     let text =
         std::fs::read_to_string(&file).map_err(|e| refused(format!("{}: {e}", file.display())))?;
@@ -51,7 +83,7 @@ fn cells_of(config: &Config, path: &Path) -> Result<(Study, Vec<Cell>), Error> {
     let load = |relative: &str| {
         std::fs::read_to_string(repository.join(relative)).map_err(|e| format!("{relative}: {e}"))
     };
-    let cells = study.cells(&load).map_err(refused)?;
+    let cells = study.cells(&load, bindings).map_err(refused)?;
     Ok((study, cells))
 }
 
@@ -91,17 +123,12 @@ impl Report for StudyPlan {
 
 /// `study plan`: every cell's recipe resolved, every problem of every cell
 /// reported before any is shown as valid.
-fn plan(config: &Config, json: bool, path: &Path) -> Result<Exit, Error> {
-    let (study, cells) = cells_of(config, path)?;
+fn plan(config: &Config, json: bool, path: &Path, bindings: &Bindings) -> Result<Exit, Error> {
+    let (study, cells) = cells_of(config, path, bindings)?;
     let mut planned = Vec::new();
     let mut problems = Vec::new();
     for cell in cells {
-        match resolve_text(
-            config,
-            &config.working_dir,
-            &cell.recipe_text,
-            &BoundInputs::default(),
-        ) {
+        match resolve_cell(config, &cell, bindings) {
             Ok(resolved) => planned.push(PlannedCell {
                 name: cell.name,
                 params: cell.params,
@@ -125,19 +152,20 @@ fn plan(config: &Config, json: bool, path: &Path) -> Result<Exit, Error> {
 }
 
 /// `study plan --expanded --cell CELL`: that cell's compiled stages.
-fn plan_cell(config: &Config, json: bool, path: &Path, name: &str) -> Result<Exit, Error> {
-    let (_, cells) = cells_of(config, path)?;
+fn plan_cell(
+    config: &Config,
+    json: bool,
+    path: &Path,
+    name: &str,
+    bindings: &Bindings,
+) -> Result<Exit, Error> {
+    let (_, cells) = cells_of(config, path, bindings)?;
     let cell = cells
         .iter()
         .find(|c| c.name == name)
         .ok_or_else(|| refused(no_cell(name, &cells)))?;
-    let resolved = resolve_text(
-        config,
-        &config.working_dir,
-        &cell.recipe_text,
-        &BoundInputs::default(),
-    )
-    .map_err(|e| refused(format!("cell {name}: {e}")))?;
+    let resolved =
+        resolve_cell(config, cell, bindings).map_err(|e| refused(format!("cell {name}: {e}")))?;
     crate::plan_session::emit_expanded(json, &resolved);
     Ok(Exit::Ok)
 }
@@ -160,8 +188,9 @@ fn run_cells(
     path: &Path,
     out: &Path,
     only: &[String],
+    bindings: &Bindings,
 ) -> Result<Exit, Error> {
-    let (study, cells) = cells_of(config, path)?;
+    let (study, cells) = cells_of(config, path, bindings)?;
     if let Some(unknown) = only.iter().find(|n| !cells.iter().any(|c| &c.name == *n)) {
         return Err(refused(no_cell(unknown, &cells)));
     }
@@ -173,13 +202,8 @@ fn run_cells(
     for cell in cells {
         let dir = out.join(&cell.name);
         if only.is_empty() || only.contains(&cell.name) {
-            let resolved = resolve_text(
-                config,
-                &config.working_dir,
-                &cell.recipe_text,
-                &BoundInputs::default(),
-            )
-            .map_err(|e| refused(format!("cell {}: {e}", cell.name)))?;
+            let resolved = resolve_cell(config, &cell, bindings)
+                .map_err(|e| refused(format!("cell {}: {e}", cell.name)))?;
             let ran: Vec<&Path> = sources
                 .iter()
                 .map(PathBuf::as_path)

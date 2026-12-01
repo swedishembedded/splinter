@@ -98,6 +98,10 @@ pub enum StudyCommand {
         /// `plan --expanded` shows a recipe.
         #[arg(long, requires = "cell")]
         expanded: bool,
+        /// What every cell's recipe leaves to its runner; a parameter a
+        /// cell sets is the study's and is refused here.
+        #[command(flatten)]
+        bindings: BindingArgs,
     },
     /// Run every cell of a study (or those named) into DIR/CELL, in the
     /// study's order, each a fork of the cells already run so that what
@@ -112,6 +116,10 @@ pub enum StudyCommand {
         /// Only this cell (repeat for more); the others are not run.
         #[arg(long, value_name = "CELL")]
         cell: Vec<String>,
+        /// What every cell's recipe leaves to its runner; a parameter a
+        /// cell sets is the study's and is refused here.
+        #[command(flatten)]
+        bindings: BindingArgs,
     },
 }
 

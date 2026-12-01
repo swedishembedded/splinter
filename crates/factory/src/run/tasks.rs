@@ -19,6 +19,7 @@ use splinter_store::factory::products::Staging;
 
 use super::{stage_error, write_json, Factory, RunError};
 use crate::collection::LoadedCollection;
+use crate::graph::Source;
 use crate::plan::PlannedStage;
 use crate::tree::link_tree;
 
@@ -49,27 +50,38 @@ fn collection<'r>(
         .ok_or_else(|| stage_error(&stage.key, "its collection was not resolved"))
 }
 
-/// The collection a stage produced, as the pin `stage` reads it: every task
-/// below the producing stage's view, of the pin's split.
+/// The collection a stage produced, or one bound at invocation, as the pin
+/// `stage` reads it: every task below the producing stage's view, or below
+/// the run's pinned copy of the input (`_inputs/NAME/files`), of the pin's
+/// split. Reading the copy, never the host path, keeps a resumed run on what
+/// it pinned even when the host folders have changed or gone.
 ///
 /// # Errors
-/// The pin is bound to no stage, or the product holds no such task.
+/// The pin is bound to neither, or the product holds no such task.
 pub(crate) fn produced_collection(
     factory: &Factory<'_>,
     stage: &PlannedStage,
 ) -> Result<LoadedCollection, RunError> {
-    let source = stage
-        .source("collection")
-        .ok_or_else(|| stage_error(&stage.key, "its collection was not resolved"))?;
-    factory.product(source)?;
+    let (root, source) = match stage.input("collection") {
+        Some(name) => {
+            let (view, _) = super::compute::product_of(factory, &Source::Input(name.to_owned()))?;
+            (
+                bound_root(&view.join("files"), name, &stage.key)?,
+                format!("input {name}"),
+            )
+        }
+        None => {
+            let source = stage
+                .source("collection")
+                .ok_or_else(|| stage_error(&stage.key, "its collection was not resolved"))?;
+            factory.product(source)?;
+            (factory.view(source), source.to_owned())
+        }
+    };
     let params: crate::ops::PinParams = stage.params().map_err(|e| stage_error(&stage.key, e))?;
-    let mut loaded = crate::collection::scan(
-        &factory.resolved.repository,
-        &factory.view(source),
-        stage.key.clone(),
-        &[],
-    )
-    .map_err(|e| stage_error(&stage.key, e))?;
+    let mut loaded =
+        crate::collection::scan(&factory.resolved.repository, &root, stage.key.clone(), &[])
+            .map_err(|e| stage_error(&stage.key, e))?;
     loaded
         .collection
         .tasks
@@ -81,6 +93,31 @@ pub(crate) fn produced_collection(
         ));
     }
     Ok(loaded)
+}
+
+/// The root of a collection bound to the input `name`, whose copy holds one
+/// entry per bound path: the one directory bound, whose children are the
+/// collection's splits as a repository collection's root's are.
+fn bound_root(
+    files: &std::path::Path,
+    name: &str,
+    stage: &str,
+) -> Result<std::path::PathBuf, RunError> {
+    let entries: Vec<std::path::PathBuf> = std::fs::read_dir(files)
+        .map_err(|e| stage_error(stage, format!("input {name}: {e}")))?
+        .map(|entry| entry.map(|e| e.path()))
+        .collect::<Result<_, _>>()
+        .map_err(|e| stage_error(stage, format!("input {name}: {e}")))?;
+    match entries.as_slice() {
+        [one] if one.is_dir() => Ok(one.clone()),
+        _ => Err(stage_error(
+            stage,
+            format!(
+                "input {name} binds {} paths; a collection is one directory of task folders, its splits its children",
+                entries.len()
+            ),
+        )),
+    }
 }
 
 pub(crate) fn produce(

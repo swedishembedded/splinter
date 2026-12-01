@@ -6,6 +6,7 @@
 //! cell's run is an ordinary run of an ordinary recipe.
 
 use serde_json::json;
+use splinter_factory::bindings::Bindings;
 use splinter_factory::graph;
 use splinter_factory::study::Study;
 
@@ -43,7 +44,7 @@ fn load(path: &str) -> Result<String, String> {
 #[test]
 fn a_study_is_one_run_of_its_recipe_per_cell_of_its_matrix() {
     let study = Study::parse(STUDY).unwrap();
-    let cells = study.cells(&load).unwrap();
+    let cells = study.cells(&load, &Bindings::default()).unwrap();
     let names: Vec<&str> = cells.iter().map(|c| c.name.as_str()).collect();
     assert_eq!(names, ["b-s1", "b-s2", "c-s1", "c-s2"]);
     let c2 = &cells[3];
@@ -71,7 +72,11 @@ matrix:
 "#,
     )
     .unwrap();
-    let problems = study.cells(&load).unwrap_err().0.join("\n");
+    let problems = study
+        .cells(&load, &Bindings::default())
+        .unwrap_err()
+        .0
+        .join("\n");
     for expected in [
         "cell b-s1-x: the recipe has no parameter nope",
         "cell b-s1-x: parameter seed is set by axis seed and by axis again",
@@ -84,7 +89,7 @@ matrix:
 #[test]
 fn a_named_cell_may_set_parameters_its_axes_leave_alone() {
     let study = Study::parse(&format!("{STUDY}cells:\n  c-s2: {{ retention: true }}\n")).unwrap();
-    let cells = study.cells(&load).unwrap();
+    let cells = study.cells(&load, &Bindings::default()).unwrap();
     assert_eq!(
         cells[3].params,
         json!({ "per_task": 1, "seed": 2, "retention": true })
@@ -95,7 +100,11 @@ fn a_named_cell_may_set_parameters_its_axes_leave_alone() {
         "{STUDY}cells:\n  z-s9: {{ retention: true }}\n  c-s1: {{ seed: 5 }}\n"
     ))
     .unwrap();
-    let problems = refused.cells(&load).unwrap_err().0.join("\n");
+    let problems = refused
+        .cells(&load, &Bindings::default())
+        .unwrap_err()
+        .0
+        .join("\n");
     for expected in [
         "cells: the matrix has no cell z-s9",
         "cell c-s1: parameter seed is set by axis seed and by the cell",

@@ -68,10 +68,11 @@ fn pin_bound(name: &str, reader: &mut Reader<'_>) {
 }
 
 /// Why `stage` cannot be given the inputs it is bound to: it reads a path
-/// of the repository, and one of them is bound to host paths instead.
+/// of the repository, and one of them is bound to host paths instead. A
+/// `tasks.pin` is not among them: it reads a bound collection from the run's
+/// own copy when it runs ([`crate::run::tasks`]).
 pub(super) fn repository_reads(stage: &PlannedStage, compiled: &CompiledPlan) -> Option<String> {
     let port = match stage.operation.as_str() {
-        names::PIN => "collection",
         names::IMPORT => "jobs",
         names::IMPORT_DATASET => "records",
         _ => return None,

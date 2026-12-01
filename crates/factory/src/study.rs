@@ -166,15 +166,20 @@ impl Study {
         })
     }
 
-    /// Every cell, in the order the axes are written; `load` reads the
+    /// Every cell, in the order the axes are written, its recipe bound by its
+    /// own parameters and by `given`, what the invocation binds for every
+    /// cell (the inputs and models the recipe leaves open); `load` reads the
     /// recipe by its path in the task repository.
     ///
     /// # Errors
-    /// The recipe cannot be read, or a cell sets a parameter the recipe does
-    /// not have or sets one twice; every problem at once.
+    /// The recipe cannot be read, a cell sets a parameter the recipe does not
+    /// have or sets one twice, `given` sets a parameter a cell sets (the
+    /// study fixes it), or something the recipe leaves open is not bound;
+    /// every problem at once.
     pub fn cells(
         &self,
         load: &dyn Fn(&str) -> Result<String, String>,
+        given: &Bindings,
     ) -> Result<Vec<Cell>, RecipeError> {
         let text = load(&self.recipe).map_err(|why| RecipeError(vec![why]))?;
         let mut cells = Vec::new();
@@ -222,10 +227,13 @@ impl Study {
                 }
                 params.insert(param.clone(), value.clone());
             }
-            let bound = Bindings {
-                params: params.clone().into_iter().collect(),
-                ..Bindings::default()
-            };
+            for param in given.params.keys().filter(|p| params.contains_key(*p)) {
+                problems.push(format!(
+                    "cell {name}: parameter {param} is the study's to set, not the invocation's"
+                ));
+            }
+            let mut bound = given.clone();
+            bound.params.extend(params.clone());
             match apply(&text, &bound).and_then(|bound| named_for_cell(&bound, &name)) {
                 Ok(recipe_text) => cells.push(Cell {
                     name,

@@ -250,6 +250,108 @@ fn a_studys_cells_run_in_order_and_share_what_they_have_in_common() {
     assert!(text.contains("its cells: kept, held"), "{text}");
 }
 
+/// Task folders kept outside the repository, under `dir`: two train tasks and
+/// one eval task of the collection `outside`.
+fn outside_collection(dir: &Path) {
+    for (split, name) in [("train", "001-a"), ("train", "002-b"), ("eval", "003-c")] {
+        let task = dir.join(format!("outside/{split}/{name}"));
+        write(
+            &task.join("task.toml"),
+            &format!("[task]\nname = \"outside/{name}\"\n"),
+        );
+        write(&task.join("instruction.md"), "Do it.\n");
+        write(&task.join("tests/test.sh"), "exit 0\n");
+    }
+}
+
+/// A recipe that pins the train split of a collection bound at invocation.
+const BOUND_PIN: &str = "schema: splinter.recipe/v2\nname: bound\n\
+    params: { side: { type: string, default: kept } }\n\
+    inputs: { pool: { kind: files } }\nstages:\n\
+    \x20 - { id: tasks, uses: tasks.pin, inputs: { collection: $inputs.pool }, with: { split: train } }\n";
+
+#[test]
+fn a_collection_bound_at_invocation_is_pinned_from_the_runs_own_copy() {
+    let repo = Repository::new("bound-pin");
+    let outside = repo.home.join("elsewhere");
+    outside_collection(&outside);
+    write(&repo.root.join("recipes/bound.yaml"), BOUND_PIN);
+    let pool = format!("pool={}", outside.join("outside").display());
+    let out = repo.home.join("runs/bound");
+    let (code, text) = repo.run(&[
+        "run",
+        "recipes/bound.yaml",
+        "--input",
+        &pool,
+        "--out",
+        out.to_str().unwrap(),
+    ]);
+    assert_eq!(code, 0, "{text}");
+    let pinned = std::fs::read_to_string(out.join("tasks/collection.json")).unwrap();
+    assert!(
+        pinned.contains("001-a") && pinned.contains("002-b"),
+        "{pinned}"
+    );
+    assert!(
+        !pinned.contains("003-c"),
+        "the eval task is not of the train split: {pinned}"
+    );
+
+    // The run reads its own copy: the host folders may go, and a resume is
+    // answered from what the run pinned.
+    std::fs::remove_dir_all(&outside).unwrap();
+    let (code, text) = repo.run(&["resume", out.to_str().unwrap()]);
+    assert_eq!(code, 0, "{text}");
+}
+
+#[test]
+fn a_study_binds_its_cells_inputs_and_refuses_a_parameter_a_cell_sets() {
+    let repo = Repository::new("bound-study");
+    let outside = repo.home.join("elsewhere");
+    outside_collection(&outside);
+    write(&repo.root.join("recipes/bound.yaml"), BOUND_PIN);
+    write(
+        &repo.root.join("studies/sides.yaml"),
+        "schema: splinter.study/v1\nname: sides\nrecipe: recipes/bound.yaml\n\
+         matrix: { side: { kept: { side: kept }, held: { side: held } } }\n",
+    );
+    let pool = format!("pool={}", outside.join("outside").display());
+    let (code, text) = repo.run(&["study", "plan", "studies/sides.yaml"]);
+    assert_ne!(
+        code, 0,
+        "an unbound input is a problem of every cell: {text}"
+    );
+    assert!(text.contains("pool"), "{text}");
+    let (code, text) = repo.run(&["study", "plan", "studies/sides.yaml", "--input", &pool]);
+    assert_eq!(code, 0, "{text}");
+    let (code, text) = repo.run(&[
+        "study",
+        "plan",
+        "studies/sides.yaml",
+        "--input",
+        &pool,
+        "--param",
+        "side=other",
+    ]);
+    assert_ne!(code, 0, "{text}");
+    assert!(text.contains("side"), "{text}");
+    let out = repo.home.join("runs/sides");
+    let (code, text) = repo.run(&[
+        "study",
+        "run",
+        "studies/sides.yaml",
+        "--out",
+        out.to_str().unwrap(),
+        "--input",
+        &pool,
+    ]);
+    assert_eq!(code, 0, "{text}");
+    assert!(
+        out.join("kept").is_dir() && out.join("held").is_dir(),
+        "{text}"
+    );
+}
+
 #[test]
 fn a_task_written_as_a_manifest_is_pinned_as_the_harbor_task_it_stands_for() {
     let repo = Repository::new("manifest");

@@ -433,6 +433,9 @@ fn check(
                 return;
             };
             let Some(path) = compiled.inputs.get(input).and_then(|i| i.path.clone()) else {
+                // A collection bound at invocation is pinned by its digest
+                // now and read from the run's copy when the pin runs.
+                pin_inputs(stage, compiled, reader);
                 return;
             };
             let Some(mut loaded) = reader.collection(&path) else {
