@@ -13,7 +13,9 @@
 //! instruction closed-book. A teacher (`role: teacher`) is shown the task's
 //! evidence beside it, as every open-book solve is
 //! ([`splinter_agent::solve::open_book_prompt`]), and its solves are recorded
-//! as a teacher's. A candidate bound to the stage serves the stage's model
+//! as a teacher's. Who answers and what is shown are separate: a student with
+//! `open_book` is shown the evidence too (reading a document it was not
+//! trained on) and stays a student. A candidate bound to the stage serves the stage's model
 //! from its adapter, so an exam asks what training made. A judge grades what
 //! code cannot, behind the calibration it was measured by; a stage that
 //! binds the answers of an earlier stage as `completes` keeps those it holds
@@ -80,6 +82,12 @@ pub struct AnswerParams {
     /// Who the answering model is: `student` (the default) or `teacher`.
     #[serde(default)]
     pub role: Role,
+    /// Whether the model is shown the evidence the task rests on beside the
+    /// instruction (reading the document, not remembering it). A teacher is
+    /// always shown it; a student that is shown it is still a student, so its
+    /// answers are not a teacher's and a candidate may be asked this way.
+    #[serde(default)]
+    pub open_book: bool,
     /// Answers per task.
     #[serde(default = "one")]
     pub attempts: u32,
@@ -280,20 +288,20 @@ fn answer(call: &Call<'_>, abort: &Abort) -> Result<Outcome, String> {
         std::fs::copy(dir.join(TERMS_FILE), call.out.join(TERMS_FILE))
             .map_err(|e| format!("{TERMS_FILE}: {e}"))?;
     }
-    let prompt = match (p.role, &sources) {
-        (Role::Student, _) => task.instruction.clone(),
-        (Role::Teacher, Some(store)) => {
+    let prompt = match (p.role == Role::Teacher || p.open_book, &sources) {
+        (false, _) => task.instruction.clone(),
+        (true, Some(store)) => {
             let material = teacher_material(store, &task).map_err(|e| e.to_string())?;
             if material.is_empty() {
                 return Ok(Outcome::Rejected(
-                    "the task rests on no material to show a teacher".into(),
+                    "the task rests on no material to show the model".into(),
                 ));
             }
             open_book_prompt(&task.instruction, &material)
         }
-        (Role::Teacher, None) => {
+        (true, None) => {
             return Ok(Outcome::Rejected(
-                "the item holds no sources to show a teacher".into(),
+                "the item holds no sources to show the model".into(),
             ))
         }
     };

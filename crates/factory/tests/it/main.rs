@@ -46,6 +46,7 @@ mod machine_mounts;
 mod native;
 mod observe;
 mod online;
+mod open_book;
 mod operator_security;
 mod outcome_first;
 mod practice;

@@ -79,3 +79,24 @@ fn the_release_states_how_much_an_evaluation_may_leave_undecided() {
         );
     }
 }
+
+/// Transfer asks whether a candidate can read documents it never saw, so both
+/// of its arms are shown the passage; the exam asks what training put in the
+/// weights, so its arms are not.
+#[test]
+fn the_transfer_arms_read_the_documents_and_the_exam_arms_do_not() {
+    let assessment = graph::parse(workflow("knowledge.assessment@1").unwrap()).unwrap();
+    let open_book = |id: &str| {
+        assessment
+            .stages
+            .iter()
+            .find(|s| s.id == id)
+            .unwrap_or_else(|| panic!("{id}"))
+            .params
+            .get("open_book")
+            .and_then(serde_json::Value::as_bool)
+            .unwrap_or(false)
+    };
+    assert!(open_book("base_transfer") && open_book("candidate_transfer"));
+    assert!(!open_book("base_exam") && !open_book("candidate_exam"));
+}

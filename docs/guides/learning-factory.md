@@ -931,7 +931,11 @@ as is an item with no `kind.json`. Each item holds `experience-N.json`,
 `verdicts-N.json` and `usage-N.json` (the tokens the provider reported for the
 attempt; one it did not report is `null`), and carries the task's `sources/` and
 `terms.json`, so a stage that reads answers is held to the terms of the document
-they came from.
+they came from. `role: teacher` shows the model the passage each task rests on
+and records its answers as a teacher's; `open_book: true` shows the passage to a
+student without making it a teacher (its answers stay a student's, and a stage
+that serves a candidate may set it, which a teacher role with a candidate may
+not).
 
 One operation answers in three ways. With `role: teacher` the model is shown the
 task's evidence beside the instruction (the passages its evidence falls in, its

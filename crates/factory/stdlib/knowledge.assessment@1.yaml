@@ -1,10 +1,11 @@
 # SPDX-License-Identifier: Apache-2.0
 # Copyright (c) 2026 Martin Schröder <info@swedishembedded.com>
 #
-# What a candidate learned, measured by the base's and the candidate's answers to the same closed-book tasks, three ways.
-# Target: the exam, tasks about the documents that were trained on. Transfer: tasks about documents that were never
-# trained on, which a run reports as a control (what the candidate gained or lost beyond its documents) and which a
-# release does not wait for. Retention: tasks built by code that have nothing to do with the documents (arithmetic and
+# What a candidate learned, measured by the base's and the candidate's answers to the same tasks, three ways.
+# Target: the exam, closed-book tasks about the documents that were trained on. Transfer: open-book tasks about
+# documents that were never trained on (each answer is given the passage it rests on), which a run reports as a control
+# of reading unseen documents (what the candidate gained or lost beyond its documents) and which a release does not
+# wait for. Retention: tasks built by code that have nothing to do with the documents (arithmetic and
 # format), so a candidate that forgot what the base could do shows. Each is the paired sign test over the tasks (one pair a
 # task, whatever its attempts): a task only one side answered, or that no verdict decides, is unpaired, and leaves the
 # comparison inconclusive beyond what the release allows, rather than counting for or against the candidate. The judge grades the kinds code cannot, as calibrated.
@@ -22,7 +23,7 @@ params:
 inputs:
   candidate: { kind: model, description: "the trained candidate" }
   exam: { kind: files, description: "closed-book tasks about the trained documents" }
-  transfer: { kind: files, description: "tasks about documents that were not trained on" }
+  transfer: { kind: files, description: "tasks about documents that were not trained on, answered with their passages shown" }
   calibration: { kind: files, description: "the judge's calibration" }
 models: { student: ~, judge: ~ }
 stages:
@@ -45,13 +46,13 @@ stages:
     uses: answer.collect
     foreach: $inputs.transfer
     inputs: { task: $item, calibration: $inputs.calibration }
-    with: { model: student, judge: judge, attempts: $params.attempts,
+    with: { model: student, open_book: true, judge: judge, attempts: $params.attempts,
             min_precision: $params.min_precision, deadline_seconds: $params.deadline_seconds }
   - id: candidate_transfer
     uses: answer.collect
     foreach: $inputs.transfer
     inputs: { task: $item, calibration: $inputs.calibration, candidate: $inputs.candidate }
-    with: { model: student, judge: judge, attempts: $params.attempts,
+    with: { model: student, open_book: true, judge: judge, attempts: $params.attempts,
             min_precision: $params.min_precision, deadline_seconds: $params.deadline_seconds }
   - id: base_anchor
     uses: answer.collect

@@ -5,7 +5,8 @@
 # scrubbed of credentials, counted once, grouped into families of near-duplicates and labelled with their terms, then
 # partitioned by family into the sides a learning run needs. The train side is what is trained on and what the training
 # questions are drawn from, the validation side is for a person's own checks (none unless `validation_percent` says), and
-# the transfer side is never trained on: it tests that learning carries to documents it did not see. The same seed and
+# the transfer side is never trained on: tasks about it are answered open-book (the passage shown), which tests that
+# learning leaves the model able to read documents it did not see. The same seed and
 # shares give every family the same side whatever else is in the corpus.
 schema: splinter.recipe/v2
 name: corpus.prepare
