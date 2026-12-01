@@ -214,13 +214,8 @@ fn each_dataset_is_trained_by_its_objectives_regime() {
         .unwrap();
     // Stages train beside each other, so the order of the calls is not the
     // plan's: what holds is which objective each dataset was trained by.
-    let trained: std::collections::BTreeMap<String, String> = trainer
-        .trained_datasets
-        .lock()
-        .unwrap()
-        .iter()
-        .cloned()
-        .collect();
+    let calls = trainer.trained_datasets.lock().unwrap().clone();
+    let trained: std::collections::BTreeMap<String, String> = calls.iter().cloned().collect();
     let expected: std::collections::BTreeMap<String, String> = [
         ("sft", "sft"),
         ("preferred", "preference"),
@@ -232,6 +227,8 @@ fn each_dataset_is_trained_by_its_objectives_regime() {
     .map(|(dataset, objective)| (dataset.to_owned(), objective.to_owned()))
     .collect();
     assert_eq!(trained, expected);
+    // Compared as a mapping alone, a dataset trained twice would pass.
+    assert_eq!(calls.len(), expected.len(), "{calls:?}");
 }
 
 #[test]

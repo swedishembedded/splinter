@@ -701,6 +701,35 @@ fn a_salted_anchor_draw_leaves_out_the_tasks_of_the_draw_it_excludes() {
     assert!(anchor_ids("{ seed: 7, count: 24, exclude: { seed: 7, count: 24 } }").is_empty());
 }
 
+/// A replay that leaves out the retention anchors and still rehearses both
+/// kinds leaves retention nothing it was not rehearsed on: the stage refuses
+/// it, and accepts a draw that leaves a kind out.
+#[test]
+fn a_replay_draw_that_rehearses_every_anchor_kind_is_refused() {
+    let anchor = splinter_factory::ops::registry();
+    let check = |with: serde_json::Value| anchor.get("task.anchor").unwrap().check(&with);
+    // seed: the draw states its seed; the check never draws.
+    let held_out = serde_json::json!({ "seed": 7, "count": 24 });
+    let refused = check(serde_json::json!({
+        "seed": 7, "count": 24, "salt": "replay",
+        "kinds": ["arithmetic", "format"], "exclude": held_out,
+    }))
+    .unwrap_err();
+    assert!(
+        refused.contains("arithmetic") && refused.contains("format"),
+        "{refused}"
+    );
+    assert!(check(serde_json::json!({
+        "seed": 7, "count": 24, "salt": "replay", "kinds": ["arithmetic"], "exclude": held_out,
+    }))
+    .is_ok());
+    // Without a draw held out, every kind is a draw like any other.
+    assert!(check(serde_json::json!({
+        "seed": 7, "count": 24, "kinds": ["arithmetic", "format"],
+    }))
+    .is_ok());
+}
+
 /// The kinds of the tasks the `task.anchor` stage `with` makes.
 // seed: the anchor tasks are drawn from the seed they state.
 fn anchor_kinds(with: &str) -> Vec<String> {

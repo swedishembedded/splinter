@@ -351,6 +351,20 @@ impl OperationSpec for Anchor {
                     FORM_KINDS.join(", ")
                 ));
             }
+            // A draw that leaves out the retention anchors is a replay: it
+            // must leave a kind out, or retention has nothing the candidate
+            // was not rehearsed on to be read apart.
+            if p.exclude.is_some()
+                && FORM_KINDS
+                    .iter()
+                    .all(|kind| kinds.iter().any(|k| k == kind))
+            {
+                return Err(format!(
+                    "kinds names every anchor kind ({}) beside an excluded draw: leave at least one out, \
+                     so that retention on it measures what training cost apart from what the replay protected",
+                    FORM_KINDS.join(", ")
+                ));
+            }
         }
         Ok(())
     }
