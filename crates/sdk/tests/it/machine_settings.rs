@@ -13,7 +13,7 @@
 #![allow(clippy::unwrap_used)]
 
 use splinter_sdk::factory::machine_config;
-use splinter_sdk::factory::{connections_of, grants_of};
+use splinter_sdk::factory::{connections_of, grants_of, machine_of};
 use splinter_sdk::Config;
 
 fn config_in(dir: &std::path::Path) -> Config {
@@ -52,4 +52,26 @@ fn the_older_files_alone_are_refused_naming_the_way_to_move_them() {
     let refused = grants_of(&config).unwrap_err().to_string();
     assert!(refused.contains("splinter config import"), "{refused}");
     assert!(connections_of(&config, dir.path()).is_err());
+}
+
+/// The width the command line names is one number: the machine a recipe is
+/// resolved on schedules its model-asking fan-outs by it, as the models are
+/// declared to decode that many requests together.
+#[test]
+fn the_width_the_command_line_names_reaches_the_machine_a_recipe_is_resolved_on() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut config = config_in(dir.path());
+    assert_eq!(
+        machine_of(&config).unwrap().execution.attempts_per_endpoint,
+        None
+    );
+    config.brain = Some(
+        splinter_sdk::model::BrainEndpoints::new(vec!["http://127.0.0.1:1/v1".into()], "key")
+            .unwrap()
+            .with_attempt_concurrency(24),
+    );
+    assert_eq!(
+        machine_of(&config).unwrap().execution.attempts_per_endpoint,
+        Some(24)
+    );
 }

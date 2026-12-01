@@ -33,6 +33,7 @@ use crate::environment::Environment;
 use crate::eval_plan::EvalPlan;
 use crate::external_input::BoundInputs;
 use crate::graph::{self, CompiledPlan};
+use crate::machine_config::Execution;
 use crate::ops::{
     self, names, AttemptParams, EvaluationParams, Hint, ImportDatasetParams, ImportParams,
     PinParams, ProjectParams, PromotionParams, TrainParams,
@@ -240,20 +241,20 @@ pub fn resolve_with(
         recipe_text,
         connections,
         registry,
-        &BTreeMap::new(),
+        &Execution::default(),
         &BTreeMap::new(),
         &BoundInputs::default(),
     )
 }
 
-/// [`resolve_with`], each stage's concurrency defaulted from `concurrency`
-/// (by operation name) where its recipe states none.
+/// [`resolve_with`], each stage's concurrency defaulted from `execution`
+/// where its recipe states none.
 pub(super) fn resolve_scheduled(
     repository: &Path,
     recipe_text: &str,
     connections: Connections,
     registry: Registry,
-    concurrency: &BTreeMap<String, u32>,
+    execution: &Execution,
     mounts: &BTreeMap<String, crate::machine_config::MountGrant>,
     bound: &BoundInputs,
 ) -> Result<Resolved, RecipeError> {
@@ -287,9 +288,9 @@ pub(super) fn resolve_scheduled(
                 depends_on: s.depends_on.clone(),
                 work: String::new(),
                 inputs: s.inputs.clone(),
-                params: scheduled_params(s, concurrency),
+                params: scheduled_params(s, execution),
                 foreach: s.foreach.clone(),
-                concurrency: scheduled_concurrency(s, concurrency),
+                concurrency: scheduled_concurrency(s, execution),
                 tolerate_failed_items: s.tolerate_failed_items,
             })
             .collect(),

@@ -290,13 +290,12 @@ fn a_model_fan_out_runs_many_items_at_once_unless_told_otherwise() {
         &bound,
     )
     .unwrap();
-    let concurrency = |machine: &str| {
-        let machine = MachineConfig::parse(machine).unwrap();
+    let concurrency_on = |machine: &MachineConfig| {
         let resolved = resolve_bound(
             &repo.root,
             &text,
             crate::repo::connections(),
-            &machine,
+            machine,
             &bound.bound_inputs(),
         )
         .unwrap();
@@ -311,6 +310,10 @@ fn a_model_fan_out_runs_many_items_at_once_unless_told_otherwise() {
         };
         (stage("generated"), stage("flat"))
     };
+    let concurrency = |machine: &str| {
+        let machine = MachineConfig::parse(machine).unwrap();
+        concurrency_on(&machine)
+    };
     let default = u32::try_from(splinter_model::endpoint::DEFAULT_ATTEMPTS_PER_ENDPOINT).unwrap();
     assert_eq!(concurrency("schema: splinter.config/v1\n"), (default, 1));
     assert_eq!(
@@ -319,6 +322,12 @@ fn a_model_fan_out_runs_many_items_at_once_unless_told_otherwise() {
         ),
         (3, 1)
     );
+    // The one width the host was asked for (`--attempt-concurrency`) is the
+    // width of the items a model-asking fan-out runs at once, as it is the
+    // slots each endpoint is asked.
+    let mut wide = MachineConfig::default();
+    wide.execution.attempts_per_endpoint = Some(40);
+    assert_eq!(concurrency_on(&wide), (40, 1));
 }
 
 #[test]

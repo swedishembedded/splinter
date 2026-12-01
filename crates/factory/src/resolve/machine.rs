@@ -22,7 +22,7 @@ use crate::connections::Connections;
 use crate::environment::Environment;
 use crate::external_input::BoundInputs;
 use crate::graph::CompiledStage;
-use crate::machine_config::MountGrant;
+use crate::machine_config::{Execution, MountGrant};
 use crate::ops::{self, names};
 use crate::recipe::RecipeError;
 
@@ -72,41 +72,37 @@ pub fn resolve_bound(
         recipe_text,
         connections,
         registry,
-        &machine.execution.concurrency,
+        &machine.execution,
         &machine.mounts,
         bound,
     )
 }
 
 /// A fan-out stage's concurrency: the recipe's, else the machine's for its
-/// operation, else [`DEFAULT_ATTEMPTS_PER_ENDPOINT`] where each item asks a
-/// model (one request at a time leaves a multi-slot server idle), else one
-/// at a time. That is the slots a host declares for a model by default, and
-/// the item concurrency bounds threads only: the requests a server is asked
+/// operation, else the width each endpoint is asked at once where each item
+/// asks a model (one request at a time leaves a multi-slot server idle;
+/// [`Execution::attempts_per_endpoint`], else
+/// [`DEFAULT_ATTEMPTS_PER_ENDPOINT`]), else one at a time. That is the slots
+/// a host declares for a model, and the item concurrency bounds threads only: the requests a server is asked
 /// at once are bounded by its slots across every stage of the run
 /// ([`splinter_agent::limit::EndpointLimits`]).
-pub(super) fn scheduled_concurrency(
-    stage: &CompiledStage,
-    concurrency: &BTreeMap<String, u32>,
-) -> u32 {
+pub(super) fn scheduled_concurrency(stage: &CompiledStage, execution: &Execution) -> u32 {
     if stage.foreach.is_none() || stage.concurrency_stated {
         return stage.concurrency;
     }
-    match concurrency.get(&stage.operation) {
+    match execution.concurrency.get(&stage.operation) {
         Some(n) => *n,
-        None if !stage.models.is_empty() => {
-            u32::try_from(DEFAULT_ATTEMPTS_PER_ENDPOINT).unwrap_or(u32::MAX)
-        }
+        None if !stage.models.is_empty() => execution
+            .attempts_per_endpoint
+            .unwrap_or_else(|| u32::try_from(DEFAULT_ATTEMPTS_PER_ENDPOINT).unwrap_or(u32::MAX)),
         None => stage.concurrency,
     }
 }
 
 /// A stage's parameters, an attempt stage's `concurrency` the machine's for
 /// it where the recipe states none.
-pub(super) fn scheduled_params(
-    stage: &CompiledStage,
-    concurrency: &BTreeMap<String, u32>,
-) -> serde_json::Value {
+pub(super) fn scheduled_params(stage: &CompiledStage, execution: &Execution) -> serde_json::Value {
+    let concurrency = &execution.concurrency;
     let mut params = stage.params.clone();
     if stage.operation == names::ATTEMPTS {
         if let (Some(n), Some(map)) = (concurrency.get(&stage.operation), params.as_object_mut()) {

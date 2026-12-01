@@ -115,6 +115,14 @@ pub struct Execution {
     /// operation runs at once, by operation name, where a recipe names none.
     #[serde(default)]
     pub concurrency: BTreeMap<String, u32>,
+    /// How many requests each endpoint is asked at once, which a fan-out over
+    /// a model runs as many items at once as: what the host was started with
+    /// (`--attempt-concurrency`), the same width the models are declared to
+    /// decode together. The host sets it; it is not kept in the file, and a
+    /// host that names none leaves the default.
+    #[serde(skip)]
+    #[schemars(skip)]
+    pub attempts_per_endpoint: Option<u32>,
 }
 
 impl Execution {

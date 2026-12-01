@@ -168,10 +168,17 @@ pub fn connections_of(config: &Config, repository: &Path) -> Result<Connections,
 /// The machine configuration is invalid, or absent beside the older files
 /// it replaces.
 pub fn machine_of(config: &Config) -> Result<MachineConfig, SetupError> {
-    MachineConfig::load(&config.factory.config).map_err(|e| SetupError::Read {
-        path: config.factory.config.display().to_string(),
-        message: e.to_string(),
-    })
+    let mut machine =
+        MachineConfig::load(&config.factory.config).map_err(|e| SetupError::Read {
+            path: config.factory.config.display().to_string(),
+            message: e.to_string(),
+        })?;
+    // The one width: the models' slots and the items a fan-out runs at once.
+    machine.execution.attempts_per_endpoint = config
+        .brain
+        .as_ref()
+        .and_then(|b| u32::try_from(b.attempts_per_endpoint()).ok());
+    Ok(machine)
 }
 
 /// What this machine grants the task repository's operators.
