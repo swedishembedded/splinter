@@ -14,6 +14,7 @@ using them is [Build datasets and train a candidate](../guides/training.md).
 |---|---|
 | `dataset.project` | Training records projected from the `attempts` of an attempt stage, for one objective. |
 | `dataset.text` | A continued-pretraining dataset from the documents of an input or of a stage's product, each text cut to fit a block. |
+| `dataset.export` | A dataset as `messages-jsonl`, `alpaca` and `sharegpt` files with a manifest and a card. It makes files, not a dataset. |
 | `dataset.import` | A dataset from training records made elsewhere. |
 | `dataset.extend` | A dataset that admits new records of an existing one only as new solutions of their task. |
 | `dataset.rlvr` | The tasks a reinforcement learner can learn from, selected by their measured pass rate. It makes a task collection, not a dataset. |
@@ -138,8 +139,7 @@ dataset's objective is `cpt`. Parameters:
   listed as `longer_than_max_block`. With no trainer nothing can be measured, so a token is taken to be at most two
   bytes of text and a record's frame 32 tokens. `dataset.json` states which in `block.counted_by`.
 
-The records carry their document's terms (`dataset.json` holds the combination as `terms`; the usage policy of each
-record is in `supervision.jsonl`).
+`dataset.json` holds the combined terms of the documents the records came from as `terms`.
 
 **What is trained.** A record is one assistant turn with `train: true` and no turn before it. Brain renders it
 through the target's chat template and supervises the answer segment alone: the tokens the template renders for the
@@ -149,6 +149,39 @@ whole text under the chat frame, and the dataset trains as a chat dataset under 
 not brain's raw-text pretraining, which trains every weight. A checkpoint whose chat template refuses a
 conversation without a user turn refuses the record when brain renders it; `splinter dataset check` shows that
 before a device is claimed.
+
+### dataset.export
+
+`dataset.export` takes the `dataset` of a `dataset.project`, `dataset.text`, `dataset.import` or `dataset.extend`
+stage and writes it in formats other readers load. Its one parameter is `formats`: any of `messages-jsonl`, `alpaca`
+and `sharegpt`, all three when unset. For each it writes `FORMAT/train.jsonl` and `FORMAT/validation.jsonl`, and
+beside them `export.json` and `README.md`.
+
+| Format | A line | Holds |
+|---|---|---|
+| `messages-jsonl` | `{"messages": [{"role", "content"}], "tools": [...]}` as OpenAI's chat fine-tuning reads it | every conversation, tool calls and tool results included; an assistant turn the record does not train on has `weight: 0` and a trained one `weight: 1` (written only when some assistant turn is not trained) |
+| `alpaca` | `{"instruction", "input", "output", "system"}` | one request answered by the one trained assistant turn, after an optional system turn |
+| `sharegpt` | `{"conversations": [{"from", "value"}]}` with `system`, `human` and `gpt` | a conversation with a user turn and no tools whose every assistant turn is trained |
+
+Only trained assistant turns are outputs; untrained turns stay context. A record a format cannot hold is not
+written changed into something else: it is counted in that format's `left_out` in `export.json` under its reason
+(`tools`, `several_supervised_turns`, `unsupervised_assistant_turn`, `no_user_turn`, `extra_turns`, `images`,
+`rewarded_attempt`, `supervised_context`, `no_supervised_turn` or `not_a_conversation`). A continued-pretraining
+record, a single assistant turn, is held by `messages-jsonl` alone. The stage fails when no format holds any record.
+
+Only the conversation of a dataset line is read: its metadata, sampled tokens and the context only a teacher was shown
+are never in an export.
+
+`export.json` holds, per format, the lines written (by split), the records left out by reason and the digest of each
+file; the digest of the dataset product the lines were made from; the digests of the source content under the
+records; the records by how they are verified (`judged`: a calibrated judge's verdict, `formal`: a verifier's,
+`supplied`: no verdict was made here); and the terms the data came under, which are the combination of the terms of
+what it was made from (the most restrictive of each axis, a part that states none counting as unknown). The terms are
+absent when no part stated any, which a reader takes as unknown. It is named `export.json` because the product's own
+`manifest.json` is the run's record of its files. `README.md` is the dataset's card: what it holds, its terms and how
+it was produced.
+
+An export is never a training input: its product is files, and `model.train` takes a dataset.
 
 ### dataset.import and dataset.extend
 

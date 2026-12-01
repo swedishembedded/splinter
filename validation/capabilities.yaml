@@ -1928,6 +1928,28 @@ capabilities:
   state: INTEGRATION_PASS
   risk: high
   tier: integration
+- id: FACT-036
+  crate: splinter-factory
+  entry: dataset.text (max_block, families) / dataset.export
+  source: crates/factory/src/run/dataset_text.rs, run/dataset_text/blocks.rs; crates/data/src/views/cpt.rs, export.rs; crates/factory/src/export_op.rs
+  contract: A document longer than max_block is records that each fit the target's count (a stated estimate without a
+    trainer) and join to the document, and the editions of one text a prepared corpus holds are held out together; a
+    dataset leaves as messages-jsonl, alpaca and sharegpt lines that read back to the turns of their record, only trained
+    assistant turns being outputs, a record a format cannot hold counted as left out with its reason, nothing only a
+    teacher was shown written, the manifest holding the combined terms of the documents, and the product a file tree
+    model.train refuses.
+  tests:
+  - factory/tests/it/text_dataset.rs (3 tests)
+  - factory/tests/it/exports.rs (3 tests)
+  - factory/tests/it/projections.rs::one_set_of_answers_gives_sft_preference_and_policy_gradient_datasets
+  - data views/cpt.rs and export.rs unit specs, data/tests/it/source_views.rs
+  oracle: the fixture's documents and records stated by hand
+  missing:
+  - a chat template that refuses a conversation without a user turn refuses a continued-pretraining record at brain (read from brain's source, not run)
+  - the calibrated cut against a real tokenizer (the trainer is a fake that counts bytes)
+  state: INTEGRATION_PASS
+  risk: high
+  tier: integration
 - id: ORCH-001
   crate: splinter-orchestrator
   entry: pipeline::run stages (Stage, Flow, StageEnd)

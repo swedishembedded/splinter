@@ -132,6 +132,7 @@ outputs: { dataset: $stages.sft.dataset }
 | `dataset.project` | `attempts`, `answers` (one or more of either), `tasks` (optional) | `dataset` |
 | `dataset.extend` | `base`, `candidates` (datasets) | `dataset` |
 | `dataset.text` | `documents` (a recipe input, or the product of a stage) | `dataset` |
+| `dataset.export` | `dataset` | `export` (files) |
 | `harness.search` | `tasks` | `harness` |
 | `task.mutate` | (a repository and a commit) | `tasks` |
 | `model.train` | `dataset` | `model` |
@@ -1242,6 +1243,20 @@ compiles its collection evaluates on the same compiled tasks:
   supervised turn, so it trains like a chat dataset; `validation: { percent: N }`
   holds out whole duplicate families (else documents), drawn by the seed. See
   [the datasets reference](../reference/datasets.md#datasettext).
+- **Exports** (`dataset.export`). A dataset as files other trainers and hubs
+  read: `messages-jsonl` (OpenAI chat messages), `alpaca` (instruction, input,
+  output) and `sharegpt` (conversations of from and value), the ones named by
+  `formats` (all three when unset), with an `export.json` manifest and a
+  `README.md` card. The product is a tree of files, never a dataset, so a
+  `model.train` stage refuses it; train from the dataset it was made from. See
+  [the datasets reference](../reference/datasets.md#datasetexport).
+
+  ```yaml
+    - id: exported
+      uses: dataset.export
+      inputs: { dataset: $stages.sft.dataset }
+      with: { formats: [messages-jsonl, alpaca] }
+  ```
 - **RLVR tasks** (`dataset.rlvr`). An online trainer rolls a task out again and
   grades each rollout by the task's own verifier; a task the policy always or
   never solves gives it no gradient. `dataset.rlvr` keeps the pinned tasks whose
