@@ -78,6 +78,7 @@ mod corpus;
 pub mod curation;
 mod dataset;
 mod exclusion;
+pub mod export;
 pub mod frozen;
 pub mod holdout;
 pub mod images;
@@ -138,16 +139,13 @@ pub use tool_errors::mask_failed_actions;
 pub use trajectory::portable_record;
 pub use trajectory::{projection_refusal, session_dialogue};
 pub use unprojectable::Unprojectable;
-pub use views::signals;
 pub use views::{
-    chars_as_tokens, cut_text, description, Control, Cpt, Critic, DecisionView, DenoiseView,
-    DescriptionOf, Feedback, FeedbackBalance, Measure, OutcomeView, PairingPolicy, PolicyGradient,
-    Preference, Rehearsal, Retrieval, Sectioner, SftFinal, SftStep, TextBlock, Transition,
-    VerifierView, Voice, DEFAULT_MAX_FAMILY_SHARE, DEFAULT_PER_TRANSITION_CAP, PAIRING_RULE,
-};
-pub use views::{
-    AdvantageFloor, AdvantageKind, AdvantageNorm, Distill, GroupKind, GroupReport, Overlong,
-    PartialCredit, RewardShape, TrialReport,
+    chars_as_tokens, cut_text, description, signals, AdvantageFloor, AdvantageKind, AdvantageNorm,
+    Control, Cpt, Critic, DecisionView, DenoiseView, DescriptionOf, Distill, Feedback,
+    FeedbackBalance, GroupKind, GroupReport, Measure, OutcomeView, Overlong, PairingPolicy,
+    PartialCredit, PolicyGradient, Preference, Rehearsal, Retrieval, RewardShape, Sectioner,
+    SftFinal, SftStep, TextBlock, Transition, TrialReport, VerifierView, Voice,
+    DEFAULT_MAX_FAMILY_SHARE, DEFAULT_PER_TRANSITION_CAP, PAIRING_RULE,
 };
 
 /// The training objective a view's records serve.
