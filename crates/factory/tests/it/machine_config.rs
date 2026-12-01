@@ -265,6 +265,60 @@ stages:
     .is_err());
 }
 
+/// A fan-out whose items each ask a model for something fills the server's
+/// decode slots by default; the machine and the stage still say otherwise,
+/// and a fan-out that asks no model stays as it was.
+#[test]
+fn a_model_fan_out_runs_many_items_at_once_unless_told_otherwise() {
+    use splinter_factory::bindings::{apply, Bindings};
+    use splinter_factory::resolve::resolve_bound;
+
+    let repo = crate::repo::Repo::new();
+    let docs = tempfile::tempdir().unwrap();
+    std::fs::write(docs.path().join("a.md"), "# A\n\nThe bridge is old.\n").unwrap();
+    let mut bound = Bindings::default();
+    bound
+        .bind_input(&format!("documents={}", docs.path().display()))
+        .unwrap();
+    bound.bind_model("teacher=hosted:org/teacher").unwrap();
+    // seed: the draw is irrelevant to scheduling; nothing runs here.
+    bound.bind_param("seed=1").unwrap();
+    let text = apply(
+        splinter_factory::stdlib::workflow("knowledge.tasks@1").unwrap(),
+        &bound,
+    )
+    .unwrap();
+    let concurrency = |machine: &str| {
+        let machine = MachineConfig::parse(machine).unwrap();
+        let resolved = resolve_bound(
+            &repo.root,
+            &text,
+            crate::repo::connections(),
+            &machine,
+            &bound.bound_inputs(),
+        )
+        .unwrap();
+        let stage = |key: &str| {
+            resolved
+                .plan
+                .stages
+                .iter()
+                .find(|s| s.key == key)
+                .unwrap()
+                .concurrency
+        };
+        (stage("generated"), stage("flat"))
+    };
+    let default = u32::try_from(splinter_model::endpoint::DEFAULT_ATTEMPTS_PER_ENDPOINT).unwrap();
+    assert_eq!(concurrency("schema: splinter.config/v1\n"), (default, 1));
+    assert_eq!(
+        concurrency(
+            "schema: splinter.config/v1\nexecution: { concurrency: { task.generate: 3 } }\n"
+        ),
+        (3, 1)
+    );
+}
+
 #[test]
 fn the_schedule_set_on_a_machine_is_kept_in_its_file() {
     use splinter_factory::machine_config::{set, MachineConfig};

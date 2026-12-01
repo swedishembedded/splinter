@@ -16,6 +16,7 @@ use std::collections::BTreeMap;
 use std::path::Path;
 
 use splinter_core::digest::Digest;
+use splinter_model::endpoint::DEFAULT_ATTEMPTS_PER_ENDPOINT;
 
 use crate::connections::Connections;
 use crate::environment::Environment;
@@ -78,14 +79,22 @@ pub fn resolve_bound(
 }
 
 /// A fan-out stage's concurrency: the recipe's, else the machine's for its
-/// operation, else one at a time.
+/// operation, else [`DEFAULT_ATTEMPTS_PER_ENDPOINT`] where each item asks a
+/// model (one request at a time leaves a multi-slot server idle), else one
+/// at a time.
 pub(super) fn scheduled_concurrency(
     stage: &CompiledStage,
     concurrency: &BTreeMap<String, u32>,
 ) -> u32 {
+    if stage.foreach.is_none() || stage.concurrency_stated {
+        return stage.concurrency;
+    }
     match concurrency.get(&stage.operation) {
-        Some(n) if stage.foreach.is_some() && !stage.concurrency_stated => *n,
-        _ => stage.concurrency,
+        Some(n) => *n,
+        None if !stage.models.is_empty() => {
+            u32::try_from(DEFAULT_ATTEMPTS_PER_ENDPOINT).unwrap_or(u32::MAX)
+        }
+        None => stage.concurrency,
     }
 }
 

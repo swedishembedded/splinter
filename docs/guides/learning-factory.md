@@ -323,7 +323,9 @@ instantiates them instead of writing their stages out. `splinter workflows`
 lists them; `splinter workflows NAME` prints one, an ordinary recipe that can
 be read, copied and changed like any other. A standard workflow's concurrency parameters
 are unset unless given, so the machine's `execution.concurrency` decides how
-many run at once. A stage names one as
+many run at once; a fan-out whose items ask a model and that no one configures
+runs 16 items at once, the width brain serves by default, and any other
+fan-out one at a time. A stage names one as
 `std:NAME@VERSION`; a version is never changed once published, so a recipe
 computes the same graph on every later build.
 
