@@ -154,6 +154,10 @@ fn statements() -> Vec<Statement> {
         .collect()
 }
 
+/// How often the base student was asked each prompt, and how often it
+/// answered: `(asked, answered)`.
+type Tally = std::sync::Mutex<BTreeMap<String, (usize, usize)>>;
+
 /// What a request to the endpoint asked: a request to the teacher to
 /// propose tasks, to the teacher to answer one shown its evidence, to the
 /// judge, to the student before training and to the candidate trained.
@@ -240,6 +244,7 @@ struct Script {
     hold_at: Option<usize>,
     held: Arc<AtomicBool>,
     release: Arc<AtomicBool>,
+    tally: Arc<Tally>,
 }
 
 impl Script {
@@ -279,8 +284,21 @@ impl Script {
                 }
             }
             Asked::Student => {
+                self.tally
+                    .lock()
+                    .unwrap()
+                    .entry(shown.to_owned())
+                    .or_default()
+                    .0 += 1;
                 self.hold();
-                student_reply(shown, |at| self.base_knows(at))
+                let reply = student_reply(shown, |at| self.base_knows(at));
+                self.tally
+                    .lock()
+                    .unwrap()
+                    .entry(shown.to_owned())
+                    .or_default()
+                    .1 += 1;
+                reply
             }
             Asked::Candidate => student_reply(shown, |_| true),
         }
@@ -296,7 +314,9 @@ impl Script {
     }
 
     /// Holds the request the gate names, as a run's process is when it is
-    /// killed, until the test lets go.
+    /// killed, until the test lets go. (Every request after it would starve
+    /// the teacher's: the models of this world share one server, and so one
+    /// bound on the requests it is asked at once.)
     fn hold(&self) {
         let n = self.asked.fetch_add(1, Ordering::SeqCst) + 1;
         if self.hold_at == Some(n) {
@@ -316,6 +336,7 @@ struct World {
     endpoint: ScriptedEndpoint,
     held: Arc<AtomicBool>,
     release: Arc<AtomicBool>,
+    tally: Arc<Tally>,
 }
 
 fn write(path: &Path, text: &str) {
@@ -338,13 +359,14 @@ impl World {
         std::fs::create_dir_all(&store).unwrap();
         std::fs::create_dir_all(&adapters).unwrap();
         write(&root.join("brain.key"), SCRIPTED_KEY);
-        let (held, release) = (Arc::default(), Arc::default());
+        let (held, release, tally) = (Arc::default(), Arc::default(), Arc::default());
         let script = Script {
             asked: Arc::default(),
             times: std::sync::Mutex::default(),
             hold_at,
             held: Arc::clone(&held),
             release: Arc::clone(&release),
+            tally: Arc::clone(&tally),
         };
         let endpoint = ScriptedEndpoint::start(vec![
             Card::base("org/student"),
@@ -372,6 +394,7 @@ impl World {
             endpoint,
             held,
             release,
+            tally,
         }
     }
 
@@ -419,6 +442,11 @@ impl World {
         }
         args.extend_from_slice(extra);
         args
+    }
+
+    /// How often the base student was asked each prompt and answered it.
+    fn tally(&self) -> BTreeMap<String, (usize, usize)> {
+        self.tally.lock().unwrap().clone()
     }
 
     /// How many requests of each kind the endpoint has seen.
@@ -506,15 +534,18 @@ fn kill(child: &mut Child) {
 
 /// A run killed while the student practises, and resumed with no flag but its
 /// directory, asks for nothing it already holds: the tasks are not proposed
-/// again, and of the student's answers only the unfinished item is asked
-/// again.
+/// again, and no prompt of the student whose attempts all answered before the
+/// kill is asked again. (Stages that do not wait for the held request, the
+/// candidate's among them, go on while it is held; what they asked is not
+/// asked again either.)
 #[test]
 fn a_killed_run_resumes_without_repeating_an_item() {
-    // The whole run once, to know how many requests the student is asked.
+    // The whole run once, to know how often the student is asked each prompt.
     let whole = World::new("whole", None);
     let (code, text) = whole.run(&whole.learn(&whole.root.join("learned"), &[]));
     assert_eq!(code, 0, "{text}");
     let total = whole.asked();
+    let wanted = whole.tally();
 
     let world = World::new("killed", Some(HOLD_AT));
     let out = world.root.join("learned");
@@ -544,34 +575,54 @@ fn a_killed_run_resumes_without_repeating_an_item() {
         assert!(Instant::now() < until, "the tasks were never committed");
         std::thread::sleep(Duration::from_millis(20));
     }
+    // The items whose last answer came back have time to be committed.
     std::thread::sleep(Duration::from_millis(500));
     kill(&mut child);
-    let before = world.asked();
+    let before = world.tally();
     world.release.store(true, Ordering::SeqCst);
-    assert!(before[&Asked::Generation] > 0 && !before.contains_key(&Asked::Candidate));
+    let finished = before
+        .iter()
+        .filter(|(prompt, (_, answered))| {
+            wanted
+                .get(*prompt)
+                .is_some_and(|(asked, _)| asked == answered)
+        })
+        .count();
+    assert!(
+        finished > 0 && finished < wanted.len(),
+        "the kill came while the student practised, with some of its prompts done and some not: {finished} of {}",
+        wanted.len()
+    );
 
     let (code, text) = world.run(&["resume".into(), out.display().to_string()]);
     assert_eq!(code, 0, "{text}");
-    let after = world.asked();
-    // Nothing the killed run finished was asked again: the tasks were
-    // proposed once, and the student's answers of the items it had
-    // committed were kept (only the interrupted item's, at most its
-    // attempts, are asked a second time).
-    assert_eq!(after[&Asked::Generation], total[&Asked::Generation]);
-    assert!(
-        after[&Asked::Student] < before[&Asked::Student] + total[&Asked::Student],
-        "the answers of the finished items were kept: {before:?} then {after:?} against {total:?}"
+    assert_eq!(
+        world.asked()[&Asked::Generation],
+        total[&Asked::Generation],
+        "the tasks were proposed once"
     );
-    // The items in flight when the process was killed are asked again, each
-    // for its attempts: a stage that asks a model runs as many items at once
-    // as a brain server has slots, and two stages of the student (the
-    // practice and the retention tasks) run beside each other.
-    let attempts = 4;
-    let in_flight = 2 * splinter_model::endpoint::DEFAULT_ATTEMPTS_PER_ENDPOINT;
-    assert!(
-        after[&Asked::Student] <= total[&Asked::Student] + attempts * in_flight,
-        "{after:?} against {total:?}"
-    );
+    // A prompt every attempt of which was answered before the kill is a
+    // committed item: it is not asked again. One the kill cut short is asked
+    // for all its attempts, those it had answered included.
+    let after = world.tally();
+    for (prompt, (asked, answered)) in &before {
+        let (wanted, _) = wanted[prompt];
+        let (asked_after, _) = after[prompt];
+        if *answered == wanted {
+            assert_eq!(
+                asked_after, *asked,
+                "{prompt:?} was asked again after it was answered"
+            );
+        } else {
+            assert_eq!(asked_after, asked + wanted, "{prompt:?}");
+        }
+    }
+    for (prompt, (wanted, _)) in &wanted {
+        assert!(
+            after[prompt].0 >= *wanted,
+            "{prompt:?} was never asked in full"
+        );
+    }
     assert_eq!(
         json_of(&out.join("release/release.json"))["promoted"],
         "sft_train"

@@ -659,6 +659,20 @@ Each has a spec written first and seen failing on the code it fixes.
   specification is `scripts/gates/test-lock-pushed.py`. Run on the current
   tree it reports the sven pin.
 
+- `documents_cli::a_killed_run_resumes_without_repeating_an_item` failed (125
+  of 128 student requests and 26 of the candidate's asked before the kill)
+  because its premise was stale, not because a resume repeats work: the held
+  request of the student blocks only its own item and what depends on it, and
+  since stages run together the stages that do not wait for the student, the
+  candidate's among them, go on; its slack (`attempts * in_flight`, as large as
+  the whole run's student requests) could not have caught a repeat either.
+  The spec now tallies, per prompt, how often the student was asked and how
+  often it answered; after the kill and the resume a prompt every attempt of
+  which was answered is not asked again, and one the kill cut short is asked
+  for all its attempts, exactly. The interrupted prompt's exact count shows
+  the tally sees a repeat; a mutation that discards committed answer items
+  failed the run itself before reaching the assertion, so the spec was not
+  shown failing on a repeat by a mutation of the controller.
 - Training on a handful of records cost retention (0.92 to 0.56 over the
   anchors in the first local run): CPT then SFT at three epochs on 8 to 10
   records, with no replay although `model.train` has one. The defaults of
