@@ -67,6 +67,7 @@ pub mod verifiers;
 pub mod windows;
 
 mod admit;
+mod generate_error;
 pub mod propose;
 pub mod reply;
 mod shown;
@@ -80,9 +81,10 @@ use splinter_core::experience::Task;
 
 pub use admit::relabelled_from_execution;
 pub use corrections::MAX_CORRECTIONS;
+pub use generate_error::GenerateError;
 pub use generator::{
-    GenerateError, ModelTaskGenerator, SourceIdentity, SourceText, GENERATION_METHOD,
-    MAX_LISTED_CHARS, MAX_LISTED_INSTRUCTIONS,
+    ModelTaskGenerator, SourceIdentity, SourceText, GENERATION_METHOD, MAX_LISTED_CHARS,
+    MAX_LISTED_INSTRUCTIONS,
 };
 pub use kind::{
     AnswerForm, Catalogue, Focus, KindError, Material, SolverEnvironment, TaskKind, VerifierKind,

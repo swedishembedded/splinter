@@ -30,7 +30,8 @@ use splinter_store::sources::SourceStore;
 use crate::gates::unmarked;
 
 use super::dedup::{contradicts, Asked, Repeat, Seen};
-use super::generator::{GenerateError, SourceText};
+use super::generate_error::GenerateError;
+use super::generator::SourceText;
 use super::grounding::{content_words, support};
 use super::kind::{AnswerForm, Material, SolverEnvironment, TaskKind};
 use super::reply::{Candidate, Reply};

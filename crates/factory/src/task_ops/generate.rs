@@ -41,7 +41,8 @@ use splinter_knowledge::corpus::{read, ItemTerms, TERMS_FILE, TEXT_FIELD};
 use splinter_knowledge::tasks::catalogue_file::parse;
 use splinter_knowledge::tasks::dedup::Seen;
 use splinter_knowledge::tasks::{
-    Catalogue, GenerationPolicy, ModelTaskGenerator, SourceText, TaskKind, SECTIONS_PER_REQUEST,
+    Catalogue, GenerateError, GenerationPolicy, ModelTaskGenerator, SourceText, TaskKind,
+    SECTIONS_PER_REQUEST,
 };
 
 use super::{port, runtimes, source_store, write, KIND_FILE, SOURCES_DIR, TASK_FILE};
@@ -212,6 +213,18 @@ impl OperationSpec for Generate {
     }
 }
 
+/// A window of a document, and what is still to be asked of it.
+struct Window<'k> {
+    /// The sections it shows.
+    shown: SourceText,
+    /// The context it is sized to.
+    context: u32,
+    /// How many times it was shown again over less room.
+    rewindowed: usize,
+    /// The kinds still to be asked over it.
+    kinds: Vec<&'k TaskKind>,
+}
+
 /// The generator's policy as `p` states it.
 fn policy_of(p: &GenerateParams, model: &Model) -> GenerationPolicy {
     let mut policy = GenerationPolicy::default();
@@ -325,39 +338,64 @@ fn generate(call: &Call<'_>, abort: &Abort) -> Result<Outcome, String> {
         let shown_windows = generator
             .shown_windows(&source, &kinds, per_request, p.max_requests, Some(context))
             .map_err(|e| format!("{document}: {e}"))?;
-        let mut pending: VecDeque<(SourceText, u32, usize)> = shown_windows
+        let mut pending: VecDeque<Window<'_>> = shown_windows
             .into_iter()
-            .map(|window| (window, context, 0))
+            .map(|shown| Window {
+                shown,
+                context,
+                rewindowed: 0,
+                kinds: kinds.clone(),
+            })
             .collect();
-        while let Some((shown, context, rewindowed)) = pending.pop_front() {
+        while let Some(window) = pending.pop_front() {
+            let Window {
+                shown,
+                context,
+                rewindowed,
+                kinds: asked_kinds,
+            } = window;
             let asked = generator_for(context);
-            let report = match runtime
+            let (report, refused) = match runtime
                 .block_on(abort.guard(asked.generate_avoiding(
                     &shown,
-                    &kinds,
+                    &asked_kinds,
                     &BTreeMap::new(),
                     &written,
                 )))
                 .map_err(|_| STOPPED.to_owned())?
             {
-                Ok(report) => report,
-                // The context is less than it was taken to be: the window is
-                // shown again as windows of half the room.
-                Err(refused)
-                    if rewindowed < MAX_REWINDOWS
-                        && is_context_refusal(&format!("{refused:#}")) =>
-                {
-                    let smaller = context / 2;
-                    let narrower = generator_for(smaller)
-                        .shown_windows(&shown, &kinds, per_request, None, Some(smaller))
-                        .map_err(|e| format!("{document}: {refused}; over half the room: {e}"))?;
-                    for window in narrower.into_iter().rev() {
-                        pending.push_front((window, smaller, rewindowed + 1));
-                    }
-                    continue;
+                Ok(report) => (report, None),
+                // The context is less than it was taken to be: the kinds the
+                // server refused are asked again over windows of half the
+                // room, and the others keep the replies they were given.
+                Err(GenerateError::Partial {
+                    refused,
+                    error,
+                    answered,
+                }) if rewindowed < MAX_REWINDOWS && is_context_refusal(&format!("{error:#}")) => {
+                    (*answered, Some((refused, error)))
                 }
                 Err(e) => return Err(format!("{document}: {e}")),
             };
+            if let Some((refused, error)) = refused {
+                let smaller = context / 2;
+                let again: Vec<&TaskKind> = asked_kinds
+                    .iter()
+                    .copied()
+                    .filter(|kind| refused.contains(&kind.name))
+                    .collect();
+                let narrower = generator_for(smaller)
+                    .shown_windows(&shown, &again, per_request, p.max_requests, Some(smaller))
+                    .map_err(|e| format!("{document}: {error}; over half the room: {e}"))?;
+                for shown in narrower.into_iter().rev() {
+                    pending.push_front(Window {
+                        shown,
+                        context: smaller,
+                        rewindowed: rewindowed + 1,
+                        kinds: again.clone(),
+                    });
+                }
+            }
             for rejection in &report.rejections {
                 rejected.push(json!({
                     "document": document, "kind": rejection.kind, "index": rejection.index,

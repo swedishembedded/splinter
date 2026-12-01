@@ -33,7 +33,7 @@ use crate::fakes::{FakeBackend, Outcome};
 use crate::repo::{connections, Repo};
 
 /// The catalogue of the repository: one kind that exists nowhere else.
-const PLANT: &str = "schema: splinter.task-catalogue/v1
+pub(crate) const PLANT: &str = "schema: splinter.task-catalogue/v1
 name: plant
 kinds:
   - name: setpoint
@@ -43,23 +43,26 @@ kinds:
 ";
 
 /// What the teacher is shown, and what it proposes about it.
-type Proposer = dyn Fn(&str) -> Value + Send + Sync;
+pub(crate) type Proposer = dyn Fn(&str) -> Value + Send + Sync;
 
 /// A model whose reply is a function of everything it was shown, and whose
 /// context window, when it has one, is what a client reads from the server.
-struct Scripted {
+pub(crate) struct Scripted {
     reply: Arc<dyn Fn(&str) -> String + Send + Sync>,
-    context_tokens: Option<u32>,
+    pub(crate) context_tokens: Option<u32>,
     /// What each request was estimated to cost, as a server's input gate
     /// counts it: a quarter of the characters, with a tenth over.
-    estimates: Arc<Mutex<Vec<usize>>>,
+    pub(crate) estimates: Arc<Mutex<Vec<usize>>>,
     /// What the server says it holds when asked, as brain lists it on its
     /// models; the provider's own cache of it (`context_tokens`) may be empty
     /// still.
-    served_context_tokens: Option<u32>,
+    pub(crate) served_context_tokens: Option<u32>,
     /// The context of a server that refuses a request over it, as the
     /// client's own gate does, though it advertises none.
-    refuses_over: Option<u32>,
+    pub(crate) refuses_over: Option<u32>,
+    /// With `refuses_over`, the one kind whose requests it refuses: a server
+    /// whose gate counts the prompts of other kinds smaller.
+    pub(crate) refuses_kind: Option<&'static str>,
 }
 
 impl Scripted {
@@ -70,6 +73,7 @@ impl Scripted {
             estimates: Arc::default(),
             served_context_tokens: None,
             refuses_over: None,
+            refuses_kind: None,
         }
     }
 }
@@ -95,6 +99,10 @@ impl ModelProvider for Scripted {
         if let Some(context) = self
             .refuses_over
             .filter(|c| tokens * 11 / 10 > *c as usize - 256)
+            .filter(|_| {
+                self.refuses_kind
+                    .is_none_or(|kind| shown.contains(&format!("of the kind \\\"{kind}\\\"")))
+            })
         {
             anyhow::bail!(
                 "prompt (~{tokens} tokens) leaves no room for a response in this model's context \
@@ -113,11 +121,11 @@ impl ModelProvider for Scripted {
 
 /// A teacher that proposes what `proposer` makes of each request, and
 /// remembers each request it was sent; and a student that gives one answer.
-struct Room {
+pub(crate) struct Room {
     teacher: Arc<Scripted>,
     student: Arc<Scripted>,
-    requests: Arc<Mutex<Vec<String>>>,
-    estimates: Arc<Mutex<Vec<usize>>>,
+    pub(crate) requests: Arc<Mutex<Vec<String>>>,
+    pub(crate) estimates: Arc<Mutex<Vec<usize>>>,
 }
 
 impl Room {
@@ -133,7 +141,11 @@ impl Room {
     }
 
     /// A room whose teacher is set up by `setup`.
-    fn serving(proposer: Arc<Proposer>, answer: &str, setup: impl FnOnce(&mut Scripted)) -> Self {
+    pub(crate) fn serving(
+        proposer: Arc<Proposer>,
+        answer: &str,
+        setup: impl FnOnce(&mut Scripted),
+    ) -> Self {
         let requests = Arc::new(Mutex::new(Vec::new()));
         let seen = Arc::clone(&requests);
         let mut teacher = Scripted::new(Arc::new(move |shown| {
@@ -174,7 +186,7 @@ impl Models for Room {
 }
 
 /// The sentence a document states of station `k`.
-fn fact(k: usize) -> String {
+pub(crate) fn fact(k: usize) -> String {
     format!(
         "The pump at station {k} runs at {} rpm under full load.",
         1000 + 50 * k
@@ -223,7 +235,7 @@ fn shown_sections(shown: &str) -> Vec<String> {
 
 /// A teacher that writes one task for each station sentence it is shown,
 /// citing the sentence by the position of the section that holds it.
-fn pump_teacher() -> Arc<Proposer> {
+pub(crate) fn pump_teacher() -> Arc<Proposer> {
     Arc::new(|shown| {
         let sections = shown_sections(shown);
         let tasks: Vec<Value> = (1..=99)
@@ -253,7 +265,7 @@ fn services<'a>(backend: &'a FakeBackend, room: &'a Room) -> Services<'a> {
 }
 
 /// `recipe` run over `repo` into `dir`.
-fn run_in(repo: &Repo, recipe: &str, room: &Room, dir: &Path) -> Result<(), String> {
+pub(crate) fn run_in(repo: &Repo, recipe: &str, room: &Room, dir: &Path) -> Result<(), String> {
     let resolved = resolve(&repo.root, recipe, connections()).map_err(|e| e.0.join("\n"))?;
     let backend = FakeBackend::with(Outcome::Pass);
     let mut factory = Factory::open(&resolved, dir, services(&backend, room), "test")
@@ -271,14 +283,14 @@ fn json_of(path: &Path) -> Value {
     serde_json::from_str(&std::fs::read_to_string(path).unwrap()).unwrap()
 }
 
-fn ids(product: &Path) -> Vec<String> {
+pub(crate) fn ids(product: &Path) -> Vec<String> {
     let index: ItemIndex = serde_json::from_value(json_of(&product.join(ITEMS_FILE))).unwrap();
     index.items.into_iter().map(|i| i.id).collect()
 }
 
 /// The generation and answering of the documents under `documents`, by the
 /// catalogue `catalogue`.
-fn single(catalogue: &str, extra: &str) -> String {
+pub(crate) fn single(catalogue: &str, extra: &str) -> String {
     format!(
         "schema: splinter.recipe/v2
 name: single
@@ -468,13 +480,13 @@ fn a_long_document_is_covered_window_by_window_and_its_evidence_resolves_in_the_
 const LOG: &str = " The crew logs the vibration, the bearing temperature and the seal pressure at every shift change and files the sheet.";
 
 /// A station's sentence followed by `LOG` repeated `n` times.
-fn logged(k: usize, n: usize) -> String {
+pub(crate) fn logged(k: usize, n: usize) -> String {
     format!("{}{}", fact(k), LOG.repeat(n))
 }
 
 /// The input budget a window must stay within: the context less the room
 /// reserved for a reply.
-fn input_budget(context_tokens: u32) -> usize {
+pub(crate) fn input_budget(context_tokens: u32) -> usize {
     context_tokens as usize - 256
 }
 
@@ -732,61 +744,4 @@ fn the_sides_of_a_task_split_are_complementary_and_share_no_near_duplicate() {
     let (train_more, held_more, _) = sides(&more);
     assert!(train.iter().all(|id| train_more.contains(id)));
     assert!(held.iter().all(|id| held_more.contains(id)));
-}
-
-/// A document of seven stations, each a section of about as many tokens as a
-/// small window holds a few of.
-fn long_document() -> String {
-    (1..=7)
-        .map(|k| logged(k, 120))
-        .collect::<Vec<_>>()
-        .join("\n\n")
-}
-
-fn generated_from(text: &str, room: &Room) -> Result<tempfile::TempDir, String> {
-    let recipe = single("catalogues/plant.yaml", ", sections_per_request: 3");
-    let repo = Repo::new();
-    repo.write("catalogues/plant.yaml", PLANT);
-    repo.write("documents/pumps.txt", text);
-    let dir = tempfile::tempdir().unwrap();
-    run_in(&repo, &recipe, room, dir.path())?;
-    Ok(dir)
-}
-
-/// A server lists the context it holds on its models, as brain does; a
-/// provider built before the listing was read (the server was busy) does not
-/// know it yet. The windows are sized to what the server says when asked,
-/// as the client's own gate would refuse them.
-#[test]
-fn a_window_is_sized_to_the_context_the_server_lists_when_the_provider_has_not_learned_it() {
-    let context = 6500;
-    let room = Room::serving(pump_teacher(), "Any answer.", |teacher| {
-        teacher.served_context_tokens = Some(context);
-        teacher.refuses_over = Some(context);
-    });
-    let dir = generated_from(&long_document(), &room).unwrap();
-    for estimate in room.estimates.lock().unwrap().iter() {
-        assert!(*estimate <= input_budget(context), "{estimate}");
-    }
-    assert_eq!(ids(&dir.path().join("generated")).len(), 7, "every section");
-}
-
-/// A server that holds less context than it states and refuses a request over
-/// it has the window shown again over half the room, not the item failed.
-#[test]
-fn a_window_a_server_refuses_for_its_size_is_shown_again_over_half_the_room() {
-    let context = 4500;
-    // The provider states a context of 16000 tokens and the server holds
-    // less, as a server started with a smaller `--ctx` than the model's does.
-    let room = Room::serving(pump_teacher(), "Any answer.", |teacher| {
-        teacher.context_tokens = Some(16_000);
-        teacher.refuses_over = Some(context);
-    });
-    let dir = generated_from(&long_document(), &room).unwrap();
-    assert_eq!(ids(&dir.path().join("generated")).len(), 7, "every section");
-    let estimates = room.estimates.lock().unwrap().clone();
-    assert!(
-        estimates.iter().any(|e| *e > input_budget(context)),
-        "the first windows were too large for the server: {estimates:?}"
-    );
 }

@@ -1,0 +1,121 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright (c) 2026 Martin Schröder <info@swedishembedded.com>
+//
+// Swedish Embedded AB implements pipelines that turn any body of documents
+// into verified closed-book tasks on servers of modest context, for its
+// clients. If your team needs expertise in task synthesis you can trust, you
+// can procure our services by sending an email to info@swedishembedded.com.
+
+//! A window of a document is sized to the context its server holds, and a
+//! window the server refuses for its size is shown again over half the room,
+//! asking again only the kinds the server refused.
+
+use crate::catalogue::{ids, input_budget, logged, pump_teacher, run_in, single, Room, PLANT};
+use crate::repo::Repo;
+
+/// A document of seven stations, each a section of about as many tokens as a
+/// small window holds a few of.
+fn long_document() -> String {
+    (1..=7)
+        .map(|k| logged(k, 120))
+        .collect::<Vec<_>>()
+        .join("\n\n")
+}
+
+fn generated_from(text: &str, room: &Room) -> Result<tempfile::TempDir, String> {
+    let recipe = single("catalogues/plant.yaml", ", sections_per_request: 3");
+    let repo = Repo::new();
+    repo.write("catalogues/plant.yaml", PLANT);
+    repo.write("documents/pumps.txt", text);
+    let dir = tempfile::tempdir().unwrap();
+    run_in(&repo, &recipe, room, dir.path())?;
+    Ok(dir)
+}
+
+/// A server lists the context it holds on its models, as brain does; a
+/// provider built before the listing was read (the server was busy) does not
+/// know it yet. The windows are sized to what the server says when asked,
+/// as the client's own gate would refuse them.
+#[test]
+fn a_window_is_sized_to_the_context_the_server_lists_when_the_provider_has_not_learned_it() {
+    let context = 6500;
+    let room = Room::serving(pump_teacher(), "Any answer.", |teacher| {
+        teacher.served_context_tokens = Some(context);
+        teacher.refuses_over = Some(context);
+    });
+    let dir = generated_from(&long_document(), &room).unwrap();
+    for estimate in room.estimates.lock().unwrap().iter() {
+        assert!(*estimate <= input_budget(context), "{estimate}");
+    }
+    assert_eq!(ids(&dir.path().join("generated")).len(), 7, "every section");
+}
+
+/// A server that holds less context than it states and refuses a request over
+/// it has the window shown again over half the room, not the item failed.
+#[test]
+fn a_window_a_server_refuses_for_its_size_is_shown_again_over_half_the_room() {
+    let context = 4500;
+    // The provider states a context of 16000 tokens and the server holds
+    // less, as a server started with a smaller `--ctx` than the model's does.
+    let room = Room::serving(pump_teacher(), "Any answer.", |teacher| {
+        teacher.context_tokens = Some(16_000);
+        teacher.refuses_over = Some(context);
+    });
+    let dir = generated_from(&long_document(), &room).unwrap();
+    assert_eq!(ids(&dir.path().join("generated")).len(), 7, "every section");
+    let estimates = room.estimates.lock().unwrap().clone();
+    assert!(
+        estimates.iter().any(|e| *e > input_budget(context)),
+        "the first windows were too large for the server: {estimates:?}"
+    );
+}
+
+/// The catalogue of two kinds that ask alike.
+const PLANT_TWO: &str = "schema: splinter.task-catalogue/v1
+name: plant
+kinds:
+  - name: setpoint
+    brief: \"Write up to {count} questions, each asking for one pump speed the sections state. The reference is the speed with its unit.\"
+    answer: text
+    verifiers: [stated]
+  - name: rating
+    brief: \"Write up to {count} questions, each asking for one pump rating the sections state. The reference is the rating with its unit.\"
+    answer: text
+    verifiers: [stated]
+";
+
+/// When a server refuses the request of one kind for its size, only that
+/// kind is asked again over narrower windows: the other kind's reply to the
+/// window is kept, so the kind that was never refused is asked fewer times.
+#[test]
+fn a_refused_kind_is_asked_again_over_half_the_room_and_the_others_are_not() {
+    let room = Room::serving(pump_teacher(), "Any answer.", |teacher| {
+        teacher.context_tokens = Some(16_000);
+        teacher.refuses_over = Some(4500);
+        teacher.refuses_kind = Some("rating");
+    });
+    let repo = Repo::new();
+    repo.write("catalogues/plant.yaml", PLANT_TWO);
+    repo.write("documents/pumps.txt", &long_document());
+    let recipe = single("catalogues/plant.yaml", ", sections_per_request: 3");
+    let dir = tempfile::tempdir().unwrap();
+    run_in(&repo, &recipe, &room, dir.path()).unwrap();
+    let asked_of = |kind: &str| {
+        let marker = format!("of the kind \\\"{kind}\\\"");
+        room.requests
+            .lock()
+            .unwrap()
+            .iter()
+            .filter(|shown| shown.contains(&marker))
+            .cloned()
+            .collect::<Vec<_>>()
+    };
+    let setpoint = asked_of("setpoint");
+    let rating = asked_of("rating");
+    assert!(
+        rating.len() > setpoint.len(),
+        "the refused kind was asked again over narrower windows: {} requests of rating, {} of setpoint",
+        rating.len(),
+        setpoint.len()
+    );
+}

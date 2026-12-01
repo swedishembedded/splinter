@@ -13,7 +13,7 @@
 use splinter_sandbox::{CodeCall, RuntimeEnvironment};
 
 use super::admit::Refusal;
-use super::generator::GenerateError;
+use super::generate_error::GenerateError;
 use super::kind::{AnswerForm, TaskKind};
 use super::reply::Candidate;
 use super::Rejection;

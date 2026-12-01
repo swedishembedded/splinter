@@ -30,7 +30,8 @@
 use schemars::schema_for;
 
 use super::corrections::max_corrections_bytes;
-use super::generator::{brief, prompt_text, shown, GenerateError, ModelTaskGenerator, SourceText};
+use super::generate_error::GenerateError;
+use super::generator::{brief, prompt_text, shown, ModelTaskGenerator, SourceText};
 use super::kind::TaskKind;
 use super::propose::REPAIR_EXCERPT_BYTES;
 use super::reply::Reply;

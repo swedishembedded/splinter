@@ -76,4 +76,5 @@ mod teacher_judge;
 mod template_runs;
 mod templates;
 mod text_dataset;
+mod window_refusals;
 mod worker_credentials;

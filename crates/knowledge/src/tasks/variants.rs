@@ -36,7 +36,8 @@ use splinter_core::experience::{Privileged, PrivilegedKind, Task};
 use splinter_core::selfcontained::check_self_contained;
 
 use super::dedup::{Repeat, Seen};
-use super::generator::{GenerateError, ModelTaskGenerator};
+use super::generate_error::GenerateError;
+use super::generator::ModelTaskGenerator;
 use super::kind::SolverEnvironment;
 use super::reply::VARIANTS_EXAMPLE;
 use super::{Catalogue, GeneratedTask, GenerationReport, Rejection};

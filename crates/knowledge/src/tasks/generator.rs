@@ -28,11 +28,10 @@ use std::collections::BTreeMap;
 use std::sync::Arc;
 use std::time::Instant;
 
-use futures::stream::{self, StreamExt, TryStreamExt};
+use futures::stream::{self, StreamExt};
 
 use serde::Serialize;
 use splinter_core::digest::Digest;
-use splinter_core::experience::ExperienceError;
 use splinter_core::source::{Origin, PartRef, SourceId};
 use splinter_eval::verifiers::mutation::MutationPolicy;
 use splinter_sandbox::RuntimeEnvironment;
@@ -41,8 +40,9 @@ use splinter_store::sources::SourceStore;
 
 use super::admit::{Admission, Proposal, Refusal};
 use super::corrections::write_corrections;
+use super::generate_error::GenerateError;
 use super::kind::{KindError, Material, SolverEnvironment, TaskKind};
-use super::propose::{ProposalRequest, ProposeError, Proposed, TaskProposer};
+use super::propose::{ProposalRequest, Proposed, TaskProposer};
 use super::reply::{Reply, REPLY_EXAMPLE};
 use super::{CallOutcome, CallRecord, GenerationPolicy, GenerationReport, Rejection, GENERATOR};
 use crate::sections::{sections, title, Section};
@@ -259,89 +259,6 @@ impl SourceText {
     }
 }
 
-/// Why a batch could not be generated. A model's bad proposal is a
-/// [`super::Rejection`] in the report, never an error.
-#[derive(Debug, thiserror::Error)]
-pub enum GenerateError {
-    /// A generation parameter is out of range.
-    #[error("invalid generation parameter {name}: {reason}")]
-    Parameter {
-        /// The parameter.
-        name: &'static str,
-        /// Why it is refused.
-        reason: String,
-    },
-    /// A kind is not consistent.
-    #[error(transparent)]
-    Kind(#[from] KindError),
-    /// A kind runs code in a runtime the generator was not offered.
-    #[error("task kind {kind:?} needs runtime {runtime:?}, which the generator was not offered")]
-    RuntimeNotOffered {
-        /// The kind.
-        kind: String,
-        /// The runtime it names.
-        runtime: String,
-    },
-    /// A task cannot be varied; see [`super::can_vary`].
-    #[error("task {task} cannot be varied: {reason}")]
-    NotVaryable {
-        /// The task.
-        task: Digest,
-        /// Why not.
-        reason: &'static str,
-    },
-    /// The source part is not UTF-8 text.
-    #[error("part {part:?} of {source_id} is not UTF-8 text")]
-    NotText {
-        /// The source.
-        source_id: SourceId,
-        /// The part.
-        part: String,
-    },
-    /// A section position past the last section.
-    #[error("no section at position {position}; the text has {sections}")]
-    NoSection {
-        /// The position asked for.
-        position: usize,
-        /// Sections the text has.
-        sections: usize,
-    },
-    /// The text has no sections to generate from.
-    #[error("the text has no sections")]
-    NoSections,
-    /// The model's context cannot hold the brief, a window of any size and
-    /// the reply.
-    #[error(
-        "the generator model's context ({context_tokens} tokens) is too small for a request: \
-         the brief, the reply's schema and the reply of one task need about {needed_tokens}; \
-         serve the model with a longer context"
-    )]
-    ContextTooSmall {
-        /// The context the model has.
-        context_tokens: usize,
-        /// About what the smallest request needs.
-        needed_tokens: usize,
-    },
-    /// The source store failed.
-    #[error(transparent)]
-    Store(#[from] StoreError),
-    /// The request task could not be built.
-    #[error(transparent)]
-    Task(#[from] ExperienceError),
-    /// The generator model could not be run.
-    #[error("the generator model could not run: {0}")]
-    Model(#[from] ProposeError),
-    /// A sandbox or verifier failed while admitting a task.
-    #[error("admitting a task failed: {0}")]
-    Admission(#[from] splinter_eval::verifiers::VerifyError),
-    /// The sandbox could not run a task's material.
-    #[error("running a task's material failed: {0}")]
-    Runtime(#[from] splinter_sandbox::SandboxError),
-    /// The blocking admission step did not complete.
-    #[error("the admission step did not complete: {0}")]
-    Join(#[from] tokio::task::JoinError),
-}
-
 /// Generates tasks from sources with a generator model; see the module
 /// documentation.
 #[derive(Clone)]
@@ -481,12 +398,12 @@ impl ModelTaskGenerator {
         }
         // `buffered` yields the answers in the order of the kinds, so what is
         // admitted does not depend on which request the model finished first.
-        let answered: Vec<_> = stream::iter(asks)
+        let results: Vec<_> = stream::iter(asks)
             .map(|(kind, runtime, brief)| {
                 let shown = &shown;
                 async move {
                     let started = Instant::now();
-                    let reply = self
+                    let reply = match self
                         .request(
                             GENERATION_METHOD,
                             &brief,
@@ -494,7 +411,11 @@ impl ModelTaskGenerator {
                             Some(kind),
                             self.policy.tasks_per_request,
                         )
-                        .await?;
+                        .await
+                    {
+                        Ok(reply) => reply,
+                        Err(e) => return Err((kind.name.clone(), e)),
+                    };
                     let text = prompt_text(&brief, shown);
                     let call = CallRecord {
                         kind: kind.name.clone(),
@@ -510,23 +431,47 @@ impl ModelTaskGenerator {
                             },
                         },
                     };
-                    Ok::<_, GenerateError>((kind, runtime, call, reply))
+                    let proposal = Proposal {
+                        kind: kind.clone(),
+                        runtime,
+                        prompt: call.prompt.clone(),
+                        reply,
+                    };
+                    Ok((proposal, call))
                 }
             })
             .buffered(self.policy.requests_in_flight)
-            .try_collect()
-            .await?;
-        let mut proposals = Vec::with_capacity(answered.len());
-        let mut calls = Vec::with_capacity(answered.len());
-        for (kind, runtime, call, reply) in answered {
-            proposals.push(Proposal {
-                kind: kind.clone(),
-                runtime,
-                prompt: call.prompt.clone(),
-                reply,
-            });
-            calls.push(call);
+            .collect()
+            .await;
+        let (mut answered, mut failed) = (Vec::new(), Vec::new());
+        for result in results {
+            match result {
+                Ok(answer) => answered.push(answer),
+                Err(failure) => failed.push(failure),
+            }
         }
+        let report = self.admit_answered(source, answered).await?;
+        let mut failed = failed.into_iter();
+        match failed.next() {
+            None => Ok(report),
+            Some((first, error)) => Err(GenerateError::Partial {
+                refused: std::iter::once(first)
+                    .chain(failed.map(|(kind, _)| kind))
+                    .collect(),
+                error: Box::new(error),
+                answered: Box::new(report),
+            }),
+        }
+    }
+
+    /// What the answers of the kinds that were asked admit, with the calls
+    /// that made them.
+    async fn admit_answered(
+        &self,
+        source: &SourceText,
+        answered: Vec<(Proposal, CallRecord)>,
+    ) -> Result<GenerationReport, GenerateError> {
+        let (proposals, calls): (Vec<Proposal>, Vec<CallRecord>) = answered.into_iter().unzip();
         let admission = Admission {
             store: self.store.clone(),
             policy: self.policy,
