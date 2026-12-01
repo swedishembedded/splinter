@@ -164,11 +164,25 @@ impl Compiler<'_> {
         }
     }
 
-    /// Whether `stage` is part of the graph, by its `when:`.
+    /// Whether `stage` is part of the graph, by its `when:`: `true`, `false`
+    /// or a boolean parameter, or a list of those, all of which must hold.
     pub(super) fn included(&mut self, id: &str, stage: &StageSpec, scope: &Scope<'_>) -> bool {
         let Some(when) = &stage.when else {
             return true;
         };
+        let conditions = match when {
+            Value::Array(all) => all.as_slice(),
+            one => std::slice::from_ref(one),
+        };
+        // Every condition is checked, so every wrong one is reported.
+        let holds: Vec<bool> = conditions
+            .iter()
+            .map(|condition| self.holds(id, condition, scope))
+            .collect();
+        holds.into_iter().all(|holds| holds)
+    }
+
+    fn holds(&mut self, id: &str, when: &Value, scope: &Scope<'_>) -> bool {
         match self.substitute(id, when, scope) {
             Value::Bool(included) => included,
             _ if when.as_str().is_some_and(|w| w.starts_with(PARAM_PREFIX)) => {
@@ -179,7 +193,7 @@ impl Compiler<'_> {
             }
             _ => {
                 self.problems.push(format!(
-                    "stage {id}: `when:` is true, false or a boolean parameter, not {when}"
+                    "stage {id}: `when:` is true, false or a boolean parameter, or a list of them, not {when}"
                 ));
                 true
             }
@@ -391,6 +405,11 @@ impl Compiler<'_> {
         let mut ports = BTreeMap::new();
         for (name, text) in &inner.outputs {
             match self.resolve(text, &inner_scope).map(|mut s| s.pop()) {
+                // An output of a stage left out is left out with it, as a
+                // top-level recipe's is; only an optional input may name it.
+                Ok(Some(source)) if self.left_out_source(&source) => {
+                    self.dropped.insert((id.to_owned(), name.clone()));
+                }
                 Ok(Some(source)) => {
                     match self.kind_of(&source) {
                         Ok(kind) => {

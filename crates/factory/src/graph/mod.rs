@@ -355,6 +355,8 @@ struct Compiler<'r> {
     aliases: BTreeMap<(String, String), Source>,
     /// The stages a false `when:` left out, by expanded id.
     left_out: BTreeSet<String>,
+    /// The outputs of a subrecipe stage that its own left-out stage made.
+    dropped: BTreeSet<(String, String)>,
     /// The kinds of the top recipe's inputs, which every bound input names.
     inputs: BTreeMap<String, ArtifactKind>,
     problems: Vec<String>,
@@ -373,6 +375,11 @@ impl Compiler<'_> {
             Source::Stage { stage, .. } if self.left_out.contains(stage) => Err(format!(
                 "stage {stage} is left out (its `when:` is false)"
             )),
+            Source::Stage { stage, port } if self.dropped.contains(&(stage.clone(), port.clone())) => {
+                Err(format!(
+                    "output {port} of stage {stage} is left out (its `when:` is false)"
+                ))
+            }
             Source::Stage { stage, port } => self
                 .ports
                 .get(stage)
@@ -383,6 +390,17 @@ impl Compiler<'_> {
                 .copied()
                 .ok_or_else(|| format!("stage {stage} has no output {port}")),
             Source::Item => Err("$item is only for a stage with `foreach`".into()),
+        }
+    }
+
+    /// Whether `source` is a product of a stage a false `when:` left out.
+    fn left_out_source(&self, source: &Source) -> bool {
+        match source {
+            Source::Stage { stage, port } => {
+                self.left_out.contains(stage)
+                    || self.dropped.contains(&(stage.clone(), port.clone()))
+            }
+            _ => false,
         }
     }
 
@@ -528,6 +546,10 @@ impl Compiler<'_> {
                 match self.resolve(text, scope) {
                     Ok(resolved) => {
                         for source in resolved {
+                            // An optional input names what may not be there.
+                            if port.optional && self.left_out_source(&source) {
+                                continue;
+                            }
                             self.check_kind(id, port, &source, foreach.as_ref());
                             sources.push(source);
                         }
@@ -736,6 +758,7 @@ pub fn compile_partly(
         ports: BTreeMap::new(),
         aliases: BTreeMap::new(),
         left_out: BTreeSet::new(),
+        dropped: BTreeSet::new(),
         inputs: recipe
             .inputs
             .iter()
@@ -748,7 +771,7 @@ pub fn compile_partly(
     for (name, text) in &recipe.outputs {
         match compiler.resolve(text, &scope).map(|mut s| s.pop()) {
             // An output of a stage left out is left out with it.
-            Ok(Some(Source::Stage { stage, .. })) if compiler.left_out.contains(&stage) => {}
+            Ok(Some(source)) if compiler.left_out_source(&source) => {}
             Ok(Some(source)) => {
                 if let Err(why) = compiler.kind_of(&source) {
                     compiler.problems.push(format!("output {name}: {why}"));

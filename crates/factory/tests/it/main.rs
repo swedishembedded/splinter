@@ -28,6 +28,7 @@ mod generations;
 mod golden;
 mod golden_statistics;
 mod graph;
+mod graph_conditions;
 mod harness_op;
 mod harness_pass;
 mod harness_search;

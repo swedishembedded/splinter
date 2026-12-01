@@ -129,11 +129,11 @@ impl OperationSpec for Decide {
     }
 }
 
-fn registry() -> Registry {
+pub(crate) fn registry() -> Registry {
     Registry::default().with(Make).with(Use).with(Decide)
 }
 
-fn no_files(path: &str) -> Result<String, String> {
+pub(crate) fn no_files(path: &str) -> Result<String, String> {
     Err(format!("{path}: no such file"))
 }
 
@@ -355,7 +355,7 @@ fn load_workflow(path: &str) -> Result<String, String> {
     }
 }
 
-fn stage<'p>(stages: &'p [CompiledStage], id: &str) -> &'p CompiledStage {
+pub(crate) fn stage<'p>(stages: &'p [CompiledStage], id: &str) -> &'p CompiledStage {
     stages.iter().find(|s| s.id == id).unwrap()
 }
 
@@ -658,7 +658,7 @@ stages:
         .join("\n");
     for expected in [
         "stage used: files: stage more is left out (its `when:` is false)",
-        "stage odd: `when:` is true, false or a boolean parameter, not \"sometimes\"",
+        "stage odd: `when:` is true, false or a boolean parameter, or a list of them, not \"sometimes\"",
     ] {
         assert!(problems.contains(expected), "{expected:?} in:\n{problems}");
     }
