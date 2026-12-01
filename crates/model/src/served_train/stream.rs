@@ -66,6 +66,12 @@ const DEFAULT_RETRY: Duration = Duration::from_secs(1);
 /// device serving) or cannot be reached (restarting).
 const START_WAIT: Duration = Duration::from_secs(300);
 
+/// How long the client keeps an idle connection for its next call. brain's HTTP server closes a connection that idles
+/// for ten seconds, and the client's runtime runs only while a call is made, so nothing notices the close between two
+/// calls: a connection kept longer than the server keeps it is reused after it was closed, and the call fails and
+/// is sent again. Kept well under the server's limit, a call after a long pause opens a new connection instead.
+const POOL_IDLE_TIMEOUT: Duration = Duration::from_secs(2);
+
 /// What the job's `stream` document holds.
 #[derive(Clone, Debug, PartialEq, Serialize)]
 pub struct StreamDoc {
@@ -290,6 +296,7 @@ fn http_client() -> Result<reqwest::Client, StreamError> {
     sven_sdk::http::model_client_builder()
         .no_proxy()
         .connect_timeout(Duration::from_secs(15))
+        .pool_idle_timeout(POOL_IDLE_TIMEOUT)
         .build()
         .map_err(|e| StreamError::Failed(e.to_string()))
 }

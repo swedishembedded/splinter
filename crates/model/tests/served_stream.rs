@@ -313,6 +313,34 @@ fn a_hold_or_result_the_server_does_not_answer_is_asked_again() {
     assert!(outputs["adapter_digest"].is_string(), "{outputs}");
 }
 
+#[test]
+fn a_call_after_the_server_closed_an_idle_connection_is_answered_without_a_retry() {
+    // brain's HTTP server closes a connection that idles between two calls. The client sits between two calls with
+    // nothing polling the connection, so one the server closed must not be reused: the second hold is answered at
+    // once, not after the client's wait before it sends an unanswered call again.
+    const SERVER_IDLE_CLOSE: Duration = Duration::from_secs(3);
+    let rig = rig();
+    let service = ScriptedEndpoint::start(vec![]).with_training(JobScript {
+        stream: StreamScript {
+            idle_close: Some(SERVER_IDLE_CLOSE),
+            ..StreamScript::default()
+        },
+        ..JobScript::over(rig.store.clone())
+    });
+    let brain = endpoints(&service, &rig);
+    let mut job = StreamJob::start(&brain, &spec(10, 20)).unwrap();
+    job.offer(&group("g0")).unwrap();
+    assert!(job.hold(1, true).unwrap().ends_with("-v1"));
+    std::thread::sleep(SERVER_IDLE_CLOSE + Duration::from_millis(300));
+    let asked = Instant::now();
+    assert!(job.hold(1, false).unwrap().ends_with("-v1"));
+    assert!(
+        asked.elapsed() < Duration::from_millis(500),
+        "the hold took {:?}: it was sent on a closed connection and sent again",
+        asked.elapsed()
+    );
+}
+
 /// A run dropped before it finished (its stage failed, or the run was
 /// cancelled) cancels its job, so the server writes what it applied and lets
 /// the card go; one that finished is left as it ended.

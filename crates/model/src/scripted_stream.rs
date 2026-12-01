@@ -43,7 +43,7 @@ use std::sync::Mutex;
 use serde_json::{json, Value};
 use splinter_core::digest::Digest;
 
-use crate::scripted_endpoint::respond;
+use crate::scripted_endpoint::{respond, respond_keeping};
 
 /// How a scripted streaming run behaves beyond its stream document.
 #[derive(Clone, Debug, Default)]
@@ -65,6 +65,11 @@ pub struct StreamScript {
     /// are dropped unanswered (the connection closed), as a server that
     /// dropped an idle connection the client reused does.
     pub unanswered_calls: u32,
+    /// The server keeps its connections open between the run's calls and
+    /// closes one that has been idle this long, as brain's HTTP server does
+    /// (its header read timeout); `None` closes every connection after its
+    /// answer.
+    pub idle_close: Option<std::time::Duration>,
 }
 
 /// One group waiting in the queue.
@@ -289,6 +294,18 @@ pub(crate) fn create(
 fn refuse(stream: &mut TcpStream, status: &str, message: &str, detail: Value) {
     let body = json!({"error": {"message": message}, "detail": detail}).to_string();
     let _ = respond(stream, status, "application/json", &body);
+}
+
+/// A 200 answer with a JSON body; its connection stays open for the client's next call when the script has the
+/// server keep connections between calls.
+fn reply_json(stream: &mut TcpStream, script: &StreamScript, body: &str) {
+    let _ = respond_keeping(
+        stream,
+        "200 OK",
+        "application/json",
+        body,
+        script.idle_close.is_some(),
+    );
 }
 
 /// The epoch a request line names (`?epoch=N`).
@@ -598,12 +615,8 @@ pub(crate) fn route(
             .unwrap_or_default();
         let outputs = json!({"status": "completed", "version": durable.version, "steps": durable.step,
                              "committed": durable.committed.len(), "adapter_digest": durable.last_adapter});
-        let _ = respond(
-            stream,
-            "200 OK",
-            "application/json",
-            &json!({"outputs": outputs, "blobs": {}}).to_string(),
-        );
+        let body = json!({"outputs": outputs, "blobs": {}});
+        reply_json(stream, script, &body.to_string());
         return true;
     }
     if request_line.contains("/hold") {
@@ -617,13 +630,8 @@ pub(crate) fn route(
                 asked["version"]
             )
         });
-        let _ = respond(
-            stream,
-            "200 OK",
-            "application/json",
-            &json!({"version": asked["version"], "held": asked["held"], "version_id": id})
-                .to_string(),
-        );
+        let body = json!({"version": asked["version"], "held": asked["held"], "version_id": id});
+        reply_json(stream, script, &body.to_string());
         return true;
     }
     let finish = request_line.contains("/finish");
@@ -638,12 +646,7 @@ pub(crate) fn route(
         *streams.finished.lock().unwrap() += 1;
         run.finishing = true;
         advance(streams, run, durable, script, store);
-        let _ = respond(
-            stream,
-            "200 OK",
-            "application/json",
-            &json!({"status": "finishing"}).to_string(),
-        );
+        reply_json(stream, script, &json!({"status": "finishing"}).to_string());
         return true;
     }
     let groups = match groups_of(body) {
@@ -688,6 +691,6 @@ pub(crate) fn route(
         "queued_groups": run.queue.len(), "queued_tokens": queued,
         "allowance": queue_tokens.saturating_sub(queued), "epoch": epoch, "version": durable.version,
     });
-    let _ = respond(stream, "200 OK", "application/json", &answer.to_string());
+    reply_json(stream, script, &answer.to_string());
     true
 }

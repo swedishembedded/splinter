@@ -136,6 +136,16 @@ pub struct Jobs {
 }
 
 impl Jobs {
+    /// How long the server lets a connection idle between calls before it
+    /// closes it, when the script keeps connections open.
+    pub(crate) fn idle_close(&self) -> Option<std::time::Duration> {
+        self.script
+            .lock()
+            .unwrap()
+            .as_ref()
+            .and_then(|script| script.stream.idle_close)
+    }
+
     /// The parameters of every run created (every job but a dataset check),
     /// in order.
     pub fn created(&self) -> Vec<Value> {

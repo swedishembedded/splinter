@@ -390,6 +390,9 @@ fn handle(mut stream: TcpStream, shared: &Shared) {
 /// Answers the request `stream` holds; whether the connection stays open for
 /// another (a chat answer of an endpoint that keeps connections alive).
 fn serve_one(stream: &mut TcpStream, shared: &Shared) -> bool {
+    // A server that keeps connections open closes one that idles too long between two calls.
+    let idle_close = shared.jobs.idle_close();
+    let _ = stream.set_read_timeout(idle_close);
     let mut reader = BufReader::new(stream.try_clone().unwrap());
     let mut request_line = String::new();
     if reader.read_line(&mut request_line).unwrap_or(0) == 0 {
@@ -424,7 +427,7 @@ fn serve_one(stream: &mut TcpStream, shared: &Shared) -> bool {
         return false;
     }
     if crate::scripted_jobs::route(stream, &shared.jobs, &request_line, last_event_id, &body) {
-        return false;
+        return idle_close.is_some();
     }
     if request_line.starts_with("GET /v1/models") {
         let data: Vec<serde_json::Value> = listed(shared)
@@ -771,7 +774,7 @@ pub(crate) fn respond(
 
 /// [`respond`], leaving the connection open for the client's next request
 /// when `keep`.
-fn respond_keeping(
+pub(crate) fn respond_keeping(
     stream: &mut TcpStream,
     status: &str,
     content_type: &str,
