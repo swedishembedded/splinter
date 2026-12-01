@@ -35,7 +35,7 @@ repository of and names by its commit in the recipe.
 |---|---|
 | `learning` | a domain written by hand with no code: an environment, its documentation, exams written one task per file, and one recipe on the standard workflows (practice authored outcome first, an SFT arm, the exams) |
 | `agent-sft` | a model learns a task collection from its own verified attempts |
-| `knowledge-learning` | a model learns what documents say from closed-book tasks generated from them |
+| `document-learning` | a model learns what documents say: one stage on `std:learning.documents@1`, a catalogue of task kinds to edit and a small corpus (the [guide](documents.md)) |
 | `generations` | a generation of a model, promoted only when it improves, transfers and retains |
 | `harness-search` | the harness that verifiably beats a baseline, among its mutations |
 | `repository-practice` | a model learns a repository from its own tests, by faults seeded into it |
@@ -307,10 +307,13 @@ bound to a role the recipe does not have and an input left unbound are each
 refused by name. A recipe run on its own takes each parameter's default, so a
 parameter there needs one.
 
-A stage with `when: $params.NAME` (a boolean parameter, or `true` or `false`)
-is part of the graph only when it holds: one recipe then covers an arm with
-and without an extra measurement. A stage left out computes nothing, an output
-of it is left out with it, and a stage that consumes it is refused. `splinter plan --expanded` shows every stage with
+A stage with `when: $params.NAME` (a boolean parameter, or `true` or `false`, or
+a list of them, all of which must hold) is part of the graph only when it holds:
+one recipe then covers an arm with and without an extra measurement. A stage
+left out computes nothing, and an output of it, of a recipe or of a workflow, is
+left out with it. A stage that consumes it is refused, except through an input
+the operation declares optional (the `start` of `model.train`), which is then
+simply unbound. `splinter plan --expanded` shows every stage with
 the values it was instantiated with.
 
 ## Standard workflows
@@ -332,6 +335,12 @@ computes the same graph on every later build.
 | `std:practice.forward@1` | practice from documentation, proposed whole (request, start and expected files) and kept when the teacher solved it (below) |
 | `std:practice.outcome-first@1` | practice from documentation for an environment whose state is files: outcomes proposed, proven reachable by the teacher, asked for last (below) |
 | `std:learning.generation@1` | one later generation of a loop: new practice authored by the workflow given, attempted by the champion and the teacher; the teacher's attempts the new dataset, the champion's replay beside every earlier dataset; the candidate continues the champion and is measured against it (the release and the retention measurements on earlier generations are the caller's) |
+| `std:learning.documents@1` | the one command from documents to datasets, exports and a trained, measured, released candidate; the five below, composed (see [Learn from documents](documents.md)) |
+| `std:corpus.prepare@1` | documents scrubbed, deduplicated into families, labelled with their terms and partitioned by family into `train`, `validation` and `transfer` sides |
+| `std:knowledge.tasks@1` | closed-book tasks generated from each document in a stage of its own, flattened, and split into practice and exam |
+| `std:knowledge.experience@1` | the student's closed-book answers, the judge's calibration against them, and the teacher's answers shown the evidence |
+| `std:knowledge.datasets@1` | the supervised, continued-pretraining, preference and policy-gradient datasets and the portable exports |
+| `std:knowledge.assessment@1` | a candidate against its base on the exam, on unseen documents and on retention tasks, as three paired comparisons |
 | `std:assessment.retention@1` | measures a candidate against its baseline on tasks it must not have forgotten |
 | `std:assessment.independent@1` | has a candidate examined by the examiner a protected plan names: its sealed tasks are never the learner's, and its verdict counts only signed and about this candidate |
 
@@ -353,7 +362,8 @@ without a default, a model role left `~`, and an input declared without a path.
 `validate`, `plan`, `run` and `fork` take the values as flags. The recipe may
 also be a standard workflow (`std:NAME@N`), which runs on its own with the
 working directory as its repository, once everything it leaves open is bound
-(an agent profile left `~` is stated by a recipe, never bound by a flag).
+(an agent profile left `~` is stated by a recipe, never bound by a flag; the
+workflows that learn from documents need none).
 
 ```bash
 splinter run recipes/read.yaml --out runs/read \
@@ -379,6 +389,11 @@ that repeats a key of the file wins. Every problem with the bindings is
 reported at once, before anything runs: a parameter, role or input the recipe
 does not have, a value of the wrong type, an input the recipe already gives a
 repository path, and everything the recipe leaves open that is not bound.
+The one exception is a seed: an integer parameter named `seed` or ending in
+`_seed`, left without a default and not bound, is drawn, printed
+(`no --param seed given, using seed N (pass --param seed=N to reproduce)`) and
+written into the bound recipe, so a run never repeats by accident and can always
+be repeated.
 
 A bound recipe is the recipe stating the same values: the run keeps it as
 `recipe.yaml`, so `resume`, `fork`, `verify` and every identity work without

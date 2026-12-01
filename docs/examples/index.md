@@ -13,6 +13,7 @@ none of them is a claim that the loop makes a model generally better (see [limit
 | [Repository task families](../../tasks/README.md) | The frozen catalog of eight projects learned from their own tests, and the hidden-world tasks. |
 | [absorb](../../samples/absorb/README.md) | Can a model be corrected by its user in conversation? |
 | [absorb-story](../../samples/absorb-story/README.md) | What does the nightly loop keep, replace and drop in the situations it will meet? |
+| [document-learning](../../samples/document-learning/README.md) | Does a model know what its documents say, and still everything else? One command from a folder of documents to a measured, released candidate. |
 | [generations](../../samples/generations/README.md) | Does a policy go on learning when each generation is taken into the weights? |
 | [jefferson](../../samples/jefferson/README.md) | Can Splinter, given one sentence and a directory, learn to think like Thomas Jefferson? |
 | [adams](../../samples/adams/README.md) | Can a small model learn how Samuel Adams worked from his own papers? |

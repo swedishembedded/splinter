@@ -36,7 +36,7 @@ its `batches`. Only `predict` kinds are relabelled; the record never reaches the
 ## Catalogue files
 
 A `task.generate` stage takes its kinds from a catalogue file, `catalogue:` (a file of the
-repository, or a standard one: `std:catalogues/knowledge@1.yaml`, the default). The file
+repository, or a standard one: `std:catalogues/knowledge@1.yaml`, the default; the workflows that learn from documents pass it as their `catalogue` parameter and `splinter init --template document-learning` writes one to edit). The file
 names the built-in kinds it holds and defines kinds of its own:
 
 ```yaml

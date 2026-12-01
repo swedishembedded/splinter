@@ -10,7 +10,7 @@ device that does not exist (the Quillon QX-7), so no model can know its console 
 power limits or watchdog from training. Splinter reads the manual, writes grounded questions about it,
 has the model attempt them, and trains an adapter on the verified answers. The recipe ends at the
 training stage: it has no evaluation or promotion stage, so nothing is released unless you add them
-(step 7). That is the `knowledge-learning` recipe of the
+(step 7). That is the `document-learning` recipe of the
 [learning factory](../guides/learning-factory.md), run here. You can then ask the model what the
 manual says and trace the answer back to the manual's bytes.
 
@@ -92,34 +92,41 @@ is under; without it the terms are unstated and a release stays restricted to lo
 ## 4. Run it as a recipe
 
 ```bash
-splinter init --template knowledge-learning first-run-recipe
+splinter init --template document-learning first-run-recipe
 cp examples/first-run/manual.md first-run-recipe/documents/
 cd first-run-recipe
-splinter validate recipes/knowledge-learning.yaml
-splinter plan recipes/knowledge-learning.yaml
-splinter run recipes/knowledge-learning.yaml --out runs/knowledge
+splinter validate recipes/document-learning.yaml
+splinter plan recipes/document-learning.yaml
+splinter run recipes/document-learning.yaml --out runs/learned
 ```
 
 `validate` checks the recipe and everything it names, reporting every problem at once, and runs nothing; `plan` shows the
-stages and the work each does. The run's stages: `task.generate` has the teacher propose closed-book tasks from each
-document and admits only those whose evidence quotes the document verbatim; `answer.collect` has the student answer each
-task several times, every answer graded by the task kind's verifiers; `dataset.project` makes the training records of the
-passed answers; `model.train` trains a LoRA on them. Each stage's product is committed under the run directory, so a run
-interrupted or rerun repeats no finished stage. The [learning factory](../guides/learning-factory.md) says what a run
-needs on the machine (the execution worker, the model connections) and what each operation does.
+stages and the work each does. The recipe is one stage on the standard workflow `learning.documents@1`, which the
+[guide to learning from documents](../guides/documents.md) describes (the same run needs no recipe at all: `splinter run
+std:learning.documents@1 --input documents=DIR --model student=... --model teacher=... --model judge=... --out runs/learned`).
+The run's stages (each is named `learn.` and then what follows, here: the recipe's one stage is called `learn`): `tasks.generated` has the teacher propose closed-book tasks from each document and admits only those
+whose evidence quotes the document verbatim; `experience.student` has the student answer the practice tasks several times,
+every answer graded by the task kind's verifiers; `experience.teacher` has the teacher answer them shown the evidence;
+`datasets.sft` and `datasets.cpt` make the training records of the teacher's verified answers and of the documents;
+`cpt_train` and `sft_train` train a LoRA on them in turn; `assessment.target`, `assessment.transfer` and
+`assessment.retention` compare the trained candidate with the student; `release` decides. Each stage's product is
+committed under the run directory, so a run interrupted or rerun repeats no finished stage. The [learning
+factory](../guides/learning-factory.md) says what a run needs on the machine (the model connections, a brain server with
+training) and what each operation does.
 
 What to expect of a first run on one page: a weak teacher proposes tasks the admission rules refuse (one that never
 names its subject, one that names something the manual does not contain), and nothing that fails them is trained on. Name
 a stronger teacher in the recipe's `models:`; a model that brain has to place on the CPU backend (`brain doctor --model
-<it>` says so) is too slow to be usable.
+<it>` says so) is too slow to be usable. A single manual is a corpus too small for the numbers the workflow defaults to
+(a judge needs ten fails to be measured on, and an exam of a few tasks decides nothing): the recipe states smaller ones.
 
 ## 5. Inspect what the run made
 
 ```bash
-splinter status runs/knowledge
-splinter report runs/knowledge
-splinter inspect runs/knowledge --stage generated
-splinter verify runs/knowledge
+splinter status runs/learned
+splinter report runs/learned
+splinter inspect runs/learned --stage learn.tasks.flat
+splinter verify runs/learned
 ```
 
 `status` shows the run's stages and their slots; `report` prints what each stage reported (the tasks admitted and refused
@@ -136,17 +143,16 @@ its training curve, the step it carries and any warnings. A trained candidate is
 
 ## 7. Evaluate and promote
 
-To release a candidate, add an `evaluation` stage (the candidate against the baseline on held-out tasks, under an
-evaluation plan) and a `promotion` stage to the recipe, as the `agent-sft` template does (`splinter init --template
-agent-sft`), and run it again: the finished stages are reused. The promotion stage promotes only when every required
-purpose's evaluation passed (`target`, `transfer`, `retention`; retention must not regress), and records the evidence in
-the release. `splinter eval runs/knowledge --plan PLAN --out DIR` evaluates the run's candidates under another plan,
-reusing them.
+The recipe's last stages are the evaluation and the release: the candidate is compared with the student on held-out tasks
+of the trained documents, on documents it never saw and on retention tasks built by code, each a paired sign test over the
+same questions and attempts, and `promotion` releases it only when it improved on the first and did not regress on the
+last. The release records the evidence. `splinter eval runs/learned --plan PLAN --out DIR` evaluates the run's candidates
+under another plan, reusing them.
 
 ## 8. Releases
 
-These commands apply once a recipe with a `promotion` stage has released a candidate; the
-`knowledge-learning` recipe as shipped makes no release.
+These commands apply once a recipe with a `promotion` stage has released a candidate, as the
+`document-learning` recipe does when its candidate improved and lost nothing.
 
 ```bash
 splinter release list

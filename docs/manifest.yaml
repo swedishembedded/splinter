@@ -70,6 +70,9 @@ navigation:
       - source: samples/absorb-story/README.md
         path: examples/absorb-story.md
         title: absorb-story
+      - source: samples/document-learning/README.md
+        path: examples/document-learning.md
+        title: document-learning
       - source: samples/generations/README.md
         path: examples/generations.md
         title: generations

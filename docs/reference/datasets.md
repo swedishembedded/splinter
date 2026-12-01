@@ -6,7 +6,7 @@
 A dataset is training data projected from attempts, stored with a manifest that names where every
 record came from. A recipe makes datasets with the `dataset.*` operations below, a `model.train`
 stage reads them, and `dataset export` copies one with its manifest into a directory. The guide to
-using them is [Build datasets and train a candidate](../guides/training.md).
+using them is [Build datasets and train a candidate](../guides/training.md); the standard workflow `knowledge.datasets@1` makes the supervised, continued-pretraining, preference and policy-gradient datasets of a corpus and the exports of the first two in one run ([Learn from documents](../guides/documents.md)).
 
 ## Operations
 

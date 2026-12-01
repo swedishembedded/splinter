@@ -511,6 +511,10 @@ Options:
 
 - `--cell <CELL>`: With --expanded: the cell whose compiled stages are shown.
 - `--expanded`: Show the cell named by --cell stage by stage, as `plan --expanded` shows a recipe.
+- `--input <NAME=PATH>...`: Bind an input the recipe declares without a path to a file or directory of this machine, NAME=PATH; repeat for more paths. It is copied into the run, never read in place.
+- `--model <ROLE=REF>...`: Bind a model role the recipe leaves open, ROLE=CONNECTION:MODEL (`student=brain:Qwen/Qwen3-4B`)
+- `--param <NAME=VALUE>...`: Set a recipe parameter, NAME=VALUE, the value read as YAML and checked against the parameter's declared type (`train=false`)
+- `--bindings <FILE>`: A `splinter.bindings/v1` file (YAML or JSON) with `inputs`, `models` and `params`, relative to the task repository; the flags win over it.
 
 #### splinter study run
 
@@ -528,6 +532,10 @@ Options:
 
 - `--out <DIR>` (required): The study's directory: each cell's run is a directory in it.
 - `--cell <CELL>...`: Only this cell (repeat for more); the others are not run.
+- `--input <NAME=PATH>...`: Bind an input the recipe declares without a path to a file or directory of this machine, NAME=PATH; repeat for more paths. It is copied into the run, never read in place.
+- `--model <ROLE=REF>...`: Bind a model role the recipe leaves open, ROLE=CONNECTION:MODEL (`student=brain:Qwen/Qwen3-4B`)
+- `--param <NAME=VALUE>...`: Set a recipe parameter, NAME=VALUE, the value read as YAML and checked against the parameter's declared type (`train=false`)
+- `--bindings <FILE>`: A `splinter.bindings/v1` file (YAML or JSON) with `inputs`, `models` and `params`, relative to the task repository; the flags win over it.
 
 ### splinter generate
 

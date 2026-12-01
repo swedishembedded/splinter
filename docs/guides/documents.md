@@ -3,33 +3,128 @@
 
 # Learn from documents, directories and commands
 
-Use this guide to teach the policy what a document, a directory of text or a
-command-line tool says, then check that it learned it. The run is a recipe of
-the [learning factory](learning-factory.md); `splinter inspect RUN --stage STAGE` shows
-what one of its stages made, and `splinter resume` runs a stopped run again without repeating a finished stage.
+Use this guide to teach a model what a body of documents says and to check that
+it learned it, with one command. The run is the [learning
+factory](learning-factory.md)'s: one controller, every stage's product committed
+under the run directory, `splinter resume` continuing a stopped run without
+repeating anything finished, and `splinter inspect RUN --stage STAGE` showing
+what a stage made. Every option is in the [command reference](../reference/cli.md).
 
-The worked example is [your first learning
-run](../getting-started/first-learning-run.md). Every option is in the [command
-reference](../reference/cli.md).
-
-## Start from the template
+## The command
 
 ```bash
-splinter init --template knowledge-learning my-repo
-cd my-repo
-cp ./manual.md documents/
-splinter validate recipes/knowledge-learning.yaml
-splinter run recipes/knowledge-learning.yaml --out runs/knowledge
+splinter run std:learning.documents@1 \
+  --input documents=/path/to/any/documents \
+  --model student=brain:Qwen/Qwen3-4B \
+  --model teacher=hosted:TEACHER --model judge=hosted:JUDGE \
+  --out runs/learned
 ```
 
-The `knowledge-learning` recipe has a teacher model propose closed-book tasks
-from each document, admits only those whose evidence quotes the document
-verbatim, has the student answer each one several times, grades every answer
-by the task kind's verifiers and trains a LoRA on the passed answers. The
-recipe is yours to change: replace `documents/guide.md` with your own
-documents, and name the models in `models:`. The [learning
-factory](learning-factory.md) says what a run needs on the machine and what each
-operation does.
+No recipe and no task repository is needed: the standard workflow is the recipe,
+and the flags are its bindings. `--input` is a file or a directory of
+documents (plain text and Markdown, JSON and JSON Lines records with a text
+field, an optional `manifest.jsonl` giving a path its title, author, year and
+terms); the run copies what is there and never reads the originals again. A
+`--model` is `CONNECTION:NAME` of a connection in the machine's configuration.
+`--param NAME=VALUE` sets a parameter of the workflow and `--bindings FILE` gives
+all of these from a file (`splinter.bindings/v1`; a flag beside the file wins).
+`splinter plan std:learning.documents@1 --expanded ...` shows every stage with
+its resolved parameters before anything runs, and `splinter workflows
+learning.documents@1` prints the workflow.
+
+The three roles are the only models the run needs, and none of them is an
+agent: tasks are answered closed-book by the model itself.
+
+| Role | What it does | It must be |
+|---|---|---|
+| `teacher` | proposes closed-book tasks from each document, and answers each shown the passage it rests on | the strongest model you have |
+| `judge` | grades the answers of kinds code cannot (a summary, an explanation) | another model than the teacher and the student: a model does not grade its own answers |
+| `student` | the model that learns, answering closed-book and trained from its base | served by brain with training, when a candidate is trained |
+
+The judge is part of every run, so its role has to be bound even when no task
+needs it; bind it to any other model. A judge's verdict stands only where the
+run measured it precise: it is shown answers that code already graded and its
+precision on its passes and on its fails is recorded as its calibration, which
+needs at least `calibration_labels` (10) passes and as many fails among the
+student's answers.
+
+## What the run does
+
+`std:learning.documents@1` is made of five workflows, each usable alone
+(`std:NAME@1`):
+
+| Workflow | What it makes |
+|---|---|
+| `corpus.prepare@1` | documents read once, scrubbed of credentials, counted once, grouped into families of near-duplicates, labelled with their terms, and partitioned by family into `train`, `validation` and `transfer` sides (the same seed gives every family the same side whatever else is in the corpus, and a family is never on two sides) |
+| `knowledge.tasks@1` | tasks proposed from each document in a stage of its own (a changed document regenerates alone), admitted only when the evidence they quote is in the document verbatim, and split into the practice a model learns from and the exam it is measured on |
+| `knowledge.experience@1` | the student's closed-book answers (graded by code), the judge's calibration against them, and the teacher's answers to every task shown its evidence |
+| `knowledge.datasets@1` | the supervised dataset (the teacher's verified answers; the student is shown the instruction alone), the continued-pretraining dataset (the documents themselves, cut at section boundaries into records that fit `max_block`), with `practice` the preference and policy-gradient datasets of the student's own passes and fails, and portable exports of the first two |
+| `knowledge.assessment@1` | the unmodified student's and the candidate's answers to the same tasks, as three paired comparisons: `target` (exam tasks about the trained documents), `transfer` (tasks about documents never trained on, a control that does not decide the release) and `retention` (arithmetic and formatting tasks built by code) |
+
+With `train` (the default) the run trains the student's adapter on the documents
+(continued pretraining, unless `cpt=false`) and then on the teacher's verified
+answers, continuing the first adapter, measures the candidate with
+`knowledge.assessment@1`, and `promotion` releases it only when it improved on
+the exam and did not regress on retention. The sign test over the same
+questions and attempts decides each comparison; a question one side did not
+answer, or that nothing decides, makes it `inconclusive`, never a win.
+
+```bash
+splinter run std:learning.documents@1 --input documents=DIR \
+  --model student=... --model teacher=... --model judge=... \
+  --param train=false --out runs/datasets
+```
+
+With `--param train=false` the run stops at the datasets and their exports and
+needs no trainer and no device; the exports (`messages-jsonl`, `alpaca`,
+`sharegpt`, each with a manifest of counts, verification strengths and the
+combined terms of the documents, and a card) are for training elsewhere and are
+never trained from here.
+
+The parameters have defaults for everything but the seed, and a seed that is not
+given is drawn, printed (`no --param seed given, using seed N (pass --param
+seed=N to reproduce)`) and recorded in the run, so no run repeats by accident
+and any run can be repeated. The ones you will want:
+
+| Parameter | Default | Meaning |
+|---|---|---|
+| `train` | true | train, measure and release; false stops at the datasets and exports |
+| `cpt` | true | continue pretraining on the documents before the supervised stage |
+| `practice` | false | also make the preference and policy-gradient datasets; they need tasks the student passes on some attempts and fails on others, so a small corpus may have none and the stage then fails |
+| `promote` | true | release an eligible candidate; false is an experiment that releases nothing |
+| `catalogue` | the standard one | the task kinds, a [catalogue file](../reference/tasks.md#catalogue-files) |
+| `transfer_percent`, `exam_percent`, `validation_percent` | 10, 20, 10 | the share of families set aside as transfer, of tasks held out as the exam, of records held out for validation |
+| `student_attempts`, `teacher_attempts` | 4, 1 | answers per task |
+| `calibration_labels` | 10 | the passes, and fails, the judge is measured on |
+| `min_strength` | judged | the weakest verdict a supervised record may rest on: `formal` (code only) or `judged` (a calibrated judge too) |
+| `max_block` | 2048 | the longest continued-pretraining record, in tokens |
+| `training` | rank 16, 3 epochs | the trainer's parameters, for both stages (a continued adapter keeps its rank) |
+| `assessment_attempts`, `anchors` | 8, 24 | answers per task and retention tasks in the comparisons |
+
+A corpus of a dozen documents needs smaller numbers than these (a judge cannot be
+measured on ten fails the student does not make, nor an exam of two tasks decide
+a comparison); the [sample](../../samples/document-learning/README.md) and the
+template show them.
+
+Documents under `restricted_DUA` are never sent to a model that is not on this
+machine: the run is refused before anything is sent, naming the documents and
+the role. Every other label may go wherever the machine's connections reach, and
+the run's report lists the connections that received document text.
+
+## Start a repository of your own
+
+```bash
+splinter init --template document-learning my-repo
+cd my-repo
+splinter validate recipes/document-learning.yaml
+splinter run recipes/document-learning.yaml --out runs/learned
+```
+
+The template is one stage on `std:learning.documents@1`, a catalogue of task
+kinds to edit (`catalogues/documents.yaml`), a small corpus of four documents
+in `documents/`, and `bindings.example.yaml`. Replace the documents, name your
+models in `models:`, and change the catalogue to ask other kinds of question;
+everything else is a parameter of the workflow.
 
 ### Sources
 
@@ -54,7 +149,10 @@ splinter source add "cmd:brain --help"
 splinter source list
 ```
 
-## The stages of the recipe
+## The commands behind the stages
+
+Each stage is an operation of the factory, and each has a command-line form
+for work outside a run:
 
 | Stage | Command or operation | Reads | Writes |
 |---|---|---|---|
@@ -63,11 +161,13 @@ splinter source list
 | claims | `claims extract` | session sources | a claim set: what a model proposes the person taught, with their exact words |
 | gates | `claims gate` | a claim set | the ledger: every proposal admitted, refused (with the reason), or superseding earlier claims |
 | absorb | `absorb` | a person's sessions with an agent | the above for sessions, then kits of records per claim, a candidate trained again from the base and a release the declared count gate opens |
-| tasks | `task.generate` | documents | tasks that quote their evidence, and `rejected.jsonl` with the reason for each refusal |
-| answers | `answer.collect` | a task | k graded answers per task, each graded by its task kind's verifiers |
-| dataset | `dataset.project` | answers | a dataset and its manifest |
+| corpus | `source.prepare`, `source.split` | documents | a prepared corpus and its sides |
+| tasks | `task.generate`, `collection.flatten`, `task.split` | documents | tasks that quote their evidence, and `rejected.jsonl` with the reason for each refusal |
+| answers | `answer.collect` | a task | k graded answers per task, each graded by its task kind's verifiers (and a calibrated judge) |
+| calibration | `judge.calibrate` | answers code graded | the judge's precision on its passes and on its fails |
+| dataset | `dataset.project`, `dataset.text`, `dataset.export` | answers, documents | a dataset and its manifest, or portable files |
 | candidate | `model.train` | a dataset | a candidate adapter (not released) |
-| evaluation | `evaluation` | a candidate | the paired comparison with its baseline |
+| evaluation | `evaluation`, `evaluation.paired` | a candidate | the paired comparison with its baseline |
 | release | `promotion` | evaluations | every decision and the gates met; the best candidate promoted when `promote: true` |
 
 Other commands act on what the stages store under the state root: `tasks variants` makes a task set of the same
