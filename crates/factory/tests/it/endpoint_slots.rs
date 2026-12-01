@@ -74,6 +74,9 @@ struct Classroom {
     /// byte; `None`: the host states no limit.
     first_response: Option<Duration>,
     served: &'static str,
+    /// A slow model of another role asking the same endpoint, which holds the
+    /// one turn of it for as long as each of its requests takes.
+    holder: Option<(&'static str, Arc<Server>)>,
 }
 
 impl Models for Classroom {
@@ -87,6 +90,12 @@ impl Models for Classroom {
                 Some(slots) => model.with_slots(slots),
                 None => model,
             });
+        }
+        if let Some((role, server)) = &self.holder {
+            if binding.model == *role {
+                let model = Model::new(server.clone(), format!("scripted/{}", binding.model));
+                return Ok(model.with_slots(self.slots.unwrap_or(1)));
+            }
         }
         self.others.model(binding)
     }
@@ -110,6 +119,7 @@ fn stages_asking_one_endpoint_together_never_exceed_its_slots() {
         slots: Some(SLOTS),
         first_response: None,
         served: "org/student",
+        holder: None,
     };
     let stages = "  - id: first
     uses: answer.collect
@@ -140,40 +150,51 @@ fn stages_asking_one_endpoint_together_never_exceed_its_slots() {
     assert!(peak > 1, "the server was asked one request at a time");
 }
 
-/// A call's deadline is the time its work may take, not the time it waits for
-/// the endpoint's turn: with one slot and verdicts that take most of a
-/// deadline, two stages asking the judge at once both measure every answer
-/// (each verdict waits for the other stage's, so a deadline that counted the
-/// wait would drop one). A verdict takes well over half of the deadline and
-/// two in a row exceed it, so the slack that remains is what a loaded machine
-/// may add before a verdict that did not wait is dropped.
-#[test]
-fn a_verdict_waiting_for_its_endpoints_turn_does_not_spend_its_deadline() {
-    let server = Arc::new(Server {
+/// A server that answers each request after `pause`, as a fresh counter.
+fn server_pausing(pause: Duration, reply: &'static str) -> Arc<Server> {
+    Arc::new(Server {
         in_flight: AtomicUsize::new(0),
         peak: AtomicUsize::new(0),
-        pause: Duration::from_millis(1400),
+        pause,
         asked: AtomicUsize::new(0),
-        reply: "PASS it says what the reference says",
-    });
+        reply,
+    })
+}
+
+/// The stage that holds the one turn of the shared endpoint: a tutor that
+/// answers each task slowly, under a deadline that outlasts all of them.
+const HOLDING: &str = "  - id: held
+    uses: answer.collect
+    foreach: $stages.generated.tasks
+    inputs: { task: $item }
+    with: { model: tutor, deadline_seconds: 120 }
+";
+
+/// A call's deadline is the time its work may take, not the time it waits for
+/// the endpoint's turn. One slot of a shared endpoint is held by a slow tutor
+/// answering under a long deadline; the judge, which answers at once under a
+/// deadline of one second, is asked in between and measures every answer: a
+/// deadline that counted the wait for the turn would drop its verdicts, and
+/// the slack that remains is its whole deadline, whatever the machine's load.
+#[test]
+fn a_verdict_waiting_for_its_endpoints_turn_does_not_spend_its_deadline() {
+    let judge = server_pausing(Duration::ZERO, "PASS it says what the reference says");
+    let tutor = server_pausing(Duration::from_millis(1200), "Nobody can say.");
     let models = Classroom {
         others: Roles::new([
             ("org/author", author()),
             ("org/student", crate::teacher_judge::student()),
         ]),
-        server: server.clone(),
+        server: judge,
         slots: Some(1),
         first_response: None,
         served: "org/judge",
+        holder: Some(("org/tutor", tutor.clone())),
     };
     // seed: the calibration states the seed of its draw; the answers are all taken.
     let stages = format!(
-        "{}  - id: recalibrated
-    uses: judge.calibrate
-    inputs: {{ answers: [$stages.answered.answers] }}
-    with: {{ judge: judge, seed: 4, min_passes: 2, min_fails: 2, deadline_seconds: 2 }}
-",
-        CALIBRATED.replace("min_fails: 2", "min_fails: 2, deadline_seconds: 2")
+        "{HOLDING}{}",
+        CALIBRATED.replace("min_fails: 2", "min_fails: 2, deadline_seconds: 1")
     );
     let (dir, result) = run(
         &docs(),
@@ -182,54 +203,50 @@ fn a_verdict_waiting_for_its_endpoints_turn_does_not_spend_its_deadline() {
         None,
     );
     result.unwrap();
-    // Every labelled answer is judged by both stages: a verdict that timed
-    // out in the queue is recorded as the judge giving no reply.
-    for stage in ["calibrated", "recalibrated"] {
-        let dir = dir.path().join(stage);
-        let calibration = crate::teacher_judge::json_of(&dir.join("calibration.json"));
-        assert_eq!(calibration["n"], FACTS.len(), "{stage}: {calibration}");
-        let measurements = std::fs::read_to_string(dir.join("measurements.jsonl")).unwrap();
-        let timed_out = measurements
-            .lines()
-            .filter(|line| line.contains("\"Timeout\""))
-            .count();
-        assert_eq!(timed_out, 0, "{stage}: {measurements}");
-    }
+    assert!(
+        tutor.asked.load(Ordering::SeqCst) > 1,
+        "the tutor held the turn"
+    );
+    // Every labelled answer is judged: a verdict that timed out in the queue
+    // is recorded as the judge giving no reply.
+    let dir = dir.path().join("calibrated");
+    let calibration = crate::teacher_judge::json_of(&dir.join("calibration.json"));
+    assert_eq!(calibration["n"], FACTS.len(), "{calibration}");
+    let measurements = std::fs::read_to_string(dir.join("measurements.jsonl")).unwrap();
+    let timed_out = measurements
+        .lines()
+        .filter(|line| line.contains("\"Timeout\""))
+        .count();
+    assert_eq!(timed_out, 0, "{measurements}");
 }
 
-/// The same holds for an answer: with one slot and replies near the deadline,
-/// two stages asking the student at once are each answered whole, and no
-/// request is dropped from the queue for the time it waited.
+/// The same holds for an answer: the student, answering at once under a
+/// deadline of one second, is asked while a slow tutor holds the one turn of
+/// the endpoint, and every call is answered by its first request, none
+/// dropped for the time it waited.
 #[test]
 fn an_answer_waiting_for_its_endpoints_turn_does_not_spend_its_deadline() {
-    let server = Arc::new(Server {
-        in_flight: AtomicUsize::new(0),
-        peak: AtomicUsize::new(0),
-        pause: Duration::from_millis(700),
-        asked: AtomicUsize::new(0),
-        reply: "Nobody can say.",
-    });
+    let student = server_pausing(Duration::ZERO, "Nobody can say.");
+    let tutor = server_pausing(Duration::from_millis(1200), "Nobody can say.");
     let models = Classroom {
         others: Roles::new([("org/author", author())]),
-        server: server.clone(),
+        server: student.clone(),
         slots: Some(1),
         first_response: None,
-        served: "org/student",
+        served: "org/judge",
+        holder: Some(("org/tutor", tutor)),
     };
-    let stages = "  - id: first
+    let stages = format!(
+        "{HOLDING}  - id: quick
     uses: answer.collect
     foreach: $stages.generated.tasks
-    inputs: { task: $item }
-    with: { model: student, deadline_seconds: 1 }
-  - id: second
-    uses: answer.collect
-    foreach: $stages.generated.tasks
-    inputs: { task: $item }
-    with: { model: student, attempts: 2, deadline_seconds: 1 }
-";
+    inputs: {{ task: $item }}
+    with: {{ model: judge, deadline_seconds: 1 }}
+"
+    );
     let (dir, result) = run_retrying(
         &docs(),
-        &recipe(MODELS, stages).replace("KIND", "recall"),
+        &recipe(MODELS, &stages).replace("KIND", "recall"),
         connections(),
         &models,
         None,
@@ -239,13 +256,13 @@ fn an_answer_waiting_for_its_endpoints_turn_does_not_spend_its_deadline() {
         },
     );
     result.unwrap();
-    let answered = items(dir.path(), "first").len() + 2 * items(dir.path(), "second").len();
+    let answered = items(dir.path(), "quick").len();
     assert!(
-        answered > 2,
+        answered > 1,
         "{answered} calls do not queue behind one slot"
     );
     assert_eq!(
-        server.asked.load(Ordering::SeqCst),
+        student.asked.load(Ordering::SeqCst),
         answered,
         "{answered} calls were due: one was dropped for the time it waited for its turn"
     );
@@ -271,6 +288,7 @@ fn a_connection_that_states_its_slots_is_never_asked_more_at_once() {
         slots: None,
         first_response: None,
         served: "org/student",
+        holder: None,
     };
     let connections = splinter_factory::connections::Connections::parse(&format!(
         "connections:
@@ -308,39 +326,33 @@ fn a_connection_that_states_its_slots_is_never_asked_more_at_once() {
 
 /// The first-byte limit tells a dead server from a slow one, so it runs from
 /// the moment a request is sent, not from the moment it asks for the
-/// endpoint's turn: with one slot, replies a little shorter than the limit and
-/// several stages asking at once, every call is answered by its first request.
+/// endpoint's turn: with one slot held by a slow tutor, a student that answers
+/// at once under a first-byte limit of a second is answered by its first
+/// request on every call.
 #[test]
 fn waiting_for_the_endpoints_turn_does_not_spend_the_first_byte_limit() {
-    let server = Arc::new(Server {
-        in_flight: AtomicUsize::new(0),
-        peak: AtomicUsize::new(0),
-        pause: Duration::from_millis(700),
-        asked: AtomicUsize::new(0),
-        reply: "Nobody can say.",
-    });
+    let student = server_pausing(Duration::ZERO, "Nobody can say.");
+    let tutor = server_pausing(Duration::from_millis(1200), "Nobody can say.");
     let models = Classroom {
         others: Roles::new([("org/author", author())]),
-        server: server.clone(),
+        server: student.clone(),
         slots: Some(1),
         first_response: Some(Duration::from_secs(1)),
-        served: "org/student",
+        served: "org/judge",
+        holder: Some(("org/tutor", tutor)),
     };
-    let stages = "  - id: first
+    let stages = format!(
+        "{HOLDING}  - id: quick
     uses: answer.collect
     foreach: $stages.generated.tasks
-    inputs: { task: $item }
-    with: { model: student }
-  - id: second
-    uses: answer.collect
-    foreach: $stages.generated.tasks
-    inputs: { task: $item }
-    with: { model: student, attempts: 2 }
-";
+    inputs: {{ task: $item }}
+    with: {{ model: judge }}
+"
+    );
     // A call that fails is asked again at once, so a retry shows in `asked`.
     let (dir, result) = run_retrying(
         &docs(),
-        &recipe(MODELS, stages).replace("KIND", "recall"),
+        &recipe(MODELS, &stages).replace("KIND", "recall"),
         connections(),
         &models,
         None,
@@ -350,13 +362,13 @@ fn waiting_for_the_endpoints_turn_does_not_spend_the_first_byte_limit() {
         },
     );
     result.unwrap();
-    let answered = items(dir.path(), "first").len() + 2 * items(dir.path(), "second").len();
+    let answered = items(dir.path(), "quick").len();
     assert!(
-        answered > 2,
+        answered > 1,
         "{answered} calls do not queue behind one slot"
     );
     assert_eq!(
-        server.asked.load(Ordering::SeqCst),
+        student.asked.load(Ordering::SeqCst),
         answered,
         "{answered} calls asked: a call was asked again because its wait for the turn spent the first-byte limit"
     );
@@ -379,6 +391,7 @@ fn a_server_that_does_not_answer_a_sent_request_in_the_first_byte_limit_fails_th
         slots: Some(1),
         first_response: Some(Duration::from_secs(1)),
         served: "org/student",
+        holder: None,
     };
     let stages = "  - id: first
     uses: answer.collect
