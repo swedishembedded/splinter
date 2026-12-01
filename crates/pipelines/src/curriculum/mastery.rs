@@ -116,7 +116,7 @@ fn gather(
         else {
             continue;
         };
-        let helped = experience.provenance.teacher
+        let helped = experience.provenance.shown_material()
             || experience
                 .privileged
                 .iter()

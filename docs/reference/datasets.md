@@ -45,7 +45,9 @@ held-out tasks out of a dataset built from attempts that cover all of them. Its 
   `metadata.trial.calibration` and in its line of `supervision.jsonl`. It is refused where no answers are bound.
   Whatever its value, a teacher's solve (an `answer.collect` stage's `role: teacher`, shown the evidence) enters
   an `sft` dataset only, shown the student the instruction alone, and is excluded as `teacher_solve` from every
-  other objective.
+  other objective. So is an attempt of the student itself that was shown the evidence (`open_book: true`, recorded
+  in the experience's provenance), excluded as `open_book`: the policy would not have acted so on the instruction
+  alone.
 - `max_block`: the longest record in the target's tokens; a longer one is excluded and listed.
 - `thinking`: train the target to reason before it answers; off means no-think mode.
 - `validation`: `{group_by, percent}` holds out whole groups for validation, so that no group is in both files.

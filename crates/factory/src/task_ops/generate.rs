@@ -257,7 +257,7 @@ fn generate(call: &Call<'_>, abort: &Abort) -> Result<Outcome, String> {
         .ok_or_else(|| format!("{} is not pinned", p.catalogue))?;
     let catalogue = parse(text).map_err(|e| format!("{}: {e}", p.catalogue))?;
     let kinds = chosen(&p, &catalogue).map_err(|e| format!("{}: {e}", p.catalogue))?;
-    let state = tempfile::tempdir().map_err(|e| e.to_string())?;
+    let state = crate::execute::scratch_in(&call.out).map_err(|e| e.to_string())?;
     let store = source_store(&state.path().join(SOURCES_DIR));
     let offered = runtimes(
         &state.path().join("sandbox"),

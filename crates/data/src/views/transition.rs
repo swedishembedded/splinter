@@ -147,7 +147,7 @@ impl Transition {
         if !self.rendering.wants_role(conversation.as_ref()) {
             return projection.exclude(Exclusion::RoleNotWanted);
         }
-        if entry.experience.provenance.teacher {
+        if entry.experience.provenance.shown_material() {
             return projection.exclude(Exclusion::OpenBook);
         }
         if super::breaks_a_constraint(entry) {

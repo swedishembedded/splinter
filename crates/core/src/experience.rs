@@ -269,11 +269,26 @@ pub struct Provenance {
     /// whether or not the reader knows the field.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub teacher: bool,
+    /// Whether a student was prompted open-book: shown the task's grounding
+    /// material beside the instruction (reading a document it was not trained
+    /// on). It is still the student's own solve, but the policy would not have
+    /// acted so on the instruction alone, so no on-policy view learns from it
+    /// and no comparison sets it against a closed-book arm. Left out of the
+    /// canonical form when false, like [`Self::teacher`].
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub open_book: bool,
     /// When the experience was recorded, from the injected [`Clock`].
     pub created_at: String,
 }
 
 impl Provenance {
+    /// Whether the solver was shown the task's grounding material: a teacher
+    /// always is, a student when prompted open-book.
+    #[must_use]
+    pub fn shown_material(&self) -> bool {
+        self.teacher || self.open_book
+    }
+
     /// Provenance for `solver`, stamped by `clock`, with nothing else known.
     #[must_use]
     pub fn new(solver: impl Into<String>, clock: &dyn Clock) -> Self {
@@ -284,6 +299,7 @@ impl Provenance {
             prompt_digests: Vec::new(),
             attempt: None,
             teacher: false,
+            open_book: false,
             created_at: clock.utc_now(),
         }
     }

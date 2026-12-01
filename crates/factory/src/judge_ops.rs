@@ -217,7 +217,8 @@ fn labelled(views: &[std::path::PathBuf]) -> Result<(BTreeMap<String, Labelled>,
     for view in views {
         for item in read_index(view)?.items {
             let dir = view.join(&item.path);
-            restricted |= item_terms(&dir) == Some(UsagePolicy::RestrictedDua);
+            restricted |=
+                item_terms(&dir).map_err(|e| e.to_string())? == Some(UsagePolicy::RestrictedDua);
             for attempt in read_attempts(&dir)? {
                 let Some(decision) =
                     decide(&attempt.notes).filter(|d| d.strength >= Strength::Formal)

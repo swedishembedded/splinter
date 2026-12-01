@@ -267,7 +267,7 @@ fn usage_of(solution: &Solution) -> Value {
 
 impl Execute for Answer {
     fn implementation(&self) -> String {
-        format!("{ANSWER} 4")
+        format!("{ANSWER} 5")
     }
 
     fn execute(&self, call: &Call<'_>) -> Result<Outcome, String> {
@@ -331,7 +331,7 @@ fn answer(call: &Call<'_>, abort: &Abort) -> Result<Outcome, String> {
             ))
         }
     };
-    let scratch = tempfile::tempdir().map_err(|e| e.to_string())?;
+    let scratch = crate::execute::scratch_in(&call.out).map_err(|e| e.to_string())?;
     let Grading {
         environment,
         verifiers,
@@ -378,6 +378,7 @@ fn answer(call: &Call<'_>, abort: &Abort) -> Result<Outcome, String> {
                     prompt_digests: Vec::new(),
                     attempt: (p.attempts > 1).then_some(attempt),
                     teacher: p.role == Role::Teacher,
+                    open_book: p.role != Role::Teacher && p.open_book,
                     created_at: SystemClock.utc_now(),
                 };
                 solution

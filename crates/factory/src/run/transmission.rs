@@ -38,17 +38,18 @@ use crate::training::Trainer;
 /// # Errors
 /// A document tree that cannot be read: what it holds is then unknown.
 fn documents_in(view: &Path) -> Result<Vec<(String, UsagePolicy)>, String> {
-    if let Some(policy) = item_terms(view) {
+    if let Some(policy) = item_terms(view).map_err(|e| e.to_string())? {
         return Ok(vec![(view.display().to_string(), policy)]);
     }
     let index: Option<ItemIndex> = std::fs::read(view.join(ITEMS_FILE))
         .ok()
         .and_then(|bytes| serde_json::from_slice(&bytes).ok());
-    let items: Vec<_> = index
-        .iter()
-        .flat_map(|index| &index.items)
-        .filter_map(|item| Some((item.id.clone(), item_terms(&view.join(&item.path))?)))
-        .collect();
+    let mut items = Vec::new();
+    for item in index.iter().flat_map(|index| &index.items) {
+        if let Some(policy) = item_terms(&view.join(&item.path)).map_err(|e| e.to_string())? {
+            items.push((item.id.clone(), policy));
+        }
+    }
     if !items.is_empty() {
         return Ok(items);
     }

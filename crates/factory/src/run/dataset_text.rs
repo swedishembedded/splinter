@@ -152,7 +152,7 @@ pub(crate) fn produce(
     let found = read(&root, TEXT_FIELD).map_err(|e| fail(e.to_string()))?;
     let files = found.documents.len() + found.skipped.len();
     let named = label(&text.documents);
-    let state = tempfile::tempdir().map_err(io(staging.path()))?;
+    let state = crate::execute::scratch_in(staging.path()).map_err(io(staging.path()))?;
     let store = SourceStore::new(&Workspace::at(&StateRoot::new(state.path().to_path_buf())));
     let mut corpus = Corpus::new();
     // Each part's content, by the document it is.

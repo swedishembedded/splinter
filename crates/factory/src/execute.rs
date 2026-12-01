@@ -53,9 +53,21 @@ pub struct Call<'a> {
     /// Where the product is written: an empty directory.
     pub out: PathBuf,
     /// Whether the run was asked to stop. A computation that waits for a
-    /// model stops waiting once it is true ([`Call::abortable`]); whatever it
-    /// returns then, the controller commits none of it.
+    /// model stops waiting once it is true ([`Call::abortable`]). An item it
+    /// still produced whole is committed; a rejection or a failure after the
+    /// stop is the stop's, and nothing of it is committed.
     pub cancelled: &'a (dyn Fn() -> bool + Send + Sync),
+}
+
+/// A scratch directory under `parent`, a stage's staging directory: where a
+/// computation keeps working copies of the documents it reads, so that they are
+/// removed with the staging directory when the run stops or is killed and
+/// never outlive the run in the system's temporary directory. It is removed
+/// when dropped, before the product is published.
+pub(crate) fn scratch_in(parent: &std::path::Path) -> std::io::Result<tempfile::TempDir> {
+    tempfile::Builder::new()
+        .prefix("scratch-")
+        .tempdir_in(parent)
 }
 
 impl Call<'_> {

@@ -67,6 +67,7 @@ mod revisions;
 mod sampling;
 mod sft_arms;
 mod stage_concurrency;
+mod staged_text;
 mod study;
 mod task_manifests;
 mod teacher_judge;

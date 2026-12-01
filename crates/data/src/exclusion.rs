@@ -182,7 +182,7 @@ pub enum Exclusion {
     /// observation); the experience is a source of verified states only.
     HumanContext,
     /// An attempt whose solver was prompted open-book (a hint or knowledge
-    /// page beside the instruction, `provenance.teacher`): what the
+    /// page beside the instruction, `provenance.shown_material`): what the
     /// environment answered followed actions taken under context a student
     /// never sees.
     OpenBook,

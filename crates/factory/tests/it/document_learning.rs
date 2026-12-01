@@ -273,7 +273,7 @@ fn anchor_tasks_are_graded_by_code() {
             .join("anchor")
             .join(item["path"].as_str().unwrap());
         assert!(path.join("kind.json").is_file(), "{}", path.display());
-        assert_ne!(item_terms(&path), Some(UsagePolicy::RestrictedDua));
+        assert_ne!(item_terms(&path).unwrap(), Some(UsagePolicy::RestrictedDua));
     }
     let passes = |dir: &Path, index: &Value| {
         index["items"]
@@ -455,6 +455,48 @@ fn swapped_arms_of_a_paired_evaluation_are_refused() {
     let why = swapped("cand-target", "cand-target").unwrap_err();
     assert!(why.contains("wired wrongly"), "{why}");
     swapped("base-target", "cand-target").unwrap();
+}
+
+/// Reading the material and not reading it are two conditions: arms that
+/// differ in it are not compared, and arms that agree are.
+#[test]
+fn arms_that_differ_in_being_shown_the_material_are_refused() {
+    let closed = "inputs: { task: $item, candidate: $stages.sft.model }\n    with: { model: student, attempts: 8 }";
+    let compared = |base_open: bool, candidate_open: bool| {
+        let open = |on: bool, text: &str| {
+            if on {
+                text.replacen("attempts: 8 }", "attempts: 8, open_book: true }", 1)
+            } else {
+                text.to_owned()
+            }
+        };
+        let stages = assessed_stages(8, "promote: false");
+        let (head, tail) = stages.split_once("  - id: base-target").unwrap();
+        let (base, tail) = tail.split_once("  - id: cand-target").unwrap();
+        let (candidate, rest) = tail.split_once("  - id: base-anchor").unwrap();
+        assert!(candidate.contains(closed));
+        let stages = format!(
+            "{head}  - id: base-target{}  - id: cand-target{}  - id: base-anchor{rest}",
+            open(base_open, base),
+            open(candidate_open, candidate),
+        );
+        let repo = docs();
+        let run = repo.root.join("runs/shown");
+        std::fs::create_dir_all(&run).unwrap();
+        run_in(
+            &repo,
+            &recipe(MODELS, &stages).replace("KIND", "recall"),
+            &run,
+            &classroom(student(2, true), student(4, true)),
+            &FakeTrainer::default(),
+        )
+    };
+    let why = compared(false, true).unwrap_err();
+    assert!(why.contains("open-book"), "{why}");
+    let why = compared(true, false).unwrap_err();
+    assert!(why.contains("open-book"), "{why}");
+    compared(true, true).unwrap();
+    compared(false, false).unwrap();
 }
 
 /// A candidate is released when it improved on the target and did not

@@ -41,6 +41,7 @@
 //! supervised messages), `dataset.json` (the [`DatasetProduct`]) and
 //! `report.md`.
 
+mod answers;
 mod composition;
 mod control;
 mod provenance;

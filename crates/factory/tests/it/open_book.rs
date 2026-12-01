@@ -45,6 +45,7 @@ fn an_open_book_student_is_shown_the_material_and_is_not_recorded_as_a_teacher()
     for (_, item) in items(dir.path(), "reading") {
         let experience = json_of(&item.join("experience-0.json"));
         assert_ne!(experience["provenance"]["teacher"], true, "{experience}");
+        assert_eq!(experience["provenance"]["open_book"], true, "{experience}");
     }
 }
 
@@ -96,4 +97,36 @@ fn a_candidate_may_read_the_material_and_a_teacher_may_not_be_a_candidate() {
     .unwrap_err()
     .to_string();
     assert!(refused.contains("teacher"), "{refused}");
+}
+
+/// A reward dataset learns from what the policy does as it is asked: an
+/// attempt that was shown the material is not that, whoever made it.
+#[test]
+fn an_open_book_attempt_never_enters_a_reward_dataset() {
+    let roles = Roles::new([("org/author", author()), ("org/student", student())]);
+    // seed: a dataset stage states its seed; the records are not split.
+    let stages = format!(
+        "{READING}  - id: practised
+    uses: answer.collect
+    foreach: $stages.generated.tasks
+    inputs: {{ task: $item }}
+    with: {{ model: student }}
+  - id: reward
+    uses: dataset.project
+    inputs: {{ answers: [$stages.reading.answers, $stages.practised.answers] }}
+    with: {{ objective: feedback, target: student, seed: 13 }}
+"
+    );
+    let (dir, result) = run(
+        &docs(),
+        &recipe(MODELS, &stages).replace("KIND", "recall"),
+        &roles,
+        None,
+    );
+    result.unwrap();
+    let accepted = std::fs::read_to_string(dir.path().join("reward/accepted.jsonl")).unwrap();
+    assert!(accepted.contains("practised"), "{accepted}");
+    assert!(!accepted.contains("reading"), "{accepted}");
+    let excluded = std::fs::read_to_string(dir.path().join("reward/excluded.jsonl")).unwrap();
+    assert!(excluded.contains("open_book"), "{excluded}");
 }

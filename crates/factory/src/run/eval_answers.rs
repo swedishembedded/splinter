@@ -126,18 +126,58 @@ impl OperationSpec for Paired {
 /// the verdicts on its answer decide, `None` where they do not.
 type Arm = BTreeMap<(String, usize), Option<bool>>;
 
-/// The slots of the answers collection at `view`, and the solver of every
-/// answer in it.
-fn arm_of(view: &Path) -> Result<(Arm, BTreeSet<String>), String> {
-    let (mut arm, mut solvers) = (Arm::new(), BTreeSet::new());
+/// What an arm's answers were made by and under.
+struct Arms {
+    /// The slots of the answers collection.
+    slots: Arm,
+    /// The solver of every answer in it.
+    solvers: BTreeSet<String>,
+    /// Whether each answer was made open-book (shown the material) or not:
+    /// two values when the arm mixes them.
+    shown_material: BTreeSet<bool>,
+}
+
+/// The slots of the answers collection at `view`, their solvers and the
+/// condition they were asked under.
+fn arm_of(view: &Path) -> Result<Arms, String> {
+    let mut arm = Arms {
+        slots: Arm::new(),
+        solvers: BTreeSet::new(),
+        shown_material: BTreeSet::new(),
+    };
     for item in read_index(view)?.items {
         for attempt in read_attempts(&view.join(&item.path))? {
             let passed = reward(&attempt.notes).map(|r| r > 0.0);
-            arm.insert((item.id.clone(), attempt.number), passed);
-            solvers.insert(attempt.experience.provenance.solver);
+            arm.slots.insert((item.id.clone(), attempt.number), passed);
+            arm.shown_material
+                .insert(attempt.experience.provenance.shown_material());
+            arm.solvers.insert(attempt.experience.provenance.solver);
         }
     }
-    Ok((arm, solvers))
+    Ok(arm)
+}
+
+/// Why two arms cannot be compared: an arm that was shown the material on
+/// some answers and not others, or arms that were not asked under the same
+/// condition, measure reading and remembering against each other.
+fn condition_problem(baseline: &Arms, answered: &Arms) -> Option<String> {
+    let name = |shown: bool| if shown { "open-book" } else { "closed-book" };
+    let mixed = |arms: &Arms| arms.shown_material.len() > 1;
+    if mixed(baseline) || mixed(answered) {
+        return Some("an arm mixes open-book and closed-book answers".into());
+    }
+    let (base, candidate) = (
+        baseline.shown_material.first().copied(),
+        answered.shown_material.first().copied(),
+    );
+    match (base, candidate) {
+        (Some(base), Some(candidate)) if base != candidate => Some(format!(
+            "the baseline was asked {} and the candidate {}",
+            name(base),
+            name(candidate)
+        )),
+        _ => None,
+    }
 }
 
 /// Why `solvers` cannot be the answers of the arm `arm`, given the identity
@@ -230,7 +270,7 @@ fn arm_result(arm: &str, model: &str, slots: &Arm) -> ArmResult {
 
 impl Execute for Paired {
     fn implementation(&self) -> String {
-        format!("{PAIRED} 2")
+        format!("{PAIRED} 3")
     }
 
     fn execute(&self, call: &Call<'_>) -> Result<Outcome, String> {
@@ -246,13 +286,19 @@ impl Execute for Paired {
             .served_as
             .clone()
             .unwrap_or_else(|| candidate.name.clone());
-        let (baseline, base_solvers) = arm_of(one("baseline")?)?;
-        let (answered, solvers) = arm_of(one("answers")?)?;
-        for (arm, found) in [("baseline", &base_solvers), ("answers", &solvers)] {
+        let (base_arm, answered_arm) = (arm_of(one("baseline")?)?, arm_of(one("answers")?)?);
+        for (arm, found) in [
+            ("baseline", &base_arm.solvers),
+            ("answers", &answered_arm.solvers),
+        ] {
             if let Some(why) = wiring_problem(arm, found, &served, &candidate.base) {
                 return Err(format!("the {arm} input is wired wrongly: {why}"));
             }
         }
+        if let Some(why) = condition_problem(&base_arm, &answered_arm) {
+            return Err(format!("the arms are not comparable: {why}"));
+        }
+        let (baseline, answered) = (base_arm.slots, answered_arm.slots);
         let slots: BTreeSet<&(String, usize)> = baseline.keys().chain(answered.keys()).collect();
         let tasks: BTreeSet<&str> = slots.iter().map(|slot| slot.0.as_str()).collect();
         let alpha = p.decision.alpha / f64::from(p.comparisons.unwrap_or(1));

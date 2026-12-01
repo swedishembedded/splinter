@@ -153,12 +153,18 @@ pub struct ItemTerms {
     pub usage_policy: UsagePolicy,
 }
 
-/// The terms the item at `dir` carries, when it states any.
-#[must_use]
-pub fn item_terms(dir: &Path) -> Option<UsagePolicy> {
-    read_json::<ItemTerms>(&dir.join(TERMS_FILE))
-        .ok()
-        .map(|t| t.usage_policy)
+/// The terms the item at `dir` carries, when it states any: `None` where it
+/// has no [`TERMS_FILE`].
+///
+/// # Errors
+/// The file is there and cannot be read or is not terms: what an item states
+/// is then unknown, which is not the same as stating none.
+pub fn item_terms(dir: &Path) -> Result<Option<UsagePolicy>, CorpusError> {
+    let path = dir.join(TERMS_FILE);
+    if !path.is_file() {
+        return Ok(None);
+    }
+    Ok(Some(read_json::<ItemTerms>(&path)?.usage_policy))
 }
 
 /// One document.
@@ -481,6 +487,22 @@ mod reader_spec {
             std::fs::write(path, text).unwrap();
         }
         dir
+    }
+
+    /// An item's terms that cannot be read are an error, never "states none":
+    /// an unreadable file must not let a restricted document pass as free.
+    #[test]
+    fn terms_that_cannot_be_read_are_refused_and_absent_terms_are_none() {
+        let dir = tree(&[
+            ("bad/terms.json", "{not json"),
+            ("good/terms.json", r#"{"usage_policy": "restricted_DUA"}"#),
+        ]);
+        assert!(item_terms(&dir.path().join("bad")).is_err());
+        assert_eq!(
+            item_terms(&dir.path().join("good")).unwrap(),
+            Some(UsagePolicy::RestrictedDua)
+        );
+        assert_eq!(item_terms(&dir.path().join("none")).unwrap(), None);
     }
 
     fn paths(read: &Read) -> Vec<&str> {
