@@ -278,13 +278,14 @@ check: check/gates check/fmt check/clippy check/papers
 # Text gates: scripts/gates/check-<gate>.sh is the target check/gates/<gate>.
 # The two Python gates are written out. A gate that needs flags would be an
 # explicit override of its generated rule.
-GATE_NAMES := $(patsubst scripts/gates/check-%.sh,%,$(wildcard scripts/gates/check-*.sh))
+# lock-pushed reads the sibling checkouts, so it is written out below.
+GATE_NAMES := $(filter-out lock-pushed,$(patsubst scripts/gates/check-%.sh,%,$(wildcard scripts/gates/check-*.sh)))
 GATE_TARGETS := $(addprefix check/gates/,$(GATE_NAMES))
 
 ## check/gates - default: every text gate below (hygiene, headers, paths, file sizes,
 ##   citations, manifests, lock sources, repo scope, environment reads, seed literals,
 ##   crate layering, history, make target naming, roadmap index, AGENTS.md budget and paths)
-check/gates: check/gates/text-hygiene check/gates/spdx $(GATE_TARGETS)
+check/gates: check/gates/text-hygiene check/gates/spdx check/gates/lock-pushed $(GATE_TARGETS)
 
 ## check/gates/text-hygiene - ASCII punctuation, whitespace, line endings, parseable files
 check/gates/text-hygiene:
@@ -293,6 +294,10 @@ check/gates/text-hygiene:
 ## check/gates/spdx - every tracked source file carries its SPDX and copyright header
 check/gates/spdx:
 	python3 scripts/spdx/check.py $$(git ls-files)
+
+## check/gates/lock-pushed - every sven and brain revision Cargo.lock pins is on that checkout's local origin/main (SVEN_DIR, BRAIN_DIR; release-level, never fetches)
+check/gates/lock-pushed:
+	bash scripts/gates/check-lock-pushed.sh $(SVEN_DIR) $(BRAIN_DIR)
 
 ## check/gates/<gate> - run scripts/gates/check-<gate>.sh alone (one target per script)
 ##   Each script's header says what it enforces.
@@ -679,7 +684,7 @@ help:
 # Declared last so every generated list above is already defined.
 .PHONY: schemas schemas/generate help build build/crate $(BUILD_CRATE_TARGETS) test test/crate $(TEST_CRATE_TARGETS) test/e2e test/e2e/brain-sven test/families test/methods test/online test/online/watchdog test/online/watchdog/fault test/online/watchdog/clean test/online/pinned test/online/merged test/online/bench test/online/bench/prepare test/online/tools test/online/tools/tasks test/contract test/contract/brain test/contract/brain/session test/package test/worker worker worker/install fmt \
 	install package package/deb package/deb/release package/deb/publish release release/patch release/minor release/major release/notes release/publish _release/preflight _release/finalize \
-	check check/fmt check/clippy check/papers check/gates check/gates/text-hygiene check/gates/spdx $(GATE_TARGETS) \
+	check check/fmt check/clippy check/papers check/gates check/gates/text-hygiene check/gates/spdx check/gates/lock-pushed $(GATE_TARGETS) \
 	lease lease/test lease/doctor lease/gpu lease/gpu/run lease/card lease/card/run lease/worktree lease/worktree/add lease/worktree/list lease/worktree/remove \
 	env env/measure \
 	deps deps/local deps/lua deps/lua-dialects deps/tlaplus deps/lock \

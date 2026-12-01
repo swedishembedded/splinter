@@ -18,6 +18,7 @@ enforces and why.
 | `large-files` | No model artifacts or oversized files in git |
 | `linear-history` | The working branch's history is linear |
 | `lock-sources` | `Cargo.lock` pins sven and brain to their remotes |
+| `lock-pushed` | Every sven and brain revision `Cargo.lock` pins is an ancestor of that checkout's local `origin/main` (never fetched); run by `make check`, not by the commit hook, so work is not blocked before the owner pushes the dependency first |
 | `make-targets` | Target naming and self-documentation |
 | `manifests` | Every Cargo manifest parses |
 | `no-doc-citations` | Code does not cite a `docs/` or `.agents/` file path; state the fact inline or link by URL |
