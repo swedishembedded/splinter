@@ -960,8 +960,11 @@ by it, gated by the `calibration` input: the judge's verdict stands only where
 its measured precision on that verdict (pass or fail) reaches `min_precision`
 (0.9 when not given), and abstains otherwise. A kind graded by a judge alone is
 refused where no judge is given. A stage may bind the answers of an earlier stage
-as `completes` (run once per task): it keeps the items that stage answered as
-they are and answers the tasks that stage rejected. Validation refuses a judge
+as `completes` (run once per task): it keeps the items that stage answered and
+code decided as they are, grades again with its own verifiers, the judge among
+them, the answers code left undecided (every verdict abstained, or only a
+constraint such as a grounding check passed), as that stage gave them and without
+asking the model again, and answers the tasks that stage rejected. Validation refuses a judge
 that is the model of the stage's `model` role, under whatever role name, and a
 `judge.calibrate` whose judge is the model of an answer stage feeding it. The
 calibration is the product of

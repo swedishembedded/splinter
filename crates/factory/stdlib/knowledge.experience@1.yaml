@@ -3,12 +3,14 @@
 #
 # What a model does with the practice tasks. The student answers each task closed-book, several times, graded by code:
 # its passes and fails are the experience a preference or policy-gradient dataset is made of. The teacher answers every
-# task shown the evidence it rests on, graded by code; a kind only a judge can grade is left to the judged stage below,
-# and a task with no evidence the teacher can be shown is left out and listed. The judge is calibrated against the
-# verdicts of code on the student's answers and on the teacher's: the teacher's open-book answers are mostly right, so
-# they supply the labelled passes a student that knows little cannot. A judged verdict stands only where the
-# calibration shows it precise. The judged teacher stage keeps the answers code graded and answers, with the judge,
-# only the tasks code could not grade; its verified answers are what a student is taught from.
+# task shown the evidence it rests on, graded by the code its kind names alone; an answer that code does not decide
+# (a kind only a judge can grade, a grounding check that only finds nothing invented, a recall answered at length) is
+# left to the judged stage below, and a task with no evidence the teacher can be shown is left out and listed. The
+# judge is calibrated against the verdicts of code on the student's answers and on the teacher's: the teacher's
+# open-book answers are mostly right, so they supply the labelled passes a student that knows little cannot. A judged
+# verdict stands only where the calibration shows it precise. The judged teacher stage keeps the answers code decided
+# and grades again, with every verifier of its kind and the judge among them, the answers code left undecided, as the
+# teacher gave them: the teacher answers each task once. Its verified answers are what a student is taught from.
 schema: splinter.recipe/v2
 name: knowledge.experience
 summary: student practice answers, a judge calibrated on code-graded answers, and the teacher's answers, judged where code cannot grade

@@ -320,6 +320,21 @@ found five defects; each has a regression test written first.
   model (`--checkpoint`, its own port, `--ctx`, `--max-batch`) and the matching
   `connections:`.
 
+### Defects an expert review and a second local run found
+
+- `completes` carried over answers code never decided. `answer.collect` linked
+  every item the earlier stage produced, so a kind whose verifiers are a judge
+  beside code (the standard catalogue's `summary`, `unanswerable` and
+  `false-premise`, whose grounding check passes only as a constraint; recall,
+  whose stated check abstains on a long answer) was produced by the code-only
+  teacher stage with no deciding verdict and linked unchanged by the judged
+  one: with `min_strength: judged` none reached SFT. A stage that completes
+  another now links an item only when the verdicts of every attempt decide
+  (`splinter_store::decision::reward`); otherwise it grades the stored
+  experience again with its own full verifier set, the judge among them,
+  without a second solve (one teacher answer per task; the stored usage is
+  copied). Test: `tests/it/completes.rs`.
+
 ## The two paths every change is held to
 
 - **GPU-free smoke (minutes, in `make test`).** The factory tests on scripted

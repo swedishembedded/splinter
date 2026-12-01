@@ -13,6 +13,7 @@ mod cancellation;
 mod catalogue;
 mod champion_release;
 mod closed_book;
+mod completes;
 mod concurrent_passes;
 mod corpus;
 mod curriculum;

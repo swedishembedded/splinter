@@ -18,10 +18,13 @@
 //! trained on) and stays a student. A candidate bound to the stage serves the stage's model
 //! from its adapter, so an exam asks what training made. A judge grades what
 //! code cannot, behind the calibration it was measured by; a stage that
-//! binds the answers of an earlier stage as `completes` keeps those it holds
-//! and answers only the tasks that stage rejected, so the judge is asked
-//! about no more than code could not decide.
+//! binds the answers of an earlier stage as `completes` keeps the answers code
+//! decided as they are, grades again with its own verifiers (the judge among
+//! them) the answers code left undecided, as stored, and answers only the
+//! tasks that stage rejected. The model is asked once per task, and the judge
+//! is asked about no more than code could not decide.
 
+use std::path::PathBuf;
 use std::time::Duration;
 
 use schemars::{schema_for, JsonSchema};
@@ -41,7 +44,9 @@ use splinter_knowledge::corpus::TERMS_FILE;
 use splinter_knowledge::material::teacher_material;
 
 use super::grading::{grading, item_kind, Grading};
-use super::{attempt_file, port, source_store, write, SOURCES_DIR, TASK_FILE};
+use super::{
+    attempt_file, port, read_attempts, source_store, write, Attempt, SOURCES_DIR, TASK_FILE,
+};
 use crate::execute::ModelRuntime;
 use crate::execute::{Call, Execute, Outcome};
 use crate::judge_ops::{read_calibration, DEADLINE_SECONDS, STOPPED};
@@ -208,23 +213,42 @@ fn calibrated_judge(
     Ok(Some(Box::new(gated)))
 }
 
-/// Keeps the answers an earlier stage already made to this item, when the
-/// stage binds them as `completes` and that stage answered it: the item is
-/// linked as it is and nothing is asked again. An item the earlier stage
-/// rejected is answered here.
-fn carry_over(call: &Call<'_>) -> Result<bool, String> {
+/// The answers an earlier stage made to this item, bound as `completes`.
+struct Earlier {
+    /// The earlier stage's item.
+    dir: PathBuf,
+    attempts: Vec<Attempt>,
+}
+
+impl Earlier {
+    /// Whether code alone decided every attempt, so that nothing is left for
+    /// this stage's judge to say. An attempt no verdict decided (the
+    /// verifiers abstained, or only a constraint passed) is graded again.
+    fn decided(&self) -> bool {
+        !self.attempts.is_empty()
+            && self
+                .attempts
+                .iter()
+                .all(|a| splinter_store::decision::reward(&a.notes).is_some())
+    }
+}
+
+/// The earlier stage's answers to this item, when the stage binds them as
+/// `completes` and that stage produced the item.
+fn earlier_answers(call: &Call<'_>) -> Result<Option<Earlier>, String> {
     let Some(earlier) = call.inputs.get("completes").and_then(|v| v.first()) else {
-        return Ok(false);
+        return Ok(None);
     };
     let id = call
         .item
         .as_deref()
         .ok_or("completes carries over answers item by item: run the stage once per task")?;
     let Some(answered) = read_index(earlier)?.items.into_iter().find(|i| i.id == id) else {
-        return Ok(false);
+        return Ok(None);
     };
-    crate::tree::link_tree(&earlier.join(&answered.path), &call.out).map_err(|e| e.to_string())?;
-    Ok(true)
+    let dir = earlier.join(&answered.path);
+    let attempts = read_attempts(&dir)?;
+    Ok(Some(Earlier { dir, attempts }))
 }
 
 /// What one attempt cost, as the provider reported it: a figure it did not
@@ -243,7 +267,7 @@ fn usage_of(solution: &Solution) -> Value {
 
 impl Execute for Answer {
     fn implementation(&self) -> String {
-        format!("{ANSWER} 3")
+        format!("{ANSWER} 4")
     }
 
     fn execute(&self, call: &Call<'_>) -> Result<Outcome, String> {
@@ -255,7 +279,9 @@ impl Execute for Answer {
 /// are dropped where they wait once `abort` is set.
 fn answer(call: &Call<'_>, abort: &Abort) -> Result<Outcome, String> {
     let p = answer_params(call.params)?;
-    if carry_over(call)? {
+    let earlier = earlier_answers(call)?;
+    if let Some(earlier) = earlier.as_ref().filter(|e| e.decided()) {
+        crate::tree::link_tree(&earlier.dir, &call.out).map_err(|e| e.to_string())?;
         return Ok(Outcome::Produced);
     }
     let model = call
@@ -313,35 +339,52 @@ fn answer(call: &Call<'_>, abort: &Abort) -> Result<Outcome, String> {
         Ok(grading) => grading,
         Err(why) => return Ok(Outcome::Rejected(why)),
     };
-    for attempt in 0..p.attempts {
-        let solution = call
-            .runtime
-            .get()?
-            .block_on(abort.guard(solve_prompted(
-                &task,
-                &prompt,
-                &environment,
-                model.provider.clone(),
-                SolveOptions::new(Duration::from_secs(p.deadline_seconds)),
-            )))
-            .map_err(|_| STOPPED.to_owned())?
-            .map_err(|e| e.to_string())?;
-        write(
-            &call.out.join(attempt_file("usage", attempt)),
-            &usage_of(&solution),
-        )?;
-        let provenance = Provenance {
-            solver: model.identity.clone(),
-            generator: None,
-            policy: None,
-            prompt_digests: Vec::new(),
-            attempt: (p.attempts > 1).then_some(attempt),
-            teacher: p.role == Role::Teacher,
-            created_at: SystemClock.utc_now(),
+    // Answers the earlier stage left undecided are graded again as they are
+    // stored: the model is asked once per task, whatever stage grades it.
+    let attempts = earlier.as_ref().map_or(p.attempts, |e| {
+        u32::try_from(e.attempts.len()).unwrap_or(u32::MAX)
+    });
+    for attempt in 0..attempts {
+        let experience = match &earlier {
+            Some(earlier) => {
+                let stored = earlier.dir.join(attempt_file("usage", attempt));
+                if stored.is_file() {
+                    std::fs::copy(&stored, call.out.join(attempt_file("usage", attempt)))
+                        .map_err(|e| format!("{}: {e}", stored.display()))?;
+                }
+                earlier.attempts[attempt as usize].experience.clone()
+            }
+            None => {
+                let solution = call
+                    .runtime
+                    .get()?
+                    .block_on(abort.guard(solve_prompted(
+                        &task,
+                        &prompt,
+                        &environment,
+                        model.provider.clone(),
+                        SolveOptions::new(Duration::from_secs(p.deadline_seconds)),
+                    )))
+                    .map_err(|_| STOPPED.to_owned())?
+                    .map_err(|e| e.to_string())?;
+                write(
+                    &call.out.join(attempt_file("usage", attempt)),
+                    &usage_of(&solution),
+                )?;
+                let provenance = Provenance {
+                    solver: model.identity.clone(),
+                    generator: None,
+                    policy: None,
+                    prompt_digests: Vec::new(),
+                    attempt: (p.attempts > 1).then_some(attempt),
+                    teacher: p.role == Role::Teacher,
+                    created_at: SystemClock.utc_now(),
+                };
+                solution
+                    .into_experience(task.clone(), provenance)
+                    .map_err(|e| e.to_string())?
+            }
         };
-        let experience = solution
-            .into_experience(task.clone(), provenance)
-            .map_err(|e| e.to_string())?;
         let report = verifiers
             .run(&task, &experience)
             .map_err(|e| e.to_string())?;
