@@ -503,14 +503,31 @@ fn a_standard_workflow_is_planned_on_its_own_and_names_everything_it_still_needs
     ] {
         assert!(text.contains(missing), "{missing:?} in {text}");
     }
-    // A seed that is not given is drawn and said, never a stated default,
-    // so it is not among what is missing.
-    assert!(
-        text.contains("no --param holdout_seed given, using seed")
-            && !text.contains("holdout_seed has no value"),
-        "{text}"
-    );
+    // A seed that is not given is drawn, never a stated default, so it is
+    // not among what is missing.
+    assert!(!text.contains("holdout_seed has no value"), "{text}");
     let (code, text) = repo.run(&["plan", "std:nothing@1"]);
     assert_ne!(code, 0, "{text}");
     assert!(text.contains("no standard workflow nothing@1"), "{text}");
+}
+
+/// A plan or a validation only checks a recipe: the seed it had to draw is
+/// not the one a later run draws, so it says the seed is drawn when the run
+/// starts and names none.
+#[test]
+fn a_plan_does_not_claim_a_seed_the_run_will_not_use() {
+    let repo = Repository::new("seeded-plan");
+    write(
+        &repo.root.join("recipes/seeded.yaml"),
+        "schema: splinter.recipe/v2\nname: seeded\nparams:\n  seed: { type: integer }\nstages: []\n",
+    );
+    for command in ["plan", "validate"] {
+        let (code, text) = repo.run(&[command, "recipes/seeded.yaml"]);
+        assert_eq!(code, 0, "{text}");
+        assert!(
+            text.contains("no --param seed given: a seed is drawn when the run starts"),
+            "{text}"
+        );
+        assert!(!text.contains("using seed"), "{text}");
+    }
 }

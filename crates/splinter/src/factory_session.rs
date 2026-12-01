@@ -315,10 +315,22 @@ pub(crate) fn bound(config: &Config, args: &BindingArgs) -> Result<Bindings, Err
     .map_err(refused)
 }
 
+/// `recipe` resolved for a run that is about to start: the seeds it drew are
+/// the run's, and are said so that passing them back reproduces it.
+fn resolve_seeded(config: &Config, recipe: &Path, bindings: &Bindings) -> Result<Resolved, Error> {
+    let resolution = resolve_recipe(config, recipe, bindings).map_err(refused)?;
+    for (name, seed) in &resolution.drawn_seeds {
+        eprintln!(
+            "no --param {name} given, using seed {seed} (pass --param {name}={seed} to reproduce)"
+        );
+    }
+    Ok(resolution.resolved)
+}
+
 /// `run`.
 pub fn run_recipe(config: &Config, json: bool, args: &RunArgs) -> Result<Exit, Error> {
     let bindings = bound(config, &args.bindings)?;
-    let resolved = resolve_recipe(config, &args.recipe, &bindings).map_err(refused)?;
+    let resolved = resolve_seeded(config, &args.recipe, &bindings)?;
     execute(config, json, &resolved, &args.out)
 }
 
@@ -341,7 +353,7 @@ pub fn cancel(dir: &Path) -> Result<Exit, Error> {
 /// `fork`.
 pub fn fork(config: &Config, json: bool, args: &ForkArgs) -> Result<Exit, Error> {
     let bindings = bound(config, &args.bindings)?;
-    let resolved = resolve_recipe(config, &args.recipe, &bindings).map_err(refused)?;
+    let resolved = resolve_seeded(config, &args.recipe, &bindings)?;
     let sources: Vec<&Path> = args.runs.iter().map(PathBuf::as_path).collect();
     let forked = run::fork_from(&sources, &args.out).map_err(refused)?;
     report_fork(&forked, &sources);

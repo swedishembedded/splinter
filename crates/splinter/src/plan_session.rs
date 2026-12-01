@@ -62,7 +62,14 @@ impl Report for PlanReport<'_> {
 /// The recipe of `args`, bound and resolved.
 fn resolved_recipe(config: &Config, args: &RecipeArgs) -> Result<Resolved, Error> {
     let bindings = crate::factory_session::bound(config, &args.bindings)?;
-    resolve_recipe(config, &args.recipe, &bindings).map_err(refused)
+    let resolution = resolve_recipe(config, &args.recipe, &bindings).map_err(refused)?;
+    // Nothing runs here, so the draw is only what let the recipe resolve.
+    for (name, _) in &resolution.drawn_seeds {
+        eprintln!(
+            "no --param {name} given: a seed is drawn when the run starts (pass --param {name}=N to fix it)"
+        );
+    }
+    Ok(resolution.resolved)
 }
 
 /// `validate` and `plan`.

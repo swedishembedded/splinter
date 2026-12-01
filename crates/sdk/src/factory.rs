@@ -235,6 +235,18 @@ pub fn bindings_of(
     Ok(from_file.over(flags))
 }
 
+/// A recipe resolved, and the seeds that were drawn for it.
+#[derive(Debug)]
+pub struct Resolution {
+    /// The recipe, bound and resolved.
+    pub resolved: Resolved,
+    /// Each seed parameter the bindings left unstated, with the value drawn
+    /// for it: passing `--param NAME=VALUE` reproduces the run. The caller
+    /// says them; a resolution that is only checked (`validate`, `plan`) is
+    /// not a run, and what it drew is not what a later run will draw.
+    pub drawn_seeds: Vec<(String, u64)>,
+}
+
 /// The recipe at `recipe` (relative to the working directory, the task
 /// repository) or the standard workflow `std:NAME@N`, bound by `bindings`
 /// and resolved with this machine's connections.
@@ -246,7 +258,7 @@ pub fn resolve_recipe(
     config: &Config,
     recipe: &Path,
     bindings: &Bindings,
-) -> Result<Resolved, SetupError> {
+) -> Result<Resolution, SetupError> {
     let text = match recipe.to_str().and_then(|r| r.strip_prefix(stdlib::PREFIX)) {
         Some(name) => stdlib::workflow(name).map(str::to_owned).ok_or_else(|| {
             let known: Vec<&str> = stdlib::WORKFLOWS.iter().map(|(n, _)| *n).collect();
@@ -264,19 +276,19 @@ pub fn resolve_recipe(
         }
     };
     let mut bindings = bindings.clone();
-    for (name, seed) in bindings.draw_seeds(&text, || splinter_model::seed::draw().value())? {
-        eprintln!(
-            "no --param {name} given, using seed {seed} (pass --param {name}={seed} to reproduce)"
-        );
-    }
+    let drawn_seeds = bindings.draw_seeds(&text, || splinter_model::seed::draw().value())?;
     let bound = apply(&text, &bindings)?;
-    Ok(resolve_bound(
+    let resolved = resolve_bound(
         &config.working_dir,
         &bound,
         connections_of(config, &config.working_dir)?,
         &machine_of(config)?,
         &bindings.bound_inputs(),
-    )?)
+    )?;
+    Ok(Resolution {
+        resolved,
+        drawn_seeds,
+    })
 }
 
 /// The run in `run` resolved again from the repository and recipe it was
