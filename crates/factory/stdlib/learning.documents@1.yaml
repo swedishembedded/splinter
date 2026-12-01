@@ -43,7 +43,7 @@ params:
   min_strength: { type: string, default: judged }
   max_block: { type: integer, default: 2048 }
   method: { type: string, default: lora }
-  min_records: { type: integer, default: 50, description: "the fewest training records a stage's dataset may hold for it to train; a corpus below it ends the run at its datasets and exports (as train=false does), saying how many records it got and this floor" }
+  min_records: { type: integer, default: 50, description: "the fewest supervised training records the supervised stage's dataset may hold for it to train (continued pretraining needs one block); a corpus below it ends the run at its datasets and exports (as train=false does), saying how many records it got and this floor" }
   replay_share: { type: number, default: 0.3, description: "the share of the supervised stage's training draws taken from the base's own code-verified answers to anchor tasks, so that training on a few records does not cost what the base could do" }
   replay_tasks: { type: integer, default: 48, description: "how many anchor tasks the base answers for the supervised stage to rehearse; none is a task the retention comparison asks" }
   replay_kinds: { type: array, default: [arithmetic], description: "the anchor kinds the replay rehearses; the other kind is never rehearsed, so retention on it measures what training on the documents cost, apart from what the replay protected. Leave at least one of arithmetic and format out" }

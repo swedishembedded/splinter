@@ -258,6 +258,14 @@ pub(crate) fn produce(
         .params::<crate::ops::TrainParams>()
         .map_err(|e| stage_error(&stage.key, e))?
         .min_records;
+    // The floor counts supervised records. Continued pretraining reads text in
+    // blocks, a corpus of a few long ones is a corpus, and what that stage
+    // needs is a block.
+    let floor = if dataset.objective == "cpt" {
+        floor.map(|_| 1)
+    } else {
+        floor
+    };
     if let Some(floor) = floor {
         let records = records_in(&view.join(&dataset.train.path))?;
         if records < floor {

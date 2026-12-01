@@ -686,6 +686,47 @@ fn a_run_below_the_record_floor_ends_at_its_datasets_and_says_why() {
     assert!(report.contains("1000"), "{report}");
 }
 
+/// The record floor counts supervised records: continued pretraining reads
+/// text in blocks, a few long ones, and a floor of records it cannot meet
+/// would end a run that has what that stage needs.
+#[test]
+fn the_record_floor_counts_supervised_records_not_the_blocks_of_continued_pretraining() {
+    let with_cpt = |floor: usize| {
+        document_learning_with(move |recipe| {
+            recipe.replace(
+                "min_records: 1,",
+                &format!("min_records: {floor}, cpt: true,"),
+            )
+        })
+    };
+    let lines = |learned: &Learned, stage: &str| {
+        std::fs::read_to_string(learned.out.join(stage).join("train.jsonl"))
+            .unwrap()
+            .lines()
+            .filter(|l| !l.trim().is_empty())
+            .count()
+    };
+    let probe = with_cpt(1);
+    let (blocks, records) = (
+        lines(&probe, "learn.datasets.cpt"),
+        lines(&probe, "learn.datasets.sft"),
+    );
+    assert!(
+        blocks < records,
+        "the premise: {blocks} blocks, {records} records"
+    );
+    let learned = with_cpt(records);
+    assert!(
+        learned.manifest.halted.is_empty(),
+        "{:?}",
+        learned.manifest.halted
+    );
+    assert_eq!(
+        learned.trained, 2,
+        "continued pretraining and the supervised stage"
+    );
+}
+
 /// A base that passes no anchor task leaves nothing to rehearse: the
 /// supervised stage trains on its dataset alone, and the run says that the
 /// replay was empty and why, as it does not fail.
