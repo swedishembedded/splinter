@@ -152,25 +152,34 @@ fn a_record_floor_is_a_parameter_of_both_training_stages() {
     }
 }
 
-/// The replay's answers wait for the record floor: a run that cannot train
-/// asks the base nothing for them.
+/// The replay's answers and continued pretraining wait for the record floor,
+/// as an ordering only: the compiled plan has them after the floor stage and
+/// binds nothing of it, so what the floor reads is no part of their identity.
 #[test]
-fn the_replay_answers_wait_for_the_supervised_datasets_record_floor() {
-    let all = graph::parse(workflow("learning.documents@1").unwrap()).unwrap();
-    let floor = all.stages.iter().find(|s| s.id == "sft_floor").unwrap();
-    assert_eq!(floor.uses, "dataset.floor");
-    assert_eq!(floor.params["min_records"], "$params.min_records");
-    let answers = all
-        .stages
-        .iter()
-        .find(|s| s.id == "replay_answers")
-        .unwrap();
-    assert_eq!(
-        answers.inputs.get("after"),
-        Some(&graph::Binding::Many(vec![
-            "$stages.sft_floor.floor".to_owned()
-        ]))
+fn the_replay_answers_and_continued_pretraining_wait_for_the_record_floor_and_bind_nothing_of_it() {
+    // The workflow's unbound roles, inputs and seed are problems of a plan
+    // nobody bound; the stages and what they wait for are compiled all the same.
+    let (plan, _unbound) = graph::compile_partly(
+        workflow("learning.documents@1").unwrap(),
+        &splinter_factory::ops::registry(),
+        &|path| splinter_factory::stdlib::load(path, &|p| Err(format!("{p}: no such file"))),
+    )
+    .unwrap();
+    let stage = |id: &str| plan.stages.iter().find(|s| s.id == id).unwrap();
+    assert_eq!(stage("sft_floor").operation, "dataset.floor");
+    let waiting = stage("replay_answers");
+    assert!(waiting.depends_on.contains(&"sft_floor".to_owned()));
+    assert!(
+        waiting.inputs.values().flatten().all(|source| !matches!(
+            source,
+            graph::Source::Stage { stage, .. } if stage == "sft_floor"
+        )),
+        "replay_answers binds a product of the floor"
     );
+    // Continued pretraining is left out by default; the recipe still orders it.
+    let recipe = graph::parse(workflow("learning.documents@1").unwrap()).unwrap();
+    let cpt = recipe.stages.iter().find(|s| s.id == "cpt_train").unwrap();
+    assert_eq!(cpt.after, ["sft_floor"]);
 }
 
 /// The supervised stage rehearses the base's own code-verified answers to

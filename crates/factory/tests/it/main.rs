@@ -21,6 +21,7 @@ mod curriculum;
 mod dataset_extend;
 mod dataset_import;
 mod document_learning;
+mod document_replay;
 mod document_template;
 mod document_workflows;
 mod endpoint_slots;

@@ -209,16 +209,14 @@ impl Factory<'_> {
                 match result {
                     Ok(entry) => {
                         ledger.completed.insert(stages[index].key.as_str());
-                        if stages[index].operation == names::TRAIN
-                            || stages[index].operation == crate::floor_op::DATASET_FLOOR
-                        {
-                            if let Some(reason) = super::training::halted(&self.view(&entry.key)) {
-                                ledger.halted.push(Halted {
-                                    stage: entry.key.clone(),
-                                    reason,
-                                });
-                                ledger.block_dependents();
-                            }
+                        // Any product may say that it ended the run: a
+                        // trainer below its record floor, a floor stage.
+                        if let Some(reason) = super::training::halted(&self.view(&entry.key)) {
+                            ledger.halted.push(Halted {
+                                stage: entry.key.clone(),
+                                reason,
+                            });
+                            ledger.block_dependents();
                         }
                         entries[index] = Some(entry);
                     }

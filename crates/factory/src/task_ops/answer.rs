@@ -144,12 +144,6 @@ impl OperationSpec for Answer {
                 optional("calibration", ArtifactKind::Files),
                 optional("candidate", ArtifactKind::Model),
                 optional("completes", ArtifactKind::Files),
-                // Products the stage waits for and reads nothing of: one that
-                // halted the run (`dataset.floor`) keeps the model unasked.
-                Port {
-                    many: true,
-                    ..optional("after", ArtifactKind::Files)
-                },
             ],
             outputs: vec![port("answers", ArtifactKind::Files, false)],
             parameters: serde_json::to_value(schema_for!(AnswerParams)).unwrap_or(Value::Null),

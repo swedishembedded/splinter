@@ -298,9 +298,10 @@ impl Compiler<'_> {
         if stage.foreach.is_some()
             || stage.concurrency.is_some()
             || stage.tolerate_failed_items.is_some()
+            || !stage.after.is_empty()
         {
             self.problems.push(format!(
-                "stage {id}: a subrecipe runs once; foreach, concurrency and tolerate_failed_items belong on its stages"
+                "stage {id}: a subrecipe runs once; foreach, concurrency, tolerate_failed_items and after belong on its stages"
             ));
         }
         let Some(path) = with.get("recipe").and_then(Value::as_str) else {
@@ -429,4 +430,22 @@ impl Compiler<'_> {
         }
         self.ports.insert(id.to_owned(), ports);
     }
+}
+
+/// `params` with every role it names replaced by the top recipe's role of
+/// the scope (a subrecipe's roles are the outer recipe's).
+pub(super) fn rename_roles(params: &Value, roles: &[String], scope: &Scope<'_>) -> Value {
+    let mut out = params.clone();
+    if let Value::Object(map) = &mut out {
+        for value in map.values_mut() {
+            if let Some(role) = value.as_str() {
+                if roles.iter().any(|r| r == role) {
+                    if let Some(top) = scope.models.get(role) {
+                        *value = Value::from(top.clone());
+                    }
+                }
+            }
+        }
+    }
+    out
 }

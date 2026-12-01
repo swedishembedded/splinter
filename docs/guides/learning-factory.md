@@ -88,6 +88,11 @@ names its inputs (files of the repository), binds model roles, and lists stages:
 each names the operation it `uses`, binds the operation's inputs to products of
 the recipe (`$inputs.NAME`) or of stages above it (`$stages.ID.PORT`), and gives
 the operation's parameters under `with:`. A stage's id is its key in the run.
+A stage may also say `after: [ID, ...]`: stages above it that it waits for and
+binds nothing of. `after` is an ordering only, so it is no part of the stage's
+identity: what the stages it waits for made does not change what it computes. A
+stage that a false `when:` left out is not waited for, and a stage whose product
+ended the run (below) is never followed by one that waits for it.
 
 ```yaml
 schema: splinter.recipe/v2
@@ -162,7 +167,7 @@ outputs: { dataset: $stages.sft.dataset }
 | `knowledge.admit` | `sections`, `proposals` | `knowledge` |
 | `knowledge.query` | `sections` | `passages` |
 | `task.generate` | `documents` (one or more) | `tasks` |
-| `answer.collect` | `task`, `calibration` (optional), `candidate` (a model, optional), `completes` (optional), `after` (optional, any number) | `answers` |
+| `answer.collect` | `task`, `calibration` (optional), `candidate` (a model, optional), `completes` (optional) | `answers` |
 | `task.gradable` | `tasks`, `calibration` (optional) | `tasks` |
 | `judge.calibrate` | `answers` (one or more) | `calibration` |
 | `environment.build` | `documents` (optional) | `environments` |
@@ -957,9 +962,12 @@ not).
 `dataset.floor` (`min_records`) reads a dataset and ends the run at its datasets
 and exports, saying how many records it holds and the floor, when it holds fewer
 (as `model.train`'s own `min_records` does, with the same rule for continued
-pretraining). A stage that lists its product in `answer.collect`'s `after` port
-does not run once it has halted, so a run that cannot train asks no model the
-answers only a trained candidate would rehearse.
+pretraining). A stage that names it in its `after` does not run once it has
+halted (any stage's product that carries `halted.json` ends the run there), so a
+run that cannot train asks no model the answers only a trained candidate would
+rehearse and spends no continued-pretraining job. The floor stage's own
+identity changes with the supervised data, and the stages that wait for it do
+not: the base's answers to the anchor tasks are asked once.
 
 One operation answers in three ways. With `role: teacher` the model is shown the
 task's evidence beside the instruction (the passages its evidence falls in, its

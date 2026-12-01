@@ -14,7 +14,7 @@
 //! `min_records`) learns it only when the training stage runs, after every
 //! stage that feeds the training stage has spent its model calls. This stage
 //! reads the same dataset and applies the same floor ahead of them: a stage
-//! that lists its product in an `after` port does not run once this stage has
+//! that names this stage in its `after` does not run once this stage has
 //! halted the run, and the product says so as a training stage's does.
 
 use schemars::{schema_for, JsonSchema};

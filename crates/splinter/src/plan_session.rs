@@ -128,6 +128,9 @@ struct ExpandedStage {
     concurrency: u32,
     #[serde(skip_serializing_if = "Option::is_none")]
     tolerate_failed_items: Option<serde_json::Value>,
+    /// The stages it waits for and binds nothing of (the recipe's `after`).
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    after: Vec<String>,
     params: serde_json::Value,
 }
 
@@ -154,6 +157,24 @@ pub fn plan_expanded(config: &Config, json: bool, args: &RecipeArgs) -> Result<E
     Ok(Exit::Ok)
 }
 
+/// The stages `stage` waits for without consuming a product of them.
+fn ordering_only(stage: &splinter_sdk::factory::plan::PlannedStage) -> Vec<String> {
+    let consumed = |id: &String| {
+        stage
+            .inputs
+            .values()
+            .flatten()
+            .chain(stage.foreach.iter())
+            .any(|source| matches!(source, Source::Stage { stage, .. } if stage.as_str() == id.as_str()))
+    };
+    stage
+        .depends_on
+        .iter()
+        .filter(|id| !consumed(id))
+        .cloned()
+        .collect()
+}
+
 /// Every compiled stage of `resolved` in full, as `plan --expanded` shows it.
 pub fn emit_expanded(json: bool, resolved: &Resolved) {
     let stages = resolved
@@ -175,6 +196,7 @@ pub fn emit_expanded(json: bool, resolved: &Resolved) {
                 .tolerate_failed_items
                 .as_ref()
                 .and_then(|f| serde_json::to_value(f).ok()),
+            after: ordering_only(stage),
             params: stage.params.clone(),
         })
         .collect();

@@ -60,8 +60,8 @@ use splinter_core::factory::operation::{plain_name, ArtifactKind, Port};
 use crate::recipe::{ModelRef, RecipeError};
 use crate::registry::Registry;
 
-mod champions;
 mod profiles;
+mod waits;
 mod workflow;
 
 pub use workflow::{ParamSpec, ParamType};
@@ -160,6 +160,13 @@ pub struct StageSpec {
     /// consuming it is refused.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub when: Option<Value>,
+    /// Ids of stages above this one it waits for and binds nothing of: it
+    /// runs only once they completed, and not at all when one of them ended
+    /// the run (`halted.json`). They are an ordering, never an input, so they
+    /// are no part of what its identity is made of. A stage left out by its
+    /// `when:` is not waited for.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub after: Vec<String>,
 }
 
 fn empty_object() -> Value {
@@ -482,7 +489,7 @@ impl Compiler<'_> {
             }
         }
         let roles = operation.model_roles(&given);
-        let params = rename_roles(&given, &roles, scope);
+        let params = workflow::rename_roles(&given, &roles, scope);
         let mut models: Vec<String> = roles
             .iter()
             .filter_map(|role| scope.models.get(role).cloned())
@@ -571,6 +578,7 @@ impl Compiler<'_> {
             })
             .collect();
         depends_on.remove(id);
+        depends_on.extend(self.waited_for(id, stage, scope));
         self.ports.insert(
             id.to_owned(),
             descriptor
@@ -616,24 +624,6 @@ impl Compiler<'_> {
                 .push(format!("stage {id}: {}: {why}", port.name)),
         }
     }
-}
-
-/// `params` with every role it names replaced by the top recipe's role of
-/// the scope (a subrecipe's roles are the outer recipe's).
-fn rename_roles(params: &Value, roles: &[String], scope: &Scope<'_>) -> Value {
-    let mut out = params.clone();
-    if let Value::Object(map) = &mut out {
-        for value in map.values_mut() {
-            if let Some(role) = value.as_str() {
-                if roles.iter().any(|r| r == role) {
-                    if let Some(top) = scope.models.get(role) {
-                        *value = Value::from(top.clone());
-                    }
-                }
-            }
-        }
-    }
-    out
 }
 
 fn port_names(ports: &[Port]) -> String {
