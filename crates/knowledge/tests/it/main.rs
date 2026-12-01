@@ -34,6 +34,7 @@ mod factory_repositories;
 mod factory_store;
 mod fuzz;
 mod generation_calls;
+mod generation_corrections_fit;
 mod history_tasks;
 mod plugin_matrix;
 mod redact;

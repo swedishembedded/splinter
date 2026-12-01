@@ -16,6 +16,7 @@ use std::time::Instant;
 use splinter_core::digest::Digest;
 use splinter_core::experience::{PrivilegedKind, Task};
 use splinter_knowledge::tasks::dedup::{contradictions, Asked};
+pub use splinter_knowledge::tasks::MAX_CORRECTIONS;
 use splinter_knowledge::tasks::{Catalogue, GenerationPolicy, Rejection, TaskKind};
 use splinter_store::tasks::TaskEntry;
 
@@ -34,10 +35,6 @@ pub const MIN_ADMISSION_RATE: f64 = 0.1;
 /// How often a kind's proposals are refused for one reason before the
 /// generator is told to correct it.
 pub const MIN_REFUSALS_BEFORE_CORRECTING: usize = 3;
-
-/// The most corrections a request carries for one kind: more is a list the
-/// model does not follow.
-pub const MAX_CORRECTIONS: usize = 2;
 
 /// How an admitted task came to be, as its set entry records it.
 pub(super) struct Provenance<'a> {

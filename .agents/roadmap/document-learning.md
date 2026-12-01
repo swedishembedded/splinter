@@ -270,6 +270,14 @@ found five defects; each has a regression test written first.
   spread over the part), and those sections are then put in windows sized to
   the generator's context. Test: `tests/it/context_window.rs` in the
   pipelines crate.
+  A retry after refusals carries corrections in its brief: the brief
+  keeps the newest `MAX_CORRECTIONS` (2) distinct pieces of advice however many
+  refusals a caller passes (`crates/knowledge/src/tasks/corrections.rs`), and
+  `shown_windows` reserves the bytes of the longest such corrections beside
+  the brief, so no retry of a sized window exceeds the context. The factory's
+  `task.generate` passes no corrections; the pipelines tier passes them after
+  repeated refusals; both size through the same `shown_windows`. Test:
+  `crates/knowledge/tests/it/generation_corrections_fit.rs`.
 
 - Continued pretraining failed on stock chat models: a real run
   (`std:learning.documents@1` with `--model student=brain:Qwen/Qwen3-1.7B`, brain

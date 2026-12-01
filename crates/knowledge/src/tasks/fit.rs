@@ -20,6 +20,7 @@
 
 use schemars::schema_for;
 
+use super::corrections::max_corrections_bytes;
 use super::generator::{brief, prompt_text, shown, GenerateError, ModelTaskGenerator, SourceText};
 use super::kind::TaskKind;
 use super::reply::Reply;
@@ -57,7 +58,8 @@ fn escaped_len(text: &str) -> usize {
 impl ModelTaskGenerator {
     /// What every request of `kinds` over `source` carries whatever its
     /// window: the brief at its longest (with every instruction it may list
-    /// as already written), the reply's schema and the call's framing.
+    /// as already written and the most corrections it may carry after
+    /// refusals), the reply's schema and the call's framing.
     fn fixed_request_bytes(&self, source: &SourceText, kinds: &[&TaskKind]) -> usize {
         let written = vec!["x".repeat(MAX_LISTED_CHARS); MAX_LISTED_INSTRUCTIONS];
         let mut bare = source.clone();
@@ -77,7 +79,7 @@ impl ModelTaskGenerator {
             })
             .max()
             .unwrap_or(0);
-        longest + schema + CALL_FRAMING_BYTES
+        longest + max_corrections_bytes() + schema + CALL_FRAMING_BYTES
     }
 
     /// The windows `source` is shown through, one request per kind each: at

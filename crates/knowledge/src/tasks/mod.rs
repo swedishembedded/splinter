@@ -54,6 +54,7 @@
 //! is the [`GenerationReport`].
 
 pub mod catalogue_file;
+mod corrections;
 mod fit;
 pub mod generator;
 pub mod grounding;
@@ -78,6 +79,7 @@ use splinter_core::digest::Digest;
 use splinter_core::experience::Task;
 
 pub use admit::relabelled_from_execution;
+pub use corrections::MAX_CORRECTIONS;
 pub use generator::{
     GenerateError, ModelTaskGenerator, SourceIdentity, SourceText, GENERATION_METHOD,
     MAX_LISTED_CHARS, MAX_LISTED_INSTRUCTIONS,

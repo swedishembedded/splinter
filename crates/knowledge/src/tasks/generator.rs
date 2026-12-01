@@ -40,6 +40,7 @@ use splinter_store::error::StoreError;
 use splinter_store::sources::SourceStore;
 
 use super::admit::{Admission, Proposal, Refusal};
+use super::corrections::write_corrections;
 use super::kind::{KindError, Material, SolverEnvironment, TaskKind};
 use super::propose::{ProposalRequest, ProposeError, Proposed, TaskProposer};
 use super::reply::{Reply, REPLY_EXAMPLE};
@@ -629,7 +630,8 @@ fn listed(instruction: &str) -> String {
 /// task is held to, with the name of the sections' `author` when it is
 /// known, since a generator that has no name for the writer calls them "the
 /// writer", which no instruction may. The sections are the call's input; the
-/// reply's shape is its return type.
+/// reply's shape is its return type. The corrections for `refused` are
+/// bounded (see [`super::MAX_CORRECTIONS`]).
 pub(super) fn brief(
     kind: &TaskKind,
     count: usize,
@@ -712,15 +714,7 @@ pub(super) fn brief(
         out.push_str(&rule);
         out.push('\n');
     }
-    let corrections: Vec<&str> = refused.iter().filter_map(|r| r.advice()).collect();
-    if !corrections.is_empty() {
-        out.push_str("\nEarlier tasks of this kind were refused. Correct for it:\n");
-        for correction in corrections {
-            out.push_str("- ");
-            out.push_str(correction);
-            out.push('\n');
-        }
-    }
+    write_corrections(&mut out, refused);
     if !written.is_empty() {
         out.push_str(
             "\nThese tasks were already written. Write different ones: a different program or \
