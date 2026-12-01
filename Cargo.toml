@@ -87,6 +87,8 @@ ed25519-dalek = { version = "=3.0.0", default-features = false }
 async-trait = "0.1"
 # One GET of an endpoint's model list. The feature sets are sven's own for these two crates
 # (TLS through rustls with the ring provider), so the build links one crypto library.
+# URL parsing: a host is decided by the same parser the HTTP client connects with. Already in the lock through reqwest (MIT OR Apache-2.0).
+url = "2"
 reqwest = { version = "0.13", features = ["rustls-no-provider"], default-features = false }
 rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12", "logging"] }
 # The certificates a brain fleet on a cluster serves TLS with, made at start
