@@ -1950,6 +1950,27 @@ capabilities:
   state: INTEGRATION_PASS
   risk: high
   tier: integration
+- id: FACT-037
+  crate: splinter-factory
+  entry: model.train start / task.anchor / evaluation.paired / promotion
+  source: crates/factory/src/run/training.rs, stage_checks.rs, collection_ops.rs, run/eval_answers.rs, run/eval.rs, run/release.rs
+  contract: A model.train stage continues the adapter of an earlier candidate of the run through its start input, a changed
+    later stage trains again alone, and a stage that names a start role and a start input, trains another base, or
+    continues an adapter at another rank (which brain refuses) is refused when the recipe is validated; task.anchor builds
+    arithmetic and format tasks by code as items with their kind and no terms, which answer.collect grades; evaluation.paired
+    pairs the answers of a candidate and of its base by task and attempt and decides by the sign test every evaluation uses,
+    a candidate that passes where the base fails improved, the reverse not improved, a slot one side never answered or
+    that no verdict decides inconclusive; promotion releases a candidate whose target evaluation improved and whose
+    retention evaluation did not regress, and champion:RUN serves its adapter.
+  tests:
+  - factory/tests/it/document_learning.rs (5 tests)
+  oracle: the fixture's facts and the anchor tasks' references, stated by hand; scripted models and a fake trainer
+  missing:
+  - brain continuing an adapter (read from brain's source, not run)
+  - real answers of a trained candidate (the candidate's model is a scripted one)
+  state: INTEGRATION_PASS
+  risk: high
+  tier: integration
 - id: ORCH-001
   crate: splinter-orchestrator
   entry: pipeline::run stages (Stage, Flow, StageEnd)

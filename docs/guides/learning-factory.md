@@ -135,8 +135,9 @@ outputs: { dataset: $stages.sft.dataset }
 | `dataset.export` | `dataset` | `export` (files) |
 | `harness.search` | `tasks` | `harness` |
 | `task.mutate` | (a repository and a commit) | `tasks` |
-| `model.train` | `dataset` | `model` |
+| `model.train` | `dataset`, `replay` (optional), `start` (a model, optional) | `model` |
 | `evaluation` | `candidate` (a model), `tasks` (optional) | `evaluation` |
+| `evaluation.paired` | `candidate` (a model), `baseline`, `answers` (answers of `answer.collect`) | `evaluation` |
 | `promotion` | `evaluations` (one or more) | `release` |
 | `agent` | `input` (files, one or more) | `output` |
 | `harness` | `input` (files, any number) | `output` |
@@ -147,6 +148,7 @@ outputs: { dataset: $stages.sft.dataset }
 | `source.split` | `corpus` | `corpus` |
 | `collection.flatten` | `collections` | `collection` |
 | `task.split` | `tasks` | `tasks` |
+| `task.anchor` | (none) | `tasks` |
 | `source.ingest` | `documents` (files) | `sections` |
 | `knowledge.admit` | `sections`, `proposals` | `knowledge` |
 | `knowledge.query` | `sections` | `passages` |
@@ -993,6 +995,55 @@ goes to a side by its own draw from `seed` and its id (`percent` of them are
 held out), so a task added moves no other. A held-out task that repeats a task of
 the training side under the generator's near-duplicate rule is dropped, and
 listed among the held-out stage's rejected items with the reason.
+
+`task.anchor` (`seed`, `count`, and `catalogue:` for the file that defines
+`arithmetic` and `format`) builds retention tasks by code: arithmetic and format
+tasks with fresh numbers and subjects from the seed, each with its reference
+computed, as task items with their `kind.json` and no terms, since they are made
+of no document. `answer.collect` grades them like any task, so what the base
+could already do is measured without a model in the loop.
+
+### Continuing a candidate, and comparing answers
+
+A `model.train` stage may continue the adapter of an earlier candidate of the
+run through its `start` input (`inputs: { dataset: ..., start: $stages.cpt.model }`):
+continued pretraining and then supervised fine-tuning are two stages with no
+release between them, and a changed second stage trains again alone. The earlier
+stage must train the same base, and at the same `rank`: brain continues an adapter
+at the rank it was trained at and refuses another, so a recipe that states two
+ranks is refused when it is validated. A stage names one of `start:` (a champion
+role) and the `start` input, not both.
+
+`evaluation.paired` compares the answers of a candidate with the answers of its
+base to the same tasks: `baseline` is the `answer.collect` product of the base,
+`answers` that of the same stage bound to the candidate (`candidate: $stages.sft.model`).
+A slot is a task and an attempt; the decision is the exact one-sided paired sign
+test of every evaluation, at `decision.alpha` divided among `comparisons`, and
+`improved` needs a pass-rate difference of at least `decision.min_difference`. A
+slot only one side answered, or one whose verdicts do not decide, leaves the
+evaluation `inconclusive`: it is never counted as a win. The product is the
+result an `evaluation` writes (`result.json`, `report.md`) and `slots.jsonl`, so
+`promotion` reads it by its `purpose` (`target`, `transfer` or `retention`) as it
+reads an `evaluation`'s; a candidate is released when its target evaluation
+improved and its retention evaluation did not regress, and `champion:RUN` serves
+it.
+
+```yaml
+  - id: base-exam
+    uses: answer.collect
+    foreach: $stages.exam.tasks
+    inputs: { task: $item }
+    with: { model: student, attempts: 8 }
+  - id: tuned-exam
+    uses: answer.collect
+    foreach: $stages.exam.tasks
+    inputs: { task: $item, candidate: $stages.sft.model }
+    with: { model: student, attempts: 8 }
+  - id: eval-target
+    uses: evaluation.paired
+    inputs: { candidate: $stages.sft.model, baseline: $stages.base-exam.answers, answers: $stages.tuned-exam.answers }
+    with: { decision: { alpha: 0.05, min_difference: 0.1 }, purpose: target }
+```
 
 ## Tasks from a repository's own tests
 
