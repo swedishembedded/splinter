@@ -19,7 +19,7 @@
 
 #![allow(clippy::unwrap_used)]
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
@@ -526,6 +526,53 @@ fn one_command_learns_a_folder_of_documents_to_a_release() {
     assert_eq!(code, 0, "{text}");
 }
 
+/// The prompts the base student answered whose items the run committed: an
+/// item of a fanned-out stage is `_items/STAGE/ITEM`, holding the attempts of
+/// one task in `out`, and it has an `outcome.json` once it is committed.
+fn committed_prompts(out: &Path) -> BTreeSet<String> {
+    let mut prompts = BTreeSet::new();
+    let dirs = |path: &Path| -> Vec<PathBuf> {
+        std::fs::read_dir(path)
+            .map(|entries| {
+                entries
+                    .flatten()
+                    .map(|e| e.path())
+                    .filter(|p| p.is_dir())
+                    .collect()
+            })
+            .unwrap_or_default()
+    };
+    for stage in dirs(&out.join("_items")) {
+        for item in dirs(&stage) {
+            if !item.join("outcome.json").is_file() {
+                continue;
+            }
+            let files = std::fs::read_dir(item.join("out"))
+                .into_iter()
+                .flatten()
+                .flatten();
+            for file in files.map(|e| e.path()) {
+                let name = file.file_name().unwrap().to_string_lossy().into_owned();
+                if !(name.starts_with("experience-") && name.ends_with(".json")) {
+                    continue;
+                }
+                let experience: Value =
+                    serde_json::from_str(&std::fs::read_to_string(&file).unwrap()).unwrap();
+                let provenance = &experience["provenance"];
+                let base_student = provenance["solver"]
+                    .as_str()
+                    .is_some_and(|s| s.contains("org/student"))
+                    && provenance["teacher"] != true
+                    && provenance["policy"].is_null();
+                if let (true, Some(prompt)) = (base_student, experience["instruction"].as_str()) {
+                    prompts.insert(prompt.to_owned());
+                }
+            }
+        }
+    }
+    prompts
+}
+
 /// Kills `child` and waits for it.
 fn kill(child: &mut Child) {
     let _ = child.kill();
@@ -575,22 +622,25 @@ fn a_killed_run_resumes_without_repeating_an_item() {
         assert!(Instant::now() < until, "the tasks were never committed");
         std::thread::sleep(Duration::from_millis(20));
     }
-    // The items whose last answer came back have time to be committed.
-    std::thread::sleep(Duration::from_millis(500));
+    // Some item of the student has been committed while the held request
+    // keeps the rest of the stage unfinished.
+    while committed_prompts(&out).is_empty() {
+        assert!(
+            Instant::now() < until,
+            "no item of the student was committed"
+        );
+        std::thread::sleep(Duration::from_millis(20));
+    }
     kill(&mut child);
     let before = world.tally();
     world.release.store(true, Ordering::SeqCst);
-    let finished = before
-        .iter()
-        .filter(|(prompt, (_, answered))| {
-            wanted
-                .get(*prompt)
-                .is_some_and(|(asked, _)| asked == answered)
-        })
-        .count();
+    // What the run committed is read from its directory after the kill, not
+    // guessed from the timing of the requests: only that is not asked again.
+    let committed = committed_prompts(&out);
     assert!(
-        finished > 0 && finished < wanted.len(),
-        "the kill came while the student practised, with some of its prompts done and some not: {finished} of {}",
+        !committed.is_empty() && committed.len() < wanted.len(),
+        "the kill came while the student practised, with some of its prompts committed and some not: {} of {}",
+        committed.len(),
         wanted.len()
     );
 
@@ -601,17 +651,17 @@ fn a_killed_run_resumes_without_repeating_an_item() {
         total[&Asked::Generation],
         "the tasks were proposed once"
     );
-    // A prompt every attempt of which was answered before the kill is a
-    // committed item: it is not asked again. One the kill cut short is asked
-    // for all its attempts, those it had answered included.
+    // A prompt whose item was committed before the kill is not asked again.
+    // Every other prompt the run had begun is asked for all its attempts, those
+    // it had answered included.
     let after = world.tally();
-    for (prompt, (asked, answered)) in &before {
+    for (prompt, (asked, _)) in &before {
         let (wanted, _) = wanted[prompt];
         let (asked_after, _) = after[prompt];
-        if *answered == wanted {
+        if committed.contains(prompt) {
             assert_eq!(
                 asked_after, *asked,
-                "{prompt:?} was asked again after it was answered"
+                "{prompt:?} was asked again after its item was committed"
             );
         } else {
             assert_eq!(asked_after, asked + wanted, "{prompt:?}");
