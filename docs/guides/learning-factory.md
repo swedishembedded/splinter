@@ -846,7 +846,13 @@ and reads such a document, or an item made from one (sections and tasks carry
 their document's terms), is refused before it asks anything, naming the
 documents and the role. Answers carry their task's terms, so a judge that is
 not local is refused them too, whether it grades them (`answer.collect`) or is
-measured on them (`judge.calibrate`). Every other label, `unknown` included, may
+measured on them (`judge.calibrate`). The trainer is held to the same rule
+(every one of its servers must be at a loopback address): `dataset.text` and
+`dataset.project` with `max_block` (which upload records to count their tokens),
+`model.train` (a dataset whose combined terms include `restricted_DUA`, or one it
+rehearses) and `train.online` (tasks made from such a document) are refused
+before anything is uploaded. A stage whose documents cannot be read is refused,
+never taken to hold no restricted document. Every other label, `unknown` included, may
 be sent to any connection of the machine, and each such stage's report (and so
 the run's `report.md`) lists the connections that received document text.
 

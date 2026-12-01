@@ -76,6 +76,7 @@ use splinter_store::StateRoot;
 
 use super::super::corpus::{corpus_of, Source};
 use super::super::rollout::trials_of;
+use super::super::transmission::permit_trainer;
 use super::super::{io, stage_error, write_json, write_lines, Factory, RunError};
 use super::{file_ref, group_of, held_out, Accepted, Dataset, Excluded, DATASET_FILE};
 use crate::ops::MinStrength;
@@ -485,6 +486,20 @@ pub(super) fn produce(
     // A record is as long as its longest continuation under the shared prompt: that is the row the
     // trainer must hold (a pair is trained as two rows, a judged completion as one).
     if let (Some(limit), Some(trainer)) = (dataset.max_block, factory.services.trainer) {
+        let restricted: BTreeSet<String> = projection
+            .records
+            .iter()
+            .flat_map(|record| &record.metadata.experiences)
+            .filter_map(|id| members.get(id))
+            .filter(|member| member.policy == Some(UsagePolicy::RestrictedDua))
+            .map(|member| member.task.clone())
+            .collect();
+        permit_trainer(
+            trainer,
+            "records to count the tokens of",
+            &restricted.into_iter().collect::<Vec<_>>(),
+        )
+        .map_err(&fail)?;
         // One count for every row of every record: a request per record would take hours on a large rollout set.
         let mut lines = Vec::new();
         let mut rows_of_record = Vec::with_capacity(projection.records.len());

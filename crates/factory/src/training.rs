@@ -21,9 +21,7 @@ use std::path::{Path, PathBuf};
 use serde_json::Value;
 use splinter_core::digest::Digest;
 use splinter_model::endpoint::BrainEndpoints;
-use splinter_model::policy_gradient::{
-    Algorithm, Behaviour, LossAggregation, PolicyGradientOptions, PolicyGradientTune, Reference,
-};
+use splinter_model::policy_gradient::PolicyGradientTune;
 use splinter_model::served_train::{
     check_dataset, fine_tune_served, train_feedback_served, train_policy_gradient_served,
     train_preference_served, CheckSpec, DEFAULT_DPO_BETA,
@@ -32,6 +30,9 @@ use splinter_model::train::{BasePrecision, FeedbackTune, FineTune, PairLoss, Pre
 use splinter_model::LocalWeights;
 
 use crate::recipe::ModelRef;
+
+mod params;
+use params::policy_gradient_options;
 
 /// How long a new online run may take to serve its first version: brain loads the base (minutes for a large one
 /// read from a network disk) before it publishes the policy rollouts are drawn from.
@@ -98,6 +99,12 @@ pub struct Trained {
 pub trait Trainer: Send + Sync {
     /// The trainer's identity, part of every training stage's.
     fn identity(&self) -> String;
+
+    /// Whether everything sent to the trainer stays on this machine: a
+    /// trainer that runs in process, or whose every server is at a loopback
+    /// address. Data under a data use agreement is never uploaded to one for
+    /// which this is false.
+    fn is_local(&self) -> bool;
 
     /// A variant's parameters as this trainer will train them: validated,
     /// with every default the trainer would apply written in, so a change of
@@ -191,75 +198,7 @@ pub trait Trainer: Send + Sync {
 
 pub use crate::online::seams::OnlineTrain;
 
-/// The LoRA parameters brain's fine-tune takes, from a recipe's `params`.
-#[derive(Clone, Debug, PartialEq, serde::Deserialize, serde::Serialize)]
-#[serde(deny_unknown_fields)]
-pub struct LoraParams {
-    /// Optimizer steps.
-    pub steps: u32,
-    /// The adapter's rank.
-    pub rank: u32,
-    /// LoRA alpha (default: twice the rank).
-    #[serde(default)]
-    pub alpha: Option<f32>,
-    /// Records per optimizer step.
-    #[serde(default = "one")]
-    pub grad_accum: u32,
-    /// The peak learning rate (brain's default when absent).
-    #[serde(default)]
-    pub learning_rate: Option<f32>,
-    /// AdamW weight decay.
-    #[serde(default)]
-    pub weight_decay: f32,
-    /// The longest training row in tokens.
-    #[serde(default)]
-    pub max_block: Option<u32>,
-    /// How the frozen base is held while the adapter trains (`fp32`, brain's
-    /// default; `bf16`, `int8`, `nf4`, `fp8` to fit a larger base on a card;
-    /// a CPU backend trains `fp32` only).
-    #[serde(default)]
-    pub base_precision: Option<String>,
-    /// For pairs: the pair loss (`dpo`, `ipo`, `simpo`, `orpo`; `dpo` when
-    /// absent).
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub loss: Option<String>,
-    /// For pairs: the loss's beta (brain's default for the loss when absent).
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub beta: Option<f32>,
-    /// For pairs: the weight of the chosen answer's likelihood beside the
-    /// pair loss, which keeps what supervised training taught (0 when absent).
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub nll_weight: Option<f32>,
-    /// For pairs, SimPO only: the target margin.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub gamma: Option<f32>,
-    /// For rollouts: where the importance ratio's behaviour log-probabilities come from
-    /// (`recorded`, the default, or `start`: the policy the run starts from, exact only when the
-    /// rollouts were sampled from it).
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub behaviour: Option<String>,
-    /// For rollouts: the settings of the policy-gradient objective beyond the behaviour source (brain's
-    /// defaults where unnamed, which the run's training record states).
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub policy_gradient: Option<PolicyGradientParams>,
-    /// Steps between evaluations of the validation records, which then
-    /// pick the step the adapter is exported at; 0 evaluates nothing and
-    /// exports the last step.
-    #[serde(default, skip_serializing_if = "is_zero")]
-    pub eval_every: u32,
-    /// Evaluations without improvement before the run stops; 0 runs the
-    /// whole budget (the best evaluation is exported either way).
-    #[serde(default, skip_serializing_if = "is_zero")]
-    pub patience: u32,
-}
-
-fn one() -> u32 {
-    1
-}
-
-fn is_zero(n: &u32) -> bool {
-    *n == 0
-}
+pub use params::{LoraParams, PolicyGradientParams};
 
 /// brain, reached through its API.
 pub struct BrainTrainer {
@@ -461,6 +400,13 @@ fn error(e: impl ToString) -> TrainError {
 impl Trainer for BrainTrainer {
     fn identity(&self) -> String {
         "brain served-train".into()
+    }
+
+    fn is_local(&self) -> bool {
+        self.endpoints
+            .urls()
+            .iter()
+            .all(|url| splinter_core::factory::execution::endpoint_is_local(url))
     }
 
     fn serves_one_adapter_at_a_time(&self) -> bool {
@@ -718,72 +664,4 @@ impl Trainer for BrainTrainer {
 /// It cannot be read.
 pub fn sha256(path: &Path) -> std::io::Result<Digest> {
     Digest::sha256_of_reader(std::fs::File::open(path)?)
-}
-
-/// The policy-gradient settings a recipe names under `params.policy_gradient`.
-#[derive(Clone, Debug, Default, PartialEq, serde::Serialize, serde::Deserialize)]
-#[serde(deny_unknown_fields)]
-pub struct PolicyGradientParams {
-    /// `grpo`, `dr-grpo`, `dapo` or `rloo`: the algorithm whose settings are the run's defaults.
-    #[serde(default)]
-    pub algorithm: Option<String>,
-    /// Half-width of the clip band of the importance ratio.
-    #[serde(default)]
-    pub clip_eps: Option<f32>,
-    /// The upper edge of the band when wider than the lower one (clip-higher).
-    #[serde(default)]
-    pub clip_eps_high: Option<f32>,
-    /// Coefficient of the KL term to the reference policy.
-    #[serde(default)]
-    pub kl_beta: Option<f32>,
-    /// The policy the KL term keeps the adapter close to: `base` (the frozen base alone) or `start` (the adapter the
-    /// run starts from, which a run that continues a champion wants).
-    #[serde(default)]
-    pub reference: Option<String>,
-    /// `seq-mean` or `token-sum`.
-    #[serde(default)]
-    pub loss_agg: Option<String>,
-    /// Skip an optimiser step whose mean KL to the reference exceeds this.
-    #[serde(default)]
-    pub max_step_kl: Option<f32>,
-    /// The temperature the rollouts were sampled at.
-    #[serde(default)]
-    pub temperature: Option<f32>,
-}
-
-/// The options brain's policy-gradient job is given: the behaviour source and whatever `params.policy_gradient` names.
-fn policy_gradient_options(params: &LoraParams) -> Result<PolicyGradientOptions, TrainError> {
-    let named = params.policy_gradient.clone().unwrap_or_default();
-    Ok(PolicyGradientOptions {
-        behaviour: params
-            .behaviour
-            .as_deref()
-            .map(str::parse::<Behaviour>)
-            .transpose()
-            .map_err(TrainError)?,
-        algorithm: named
-            .algorithm
-            .as_deref()
-            .map(str::parse::<Algorithm>)
-            .transpose()
-            .map_err(TrainError)?,
-        clip_eps: named.clip_eps,
-        clip_eps_high: named.clip_eps_high,
-        kl_beta: named.kl_beta,
-        reference: named
-            .reference
-            .as_deref()
-            .map(str::parse::<Reference>)
-            .transpose()
-            .map_err(TrainError)?,
-        loss_agg: named
-            .loss_agg
-            .as_deref()
-            .map(str::parse::<LossAggregation>)
-            .transpose()
-            .map_err(TrainError)?,
-        max_step_kl: named.max_step_kl,
-        temperature: named.temperature,
-        ..PolicyGradientOptions::default()
-    })
 }

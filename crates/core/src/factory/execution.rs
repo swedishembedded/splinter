@@ -179,22 +179,25 @@ impl ModelBinding {
     /// sent from leaving the machine.
     #[must_use]
     pub fn is_local(&self) -> bool {
-        let Some(url) = self
-            .url
-            .as_deref()
-            .and_then(|url| url::Url::parse(url).ok())
-        else {
-            return false;
-        };
-        // The parser the HTTP client connects with decides the host, so a
-        // backslash, user information or percent escapes cannot make a remote
-        // host read as loopback here.
-        match url.host() {
-            Some(url::Host::Domain(name)) => name.eq_ignore_ascii_case("localhost"),
-            Some(url::Host::Ipv4(ip)) => ip.is_loopback(),
-            Some(url::Host::Ipv6(ip)) => ip.is_loopback(),
-            None => false,
-        }
+        self.url.as_deref().is_some_and(endpoint_is_local)
+    }
+}
+
+/// Whether the endpoint at `url` is on this machine: its host is `localhost`
+/// or a loopback address. A URL that does not parse is not local.
+#[must_use]
+pub fn endpoint_is_local(url: &str) -> bool {
+    let Ok(url) = url::Url::parse(url) else {
+        return false;
+    };
+    // The parser the HTTP client connects with decides the host, so a
+    // backslash, user information or percent escapes cannot make a remote
+    // host read as loopback here.
+    match url.host() {
+        Some(url::Host::Domain(name)) => name.eq_ignore_ascii_case("localhost"),
+        Some(url::Host::Ipv4(ip)) => ip.is_loopback(),
+        Some(url::Host::Ipv6(ip)) => ip.is_loopback(),
+        None => false,
     }
 }
 

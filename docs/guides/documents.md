@@ -108,7 +108,9 @@ template show them.
 
 Documents under `restricted_DUA` are never sent to a model that is not on this
 machine: the run is refused before anything is sent, naming the documents and
-the role. Every other label may go wherever the machine's connections reach, and
+the role. The same holds for the trainer: a dataset made of such documents is
+never uploaded to a trainer whose servers are not all on this machine, neither
+to train on nor to count tokens. Every other label may go wherever the machine's connections reach, and
 the run's report lists the connections that received document text.
 
 ## Start a repository of your own

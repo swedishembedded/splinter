@@ -26,6 +26,7 @@ use splinter_core::factory::product::{CandidateKind, ModelCandidate, CANDIDATE_S
 use splinter_store::factory::products::Staging;
 
 use super::dataset::dataset_of;
+use super::transmission::permit_trainer_terms;
 use super::{io, stage_error, write_json, Factory, RunError};
 use crate::budget::{Draws, EpochBudget};
 use crate::ops::TrainParams;
@@ -239,11 +240,26 @@ pub(crate) fn produce(
     let key = dataset_key(stage)?;
     let view = factory.view(&key);
     let dataset = dataset_of(&view)?;
+    permit_trainer_terms(
+        trainer,
+        "the dataset to train on",
+        &key,
+        dataset.terms.as_ref(),
+    )
+    .map_err(|why| stage_error(&stage.key, why))?;
     // Each replayed dataset's training records.
     let mut replay = Vec::new();
     for replayed in stage.sources("replay") {
         let at = factory.view(replayed);
-        replay.push(at.join(dataset_of(&at)?.train.path));
+        let rehearsed = dataset_of(&at)?;
+        permit_trainer_terms(
+            trainer,
+            "a dataset to rehearse",
+            replayed,
+            rehearsed.terms.as_ref(),
+        )
+        .map_err(|why| stage_error(&stage.key, why))?;
+        replay.push(at.join(rehearsed.train.path));
     }
     let share = stage
         .params::<crate::ops::TrainParams>()

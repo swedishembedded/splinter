@@ -54,6 +54,7 @@ use super::online_eval;
 use super::online_train::{self, Trained};
 use super::online_worker::{self, OnlineAgent};
 use super::training::CANDIDATE_FILE;
+use super::transmission::{permit_trainer, restricted_in};
 use super::{io, stage_error, write_json, Factory, RunError};
 use crate::online::frontier::SelectorKind;
 use crate::online::group_log::GROUPS_FILE;
@@ -484,6 +485,12 @@ pub(crate) fn produce(
         .ok_or_else(|| fail(format!("model role {} is not bound", params.base)))?;
     let key = tasks_key(stage)?;
     let tasks = factory.view(&key);
+    permit_trainer(
+        trainer,
+        "rollouts of its tasks to learn from",
+        &restricted_in([tasks.as_path()]).map_err(&fail)?,
+    )
+    .map_err(&fail)?;
     let digest = identity.digest();
     let hex = digest.hex();
     // One namespace per stage identity: a changed stage never resumes

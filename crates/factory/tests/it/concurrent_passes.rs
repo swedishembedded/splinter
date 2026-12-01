@@ -208,6 +208,9 @@ impl Trainer for Counting {
     fn identity(&self) -> String {
         self.inner.identity()
     }
+    fn is_local(&self) -> bool {
+        self.inner.is_local()
+    }
     fn resolve(&self, method: &str, params: &Value) -> Result<Value, TrainError> {
         self.inner.resolve(method, params)
     }

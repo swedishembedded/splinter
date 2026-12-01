@@ -552,11 +552,17 @@ pub struct FakeTrainer {
     /// brain's account of each training job, delivered beside the adapter as
     /// the served trainer delivers it (`account.json`); `None` delivers none.
     pub account: Option<serde_json::Value>,
+    /// Stand for a trainer whose servers are not on this machine.
+    pub away: bool,
 }
 
 impl Trainer for FakeTrainer {
     fn identity(&self) -> String {
         "fake-trainer 1".into()
+    }
+
+    fn is_local(&self) -> bool {
+        !self.away
     }
 
     fn served_revisions(&self) -> Result<Vec<splinter_core::revision::ServedRevision>, TrainError> {

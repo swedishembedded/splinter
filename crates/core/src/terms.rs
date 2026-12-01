@@ -130,7 +130,7 @@ impl UsagePolicy {
             Self::Unknown => (Unknown, Unknown, Unknown),
         };
         let conditions = if self == Self::RestrictedDua {
-            vec!["the data use agreement governs every use".to_string()]
+            vec![DUA_CONDITION.to_string()]
         } else {
             Vec::new()
         };
@@ -143,6 +143,10 @@ impl UsagePolicy {
         }
     }
 }
+
+/// The condition `restricted_DUA` terms carry, and what marks terms (alone or
+/// combined with others') as covering data under a data use agreement.
+const DUA_CONDITION: &str = "the data use agreement governs every use";
 
 /// How widely a release may be handed on, as its maker asks and the manifest
 /// records.
@@ -216,6 +220,13 @@ impl Terms {
                 blocked.join(", ")
             ))
         }
+    }
+
+    /// Whether the data these terms cover includes any under a data use
+    /// agreement ([`UsagePolicy::RestrictedDua`]), alone or combined.
+    #[must_use]
+    pub fn is_restricted_dua(&self) -> bool {
+        self.conditions.iter().any(|c| c == DUA_CONDITION)
     }
 
     /// The permission for `use_`.

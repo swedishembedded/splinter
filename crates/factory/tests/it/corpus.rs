@@ -635,3 +635,100 @@ stages:
         "the manifest is no document"
     );
 }
+
+/// Document text under a data use agreement is never uploaded to a trainer
+/// whose servers are not on this machine: not to count a record's tokens
+/// (`dataset.text` with `max_block`), and not as the dataset a stage trains
+/// on, whose terms carry the agreement. A local trainer takes it.
+#[test]
+fn a_restricted_document_is_never_uploaded_to_a_trainer_that_is_not_local() {
+    use crate::fakes::FakeTrainer;
+
+    let repo = Repo::new();
+    fixture(&repo);
+    // seed: the dataset and training stages state theirs; nothing else draws.
+    let recipe = |block: &str| {
+        format!(
+            "schema: splinter.recipe/v2
+name: trained
+inputs:
+  docs: {{ kind: files, path: documents }}
+models:
+  student: \"brain:org/student\"
+stages:
+  - id: corpus
+    uses: source.prepare
+    inputs: {{ documents: $inputs.docs }}
+    with: {{ usage_policy: noncommercial, min_chars: 20 }}
+  - id: text
+    uses: dataset.text
+    inputs: {{ documents: $stages.corpus.corpus }}
+    with: {{ target: student, seed: 3{block} }}
+  - id: cpt
+    uses: model.train
+    inputs: {{ dataset: $stages.text.dataset }}
+    with: {{ base: student, method: lora, params: {{ steps: 2, rank: 4 }}, seed: 1 }}
+"
+        )
+    };
+    let attempt = |recipe: &str, trainer: &FakeTrainer| {
+        let resolved = resolve(&repo.root, recipe, connections()).unwrap();
+        let backend = FakeBackend::with(Outcome::Pass);
+        let dir = tempfile::tempdir().unwrap();
+        let mut services = services(&backend, None);
+        services.trainer = Some(trainer);
+        let result = Factory::open(&resolved, dir.path(), services, "test")
+            .unwrap()
+            .run()
+            .map(|_| ())
+            .map_err(|e| e.to_string());
+        result
+    };
+
+    let away = FakeTrainer {
+        away: true,
+        ..FakeTrainer::default()
+    };
+    let counting = attempt(&recipe(", max_block: 4000"), &away).unwrap_err();
+    assert!(
+        counting.contains("dua/clinical.md") && counting.contains("fake-trainer"),
+        "{counting}"
+    );
+    let training = attempt(&recipe(""), &away).unwrap_err();
+    assert!(
+        training.contains("restricted_DUA") && training.contains("fake-trainer"),
+        "{training}"
+    );
+    assert!(away.trained.lock().unwrap().is_empty(), "nothing was sent");
+
+    let local = FakeTrainer::default();
+    attempt(&recipe(", max_block: 4000"), &local).unwrap();
+    assert_eq!(local.trained.lock().unwrap().len(), 1);
+}
+
+/// A stage that cannot tell which terms its documents are under is refused
+/// before it asks a hosted model anything: an unreadable manifest is no
+/// licence to send.
+#[test]
+fn documents_whose_terms_cannot_be_read_are_not_sent_to_a_hosted_model() {
+    let repo = Repo::new();
+    fixture(&repo);
+    repo.write("documents/manifest.jsonl", "{not json\n");
+    let recipe = "schema: splinter.recipe/v2
+name: unreadable
+inputs:
+  docs: { kind: files, path: documents }
+models:
+  teacher: \"hosted:org/teacher\"
+stages:
+  - id: tasks
+    uses: task.generate
+    inputs: { documents: $inputs.docs }
+    with: { model: teacher, kinds: [recall] }
+";
+    let teachers = Teachers::new();
+    let (_, refused) = run(&repo, recipe, Some(&teachers));
+    let why = refused.unwrap_err();
+    assert!(why.contains("cannot tell which terms"), "{why}");
+    assert_eq!(teachers.requests.load(Ordering::SeqCst), 0);
+}

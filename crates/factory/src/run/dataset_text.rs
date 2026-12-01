@@ -44,6 +44,7 @@ use splinter_store::StateRoot;
 
 use super::compute::product_of;
 use super::dataset::{file_ref, held_out, Accepted, Excluded, DATASET_FILE};
+use super::transmission::permit_trainer;
 use super::{io, stage_error, write_json, write_lines, Factory, RunError};
 use crate::graph::Source;
 use crate::ops::TextDatasetParams;
@@ -192,6 +193,14 @@ pub(crate) fn produce(
             });
         }
         corpus.add_source(id);
+    }
+    if let (Some(trainer), Some(_)) = (factory.services.trainer, text.params.max_block) {
+        let restricted: Vec<String> = documents
+            .values()
+            .filter(|member| member.policy == Some(UsagePolicy::RestrictedDua))
+            .map(|member| member.path.clone())
+            .collect();
+        permit_trainer(trainer, "records to count the tokens of", &restricted).map_err(&fail)?;
     }
     let view = Cpt::new(&store);
     let mut projection = view.project(&corpus).map_err(|e| fail(e.to_string()))?;
