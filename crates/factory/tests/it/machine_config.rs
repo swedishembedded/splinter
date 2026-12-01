@@ -410,9 +410,10 @@ fn two_connections_to_one_server_with_different_slots_are_refused() {
     assert!(Connections::parse(other).is_ok());
 }
 
-/// A server is one host and port however its URL is spelled: the case of the
-/// host, a default port left out, a trailing slash or another path, and
-/// `localhost` for the loopback address name the same one.
+/// A server is one host, port and path however its URL is spelled: the case
+/// of the host, a default port left out, a trailing slash, and `localhost`
+/// for the loopback address name the same one. Two paths on one host are two
+/// backends behind a router, each with slots of its own.
 #[test]
 fn one_server_spelled_differently_has_one_number_of_slots() {
     let text = |a: &str, b: &str| {
@@ -422,8 +423,11 @@ fn one_server_spelled_differently_has_one_number_of_slots() {
     };
     for (a, b) in [
         ("http://127.0.0.1:8992/v1", "http://localhost:8992/v1/"),
-        ("http://LocalHost:8992", "http://127.0.0.1:8992/v1"),
-        ("https://Api.Example.com/v1", "https://api.example.com:443"),
+        ("http://LocalHost:8992/v1", "http://127.0.0.1:8992/v1"),
+        (
+            "https://Api.Example.com/v1",
+            "https://api.example.com:443/v1/",
+        ),
         ("http://example.com", "http://example.com:80/"),
     ] {
         assert!(Connections::parse(&text(a, b)).is_err(), "{a} and {b}");
@@ -431,6 +435,11 @@ fn one_server_spelled_differently_has_one_number_of_slots() {
     for (a, b) in [
         ("http://127.0.0.1:8992/v1", "http://127.0.0.1:8993/v1"),
         ("http://example.com", "https://example.com"),
+        (
+            "http://127.0.0.1:8992/model-a/v1",
+            "http://127.0.0.1:8992/model-b/v1",
+        ),
+        ("http://127.0.0.1:8992", "http://127.0.0.1:8992/v1"),
     ] {
         assert!(Connections::parse(&text(a, b)).is_ok(), "{a} and {b}");
     }

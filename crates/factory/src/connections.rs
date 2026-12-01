@@ -91,9 +91,11 @@ pub struct Connections {
 }
 
 /// The server a URL reaches, as one key: scheme, host and port, lowercased,
-/// with the scheme's default port made explicit and the path dropped, and
-/// `localhost` and the loopback addresses `127.0.0.1` and `[::1]` as one host.
-/// Two spellings of one server then share its slots and its endpoint limit.
+/// with the scheme's default port made explicit, and `localhost` and the
+/// loopback addresses `127.0.0.1` and `[::1]` as one host, then the path
+/// without its trailing slash (a router may serve several backends on one host
+/// under different paths, and each has slots and a limit of its own). Two
+/// spellings of one server then share its slots and its endpoint limit.
 /// A string that is not a `scheme://host` URL is its own key, unchanged.
 #[must_use]
 pub fn server_key(url: &str) -> String {
@@ -101,7 +103,8 @@ pub fn server_key(url: &str) -> String {
         return url.to_owned();
     };
     let scheme = scheme.to_ascii_lowercase();
-    let authority = rest.split(['/', '?', '#']).next().unwrap_or_default();
+    let location = rest.split(['?', '#']).next().unwrap_or_default();
+    let (authority, path) = location.split_once('/').unwrap_or((location, ""));
     let authority = authority
         .rsplit('@')
         .next()
@@ -121,7 +124,12 @@ pub fn server_key(url: &str) -> String {
         "https" => "443".to_owned(),
         _ => "80".to_owned(),
     });
-    format!("{scheme}://{host}:{port}")
+    let path = path.trim_end_matches('/');
+    if path.is_empty() {
+        format!("{scheme}://{host}:{port}")
+    } else {
+        format!("{scheme}://{host}:{port}/{path}")
+    }
 }
 
 /// The connections file of a task repository: shared defaults (it can hold
