@@ -1884,7 +1884,8 @@ capabilities:
   - corpus.rs::a_restricted_document_is_never_sent_to_a_model_that_is_not_local
   - corpus.rs::a_restricted_document_is_never_uploaded_to_a_trainer_that_is_not_local
   - corpus.rs::documents_whose_terms_cannot_be_read_are_not_sent_to_a_hosted_model
-  - corpus.rs::a_copy_that_forbids_training_binds_every_copy_of_its_text
+  - corpus_terms.rs::a_copy_that_forbids_training_binds_every_copy_of_its_text
+  - corpus_terms.rs::a_document_that_forbids_training_binds_its_whole_family
   - catalogue.rs::a_long_non_ascii_file_name_still_names_valid_items
   - template_runs.rs::nothing_held_out_reaches_a_training_line_or_an_export
   - bindings.rs::a_run_directory_inside_an_input_is_refused

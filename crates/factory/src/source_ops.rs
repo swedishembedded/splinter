@@ -228,10 +228,40 @@ struct Admitted {
     redactions: BTreeMap<String, u32>,
 }
 
+/// The texts training is barred on: those of a document that forbids it, and
+/// of every text in the family of one (a near duplicate trains on what the
+/// forbidden one says as surely as a copy does). Families are those of
+/// [`families`], over the distinct texts in the order of their digests.
+fn barred_texts<'a>(texts: impl Iterator<Item = (&'a str, bool)>) -> BTreeSet<Digest> {
+    let mut distinct: BTreeMap<Digest, &str> = BTreeMap::new();
+    let mut forbidden = BTreeSet::new();
+    for (text, forbids) in texts {
+        let digest = Digest::of(text.as_bytes());
+        if forbids {
+            forbidden.insert(digest.clone());
+        }
+        distinct.insert(digest, text);
+    }
+    let family = families(&distinct.values().copied().collect::<Vec<_>>());
+    let barred_families: BTreeSet<usize> = distinct
+        .keys()
+        .zip(&family)
+        .filter(|(digest, _)| forbidden.contains(*digest))
+        .map(|(_, family)| *family)
+        .collect();
+    distinct
+        .into_keys()
+        .zip(family)
+        .filter(|(_, family)| barred_families.contains(family))
+        .map(|(digest, _)| digest)
+        .collect()
+}
+
 /// Which of `documents` are admitted (scrubbed, with their terms) and which
 /// are left out, and why. A text one of whose copies forbids training is
-/// left out under every path it has: the prohibition binds the text, not the
-/// file it was found in.
+/// left out under every path it has, and so is every text of its family: the
+/// prohibition binds the text, not the file it was found in, and not the
+/// editions of it.
 fn admit(
     documents: Vec<Document>,
     p: &PrepareParams,
@@ -251,15 +281,15 @@ fn admit(
         let (text, redactions) = scrub(&document.text);
         scrubbed.push((document, policy, training, text, redactions));
     }
-    let forbidden: BTreeSet<Digest> = scrubbed
-        .iter()
-        .filter(|(_, _, training, ..)| *training == Permission::Forbidden)
-        .map(|(.., text, _)| Digest::of(text.as_bytes()))
-        .collect();
+    let barred = barred_texts(
+        scrubbed
+            .iter()
+            .map(|(_, _, training, text, _)| (text.as_str(), *training == Permission::Forbidden)),
+    );
     let mut admitted = Vec::new();
     for (document, policy, training, text, redactions) in scrubbed {
         let content = Digest::of(text.as_bytes());
-        let reason = if training == Permission::Forbidden || forbidden.contains(&content) {
+        let reason = if training == Permission::Forbidden || barred.contains(&content) {
             Some(RejectionReason::ForbidsTraining)
         } else if text.trim().chars().count() < p.min_chars {
             Some(RejectionReason::TooShort)

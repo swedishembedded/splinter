@@ -34,11 +34,11 @@ const FIRST: &str = "# On industry\n\nI have received your favour of the tenth a
 
 const SECOND_EDITION: &str = "# On industry, second edition\n\nI have received your favour of the tenth and enclose the bill of lading for the hogsheads of tobacco shipped on the brig Eliza, which should reach Havre within the month. Let me urge you to keep your accounts with great exactness, for the credit of a merchant rests upon the order of his books, and a careless clerk has ruined more houses than any storm at sea.\n\nI add that the winter has been mild.\n";
 
-const PUMP: &str = "The pump runs at 1450 rpm under full load and its seals must be replaced every two thousand hours of operation, as the manufacturer's service notes require.\n";
+pub(crate) const PUMP: &str = "The pump runs at 1450 rpm under full load and its seals must be replaced every two thousand hours of operation, as the manufacturer's service notes require.\n";
 
 const VALVE: &str = "# Valve\n\nThe relief valve opens at 6 bar. Service login: password=hunter2hunter2 for the maintenance panel.\n\nThe valve body is cast bronze.\n";
 
-const MANIFEST: &str = r#"{"path": "letters/first.md", "title": "On industry", "author": "A. Merchant", "year": 1790, "language": "en", "type": "letter", "source_url": "https://example.invalid/letters/1", "usage_policy": "redistributable"}
+pub(crate) const MANIFEST: &str = r#"{"path": "letters/first.md", "title": "On industry", "author": "A. Merchant", "year": 1790, "language": "en", "type": "letter", "source_url": "https://example.invalid/letters/1", "usage_policy": "redistributable"}
 {"path": "secret/forbidden.md", "usage_policy": "research_only", "training": "forbidden"}
 {"path": "dua/clinical.md", "usage_policy": "restricted_DUA"}
 {"path": "data/records.jsonl", "author": "Anon", "usage_policy": "noncommercial"}
@@ -49,7 +49,7 @@ const MANIFEST: &str = r#"{"path": "letters/first.md", "title": "On industry", "
 /// JSON Lines file of three records, a text without metadata, one that
 /// forbids training, one under a data use agreement, an empty-ish one and
 /// a file that is no text; and the manifest, which is no document.
-fn fixture(repo: &Repo) {
+pub(crate) fn fixture(repo: &Repo) {
     repo.write("documents/letters/first.md", FIRST);
     repo.write("documents/reprint/first.md", FIRST);
     repo.write("documents/letters/first-second-edition.md", SECOND_EDITION);
@@ -139,18 +139,18 @@ fn run(
     (dir, result)
 }
 
-fn prepared(repo: &Repo) -> tempfile::TempDir {
+pub(crate) fn prepared(repo: &Repo) -> tempfile::TempDir {
     let (dir, result) = run(repo, PREPARED, None);
     result.unwrap();
     dir
 }
 
-fn json(path: &Path) -> Value {
+pub(crate) fn json(path: &Path) -> Value {
     serde_json::from_str(&std::fs::read_to_string(path).unwrap()).unwrap()
 }
 
 /// Each document record of the prepared corpus `stage`, by origin path.
-fn records(run: &Path, stage: &str) -> BTreeMap<String, Value> {
+pub(crate) fn records(run: &Path, stage: &str) -> BTreeMap<String, Value> {
     let index = json(&run.join(stage).join("items.json"));
     index["items"]
         .as_array()
@@ -289,40 +289,6 @@ fn a_mixed_corpus_is_prepared_into_deduplicated_scrubbed_documents_with_terms() 
         content(a) == content(b),
         "the same documents prepare to other bytes"
     );
-}
-
-/// A prohibition on training binds the text, not the path it was found at:
-/// a copy that forbids it takes every other copy of the same text out too.
-#[test]
-fn a_copy_that_forbids_training_binds_every_copy_of_its_text() {
-    let repo = Repo::new();
-    fixture(&repo);
-    repo.write("documents/secret/pump-copy.txt", PUMP);
-    repo.write(
-        "documents/manifest.jsonl",
-        &format!(
-            "{MANIFEST}{}\n",
-            r#"{"path": "secret/pump-copy.txt", "usage_policy": "research_only", "training": "forbidden"}"#
-        ),
-    );
-    let dir = prepared(&repo);
-    let report = json(&dir.path().join("corpus/corpus.json"));
-    let forbidden: BTreeSet<&str> = report["rejected"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .filter(|r| r["reason"] == "forbids_training")
-        .map(|r| r["path"].as_str().unwrap())
-        .collect();
-    assert!(
-        forbidden.contains("manuals/pump.txt") && forbidden.contains("secret/pump-copy.txt"),
-        "{forbidden:?}"
-    );
-    assert!(records(dir.path(), "train")
-        .keys()
-        .chain(records(dir.path(), "validation").keys())
-        .chain(records(dir.path(), "transfer").keys())
-        .all(|path| !path.contains("pump")));
 }
 
 /// The side of every document of the three split stages, by origin path.
