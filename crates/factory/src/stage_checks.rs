@@ -139,6 +139,12 @@ pub(crate) fn answer_problems(
                 .to_owned(),
         );
     }
+    if stage.inputs.contains_key("completes") && stage.foreach.is_none() {
+        out.push(
+            "binds the answers it completes and runs once: they are carried over task by task, so run it once per task"
+                .to_owned(),
+        );
+    }
     if params.role == crate::task_ops::Role::Teacher && stage.inputs.contains_key("candidate") {
         out.push("serves a candidate as its teacher: a teacher is shown the evidence, a candidate is examined without it".to_owned());
     }

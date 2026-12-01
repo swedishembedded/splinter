@@ -663,9 +663,13 @@ pub(crate) fn answered_run_with(stages: &str) -> (tempfile::TempDir, std::sync::
 #[test]
 fn one_set_of_answers_gives_sft_preference_and_policy_gradient_datasets() {
     let (dir, author) = answered_run();
-    // The four sections of the manual are two windows of three; each is
-    // asked once, not once a dataset.
-    assert_eq!(author.seen().len(), 2, "the tasks are generated once");
+    // The manual's sections are windows of three; each is asked once, not
+    // once a dataset.
+    assert_eq!(
+        author.seen().len(),
+        FACTS.len().div_ceil(3),
+        "the tasks are generated once"
+    );
 
     let sft = lines(&dir.path().join("sft/train.jsonl"));
     assert_eq!(sft.len(), FACTS.len(), "a record of each teacher answer");

@@ -92,6 +92,22 @@ pub fn measure(
     judge: &dyn Verifier,
     labelled: &[(Task, Experience, Outcome)],
 ) -> Result<(Calibration, Vec<Measurement>), VerifyError> {
+    let (calibration, measurements) = measure_tolerating(judge, labelled)?;
+    let measurements = measurements.into_iter().collect::<Result<Vec<_>, _>>()?;
+    Ok((calibration, measurements))
+}
+
+/// [`measure`] where a judge's failure on one experience (a request that
+/// timed out, a reply that held no verdict) leaves that experience out of the
+/// calibration instead of ending the measurement: the calibration is of the
+/// experiences the judge answered, and each failure is returned in its place.
+///
+/// # Errors
+/// A label that is no outcome, or a verdict that cannot be built.
+pub fn measure_tolerating(
+    judge: &dyn Verifier,
+    labelled: &[(Task, Experience, Outcome)],
+) -> Result<(Calibration, Vec<Result<Measurement, VerifyError>>), VerifyError> {
     if let Some(index) = labelled
         .iter()
         .position(|(_, _, label)| *label == Outcome::Abstain)
@@ -106,7 +122,14 @@ pub fn measure(
     let mut measured = Vec::with_capacity(labelled.len());
     let mut measurements = Vec::with_capacity(labelled.len());
     for ((_, _, label), note) in labelled.iter().zip(notes) {
-        let note = note?;
+        let note = match note {
+            Ok(note) => note,
+            Err(failure @ VerifyError::Failed { .. }) => {
+                measurements.push(Err(failure));
+                continue;
+            }
+            Err(other) => return Err(other),
+        };
         let AnnotationBody::Verdict {
             outcome, evidence, ..
         } = note.body
@@ -118,11 +141,11 @@ pub fn measure(
             label: *label,
             judged: outcome,
         });
-        measurements.push(Measurement {
+        measurements.push(Ok(Measurement {
             label: *label,
             judged: outcome,
             evidence,
-        });
+        }));
     }
     let count = |judged: Outcome, label: Option<Outcome>| {
         measured

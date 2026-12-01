@@ -153,7 +153,7 @@ outputs: { dataset: $stages.sft.dataset }
 | `knowledge.admit` | `sections`, `proposals` | `knowledge` |
 | `knowledge.query` | `sections` | `passages` |
 | `task.generate` | `documents` (one or more) | `tasks` |
-| `answer.collect` | `task`, `calibration` (optional), `candidate` (a model, optional) | `answers` |
+| `answer.collect` | `task`, `calibration` (optional), `candidate` (a model, optional), `completes` (optional) | `answers` |
 | `judge.calibrate` | `answers` (one or more) | `calibration` |
 | `environment.build` | `documents` (optional) | `environments` |
 | `environment.qualify` | `environments`, `attempts` | `environments` |
@@ -338,7 +338,7 @@ computes the same graph on every later build.
 | `std:learning.documents@1` | the one command from documents to datasets, exports and a trained, measured, released candidate; the five below, composed (see [Learn from documents](documents.md)) |
 | `std:corpus.prepare@1` | documents scrubbed, deduplicated into families, labelled with their terms and partitioned by family into `train`, `validation` and `transfer` sides |
 | `std:knowledge.tasks@1` | closed-book tasks generated from each document in a stage of its own, flattened, and split into practice and exam |
-| `std:knowledge.experience@1` | the student's closed-book answers, the judge's calibration against them, and the teacher's answers shown the evidence |
+| `std:knowledge.experience@1` | the student's closed-book answers, the teacher's answers shown the evidence and graded by code, the judge's calibration against both, and the teacher's answers again where only the judge can grade |
 | `std:knowledge.datasets@1` | the supervised, continued-pretraining, preference and policy-gradient datasets and the portable exports |
 | `std:knowledge.assessment@1` | a candidate against its base on the exam, on unseen documents and on retention tasks, as three paired comparisons |
 | `std:assessment.retention@1` | measures a candidate against its baseline on tasks it must not have forgotten |
@@ -945,7 +945,12 @@ model's own identity) a kind that names a judge among its verifiers is graded
 by it, gated by the `calibration` input: the judge's verdict stands only where
 its measured precision on that verdict (pass or fail) reaches `min_precision`
 (0.9 when not given), and abstains otherwise. A kind graded by a judge alone is
-refused where no judge is given. The calibration is the product of
+refused where no judge is given. A stage may bind the answers of an earlier stage
+as `completes` (run once per task): it keeps the items that stage answered as
+they are and answers the tasks that stage rejected. Validation refuses a judge
+that is the model of the stage's `model` role, under whatever role name, and a
+`judge.calibrate` whose judge is the model of an answer stage feeding it. The
+calibration is the product of
 `judge.calibrate`, or the `calibration.json` that `splinter judge calibrate`
 wrote from labels a person gave, which is the stronger measurement.
 
@@ -967,8 +972,11 @@ wrote from labels a person gave, which is the stronger measurement.
 it abstained on) and `measurements.jsonl` (each answer beside its label and the
 judge's verdict and reason). `sample` bounds the answers measured, drawn by
 `seed`; the stage is refused when the answers hold fewer than `min_passes`
-passes or `min_fails` fails (10 each when not given), or when the judge gave one
-of the answers itself. Calibrating on answers code can grade is then trusted on
+passes or `min_fails` fails (10 each when not given) among the answers the judge
+gave a verdict on, or when the judge gave one of the answers itself. `sample` is
+200 when not given. A call the judge fails (a timeout, a reply with no verdict)
+leaves that answer out of the measurement, listed with its error in
+`measurements.jsonl`, and ends nothing while enough labelled answers remain. Calibrating on answers code can grade is then trusted on
 kinds code cannot, which the measurement does not test.
 
 A catalogue file (`splinter.task-catalogue/v1`, its schema in
@@ -1038,11 +1046,18 @@ role) and the `start` input, not both.
 `evaluation.paired` compares the answers of a candidate with the answers of its
 base to the same tasks: `baseline` is the `answer.collect` product of the base,
 `answers` that of the same stage bound to the candidate (`candidate: $stages.sft.model`).
-A slot is a task and an attempt; the decision is the exact one-sided paired sign
-test of every evaluation, at `decision.alpha` divided among `comparisons`, and
-`improved` needs a pass-rate difference of at least `decision.min_difference`. A
-slot only one side answered, or one whose verdicts do not decide, leaves the
-evaluation `inconclusive`: it is never counted as a win. The product is the
+The answers of `answers` must have been made by the candidate and those of
+`baseline` by another model, or the stage is refused. A task is one pair, however
+many attempts it has (attempts of one task are not independent evidence): a win
+when the candidate passed more of its attempts than the base, a loss when fewer,
+a tie when as many. The decision is the exact one-sided paired sign test of
+every evaluation over the tasks, at `decision.alpha` divided among `comparisons`,
+and `improved` needs a difference of at least `decision.min_difference` (the net
+share of tasks won). A task only one side answered, answered at other attempts,
+or left an attempt no verdict decides, leaves the evaluation `inconclusive`: it
+is never counted as a win. The statistics count tasks (`pairs`, `unpaired_slots`);
+the arms' pass rates stay per attempt. Five tasks the candidate answers better is
+the least that reaches `alpha` 0.05. The product is the
 result an `evaluation` writes (`result.json`, `report.md`) and `slots.jsonl`, so
 `promotion` reads it by its `purpose` (`target`, `transfer` or `retention`) as it
 reads an `evaluation`'s; a candidate is released when its target evaluation

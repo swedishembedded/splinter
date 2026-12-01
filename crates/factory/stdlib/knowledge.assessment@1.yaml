@@ -5,9 +5,9 @@
 # Target: the exam, tasks about the documents that were trained on. Transfer: tasks about documents that were never
 # trained on, which a run reports as a control (what the candidate gained or lost beyond its documents) and which a
 # release does not wait for. Retention: tasks built by code that have nothing to do with the documents (arithmetic and
-# format), so a candidate that forgot what the base could do shows. Each is the paired sign test over the same slots (a
-# task and an attempt): a slot only one side answered, or that no verdict decides, makes the comparison inconclusive
-# rather than counting for or against the candidate. The judge grades the kinds code cannot, as calibrated.
+# format), so a candidate that forgot what the base could do shows. Each is the paired sign test over the tasks (one pair a
+# task, whatever its attempts): a task only one side answered, or that no verdict decides, is unpaired, and leaves the
+# comparison inconclusive beyond what the release allows, rather than counting for or against the candidate. The judge grades the kinds code cannot, as calibrated.
 schema: splinter.recipe/v2
 name: knowledge.assessment
 summary: a candidate against its base on the exam, on unseen documents and on retention tasks, by paired comparison

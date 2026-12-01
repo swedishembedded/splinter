@@ -8,6 +8,7 @@
 mod agent_op;
 mod bindings;
 mod brain_trainer;
+mod calibration;
 mod catalogue;
 mod champion_release;
 mod closed_book;

@@ -88,6 +88,7 @@ pub(super) fn stage(
             let identity = ctx.identity(&stage.key, ctx.bound.digests(None));
             let produce = |_: &Factory<'_>, staging: &Staging| {
                 let call = Call {
+                    item: None,
                     inputs: ctx.bound.paths(None),
                     params: &stage.params,
                     files: &ctx.files,
@@ -628,6 +629,7 @@ fn run_items(ctx: &Context<'_, '_>, pending: Vec<Pending>) -> Result<ItemsRun, R
                         };
                         let out = staging.path().join(OUT);
                         let call = Call {
+                            item: Some(item.id.clone()),
                             inputs: ctx.bound.paths(Some(&item.path)),
                             params: &stage.params,
                             files: &ctx.files,

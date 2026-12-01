@@ -30,10 +30,13 @@ stages:
     inputs: { documents: $inputs.documents }
     with:
       recipe: std:learning.documents@1
-      # A corpus of four documents: a quarter of them are never trained on, two tasks in five are the
+      # A corpus of four documents: a quarter of them are never trained on, three tasks in five are the
       # exam, and the judge is measured on the four passes and four fails it needs at least (10 each
       # by default, for a corpus of a real size). `practice: true` also makes the preference and
       # policy-gradient datasets of the student's own answers, which need tasks it passes on some
-      # attempts and fails on others.
+      # attempts and fails on others. The exam of a corpus this small is three tasks, and the release
+      # decides on tasks (never on attempts of one task) by a sign test that three wins pass only at
+      # `alpha: 0.4` once it is divided among the three evaluations; keep the default 0.05 on a corpus
+      # of a real size, where the exam holds the five tasks or more it takes.
       params: { seed: 2, train: $params.train, catalogue: catalogues/documents.yaml, transfer_percent: 25,
-                exam_percent: 40, calibration_labels: 4, practice: true }
+                exam_percent: 60, calibration_labels: 4, practice: true, alpha: 0.4 }

@@ -27,6 +27,9 @@ pub struct Call<'a> {
     /// Each input port's products (or the item), read-only, in the order
     /// bound.
     pub inputs: BTreeMap<String, Vec<PathBuf>>,
+    /// The id of the item of the stage's `foreach` collection this call
+    /// computes; none for a stage that runs once.
+    pub item: Option<String>,
     /// The stage's parameters, already checked against the operation's.
     pub params: &'a Value,
     /// The repository files the parameters name, by path, as the lock

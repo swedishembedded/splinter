@@ -37,7 +37,7 @@
 //! | `knowledge.admit` | `sections`, `proposals` | `knowledge` ([`crate::knowledge_ops`]) |
 //! | `knowledge.query` | `sections` | `passages` ([`crate::knowledge_ops`]) |
 //! | `task.generate` | `documents` (files, many) | `tasks` ([`crate::task_ops`]) |
-//! | `answer.collect` | `task`, `calibration` (optional), `candidate` (model, optional) | `answers` ([`crate::task_ops`]) |
+//! | `answer.collect` | `task`, `calibration` (optional), `candidate` (model, optional), `completes` (optional) | `answers` ([`crate::task_ops`]) |
 //! | `judge.calibrate` | `answers` (files, many) | `calibration` ([`crate::judge_ops`]) |
 //! | `dataset.export` | `dataset` | `export` (files; [`crate::export_op`]) |
 //! | `environment.build` | `documents` (files, optional) | `environments` ([`crate::env_ops`]) |

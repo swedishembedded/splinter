@@ -30,6 +30,7 @@ use splinter_factory::resolve::resolve;
 use splinter_factory::run::{Factory, RunManifest, Services};
 use sven_sdk::model::{CompletionRequest, ModelProvider, ResponseEvent, ResponseStream};
 
+use crate::calibration::CALIBRATED;
 use crate::fakes::{FakeBackend, FakeTrainer, Outcome};
 use crate::repo::{connections, Repo};
 
@@ -39,14 +40,25 @@ type Reply = dyn Fn(&str) -> String + Send + Sync;
 /// A model whose reply is a function of everything it was shown, and which
 /// remembers what it was shown.
 pub(crate) struct Scripted {
-    reply: Box<Reply>,
+    pub(crate) reply: Box<Reply>,
+    /// Whether a request fails instead of being answered.
+    refuses: Box<dyn Fn(&str) -> bool + Send + Sync>,
     seen: Mutex<Vec<String>>,
 }
 
 impl Scripted {
     pub(crate) fn new(reply: impl Fn(&str) -> String + Send + Sync + 'static) -> Arc<Self> {
+        Self::refusing(reply, |_| false)
+    }
+
+    /// A model that answers by `reply` but fails the requests `refuses`.
+    pub(crate) fn refusing(
+        reply: impl Fn(&str) -> String + Send + Sync + 'static,
+        refuses: impl Fn(&str) -> bool + Send + Sync + 'static,
+    ) -> Arc<Self> {
         Arc::new(Self {
             reply: Box::new(reply),
+            refuses: Box::new(refuses),
             seen: Mutex::new(Vec::new()),
         })
     }
@@ -84,6 +96,9 @@ impl ModelProvider for Scripted {
             &mut shown,
         );
         self.seen.lock().unwrap().push(shown.clone());
+        if (self.refuses)(&shown) {
+            anyhow::bail!("the endpoint failed this request");
+        }
         let reply = (self.reply)(&shown);
         Ok(Box::pin(futures::stream::iter(vec![
             Ok(ResponseEvent::TextDelta(reply)),
@@ -134,7 +149,7 @@ impl Models for Roles {
 
 /// What a plant manual states, one sentence a section, with the question
 /// each answers, its subject and the reference.
-pub(crate) const FACTS: [(&str, &str, &str, &str); 4] = [
+pub(crate) const FACTS: [(&str, &str, &str, &str); 8] = [
     (
         "The pump runs at 1450 rpm under full load.",
         "At what speed does the pump run under full load?",
@@ -158,6 +173,30 @@ pub(crate) const FACTS: [(&str, &str, &str, &str); 4] = [
         "When is the intake filter cleaned?",
         "intake filter",
         "every Monday morning",
+    ),
+    (
+        "The coolant tank holds 40 litres.",
+        "How much does the coolant tank hold?",
+        "coolant tank",
+        "40 litres",
+    ),
+    (
+        "The drive belt is inspected every 500 hours.",
+        "How often is the drive belt inspected?",
+        "drive belt",
+        "500 hours",
+    ),
+    (
+        "The alarm sounds when the oil temperature passes 95 degrees.",
+        "At what oil temperature does the alarm sound?",
+        "alarm",
+        "95 degrees",
+    ),
+    (
+        "The service log is signed by the shift supervisor.",
+        "Who signs the service log?",
+        "service log",
+        "the shift supervisor",
     ),
 ];
 
@@ -186,7 +225,7 @@ pub(crate) fn author() -> Arc<Scripted> {
 }
 
 /// A generator that writes one counterexample task, which only a judge grades.
-fn counter_author() -> Arc<Scripted> {
+pub(crate) fn counter_author() -> Arc<Scripted> {
     Scripted::new(|_| {
         json!({ "tasks": [{
             "instruction": "Someone claims that the pump never runs faster than 900 rpm under full load. Give a counterexample.",
@@ -198,10 +237,10 @@ fn counter_author() -> Arc<Scripted> {
     })
 }
 
-/// A student that knows the answer to the first two questions only.
+/// A student that knows the answer to the first half of the questions only.
 pub(crate) fn student() -> Arc<Scripted> {
     Scripted::new(|shown| {
-        FACTS[..2]
+        FACTS[..FACTS.len() / 2]
             .iter()
             .find(|(_, question, ..)| shown.contains(question))
             .map_or("Nobody can say.", |(.., reference)| reference)
@@ -233,7 +272,7 @@ pub(crate) fn exact_judge() -> Arc<Scripted> {
 }
 
 /// A judge that passes everything.
-fn generous_judge() -> Arc<Scripted> {
+pub(crate) fn generous_judge() -> Arc<Scripted> {
     Scripted::new(|_| "PASS it is fine".into())
 }
 
@@ -245,7 +284,7 @@ pub(crate) fn docs() -> Repo {
 
 /// A calibration of the judge bound to `org/judge`, as a person's
 /// `judge calibrate` would write it, with the given precision on passes.
-fn calibration_file(repo: &Repo, precision_pass: f64) -> Digest {
+pub(crate) fn calibration_file(repo: &Repo, precision_pass: f64) -> Digest {
     let id = Digest::of(format!("measured {precision_pass}").as_bytes());
     let calibration = Calibration {
         id: id.clone(),
@@ -321,7 +360,7 @@ pub(crate) fn json_of(path: &Path) -> Value {
 }
 
 /// The answer items of `stage` in the run at `dir`, by task id.
-fn items(dir: &Path, stage: &str) -> Vec<(String, std::path::PathBuf)> {
+pub(crate) fn items(dir: &Path, stage: &str) -> Vec<(String, std::path::PathBuf)> {
     json_of(&dir.join(stage).join("items.json"))["items"]
         .as_array()
         .unwrap()
@@ -336,7 +375,7 @@ fn items(dir: &Path, stage: &str) -> Vec<(String, std::path::PathBuf)> {
 }
 
 /// The verdict of the producer named `producer` on attempt 0 of the item.
-fn verdict(item: &Path, producer: &str) -> String {
+pub(crate) fn verdict(item: &Path, producer: &str) -> String {
     let verdicts = json_of(&item.join("verdicts-0.json"));
     let found = verdicts
         .as_array()
@@ -381,7 +420,7 @@ fn a_teachers_answer_is_prompted_with_the_evidence_and_taught_without_it() {
 
     // Every question the teacher was asked carried the material it rests on.
     let asked: Vec<String> = tutor.seen();
-    assert_eq!(asked.len(), 4, "{asked:?}");
+    assert_eq!(asked.len(), FACTS.len(), "{asked:?}");
     for prompt in &asked {
         assert!(prompt.contains("Reference material:"), "{prompt}");
     }
@@ -393,7 +432,7 @@ fn a_teachers_answer_is_prompted_with_the_evidence_and_taught_without_it() {
     );
 
     let taught = items(dir.path(), "taught");
-    assert_eq!(taught.len(), 4);
+    assert_eq!(taught.len(), FACTS.len());
     for (_, item) in &taught {
         let experience = json_of(&item.join("experience-0.json"));
         assert_eq!(experience["provenance"]["teacher"], true, "{experience}");
@@ -644,7 +683,7 @@ fn an_answer_stage_bound_to_a_candidate_asks_the_served_adapter() {
         roles.served()
     );
     let exam = items(dir.path(), "exam");
-    assert_eq!(exam.len(), 4);
+    assert_eq!(exam.len(), FACTS.len());
     let solver = json_of(&exam[0].1.join("experience-0.json"))["provenance"]["solver"].clone();
     assert!(solver.as_str().unwrap().contains(":candidate:"), "{solver}");
     let practised = json_of(
@@ -667,81 +706,6 @@ fn an_answer_stage_bound_to_a_candidate_asks_the_served_adapter() {
             .clone()
     };
     assert_ne!(identity(&manifest, "exam"), identity(&other, "exam"));
-}
-
-// seed: the calibration states the seed of its draw; the answers are all taken.
-const CALIBRATED: &str = "  - id: answered
-    uses: answer.collect
-    foreach: $stages.generated.tasks
-    inputs: { task: $item }
-    with: { model: student }
-  - id: calibrated
-    uses: judge.calibrate
-    inputs: { answers: [$stages.answered.answers] }
-    with: { judge: judge, seed: 3, min_passes: 2, min_fails: 2 }
-";
-
-/// A judge is measured on the answers code already graded: its precision is
-/// the share of its passes and of its fails that code agrees with.
-#[test]
-fn a_judge_is_calibrated_against_the_verdicts_of_code() {
-    let measured = |judge: Arc<Scripted>| {
-        let repo = docs();
-        let roles = Roles::new([
-            ("org/author", author()),
-            ("org/student", student()),
-            ("org/judge", judge),
-        ]);
-        let (dir, result) = run(
-            &repo,
-            &recipe(MODELS, CALIBRATED).replace("KIND", "recall"),
-            &roles,
-            None,
-        );
-        result.unwrap();
-        let calibration = json_of(&dir.path().join("calibrated/calibration.json"));
-        let lines = std::fs::read_to_string(dir.path().join("calibrated/measurements.jsonl"))
-            .unwrap()
-            .lines()
-            .count();
-        (calibration, lines)
-    };
-    let (exact, lines) = measured(exact_judge());
-    assert_eq!(exact["n"], 4);
-    assert_eq!(lines, 4);
-    assert_eq!(exact["precision_pass"], 1.0);
-    assert_eq!(exact["precision_fail"], 1.0);
-    assert_eq!(
-        exact["producer"]["name"],
-        format!("{PRODUCER}:scripted/org/judge")
-    );
-
-    // A judge that passes everything is right on half its passes, and
-    // never fails anything.
-    let (generous, _) = measured(generous_judge());
-    assert_eq!(generous["precision_pass"], 0.5);
-    assert!(generous["precision_fail"].is_null(), "{generous}");
-}
-
-/// A calibration that rests on fewer passes or fails than stated is no
-/// measurement: the stage is refused.
-#[test]
-fn a_calibration_without_enough_passes_and_fails_is_refused() {
-    let repo = docs();
-    let roles = Roles::new([
-        ("org/author", author()),
-        ("org/student", student()),
-        ("org/judge", exact_judge()),
-    ]);
-    let stages = CALIBRATED.replace("min_passes: 2", "min_passes: 3");
-    let (_, result) = run(
-        &repo,
-        &recipe(MODELS, &stages).replace("KIND", "recall"),
-        &roles,
-        None,
-    );
-    let why = result.unwrap_err();
-    assert!(why.contains("passes") && why.contains('3'), "{why}");
 }
 
 /// A document under a data use agreement is never sent to a judge that is

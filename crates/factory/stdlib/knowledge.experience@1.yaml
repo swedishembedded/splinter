@@ -2,20 +2,22 @@
 # Copyright (c) 2026 Martin Schröder <info@swedishembedded.com>
 #
 # What a model does with the practice tasks. The student answers each task closed-book, several times, graded by code:
-# its passes and fails are the experience a preference or policy-gradient dataset is made of, and they are the labelled
-# answers the judge is measured on. The judge is calibrated against those verdicts of code, and a judged verdict stands
-# only where the calibration shows it precise. The teacher then answers every task shown the evidence it rests on, graded
-# by code and, for the kinds only a judge can grade, by the calibrated judge; its verified answers are what a student
-# is taught from. A task with no evidence the teacher can be shown is left out of its answers and listed.
+# its passes and fails are the experience a preference or policy-gradient dataset is made of. The teacher answers every
+# task shown the evidence it rests on, graded by code; a kind only a judge can grade is left to the judged stage below,
+# and a task with no evidence the teacher can be shown is left out and listed. The judge is calibrated against the
+# verdicts of code on the student's answers and on the teacher's: the teacher's open-book answers are mostly right, so
+# they supply the labelled passes a student that knows little cannot. A judged verdict stands only where the
+# calibration shows it precise. The judged teacher stage keeps the answers code graded and answers, with the judge,
+# only the tasks code could not grade; its verified answers are what a student is taught from.
 schema: splinter.recipe/v2
 name: knowledge.experience
-summary: student practice answers, a judge calibrated on them, and the teacher's judged answers
+summary: student practice answers, a judge calibrated on code-graded answers, and the teacher's answers, judged where code cannot grade
 params:
   student_attempts: { type: integer, default: 4 }
   teacher_attempts: { type: integer, default: 1 }
   min_precision: { type: number, default: 0.9, description: "the precision a judge's verdict needs on its passes and fails to stand" }
   calibration_labels: { type: integer, default: 10, description: "the fewest labelled passes, and fails, the judge is measured on" }
-  calibration_sample: { type: integer, default: null, description: "the most labelled answers the judge is measured on; every one when not given" }
+  calibration_sample: { type: integer, default: null, description: "the most labelled answers the judge is measured on; a bounded sample when not given" }
   deadline_seconds: { type: integer, default: null }
   seed: { type: integer, description: "the draw of the labelled answers the judge is measured on" }
 inputs:
@@ -27,16 +29,21 @@ stages:
     foreach: $inputs.tasks
     inputs: { task: $item }
     with: { model: student, attempts: $params.student_attempts, deadline_seconds: $params.deadline_seconds }
+  - id: teacher_code
+    uses: answer.collect
+    foreach: $inputs.tasks
+    inputs: { task: $item }
+    with: { model: teacher, role: teacher, attempts: $params.teacher_attempts, deadline_seconds: $params.deadline_seconds }
   - id: calibrated
     uses: judge.calibrate
-    inputs: { answers: [$stages.student.answers] }
+    inputs: { answers: [$stages.student.answers, $stages.teacher_code.answers] }
     with: { judge: judge, sample: $params.calibration_sample, seed: $params.seed,
             min_passes: $params.calibration_labels, min_fails: $params.calibration_labels,
             deadline_seconds: $params.deadline_seconds }
   - id: teacher
     uses: answer.collect
     foreach: $inputs.tasks
-    inputs: { task: $item, calibration: $stages.calibrated.calibration }
+    inputs: { task: $item, calibration: $stages.calibrated.calibration, completes: $stages.teacher_code.answers }
     with: { model: teacher, role: teacher, attempts: $params.teacher_attempts, judge: judge,
             min_precision: $params.min_precision, deadline_seconds: $params.deadline_seconds }
 outputs:

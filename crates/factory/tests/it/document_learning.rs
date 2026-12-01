@@ -295,13 +295,11 @@ fn anchor_tasks_are_graded_by_code() {
 }
 
 // seed: the anchor tasks are drawn from the seed they state.
-fn assessed(
-    base: Arc<Scripted>,
-    candidate: Arc<Scripted>,
-    candidate_attempts: u32,
-    promote: &str,
-) -> Repo {
-    let stages = format!(
+/// The stages of an assessment: the training chain, the base's and the
+/// candidate's answers to the exam and to the anchor tasks, and the paired
+/// evaluations and the release decided over them.
+fn assessed_stages(candidate_attempts: u32, promote: &str) -> String {
+    format!(
         "{PRACTICE}  - id: sft
     uses: model.train
     inputs: {{ dataset: $stages.facts.dataset, start: $stages.cpt.model }}
@@ -342,7 +340,16 @@ fn assessed(
     inputs: {{ evaluations: [$stages.eval-target.evaluation, $stages.eval-retention.evaluation] }}
     with: {{ {promote} }}
 "
-    );
+    )
+}
+
+fn assessed(
+    base: Arc<Scripted>,
+    candidate: Arc<Scripted>,
+    candidate_attempts: u32,
+    promote: &str,
+) -> Repo {
+    let stages = assessed_stages(candidate_attempts, promote);
     // The run directory is in the repository, where `champion:RUN` finds it.
     let repo = docs();
     let run = repo.root.join("runs/learned");
@@ -371,26 +378,81 @@ fn decision(repo: &Repo, stage: &str) -> String {
 }
 
 /// Candidate answers that pass where the base's fail are an improvement, the
-/// reverse is not, and a slot one side never answered decides nothing.
+/// reverse is not, and a task one side answered at other attempts than the
+/// other decides nothing.
 #[test]
-fn a_paired_evaluation_decides_by_the_sign_test_over_the_same_slots() {
-    let improved = assessed(student(2, true), student(4, true), 8, "promote: false");
+fn a_paired_evaluation_decides_by_the_sign_test_over_the_same_tasks() {
+    let more = FACTS.len();
+    let improved = assessed(student(2, true), student(more, true), 8, "promote: false");
     assert_eq!(decision(&improved, "eval-target"), "improved");
     assert_eq!(decision(&improved, "eval-retention"), "not_improved");
     let statistics =
         json_of(&improved.root.join("runs/learned/eval-target/result.json"))["statistics"].clone();
-    assert_eq!(statistics["wins"], 16, "{statistics:#}");
+    assert_eq!(statistics["wins"], more - 2, "{statistics:#}");
     assert_eq!(statistics["losses"], 0, "{statistics:#}");
 
-    let worse = assessed(student(4, true), student(2, true), 8, "promote: false");
+    let worse = assessed(student(more, true), student(2, true), 8, "promote: false");
     assert_eq!(decision(&worse, "eval-target"), "not_improved");
 
-    let unanswered = assessed(student(2, true), student(4, true), 7, "promote: false");
+    let unanswered = assessed(student(2, true), student(more, true), 7, "promote: false");
     assert_eq!(decision(&unanswered, "eval-target"), "inconclusive");
     let statistics = json_of(&unanswered.root.join("runs/learned/eval-target/result.json"))
         ["statistics"]
         .clone();
-    assert_eq!(statistics["unpaired_slots"], 4, "{statistics:#}");
+    assert_eq!(statistics["unpaired_slots"], more, "{statistics:#}");
+}
+
+/// The attempts of one task are not independent evidence: a candidate that
+/// learned one fact, answered eight times, has one win, which no alpha the
+/// run could state calls an improvement.
+#[test]
+fn the_attempts_of_one_task_cannot_decide_an_improvement() {
+    let learned_one = assessed(student(1, true), student(2, true), 8, "promote: false");
+    let result = json_of(
+        &learned_one
+            .root
+            .join("runs/learned/eval-target/result.json"),
+    );
+    assert_eq!(result["statistics"]["wins"], 1, "{result:#}");
+    assert_ne!(result["decision"], "improved", "{result:#}");
+    assert_eq!(
+        result["candidate"]["trials"],
+        8 * FACTS.len(),
+        "the arm still counts every attempt: {result:#}"
+    );
+}
+
+/// An arm is the answers of the model it is named for: answers of the base
+/// given as the candidate's, or the candidate's as the baseline's, are
+/// refused rather than compared.
+#[test]
+fn swapped_arms_of_a_paired_evaluation_are_refused() {
+    let swapped = |baseline: &str, answers: &str| {
+        let stages = assessed_stages(8, "promote: false")
+            .replace(
+                "baseline: $stages.base-target.answers",
+                &format!("baseline: $stages.{baseline}.answers"),
+            )
+            .replace(
+                "answers: $stages.cand-target.answers",
+                &format!("answers: $stages.{answers}.answers"),
+            );
+        let repo = docs();
+        let run = repo.root.join("runs/swapped");
+        std::fs::create_dir_all(&run).unwrap();
+        run_in(
+            &repo,
+            &recipe(MODELS, &stages).replace("KIND", "recall"),
+            &run,
+            &classroom(student(2, true), student(4, true)),
+            &FakeTrainer::default(),
+        )
+    };
+    let why = swapped("cand-target", "base-target").unwrap_err();
+    assert!(why.contains("wired wrongly"), "{why}");
+    let why = swapped("cand-target", "cand-target").unwrap_err();
+    assert!(why.contains("wired wrongly"), "{why}");
+    swapped("base-target", "cand-target").unwrap();
 }
 
 /// A candidate is released when it improved on the target and did not
@@ -400,7 +462,7 @@ fn a_paired_evaluation_decides_by_the_sign_test_over_the_same_slots() {
 fn a_candidate_is_released_only_when_it_improved_and_retained() {
     let repo = assessed(
         student(2, true),
-        student(4, true),
+        student(FACTS.len(), true),
         8,
         "promote: true, requires: [target, retention]",
     );
@@ -419,7 +481,7 @@ fn a_candidate_is_released_only_when_it_improved_and_retained() {
 
     let repo = assessed(
         student(2, true),
-        student(4, false),
+        student(FACTS.len(), false),
         8,
         "promote: true, requires: [target, retention]",
     );

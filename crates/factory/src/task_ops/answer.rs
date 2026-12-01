@@ -15,7 +15,10 @@
 //! ([`splinter_agent::solve::open_book_prompt`]), and its solves are recorded
 //! as a teacher's. A candidate bound to the stage serves the stage's model
 //! from its adapter, so an exam asks what training made. A judge grades what
-//! code cannot, behind the calibration it was measured by.
+//! code cannot, behind the calibration it was measured by; a stage that
+//! binds the answers of an earlier stage as `completes` keeps those it holds
+//! and answers only the tasks that stage rejected, so the judge is asked
+//! about no more than code could not decide.
 
 use std::time::Duration;
 
@@ -38,6 +41,7 @@ use super::grading::{grading, item_kind, Grading};
 use super::{attempt_file, port, runtime, source_store, write, SOURCES_DIR, TASK_FILE};
 use crate::execute::{Call, Execute, Outcome};
 use crate::judge_ops::{read_calibration, Judging, DEADLINE_SECONDS};
+use crate::knowledge_ops::read_index;
 use crate::registry::OperationSpec;
 
 /// `answer.collect`.
@@ -115,6 +119,7 @@ impl OperationSpec for Answer {
                 port("task", ArtifactKind::Files, false),
                 optional("calibration", ArtifactKind::Files),
                 optional("candidate", ArtifactKind::Model),
+                optional("completes", ArtifactKind::Files),
             ],
             outputs: vec![port("answers", ArtifactKind::Files, false)],
             parameters: serde_json::to_value(schema_for!(AnswerParams)).unwrap_or(Value::Null),
@@ -192,6 +197,25 @@ fn calibrated_judge(
     Ok(Some(Box::new(gated)))
 }
 
+/// Keeps the answers an earlier stage already made to this item, when the
+/// stage binds them as `completes` and that stage answered it: the item is
+/// linked as it is and nothing is asked again. An item the earlier stage
+/// rejected is answered here.
+fn carry_over(call: &Call<'_>) -> Result<bool, String> {
+    let Some(earlier) = call.inputs.get("completes").and_then(|v| v.first()) else {
+        return Ok(false);
+    };
+    let id = call
+        .item
+        .as_deref()
+        .ok_or("completes carries over answers item by item: run the stage once per task")?;
+    let Some(answered) = read_index(earlier)?.items.into_iter().find(|i| i.id == id) else {
+        return Ok(false);
+    };
+    crate::tree::link_tree(&earlier.join(&answered.path), &call.out).map_err(|e| e.to_string())?;
+    Ok(true)
+}
+
 /// What one attempt cost, as the provider reported it: a figure it did not
 /// report is absent.
 fn usage_of(solution: &Solution) -> Value {
@@ -208,11 +232,14 @@ fn usage_of(solution: &Solution) -> Value {
 
 impl Execute for Answer {
     fn implementation(&self) -> String {
-        format!("{ANSWER} 2")
+        format!("{ANSWER} 3")
     }
 
     fn execute(&self, call: &Call<'_>) -> Result<Outcome, String> {
         let p = answer_params(call.params)?;
+        if carry_over(call)? {
+            return Ok(Outcome::Produced);
+        }
         let model = call
             .models
             .get(&p.model)

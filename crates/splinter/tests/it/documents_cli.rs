@@ -126,9 +126,13 @@ const HOLD_AT: usize = 10;
 /// The retention tasks the assessment builds: the workflow's default count.
 const ANCHORS: usize = 24;
 
-/// The parameters that fit a corpus of four documents.
-const SMALL_CORPUS: [&str; 6] = [
+/// The parameters that fit a corpus of four documents. Its exam is a few
+/// tasks, which the sign test decides at 0.4 (divided among three
+/// comparisons) when the candidate answers all of them better, and not at the
+/// default 0.05, which asks for five tasks.
+const SMALL_CORPUS: [&str; 7] = [
     "practice=true",
+    "alpha=0.4",
     "transfer_percent=25",
     "exam_percent=40",
     "calibration_labels=2",

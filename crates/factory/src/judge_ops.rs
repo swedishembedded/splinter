@@ -45,7 +45,7 @@ use splinter_core::factory::operation::{
     ArtifactKind, OperationDescriptor, Port, Reproducibility, OPERATION_SCHEMA,
 };
 use splinter_core::terms::UsagePolicy;
-use splinter_eval::verifiers::calibration::{measure, Calibration};
+use splinter_eval::verifiers::calibration::{measure_tolerating, Calibration};
 use splinter_knowledge::corpus::{item_terms, ItemTerms, TERMS_FILE};
 use splinter_store::decision::decide;
 
@@ -71,6 +71,11 @@ pub(crate) const DEADLINE_SECONDS: u64 = 300;
 /// a precision measured on fewer is a guess.
 const MIN_LABELS: usize = 10;
 
+/// The most labelled answers a judge is measured on unless stated: each is a
+/// call of the judge, and a precision stops moving long before every answer
+/// of a large corpus has been asked about.
+pub const DEFAULT_SAMPLE: usize = 200;
+
 fn deadline() -> u64 {
     DEADLINE_SECONDS
 }
@@ -85,7 +90,7 @@ pub struct CalibrateParams {
     /// The judge model's role.
     pub judge: String,
     /// The most labelled answers the judge is measured on, drawn by `seed`;
-    /// every one when unset.
+    /// [`DEFAULT_SAMPLE`] when unset.
     #[serde(default)]
     pub sample: Option<usize>,
     /// The seed of the draw.
@@ -240,7 +245,7 @@ fn labelled(views: &[std::path::PathBuf]) -> Result<(BTreeMap<String, Labelled>,
 
 impl Execute for Calibrate {
     fn implementation(&self) -> String {
-        format!("{CALIBRATE} 1")
+        format!("{CALIBRATE} 2")
     }
 
     fn execute(&self, call: &Call<'_>) -> Result<Computed, String> {
@@ -258,7 +263,7 @@ impl Execute for Calibrate {
                 .hex()
                 .to_owned()
         });
-        drawn.truncate(p.sample.unwrap_or(usize::MAX));
+        drawn.truncate(p.sample.unwrap_or(DEFAULT_SAMPLE));
         found = drawn.into_iter().collect();
         let count = |label| found.values().filter(|l| l.label == label).count();
         let (passes, fails) = (count(Outcome::Pass), count(Outcome::Fail));
@@ -286,15 +291,36 @@ impl Execute for Calibrate {
         let judging = Judging::new()?;
         let verifier = judging.verifier(model, p.deadline_seconds);
         let (calibration, measurements) =
-            measure(&verifier, &controls).map_err(|e| e.to_string())?;
+            measure_tolerating(&verifier, &controls).map_err(|e| e.to_string())?;
+        // A call the judge failed leaves its answer out of the measurement;
+        // what remains must still hold the labels a calibration needs.
+        let answered = |label| {
+            measurements
+                .iter()
+                .flatten()
+                .filter(|m| m.label == label)
+                .count()
+        };
+        let (passes, fails) = (answered(Outcome::Pass), answered(Outcome::Fail));
+        if passes < p.min_passes || fails < p.min_fails {
+            return Ok(Computed::Rejected(format!(
+                "the judge answered {passes} passes and {fails} fails of the {} labelled answers it was asked about ({} failed), and a calibration needs {} passes and {} fails",
+                controls.len(),
+                measurements.iter().filter(|m| m.is_err()).count(),
+                p.min_passes,
+                p.min_fails
+            )));
+        }
         write(&call.out.join(CALIBRATION_FILE), &calibration)?;
         let lines: Vec<String> = ids
             .iter()
+            .zip(&controls)
             .zip(&measurements)
-            .map(|(id, m)| {
-                json!({ "experience": id, "label": m.label, "judged": m.judged, "evidence": m.evidence })
-                    .to_string()
-            })
+            .map(|((id, (_, _, label)), measured)| match measured {
+                Ok(m) => json!({ "experience": id, "label": m.label, "judged": m.judged, "evidence": m.evidence }),
+                Err(why) => json!({ "experience": id, "label": label, "error": why.to_string() }),
+            }
+            .to_string())
             .collect();
         let path = call.out.join(MEASUREMENTS_FILE);
         std::fs::write(&path, lines.join("\n") + "\n")

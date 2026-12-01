@@ -55,3 +55,27 @@ fn the_document_workflows_need_only_documents_roles_and_a_seed() {
     assert_eq!(all.inputs.keys().collect::<Vec<_>>(), ["documents"]);
     assert!(all.params.contains_key("seed"));
 }
+
+/// The release is not blocked by every abstained or undecided slot: the
+/// workflow states how many an evaluation may leave unpaired and how far
+/// retention may fall, as parameters its caller can change, and hands both to
+/// the promotion.
+#[test]
+fn the_release_states_how_much_an_evaluation_may_leave_undecided() {
+    let all = graph::parse(workflow("learning.documents@1").unwrap()).unwrap();
+    for param in ["max_unpaired_share", "retention_margin"] {
+        let spec = all.params.get(param).unwrap_or_else(|| panic!("{param}"));
+        assert!(
+            spec.default.as_ref().is_some_and(|d| d.is_number()),
+            "{param}"
+        );
+    }
+    let release = all.stages.iter().find(|s| s.id == "release").unwrap();
+    for param in ["max_unpaired_share", "retention_margin"] {
+        assert_eq!(
+            release.params[param],
+            format!("$params.{param}"),
+            "the release is given {param}"
+        );
+    }
+}

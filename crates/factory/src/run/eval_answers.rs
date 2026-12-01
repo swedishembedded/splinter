@@ -11,20 +11,30 @@
 //! tasks against the base's answers to the same tasks.
 //!
 //! Both arms are the products of `answer.collect` run over one collection of
-//! tasks, the candidate's bound to the candidate it answers as. A slot is a
-//! task and an attempt of it; a slot is counted in an arm when the arm
+//! tasks, the candidate's bound to the candidate it answers as; the
+//! candidate's answers must carry the candidate's served identity as their
+//! solver and the baseline's must not, so swapped or mislabelled arms are
+//! refused rather than compared. An attempt is counted in an arm when the arm
 //! answered it and the verdicts on the answer reach a decision
-//! ([`splinter_store::decision::reward`]). The decision is the one
+//! ([`splinter_store::decision::reward`]).
+//!
+//! The unit of the decision is the task, not the attempt: attempts of one
+//! task are not independent draws of the student's knowledge, so a task is
+//! one pair, a win when the candidate passed more of its attempts than the
+//! baseline, a loss when fewer, and concordant when as many. A task one arm
+//! did not answer, answered at other attempts than the other arm, or left
+//! any attempt undecided is unpaired. The decision is the one
 //! [`super::eval::decide_slots`] makes for every evaluation, the exact
-//! one-sided paired sign test over the slots both arms counted, at `alpha`
-//! divided among the comparisons: a slot only one arm holds, or one an arm
-//! could not decide, leaves the evaluation inconclusive rather than
-//! counting for or against the candidate.
+//! one-sided paired sign test over the tasks, at `alpha` divided among the
+//! comparisons: an unpaired task leaves the evaluation inconclusive rather
+//! than counting for or against the candidate. The arms' pass rates stay
+//! per attempt.
 //!
 //! The product is the [`EvalResult`] an `evaluation` writes (`result.json`,
 //! `report.md`), so `promotion` reads its purpose, its decision and its
-//! statistics as it reads any evaluation's, and `slots.jsonl`, which holds
-//! every slot's outcome in both arms.
+//! statistics as it reads any evaluation's (`pairs` and `unpaired_slots`
+//! count tasks here), and `slots.jsonl`, which holds every attempt's outcome
+//! in both arms.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
@@ -112,16 +122,72 @@ impl OperationSpec for Paired {
 /// the verdicts on its answer decide, `None` where they do not.
 type Arm = BTreeMap<(String, usize), Option<bool>>;
 
-/// The slots of the answers collection at `view`.
-fn arm_of(view: &Path) -> Result<Arm, String> {
-    let mut arm = Arm::new();
+/// The slots of the answers collection at `view`, and the solver of every
+/// answer in it.
+fn arm_of(view: &Path) -> Result<(Arm, BTreeSet<String>), String> {
+    let (mut arm, mut solvers) = (Arm::new(), BTreeSet::new());
     for item in read_index(view)?.items {
         for attempt in read_attempts(&view.join(&item.path))? {
             let passed = reward(&attempt.notes).map(|r| r > 0.0);
             arm.insert((item.id.clone(), attempt.number), passed);
+            solvers.insert(attempt.experience.provenance.solver);
         }
     }
-    Ok(arm)
+    Ok((arm, solvers))
+}
+
+/// Why `solvers` cannot be the answers of the arm `arm`, given the identity
+/// `served` the candidate is served under: the candidate's answers all name
+/// it and none of the baseline's do.
+fn wiring_problem(
+    arm: &str,
+    solvers: &BTreeSet<String>,
+    served: &str,
+    base: &str,
+) -> Option<String> {
+    let names = |solver: &String| solver.contains(served);
+    if arm == "answers" {
+        let others: Vec<&String> = solvers.iter().filter(|s| !names(s)).collect();
+        (!others.is_empty()).then(|| {
+            format!("answers were made by {others:?}, not by the candidate served as {served}")
+        })
+    } else {
+        // A candidate served under its base's own name cannot be told apart.
+        let own = base.ends_with(served);
+        let named: Vec<&String> = solvers.iter().filter(|s| names(s)).collect();
+        (!own && !named.is_empty())
+            .then(|| format!("baseline answers were made by the candidate: {named:?}"))
+    }
+}
+
+/// What each arm made of the attempts of one task, as one pair of outcomes
+/// for the sign test: `(Some(false), Some(true))` a win, the reverse a loss,
+/// `(Some(true), Some(true))` a tie; `(None, None)` where the task is
+/// unpaired.
+fn pair_of(baseline: &Arm, answered: &Arm, task: &str) -> (Option<bool>, Option<bool>) {
+    let attempts = |arm: &Arm| -> Vec<(usize, Option<bool>)> {
+        arm.range((task.to_owned(), 0)..=(task.to_owned(), usize::MAX))
+            .map(|((_, attempt), passed)| (*attempt, *passed))
+            .collect()
+    };
+    let (base, cand) = (attempts(baseline), attempts(answered));
+    let same_attempts = base.iter().map(|a| a.0).eq(cand.iter().map(|a| a.0));
+    let decided = |arm: &[(usize, Option<bool>)]| -> Option<usize> {
+        arm.iter()
+            .map(|a| a.1)
+            .collect::<Option<Vec<bool>>>()
+            .map(|all| all.into_iter().filter(|p| *p).count())
+    };
+    match (
+        same_attempts && !base.is_empty(),
+        decided(&base),
+        decided(&cand),
+    ) {
+        (true, Some(b), Some(c)) if c > b => (Some(false), Some(true)),
+        (true, Some(b), Some(c)) if c < b => (Some(true), Some(false)),
+        (true, Some(_), Some(_)) => (Some(true), Some(true)),
+        _ => (None, None),
+    }
 }
 
 /// The arm as a result: every slot a trial, those decided counted.
@@ -155,22 +221,25 @@ impl Execute for Paired {
                 .ok_or_else(|| format!("{port} is not bound"))
         };
         let candidate = candidate_of(one("candidate")?).map_err(|e| e.to_string())?;
-        let baseline = arm_of(one("baseline")?)?;
-        let answered = arm_of(one("answers")?)?;
-        let slots: BTreeSet<&(String, usize)> = baseline.keys().chain(answered.keys()).collect();
-        let outcome = |arm: &Arm, slot: &(String, usize)| arm.get(slot).copied().flatten();
-        let alpha = p.decision.alpha / f64::from(p.comparisons.unwrap_or(1));
-        let (decision, statistics) = decide_slots(
-            slots
-                .iter()
-                .map(|slot| (outcome(&baseline, slot), outcome(&answered, slot))),
-            alpha,
-            p.decision.min_difference,
-        );
         let served = candidate
             .served_as
             .clone()
             .unwrap_or_else(|| candidate.name.clone());
+        let (baseline, base_solvers) = arm_of(one("baseline")?)?;
+        let (answered, solvers) = arm_of(one("answers")?)?;
+        for (arm, found) in [("baseline", &base_solvers), ("answers", &solvers)] {
+            if let Some(why) = wiring_problem(arm, found, &served, &candidate.base) {
+                return Err(format!("the {arm} input is wired wrongly: {why}"));
+            }
+        }
+        let slots: BTreeSet<&(String, usize)> = baseline.keys().chain(answered.keys()).collect();
+        let tasks: BTreeSet<&str> = slots.iter().map(|slot| slot.0.as_str()).collect();
+        let alpha = p.decision.alpha / f64::from(p.comparisons.unwrap_or(1));
+        let (decision, statistics) = decide_slots(
+            tasks.iter().map(|task| pair_of(&baseline, &answered, task)),
+            alpha,
+            p.decision.min_difference,
+        );
         let result = EvalResult {
             schema: EVAL_SCHEMA.into(),
             plan: digest_of(&p),

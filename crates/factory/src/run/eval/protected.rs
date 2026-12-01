@@ -74,6 +74,7 @@ fn examine_by_operator(
     }
     let written = tempfile::tempdir().map_err(|e| stage_error(&stage.key, e))?;
     let call = crate::execute::Call {
+        item: None,
         inputs,
         params: &json!({}),
         files: &std::collections::BTreeMap::new(),

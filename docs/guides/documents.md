@@ -42,11 +42,14 @@ agent: tasks are answered closed-book by the model itself.
 | `student` | the model that learns, answering closed-book and trained from its base | served by brain with training, when a candidate is trained |
 
 The judge is part of every run, so its role has to be bound even when no task
-needs it; bind it to any other model. A judge's verdict stands only where the
-run measured it precise: it is shown answers that code already graded and its
-precision on its passes and on its fails is recorded as its calibration, which
-needs at least `calibration_labels` (10) passes and as many fails among the
-student's answers.
+needs it; bind it to a model other than the teacher and the student, which
+validation requires. A judge's verdict stands only where the run measured it
+precise: it is shown answers that code already graded, the student's and the
+teacher's, and its precision on its passes and on its fails is recorded as its
+calibration, which needs at least `calibration_labels` (10) passes and as many
+fails among them (the teacher's open-book answers are the passes a student that
+knows little cannot give). A call the judge fails leaves one answer out of the
+measurement, not the run.
 
 ## What the run does
 
@@ -57,7 +60,7 @@ student's answers.
 |---|---|
 | `corpus.prepare@1` | documents read once, scrubbed of credentials, counted once, grouped into families of near-duplicates, labelled with their terms, and partitioned by family into `train`, `validation` and `transfer` sides (the same seed gives every family the same side whatever else is in the corpus, and a family is never on two sides) |
 | `knowledge.tasks@1` | tasks proposed from each document in a stage of its own (a changed document regenerates alone), admitted only when the evidence they quote is in the document verbatim, and split into the practice a model learns from and the exam it is measured on |
-| `knowledge.experience@1` | the student's closed-book answers (graded by code), the judge's calibration against them, and the teacher's answers to every task shown its evidence |
+| `knowledge.experience@1` | the student's closed-book answers (graded by code), the teacher's answers to every task shown its evidence (graded by code), the judge's calibration against both, and the teacher's answers to the tasks only a judge can grade |
 | `knowledge.datasets@1` | the supervised dataset (the teacher's verified answers; the student is shown the instruction alone), the continued-pretraining dataset (the documents themselves, cut at section boundaries into records that fit `max_block`), with `practice` the preference and policy-gradient datasets of the student's own passes and fails, and portable exports of the first two |
 | `knowledge.assessment@1` | the unmodified student's and the candidate's answers to the same tasks, as three paired comparisons: `target` (exam tasks about the trained documents), `transfer` (tasks about documents never trained on, a control that does not decide the release) and `retention` (arithmetic and formatting tasks built by code) |
 
@@ -65,9 +68,11 @@ With `train` (the default) the run trains the student's adapter on the documents
 (continued pretraining, unless `cpt=false`) and then on the teacher's verified
 answers, continuing the first adapter, measures the candidate with
 `knowledge.assessment@1`, and `promotion` releases it only when it improved on
-the exam and did not regress on retention. The sign test over the same
-questions and attempts decides each comparison; a question one side did not
-answer, or that nothing decides, makes it `inconclusive`, never a win.
+the exam and did not regress on retention. The sign test over the tasks decides
+each comparison (one pair a task, however many attempts it has: five tasks the
+candidate answers better are the least that reach 0.05); a task one side did not
+answer, or that nothing decides, is unpaired, and more than `max_unpaired_share`
+of them makes it `inconclusive`, never a win.
 
 ```bash
 splinter run std:learning.documents@1 --input documents=DIR \
@@ -96,14 +101,17 @@ and any run can be repeated. The ones you will want:
 | `transfer_percent`, `exam_percent`, `validation_percent` | 10, 20, 10 | the share of families set aside as transfer, of tasks held out as the exam, of records held out for validation |
 | `student_attempts`, `teacher_attempts` | 4, 1 | answers per task |
 | `calibration_labels` | 10 | the passes, and fails, the judge is measured on |
+| `max_unpaired_share` | 0.2 | the largest share of an evaluation's tasks that may be left unpaired (an arm did not answer, or no verdict decides) for the release still to be decided |
+| `retention_margin` | 0.05 | how far below the base's pass rate on the retention tasks the candidate may fall before it counts as having forgotten |
 | `min_strength` | judged | the weakest verdict a supervised record may rest on: `formal` (code only) or `judged` (a calibrated judge too) |
 | `max_block` | 2048 | the longest continued-pretraining record, in tokens |
 | `training` | rank 16, 3 epochs | the trainer's parameters, for both stages (a continued adapter keeps its rank) |
 | `assessment_attempts`, `anchors` | 8, 24 | answers per task and retention tasks in the comparisons |
 
 A corpus of a dozen documents needs smaller numbers than these (a judge cannot be
-measured on ten fails the student does not make, nor an exam of two tasks decide
-a comparison); the [sample](../../samples/document-learning/README.md) and the
+measured on ten fails the student does not make, nor an exam of fewer than five
+tasks decide a comparison at 0.05, and the attempts of one task never count as
+more than one); the [sample](../../samples/document-learning/README.md) and the
 template show them.
 
 Documents under `restricted_DUA` are never sent to a model that is not on this
