@@ -197,6 +197,7 @@ pub(super) fn train(stage: &Stage<'_>) -> Result<Trained, RunError> {
                 seed: params.seed,
                 scratch: stage.scratch,
                 sessions: Sessions::PerCall,
+                grade_only: false,
             };
             let monitor =
                 ids(stage.rollouts, &held.monitor, &request).map_err(|e| stage.fail(e))?;
@@ -336,6 +337,7 @@ fn train_in<'s, 'e>(
                     seed: params.seed,
                     scratch: stage.scratch,
                     sessions: params.sessions(),
+                    grade_only: false,
                 },
                 &mut |executor, task_ids| {
                     let mut selector = match Selector::new(

@@ -219,6 +219,7 @@ fn settings(work: &Path, sampling: OnlineSampling) -> OnlineSettings {
         top_logprobs: Some(2),
         scratch: work.to_path_buf(),
         sessions: splinter_factory::online::rollout::Sessions::PerCall,
+        grade_only: false,
     }
 }
 
@@ -595,4 +596,45 @@ fn a_merged_run_writes_one_record_per_append_only_segment() {
             assert_eq!(session.policy_version, 3);
         }
     }
+}
+
+/// A graded-only run (an evaluation) asks its rollouts at the temperature it
+/// names, greedy decoding included (which a training run refuses, having
+/// nothing to train on), and keeps no records.
+#[test]
+fn a_graded_only_run_samples_greedily_and_keeps_no_records() {
+    let s = setup("online-graded-only", Served::new(3), false);
+    let policy = OnlinePolicy::Reference(ModelRef::policy_default());
+    let greedy = OnlineSampling::untruncated(0.0);
+
+    let refused = run_online(
+        &s.ctx,
+        s.tasks.clone(),
+        &policy,
+        settings(&s.work, greedy),
+        &SystemRunClock,
+        |_| (),
+    )
+    .unwrap_err();
+    assert!(refused.to_string().contains("above zero"), "{refused}");
+
+    let mut graded = settings(&s.work, greedy);
+    graded.grade_only = true;
+    let ends = run_online(
+        &s.ctx,
+        s.tasks.clone(),
+        &policy,
+        graded,
+        &SystemRunClock,
+        |executor| rollouts(executor, &s.tasks[0], 1),
+    )
+    .unwrap();
+    let done = ends[0].result.as_ref().unwrap();
+    assert_eq!(done.outcome.reward, Some(1.0), "{done:?}");
+    assert!(done.records.is_empty(), "nothing is recorded for training");
+    let temperatures = s.policy.temperatures.lock().unwrap().clone();
+    assert!(
+        !temperatures.is_empty() && temperatures.iter().all(|t| *t == Some(0.0)),
+        "{temperatures:?}"
+    );
 }

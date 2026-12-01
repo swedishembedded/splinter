@@ -21,14 +21,9 @@ use std::time::Duration;
 use splinter_core::factory::group::GroupKey;
 
 use crate::online::rollout::Sessions;
-use crate::online::seams::{
-    OnlineRollouts, RolloutRequest, RolloutsRequest, RunClock, SystemRunClock,
-};
+use crate::online::seams::{OnlineRollouts, RolloutRequest, RolloutsRequest};
 use crate::online::watchdog::{Evaluator, Pair, Version};
-
-/// How long one wait for a rollout of an evaluation lasts before it is
-/// asked again.
-const WAIT_MS: u64 = 1_000;
+use crate::online::window::drive;
 
 /// What every evaluation of a stage shares.
 pub(crate) struct Served<'a> {
@@ -208,60 +203,36 @@ impl Served<'_> {
                 seed: self.seed,
                 scratch: &self.work,
                 sessions: Sessions::PerCall,
+                grade_only: false,
             },
             &mut |executor, _| {
                 // At most `slots` rollouts at once: an evaluation shares the
                 // learner's server with the training's own rollouts.
-                let mut queued = (0u64..).zip(tasks);
-                let mut left = 0;
-                let mut start = |executor: &mut dyn crate::online::seams::RolloutExecutor,
-                                 left: &mut usize,
-                                 failure: &mut Option<String>| {
-                    while *left < self.slots {
-                        let Some((seq, task)) = queued.next() else {
-                            return;
-                        };
-                        let Ok(group) = GroupKey::numbered(namespace, seq) else {
-                            continue;
-                        };
-                        match executor.start(RolloutRequest {
-                            group,
-                            task: task.clone(),
-                            index: 0,
-                            policy: None,
-                        }) {
-                            Ok(()) => *left += 1,
-                            Err(e) => *failure = Some(e.to_string()),
-                        }
+                let requests = (0u64..).zip(tasks).filter_map(|(seq, task)| {
+                    Some(RolloutRequest {
+                        group: GroupKey::numbered(namespace, seq).ok()?,
+                        task: task.clone(),
+                        index: 0,
+                        policy: None,
+                    })
+                });
+                let driven = drive(executor, requests, self.slots, &|| false, &mut |end| {
+                    if let Err(why) = &end.result {
+                        failure.get_or_insert_with(|| why.clone());
                     }
-                };
-                start(executor, &mut left, &mut failure);
-                while left > 0 {
-                    let ends = match executor.wait(SystemRunClock.now_ms() + WAIT_MS) {
-                        Ok(ends) => ends,
-                        Err(e) => {
-                            failure = Some(e.to_string());
-                            return;
-                        }
-                    };
-                    for end in ends {
-                        left -= 1;
-                        if let Err(why) = &end.result {
-                            failure.get_or_insert_with(|| why.clone());
-                        }
-                        let seq: Option<usize> = end
-                            .group
-                            .as_str()
-                            .rsplit(':')
-                            .next()
-                            .and_then(|s| s.parse().ok());
-                        let reward = end.result.ok().and_then(|done| done.outcome.reward);
-                        if let (Some(task), Some(reward)) = (seq.and_then(|s| tasks.get(s)), reward)
-                        {
-                            graded.insert(task.clone(), reward >= 1.0);
-                        }
+                    let seq: Option<usize> = end
+                        .group
+                        .as_str()
+                        .rsplit(':')
+                        .next()
+                        .and_then(|s| s.parse().ok());
+                    let reward = end.result.ok().and_then(|done| done.outcome.reward);
+                    if let (Some(task), Some(reward)) = (seq.and_then(|s| tasks.get(s)), reward) {
+                        graded.insert(task.clone(), reward >= 1.0);
                     }
-                    start(executor, &mut left, &mut failure);
+                });
+                if let Err(why) = driven {
+                    failure.get_or_insert(why);
                 }
             },
         )?;

@@ -27,6 +27,8 @@
 //! * [`brain`] - the learner on brain's streaming policy-gradient job.
 //! * [`rollout`] - a finished rollout from its projected model calls, the
 //!   same for every executor.
+//! * `window` - a fixed list of rollouts driven through an executor a window
+//!   at a time (the watchdog's evaluations and an in-process evaluation).
 
 pub mod brain;
 pub mod control;
@@ -38,6 +40,7 @@ pub mod rollout;
 pub mod seams;
 pub mod stats;
 pub mod watchdog;
+pub(crate) mod window;
 
 use splinter_core::factory::group::GroupKey;
 

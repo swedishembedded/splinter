@@ -135,6 +135,10 @@ pub struct OnlineSettings {
     pub scratch: PathBuf,
     /// How each rollout's session becomes records.
     pub sessions: Sessions,
+    /// The rollouts are only graded (an evaluation): nothing is recorded for
+    /// training, so any temperature is asked as it is, greedy decoding
+    /// (temperature 0) included.
+    pub grade_only: bool,
 }
 
 /// What every rollout of a run shares.
@@ -148,8 +152,10 @@ struct Shared<'c> {
     policy: PolicyIdentity,
     config: Digest,
     settings: EpisodeSettings,
-    capture: Capture,
-    sampler: Sampler,
+    /// What a rollout records of its requests; `None` for a graded-only run.
+    capture: Option<Capture>,
+    /// The sampler the records declare; `None` for a graded-only run.
+    sampler: Option<Sampler>,
     cancel: CancelToken,
     sessions: Sessions,
 }
@@ -199,7 +205,7 @@ impl Shared<'_> {
             config: &self.config,
             settings: &self.settings,
             cancel: &self.cancel,
-            capture: Some(&self.capture),
+            capture: self.capture.as_ref(),
         }
     }
 
@@ -268,6 +274,16 @@ impl Shared<'_> {
                 return Err(format!("the episode could not run: {detail}"))
             }
         };
+        let Some(sampler) = &self.sampler else {
+            // Only graded: no calls are projected, the reward is the rollout.
+            return rollout_of(
+                reward,
+                truncation,
+                None,
+                &CallProjection::default(),
+                self.sessions,
+            );
+        };
         let Some(id) = record.experience.as_ref() else {
             // A run the server refused for its context kept no trajectory:
             // its calls cannot be paired, so it is a failure that trains
@@ -292,7 +308,7 @@ impl Shared<'_> {
         let calls = RecordedCalls::of(trajectory)
             .and_then(|recorded| recorded.calls())
             .unwrap_or_default();
-        let projection = project_calls(trajectory, &calls, &self.sampler);
+        let projection = project_calls(trajectory, &calls, sampler);
         rollout_of(
             reward,
             truncation,
@@ -406,13 +422,22 @@ pub fn run_online_resolving<R>(
     clock: &dyn RunClock,
     body: impl FnOnce(&mut OnlineEpisodes<'_, '_>) -> R,
 ) -> Result<R, EpisodeError> {
-    let sampler = settings.sampling.sampler()?;
-    std::fs::create_dir_all(&settings.scratch).map_err(|e| {
-        EpisodeError::Settings(format!(
-            "the scratch directory {}: {e}",
-            settings.scratch.display()
-        ))
-    })?;
+    let (sampler, capture) = if settings.grade_only {
+        (None, None)
+    } else {
+        let sampler = settings.sampling.sampler()?;
+        std::fs::create_dir_all(&settings.scratch).map_err(|e| {
+            EpisodeError::Settings(format!(
+                "the scratch directory {}: {e}",
+                settings.scratch.display()
+            ))
+        })?;
+        let capture = Capture {
+            scratch: settings.scratch,
+            top_logprobs: settings.top_logprobs,
+        };
+        (Some(sampler), Some(capture))
+    };
     let episode = EpisodeSettings {
         temperature: settings.sampling.temperature,
         ..settings.episode
@@ -433,10 +458,7 @@ pub fn run_online_resolving<R>(
         model,
         config: configuration(&episode, ctx.config().coding_prompt, settings.top_logprobs)?,
         settings: episode,
-        capture: Capture {
-            scratch: settings.scratch,
-            top_logprobs: settings.top_logprobs,
-        },
+        capture,
         sampler,
         cancel: CancelToken::new(),
         sessions: settings.sessions,
@@ -517,6 +539,7 @@ impl OnlineRollouts for FactoryRollouts<'_> {
             top_logprobs: request.top_logprobs,
             scratch: request.scratch.to_path_buf(),
             sessions: request.sessions,
+            grade_only: request.grade_only,
         };
         let policy = (self.policy)(request.policy)?;
         run_online_resolving(

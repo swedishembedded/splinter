@@ -453,6 +453,10 @@ pub struct RolloutsRequest<'a> {
     pub scratch: &'a std::path::Path,
     /// How each rollout's session becomes records.
     pub sessions: super::rollout::Sessions,
+    /// The rollouts are only graded (an evaluation): nothing is recorded for
+    /// training, so the policy is asked at any temperature, greedy decoding
+    /// (0) included, and a rollout's outcome holds its reward alone.
+    pub grade_only: bool,
 }
 
 /// Runs an online run's rollouts: the agent runtime's side of an online
