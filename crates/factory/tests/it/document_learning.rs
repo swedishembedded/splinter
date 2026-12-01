@@ -700,3 +700,45 @@ fn a_salted_anchor_draw_leaves_out_the_tasks_of_the_draw_it_excludes() {
     // Excluding a draw from itself leaves nothing.
     assert!(anchor_ids("{ seed: 7, count: 24, exclude: { seed: 7, count: 24 } }").is_empty());
 }
+
+/// The kinds of the tasks the `task.anchor` stage `with` makes.
+// seed: the anchor tasks are drawn from the seed they state.
+fn anchor_kinds(with: &str) -> Vec<String> {
+    let stages = format!("  - id: anchor\n    uses: task.anchor\n    with: {with}\n");
+    let repo = docs();
+    let dir = tempfile::tempdir().unwrap();
+    run_in(
+        &repo,
+        &recipe(MODELS, &stages).replace("KIND", "recall"),
+        dir.path(),
+        &classroom(student(0, true), student(0, false)),
+        &FakeTrainer::default(),
+    )
+    .unwrap();
+    json_of(&dir.path().join("anchor/items.json"))["items"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|item| {
+            let task = json_of(
+                &dir.path()
+                    .join("anchor")
+                    .join(item["path"].as_str().unwrap())
+                    .join("task.json"),
+            );
+            task["task"]["kind"].as_str().unwrap().to_owned()
+        })
+        .collect()
+}
+
+/// A draw may be limited to some of the anchor kinds, so that a run can
+/// rehearse one kind and leave the other to the retention it is measured on;
+/// it still makes as many tasks as it is asked for.
+#[test]
+fn an_anchor_draw_limited_to_a_kind_makes_only_that_kind_and_as_many_as_asked() {
+    let kinds = anchor_kinds("{ seed: 7, count: 12, kinds: [arithmetic] }");
+    assert_eq!(kinds.len(), 12, "{kinds:?}");
+    assert!(kinds.iter().all(|k| k == "arithmetic"), "{kinds:?}");
+    let both = anchor_kinds("{ seed: 7, count: 12 }");
+    assert!(both.iter().any(|k| k == "format"), "{both:?}");
+}

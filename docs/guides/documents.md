@@ -162,6 +162,7 @@ and any run can be repeated. The ones you will want:
 | `cpt` | false | continue pretraining on the documents before the supervised stage; off until a measured run shows it beats the supervised stage alone at held retention |
 | `min_records` | 50 | the fewest training records a stage's dataset may hold for it to train; a corpus below it ends the run at its datasets and exports, as `train=false` does (not a failure), and the run says how many records it got and the floor |
 | `replay_share`, `replay_tasks` | 0.3, 48 | the share of the supervised stage's training draws taken from the student's own code-verified answers to anchor tasks, and how many such tasks it answers; none is a task the retention comparison asks |
+| `replay_kinds` | `[arithmetic]` | the anchor kinds the replay rehearses (`arithmetic`, `format`); a kind left out is never rehearsed, and retention is reported for each kind, so the loss on a kind that was not rehearsed is read apart from the one that was. Leave at least one out |
 | `practice` | false | also make the preference and policy-gradient datasets; they need tasks the student passes on some attempts and fails on others, so a small corpus may have none and the stage then fails |
 | `promote` | true | release an eligible candidate; false is an experiment that releases nothing |
 | `catalogue` | the standard one | the task kinds, a [catalogue file](../reference/tasks.md#catalogue-files) |

@@ -571,6 +571,50 @@ fn the_supervised_stage_rehearses_anchor_tasks_that_retention_does_not_ask() {
     }
 }
 
+/// The replay rehearses one anchor kind and never the other, which retention
+/// keeps apart: retention is reported for each kind, so that the loss on what
+/// was never rehearsed is read on its own and not averaged with what was.
+#[test]
+fn the_replay_never_holds_the_kind_retention_keeps_apart_and_retention_is_reported_by_kind() {
+    let learned = document_learning_with(|recipe| recipe.to_owned());
+    let out = &learned.out;
+    let kind_of = |stage: &str, path: &str| -> String {
+        let task: Value = serde_json::from_slice(
+            &std::fs::read(out.join(stage).join(path).join("task.json")).unwrap(),
+        )
+        .unwrap();
+        task["task"]["kind"].as_str().unwrap().to_owned()
+    };
+    let index: Value =
+        serde_json::from_slice(&std::fs::read(out.join("learn.replay_tasks/items.json")).unwrap())
+            .unwrap();
+    let rehearsed: std::collections::BTreeSet<String> = index["items"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|item| kind_of("learn.replay_tasks", item["path"].as_str().unwrap()))
+        .collect();
+    assert_eq!(
+        rehearsed.iter().map(String::as_str).collect::<Vec<_>>(),
+        ["arithmetic"],
+        "the replay holds a kind retention keeps apart"
+    );
+    let retention: Value = serde_json::from_slice(
+        &std::fs::read(out.join("learn.assessment.retention/result.json")).unwrap(),
+    )
+    .unwrap();
+    let by_kind = &retention["statistics"]["by_kind"];
+    for kind in ["arithmetic", "format"] {
+        assert!(
+            by_kind[kind]["tasks"].as_u64().unwrap() > 0
+                && by_kind[kind]["pass_rate_difference"].is_number(),
+            "{kind}: {by_kind:#}"
+        );
+    }
+    let report = std::fs::read_to_string(out.join("report.md")).unwrap();
+    assert!(report.contains("| format |"), "{report}");
+}
+
 /// A corpus whose supervised dataset holds fewer records than the floor ends
 /// at its datasets and exports, as `train: false` does, and says how many
 /// records it got and what the floor is: no trainer is asked and nothing is

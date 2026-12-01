@@ -34,6 +34,26 @@ pub(in crate::run) fn report(result: &EvalResult) -> String {
             "A protected evaluation: the examiner's signed verdict is `verdict.json`.\n\n",
         );
     }
+    if let Some(kinds) = result.statistics.get("by_kind").and_then(|k| k.as_object()) {
+        out.push_str("| kind | tasks | unpaired | attempts | baseline | candidate | difference |\n|---|---|---|---|---|---|---|\n");
+        for (kind, tally) in kinds {
+            let rate = |key: &str| {
+                tally[key]
+                    .as_f64()
+                    .map_or_else(|| "-".into(), |r| format!("{r:.3}"))
+            };
+            out.push_str(&format!(
+                "| {kind} | {} | {} | {} | {} | {} | {} |\n",
+                tally["tasks"],
+                tally["unpaired_tasks"],
+                tally["paired_attempts"],
+                rate("baseline_pass_rate"),
+                rate("candidate_pass_rate"),
+                rate("pass_rate_difference"),
+            ));
+        }
+        out.push('\n');
+    }
     out.push_str(&format!(
         "**Decision: {:?}**\n\n```json\n{}\n```\n",
         result.decision,

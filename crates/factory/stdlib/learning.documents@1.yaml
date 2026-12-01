@@ -46,6 +46,7 @@ params:
   min_records: { type: integer, default: 50, description: "the fewest training records a stage's dataset may hold for it to train; a corpus below it ends the run at its datasets and exports (as train=false does), saying how many records it got and this floor" }
   replay_share: { type: number, default: 0.3, description: "the share of the supervised stage's training draws taken from the base's own code-verified answers to anchor tasks, so that training on a few records does not cost what the base could do" }
   replay_tasks: { type: integer, default: 48, description: "how many anchor tasks the base answers for the supervised stage to rehearse; none is a task the retention comparison asks" }
+  replay_kinds: { type: array, default: [arithmetic], description: "the anchor kinds the replay rehearses; the other kind is never rehearsed, so retention on it measures what training on the documents cost, apart from what the replay protected. Leave at least one of arithmetic and format out" }
   training: { type: object, default: { rank: 16, epochs: 3 }, description: "the trainer's parameters, for both stages (a continued adapter keeps its rank)" }
   assessment_attempts: { type: integer, default: 8 }
   anchors: { type: integer, default: 24 }
@@ -99,7 +100,7 @@ stages:
   - id: replay_tasks
     uses: task.anchor
     when: $params.train
-    with: { seed: $params.seed, salt: replay, count: $params.replay_tasks,
+    with: { seed: $params.seed, salt: replay, count: $params.replay_tasks, kinds: $params.replay_kinds,
             exclude: { seed: $params.seed, count: $params.anchors } }
   - id: replay_answers
     uses: answer.collect

@@ -1048,8 +1048,9 @@ held out), so a task added moves no other. A held-out task that repeats a task o
 the training side under the generator's near-duplicate rule is dropped, and
 listed among the held-out stage's rejected items with the reason.
 
-`task.anchor` (`seed`, `count`, and `catalogue:` for the file that defines
-`arithmetic` and `format`) builds retention tasks by code: arithmetic and format
+`task.anchor` (`seed`, `count`, `catalogue:` for the file that defines
+`arithmetic` and `format`, and `kinds:` to draw only some of the two, `count`
+then being the tasks of those kinds) builds retention tasks by code: arithmetic and format
 tasks with fresh numbers and subjects from the seed, each with its reference
 computed, as task items with their `kind.json` and no terms, since they are made
 of no document. `answer.collect` grades them like any task, so what the base
@@ -1082,7 +1083,10 @@ decides, is left out, and a task with no attempt left is unpaired and leaves the
 evaluation `inconclusive`: it is never counted as a win. The statistics count tasks
 (`pairs`, `unpaired_slots`); the arms' pass rates stay per attempt, and
 `pass_rate_difference` is the candidate's minus the base's over the attempts
-compared, which is what the retention margin is held against. Five tasks the candidate answers better is
+compared, which is what the retention margin is held against. The same
+numbers are stated for each kind of task (`by_kind`: its tasks, the unpaired
+ones, the attempts compared, both pass rates and their difference) and in the
+stage's `report.md`, so a loss on one kind is not averaged with another. Five tasks the candidate answers better is
 the least that reaches `alpha` 0.05. The product is the
 result an `evaluation` writes (`result.json`, `report.md`) and `slots.jsonl`, so
 `promotion` reads it by its `purpose` (`target`, `transfer` or `retention`) as it

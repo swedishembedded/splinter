@@ -277,6 +277,11 @@ pub struct AnchorParams {
     /// under another salt gives other tasks. Unsalted, the draw is `seed`'s.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub salt: Option<String>,
+    /// The kinds this draw makes, among `arithmetic` and `format`; both when
+    /// unset. `count` is then the tasks of these kinds: a run that rehearses
+    /// one kind leaves the other to the retention it is measured on.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub kinds: Option<Vec<String>>,
     /// A draw whose tasks this one leaves out, so that two draws of one run
     /// never share a task: the retention anchors a candidate is measured on
     /// are not what it rehearses.
@@ -303,6 +308,20 @@ fn anchor_id(task: &Task) -> String {
     format!("anchor--{}", &task.task.id.hex()[..16])
 }
 
+/// `count` form tasks of `kinds` (every kind when `None`) from `seed`. A draw
+/// of every kind is `form_tasks`' own; one of some kinds is the first `count`
+/// of them from a draw that holds enough of each.
+fn drawn_tasks(seed: u64, count: usize, kinds: Option<&[String]>) -> Vec<Task> {
+    let Some(kinds) = kinds else {
+        return form_tasks(seed, count);
+    };
+    form_tasks(seed, count * FORM_KINDS.len())
+        .into_iter()
+        .filter(|task| kinds.contains(&task.task.kind))
+        .take(count)
+        .collect()
+}
+
 /// The `task.anchor` operation.
 pub struct Anchor;
 
@@ -318,8 +337,20 @@ impl OperationSpec for Anchor {
     }
 
     fn check(&self, params: &Value) -> Result<(), String> {
-        if anchor_params(params)?.count == 0 {
+        let p = anchor_params(params)?;
+        if p.count == 0 {
             return Err("count is at least 1".into());
+        }
+        if let Some(kinds) = &p.kinds {
+            if kinds.is_empty() {
+                return Err("kinds names at least one kind".into());
+            }
+            if let Some(other) = kinds.iter().find(|k| !FORM_KINDS.contains(&k.as_str())) {
+                return Err(format!(
+                    "kinds names {other:?}, which is not an anchor kind ({})",
+                    FORM_KINDS.join(", ")
+                ));
+            }
         }
         Ok(())
     }
@@ -380,7 +411,7 @@ impl Execute for Anchor {
             .map(|task| anchor_id(&task))
             .collect();
         let mut items = Vec::new();
-        for task in form_tasks(drawn, p.count) {
+        for task in drawn_tasks(drawn, p.count, p.kinds.as_deref()) {
             let kind = catalogue.get(&task.task.kind).ok_or_else(|| {
                 format!("{} defines no task kind {:?}", p.catalogue, task.task.kind)
             })?;

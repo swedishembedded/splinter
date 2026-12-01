@@ -48,6 +48,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 
 use schemars::schema_for;
+use serde::Serialize;
 use serde_json::{json, Value};
 use splinter_core::digest::digest_of;
 use splinter_core::factory::execution::Isolation;
@@ -91,7 +92,7 @@ impl OperationSpec for Paired {
         OperationDescriptor {
             schema: OPERATION_SCHEMA.into(),
             name: PAIRED.into(),
-            revision: 4,
+            revision: 5,
             summary: "a candidate's answers against the base's answers to the same tasks, \
                       decided by the paired sign test"
                 .into(),
@@ -136,6 +137,8 @@ struct Arms {
     slots: Arm,
     /// The solver of every answer in it.
     solvers: BTreeSet<String>,
+    /// The kind of each task answered, by task.
+    kinds: BTreeMap<String, String>,
     /// Whether each answer was made open-book (shown the material) or not:
     /// two values when the arm mixes them.
     shown_material: BTreeSet<bool>,
@@ -147,6 +150,7 @@ fn arm_of(view: &Path) -> Result<Arms, String> {
     let mut arm = Arms {
         slots: Arm::new(),
         solvers: BTreeSet::new(),
+        kinds: BTreeMap::new(),
         shown_material: BTreeSet::new(),
     };
     for item in read_index(view)?.items {
@@ -155,6 +159,8 @@ fn arm_of(view: &Path) -> Result<Arms, String> {
             arm.slots.insert((item.id.clone(), attempt.number), passed);
             arm.shown_material
                 .insert(attempt.experience.provenance.shown_material());
+            arm.kinds
+                .insert(item.id.clone(), attempt.experience.task.kind.clone());
             arm.solvers.insert(attempt.experience.provenance.solver);
         }
     }
@@ -272,9 +278,61 @@ fn arm_result(arm: &str, model: &str, slots: &Arm) -> ArmResult {
     }
 }
 
+/// What the arms made of the tasks of one kind, over the attempts both decided.
+#[derive(Default, Serialize)]
+struct KindTally {
+    /// The tasks of the kind, unpaired ones included.
+    tasks: usize,
+    /// The tasks of the kind with no attempt both arms decided.
+    unpaired_tasks: usize,
+    /// The attempts both arms decided.
+    paired_attempts: usize,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    baseline_pass_rate: Option<f64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    candidate_pass_rate: Option<f64>,
+    /// The candidate's pass rate over the baseline's: absent where no attempt
+    /// was decided in both arms.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pass_rate_difference: Option<f64>,
+}
+
+/// The comparison kept apart by the kind of task, so that what was lost on
+/// one kind is not averaged with another: a kind a run rehearses and one it
+/// does not are two measurements. `tasks` and `pairings` are in step.
+fn by_kind(
+    tasks: &BTreeSet<&str>,
+    pairings: &[Pairing],
+    kinds: &BTreeMap<String, String>,
+) -> BTreeMap<String, KindTally> {
+    let mut sums: BTreeMap<String, (KindTally, usize, usize)> = BTreeMap::new();
+    for (task, pairing) in tasks.iter().zip(pairings) {
+        let Some(kind) = kinds.get(*task) else {
+            continue;
+        };
+        let (tally, baseline, candidate) = sums.entry(kind.clone()).or_default();
+        tally.tasks += 1;
+        tally.unpaired_tasks += usize::from(pairing.attempts == 0);
+        tally.paired_attempts += pairing.attempts;
+        *baseline += pairing.baseline_passes;
+        *candidate += pairing.candidate_passes;
+    }
+    sums.into_iter()
+        .map(|(kind, (mut tally, baseline, candidate))| {
+            if tally.paired_attempts > 0 {
+                let rate = |passes: usize| passes as f64 / tally.paired_attempts as f64;
+                tally.baseline_pass_rate = Some(rate(baseline));
+                tally.candidate_pass_rate = Some(rate(candidate));
+                tally.pass_rate_difference = Some(rate(candidate) - rate(baseline));
+            }
+            (kind, tally)
+        })
+        .collect()
+}
+
 impl Execute for Paired {
     fn implementation(&self) -> String {
-        format!("{PAIRED} 4")
+        format!("{PAIRED} 5")
     }
 
     fn execute(&self, call: &Call<'_>) -> Result<Outcome, String> {
@@ -302,6 +360,11 @@ impl Execute for Paired {
         if let Some(why) = condition_problem(&base_arm, &answered_arm) {
             return Err(format!("the arms are not comparable: {why}"));
         }
+        let kinds: BTreeMap<String, String> = base_arm
+            .kinds
+            .into_iter()
+            .chain(answered_arm.kinds)
+            .collect();
         let (baseline, answered) = (base_arm.slots, answered_arm.slots);
         let slots: BTreeSet<&(String, usize)> = baseline.keys().chain(answered.keys()).collect();
         let tasks: BTreeSet<&str> = slots.iter().map(|slot| slot.0.as_str()).collect();
@@ -332,6 +395,10 @@ impl Execute for Paired {
         if !slots.is_empty() {
             statistics["unpaired_attempt_share"] =
                 json!((slots.len() - attempts) as f64 / slots.len() as f64);
+        }
+        let by_kind = by_kind(&tasks, &pairings, &kinds);
+        if !by_kind.is_empty() {
+            statistics["by_kind"] = json!(by_kind);
         }
         let result = EvalResult {
             schema: EVAL_SCHEMA.into(),
