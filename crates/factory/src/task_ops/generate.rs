@@ -352,6 +352,11 @@ fn generate(call: &Call<'_>, abort: &Abort) -> Result<Outcome, String> {
         let mut windows_asked = 0;
         while let Some(window) = pending.pop_front() {
             if p.max_requests.is_some_and(|most| windows_asked >= most) {
+                leave_unasked(
+                    &document,
+                    std::iter::once(window).chain(pending.drain(..)),
+                    &mut rejected,
+                );
                 break;
             }
             windows_asked += 1;
@@ -398,7 +403,11 @@ fn generate(call: &Call<'_>, abort: &Abort) -> Result<Outcome, String> {
                     .copied()
                     .filter(|kind| refused.contains(&kind.name.as_str()))
                     .collect();
-                let remaining = p.max_requests.map(|most| most - windows_asked);
+                // What the limit leaves once the windows already queued are
+                // asked: a narrower window takes a request of that room.
+                let remaining = p
+                    .max_requests
+                    .map(|most| most.saturating_sub(windows_asked + pending.len()));
                 if remaining == Some(0) {
                     for kind in &again {
                         rejected.push(json!({
@@ -469,4 +478,21 @@ fn generate(call: &Call<'_>, abort: &Abort) -> Result<Outcome, String> {
     let index = ItemIndex::new(items, Vec::new()).map_err(|e| e.to_string())?;
     write(&call.out.join(ITEMS_FILE), &index)?;
     Ok(Outcome::Produced)
+}
+
+/// Records, for every kind of every window the request limit left unasked,
+/// that it was not asked, so no window of a document is dropped unrecorded.
+fn leave_unasked<'a>(
+    document: &str,
+    windows: impl Iterator<Item = Window<'a>>,
+    rejected: &mut Vec<Value>,
+) {
+    for window in windows {
+        for kind in &window.kinds {
+            rejected.push(json!({
+                "document": document, "kind": kind.name, "reason": "Unasked",
+                "detail": "max_requests left no request to ask its window",
+            }));
+        }
+    }
 }

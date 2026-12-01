@@ -202,3 +202,33 @@ fn a_kind_that_failed_for_another_reason_is_not_asked_again_beside_a_refused_one
         .count();
     assert_eq!(failed, 1, "the failed kind was asked again");
 }
+
+/// A window the request limit leaves unasked is recorded, never dropped: with
+/// the limit the document's windows already fill, the windows a refused kind
+/// would be shown again over are not queued beyond it, and every kind left
+/// without a request says so among the rejected tasks.
+#[test]
+fn a_window_the_request_limit_leaves_unasked_is_recorded_not_dropped() {
+    let room = Room::serving(pump_teacher(), "Any answer.", |teacher| {
+        teacher.context_tokens = Some(16_000);
+        teacher.refuses_over = Some(4500);
+        teacher.refuses_kind = Some("rating");
+    });
+    let repo = Repo::new();
+    repo.write("catalogues/plant.yaml", PLANT_TWO);
+    repo.write("documents/pumps.txt", &long_document());
+    let recipe = single(
+        "catalogues/plant.yaml",
+        ", sections_per_request: 3, max_requests: 4",
+    );
+    let dir = tempfile::tempdir().unwrap();
+    run_in(&repo, &recipe, &room, dir.path()).unwrap();
+    let rejected = std::fs::read_to_string(dir.path().join("generated/rejected.jsonl")).unwrap();
+    assert!(
+        rejected.lines().any(|l| l.contains("\"Unasked\"")),
+        "no window was recorded as left unasked:\n{rejected}"
+    );
+    // Four windows, each a request of the two kinds: the limit holds.
+    let asked = room.attempts.lock().unwrap().len();
+    assert!(asked <= 8, "{asked} requests under max_requests: 4");
+}
