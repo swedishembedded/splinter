@@ -44,7 +44,9 @@ fn every_wrapper_is_the_server_it_wraps() {
     let wrapped: Vec<(&str, Arc<dyn ModelProvider>)> = vec![
         (
             "endpoint limit",
-            crate::limit::EndpointLimits::default().limit("a", 2, None, local.clone()),
+            crate::limit::EndpointLimits::default()
+                .limit("a", 2, None, None, local.clone())
+                .0,
         ),
         ("retry", crate::retry::Retrying::wrap(local.clone())),
         (

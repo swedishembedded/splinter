@@ -45,6 +45,7 @@ use sven_sdk::config::Config;
 use sven_sdk::model::ModelProvider;
 use sven_sdk::{atif, CallError, CancelToken, Engine, RunConclusion, RunOptions, Toolset, Usage};
 
+use crate::limit::Admission;
 use crate::run_code::RunCode;
 pub use crate::system_prompt::with_system_addendum;
 use crate::system_prompt::UnderSystemPrompt;
@@ -420,14 +421,16 @@ impl Model {
     /// others' requests is not a dead one.
     #[must_use]
     pub fn limited_by(mut self, limits: &crate::limit::EndpointLimits, endpoint: &str) -> Self {
-        self.provider = limits.limit(
+        let (provider, gate) = limits.limit(
             endpoint,
             self.slots(),
             self.first_response,
+            self.stream_idle,
             self.provider.clone(),
         );
+        self.provider = provider;
+        self.gate = Some(gate);
         self.first_response_after_turn = true;
-        self.gate = Some(limits.gate(endpoint, self.slots()));
         self
     }
 
@@ -596,13 +599,10 @@ pub async fn solve_prompted(
             offered_snapshot: offered.snapshot,
         });
     }
-    // The turn at the server is waited for before the deadline starts.
-    let _admission = match &options.gate {
-        Some(gate) => Some(gate.admit().await.map_err(|e| {
-            CallError::Infrastructure(anyhow::anyhow!("the endpoint's turns are closed: {e}"))
-        })?),
-        None => None,
-    };
+    // The turn at the server is waited for before the deadline starts, and
+    // the run's requests go out under it.
+    let admission = admit(&options).await?;
+    let model = admission.as_ref().map_or(model, Admission::provider);
     let engine = engine(
         environment,
         crate::retry::Retrying::wrap(model),
@@ -630,6 +630,19 @@ pub async fn solve_prompted(
         conclusion: outcome.conclusion,
         usage: outcome.usage,
     })
+}
+
+/// The turn at the server a call takes before its deadline starts when its
+/// model is limited ([`Model::limited_by`]); `None` for a model that is not.
+/// The call sends its requests through [`Admission::provider`] and holds the
+/// turn until it is over.
+pub(crate) async fn admit(options: &SolveOptions) -> Result<Option<Admission>, CallError> {
+    match &options.gate {
+        Some(gate) => gate.admit().await.map(Some).map_err(|e| {
+            CallError::Infrastructure(anyhow::anyhow!("the endpoint's turns are closed: {e}"))
+        }),
+        None => Ok(None),
+    }
 }
 
 /// What sven reports when a model's replies were all empty.

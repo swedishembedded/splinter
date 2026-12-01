@@ -88,7 +88,19 @@ impl HarnessCall {
     /// bound stopped the run before a verdict: nothing was decided.
     pub fn run(self, model: &Model, tree: &Path) -> Result<HarnessReply, String> {
         check(&self.yaml)?;
-        let options = SolveOptions::new(self.deadline);
+        let options = model.transport(SolveOptions::new(self.deadline));
+        let runtime = tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .build()
+            .map_err(|e| e.to_string())?;
+        // The turn at the model's server is waited for before the run's
+        // deadline starts, and every request of the run goes out under it.
+        let turn = runtime
+            .block_on(crate::solve::admit(&options))
+            .map_err(|e| e.to_string())?;
+        let provider = turn
+            .as_ref()
+            .map_or_else(|| model.provider.clone(), crate::limit::Admission::provider);
         let mut config: Config = options.engine_config();
         config.tools.disabled = WITHHELD_TOOLS
             .iter()
@@ -98,7 +110,7 @@ impl HarnessCall {
             .collect();
         let engine = Engine::builder()
             .config(config)
-            .model_provider(options.provider(model.provider.clone()))
+            .model_provider(options.provider(provider))
             .toolset(Toolset::coding())
             .project_root(tree)
             .approvals(ApprovalPolicy::Auto)
@@ -106,10 +118,6 @@ impl HarnessCall {
             .map_err(|e| e.to_string())?;
         let harness = engine
             .load_harness_from_str(&self.yaml)
-            .map_err(|e| e.to_string())?;
-        let runtime = tokio::runtime::Builder::new_current_thread()
-            .enable_all()
-            .build()
             .map_err(|e| e.to_string())?;
         let ran = runtime
             .block_on(run_harness_in_tree(

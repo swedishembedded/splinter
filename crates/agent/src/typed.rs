@@ -24,8 +24,12 @@ use serde::Serialize;
 use sven_sdk::schemars::JsonSchema;
 use sven_sdk::{CallError, CancelToken, Engine, Method, SessionEvent, Toolset};
 
+use std::sync::Arc;
+
+use sven_sdk::model::ModelProvider;
+
 use crate::limit::Admission;
-use crate::solve::{Model, SolveOptions};
+use crate::solve::{admit, Model, SolveOptions};
 
 /// The check a reply must pass beyond its shape, with the correction sent
 /// back to the model when it fails.
@@ -177,19 +181,14 @@ impl<T: DeserializeOwned + JsonSchema + Send + 'static> TypedCall<T> {
         if let Some(check) = self.postcondition {
             method = method.postcondition(check);
         }
-        let mut builder = Engine::builder()
-            .config(bounds.engine_config())
-            .model_provider(bounds.provider(model.provider.clone()))
-            .toolset(Toolset::none());
-        if let Some(log) = &bounds.audit_log {
-            builder = builder.audit_log(log);
-        }
-        let engine = builder.build()?;
-        Ok(TypedSession {
-            engine,
+        let session = TypedSession {
+            provider: Arc::clone(&model.provider),
             method,
             bounds,
-        })
+        };
+        // Refuse a setup the engine cannot be built from now, not at the first call.
+        session.engine(None)?;
+        Ok(session)
     }
 
     /// The call run once on `model` over `input`.
@@ -204,27 +203,31 @@ impl<T: DeserializeOwned + JsonSchema + Send + 'static> TypedCall<T> {
 
 /// A typed call ready to run, on an engine built once.
 pub struct TypedSession<T> {
-    engine: Engine,
+    provider: Arc<dyn ModelProvider>,
     method: Method<T>,
     bounds: SolveOptions,
 }
 
-/// The turn at the model's server a call takes before its deadline starts,
-/// held until the call is over.
-async fn admitted(bounds: &SolveOptions) -> Result<Option<Admission>, CallError> {
-    match &bounds.gate {
-        Some(gate) => gate.admit().await.map(Some).map_err(|e| {
-            CallError::Infrastructure(anyhow::anyhow!("the endpoint's turns are closed: {e}"))
-        }),
-        None => Ok(None),
-    }
-}
-
 impl<T: DeserializeOwned + JsonSchema + Send + 'static> TypedSession<T> {
+    /// The engine one call runs on: its requests go out under `turn` when the
+    /// call holds one, so that the turn is the call's own and no request of
+    /// another call can take it; otherwise through the model's provider.
+    fn engine(&self, turn: Option<&Admission>) -> Result<Engine, CallError> {
+        let provider = turn.map_or_else(|| Arc::clone(&self.provider), Admission::provider);
+        let mut builder = Engine::builder()
+            .config(self.bounds.engine_config())
+            .model_provider(self.bounds.provider(provider))
+            .toolset(Toolset::none());
+        if let Some(log) = &self.bounds.audit_log {
+            builder = builder.audit_log(log);
+        }
+        builder.build()
+    }
+
     /// The reply to `input`, within the call's own bounds.
     pub async fn call<I: Serialize + ?Sized + Sync>(&self, input: &I) -> Result<T, CallError> {
-        let _turn = admitted(&self.bounds).await?;
-        self.engine
+        let turn = admit(&self.bounds).await?;
+        self.engine(turn.as_ref())?
             .call_with(&self.method, input, self.bounds.run_options())
             .await
     }
@@ -232,16 +235,19 @@ impl<T: DeserializeOwned + JsonSchema + Send + 'static> TypedSession<T> {
     /// [`Self::call`], with the tokens the provider reported for it, on a
     /// failed call too. Must run on a tokio runtime.
     pub async fn call_measured<I: Serialize + ?Sized + Sync>(&self, input: &I) -> Measured<T> {
-        let _turn = match admitted(&self.bounds).await {
-            Ok(turn) => turn,
-            Err(e) => {
-                return Measured {
-                    result: Err(e),
-                    spent: Spent::default(),
-                }
-            }
+        let unmeasured = |e| Measured {
+            result: Err(e),
+            spent: Spent::default(),
         };
-        let mut agent = self.engine.agent_for(&self.method);
+        let turn = match admit(&self.bounds).await {
+            Ok(turn) => turn,
+            Err(e) => return unmeasured(e),
+        };
+        let engine = match self.engine(turn.as_ref()) {
+            Ok(engine) => engine,
+            Err(e) => return unmeasured(e),
+        };
+        let mut agent = engine.agent_for(&self.method);
         let mut events = agent.events();
         // Read while the call runs: the stream is bounded, and a long reply
         // is many events.
@@ -273,8 +279,8 @@ impl<T: DeserializeOwned + JsonSchema + Send + 'static> TypedSession<T> {
         input: &I,
         deadline: Duration,
     ) -> Result<T, CallError> {
-        let _turn = admitted(&self.bounds).await?;
-        self.engine
+        let turn = admit(&self.bounds).await?;
+        self.engine(turn.as_ref())?
             .call_with(
                 &self.method,
                 input,
