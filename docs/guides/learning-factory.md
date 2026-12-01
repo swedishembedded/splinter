@@ -1445,7 +1445,9 @@ compiles its collection evaluates on the same compiled tasks:
   selector sees. Three layers: `bounds` are fixed invariants (a non-finite step figure, the
   share of the last `window` steps the trainer's guard skipped, the largest importance ratio, a
   version's truncation and infrastructure-failure rates once it has `min_rollouts`); a new
-  breach pauses intake and asks for an evaluation, never rolls back by itself. `drift` runs a
+  breach pauses intake and asks for an evaluation, never rolls back by itself; when the
+  monitor pool is spent for the epoch no evaluation can rule, so the breach is recorded as an
+  `unruled` alarm and intake goes on rather than waiting for good. `drift` runs a
   one-sided cumulative sum per signal (entropy falling, false completions or repeated calls
   rising, reward falling) on each version's change from the mean of the promoted versions
   (`reference_window` of them, `slack` absorbed per version, an alarm past `threshold`); an

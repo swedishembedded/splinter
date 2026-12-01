@@ -406,6 +406,19 @@ impl<'a> Watchdog<'a> {
                     });
                     self.comparisons += 1;
                     self.last_evaluated = latest.version;
+                } else if let Some(trigger) = self.trigger.take() {
+                    // No look can be drawn until the next epoch: a pause that waited for one would hold intake,
+                    // and the card, for good. The breach stays recorded with why it went unruled.
+                    let reason = "monitor pool spent for the epoch";
+                    eprintln!(
+                        "watchdog: version {} cannot be evaluated ({reason}); intake goes on",
+                        latest.version
+                    );
+                    self.alarm(
+                        "unruled",
+                        json!({"version": latest.version, "trigger": trigger, "reason": reason}),
+                    );
+                    self.unacknowledged = false;
                 }
             }
         }

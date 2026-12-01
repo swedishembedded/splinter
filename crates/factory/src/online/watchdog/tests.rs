@@ -201,6 +201,48 @@ fn a_regressed_candidate_is_rolled_back_with_its_audit_and_an_equal_one_is_promo
 }
 
 #[test]
+fn a_breach_no_evaluation_can_rule_on_is_recorded_and_does_not_hold_intake_forever() {
+    // The monitor pool is spent for the epoch (every task drawn its uses): no look can be drawn, so a pause that
+    // waits for one would never end and the run would idle with the card. The breach is recorded, and so is why it
+    // went unruled; intake goes on.
+    let mut w = world();
+    w.watchdog.pool = MonitorPool::new(Vec::new(), 4, 1);
+    w.publish(1);
+    w.rollouts(1, 8, 1.0, 1);
+    assert_eq!(w.turn(), Verdict::Continue);
+    w.publish(2);
+    w.watchdog.last_evaluated = 2;
+    w.telemetry.step_health = (1..=4)
+        .map(|step| StepHealth {
+            step,
+            version: 1,
+            ratio_max: Some(50.0),
+            ..StepHealth::default()
+        })
+        .collect();
+    assert_eq!(
+        w.turn(),
+        Verdict::Continue,
+        "no look can be drawn: nothing to wait for"
+    );
+    assert_eq!(w.turn(), Verdict::Continue);
+    assert!(w.started.borrow().is_empty(), "no evaluation was started");
+    let alarms = w.watchdog.report()["alarms"].clone();
+    let alarms = alarms.as_array().unwrap();
+    assert!(
+        alarms.iter().any(|a| a["alarm"] == "invariant"),
+        "{alarms:?}"
+    );
+    let unruled = alarms.last().unwrap();
+    assert_eq!(unruled["alarm"], "unruled", "{alarms:?}");
+    assert_eq!(
+        unruled["detail"]["reason"],
+        "monitor pool spent for the epoch"
+    );
+    assert_eq!(unruled["detail"]["version"], 2);
+}
+
+#[test]
 fn an_invariant_pauses_intake_and_never_rolls_back_and_drift_asks_for_an_evaluation_at_once() {
     let mut w = world();
     w.publish(1);
