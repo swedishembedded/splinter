@@ -342,9 +342,11 @@ found five defects; each has a regression test written first.
   or the width `--attempt-concurrency` names shared among the endpoints), and
   `task.generate` asks as many of a window's requests at once as the model has
   slots unless `requests_in_flight` says otherwise (`knowledge.tasks@1`
-  passes it). `scheduled_concurrency` still defaults a model-asking fan-out to
-  the same `DEFAULT_ATTEMPTS_PER_ENDPOINT`; a width named for the endpoints is
-  not read by it (the machine's `execution.concurrency` is). Test:
+  passes it). `scheduled_concurrency` defaults a model-asking fan-out to the
+  same width (`Execution::attempts_per_endpoint`, which the SDK's `machine_of`
+  fills from the brain endpoints, `DEFAULT_ATTEMPTS_PER_ENDPOINT` when the
+  command line names none), so one number sets the items a fan-out runs and the
+  slots each endpoint is asked. Test:
   `factory::tests::a_model_is_declared_to_decode_as_many_requests_as_an_endpoint_is_asked`
   in the SDK, `tests/endpoint.rs` in the model crate.
 - Fan-out concurrency was per stage, not per endpoint: several stages at 16
@@ -354,9 +356,12 @@ found five defects; each has a regression test written first.
   by the `Factory`), sized by the slots the first model asking it declares and
   held by each model request from its first byte to the end of its stream, so
   item concurrency bounds threads and a model that declares no slots is not
-  limited. The deadline of a solve still includes waiting for a permit.
-  Test: `tests/it/endpoint_slots.rs` (two stages, one endpoint, peak in
-  flight within its slots).
+  limited. A judge's verdict did not spend its deadline waiting for a permit in
+  a spec with one slot, verdicts of 600 ms and a 1 s deadline (every labelled
+  answer measured, none dropped); a probe of a closed-book solve under the same
+  conditions was asked once per task too (not kept as a spec). The deadline is
+  left as it was. Tests: `tests/it/endpoint_slots.rs` (two stages, one
+  endpoint, peak in flight within its slots; a verdict queued for its turn).
 - Retention compared tasks, not attempts: `evaluation.paired` fed the sign
   test synthetic per-task pairs and `decide_slots` took
   `(wins - losses) / tasks` as the difference, so a task at 7/8 against 8/8
@@ -389,6 +394,56 @@ found five defects; each has a regression test written first.
   (`a_window_is_sized_to_the_context_the_server_lists_when_the_provider_has_not_learned_it`,
   `a_window_a_server_refuses_for_its_size_is_shown_again_over_half_the_room`),
   `generation_corrections_fit.rs` in the knowledge crate.
+
+Minor findings of a later review, each with a spec written first:
+
+- A repair resends the malformed reply and a correction, which window sizing
+  did not reserve. `ModelTaskGenerator::shown_windows` now keeps
+  `repairs x (reply cap + correction)` bytes beside the brief (the reply at the
+  cap the context allows, the correction at `REPAIR_CORRECTION_BYTES`), so the
+  last repair of a request still fits. A context that leaves less than
+  `MIN_WINDOW_BYTES` for sections beside all of that is refused as too small,
+  naming the context it needs, rather than the document being cut into pieces no
+  task can be written from; so the least context a generator holds is now about
+  4.6k tokens, and a window shown again over half the room of a smaller server
+  needs a stated context of about twice that. Test:
+  `generation_corrections_fit::a_repaired_request_stays_within_the_context`
+  (the contexts of `generation_corrections_fit.rs` and `catalogue.rs` are
+  raised to hold a repair).
+- An open-book student's solve was recorded like a closed-book one.
+  `Provenance::open_book` records it (left out of the canonical form when
+  false); `Provenance::shown_material` is true for a teacher or an open-book
+  student. `dataset.project` excludes such an attempt from every view that
+  learns from the policy's own attempts (reason `open_book`), the step views
+  exclude it as `OpenBook`, and `evaluation.paired` (implementation 3) refuses
+  arms that were not asked under one condition. Tests: `open_book.rs`,
+  `document_learning::arms_that_differ_in_being_shown_the_material_are_refused`.
+- The working copy of the documents a stage reads (`task.generate`,
+  `answer.collect`, `dataset.project`, `dataset.text`) was kept in the system's
+  temporary directory, which outlives a killed run. It is a `scratch-` directory
+  under the stage's staging directory (`execute::scratch_in`), removed with it
+  and by recovery. Test: `staged_text.rs` (generation); the dataset stages use
+  the same helper and no spec holds their directory.
+- A calibration's sample was cut from the order of the draw and then counted,
+  so a small sample could lack a label the answers have. It takes up to half of
+  `sample` from each label in the order of the draw and fills from the rest.
+  Test: `calibration::a_small_sample_keeps_enough_of_each_label_whatever_the_seed`.
+- A calibration the answers are too few to make failed the run even when no
+  answer of a teacher waits for a judge. `judge.calibrate` takes `optional`
+  (`knowledge.experience@1` sets it): then it writes `skipped.json` and a report
+  with the reason instead of refusing, and `answer.collect` holds no judge to a
+  skipped calibration. With a teacher's answer left undecided by code it still
+  refuses. The skip does not look at `min_strength`. Test:
+  `calibration::an_optional_calibration_is_skipped_only_when_the_judge_has_nothing_to_grade`.
+- A copy that forbids training bound only byte-identical text. Every text of the
+  family of a forbidden one is now left out (`forbids_training`). Test:
+  `corpus::a_document_that_forbids_training_binds_its_whole_family`.
+- `item_terms` returns an error for a `terms.json` that cannot be read
+  instead of "states none"; its callers (calibration, transmission check,
+  projection) fail the item. Test: `reader_spec` in `corpus.rs`.
+- The leakage spec reads the datasets as parsed JSON and holds sentences with
+  quotes to the same check. `Call::cancelled`'s documentation says an item
+  produced whole after a stop is committed.
 
 ## The two paths every change is held to
 
