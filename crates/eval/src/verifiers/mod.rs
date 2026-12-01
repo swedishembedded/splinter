@@ -217,7 +217,8 @@ pub fn annotation(
     })
 }
 
-/// Several verifiers run together, every verdict kept.
+/// Several verifiers run together, every verdict kept - but a judge is asked
+/// only where code reached none.
 pub struct Strongest {
     verifiers: Vec<Box<dyn Verifier>>,
 }
@@ -225,11 +226,32 @@ pub struct Strongest {
 /// What [`Strongest::run`] produced.
 #[derive(Debug)]
 pub struct Verification {
-    /// One verdict per verifier that could carry out its check, in the
-    /// order the verifiers were given.
+    /// One verdict per verifier that was asked and could carry out its check:
+    /// those of code in the order the verifiers were given, then a judge's.
     pub annotations: Vec<Annotation>,
     /// The verifiers that could not, with why.
     pub errors: Vec<(Producer, VerifyError)>,
+}
+
+impl Verification {
+    /// `verifier`'s verdict on `exp`, or why it could not give one.
+    fn ask(&mut self, verifier: &dyn Verifier, task: &Task, exp: &Experience) {
+        match annotation(verifier, task, exp) {
+            Ok(note) => self.annotations.push(note),
+            Err(e) => self.errors.push((verifier.producer(), e)),
+        }
+    }
+
+    /// Whether a verdict decides: a pass or a fail that counts as one
+    /// ([`Strength::counted`]), not an abstention.
+    fn decided(&self) -> bool {
+        self.annotations.iter().any(|note| match &note.body {
+            AnnotationBody::Verdict {
+                outcome, strength, ..
+            } => strength.counted(*outcome) != Outcome::Abstain,
+            _ => false,
+        })
+    }
 }
 
 impl Strongest {
@@ -239,9 +261,12 @@ impl Strongest {
         Self { verifiers }
     }
 
-    /// Every verifier's verdict on `exp`. One verifier's failure does not
-    /// cost the others' verdicts: it is reported beside them. An experience
-    /// of another task is refused outright.
+    /// The verdict of every verifier asked on `exp`. One verifier's failure
+    /// does not cost the others' verdicts: it is reported beside them. A
+    /// judged verifier costs a model call, and the store's decision lets any
+    /// stronger verdict outrank it, so it is asked only when no stronger
+    /// verifier reached a verdict. An experience of another task is refused
+    /// outright.
     pub fn run(&self, task: &Task, exp: &Experience) -> Result<Verification, VerifyError> {
         if task.task != exp.task {
             return Err(VerifyError::TaskMismatch {
@@ -253,10 +278,14 @@ impl Strongest {
             annotations: Vec::new(),
             errors: Vec::new(),
         };
-        for verifier in &self.verifiers {
-            match annotation(verifier.as_ref(), task, exp) {
-                Ok(note) => report.annotations.push(note),
-                Err(e) => report.errors.push((verifier.producer(), e)),
+        let is_judged = |verifier: &&dyn Verifier| verifier.strength() == Strength::Judged;
+        let verifiers = || self.verifiers.iter().map(|v| v.as_ref());
+        for verifier in verifiers().filter(|v| !is_judged(v)) {
+            report.ask(verifier, task, exp);
+        }
+        if !report.decided() {
+            for verifier in verifiers().filter(is_judged) {
+                report.ask(verifier, task, exp);
             }
         }
         Ok(report)

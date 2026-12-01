@@ -27,6 +27,7 @@ mod external_wilson;
 mod form_verifiers;
 mod golden;
 mod grounding_verifier;
+mod judge_economy;
 mod mutation_oracle;
 mod overlap;
 mod promotion_gate;
