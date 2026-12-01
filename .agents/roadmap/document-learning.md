@@ -558,6 +558,63 @@ slot frees. Each defect below has a spec written first and seen failing.
   (one request per kind, each under 1536 tokens), and the repair spec above
   (prompt and reply cap fit 4096).
 
+### Defects a review of the local-model run found
+
+Each has a spec written first and seen failing on the code it fixes.
+
+- A reply's cap was also the whole call's budget. A typed call's
+  `max_output_tokens` went both to the per-request limit and to the run's
+  budget, which sven checks as `spent >= max` after every request, so a reply
+  a server cut at its cap ended the run `BudgetExhausted` before it was read:
+  `NoReply`, with no repair, and a repair after n tokens was given `cap - n`.
+  `TypedCall` now has a `reply_cap` (the limit of every request) and a run
+  budget of `cap * (1 + repairs) + 1` (`typed::run_budget`). The scripted
+  endpoint reports `usage` on a streamed reply as brain does, which is what
+  showed it: `generation_request::a_reply_cut_at_its_cap_and_sent_back_for_repair_still_fits_the_context`
+  failed with "the reply was not sent back for repair". A request asked for
+  tasks in a reply that held 184 tokens a task at a 6144-token context; it now
+  asks for as many as the reply room holds at 512 each (at least one), and
+  refuses only when one task does not fit. Test:
+  `generation_corrections_fit::a_repair_turn_after_a_malformed_reply_of_cap_length_stays_within_the_context`
+  (8 tasks asked in a reply of 1472 tokens).
+- The output cap left a room limit as it was: when the room the prompt leaves
+  was below the cap, no `max_tokens` was sent. The tighter of the two is now
+  always a real limit (`budget::tests`).
+- A call's deadline counted the wait for an endpoint's turn. A call now takes
+  its turn at the server (`limit::Gate::admit`) before its deadline starts, in
+  `solve` and in every typed call, and its requests go out under that turn;
+  a request of a call that took none takes one as before. Tests:
+  `endpoint_slots::an_answer_waiting_for_its_endpoints_turn_does_not_spend_its_deadline`
+  (23 of 24 calls asked, the last dropped from the queue) and
+  `endpoint_slots::a_verdict_waiting_for_its_endpoints_turn_does_not_spend_its_deadline`
+  (two calibrations of one judge: six verdicts recorded as `Timeout`). The old
+  form of the second spec counted a verdict that timed out among the
+  measured, so it passed without the endpoint limit. A `task.generate` item
+  asks `requests_in_flight` requests at once (the server's slots when not
+  stated) and the stage runs as many items as that leaves of the slots
+  (`machine_config::a_model_fan_out_runs_many_items_at_once_unless_told_otherwise`).
+- A server that sent its headers and then stalled held its turn until the
+  run's deadline (sven's first-token clock for a limited model is the
+  deadline). The endpoint limit now ends a reply that is silent for longer
+  than the first-byte limit (600 s local, 120 s hosted, or the model's own).
+  Test: `limit::tests::a_server_that_goes_silent_after_its_headers_gives_up_its_turn`.
+- A window the server refused for its size was shown again with `max_requests`
+  dropped and every kind asked again. The kinds whose requests failed are
+  reported with what the others produced (`GenerateError::Partial`), and only
+  they are asked over the narrower windows, under the stage's `max_requests`.
+  Test: `catalogue::a_refused_kind_is_asked_again_over_half_the_room_and_the_others_are_not`
+  (56 requests of each kind, now fewer of the one that was not refused).
+  `max_requests` kept on the narrower windows has no spec of its own.
+- `Strongest` asked every verifier, so the judge was asked about attempts code
+  had decided. A judged verifier is now asked only when no stronger verifier
+  reached a verdict. Test:
+  `judge_economy::an_attempt_code_decided_makes_no_judge_call_and_one_it_did_not_makes_one`.
+- A data use agreement bound only byte-identical copies, so a near duplicate of
+  a restricted text stayed `unknown` and could go to a hosted model; it binds
+  the whole family, as a prohibition on training does. The families are
+  computed once, in `admit`, and carried to the records. Test:
+  `corpus_terms::a_document_under_a_data_use_agreement_binds_its_whole_family`.
+
 ## The two paths every change is held to
 
 - **GPU-free smoke (minutes, in `make test`).** The factory tests on scripted
@@ -591,6 +648,11 @@ slot frees. Each defect below has a spec written first and seen failing.
   service and brain's own toy-model jobs read them; no card was used). The
   calibrated cut was run against a trainer that counts bytes, not a
   tokenizer.
+- `documents_cli::a_killed_run_resumes_without_repeating_an_item` fails with and
+  without the changes above (it fails the same at the commit before them): the
+  run held at the student's tenth request has asked 125 of the 128 requests of
+  the student and 26 of the candidate's before it is killed, where the spec
+  expects none of the candidate's.
 - Not verified: the upper bound of a stage's `concurrency`; how brain
   treats a continued adapter of another rank; how a teacher's solve of a
   dialogue kind should be framed (it is shown the instruction as any other

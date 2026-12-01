@@ -929,7 +929,8 @@ at a time (3 when not given), every window to every kind, at most `max_requests`
 windows of a long document (sampled from its first to its last), and a task
 cites a quote of its window that is resolved against the whole document, which
 its item holds. `requests_in_flight` bounds the requests of one window that are
-with the model at once. Each admitted task is an item: `task.json`, `kind.json`
+with the model at once (as many as its server decodes together when not given);
+the documents asked together are as many as that leaves of the server's slots. Each admitted task is an item: `task.json`, `kind.json`
 (the kind it is graded by, so no stage reads a catalogue of its own),
 `terms.json` and `sources/`, the document its evidence is in; the title and
 author of a prepared document reach the generator. `rejected.jsonl` keeps every

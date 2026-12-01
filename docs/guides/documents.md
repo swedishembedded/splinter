@@ -95,12 +95,14 @@ many of the run's requests it answers at once; a server whose slots times
 context do not fit its devices refuses to start. Say it in the connection's
 `slots`: the run asks that server no more requests at once than that (all its
 stages together), and a stage over its models runs that many items at once. A
-server answers a request past its slots only when one frees, and a stage's
-deadlines and stall limits count that wait as silence. A connection that
+call waits for its turn at the server before its deadline starts, so a
+deadline bounds the work and not the queue; a server that sends its headers and
+then goes silent gives up its turn after the connection's first-byte limit. A connection that
 states no `slots` is asked as many as `--attempt-concurrency` says (16 when it
 is not given). A reply is asked for no more tokens than the tasks it asks for
 need (512 a task; `max_output_tokens` of `task.generate` states another
-bound) and the context leaves, and a context the
+bound) and the context leaves, a request asking for as many tasks as that
+room holds at 512 each (at least one), and a context the
 server does not list is taken as 8192 tokens, with a window it refuses for its
 size shown again over half the room. A connection is one URL, so
 one server is one connection; the connection named `brain` is the one asked
