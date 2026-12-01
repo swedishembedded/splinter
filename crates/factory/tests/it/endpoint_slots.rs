@@ -21,13 +21,20 @@ use splinter_core::factory::execution::ModelBinding;
 use splinter_factory::execute::Models;
 use sven_sdk::model::{CompletionRequest, ModelProvider, ResponseEvent, ResponseStream};
 
-use crate::teacher_judge::{author, docs, recipe, run, Roles, MODELS};
+use crate::calibration::CALIBRATED;
+use crate::teacher_judge::{author, docs, recipe, run, Roles, FACTS, MODELS};
 
 /// A server that answers each request after a pause and remembers the most
 /// requests it was ever asked together.
 struct Server {
     in_flight: AtomicUsize,
     peak: AtomicUsize,
+    /// How long each request takes.
+    pause: Duration,
+    /// How many requests it was ever asked.
+    asked: AtomicUsize,
+    /// What it says.
+    reply: &'static str,
 }
 
 #[async_trait::async_trait]
@@ -39,30 +46,33 @@ impl ModelProvider for Server {
         "model-1"
     }
     async fn complete(&self, _request: CompletionRequest) -> anyhow::Result<ResponseStream> {
+        self.asked.fetch_add(1, Ordering::SeqCst);
         let now = self.in_flight.fetch_add(1, Ordering::SeqCst) + 1;
         self.peak.fetch_max(now, Ordering::SeqCst);
-        tokio::time::sleep(Duration::from_millis(40)).await;
+        tokio::time::sleep(self.pause).await;
         self.in_flight.fetch_sub(1, Ordering::SeqCst);
         Ok(Box::pin(futures::stream::iter(vec![
-            Ok(ResponseEvent::TextDelta("Nobody can say.".into())),
+            Ok(ResponseEvent::TextDelta(self.reply.into())),
             Ok(ResponseEvent::Done),
         ])))
     }
 }
 
-/// The student is the one server, declared to decode `slots` requests
+/// The `served` role is the one server, declared to decode `slots` requests
 /// together; every stage that asks for it is given a model of its own.
 struct Classroom {
     others: Roles,
     server: Arc<Server>,
     slots: usize,
+    served: &'static str,
 }
 
 impl Models for Classroom {
     fn model(&self, binding: &ModelBinding) -> Result<Model, String> {
-        if binding.model == "org/student" {
+        if binding.model == self.served {
             return Ok(
-                Model::new(self.server.clone(), "scripted/org/student").with_slots(self.slots)
+                Model::new(self.server.clone(), format!("scripted/{}", binding.model))
+                    .with_slots(self.slots),
             );
         }
         self.others.model(binding)
@@ -77,11 +87,15 @@ fn stages_asking_one_endpoint_together_never_exceed_its_slots() {
     let server = Arc::new(Server {
         in_flight: AtomicUsize::new(0),
         peak: AtomicUsize::new(0),
+        pause: Duration::from_millis(150),
+        asked: AtomicUsize::new(0),
+        reply: "Nobody can say.",
     });
     let models = Classroom {
         others: Roles::new([("org/author", author())]),
         server: server.clone(),
         slots: SLOTS,
+        served: "org/student",
     };
     let stages = "  - id: first
     uses: answer.collect
@@ -110,4 +124,42 @@ fn stages_asking_one_endpoint_together_never_exceed_its_slots() {
         "{peak} requests were with the server together"
     );
     assert!(peak > 1, "the server was asked one request at a time");
+}
+
+/// A judge's deadline is the time its verdict may take, not the time it waits
+/// for the endpoint's turn: with one slot and a verdict that takes most of a
+/// deadline, the verdicts queued behind the first still arrive.
+#[test]
+fn a_verdict_waiting_for_its_endpoints_turn_does_not_spend_its_deadline() {
+    let server = Arc::new(Server {
+        in_flight: AtomicUsize::new(0),
+        peak: AtomicUsize::new(0),
+        pause: Duration::from_millis(600),
+        asked: AtomicUsize::new(0),
+        reply: "PASS it says what the reference says",
+    });
+    let models = Classroom {
+        others: Roles::new([
+            ("org/author", author()),
+            ("org/student", crate::teacher_judge::student()),
+        ]),
+        server: server.clone(),
+        slots: 1,
+        served: "org/judge",
+    };
+    let (dir, result) = run(
+        &docs(),
+        &recipe(
+            MODELS,
+            &CALIBRATED.replace("min_fails: 2", "min_fails: 2, deadline_seconds: 1"),
+        )
+        .replace("KIND", "recall"),
+        &models,
+        None,
+    );
+    result.unwrap();
+    // Every labelled answer is measured: none was dropped for timing out in the queue.
+    let calibration =
+        crate::teacher_judge::json_of(&dir.path().join("calibrated/calibration.json"));
+    assert_eq!(calibration["n"], FACTS.len(), "{calibration}");
 }
