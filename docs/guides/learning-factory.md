@@ -49,25 +49,33 @@ cd my-domain && splinter validate recipes/learn.yaml
 
 - **The execution worker.** `make worker/install` in Splinter's checkout installs
   `splinter-harbor-worker` (Harbor's job API, pinned) into `workers/harbor/.venv`;
-  put its `bin/` on `PATH` or set `SPLINTER_HARBOR_WORKER` to the program.
+  put its `bin/` on `PATH` or name the program with `--harbor-worker`. The agents'
+  executables, the confining launcher and the gateway's address are named with
+  `--sven-bin`, `--claude-bin`, `--codex-bin`, `--confine-bin` and `--gateway-host`
+  ([the execution worker](../getting-started/configuration.md#the-execution-worker)).
 - **Connections**: how each model is reached. The task repository's
   `connections.yaml` gives them for every machine; the `connections:` section
   of this machine's configuration file
   ([`splinter config`](../getting-started/configuration.md#machine-settings))
-  overrides any of them by name. A credential is named by the variable that
-  holds it, never written in either file; the worker reads the variable when it
-  routes the agent's requests. A model whose connection neither file defines is
+  overrides any of them by name. A credential is named by the file that holds
+  it (`token: "file:/ABSOLUTE/PATH"`, the key as the file's one word), never
+  written in either file; the worker reads the file when it routes the agent's
+  requests. The `brain` connection names none: it is asked with the key Splinter
+  was given as `--brain-key-file`, which Splinter writes for the worker as a file
+  only its user can read, in the run's own directory for the length of one batch
+  (never in a product, never in a specification or an identity), so a brain server
+  started with `--api-key-file` needs no more than that. A model whose connection neither file defines is
   refused, naming the files read. A connection that only the repository's file
   gives a credential is refused too: a credential is the machine's to give.
 
 ```yaml
 connections:
   brain: { protocol: openai, url: "http://127.0.0.1:8990/v1" }
-  hosted: { protocol: openai, url: "https://example.invalid/v1", token: "env:SVEN_KEY" }
+  hosted: { protocol: openai, url: "https://example.invalid/v1", token: "file:/etc/splinter/hosted.key" }
 ```
 
 On the machine, the same connections are set with
-`splinter config set connections.hosted '{protocol: openai, url: "https://example.invalid/v1", token: "env:SVEN_KEY"}'`.
+`splinter config set connections.hosted '{protocol: openai, url: "https://example.invalid/v1", token: "file:/etc/splinter/hosted.key"}'`.
 
 - **brain**, for a recipe that trains or evaluates: `--brain-endpoint URL` with
   `--brain-artifact-store DIR` and `--brain-adapter-dir DIR` (or

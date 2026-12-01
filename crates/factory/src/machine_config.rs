@@ -12,7 +12,7 @@
 //! ```yaml
 //! schema: splinter.config/v1
 //! connections:   # how models are reached (see `crate::connections`)
-//!   brain: { protocol: openai, url: "http://127.0.0.1:8990/v1", token: "env:BRAIN_KEY" }
+//!   brain: { protocol: openai, url: "http://127.0.0.1:8990/v1" }
 //! operators:     # what task repositories' operators may have (see `crate::grants`)
 //!   exam.sealed: { read: [/srv/sealed], network: true, env: [BRAIN_KEY] }
 //! execution:     # how work is scheduled here (`concurrency`, by operation)

@@ -33,6 +33,8 @@ class Received:
 @dataclass
 class StubModel:
     fail_with: int | None = None
+    # An endpoint started with an API key (`brain serve --api-key-file`): a request that does not carry it is a 401.
+    require_key: str | None = None
     requests: list[Received] = field(default_factory=list)
     _server: ThreadingHTTPServer | None = None
 
@@ -64,7 +66,10 @@ class StubModel:
                 raw = self.rfile.read(int(self.headers.get("content-length", "0")))
                 body = json.loads(raw or b"{}")
                 stub.requests.append(Received(self.path, {k.lower(): v for k, v in self.headers.items()}, body))
-                if stub.fail_with is not None:
+                carried = self.headers.get("x-api-key") or self.headers.get("authorization", "").removeprefix("Bearer ")
+                if stub.require_key is not None and carried != stub.require_key:
+                    self._send(401, {"error": {"message": "invalid api key", "type": "authentication_error"}})
+                elif stub.fail_with is not None:
                     self._send(stub.fail_with, {"error": {"message": "overloaded\x1b[31m\nretry later", "type": "server_error"}})
                 elif self.path.endswith("/messages"):
                     self._send(200, {"id": "m", "type": "message", "role": "assistant", "model": MODEL,

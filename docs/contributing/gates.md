@@ -14,7 +14,7 @@ enforces and why.
 | `spdx` | Every tracked source file (Rust, Python, shell, make, C-family, CSS) carries its SPDX and copyright header; Markdown pages carry CC-BY-4.0 comments by convention, unchecked |
 | `agents-md` | `AGENTS.md` stays within its line budget, and every repository path it names exists |
 | `architecture` | `architecture.toml` against the real dependency graph |
-| `env-reads` | Only the orchestrator's config module reads the environment |
+| `env-reads` | Only the orchestrator's config module (Rust) and the execution worker's `process_environment` module (Python) read the environment |
 | `large-files` | No model artifacts or oversized files in git |
 | `linear-history` | The working branch's history is linear |
 | `lock-sources` | `Cargo.lock` pins sven and brain to their remotes |

@@ -27,6 +27,7 @@
 //! * [`product`] - trial results, datasets, model candidates and evaluation
 //!   results.
 //! * [`schemas`] - the JSON Schema of every contract, by its schema name.
+//! * [`worker`] - what the execution worker is told of the machine it runs on.
 //!
 //! Nothing here performs I/O.
 
@@ -42,3 +43,4 @@ pub mod schemas;
 pub mod task;
 pub mod trial;
 pub mod truncation;
+pub mod worker;

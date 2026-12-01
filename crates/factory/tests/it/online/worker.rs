@@ -27,6 +27,7 @@ use serde_json::{json, Value};
 use splinter_agent::policy_endpoint::Endpoint;
 use splinter_factory::backend::HarborWorker;
 use splinter_factory::connections::Connections;
+use splinter_factory::credentials::Secret;
 use splinter_factory::resolve::resolve;
 use splinter_factory::run::{Factory, Services};
 use splinter_factory::training::BrainTrainer;
@@ -259,7 +260,8 @@ fn run_online(tasks: &Path, groups: u32, policy: fn(&Value) -> anyhow::Result<Va
     let recipe = RECIPE.replace("groups: 3", &format!("groups: {groups}"));
     let resolved = resolve(&root, &recipe, connections).unwrap();
     let backend = HarborWorker::new("splinter-harbor-worker")
-        .expect("splinter-harbor-worker is on PATH (make worker/install)");
+        .expect("splinter-harbor-worker is on PATH (make worker/install)")
+        .with_brain_key(Secret::new(SCRIPTED_KEY));
     let services = Services {
         backend: &backend,
         trainer: Some(&trainer),

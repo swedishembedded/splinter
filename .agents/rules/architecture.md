@@ -124,8 +124,10 @@ Two questions before adding anything:
   reports what it did; cancel, budget, skipping, timing and the run record are
   the engine's.
 - **Configuration is a value.** Only `splinter-orchestrator`'s `config` module
-  reads or writes the environment; everything below takes settings as
-  arguments (`make check/gates/env-reads`).
+  (and the worker's `process_environment` module) reads or writes the
+  environment; everything below takes settings as arguments, and the worker
+  takes them on its command line. A credential is a file, never a variable
+  (`make check/gates/env-reads`).
 
 ## Changing one thing touches several
 

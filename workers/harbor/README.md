@@ -20,6 +20,11 @@ splinter-harbor-worker import --pass PASS --tasks TASK_ROOT --task-list TASKS.js
     --job JOB_DIR [--job JOB_DIR ...] --out OUT_DIR
 ```
 
+`run` and `play` also take what the worker needs to know of the machine, each defaulting to what `PATH` gives: `--sven-bin`,
+`--claude-bin`, `--codex-bin` and `--confine-bin` (the executables of the agents and of the confining launcher) and
+`--gateway-host` (where the model gateway listens). The worker reads no setting from its environment; `splinter` passes
+these on from its own flags.
+
 `run` exits 0 when every attempt has a report (a reward-0 trial or a model error is still a report), 1 when the worker
 itself failed or an attempt has none, 2 when a specification or an argument is refused before Harbor starts.
 
@@ -92,8 +97,8 @@ Running `run` again on the same `OUT_DIR` resumes the Harbor job: a trial that f
 
 * **Paths.** `task_dir` is relative to `TASK_ROOT`; agent `files`, the `system_prompt`, the `harness`, a continuation's `trace` and mount `source`s are relative to
   `FILES_ROOT` (default `TASK_ROOT`). A path that leaves its root is refused; a `sha256:` digest is verified.
-* **Agents.** `sven`, `claude-code` and `codex` (the executable named by `SPLINTER_SVEN_BIN` / `SPLINTER_CLAUDE_BIN` /
-  `SPLINTER_CODEX_BIN`, else on `PATH`, staged read-only at `/splinter/bin`), `oracle` and `nop` (Harbor's own). Codex
+* **Agents.** `sven`, `claude-code` and `codex` (the executable named by `--sven-bin` / `--claude-bin` /
+  `--codex-bin`, else on `PATH`, staged read-only at `/splinter/bin`), `oracle` and `nop` (Harbor's own). Codex
   runs as `codex exec` with its own sandbox off (the trial's is the boundary), configured in a `CODEX_HOME` below the
   isolated HOME: the gateway as its one provider over the Responses API, an appended system prompt as that home's
   `AGENTS.md`. With `agent.harness` (sven only, and only with a `model`), Sven runs `sven harness run` on that file
@@ -104,12 +109,14 @@ Running `run` again on the same `OUT_DIR` resumes the Harbor job: a trial that f
   after the continuation's prompt instead of the task's instruction: a fork correction. `agent.args` are an argv, never a
   shell line; an argument equal to a listed file's path (or `--option=path`) names its uploaded copy under
   `/splinter/files`. `agent.env` is the only environment the agent gets besides its isolated HOME: `from_env` values are
-  read from the worker's environment when the trial starts and never written to a file. A literal under a credential-like
+  read from the worker's environment when the trial starts and never written to a file (the one thing the worker reads
+  from its environment besides `PATH`, `TERM` and `XDG_CACHE_HOME`). A literal under a credential-like
   name is refused. The attempt's seed is given as `SPLINTER_SEED`, not as a flag (Sven refuses a sampling seed a model
   cannot honour; a recipe that wants one passes it in `args`).
 * **Model.** With `model`, the worker runs one gateway for the job, in processes of its own (one per 128 trials the job
   runs at once) so relaying never waits for the job's own interpreter. The agent gets the trial's HMAC token as its only
-  credential; the gateway forwards to `model.url` with the token read from the worker's `model.token_env` variable,
+  credential; the gateway forwards to `model.url` with the token read from the file `model.token_file` names (its first word; a file that
+  cannot be read, or holds no key, refuses the specification; no token means the endpoint is asked without one),
   rewrites the model, sends `accept-encoding: identity` and logs each request (Chat Completions, Responses or Anthropic Messages) to `<trial>/gateway/requests.jsonl`
   (`evidence.requests`). Error text is stripped of control characters. Without `model` the agent uses its own provider
   configuration (from `args` and `files`).
@@ -117,7 +124,7 @@ Running `run` again on the same `OUT_DIR` resumes the Harbor job: a trial that f
   and `isolation`, probed once per job: a reachable Docker daemon, user namespaces, Landlock, proot), or a named one,
   checked the same way. `docker` is Harbor's own. `userns`, `confined` and `proot` run the task's own image
   (`docker_image` or `environment/Dockerfile`) from the image cache; `confined` is proot wrapped in `splinter-confine`
-  (`SPLINTER_CONFINE_BIN`, else on `PATH`): reads only the host's system directories, the sandbox's tree and its binds
+  (`--confine-bin`, else on `PATH`): reads only the host's system directories, the sandbox's tree and its binds
   (no home, workspace or scratch of the host's), writes only to the tree and writable binds, read-only binds
   read-only, the network as asked (a gateway allowance is TCP to its port only; no UDP); `proot` alone works where
   nothing else does, with an open network (`PROOT_NO_SECCOMP=1`, a translation self-check before every trial). The
@@ -125,8 +132,8 @@ Running `run` again on the same `OUT_DIR` resumes the Harbor job: a trial that f
   guarantees it enforced).
 * **Network.** `open`, `none` and `model-gateway-only` become the staged `task.toml`'s network mode and, for the
   gateway, Harbor's agent-phase allowlist (and the gateway port on `userns`). `proot` can enforce only `open`; a
-  combination a provider cannot enforce is refused. `docker` needs `SPLINTER_GATEWAY_HOST`, an address of this host the
-  containers can reach. `proot` and `userns` cannot enforce `cpus` or `memory_mib`; the start event lists them.
+  combination a provider cannot enforce is refused. `docker` needs `--gateway-host`, an address of this host the
+  containers can reach (the gateway listens there; the default is `127.0.0.1`). `proot` and `userns` cannot enforce `cpus` or `memory_mib`; the start event lists them.
 * **Mounts.** Bind mounts at the target given; read-only where the provider can make them (`proot` refuses a read-only
   mount).
 

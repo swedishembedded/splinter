@@ -29,7 +29,6 @@ it with every trial.
 from __future__ import annotations
 
 import json
-import os
 import shutil
 import subprocess
 from functools import cache
@@ -38,10 +37,10 @@ from pathlib import Path, PurePosixPath
 from harbor.environments.capabilities import EnvironmentCapabilities
 from harbor.models.task.config import NetworkMode
 
+from splinter_harbor_worker.host import CONFINE_PROGRAM
 from splinter_harbor_worker.sandbox.proot import ProotEnvironment
 from splinter_harbor_worker.sandbox.userns import UserNamespaceEnvironment
 
-CONFINE_BIN_ENV = "SPLINTER_CONFINE_BIN"
 # Device nodes a command writes to under any sandbox.
 _WRITABLE_DEVICES = ("/dev/null", "/dev/zero", "/dev/full", "/dev/tty", "/dev/pts", "/dev/ptmx", "/dev/shm")
 GUARANTEES = ("filesystem-reads", "filesystem-writes", "read-only-mounts", "network-policy")
@@ -51,16 +50,10 @@ SYSTEM_READ = ("/usr", "/bin", "/sbin", "/lib", "/lib32", "/lib64", "/etc", "/pr
                "/sys/devices/system/cpu")
 
 
-def confine_binary() -> str | None:
-    """The ``splinter-confine`` the worker runs: ``SPLINTER_CONFINE_BIN``, else the one on PATH."""
-    return os.environ.get(CONFINE_BIN_ENV) or shutil.which("splinter-confine")
-
-
 @cache
-def kernel_confines() -> dict:
-    """What this kernel enforces, as ``splinter-confine --probe`` reports it (``landlock_abi``, ``network``); empty
-    without the launcher."""
-    binary = confine_binary()
+def kernel_confines(binary: str | None) -> dict:
+    """What this kernel enforces, as the ``splinter-confine`` at ``binary`` reports it with ``--probe``
+    (``landlock_abi``, ``network``); empty without the launcher."""
     if binary is None:
         return {}
     result = subprocess.run([binary, "--probe"], capture_output=True, text=True, check=False, timeout=10)
@@ -79,12 +72,13 @@ def confinement_args(image_root: Path, scratch: Path, binds: list[tuple[str, str
 
 
 class ConfinedEnvironment(ProotEnvironment):
-    def __init__(self, *args, **kwargs):
+    def __init__(self, *args, confine: str | None = None, **kwargs):
+        """``confine`` is the launcher ``--confine-bin`` named; without it the one on ``PATH``."""
         super().__init__(*args, **kwargs)
-        binary = confine_binary()
+        binary = confine or shutil.which(CONFINE_PROGRAM)
         if binary is None:
             raise FileNotFoundError("the confined provider needs splinter-confine (installed with splinter, or "
-                                    f"{CONFINE_BIN_ENV})")
+                                    "named with --confine-bin)")
         self._confine = binary
 
     @staticmethod

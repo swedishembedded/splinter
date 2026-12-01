@@ -22,6 +22,7 @@ import termios
 import tty
 from collections.abc import AsyncIterator
 
+from splinter_harbor_worker.process_environment import terminal_type
 from splinter_harbor_worker.sandbox.terminal import terminal_input, terminal_resize
 
 DEFAULT_TERM = "xterm-256color"
@@ -37,7 +38,7 @@ class TerminalSeat:
         if not (os.isatty(stdin) and os.isatty(stdout)):
             raise RuntimeError("a person's seat needs a terminal on standard input and output")
         self._in, self._out = stdin, stdout
-        self.term = os.environ.get("TERM") or DEFAULT_TERM  # the person's terminal type, for the agent's terminal
+        self.term = terminal_type() or DEFAULT_TERM  # the person's terminal type, for the agent's terminal
 
     def size(self) -> tuple[int, int]:
         """(rows, columns) of the person's window."""

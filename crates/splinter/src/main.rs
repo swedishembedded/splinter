@@ -70,6 +70,7 @@ use std::process::ExitCode;
 
 use clap::{CommandFactory, Parser};
 use splinter_sdk::store::StateRoot;
+use splinter_sdk::vocabulary::factory::worker::WorkerTools;
 use splinter_sdk::Config;
 
 use cli::{Cli, Command};
@@ -81,6 +82,16 @@ fn apply_machine_flags(config: &mut Config, global: &cli::Global) {
     if let Some(file) = &global.config {
         config.factory.config.clone_from(file);
     }
+    if let Some(worker) = &global.harbor_worker {
+        config.factory.harbor_worker = Some(worker.clone());
+    }
+    config.factory.worker_tools = WorkerTools {
+        sven: global.sven_bin.clone(),
+        claude: global.claude_bin.clone(),
+        codex: global.codex_bin.clone(),
+        confine: global.confine_bin.clone(),
+        gateway_host: global.gateway_host.clone(),
+    };
     if let Some(state) = &global.state {
         config.state_root = StateRoot::new(state);
     }

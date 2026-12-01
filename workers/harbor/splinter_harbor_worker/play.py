@@ -35,6 +35,7 @@ from splinter_harbor_worker import runtime
 from splinter_harbor_worker.errors import UsageError, WorkerError
 from splinter_harbor_worker.events import EventLog
 from splinter_harbor_worker.guidance import HUMAN_GUIDED_KWARG
+from splinter_harbor_worker.host import HostTools
 from splinter_harbor_worker.plan import Guided, preflight, resolve_sandboxes, trial_name
 from splinter_harbor_worker.runner import SPECS_COPY, default_image_cache, report_path_relative, run_job
 from splinter_harbor_worker.seat import TerminalSeat
@@ -129,7 +130,7 @@ def _stage_continued(out: Path, trajectory: Path, source: dict) -> Path:
 
 def play(spec_path: Path, tasks_root: Path, out: Path, *, files_root: Path | None = None,
          image_cache: Path | None = None, continue_from: Path | None = None, stdin: int = 0, stdout: int = 1,
-         machine_mounts: dict[str, Path] | None = None) -> int:
+         machine_mounts: dict[str, Path] | None = None, tools: HostTools = HostTools()) -> int:
     """Play the specification; the exit code: 0 when the attempt has a report, 1 when the worker failed or it has
     none, 2 for a refused specification, argument or terminal."""
     out = out.resolve()
@@ -140,7 +141,7 @@ def play(spec_path: Path, tasks_root: Path, out: Path, *, files_root: Path | Non
             raise UsageError("play needs a terminal: standard input and output must be a TTY, because a person types "
                              "into the agent")
         raw, spec = _read_spec(spec_path)
-        (spec,) = resolve_sandboxes([spec], allowed=TERMINAL_PROVIDERS)
+        (spec,) = resolve_sandboxes([spec], allowed=TERMINAL_PROVIDERS, tools=tools)
         raw["sandbox"]["provider"] = spec.sandbox.provider
         _refuse_unplayable(spec)
         tasks_root = tasks_root.resolve()
@@ -155,7 +156,7 @@ def play(spec_path: Path, tasks_root: Path, out: Path, *, files_root: Path | Non
             raw["attempt"] = max(spec.attempt, earlier.attempt + 1)
             spec = parse_specs(json.dumps(raw), source=str(spec_path))[0]
         (spec,) = with_machine_paths([spec], machine_mounts or {})
-        checked = preflight([spec], tasks_root, files_root)
+        checked = preflight([spec], tasks_root, files_root, tools)
         _fresh_output(out)
         guided = Guided(_stage_continued(out, trajectory, source), source) if trajectory is not None else Guided()
         (out / SPECS_COPY).write_text(json.dumps(raw) + "\n")
@@ -167,7 +168,7 @@ def play(spec_path: Path, tasks_root: Path, out: Path, *, files_root: Path | Non
         try:
             with open(os.devnull, "w") as quiet, contextlib.redirect_stdout(quiet), contextlib.redirect_stderr(quiet):
                 code = asyncio.run(run_job([spec], tasks_root, files_root, out, 1, image_cache, checked, events,
-                                           guided=guided))
+                                           guided=guided, tools=tools))
         finally:
             runtime.publish_seat(None)
         print(f"splinter-harbor-worker: report {out / report_path_relative(spec)}" if code == 0

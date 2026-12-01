@@ -31,7 +31,6 @@ output, standard error and exit code always land in ``/logs/agent``; a non-zero 
 from __future__ import annotations
 
 import json
-import os
 import shlex
 import tempfile
 from abc import abstractmethod
@@ -41,6 +40,7 @@ from harbor.agents.installed.base import BaseInstalledAgent
 
 from splinter_harbor_worker import runtime
 from splinter_harbor_worker.guidance import GUIDANCE_FILE, guidance_record, restore_human_marks
+from splinter_harbor_worker.process_environment import host_variables
 
 TOOLS_DIR = "/splinter/bin"
 FILES_DIR = "/splinter/files"
@@ -62,7 +62,7 @@ def agent_run_timeout(agent_timeout_sec: float) -> int:
 
 def resolve_env(declared: dict[str, dict], environ: dict[str, str] | None = None) -> dict[str, str]:
     """The agent's variables: literals as given, ``from_env`` values read from the worker's environment now."""
-    environ = os.environ if environ is None else environ
+    environ = host_variables() if environ is None else environ
     resolved = {}
     for name, value in declared.items():
         if value.get("from_env") is not None:

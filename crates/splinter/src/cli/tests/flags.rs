@@ -252,3 +252,47 @@ fn brain_endpoints_are_global_flags_and_repeat() {
     );
     assert!(parse(&["--attempt-concurrency", "0", "status"]).is_err());
 }
+
+#[test]
+fn the_execution_worker_and_what_it_runs_are_named_by_global_flags() {
+    let cli = parse(&[
+        "--harbor-worker",
+        "/usr/libexec/splinter-harbor-worker",
+        "--sven-bin",
+        "/usr/libexec/sven",
+        "--claude-bin",
+        "/usr/libexec/claude",
+        "--codex-bin",
+        "/usr/libexec/codex",
+        "--confine-bin",
+        "/usr/libexec/splinter-confine",
+        "--gateway-host",
+        "10.0.0.2",
+        "status",
+    ])
+    .unwrap();
+    let named = |path: &Option<std::path::PathBuf>| path.as_ref().map(|p| p.display().to_string());
+    assert_eq!(
+        named(&cli.global.harbor_worker).as_deref(),
+        Some("/usr/libexec/splinter-harbor-worker")
+    );
+    assert_eq!(
+        named(&cli.global.sven_bin).as_deref(),
+        Some("/usr/libexec/sven")
+    );
+    assert_eq!(
+        named(&cli.global.claude_bin).as_deref(),
+        Some("/usr/libexec/claude")
+    );
+    assert_eq!(
+        named(&cli.global.codex_bin).as_deref(),
+        Some("/usr/libexec/codex")
+    );
+    assert_eq!(
+        named(&cli.global.confine_bin).as_deref(),
+        Some("/usr/libexec/splinter-confine")
+    );
+    assert_eq!(cli.global.gateway_host.as_deref(), Some("10.0.0.2"));
+    let none = parse(&["status"]).unwrap();
+    assert!(none.global.harbor_worker.is_none() && none.global.gateway_host.is_none());
+}

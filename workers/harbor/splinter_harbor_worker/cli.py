@@ -14,6 +14,8 @@ import sys
 from pathlib import Path
 
 from splinter_harbor_worker.errors import WorkerError
+from splinter_harbor_worker.host import CONFINE_PROGRAM, HostTools
+from splinter_harbor_worker.plan import AGENT_BINARIES
 from splinter_harbor_worker.importer import import_jobs
 from splinter_harbor_worker.play import play
 from splinter_harbor_worker.runner import DEFAULT_CONCURRENCY, reconcile, run
@@ -46,6 +48,8 @@ def _parser() -> argparse.ArgumentParser:
     run_parser.add_argument("--image-cache", type=Path, metavar="DIR",
                             help="the userns and proot providers' image cache (default ~/.cache/splinter-harbor-worker)")
 
+    _add_host_arguments(run_parser)
+
     play_parser = commands.add_parser(
         "play", help="run one ExecutionSpec with a person driving the agent on this terminal, then grade it")
     play_parser.add_argument("--spec", type=Path, required=True, metavar="SPEC.json",
@@ -63,6 +67,8 @@ def _parser() -> argparse.ArgumentParser:
     play_parser.add_argument("--continue", dest="continue_from", type=Path, metavar="TRIAL_DIR",
                              help="go on with the conversation of this earlier played sven trial "
                                   "(OUT_DIR/harbor/job/<trial>) as a new attempt; the earlier trial is not modified")
+
+    _add_host_arguments(play_parser)
 
     reconcile_parser = commands.add_parser(
         "reconcile", help="after a crash, write the reports of the trials Harbor finished; runs nothing")
@@ -83,6 +89,24 @@ def _parser() -> argparse.ArgumentParser:
     return parser
 
 
+def _add_host_arguments(parser: argparse.ArgumentParser) -> None:
+    """The machine's facts a command needs: where the agents' executables and the launcher are, and the gateway host.
+    Each is what ``PATH`` or the defaults give when not named."""
+    for program in AGENT_BINARIES.values():
+        parser.add_argument(f"--{program}-bin", type=Path, metavar="FILE",
+                            help=f"the {program} executable (default: the first on PATH)")
+    parser.add_argument("--confine-bin", type=Path, metavar="FILE",
+                        help=f"the {CONFINE_PROGRAM} launcher (default: the first on PATH)")
+    parser.add_argument("--gateway-host", metavar="HOST",
+                        help="the address the model gateway listens on and the sandboxes reach it at (default "
+                             "127.0.0.1; a gateway-only network on docker needs one named)")
+
+
+def _host_tools(arguments: argparse.Namespace) -> HostTools:
+    return HostTools(sven=arguments.sven_bin, claude=arguments.claude_bin, codex=arguments.codex_bin,
+                     confine=arguments.confine_bin, gateway_host=arguments.gateway_host)
+
+
 def _machine_mount(value: str) -> tuple[str, Path]:
     name, equals, path = value.partition("=")
     if not (name and equals and path):
@@ -96,11 +120,11 @@ def main(argv: list[str] | None = None) -> int:
         if arguments.command == "run":
             return run(arguments.specs, arguments.tasks, arguments.out, concurrency=arguments.concurrency,
                        files_root=arguments.files, image_cache=arguments.image_cache,
-                       machine_mounts=dict(arguments.mount))
+                       machine_mounts=dict(arguments.mount), tools=_host_tools(arguments))
         if arguments.command == "play":
             return play(arguments.spec, arguments.tasks, arguments.out, files_root=arguments.files,
                         image_cache=arguments.image_cache, continue_from=arguments.continue_from,
-                        machine_mounts=dict(arguments.mount))
+                        machine_mounts=dict(arguments.mount), tools=_host_tools(arguments))
         if arguments.command == "import":
             return import_jobs(arguments.pass_, arguments.tasks, arguments.task_list, arguments.job, arguments.out)
         return reconcile(arguments.out)

@@ -13,6 +13,7 @@ from __future__ import annotations
 import pytest
 
 from splinter_harbor_worker.errors import UsageError
+from splinter_harbor_worker.host import HostTools
 from splinter_harbor_worker.sandbox.choice import choose
 from splinter_harbor_worker.spec import Mount, SandboxSpec
 
@@ -25,11 +26,16 @@ def sandbox(**fields) -> SandboxSpec:
     return SandboxSpec(**{"provider": "auto", "network": "open", **fields})
 
 
-def test_auto_takes_the_strongest_provider_the_machine_has(monkeypatch) -> None:
-    monkeypatch.setenv("SPLINTER_GATEWAY_HOST", "10.0.0.1")
-    assert choose(sandbox(network="model-gateway-only"), EVERYTHING) == "docker"
-    assert choose(sandbox(network="model-gateway-only"), {**EVERYTHING, "docker": "none"}) == "userns"
-    assert choose(sandbox(network="model-gateway-only"), CONTAINER_HOST) == "confined"
+def test_auto_takes_the_strongest_provider_the_machine_has() -> None:
+    named = HostTools(gateway_host="10.0.0.1")
+    assert choose(sandbox(network="model-gateway-only"), EVERYTHING, tools=named) == "docker"
+    assert choose(sandbox(network="model-gateway-only"), {**EVERYTHING, "docker": "none"}, tools=named) == "userns"
+    assert choose(sandbox(network="model-gateway-only"), CONTAINER_HOST, tools=named) == "confined"
+
+
+def test_docker_reaches_the_gateway_only_at_a_host_it_was_told() -> None:
+    with pytest.raises(UsageError, match="docker: a gateway-only network on docker needs --gateway-host"):
+        choose(sandbox(provider="docker", network="model-gateway-only"), EVERYTHING, tools=HostTools())
 
 
 def test_a_requirement_skips_the_providers_that_cannot_honour_it(monkeypatch) -> None:

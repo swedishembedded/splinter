@@ -65,10 +65,10 @@ repos:
         pass_filenames: false
 
       - id: env-reads
-        name: only the orchestrator config reads the environment
+        name: only the orchestrator config and the worker's process_environment read the environment
         entry: bash scripts/gates/check-env-reads.sh
         language: system
-        types: [rust]
+        types_or: [rust, python]
 
       - id: seed-literals
         name: a fixed seed in production code is allowlisted with a reason

@@ -18,10 +18,35 @@ pub struct Global {
     #[command(flatten)]
     pub device: splinter_sdk::device::DeviceFlags,
     /// The machine configuration file: connections and operator grants
-    /// (default: `$SPLINTER_CONFIG`, else `$XDG_CONFIG_HOME/splinter/config.yaml`,
-    /// else `~/.config/splinter/config.yaml`). See `splinter config`.
+    /// (default: `$XDG_CONFIG_HOME/splinter/config.yaml`, else
+    /// `~/.config/splinter/config.yaml`). See `splinter config`.
     #[arg(long, global = true, value_name = "FILE")]
     pub config: Option<PathBuf>,
+    /// The execution worker that runs a learning factory's agent attempts
+    /// (default: the first `splinter-harbor-worker` on `PATH`).
+    #[arg(long, global = true, value_name = "FILE")]
+    pub harbor_worker: Option<PathBuf>,
+    /// The `sven` executable the execution worker runs agents of that name
+    /// with (default: the first on `PATH`).
+    #[arg(long, global = true, value_name = "FILE")]
+    pub sven_bin: Option<PathBuf>,
+    /// The `claude` executable the execution worker runs `claude-code` agents
+    /// with (default: the first on `PATH`).
+    #[arg(long, global = true, value_name = "FILE")]
+    pub claude_bin: Option<PathBuf>,
+    /// The `codex` executable the execution worker runs `codex` agents with
+    /// (default: the first on `PATH`).
+    #[arg(long, global = true, value_name = "FILE")]
+    pub codex_bin: Option<PathBuf>,
+    /// The `splinter-confine` launcher the execution worker's `confined`
+    /// sandbox runs under (default: the first on `PATH`).
+    #[arg(long, global = true, value_name = "FILE")]
+    pub confine_bin: Option<PathBuf>,
+    /// The address the execution worker's model gateway listens on and its
+    /// sandboxes reach it at (default: 127.0.0.1); a gateway-only network on
+    /// docker needs one named.
+    #[arg(long, global = true, value_name = "HOST")]
+    pub gateway_host: Option<String>,
     /// The state root (default: ~/.splinter).
     #[arg(long, global = true, value_name = "DIR")]
     pub state: Option<PathBuf>,

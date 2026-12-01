@@ -8,16 +8,20 @@ store (the one `brain pull` fills), the `brain` on `PATH` it serves models
 from, the GPUs, and the
 strongest chat model in the store that fits a card, which then helps the
 policy learn (see [Roles](#roles)). Every choice is a flag, valid on every
-command; nothing is read from environment variables except `SPLINTER_CONFIG` and `SPLINTER_HARBOR_WORKER`. The flags are listed
-under [global options](../reference/cli.md#global-options).
+command; no setting is read from an environment variable (the operating
+system's own `HOME`, `PATH` and `XDG_*` locate things, and a docker client is
+passed its own `DOCKER_*` variables). The flags are listed under
+[global options](../reference/cli.md#global-options).
 
 ## Machine settings
 
 What is particular to this machine and not to a run lives in one file,
 `$XDG_CONFIG_HOME/splinter/config.yaml` (else `~/.config/splinter/config.yaml`;
-`--config FILE` or `SPLINTER_CONFIG` names another). It has four sections:
-`connections:` (how each model is reached: protocol, URL, and the environment
-variable that holds the credential as `env:NAME`, never the credential),
+`--config FILE` names another). It has four sections:
+`connections:` (how each model is reached: protocol, URL, and the file that
+holds the credential as `file:/ABSOLUTE/PATH`, never the credential; the
+`brain` connection names none and is asked with the key given as
+`--brain-key-file`),
 `operators:` (what a task repository's operators may read, write, reach and be
 passed from the environment) and `execution:` (how this machine schedules
 work: `concurrency`, by operation name, is how many items of a fan-out or
@@ -33,7 +37,7 @@ file as it was:
 ```sh
 splinter config show
 splinter config set connections.brain '{protocol: openai, url: "http://127.0.0.1:8990/v1"}'
-splinter config set connections.hosted.token env:SVEN_KEY
+splinter config set connections.hosted.token file:/etc/splinter/hosted.key
 splinter config get connections.hosted.token
 splinter config set 'operators[exam.sealed]' '{read: [/srv/bench/sealed], network: true}'
 splinter config get 'operators[exam.sealed].network'
@@ -52,6 +56,17 @@ longer read, and a directory that has them but no `config.yaml` is refused
 until `splinter config import` merges them into it (and removes them). A task
 repository's own `connections.yaml` is unchanged: shared defaults that the
 machine's connections override by name.
+
+## The execution worker
+
+A learning factory runs its agent attempts on the execution worker, which is
+told about this machine on its command line, never through the environment:
+`--harbor-worker FILE` names it (default: the first `splinter-harbor-worker` on
+`PATH`), `--sven-bin`, `--claude-bin` and `--codex-bin` the agents' executables,
+`--confine-bin` the `splinter-confine` launcher of the `confined` sandbox, and
+`--gateway-host HOST` the address its model gateway listens on and the sandboxes
+reach it at (a gateway-only network on docker needs one). An executable not
+named is the first of its name on `PATH`.
 
 ## State
 

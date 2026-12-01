@@ -17,6 +17,7 @@ use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use splinter_core::build::BuildInfo;
+use splinter_core::factory::worker::WorkerTools;
 use splinter_core::prompt::CodingPrompt;
 use splinter_knowledge::capture::DEFAULT_ENV_ALLOWLIST;
 use splinter_store::StateRoot;
@@ -394,13 +395,16 @@ pub const DOCKER_CLIENT_ENV: &[&str] = &[
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct FactorySettings {
     /// The machine's one configuration file: how models are reached and
-    /// what the task repository's operators are granted (`$SPLINTER_CONFIG`,
-    /// else `$XDG_CONFIG_HOME/splinter/config.yaml`, else
+    /// what the task repository's operators are granted (`--config`, else
+    /// `$XDG_CONFIG_HOME/splinter/config.yaml`, else
     /// `~/.config/splinter/config.yaml`).
     pub config: PathBuf,
-    /// The execution worker (`$SPLINTER_HARBOR_WORKER`, else the first
+    /// The execution worker (`--harbor-worker`, else the first
     /// `splinter-harbor-worker` on `PATH`).
     pub harbor_worker: Option<PathBuf>,
+    /// What the execution worker is told of this machine (`--sven-bin`,
+    /// `--claude-bin`, `--codex-bin`, `--confine-bin`, `--gateway-host`).
+    pub worker_tools: WorkerTools,
     /// How many stages of a factory run may run at once
     /// (`--concurrent-stages`); `None` is the factory's default.
     pub concurrent_stages: Option<std::num::NonZeroUsize>,
@@ -455,13 +459,10 @@ impl Config {
         let config_home =
             var("XDG_CONFIG_HOME").map_or_else(|| home.join(".config"), PathBuf::from);
         let factory = FactorySettings {
-            config: var("SPLINTER_CONFIG")
-                .map_or_else(|| config_home.join("splinter/config.yaml"), PathBuf::from),
-            harbor_worker: var("SPLINTER_HARBOR_WORKER")
-                .map(PathBuf::from)
-                .or_else(|| {
-                    var("PATH").and_then(|path| find_executable(&path, "splinter-harbor-worker"))
-                }),
+            config: config_home.join("splinter/config.yaml"),
+            harbor_worker: var("PATH")
+                .and_then(|path| find_executable(&path, "splinter-harbor-worker")),
+            worker_tools: WorkerTools::default(),
             concurrent_stages: None,
         };
         Self {
@@ -682,28 +683,17 @@ mod env_spec {
     }
 
     #[test]
-    fn the_configuration_file_is_named_then_under_xdg_then_under_home() {
+    fn the_configuration_file_is_under_xdg_else_under_home() {
         let root = scratch("file");
         let home = root.join("home");
-        let named = root.join("s.yaml");
         let xdg = root.join("xdg");
         let config = |set: &[(&str, String)]| Config::from_vars(vars(set), &home).factory.config;
-        assert_eq!(
-            config(&[
-                ("SPLINTER_CONFIG", text(&named)),
-                ("XDG_CONFIG_HOME", text(&xdg))
-            ]),
-            named
-        );
         assert_eq!(
             config(&[("XDG_CONFIG_HOME", text(&xdg))]),
             xdg.join("splinter/config.yaml")
         );
         assert_eq!(
-            config(&[
-                ("SPLINTER_CONFIG", String::new()),
-                ("XDG_CONFIG_HOME", String::new())
-            ]),
+            config(&[("XDG_CONFIG_HOME", String::new())]),
             home.join(".config/splinter/config.yaml"),
             "an empty variable is an unset one"
         );
@@ -731,24 +721,24 @@ mod env_spec {
     }
 
     #[test]
-    fn the_worker_is_named_else_the_first_executable_one_on_path() {
+    fn the_worker_is_the_first_executable_one_on_path() {
         let dir = scratch("worker");
         let (first, second) = (dir.join("a"), dir.join("b"));
         program(&first, "splinter-harbor-worker", false);
         let found = program(&second, "splinter-harbor-worker", true);
         let path = std::env::join_paths([&first, &second]).unwrap();
         let path = path.to_str().unwrap().to_string();
-        let named = dir.join("w");
         let worker =
             |set: &[(&str, String)]| Config::from_vars(vars(set), &dir).factory.harbor_worker;
         assert_eq!(
             worker(&[("PATH", path.clone())]),
-            Some(found),
+            Some(found.clone()),
             "a file that is not executable is passed over"
         );
         assert_eq!(
-            worker(&[("SPLINTER_HARBOR_WORKER", text(&named)), ("PATH", path)]),
-            Some(named)
+            worker(&[("SPLINTER_HARBOR_WORKER", "/named".into()), ("PATH", path)]),
+            Some(found),
+            "the environment names no worker: the command line does"
         );
         assert_eq!(worker(&[]), None);
         let _ = std::fs::remove_dir_all(&dir);

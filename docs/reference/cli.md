@@ -31,7 +31,13 @@ Every command takes these.
 - `--slurm-single-node-step-arg <ARG>...`: An argument a step on a single node passes to `srun` besides `--slurm-step-arg` (on an HPE Slingshot fabric, `--network=single_node_vni`, without which a single-node step has no fabric access); repeat for more.
 - `--cluster-insecure-plaintext`: Serve plaintext HTTP between the allocation's nodes instead of TLS: only on a cluster network you trust, since the servers' key then crosses it readable. By default the servers serve TLS under a certificate authority made for them, whose key is discarded at once.
 - `--cluster-stage-models <DIR|auto|off>`: Where brain stages the model store's entries on each node's own disk for the fleet's servers and a distributed job's brain ranks (the first process of a node copies an entry, verified; the others read the copy instead of the shared filesystem): `auto` (default) under the node-local scratch the site announces to every step (SLURM_TMPDIR, SNIC_TMP or LOCAL_SCRATCH), checked writable on every node, else not at all; an absolute directory there; `off` never. The directory must be bound into the container a step enters.
-- `--config <FILE>`: The machine configuration file: connections and operator grants (default: `$SPLINTER_CONFIG`, else `$XDG_CONFIG_HOME/splinter/config.yaml`, else `~/.config/splinter/config.yaml`). See `splinter config`.
+- `--config <FILE>`: The machine configuration file: connections and operator grants (default: `$XDG_CONFIG_HOME/splinter/config.yaml`, else `~/.config/splinter/config.yaml`). See `splinter config`.
+- `--harbor-worker <FILE>`: The execution worker that runs a learning factory's agent attempts (default: the first `splinter-harbor-worker` on `PATH`)
+- `--sven-bin <FILE>`: The `sven` executable the execution worker runs agents of that name with (default: the first on `PATH`)
+- `--claude-bin <FILE>`: The `claude` executable the execution worker runs `claude-code` agents with (default: the first on `PATH`)
+- `--codex-bin <FILE>`: The `codex` executable the execution worker runs `codex` agents with (default: the first on `PATH`)
+- `--confine-bin <FILE>`: The `splinter-confine` launcher the execution worker's `confined` sandbox runs under (default: the first on `PATH`)
+- `--gateway-host <HOST>`: The address the execution worker's model gateway listens on and its sandboxes reach it at (default: 127.0.0.1); a gateway-only network on docker needs one named.
 - `--state <DIR>`: The state root (default: ~/.splinter)
 - `--job-owner <NAME>`: The controller name recorded with each job this process submits and the claim it takes on one (default: this machine's host name)
 - `--detach-on-interrupt`: On Ctrl-C (or SIGTERM), exit at once and leave the brain training jobs of the command running, instead of cancelling them through brain's API (`DELETE /v1/jobs/{id}`) first; running the same command again continues each job from its last saved state. A second Ctrl-C always exits at once.
@@ -223,7 +229,7 @@ Every command takes these.
 - [splinter config](#splinter-config) - Read and change this machine's settings (connections and operator grants), one validated file
   - [splinter config show](#splinter-config-show) - Print the file's path and its effective content
   - [splinter config get](#splinter-config-get) - Print one value
-  - [splinter config set](#splinter-config-set) - Set one value, given as YAML (`set connections.hosted.token env:SVEN_KEY`, `set connections.brain '{protocol
+  - [splinter config set](#splinter-config-set) - Set one value, given as YAML (`set connections.hosted.token file:/etc/splinter/hosted.key`, `set connections.brain '{protocol
   - [splinter config reset](#splinter-config-reset) - Remove one value, or with --all return the file to the empty default
   - [splinter config schema](#splinter-config-schema) - Print the JSON Schema of the file
   - [splinter config path](#splinter-config-path) - Print the file's path
@@ -2415,7 +2421,7 @@ Subcommands:
 
 - [`show`](#splinter-config-show) - Print the file's path and its effective content
 - [`get`](#splinter-config-get) - Print one value
-- [`set`](#splinter-config-set) - Set one value, given as YAML (`set connections.hosted.token env:SVEN_KEY`, `set connections.brain '{protocol
+- [`set`](#splinter-config-set) - Set one value, given as YAML (`set connections.hosted.token file:/etc/splinter/hosted.key`, `set connections.brain '{protocol
 - [`reset`](#splinter-config-reset) - Remove one value, or with --all return the file to the empty default
 - [`schema`](#splinter-config-schema) - Print the JSON Schema of the file
 - [`path`](#splinter-config-path) - Print the file's path
@@ -2443,7 +2449,7 @@ Arguments:
 
 #### splinter config set
 
-Set one value, given as YAML (`set connections.hosted.token env:SVEN_KEY`, `set connections.brain '{protocol: openai, url: "http://127.0.0.1:8990/v1"}'`). The whole file is validated against the schema first: a refused write changes nothing
+Set one value, given as YAML (`set connections.hosted.token file:/etc/splinter/hosted.key`, `set connections.brain '{protocol: openai, url: "http://127.0.0.1:8990/v1"}'`). The whole file is validated against the schema first: a refused write changes nothing
 
 ```text
 splinter config set [OPTIONS] <KEY> <VALUE>

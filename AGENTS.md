@@ -115,7 +115,8 @@ One line each; the linked file holds the detail and the gate enforces it.
 - **An experience is immutable,** a model is asked for by role, and a
   mechanism never decides when it is used (`.agents/rules/architecture.md`).
 - **Configuration is a value.** Only the orchestrator's config module reads the
-  environment (`make check/gates/env-reads`).
+  environment, and a setting is a flag, never a variable; the execution worker
+  is told its settings on its command line (`make check/gates/env-reads`).
 - **No silent test skips, no fixed default seeds, no unreviewed performance
   numbers** (`check/gates/test-skips`, `seed-literals`, `no-perf-numbers`).
 - **Zero warnings.** Clippy `-D warnings` clean, including warnings the change

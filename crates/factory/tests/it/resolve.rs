@@ -157,7 +157,31 @@ fn a_literal_credential_in_connections_is_refused() {
         "connections:\n  hosted: { protocol: openai, token: sk-123 }\n",
     )
     .expect_err("refused");
-    assert!(error.to_string().contains("env:NAME"));
+    assert!(error.to_string().contains("file:/PATH"), "{error}");
+}
+
+#[test]
+fn a_credential_in_the_environment_is_not_a_connections_token() {
+    // The credential is a file; the environment is not a place Splinter reads one from.
+    let error = splinter_factory::connections::Connections::parse(
+        "connections:\n  hosted: { protocol: openai, token: \"env:KEY\" }\n",
+    )
+    .expect_err("refused");
+    assert!(error.to_string().contains("file:/PATH"), "{error}");
+}
+
+#[test]
+fn a_connections_token_is_the_file_that_holds_the_credential() {
+    use splinter_factory::connections::Connections;
+    let connections = Connections::parse(
+        "connections:\n  hosted: { protocol: openai, url: \"https://example.invalid/v1\", \
+         token: \"file:/run/keys/key\" }\n  brain: { protocol: openai, url: \"http://127.0.0.1:1/v1\" }\n",
+    )
+    .unwrap();
+    let hosted = connections.bind(&"hosted:m".parse().unwrap()).unwrap();
+    assert_eq!(hosted.token_file.as_deref(), Some("/run/keys/key"));
+    let brain = connections.bind(&"brain:m".parse().unwrap()).unwrap();
+    assert_eq!(brain.token_file, None, "the brain key is Splinter's own");
 }
 
 #[test]
@@ -251,7 +275,7 @@ fn a_connection_drops_only_headers_the_gateway_forwards() {
     use splinter_factory::connections::Connections;
     let connections = Connections::parse(
         "connections:\n  hosted: { protocol: anthropic, url: \"https://example.invalid/v1\", \
-         token: \"env:KEY\", drop_headers: [anthropic-beta] }\n",
+         token: \"file:/run/keys/key\", drop_headers: [anthropic-beta] }\n",
     )
     .unwrap();
     let binding = connections.bind(&"hosted:m".parse().unwrap()).unwrap();
@@ -316,19 +340,19 @@ fn a_task_repository_ships_its_connections_and_this_machine_overrides_them() {
     std::fs::write(
         repository.join("connections.yaml"),
         "connections:\n  brain: { protocol: openai, url: \"http://127.0.0.1:8990/v1\" }\n  \
-         hosted: { protocol: openai, url: \"https://shared.invalid/v1\", token: \"env:KEY\" }\n",
+         hosted: { protocol: openai, url: \"https://shared.invalid/v1\", token: \"file:/run/keys/key\" }\n",
     )
     .unwrap();
     std::fs::write(
         &machine,
-        "connections:\n  hosted: { protocol: openai, url: \"https://mine.invalid/v1\", token: \"env:MINE\" }\n",
+        "connections:\n  hosted: { protocol: openai, url: \"https://mine.invalid/v1\", token: \"file:/run/keys/mine\" }\n",
     )
     .unwrap();
     let layered = Connections::layered(&repository, &machine).unwrap();
     let hosted = layered.bind(&"hosted:m".parse().unwrap()).unwrap();
     assert_eq!(
-        (hosted.url.as_deref(), hosted.token_env.as_deref()),
-        (Some("https://mine.invalid/v1"), Some("MINE"))
+        (hosted.url.as_deref(), hosted.token_file.as_deref()),
+        (Some("https://mine.invalid/v1"), Some("/run/keys/mine"))
     );
     assert!(
         layered.bind(&"brain:m".parse().unwrap()).is_ok(),
@@ -342,7 +366,7 @@ fn a_task_repository_ships_its_connections_and_this_machine_overrides_them() {
     .unwrap();
     assert!(Connections::layered(&repository, &machine).is_err());
     // A credential is the machine's to give: a connection whose token only
-    // the task repository names (any variable, sent to any URL it chose) is
+    // the task repository names (any file, sent to any URL it chose) is
     // refused when a model is bound to it, naming the machine's file.
     std::fs::write(&machine, "connections: {}\n").unwrap();
     let repository_only = Connections::layered(&repository, &machine).unwrap();
@@ -351,7 +375,7 @@ fn a_task_repository_ships_its_connections_and_this_machine_overrides_them() {
         .unwrap_err()
         .to_string();
     assert!(
-        refused.contains("KEY") && refused.contains(&machine.display().to_string()),
+        refused.contains("/run/keys/key") && refused.contains(&machine.display().to_string()),
         "{refused}"
     );
     assert!(repository_only.bind(&"brain:m".parse().unwrap()).is_ok());

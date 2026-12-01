@@ -68,3 +68,4 @@ mod teacher_judge;
 mod template_runs;
 mod templates;
 mod text_dataset;
+mod worker_credentials;

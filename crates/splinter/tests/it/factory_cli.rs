@@ -103,7 +103,7 @@ fn a_recipe_validates_with_the_connections_its_repository_ships() {
     // one is refused until this machine's configuration defines the connection.
     write(
         &repo.root.join("connections.yaml"),
-        "connections:\n  hosted: { protocol: openai, url: \"https://example.invalid/v1\", token: \"env:KEY\" }\n",
+        "connections:\n  hosted: { protocol: openai, url: \"https://example.invalid/v1\", token: \"file:/run/keys/key\" }\n",
     );
     let (code, text) = repo.run(&["validate", "recipes/demo.yaml"]);
     assert_ne!(code, 0, "{text}");
@@ -113,7 +113,7 @@ fn a_recipe_validates_with_the_connections_its_repository_ships() {
     );
     write(
         &repo.home.join(".config/splinter/config.yaml"),
-        "schema: splinter.config/v1\nconnections:\n  hosted: { protocol: openai, url: \"https://example.invalid/v1\", token: \"env:KEY\" }\n",
+        "schema: splinter.config/v1\nconnections:\n  hosted: { protocol: openai, url: \"https://example.invalid/v1\", token: \"file:/run/keys/key\" }\n",
     );
     let (code, text) = repo.run(&["validate", "recipes/demo.yaml"]);
     assert_eq!(code, 0, "{text}");

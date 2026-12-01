@@ -36,14 +36,14 @@ fn what_is_set_is_read_back_and_reset_removes_it() {
     );
 
     config::set(&path, "connections.brain", BRAIN).unwrap();
-    config::set(&path, "connections.brain.token", "env:SVEN_KEY").unwrap();
+    config::set(&path, "connections.brain.token", "file:/run/keys/sven.key").unwrap();
     assert_eq!(
         config::get(&path, "connections.brain.url").unwrap(),
         json!("http://127.0.0.1:8990/v1")
     );
     assert_eq!(
         config::get(&path, "connections.brain.token").unwrap(),
-        json!("env:SVEN_KEY")
+        json!("file:/run/keys/sven.key")
     );
     let written = std::fs::read_to_string(&path).unwrap();
     assert!(
@@ -69,6 +69,8 @@ fn a_refused_write_leaves_the_file_byte_identical() {
     let before = std::fs::read(&path).unwrap();
     let refusals = [
         ("connections.brain.token", "sk-literal-secret"),
+        ("connections.brain.token", "env:SVEN_KEY"),
+        ("connections.brain.token", "file:relative/key"),
         ("connections.brain.nonsense", "1"),
         ("connections.brain.protocol", "carrier-pigeon"),
         ("operators.exam", "{read: [relative/path]}"),
@@ -114,7 +116,7 @@ fn the_printed_schema_accepts_what_the_program_accepts_and_refuses_a_literal_tok
     let full = json!({
         "schema": "splinter.config/v1",
         "connections": {
-            "brain": {"protocol": "openai", "url": "http://127.0.0.1:8990/v1", "token": "env:BRAIN_KEY"},
+            "brain": {"protocol": "openai", "url": "http://127.0.0.1:8990/v1", "token": "file:/run/keys/brain.key"},
             "hosted": {"protocol": "anthropic", "drop_headers": ["anthropic-beta"]}
         },
         "operators": {"exam.sealed": {"read": ["/srv/a"], "write": ["/srv/b"], "network": true, "env": ["KEY_1"]}}
@@ -184,7 +186,7 @@ fn connections_come_from_the_machine_file_and_a_repository_only_credential_is_un
     std::fs::create_dir_all(&repository).unwrap();
     std::fs::write(
         repository.join("connections.yaml"),
-        "connections:\n  hosted: { protocol: openai, url: \"https://shared.invalid/v1\", token: \"env:KEY\" }\n",
+        "connections:\n  hosted: { protocol: openai, url: \"https://shared.invalid/v1\", token: \"file:/run/keys/key\" }\n",
     )
     .unwrap();
     config::set(&path, "connections.brain", BRAIN).unwrap();
@@ -198,7 +200,7 @@ fn connections_come_from_the_machine_file_and_a_repository_only_credential_is_un
     config::set(
         &path,
         "connections.hosted",
-        r#"{protocol: openai, token: "env:MINE"}"#,
+        r#"{protocol: openai, token: "file:/run/keys/mine"}"#,
     )
     .unwrap();
     let vouched = Connections::layered(&repository, &path).unwrap();

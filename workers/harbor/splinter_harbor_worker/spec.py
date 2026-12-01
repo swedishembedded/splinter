@@ -16,7 +16,6 @@ is refused with the line it came from, before Harbor starts, never weakened.
 from __future__ import annotations
 
 import json
-import os
 import re
 from collections.abc import Mapping
 from pathlib import Path
@@ -25,6 +24,7 @@ from typing import Literal
 from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_validator
 
 from splinter_harbor_worker.errors import UsageError
+from splinter_harbor_worker.process_environment import host_variables
 
 EXECUTION_SCHEMA = "splinter.execution/1"
 AGENTS = ("sven", "claude-code", "codex", "oracle", "nop")
@@ -137,7 +137,8 @@ class ModelBinding(_Strict):
     model: str
     protocol: Literal["openai", "anthropic"]
     url: str | None = None
-    token_env: str | None = None
+    # The file holding the endpoint's credential, which only the worker's user can read: never the credential.
+    token_file: str | None = None
     drop_headers: list[str] = []
     # The agent runtime's driver for this endpoint when it is not the protocol's generic one (``brain``).
     driver: str | None = None
@@ -254,8 +255,11 @@ class ExecutionSpec(_Strict):
         if self.model is not None:
             if self.model.url is None:
                 return f"model connection {self.model.connection!r} has no url; the gateway needs an endpoint"
-            if check_environment and self.model.token_env is not None and not environ.get(self.model.token_env):
-                return f"model token variable {self.model.token_env} is not set in the worker's environment"
+            if check_environment and self.model.token_file is not None:
+                try:
+                    read_key(Path(self.model.token_file))
+                except UsageError as exc:
+                    return str(exc)
         if self.agent.harness is not None and self.agent.name != "sven":
             return f"agent {self.agent.name} cannot run harness {self.agent.harness.path}: only sven runs a harness"
         if self.agent.continuation is not None and self.agent.name != "sven":
@@ -269,11 +273,22 @@ class ExecutionSpec(_Strict):
         return None
 
 
+def read_key(path: Path) -> str:
+    """The credential in ``path``: its first word, as ``brain serve --api-key-file`` reads a key file."""
+    try:
+        words = path.read_text().split()
+    except OSError as exc:
+        raise UsageError(f"model token file {path} cannot be read: {exc.strerror or exc}") from None
+    if not words:
+        raise UsageError(f"model token file {path} holds no key")
+    return words[0]
+
+
 def parse_specs(text: str, environ: Mapping[str, str] | None = None, source: str = "specs",
                 check_environment: bool = True) -> list[ExecutionSpec]:
     """Every specification of a JSON-lines text, each validated and checked against what the worker can run;
     duplicates of one (slot, attempt) are refused. The error names the line."""
-    environ = os.environ if environ is None else environ
+    environ = host_variables() if environ is None else environ
     specs: list[ExecutionSpec] = []
     seen: dict[tuple, int] = {}
     for number, line in enumerate(text.splitlines(), start=1):

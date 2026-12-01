@@ -23,7 +23,7 @@ pub enum ConfigCommand {
         key: String,
     },
     /// Set one value, given as YAML (`set connections.hosted.token
-    /// env:SVEN_KEY`, `set connections.brain '{protocol: openai, url:
+    /// file:/etc/splinter/hosted.key`, `set connections.brain '{protocol: openai, url:
     /// "http://127.0.0.1:8990/v1"}'`). The whole file is validated against
     /// the schema first: a refused write changes nothing.
     Set {

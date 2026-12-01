@@ -95,10 +95,11 @@ pub fn carry_out(
             endpoints,
             rollouts: eval_rollouts.iter().map(|r| r as _).collect(),
         });
+    let host_models = HostModels::of(config);
     let services = Services {
         backend: backend.as_ref(),
         trainer: brain.as_ref().map(|b| b as _),
-        models: Some(&HostModels),
+        models: Some(&host_models),
         variables: Some(&host_variable),
         online: rollouts.as_ref().map(|r| r as _),
         build: &config.build,

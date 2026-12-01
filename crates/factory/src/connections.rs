@@ -12,20 +12,26 @@
 //!
 //! ```yaml
 //! connections:
-//!   brain:  { protocol: openai, url: "http://127.0.0.1:8990/v1", token: "env:BRAIN_API_KEY" }
-//!   hosted: { protocol: openai, url: "https://example.invalid/v1", token: "env:SVEN_KEY" }
+//!   brain:  { protocol: openai, url: "http://127.0.0.1:8990/v1" }
+//!   hosted: { protocol: openai, url: "https://example.invalid/v1", token: "file:/etc/splinter/hosted.key" }
 //! ```
 //!
-//! A credential is only ever named by the environment variable that holds
-//! it (`env:NAME`); a literal token in the file is refused, so the file can
-//! be shared and recorded with a run.
+//! A credential is only ever named by the file that holds it
+//! (`file:/ABSOLUTE/PATH`, the key as its one word); a literal token in the
+//! file is refused, so the file can be shared and recorded with a run.
+//! Splinter reads no credential from its environment.
+//!
+//! The `brain` connection names no token: it is asked with the key Splinter
+//! holds for its brain endpoints (`--brain-key-file`), which the execution
+//! worker is given as a private file for the length of a batch
+//! ([`crate::backend::HarborWorker::with_brain_key`]).
 //!
 //! A credential is the machine's to give. A task repository's
-//! `connections.yaml` may name a connection's credential variable as a
-//! shared default, but such a connection is bound only when this machine's
-//! file defines the connection too (its URL and its variable then being the
-//! machine's): otherwise a repository could have the gateway send any of the
-//! controller's variables to an endpoint of its choosing.
+//! `connections.yaml` may name a connection's credential file as a shared
+//! default, but such a connection is bound only when this machine's file
+//! defines the connection too (its URL and its file then being the
+//! machine's): otherwise a repository could have the gateway send any file
+//! the controller can read to an endpoint of its choosing.
 
 use std::collections::BTreeMap;
 use std::path::Path;
@@ -46,9 +52,9 @@ pub struct Connection {
     /// The endpoint.
     #[serde(default)]
     pub url: Option<String>,
-    /// `env:NAME`: the variable holding the credential.
+    /// `file:/PATH`: the file holding the credential, its one word.
     #[serde(default)]
-    #[schemars(regex(pattern = r"^env:[A-Za-z0-9_]+$"))]
+    #[schemars(regex(pattern = r"^file:/.+$"))]
     pub token: Option<String>,
     /// Headers of the agent's this endpoint does not take, which the
     /// worker's gateway drops (an endpoint that refuses `anthropic-beta`).
@@ -86,18 +92,20 @@ pub enum ConnectionError {
     #[error("connections: {0}")]
     Parse(String),
     /// A literal credential.
-    #[error("connection {0}: a token must be `env:NAME`, never the credential itself")]
-    LiteralToken(String),
+    #[error(
+        "connection {0}: a token must be `file:/PATH` of the file holding the credential, never the credential itself"
+    )]
+    BadToken(String),
     /// A connection whose credential only a task repository names.
     #[error(
-        "connection {connection} sends the credential in {variable}, which only the task repository names; \
+        "connection {connection} sends the credential in {file}, which only the task repository names; \
          a credential is the machine's to give: define {connection} in {machine}"
     )]
     Unvouched {
         /// The connection.
         connection: String,
-        /// The variable it would send.
-        variable: String,
+        /// The file it would send.
+        file: String,
         /// The machine's configuration file.
         machine: String,
     },
@@ -115,6 +123,15 @@ pub enum ConnectionError {
     },
 }
 
+/// The absolute path a `file:/PATH` token names; `None` for any other text,
+/// a relative path included (it would mean the directory of whichever
+/// process reads it).
+fn token_path(token: &str) -> Option<&str> {
+    token
+        .strip_prefix("file:")
+        .filter(|path| path.starts_with('/') && path.len() > 1)
+}
+
 impl Connections {
     /// Parse and check a connections file.
     ///
@@ -129,7 +146,7 @@ impl Connections {
 
     /// Check `connections` by the rules of a connections file: every
     /// dropped header is one the gateway forwards, and every token is
-    /// `env:NAME`, never the credential itself.
+    /// `file:/PATH`, never the credential itself.
     ///
     /// # Errors
     /// The first connection that breaks a rule.
@@ -146,13 +163,8 @@ impl Connections {
                 )));
             }
             if let Some(token) = &connection.token {
-                let variable = token.strip_prefix("env:").unwrap_or_default();
-                if variable.is_empty()
-                    || !variable
-                        .chars()
-                        .all(|c| c.is_ascii_alphanumeric() || c == '_')
-                {
-                    return Err(ConnectionError::LiteralToken(name.clone()));
+                if token_path(token).is_none() {
+                    return Err(ConnectionError::BadToken(name.clone()));
                 }
             }
         }
@@ -228,10 +240,10 @@ impl Connections {
         if let Some(machine) = self.unvouched.get(&model.connection) {
             return Err(ConnectionError::Unvouched {
                 connection: model.connection.clone(),
-                variable: connection
+                file: connection
                     .token
                     .as_deref()
-                    .and_then(|t| t.strip_prefix("env:"))
+                    .and_then(token_path)
                     .unwrap_or_default()
                     .to_owned(),
                 machine: machine.clone(),
@@ -242,10 +254,10 @@ impl Connections {
             model: model.model.clone(),
             protocol: connection.protocol,
             url: connection.url.clone(),
-            token_env: connection
+            token_file: connection
                 .token
                 .as_deref()
-                .and_then(|t| t.strip_prefix("env:"))
+                .and_then(token_path)
                 .map(str::to_owned),
             drop_headers: connection.drop_headers.clone(),
             driver: None,

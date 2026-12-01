@@ -124,7 +124,7 @@ Priority inside the CPU work: phases 1, 2, 6, 7, 8, then 12.
       `$XDG_CONFIG_HOME/splinter/config.yaml` (`splinter.config/v1`: `connections:` and `operators:`), replacing
       `connections.yaml` and `operators.yaml`; `splinter config show | get | set | reset | schema | path | import`,
       every write checked against the typed schema and written atomically, a refused write leaving the file as it
-      was; `--config FILE` and `SPLINTER_CONFIG`; the old files refused with `splinter config import` named.
+      was; `--config FILE`; the old files refused with `splinter config import` named.
 - [x] **No machine-specific paths in the repository** (user, 2026-11-23): the Makefile, `workspace-init.sh`, the
       workspace guide and the goal-selection sample no longer assume `~/project/shared` or `~/code`; the
       no-machine-paths gate refuses a home-relative project or code tree outside the history records.

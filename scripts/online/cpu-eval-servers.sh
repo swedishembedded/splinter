@@ -113,9 +113,9 @@ mkdir -p "$repo/collections" "$repo/environments"
 printf 'schema: splinter.collection/v1\nname: toy\nroot: tasks/toy\n' > "$repo/collections/toy.yaml"
 printf 'schema: splinter.environment/v1\nsandbox: { resources: { timeout: 5m } }\nnetwork: { mode: model-gateway-only }\n' \
     > "$repo/environments/toy.yaml"
-# The worker's model gateway reaches the server with the key it reads from its own environment (TOY_BRAIN_KEY): a
-# credential is the machine's to give, so the connection is this run's own machine configuration (SPLINTER_CONFIG).
-printf 'schema: splinter.config/v1\nconnections:\n  brain: { protocol: openai, url: "%s", token: "env:TOY_BRAIN_KEY" }\n' "$learner" \
+# The worker's model gateway reaches the server with the key splinter is given (--brain-key-file): the connection
+# names no token. The connection is this run's own machine configuration (--config).
+printf 'schema: splinter.config/v1\nconnections:\n  brain: { protocol: openai, url: "%s" }\n' "$learner" \
     > "$work/config.yaml"
 # seed: a recipe states every seed; the rollouts draw from them.
 cat > "$repo/online.yaml" << EOF
@@ -160,7 +160,7 @@ EOF
 
 cd "$repo"
 stamp "the run starts"
-SPLINTER_CONFIG="$work/config.yaml" TOY_BRAIN_KEY=$(cat "$secret") "$splinter" run online.yaml --out "$work/run" --state "$work/state" --models-dir "$work/models" \
+"$splinter" run online.yaml --config "$work/config.yaml" --out "$work/run" --state "$work/state" --models-dir "$work/models" \
     --brain-endpoint "$learner" --brain-eval-endpoint "$evaluator" --brain-key-file "$secret" \
     --brain-artifact-store "$work/artifacts" --brain-adapter-dir "$work/learner/adapters" >> "$work/splinter.log" 2>&1 \
     || { tail -30 "$work/splinter.log" >&2; fail "the run failed"; }

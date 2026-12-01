@@ -46,6 +46,7 @@ from collections.abc import Callable
 from pathlib import Path, PurePosixPath
 
 from splinter_harbor_worker.errors import ExternalToolError
+from splinter_harbor_worker.process_environment import search_path
 from splinter_harbor_worker.rootfs import dockerfile
 from splinter_harbor_worker.rootfs.build import DEFAULT_PATH, base_env, ensure_shim, finish_tree, prepare_tree, run_step
 from splinter_harbor_worker.rootfs.layers import make_deletable, unpack_layers
@@ -107,7 +108,7 @@ def build_archive(
             result = subprocess.run(
                 [*prefix, sys.executable, "-m", "splinter_harbor_worker.rootfs.archive"],
                 input=json.dumps(spec), capture_output=True, text=True, check=False, timeout=BUILD_TIMEOUT_SEC,
-                env={"PATH": os.environ.get("PATH", "/usr/bin:/bin"), "PYTHONPATH": str(SOURCE_ROOT), "LANG": "C.UTF-8"})
+                env={"PATH": search_path(), "PYTHONPATH": str(SOURCE_ROOT), "LANG": "C.UTF-8"})
         except subprocess.TimeoutExpired:
             partial.unlink(missing_ok=True)
             raise ExternalToolError(f"{name}: the build did not finish in {BUILD_TIMEOUT_SEC} s (log {log_path})") from None

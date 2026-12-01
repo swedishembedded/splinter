@@ -147,9 +147,8 @@ def played(tmp_path_factory, image_archive):
     image = TaskImage((image_archive,), {"PATH": "/usr/bin"}, "/app", {"source": "pull", "reference": "local/toy:1"})
     with pytest.MonkeyPatch.context() as patch:
         patch.setattr(proot, "ensure_task_image", lambda *a, **k: image)
-        patch.setenv("SPLINTER_SVEN_BIN", str(work / "bin" / "sven"))
         spec = make_spec(TASK, agent="sven")
-        code, shown = play_on_terminal(play_argv(work, spec, work / "out"))
+        code, shown = play_on_terminal(play_argv(work, spec, work / "out", "--sven-bin", str(work / "bin" / "sven")))
         yield work, spec, code, shown
 
 
@@ -178,15 +177,15 @@ def test_a_played_trial_is_graded_and_its_report_is_valid_and_marked_human_guide
 
 
 def test_continue_makes_a_new_trial_whose_trajectory_continues_the_old_one_and_leaves_the_old_one_untouched(
-        played, validator, monkeypatch) -> None:
+        played, validator) -> None:
     work, spec, _, _ = played
-    monkeypatch.setenv("SPLINTER_SVEN_BIN", str(work / "bin" / "sven"))  # the autouse fixture cleared it
     old_out = work / "out"
     old_report = single_report(old_out)
     old_trial = old_out / old_report["native_dir"]
     before = tree_digest(old_out)
     new_out = work / "out-continued"
-    code, shown = play_on_terminal(play_argv(work, spec, new_out, "--continue", str(old_trial)), typed=b"expected\r")
+    code, shown = play_on_terminal(play_argv(work, spec, new_out, "--continue", str(old_trial), "--sven-bin",
+                                                str(work / "bin" / "sven")), typed=b"expected\r")
     assert code == 0, shown
     assert tree_digest(old_out) == before  # the old trial, its report and its logs are byte-identical
     report = single_report(new_out)
@@ -227,9 +226,9 @@ def test_an_agent_that_cannot_be_played_is_refused_with_exit_code_2(tmp_path, ag
 
 def test_a_claude_code_session_is_played_but_cannot_be_continued(tmp_path, monkeypatch, local_images, validator) -> None:
     make_task(tmp_path, TASK)
-    monkeypatch.setenv("SPLINTER_CLAUDE_BIN", str(install_agent(tmp_path, ClaudeCodeAgent.BINARY, FAKE_CLAUDE)))
+    claude = str(install_agent(tmp_path, ClaudeCodeAgent.BINARY, FAKE_CLAUDE))
     spec = make_spec(TASK, agent="claude-code")
-    code, shown = play_on_terminal(play_argv(tmp_path, spec, tmp_path / "out"))
+    code, shown = play_on_terminal(play_argv(tmp_path, spec, tmp_path / "out", "--claude-bin", claude))
     assert code == 0, shown
     report = single_report(tmp_path / "out")
     validator.validate(report)
@@ -243,11 +242,12 @@ def test_a_claude_code_session_is_played_but_cannot_be_continued(tmp_path, monke
 
 def test_a_person_types_into_the_real_sven_tui_and_continues_the_conversation_in_a_second_trial(
         tmp_path, monkeypatch, local_images, stub_model, validator) -> None:
-    assert shutil.which("sven"), "this test runs the real sven: put it on PATH (or set SPLINTER_SVEN_BIN)"
+    assert shutil.which("sven"), "this test runs the real sven: put it on PATH (or pass --sven-bin)"
     make_task(tmp_path, TASK)
-    monkeypatch.setenv("STUB_TOKEN", "sk-test-upstream-credential")
+    key = tmp_path / "upstream.key"
+    key.write_text("sk-test-upstream-credential\n")
     model = {"connection": "stub", "model": "stub-model", "protocol": "openai", "url": stub_model.base_url,
-             "token_env": "STUB_TOKEN"}
+             "token_file": str(key)}
     argv = play_argv(tmp_path, make_spec(TASK, agent="sven", model=model), tmp_path / "out")
     # The first model reply answers the task's instruction; the person then types a message and leaves Sven.
     code, shown = play_on_terminal(argv, steps=[(b"Done.", b"hello from a person\r"), (b"Done.", b"/quit\r")])

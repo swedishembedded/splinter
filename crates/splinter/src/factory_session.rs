@@ -550,10 +550,11 @@ pub fn play(config: &Config, json: bool, args: &PlayArgs) -> Result<Exit, Error>
     // A played session runs on the execution worker.
     let backend = worker(config).map_err(refused)?;
     let brain = trainer(config);
+    let host_models = HostModels::of(config);
     let services = Services {
         backend: &backend,
         trainer: brain.as_ref().map(|b| b as _),
-        models: Some(&HostModels),
+        models: Some(&host_models),
         variables: Some(&host_variable),
         online: None,
         build: &config.build,

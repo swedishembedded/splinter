@@ -86,7 +86,7 @@ pub const EVALUATION: &str = "  - id: eval-lora-r8\n";
 pub const CONNECTIONS: &str = r#"
 connections:
   brain: { protocol: openai, url: "http://127.0.0.1:8990/v1" }
-  hosted: { protocol: openai, url: "https://example.invalid/v1", token: "env:SVEN_KEY" }
+  hosted: { protocol: openai, url: "https://example.invalid/v1", token: "file:/run/keys/sven.key" }
 "#;
 
 pub fn connections() -> Connections {

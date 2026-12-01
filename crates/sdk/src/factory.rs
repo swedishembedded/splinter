@@ -15,10 +15,11 @@
 use std::path::Path;
 
 use splinter_agent::solve::Model;
-use splinter_core::factory::execution::{ModelBinding, Protocol};
+use splinter_core::factory::execution::{ModelBinding, Protocol, BRAIN_CONNECTION};
 use splinter_factory::backend::HarborWorker;
 use splinter_factory::bindings::{apply, Bindings};
 use splinter_factory::connections::Connections;
+use splinter_factory::credentials::Secret;
 use splinter_factory::execute::Models;
 use splinter_factory::external_input::BoundInputs;
 use splinter_factory::grants::Grants;
@@ -26,6 +27,7 @@ use splinter_factory::machine_config::MachineConfig;
 use splinter_factory::recipe::RecipeError;
 use splinter_factory::resolve::{resolve_bound, Resolved};
 use splinter_factory::training::BrainTrainer;
+use splinter_model::endpoint::BrainEndpoints;
 use splinter_model::selection::{ModelSelection, RemoteModel};
 use splinter_orchestrator::config::credential;
 use splinter_orchestrator::config::Config;
@@ -42,20 +44,36 @@ pub use carry_out::carry_out;
 
 /// The models a run's computed stages call in process: each binding's
 /// endpoint and model, with the credential its connection names read from
-/// this process's environment.
-#[derive(Clone, Copy, Debug, Default)]
-pub struct HostModels;
+/// its file, and the `brain` connection's the key held for the brain
+/// endpoints.
+#[derive(Clone, Debug, Default)]
+pub struct HostModels {
+    brain_key: Option<Secret>,
+}
+
+impl HostModels {
+    /// The models of the machine `config` describes.
+    #[must_use]
+    pub fn of(config: &Config) -> Self {
+        Self {
+            brain_key: brain_key_of(config),
+        }
+    }
+}
+
+/// The key of the brain endpoints `config` names, which the `brain`
+/// connection is asked with.
+fn brain_key_of(config: &Config) -> Option<Secret> {
+    config.brain.as_ref().map(|b| Secret::new(b.key()))
+}
 
 /// The key sent to an endpoint whose connection names no credential, so
 /// that sven never falls back to a key it keeps for another endpoint.
 const NO_CREDENTIAL: &str = "no-credential";
 
-/// The connection a recipe's `brain:` model role binds to: a brain server, asked through sven's brain driver, which
-/// switches the model's reasoning off for a caller that wants an answer (a generic OpenAI client leaves a reasoning
-/// model thinking until its output budget is spent, which is most of every reply).
-const BRAIN_CONNECTION: &str = "brain";
-
-/// The sven driver that speaks to the endpoint `binding` names.
+/// The sven driver that speaks to the endpoint `binding` names: for the `brain` connection a brain server, asked
+/// through sven's brain driver, which switches the model's reasoning off for a caller that wants an answer (a generic
+/// OpenAI client leaves a reasoning model thinking until its output budget is spent, which is most of every reply).
 fn provider_of(binding: &ModelBinding) -> &'static str {
     if binding.connection == BRAIN_CONNECTION && binding.protocol == Protocol::Openai {
         return BRAIN_CONNECTION;
@@ -69,14 +87,15 @@ fn provider_of(binding: &ModelBinding) -> &'static str {
 impl Models for HostModels {
     fn model(&self, binding: &ModelBinding) -> Result<Model, String> {
         let provider = provider_of(binding);
-        let api_key = match &binding.token_env {
-            Some(name) => credential(name).ok_or_else(|| {
+        let api_key = match (&binding.token_file, &self.brain_key) {
+            (Some(file), _) => BrainEndpoints::read_key(Path::new(file)).map_err(|e| {
                 format!(
-                    "connection {} reads its key from {name}, which is not set",
+                    "connection {} reads its key from {file}: {e}",
                     binding.connection
                 )
             })?,
-            None => NO_CREDENTIAL.to_owned(),
+            (None, Some(key)) if binding.connection == BRAIN_CONNECTION => key.expose().to_owned(),
+            (None, _) => NO_CREDENTIAL.to_owned(),
         };
         let remote = RemoteModel {
             spec: format!("{provider}/{}", binding.model),
@@ -360,11 +379,17 @@ pub fn worker(config: &Config) -> Result<HarborWorker, SetupError> {
     let program = config.factory.harbor_worker.as_ref().ok_or_else(|| {
         SetupError::Worker(
             "no execution worker: install it (`make worker/install` in Splinter's checkout) and put \
-             splinter-harbor-worker on PATH, or set SPLINTER_HARBOR_WORKER"
+             splinter-harbor-worker on PATH, or name it with --harbor-worker"
                 .into(),
         )
     })?;
-    HarborWorker::new(program).map_err(|e| SetupError::Worker(e.to_string()))
+    let worker = HarborWorker::new(program)
+        .map_err(|e| SetupError::Worker(e.to_string()))?
+        .with_tools(config.factory.worker_tools.clone());
+    Ok(match brain_key_of(config) {
+        Some(key) => worker.with_brain_key(key),
+        None => worker,
+    })
 }
 
 /// The trainer this machine offers: brain at the configured endpoints, with
@@ -387,10 +412,21 @@ mod tests {
             model: "m".into(),
             protocol,
             url: Some("http://127.0.0.1:1/v1".into()),
-            token_env: None,
+            token_file: None,
             drop_headers: Vec::new(),
             driver: None,
         }
+    }
+
+    #[test]
+    fn a_credential_file_that_cannot_be_read_is_refused_naming_the_file() {
+        let mut bound = binding("hosted", Protocol::Openai);
+        bound.token_file = Some("/nonexistent/hosted.key".into());
+        let refused = HostModels::default().model(&bound).unwrap_err();
+        assert!(
+            refused.contains("/nonexistent/hosted.key") && refused.contains("hosted"),
+            "{refused}"
+        );
     }
 
     #[test]

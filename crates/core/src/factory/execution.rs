@@ -144,9 +144,11 @@ pub struct ModelBinding {
     /// The endpoint, when the connection has one.
     #[serde(default)]
     pub url: Option<String>,
-    /// The worker environment variable holding the credential.
+    /// The file holding the endpoint's credential, which the worker reads
+    /// when it starts the attempt: never the credential itself, so a
+    /// specification can be kept and compared without holding a secret.
     #[serde(default)]
-    pub token_env: Option<String>,
+    pub token_file: Option<String>,
     /// Headers of the agent's the gateway does not pass on to this
     /// endpoint (one of [`FORWARDED_HEADERS`]); empty for most.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -161,6 +163,10 @@ pub struct ModelBinding {
 
 /// The driver an agent runtime reaches a brain server with.
 pub const BRAIN_DRIVER: &str = "brain";
+
+/// The connection a recipe's `brain:` model role binds to: the brain
+/// endpoints Splinter itself holds the key of.
+pub const BRAIN_CONNECTION: &str = "brain";
 
 /// The agent's own headers the worker's gateway passes on to an Anthropic
 /// endpoint; a connection may drop any of them.

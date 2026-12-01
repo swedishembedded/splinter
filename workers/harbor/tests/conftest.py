@@ -190,13 +190,6 @@ def stub_model() -> Iterator[StubModel]:
         yield server
 
 
-@pytest.fixture(autouse=True)
-def _no_ambient_worker_environment(monkeypatch) -> None:
-    for name in ("SPLINTER_SVEN_BIN", "SPLINTER_CLAUDE_BIN", "SPLINTER_CODEX_BIN", "SPLINTER_GATEWAY_HOST",
-                 "SPLINTER_CONFINE_BIN"):
-        monkeypatch.delenv(name, raising=False)
-
-
 def confine_binary() -> Path:
     """This checkout's ``splinter-confine`` (``make build/crate/splinter-sandbox``); a test that needs it fails, never
     skips, when it is not built."""
@@ -208,11 +201,10 @@ def confine_binary() -> Path:
 
 
 @pytest.fixture
-def confine(monkeypatch) -> Path:
-    binary = confine_binary()
-    monkeypatch.setenv("SPLINTER_CONFINE_BIN", str(binary))
-    from splinter_harbor_worker.sandbox.confined import kernel_confines
+def confine() -> Path:
+    """The launcher the worker is told of with ``--confine-bin``."""
     from splinter_harbor_worker.sandbox.choice import probe
+    from splinter_harbor_worker.sandbox.confined import kernel_confines
     kernel_confines.cache_clear()
     probe.cache_clear()
-    return binary
+    return confine_binary()

@@ -43,7 +43,7 @@ connections:
   brain:
     protocol: openai
     url: http://127.0.0.1:8990/v1
-    token: env:SVEN_KEY
+    token: file:/run/keys/sven.key
 operators:
   examiner:
     read: [/srv/exams]
@@ -62,7 +62,7 @@ const CONNECTIONS: &str = "connections:
   brain:
     protocol: openai
     url: http://127.0.0.1:8990/v1
-    token: env:SVEN_KEY
+    token: file:/run/keys/sven.key
 ";
 
 #[test]
@@ -121,7 +121,7 @@ proptest! {
         if let Ok(config) = MachineConfig::parse(&machine) {
             // What is accepted is what the checks allow: no literal token.
             for connection in config.connections.values() {
-                prop_assert!(connection.token.as_deref().is_none_or(|t| t.starts_with("env:")));
+                prop_assert!(connection.token.as_deref().is_none_or(|t| t.starts_with("file:/")));
             }
         }
         let _ = Grants::parse(&grants);

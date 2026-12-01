@@ -19,11 +19,11 @@
   "version": "5.9.2",
   "args": [
    "--config",
-   "agents/sven-coding.yaml"
+   "presets/sven-coding.yaml"
   ],
   "files": [
    {
-    "path": "agents/sven-coding.yaml",
+    "path": "presets/sven-coding.yaml",
     "digest": "blake3:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"
    }
   ],
@@ -45,7 +45,7 @@
   "model": "Qwen/Qwen3-4B",
   "protocol": "openai",
   "url": "http://127.0.0.1:8990/v1",
-  "token_env": "BRAIN_API_KEY"
+  "token_file": "/run/keys/brain.key"
  },
  "sandbox": {
   "provider": "proot",

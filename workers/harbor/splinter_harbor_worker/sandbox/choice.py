@@ -18,14 +18,14 @@ each provider's reason, and the provider chosen, with what it enforces (``GUARAN
 
 from __future__ import annotations
 
-import os
 import shutil
 import subprocess
 from functools import cache
 
 from splinter_harbor_worker.errors import UsageError
+from splinter_harbor_worker.host import HostTools
 from splinter_harbor_worker.sandbox.confined import GUARANTEES as CONFINED_GUARANTEES
-from splinter_harbor_worker.sandbox.confined import confine_binary, kernel_confines
+from splinter_harbor_worker.sandbox.confined import kernel_confines
 from splinter_harbor_worker.spec import SandboxSpec
 
 STRENGTH = ("docker", "userns", "confined", "proot")
@@ -47,22 +47,23 @@ def _succeeds(argv: list[str]) -> bool:
 
 
 @cache
-def probe() -> dict[str, str | None]:
+def probe(tools: HostTools = HostTools()) -> dict[str, str | None]:
     """Each provider, and why this machine cannot run it (``None``: it can)."""
-    confines = kernel_confines()
+    confines = kernel_confines(tools.confine_binary())
     return {
         "docker": None if shutil.which("docker") and _succeeds(["docker", "info"])
         else "no reachable Docker daemon",
         "userns": None if shutil.which("unshare") and _succeeds(["unshare", "--user", "--map-root-user", "true"])
         else "this host does not allow user namespaces",
         "confined": None if confines.get("landlock_abi") and shutil.which("proot")
-        else ("splinter-confine is not installed" if confine_binary() is None
+        else ("splinter-confine is not installed" if tools.confine_binary() is None
               else "the kernel has no Landlock, or proot is missing"),
         "proot": None if shutil.which("proot") else "proot is not installed",
     }
 
 
-def refusal(provider: str, sandbox: SandboxSpec, available: dict[str, str | None]) -> str | None:
+def refusal(provider: str, sandbox: SandboxSpec, available: dict[str, str | None],
+            tools: HostTools = HostTools()) -> str | None:
     """Why ``provider`` cannot run ``sandbox`` here, or ``None``."""
     if (missing := available.get(provider, f"unknown provider {provider!r}")) is not None:
         return missing
@@ -72,24 +73,24 @@ def refusal(provider: str, sandbox: SandboxSpec, available: dict[str, str | None
         return f"it cannot enforce network {sandbox.network!r}"
     if provider == "proot" and (any(m.read_only for m in sandbox.mounts) or sandbox.machine_mounts):
         return "it cannot make read-only mounts"
-    if provider == "confined" and sandbox.network != "open" and not kernel_confines().get("network"):
+    if provider == "confined" and sandbox.network != "open" and not kernel_confines(tools.confine_binary()).get("network"):
         return f"this kernel cannot confine the network (Landlock below ABI 4), as {sandbox.network!r} needs"
-    if provider == "docker" and sandbox.network == "model-gateway-only" and "SPLINTER_GATEWAY_HOST" not in os.environ:
-        return "a gateway-only network on docker needs SPLINTER_GATEWAY_HOST"
+    if provider == "docker" and sandbox.network == "model-gateway-only" and tools.gateway_host is None:
+        return "a gateway-only network on docker needs --gateway-host"
     return None
 
 
 def choose(sandbox: SandboxSpec, available: dict[str, str | None] | None = None,
-           allowed: tuple[str, ...] = STRENGTH) -> str:
+           allowed: tuple[str, ...] = STRENGTH, tools: HostTools = HostTools()) -> str:
     """The provider ``sandbox`` runs on: the one it names, or for ``auto`` the strongest of ``allowed`` that honours
     it (``play`` allows only the providers that give a terminal).
 
     Raises ``UsageError`` naming each candidate's reason when none can."""
-    available = probe() if available is None else available
+    available = probe(tools) if available is None else available
     candidates = tuple(p for p in STRENGTH if p in allowed) if sandbox.provider == "auto" else (sandbox.provider,)
     reasons = {}
     for provider in candidates:
-        reason = refusal(provider, sandbox, available)
+        reason = refusal(provider, sandbox, available, tools)
         if reason is None:
             return provider
         reasons[provider] = reason

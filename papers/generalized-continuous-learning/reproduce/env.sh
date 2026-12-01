@@ -39,9 +39,9 @@ export BRAIN_TRAIN_URL=${BRAIN_TRAIN_URL:-http://127.0.0.1:8813/v1}
 export BRAIN_CA_FILE=${BRAIN_CA_FILE:-}
 export BRAIN_ARTIFACTS=${BRAIN_ARTIFACTS:-$REPRO/brain-store/artifacts}
 export BRAIN_ADAPTERS=${BRAIN_ADAPTERS:-$REPRO/brain-store/adapters}
-# What the builds below make, on PATH; the worker starts the agent from SPLINTER_SVEN_BIN.
+# What the builds below make, on PATH; the worker starts the agent from the sven found there.
 export PATH=$REPRO/splinter/target/release:$REPRO/splinter/workers/harbor/.venv/bin:$PATH
-export PATH=$REPRO/brain/target/release:$PATH SPLINTER_SVEN_BIN=$REPRO/sven/target/release/sven
+export PATH=$REPRO/brain/target/release:$REPRO/sven/target/release:$PATH
 
 # The data repositories at the revisions this procedure was tested with. For the authored tasks, the evidence and the
 # adapters these are earlier than the revisions the paper's artefact table lists: the later ones add the tasks of the

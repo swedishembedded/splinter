@@ -47,15 +47,11 @@ from splinter_harbor_worker.agents.sven import SvenAgent
 from splinter_harbor_worker.errors import UsageError
 from splinter_harbor_worker.fscopy import copy_tree
 from splinter_harbor_worker.guidance import HUMAN_GUIDED_KWARG
+from splinter_harbor_worker.host import HostTools
 from splinter_harbor_worker.sandbox.choice import STRENGTH, choose
 from splinter_harbor_worker.spec import ExecutionSpec
 
 JOB_NAME = "job"
-SVEN_BIN_ENV = "SPLINTER_SVEN_BIN"
-CLAUDE_BIN_ENV = "SPLINTER_CLAUDE_BIN"
-CODEX_BIN_ENV = "SPLINTER_CODEX_BIN"
-GATEWAY_HOST_ENV = "SPLINTER_GATEWAY_HOST"
-DEFAULT_GATEWAY_HOST = "127.0.0.1"
 USERNS_ENVIRONMENT = "splinter_harbor_worker.sandbox.userns:UserNamespaceEnvironment"
 PROOT_ENVIRONMENT = "splinter_harbor_worker.sandbox.proot:ProotEnvironment"
 CONFINED_ENVIRONMENT = "splinter_harbor_worker.sandbox.confined:ConfinedEnvironment"
@@ -64,9 +60,8 @@ AGENT_CLASSES = {
     "claude-code": "splinter_harbor_worker.agents.claude_code:ClaudeCodeAgent",
     "codex": "splinter_harbor_worker.agents.codex:CodexAgent",
 }
-# The executable each staged agent runs, as its adapter names it, and the variable that may point at it.
-AGENT_BINARIES = {"sven": (SvenAgent.BINARY, SVEN_BIN_ENV), "claude-code": (ClaudeCodeAgent.BINARY, CLAUDE_BIN_ENV),
-                  "codex": (CodexAgent.BINARY, CODEX_BIN_ENV)}
+# The executable each staged agent runs, as its adapter names it; ``--<executable>-bin`` may point at it.
+AGENT_BINARIES = {"sven": SvenAgent.BINARY, "claude-code": ClaudeCodeAgent.BINARY, "codex": CodexAgent.BINARY}
 _IPV4 = re.compile(r"^\d{1,3}(\.\d{1,3}){3}$")
 
 
@@ -100,10 +95,6 @@ def tool_dir(out: Path, agent: str) -> Path:
 
 
 # -- refusals -----------------------------------------------------------------------------------------------------
-
-
-def gateway_host() -> str:
-    return os.environ.get(GATEWAY_HOST_ENV, DEFAULT_GATEWAY_HOST)
 
 
 def network_refusal(spec: ExecutionSpec, host: str) -> str | None:
@@ -144,12 +135,8 @@ def _check_file(root: Path, ref, what: str, where: str) -> Path:
     return path
 
 
-def agent_binary(agent: str) -> Path:
-    name, variable = AGENT_BINARIES[agent]
-    found = os.environ.get(variable) or shutil.which(name)
-    if not found or not Path(found).is_file():
-        raise UsageError(f"agent {agent!r} needs the {name} executable: put it on PATH or name it in {variable}")
-    return Path(found).resolve()
+def agent_binary(agent: str, tools: HostTools) -> Path:
+    return tools.agent_binary(agent, AGENT_BINARIES[agent])
 
 
 def _host_version(binary: Path) -> str:
@@ -168,23 +155,25 @@ class Preflight:
     gateway_host: str
 
 
-def resolve_sandboxes(specs: list[ExecutionSpec], allowed: tuple[str, ...] = STRENGTH) -> list[ExecutionSpec]:
+def resolve_sandboxes(specs: list[ExecutionSpec], allowed: tuple[str, ...] = STRENGTH,
+                      tools: HostTools = HostTools()) -> list[ExecutionSpec]:
     """``specs`` with each sandbox's provider the one it runs on here (``choice.choose``): ``auto`` becomes the
     strongest available provider of ``allowed`` that honours it; a named one is checked. Refuses what no provider here
     can run."""
     resolved = []
     for spec in specs:
         try:
-            provider = choose(spec.sandbox, allowed=allowed)
+            provider = choose(spec.sandbox, allowed=allowed, tools=tools)
         except UsageError as exc:
             raise UsageError(f"{spec.slot.label()}#{spec.attempt}: {exc}") from None
         resolved.append(spec.model_copy(update={"sandbox": spec.sandbox.model_copy(update={"provider": provider})}))
     return resolved
 
 
-def preflight(specs: list[ExecutionSpec], tasks_root: Path, files_root: Path) -> Preflight:
+def preflight(specs: list[ExecutionSpec], tasks_root: Path, files_root: Path,
+              tools: HostTools = HostTools()) -> Preflight:
     """Refuse every specification the worker cannot honour, before Harbor starts and before anything is staged."""
-    host = gateway_host()
+    host = tools.gateway
     binaries: dict[str, Path] = {}
     for spec in specs:
         where = f"{spec.slot.label()}#{spec.attempt}"
@@ -205,7 +194,7 @@ def preflight(specs: list[ExecutionSpec], tasks_root: Path, files_root: Path) ->
         if spec.agent.continuation is not None:
             _check_file(files_root, spec.agent.continuation.trace, "continued conversation", where)
         if spec.agent.name in AGENT_BINARIES and spec.agent.name not in binaries:
-            binaries[spec.agent.name] = agent_binary(spec.agent.name)
+            binaries[spec.agent.name] = agent_binary(spec.agent.name, tools)
         if spec.agent.name == "sven" and spec.agent.version is not None:
             found = _host_version(binaries["sven"])
             if found != spec.agent.version:
@@ -243,7 +232,7 @@ def stage_tools(out: Path, binaries: dict[str, Path]) -> None:
         directory = tool_dir(out, agent)
         shutil.rmtree(directory, ignore_errors=True)
         directory.mkdir(parents=True)
-        target = directory / AGENT_BINARIES[agent][0]
+        target = directory / AGENT_BINARIES[agent]
         try:
             os.link(binary, target)
         except OSError:
@@ -328,9 +317,11 @@ def _mounts(spec: ExecutionSpec, files_root: Path, out: Path) -> list[dict]:
 
 
 def _environment_config(spec: ExecutionSpec, files_root: Path, out: Path, image_cache: Path,
-                        gateway: GatewayAddress | None) -> EnvironmentConfig:
+                        gateway: GatewayAddress | None, tools: HostTools) -> EnvironmentConfig:
     provider = spec.sandbox.provider
     kwargs: dict = {}
+    if provider == "confined" and tools.confine is not None:
+        kwargs["confine"] = str(tools.confine)
     if provider != "docker":
         kwargs["images"] = str(image_cache)
         if gateway is not None:
@@ -358,7 +349,7 @@ def unenforced_limits(spec: ExecutionSpec) -> list[str]:
 
 
 def trial_config(spec: ExecutionSpec, *, out: Path, staged: Path, files_root: Path, image_cache: Path,
-                 gateway: GatewayAddress | None, job_id: UUID | None = None,
+                 gateway: GatewayAddress | None, tools: HostTools = HostTools(), job_id: UUID | None = None,
                  guided: Guided | None = None) -> TrialConfig:
     timeout = agent_timeout_sec(staged, spec)
     return TrialConfig(
@@ -366,7 +357,7 @@ def trial_config(spec: ExecutionSpec, *, out: Path, staged: Path, files_root: Pa
         trial_name=trial_name(spec),
         trials_dir=out / "harbor" / JOB_NAME,
         agent=_agent_config(spec, files_root, gateway, timeout, guided),
-        environment=_environment_config(spec, files_root, out, image_cache, gateway),
+        environment=_environment_config(spec, files_root, out, image_cache, gateway, tools),
         job_id=job_id,
     )
 

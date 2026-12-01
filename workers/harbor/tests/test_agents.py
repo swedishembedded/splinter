@@ -43,7 +43,8 @@ echo expected > /app/answer.txt
 
 
 def run_one(tmp_path: Path, spec: dict, monkeypatch, local_images, env: dict[str, str] | None = None,
-            files: dict[str, str] | None = None) -> tuple[int, Path]:
+            files: dict[str, str] | None = None, tools: dict[str, Path] | None = None) -> tuple[int, Path]:
+    """``tools`` names the agent executables the worker is told of (``--sven-bin`` and so on), by flag name."""
     make_task(tmp_path, TASK)
     for relative, text in (files or {}).items():
         (tmp_path / relative).parent.mkdir(parents=True, exist_ok=True)
@@ -51,9 +52,19 @@ def run_one(tmp_path: Path, spec: dict, monkeypatch, local_images, env: dict[str
     for name, value in (env or {}).items():
         monkeypatch.setenv(name, value)
     specs = write_specs(tmp_path / "specs.jsonl", [spec])
+    named = [argument for flag, path in (tools or {}).items() for argument in (f"--{flag}-bin", str(path))]
     code = main(["run", "--specs", str(specs), "--tasks", str(tmp_path), "--out", str(tmp_path / "out"),
-                 "--image-cache", str(tmp_path / "cache")])
+                 "--image-cache", str(tmp_path / "cache"), *named])
     return code, tmp_path / "out"
+
+
+def key_file(tmp_path: Path, key: str = SECRET) -> Path:
+    """The file holding an upstream credential, as Splinter writes one: private to its owner."""
+    path = tmp_path / "keys" / "upstream.key"
+    path.parent.mkdir(exist_ok=True)
+    path.write_text(key + "\n")
+    path.chmod(0o600)
+    return path
 
 
 def load_report(out: Path) -> dict:
@@ -69,16 +80,16 @@ def fake_claude(tmp_path: Path) -> Path:
     return path
 
 
-def model(stub, **fields) -> dict:
+def model(stub, token_file: Path | None, **fields) -> dict:
     return {"connection": "stub", "model": "stub-model", "protocol": "anthropic", "url": stub.base_url,
-            "token_env": "STUB_TOKEN", **fields}
+            **({"token_file": str(token_file)} if token_file else {}), **fields}
 
 
 def test_claude_requests_reach_evidence_through_the_gateway(tmp_path, monkeypatch, local_images, stub_model, validator):
     binary = fake_claude(tmp_path)
-    spec = make_spec(TASK, agent="claude-code", args=["--verbose"], model=model(stub_model))
+    spec = make_spec(TASK, agent="claude-code", args=["--verbose"], model=model(stub_model, key_file(tmp_path)))
     code, out = run_one(tmp_path, spec, monkeypatch, local_images,
-                        env={"SPLINTER_CLAUDE_BIN": str(binary), "STUB_TOKEN": SECRET})
+                        tools={"claude": binary})
     assert code == 0
     report = load_report(out)
     validator.validate(report)
@@ -100,9 +111,9 @@ def test_claude_requests_reach_evidence_through_the_gateway(tmp_path, monkeypatc
 def test_an_upstream_500_is_recorded_with_a_printable_error(tmp_path, monkeypatch, local_images, stub_model):
     stub_model.fail_with = 500
     binary = fake_claude(tmp_path)
-    spec = make_spec(TASK, agent="claude-code", model=model(stub_model))
+    spec = make_spec(TASK, agent="claude-code", model=model(stub_model, key_file(tmp_path)))
     code, out = run_one(tmp_path, spec, monkeypatch, local_images,
-                        env={"SPLINTER_CLAUDE_BIN": str(binary), "STUB_TOKEN": SECRET})
+                        tools={"claude": binary})
     assert code == 0  # a model error is still a report
     (request,) = load_report(out)["evidence"]["requests"]
     assert request["status"] == 500
@@ -110,11 +121,35 @@ def test_an_upstream_500_is_recorded_with_a_printable_error(tmp_path, monkeypatc
     assert request["error"].isprintable()
 
 
+def test_a_key_protected_endpoint_is_reached_with_the_credential_file_and_no_environment_variable(
+        tmp_path, monkeypatch, local_images, stub_model, validator):
+    stub_model.require_key = SECRET  # an endpoint started with an API key file
+    binary = fake_claude(tmp_path)
+    spec = make_spec(TASK, agent="claude-code", model=model(stub_model, key_file(tmp_path)))
+    code, out = run_one(tmp_path, spec, monkeypatch, local_images, tools={"claude": binary})
+    assert code == 0
+    report = load_report(out)
+    validator.validate(report)
+    assert [r["status"] for r in report["evidence"]["requests"]] == [200]
+    (post,) = stub_model.posts()
+    assert post.headers["x-api-key"] == SECRET
+    assert SECRET not in "".join(p.read_text(errors="ignore") for p in out.rglob("*") if p.is_file())
+
+
+def test_a_model_named_without_a_credential_is_asked_without_one(tmp_path, monkeypatch, local_images, stub_model):
+    stub_model.require_key = SECRET
+    binary = fake_claude(tmp_path)
+    spec = make_spec(TASK, agent="claude-code", model=model(stub_model, None))
+    code, out = run_one(tmp_path, spec, monkeypatch, local_images, tools={"claude": binary})
+    assert code == 0  # a refused request is still a report
+    assert [r["status"] for r in load_report(out)["evidence"]["requests"]] == [401]
+
+
 def test_sven_runs_headless_against_a_stub_model_and_its_trace_is_read(tmp_path, monkeypatch, local_images, stub_model,
                                                                         validator):
-    assert shutil.which("sven"), "this test runs the real sven: put it on PATH (or set SPLINTER_SVEN_BIN)"
-    spec = make_spec(TASK, agent="sven", model=model(stub_model, protocol="openai"))
-    code, out = run_one(tmp_path, spec, monkeypatch, local_images, env={"STUB_TOKEN": SECRET})
+    assert shutil.which("sven"), "this test runs the real sven: put it on PATH (or pass --sven-bin)"
+    spec = make_spec(TASK, agent="sven", model=model(stub_model, key_file(tmp_path), protocol="openai"))
+    code, out = run_one(tmp_path, spec, monkeypatch, local_images)
     assert code == 0
     report = load_report(out)
     validator.validate(report)
@@ -139,13 +174,12 @@ def test_arguments_files_prompt_and_environment_reach_the_agent_as_the_spec_says
     digest = "sha256:" + hashlib.sha256(config.encode()).hexdigest()
     prompt = {"path": "prompts/p.md", "digest": "sha256:" + hashlib.sha256(b"Be brief.\n").hexdigest()}
     spec = make_spec(
-        TASK, agent="claude-code", model=model(stub_model),
+        TASK, agent="claude-code", model=model(stub_model, key_file(tmp_path)),
         args=["--settings", "agents/a.yaml", "--flag=with space", "$(touch /app/pwned)"],
         files=[{"path": "agents/a.yaml", "digest": digest}], system_prompt=prompt,
         env={"PLAIN": {"literal": "literal-value"}, "FROM_WORKER": {"from_env": "WORKER_ONLY_VALUE"}})
     code, out = run_one(tmp_path, spec, monkeypatch, local_images,
-                        env={"SPLINTER_CLAUDE_BIN": str(binary), "STUB_TOKEN": SECRET,
-                             "WORKER_ONLY_VALUE": "value-from-the-worker-environment"},
+                        env={"WORKER_ONLY_VALUE": "value-from-the-worker-environment"}, tools={"claude": binary},
                         files={"agents/a.yaml": config, "prompts/p.md": "Be brief.\n"})
     assert code == 0
     report = load_report(out)
@@ -156,7 +190,7 @@ def test_arguments_files_prompt_and_environment_reach_the_agent_as_the_spec_says
     assert (trial / "agent" / "file.txt").read_text() == config
     environment = dict(line.split("=", 1) for line in (trial / "agent" / "env.txt").read_text().splitlines() if "=" in line)
     assert environment["PLAIN"] == "literal-value" and environment["FROM_WORKER"] == "value-from-the-worker-environment"
-    assert "WORKER_ONLY_VALUE" not in environment and "STUB_TOKEN" not in environment  # nothing else of the worker's
+    assert "WORKER_ONLY_VALUE" not in environment and SECRET not in environment.values()  # nothing else of the worker's
     assert not (tmp_path / "pwned").exists()
     # a from_env value is resolved when the trial starts and never written to a file the worker keeps
     written = [p for p in (out / "harbor").rglob("*.json") if p.is_file()]
@@ -181,9 +215,9 @@ def test_a_harness_runs_in_place_of_the_agents_conversation_given_the_task(tmp_p
     binary.chmod(0o755)
     harness = "api_version: '2'\nname: attempt\n"
     ref = {"path": "harnesses/a.yaml", "digest": "sha256:" + hashlib.sha256(harness.encode()).hexdigest()}
-    spec = make_spec(TASK, agent="sven", model=model(stub_model, protocol="openai"), agent_harness=ref)
+    spec = make_spec(TASK, agent="sven", model=model(stub_model, key_file(tmp_path), protocol="openai"), agent_harness=ref)
     code, out = run_one(tmp_path, spec, monkeypatch, local_images,
-                        env={"SPLINTER_SVEN_BIN": str(binary), "STUB_TOKEN": SECRET},
+                        tools={"sven": binary},
                         files={"harnesses/a.yaml": harness})
     assert code == 0
     trial = out / load_report(out)["native_dir"]
@@ -218,10 +252,10 @@ def test_a_continued_conversation_is_loaded_its_calls_rerun_and_the_guidance_is_
     binary.chmod(0o755)
     kept = '{"schema_version": "ATIF-v1.4", "steps": []}'
     trace = {"path": "forks/t.json", "digest": "sha256:" + hashlib.sha256(kept.encode()).hexdigest()}
-    spec = make_spec(TASK, agent="sven", model=model(stub_model, protocol="openai"),
+    spec = make_spec(TASK, agent="sven", model=model(stub_model, key_file(tmp_path), protocol="openai"),
                      agent_continuation={"trace": trace, "prompt": "Check the file before you finish."})
     code, out = run_one(tmp_path, spec, monkeypatch, local_images,
-                        env={"SPLINTER_SVEN_BIN": str(binary), "STUB_TOKEN": SECRET},
+                        tools={"sven": binary},
                         files={"forks/t.json": kept})
     assert code == 0
     trial = out / load_report(out)["native_dir"]
@@ -262,9 +296,9 @@ def test_codex_speaks_the_responses_protocol_through_the_gateway(tmp_path, monke
     path.chmod(0o755)
     prompt = {"path": "prompts/p.md", "digest": "sha256:" + hashlib.sha256(b"Be brief.\n").hexdigest()}
     spec = make_spec(TASK, agent="codex", args=["--ephemeral"], system_prompt=prompt,
-                     model=model(stub_model, protocol="openai"))
-    code, out = run_one(tmp_path, spec, monkeypatch, local_images, env={"SPLINTER_CODEX_BIN": str(path),
-                        "STUB_TOKEN": SECRET}, files={"prompts/p.md": "Be brief.\n"})
+                     model=model(stub_model, key_file(tmp_path), protocol="openai"))
+    code, out = run_one(tmp_path, spec, monkeypatch, local_images, tools={"codex": path},
+                        files={"prompts/p.md": "Be brief.\n"})
     assert code == 0
     report = load_report(out)
     validator.validate(report)
@@ -311,10 +345,10 @@ def test_a_confined_agent_reaches_its_model_only_through_the_gateway(tmp_path, m
     secret.parent.mkdir(parents=True)
     secret.write_text("token: host-only-secret\n")
     spec = make_spec(TASK, agent="claude-code", provider="confined", network="model-gateway-only",
-                     model=model(stub_model), env={"DIRECT": {"literal": stub_model.base_url},
+                     model=model(stub_model, key_file(tmp_path)), env={"DIRECT": {"literal": stub_model.base_url},
                                                    "HOST_FILE": {"literal": str(secret)}})
     code, out = run_one(tmp_path, spec, monkeypatch, local_images,
-                        env={"SPLINTER_CLAUDE_BIN": str(path), "STUB_TOKEN": SECRET})
+                        tools={"claude": path, "confine": confine})
     assert code == 0
     report = load_report(out)
     validator.validate(report)
@@ -330,16 +364,18 @@ def test_a_confined_agent_reaches_its_model_only_through_the_gateway(tmp_path, m
 
 def test_auto_runs_a_trial_on_the_strongest_sandbox_a_daemonless_host_has_and_records_it(
         tmp_path, monkeypatch, local_images, validator, confine):
+    from splinter_harbor_worker.host import HostTools
     from splinter_harbor_worker.sandbox import choice
     from splinter_harbor_worker.spec import SandboxSpec
 
     # The toy image is in the local image cache, not in a Docker daemon: this is a host without one.
-    available = {**choice.probe(), "docker": "no reachable Docker daemon"}
-    monkeypatch.setattr(choice, "probe", lambda: available)
+    host = HostTools(confine=confine)
+    available = {**choice.probe(host), "docker": "no reachable Docker daemon"}
+    monkeypatch.setattr(choice, "probe", lambda _host: available)
     spec = make_spec(TASK, provider="auto", network="none")
-    expected = choice.choose(SandboxSpec(provider="auto", network="none"))
+    expected = choice.choose(SandboxSpec(provider="auto", network="none"), tools=host)
     assert expected in ("userns", "confined"), expected
-    code, out = run_one(tmp_path, spec, monkeypatch, local_images)
+    code, out = run_one(tmp_path, spec, monkeypatch, local_images, tools={"confine": confine})
     assert code == 0
     report = load_report(out)
     validator.validate(report)
@@ -351,16 +387,17 @@ def test_specifications_kept_in_the_output_directory_are_run_and_run_again(tmp_p
                                                                            confine):
     # The factory writes its specifications into the job's own output directory, where the worker keeps its copy,
     # resolved: the copy of a rerun is the resolution of the same input.
+    from splinter_harbor_worker.host import HostTools
     from splinter_harbor_worker.sandbox import choice
 
-    available = {**choice.probe(), "docker": "no reachable Docker daemon"}
-    monkeypatch.setattr(choice, "probe", lambda: available)
+    available = {**choice.probe(HostTools(confine=confine)), "docker": "no reachable Docker daemon"}
+    monkeypatch.setattr(choice, "probe", lambda _host: available)
     make_task(tmp_path, TASK)
     out = tmp_path / "out"
     out.mkdir()
     specs = write_specs(out / "specs.jsonl", [make_spec(TASK, provider="auto", network="none")])
     argv = ["run", "--specs", str(specs), "--tasks", str(tmp_path), "--out", str(out),
-            "--image-cache", str(tmp_path / "cache")]
+            "--image-cache", str(tmp_path / "cache"), "--confine-bin", str(confine)]
     assert main(argv) == 0
     assert main(argv) == 0, "a rerun of the kept, resolved specifications"
 

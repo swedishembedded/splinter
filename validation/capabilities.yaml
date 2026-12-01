@@ -1804,7 +1804,7 @@ capabilities:
   crate: splinter-factory
   entry: connections (connections.yaml), model role binding
   source: crates/factory/src/connections.rs; resolve.rs:bind_models
-  contract: A model role binds to a connection endpoint+model; literal tokens are refused (only env:NAME), drop_headers
+  contract: A model role binds to a connection endpoint+model; literal tokens are refused (only file:/PATH), drop_headers
     only from the gateway-forwarded set, and the repository file is overridden per-name by the machine file.
   tests:
   - factory/tests/it/resolve.rs::a_literal_credential_in_connections_is_refused
@@ -5364,7 +5364,7 @@ capabilities:
   oracle: JSON Schema (none exists for connections/operators/recipe)
   missing:
   - no unit test in crates/sdk for factory.rs
-  - repo connections.yaml selecting arbitrary env vars and URLs (F1)
+  - repo connections.yaml selecting arbitrary credential files and URLs (F1)
   - host_variable passes any variable name through credential()
   state: SPECIFIED
   risk: high
@@ -5741,7 +5741,7 @@ capabilities:
   crate: factory
   entry: $XDG_CONFIG_HOME/splinter/connections.yaml (else ~/.config/splinter/connections.yaml) layered over <task repo>/connections.yaml
   source: crates/factory/src/connections.rs:Connections::parse, layered, bind; crates/orchestrator/src/config.rs:from_env
-  contract: Each named connection (protocol, url, token as env:NAME, drop_headers) is parsed with unknown fields refused,
+  contract: Each named connection (protocol, url, token as file:/PATH, drop_headers) is parsed with unknown fields refused,
     a literal credential refused, and a drop_headers entry the gateway does not forward refused; the machine file overrides
     the repository file per connection name.
   tests:
@@ -5751,10 +5751,10 @@ capabilities:
   oracle: 'JSON Schema (none: no schema id) - to be created'
   missing:
   - url is not validated (scheme, host, userinfo)
-  - 'repository file may name token: env:ANY and url: anything (F1)'
+  - 'repository file may name token: file:ANY and url: anything (F1; refused at bind unless the machine file defines the connection)'
   - no JSON Schema, no `splinter config validate`
   - file permissions (0600) check
-  - token env var set to empty string
+  - token file that is empty (refused by the worker when the spec is read)
   state: SPECIFIED
   risk: high
   tier: cpu
@@ -5778,7 +5778,7 @@ capabilities:
   tier: cpu
 - id: CFG-ENV-AND-XDG
   crate: orchestrator
-  entry: 'Config::from_env: HOME, XDG_CONFIG_HOME, XDG_DATA_HOME, PATH, SPLINTER_HARBOR_WORKER, DEFAULT_ENV_ALLOWLIST vars,
+  entry: 'Config::from_env: HOME, XDG_CONFIG_HOME, XDG_DATA_HOME, PATH, DEFAULT_ENV_ALLOWLIST vars,
     DOCKER_* client vars, SLURM_* / SLURM_TMPDIR / SNIC_TMP / LOCAL_SCRATCH, current dir'
   source: crates/orchestrator/src/config.rs:Config::from_env (:429-496), detect_cluster (:515)
   contract: The process environment is read in this one place into Config (state root ~/.splinter or legacy ~/.sven/splinter,
@@ -5810,17 +5810,18 @@ capabilities:
   tier: cpu
 - id: CFG-WORKER-ENV
   crate: workers/harbor
-  entry: 'worker environment: SPLINTER_SVEN_BIN, SPLINTER_CLAUDE_BIN, SPLINTER_CODEX_BIN, SPLINTER_GATEWAY_HOST, SPLINTER_CONFINE_BIN,
-    XDG_CACHE_HOME (image cache default ~/.cache/splinter-harbor-worker), every token_env named by a connection'
-  source: workers/harbor/splinter_harbor_worker/plan.py:agent_binary, gateway_host; runner.py:default_image_cache,_register_models;
-    sandbox/choice.py:77
-  contract: The worker reads agent binary locations, the gateway host and the credentials named by the specs from its own
-    environment, and refuses a spec naming a variable that is unset.
+  entry: 'worker command line: --sven-bin, --claude-bin, --codex-bin, --confine-bin, --gateway-host; worker environment:
+    XDG_CACHE_HOME (image cache default ~/.cache/splinter-harbor-worker), TERM, PATH, and the variables a spec names with from_env'
+  source: workers/harbor/splinter_harbor_worker/host.py:HostTools; plan.py:agent_binary; runner.py:default_image_cache,_register_models;
+    sandbox/choice.py:refusal
+  contract: The worker is told agent binary locations and the gateway host on its command line, reads the credential a spec
+    names from the file model.token_file (refusing a spec whose file cannot be read or holds no key), and refuses a spec
+    naming an environment variable that is unset.
   tests:
   - workers/harbor/tests/test_refusals.py::test_a_variable_the_worker_does_not_have_is_refused
   oracle: n/a
   missing:
-  - token_env allowlist (any variable of the worker's environment is readable by a spec) (F1)
+  - from_env allowlist (any variable of the worker's environment is readable by a spec) (F1)
   state: SPECIFIED
   risk: high
   tier: cpu
@@ -6168,7 +6169,7 @@ cli_commands:
 config_files:
 - path: $XDG_CONFIG_HOME/splinter/connections.yaml (default ~/.config/splinter/connections.yaml)
   reader: crates/factory/src/connections.rs:Connections::layered via crates/orchestrator/src/config.rs:439
-  validation: serde deny_unknown_fields (Connection, Connections); token must be env:NAME; drop_headers limited to anthropic-version,
+  validation: serde deny_unknown_fields (Connection, Connections); token must be file:/PATH; drop_headers limited to anthropic-version,
     anthropic-beta; url unvalidated; missing file = empty
   schema_id: null
 - path: <task repository>/connections.yaml
@@ -6234,10 +6235,10 @@ config_files:
   validation: none
   schema_id: null
 - path: environment variables
-  reader: 'orchestrator config.rs (HOME, XDG_CONFIG_HOME, XDG_DATA_HOME, PATH, SPLINTER_HARBOR_WORKER, DOCKER_*, DEFAULT_ENV_ALLOWLIST,
-    SLURM_*, SLURM_TMPDIR, SNIC_TMP, LOCAL_SCRATCH, connection token vars via credential()); worker plan.py (SPLINTER_SVEN_BIN,
-    SPLINTER_CLAUDE_BIN, SPLINTER_CODEX_BIN, SPLINTER_GATEWAY_HOST, SPLINTER_CONFINE_BIN); sandbox tagged.rs writes SPLINTER_RUN;
+  reader: 'orchestrator config.rs (HOME, XDG_CONFIG_HOME, XDG_DATA_HOME, PATH, DOCKER_*, DEFAULT_ENV_ALLOWLIST,
+    SLURM_*, SLURM_TMPDIR, SNIC_TMP, LOCAL_SCRATCH, operator-granted variables via credential()); worker (XDG_CACHE_HOME, TERM,
+    PATH, from_env variables); sandbox tagged.rs writes SPLINTER_RUN;
     build SPLINTER_GIT_REV/DIRTY/RUSTC. NOTE: no BRAIN_* or SPLINTER_* variable configures the Rust binary: everything else
     is a flag'
-  validation: empty values ignored for Config vars; no allowlist for connection token variables
+  validation: empty values ignored for Config vars
   schema_id: null

@@ -20,7 +20,6 @@ from __future__ import annotations
 import asyncio
 import json
 import logging
-import os
 import sys
 import threading
 from dataclasses import dataclass
@@ -34,13 +33,15 @@ from splinter_harbor_worker.errors import UsageError, WorkerError
 from splinter_harbor_worker.events import EventLog
 from splinter_harbor_worker.evidence import build_report, finished_trial
 from splinter_harbor_worker.gateway import REQUEST_LOG, GatewayServer, ModelGateway, Upstream, processes_for
+from splinter_harbor_worker.host import HostTools
+from splinter_harbor_worker.process_environment import cache_home
 from splinter_harbor_worker.plan import (
     resolve_sandboxes,
     JOB_NAME, GatewayAddress, Guided, job_config, preflight, report_path, stage_task, stage_tools,
     staged_task_dir, trial_config, trial_name, unenforced_limits,
 )
 from splinter_harbor_worker.rootfs.layers import remove_tree
-from splinter_harbor_worker.spec import ExecutionSpec, load_specs, with_machine_paths
+from splinter_harbor_worker.spec import ExecutionSpec, load_specs, read_key, with_machine_paths
 
 _log = logging.getLogger(__name__)
 
@@ -49,8 +50,7 @@ DEFAULT_CONCURRENCY = 4
 
 
 def default_image_cache() -> Path:
-    base = Path(os.environ.get("XDG_CACHE_HOME") or Path.home() / ".cache")
-    return base / "splinter-harbor-worker" / "images"
+    return cache_home() / "splinter-harbor-worker" / "images"
 
 
 class NewestText:
@@ -177,7 +177,7 @@ def _register_models(gateway: ModelGateway, specs: list[ExecutionSpec], out: Pat
     for spec in specs:
         if spec.model is None:
             continue
-        token = os.environ.get(spec.model.token_env) if spec.model.token_env else None
+        token = read_key(Path(spec.model.token_file)) if spec.model.token_file else None
         upstream = Upstream(spec.model.url, spec.model.model, spec.model.protocol, token,
                             tuple(spec.model.drop_headers))
         gateway.register(trial_name(spec), upstream, trial_dir(out, spec) / "gateway" / REQUEST_LOG)
@@ -198,7 +198,7 @@ def _copy_specs(out: Path, specs_path: Path, specs: list[ExecutionSpec]) -> None
 
 def run(specs_path: Path, tasks_root: Path, out: Path, *, concurrency: int = DEFAULT_CONCURRENCY,
         files_root: Path | None = None, image_cache: Path | None = None,
-        machine_mounts: dict[str, Path] | None = None) -> int:
+        machine_mounts: dict[str, Path] | None = None, tools: HostTools = HostTools()) -> int:
     """Run the specifications; the exit code: 0 when every attempt has a report, 1 when the worker failed or an
     attempt has none, 2 for a refused specification or arguments."""
     out = out.resolve()
@@ -213,10 +213,11 @@ def run(specs_path: Path, tasks_root: Path, out: Path, *, concurrency: int = DEF
             raise UsageError(f"--tasks {tasks_root} is not a directory")
         if concurrency < 1:
             raise UsageError("--concurrency must be at least 1")
-        specs = resolve_sandboxes(specs)
-        checked = preflight(specs, tasks_root, files_root)
+        specs = resolve_sandboxes(specs, tools=tools)
+        checked = preflight(specs, tasks_root, files_root, tools)
         _copy_specs(out, specs_path, specs)
-        return asyncio.run(run_job(specs, tasks_root, files_root, out, concurrency, image_cache, checked, events))
+        return asyncio.run(run_job(specs, tasks_root, files_root, out, concurrency, image_cache, checked, events,
+                                   tools=tools))
     except WorkerError as exc:
         events.emit("error", detail=str(exc))
         print(f"splinter-harbor-worker: {exc}", file=sys.stderr)
@@ -227,7 +228,7 @@ def run(specs_path: Path, tasks_root: Path, out: Path, *, concurrency: int = DEF
 
 
 async def run_job(specs, tasks_root, files_root, out, concurrency, image_cache, checked, events,
-                  guided: Guided | None = None) -> int:
+                  guided: Guided | None = None, tools: HostTools = HostTools()) -> int:
     """Stage and run ``specs`` as the one Harbor job; ``guided`` makes every trial one a person plays."""
     (out / "staged").mkdir(exist_ok=True)
     staged = {spec.key: stage_task(out, tasks_root, spec) for spec in specs}
@@ -247,7 +248,7 @@ async def run_job(specs, tasks_root, files_root, out, concurrency, image_cache, 
     address = GatewayAddress(checked.gateway_host, server.port) if server else None
     try:
         configs = [trial_config(spec, out=out, staged=staged[spec.key], files_root=files_root, image_cache=image_cache,
-                                gateway=address, guided=guided) for spec in specs]
+                                gateway=address, tools=tools, guided=guided) for spec in specs]
         job = await _planned_job(configs).create(job_config(out, list(staged.values()), concurrency))
         # A trial Harbor finished before a crash keeps its result and is not run again; its report may be missing.
         sweep(out, specs, events, "resumed")

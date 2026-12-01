@@ -27,6 +27,9 @@ use serde::{Deserialize, Serialize};
 use splinter_core::factory::attempt::{AttemptReport, ATTEMPT_SCHEMA};
 use splinter_core::factory::execution::ExecutionSpec;
 use splinter_core::factory::task::TaskRef;
+use splinter_core::factory::worker::WorkerTools;
+
+use crate::credentials::{with_brain_key, Secret};
 
 /// Why a backend could not execute or read back a batch.
 #[derive(Debug, thiserror::Error)]
@@ -261,6 +264,8 @@ pub struct HarborWorker {
     pub program: PathBuf,
     /// Its version, as `--version` printed it.
     pub version: String,
+    tools: WorkerTools,
+    brain_key: Option<Secret>,
 }
 
 impl HarborWorker {
@@ -281,7 +286,30 @@ impl HarborWorker {
             )));
         }
         let version = String::from_utf8_lossy(&output.stdout).trim().to_owned();
-        Ok(Self { program, version })
+        Ok(Self {
+            program,
+            version,
+            tools: WorkerTools::default(),
+            brain_key: None,
+        })
+    }
+
+    /// This worker told where the agents' executables and the launcher are,
+    /// and the gateway's address, on its command line.
+    #[must_use]
+    pub fn with_tools(mut self, tools: WorkerTools) -> Self {
+        self.tools = tools;
+        self
+    }
+
+    /// This worker given the key of the brain endpoints Splinter holds: a
+    /// model of the `brain` connection that names no credential file of its
+    /// own is asked with it, through a private file written for each batch
+    /// ([`crate::credentials`]).
+    #[must_use]
+    pub fn with_brain_key(mut self, key: Secret) -> Self {
+        self.brain_key = Some(key);
+        self
     }
 
     fn run(&self, command: &mut Command) -> Result<(), BackendError> {
@@ -337,8 +365,11 @@ impl ExecutionBackend for HarborWorker {
     ) -> Result<Vec<AttemptReport>, BackendError> {
         std::fs::create_dir_all(batch.out).map_err(|e| BackendError::Worker(e.to_string()))?;
         let specs = batch.out.join("specs.jsonl");
+        // Held until the worker has ended: the credential files go with it.
+        let (given, _credentials) =
+            with_brain_key(batch.specs, self.brain_key.as_ref(), batch.out)?;
         let mut lines = String::new();
-        for spec in batch.specs {
+        for spec in &given {
             lines.push_str(
                 &serde_json::to_string(spec).map_err(|e| BackendError::Worker(e.to_string()))?,
             );
@@ -358,6 +389,7 @@ impl ExecutionBackend for HarborWorker {
                 .arg(batch.out)
                 .arg("--concurrency")
                 .arg(batch.concurrency.to_string())
+                .args(self.tools.arguments())
                 .args(batch.machine_mounts.iter().flat_map(|(name, path)| {
                     ["--mount".into(), format!("{name}={}", path.display())]
                 })),
@@ -375,7 +407,13 @@ impl ExecutionBackend for HarborWorker {
         std::fs::create_dir_all(batch.out.parent().unwrap_or(batch.out))
             .map_err(|e| BackendError::Worker(e.to_string()))?;
         let spec_file = batch.out.with_extension("spec.json");
-        let text = serde_json::to_string(spec).map_err(|e| BackendError::Worker(e.to_string()))?;
+        let (given, _credentials) = with_brain_key(
+            std::slice::from_ref(spec),
+            self.brain_key.as_ref(),
+            batch.out.parent().unwrap_or(batch.out),
+        )?;
+        let text =
+            serde_json::to_string(&given[0]).map_err(|e| BackendError::Worker(e.to_string()))?;
         std::fs::write(&spec_file, text).map_err(|e| BackendError::Worker(e.to_string()))?;
         let mut command = Command::new(&self.program);
         command
@@ -388,6 +426,7 @@ impl ExecutionBackend for HarborWorker {
             .arg(batch.files)
             .arg("--out")
             .arg(batch.out)
+            .args(self.tools.arguments())
             .args(
                 batch.machine_mounts.iter().flat_map(|(name, path)| {
                     ["--mount".into(), format!("{name}={}", path.display())]

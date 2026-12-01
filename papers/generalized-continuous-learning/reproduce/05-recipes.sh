@@ -50,7 +50,7 @@ echo 'Before each tool call, state in one or two short sentences what you observ
   'will do next. No long deliberation.' > $X/prompts/narrate-before-each-call.md
 printf 'connections:\n  brain: { protocol: openai, url: "http://127.0.0.1:8990/v1" }\n' \
   > $X/connections.yaml
-printf 'connections:\n  brain: { protocol: openai, url: "%s", token: "env:SPLINTER_BRAIN_KEY" }\n' \
+printf 'connections:\n  brain: { protocol: openai, url: "%s" }\n' \
   "$BRAIN_CHAT_URL" > $REPRO/machine.yaml
 
 install -m 755 "$HERE/gen-recipe.sh" "$X/gen-recipe.sh"

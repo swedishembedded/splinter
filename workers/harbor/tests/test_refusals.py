@@ -21,15 +21,14 @@ from conftest import make_spec, make_task, write_specs
 from splinter_harbor_worker.cli import main
 
 TASK = "train/003-refused"
-MODEL = {"connection": "stub", "model": "m", "protocol": "openai", "url": "http://127.0.0.1:9/v1", "token_env": "T"}
+MODEL = {"connection": "stub", "model": "m", "protocol": "openai", "url": "http://127.0.0.1:9/v1"}
 
 
-def refuse(tmp_path: Path, spec: dict, capsys, monkeypatch) -> str:
+def refuse(tmp_path: Path, spec: dict, capsys, monkeypatch, *flags: str) -> str:
     make_task(tmp_path, TASK)
-    monkeypatch.setenv("T", "x")
     specs = write_specs(tmp_path / "specs.jsonl", [spec])
     code = main(["run", "--specs", str(specs), "--tasks", str(tmp_path), "--out", str(tmp_path / "out"),
-                 "--image-cache", str(tmp_path / "cache")])
+                 "--image-cache", str(tmp_path / "cache"), *flags])
     assert code == 2
     assert not (tmp_path / "out" / "harbor").exists() and not (tmp_path / "out" / "staged").exists()
     events = [json.loads(line) for line in (tmp_path / "out" / "events.jsonl").read_text().splitlines()]
@@ -91,13 +90,25 @@ def test_a_model_over_the_network_none_is_refused(tmp_path, capsys, monkeypatch)
     assert "no way to reach its model" in refuse(tmp_path, spec, capsys, monkeypatch)
 
 
+def test_a_credential_file_the_worker_cannot_read_is_refused(tmp_path, capsys, monkeypatch) -> None:
+    model = {**MODEL, "token_file": str(tmp_path / "missing.key")}
+    spec = make_spec(TASK, agent="sven", model=model)
+    assert "token file" in refuse(tmp_path, spec, capsys, monkeypatch, "--sven-bin", sys.executable)
+
+
+def test_a_credential_file_that_holds_no_key_is_refused(tmp_path, capsys, monkeypatch) -> None:
+    empty = tmp_path / "empty.key"
+    empty.write_text("\n")
+    spec = make_spec(TASK, agent="sven", model={**MODEL, "token_file": str(empty)})
+    assert "holds no key" in refuse(tmp_path, spec, capsys, monkeypatch, "--sven-bin", sys.executable)
+
+
 def test_an_agent_file_that_does_not_match_its_digest_is_refused(tmp_path, capsys, monkeypatch) -> None:
     (tmp_path / "agents").mkdir()
     (tmp_path / "agents" / "a.yaml").write_text("x: 1\n")
     spec = make_spec(TASK, agent="sven", model=MODEL, network="open",
                      files=[{"path": "agents/a.yaml", "digest": "sha256:" + "0" * 64}])
-    monkeypatch.setenv("SPLINTER_SVEN_BIN", sys.executable)
-    assert "does not match its digest" in refuse(tmp_path, spec, capsys, monkeypatch)
+    assert "does not match its digest" in refuse(tmp_path, spec, capsys, monkeypatch, "--sven-bin", sys.executable)
 
 
 def test_a_task_directory_that_leaves_the_task_root_is_refused(tmp_path, capsys, monkeypatch) -> None:
