@@ -151,7 +151,7 @@ fn trainer_measure<'b>(
 ) -> Result<RecordMeter<'b>, String> {
     use splinter_data::Format;
     let format = projection.objective.line_format();
-    if format != Format::GenericMessagesV2 {
+    if !matches!(format, Format::GenericMessagesV2 | Format::TextV1) {
         return Err(format!(
             "the {format:?} records of this objective are not read by the trainer's chat reader"
         ));

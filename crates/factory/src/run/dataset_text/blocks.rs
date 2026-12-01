@@ -12,8 +12,8 @@
 //! The target's own count is the authority: the trainer measures every line
 //! of the dataset in the target's tokens. A cut needs a measure of pieces of
 //! text, which the trainer gives per line and not per call, so the cut is
-//! calibrated: the tokens a record takes beyond its text (the chat frame and
-//! the metadata it carries) are measured on a record of one character, the
+//! calibrated: the tokens a record takes beyond its text (the separator the
+//! trainer ends each text with) are measured on a record of one character, the
 //! tokens a byte of text takes are the highest rate among the records that
 //! are too long, and the block keeps [`HEADROOM_PERCENT`] of the room back.
 //! The records are then measured again, and one still over the limit is left
@@ -37,11 +37,9 @@ pub(super) const HEADROOM_PERCENT: u64 = 5;
 /// How many bytes of text a token is at most, when no tokenizer counts them.
 pub(super) const ESTIMATED_BYTES_PER_TOKEN: u64 = 2;
 
-/// The tokens a record takes beyond its text, when none is measured.
-pub(super) const ESTIMATED_FRAME_TOKENS: u64 = 32;
-
-/// What brain's chat template says of a conversation that has no user turn.
-const NO_USER_TURN: &str = "No user query found";
+/// The tokens a record takes beyond its text, when none is measured: the
+/// separator token the trainer ends each text with.
+pub(super) const ESTIMATED_FRAME_TOKENS: u64 = 1;
 
 /// How the length of a record is counted.
 pub(super) struct Counting<'a> {
@@ -86,24 +84,7 @@ impl Counting<'_> {
         let lines = lines_of(records)?;
         trainer
             .measure(self.target, &lines)
-            .map_err(|e| self.explained(&e.to_string()))
-    }
-
-    /// Why a measurement failed, said so a person can act on it: a target
-    /// whose chat template wants a user turn refuses a record that is only
-    /// text, and the way out is a run without continued pretraining. No user
-    /// turn is made up to get past it, which would train on text no document
-    /// holds.
-    fn explained(&self, why: &str) -> String {
-        if why.contains(NO_USER_TURN) {
-            return format!(
-                "the target {} cannot be continued-pretrained on raw text: its chat template refuses a \
-                 conversation without a user turn ({why}); give --param cpt=false to train on the \
-                 answers alone",
-                self.target.model
-            );
-        }
-        why.to_owned()
+            .map_err(|e| e.to_string())
     }
 
     /// What a byte of text costs, from `records` whose `lengths` are known:
@@ -124,7 +105,7 @@ impl Counting<'_> {
         probe.body = RecordBody::Text { text: ".".into() };
         let frame = trainer
             .measure(self.target, &lines_of(std::slice::from_ref(&probe))?)
-            .map_err(|e| self.explained(&e.to_string()))?
+            .map_err(|e| e.to_string())?
             .first()
             .map_or(0, |n| n.saturating_sub(1));
         let per_byte = records

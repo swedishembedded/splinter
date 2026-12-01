@@ -122,8 +122,8 @@ See the table `make test/methods` prints; the figures of the last full run are i
   that differ in one token. With the anchor on the chosen answer (`nll_weight` 2) and two on-policy rounds it
   gains. The smoke uses the anchor and says so.
 - Continued pretraining had no trainer in brain's public SDK, so `dataset build --view cpt` could only export.
-  A text is now written as one supervised assistant turn with nothing before it (the next-token loss over every token),
-  which `train` reads as any chat dataset. Only the chat template's framing of that turn is not raw pretraining.
+  A text is now written as a raw-text record, `{"text"}`, which brain's `train` encodes as its pretraining job encodes a
+  document and supervises whole (the next-token loss over every token), with no chat template around it.
 - `Answerer::ask_decoding` draws under a seed of the caller's choosing (the answerer's decoding was fixed at load).
 
 ## Not proven

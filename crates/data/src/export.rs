@@ -9,8 +9,8 @@
 
 //! A chat dataset's records as lines of the portable formats.
 //!
-//! Brain's `generic-messages-v2` is the authority a dataset is trained from;
-//! these are projections of it for other readers:
+//! Brain's `generic-messages-v2` is the authority a chat dataset is trained
+//! from; these are projections of it for other readers:
 //!
 //! * [`ExportFormat::MessagesJsonl`] is OpenAI's chat fine-tuning lines,
 //!   `{"messages":[{"role","content"}...],"tools":[...]}`, tool calls and
@@ -25,6 +25,11 @@
 //!   with the roles `system`, `human` and `gpt`. The format has no mask, so
 //!   every `gpt` turn is trained on: a record with an unsupervised assistant
 //!   turn cannot be held.
+//! * [`ExportFormat::TextJsonl`] is `{"text"}` lines, the one format a raw
+//!   text dataset (continued pretraining, brain's `text` records) is held
+//!   by, and the only one: a text has no conversation to write as turns, and
+//!   no turn is made up for it. A conversation is no text, and is left out of
+//!   it.
 //!
 //! Only a supervised assistant turn is ever an output; whatever is
 //! unsupervised stays context. A record a format cannot hold is
@@ -49,11 +54,23 @@ pub enum ExportFormat {
     /// Conversations of `from` and `value`.
     #[serde(rename = "sharegpt")]
     Sharegpt,
+    /// Lines of `text`, for a raw text dataset.
+    #[serde(rename = "text-jsonl")]
+    TextJsonl,
 }
 
 impl ExportFormat {
     /// Every format, in the order they are written.
-    pub const ALL: [ExportFormat; 3] = [Self::MessagesJsonl, Self::Alpaca, Self::Sharegpt];
+    pub const ALL: [ExportFormat; 4] = [
+        Self::MessagesJsonl,
+        Self::Alpaca,
+        Self::Sharegpt,
+        Self::TextJsonl,
+    ];
+
+    /// The formats a conversation is written in.
+    pub const CONVERSATIONS: [ExportFormat; 3] =
+        [Self::MessagesJsonl, Self::Alpaca, Self::Sharegpt];
 
     /// The name the format goes by in parameters and file names.
     #[must_use]
@@ -62,6 +79,7 @@ impl ExportFormat {
             Self::MessagesJsonl => "messages-jsonl",
             Self::Alpaca => "alpaca",
             Self::Sharegpt => "sharegpt",
+            Self::TextJsonl => "text-jsonl",
         }
     }
 }
@@ -70,8 +88,12 @@ impl ExportFormat {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum LeftOut {
-    /// The line is not a conversation (a preference pair, a judged completion).
+    /// The line is not a conversation (a preference pair, a judged completion,
+    /// a raw text).
     NotAConversation,
+    /// The line is not a raw text: the format holds texts, and a
+    /// conversation is none.
+    NotRawText,
     /// The record is an attempt with a reward: a policy's sample, not a
     /// demonstration to imitate.
     RewardedAttempt,
@@ -139,13 +161,38 @@ impl ChatRecord {
 /// # Errors
 /// Why the format cannot hold the record.
 pub fn export_line(record: &ChatRecord, format: ExportFormat) -> Result<String, LeftOut> {
+    if format == ExportFormat::TextJsonl {
+        return Err(LeftOut::NotRawText);
+    }
     let supervised = supervised_turn_count(record)?;
     let value = match format {
         ExportFormat::MessagesJsonl => messages_line(record),
         ExportFormat::Alpaca => alpaca_line(record, supervised)?,
         ExportFormat::Sharegpt => sharegpt_line(record)?,
+        ExportFormat::TextJsonl => unreachable!("refused above"),
     };
     Ok(value.to_string())
+}
+
+/// What a raw text dataset line holds beside its provenance: the text.
+#[derive(Deserialize)]
+struct TextRecord {
+    text: String,
+}
+
+/// One line of a dataset, whatever it holds, as one line of `format`.
+///
+/// # Errors
+/// Why the format cannot hold the record: a text in a conversation format is
+/// [`LeftOut::NotAConversation`], a conversation in [`ExportFormat::TextJsonl`]
+/// [`LeftOut::NotRawText`], and a conversation as [`export_line`] says.
+pub fn export_dataset_line(line: &str, format: ExportFormat) -> Result<String, LeftOut> {
+    match (serde_json::from_str::<TextRecord>(line), format) {
+        (Ok(record), ExportFormat::TextJsonl) => Ok(json!({ "text": record.text }).to_string()),
+        (Ok(_), _) => Err(LeftOut::NotAConversation),
+        (Err(_), ExportFormat::TextJsonl) => Err(LeftOut::NotRawText),
+        (Err(_), _) => export_line(&ChatRecord::parse(line)?, format),
+    }
 }
 
 /// How many turns the record supervises, once it is known to be a
@@ -454,7 +501,7 @@ mod tests {
             json!([turn("user", "q", true), turn("assistant", "a", true)]),
             json!({}),
         );
-        for format in ExportFormat::ALL {
+        for format in ExportFormat::CONVERSATIONS {
             assert_eq!(
                 export_line(&rewarded, format),
                 Err(LeftOut::RewardedAttempt)
@@ -485,9 +532,43 @@ mod tests {
                 "tokenizer_digest": "SECRET DIGEST",
             }),
         );
-        for format in ExportFormat::ALL {
+        for format in ExportFormat::CONVERSATIONS {
             let written = export_line(&record, format).unwrap();
             assert!(!written.contains("SECRET"), "{format:?}: {written}");
+        }
+    }
+
+    /// A raw text is held by `text-jsonl` alone, as its text and nothing
+    /// else; the conversation formats leave it out, and the text format
+    /// leaves a conversation out, each counted under its reason.
+    #[test]
+    fn a_raw_text_is_held_by_the_text_format_alone() {
+        let text = json!({ "text": "The pump runs at 1450 rpm.", "metadata": { "note": "SECRET METADATA" } })
+            .to_string();
+        let written = export_dataset_line(&text, ExportFormat::TextJsonl).unwrap();
+        assert_eq!(
+            serde_json::from_str::<Value>(&written).unwrap(),
+            json!({ "text": "The pump runs at 1450 rpm." })
+        );
+        for format in ExportFormat::CONVERSATIONS {
+            assert_eq!(
+                export_dataset_line(&text, format),
+                Err(LeftOut::NotAConversation),
+                "{format:?}"
+            );
+        }
+        let conversation =
+            json!({ "messages": [turn("user", "q", false), turn("assistant", "a", true)] })
+                .to_string();
+        assert_eq!(
+            export_dataset_line(&conversation, ExportFormat::TextJsonl),
+            Err(LeftOut::NotRawText)
+        );
+        for format in ExportFormat::CONVERSATIONS {
+            assert!(
+                export_dataset_line(&conversation, format).is_ok(),
+                "{format:?}"
+            );
         }
     }
 }

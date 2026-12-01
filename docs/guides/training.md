@@ -134,8 +134,9 @@ A killed run continues where it stopped (`splinter resume`), and a training job 
 
 A `model.train` stage may name a `replay` input: datasets of earlier chat records mixed into the
 training draws. With `replay_share` (between 0 and 1) that share of the draws comes from the replay records;
-without it the replay and the new records are one plain union. Replay is for `sft` and `cpt` datasets only: a
-preference, feedback or rollout dataset is refused with a `replay` input, and so is a `replay_share` with
+without it the replay and the new records are one plain union. Replay is for `sft` datasets only: a
+`cpt` dataset (raw texts, which a run never mixes with conversations), a preference, feedback or rollout dataset is
+refused with a `replay` input, and so is a `replay_share` with
 nothing replayed. The stage's `seed` seeds the adapter's initialisation, the batch order and the replay draw;
 the same seed writes the same adapter on the same data, and two runs that differ only in the seed show how
 much of a measured difference is the draw.

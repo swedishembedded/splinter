@@ -5,8 +5,9 @@
 # become the supervised dataset (the student is shown the instruction alone); the documents themselves become the
 # continued-pretraining dataset, cut at section boundaries into records that fit the block and held out by family; the
 # student's own passes and fails become the preference and policy-gradient datasets. The supervised and continued
-# pretraining datasets are also written as portable files (messages-jsonl, alpaca, sharegpt) with a manifest of counts,
-# verification strengths and the combined terms of the documents, and a card. An export is never trained from.
+# pretraining datasets are also written as portable files (the supervised one as the conversation formats of `formats`,
+# the continued-pretraining one as text-jsonl) with a manifest of counts, verification strengths and the combined terms
+# of the documents, and a card. An export is never trained from.
 schema: splinter.recipe/v2
 name: knowledge.datasets
 summary: supervised, continued-pretraining, preference and policy-gradient datasets, and their portable exports
@@ -18,7 +19,7 @@ params:
   validation_percent: { type: integer, default: 10 }
   min_strength: { type: string, default: judged, description: "the weakest verdict an answer may rest on: formal (code) or judged (a calibrated judge too)" }
   per_task: { type: integer, default: null, description: "the most verified answers of one task a supervised dataset keeps" }
-  formats: { type: array, default: [messages-jsonl, alpaca, sharegpt] }
+  formats: { type: array, default: [messages-jsonl, alpaca, sharegpt], description: "the formats the supervised dataset is exported in" }
 inputs:
   documents: { kind: files, description: "the prepared documents trained on" }
   teacher: { kind: files, description: "the teacher's answers" }
@@ -56,7 +57,7 @@ stages:
     uses: dataset.export
     when: $params.cpt
     inputs: { dataset: $stages.cpt.dataset }
-    with: { formats: $params.formats }
+    with: { formats: [text-jsonl] }
 outputs:
   sft: $stages.sft.dataset
   cpt: $stages.cpt.dataset

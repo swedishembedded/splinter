@@ -24,8 +24,8 @@
 //! under the records, how strongly the records are verified, the terms the
 //! data came under) and `README.md`, the dataset's card.
 //!
-//! Only conversations are read from the lines of the dataset: what only a
-//! teacher was shown is never in an export. The stage fails when no format
+//! Only the conversation (or, of a raw-text dataset, the text) is read from the
+//! lines of the dataset: what only a teacher was shown is never in an export. The stage fails when no format
 //! holds any record.
 
 use std::collections::{BTreeMap, BTreeSet};
@@ -41,7 +41,7 @@ use splinter_core::factory::operation::{
 };
 use splinter_core::factory::product::DatasetProduct;
 use splinter_core::terms::{Permission, Terms};
-use splinter_data::export::{export_line, ChatRecord, ExportFormat};
+use splinter_data::export::{export_dataset_line, ExportFormat};
 
 use crate::execute::{Call, Execute, Outcome};
 use crate::knowledge_ops::write;
@@ -70,8 +70,9 @@ fn all_formats() -> Vec<String> {
 #[serde(deny_unknown_fields)]
 pub struct ExportParams {
     /// The formats to write: `messages-jsonl` (OpenAI chat messages),
-    /// `alpaca` (instruction, input, output) and `sharegpt` (conversations
-    /// of from and value). Every one when unset.
+    /// `alpaca` (instruction, input, output), `sharegpt` (conversations
+    /// of from and value) and `text-jsonl` (lines of `text`, the one format
+    /// a continued-pretraining dataset is held by). Every one when unset.
     #[serde(default = "all_formats")]
     pub formats: Vec<String>,
 }
@@ -114,8 +115,8 @@ impl OperationSpec for Export {
         OperationDescriptor {
             schema: OPERATION_SCHEMA.into(),
             name: EXPORT.into(),
-            revision: 1,
-            summary: "a dataset as messages-jsonl, alpaca and sharegpt files with a manifest and a card; never a training input"
+            revision: 2,
+            summary: "a dataset as messages-jsonl, alpaca, sharegpt and text-jsonl files with a manifest and a card; never a training input"
                 .into(),
             inputs: vec![Port {
                 name: "dataset".into(),
@@ -252,10 +253,9 @@ impl Execute for Export {
                             .map_err(|e| format!("{}: a source digest: {e}", file.path))?,
                     );
                 }
-                let record = ChatRecord::parse(line);
                 for format in &formats {
                     let report = reports.entry(format.name().to_owned()).or_default();
-                    match record.clone().and_then(|r| export_line(&r, *format)) {
+                    match export_dataset_line(line, *format) {
                         Ok(text) => written.entry(*format).or_default().push(text),
                         Err(reason) => {
                             *report.left_out.entry(reason.name()).or_default() += 1;
@@ -347,7 +347,8 @@ fn card(manifest: &Manifest, product: &DatasetProduct) -> String {
         "\nA record a format cannot hold is left out and counted under its reason, never written changed: \
          `messages-jsonl` holds every conversation (tools, tool calls and tool results as OpenAI writes them; an \
          assistant turn the record does not train on has `weight: 0`), `alpaca` a request answered by one trained \
-         turn, `sharegpt` a conversation without tools whose every assistant turn is trained on. Only trained \
+         turn, `sharegpt` a conversation without tools whose every assistant turn is trained on, `text-jsonl` \
+         a raw text and nothing else (a text is no conversation, and a conversation no text). Only trained \
          assistant turns are outputs. Nothing a teacher alone was shown is in a line.\n\n## Terms\n\n",
     );
     match &manifest.terms {

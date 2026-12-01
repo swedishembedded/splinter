@@ -160,7 +160,9 @@ pub fn regime_of(format: Format, objective: Objective) -> Option<Regime> {
         Format::GenericMessagesV2 if objective == Objective::PolicyGradient => {
             Some(Regime::PolicyGradient)
         }
-        Format::GenericMessagesV2 => Some(Regime::Sft),
+        // A raw text trains by the same supervised regime as a conversation:
+        // brain's trainer reads either as one kind of record to a dataset.
+        Format::GenericMessagesV2 | Format::TextV1 => Some(Regime::Sft),
         Format::GenericPreferenceV1 => Some(Regime::Dpo),
         Format::GenericFeedbackV1 => Some(Regime::Feedback),
         Format::SplinterExportV1 => None,

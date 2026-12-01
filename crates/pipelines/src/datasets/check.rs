@@ -107,6 +107,7 @@ pub fn check(
     spec.kind = match stored.manifest.format {
         Format::GenericPreferenceV1 => DatasetKind::Preference,
         Format::GenericFeedbackV1 => DatasetKind::Feedback,
+        Format::TextV1 => DatasetKind::Text,
         _ => DatasetKind::Chat,
     };
     spec.max_block = max_block.unwrap_or(MAX_BLOCK);

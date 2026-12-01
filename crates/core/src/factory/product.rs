@@ -206,6 +206,11 @@ pub struct DatasetProduct {
     /// counted; absent for a dataset whose records were not cut.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub block: Option<BlockReport>,
+    /// What the records are when they are not conversations or pairs:
+    /// `text` for raw-text records (`{"text"}`, trained whole with no turn
+    /// around them); absent for every other dataset.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub record_kind: Option<String>,
 }
 
 /// The block a text dataset's records were cut to fit.

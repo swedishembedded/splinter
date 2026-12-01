@@ -18,9 +18,12 @@
 //! checkpoint job publishes two files and their manifest, and installs them
 //! in the model store when the script names one) and streams the frames a
 //! run would. `check_dataset` counts a record's characters as its tokens: the
-//! prompt is its untrained messages, the trained part its supervised ones; a
-//! line that is not a JSON object with `messages` (a chat record), `chosen`
-//! and `rejected` (a pair) or `subject` (a timeline) is refused by line. What a script can make it do: refuse the
+//! prompt is its untrained messages, the trained part its supervised ones, and
+//! a raw-text record (`text`) is its characters and a separator token, all
+//! trained; a line that is not a JSON object with `messages` (a chat record),
+//! `text` (raw text), `chosen` and `rejected` (a pair) or `subject` (a
+//! timeline) is refused by line, and so is a line of another kind than the
+//! dataset is read as. What a script can make it do: refuse the
 //! first creations for want of room (HTTP 429), hold at most a number of
 //! jobs per caller until a `DELETE` forgets an ended one (as brain does), break the event stream after
 //! some events so the client has to resume it, fail, or never finish until it
@@ -75,6 +78,9 @@ pub struct JobScript {
     /// The account a job's status carries once it ended, as a brain that
     /// keeps one reports it; `None` reports none.
     pub account: Option<Value>,
+    /// Whether `check_dataset` takes `kind` `text` (raw-text records); off,
+    /// it refuses the kind as a brain that predates it does.
+    pub reads_text: bool,
 }
 
 impl JobScript {
@@ -94,6 +100,7 @@ impl JobScript {
             max_held: None,
             stream: crate::scripted_stream::StreamScript::default(),
             account: None,
+            reads_text: true,
         }
     }
 }
@@ -341,6 +348,14 @@ fn create(stream: &mut TcpStream, jobs: &Jobs, script: &JobScript, body: &[u8]) 
         return;
     }
     let params = call["params"].clone();
+    if checking && params["kind"] == "text" && !script.reads_text {
+        error(
+            stream,
+            "400 Bad Request",
+            "check_dataset: kind: \"text\" is not one of chat, preference, feedback, timeline",
+        );
+        return;
+    }
     if action == "train" && params["stream"].is_string() {
         match crate::scripted_stream::create(&jobs.stream_runs, &script.stream, &params) {
             Ok(_) => {
@@ -553,6 +568,11 @@ fn check(script: &JobScript, params: &Value) -> Value {
             continue;
         }
         let measured = match kind {
+            // The text and the separator the trainer ends it with, all trained.
+            "text" => record["text"]
+                .as_str()
+                .filter(|_| record.get("messages").is_none())
+                .map(|text| (0, text.chars().count() + 1, 1usize)),
             "chat" => record["messages"].as_array().map(|messages| {
                 let trained: usize = messages
                     .iter()

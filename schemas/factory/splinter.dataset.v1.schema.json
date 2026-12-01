@@ -66,6 +66,13 @@
       "description": "The projection (`native-sft`, `portable-sft`).",
       "type": "string"
     },
+    "record_kind": {
+      "description": "What the records are when they are not conversations or pairs:\n`text` for raw-text records (`{\"text\"}`, trained whole with no turn\naround them); absent for every other dataset.",
+      "type": [
+        "string",
+        "null"
+      ]
+    },
     "schema": {
       "description": "Always [`DATASET_SCHEMA`].",
       "type": "string"

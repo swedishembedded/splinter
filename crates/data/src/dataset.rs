@@ -31,9 +31,12 @@
 //!   The attempts a pair or a completion comes from ([`crate::RolloutIdentity`])
 //!   are written into its `metadata` as `rollout`: brain carries `metadata`
 //!   and never reads it.
-//! * A raw text corpus (continued pretraining) is written as chat lines: each
-//!   text is one assistant turn with nothing before it, supervised whole, so
-//!   the loss is the next-token loss over every token of the text.
+//! * A raw text corpus (continued pretraining) is written as brain's raw-text
+//!   records ([`Format::TextV1`]): `{"text":...,"metadata":{...}}`, one text a
+//!   line. The trainer encodes a text as it encodes a document of
+//!   pretraining and supervises every token, so the loss is the next-token
+//!   loss over the whole text; no chat template is read and no turn, user or
+//!   assistant, frames it.
 //! * Contrastive triples and rewarded trajectories have no
 //!   trainer in brain's public SDK. The writer refuses them with
 //!   [`ViewError::ObjectiveNotTrainable`] unless the caller sets
@@ -91,6 +94,9 @@ pub enum Format {
     /// Splinter's export-only format, which no trainer reads.
     #[serde(rename = "splinter-export-v1")]
     SplinterExportV1,
+    /// Brain's raw-text records: one text a line, trained whole, no turn.
+    #[serde(rename = "text-v1")]
+    TextV1,
     /// Brain's subject-timeline format: one subject's irregular history and
     /// its outcomes per line. Not a projection of experiences: a record
     /// dataset an application builds from its sources.
@@ -270,6 +276,13 @@ pub fn manifest_path(dataset: &Path) -> PathBuf {
     let mut name = dataset.file_name().unwrap_or_default().to_os_string();
     name.push(".manifest.json");
     dataset.with_file_name(name)
+}
+
+/// One line of the raw-text format: the text and where it came from.
+#[derive(Serialize)]
+struct TextLine<'a> {
+    text: &'a str,
+    metadata: &'a RecordMetadata,
 }
 
 /// One line of the chat format.
@@ -466,8 +479,6 @@ pub fn write_dataset(
             .iter()
             .map(|record| match &record.body {
                 RecordBody::Chat { messages, .. } => messages.iter().filter(|m| m.train).count(),
-                // A text is written as one supervised assistant turn.
-                RecordBody::Text { .. } => 1,
                 _ => 0,
             })
             .sum()
@@ -656,36 +667,13 @@ fn line(
                 rollout: Some(identity),
             },
         })?,
-        // Continued pretraining on a text: the text is one assistant turn
-        // with nothing before it, supervised whole, which is the next-token
-        // loss over every token of it. The chat template frames the turn
-        // exactly as it frames any answer.
-        (Format::GenericMessagesV2, RecordBody::Text { text }) => {
-            let message = splinter_core::chat::WireMessage {
-                role: "assistant".into(),
-                content: text.clone(),
-                images: Vec::new(),
-                tool_calls: Vec::new(),
-                tool_call_id: None,
-                reasoning_content: None,
-                train: true,
-                loss_weight: None,
-            };
-            serde_json::to_string(&ChatLine {
-                messages: chat_messages(index, std::slice::from_ref(&message), None)?,
-                tokenizer_digest: None,
-                tools: &[],
-                reward: None,
-                group: None,
-                rollout: None,
-                baseline_only: false,
-                policy_version: None,
-                sampler: None,
-                truncated: false,
-                teacher_context: None,
-                metadata: &record.metadata,
-            })?
-        }
+        // Continued pretraining on a text: the text itself, which the
+        // trainer encodes as a document of pretraining, every token
+        // supervised.
+        (Format::TextV1, RecordBody::Text { text }) => serde_json::to_string(&TextLine {
+            text,
+            metadata: &record.metadata,
+        })?,
         // A record serving an objective brain trains is written in that
         // objective's format, so the shapes above are the only ones brain's
         // formats see; anything else is exported.

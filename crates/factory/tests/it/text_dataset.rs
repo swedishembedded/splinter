@@ -38,20 +38,15 @@ stages:
     with: { base: student, method: lora, params: { rank: 8 }, seed: 1 }
 ";
 
+/// The texts of a dataset file: each line is a raw-text record, no turn.
 fn texts(path: &std::path::Path) -> Vec<String> {
     std::fs::read_to_string(path)
         .unwrap()
         .lines()
         .map(|l| {
             let line: Value = serde_json::from_str(l).unwrap();
-            let turn = line["messages"]
-                .as_array()
-                .unwrap()
-                .iter()
-                .find(|m| m["train"] == true)
-                .unwrap()
-                .clone();
-            turn["content"].as_str().unwrap().to_owned()
+            assert!(line.get("messages").is_none(), "a text has no turn: {line}");
+            line["text"].as_str().unwrap().to_owned()
         })
         .collect()
 }
@@ -99,11 +94,13 @@ fn documents_become_a_continued_pretraining_dataset() {
     )
     .unwrap();
     assert_eq!(product["objective"], "cpt");
+    assert_eq!(product["record_kind"], "text", "{product:#}");
     assert_eq!(product["exclusions"]["duplicate"], 1, "{product:#}");
     assert!(
         dir.path().join("lora").is_dir(),
-        "trained like a chat dataset"
+        "trained by the supervised regime, the lines sent as they are"
     );
+    assert_eq!(trainer.objectives.lock().unwrap().as_slice(), ["cpt"]);
 }
 
 /// A manual of four sections, each longer than a quarter of the block.
@@ -278,13 +275,14 @@ fn editions_of_one_text_are_never_on_both_sides() {
     }
 }
 
-/// A target whose chat template needs a user turn refuses a record that is
-/// only text. The stage fails saying so, naming the target and the way out,
-/// and does not invent a user turn to get past it.
+/// A trainer that cannot read raw-text records, because its brain predates
+/// them, refuses the dataset's lines in its own words: the stage fails with
+/// them, naming nothing it did not see, and no user turn is made up to get
+/// past it.
 #[test]
-fn a_target_whose_template_wants_a_user_turn_fails_the_text_dataset_with_the_way_out() {
+fn a_trainer_that_refuses_the_records_fails_the_text_dataset_in_its_own_words() {
     let trainer = crate::fakes::FakeTrainer {
-        refuses_to_measure: Some("brain refused record 0: No user query found in messages.".into()),
+        refuses_to_measure: Some("this brain does not read raw-text records".into()),
         ..Default::default()
     };
     let repo = Repo::new();
@@ -305,8 +303,22 @@ fn a_target_whose_template_wants_a_user_turn_fails_the_text_dataset_with_the_way
         .run()
         .unwrap_err()
         .to_string();
+    assert!(why.contains("does not read raw-text records"), "{why}");
+}
+
+/// The trainer is asked the length of text records as they are written to
+/// the dataset: no conversation, no user turn.
+#[test]
+fn the_trainer_measures_the_records_that_will_be_trained() {
+    let trainer = crate::fakes::FakeTrainer::default();
+    let _dir = blocked_run(Some(&trainer));
+    let measured = trainer.measured.lock().unwrap();
+    assert!(!measured.is_empty());
     assert!(
-        why.contains("Qwen/Qwen3-4B") && why.contains("--param cpt=false"),
-        "{why}"
+        measured.iter().all(|line| {
+            let record: Value = serde_json::from_str(line).unwrap();
+            record["text"].is_string() && record.get("messages").is_none()
+        }),
+        "{measured:?}"
     );
 }

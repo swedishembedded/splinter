@@ -31,6 +31,9 @@ pub struct TrainingCapabilities {
     /// Supervised fine-tuning on chat records, which also trains
     /// classification rendered as SFT.
     pub chat_sft: bool,
+    /// Supervised fine-tuning on raw-text records (`{"text"}`): continued
+    /// pretraining of an adapter, with no chat template and no turn.
+    pub text_sft: bool,
     /// Preference optimisation on (chosen, rejected) pairs.
     pub preference: bool,
     /// KTO on judged completions.
@@ -41,12 +44,13 @@ pub struct TrainingCapabilities {
 
 impl TrainingCapabilities {
     /// What brain's public SDK trains from a dataset file: chat fine-tuning
-    /// (which also trains a raw text corpus, written as one supervised
-    /// assistant turn per text), preference fine-tuning and subject
+    /// and raw-text records (continued pretraining, every token of a text
+    /// supervised with no turn around it), preference fine-tuning and subject
     /// timelines, KTO on judged completions. It has no trainer that reads contrastive triples for the
     /// policy model or rewarded trajectories.
     pub const BRAIN: Self = Self {
         chat_sft: true,
+        text_sft: true,
         preference: true,
         feedback: true,
         timeline: true,
@@ -57,6 +61,7 @@ impl TrainingCapabilities {
     pub fn supports(self, format: Format) -> bool {
         match format {
             Format::GenericMessagesV2 => self.chat_sft,
+            Format::TextV1 => self.text_sft,
             Format::GenericPreferenceV1 => self.preference,
             Format::GenericFeedbackV1 => self.feedback,
             Format::SplinterExportV1 => false,

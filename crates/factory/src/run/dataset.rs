@@ -753,6 +753,7 @@ pub(crate) fn produce(
         sessions: BTreeMap::new(),
         terms: None,
         block: None,
+        record_kind: None,
     };
     write_json(&staging.path().join(DATASET_FILE), &product)?;
     let report = report::Report {

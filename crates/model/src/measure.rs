@@ -27,8 +27,9 @@ use crate::selection::local_model_name;
 use crate::served_train::{check_published, CheckSpec};
 use crate::PolicyError;
 
-/// Measures dataset lines (`generic-messages-v2` records) for one base, in the
-/// mode a fine-tune of it is run in, through a brain service.
+/// Measures dataset lines (`generic-messages-v2` records, or raw-text records
+/// when the lines are such) for one base, in the mode a fine-tune of it is run
+/// in, through a brain service.
 pub struct RecordMeter<'b> {
     brain: &'b BrainEndpoints,
     base: String,
@@ -94,7 +95,8 @@ impl<'b> RecordMeter<'b> {
             self.brain,
             &digest,
             Path::new("the records measured"),
-            &CheckSpec::chat(&self.base, self.thinking, self.pack_answers),
+            &CheckSpec::chat(&self.base, self.thinking, self.pack_answers)
+                .reading(unseen.first().copied()),
         )?;
         let mut known = self.known.borrow_mut();
         for length in &report.per_record {

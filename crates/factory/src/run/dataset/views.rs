@@ -701,6 +701,7 @@ pub(super) fn produce(
                 .map(|member| member.policy),
         ),
         block: None,
+        record_kind: None,
     };
     write_json(&staging.path().join(DATASET_FILE), &product)?;
     let mut report = format!(

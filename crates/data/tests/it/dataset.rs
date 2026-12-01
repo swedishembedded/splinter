@@ -273,7 +273,7 @@ fn objectives_without_a_chat_or_preference_shape_are_exported() {
 }
 
 #[test]
-fn a_text_corpus_is_written_as_chat_lines_whose_one_assistant_turn_is_supervised_whole() {
+fn a_text_corpus_is_written_as_raw_text_lines_with_no_turn_at_all() {
     let projection = Projection {
         view: "hand-built".into(),
         objective: Objective::Cpt,
@@ -312,26 +312,28 @@ fn a_text_corpus_is_written_as_chat_lines_whose_one_assistant_turn_is_supervised
         feedback: None,
         sessions: Default::default(),
     };
-    assert_eq!(Objective::Cpt.line_format(), Format::GenericMessagesV2);
+    assert_eq!(Objective::Cpt.line_format(), Format::TextV1);
     let scratch = Scratch::new("cpt-text-lines");
     let path = scratch.0.join("cpt.jsonl");
     let dataset = write_dataset(&path, &projection, &Unchecked).unwrap();
     assert_eq!(
         (dataset.format, dataset.trained_messages),
-        (Format::GenericMessagesV2, Some(1))
+        (Format::TextV1, None),
+        "a text is no conversation: no message is supervised, every token is"
     );
     let line: serde_json::Value =
         serde_json::from_str(std::fs::read_to_string(&path).unwrap().trim_end()).unwrap();
-    let messages = line["messages"].as_array().unwrap();
-    assert_eq!(messages.len(), 1);
-    assert_eq!(
-        (
-            messages[0]["role"].as_str(),
-            messages[0]["content"].as_str(),
-            messages[0]["train"].as_bool()
-        ),
-        (Some("assistant"), Some("abc=bcd"), Some(true))
+    assert_eq!(line["text"], "abc=bcd");
+    assert!(
+        line.get("messages").is_none(),
+        "no turn, so no user turn to invent: {line}"
     );
+    assert_eq!(
+        line["metadata"]["objective"], "cpt",
+        "provenance is carried"
+    );
+    let (manifest, _) = manifest(&path);
+    assert_eq!(manifest["format"], "text-v1");
 }
 
 #[test]

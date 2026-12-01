@@ -557,6 +557,8 @@ pub struct FakeTrainer {
     /// Refuse to measure records, in these words (brain's own, for a
     /// target whose chat template refuses what it is shown).
     pub refuses_to_measure: Option<String>,
+    /// Every line it was asked the length of, in order.
+    pub measured: Mutex<Vec<String>>,
 }
 
 impl Trainer for FakeTrainer {
@@ -589,6 +591,7 @@ impl Trainer for FakeTrainer {
     }
 
     fn measure(&self, _: &ModelRef, lines: &[String]) -> Result<Vec<u64>, TrainError> {
+        self.measured.lock().unwrap().extend(lines.iter().cloned());
         if let Some(why) = &self.refuses_to_measure {
             return Err(TrainError(why.clone()));
         }

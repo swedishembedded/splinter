@@ -132,7 +132,7 @@ stages:
   - id: exported
     uses: dataset.export
     inputs: { dataset: $stages.text.dataset }
-    with: { formats: [messages-jsonl, alpaca] }
+    with: { formats: [text-jsonl, messages-jsonl, alpaca] }
 ";
 
 /// The manifest names what an export came from and what it left out: the
@@ -183,9 +183,25 @@ fn the_manifest_combines_the_terms_and_counts_what_was_left_out() {
     documented.push(manifest["terms"].clone());
     assert_eq!(documented[0], documented[1], "{manifest:#}");
 
-    assert_eq!(manifest["formats"]["messages-jsonl"]["records"], 2);
+    // A text is held by the text format alone: no turn is made up for it.
+    assert_eq!(manifest["formats"]["text-jsonl"]["records"], 2);
+    assert_eq!(manifest["formats"]["messages-jsonl"]["records"], 0);
     assert_eq!(manifest["formats"]["alpaca"]["records"], 0);
-    assert_eq!(manifest["formats"]["alpaca"]["left_out"]["no_user_turn"], 2);
+    for format in ["messages-jsonl", "alpaca"] {
+        assert_eq!(
+            manifest["formats"][format]["left_out"]["not_a_conversation"], 2,
+            "{format}"
+        );
+    }
+    let lines = jsonl(&out.join("text-jsonl/train.jsonl"));
+    assert_eq!(lines.len(), 2);
+    for line in &lines {
+        assert_eq!(
+            line.as_object().unwrap().keys().collect::<Vec<_>>(),
+            ["text"],
+            "only the text is exported: {line}"
+        );
+    }
     assert!(manifest["formats"].get("sharegpt").is_none());
     let product = std::fs::read(dir.path().join("text/dataset.json")).unwrap();
     assert_eq!(

@@ -41,6 +41,10 @@ pub enum DatasetKind {
     /// `generic-messages-v2` chat records: supervised, policy-gradient and
     /// full-parameter training.
     Chat,
+    /// Raw-text records, `{"text": ...}`: supervised and full-parameter
+    /// training on documents. A record is one example, the text and a
+    /// separator token, every token supervised, read with no chat template.
+    Text,
     /// `generic-preference-v1` pairs: preference optimisation.
     Preference,
     /// `generic-feedback-v1` judged completions: KTO.
@@ -50,9 +54,29 @@ pub enum DatasetKind {
 }
 
 impl DatasetKind {
+    /// How a supervised dataset whose first record is `line` is read: as raw
+    /// text when that record is a `{"text"}` record, else as chat. The
+    /// trainer reads a dataset as one kind and refuses a record of the other.
+    #[must_use]
+    pub fn of_supervised(line: &str) -> Self {
+        #[derive(Deserialize)]
+        struct Peek {
+            text: Option<serde::de::IgnoredAny>,
+            messages: Option<serde::de::IgnoredAny>,
+        }
+        match serde_json::from_str::<Peek>(line) {
+            Ok(Peek {
+                text: Some(_),
+                messages: None,
+            }) => Self::Text,
+            _ => Self::Chat,
+        }
+    }
+
     fn name(self) -> &'static str {
         match self {
             Self::Chat => "chat",
+            Self::Text => "text",
             Self::Preference => "preference",
             Self::Feedback => "feedback",
             Self::Timeline => "timeline",
@@ -80,6 +104,20 @@ pub struct CheckSpec<'a> {
 }
 
 impl<'a> CheckSpec<'a> {
+    /// The same check reading its dataset as `first_line`'s record says
+    /// ([`DatasetKind::of_supervised`]); a check of another kind is left as
+    /// it is.
+    #[must_use]
+    pub fn reading(self, first_line: Option<&str>) -> Self {
+        match (self.kind, first_line) {
+            (DatasetKind::Chat, Some(line)) => Self {
+                kind: DatasetKind::of_supervised(line),
+                ..self
+            },
+            _ => self,
+        }
+    }
+
     /// A chat check against `base` at brain's widest row, listing every
     /// record.
     #[must_use]
@@ -239,7 +277,9 @@ struct Page {
 }
 
 /// Checks `dataset` as `spec` says against the service `brain`. The dataset
-/// is published to the artifact store and named by its digest.
+/// is published to the artifact store and named by its digest. A chat check
+/// of a dataset of raw-text records reads it as text
+/// ([`CheckSpec::reading`]), as the trainer does.
 ///
 /// # Errors
 /// No artifact store is configured, the service refused the check (an
@@ -250,7 +290,31 @@ pub fn check_dataset(
     spec: &CheckSpec<'_>,
 ) -> Result<DatasetReport, PolicyError> {
     let digest = brain.artifact_store()?.publish(dataset)?;
-    check_published(brain, &digest, dataset, spec)
+    check_published(
+        brain,
+        &digest,
+        dataset,
+        &spec.clone().reading(first_record(dataset)?.as_deref()),
+    )
+}
+
+/// The first record (non-blank line) of the dataset file `path`.
+fn first_record(path: &Path) -> Result<Option<String>, PolicyError> {
+    use std::io::BufRead;
+    let file = std::fs::File::open(path).map_err(|source| PolicyError::Io {
+        path: path.to_path_buf(),
+        source,
+    })?;
+    for line in std::io::BufReader::new(file).lines() {
+        let line = line.map_err(|source| PolicyError::Io {
+            path: path.to_path_buf(),
+            source,
+        })?;
+        if !line.trim().is_empty() {
+            return Ok(Some(line));
+        }
+    }
+    Ok(None)
 }
 
 /// [`check_dataset`] of a dataset already in the artifact store, named by
@@ -268,6 +332,7 @@ pub fn check_published(
     }
     params.insert("kind".into(), json!(spec.kind.name()));
     params.insert("dataset_digest".into(), json!(digest.hex()));
+    // Raw text is read with no chat template: nothing to render or pack.
     if spec.kind == DatasetKind::Chat {
         params.insert("thinking".into(), json!(spec.thinking));
         params.insert("pack_answers".into(), json!(spec.pack_answers));
@@ -291,7 +356,11 @@ pub fn check_published(
             &Value::Object(params.clone()),
             None,
             &mut |_| {},
-        )?;
+        )
+        .map_err(|refused| match spec.kind {
+            DatasetKind::Text => explain_text_refusal(brain, refused),
+            _ => refused,
+        })?;
         let page: Page = serde_json::from_value(outputs).map_err(|e| PolicyError::Endpoint {
             url: brain.urls().join(", "),
             reason: format!("check_dataset answered no report: {e}"),
@@ -338,6 +407,50 @@ pub fn check_published(
         url: brain.urls().join(", "),
         reason: "check_dataset answered nothing".into(),
     })
+}
+
+/// A refusal of a check of raw-text records, said as what it is when the
+/// service does not read them: its `check_dataset` has no `kind` `text`,
+/// which its capability listing says (`GET /v1/capabilities`). Any other
+/// refusal, and a listing that cannot be read, leave `refused` as it is.
+fn explain_text_refusal(brain: &BrainEndpoints, refused: PolicyError) -> PolicyError {
+    let reads_text = brain
+        .get(0, "capabilities")
+        .ok()
+        .and_then(|listing| check_kinds(&listing))
+        .map(|kinds| kinds.iter().any(|k| k == DatasetKind::Text.name()));
+    match reads_text {
+        Some(false) => PolicyError::Endpoint {
+            url: brain.urls().join(", "),
+            reason: format!(
+                "this brain does not read raw-text records (continued pretraining): its \
+                 check_dataset takes no kind `text`; update brain, or leave continued \
+                 pretraining on raw text out of the run. The service said: {refused}"
+            ),
+        },
+        _ => refused,
+    }
+}
+
+/// The `kind`s `brain/train`'s `check_dataset` takes in a capability listing
+/// (`{"data": [{"model", "action", "params": [{"name", "values"}]}]}`), or
+/// `None` when the listing has no such action.
+fn check_kinds(listing: &Value) -> Option<Vec<String>> {
+    let action = listing["data"]
+        .as_array()?
+        .iter()
+        .find(|e| e["model"] == "brain/train" && e["action"] == "check_dataset")?;
+    let kind = action["params"]
+        .as_array()?
+        .iter()
+        .find(|p| p["name"] == "kind")?;
+    Some(
+        kind["values"]
+            .as_array()?
+            .iter()
+            .filter_map(|v| v.as_str().map(str::to_owned))
+            .collect(),
+    )
 }
 
 #[cfg(test)]

@@ -180,8 +180,8 @@ pub enum Objective {
 
 impl Objective {
     /// The line format this objective's records are written in: chat lines
-    /// for SFT and classification (rendered as SFT) and for continued
-    /// pretraining (a text is one supervised assistant turn), preference
+    /// for SFT and classification (rendered as SFT), raw-text records for
+    /// continued pretraining, preference
     /// pairs for preference optimisation, judged completions for KTO, and
     /// Splinter's own export format for the objectives
     /// whose records no trainer reads as a dataset file (contrastive
@@ -190,9 +190,8 @@ impl Objective {
     #[must_use]
     pub fn line_format(self) -> Format {
         match self {
-            Self::Sft | Self::Classification | Self::PolicyGradient | Self::Cpt => {
-                Format::GenericMessagesV2
-            }
+            Self::Sft | Self::Classification | Self::PolicyGradient => Format::GenericMessagesV2,
+            Self::Cpt => Format::TextV1,
             Self::Preference => Format::GenericPreferenceV1,
             Self::Feedback => Format::GenericFeedbackV1,
             Self::Contrastive | Self::Reward => Format::SplinterExportV1,

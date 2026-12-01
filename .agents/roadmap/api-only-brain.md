@@ -66,9 +66,10 @@ Everything that touches brain lives in `splinter-model`, which links `brain` (fe
 | `/v1/audio/speech` `seed` and reference voice | a speaker profile's voice (today the server's fixed voice) |
 | Defaults of the `policy_gradient` params in `GET /v1/capabilities` | the CLI help and a plan state brain's defaults before a run (today the training record states them after) |
 | Which stored chat model fits which card at which context | choosing an assistant when none is named (retired) |
-| LoRA records that are raw text (a record with no user turn) for a target whose chat template refuses a conversation without one (Qwen3.8's: "No user query found in messages."); `check_dataset` refuses each such record by line | `dataset.text` continued pretraining, which is chat-framed; against such a target a run states `--param cpt=false` |
 
 Also open: `BrainDefaults` (`orchestrator::config::set_brain_defaults`), which samples that build a `Config` in several places use to state the brain flags once; it links nothing of brain.
+
+Brain landed: LoRA and full fine-tuning read raw-text records, `{"text"}`, and `check_dataset` takes `kind: text` (95f5e8945); `dataset.text` writes them, so the raw-text gap is closed. A brain without that commit refuses the first measurement of a continued-pretraining dataset and is named as one that reads no raw text. No type the pinned `brain` crate (timeline feature) shares changed, so the lock pin does not move.
 
 Brain landed: `/v1/embeddings` takes `instruction` and `max_tokens` (the client sends both; a brain without them drops the instruction silently, so Splinter needs a brain with ab4379f00).
 

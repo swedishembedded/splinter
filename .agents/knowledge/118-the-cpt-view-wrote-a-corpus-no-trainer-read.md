@@ -10,4 +10,6 @@ supervised assistant turn with nothing before it (the next-token loss over every
 held-out exact match from 0.00 to 0.52, but only after 3000 steps (500 gave 0.03, 1200 gave 0.20):
 three of every eight tokens of a line are unpredictable, so the loss on the learnable ones is diluted.
 
-Caveat: the chat template still frames the turn, so this is not pretraining on bare text.
+Caveat: the chat template still framed the turn, so this was not pretraining on bare text, and a stock template refused it
+(a real run stopped at `datasets.cpt`). A text is now a raw-text record, `{"text"}`, trained as brain's pretraining job
+trains a document, with no template and no turn.

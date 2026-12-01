@@ -15,8 +15,11 @@
 //! stage's own, and splinter-data's CPT view ([`splinter_data::Cpt`]) makes
 //! a record of each one's text: a text two documents share is trained on
 //! once (`duplicate`), a file that is not text or is empty is left out and
-//! counted. A record is one supervised turn of the document's text
-//! (`generic-messages-v2`), so the dataset trains like any chat dataset. With
+//! counted. A record is the document's text as brain's raw-text record,
+//! `{"text": ...}`: the trainer encodes it as it encodes a document of
+//! pretraining and supervises every token, with no chat template and no
+//! turn around it, so the dataset trains by the same supervised regime as a
+//! chat dataset and the product says its records are text. With
 //! `max_block` a text longer than the block is several records, cut at
 //! section, paragraph, sentence and, last, character boundaries so that
 //! none is trained cut short and none is dropped ([`blocks`]).
@@ -384,6 +387,7 @@ pub(crate) fn produce(
         sessions: BTreeMap::new(),
         terms,
         block,
+        record_kind: Some("text".into()),
     };
     write_json(&staging.path().join(DATASET_FILE), &product)?;
     let mut report = format!(

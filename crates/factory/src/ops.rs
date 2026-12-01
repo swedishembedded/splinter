@@ -600,7 +600,7 @@ pub fn registry() -> Registry {
         })
         .with(Builtin::<TextDatasetParams> {
             name: names::TEXT_DATASET,
-            revision: 2,
+            revision: 3,
             summary:
                 "documents as a continued-pretraining dataset, each text once, cut to fit a block",
             inputs: vec![port("documents", ArtifactKind::Files)],

@@ -14,7 +14,7 @@ using them is [Build datasets and train a candidate](../guides/training.md); the
 |---|---|
 | `dataset.project` | Training records projected from the `attempts` of an attempt stage, for one objective. |
 | `dataset.text` | A continued-pretraining dataset from the documents of an input or of a stage's product, each text cut to fit a block. |
-| `dataset.export` | A dataset as `messages-jsonl`, `alpaca` and `sharegpt` files with a manifest and a card. It makes files, not a dataset. |
+| `dataset.export` | A dataset as `messages-jsonl`, `alpaca`, `sharegpt` and `text-jsonl` files with a manifest and a card. It makes files, not a dataset. |
 | `dataset.import` | A dataset from training records made elsewhere. |
 | `dataset.extend` | A dataset that admits new records of an existing one only as new solutions of their task. |
 | `dataset.rlvr` | The tasks a reinforcement learner can learn from, selected by their measured pass rate. It makes a task collection, not a dataset. |
@@ -122,9 +122,9 @@ By objective:
 `dataset.text` reads the documents of its `documents` input, any `files` product: a directory, a directory bound at
 invocation (`--input documents=DIR`), a prepared corpus or one side of a split one (see the learning factory
 guide). All of them are read by the one document reader, so a plain tree and a prepared corpus are read alike. Each
-document's text becomes records: a single assistant turn with nothing before it, supervised whole. A text that two
-documents share is trained on once (`duplicate`); a file that is not text or is empty is left out and counted. The
-dataset's objective is `cpt`. Parameters:
+document's text becomes records: raw-text records, `{"text": ..., "metadata": {...}}`, with no turn around them. A
+text that two documents share is trained on once (`duplicate`); a file that is not text or is empty is left out and
+counted. The dataset's objective is `cpt`, and `dataset.json` says `record_kind: text`. Parameters:
 
 - `target` (required) and `seed` (required).
 - `validation: {percent}` holds whole groups out, drawn by the seed: the duplicate family of a prepared corpus's
@@ -137,24 +137,26 @@ dataset's objective is `cpt`. Parameters:
   measured on a record of one character, the tokens a byte takes are the highest rate among the records that are
   too long, a cut keeps 5% of the room back, and a record the target still counts past the block is left out and
   listed as `longer_than_max_block`. With no trainer nothing can be measured, so a token is taken to be at most two
-  bytes of text and a record's frame 32 tokens. `dataset.json` states which in `block.counted_by`.
+  bytes of text and a record's frame one token (the separator the trainer ends a text with). `dataset.json` states
+  which in `block.counted_by`.
 
 `dataset.json` holds the combined terms of the documents the records came from as `terms`.
 
-**What is trained.** A record is one assistant turn with `train: true` and no turn before it. Brain renders it
-through the target's chat template and supervises the answer segment alone: the tokens the template renders for the
-assistant turn, the text and the turn's end-of-turn token. What the template renders before it (its header and the
-opening of the assistant turn) is context and is not trained. The loss is therefore the next-token loss over the
-whole text under the chat frame, and the dataset trains as a chat dataset under `model.train`'s `lora` method; it is
-not brain's raw-text pretraining, which trains every weight. A checkpoint whose chat template refuses a
-conversation without a user turn refuses the record when brain renders it; `splinter dataset check` shows that
-before a device is claimed.
+**What is trained.** A record is brain's raw-text record. The trainer encodes the text as it encodes a document of
+pretraining and ends it with the separator token (`<|endoftext|>`), and every token of both is supervised: the loss is
+the next-token loss over the whole text. No chat template is read and no user or assistant turn is made up, so a
+target whose template refuses a conversation without a user turn trains on text all the same. A record is one
+example and is never cut by the trainer, so it has to fit the training row: `max_block` keeps it within. The dataset
+trains under `model.train`'s `lora` method, by the supervised regime; it is not brain's `pretrain` job, which trains
+every weight. A brain that predates raw-text records refuses the dataset when it is first measured, saying that it
+does not read them (its `check_dataset` offers no `text` kind in `GET /v1/capabilities`); `splinter dataset check`
+shows what the trainer reads before a device is claimed.
 
 ### dataset.export
 
 `dataset.export` takes the `dataset` of a `dataset.project`, `dataset.text`, `dataset.import` or `dataset.extend`
-stage and writes it in formats other readers load. Its one parameter is `formats`: any of `messages-jsonl`, `alpaca`
-and `sharegpt`, all three when unset. For each it writes `FORMAT/train.jsonl` and `FORMAT/validation.jsonl`, and
+stage and writes it in formats other readers load. Its one parameter is `formats`: any of `messages-jsonl`, `alpaca`,
+`sharegpt` and `text-jsonl`, all four when unset. For each it writes `FORMAT/train.jsonl` and `FORMAT/validation.jsonl`, and
 beside them `export.json` and `README.md`.
 
 | Format | A line | Holds |
@@ -162,14 +164,17 @@ beside them `export.json` and `README.md`.
 | `messages-jsonl` | `{"messages": [{"role", "content"}], "tools": [...]}` as OpenAI's chat fine-tuning reads it | every conversation, tool calls and tool results included; an assistant turn the record does not train on has `weight: 0` and a trained one `weight: 1` (written only when some assistant turn is not trained) |
 | `alpaca` | `{"instruction", "input", "output", "system"}` | one request answered by the one trained assistant turn, after an optional system turn |
 | `sharegpt` | `{"conversations": [{"from", "value"}]}` with `system`, `human` and `gpt` | a conversation with a user turn and no tools whose every assistant turn is trained |
+| `text-jsonl` | `{"text"}` | a raw text, which is what a continued-pretraining dataset holds, and nothing else |
 
 Only trained assistant turns are outputs; untrained turns stay context. A record a format cannot hold is not
 written changed into something else: it is counted in that format's `left_out` in `export.json` under its reason
 (`tools`, `several_supervised_turns`, `unsupervised_assistant_turn`, `no_user_turn`, `extra_turns`, `images`,
-`rewarded_attempt`, `supervised_context`, `no_supervised_turn` or `not_a_conversation`). A continued-pretraining
-record, a single assistant turn, is held by `messages-jsonl` alone. The stage fails when no format holds any record.
+`rewarded_attempt`, `supervised_context`, `no_supervised_turn`, `not_a_conversation` or `not_raw_text`). A
+continued-pretraining record is a text, not a conversation: `text-jsonl` holds it and the three conversation formats
+leave it out as `not_a_conversation`, counted; a conversation is left out of `text-jsonl` as `not_raw_text`. The stage
+fails when no format holds any record.
 
-Only the conversation of a dataset line is read: its metadata, sampled tokens and the context only a teacher was shown
+Only the conversation (or the text) of a dataset line is read: its metadata, sampled tokens and the context only a teacher was shown
 are never in an export.
 
 `export.json` holds, per format, the lines written (by split), the records left out by reason and the digest of each

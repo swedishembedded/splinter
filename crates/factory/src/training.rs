@@ -499,15 +499,20 @@ impl Trainer for BrainTrainer {
         let resolved = self.resolve(request.method, request.params)?;
         let params: LoraParams = serde_json::from_value(resolved)
             .map_err(|e| TrainError(format!("lora params: {e}")))?;
-        if !request.replay.is_empty() && !matches!(request.objective, "sft" | "cpt") {
+        if !request.replay.is_empty() && request.objective != "sft" {
             return Err(TrainError(format!(
-                "brain trainer: replay rehearses chat records; a {} dataset trains without it",
-                request.objective
+                "brain trainer: replay rehearses chat records; a {} dataset trains without it{}",
+                request.objective,
+                if request.objective == "cpt" {
+                    " (a run trains one kind of record, and a text is not a conversation)"
+                } else {
+                    ""
+                }
             )));
         }
         match request.objective {
-            // A text is one supervised turn: continued pretraining trains as
-            // chat records do.
+            // Continued pretraining trains by the supervised regime: brain's
+            // trainer reads a dataset of raw-text records as it reads chat.
             "sft" | "cpt" => {}
             "preference" => return self.preference(request, &params),
             "feedback" => return self.feedback(request, &params),
