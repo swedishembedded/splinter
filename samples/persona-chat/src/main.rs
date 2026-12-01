@@ -147,7 +147,7 @@ impl Chat {
             .ctx
             .resampled(&local.reference, decoding.sampling())?
             .with_context(|| format!("{} cannot be sampled", local.reference))?;
-        self.session.provider(model.provider);
+        self.session.provider(model.provider());
         Ok(Some(decoding))
     }
 
@@ -180,7 +180,7 @@ fn session(common: &Common) -> anyhow::Result<Chat> {
         }
         None => vec![decide(&common.options)],
     };
-    let provider: Arc<dyn ModelProvider> = Arc::clone(&model.provider);
+    let provider: Arc<dyn ModelProvider> = model.provider();
     let source = if reference.is_remote() {
         Source::Remote
     } else {

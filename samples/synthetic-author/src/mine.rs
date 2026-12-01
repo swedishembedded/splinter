@@ -157,7 +157,7 @@ pub fn verify(article: &StoredArticle, mined: &Mined) -> Vec<Result<Verified, St
 fn reading_call(body: &str, cases: &[String]) -> (TypedCall<Mined>, serde_json::Value) {
     let shown = serde_json::json!({"essay": body, "cases": cases});
     let call = TypedCall::<Mined>::new("mine_decisions", TASK, ROLE, REQUEST_DEADLINE)
-        .max_output_tokens(MAX_TOKENS)
+        .reply_cap(MAX_TOKENS)
         .repairs(1);
     (call, shown)
 }

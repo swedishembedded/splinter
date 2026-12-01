@@ -308,7 +308,7 @@ pub fn draft(
         ROLE,
         crate::helper::CALL_DEADLINE,
     )
-    .max_output_tokens(OUTPUT_TOKENS)
+    .reply_cap(OUTPUT_TOKENS)
     .repairs(REPAIRS)
     .postcondition(move |drafted| {
         let refs: Vec<&Document> = allowed.iter().collect();

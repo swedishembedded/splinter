@@ -108,7 +108,7 @@ impl Policy {
         let solution = ctx.block_on(solve(
             &task,
             &ResolvedEnvironment::ClosedBook,
-            model.provider.clone(),
+            model.provider(),
             model.solving(SolveOptions::new(ANSWER_DEADLINE)),
         ))?;
         Ok(Answer {

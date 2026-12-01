@@ -241,7 +241,7 @@ impl Verifier for JudgeVerifier {
             .block_on(self.abort.guard(solve(
                 &question,
                 &ResolvedEnvironment::ClosedBook,
-                self.model.provider.clone(),
+                self.model.provider(),
                 options,
             )))
             .map_err(|e| failed(Box::new(e)))?

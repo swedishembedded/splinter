@@ -269,7 +269,7 @@ pub async fn attempt(
         &settings.harness,
         crate::harness::WorkSetup {
             agent: model,
-            supervisor: Arc::clone(&settings.supervisor.provider),
+            supervisor: settings.supervisor.provider(),
             tree: &tree_dir,
             episode: &scratch.path().join("episode"),
             environment: &settings.environment,

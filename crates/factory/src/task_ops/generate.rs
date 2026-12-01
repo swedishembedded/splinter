@@ -285,7 +285,7 @@ fn generate(call: &Call<'_>, abort: &Abort) -> Result<Outcome, String> {
     // served model holds (a request over it is asked again over half the room
     // when the server refuses it).
     let context = runtime
-        .block_on(context_window(&*model.provider))
+        .block_on(context_window(&*model.provider()))
         .unwrap_or(FALLBACK_CONTEXT_TOKENS);
     let generator_for = |context: u32| {
         ModelTaskGenerator::new(Arc::new(SvenProposer::new(model.clone())), store.clone())

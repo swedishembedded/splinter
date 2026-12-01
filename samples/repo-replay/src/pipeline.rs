@@ -518,7 +518,7 @@ async fn work_unit(
     };
     let planned = crate::harness::write_plan(
         &config.harness,
-        Arc::clone(&models.planner.provider),
+        models.planner.provider(),
         style,
         (&commit.message, &commit.diff),
         (&check, config.plan_tries),

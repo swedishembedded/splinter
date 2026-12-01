@@ -65,7 +65,7 @@ pub fn cover(helper: &Helper, briefing: &Briefing, text: &str) -> anyhow::Result
     let items = briefing.key_points.len();
     let call =
         TypedCall::<Verdict>::new("judge_coverage", TASK, ROLE, crate::helper::CALL_DEADLINE)
-            .max_output_tokens(OUTPUT_TOKENS)
+            .reply_cap(OUTPUT_TOKENS)
             .repairs(REPAIRS)
             .postcondition(move |v| {
                 (v.covered.len() == items)
@@ -118,7 +118,7 @@ pub fn generic_reply(helper: &Helper, briefing: &Briefing) -> anyhow::Result<Str
         ROLE,
         crate::helper::CALL_DEADLINE,
     )
-    .max_output_tokens(OUTPUT_TOKENS)
+    .reply_cap(OUTPUT_TOKENS)
     .repairs(REPAIRS);
     Ok(helper
         .call(

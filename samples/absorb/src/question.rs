@@ -188,7 +188,7 @@ pub fn write(
 ) -> anyhow::Result<String> {
     let (checked, persona) = (candidate.clone(), persona.to_string());
     let call = TypedCall::<Written>::new("write_question", TASK, ROLE, WRITE_DEADLINE)
-        .max_output_tokens(WRITE_MAX_OUTPUT_TOKENS)
+        .reply_cap(WRITE_MAX_OUTPUT_TOKENS)
         .repairs(REPAIRS)
         .postcondition(move |w: &Written| check(w.question.trim(), &checked, &persona));
     let reply = ctx

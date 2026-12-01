@@ -202,7 +202,7 @@ pub async fn continue_attempt(
     )?);
     let fork_engine = engine(
         &tree,
-        model.provider.clone(),
+        model.provider(),
         &work,
         std::slice::from_ref(&confined),
         false,

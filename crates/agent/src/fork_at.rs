@@ -415,7 +415,7 @@ fn fork_engine(
             connect_ports: Vec::new(),
         });
     }
-    let provider = Arc::clone(&model.provider);
+    let provider = model.provider();
     let system = match request.briefing {
         Some(briefing) => format!("{}\n\n{}", request.system.trim_end(), briefing.trim()),
         None => request.system.to_string(),

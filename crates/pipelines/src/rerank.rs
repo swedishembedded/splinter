@@ -83,7 +83,7 @@ impl Reranker for ModelReranker<'_> {
             .block_on(solve(
                 &asked,
                 &ResolvedEnvironment::ClosedBook,
-                self.model.provider.clone(),
+                self.model.provider(),
                 options,
             ))
             .map_err(|e| failed(&e))?;

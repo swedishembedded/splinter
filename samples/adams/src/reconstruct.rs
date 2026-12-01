@@ -215,7 +215,7 @@ const REPAIRS: u32 = 2;
 pub fn brief(helper: &Helper, letter: &Document) -> anyhow::Result<Briefing> {
     let checked = letter.clone();
     let call = TypedCall::<Drafted>::new("brief_letter", TASK, ROLE, crate::helper::CALL_DEADLINE)
-        .max_output_tokens(OUTPUT_TOKENS)
+        .reply_cap(OUTPUT_TOKENS)
         .repairs(REPAIRS)
         .postcondition(move |drafted| gate(drafted, &checked));
     let d = helper.call(

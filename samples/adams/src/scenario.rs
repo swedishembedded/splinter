@@ -227,7 +227,7 @@ pub fn design(
     let checked = Arc::clone(corpus);
     let call =
         TypedCall::<Drafted>::new("design_scenario", TASK, ROLE, crate::helper::CALL_DEADLINE)
-            .max_output_tokens(OUTPUT_TOKENS)
+            .reply_cap(OUTPUT_TOKENS)
             .repairs(REPAIRS)
             .postcondition(move |drafted| {
                 gate(drafted, case, &checked)?;

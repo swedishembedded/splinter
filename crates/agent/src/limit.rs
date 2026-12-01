@@ -13,7 +13,7 @@
 //! deadline it was given for answering. Several stages of a run, and every
 //! item of each, ask the same server at the same time, so the bound belongs
 //! to the endpoint, not to a stage: [`EndpointLimits`] holds one semaphore
-//! per endpoint for the whole run and [`EndpointLimits::limit`] wraps a
+//! per endpoint for the whole run and [`Endpoint::limited`] wraps a
 //! model's provider so that each of its requests holds a permit from the
 //! stream it opens until that stream is dropped. How many items run at once
 //! then bounds threads and nothing else.
@@ -76,19 +76,15 @@ struct Clocks {
 
 impl Clocks {
     /// The limits a model states, else the defaults of a local or a hosted server.
-    fn of(
-        provider: &dyn ModelProvider,
-        first_byte: Option<Duration>,
-        idle: Option<Duration>,
-    ) -> Self {
+    fn of(provider: &dyn ModelProvider, stated: Stated) -> Self {
         let local = provider.is_local();
         Self {
-            first_byte: first_byte.unwrap_or(if local {
+            first_byte: stated.first_byte.unwrap_or(if local {
                 FIRST_BYTE_LOCAL
             } else {
                 FIRST_BYTE_HOSTED
             }),
-            idle: idle.unwrap_or(if local {
+            idle: stated.idle.unwrap_or(if local {
                 STREAM_IDLE_LOCAL
             } else {
                 STREAM_IDLE_HOSTED
@@ -97,19 +93,29 @@ impl Clocks {
     }
 }
 
+/// The limits a model states for its server; each `None` is the default of a
+/// local or a hosted one, read when a request is made.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct Stated {
+    /// The wait for the response headers, counted from the send.
+    pub first_byte: Option<Duration>,
+    /// The silence between two events of the reply.
+    pub idle: Option<Duration>,
+}
+
 /// How a call takes its turn at an endpoint before its deadline starts.
 #[derive(Clone)]
 pub struct Gate {
     semaphore: Arc<Semaphore>,
     inner: Arc<dyn ModelProvider>,
-    clocks: Clocks,
+    stated: Stated,
 }
 
 impl fmt::Debug for Gate {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.debug_struct("Gate")
             .field("model", &self.inner.model_name())
-            .field("clocks", &self.clocks)
+            .field("stated", &self.stated)
             .finish_non_exhaustive()
     }
 }
@@ -118,11 +124,14 @@ impl Gate {
     /// Waits for a turn at the endpoint, however long it takes, and holds it
     /// until the returned [`Admission`] and every provider made from it are
     /// dropped. Take it before the call's deadline starts and keep it for the
-    /// call.
+    /// call. The clocks of its requests are read now, from what the model
+    /// states and what its server is.
     pub async fn admit(&self) -> Result<Admission, tokio::sync::AcquireError> {
         let turn = Arc::clone(&self.semaphore).acquire_owned().await?;
         Ok(Admission {
-            gate: self.clone(),
+            inner: Arc::clone(&self.inner),
+            clocks: Clocks::of(&*self.inner, self.stated),
+            one_at_a_time: Arc::new(Semaphore::new(1)),
             turn: Arc::new(turn),
         })
     }
@@ -131,25 +140,68 @@ impl Gate {
 /// A turn at an endpoint held by a call, whose requests are sent without
 /// waiting for another.
 pub struct Admission {
-    gate: Gate,
+    inner: Arc<dyn ModelProvider>,
+    clocks: Clocks,
+    /// One request of the call at a time, whichever provider of the turn
+    /// sends it.
+    one_at_a_time: Arc<Semaphore>,
     turn: Arc<OwnedSemaphorePermit>,
 }
 
 impl Admission {
-    /// The provider a call sends its requests through: the endpoint's own,
-    /// under the turn this admission holds. It sends one request of the call at
-    /// a time, so a call that asks several at once (a harness's parallel
-    /// steps) still holds one slot.
+    /// The provider a call sends its requests through: the model's own, under
+    /// the turn this admission holds. It sends one request of the call at a
+    /// time, however many providers of this turn there are, so a call that
+    /// asks several at once (a harness's parallel steps) still holds one slot.
     #[must_use]
     pub fn provider(&self) -> Arc<dyn ModelProvider> {
         Arc::new(Limited {
-            inner: Arc::clone(&self.gate.inner),
-            clocks: self.gate.clocks,
+            inner: Arc::clone(&self.inner),
+            clocks: self.clocks,
             hold: Hold::Turn {
-                one_at_a_time: Arc::new(Semaphore::new(1)),
+                one_at_a_time: Arc::clone(&self.one_at_a_time),
                 _turn: Arc::clone(&self.turn),
             },
         })
+    }
+}
+
+/// One endpoint of a run: the slots its server decodes together.
+#[derive(Clone)]
+pub struct Endpoint {
+    semaphore: Arc<Semaphore>,
+}
+
+impl Endpoint {
+    /// `provider`, asking this endpoint no more requests at once than its
+    /// slots together with everything else that asks it. The server has
+    /// `stated.first_byte` (its [`FIRST_BYTE_HOSTED`] or [`FIRST_BYTE_LOCAL`]
+    /// when `None`) to answer a request with its response headers, counted
+    /// from the moment the request is sent, and `stated.idle` (its
+    /// [`STREAM_IDLE_HOSTED`] or [`STREAM_IDLE_LOCAL`] when `None`) between two
+    /// events of the reply.
+    #[must_use]
+    pub fn limited(
+        &self,
+        provider: Arc<dyn ModelProvider>,
+        stated: Stated,
+    ) -> Arc<dyn ModelProvider> {
+        Arc::new(Limited {
+            clocks: Clocks::of(&*provider, stated),
+            inner: provider,
+            hold: Hold::Queue(Arc::clone(&self.semaphore)),
+        })
+    }
+
+    /// How a call to `provider` takes its turn at this endpoint ahead of its
+    /// deadline.
+    #[must_use]
+    pub fn gate(&self, provider: Arc<dyn ModelProvider>, stated: Stated) -> Gate {
+        Gate {
+            semaphore: Arc::clone(&self.semaphore),
+            inner: provider,
+            stated,
+        }
     }
 }
 
@@ -172,38 +224,15 @@ impl EndpointLimits {
             .clone()
     }
 
-    /// `provider`, asking the endpoint `endpoint` no more than `slots` requests
-    /// at once together with every other provider limited by these limits
-    /// under the same name, and how a call takes its turn at it ahead of its
-    /// deadline. The first provider named for an endpoint says its slots; a
-    /// later one that says another number shares the semaphore the first made.
-    /// The server has `first_byte` (its [`FIRST_BYTE_HOSTED`] or
-    /// [`FIRST_BYTE_LOCAL`] when `None`) to answer a request with its response
-    /// headers, counted from the moment the request is sent, and `idle` (its
-    /// [`STREAM_IDLE_HOSTED`] or [`STREAM_IDLE_LOCAL`] when `None`) between two
-    /// events of the reply.
+    /// The endpoint `endpoint`, `slots` requests at once together for every
+    /// model limited by these limits under the same name. The first caller
+    /// naming an endpoint says its slots; a later one that says another number
+    /// shares the semaphore the first made.
     #[must_use]
-    pub fn limit(
-        &self,
-        endpoint: &str,
-        slots: usize,
-        first_byte: Option<Duration>,
-        idle: Option<Duration>,
-        provider: Arc<dyn ModelProvider>,
-    ) -> (Arc<dyn ModelProvider>, Gate) {
-        let semaphore = self.semaphore(endpoint, slots);
-        let clocks = Clocks::of(&*provider, first_byte, idle);
-        let gate = Gate {
-            semaphore: Arc::clone(&semaphore),
-            inner: Arc::clone(&provider),
-            clocks,
-        };
-        let limited = Arc::new(Limited {
-            inner: provider,
-            clocks,
-            hold: Hold::Queue(semaphore),
-        });
-        (limited, gate)
+    pub fn endpoint(&self, endpoint: &str, slots: usize) -> Endpoint {
+        Endpoint {
+            semaphore: self.semaphore(endpoint, slots),
+        }
     }
 }
 
@@ -326,6 +355,22 @@ mod tests {
 
     use super::*;
 
+    /// `provider` limited under `name` as a model states it: the queued
+    /// provider and the gate of its calls.
+    fn limited(
+        limits: &EndpointLimits,
+        name: &str,
+        slots: usize,
+        stated: Stated,
+        provider: Arc<dyn ModelProvider>,
+    ) -> (Arc<dyn ModelProvider>, Gate) {
+        let endpoint = limits.endpoint(name, slots);
+        (
+            endpoint.limited(Arc::clone(&provider), stated),
+            endpoint.gate(provider, stated),
+        )
+    }
+
     /// A server that answers with its headers and a first chunk, then, the
     /// first time it is asked, says nothing more.
     struct Stalling {
@@ -439,11 +484,14 @@ mod tests {
         let (_, server) = counted(Duration::from_millis(400));
         // Headers within 100 ms; a long prefill then says nothing for 400 ms.
         let first_byte = Some(Duration::from_millis(100));
-        let (provider, _) = limits.limit(
+        let (provider, _) = limited(
+            &limits,
             "e",
             1,
-            first_byte,
-            Some(Duration::from_secs(5)),
+            Stated {
+                first_byte,
+                idle: Some(Duration::from_secs(5)),
+            },
             Arc::clone(&server),
         );
         let stream = provider
@@ -454,7 +502,16 @@ mod tests {
             .await
             .expect("a stated idle limit was not honoured");
         // With none stated, the default is far above the first-byte limit.
-        let (provider, _) = limits.limit("f", 1, first_byte, None, server);
+        let (provider, _) = limited(
+            &limits,
+            "f",
+            1,
+            Stated {
+                first_byte,
+                idle: None,
+            },
+            server,
+        );
         let stream = provider
             .complete(CompletionRequest::default())
             .await
@@ -464,11 +521,74 @@ mod tests {
             .expect("the default idle limit is the first-byte limit");
     }
 
+    /// The clocks measure the server, not the queue: a request that waits for
+    /// its permit for far longer than the first-byte limit is not timed
+    /// until it is sent, and is answered when the permit is given up.
+    #[tokio::test(start_paused = true)]
+    async fn a_request_waiting_for_its_permit_does_not_spend_the_first_byte_clock() {
+        let limits = EndpointLimits::default();
+        let (_, server) = counted(Duration::from_secs(3600));
+        let stated = Stated {
+            first_byte: Some(Duration::from_secs(10)),
+            idle: Some(Duration::from_secs(7200)),
+        };
+        let (provider, _) = limited(&limits, "only", 1, stated, server);
+        let holder = provider
+            .complete(CompletionRequest::default())
+            .await
+            .unwrap();
+        let waiter = {
+            let provider = Arc::clone(&provider);
+            tokio::spawn(async move { provider.complete(CompletionRequest::default()).await })
+        };
+        // A hundred times the first-byte limit passes in the queue.
+        tokio::time::sleep(Duration::from_secs(1000)).await;
+        assert!(
+            !waiter.is_finished(),
+            "the queue spent the first-byte clock"
+        );
+        drop(holder);
+        assert!(waiter.await.unwrap().is_ok());
+    }
+
+    /// A call's turn is waited for however long it takes and spends no clock
+    /// of the call: the silence limit is read when the turn is given, and runs
+    /// from the moment its request is sent.
+    #[tokio::test(start_paused = true)]
+    async fn a_turn_waited_for_longer_than_the_idle_limit_leaves_the_call_its_whole_clock() {
+        let limits = EndpointLimits::default();
+        let (_, server) = counted(Duration::from_secs(5));
+        let stated = Stated {
+            first_byte: Some(Duration::from_secs(10)),
+            idle: Some(Duration::from_secs(10)),
+        };
+        let (_, gate) = limited(&limits, "only", 1, stated, server);
+        let first = gate.admit().await.unwrap();
+        let waiting = {
+            let gate = gate.clone();
+            tokio::spawn(async move {
+                let turn = gate.admit().await.unwrap();
+                let stream = turn
+                    .provider()
+                    .complete(CompletionRequest::default())
+                    .await?;
+                drained(stream).await
+            })
+        };
+        tokio::time::sleep(Duration::from_secs(1000)).await;
+        assert!(!waiting.is_finished());
+        drop(first);
+        waiting
+            .await
+            .unwrap()
+            .expect("the wait for the turn spent a clock of the call");
+    }
+
     #[tokio::test]
     async fn an_unadmitted_caller_never_takes_the_turn_an_admitted_call_holds() {
         let limits = EndpointLimits::default();
         let (server, inner) = counted(Duration::from_millis(100));
-        let (provider, gate) = limits.limit("only", 1, None, None, inner);
+        let (provider, gate) = limited(&limits, "only", 1, Stated::default(), inner);
         let admitted = {
             let gate = gate.clone();
             tokio::spawn(async move {
@@ -507,7 +627,11 @@ mod tests {
             stalled: AtomicBool::new(false),
         });
         let silence = Duration::from_millis(150);
-        let (provider, _) = limits.limit("only", 1, Some(silence), Some(silence), server);
+        let stated = Stated {
+            first_byte: Some(silence),
+            idle: Some(silence),
+        };
+        let (provider, _) = limited(&limits, "only", 1, stated, server);
         let mut stalled = provider
             .complete(CompletionRequest::default())
             .await

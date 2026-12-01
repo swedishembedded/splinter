@@ -381,7 +381,7 @@ fn answer(call: &Call<'_>, abort: &Abort) -> Result<Outcome, String> {
                         &task,
                         &prompt,
                         &environment,
-                        model.provider.clone(),
+                        model.provider(),
                         model.transport(SolveOptions::new(Duration::from_secs(p.deadline_seconds))),
                     )))
                     .map_err(|_| STOPPED.to_owned())?

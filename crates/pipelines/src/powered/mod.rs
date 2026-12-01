@@ -653,8 +653,9 @@ fn ask(
             None => model,
         };
         if let Some(goal) = &spec.goal {
-            model.provider =
-                with_system_addendum(model.provider.clone(), &format!("Your purpose: {goal}"));
+            model = model.map_provider(|provider| {
+                with_system_addendum(provider, &format!("Your purpose: {goal}"))
+            });
         }
         model
     };

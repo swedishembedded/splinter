@@ -142,7 +142,7 @@ pub fn write_probes(
         fact.keys.clone(),
     );
     let call = TypedCall::<Written>::new("write_probes", PROBES_TASK, ROLE, WRITE_DEADLINE)
-        .max_output_tokens(WRITE_MAX_OUTPUT_TOKENS)
+        .reply_cap(WRITE_MAX_OUTPUT_TOKENS)
         .repairs(REPAIRS)
         .postcondition(move |w: &Written| {
             let all = [
@@ -216,7 +216,7 @@ fn write_reverse(
     );
     let call =
         TypedCall::<WrittenReverse>::new("write_reverse", REVERSE_TASK, ROLE, WRITE_DEADLINE)
-            .max_output_tokens(WRITE_MAX_OUTPUT_TOKENS)
+            .reply_cap(WRITE_MAX_OUTPUT_TOKENS)
             .repairs(REPAIRS)
             .postcondition(move |w: &WrittenReverse| {
                 let admitted = admit_reverse(
@@ -264,7 +264,7 @@ pub fn write_paraphrase(ctx: &Context, generator: &Model, fact: &Fact) -> anyhow
     let (statement, keys) = (fact.statement.clone(), fact.keys.clone());
     let call =
         TypedCall::<Reworded>::new("reword_statement", PARAPHRASE_TASK, ROLE, WRITE_DEADLINE)
-            .max_output_tokens(WRITE_MAX_OUTPUT_TOKENS)
+            .reply_cap(WRITE_MAX_OUTPUT_TOKENS)
             .repairs(REPAIRS)
             .postcondition(move |r: &Reworded| {
                 let lacking = missing(&r.statement, &keys);

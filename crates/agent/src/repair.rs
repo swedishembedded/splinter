@@ -288,7 +288,7 @@ impl Repair<'_> {
             &revision_task,
             &prompt,
             self.environment,
-            self.solver.provider.clone(),
+            self.solver.provider(),
             options,
         ))?;
         let (conclusion, usage) = (solution.conclusion, solution.usage);

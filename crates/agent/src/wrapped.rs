@@ -45,8 +45,8 @@ fn every_wrapper_is_the_server_it_wraps() {
         (
             "endpoint limit",
             crate::limit::EndpointLimits::default()
-                .limit("a", 2, None, None, local.clone())
-                .0,
+                .endpoint("a", 2)
+                .limited(local.clone(), crate::limit::Stated::default()),
         ),
         ("retry", crate::retry::Retrying::wrap(local.clone())),
         (

@@ -288,7 +288,7 @@ fn main() -> anyhow::Result<()> {
             let ctx = splinter.context();
             let reference = ModelRef::from_str(&format!("local:{}", cli.model)).context("model")?;
             let model = ctx.model(&reference).context("loading the model")?;
-            Some(Rc::new(ModelReader::new(ctx, model.provider)))
+            Some(Rc::new(ModelReader::new(ctx, model.provider())))
         }
         _ => None,
     };

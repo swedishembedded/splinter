@@ -338,12 +338,9 @@ pub fn record_with(splinter: &Splinter, request: &Request) -> anyhow::Result<Out
             break;
         }
         let gate = Gate::new(Side::User, pending.len());
-        let mut gated = policy.model().clone();
-        gated.provider = Arc::new(Gated::new(
-            Arc::clone(&gated.provider),
-            Arc::clone(&gate),
-            Side::Policy,
-        ));
+        let gated = policy.model().clone().map_provider(|provider| {
+            Arc::new(Gated::new(provider, Arc::clone(&gate), Side::Policy))
+        });
         let runs = pending.iter().map(|p| {
             let item = &request.items[p.item];
             let (gate, gated, simulator) = (Arc::clone(&gate), &gated, &simulator);

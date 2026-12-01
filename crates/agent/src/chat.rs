@@ -16,7 +16,6 @@
 //! next. No tools are offered and nothing is kept: the caller records the
 //! reply where it belongs.
 
-use std::sync::Arc;
 use std::time::Duration;
 
 use futures::StreamExt;
@@ -235,7 +234,7 @@ async fn collect_once(
     request: CompletionRequest,
     options: &ChatOptions,
 ) -> Result<Reply, ChatError> {
-    let mut stream = crate::retry::Retrying::wrap(Arc::clone(&model.provider))
+    let mut stream = crate::retry::Retrying::wrap(model.provider())
         .complete(request)
         .await
         .map_err(|e| ChatError::Model(e.to_string()))?;
@@ -277,6 +276,7 @@ async fn collect_once(
 #[cfg(test)]
 mod tests {
     use std::sync::atomic::{AtomicU32, Ordering};
+    use std::sync::Arc;
 
     use sven_sdk::model::{ModelProvider, ResponseStream};
 

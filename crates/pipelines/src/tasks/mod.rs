@@ -418,7 +418,7 @@ fn model_generator(
     };
     // The context the model's own gate refuses a request over, which a
     // server that was busy when the model was loaded had not yet said.
-    let context_tokens = ctx.block_on(splinter_agent::context::context_window(&*model.provider));
+    let context_tokens = ctx.block_on(splinter_agent::context::context_window(&*model.provider()));
     let proposer = SvenProposer::new(model).with_cancel(request.cancel.clone());
     let tasks = ModelTaskGenerator::new(Arc::new(proposer), ctx.sources())
         .with_runtimes(runtimes)

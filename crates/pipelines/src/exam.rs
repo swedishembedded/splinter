@@ -339,8 +339,9 @@ pub fn exam(ctx: &Context, request: &ExamRequest<'_>) -> Result<Examined, Orches
             // is asked under it and needs no goal beside it; else the goal
             // is added to the default prompt.
             if system.is_none() {
-                model.provider =
-                    with_system_addendum(model.provider.clone(), &format!("Your purpose: {goal}"));
+                model = model.map_provider(|provider| {
+                    with_system_addendum(provider, &format!("Your purpose: {goal}"))
+                });
             }
             model.identity = format!("{}+prompted", model.identity);
         }

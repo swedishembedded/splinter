@@ -126,7 +126,7 @@ const REPAIRS: u32 = 2;
 pub fn mine(helper: &Helper, bundle: &Bundle) -> anyhow::Result<Vec<Proposal>> {
     let shown: HashSet<String> = bundle.documents.iter().map(|d| d.id.clone()).collect();
     let call = TypedCall::<Mined>::new("mine_principles", TASK, ROLE, crate::helper::CALL_DEADLINE)
-        .max_output_tokens(OUTPUT_TOKENS)
+        .reply_cap(OUTPUT_TOKENS)
         .repairs(REPAIRS)
         .postcondition(move |mined| {
             if mined.principles.len() > MAX_PRINCIPLES {

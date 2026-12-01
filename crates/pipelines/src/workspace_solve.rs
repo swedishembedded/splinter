@@ -116,7 +116,7 @@ pub(crate) async fn solve_attempt(
         env,
         &inputs.archive,
         &inputs.visible,
-        model.provider.clone(),
+        model.provider(),
         WorkOptions::new(options),
         protocol,
     )
@@ -142,7 +142,7 @@ pub(crate) async fn solve_harness_attempt(
         env,
         &inputs.archive,
         harness,
-        model.provider.clone(),
+        model.provider(),
         WorkOptions::new(options),
     )
     .await?;

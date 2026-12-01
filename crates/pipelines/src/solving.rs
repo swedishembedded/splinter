@@ -646,7 +646,7 @@ async fn attempt_once(
                         interlocutor: &student,
                         turns: DIALOGUE_TURNS,
                     },
-                    model.provider.clone(),
+                    model.provider(),
                     options,
                 )
                 .await
@@ -654,7 +654,7 @@ async fn attempt_once(
             Err(e) => Err(e.into()),
         }
     } else {
-        solve_prompted(task, prompt, environment, model.provider.clone(), options).await
+        solve_prompted(task, prompt, environment, model.provider(), options).await
     };
     // Only an episode in a workspace reports more than its duration.
     Attempted::Solved(solved.map(|solution| {

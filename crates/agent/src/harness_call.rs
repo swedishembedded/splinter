@@ -100,7 +100,7 @@ impl HarnessCall {
             .map_err(|e| e.to_string())?;
         let provider = turn
             .as_ref()
-            .map_or_else(|| model.provider.clone(), crate::limit::Admission::provider);
+            .map_or_else(|| model.provider(), crate::limit::Admission::provider);
         let mut config: Config = options.engine_config();
         config.tools.disabled = WITHHELD_TOOLS
             .iter()

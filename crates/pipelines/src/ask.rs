@@ -192,7 +192,7 @@ fn answer_with(
     let solution = ctx.block_on(solve(
         &task,
         &ResolvedEnvironment::ClosedBook,
-        model.provider.clone(),
+        model.provider(),
         options,
     ))?;
     let answer = solution

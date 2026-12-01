@@ -95,7 +95,7 @@ fn requests(control: Control, corrections: usize) -> Seen {
     let models = Models {
         planner: Model::new(
             Arc::new(Recording {
-                inner: Arc::clone(&scripted.planner.provider),
+                inner: scripted.planner.provider(),
                 seen: Arc::clone(&planner_seen),
             }),
             "scripted/planner",
@@ -106,7 +106,7 @@ fn requests(control: Control, corrections: usize) -> Seen {
         }),
         supervisor: Model::new(
             Arc::new(Recording {
-                inner: Arc::clone(&scripted.supervisor.provider),
+                inner: scripted.supervisor.provider(),
                 seen: Arc::clone(&supervisor_seen),
             }),
             "scripted/supervisor",
@@ -248,7 +248,7 @@ fn under_a_stubborn_planner(always: bool) -> Vec<(String, Vec<String>)> {
     let models = Models {
         planner: Model::new(
             Arc::new(StubbornPlanner {
-                inner: Arc::clone(&scripted.planner.provider),
+                inner: scripted.planner.provider(),
                 always,
             }),
             "scripted/planner",

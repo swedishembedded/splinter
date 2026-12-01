@@ -125,9 +125,6 @@ pub async fn solve_harness_in_workspace(
             offered_snapshot: offered.snapshot,
         });
     }
-    // The turn at the server is waited for before the run's deadline starts,
-    // and every request of the run goes out under it.
-    let (_turn, model) = crate::solve::admitted(model, &options.solve).await?;
     let scratch = tempfile::tempdir().map_err(|source| SandboxError::Io {
         path: "temporary directory".into(),
         source,
@@ -140,6 +137,11 @@ pub async fn solve_harness_in_workspace(
         tree.clone(),
         scratch.path(),
     )?)];
+    // The turn at the server is waited for last, with the tree laid out and
+    // the shell set up, so that a call holds the endpoint's slot only for the
+    // work that asks it; the run's deadline starts once it is held, and every
+    // request of the run goes out under it.
+    let (_turn, model) = crate::solve::admitted(model, &options.solve).await?;
     let engine = engine(&tree, model, &options, &shell, false)?;
     let harness = engine.load_harness_from_str(harness)?;
     let declares_task = harness

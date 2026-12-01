@@ -142,7 +142,7 @@ impl Critic {
         let solution = runtime.block_on(solve(
             &question,
             &ResolvedEnvironment::ClosedBook,
-            self.model.provider.clone(),
+            self.model.provider(),
             options,
         ))?;
         let (conclusion, usage) = (solution.conclusion, solution.usage);

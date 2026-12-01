@@ -101,7 +101,7 @@ pub fn judge(
     keys: &[Key],
 ) -> anyhow::Result<Verdict> {
     let call = TypedCall::<Verdict>::new("prescreen", TASK, ROLE, DEADLINE)
-        .max_output_tokens(MAX_OUTPUT_TOKENS)
+        .reply_cap(MAX_OUTPUT_TOKENS)
         .repairs(1);
     ctx.block_on(call.run(
         model,

@@ -191,7 +191,7 @@ impl<T: DeserializeOwned + JsonSchema + Send + 'static> TypedCall<T> {
             method = method.postcondition(check);
         }
         let session = TypedSession {
-            provider: Arc::clone(&model.provider),
+            provider: model.provider(),
             method,
             bounds,
         };
@@ -210,7 +210,8 @@ impl<T: DeserializeOwned + JsonSchema + Send + 'static> TypedCall<T> {
     }
 }
 
-/// A typed call ready to run, on an engine built once.
+/// A typed call ready to run: each call builds the engine it runs on, under the
+/// turn it takes at the model's endpoint.
 pub struct TypedSession<T> {
     provider: Arc<dyn ModelProvider>,
     method: Method<T>,

@@ -391,7 +391,7 @@ fn solve_with_retries(
             &setup.workspace.env,
             &setup.workspace.archive,
             shown,
-            setup.model.provider.clone(),
+            setup.model.provider(),
             bounds,
             protocol,
         ));

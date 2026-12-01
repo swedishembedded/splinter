@@ -453,11 +453,7 @@ impl Runtime {
             model: reference.to_string(),
             detail: format!("{e:#}"),
         })?;
-        Ok(provider.map(|provider| {
-            let mut resampled = model;
-            resampled.provider = provider;
-            resampled
-        }))
+        Ok(provider.map(|provider| model.map_provider(|_| provider)))
     }
 
     /// Drops every model loaded for `reference`, whatever adapter it was on:

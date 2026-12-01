@@ -25,8 +25,7 @@ use std::process::Command;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
-use splinter_agent::limit::EndpointLimits;
-use splinter_agent::solve::{Model, SolveOptions};
+use splinter_agent::solve::SolveOptions;
 use splinter_agent::work::{solve_in_workspace, WorkOptions, WorkProtocol};
 use splinter_core::experience::Task;
 use splinter_sandbox::host::DEFAULT_SEARCH_PATH;
@@ -111,7 +110,7 @@ fn git(dir: &Path, args: &[&str]) {
 
 /// A one-file repository archived as a snapshot, and the workspace of it in
 /// the process sandbox.
-fn workspace() -> (tempfile::TempDir, PathBuf, WorkspaceEnvironment) {
+pub(crate) fn workspace() -> (tempfile::TempDir, PathBuf, WorkspaceEnvironment) {
     let root = tempfile::tempdir().unwrap();
     let repo = root.path().join("origin");
     std::fs::create_dir_all(&repo).unwrap();
@@ -219,67 +218,4 @@ async fn the_harness_state_is_not_a_directory_the_solver_can_read() {
     assert!(seen.contains("sealed"), "{seen}");
     let diff = String::from_utf8(solved.patch.diff).unwrap();
     assert!(!diff.contains(".sven"), "{diff}");
-}
-
-/// A server that answers each request after a pause.
-struct Slow(Duration);
-
-#[async_trait::async_trait]
-impl ModelProvider for Slow {
-    fn name(&self) -> &str {
-        "slow"
-    }
-    fn model_name(&self) -> &str {
-        "worker-1"
-    }
-    async fn complete(&self, _req: CompletionRequest) -> anyhow::Result<ResponseStream> {
-        tokio::time::sleep(self.0).await;
-        Ok(Box::pin(futures::stream::iter(vec![
-            Ok(ResponseEvent::TextDelta("yes".into())),
-            Ok(ResponseEvent::Done),
-        ])))
-    }
-}
-
-/// With one slot and a reply a little under the deadline, two episodes asking
-/// at once each conclude: the second does not spend its deadline in the queue.
-#[tokio::test]
-async fn a_worker_waiting_for_its_endpoints_turn_does_not_spend_its_deadline() {
-    let (_root, archive, environment) = workspace();
-    let record = ResolvedEnvironment::Workspace(environment.clone())
-        .record()
-        .unwrap();
-    let task = Task::new("workspace-change", vec![], record, "Fix app.txt.", vec![]).unwrap();
-    let limits = EndpointLimits::default();
-    let model = Model::new(
-        Arc::new(Slow(Duration::from_millis(700))),
-        "scripted/worker",
-    )
-    .with_slots(1)
-    .limited_by(&limits, "server");
-    let answered = WorkProtocol {
-        answer_file: Some("answers/reply.txt".into()),
-        ..WorkProtocol::default()
-    };
-    let episode = || {
-        solve_in_workspace(
-            &task,
-            &environment,
-            &archive,
-            &[],
-            model.provider.clone(),
-            WorkOptions::new(model.solving(SolveOptions::new(Duration::from_secs(1)))),
-            &answered,
-        )
-    };
-
-    let (first, second) = tokio::join!(episode(), episode());
-
-    for solved in [first.unwrap(), second.unwrap()] {
-        assert_eq!(
-            solved.solution.conclusion,
-            sven_sdk::RunConclusion::Success,
-            "the episode spent its deadline waiting for the server"
-        );
-    }
 }

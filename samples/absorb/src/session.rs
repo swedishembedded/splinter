@@ -300,7 +300,7 @@ impl Simulator {
         let rules = Arc::new(Mutex::new(Rules::default()));
         let checked = Arc::clone(&rules);
         let session = TypedCall::<Said>::new("say_next", USER_TASK, USER_ROLE, MESSAGE_DEADLINE)
-            .max_output_tokens(MESSAGE_MAX_OUTPUT_TOKENS)
+            .reply_cap(MESSAGE_MAX_OUTPUT_TOKENS)
             .postcondition(move |said: &Said| {
                 let rules = checked.lock().map_err(|e| e.to_string())?;
                 refuse_message(said.message.trim(), &rules)
@@ -574,7 +574,7 @@ pub async fn converse(
             interlocutor: user,
             turns,
         },
-        policy.provider.clone(),
+        policy.provider(),
         policy.solving(SolveOptions::new(TURN_DEADLINE)),
     )
     .await?;

@@ -359,8 +359,9 @@ pub enum SolveError {
 /// experience's provenance names as its solver).
 #[derive(Clone)]
 pub struct Model {
-    /// The model.
-    pub provider: Arc<dyn ModelProvider>,
+    /// The model's own provider, as its owner left it (wrappers included),
+    /// before any endpoint limit; asked through [`Self::provider`].
+    provider: Arc<dyn ModelProvider>,
     /// Its identity.
     pub identity: String,
     /// The longest silence it may keep between two chunks of a streamed
@@ -383,14 +384,12 @@ pub struct Model {
     /// (the slots of the batching server it launched); `None` leaves the
     /// width to the reference the model is asked for by. See [`Self::slots`].
     declared_slots: Option<usize>,
-    /// Whether the endpoint limit enforces [`Self::first_response`] from the
-    /// moment a request is sent ([`Self::limited_by`]), so sven's own clock,
-    /// which also counts the wait for the endpoint's turn, is left to the
-    /// run's deadline.
-    first_response_after_turn: bool,
-    /// How a call takes its turn at the server before its deadline starts,
-    /// when the model is limited ([`Self::limited_by`]).
-    gate: Option<crate::limit::Gate>,
+    /// The endpoint this model is limited to ([`Self::limited_by`]): it
+    /// enforces [`Self::first_response`] from the moment a request is sent, so
+    /// sven's own clock, which also counts the wait for the endpoint's turn,
+    /// is left to the run's deadline, and a call takes its turn there before
+    /// its deadline starts.
+    endpoint: Option<crate::limit::Endpoint>,
     /// Where sessions asking this model keep sven's audit trail, set by the
     /// host to a file in its run state ([`Self::with_audit_log`]).
     audit_log: Option<PathBuf>,
@@ -408,8 +407,7 @@ impl Model {
             system: None,
             sampling: None,
             declared_slots: None,
-            first_response_after_turn: false,
-            gate: None,
+            endpoint: None,
             audit_log: None,
         }
     }
@@ -418,20 +416,42 @@ impl Model {
     /// declares slots, together with every other model asking `endpoint`. Its
     /// first-byte limit then runs from the moment a request is sent and not
     /// from the moment it asks for its turn: a server that is busy with
-    /// others' requests is not a dead one.
+    /// others' requests is not a dead one. The limits it states, before or
+    /// after this, are read when a request or a call's turn is made.
     #[must_use]
     pub fn limited_by(mut self, limits: &crate::limit::EndpointLimits, endpoint: &str) -> Self {
-        let (provider, gate) = limits.limit(
-            endpoint,
-            self.slots(),
-            self.first_response,
-            self.stream_idle,
-            self.provider.clone(),
-        );
-        self.provider = provider;
-        self.gate = Some(gate);
-        self.first_response_after_turn = true;
+        self.endpoint = Some(limits.endpoint(endpoint, self.slots()));
         self
+    }
+
+    /// The provider to ask this model through: its own, and, when it is
+    /// limited ([`Self::limited_by`]), under its endpoint's slots.
+    #[must_use]
+    pub fn provider(&self) -> Arc<dyn ModelProvider> {
+        match &self.endpoint {
+            Some(endpoint) => endpoint.limited(Arc::clone(&self.provider), self.stated()),
+            None => Arc::clone(&self.provider),
+        }
+    }
+
+    /// This model with its provider replaced by what `wrap` makes of it, under
+    /// the same endpoint limit: the queue of its requests and the turn of its
+    /// calls both go through the new provider, whenever the model was limited.
+    #[must_use]
+    pub fn map_provider(
+        mut self,
+        wrap: impl FnOnce(Arc<dyn ModelProvider>) -> Arc<dyn ModelProvider>,
+    ) -> Self {
+        self.provider = wrap(self.provider);
+        self
+    }
+
+    /// The limits this model states for its server.
+    fn stated(&self) -> crate::limit::Stated {
+        crate::limit::Stated {
+            first_byte: self.first_response,
+            idle: self.stream_idle,
+        }
     }
 
     /// This model, its sessions keeping sven's audit trail in `path`.
@@ -496,8 +516,11 @@ impl Model {
     #[must_use]
     pub fn transport(&self, mut options: SolveOptions) -> SolveOptions {
         options.stream_idle = self.stream_idle;
-        options.gate.clone_from(&self.gate);
-        options.first_response = if self.first_response_after_turn {
+        options.gate = self
+            .endpoint
+            .as_ref()
+            .map(|endpoint| endpoint.gate(Arc::clone(&self.provider), self.stated()));
+        options.first_response = if self.endpoint.is_some() {
             // The limit is enforced by the provider once the request is sent.
             Some(options.deadline)
         } else {

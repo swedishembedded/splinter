@@ -500,7 +500,7 @@ impl Run<'_> {
             };
             let asked = self.ask(self.writer, &request, |writer| {
                 let call = TypedCall::<Article>::new("write_article", TASK, ROLE, REQUEST_DEADLINE)
-                    .max_output_tokens(MAX_ARTICLE_TOKENS)
+                    .reply_cap(MAX_ARTICLE_TOKENS)
                     .repairs(1);
                 writer.call_measured(call, &shown)
             })?;

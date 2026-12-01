@@ -535,9 +535,9 @@ async fn answer_prompted_async(
     let options = model.solving(options);
     let environment = ResolvedEnvironment::ClosedBook;
     let solution = match prompt {
-        None => solve(task, &environment, model.provider.clone(), options).await?,
+        None => solve(task, &environment, model.provider(), options).await?,
         Some(prompt) => {
-            solve_prompted(task, prompt, &environment, model.provider.clone(), options).await?
+            solve_prompted(task, prompt, &environment, model.provider(), options).await?
         }
     };
     if cancel.is_cancelled() {
