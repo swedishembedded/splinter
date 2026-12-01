@@ -26,12 +26,13 @@ use splinter_core::source::{CapturedSource, Origin, PartContent};
 use splinter_knowledge::tasks::propose::{ProposalRequest, ProposeError, Proposed, TaskProposer};
 use splinter_knowledge::tasks::reply::Reply;
 use splinter_knowledge::tasks::{
-    Catalogue, ModelTaskGenerator, Rejection, SourceText, MAX_LISTED_CHARS, MAX_LISTED_INSTRUCTIONS,
+    Catalogue, GenerationPolicy, ModelTaskGenerator, Rejection, SourceText, MAX_LISTED_CHARS,
+    MAX_LISTED_INSTRUCTIONS,
 };
 use splinter_store::sources::SourceStore;
 use splinter_store::StateRoot;
 
-const CONTEXT_TOKENS: usize = 4000;
+const CONTEXT_TOKENS: usize = 8000;
 /// What the client keeps for a reply at the least, and the share of the rest
 /// it keeps at most.
 const MIN_REPLY_TOKENS: usize = 256;
@@ -84,6 +85,11 @@ fn fit_dir(test: &str) -> std::path::PathBuf {
 }
 
 fn document(test: &str) -> SourceText {
+    document_of(test, 400)
+}
+
+/// A document of `stations` sentences.
+fn document_of(test: &str, stations: usize) -> SourceText {
     let dir = fit_dir(test);
     let _ = std::fs::remove_dir_all(&dir);
     let store = SourceStore::new(&splinter_store::workspace::Workspace::at(&StateRoot::new(
@@ -92,7 +98,7 @@ fn document(test: &str) -> SourceText {
     // One long paragraph of short sentences: it is cut to the room a window
     // has, so each window is packed close to its budget and any room the
     // sizing does not reserve is used.
-    let paragraph: String = (1..=400)
+    let paragraph: String = (1..=stations)
         .map(|k| format!("Station {k} logs its pump pressure every hour. "))
         .collect();
     let captured = CapturedSource::new(
@@ -224,4 +230,82 @@ async fn a_request_asks_for_no_longer_a_reply_than_the_context_leaves_beside_its
             "{cap} tokens of reply asked for in a context of {CONTEXT_TOKENS}"
         );
     }
+}
+
+/// A model that records what a request costs when every repair its policy
+/// allows is sent: the request, then for each repair the malformed reply it
+/// may have written (as long as the reply cap lets it) and the correction
+/// the client appends, counted as the client's input gate counts them.
+struct Repaired {
+    estimates: Mutex<Vec<usize>>,
+}
+
+/// The correction a repair turn appends, at its longest: the client's fixed
+/// words and the parse error it quotes.
+/// A context that holds two repairs of a full reply beside a window.
+const REPAIR_CONTEXT_TOKENS: usize = 16000;
+
+const CORRECTION_BYTES: usize = 400;
+
+#[async_trait]
+impl TaskProposer for Repaired {
+    fn identity(&self) -> &str {
+        "repaired"
+    }
+
+    async fn propose(&self, request: &ProposalRequest<'_>) -> Result<Proposed, ProposeError> {
+        let schema = serde_json::to_string(&schema_for!(Reply)).unwrap().len();
+        let reply_bytes = request.max_output_tokens.unwrap() as usize * 40 / 11;
+        let bytes = request.brief.len()
+            + request.input.to_string().len()
+            + schema
+            + CALL_FRAMING_BYTES
+            + request.repairs as usize * (reply_bytes + CORRECTION_BYTES);
+        self.estimates.lock().unwrap().push(bytes * 11 / 40);
+        Ok(Proposed::Declined {
+            rejection: Rejection::WrongForm,
+            detail: "scripted".into(),
+        })
+    }
+}
+
+/// A request that is sent back for repair carries the malformed reply and the
+/// correction beside the prompt: the sizing reserves them for every repair the
+/// policy allows, so the last repair still fits the context.
+#[tokio::test]
+async fn a_repaired_request_stays_within_the_context() {
+    let text = document_of("repairs", 1500);
+    let catalogue = Catalogue::builtin();
+    let kinds = [catalogue.get("recall").unwrap()];
+    let model = Arc::new(Repaired {
+        estimates: Mutex::new(Vec::new()),
+    });
+    let store = SourceStore::new(&splinter_store::workspace::Workspace::at(&StateRoot::new(
+        fit_dir("repairs"),
+    )));
+    let policy = GenerationPolicy {
+        repairs: 2,
+        ..GenerationPolicy::default()
+    };
+    let generator = ModelTaskGenerator::new(model.clone(), store)
+        .with_policy(policy)
+        .with_context(Some(REPAIR_CONTEXT_TOKENS as u32));
+    let windows = generator
+        .shown_windows(&text, &kinds, 50, None, Some(REPAIR_CONTEXT_TOKENS as u32))
+        .unwrap();
+    assert!(windows.len() > 1, "the document needs several windows");
+    for window in &windows {
+        generator
+            .generate_avoiding(window, &kinds, &BTreeMap::new(), &[])
+            .await
+            .unwrap();
+    }
+
+    let usable = REPAIR_CONTEXT_TOKENS - MIN_REPLY_TOKENS;
+    let budget = usable - usable / REPLY_SHARE;
+    let worst = *model.estimates.lock().unwrap().iter().max().unwrap();
+    assert!(
+        worst <= budget,
+        "a repaired request cost {worst} tokens of the {budget} the context leaves for input"
+    );
 }

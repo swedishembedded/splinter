@@ -26,7 +26,7 @@ use splinter_pipelines::tasks::{generate, Generation};
 
 /// The generator's context, small enough that eight of the sections below do
 /// not fit a request beside the brief.
-const CONTEXT_TOKENS: u32 = 3500;
+const CONTEXT_TOKENS: u32 = 7500;
 
 /// The sections of the document, in as many requests as a pass may make at
 /// three sections each (the title is a section of its own).

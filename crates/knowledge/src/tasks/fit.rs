@@ -12,7 +12,8 @@
 //! A request carries the kind's brief, the reply's schema and the sections of
 //! its window; a model whose context cannot hold them refuses the request.
 //! [`ModelTaskGenerator::shown_windows`] sizes each window to what the
-//! context leaves after the brief and the room a reply needs: fewer sections
+//! context leaves after the brief, the room a reply needs and the room the
+//! repairs a reply may be sent back for take: fewer sections
 //! than `sections_per_request` when they do not fit, and a section longer
 //! than the whole room cut at paragraph and sentence ends
 //! ([`crate::sections::Section::cut`]). The cut sections are ranges of the
@@ -50,6 +51,15 @@ const CALL_FRAMING_BYTES: usize = 1024;
 /// it, indented.
 const SECTION_FRAMING_BYTES: usize = 96;
 
+/// What the correction a repair turn appends takes at the most: the client's
+/// fixed words and the parse error it quotes.
+const REPAIR_CORRECTION_BYTES: usize = 512;
+
+/// The least room, beside its framing, a window must have to be worth a
+/// request: where the brief, the reply and the repairs leave less, the context
+/// is too small, not the document cut into pieces no task can be written from.
+const MIN_WINDOW_BYTES: usize = 2048;
+
 /// The bytes the JSON string form of `text` takes, quotes excluded.
 fn escaped_len(text: &str) -> usize {
     serde_json::to_string(text).map_or(text.len() * 6, |s| s.len() - 2)
@@ -77,6 +87,14 @@ impl ModelTaskGenerator {
             self.policy.max_output_tokens = Some(u64::try_from(reply).unwrap_or(u64::MAX));
         }
         self
+    }
+
+    /// What a request is sent back with for repair: each repair the policy
+    /// allows keeps the malformed reply, at its longest, and a correction in
+    /// the thread the next turn is asked over.
+    fn repair_bytes(&self, reply_tokens: usize) -> usize {
+        let reply_bytes = reply_tokens * BYTES_PER_TOKEN_NUM / BYTES_PER_TOKEN_DEN;
+        self.policy.repairs as usize * (reply_bytes + REPAIR_CORRECTION_BYTES)
     }
 
     /// What every request of `kinds` over `source` carries whatever its
@@ -133,11 +151,12 @@ impl ModelTaskGenerator {
         let usable = context.saturating_sub(MIN_REPLY_TOKENS);
         let reply = self.reply_tokens(context);
         let input_bytes = usable.saturating_sub(reply) * BYTES_PER_TOKEN_NUM / BYTES_PER_TOKEN_DEN;
-        let fixed = self.fixed_request_bytes(source, kinds);
+        let fixed = self.fixed_request_bytes(source, kinds) + self.repair_bytes(reply);
         let room = input_bytes.saturating_sub(fixed);
-        if room <= SECTION_FRAMING_BYTES {
-            let request_tokens =
-                (fixed + SECTION_FRAMING_BYTES) * BYTES_PER_TOKEN_DEN / BYTES_PER_TOKEN_NUM;
+        if room <= SECTION_FRAMING_BYTES + MIN_WINDOW_BYTES {
+            let request_tokens = (fixed + SECTION_FRAMING_BYTES + MIN_WINDOW_BYTES)
+                * BYTES_PER_TOKEN_DEN
+                / BYTES_PER_TOKEN_NUM;
             return Err(GenerateError::ContextTooSmall {
                 context_tokens: context,
                 needed_tokens: request_tokens + reply + MIN_REPLY_TOKENS,

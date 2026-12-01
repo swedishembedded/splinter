@@ -483,7 +483,7 @@ fn input_budget(context_tokens: u32) -> usize {
 /// of the document is still shown.
 #[test]
 fn a_window_is_sized_to_the_generators_context_and_every_section_is_still_covered() {
-    let context = 4300;
+    let context = 6500;
     let text = (1..=7)
         .map(|k| logged(k, 20))
         .collect::<Vec<_>>()
@@ -511,7 +511,7 @@ fn a_window_is_sized_to_the_generators_context_and_every_section_is_still_covere
 /// not failed, and what a task cites still resolves in the whole document.
 #[test]
 fn a_section_over_the_budget_is_cut_and_its_evidence_resolves_in_the_whole_document() {
-    let context = 4300;
+    let context = 6500;
     let text = (1..=6).map(|k| logged(k, 20)).collect::<Vec<_>>().join(" ") + "\n";
     assert!(!text.trim().contains("\n\n"), "one section");
     let recipe = single("catalogues/plant.yaml", "");
@@ -736,7 +736,7 @@ fn the_sides_of_a_task_split_are_complementary_and_share_no_near_duplicate() {
 /// small window holds a few of.
 fn long_document() -> String {
     (1..=7)
-        .map(|k| logged(k, 40))
+        .map(|k| logged(k, 120))
         .collect::<Vec<_>>()
         .join("\n\n")
 }
@@ -757,7 +757,7 @@ fn generated_from(text: &str, room: &Room) -> Result<tempfile::TempDir, String> 
 /// as the client's own gate would refuse them.
 #[test]
 fn a_window_is_sized_to_the_context_the_server_lists_when_the_provider_has_not_learned_it() {
-    let context = 4300;
+    let context = 6500;
     let room = Room::serving(pump_teacher(), "Any answer.", |teacher| {
         teacher.served_context_tokens = Some(context);
         teacher.refuses_over = Some(context);
@@ -769,12 +769,15 @@ fn a_window_is_sized_to_the_context_the_server_lists_when_the_provider_has_not_l
     assert_eq!(ids(&dir.path().join("generated")).len(), 7, "every section");
 }
 
-/// A server that says nothing of its context and refuses a request over it
-/// has the window shown again over half the room, not the item failed.
+/// A server that holds less context than it states and refuses a request over
+/// it has the window shown again over half the room, not the item failed.
 #[test]
 fn a_window_a_server_refuses_for_its_size_is_shown_again_over_half_the_room() {
-    let context = 3600;
+    let context = 4500;
+    // The provider states a context of 16000 tokens and the server holds
+    // less, as a server started with a smaller `--ctx` than the model's does.
     let room = Room::serving(pump_teacher(), "Any answer.", |teacher| {
+        teacher.context_tokens = Some(16_000);
         teacher.refuses_over = Some(context);
     });
     let dir = generated_from(&long_document(), &room).unwrap();
