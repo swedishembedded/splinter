@@ -217,7 +217,7 @@ mod binding_spec {
             model: "m".into(),
             protocol: Protocol::Openai,
             url: url.map(str::to_owned),
-            token_env: None,
+            token_file: None,
             drop_headers: Vec::new(),
             driver: None,
         }
