@@ -164,6 +164,36 @@ impl Bindings {
         self
     }
 
+    /// Binds a draw to every seed parameter of `recipe_text` that has no
+    /// default and no binding (an integer parameter named `seed` or ending in
+    /// `_seed`), so that an unstated seed is never a fixed one: the draws are
+    /// written into the bound recipe, which the run keeps, and returned so
+    /// that the caller can say them and passing them back reproduces the run.
+    ///
+    /// # Errors
+    /// The text is not a v2 recipe.
+    pub fn draw_seeds(
+        &mut self,
+        recipe_text: &str,
+        mut draw: impl FnMut() -> u64,
+    ) -> Result<Vec<(String, u64)>, RecipeError> {
+        let recipe = graph::parse(recipe_text)?;
+        let mut drawn = Vec::new();
+        for (name, spec) in &recipe.params {
+            let is_seed = name == "seed" || name.ends_with("_seed");
+            if is_seed
+                && spec.kind == graph::ParamType::Integer
+                && spec.default.is_none()
+                && !self.params.contains_key(name)
+            {
+                let seed = draw();
+                self.params.insert(name.clone(), Value::from(seed));
+                drawn.push((name.clone(), seed));
+            }
+        }
+        Ok(drawn)
+    }
+
     /// The host paths bound to inputs, as a run captures them.
     #[must_use]
     pub fn bound_inputs(&self) -> BoundInputs {

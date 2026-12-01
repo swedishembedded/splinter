@@ -332,3 +332,49 @@ fn an_input_inside_the_run_directory_is_refused() {
         .to_string();
     assert!(refused.contains("inside the run directory"), "{refused}");
 }
+
+/// A recipe whose parameters are two seeds, one stated by a default, and
+/// another integer that is no seed.
+const SEEDED: &str = "schema: splinter.recipe/v2
+name: seeded
+params:
+  seed: { type: integer }
+  train_seed: { type: integer }
+  fixed_seed: { type: integer, default: 3 }
+  steps: { type: integer }
+stages: []
+";
+
+/// A seed the person running did not state is drawn, so a run never repeats
+/// by accident; the draw is written into the bound recipe, so the run
+/// records it, and is reported, so passing it back reproduces the run. A
+/// stated seed, a seed with a default and a parameter that is no seed are
+/// left alone.
+#[test]
+fn a_seed_left_unstated_is_drawn_reported_and_recorded_in_the_bound_recipe() {
+    let mut bound = Bindings::default();
+    bound.bind_param("train_seed=9").unwrap();
+    let mut next = 100;
+    let drawn = bound
+        .draw_seeds(SEEDED, || {
+            next += 1;
+            next
+        })
+        .unwrap();
+    assert_eq!(drawn, [("seed".to_owned(), 101)]);
+    assert_eq!(bound.params["seed"], 101);
+    assert_eq!(bound.params["train_seed"], 9, "a stated seed stands");
+
+    // Only the parameter that is no seed is still missing; the draw is in
+    // the text the run locks.
+    let problems = apply(SEEDED, &bound).unwrap_err().0.join("\n");
+    assert_eq!(
+        problems,
+        "parameter steps has no value: give --param steps=VALUE"
+    );
+    bound.bind_param("steps=5").unwrap();
+    let text = apply(SEEDED, &bound).unwrap();
+    let recipe = graph::parse(&text).unwrap();
+    assert_eq!(recipe.params["seed"].default, Some(Value::from(101)));
+    assert_eq!(recipe.params["fixed_seed"].default, Some(Value::from(3)));
+}

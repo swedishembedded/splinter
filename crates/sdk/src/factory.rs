@@ -263,7 +263,13 @@ pub fn resolve_recipe(
             })?
         }
     };
-    let bound = apply(&text, bindings)?;
+    let mut bindings = bindings.clone();
+    for (name, seed) in bindings.draw_seeds(&text, || splinter_model::seed::draw().value())? {
+        eprintln!(
+            "no --param {name} given, using seed {seed} (pass --param {name}={seed} to reproduce)"
+        );
+    }
+    let bound = apply(&text, &bindings)?;
     Ok(resolve_bound(
         &config.working_dir,
         &bound,

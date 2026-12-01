@@ -499,10 +499,17 @@ fn a_standard_workflow_is_planned_on_its_own_and_names_everything_it_still_needs
         "input attempts is not bound",
         "input exams is not bound",
         "model role student is not bound",
-        "parameter holdout_seed has no value",
+        "parameter exam_plan has no value",
     ] {
         assert!(text.contains(missing), "{missing:?} in {text}");
     }
+    // A seed that is not given is drawn and said, never a stated default,
+    // so it is not among what is missing.
+    assert!(
+        text.contains("no --param holdout_seed given, using seed")
+            && !text.contains("holdout_seed has no value"),
+        "{text}"
+    );
     let (code, text) = repo.run(&["plan", "std:nothing@1"]);
     assert_ne!(code, 0, "{text}");
     assert!(text.contains("no standard workflow nothing@1"), "{text}");
