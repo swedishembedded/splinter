@@ -109,6 +109,8 @@ pub mod voice;
 pub mod work;
 pub mod workspace_episode;
 mod workspace_shell;
+#[cfg(test)]
+mod wrapped;
 
 pub use sven_sdk as sven;
 pub use sven_sdk::schemars;

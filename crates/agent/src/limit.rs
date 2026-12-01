@@ -74,6 +74,14 @@ impl ModelProvider for Limited {
         self.inner.model_name()
     }
 
+    fn endpoint_host(&self) -> Option<String> {
+        self.inner.endpoint_host()
+    }
+
+    fn is_local(&self) -> bool {
+        self.inner.is_local()
+    }
+
     async fn complete(&self, request: CompletionRequest) -> anyhow::Result<ResponseStream> {
         // The semaphore is never closed, so acquiring fails only if it were.
         let permit = Arc::clone(&self.semaphore).acquire_owned().await?;

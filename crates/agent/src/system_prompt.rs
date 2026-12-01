@@ -62,6 +62,14 @@ impl ModelProvider for UnderSystemPrompt {
         self.inner.model_name()
     }
 
+    fn endpoint_host(&self) -> Option<String> {
+        self.inner.endpoint_host()
+    }
+
+    fn is_local(&self) -> bool {
+        self.inner.is_local()
+    }
+
     async fn complete(&self, request: CompletionRequest) -> anyhow::Result<ResponseStream> {
         self.inner
             .complete(under_system_prompt(&self.system, request))
@@ -147,6 +155,14 @@ impl ModelProvider for Addended {
 
     fn model_name(&self) -> &str {
         self.inner.model_name()
+    }
+
+    fn endpoint_host(&self) -> Option<String> {
+        self.inner.endpoint_host()
+    }
+
+    fn is_local(&self) -> bool {
+        self.inner.is_local()
     }
 
     async fn complete(&self, request: CompletionRequest) -> anyhow::Result<ResponseStream> {

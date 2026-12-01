@@ -151,6 +151,14 @@ impl ModelProvider for RepetitionGuard {
         self.inner.model_name()
     }
 
+    fn endpoint_host(&self) -> Option<String> {
+        self.inner.endpoint_host()
+    }
+
+    fn is_local(&self) -> bool {
+        self.inner.is_local()
+    }
+
     async fn complete(&self, request: CompletionRequest) -> anyhow::Result<ResponseStream> {
         if self.stagnated(&request) {
             // The run was just cancelled; it ends without an answer.

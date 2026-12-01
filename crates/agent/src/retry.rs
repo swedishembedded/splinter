@@ -103,6 +103,14 @@ impl ModelProvider for Retrying {
         self.inner.model_name()
     }
 
+    fn endpoint_host(&self) -> Option<String> {
+        self.inner.endpoint_host()
+    }
+
+    fn is_local(&self) -> bool {
+        self.inner.is_local()
+    }
+
     async fn complete(&self, request: CompletionRequest) -> anyhow::Result<ResponseStream> {
         let mut pause = self.first_pause;
         for attempt in 0..=self.retries {

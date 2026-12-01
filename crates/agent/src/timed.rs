@@ -58,6 +58,14 @@ impl ModelProvider for Timed {
         self.inner.model_name()
     }
 
+    fn endpoint_host(&self) -> Option<String> {
+        self.inner.endpoint_host()
+    }
+
+    fn is_local(&self) -> bool {
+        self.inner.is_local()
+    }
+
     async fn complete(&self, request: CompletionRequest) -> anyhow::Result<ResponseStream> {
         let started = Instant::now();
         let stream = self.inner.complete(request).await?;
