@@ -89,6 +89,9 @@ make samples/document-learning/learn STUDENT=brain:Qwen/Qwen3-4B TEACHER=hosted:
 
 or the program itself: `cargo run --release -p splinter-document-learning -- smoke` and
 `... -- learn --student ... --teacher ... --judge ... --out DIR --brain-endpoint URL ...`.
+It finds its corpus and facts beside its source, so it runs from any directory;
+`--corpus DIR` names another corpus, and `--out` is the only place it writes
+(`smoke` uses a scratch directory when it is not given).
 
 `smoke` needs no model, no device and no network: scripted services answer, the
 run is `train=false`, and every dataset (supervised, continued pretraining,
@@ -109,6 +112,18 @@ waits for; what is committed is kept.
 
 The numbers of a real run are recorded where DL-8 of the roadmap records them,
 with the services they were measured on; none is written here.
+
+## Serving several local models
+
+A real run with three local models pins one `brain serve` to each, so that
+no request evicts another model: `brain serve --openai PORT --checkpoint
+CHECKPOINT --ctx N --max-batch N` for the student, the teacher and the judge,
+each on its own port and under its own connection (`brain`, `teacher`,
+`judge`), and the run names them as
+`--model student=brain:... --model teacher=teacher:... --model judge=judge:...`.
+The teacher's `--ctx` sizes the windows its documents are shown through. The
+"Serving several local models" section of the manual's guide to learning from
+documents gives the whole setup, with the connections it needs.
 
 ## Reading the run
 

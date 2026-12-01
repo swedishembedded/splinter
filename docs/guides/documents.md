@@ -51,6 +51,48 @@ fails among them (the teacher's open-book answers are the passes a student that
 knows little cannot give). A call the judge fails leaves one answer out of the
 measurement, not the run.
 
+## Serving several local models
+
+A role bound to a local model is served by a brain server, and one `brain
+serve` over a model store loads a model when a request names it and evicts
+another to make room. A run whose roles are three different models asks all
+of them all the time, so on one server they swap in and out request by
+request, and each load is paid again. Pin one server to each model with
+`--checkpoint`, on its own port, and give each its own connection:
+
+```bash
+brain serve --openai 8990 --checkpoint <student checkpoint> --ctx 4096 --max-batch 4 --api-key-file KEY &
+brain serve --openai 8991 --checkpoint <teacher checkpoint> --ctx 6144 --max-batch 4 --api-key-file KEY &
+brain serve --openai 8992 --checkpoint <judge checkpoint> --ctx 6144 --max-batch 4 --api-key-file KEY &
+```
+
+```yaml
+# the machine's configuration (`splinter config`)
+connections:
+  brain:   { protocol: openai, url: "http://127.0.0.1:8990/v1", token: "env:BRAIN_KEY" }
+  teacher: { protocol: openai, url: "http://127.0.0.1:8991/v1", token: "env:BRAIN_KEY" }
+  judge:   { protocol: openai, url: "http://127.0.0.1:8992/v1", token: "env:BRAIN_KEY" }
+```
+
+```bash
+splinter run std:learning.documents@1 --input documents=DIR \
+  --model student=brain:STUDENT --model teacher=teacher:TEACHER --model judge=judge:JUDGE \
+  --out runs/learned
+```
+
+The name after the colon is the model id the server lists (`GET /v1/models`).
+`--ctx` is the context of every request to that server: the generator sizes
+each window of a document to the teacher's context (fewer sections than
+`sections_per_request` when they do not fit, a longer section cut at sentence
+ends), so a longer `--ctx` means fewer, larger requests, and a context too
+small to hold the brief and a reply is refused with the size it needs.
+`--max-batch` is how many sequences the server carries together, which is how
+many of the run's requests it answers at once; a server whose slots times
+context do not fit its devices refuses to start. A connection is one URL, so
+one server is one connection; the connection named `brain` is the one asked
+as brain's own client, which switches a reasoning model's thinking off for a
+caller that wants an answer.
+
 ## What the run does
 
 `std:learning.documents@1` is made of five workflows, each usable alone

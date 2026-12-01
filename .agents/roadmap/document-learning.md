@@ -286,6 +286,13 @@ found four defects; each has a regression test written first.
   Test: `samples/document-learning/tests/from_anywhere.rs` (the binary run from
   an empty directory, which stays empty).
 
+- Serving several local models was not documented: one `brain serve` over
+  the store evicts a model to load another on each switch, so a run with a
+  different model for each role swaps on every request. The guide
+  (`docs/guides/documents.md`) and the sample's README now show one server per
+  model (`--checkpoint`, its own port, `--ctx`, `--max-batch`) and the matching
+  `connections:`.
+
 ## The two paths every change is held to
 
 - **GPU-free smoke (minutes, in `make test`).** The factory tests on scripted
