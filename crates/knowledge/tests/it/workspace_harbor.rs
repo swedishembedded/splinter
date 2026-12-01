@@ -522,3 +522,36 @@ fn a_task_answered_in_the_reply_names_its_answer_file_and_one_outside_the_tree_i
         assert!(refused.contains("answer_file"), "{name}: {refused}");
     }
 }
+
+/// A task answered in the reply has no starting files: its environment copies
+/// nothing, and its tree is empty until the reply is written into it. A task
+/// the agent works on with tools and that copies nothing is still refused.
+#[test]
+fn a_task_answered_in_the_reply_needs_no_starting_files_and_one_worked_on_does() {
+    let rig = rig("harbor-no-files");
+    let root = rig.repo.scratch.0.join("tasks");
+    let empty = |name: &str, agent: &str| {
+        let dir = root.join(name);
+        write(
+            &dir.join("environment/Dockerfile"),
+            "FROM python:3.13-slim\nWORKDIR /workspace/repo\n",
+        );
+        write(&dir.join("instruction.md"), "What is 2 + 2?\n");
+        write(
+            &dir.join("task.toml"),
+            &format!("schema_version = \"1.4\"\n[task]\nname = \"org/{name}\"\n{agent}"),
+        );
+        write(&dir.join("tests/test.sh"), SHIPPED_REWARD);
+        dir
+    };
+    let answered = HarborTask::read(&empty(
+        "answered",
+        "[agent]\nanswer_file = \"answer.txt\"\n",
+    ))
+    .unwrap();
+    assert_eq!(answered.answer_file.as_deref(), Some("answer.txt"));
+    let refused = HarborTask::read(&empty("worked", ""))
+        .unwrap_err()
+        .to_string();
+    assert!(refused.contains("copies no files"), "{refused}");
+}

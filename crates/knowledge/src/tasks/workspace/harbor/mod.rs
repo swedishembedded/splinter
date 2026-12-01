@@ -195,6 +195,25 @@ impl HarborTask {
                 "tests/test.sh is missing (only shell verifiers run on the host)",
             );
         }
+        let answer_file = match table("agent").and_then(|agent| agent.get("answer_file")) {
+            None => None,
+            Some(toml::Value::String(path))
+                if !path.is_empty()
+                    && Path::new(path)
+                        .components()
+                        .all(|c| matches!(c, std::path::Component::Normal(_))) =>
+            {
+                Some(path.clone())
+            }
+            Some(other) => {
+                return refuse(
+                    dir,
+                    format!(
+                        "[agent] answer_file {other} is not a relative path inside the task's tree"
+                    ),
+                )
+            }
+        };
         let dockerfile = dir.join("environment/Dockerfile");
         let (layout, workdir) = if dockerfile.is_file() {
             let plan = dockerfile::parse(
@@ -208,7 +227,8 @@ impl HarborTask {
                     "the environment sets no WORKDIR to copy the repository into",
                 );
             };
-            if plan.copies.is_empty() {
+            // A task answered in the reply starts from an empty tree: the reply is the one file written into it.
+            if plan.copies.is_empty() && answer_file.is_none() {
                 return refuse(dir, "the environment copies no files");
             }
             (Layout::Built(plan), workdir)
@@ -233,25 +253,6 @@ impl HarborTask {
             .map(str::to_string)
             .or_else(|| dir.file_name().map(|n| n.to_string_lossy().into_owned()))
             .unwrap_or_default();
-        let answer_file = match table("agent").and_then(|agent| agent.get("answer_file")) {
-            None => None,
-            Some(toml::Value::String(path))
-                if !path.is_empty()
-                    && Path::new(path)
-                        .components()
-                        .all(|c| matches!(c, std::path::Component::Normal(_))) =>
-            {
-                Some(path.clone())
-            }
-            Some(other) => {
-                return refuse(
-                    dir,
-                    format!(
-                        "[agent] answer_file {other} is not a relative path inside the task's tree"
-                    ),
-                )
-            }
-        };
         Ok(Self {
             dir: dir.to_path_buf(),
             name,
