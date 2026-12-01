@@ -144,13 +144,15 @@ fn stages_asking_one_endpoint_together_never_exceed_its_slots() {
 /// the endpoint's turn: with one slot and verdicts that take most of a
 /// deadline, two stages asking the judge at once both measure every answer
 /// (each verdict waits for the other stage's, so a deadline that counted the
-/// wait would drop one).
+/// wait would drop one). A verdict takes well over half of the deadline and
+/// two in a row exceed it, so the slack that remains is what a loaded machine
+/// may add before a verdict that did not wait is dropped.
 #[test]
 fn a_verdict_waiting_for_its_endpoints_turn_does_not_spend_its_deadline() {
     let server = Arc::new(Server {
         in_flight: AtomicUsize::new(0),
         peak: AtomicUsize::new(0),
-        pause: Duration::from_millis(600),
+        pause: Duration::from_millis(1400),
         asked: AtomicUsize::new(0),
         reply: "PASS it says what the reference says",
     });
@@ -169,9 +171,9 @@ fn a_verdict_waiting_for_its_endpoints_turn_does_not_spend_its_deadline() {
         "{}  - id: recalibrated
     uses: judge.calibrate
     inputs: {{ answers: [$stages.answered.answers] }}
-    with: {{ judge: judge, seed: 4, min_passes: 2, min_fails: 2, deadline_seconds: 1 }}
+    with: {{ judge: judge, seed: 4, min_passes: 2, min_fails: 2, deadline_seconds: 2 }}
 ",
-        CALIBRATED.replace("min_fails: 2", "min_fails: 2, deadline_seconds: 1")
+        CALIBRATED.replace("min_fails: 2", "min_fails: 2, deadline_seconds: 2")
     );
     let (dir, result) = run(
         &docs(),
