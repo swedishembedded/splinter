@@ -394,7 +394,10 @@ impl Execute for Calibrate {
         });
         let (calibration, measurements) = measured?;
         // A call the judge failed leaves its answer out of the measurement;
-        // what remains must still hold the labels a calibration needs.
+        // what remains must still hold the labels a calibration needs. The
+        // labels sufficed, so a shortfall here is the judge's outage, not a
+        // fact of the run: the stage fails and a resume asks again, rather
+        // than commit a product that leaves the judged kinds out for good.
         let answered = |label| {
             measurements
                 .iter()
@@ -404,21 +407,20 @@ impl Execute for Calibrate {
         };
         let (passes, fails) = (answered(Outcome::Pass), answered(Outcome::Fail));
         if passes < p.min_passes || fails < p.min_fails {
-            return uncalibrated(
-                call,
-                &Shortfall {
-                    n: controls.len(),
-                    passes,
-                    fails,
-                    needed_passes: p.min_passes,
-                    needed_fails: p.min_fails,
-                    cause: format!(
-                        "the judge answered {passes} passes and {fails} fails of the {} labelled answers it was asked about ({} failed)",
-                        controls.len(),
-                        measurements.iter().filter(|m| m.is_err()).count()
-                    ),
-                },
-            );
+            let failed: Vec<String> = measurements
+                .iter()
+                .filter_map(|m| m.as_ref().err().map(ToString::to_string))
+                .collect();
+            return Err(format!(
+                "judge role {} answered {passes} passes and {fails} fails of the {} labelled answers it was asked about \
+                 ({} calls failed, the first: {}); a calibration needs {} passes and {} fails",
+                p.judge,
+                controls.len(),
+                failed.len(),
+                failed.first().map_or("none", String::as_str),
+                p.min_passes,
+                p.min_fails
+            ));
         }
         write(&call.out.join(CALIBRATION_FILE), &calibration)?;
         let lines: Vec<String> = ids

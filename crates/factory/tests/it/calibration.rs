@@ -118,6 +118,30 @@ fn a_judge_call_that_fails_leaves_one_answer_out_of_the_calibration() {
     );
 }
 
+/// A judge that answers too few of the labelled answers is an outage, not a
+/// fact of the run: the labels sufficed, so the stage fails, which a resume
+/// computes again, and commits no record that the judge was uncalibrated.
+#[test]
+fn a_judge_that_fails_its_calls_fails_the_stage_and_is_not_recorded_uncalibrated() {
+    let repo = docs();
+    let down = Scripted::refusing(|_| "PASS".into(), |_| true);
+    let roles = Roles::new([
+        ("org/author", author()),
+        ("org/student", student()),
+        ("org/judge", down),
+    ]);
+    let (dir, result) = run(
+        &repo,
+        &recipe(MODELS, CALIBRATED).replace("KIND", "recall"),
+        &roles,
+        None,
+    );
+    let why = result.expect_err("a judge that answered nothing calibrated nothing");
+    assert!(why.to_string().contains("judge"), "{why}");
+    assert!(!dir.path().join("calibrated/uncalibrated.json").exists());
+    assert!(!dir.path().join("calibrated/calibration.json").exists());
+}
+
 /// The sample is drawn up to half from each label, so a small sample of
 /// answers that hold enough of both still holds enough of both, whichever
 /// seed draws it.
