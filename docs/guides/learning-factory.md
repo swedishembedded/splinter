@@ -927,7 +927,9 @@ the lock like every file a stage names; `std:catalogues/knowledge@1.yaml` when
 none is given), the stage's `kinds:` choosing among them (every kind a model can
 propose when not given). A document's sections are shown `sections_per_request`
 at a time (3 when not given), every window to every kind, at most `max_requests`
-windows of a long document (sampled from its first to its last), and a task
+windows of a long document altogether (sampled from its first to its last; a
+window a server refuses for its size and is shown again over narrower ones
+counts against the same limit), and a task
 cites a quote of its window that is resolved against the whole document, which
 its item holds. `requests_in_flight` bounds the requests of one window that are
 with the model at once (as many as its server decodes together when not given);

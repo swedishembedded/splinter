@@ -478,12 +478,8 @@ Minor findings of a later review, each with a spec written first:
   `sample` from each label in the order of the draw and fills from the rest.
   Test: `calibration::a_small_sample_keeps_enough_of_each_label_whatever_the_seed`.
 - A calibration the answers are too few to make failed the run even when no
-  answer of a teacher waits for a judge. `judge.calibrate` takes `optional`
-  (`knowledge.experience@1` sets it): then it writes `skipped.json` and a report
-  with the reason instead of refusing, and `answer.collect` holds no judge to a
-  skipped calibration. With a teacher's answer left undecided by code it still
-  refuses. The skip does not look at `min_strength`. Test:
-  `calibration::an_optional_calibration_is_skipped_only_when_the_judge_has_nothing_to_grade`.
+  answer of a teacher waits for a judge. (Superseded: a shortfall of labels
+  never fails a run; see the last review's defects below.)
 - A copy that forbids training bound only byte-identical text. Every text of the
   family of a forbidden one is now left out (`forbids_training`). Test:
   `corpus::a_document_that_forbids_training_binds_its_whole_family`.
@@ -568,7 +564,7 @@ Each has a spec written first and seen failing on the code it fixes.
   a server cut at its cap ended the run `BudgetExhausted` before it was read:
   `NoReply`, with no repair, and a repair after n tokens was given `cap - n`.
   `TypedCall` now has a `reply_cap` (the limit of every request) and a run
-  budget of `cap * (1 + repairs) + 1` (`typed::run_budget`). The scripted
+  budget of `(cap + slack) * (1 + repairs)` (`typed::run_budget`, `REPLY_SLACK_TOKENS`). The scripted
   endpoint reports `usage` on a streamed reply as brain does, which is what
   showed it: `generation_request::a_reply_cut_at_its_cap_and_sent_back_for_repair_still_fits_the_context`
   failed with "the reply was not sent back for repair". A request asked for
@@ -596,7 +592,8 @@ Each has a spec written first and seen failing on the code it fixes.
 - A server that sent its headers and then stalled held its turn until the
   run's deadline (sven's first-token clock for a limited model is the
   deadline). The endpoint limit now ends a reply that is silent for longer
-  than the first-byte limit (600 s local, 120 s hosted, or the model's own).
+  than the stream idle limit (the model's own, else sven's 300 s hosted and
+  1200 s local; the first-byte limit bounds the headers alone).
   Test: `limit::tests::a_server_that_goes_silent_after_its_headers_gives_up_its_turn`.
 - A window the server refused for its size was shown again with `max_requests`
   dropped and every kind asked again. The kinds whose requests failed are
@@ -704,21 +701,107 @@ Each has a spec written first and seen failing on the code it fixes.
   `document_template::{the_supervised_stage_rehearses_anchor_tasks_that_retention_does_not_ask,
   a_run_below_the_record_floor_ends_at_its_datasets_and_says_why}`,
   `document_learning::a_salted_anchor_draw_leaves_out_the_tasks_of_the_draw_it_excludes`.
-- An optional calibration was skipped while a task waited for the judge: a task
-  whose kind only a judge grades is turned away by the stage that answers
-  without one, so it had no attempt for `awaits_judge` to see, and with a
-  custom catalogue the calibration was left out and the task dropped as given
-  no judge. The rejection is counted
-  (`calibration::an_optional_calibration_is_not_skipped_while_a_judge_only_task_waits`).
-- `max_requests` is held over the narrower windows of a refused window; it had
-  no spec (`window_refusals::max_requests_holds_over_the_narrower_windows_of_a_refusal`:
-  16 requests with the limit dropped from the narrower windows, at most 3
-  with it).
+- `max_requests` is held over the narrower windows of a refused window
+  (`window_refusals::max_requests_holds_over_the_narrower_windows_of_a_refusal`);
+  it now bounds the document's windows altogether (below).
 - Two connections to one URL that state different `slots` are refused when the
   connections are validated, naming both
   (`machine_config::two_connections_to_one_server_with_different_slots_are_refused`).
 - The `evaluation.paired` revision stated in this ledger (2) was not the
   descriptor's (1) nor the implementation string's (3); both are 4 now.
+
+### Defects the last expert review found
+
+Each has a spec written first and seen failing on the code it fixes (the
+four that are not behaviour, the order of a trainer's calls in one spec and the
+slack of another, are specs only).
+
+- An empty replay still inflated training by `1 / (1 - share)`: the share
+  reached the epoch budget and the trainer with no record behind it, so
+  `epochs: 3` trained about 4.3 passes while the report said the dataset alone.
+  The share is dropped when the replay holds no record, for the budget and for
+  the trainer (`run/training.rs`). Test:
+  `document_template::a_base_that_passes_no_anchor_task_trains_without_replay_and_says_so`
+  (the trainer was asked a share of 0.3 over no file).
+- The endpoint limit used the first-byte limit as the silence allowed between
+  two events of a reply, tighter than sven's idle limits (300 s hosted, 1200 s
+  local, since a long prefill sends nothing) and blind to a model's stated
+  `stream_idle`. `Limited` has two clocks: first byte (headers only) and idle
+  (`limit::STREAM_IDLE_HOSTED`, `STREAM_IDLE_LOCAL`, which duplicate sven's
+  private defaults, or the model's own). A keepalive is an event and ends a
+  silence, as it does for sven: a server that sends only keepalives is bounded
+  by the run's deadline (sven's first-token clock of a limited model), since a
+  keepalive cannot be told from a prefill at work. Test:
+  `limit::tests::silence_between_events_is_bounded_by_the_idle_limit_not_the_first_byte_limit`.
+- A call's turn at an endpoint was matched to requests by an anonymous
+  counter, so a request of a call that took no turn (`agent`, `harness.call`,
+  critics) could ride an admitted call's turn, and the admitted call then
+  waited for a permit its own admission held. `Gate::admit` returns an
+  `Admission` whose `provider()` carries the turn: its requests bypass the
+  semaphore, one at a time, and every other provider queues on it. `solve`,
+  typed calls (an engine per call) and `harness.call` admit; the workspace
+  worker (`agent`) goes through the semaphore, so its deadline still counts
+  the wait. Test:
+  `limit::tests::an_unadmitted_caller_never_takes_the_turn_an_admitted_call_holds`.
+- Retention was measured on the distribution the replay rehearses. The replay
+  draws only the kinds of `replay_kinds` (default `arithmetic`; `task.anchor`
+  takes `kinds`), so `format` is never rehearsed, and `evaluation.paired`
+  (revision 5) states `by_kind` (tasks, unpaired tasks, attempts compared, both
+  pass rates and their difference) in its result and in its report, which the
+  run report carries. Limits: retention per kind is two numbers on a small
+  anchor draw and is reported, not gated; the held-out kind is one the workflow
+  names, not one the run proves is distinct in what it exercises. Tests:
+  `document_learning::an_anchor_draw_limited_to_a_kind_makes_only_that_kind_and_as_many_as_asked`,
+  `document_template::the_replay_never_holds_the_kind_retention_keeps_apart_and_retention_is_reported_by_kind`.
+- A window's failures were read through the first alone. `GenerateError::Partial`
+  keeps an error per kind, and only context refusals are shown again over
+  narrower windows; a kind that failed otherwise fails the document as that.
+  `max_requests` bounds the windows asked of a document altogether, a refused
+  window counted, and a refusal the budget leaves no request for is listed
+  among the rejected as `Unasked`. Tests:
+  `window_refusals::{a_kind_that_failed_for_another_reason_is_not_asked_again_beside_a_refused_one,
+  max_requests_bounds_the_whole_document_when_one_kind_is_refused,
+  max_requests_holds_over_the_narrower_windows_of_a_refusal}`.
+- A judge whose calibration could not make any verdict stand was still asked.
+  `CalibratedJudge` abstains without a model call when neither outcome (or,
+  where both are required, not both) reaches the precision. Test:
+  `judge_gates::a_judge_that_cannot_stand_is_not_asked_and_one_that_can_is`.
+- A shortfall of code-decided labels failed a real run at `judge.calibrate`
+  (9 passes of the 10 needed) wherever a teacher's answer waited for the judge.
+  A shortfall is now a fact of the run: the stage commits `uncalibrated.json`
+  (`n`, `passes`, `fails`, `needed_passes`, `needed_fails`) and a report that
+  says the judge was not calibrated and how many labels it needs; `optional`
+  and the text-matched `awaits_judge` are gone. `answer.collect` and
+  `task.gradable` treat the judge as abstaining on both outcomes and ask it
+  nothing, so judged-only tasks leave the exam and `min_strength` keeps their
+  answers out of the datasets. Tests:
+  `calibration::too_few_labels_leave_the_judge_uncalibrated_and_unasked_in_every_case`
+  (the judge-only case ended the run with "a calibration needs" before),
+  `document_template::too_few_code_decided_labels_leave_the_judge_uncalibrated_and_unasked_not_the_run_failed`.
+- `task.gradable` wrote no report: it writes `report.md` with what it kept and
+  left out and why (the run report carries it); the release does not restate it.
+  Test: `judge_gates::the_gradable_stage_reports_what_it_kept_and_what_it_left_out_with_reasons`.
+- Two spellings of one server counted as two: the slot check and the endpoint
+  semaphore key on `connections::server_key` (scheme, lowercase host, explicit
+  default port, no path; `localhost`, `127.0.0.1` and `[::1]` one host). Test:
+  `machine_config::one_server_spelled_differently_has_one_number_of_slots`.
+- `OutputCap` sent the estimated room as a hard `max_tokens`. brain refuses a
+  request whose prompt and `max_tokens` exceed its capacity
+  (`ReplyError::Capacity`, `context_length_exceeded`), so a room estimated a
+  little high was refused; a room is now sent less `ROOM_MARGIN_TOKENS`. A run's
+  budget is `(cap + REPLY_SLACK_TOKENS) * (1 + repairs)`. Tests:
+  `budget::tests::a_reply_is_always_sent_with_the_tighter_of_its_limit_and_the_cap_as_a_real_limit`,
+  `typed::tests::every_attempt_may_report_a_little_over_its_cap`.
+- `min_records` counted CPT blocks, so a corpus of a few long blocks halted
+  with `cpt: true`: the floor applies to the supervised stage, and continued
+  pretraining needs one block. Test:
+  `document_template::the_record_floor_counts_supervised_records_not_the_blocks_of_continued_pretraining`.
+  Replay answers are still collected before a halt is known (no stage can
+  condition them on a record count yet).
+- The lock gate hands only a 40-character lowercase revision to git. Test:
+  `scripts/gates/test-lock-pushed.py`.
+- A killed run's spec decides what was committed from the run directory, not
+  from the timing of requests, and the trainer-order spec compares a mapping.
 
 ## The two paths every change is held to
 
@@ -749,6 +832,10 @@ Each has a spec written first and seen failing on the code it fixes.
 
 ## Open
 
+- Replay answers are collected whether or not the supervised stage will halt on
+  its record floor; no stage can condition them on a record count yet.
+- The workspace worker (`agent`) is not admitted ahead of its deadline: a
+  worker's run counts its wait for the endpoint's turn.
 - Not verified: that the replay holds retention on a real run (the first run
   lost 0.92 to 0.56 before it existed), and whether a judge at pass precision
   above `min_precision` makes the exam decide; the next local run answers both.
