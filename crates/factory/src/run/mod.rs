@@ -339,6 +339,19 @@ pub struct RunManifest {
     /// How many stages ran at once.
     #[serde(default)]
     pub at_once: StagesAtOnce,
+    /// The stages that ended the run early without failing it, each with
+    /// why: the stages that depend on them did not run.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub halted: Vec<Halted>,
+}
+
+/// A stage that ended the run where it stood.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Halted {
+    /// The stage key.
+    pub stage: String,
+    /// Why, in words that name the numbers.
+    pub reason: String,
 }
 
 /// How many of a run's stages ran at once in the invocation that finished it.
@@ -601,13 +614,14 @@ impl<'a> Factory<'a> {
     /// The failing stage, recorded as failed in the run state; several
     /// that failed while running at once, [`RunError::Stages`].
     pub fn run(&mut self) -> Result<RunManifest, RunError> {
-        let (entries, at_once) = self.run_stages()?;
+        let (entries, at_once, halted) = self.run_stages()?;
         let manifest = RunManifest {
             schema: "splinter.run/1".into(),
             recipe: self.resolved.name().to_owned(),
             lock: self.resolved.lock.clone(),
             stages: entries,
             at_once,
+            halted,
         };
         write_json(&self.run.join(RUN_MANIFEST), &manifest)?;
         let report = self.run.join(REPORT_FILE);

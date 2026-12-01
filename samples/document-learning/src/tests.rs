@@ -36,7 +36,7 @@ fn the_smoke_run_makes_every_dataset_and_export_and_measures_nothing() {
     let Outcome::Completed(summary) = outcome else {
         panic!("the smoke run did not complete: {outcome:?}");
     };
-    for dataset in ["sft", "cpt", "preference", "policy"] {
+    for dataset in ["sft", "preference", "policy"] {
         assert!(
             summary.datasets.get(dataset).copied().unwrap_or(0) > 0,
             "no {dataset} dataset: {summary:?}"

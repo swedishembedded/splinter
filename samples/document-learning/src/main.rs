@@ -52,6 +52,11 @@ const EXAM_PERCENT: u32 = 35;
 /// on, for the transfer comparison.
 const TRANSFER_PERCENT: u32 = 20;
 
+/// The fewest supervised records the sample's candidate is trained on. Twelve
+/// documents make about a dozen, far below the workflow's floor for a corpus
+/// of a real size, which would end the run at its datasets.
+const MIN_RECORDS: u64 = 8;
+
 /// The sample's corpus and its facts, beside its source, so the binary finds
 /// them from any working directory.
 const CORPUS: &str = "corpus";
@@ -239,6 +244,7 @@ fn learn(args: &LearnArgs) -> Result<Outcome> {
     let mut params = vec![
         format!("exam_percent={EXAM_PERCENT}"),
         format!("transfer_percent={TRANSFER_PERCENT}"),
+        format!("min_records={MIN_RECORDS}"),
     ];
     params.extend(args.seed.map(|seed| format!("seed={seed}")));
     params.extend(args.params.iter().cloned());

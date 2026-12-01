@@ -168,6 +168,9 @@ impl Report for Ran<'_> {
             let how = if stage.computed { "computed" } else { "reused" };
             out.push_str(&format!("  {:<28} {how}\n", stage.key));
         }
+        for halted in &self.manifest.halted {
+            out.push_str(&format!("stopped: {}\n", halted.reason));
+        }
         out.push_str(&format!(
             "report: {}\n",
             self.run.join(REPORT_FILE).display()

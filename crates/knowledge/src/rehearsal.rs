@@ -152,6 +152,15 @@ impl Admission {
     }
 }
 
+/// The seed of the draw named `salt` under `seed`: the same pair gives the
+/// same seed, and another salt gives an unrelated one, so two draws of one run
+/// are not the same tasks twice.
+#[must_use]
+pub fn salted_seed(seed: u64, salt: &str) -> u64 {
+    let digest = splinter_core::digest::Digest::of(format!("{seed}:{salt}").as_bytes());
+    u64::from_str_radix(&digest.hex()[..16], 16).unwrap_or(seed)
+}
+
 /// `count` form tasks from `seed`: `arithmetic` and `format` turn about,
 /// each instance new for its numbers and subjects. The same seed and count
 /// give the same tasks.

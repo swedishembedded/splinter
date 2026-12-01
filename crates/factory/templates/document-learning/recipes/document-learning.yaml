@@ -4,8 +4,8 @@
 # A model learns what a body of documents says. The standard workflow does all of it: the documents are
 # scrubbed, deduplicated and partitioned; a teacher proposes closed-book tasks from each (the kinds are
 # catalogues/documents.yaml); the student practises, a judge is calibrated against code, and the teacher
-# answers; datasets and portable exports are written; a LoRA is trained on the documents and then on the
-# teacher's verified answers; and the candidate is released only when it answers more of the held-out
+# answers; datasets and portable exports are written; a LoRA is trained on the teacher's verified answers,
+# rehearsing the base's own answers to anchor tasks (`cpt: true` trains on the documents first); and the candidate is released only when it answers more of the held-out
 # tasks and has lost nothing. Everything is a parameter of the workflow (`splinter workflows
 # learning.documents@1` prints them); the seed is drawn and printed when it is not given.
 #   splinter run recipes/document-learning.yaml --out runs/learned
@@ -34,9 +34,11 @@ stages:
       # exam, and the judge is measured on the four passes and four fails it needs at least (10 each
       # by default, for a corpus of a real size). `practice: true` also makes the preference and
       # policy-gradient datasets of the student's own answers, which need tasks it passes on some
-      # attempts and fails on others. The exam of a corpus this small is three tasks, and the release
+      # attempts and fails on others. The standard workflow trains only on a dataset of at least `min_records`
+      # records (50 by default, for a corpus of a real size) and otherwise ends at its datasets; four documents
+      # make a dozen, so this corpus states 1. The exam of a corpus this small is three tasks, and the release
       # decides on tasks (never on attempts of one task) by a sign test that three wins pass only at
       # `alpha: 0.4` once it is divided among the three evaluations; keep the default 0.05 on a corpus
       # of a real size, where the exam holds the five tasks or more it takes.
       params: { seed: 2, train: $params.train, catalogue: catalogues/documents.yaml, transfer_percent: 25,
-                exam_percent: 60, calibration_labels: 4, practice: true, alpha: 0.4 }
+                exam_percent: 60, calibration_labels: 4, practice: true, min_records: 1, alpha: 0.4 }

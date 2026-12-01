@@ -278,6 +278,12 @@ pub struct TrainParams {
     /// datasets' records; the plain union when unset.
     #[serde(default)]
     pub replay_share: Option<f64>,
+    /// The fewest training records the dataset may hold for the stage to
+    /// train. A dataset below it is not trained on: the stage ends the run
+    /// there, as a run that asked not to train does, saying how many records
+    /// it got and the floor, and no stage that depends on it runs.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub min_records: Option<u64>,
     /// The training seed.
     pub seed: u64,
 }

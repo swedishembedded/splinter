@@ -13,7 +13,9 @@
 #
 # The teacher, the judge and the student are roles the caller binds: no model, endpoint, path or domain is written here.
 # Every role has to be bound, and the judge is a model other than the teacher and the student: a model does not grade
-# its own answers, and validation refuses a judge bound to either.
+# its own answers, and validation refuses a judge bound to either. The supervised stage rehearses the base's own
+# code-verified answers to anchor tasks that retention does not ask (replay), and a dataset with fewer training records
+# than `min_records` is not trained on: the run ends at its datasets and exports and says why.
 # A seed that is not given is drawn and printed.
 schema: splinter.recipe/v2
 name: learning.documents
@@ -21,7 +23,7 @@ summary: documents to verified tasks, datasets and exports, and a trained, evalu
 params:
   seed: { type: integer, description: "the draw of every partition, split and sample of the run" }
   train: { type: boolean, default: true, description: "train a candidate, measure it and decide its release; false stops at the datasets and exports" }
-  cpt: { type: boolean, default: true, description: "continue pretraining on the documents before the supervised stage" }
+  cpt: { type: boolean, default: false, description: "continue pretraining on the documents before the supervised stage; off until a measured run shows continued pretraining then supervised training beats supervised training alone at held retention" }
   practice: { type: boolean, default: false, description: "also make the preference and policy-gradient datasets of the student's own answers (they need tasks it passes on some attempts and fails on others)" }
   promote: { type: boolean, default: true, description: "release the candidate when it is eligible; false is an experiment that releases nothing" }
   catalogue: { type: string, default: "std:catalogues/knowledge@1.yaml" }
@@ -41,6 +43,9 @@ params:
   min_strength: { type: string, default: judged }
   max_block: { type: integer, default: 2048 }
   method: { type: string, default: lora }
+  min_records: { type: integer, default: 50, description: "the fewest training records a stage's dataset may hold for it to train; a corpus below it ends the run at its datasets and exports (as train=false does), saying how many records it got and this floor" }
+  replay_share: { type: number, default: 0.3, description: "the share of the supervised stage's training draws taken from the base's own code-verified answers to anchor tasks, so that training on a few records does not cost what the base could do" }
+  replay_tasks: { type: integer, default: 48, description: "how many anchor tasks the base answers for the supervised stage to rehearse; none is a task the retention comparison asks" }
   training: { type: object, default: { rank: 16, epochs: 3 }, description: "the trainer's parameters, for both stages (a continued adapter keeps its rank)" }
   assessment_attempts: { type: integer, default: 8 }
   anchors: { type: integer, default: 24 }
@@ -91,16 +96,34 @@ stages:
       recipe: std:knowledge.datasets@1
       params: { seed: $params.seed, cpt: $params.cpt, practice: $params.practice, max_block: $params.max_block,
                 validation_percent: $params.validation_percent, min_strength: $params.min_strength }
+  - id: replay_tasks
+    uses: task.anchor
+    when: $params.train
+    with: { seed: $params.seed, salt: replay, count: $params.replay_tasks,
+            exclude: { seed: $params.seed, count: $params.anchors } }
+  - id: replay_answers
+    uses: answer.collect
+    when: $params.train
+    foreach: $stages.replay_tasks.tasks
+    inputs: { task: $item }
+    with: { model: student }
+  - id: replay
+    uses: dataset.project
+    when: $params.train
+    inputs: { answers: [$stages.replay_answers.answers] }
+    with: { target: student, min_strength: formal, per_task: 1, seed: $params.seed }
   - id: cpt_train
     uses: model.train
     when: [$params.train, $params.cpt]
     inputs: { dataset: $stages.datasets.cpt }
-    with: { base: student, method: $params.method, params: $params.training, seed: $params.seed }
+    with: { base: student, method: $params.method, params: $params.training, min_records: $params.min_records,
+            seed: $params.seed }
   - id: sft_train
     uses: model.train
     when: $params.train
-    inputs: { dataset: $stages.datasets.sft, start: $stages.cpt_train.model }
-    with: { base: student, method: $params.method, params: $params.training, seed: $params.seed }
+    inputs: { dataset: $stages.datasets.sft, start: $stages.cpt_train.model, replay: [$stages.replay.dataset] }
+    with: { base: student, method: $params.method, params: $params.training, replay_share: $params.replay_share,
+            min_records: $params.min_records, seed: $params.seed }
   - id: assessment
     uses: recipe
     when: $params.train

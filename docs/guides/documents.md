@@ -122,9 +122,10 @@ caller that wants an answer.
 | `knowledge.datasets@1` | the supervised dataset (the teacher's verified answers; the student is shown the instruction alone), the continued-pretraining dataset (the documents themselves, cut at section boundaries into records that fit `max_block`), with `practice` the preference and policy-gradient datasets of the student's own passes and fails, and portable exports of the first two |
 | `knowledge.assessment@1` | the unmodified student's and the candidate's answers to the same tasks, as three paired comparisons: `target` (exam tasks about the trained documents), `transfer` (open-book tasks about documents never trained on, each answered with its passage shown: a control of reading unseen documents that does not decide the release) and `retention` (arithmetic and formatting tasks built by code) |
 
-With `train` (the default) the run trains the student's adapter on the documents
-(continued pretraining, unless `cpt=false`) and then on the teacher's verified
-answers, continuing the first adapter, measures the candidate with
+With `train` (the default) the run trains the student's adapter on the teacher's
+verified answers (with `cpt=true`, on the documents first, and the supervised stage
+continues that adapter), rehearsing the student's own code-verified answers to
+anchor tasks the retention comparison never asks (`replay_share`), measures the candidate with
 `knowledge.assessment@1`, and `promotion` releases it only when it improved on
 the exam and did not regress on retention. The sign test over the tasks decides
 each comparison (one pair a task, however many attempts it has: five tasks the
@@ -158,7 +159,9 @@ and any run can be repeated. The ones you will want:
 | Parameter | Default | Meaning |
 |---|---|---|
 | `train` | true | train, measure and release; false stops at the datasets and exports |
-| `cpt` | true | continue pretraining on the documents before the supervised stage |
+| `cpt` | false | continue pretraining on the documents before the supervised stage; off until a measured run shows it beats the supervised stage alone at held retention |
+| `min_records` | 50 | the fewest training records a stage's dataset may hold for it to train; a corpus below it ends the run at its datasets and exports, as `train=false` does (not a failure), and the run says how many records it got and the floor |
+| `replay_share`, `replay_tasks` | 0.3, 48 | the share of the supervised stage's training draws taken from the student's own code-verified answers to anchor tasks, and how many such tasks it answers; none is a task the retention comparison asks |
 | `practice` | false | also make the preference and policy-gradient datasets; they need tasks the student passes on some attempts and fails on others, so a small corpus may have none and the stage then fails |
 | `promote` | true | release an eligible candidate; false is an experiment that releases nothing |
 | `catalogue` | the standard one | the task kinds, a [catalogue file](../reference/tasks.md#catalogue-files) |

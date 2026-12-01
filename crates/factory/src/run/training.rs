@@ -196,10 +196,10 @@ pub(crate) fn identity(
     for replayed in stage.sources("replay") {
         inputs.push((replayed.to_owned(), factory.product(replayed)?.1.digest()));
     }
-    let share = stage
+    let train_params = stage
         .params::<crate::ops::TrainParams>()
-        .map_err(|e| stage_error(&stage.key, e))?
-        .replay_share;
+        .map_err(|e| stage_error(&stage.key, e))?;
+    let share = train_params.replay_share;
     let (params, budget) = budgeted(factory, stage, &variant)?;
     let mut parameters = json!({
         "engine": variant.engine, "base": variant.base, "method": variant.method,
@@ -218,6 +218,10 @@ pub(crate) fn identity(
     }
     if !stage.sources("replay").is_empty() {
         parameters["replay_share"] = json!(share);
+    }
+    if let Some(floor) = train_params.min_records {
+        // The floor decides whether anything is trained at all.
+        parameters["min_records"] = json!(floor);
     }
     Ok(factory.identity_of(
         &stage.versioned_operation(),
@@ -240,6 +244,16 @@ pub(crate) fn produce(
     let key = dataset_key(stage)?;
     let view = factory.view(&key);
     let dataset = dataset_of(&view)?;
+    let floor = stage
+        .params::<crate::ops::TrainParams>()
+        .map_err(|e| stage_error(&stage.key, e))?
+        .min_records;
+    if let Some(floor) = floor {
+        let records = records_in(&view.join(&dataset.train.path))?;
+        if records < floor {
+            return halt(stage, staging, records, floor);
+        }
+    }
     permit_trainer_terms(
         trainer,
         "the dataset to train on",
@@ -361,6 +375,34 @@ pub(crate) fn produce(
         &factory.stage_revisions(identity, models),
     )?;
     write_json(&staging.path().join(CANDIDATE_FILE), &candidate)
+}
+
+/// The file of a training stage that trained nothing because its dataset was
+/// below the stage's floor: the run ends at it, and stages that depend on it
+/// do not run.
+pub const HALTED_FILE: &str = "halted.json";
+
+/// Commits a product that says the stage did not train, and why, in place of
+/// a candidate.
+fn halt(stage: &PlannedStage, staging: &Staging, records: u64, floor: u64) -> Result<(), RunError> {
+    let reason = format!(
+        "{} trained nothing: its dataset holds {records} training records and the floor (min_records) is {floor}; \
+         the run ends at its datasets and exports, and nothing that depends on a trained candidate ran",
+        stage.key
+    );
+    write_json(
+        &staging.path().join(HALTED_FILE),
+        &json!({ "records": records, "floor": floor, "reason": reason }),
+    )?;
+    let report = staging.path().join("report.md");
+    std::fs::write(&report, format!("# Training stopped\n\n{reason}\n")).map_err(io(&report))
+}
+
+/// Why the training stage committed at `view` trained nothing, when it did
+/// not.
+pub(crate) fn halted(view: &std::path::Path) -> Option<String> {
+    let value: serde_json::Value = super::read_json(&view.join(HALTED_FILE)).ok()?;
+    value["reason"].as_str().map(str::to_owned)
 }
 
 /// The candidate of a committed training view.

@@ -125,3 +125,61 @@ fn the_unseen_documents_tasks_are_generated_without_a_split() {
     assert_eq!(unseen.params["params"]["split"], false);
     assert!(unseen.params["params"].get("exam_percent").is_none());
 }
+
+/// Continued pretraining stays off until a measured run shows it beats the
+/// supervised stage alone at held retention, and the parameter says so.
+#[test]
+fn continued_pretraining_is_off_by_default_until_it_is_measured_to_help() {
+    let all = graph::parse(workflow("learning.documents@1").unwrap()).unwrap();
+    let cpt = all.params.get("cpt").unwrap();
+    assert_eq!(cpt.default, Some(serde_json::json!(false)));
+    let said = cpt.description.as_deref().unwrap_or_default();
+    assert!(said.contains("measured"), "{said}");
+}
+
+/// A corpus too small to train on stops the run at its datasets: the floor is
+/// a parameter with a default of 50 records, handed to both training stages.
+#[test]
+fn a_record_floor_is_a_parameter_of_both_training_stages() {
+    let all = graph::parse(workflow("learning.documents@1").unwrap()).unwrap();
+    assert_eq!(
+        all.params.get("min_records").unwrap().default,
+        Some(serde_json::json!(50))
+    );
+    for id in ["cpt_train", "sft_train"] {
+        let stage = all.stages.iter().find(|s| s.id == id).unwrap();
+        assert_eq!(stage.params["min_records"], "$params.min_records", "{id}");
+    }
+}
+
+/// The supervised stage rehearses the base's own code-verified answers to
+/// anchor tasks, drawn from the run's seed under a salt of their own and
+/// leaving out every task the retention anchors hold, at the share the
+/// workflow states: what the exam of retention asks is not what is rehearsed.
+#[test]
+fn the_default_plan_rehearses_anchor_tasks_disjoint_from_the_retention_anchors() {
+    let all = graph::parse(workflow("learning.documents@1").unwrap()).unwrap();
+    let sft = all.stages.iter().find(|s| s.id == "sft_train").unwrap();
+    assert_eq!(sft.params["replay_share"], "$params.replay_share");
+    assert_eq!(
+        all.params.get("replay_share").unwrap().default,
+        Some(serde_json::json!(0.3))
+    );
+    let replay = sft.inputs.get("replay").expect("sft_train binds a replay");
+    assert_eq!(
+        replay,
+        &graph::Binding::Many(vec!["$stages.replay.dataset".to_owned()])
+    );
+    let anchors = all.stages.iter().find(|s| s.id == "replay_tasks").unwrap();
+    assert_eq!(anchors.uses, "task.anchor");
+    assert_eq!(anchors.params["seed"], "$params.seed");
+    assert_eq!(anchors.params["salt"], "replay");
+    assert_eq!(
+        anchors.params["exclude"],
+        serde_json::json!({ "seed": "$params.seed", "count": "$params.anchors" })
+    );
+    // The retention anchors are the assessment's, drawn from the run's seed.
+    let assessment = all.stages.iter().find(|s| s.id == "assessment").unwrap();
+    assert_eq!(assessment.params["params"]["seed"], "$params.seed");
+    assert_eq!(assessment.params["params"]["anchors"], "$params.anchors");
+}

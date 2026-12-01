@@ -658,3 +658,45 @@ fn a_terse_candidate_does_not_win_over_attempts_the_base_left_undecided() {
     let share = statistics["unpaired_attempt_share"].as_f64().unwrap();
     assert!(share > 0.5, "{statistics:#}");
 }
+
+/// The ids of the tasks the `task.anchor` stage `with` makes.
+// seed: the anchor tasks are drawn from the seed they state.
+fn anchor_ids(with: &str) -> Vec<String> {
+    let stages = format!("  - id: anchor\n    uses: task.anchor\n    with: {with}\n");
+    let repo = docs();
+    let dir = tempfile::tempdir().unwrap();
+    run_in(
+        &repo,
+        &recipe(MODELS, &stages).replace("KIND", "recall"),
+        dir.path(),
+        &classroom(student(0, true), student(0, false)),
+        &FakeTrainer::default(),
+    )
+    .unwrap();
+    json_of(&dir.path().join("anchor/items.json"))["items"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|item| item["id"].as_str().unwrap().to_owned())
+        .collect()
+}
+
+/// A draw under a salt is a draw of its own from the same seed, and a draw may
+/// leave out the tasks of another: what a run rehearses is never what it
+/// measures retention on, whatever the arithmetic of two draws turns up.
+#[test]
+fn a_salted_anchor_draw_leaves_out_the_tasks_of_the_draw_it_excludes() {
+    let measured = anchor_ids("{ seed: 7, count: 24 }");
+    let salted = anchor_ids("{ seed: 7, count: 24, salt: replay }");
+    assert_eq!(salted.len(), 24, "{salted:?}");
+    assert_ne!(salted, measured, "the salt changes the draw");
+    let excluded =
+        anchor_ids("{ seed: 7, count: 24, salt: replay, exclude: { seed: 7, count: 24 } }");
+    assert!(!excluded.is_empty());
+    assert!(
+        excluded.iter().all(|id| !measured.contains(id)),
+        "{excluded:?} against {measured:?}"
+    );
+    // Excluding a draw from itself leaves nothing.
+    assert!(anchor_ids("{ seed: 7, count: 24, exclude: { seed: 7, count: 24 } }").is_empty());
+}

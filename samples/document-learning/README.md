@@ -54,9 +54,13 @@ is `inconclusive`, never a win. The release is decided by `promotion` from
 first and did not regress on the second. The level of the sign test is shared
 between those two comparisons, so the exam needs at least six tasks the
 candidate answers better, and none it answers worse, to decide. `learn` sets
-`exam_percent` and `transfer_percent` (constants of `src/main.rs`) so that
-twelve documents leave an exam of well over six tasks and a transfer side of
-a few documents; `--param NAME=VALUE` changes either.
+`exam_percent`, `transfer_percent` and `min_records` (constants of `src/main.rs`) so that
+twelve documents leave an exam of well over six tasks, a transfer side of
+a few documents and a supervised dataset small enough to train on (the workflow's
+own floor of 50 records, for a corpus of a real size, would end this run at its
+datasets); `--param NAME=VALUE` changes any of them. Continued pretraining is off
+(`--param cpt=true` asks for it) until a measured run shows it beats supervised
+training alone at held retention.
 
 ## The apparatus
 
@@ -128,7 +132,7 @@ documents gives the whole setup, with the connections it needs.
 ## Reading the run
 
 `splinter status RUN`, `splinter inspect --stage STAGE RUN`, `splinter verify RUN`
-and `splinter report RUN` read it. The stages `datasets.sft`, `datasets.cpt`,
+and `splinter report RUN` read it. The stages `datasets.sft`, `datasets.cpt` (with `cpt=true`),
 `datasets.preference` and `datasets.policy` hold the training records and what
 each left out and why; `assessment.target`, `assessment.transfer` and
 `assessment.retention` hold each comparison's `result.json` and `slots.jsonl`,

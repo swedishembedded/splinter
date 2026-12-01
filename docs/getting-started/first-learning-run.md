@@ -107,8 +107,10 @@ std:learning.documents@1 --input documents=DIR --model student=... --model teach
 The run's stages (each is named `learn.` and then what follows, here: the recipe's one stage is called `learn`): `tasks.generated` has the teacher propose closed-book tasks from each document and admits only those
 whose evidence quotes the document verbatim; `experience.student` has the student answer the practice tasks several times,
 every answer graded by the task kind's verifiers; `experience.teacher` has the teacher answer them shown the evidence;
-`datasets.sft` and `datasets.cpt` make the training records of the teacher's verified answers and of the documents;
-`cpt_train` and `sft_train` train a LoRA on them in turn; `assessment.target`, `assessment.transfer` and
+`datasets.sft` makes the training records of the teacher's verified answers (`datasets.cpt` those of the documents, with
+`cpt=true`); `replay` makes the base's own code-verified answers to anchor tasks, which `sft_train` rehearses
+(`cpt_train` first, with `cpt=true`); a dataset with fewer records than `min_records` ends the run at its datasets and
+exports, saying so; `assessment.target`, `assessment.transfer` and
 `assessment.retention` compare the trained candidate with the student; `release` decides. Each stage's product is
 committed under the run directory, so a run interrupted or rerun repeats no finished stage. The [learning
 factory](../guides/learning-factory.md) says what a run needs on the machine (the model connections, a brain server with

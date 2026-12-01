@@ -659,6 +659,32 @@ Each has a spec written first and seen failing on the code it fixes.
   specification is `scripts/gates/test-lock-pushed.py`. Run on the current
   tree it reports the sven pin.
 
+- Training on a handful of records cost retention (0.92 to 0.56 over the
+  anchors in the first local run): CPT then SFT at three epochs on 8 to 10
+  records, with no replay although `model.train` has one. The defaults of
+  `learning.documents@1` now bind a replay to the supervised stage: the base's
+  own code-verified answers to `task.anchor` tasks (`replay_tasks`, 48),
+  drawn from the run's seed under the salt `replay` and excluding every task of
+  the retention anchors' draw (`task.anchor` takes `salt` and `exclude`, so the
+  two draws share no task whatever the arithmetic turns up), at `replay_share`
+  0.3. `min_records` (default 50) is a floor on the training records of each
+  `model.train` stage's dataset: below it the stage commits a `halted.json`
+  naming the count and the floor in place of a candidate, the controller does
+  not start what depends on it, and the run completes (`RunManifest.halted`,
+  the run report, and `splinter run` print it) with the datasets and exports
+  made, as `train=false` does. `cpt` is false by default until a measured run
+  shows CPT then SFT beats SFT alone at held retention; the workflow's
+  parameter description says so. A floor with CPT on halts at the CPT stage,
+  after the replay was made and before anything trained. The template states
+  `min_records: 1` for its four documents and the sample's `learn` states 8.
+  Not measured: whether the replay holds retention on the real run; that is the
+  next run's question. Tests: `document_workflows::{continued_pretraining_is_off_by_default_until_it_is_measured_to_help,
+  a_record_floor_is_a_parameter_of_both_training_stages,
+  the_default_plan_rehearses_anchor_tasks_disjoint_from_the_retention_anchors}`,
+  `document_template::{the_supervised_stage_rehearses_anchor_tasks_that_retention_does_not_ask,
+  a_run_below_the_record_floor_ends_at_its_datasets_and_says_why}`,
+  `document_learning::a_salted_anchor_draw_leaves_out_the_tasks_of_the_draw_it_excludes`.
+
 ## The two paths every change is held to
 
 - **GPU-free smoke (minutes, in `make test`).** The factory tests on scripted
@@ -688,15 +714,13 @@ Each has a spec written first and seen failing on the code it fixes.
 
 ## Open
 
+- Not verified: that the replay holds retention on a real run (the first run
+  lost 0.92 to 0.56 before it existed), and whether a judge at pass precision
+  above `min_precision` makes the exam decide; the next local run answers both.
 - Not verified: raw-text records trained by a real brain server (the scripted
   service and brain's own toy-model jobs read them; no card was used). The
   calibrated cut was run against a trainer that counts bytes, not a
   tokenizer.
-- `documents_cli::a_killed_run_resumes_without_repeating_an_item` fails with and
-  without the changes above (it fails the same at the commit before them): the
-  run held at the student's tenth request has asked 125 of the 128 requests of
-  the student and 26 of the candidate's before it is killed, where the spec
-  expects none of the candidate's.
 - Not verified: the upper bound of a stage's `concurrency`; how brain
   treats a continued adapter of another rank; how a teacher's solve of a
   dialogue kind should be framed (it is shown the instruction as any other

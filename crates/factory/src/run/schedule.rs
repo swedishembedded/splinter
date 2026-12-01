@@ -36,7 +36,9 @@ use std::panic::{catch_unwind, AssertUnwindSafe};
 use std::sync::mpsc;
 
 use super::item_retry::panic_message;
-use super::{online, online_policy, stage_error, Factory, RunError, StageEntry, StagesAtOnce};
+use super::{
+    online, online_policy, stage_error, Factory, Halted, RunError, StageEntry, StagesAtOnce,
+};
 use crate::ops::names;
 use crate::plan::PlannedStage;
 
@@ -70,6 +72,10 @@ struct Ledger<'p> {
     started: Vec<bool>,
     completed: BTreeSet<&'p str>,
     running: BTreeSet<usize>,
+    /// The stages that ended the run where they stood, with why.
+    halted: Vec<Halted>,
+    /// The stages that will not run because one they depend on halted.
+    blocked: BTreeSet<&'p str>,
 }
 
 impl<'p> Ledger<'p> {
@@ -79,6 +85,24 @@ impl<'p> Ledger<'p> {
             started: vec![false; stages.len()],
             completed: BTreeSet::new(),
             running: BTreeSet::new(),
+            halted: Vec::new(),
+            blocked: BTreeSet::new(),
+        }
+    }
+
+    /// Marks as blocked, and as settled, every stage that depends on a halted
+    /// or blocked stage. The plan is in dependency order, so one pass finds
+    /// the whole closure.
+    fn block_dependents(&mut self) {
+        for i in 0..self.stages.len() {
+            let stage = &self.stages[i];
+            let held = stage.depends_on.iter().any(|d| {
+                self.halted.iter().any(|h| &h.stage == d) || self.blocked.contains(d.as_str())
+            });
+            if held && !self.started[i] {
+                self.blocked.insert(stage.key.as_str());
+                self.started[i] = true;
+            }
         }
     }
 
@@ -118,7 +142,9 @@ impl Factory<'_> {
 
     /// Every stage of the plan, each once its inputs are committed, at most
     /// the bound at once; the entries in plan order.
-    pub(super) fn run_stages(&self) -> Result<(Vec<StageEntry>, StagesAtOnce), RunError> {
+    pub(super) fn run_stages(
+        &self,
+    ) -> Result<(Vec<StageEntry>, StagesAtOnce, Vec<Halted>), RunError> {
         let stages = self.resolved.plan.stages.as_slice();
         // What a stage cannot do with the services of this run is refused before any stage starts.
         for stage in stages.iter().filter(|s| s.operation == online::ONLINE) {
@@ -183,6 +209,15 @@ impl Factory<'_> {
                 match result {
                     Ok(entry) => {
                         ledger.completed.insert(stages[index].key.as_str());
+                        if stages[index].operation == names::TRAIN {
+                            if let Some(reason) = super::training::halted(&self.view(&entry.key)) {
+                                ledger.halted.push(Halted {
+                                    stage: entry.key.clone(),
+                                    reason,
+                                });
+                                ledger.block_dependents();
+                            }
+                        }
                         entries[index] = Some(entry);
                     }
                     Err(RunError::Cancelled) => cancelled = true,
@@ -200,15 +235,17 @@ impl Factory<'_> {
         if cancelled {
             return Err(RunError::Cancelled);
         }
-        let entries = entries
-            .into_iter()
-            .zip(stages)
-            .map(|(entry, stage)| {
+        let mut kept = Vec::new();
+        for (entry, stage) in entries.into_iter().zip(stages) {
+            match entry {
+                Some(entry) => kept.push(entry),
+                // A stage that depends on a halted one is not part of the run.
+                None if ledger.blocked.contains(stage.key.as_str()) => {}
                 // Unreachable for a plan in dependency order, which the
                 // compiler guarantees.
-                entry.ok_or_else(|| stage_error(&stage.key, "never had its inputs committed"))
-            })
-            .collect::<Result<Vec<_>, _>>()?;
-        Ok((entries, StagesAtOnce { bound, most }))
+                None => return Err(stage_error(&stage.key, "never had its inputs committed")),
+            }
+        }
+        Ok((kept, StagesAtOnce { bound, most }, ledger.halted))
     }
 }

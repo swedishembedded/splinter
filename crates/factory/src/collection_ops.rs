@@ -31,7 +31,7 @@
 //!   `answer.collect` grades them like any task. They are made of no
 //!   document, so they carry no terms and rest on no sources.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 
 use schemars::{schema_for, JsonSchema};
@@ -40,7 +40,7 @@ use serde_json::Value;
 use splinter_core::experience::Task;
 use splinter_core::factory::items::{item_id, Item, ItemIndex, Rejection, ITEMS_FILE};
 use splinter_core::factory::operation::{ArtifactKind, OperationDescriptor};
-use splinter_knowledge::rehearsal::form_tasks;
+use splinter_knowledge::rehearsal::{form_tasks, salted_seed};
 use splinter_knowledge::tasks::catalogue_file::parse;
 use splinter_knowledge::tasks::dedup::{Repeat, Seen};
 use splinter_knowledge::tasks::GenerationPolicy;
@@ -273,10 +273,34 @@ pub struct AnchorParams {
     /// one (`std:PATH`).
     #[serde(default = "standard_catalogue")]
     pub catalogue: String,
+    /// A name that makes the draw one of its own from `seed`: the same seed
+    /// under another salt gives other tasks. Unsalted, the draw is `seed`'s.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub salt: Option<String>,
+    /// A draw whose tasks this one leaves out, so that two draws of one run
+    /// never share a task: the retention anchors a candidate is measured on
+    /// are not what it rehearses.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub exclude: Option<AnchorDraw>,
+}
+
+/// A draw of anchor tasks, named by what makes it.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct AnchorDraw {
+    /// The draw's seed.
+    pub seed: u64,
+    /// How many tasks it makes.
+    pub count: usize,
 }
 
 fn anchor_params(value: &Value) -> Result<AnchorParams, String> {
     serde_json::from_value(value.clone()).map_err(|e| e.to_string())
+}
+
+/// The item an anchor task is: named by its content.
+fn anchor_id(task: &Task) -> String {
+    format!("anchor--{}", &task.task.id.hex()[..16])
 }
 
 /// The `task.anchor` operation.
@@ -335,7 +359,7 @@ impl OperationSpec for Anchor {
 
 impl Execute for Anchor {
     fn implementation(&self) -> String {
-        format!("{ANCHOR} 1")
+        format!("{ANCHOR} 2")
     }
 
     fn execute(&self, call: &Call<'_>) -> Result<Outcome, String> {
@@ -345,15 +369,25 @@ impl Execute for Anchor {
             .get(&p.catalogue)
             .ok_or_else(|| format!("{} is not pinned", p.catalogue))?;
         let catalogue = parse(text).map_err(|e| format!("{}: {e}", p.catalogue))?;
+        let drawn = p
+            .salt
+            .as_deref()
+            .map_or(p.seed, |salt| salted_seed(p.seed, salt));
+        let excluded: BTreeSet<String> = p
+            .exclude
+            .iter()
+            .flat_map(|draw| form_tasks(draw.seed, draw.count))
+            .map(|task| anchor_id(&task))
+            .collect();
         let mut items = Vec::new();
-        for task in form_tasks(p.seed, p.count) {
+        for task in form_tasks(drawn, p.count) {
             let kind = catalogue.get(&task.task.kind).ok_or_else(|| {
                 format!("{} defines no task kind {:?}", p.catalogue, task.task.kind)
             })?;
             // Named by its content: the same task is the same item, and a
             // draw that repeats a task names it once.
-            let id = format!("anchor--{}", &task.task.id.hex()[..16]);
-            if items.iter().any(|item: &Item| item.id == id) {
+            let id = anchor_id(&task);
+            if excluded.contains(&id) || items.iter().any(|item: &Item| item.id == id) {
                 continue;
             }
             let dir = call.out.join(&id);

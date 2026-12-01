@@ -126,12 +126,18 @@ const HOLD_AT: usize = 10;
 /// The retention tasks the assessment builds: the workflow's default count.
 const ANCHORS: usize = 24;
 
+/// The anchor tasks the base answers for the supervised stage to rehearse:
+/// the workflow's default count.
+const REPLAY_TASKS: usize = 48;
+
 /// The parameters that fit a corpus of four documents. Its exam is a few
 /// tasks, which the sign test decides at 0.4 (divided among three
 /// comparisons) when the candidate answers all of them better, and not at the
 /// default 0.05, which asks for five tasks.
-const SMALL_CORPUS: [&str; 7] = [
+const SMALL_CORPUS: [&str; 9] = [
     "practice=true",
+    "cpt=true",
+    "min_records=1",
     "alpha=0.4",
     "transfer_percent=25",
     "exam_percent=40",
@@ -180,11 +186,18 @@ fn section<'a>(shown: &'a str, after: &str) -> &'a str {
         .trim()
 }
 
-/// The retention tasks the run builds from its seed, each with the reply
-/// that is right for it.
+/// The anchor tasks the run builds from its seed, each with the reply that is
+/// right for it: the retention tasks, and the tasks the supervised stage
+/// rehearses, drawn under their own salt.
 fn anchor_replies() -> Vec<(String, String)> {
-    splinter_knowledge::rehearsal::form_tasks(SEED, ANCHORS)
+    let retention = splinter_knowledge::rehearsal::form_tasks(SEED, ANCHORS);
+    let rehearsed = splinter_knowledge::rehearsal::form_tasks(
+        splinter_knowledge::rehearsal::salted_seed(SEED, "replay"),
+        REPLAY_TASKS,
+    );
+    retention
         .into_iter()
+        .chain(rehearsed)
         .map(|task| {
             let reference = task
                 .privileged
@@ -565,6 +578,39 @@ fn a_killed_run_resumes_without_repeating_an_item() {
     );
 }
 
+/// A corpus whose supervised dataset is below `min_records` ends at its
+/// datasets and exports, as `train=false` does, and the command says how many
+/// records it got and the floor: it succeeds, and no candidate is asked.
+#[test]
+fn a_corpus_below_the_record_floor_ends_at_its_datasets_and_says_so() {
+    let world = World::new("floor", None);
+    let out = world.root.join("learned");
+    let args: Vec<String> = world
+        .learn(&out, &[])
+        .into_iter()
+        .map(|arg| {
+            if arg == "min_records=1" {
+                "min_records=1000".into()
+            } else {
+                arg
+            }
+        })
+        .collect();
+    let (code, text) = world.run(&args);
+    assert_eq!(code, 0, "{text}");
+    assert!(
+        text.contains("stopped:") && text.contains("training records") && text.contains("1000"),
+        "{text}"
+    );
+    assert!(out.join("datasets.sft_export/export.json").is_file());
+    assert!(!out.join("release").exists());
+    assert!(
+        !world.asked().contains_key(&Asked::Candidate),
+        "{:?}",
+        world.asked()
+    );
+}
+
 /// The same command with `--param train=false` makes every dataset and its
 /// exports and stops: no trainer is asked, and no candidate exists.
 #[test]
@@ -588,7 +634,7 @@ fn without_training_the_run_stops_at_the_datasets_and_needs_no_trainer() {
         .unwrap();
     let text = String::from_utf8_lossy(&output.stderr).into_owned();
     assert!(output.status.success(), "{text}");
-    for dataset in ["sft", "cpt", "preference", "policy"] {
+    for dataset in ["sft", "preference", "policy"] {
         assert!(out
             .join(format!("datasets.{dataset}/train.jsonl"))
             .is_file());
