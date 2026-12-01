@@ -23,7 +23,6 @@ use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
-use serde::{Deserialize, Serialize};
 use splinter_core::digest::{digest_of, Digest};
 use splinter_core::factory::task::plain_relative;
 
@@ -44,35 +43,15 @@ use crate::registry::Registry;
 use crate::tree::tree_digest;
 
 mod inputs;
+mod lock;
 mod machine;
 mod models;
 
 use inputs::{pin_inputs, repository_reads};
+pub use lock::{Lock, LOCK_SCHEMA};
 pub use machine::{resolve_bound, resolve_on, Mounted};
 use machine::{scheduled_concurrency, scheduled_params};
 use models::{bind_models, used_connections};
-
-/// The schema of a [`Lock`].
-pub const LOCK_SCHEMA: &str = "splinter.lock/v2";
-
-/// What a run was started on.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-pub struct Lock {
-    /// Always [`LOCK_SCHEMA`].
-    pub schema: String,
-    /// The recipe's digest.
-    pub recipe: Digest,
-    /// Every file the recipe names, and every imported Harbor job directory
-    /// (by its tree digest), by repository-relative path, and every
-    /// champion, by reference.
-    pub files: BTreeMap<String, Digest>,
-    /// The pinned tasks of every `tasks.pin` stage.
-    pub tasks: Digest,
-    /// The connections the recipe's models are reached through, as
-    /// configured (names of credential variables only); a connection no
-    /// model uses is not part of it.
-    pub connections: Digest,
-}
 
 /// A resolved recipe.
 #[derive(Clone, Debug)]
@@ -767,34 +746,5 @@ fn check(
             }
         }
         _ => {}
-    }
-}
-
-impl Lock {
-    /// What differs between this lock and `now`, one line each; empty when
-    /// the inputs are unchanged.
-    #[must_use]
-    pub fn changes(&self, now: &Self) -> Vec<String> {
-        let mut out = Vec::new();
-        if self.recipe != now.recipe {
-            out.push("the recipe changed".into());
-        }
-        if self.tasks != now.tasks {
-            out.push("the task collection changed".into());
-        }
-        if self.connections != now.connections {
-            out.push("the connections changed".into());
-        }
-        for (path, digest) in &self.files {
-            match now.files.get(path) {
-                Some(d) if d == digest => {}
-                Some(_) => out.push(format!("{path} changed")),
-                None => out.push(format!("{path} is no longer named")),
-            }
-        }
-        for path in now.files.keys().filter(|p| !self.files.contains_key(*p)) {
-            out.push(format!("{path} is newly named"));
-        }
-        out
     }
 }
