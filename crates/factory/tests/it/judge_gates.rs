@@ -11,6 +11,8 @@
 //! calibration is precise on passes and on fails, and the tasks only it could
 //! grade are left out before anything is asked.
 
+use std::sync::Arc;
+
 use splinter_agent::judge::PRODUCER;
 
 use crate::teacher_judge::{
@@ -22,15 +24,21 @@ use crate::teacher_judge::{
 /// under a calibration whose precision on passes is `precision` (on fails 1),
 /// by the producer's name; `stage` is the judged stage.
 fn judged_saying(says: &'static str, precision: f64, stage: &str) -> String {
+    judged_asking(says, precision, stage).0
+}
+
+/// [`judged_saying`], and how many requests the judge was sent.
+fn judged_asking(says: &'static str, precision: f64, stage: &str) -> (String, usize) {
     let repo = docs();
     calibration_file(&repo, precision);
+    let judge = Scripted::new(move |_| says.into());
     let roles = Roles::new([
         ("org/author", counter_author()),
         (
             "org/student",
             Scripted::new(|_| "The pump runs at 1450 rpm.".into()),
         ),
-        ("org/judge", Scripted::new(move |_| says.into())),
+        ("org/judge", Arc::clone(&judge)),
     ]);
     let (dir, result) = run(
         &repo,
@@ -40,7 +48,10 @@ fn judged_saying(says: &'static str, precision: f64, stage: &str) -> String {
     );
     result.unwrap();
     let name = format!("{PRODUCER}:scripted/org/judge+calibrated");
-    verdict(&items(dir.path(), "judged")[0].1, &name)
+    (
+        verdict(&items(dir.path(), "judged")[0].1, &name),
+        judge.seen().len(),
+    )
 }
 
 /// A judge measured precise on fails and not on passes stands on its fails
@@ -105,4 +116,20 @@ fn tasks_no_verifier_can_decide_are_left_out_of_an_exam_and_listed() {
     // Code decides the anchor tasks whatever the judge's precision.
     let anchors = kept(0.48, "gradable_anchors");
     assert_eq!(anchors["items"].as_array().unwrap().len(), 2, "{anchors:#}");
+}
+
+/// A judge whose calibration cannot make it stand is not asked: its verdict
+/// would be dropped, so the model call is a cost with nothing to show for it.
+#[test]
+fn a_judge_that_cannot_stand_is_not_asked_and_one_that_can_is() {
+    let both = JUDGED.replace(
+        "min_precision: 0.9",
+        "min_precision: 0.9, judge_both_outcomes: true",
+    );
+    assert_eq!(
+        judged_asking("FAIL it is wrong", 0.48, &both),
+        ("abstain".to_owned(), 0)
+    );
+    let (verdict, asked) = judged_asking("FAIL it is wrong", 0.95, &both);
+    assert_eq!((verdict.as_str(), asked > 0), ("fail", true));
 }

@@ -255,6 +255,27 @@ impl<V: Verifier> Verifier for CalibratedJudge<V> {
     }
 
     fn verify(&self, task: &Task, exp: &Experience) -> Result<Finding, VerifyError> {
+        let precise = |measured: Option<f64>| measured.is_some_and(|p| p >= self.min_precision);
+        let (on_pass, on_fail) = (
+            precise(self.calibration.precision_pass),
+            precise(self.calibration.precision_fail),
+        );
+        // A judge no outcome of which stands is not asked: whatever it said
+        // would be dropped.
+        if !(if self.both_outcomes {
+            on_pass && on_fail
+        } else {
+            on_pass || on_fail
+        }) {
+            return Ok(Finding {
+                outcome: Outcome::Abstain,
+                evidence: json!({
+                    "calibration": self.calibration.id,
+                    "min_precision": self.min_precision,
+                    "abstained": "the judge's measured precision is below the threshold, so it was not asked",
+                }),
+            });
+        }
         let judged = self.inner.verify(task, exp)?;
         let precision = match judged.outcome {
             Outcome::Pass => self.calibration.precision_pass,
@@ -268,9 +289,8 @@ impl<V: Verifier> Verifier for CalibratedJudge<V> {
             "judged": judged.outcome,
             "judge": judged.evidence,
         });
-        let precise = |measured: Option<f64>| measured.is_some_and(|p| p >= self.min_precision);
         let stands = if self.both_outcomes {
-            precise(self.calibration.precision_pass) && precise(self.calibration.precision_fail)
+            on_pass && on_fail
         } else {
             precise(precision)
         };
