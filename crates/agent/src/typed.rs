@@ -69,9 +69,6 @@ pub struct Measured<T> {
     pub spent: Spent,
 }
 
-/// How many corrections sven allows a reply when a call states none.
-const SVEN_DEFAULT_REPAIRS: u32 = 1;
-
 /// The tokens a reply may be reported to have used beyond its cap. A server
 /// stops a reply at its cap, but what it reports as used can count tokens the
 /// reply does not hold (a stop sequence, an end-of-turn marker), so a run
@@ -179,7 +176,7 @@ impl<T: DeserializeOwned + JsonSchema + Send + 'static> TypedCall<T> {
         bounds.reply_cap = self.reply_cap;
         bounds.max_output_tokens = self
             .reply_cap
-            .map(|cap| run_budget(cap, self.repairs.unwrap_or(SVEN_DEFAULT_REPAIRS)));
+            .map(|cap| run_budget(cap, self.repairs.unwrap_or(sven_sdk::DEFAULT_MAX_REPAIRS)));
         bounds.cancel = self.cancel;
         let mut method = Method::<T>::new(self.method)
             .task(self.task)

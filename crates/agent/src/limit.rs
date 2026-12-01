@@ -50,22 +50,6 @@ use futures::StreamExt;
 use sven_sdk::model::{CompletionRequest, ModelProvider, ResponseStream};
 use tokio::sync::{OwnedSemaphorePermit, Semaphore};
 
-/// How long a request to a hosted server may take to be answered with its
-/// response headers when the model states no limit: sven's own default.
-pub const FIRST_BYTE_HOSTED: Duration = Duration::from_secs(120);
-
-/// [`FIRST_BYTE_HOSTED`] for a server on this machine, which loads and
-/// prefills before it answers: sven's own default.
-pub const FIRST_BYTE_LOCAL: Duration = Duration::from_secs(600);
-
-/// The longest silence between two events of a reply from a hosted server
-/// when the model states no limit: sven's own default.
-pub const STREAM_IDLE_HOSTED: Duration = Duration::from_secs(300);
-
-/// [`STREAM_IDLE_HOSTED`] for a server on this machine, whose long prefill
-/// sends nothing: sven's own default.
-pub const STREAM_IDLE_LOCAL: Duration = Duration::from_secs(1200);
-
 /// How long a server has to answer with its headers, and to say something
 /// more once it is answering.
 #[derive(Clone, Copy, Debug)]
@@ -79,16 +63,12 @@ impl Clocks {
     fn of(provider: &dyn ModelProvider, stated: Stated) -> Self {
         let local = provider.is_local();
         Self {
-            first_byte: stated.first_byte.unwrap_or(if local {
-                FIRST_BYTE_LOCAL
-            } else {
-                FIRST_BYTE_HOSTED
-            }),
-            idle: stated.idle.unwrap_or(if local {
-                STREAM_IDLE_LOCAL
-            } else {
-                STREAM_IDLE_HOSTED
-            }),
+            first_byte: stated
+                .first_byte
+                .unwrap_or_else(|| sven_sdk::default_first_byte(local)),
+            idle: stated
+                .idle
+                .unwrap_or_else(|| sven_sdk::default_stream_idle(local)),
         }
     }
 }
@@ -175,10 +155,10 @@ pub struct Endpoint {
 impl Endpoint {
     /// `provider`, asking this endpoint no more requests at once than its
     /// slots together with everything else that asks it. The server has
-    /// `stated.first_byte` (its [`FIRST_BYTE_HOSTED`] or [`FIRST_BYTE_LOCAL`]
-    /// when `None`) to answer a request with its response headers, counted
-    /// from the moment the request is sent, and `stated.idle` (its
-    /// [`STREAM_IDLE_HOSTED`] or [`STREAM_IDLE_LOCAL`] when `None`) between two
+    /// `stated.first_byte` (sven's default for a local or a hosted
+    /// server when `None`) to answer a request with its response headers, counted
+    /// from the moment the request is sent, and `stated.idle` (sven's
+    /// default when `None`) between two
     /// events of the reply.
     #[must_use]
     pub fn limited(
