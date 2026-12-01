@@ -80,3 +80,32 @@ fn a_document_that_forbids_training_binds_its_whole_family() {
     }
     assert!(!forbidden.contains("manuals/pump.txt"), "{forbidden:?}");
 }
+
+/// A data use agreement binds the family too: an edition under one makes the
+/// other editions of its text restricted, as it makes every copy, so none of
+/// them is sent to a model that is not local.
+#[test]
+fn a_document_under_a_data_use_agreement_binds_its_whole_family() {
+    let repo = Repo::new();
+    fixture(&repo);
+    repo.write(
+        "documents/manifest.jsonl",
+        &format!(
+            "{MANIFEST}{}\n",
+            r#"{"path": "letters/first-second-edition.md", "usage_policy": "restricted_DUA"}"#
+        ),
+    );
+    let dir = prepared(&repo);
+    let policies: std::collections::BTreeMap<String, String> = ["train", "validation", "transfer"]
+        .iter()
+        .flat_map(|side| records(dir.path(), side))
+        .map(|(path, record)| (path, record["usage_policy"].as_str().unwrap().to_owned()))
+        .collect();
+    for path in ["letters/first.md", "letters/first-second-edition.md"] {
+        assert_eq!(policies[path], "restricted_DUA", "{path}: {policies:?}");
+    }
+    assert_ne!(
+        policies["manuals/pump.txt"], "restricted_DUA",
+        "{policies:?}"
+    );
+}

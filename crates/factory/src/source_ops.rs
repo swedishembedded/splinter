@@ -225,35 +225,31 @@ struct Admitted {
     policy: UsagePolicy,
     training: Permission,
     content: Digest,
+    /// The family of near duplicates the text belongs to, among every text
+    /// the corpus was read from.
+    family: String,
     redactions: BTreeMap<String, u32>,
 }
 
-/// The texts training is barred on: those of a document that forbids it, and
-/// of every text in the family of one (a near duplicate trains on what the
-/// forbidden one says as surely as a copy does). Families are those of
-/// [`families`], over the distinct texts in the order of their digests.
-fn barred_texts<'a>(texts: impl Iterator<Item = (&'a str, bool)>) -> BTreeSet<Digest> {
-    let mut distinct: BTreeMap<Digest, &str> = BTreeMap::new();
-    let mut forbidden = BTreeSet::new();
-    for (text, forbids) in texts {
-        let digest = Digest::of(text.as_bytes());
-        if forbids {
-            forbidden.insert(digest.clone());
-        }
-        distinct.insert(digest, text);
-    }
-    let family = families(&distinct.values().copied().collect::<Vec<_>>());
-    let barred_families: BTreeSet<usize> = distinct
-        .keys()
-        .zip(&family)
-        .filter(|(digest, _)| forbidden.contains(*digest))
-        .map(|(_, family)| *family)
+/// The family each distinct text belongs to, by the text's digest: the
+/// families of [`families`] over the distinct texts in the order of their
+/// digests, each named for the text of least digest in it, which no other
+/// document changes.
+fn family_names<'a>(texts: impl Iterator<Item = &'a str>) -> BTreeMap<Digest, String> {
+    let distinct: BTreeMap<Digest, &str> = texts
+        .map(|text| (Digest::of(text.as_bytes()), text))
         .collect();
+    let group = families(&distinct.values().copied().collect::<Vec<_>>());
+    let digests: Vec<&Digest> = distinct.keys().collect();
     distinct
-        .into_keys()
-        .zip(family)
-        .filter(|(_, family)| barred_families.contains(family))
-        .map(|(digest, _)| digest)
+        .keys()
+        .zip(group)
+        .map(|(digest, first)| {
+            (
+                digest.clone(),
+                format!("family-{}", &digests[first].hex()[..12]),
+            )
+        })
         .collect()
 }
 
@@ -281,15 +277,29 @@ fn admit(
         let (text, redactions) = scrub(&document.text);
         scrubbed.push((document, policy, training, text, redactions));
     }
-    let barred = barred_texts(
+    // A prohibition binds the text and every text of its family (a near
+    // duplicate trains on what the forbidden one says as surely as a copy
+    // does), and so does an agreement that restricts the text's use.
+    let family_of = family_names(scrubbed.iter().map(|(_, _, _, text, _)| text.as_str()));
+    let family_where = |wanted: &dyn Fn(UsagePolicy, Permission) -> bool| -> BTreeSet<String> {
         scrubbed
             .iter()
-            .map(|(_, _, training, text, _)| (text.as_str(), *training == Permission::Forbidden)),
-    );
+            .filter(|(_, policy, training, _, _)| wanted(*policy, *training))
+            .map(|(_, _, _, text, _)| family_of[&Digest::of(text.as_bytes())].clone())
+            .collect()
+    };
+    let barred = family_where(&|_, training| training == Permission::Forbidden);
+    let restricted = family_where(&|policy, _| policy == UsagePolicy::RestrictedDua);
     let mut admitted = Vec::new();
     for (document, policy, training, text, redactions) in scrubbed {
         let content = Digest::of(text.as_bytes());
-        let reason = if training == Permission::Forbidden || barred.contains(&content) {
+        let family = family_of[&content].clone();
+        let policy = if restricted.contains(&family) {
+            UsagePolicy::RestrictedDua
+        } else {
+            policy
+        };
+        let reason = if training == Permission::Forbidden || barred.contains(&family) {
             Some(RejectionReason::ForbidsTraining)
         } else if text.trim().chars().count() < p.min_chars {
             Some(RejectionReason::TooShort)
@@ -303,6 +313,7 @@ fn admit(
             }),
             None => admitted.push(Admitted {
                 content,
+                family,
                 path: document.path,
                 text,
                 media_type: document.media_type,
@@ -323,30 +334,16 @@ fn records(admitted: Vec<Admitted>) -> Vec<(DocumentRecord, Admitted)> {
     let mut distinct: BTreeMap<Digest, (Admitted, Vec<String>)> = BTreeMap::new();
     for document in admitted {
         match distinct.get_mut(&document.content) {
-            Some((kept, copies)) => {
-                copies.push(document.path);
-                // A copy under a data use agreement binds the text.
-                if document.policy == UsagePolicy::RestrictedDua {
-                    kept.policy = UsagePolicy::RestrictedDua;
-                }
-            }
+            // Every copy of a text carries the terms its family was bound to.
+            Some((_, copies)) => copies.push(document.path),
             None => {
                 distinct.insert(document.content.clone(), (document, Vec::new()));
             }
         }
     }
-    // By digest, so the first text of a group is the same whatever the paths.
-    let kept: Vec<&Admitted> = distinct.values().map(|(d, _)| d).collect();
-    let texts: Vec<&str> = kept.iter().map(|d| d.text.as_str()).collect();
-    let group = families(&texts);
-    let family_of: Vec<String> = group
-        .iter()
-        .map(|first| format!("family-{}", &kept[*first].content.hex()[..12]))
-        .collect();
     distinct
         .into_values()
-        .zip(family_of)
-        .map(|((document, duplicates), family)| {
+        .map(|(document, duplicates)| {
             let m = &document.metadata;
             let record = DocumentRecord {
                 schema: DOCUMENT_SCHEMA.into(),
@@ -363,7 +360,7 @@ fn records(admitted: Vec<Admitted>) -> Vec<(DocumentRecord, Admitted)> {
                 chars: document.text.chars().count() as u64,
                 usage_policy: document.policy,
                 training: document.training,
-                family,
+                family: document.family.clone(),
                 duplicates,
                 redactions: document.redactions.clone(),
             };
