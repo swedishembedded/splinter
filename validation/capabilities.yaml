@@ -1873,13 +1873,21 @@ capabilities:
   contract: Documents of any shape (text files, JSON Lines records, a manifest's metadata, a prepared corpus) are read by
     one reader and prepared into scrubbed, deduplicated documents grouped into families with their terms; a document whose
     terms forbid training is rejected and listed; whole families are partitioned by their own draw so a new document moves
-    no other; a document under restricted_DUA is never sent to a model that is not local.
+    no other; a text one of whose copies forbids training is rejected under every path; a document under restricted_DUA is
+    never sent to a model, or uploaded to a trainer, that is not local, and a corpus that cannot be read is refused rather
+    than taken to hold none.
   tests:
   - factory/tests/it/corpus.rs::a_mixed_corpus_is_prepared_into_deduplicated_scrubbed_documents_with_terms
   - corpus.rs::whole_families_are_partitioned_and_a_new_document_moves_no_other
   - corpus.rs::documents_are_read_the_same_from_a_plain_tree_and_a_prepared_corpus
   - corpus.rs::a_continued_pretraining_dataset_reads_documents_bound_at_invocation
   - corpus.rs::a_restricted_document_is_never_sent_to_a_model_that_is_not_local
+  - corpus.rs::a_restricted_document_is_never_uploaded_to_a_trainer_that_is_not_local
+  - corpus.rs::documents_whose_terms_cannot_be_read_are_not_sent_to_a_hosted_model
+  - corpus.rs::a_copy_that_forbids_training_binds_every_copy_of_its_text
+  - catalogue.rs::a_long_non_ascii_file_name_still_names_valid_items
+  - template_runs.rs::nothing_held_out_reaches_a_training_line_or_an_export
+  - bindings.rs::a_run_directory_inside_an_input_is_refused
   - knowledge/src/corpus.rs (reader_spec, 3 tests)
   - core/src/factory/execution.rs::binding_spec::only_a_loopback_endpoint_is_local
   oracle: the fixture's documents, families and rejections stated by hand
@@ -1915,12 +1923,16 @@ capabilities:
   source: crates/factory/src/task_ops/answer.rs, grading.rs; crates/factory/src/judge_ops.rs; crates/factory/src/run/dataset/views.rs; crates/factory/src/run/compute.rs
   contract: A teacher is shown the task's evidence and recorded as a teacher, and the student learns from its answer under the
     instruction alone; a judge grades only what code cannot, behind a calibration whose precision must reach min_precision
-    (below it the judge abstains), and is refused when it is the answering model; a stage bound to a candidate asks the
+    (below it the judge abstains), and is refused by validation when it is the model that answers or the model of the
+    answers it is calibrated on, under whatever role name; a stage that completes the answers of an earlier stage keeps
+    them and answers only the tasks that stage rejected; a stage bound to a candidate asks the
     candidate's served adapter and its identity names the candidate; a judge is calibrated against the decisions of code and
-    refused on too few passes or fails; judged passes enter a dataset only under min_strength judged and the record names its
+    refused on too few passes or fails, a call the judge fails leaving one answer out of its measurement; judged passes enter a dataset only under min_strength judged and the record names its
     calibration; a teacher's solve enters no reward dataset; restricted_DUA answers are never sent to a judge that is not local.
   tests:
-  - factory/tests/it/teacher_judge.rs (9 tests)
+  - factory/tests/it/teacher_judge.rs (7 tests)
+  - factory/tests/it/calibration.rs (4 tests)
+  - factory/src/run/dataset/views.rs::tests::only_a_record_decided_by_a_judge_names_a_calibration
   oracle: the fixture's facts, scripted models and calibrations stated by hand
   missing:
   - a judge calibrated on answers code can grade is trusted on kinds code cannot (an assumption the calibration does not test)
@@ -1958,12 +1970,14 @@ capabilities:
     later stage trains again alone, and a stage that names a start role and a start input, trains another base, or
     continues an adapter at another rank (which brain refuses) is refused when the recipe is validated; task.anchor builds
     arithmetic and format tasks by code as items with their kind and no terms, which answer.collect grades; evaluation.paired
-    pairs the answers of a candidate and of its base by task and attempt and decides by the sign test every evaluation uses,
-    a candidate that passes where the base fails improved, the reverse not improved, a slot one side never answered or
-    that no verdict decides inconclusive; promotion releases a candidate whose target evaluation improved and whose
+    pairs the answers of a candidate and of its base by task (the attempts of one task are one pair, not independent ones)
+    and decides by the sign test every evaluation uses, a candidate that passes more tasks than the base improved, the reverse
+    not improved, a task one side never answered or that no verdict decides inconclusive, and arms whose answers were not made
+    by the candidate and its base are refused; promotion releases a candidate whose target evaluation improved and whose
     retention evaluation did not regress, and champion:RUN serves its adapter.
   tests:
-  - factory/tests/it/document_learning.rs (5 tests)
+  - factory/tests/it/document_learning.rs (7 tests)
+  - factory/tests/it/document_workflows.rs::the_release_states_how_much_an_evaluation_may_leave_undecided
   oracle: the fixture's facts and the anchor tasks' references, stated by hand; scripted models and a fake trainer
   missing:
   - brain continuing an adapter (read from brain's source, not run)
