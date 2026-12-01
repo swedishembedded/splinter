@@ -371,6 +371,18 @@ samples/generations:
 samples/generations/anchor-200:
 	python3 samples/generations/anchor200.py target/samples/generations/anchor-200.jsonl
 
+## samples/document-learning - lists the document-learning sample's targets; runs nothing
+samples/document-learning:
+	@bash scripts/make-help.sh samples/document-learning
+
+## samples/document-learning/smoke - the one command on the sample's corpus against scripted services, no training: every dataset and export is made (no model, no GPU, no network; SPLINTER_BIN=<binary>)
+samples/document-learning/smoke:
+	bash samples/document-learning/run.sh smoke --splinter "$(SPLINTER_BIN)"
+
+## samples/document-learning/learn - the one command on the sample's corpus against real services; exits 3 with nothing claimed when one is missing (STUDENT=, TEACHER=, JUDGE= as CONNECTION:NAME; ARGS=<global splinter flags, such as --brain-endpoint>; SPLINTER_BIN=<binary>)
+samples/document-learning/learn:
+	bash samples/document-learning/run.sh learn --splinter "$(SPLINTER_BIN)" --student "$(STUDENT)" --teacher "$(TEACHER)" --judge "$(JUDGE)" $(if $(ARGS),-- $(ARGS))
+
 ## samples/tool-syntax - lists the tool-syntax sample's targets; runs nothing
 samples/tool-syntax:
 	@bash scripts/make-help.sh samples/tool-syntax
@@ -674,6 +686,6 @@ help:
 	hooks hooks/install \
 	qualify qualify/list qualify/test qualify/run \
 	papers papers/pdf $(PAPER_DIRS) $(PAPER_TARGETS) $(ARXIV_TARGETS) $(ARXIV_CHECK_TARGETS) \
-	samples samples/generations samples/generations/anchor-200 samples/tool-syntax samples/tool-syntax/audit samples/repo-replay samples/repo-replay/audit samples/model-check samples/model-check/audit samples/model-check/report \
+	samples samples/document-learning samples/document-learning/smoke samples/document-learning/learn samples/generations samples/generations/anchor-200 samples/tool-syntax samples/tool-syntax/audit samples/repo-replay samples/repo-replay/audit samples/model-check samples/model-check/audit samples/model-check/report \
 	docs docs/build docs/check docs/pdf docs/clean _docs-publisher-pin \
 	agents agents/roadmap agents/roadmap/index

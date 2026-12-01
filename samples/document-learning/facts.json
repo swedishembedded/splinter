@@ -1,0 +1,254 @@
+[
+ {
+  "document": "harbour-light.md",
+  "quote": "was built in 1881",
+  "question": "In which year was the Harbour Light built?",
+  "subject": "Harbour Light",
+  "reference": "1881"
+ },
+ {
+  "document": "harbour-light.md",
+  "quote": "stands 42 metres tall",
+  "question": "How tall does the tower of the Harbour Light stand?",
+  "subject": "Harbour Light tower",
+  "reference": "42 metres"
+ },
+ {
+  "document": "harbour-light.md",
+  "quote": "flashes once every 12 seconds",
+  "question": "How often does the lamp of the Harbour Light flash?",
+  "subject": "Harbour Light lamp",
+  "reference": "every 12 seconds"
+ },
+ {
+  "document": "coastal-train.md",
+  "quote": "leaves the central station at 07:15",
+  "question": "At what time does the coastal train leave the central station?",
+  "subject": "coastal train",
+  "reference": "07:15"
+ },
+ {
+  "document": "coastal-train.md",
+  "quote": "A single ticket costs 14 euros.",
+  "question": "What does a single ticket on the coastal train cost?",
+  "subject": "single ticket",
+  "reference": "14 euros"
+ },
+ {
+  "document": "coastal-train.md",
+  "quote": "Children under 6 travel free",
+  "question": "Up to what age do children travel free on the coastal train?",
+  "subject": "children",
+  "reference": "under 6"
+ },
+ {
+  "document": "community-garden.md",
+  "quote": "has 40 plots",
+  "question": "How many plots does the community garden have?",
+  "subject": "community garden",
+  "reference": "40 plots"
+ },
+ {
+  "document": "community-garden.md",
+  "quote": "rented for 25 euros a year",
+  "question": "What does it cost to rent a plot for a year?",
+  "subject": "plot",
+  "reference": "25 euros"
+ },
+ {
+  "document": "community-garden.md",
+  "quote": "between 06:00 and 09:00 only",
+  "question": "Between which hours is watering allowed in the community garden?",
+  "subject": "watering",
+  "reference": "06:00 and 09:00"
+ },
+ {
+  "document": "old-bridge.md",
+  "quote": "was completed in 1894",
+  "question": "In which year was the old bridge completed?",
+  "subject": "old bridge",
+  "reference": "1894"
+ },
+ {
+  "document": "old-bridge.md",
+  "quote": "spans 210 metres",
+  "question": "How long does the old bridge span?",
+  "subject": "old bridge",
+  "reference": "210 metres"
+ },
+ {
+  "document": "old-bridge.md",
+  "quote": "carries 2 lanes of traffic",
+  "question": "How many lanes of traffic does the old bridge carry?",
+  "subject": "old bridge",
+  "reference": "2 lanes"
+ },
+ {
+  "document": "town-library.md",
+  "quote": "opens at 09:30 on weekdays",
+  "question": "At what time does the library open on weekdays?",
+  "subject": "library",
+  "reference": "09:30"
+ },
+ {
+  "document": "town-library.md",
+  "quote": "holds 12000 books",
+  "question": "How many books does the library hold?",
+  "subject": "library",
+  "reference": "12000 books"
+ },
+ {
+  "document": "town-library.md",
+  "quote": "borrowed for 21 days",
+  "question": "For how many days may a book be borrowed from the library?",
+  "subject": "book loan",
+  "reference": "21 days"
+ },
+ {
+  "document": "orchard.md",
+  "quote": "has 85 apple trees",
+  "question": "How many apple trees does the orchard have?",
+  "subject": "orchard",
+  "reference": "85 apple trees"
+ },
+ {
+  "document": "orchard.md",
+  "quote": "trees are of 6 varieties",
+  "question": "Of how many varieties are the trees of the orchard?",
+  "subject": "orchard trees",
+  "reference": "6 varieties"
+ },
+ {
+  "document": "orchard.md",
+  "quote": "harvested in the first week of October",
+  "question": "When is the orchard harvested?",
+  "subject": "orchard",
+  "reference": "first week of October"
+ },
+ {
+  "document": "observatory.md",
+  "quote": "was founded by Marta Lindqvist",
+  "question": "Who founded the observatory?",
+  "subject": "observatory",
+  "reference": "Marta Lindqvist"
+ },
+ {
+  "document": "observatory.md",
+  "quote": "telescope has a 60 centimetre mirror",
+  "question": "How wide is the mirror of the main telescope of the observatory?",
+  "subject": "observatory telescope",
+  "reference": "60 centimetre"
+ },
+ {
+  "document": "observatory.md",
+  "quote": "open to visitors on clear Fridays",
+  "question": "When is the dome of the observatory open to visitors?",
+  "subject": "observatory dome",
+  "reference": "clear Fridays"
+ },
+ {
+  "document": "ferry.md",
+  "quote": "sails every 45 minutes",
+  "question": "How often does the island ferry sail?",
+  "subject": "island ferry",
+  "reference": "every 45 minutes"
+ },
+ {
+  "document": "ferry.md",
+  "quote": "A crossing takes 18 minutes.",
+  "question": "How long does a crossing of the island ferry take?",
+  "subject": "crossing",
+  "reference": "18 minutes"
+ },
+ {
+  "document": "ferry.md",
+  "quote": "carries 30 cars",
+  "question": "How many cars does the island ferry carry?",
+  "subject": "island ferry",
+  "reference": "30 cars"
+ },
+ {
+  "document": "market-hall.md",
+  "quote": "opened in 1923",
+  "question": "In which year did the market hall open?",
+  "subject": "market hall",
+  "reference": "1923"
+ },
+ {
+  "document": "market-hall.md",
+  "quote": "hall has 64 stalls",
+  "question": "How many stalls does the market hall have?",
+  "subject": "market hall",
+  "reference": "64 stalls"
+ },
+ {
+  "document": "market-hall.md",
+  "quote": "is closed on Sundays",
+  "question": "On which day is the market hall closed?",
+  "subject": "market hall",
+  "reference": "Sundays"
+ },
+ {
+  "document": "swimming-pool.md",
+  "quote": "pool is 25 metres long",
+  "question": "How long is the swimming pool?",
+  "subject": "swimming pool",
+  "reference": "25 metres"
+ },
+ {
+  "document": "swimming-pool.md",
+  "quote": "It has 8 lanes.",
+  "question": "How many lanes does the swimming pool have?",
+  "subject": "swimming pool",
+  "reference": "8 lanes"
+ },
+ {
+  "document": "swimming-pool.md",
+  "quote": "kept at 27 degrees",
+  "question": "At what temperature is the water of the swimming pool kept?",
+  "subject": "pool water",
+  "reference": "27 degrees"
+ },
+ {
+  "document": "clock-tower.md",
+  "quote": "was built in 1902 by Henrik Sand",
+  "question": "Who built the clock tower?",
+  "subject": "clock tower",
+  "reference": "Henrik Sand"
+ },
+ {
+  "document": "clock-tower.md",
+  "quote": "tower has 5 bells",
+  "question": "How many bells does the clock tower have?",
+  "subject": "clock tower",
+  "reference": "5 bells"
+ },
+ {
+  "document": "clock-tower.md",
+  "quote": "chime on the hour from 08:00 to 20:00",
+  "question": "Between which hours do the bells of the clock tower chime?",
+  "subject": "clock tower bells",
+  "reference": "08:00 to 20:00"
+ },
+ {
+  "document": "recycling-centre.md",
+  "quote": "accepts glass on Mondays",
+  "question": "On which day does the recycling centre accept glass?",
+  "subject": "recycling centre",
+  "reference": "Mondays"
+ },
+ {
+  "document": "recycling-centre.md",
+  "quote": "It has 3 containers for paper.",
+  "question": "How many containers for paper does the recycling centre have?",
+  "subject": "recycling centre",
+  "reference": "3 containers"
+ },
+ {
+  "document": "recycling-centre.md",
+  "quote": "Garden waste costs 4 euros per cubic metre.",
+  "question": "What does garden waste cost at the recycling centre?",
+  "subject": "garden waste",
+  "reference": "4 euros per cubic metre"
+ }
+]
