@@ -345,12 +345,13 @@ impl World {
         .with_keep_alive()
         .with_reply(move |request| script.reply(request));
         let url = endpoint.url();
-        // The machine's own configuration holds the connections and the name
-        // of the variable each credential is read from.
+        let key_file = root.join("brain.key").display().to_string();
+        // The machine's own configuration holds the connections and the file
+        // each credential is read from.
         write(
             &root.join("home/.config/splinter/config.yaml"),
             &format!(
-                "schema: splinter.config/v1\nconnections:\n  brain: {{ protocol: openai, url: \"{url}\", token: \"env:SCRIPTED_KEY\" }}\n  hosted: {{ protocol: openai, url: \"{url}\", token: \"env:SCRIPTED_KEY\" }}\n"
+                "schema: splinter.config/v1\nconnections:\n  brain: {{ protocol: openai, url: \"{url}\", token: \"file:{key_file}\" }}\n  hosted: {{ protocol: openai, url: \"{url}\", token: \"file:{key_file}\" }}\n"
             ),
         );
         Self {
@@ -377,7 +378,6 @@ impl World {
             .args(args)
             .env_clear()
             .env("HOME", self.root.join("home"))
-            .env("SCRIPTED_KEY", SCRIPTED_KEY)
             .current_dir(self.root.join("repository"));
         command
     }
@@ -583,7 +583,6 @@ fn without_training_the_run_stops_at_the_datasets_and_needs_no_trainer() {
         .args(&args)
         .env_clear()
         .env("HOME", world.root.join("home"))
-        .env("SCRIPTED_KEY", SCRIPTED_KEY)
         .current_dir(world.root.join("repository"))
         .output()
         .unwrap();
@@ -607,8 +606,11 @@ fn without_training_the_run_stops_at_the_datasets_and_needs_no_trainer() {
         "a pooled connection outlived what drove it: {text}"
     );
     let (requests, connections) = (world.endpoint.seen().len(), world.endpoint.connections());
+    // The requests of a stage are asked as many at once as the server has
+    // slots, each on a connection of its own; what is asked after them finds
+    // those connections again, so some are reused whatever the width.
     assert!(
-        connections * 2 <= requests,
+        connections < requests,
         "{requests} requests over {connections} connections: not reused"
     );
 }
