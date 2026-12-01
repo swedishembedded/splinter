@@ -49,7 +49,11 @@ teacher's, and its precision on its passes and on its fails is recorded as its
 calibration, which needs at least `calibration_labels` (10) passes and as many
 fails among them (the teacher's open-book answers are the passes a student that
 knows little cannot give). A call the judge fails leaves one answer out of the
-measurement, not the run.
+measurement, not the run. When code decided every answer of the teacher, so that
+no task waits for the judge, a calibration the answers are too few to make is
+left out instead of failing the run: its product holds `skipped.json` and a
+report with the reason, and the stages that would have held the judge to it ask
+it nothing.
 
 ## Serving several local models
 

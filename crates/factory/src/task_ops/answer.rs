@@ -49,7 +49,9 @@ use super::{
 };
 use crate::execute::ModelRuntime;
 use crate::execute::{Call, Execute, Outcome};
-use crate::judge_ops::{read_calibration, DEADLINE_SECONDS, STOPPED};
+use crate::judge_ops::{
+    read_calibration, CALIBRATION_FILE, DEADLINE_SECONDS, SKIPPED_FILE, STOPPED,
+};
 use crate::knowledge_ops::read_index;
 use crate::registry::OperationSpec;
 
@@ -203,6 +205,11 @@ fn calibrated_judge(
         .get("calibration")
         .and_then(|v| v.first())
         .ok_or_else(|| format!("judge role {role} has no calibration bound: a judge's verdict stands only above the precision it was measured at"))?;
+    // A calibration the run left out had nothing to measure: no verdict of
+    // this judge was needed, and none is asked of it.
+    if view.join(SKIPPED_FILE).is_file() && !view.join(CALIBRATION_FILE).is_file() {
+        return Ok(None);
+    }
     let calibration = read_calibration(view)?;
     let gated = CalibratedJudge::new(
         runtime.verifier(judge, p.deadline_seconds, abort)?,

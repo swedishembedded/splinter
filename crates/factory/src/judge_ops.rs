@@ -58,6 +58,9 @@ pub const CALIBRATE: &str = "judge.calibrate";
 /// what a person's calibration is read from.
 pub(crate) const CALIBRATION_FILE: &str = "calibration.json";
 
+/// What a stage that left its calibration out says instead of one: why.
+pub const SKIPPED_FILE: &str = "skipped.json";
+
 /// Each labelled answer beside the verdict the judge gave it.
 const MEASUREMENTS_FILE: &str = "measurements.jsonl";
 
@@ -101,6 +104,14 @@ pub struct CalibrateParams {
     /// The fewest labelled fails the measurement is made on.
     #[serde(default = "labels")]
     pub min_fails: usize,
+    /// Whether the calibration may be left out. Too few labelled answers then
+    /// leave the stage with no calibration, and the product says why
+    /// ([`SKIPPED_FILE`]), when no answer of a teacher is left undecided by
+    /// code: the judge has nothing to grade, and refusing the run for a
+    /// measurement nothing reads would fail it for nothing. Where an answer
+    /// waits for the judge, too few labels still refuse the stage.
+    #[serde(default)]
+    pub optional: bool,
 }
 
 fn params_of(value: &Value) -> Result<CalibrateParams, String> {
@@ -209,17 +220,31 @@ struct Labelled {
     label: Outcome,
 }
 
-/// The answers of `views` code decided, by experience, with the most
-/// restrictive terms any item of them carries.
-fn labelled(views: &[std::path::PathBuf]) -> Result<(BTreeMap<String, Labelled>, bool), String> {
+/// The answers `judge.calibrate` reads.
+struct Answers {
+    /// The answers code decided, by experience.
+    labelled: BTreeMap<String, Labelled>,
+    /// Whether any item carries the terms of a data use agreement.
+    restricted: bool,
+    /// Whether an answer of a teacher is left undecided by code, for a judge
+    /// to grade.
+    awaits_judge: bool,
+}
+
+/// The answers of `views` code decided, with the most restrictive terms any
+/// item of them carries.
+fn labelled(views: &[std::path::PathBuf]) -> Result<Answers, String> {
     let mut found = BTreeMap::new();
     let mut restricted = false;
+    let mut awaits_judge = false;
     for view in views {
         for item in read_index(view)?.items {
             let dir = view.join(&item.path);
             restricted |=
                 item_terms(&dir).map_err(|e| e.to_string())? == Some(UsagePolicy::RestrictedDua);
             for attempt in read_attempts(&dir)? {
+                awaits_judge |= attempt.experience.provenance.teacher
+                    && splinter_store::decision::reward(&attempt.notes).is_none();
                 let Some(decision) =
                     decide(&attempt.notes).filter(|d| d.strength >= Strength::Formal)
                 else {
@@ -238,12 +263,59 @@ fn labelled(views: &[std::path::PathBuf]) -> Result<(BTreeMap<String, Labelled>,
             }
         }
     }
-    Ok((found, restricted))
+    Ok(Answers {
+        labelled: found,
+        restricted,
+        awaits_judge,
+    })
+}
+
+/// At most `sample` of `drawn` (in the order of the draw), up to half of them
+/// of each label and the rest filled from what is left in the same order: a
+/// sample that holds few of one label because the answers hold few of it still
+/// holds all it can, and one cut from the order alone is not left without a
+/// label the answers have.
+fn stratified(drawn: Vec<(String, Labelled)>, sample: usize) -> BTreeMap<String, Labelled> {
+    let half = sample.div_ceil(2);
+    let (mut passes, mut fails) = (0, 0);
+    let (mut kept, mut rest) = (Vec::new(), Vec::new());
+    for entry in drawn {
+        let seen = match entry.1.label {
+            Outcome::Pass => &mut passes,
+            _ => &mut fails,
+        };
+        if *seen < half {
+            *seen += 1;
+            kept.push(entry);
+        } else {
+            rest.push(entry);
+        }
+    }
+    // Both halves together may exceed the sample when it is odd: the order of
+    // the draw decides which of them goes.
+    kept.truncate(sample);
+    let room = sample - kept.len();
+    kept.extend(rest.into_iter().take(room));
+    kept.into_iter().collect()
+}
+
+/// The product of a stage that left its calibration out: why, for the people
+/// who read the run and for the stages that would have held a judge to it.
+fn skipped(call: &Call<'_>, why: &str) -> Result<Computed, String> {
+    let reason =
+        format!("{why}; no answer of a teacher is left for the judge to grade, so none is made");
+    write(&call.out.join(SKIPPED_FILE), &json!({ "reason": reason }))?;
+    std::fs::write(
+        call.out.join("report.md"),
+        format!("# Calibration skipped\n\n{reason}\n"),
+    )
+    .map_err(|e| format!("report.md: {e}"))?;
+    Ok(Computed::Produced)
 }
 
 impl Execute for Calibrate {
     fn implementation(&self) -> String {
-        format!("{CALIBRATE} 2")
+        format!("{CALIBRATE} 3")
     }
 
     fn execute(&self, call: &Call<'_>) -> Result<Computed, String> {
@@ -253,7 +325,11 @@ impl Execute for Calibrate {
             .get(&p.judge)
             .ok_or_else(|| format!("model role {} is not bound", p.judge))?;
         let views = call.inputs.get("answers").ok_or("no answers are bound")?;
-        let (mut found, restricted) = labelled(views)?;
+        let Answers {
+            labelled: mut found,
+            restricted,
+            awaits_judge,
+        } = labelled(views)?;
         // The draw: by the seed and the answer, so one more answer moves no other.
         let mut drawn: Vec<(String, Labelled)> = found.into_iter().collect();
         drawn.sort_by_cached_key(|(id, _)| {
@@ -261,15 +337,18 @@ impl Execute for Calibrate {
                 .hex()
                 .to_owned()
         });
-        drawn.truncate(p.sample.unwrap_or(DEFAULT_SAMPLE));
-        found = drawn.into_iter().collect();
+        found = stratified(drawn, p.sample.unwrap_or(DEFAULT_SAMPLE));
         let count = |label| found.values().filter(|l| l.label == label).count();
         let (passes, fails) = (count(Outcome::Pass), count(Outcome::Fail));
         if passes < p.min_passes || fails < p.min_fails {
-            return Ok(Computed::Rejected(format!(
+            let why = format!(
                 "the answers hold {passes} passes and {fails} fails that code decided, and a calibration needs {} passes and {} fails",
                 p.min_passes, p.min_fails
-            )));
+            );
+            if p.optional && !awaits_judge {
+                return skipped(call, &why);
+            }
+            return Ok(Computed::Rejected(why));
         }
         if let Some(own) = found.values().find(|l| {
             let provenance = &l.experience.provenance;

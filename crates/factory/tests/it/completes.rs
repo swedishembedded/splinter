@@ -18,11 +18,11 @@ use crate::teacher_judge::{
     author, calibration_file, docs, generous_judge, recipe, run, Roles, Scripted, FACTS, MODELS,
 };
 
-const SUMMARY: &str = "Summarize how the pump is run.";
+pub(crate) const SUMMARY: &str = "Summarize how the pump is run.";
 
 /// A generator that writes the recall tasks of the manual and one summary,
 /// a kind whose verifiers are a judge and a grounding check.
-fn recall_and_summary_author() -> std::sync::Arc<Scripted> {
+pub(crate) fn recall_and_summary_author() -> std::sync::Arc<Scripted> {
     let facts = author();
     Scripted::new(move |shown| {
         if shown.contains("summarize one matter") {

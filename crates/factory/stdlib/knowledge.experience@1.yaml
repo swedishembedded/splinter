@@ -10,7 +10,9 @@
 # open-book answers are mostly right, so they supply the labelled passes a student that knows little cannot. A judged
 # verdict stands only where the calibration shows it precise. The judged teacher stage keeps the answers code decided
 # and grades again, with every verifier of its kind and the judge among them, the answers code left undecided, as the
-# teacher gave them: the teacher answers each task once. Its verified answers are what a student is taught from.
+# teacher gave them: the teacher answers each task once. Its verified answers are what a student is taught from. When
+# code decided every answer of the teacher there is nothing for the judge to grade, and a calibration the answers are too
+# few to make is left out, with the reason in its product, instead of failing the run.
 schema: splinter.recipe/v2
 name: knowledge.experience
 summary: student practice answers, a judge calibrated on code-graded answers, and the teacher's answers, judged where code cannot grade
@@ -41,7 +43,7 @@ stages:
     inputs: { answers: [$stages.student.answers, $stages.teacher_code.answers] }
     with: { judge: judge, sample: $params.calibration_sample, seed: $params.seed,
             min_passes: $params.calibration_labels, min_fails: $params.calibration_labels,
-            deadline_seconds: $params.deadline_seconds }
+            optional: true, deadline_seconds: $params.deadline_seconds }
   - id: teacher
     uses: answer.collect
     foreach: $inputs.tasks
