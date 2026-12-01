@@ -42,7 +42,7 @@ use splinter_knowledge::tasks::{
     Catalogue, GenerationPolicy, ModelTaskGenerator, SourceText, TaskKind, SECTIONS_PER_REQUEST,
 };
 
-use super::{port, runtime, runtimes, source_store, write, KIND_FILE, SOURCES_DIR, TASK_FILE};
+use super::{port, runtimes, source_store, write, KIND_FILE, SOURCES_DIR, TASK_FILE};
 use crate::execute::{Call, Execute, Outcome};
 use crate::judge_ops::STOPPED;
 use crate::registry::OperationSpec;
@@ -262,7 +262,7 @@ fn generate(call: &Call<'_>, abort: &Abort) -> Result<Outcome, String> {
     for root in call.inputs.get("documents").into_iter().flatten() {
         found.extend(read(root, TEXT_FIELD).map_err(|e| e.to_string())?.documents);
     }
-    let runtime = runtime()?;
+    let runtime = call.runtime.get()?;
     let (mut items, mut rejected) = (Vec::new(), Vec::new());
     for found in found {
         let (document, media) = (found.path, found.media_type);

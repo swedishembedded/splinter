@@ -101,6 +101,8 @@ struct Shared {
     seen: Mutex<Vec<Seen>>,
     stop: AtomicBool,
     keyless: AtomicBool,
+    keep_alive: AtomicBool,
+    connections: AtomicUsize,
     server: Mutex<serde_json::Value>,
     capabilities: Mutex<serde_json::Value>,
 }
@@ -144,6 +146,8 @@ impl ScriptedEndpoint {
             seen: Mutex::new(Vec::new()),
             stop: AtomicBool::new(false),
             keyless: AtomicBool::new(false),
+            keep_alive: AtomicBool::new(false),
+            connections: AtomicUsize::new(0),
             server: Mutex::new(default_server()),
             capabilities: Mutex::new(serde_json::json!([])),
         });
@@ -152,6 +156,7 @@ impl ScriptedEndpoint {
             while !serving.stop.load(Ordering::SeqCst) {
                 match listener.accept() {
                     Ok((stream, _)) => {
+                        serving.connections.fetch_add(1, Ordering::SeqCst);
                         let shared = Arc::clone(&serving);
                         std::thread::spawn(move || handle(stream, &shared));
                     }
@@ -167,6 +172,15 @@ impl ScriptedEndpoint {
     #[must_use]
     pub fn without_key(self) -> Self {
         self.shared.keyless.store(true, Ordering::SeqCst);
+        self
+    }
+
+    /// Keep a connection open after a chat answer, as brain does, so a client
+    /// that pools its connections reuses them; by default every answer
+    /// closes its connection.
+    #[must_use]
+    pub fn with_keep_alive(self) -> Self {
+        self.shared.keep_alive.store(true, Ordering::SeqCst);
         self
     }
 
@@ -237,6 +251,12 @@ impl ScriptedEndpoint {
     #[must_use]
     pub fn url(&self) -> String {
         format!("http://127.0.0.1:{}/v1", self.port)
+    }
+
+    /// The connections accepted so far.
+    #[must_use]
+    pub fn connections(&self) -> usize {
+        self.shared.connections.load(Ordering::SeqCst)
     }
 
     /// The most chat requests that were in flight together.
@@ -333,10 +353,16 @@ fn listed(shared: &Shared) -> Vec<Card> {
 }
 
 fn handle(mut stream: TcpStream, shared: &Shared) {
+    while serve_one(&mut stream, shared) {}
+}
+
+/// Answers the request `stream` holds; whether the connection stays open for
+/// another (a chat answer of an endpoint that keeps connections alive).
+fn serve_one(stream: &mut TcpStream, shared: &Shared) -> bool {
     let mut reader = BufReader::new(stream.try_clone().unwrap());
     let mut request_line = String::new();
     if reader.read_line(&mut request_line).unwrap_or(0) == 0 {
-        return;
+        return false;
     }
     let mut length = 0usize;
     let mut last_event_id = None;
@@ -363,17 +389,11 @@ fn handle(mut stream: TcpStream, shared: &Shared) {
     let mut body = vec![0u8; length];
     reader.read_exact(&mut body).unwrap();
     if bearer != SCRIPTED_KEY && !shared.keyless.load(Ordering::SeqCst) {
-        let _ = respond(&mut stream, "401 Unauthorized", "application/json", "{}");
-        return;
+        let _ = respond(stream, "401 Unauthorized", "application/json", "{}");
+        return false;
     }
-    if crate::scripted_jobs::route(
-        &mut stream,
-        &shared.jobs,
-        &request_line,
-        last_event_id,
-        &body,
-    ) {
-        return;
+    if crate::scripted_jobs::route(stream, &shared.jobs, &request_line, last_event_id, &body) {
+        return false;
     }
     if request_line.starts_with("GET /v1/models") {
         let data: Vec<serde_json::Value> = listed(shared)
@@ -389,7 +409,7 @@ fn handle(mut stream: TcpStream, shared: &Shared) {
             })
             .collect();
         let list = serde_json::json!({ "object": "list", "data": data }).to_string();
-        let _ = respond(&mut stream, "200 OK", "application/json", &list);
+        let _ = respond(stream, "200 OK", "application/json", &list);
     } else if request_line.starts_with("GET /v1/capabilities") {
         let server = shared.server.lock().unwrap().clone();
         let actions = shared.capabilities.lock().unwrap().clone();
@@ -397,7 +417,7 @@ fn handle(mut stream: TcpStream, shared: &Shared) {
         if !server.is_null() {
             list["server"] = server;
         }
-        let _ = respond(&mut stream, "200 OK", "application/json", &list.to_string());
+        let _ = respond(stream, "200 OK", "application/json", &list.to_string());
     } else if request_line.starts_with("GET /v1/devices") {
         // Two cards of 80 GiB, the first with 30 GiB held.
         let gib = 1u64 << 30;
@@ -408,7 +428,7 @@ fn handle(mut stream: TcpStream, shared: &Shared) {
         };
         let list = serde_json::json!({"object": "list", "host": {"backend": "cuda"},
             "data": [{"id": "cpu", "kind": "cpu"}, card(1, 0), card(0, 30)]});
-        let _ = respond(&mut stream, "200 OK", "application/json", &list.to_string());
+        let _ = respond(stream, "200 OK", "application/json", &list.to_string());
     } else if request_line.starts_with("POST /v1/run ") {
         let call: serde_json::Value = serde_json::from_slice(&body).unwrap_or_default();
         shared.runs.lock().unwrap().push(call.clone());
@@ -425,16 +445,16 @@ fn handle(mut stream: TcpStream, shared: &Shared) {
         ) {
             let outputs = serde_json::json!({"id": call["params"]["id"], "version": call["params"]["version"]});
             let _ = respond(
-                &mut stream,
+                stream,
                 "200 OK",
                 "application/json",
                 &serde_json::json!({"outputs": outputs, "blobs": {}}).to_string(),
             );
-            return;
+            return false;
         }
         let (Some("score"), Some(records)) = (call["action"].as_str(), records) else {
-            let _ = respond(&mut stream, "400 Bad Request", "application/json", "{}");
-            return;
+            let _ = respond(stream, "400 Bad Request", "application/json", "{}");
+            return false;
         };
         let tokens: usize = records
             .lines()
@@ -448,7 +468,7 @@ fn handle(mut stream: TcpStream, shared: &Shared) {
             "mean_logprob": if tokens == 0 { 0.0 } else { -0.5 }, "model": call["model"],
         });
         let _ = respond(
-            &mut stream,
+            stream,
             "200 OK",
             "application/json",
             &serde_json::json!({"outputs": outputs, "blobs": {}}).to_string(),
@@ -468,19 +488,20 @@ fn handle(mut stream: TcpStream, shared: &Shared) {
             .collect();
         data.reverse();
         let reply = serde_json::json!({"object": "list", "data": data}).to_string();
-        let _ = respond(&mut stream, "200 OK", "application/json", &reply);
+        let _ = respond(stream, "200 OK", "application/json", &reply);
     } else if request_line.starts_with("POST /v1/audio/transcriptions ") {
-        transcription(&mut stream, shared, &body);
+        transcription(stream, shared, &body);
     } else if request_line.starts_with("POST /v1/audio/speech ") {
-        speech(&mut stream, shared, &body);
+        speech(stream, shared, &body);
     } else if request_line.starts_with("POST /v1/chat/completions") {
-        chat(&mut stream, shared, &body, bearer);
+        return chat(stream, shared, &body, bearer);
     } else {
-        let _ = respond(&mut stream, "404 Not Found", "application/json", "{}");
+        let _ = respond(stream, "404 Not Found", "application/json", "{}");
     }
+    false
 }
 
-fn chat(stream: &mut TcpStream, shared: &Shared, body: &[u8], bearer: String) {
+fn chat(stream: &mut TcpStream, shared: &Shared, body: &[u8], bearer: String) -> bool {
     let request: serde_json::Value = serde_json::from_slice(body).unwrap_or_default();
     let last_user = request["messages"]
         .as_array()
@@ -505,6 +526,7 @@ fn chat(stream: &mut TcpStream, shared: &Shared, body: &[u8], bearer: String) {
     shared.peak.fetch_max(now, Ordering::SeqCst);
     let delay = *shared.delay.lock().unwrap();
     std::thread::sleep(delay);
+    let keep = shared.keep_alive.load(Ordering::SeqCst);
     let known = listed(shared).iter().any(|card| card.id == seen.model);
     if known {
         let reply = Arc::clone(&shared.reply.lock().unwrap());
@@ -519,12 +541,19 @@ fn chat(stream: &mut TcpStream, shared: &Shared, body: &[u8], bearer: String) {
                 sse.push_str(&format!("data: {chunk}\n\n"));
             }
             sse.push_str("data: [DONE]\n\n");
-            let _ = respond(stream, "200 OK", "text/event-stream", &sse);
+            let _ = respond_keeping(stream, "200 OK", "text/event-stream", &sse, keep);
         } else {
             let whole = serde_json::json!({"choices": [{"index": 0, "message": {"role": "assistant", "content": text}, "finish_reason": "stop"}]});
-            let _ = respond(stream, "200 OK", "application/json", &whole.to_string());
+            let _ = respond_keeping(
+                stream,
+                "200 OK",
+                "application/json",
+                &whole.to_string(),
+                keep,
+            );
         }
     } else {
+        // A refusal closes its connection.
         let refusal = serde_json::json!({"error": {"message": format!("unknown model {}", seen.model), "code": "model_not_found"}});
         let _ = respond(
             stream,
@@ -534,6 +563,7 @@ fn chat(stream: &mut TcpStream, shared: &Shared, body: &[u8], bearer: String) {
         );
     }
     shared.in_flight.fetch_sub(1, Ordering::SeqCst);
+    keep && known
 }
 
 /// A refusal as brain words it: `{"error": {"message"}}` under `status`.
@@ -624,10 +654,23 @@ pub(crate) fn respond(
     content_type: &str,
     body: &str,
 ) -> std::io::Result<()> {
+    respond_keeping(stream, status, content_type, body, false)
+}
+
+/// [`respond`], leaving the connection open for the client's next request
+/// when `keep`.
+fn respond_keeping(
+    stream: &mut TcpStream,
+    status: &str,
+    content_type: &str,
+    body: &str,
+    keep: bool,
+) -> std::io::Result<()> {
     write!(
         stream,
-        "HTTP/1.1 {status}\r\ncontent-type: {content_type}\r\ncontent-length: {}\r\nconnection: close\r\n\r\n{body}",
-        body.len()
+        "HTTP/1.1 {status}\r\ncontent-type: {content_type}\r\ncontent-length: {}\r\nconnection: {}\r\n\r\n{body}",
+        body.len(),
+        if keep { "keep-alive" } else { "close" }
     )?;
     stream.flush()
 }

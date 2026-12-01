@@ -79,6 +79,7 @@ fn examine_by_operator(
         params: &json!({}),
         files: &std::collections::BTreeMap::new(),
         models: &std::collections::BTreeMap::new(),
+        runtime: &crate::execute::ModelRuntime::default(),
         variables: factory.services.variables,
         out: written.path().to_path_buf(),
         cancelled: &*factory.cancel,

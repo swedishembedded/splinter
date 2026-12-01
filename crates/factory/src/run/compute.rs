@@ -54,7 +54,7 @@ use super::models::{binding_of, serve, serve_candidate};
 use super::transmission::Transmission;
 use super::{io, stage_error, write_json, Begun, Factory, RunError};
 use crate::champion::Champion;
-use crate::execute::{Call, Execute, Outcome};
+use crate::execute::{Call, Execute, ModelRuntime, Outcome};
 use crate::external_input;
 use crate::graph::Source;
 use crate::plan::PlannedStage;
@@ -93,6 +93,7 @@ pub(super) fn stage(
                     params: &stage.params,
                     files: &ctx.files,
                     models: ctx.models()?,
+                    runtime: &ctx.runtime,
                     variables: ctx.factory.services.variables,
                     out: staging.path().to_path_buf(),
                     cancelled: &*ctx.factory.cancel,
@@ -133,6 +134,9 @@ struct Context<'f, 'a> {
     bindings: BTreeMap<String, (ModelBinding, Option<Champion>)>,
     /// The models, reached once something must be computed.
     models: OnceCell<BTreeMap<String, Model>>,
+    /// What the models are asked on: it outlives them, and so the
+    /// connections their clients keep open (fields drop in order).
+    runtime: ModelRuntime,
     /// What the stage sends document text to, when it does.
     transmission: Option<Transmission>,
     /// The role served as the candidate its `candidate` input is, with the
@@ -205,6 +209,7 @@ impl<'f, 'a> Context<'f, 'a> {
             file_digests,
             bindings,
             models: OnceCell::new(),
+            runtime: ModelRuntime::default(),
             transmission,
             candidate: candidate.map(|(role, (view, _))| (role, view)),
         })
@@ -554,6 +559,7 @@ fn run_items(ctx: &Context<'_, '_>, pending: Vec<Pending>) -> Result<ItemsRun, R
                             params: &stage.params,
                             files: &ctx.files,
                             models,
+                            runtime: &ctx.runtime,
                             variables: factory.services.variables,
                             out: out.clone(),
                             cancelled,

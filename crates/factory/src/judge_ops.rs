@@ -30,14 +30,10 @@
 
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
-use std::time::Duration;
 
 use schemars::{schema_for, JsonSchema};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
-use splinter_agent::abort::Abort;
-use splinter_agent::judge::JudgeVerifier;
-use splinter_agent::solve::Model;
 use splinter_core::annotation::{Outcome, Strength};
 use splinter_core::digest::Digest;
 use splinter_core::experience::{Experience, Task};
@@ -159,46 +155,6 @@ impl OperationSpec for Calibrate {
 
 /// Why a computation that was asked to stop gives nothing.
 pub(crate) const STOPPED: &str = "the run was asked to stop";
-
-/// The runtime a computation asks its models on, built on first use and
-/// shared by every call and judge of it. It is multi-threaded because a judge
-/// blocks on it from the threads that grade, while the computation blocks on
-/// it from its own.
-#[derive(Default)]
-pub(crate) struct ModelRuntime {
-    runtime: std::cell::OnceCell<tokio::runtime::Runtime>,
-}
-
-impl ModelRuntime {
-    /// The runtime, built when first asked for.
-    pub(crate) fn get(&self) -> Result<&tokio::runtime::Runtime, String> {
-        if let Some(runtime) = self.runtime.get() {
-            return Ok(runtime);
-        }
-        let built = tokio::runtime::Builder::new_multi_thread()
-            .worker_threads(1)
-            .enable_all()
-            .build()
-            .map_err(|e| e.to_string())?;
-        Ok(self.runtime.get_or_init(|| built))
-    }
-
-    /// The judged verifier on `model`, its solves dropped where they wait
-    /// once `abort` is set.
-    pub(crate) fn verifier(
-        &self,
-        model: &Model,
-        deadline_seconds: u64,
-        abort: &Abort,
-    ) -> Result<JudgeVerifier, String> {
-        Ok(JudgeVerifier::new(
-            model.clone(),
-            self.get()?.handle().clone(),
-            Duration::from_secs(deadline_seconds),
-        )
-        .with_abort(abort.clone()))
-    }
-}
 
 /// The calibration at `view`: the product of `judge.calibrate`, or the file a
 /// person's `judge calibrate` wrote, which a recipe input holds under
@@ -329,9 +285,8 @@ impl Execute for Calibrate {
             .values()
             .map(|l| (l.task.clone(), l.experience.clone(), l.label))
             .collect();
-        let runtime = ModelRuntime::default();
         let measured = call.abortable(|abort| {
-            let verifier = runtime.verifier(model, p.deadline_seconds, abort)?;
+            let verifier = call.runtime.verifier(model, p.deadline_seconds, abort)?;
             let measured = measure_tolerating(&verifier, &controls).map_err(|e| e.to_string());
             // Calls the stop dropped are tolerated failures of the judge; a
             // calibration made of what was left would be a partial one.

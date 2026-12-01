@@ -266,6 +266,19 @@ found four defects; each has a regression test written first.
   `windows::spec`. The pipelines tier's own windowing
   (`crates/pipelines/src/tasks/mod.rs`) does not size windows to a context.
 
+- A pooled HTTP client outlived the runtime that drove it: each item built
+  its own `ModelRuntime`, while the model's client (and its connection pool)
+  is the stage's, so a pooled connection whose dispatch task died with an
+  earlier item's runtime failed the next item's first request (the client
+  retried and succeeded). The stage's `Context` now owns one `ModelRuntime`
+  beside its models and every `Call` carries it (`Call::runtime`); the
+  per-item runtimes of `task.generate`, `answer.collect` and
+  `judge.calibrate` are gone. Test: `documents_cli.rs`
+  (`without_training_the_run_stops_at_the_datasets...`) against a
+  scripted endpoint that keeps connections alive
+  (`ScriptedEndpoint::with_keep_alive`): no request fails transiently and
+  connections are reused.
+
 ## The two paths every change is held to
 
 - **GPU-free smoke (minutes, in `make test`).** The factory tests on scripted

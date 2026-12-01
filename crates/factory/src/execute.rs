@@ -18,9 +18,12 @@
 use std::collections::BTreeMap;
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::OnceLock;
+use std::time::Duration;
 
 use serde_json::Value;
 use splinter_agent::abort::Abort;
+use splinter_agent::judge::JudgeVerifier;
 use splinter_agent::solve::Model;
 use splinter_core::factory::execution::ModelBinding;
 
@@ -39,6 +42,11 @@ pub struct Call<'a> {
     pub files: &'a BTreeMap<String, String>,
     /// The model each role the parameters name is bound to.
     pub models: &'a BTreeMap<String, Model>,
+    /// The runtime the stage's models are asked on, the stage's own and the
+    /// same for every item: a model's client keeps connections open across
+    /// requests, and a connection is driven by the runtime that opened it, so
+    /// a call must not be asked on a runtime that ends before the model does.
+    pub runtime: &'a ModelRuntime,
     /// The controller's environment variables, by name, as the host reads
     /// them: what an external operator's grant passes through.
     pub variables: Option<&'a Variables>,
@@ -71,6 +79,52 @@ impl Call<'_> {
             watcher.thread().unpark();
             result
         })
+    }
+}
+
+/// The runtime a stage asks its models on, built on first use and shared by
+/// every call and judge of the stage; it lives as long as the stage's models
+/// do. It is multi-threaded because a judge blocks on it from the threads
+/// that grade, while the computation blocks on it from its own.
+#[derive(Default)]
+pub struct ModelRuntime {
+    runtime: OnceLock<tokio::runtime::Runtime>,
+}
+
+impl ModelRuntime {
+    /// The runtime, built when first asked for.
+    ///
+    /// # Errors
+    /// The runtime cannot be built.
+    pub fn get(&self) -> Result<&tokio::runtime::Runtime, String> {
+        if let Some(runtime) = self.runtime.get() {
+            return Ok(runtime);
+        }
+        let built = tokio::runtime::Builder::new_multi_thread()
+            .worker_threads(1)
+            .enable_all()
+            .build()
+            .map_err(|e| e.to_string())?;
+        Ok(self.runtime.get_or_init(|| built))
+    }
+
+    /// The judged verifier on `model`, its solves dropped where they wait
+    /// once `abort` is set.
+    ///
+    /// # Errors
+    /// The runtime cannot be built.
+    pub fn verifier(
+        &self,
+        model: &Model,
+        deadline_seconds: u64,
+        abort: &Abort,
+    ) -> Result<JudgeVerifier, String> {
+        Ok(JudgeVerifier::new(
+            model.clone(),
+            self.get()?.handle().clone(),
+            Duration::from_secs(deadline_seconds),
+        )
+        .with_abort(abort.clone()))
     }
 }
 

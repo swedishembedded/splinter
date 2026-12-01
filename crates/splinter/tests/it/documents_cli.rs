@@ -340,6 +340,9 @@ impl World {
         ])
         .with_training(JobScript::over(store))
         .serving_adapters(adapters)
+        // As brain keeps a client's connection open: a client that pools its
+        // connections finds each one again.
+        .with_keep_alive()
         .with_reply(move |request| script.reply(request));
         let url = endpoint.url();
         // The machine's own configuration holds the connections and the name
@@ -596,6 +599,17 @@ fn without_training_the_run_stops_at_the_datasets_and_needs_no_trainer() {
     assert!(
         !text.contains("seed"),
         "the seed was given, so none is drawn: {text}"
+    );
+    // Every item of a stage asks through the connections of the stage's
+    // models: none is found dead, so no request is asked again.
+    assert!(
+        !text.contains("failed transiently"),
+        "a pooled connection outlived what drove it: {text}"
+    );
+    let (requests, connections) = (world.endpoint.seen().len(), world.endpoint.connections());
+    assert!(
+        connections * 2 <= requests,
+        "{requests} requests over {connections} connections: not reused"
     );
 }
 

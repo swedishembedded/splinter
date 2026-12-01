@@ -42,8 +42,9 @@ use splinter_knowledge::material::teacher_material;
 
 use super::grading::{grading, item_kind, Grading};
 use super::{attempt_file, port, source_store, write, SOURCES_DIR, TASK_FILE};
+use crate::execute::ModelRuntime;
 use crate::execute::{Call, Execute, Outcome};
-use crate::judge_ops::{read_calibration, ModelRuntime, DEADLINE_SECONDS, STOPPED};
+use crate::judge_ops::{read_calibration, DEADLINE_SECONDS, STOPPED};
 use crate::knowledge_ops::read_index;
 use crate::registry::OperationSpec;
 
@@ -261,8 +262,7 @@ fn answer(call: &Call<'_>, abort: &Abort) -> Result<Outcome, String> {
         .models
         .get(&p.model)
         .ok_or_else(|| format!("model role {} is not bound", p.model))?;
-    let runtime = ModelRuntime::default();
-    let judge = calibrated_judge(call, &p, &runtime, abort)?;
+    let judge = calibrated_judge(call, &p, call.runtime, abort)?;
     let dir = call
         .inputs
         .get("task")
@@ -314,7 +314,8 @@ fn answer(call: &Call<'_>, abort: &Abort) -> Result<Outcome, String> {
         Err(why) => return Ok(Outcome::Rejected(why)),
     };
     for attempt in 0..p.attempts {
-        let solution = runtime
+        let solution = call
+            .runtime
             .get()?
             .block_on(abort.guard(solve_prompted(
                 &task,
