@@ -52,6 +52,21 @@ const EXAM_PERCENT: u32 = 35;
 /// on, for the transfer comparison.
 const TRANSFER_PERCENT: u32 = 20;
 
+/// The sample's corpus and its facts, beside its source, so the binary finds
+/// them from any working directory.
+const CORPUS: &str = "corpus";
+const FACTS: &str = "facts.json";
+
+/// `file` of the sample's own directory.
+fn sample_file(file: &str) -> PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR")).join(file)
+}
+
+/// The corpus a command names, or the sample's.
+fn corpus_of(named: Option<&Path>) -> PathBuf {
+    named.map_or_else(|| sample_file(CORPUS), Path::to_path_buf)
+}
+
 #[derive(Parser)]
 #[command(about = "The document-learning workflow, run through the SDK on a corpus of known facts")]
 struct Cli {
@@ -69,12 +84,13 @@ enum Command {
 
 #[derive(clap::Args)]
 struct SmokeArgs {
-    /// The corpus: a directory of documents.
-    #[arg(long, default_value = "samples/document-learning/corpus")]
-    corpus: PathBuf,
-    /// The corpus's facts, which the scripted teacher proposes tasks from.
-    #[arg(long, default_value = "samples/document-learning/facts.json")]
-    facts: PathBuf,
+    /// The corpus: a directory of documents; the sample's own when not given.
+    #[arg(long)]
+    corpus: Option<PathBuf>,
+    /// The corpus's facts, which the scripted teacher proposes tasks from;
+    /// the sample's own when not given.
+    #[arg(long)]
+    facts: Option<PathBuf>,
     /// The run directory; a scratch one when not given.
     #[arg(long)]
     out: Option<PathBuf>,
@@ -85,9 +101,9 @@ struct SmokeArgs {
 
 #[derive(clap::Args)]
 struct LearnArgs {
-    /// The corpus: a directory of documents.
-    #[arg(long, default_value = "samples/document-learning/corpus")]
-    corpus: PathBuf,
+    /// The corpus: a directory of documents; the sample's own when not given.
+    #[arg(long)]
+    corpus: Option<PathBuf>,
     /// The model that learns, `CONNECTION:NAME`.
     #[arg(long)]
     student: Option<String>,
@@ -164,7 +180,7 @@ fn missing(why: &str) -> ExitCode {
 
 /// The workflow against scripted services, without training.
 fn smoke(args: &SmokeArgs) -> Result<Outcome> {
-    let facts = scripted::read_facts(&args.facts)?;
+    let facts = scripted::read_facts(&args.facts.clone().unwrap_or_else(|| sample_file(FACTS)))?;
     let endpoint = scripted::endpoint(facts);
     let scratch = tempfile::tempdir().context("a scratch directory")?;
     // A machine of its own: its configuration reaches the scripted endpoint
@@ -182,7 +198,7 @@ fn smoke(args: &SmokeArgs) -> Result<Outcome> {
     let mut config = Config::from_vars(|_| None, &home);
     config.working_dir = scratch.path().to_path_buf();
     config.build = BuildInfo::this_executable().clone();
-    let corpus = absolute(&args.corpus)?;
+    let corpus = absolute(&corpus_of(args.corpus.as_deref()))?;
     let out = match &args.out {
         Some(out) => absolute(out)?,
         None => scratch.path().join("run"),
@@ -219,7 +235,7 @@ fn learn(args: &LearnArgs) -> Result<Outcome> {
     config.brain = Some(brain_of(args)?);
     config.build = BuildInfo::this_executable().clone();
     install_interrupts();
-    let corpus = absolute(&args.corpus)?;
+    let corpus = absolute(&corpus_of(args.corpus.as_deref()))?;
     let mut params = vec![
         format!("exam_percent={EXAM_PERCENT}"),
         format!("transfer_percent={TRANSFER_PERCENT}"),

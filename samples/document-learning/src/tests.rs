@@ -25,8 +25,8 @@ fn the_smoke_run_makes_every_dataset_and_export_and_measures_nothing() {
     let out = tempfile::tempdir().unwrap();
     let run = out.path().join("run");
     let outcome = smoke(&SmokeArgs {
-        corpus: sample("corpus"),
-        facts: sample("facts.json"),
+        corpus: Some(sample("corpus")),
+        facts: Some(sample("facts.json")),
         out: Some(run),
         // seed: the partition of the corpus is the draw's; the scripted
         // services are written for the twelve documents, whatever it is.
@@ -54,7 +54,7 @@ fn a_learn_run_without_its_models_or_its_trainer_runs_nothing() {
     let out = tempfile::tempdir().unwrap();
     let run = out.path().join("run");
     let args = |models: bool, brain: bool| LearnArgs {
-        corpus: sample("corpus"),
+        corpus: None,
         student: models.then(|| "brain:org/student".to_owned()),
         teacher: models.then(|| "hosted:org/teacher".to_owned()),
         judge: models.then(|| "hosted:org/judge".to_owned()),

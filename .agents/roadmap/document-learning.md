@@ -279,6 +279,13 @@ found four defects; each has a regression test written first.
   (`ScriptedEndpoint::with_keep_alive`): no request fails transiently and
   connections are reused.
 
+- The sample binary depended on the working directory: `smoke` read
+  `samples/document-learning/facts.json` and the default corpus relative to
+  it. They are now located from the crate (`CARGO_MANIFEST_DIR`), `--corpus` and
+  `--facts` override them, and the run directory is `--out` or a scratch one.
+  Test: `samples/document-learning/tests/from_anywhere.rs` (the binary run from
+  an empty directory, which stays empty).
+
 ## The two paths every change is held to
 
 - **GPU-free smoke (minutes, in `make test`).** The factory tests on scripted
