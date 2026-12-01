@@ -31,7 +31,9 @@ use splinter_agent::solve::Model;
 use splinter_core::model_ref::ModelRef;
 use splinter_orchestrator::{Config, Context};
 use splinter_store::StateRoot;
-use sven_sdk::model::{CompletionRequest, ModelProvider, ResponseEvent, ResponseStream, Role};
+use sven_sdk::model::{
+    CompletionRequest, Message, ModelProvider, ResponseEvent, ResponseStream, Role,
+};
 
 /// The identity the scripted policy is recorded under.
 pub const POLICY: &str = "scripted/policy-1";
@@ -45,6 +47,9 @@ pub struct Scripted {
     reply: Arc<Script>,
     pub prompts: Arc<Mutex<Vec<String>>>,
     pub systems: Arc<Mutex<Vec<Vec<String>>>>,
+    /// The client's token estimate of every request it was sent.
+    pub estimates: Arc<Mutex<Vec<usize>>>,
+    context_tokens: Option<u32>,
 }
 
 impl Scripted {
@@ -54,7 +59,16 @@ impl Scripted {
             reply: Arc::new(reply),
             prompts: Arc::new(Mutex::new(Vec::new())),
             systems: Arc::new(Mutex::new(Vec::new())),
+            estimates: Arc::new(Mutex::new(Vec::new())),
+            context_tokens: None,
         }
+    }
+
+    /// The same model, serving a context of `tokens`.
+    #[must_use]
+    pub fn with_context(mut self, tokens: u32) -> Self {
+        self.context_tokens = Some(tokens);
+        self
     }
 }
 
@@ -66,7 +80,12 @@ impl ModelProvider for Scripted {
     fn model_name(&self) -> &str {
         "policy-1"
     }
+    fn catalog_context_window(&self) -> Option<u32> {
+        self.context_tokens
+    }
     async fn complete(&self, req: CompletionRequest) -> anyhow::Result<ResponseStream> {
+        let tokens: usize = req.messages.iter().map(Message::approx_tokens).sum();
+        self.estimates.lock().unwrap().push(tokens * 11 / 10);
         let prompt = format!("{:?}", req.messages);
         let reply = (self.reply)(&prompt);
         self.prompts.lock().unwrap().push(prompt);

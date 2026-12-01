@@ -263,8 +263,13 @@ found five defects; each has a regression test written first.
   sections as before. Tests: `tests/it/catalogue.rs`
   (`a_window_is_sized_to_the_generators_context...`,
   `a_section_over_the_budget_is_cut...`), `sections::cut_spec`,
-  `windows::spec`. The pipelines tier's own windowing
-  (`crates/pipelines/src/tasks/mod.rs`) does not size windows to a context.
+  `windows::spec`. The pipelines tier's tasks stage
+  (`crates/pipelines/src/tasks/mod.rs`) sizes its windows through the same
+  `shown_windows`: `MAX_WINDOWS_PER_PART` still bounds how many sections a
+  part is shown (those of that many windows of `SECTIONS_PER_REQUEST`,
+  spread over the part), and those sections are then put in windows sized to
+  the generator's context. Test: `tests/it/context_window.rs` in the
+  pipelines crate.
 
 - Continued pretraining failed on stock chat models: a real run
   (`std:learning.documents@1` with `--model student=brain:Qwen/Qwen3-1.7B`, brain

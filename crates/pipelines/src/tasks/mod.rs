@@ -9,9 +9,12 @@
 //! The tasks stage: stored sources become a task set.
 //!
 //! Every text part of every source is shown to the generator model a
-//! window of [`SECTIONS_PER_REQUEST`] sections at a time, once per model
-//! kind asked for, and what code admits is stored; the `denoise` kind needs
-//! no model and yields one task per text part. Single sections - those of
+//! window of at most [`SECTIONS_PER_REQUEST`] sections at a time, once per
+//! model kind asked for, each window sized to the generator's context
+//! ([`ModelTaskGenerator::shown_windows`]: fewer sections when they do not
+//! fit, a section longer than any window cut into ranges of the same text),
+//! and what code admits is stored; the `denoise` kind needs no model and
+//! yields one task per text part. Single sections - those of
 //! concepts queued for new tasks - are shown to the generator model one at
 //! a time. The set records which generator produced each task, from which
 //! prompt, and what its question is about.
@@ -379,13 +382,21 @@ pub const GENERATOR_SAMPLING: Sampling = Sampling {
     ..AGENT_SAMPLING
 };
 
+/// The generator model of a run: what writes tasks and the context its model
+/// serves, which every window it is shown is sized to.
+struct Generator {
+    tasks: ModelTaskGenerator,
+    /// `None` when the model's context is not known.
+    context_tokens: Option<u32>,
+}
+
 /// The generator for the model kinds, offered the runtimes they run code
 /// in; refused when one of those runtimes is not available here.
 fn model_generator(
     ctx: &Context,
     request: &Generation<'_>,
     kinds: &[TaskKind],
-) -> Result<ModelTaskGenerator, OrchestratorError> {
+) -> Result<Generator, OrchestratorError> {
     let model = match ctx.resampled(request.generator, GENERATOR_SAMPLING)? {
         Some(model) => model,
         // A model reached over an API samples as its server does.
@@ -405,16 +416,21 @@ fn model_generator(
         requests_in_flight: ctx.concurrency_for(request.generator),
         ..GenerationPolicy::default()
     };
+    let context_tokens = model.provider.catalog_context_window();
     let proposer = SvenProposer::new(model).with_cancel(request.cancel.clone());
-    Ok(ModelTaskGenerator::new(Arc::new(proposer), ctx.sources())
+    let tasks = ModelTaskGenerator::new(Arc::new(proposer), ctx.sources())
         .with_runtimes(runtimes)
-        .with_policy(policy))
+        .with_policy(policy);
+    Ok(Generator {
+        tasks,
+        context_tokens,
+    })
 }
 
 /// One text part, a window of sections at a time.
 fn generate_part(
     ctx: &Context,
-    generator: &ModelTaskGenerator,
+    generator: &Generator,
     text: &SourceText,
     kinds: &[TaskKind],
     batch: &mut Batch,
@@ -466,7 +482,7 @@ struct Pass<'a> {
 /// put to the generator for its kinds.
 fn run_windows(
     ctx: &Context,
-    generator: &ModelTaskGenerator,
+    generator: &Generator,
     pass: &Pass<'_>,
     batch: &mut Batch,
 ) -> Result<(), OrchestratorError> {
@@ -476,7 +492,21 @@ fn run_windows(
         kinds,
         cap,
     } = *pass;
-    for window in windows(positions, SECTIONS_PER_REQUEST, cap) {
+    // The cap bounds the sections a pass shows: those of at most `cap`
+    // windows of SECTIONS_PER_REQUEST, evenly spread over the text. They are
+    // then put in windows sized to the model's context, each section cut
+    // that is longer than any window, so no request is refused for its size
+    // and every section chosen is shown whole.
+    let chosen: Vec<usize> = windows(positions, SECTIONS_PER_REQUEST, cap).concat();
+    let chosen = text.clone().select(&chosen)?;
+    let shown_windows = generator.tasks.shown_windows(
+        &chosen,
+        kinds,
+        SECTIONS_PER_REQUEST,
+        None,
+        generator.context_tokens,
+    )?;
+    for shown in shown_windows {
         if batch.deadline.is_some_and(|d| Instant::now() >= d) {
             batch.expired = true;
             return Ok(());
@@ -485,9 +515,8 @@ fn run_windows(
         if active.is_empty() {
             return Ok(());
         }
-        let shown = text.clone().select(window)?;
         let corrections = batch.corrections(&active);
-        let report = match ctx.block_on(generator.generate_avoiding(
+        let report = match ctx.block_on(generator.tasks.generate_avoiding(
             &shown,
             &active,
             &corrections,

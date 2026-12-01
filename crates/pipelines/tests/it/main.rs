@@ -25,6 +25,7 @@ mod bench_request_records;
 mod capability_curriculum;
 mod clusters;
 mod compare_sets;
+mod context_window;
 mod coverage;
 mod curriculum;
 mod dataset_curation;
