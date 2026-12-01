@@ -609,6 +609,19 @@ fn document_learning_runs_as_written_to_a_release() {
     assert_eq!(release["promoted"], "learn.sft_train", "{release:#}");
 }
 
+/// Every string of `value`, one to a line.
+fn strings_of(value: &Value, out: &mut String) {
+    match value {
+        Value::String(text) => {
+            out.push_str(text);
+            out.push('\n');
+        }
+        Value::Array(items) => items.iter().for_each(|item| strings_of(item, out)),
+        Value::Object(fields) => fields.values().for_each(|item| strings_of(item, out)),
+        _ => {}
+    }
+}
+
 /// Nothing held out reaches what a model is trained on or handed: no exam
 /// task's instruction and no sentence of a document held out as transfer is
 /// in a supervised or continued-pretraining line, or in any export of them.
@@ -633,11 +646,28 @@ fn nothing_held_out_reaches_a_training_line_or_an_export() {
         }
         found
     };
-    let lines: String = ["sft", "cpt", "sft_export", "cpt_export"]
+    // What a line says, not how JSON writes it: each line is parsed and its
+    // strings are the text searched, so a sentence with a quote or a backslash
+    // is held to the same check as any other.
+    let mut lines = String::new();
+    for path in ["sft", "cpt", "sft_export", "cpt_export"]
         .iter()
         .flat_map(|dataset| files(&format!("learn.datasets.{dataset}")))
-        .map(|path| std::fs::read_to_string(path).unwrap())
-        .collect();
+    {
+        let text = std::fs::read_to_string(&path).unwrap();
+        let documents: Vec<&str> = if path.extension().is_some_and(|e| e == "jsonl") {
+            text.lines()
+                .filter(|line| !line.trim().is_empty())
+                .collect()
+        } else {
+            vec![text.as_str()]
+        };
+        for document in documents {
+            let value: Value = serde_json::from_str(document)
+                .unwrap_or_else(|e| panic!("{}: {e}", path.display()));
+            strings_of(&value, &mut lines);
+        }
+    }
     assert!(lines.len() > 100, "the datasets hold lines");
 
     let exam = out.join("learn.tasks.exam");
@@ -670,7 +700,7 @@ fn nothing_held_out_reaches_a_training_line_or_an_export() {
             .text
             .split(['.', '\n'])
             .map(str::trim)
-            .filter(|s| s.len() > 20 && !s.contains(['"', '\\']))
+            .filter(|s| s.len() > 20)
             .collect();
         assert!(!sentences.is_empty(), "{}", document.path);
         for sentence in sentences {
