@@ -741,7 +741,7 @@ slack of another, are specs only).
   semaphore, one at a time, and every other provider queues on it. `solve`,
   typed calls (an engine per call) and `harness.call` admit; the workspace
   worker (`agent`) goes through the semaphore, so its deadline still counts
-  the wait. Test:
+  the wait (fixed below: it admits too). Test:
   `limit::tests::an_unadmitted_caller_never_takes_the_turn_an_admitted_call_holds`.
 - Retention was measured on the distribution the replay rehearses. The replay
   draws only the kinds of `replay_kinds` (default `arithmetic`; `task.anchor`
@@ -803,6 +803,36 @@ slack of another, are specs only).
 - A killed run's spec decides what was committed from the run directory, not
   from the timing of requests, and the trainer-order spec compares a mapping.
 
+### Admission of the workspace worker, and the record floor ahead of the replay
+
+- The workspace worker (`work::solve_in_workspace`) and a harness run in a
+  workspace (`solve_harness_in_workspace`) took the endpoint's semaphore but
+  not a turn, so an episode's deadline counted the wait. Both now admit before
+  the deadline starts and send every request through the admission's provider,
+  as `solve`, typed calls and `harness.call` do. Test:
+  `workspace::a_worker_waiting_for_its_endpoints_turn_does_not_spend_its_deadline`
+  (one slot, replies of 700 ms, a 1 s deadline, two episodes at once: the second
+  timed out before, both conclude now).
+- Replay answers were collected before the `min_records` halt was known, so a
+  run that halts at the floor still paid for answering the anchor tasks. The
+  floor is its own cheap stage, `dataset.floor` (`floor_op`), which applies
+  `model.train`'s own rule (`floor_for`) to the supervised dataset and commits
+  a halt product as a training stage does; the scheduler treats a halted
+  `dataset.floor` like a halted `model.train`. `answer.collect` takes an
+  optional `after` input (products it waits for and reads nothing of), and
+  `learning.documents@1` binds `replay_answers` to `sft_floor`, so a run below
+  the floor blocks the replay answers, the replay dataset, the supervised stage
+  and everything after it. Stages that do not depend on the floor keep their
+  identities (`after` is absent from an identity unless bound, and the
+  operation revisions are unchanged); `replay_answers` is asked again once.
+  `model.train` keeps its own floor for recipes that use it alone, so the halt
+  is reported at `sft_floor` in the workflow. Tests:
+  `document_template::a_run_below_the_record_floor_ends_at_its_datasets_and_says_why`
+  (24 replay tasks were answered before, none now),
+  `document_workflows::the_replay_answers_wait_for_the_supervised_datasets_record_floor`.
+  A run with `cpt=true` below the floor still trains the first stage, which
+  has no input the floor could gate.
+
 ## The two paths every change is held to
 
 - **GPU-free smoke (minutes, in `make test`).** The factory tests on scripted
@@ -832,10 +862,6 @@ slack of another, are specs only).
 
 ## Open
 
-- Replay answers are collected whether or not the supervised stage will halt on
-  its record floor; no stage can condition them on a record count yet.
-- The workspace worker (`agent`) is not admitted ahead of its deadline: a
-  worker's run counts its wait for the endpoint's turn.
 - Not verified: that the replay holds retention on a real run (the first run
   lost 0.92 to 0.56 before it existed), and whether a judge at pass precision
   above `min_precision` makes the exam decide; the next local run answers both.

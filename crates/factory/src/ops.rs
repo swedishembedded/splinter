@@ -24,6 +24,7 @@
 //! | `evaluation.paired` | `candidate` (model), `baseline`, `answers` (files) | `evaluation` ([`crate::run::eval_answers`]) |
 //! | `promotion` | `evaluations` (many) | `release` |
 //! | `agent` | `input` (files, many) | `output` ([`crate::agent_op`]) |
+//! | `dataset.floor` | `dataset` | `floor` ([`crate::floor_op`]) |
 //! | `attempts.failures` | `tasks`, `attempts` (many) | `failures` ([`crate::failures_op`]) |
 //! | `harness` | `input` (files, many, optional) | `output` ([`crate::harness_op`]) |
 //! | `dataset.rlvr` | `tasks`, `attempts` (many) | `tasks` ([`crate::rlvr_op`]) |
@@ -478,6 +479,7 @@ impl<P: JsonSchema + DeserializeOwned + Send + Sync> OperationSpec for Builtin<P
 pub fn registry() -> Registry {
     Registry::default()
         .with(crate::agent_op::Agent)
+        .with(crate::floor_op::Floor)
         .with(crate::failures_op::Failures)
         .with(crate::curriculum_op::Select)
         .with(crate::practice_forward::Propose)

@@ -139,6 +139,7 @@ outputs: { dataset: $stages.sft.dataset }
 | `dataset.import` | `records` (a recipe input) | `dataset` |
 | `dataset.project` | `attempts`, `answers` (one or more of either), `tasks` (optional) | `dataset` |
 | `dataset.extend` | `base`, `candidates` (datasets) | `dataset` |
+| `dataset.floor` | `dataset` | `floor` (files) |
 | `dataset.text` | `documents` (a recipe input, or the product of a stage) | `dataset` |
 | `dataset.export` | `dataset` | `export` (files) |
 | `harness.search` | `tasks` | `harness` |
@@ -161,7 +162,7 @@ outputs: { dataset: $stages.sft.dataset }
 | `knowledge.admit` | `sections`, `proposals` | `knowledge` |
 | `knowledge.query` | `sections` | `passages` |
 | `task.generate` | `documents` (one or more) | `tasks` |
-| `answer.collect` | `task`, `calibration` (optional), `candidate` (a model, optional), `completes` (optional) | `answers` |
+| `answer.collect` | `task`, `calibration` (optional), `candidate` (a model, optional), `completes` (optional), `after` (optional, any number) | `answers` |
 | `task.gradable` | `tasks`, `calibration` (optional) | `tasks` |
 | `judge.calibrate` | `answers` (one or more) | `calibration` |
 | `environment.build` | `documents` (optional) | `environments` |
@@ -952,6 +953,13 @@ and records its answers as a teacher's; `open_book: true` shows the passage to a
 student without making it a teacher (its answers stay a student's, and a stage
 that serves a candidate may set it, which a teacher role with a candidate may
 not).
+
+`dataset.floor` (`min_records`) reads a dataset and ends the run at its datasets
+and exports, saying how many records it holds and the floor, when it holds fewer
+(as `model.train`'s own `min_records` does, with the same rule for continued
+pretraining). A stage that lists its product in `answer.collect`'s `after` port
+does not run once it has halted, so a run that cannot train asks no model the
+answers only a trained candidate would rehearse.
 
 One operation answers in three ways. With `role: teacher` the model is shown the
 task's evidence beside the instruction (the passages its evidence falls in, its

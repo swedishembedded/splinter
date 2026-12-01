@@ -209,7 +209,9 @@ impl Factory<'_> {
                 match result {
                     Ok(entry) => {
                         ledger.completed.insert(stages[index].key.as_str());
-                        if stages[index].operation == names::TRAIN {
+                        if stages[index].operation == names::TRAIN
+                            || stages[index].operation == crate::floor_op::DATASET_FLOOR
+                        {
                             if let Some(reason) = super::training::halted(&self.view(&entry.key)) {
                                 ledger.halted.push(Halted {
                                     stage: entry.key.clone(),

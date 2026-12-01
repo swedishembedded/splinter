@@ -152,6 +152,27 @@ fn a_record_floor_is_a_parameter_of_both_training_stages() {
     }
 }
 
+/// The replay's answers wait for the record floor: a run that cannot train
+/// asks the base nothing for them.
+#[test]
+fn the_replay_answers_wait_for_the_supervised_datasets_record_floor() {
+    let all = graph::parse(workflow("learning.documents@1").unwrap()).unwrap();
+    let floor = all.stages.iter().find(|s| s.id == "sft_floor").unwrap();
+    assert_eq!(floor.uses, "dataset.floor");
+    assert_eq!(floor.params["min_records"], "$params.min_records");
+    let answers = all
+        .stages
+        .iter()
+        .find(|s| s.id == "replay_answers")
+        .unwrap();
+    assert_eq!(
+        answers.inputs.get("after"),
+        Some(&graph::Binding::Many(vec![
+            "$stages.sft_floor.floor".to_owned()
+        ]))
+    );
+}
+
 /// The supervised stage rehearses the base's own code-verified answers to
 /// anchor tasks, drawn from the run's seed under a salt of their own and
 /// leaving out every task the retention anchors hold, at the share the

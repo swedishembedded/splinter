@@ -123,7 +123,7 @@ fn dataset_key(stage: &PlannedStage) -> Result<String, RunError> {
 }
 
 /// The training records of a dataset file: its non-blank lines.
-fn records_in(path: &std::path::Path) -> Result<u64, RunError> {
+pub(crate) fn records_in(path: &std::path::Path) -> Result<u64, RunError> {
     let text = std::fs::read_to_string(path).map_err(io(path))?;
     Ok(text.lines().filter(|l| !l.trim().is_empty()).count() as u64)
 }
@@ -257,15 +257,8 @@ pub(crate) fn produce(
     let floor = stage
         .params::<crate::ops::TrainParams>()
         .map_err(|e| stage_error(&stage.key, e))?
-        .min_records;
-    // The floor counts supervised records. Continued pretraining reads text in
-    // blocks, a corpus of a few long ones is a corpus, and what that stage
-    // needs is a block.
-    let floor = if dataset.objective == "cpt" {
-        floor.map(|_| 1)
-    } else {
-        floor
-    };
+        .min_records
+        .map(|floor| floor_for(&dataset.objective, floor));
     if let Some(floor) = floor {
         let records = records_in(&view.join(&dataset.train.path))?;
         if records < floor {
@@ -422,6 +415,18 @@ pub(crate) fn produce(
 /// do not run.
 pub const HALTED_FILE: &str = "halted.json";
 
+/// The records a dataset of `objective` needs to be trained on, given the
+/// floor `min_records` states for supervised records. Continued pretraining
+/// reads text in blocks, a corpus of a few long ones is a corpus, and what
+/// that stage needs is a block.
+pub(crate) fn floor_for(objective: &str, min_records: u64) -> u64 {
+    if objective == "cpt" {
+        1
+    } else {
+        min_records
+    }
+}
+
 /// Commits a product that says the stage did not train, and why, in place of
 /// a candidate.
 fn halt(stage: &PlannedStage, staging: &Staging, records: u64, floor: u64) -> Result<(), RunError> {
@@ -430,11 +435,22 @@ fn halt(stage: &PlannedStage, staging: &Staging, records: u64, floor: u64) -> Re
          the run ends at its datasets and exports, and nothing that depends on a trained candidate ran",
         stage.key
     );
+    write_halt(staging.path(), records, floor, &reason)
+}
+
+/// Writes into `dir` the product of a stage that ended the run where it
+/// stood: [`HALTED_FILE`] and a report saying `reason`.
+pub(crate) fn write_halt(
+    dir: &std::path::Path,
+    records: u64,
+    floor: u64,
+    reason: &str,
+) -> Result<(), RunError> {
     write_json(
-        &staging.path().join(HALTED_FILE),
+        &dir.join(HALTED_FILE),
         &json!({ "records": records, "floor": floor, "reason": reason }),
     )?;
-    let report = staging.path().join("report.md");
+    let report = dir.join("report.md");
     std::fs::write(&report, format!("# Training stopped\n\n{reason}\n")).map_err(io(&report))
 }
 

@@ -660,14 +660,31 @@ fn too_few_code_decided_labels_leave_the_judge_uncalibrated_and_unasked_not_the_
 /// measured, and the run is complete, not failed.
 #[test]
 fn a_run_below_the_record_floor_ends_at_its_datasets_and_says_why() {
-    let learned =
-        document_learning_with(|recipe| recipe.replace("min_records: 1,", "min_records: 1000,"));
+    let base = document_student_on(false, true);
+    let learned = document_learning_of(base.clone(), |recipe| {
+        recipe.replace("min_records: 1,", "min_records: 1000,")
+    });
     assert_eq!(learned.trained, 0, "no trainer was asked");
+    // The floor is decided before the base is asked the anchor tasks the
+    // supervised stage would have rehearsed.
+    let replay = anchor_replies(
+        splinter_knowledge::rehearsal::salted_seed(TEMPLATE_SEED, "replay"),
+        48,
+    );
+    let asked = base.seen().iter().any(|shown| {
+        replay
+            .iter()
+            .any(|(question, _)| shown.contains(question.as_str()))
+    });
+    assert!(
+        !asked,
+        "the base answered a replay task of a run that halts"
+    );
     let sft = std::fs::read_to_string(learned.out.join("learn.datasets.sft/train.jsonl")).unwrap();
     let records = sft.lines().filter(|l| !l.trim().is_empty()).count();
     let halted = &learned.manifest.halted;
     assert_eq!(halted.len(), 1, "{halted:?}");
-    assert_eq!(halted[0].stage, "learn.sft_train");
+    assert_eq!(halted[0].stage, "learn.sft_floor");
     assert!(
         halted[0]
             .reason
@@ -679,7 +696,12 @@ fn a_run_below_the_record_floor_ends_at_its_datasets_and_says_why() {
     for stage in ["learn.datasets.sft", "learn.datasets.sft_export"] {
         assert!(learned.out.join(stage).is_dir(), "{stage}");
     }
-    for stage in ["learn.assessment.target", "learn.release"] {
+    for stage in [
+        "learn.replay_answers",
+        "learn.sft_train",
+        "learn.assessment.target",
+        "learn.release",
+    ] {
         assert!(!learned.out.join(stage).exists(), "{stage} ran");
     }
     let report = std::fs::read_to_string(learned.out.join("report.md")).unwrap();

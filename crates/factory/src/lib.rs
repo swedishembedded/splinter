@@ -56,6 +56,7 @@ pub mod external_input;
 pub mod external_op;
 pub mod failures_op;
 pub mod fan_out;
+pub mod floor_op;
 pub mod grants;
 pub mod graph;
 pub mod harness_op;

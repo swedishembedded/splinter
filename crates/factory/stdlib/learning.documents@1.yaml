@@ -97,6 +97,11 @@ stages:
       recipe: std:knowledge.datasets@1
       params: { seed: $params.seed, cpt: $params.cpt, practice: $params.practice, max_block: $params.max_block,
                 validation_percent: $params.validation_percent, min_strength: $params.min_strength }
+  - id: sft_floor
+    uses: dataset.floor
+    when: $params.train
+    inputs: { dataset: $stages.datasets.sft }
+    with: { min_records: $params.min_records }
   - id: replay_tasks
     uses: task.anchor
     when: $params.train
@@ -106,7 +111,7 @@ stages:
     uses: answer.collect
     when: $params.train
     foreach: $stages.replay_tasks.tasks
-    inputs: { task: $item }
+    inputs: { task: $item, after: [$stages.sft_floor.floor] }
     with: { model: student }
   - id: replay
     uses: dataset.project
