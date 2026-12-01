@@ -994,9 +994,13 @@ wrote from labels a person gave, which is the stronger measurement.
 `calibration.json` (the precision on its passes and on its fails and the share
 it abstained on) and `measurements.jsonl` (each answer beside its label and the
 judge's verdict and reason). `sample` bounds the answers measured, drawn by
-`seed`; the stage is refused when the answers hold fewer than `min_passes`
-passes or `min_fails` fails (10 each when not given) among the answers the judge
-gave a verdict on, or when the judge gave one of the answers itself. `sample` is
+`seed`; when the answers hold fewer than `min_passes` passes or `min_fails`
+fails (10 each when not given) among the answers the judge gave a verdict on, no
+calibration is made: the product holds `uncalibrated.json` (`n`, `passes`,
+`fails`, `needed_passes`, `needed_fails`) and a report, and the judge is
+uncalibrated: every stage that holds a judge to a calibration treats it as
+abstaining on both outcomes and asks it nothing. The stage is refused when the
+judge gave one of the answers itself. `sample` is
 200 when not given. A call the judge fails (a timeout, a reply with no verdict)
 leaves that answer out of the measurement, listed with its error in
 `measurements.jsonl`, and ends nothing while enough labelled answers remain. Calibrating on answers code can grade is then trusted on

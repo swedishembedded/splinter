@@ -27,11 +27,11 @@ use splinter_core::factory::operation::{ArtifactKind, OperationDescriptor, Port}
 use splinter_eval::verifiers::calibration::DEFAULT_MIN_PRECISION;
 use splinter_knowledge::tasks::VerifierKind;
 
-use super::grading::item_kind;
+use super::grading::{item_kind, JUDGE_ALONE};
 use super::TASK_FILE;
 use crate::collection_ops::link;
 use crate::execute::{Call, Execute, Outcome};
-use crate::judge_ops::{read_calibration, CALIBRATION_FILE, SKIPPED_FILE};
+use crate::judge_ops::{read_calibration, CALIBRATION_FILE, UNCALIBRATED_FILE};
 use crate::knowledge_ops::{descriptor, port, read_index, write};
 use crate::registry::OperationSpec;
 
@@ -99,7 +99,7 @@ fn judge_decides(view: Option<&std::path::Path>, min: f64) -> Result<(), String>
     let Some(view) = view else {
         return Err("no calibration is bound".into());
     };
-    if view.join(SKIPPED_FILE).is_file() && !view.join(CALIBRATION_FILE).is_file() {
+    if view.join(UNCALIBRATED_FILE).is_file() && !view.join(CALIBRATION_FILE).is_file() {
         return Err("the judge was not calibrated".into());
     }
     let calibration = read_calibration(view)?;
@@ -159,7 +159,7 @@ impl Execute for Gradable {
                 (Err(why), false) => rejected.push(Rejection {
                     id: item.id,
                     reason: format!(
-                        "ungradable: its kind {} is graded by a judge alone, and {why}",
+                        "ungradable: its kind {} {JUDGE_ALONE}, and {why}",
                         kind.name
                     ),
                 }),

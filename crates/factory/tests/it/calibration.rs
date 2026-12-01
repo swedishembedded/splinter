@@ -15,7 +15,6 @@ use std::sync::Arc;
 
 use splinter_agent::judge::PRODUCER;
 
-use crate::completes::{recall_and_summary_author, SUMMARY};
 use crate::teacher_judge::{
     author, counter_author, docs, exact_judge, generous_judge, items, json_of, recipe, run,
     section, student, Roles, Scripted, FACTS, MODELS,
@@ -144,82 +143,50 @@ fn a_small_sample_keeps_enough_of_each_label_whatever_the_seed() {
     }
 }
 
-/// A calibration the run does not need is left out instead of failing it: an
-/// optional calibration of answers too few to measure a judge on, with no
-/// answer of a teacher left for a judge to grade, is skipped and says why;
-/// where a teacher's answer waits for the judge, it is still refused.
+/// Too few labels of either outcome are a fact of the run, not a failure of
+/// it: the stage commits a record of the shortfall (the labels it had and the
+/// labels it needed) in place of a calibration, and the judge is never asked.
+/// Where the answers hold no pass at all, and where a teacher's answer waits
+/// for the judge as much, the run goes on the same.
 #[test]
-fn an_optional_calibration_is_skipped_only_when_the_judge_has_nothing_to_grade() {
+fn too_few_labels_leave_the_judge_uncalibrated_and_unasked_in_every_case() {
     let ignorant = Scripted::new(|_| "Nobody can say.".into());
+    let judge = exact_judge();
     let roles = Roles::new([
         ("org/author", author()),
         ("org/student", ignorant),
-        ("org/judge", exact_judge()),
+        ("org/judge", judge.clone()),
     ]);
-    let stages = CALIBRATED.replace("min_fails: 2", "min_fails: 2, optional: true");
     let (dir, result) = run(
         &docs(),
-        &recipe(MODELS, &stages).replace("KIND", "recall"),
+        &recipe(MODELS, CALIBRATED).replace("KIND", "recall"),
         &roles,
         None,
     );
     result.unwrap();
-    let skipped = json_of(&dir.path().join("calibrated/skipped.json"));
+    let short = json_of(&dir.path().join("calibrated/uncalibrated.json"));
+    assert_eq!(short["passes"], 0, "{short}");
+    assert_eq!(short["needed_passes"], 2, "{short}");
+    assert_eq!(short["needed_fails"], 2, "{short}");
     assert!(
-        skipped["reason"].as_str().unwrap().contains("passes"),
-        "{skipped}"
+        short["fails"].is_number() && short["n"].is_number(),
+        "{short}"
     );
     assert!(!dir.path().join("calibrated/calibration.json").exists());
+    let report = std::fs::read_to_string(dir.path().join("calibrated/report.md")).unwrap();
+    assert!(report.contains("judge was not calibrated"), "{report}");
+    assert!(judge.seen().is_empty(), "the uncalibrated judge was asked");
 
-    // A summary the teacher gave is only a constraint to code: it waits for
-    // the judge, so the calibration it would be held to cannot be left out.
-    let tutor = Scripted::new(|shown| {
-        if shown.contains(SUMMARY) {
-            "The pump runs at 1450 rpm under full load.".to_owned()
-        } else {
-            FACTS[0].3.to_owned()
-        }
-    });
-    let roles = Roles::new([
-        ("org/author", recall_and_summary_author()),
-        ("org/tutor", tutor),
-        ("org/student", student()),
-        ("org/judge", exact_judge()),
-    ]);
-    let stages = "  - id: taught
-    uses: answer.collect
-    foreach: $stages.generated.tasks
-    inputs: { task: $item }
-    with: { model: tutor, role: teacher }
-  - id: calibrated
-    uses: judge.calibrate
-    inputs: { answers: [$stages.taught.answers] }
-    # seed: the draw of a calibration that is refused before it draws.
-    with: { judge: judge, seed: 3, min_passes: 2, min_fails: 2, optional: true }
-";
-    let (_, result) = run(
-        &docs(),
-        &recipe(MODELS, stages).replace("KIND", "recall, summary"),
-        &roles,
-        None,
-    );
-    let why = result.unwrap_err();
-    assert!(why.contains("a calibration needs"), "{why}");
-}
-
-/// A task whose kind only a judge grades is turned away by the stage that
-/// answers it without one: that is a task waiting for the judge as much as a
-/// teacher's answer code left undecided, so the calibration it would be held
-/// to cannot be left out, and the task is not dropped for want of a verdict.
-#[test]
-fn an_optional_calibration_is_not_skipped_while_a_judge_only_task_waits() {
+    // A task whose kind only a judge grades waits for the judge: the run
+    // does not fail for want of its calibration either.
+    let judge = exact_judge();
     let roles = Roles::new([
         ("org/author", counter_author()),
         (
             "org/tutor",
             Scripted::new(|_| "The pump runs at 1450 rpm.".into()),
         ),
-        ("org/judge", exact_judge()),
+        ("org/judge", judge.clone()),
     ]);
     let stages = "  - id: taught
     uses: answer.collect
@@ -229,8 +196,8 @@ fn an_optional_calibration_is_not_skipped_while_a_judge_only_task_waits() {
   - id: calibrated
     uses: judge.calibrate
     inputs: { answers: [$stages.taught.answers] }
-    # seed: the draw of a calibration that is refused before it draws.
-    with: { judge: judge, seed: 3, min_passes: 2, min_fails: 2, optional: true }
+    # seed: the draw of a calibration that has too few labels to draw.
+    with: { judge: judge, seed: 3, min_passes: 2, min_fails: 2 }
 ";
     let (dir, result) = run(
         &docs(),
@@ -238,36 +205,33 @@ fn an_optional_calibration_is_not_skipped_while_a_judge_only_task_waits() {
         &roles,
         None,
     );
-    let why = result.expect_err("the calibration is not left out");
-    assert!(why.contains("a calibration needs"), "{why}");
-    assert!(!dir.path().join("calibrated/skipped.json").exists());
+    result.unwrap();
+    assert!(dir.path().join("calibrated/uncalibrated.json").is_file());
+    assert!(judge.seen().is_empty(), "the uncalibrated judge was asked");
 }
 
 /// A calibration that rests on fewer passes or fails than stated is no
-/// measurement: the stage is refused.
+/// measurement: it is not made, and the shortfall says by how much.
 #[test]
-fn a_calibration_without_enough_passes_and_fails_is_refused() {
+fn a_calibration_without_enough_passes_and_fails_is_not_made_and_says_by_how_much() {
     let repo = docs();
     let roles = Roles::new([
         ("org/author", author()),
         ("org/student", student()),
         ("org/judge", exact_judge()),
     ]);
-    let stages = CALIBRATED.replace(
-        "min_passes: 2",
-        &format!("min_passes: {}", FACTS.len() / 2 + 1),
-    );
-    let (_, result) = run(
+    let needed = FACTS.len() / 2 + 1;
+    let stages = CALIBRATED.replace("min_passes: 2", &format!("min_passes: {needed}"));
+    let (dir, result) = run(
         &repo,
         &recipe(MODELS, &stages).replace("KIND", "recall"),
         &roles,
         None,
     );
-    let why = result.unwrap_err();
-    assert!(
-        why.contains("passes") && why.contains(&(FACTS.len() / 2 + 1).to_string()),
-        "{why}"
-    );
+    result.unwrap();
+    let short = json_of(&dir.path().join("calibrated/uncalibrated.json"));
+    assert_eq!(short["needed_passes"], needed, "{short}");
+    assert!(!dir.path().join("calibrated/calibration.json").exists());
 }
 
 /// What the experience workflow does with a manual whose tasks are of a kind

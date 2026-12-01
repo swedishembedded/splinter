@@ -43,7 +43,7 @@ stages:
     inputs: { answers: [$stages.student.answers, $stages.teacher_code.answers] }
     with: { judge: judge, sample: $params.calibration_sample, seed: $params.seed,
             min_passes: $params.calibration_labels, min_fails: $params.calibration_labels,
-            optional: true, deadline_seconds: $params.deadline_seconds }
+            deadline_seconds: $params.deadline_seconds }
   - id: teacher
     uses: answer.collect
     foreach: $inputs.tasks

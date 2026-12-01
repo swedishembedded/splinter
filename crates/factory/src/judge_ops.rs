@@ -49,7 +49,7 @@ use splinter_store::decision::decide;
 use crate::execute::{Call, Execute, Outcome as Computed};
 use crate::knowledge_ops::{read_index, write};
 use crate::registry::OperationSpec;
-use crate::task_ops::{read_attempts, JUDGE_ALONE};
+use crate::task_ops::read_attempts;
 
 /// `judge.calibrate`.
 pub const CALIBRATE: &str = "judge.calibrate";
@@ -58,8 +58,10 @@ pub const CALIBRATE: &str = "judge.calibrate";
 /// what a person's calibration is read from.
 pub(crate) const CALIBRATION_FILE: &str = "calibration.json";
 
-/// What a stage that left its calibration out says instead of one: why.
-pub const SKIPPED_FILE: &str = "skipped.json";
+/// What a stage whose labels fell short says instead of a calibration: the
+/// labels it had and the labels it needed. A judge with no calibration but
+/// this record is uncalibrated: it abstains on both outcomes and is not asked.
+pub const UNCALIBRATED_FILE: &str = "uncalibrated.json";
 
 /// Each labelled answer beside the verdict the judge gave it.
 const MEASUREMENTS_FILE: &str = "measurements.jsonl";
@@ -104,14 +106,6 @@ pub struct CalibrateParams {
     /// The fewest labelled fails the measurement is made on.
     #[serde(default = "labels")]
     pub min_fails: usize,
-    /// Whether the calibration may be left out. Too few labelled answers then
-    /// leave the stage with no calibration, and the product says why
-    /// ([`SKIPPED_FILE`]), when no answer of a teacher is left undecided by
-    /// code: the judge has nothing to grade, and refusing the run for a
-    /// measurement nothing reads would fail it for nothing. Where an answer
-    /// waits for the judge, too few labels still refuse the stage.
-    #[serde(default)]
-    pub optional: bool,
 }
 
 fn params_of(value: &Value) -> Result<CalibrateParams, String> {
@@ -226,10 +220,6 @@ struct Answers {
     labelled: BTreeMap<String, Labelled>,
     /// Whether any item carries the terms of a data use agreement.
     restricted: bool,
-    /// Whether a task waits for a judge: an answer of a teacher that code
-    /// left undecided, or a task whose kind only a judge grades, which the
-    /// stage that answered it without one turned away.
-    awaits_judge: bool,
 }
 
 /// The answers of `views` code decided, with the most restrictive terms any
@@ -237,20 +227,13 @@ struct Answers {
 fn labelled(views: &[std::path::PathBuf]) -> Result<Answers, String> {
     let mut found = BTreeMap::new();
     let mut restricted = false;
-    let mut awaits_judge = false;
     for view in views {
         let index = read_index(view)?;
-        awaits_judge |= index
-            .rejected
-            .iter()
-            .any(|turned_away| turned_away.reason.contains(JUDGE_ALONE));
         for item in index.items {
             let dir = view.join(&item.path);
             restricted |=
                 item_terms(&dir).map_err(|e| e.to_string())? == Some(UsagePolicy::RestrictedDua);
             for attempt in read_attempts(&dir)? {
-                awaits_judge |= attempt.experience.provenance.teacher
-                    && splinter_store::decision::reward(&attempt.notes).is_none();
                 let Some(decision) =
                     decide(&attempt.notes).filter(|d| d.strength >= Strength::Formal)
                 else {
@@ -272,7 +255,6 @@ fn labelled(views: &[std::path::PathBuf]) -> Result<Answers, String> {
     Ok(Answers {
         labelled: found,
         restricted,
-        awaits_judge,
     })
 }
 
@@ -305,15 +287,40 @@ fn stratified(drawn: Vec<(String, Labelled)>, sample: usize) -> BTreeMap<String,
     kept.into_iter().collect()
 }
 
-/// The product of a stage that left its calibration out: why, for the people
-/// who read the run and for the stages that would have held a judge to it.
-fn skipped(call: &Call<'_>, why: &str) -> Result<Computed, String> {
-    let reason =
-        format!("{why}; no answer of a teacher is left for the judge to grade, so none is made");
-    write(&call.out.join(SKIPPED_FILE), &json!({ "reason": reason }))?;
+/// What a calibration was short of: the labels the answers held and the labels
+/// it needed.
+struct Shortfall {
+    /// The labelled answers the judge was measured on, or would have been.
+    n: usize,
+    passes: usize,
+    fails: usize,
+    needed_passes: usize,
+    needed_fails: usize,
+    /// How the shortfall came about.
+    cause: String,
+}
+
+/// The product of a stage whose labels fell short: no calibration, and the
+/// record of the shortfall, for the people who read the run and for the
+/// stages that hold a judge to a calibration, which treat the judge as
+/// uncalibrated: abstaining on both outcomes and never asked. A shortfall of
+/// code-decided labels is a fact of the run, not a failure of it.
+fn uncalibrated(call: &Call<'_>, short: &Shortfall) -> Result<Computed, String> {
+    let reason = format!(
+        "the judge was not calibrated: {}, and a calibration needs {} passes and {} fails; \
+         it abstains on both outcomes and is not asked",
+        short.cause, short.needed_passes, short.needed_fails
+    );
+    write(
+        &call.out.join(UNCALIBRATED_FILE),
+        &json!({
+            "reason": reason, "n": short.n, "passes": short.passes, "fails": short.fails,
+            "needed_passes": short.needed_passes, "needed_fails": short.needed_fails,
+        }),
+    )?;
     std::fs::write(
         call.out.join("report.md"),
-        format!("# Calibration skipped\n\n{reason}\n"),
+        format!("# Judge not calibrated\n\n{reason}\n"),
     )
     .map_err(|e| format!("report.md: {e}"))?;
     Ok(Computed::Produced)
@@ -321,7 +328,7 @@ fn skipped(call: &Call<'_>, why: &str) -> Result<Computed, String> {
 
 impl Execute for Calibrate {
     fn implementation(&self) -> String {
-        format!("{CALIBRATE} 3")
+        format!("{CALIBRATE} 4")
     }
 
     fn execute(&self, call: &Call<'_>) -> Result<Computed, String> {
@@ -334,7 +341,6 @@ impl Execute for Calibrate {
         let Answers {
             labelled: mut found,
             restricted,
-            awaits_judge,
         } = labelled(views)?;
         // The draw: by the seed and the answer, so one more answer moves no other.
         let mut drawn: Vec<(String, Labelled)> = found.into_iter().collect();
@@ -347,14 +353,19 @@ impl Execute for Calibrate {
         let count = |label| found.values().filter(|l| l.label == label).count();
         let (passes, fails) = (count(Outcome::Pass), count(Outcome::Fail));
         if passes < p.min_passes || fails < p.min_fails {
-            let why = format!(
-                "the answers hold {passes} passes and {fails} fails that code decided, and a calibration needs {} passes and {} fails",
-                p.min_passes, p.min_fails
+            return uncalibrated(
+                call,
+                &Shortfall {
+                    n: passes + fails,
+                    passes,
+                    fails,
+                    needed_passes: p.min_passes,
+                    needed_fails: p.min_fails,
+                    cause: format!(
+                        "the answers hold {passes} passes and {fails} fails that code decided"
+                    ),
+                },
             );
-            if p.optional && !awaits_judge {
-                return skipped(call, &why);
-            }
-            return Ok(Computed::Rejected(why));
         }
         if let Some(own) = found.values().find(|l| {
             let provenance = &l.experience.provenance;
@@ -393,13 +404,21 @@ impl Execute for Calibrate {
         };
         let (passes, fails) = (answered(Outcome::Pass), answered(Outcome::Fail));
         if passes < p.min_passes || fails < p.min_fails {
-            return Ok(Computed::Rejected(format!(
-                "the judge answered {passes} passes and {fails} fails of the {} labelled answers it was asked about ({} failed), and a calibration needs {} passes and {} fails",
-                controls.len(),
-                measurements.iter().filter(|m| m.is_err()).count(),
-                p.min_passes,
-                p.min_fails
-            )));
+            return uncalibrated(
+                call,
+                &Shortfall {
+                    n: controls.len(),
+                    passes,
+                    fails,
+                    needed_passes: p.min_passes,
+                    needed_fails: p.min_fails,
+                    cause: format!(
+                        "the judge answered {passes} passes and {fails} fails of the {} labelled answers it was asked about ({} failed)",
+                        controls.len(),
+                        measurements.iter().filter(|m| m.is_err()).count()
+                    ),
+                },
+            );
         }
         write(&call.out.join(CALIBRATION_FILE), &calibration)?;
         let lines: Vec<String> = ids

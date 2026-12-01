@@ -265,11 +265,20 @@ fn document_learning_with(edit: impl Fn(&str) -> String) -> Learned {
 
 /// [`document_learning_with`] over a base that answers as `base` scripts.
 fn document_learning_of(base: Arc<Scripted>, edit: impl Fn(&str) -> String) -> Learned {
+    document_learning_judged(exact_judge(), base, edit)
+}
+
+/// [`document_learning_of`] with the judge the caller holds, to read what it was asked.
+fn document_learning_judged(
+    judge: Arc<Scripted>,
+    base: Arc<Scripted>,
+    edit: impl Fn(&str) -> String,
+) -> Learned {
     let repo = written("document-learning");
     let classroom = DocumentClassroom {
         roles: Roles::new([
             ("deepseek/deepseek-v4.1-flash", document_teacher()),
-            ("inclusionai/ling-3.0-flash", exact_judge()),
+            ("inclusionai/ling-3.0-flash", judge),
             ("Qwen/Qwen3-4B", base),
         ]),
         candidate: document_student(true),
@@ -613,6 +622,36 @@ fn the_replay_never_holds_the_kind_retention_keeps_apart_and_retention_is_report
     }
     let report = std::fs::read_to_string(out.join("report.md")).unwrap();
     assert!(report.contains("| format |"), "{report}");
+}
+
+/// Code decides fewer passes than a calibration needs: the run does not fail
+/// for it. The judge is left uncalibrated, so every gate that reads the
+/// calibration treats it as abstaining on both outcomes and it is never
+/// asked; the run goes on through its datasets and assessments, and its
+/// report says that the judge was not calibrated, on how many labels, and how
+/// many it would need.
+#[test]
+fn too_few_code_decided_labels_leave_the_judge_uncalibrated_and_unasked_not_the_run_failed() {
+    let judge = exact_judge();
+    let learned =
+        document_learning_judged(judge.clone(), document_student_on(false, true), |recipe| {
+            recipe.replace("calibration_labels: 4", "calibration_labels: 1000")
+        });
+    assert!(
+        judge.seen().is_empty(),
+        "the uncalibrated judge was asked {} times",
+        judge.seen().len()
+    );
+    assert_eq!(learned.trained, 1, "the run went on to train");
+    assert!(learned
+        .out
+        .join("learn.assessment.retention/result.json")
+        .is_file());
+    let report = std::fs::read_to_string(learned.out.join("report.md")).unwrap();
+    assert!(
+        report.contains("judge was not calibrated") && report.contains("needs 1000 passes"),
+        "{report}"
+    );
 }
 
 /// A corpus whose supervised dataset holds fewer records than the floor ends
