@@ -148,10 +148,13 @@ fn budgeted(
     for replayed in stage.sources("replay") {
         replay += records_in(&train_file(replayed)?)?;
     }
-    let replay_share = stage
-        .params::<TrainParams>()
-        .map_err(|e| stage_error(&stage.key, e))?
-        .replay_share;
+    let replay_share = replay_share_over(
+        stage
+            .params::<TrainParams>()
+            .map_err(|e| stage_error(&stage.key, e))?
+            .replay_share,
+        replay,
+    );
     let draws = Draws {
         dataset,
         replay,
@@ -164,6 +167,13 @@ fn budgeted(
             .map_err(|e| e.to_string())
     })
     .map_err(|e| stage_error(&stage.key, e))
+}
+
+/// The share of draws taken from a replay of `replay_records` records: none
+/// when the replay holds no record, since a share of nothing would only
+/// repeat the dataset's own records to fill it.
+fn replay_share_over(share: Option<f64>, replay_records: u64) -> Option<f64> {
+    share.filter(|_| replay_records > 0)
 }
 
 /// Write `budget` into the trainer's training record, a JSON object.
@@ -282,10 +292,13 @@ pub(crate) fn produce(
             replay.push(records);
         }
     }
-    let share = stage
-        .params::<crate::ops::TrainParams>()
-        .map_err(|e| stage_error(&stage.key, e))?
-        .replay_share;
+    let share = replay_share_over(
+        stage
+            .params::<crate::ops::TrainParams>()
+            .map_err(|e| stage_error(&stage.key, e))?
+            .replay_share,
+        replay.len() as u64,
+    );
     let stage_id = identity.digest();
     // The tag names the candidate at the trainer; it is the identity, so a
     // changed variant is a different candidate there too.

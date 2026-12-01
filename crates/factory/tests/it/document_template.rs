@@ -252,6 +252,10 @@ struct Learned {
     replayed: Vec<(usize, Option<f32>)>,
     /// How many training requests were made.
     trained: usize,
+    /// The parameters of each training request.
+    params: Vec<serde_json::Value>,
+    /// The training records of each training request's own dataset.
+    train_records: Vec<usize>,
 }
 
 /// [`document_learning`] over the template's recipe as `edit` changes it.
@@ -281,7 +285,9 @@ fn document_learning_of(base: Arc<Scripted>, edit: impl Fn(&str) -> String) -> L
     assert_run_of(&text, &out);
     let starts = fakes.trainer.starts.lock().unwrap().clone();
     let replayed = fakes.trainer.replayed.lock().unwrap().clone();
-    let trained = fakes.trainer.trained.lock().unwrap().len();
+    let params = fakes.trainer.trained.lock().unwrap().clone();
+    let train_records = fakes.trainer.train_records.lock().unwrap().clone();
+    let trained = params.len();
     Learned {
         repo,
         out,
@@ -289,6 +295,8 @@ fn document_learning_of(base: Arc<Scripted>, edit: impl Fn(&str) -> String) -> L
         starts,
         replayed,
         trained,
+        params,
+        train_records,
     }
 }
 
@@ -614,6 +622,21 @@ fn a_base_that_passes_no_anchor_task_trains_without_replay_and_says_so() {
         "no record was rehearsed: {:?}",
         learned.replayed
     );
+    assert!(
+        learned.replayed.iter().all(|(_, share)| share.is_none()),
+        "a share of nothing was still asked of the trainer: {:?}",
+        learned.replayed
+    );
+    // Three epochs over the dataset alone, not over a dataset inflated by
+    // the share of draws an empty replay would have taken.
+    let epochs = 3;
+    for (params, records) in learned.params.iter().zip(&learned.train_records) {
+        assert_eq!(
+            params["steps"].as_u64(),
+            Some((epochs * records) as u64),
+            "{params}"
+        );
+    }
     assert!(candidate_of(&learned.out.join("learn.sft_train")).is_ok());
     let report = std::fs::read_to_string(learned.out.join("report.md")).unwrap();
     assert!(

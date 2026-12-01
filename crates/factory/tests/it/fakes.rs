@@ -541,6 +541,8 @@ pub struct FakeTrainer {
     pub starts: Mutex<Vec<Option<std::path::PathBuf>>>,
     /// Each training request's replayed record files and their share.
     pub replayed: Mutex<Vec<(usize, Option<f32>)>>,
+    /// The training records of each training request's own dataset.
+    pub train_records: Mutex<Vec<usize>>,
     /// What its servers say they are.
     pub served: Vec<splinter_core::revision::ServedRevision>,
     /// The validation curve its report states, as brain's trainer writes it
@@ -604,6 +606,7 @@ impl Trainer for FakeTrainer {
             .lines()
             .count();
         self.trained.lock().unwrap().push(request.params.clone());
+        self.train_records.lock().unwrap().push(records);
         self.thinking.lock().unwrap().push(request.thinking);
         self.starts
             .lock()
