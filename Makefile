@@ -375,13 +375,13 @@ samples/generations/anchor-200:
 samples/document-learning:
 	@bash scripts/make-help.sh samples/document-learning
 
-## samples/document-learning/smoke - the one command on the sample's corpus against scripted services, no training: every dataset and export is made (no model, no GPU, no network; SPLINTER_BIN=<binary>)
+## samples/document-learning/smoke - the one workflow on the sample's corpus, run through the SDK against scripted services, no training: every dataset and export is made (no model, no GPU, no network)
 samples/document-learning/smoke:
-	bash samples/document-learning/run.sh smoke --splinter "$(SPLINTER_BIN)"
+	$(CARGO) run $(PROFILE) -q -p splinter-document-learning -- smoke
 
-## samples/document-learning/learn - the one command on the sample's corpus against real services; exits 3 with nothing claimed when one is missing (STUDENT=, TEACHER=, JUDGE= as CONNECTION:NAME; ARGS=<global splinter flags, such as --brain-endpoint>; SPLINTER_BIN=<binary>)
+## samples/document-learning/learn - the one workflow on the sample's corpus against real services; exits 3 with nothing claimed when one is missing (STUDENT=, TEACHER=, JUDGE= as CONNECTION:NAME; OUT=<run directory>; ARGS=<the program's flags, such as --brain-endpoint, --brain-key-file, --brain-artifact-store, --brain-adapter-dir, --seed, --param>)
 samples/document-learning/learn:
-	bash samples/document-learning/run.sh learn --splinter "$(SPLINTER_BIN)" --student "$(STUDENT)" --teacher "$(TEACHER)" --judge "$(JUDGE)" $(if $(ARGS),-- $(ARGS))
+	$(CARGO) run $(PROFILE) -q -p splinter-document-learning -- learn --student "$(STUDENT)" --teacher "$(TEACHER)" --judge "$(JUDGE)" --out "$(or $(OUT),target/samples/document-learning)" $(ARGS)
 
 ## samples/tool-syntax - lists the tool-syntax sample's targets; runs nothing
 samples/tool-syntax:

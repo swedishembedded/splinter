@@ -5128,6 +5128,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "splinter-document-learning"
+version = "0.3.0"
+dependencies = [
+ "anyhow",
+ "clap",
+ "serde",
+ "serde_json",
+ "splinter-sdk",
+ "tempfile",
+]
+
+[[package]]
 name = "splinter-eval"
 version = "0.3.0"
 dependencies = [

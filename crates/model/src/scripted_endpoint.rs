@@ -100,6 +100,7 @@ struct Shared {
     peak: AtomicUsize,
     seen: Mutex<Vec<Seen>>,
     stop: AtomicBool,
+    keyless: AtomicBool,
     server: Mutex<serde_json::Value>,
     capabilities: Mutex<serde_json::Value>,
 }
@@ -142,6 +143,7 @@ impl ScriptedEndpoint {
             peak: AtomicUsize::new(0),
             seen: Mutex::new(Vec::new()),
             stop: AtomicBool::new(false),
+            keyless: AtomicBool::new(false),
             server: Mutex::new(default_server()),
             capabilities: Mutex::new(serde_json::json!([])),
         });
@@ -158,6 +160,14 @@ impl ScriptedEndpoint {
             }
         });
         Self { port, shared }
+    }
+
+    /// Accept any bearer token, as a local server that asks for no key does;
+    /// by default only [`SCRIPTED_KEY`] is accepted.
+    #[must_use]
+    pub fn without_key(self) -> Self {
+        self.shared.keyless.store(true, Ordering::SeqCst);
+        self
     }
 
     /// Report `server` as `GET /v1/capabilities`'s `server` object; `null`
@@ -352,7 +362,7 @@ fn handle(mut stream: TcpStream, shared: &Shared) {
     }
     let mut body = vec![0u8; length];
     reader.read_exact(&mut body).unwrap();
-    if bearer != SCRIPTED_KEY {
+    if bearer != SCRIPTED_KEY && !shared.keyless.load(Ordering::SeqCst) {
         let _ = respond(&mut stream, "401 Unauthorized", "application/json", "{}");
         return;
     }

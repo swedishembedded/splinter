@@ -1,0 +1,26 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright (c) 2026 Martin Schröder <info@swedishembedded.com>
+
+[package]
+name = "splinter-document-learning"
+description = "Does a model know what its documents say, and still everything else? The one document-learning workflow, run through the SDK on a corpus whose every fact is known."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[[bin]]
+name = "document-learning"
+path = "src/main.rs"
+
+[dependencies]
+# The scripted endpoint of the smoke run is the one the CLI's own specs use.
+splinter-sdk = { workspace = true, features = ["scripted"] }
+anyhow = { workspace = true }
+clap = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+tempfile = { workspace = true }
+
+[lints]
+workspace = true

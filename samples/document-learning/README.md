@@ -21,8 +21,9 @@ splinter run std:learning.documents@1 \
   --out runs/learned
 ```
 
-This sample runs that command on a corpus whose every fact is known, and reads
-what the run's own evaluations say.
+This sample runs that workflow through the SDK (`splinter-sdk`, the one way to
+embed Splinter) on a corpus whose every fact is known, and reads what the run's
+own evaluations say.
 
 ## What it measures
 
@@ -30,25 +31,32 @@ A candidate is the student with an adapter trained on the corpus, first on the
 documents themselves and then on the teacher's verified answers to closed-book
 questions about them. Three comparisons of the candidate with the unmodified
 student decide whether it is released, each one a paired sign test over the
-same questions and attempts, answered by both sides without seeing the
-document:
+same questions and attempts:
 
 - **Held-out knowledge of the trained documents** (`target`): questions the
-  student was never practised on, about documents it was trained on. The
-  candidate has to answer more of them. This is the claim of the sample.
+  student was never practised on, about documents it was trained on, answered
+  by both sides without seeing the document. The candidate has to answer more
+  of them. This is the claim of the sample.
 - **Retention** (`retention`): arithmetic and formatting tasks that have
-  nothing to do with the documents, built by code. The candidate must not
+  nothing to do with the documents, built by code, answered closed-book. The candidate must not
   answer fewer of them: a candidate that learned the corpus by forgetting
   how to count is not released.
 - **Transfer** (`transfer`): questions about documents that were set aside and
-  never trained on. It is reported as a control and does not decide the
+  never trained on, answered open-book (each answer is shown the passage it
+  rests on). It asks whether training left the model able to read a document
+  it has not seen. It is reported as a control and does not decide the
   release; a gain here cannot come from the corpus, so it is read as a sign of
   leakage, not as a result.
 
 A comparison with a question one side did not answer, or that nothing decides,
 is `inconclusive`, never a win. The release is decided by `promotion` from
 `target` and `retention`: the candidate is released only when it improved on the
-first and did not regress on the second.
+first and did not regress on the second. The level of the sign test is shared
+between those two comparisons, so the exam needs at least six tasks the
+candidate answers better, and none it answers worse, to decide. `learn` sets
+`exam_percent` and `transfer_percent` (constants of `src/main.rs`) so that
+twelve documents leave an exam of well over six tasks and a transfer side of
+a few documents; `--param NAME=VALUE` changes either.
 
 ## The apparatus
 
@@ -60,9 +68,11 @@ first and did not regress on the second.
 - `facts.json`: the thirty-six statements, each with the question it answers
   and its reference. Only the smoke run reads it: it is what its scripted
   teacher proposes tasks from.
-- `scripted_services.py`: an OpenAI-compatible endpoint that plays the
-  teacher, the judge and the student by the model name a request names.
-- `run.sh`: `smoke` and `learn`.
+- `src/`: the program, `document-learning`. `workflow.rs` is the one workflow
+  run through the SDK (bind, resolve, carry out); `scripted.rs` is the smoke
+  run's services (the SDK's scripted endpoint, answering as the teacher, the
+  judge and the student by the model a request names); `report.rs` reads what
+  the run's own files say.
 
 The corpus carries no licence header so that a header is not itself a passage
 the twelve documents share; the corpus is licensed as the rest of the
@@ -73,22 +83,29 @@ repository is.
 ```bash
 make samples/document-learning/smoke
 make samples/document-learning/learn STUDENT=brain:Qwen/Qwen3-4B TEACHER=hosted:... JUDGE=hosted:... \
-  ARGS="--brain-endpoint http://127.0.0.1:8990/v1 --brain-key-file KEY --brain-artifact-store DIR"
+  OUT=runs/document-learning \
+  ARGS="--brain-endpoint http://127.0.0.1:8990/v1 --brain-key-file KEY --brain-artifact-store DIR --brain-adapter-dir DIR"
 ```
 
+or the program itself: `cargo run --release -p splinter-document-learning -- smoke` and
+`... -- learn --student ... --teacher ... --judge ... --out DIR --brain-endpoint URL ...`.
+
 `smoke` needs no model, no device and no network: scripted services answer, the
-run is `--param train=false`, and every dataset (supervised, continued
-pretraining, preference, policy-gradient) and its portable exports is made. It
-proves that the path works on this corpus and claims nothing about learning.
+run is `train=false`, and every dataset (supervised, continued pretraining,
+preference, policy-gradient) and its portable exports is made. It proves that
+the path works on this corpus and claims nothing about learning.
 
 `learn` needs real services: the three models reachable through the connections
-of the machine's configuration, and a brain server with training for the
-student. When one is missing it exits 3, says which, and has run nothing and
-claimed nothing. Otherwise it runs the one command, prints the seed (drawn and
-recorded unless `--seed N` is given; the printed one reproduces the run), and
-prints, from the run's own `result.json` files, each comparison's pass rates,
-decision and statistics, and whether the candidate was released. A run that
-fails, or ends `inconclusive`, claims nothing.
+of the machine's configuration (`splinter config`), and a brain server with
+training for the student. When one is missing, or the models cannot be reached
+from the machine's connections, it exits 3, says which, and has run nothing and
+claimed nothing. Otherwise it runs the workflow into `OUT`, says the seed (drawn
+and recorded unless `--seed N` is given; the printed one reproduces the run),
+and prints, from the run's own `result.json` files, each comparison's pass
+rates, decision and statistics, and whether the candidate was released. A run
+that stops is continued by `splinter resume OUT`; one that fails or ends
+`inconclusive` claims nothing. Ctrl-C stops the run and drops the model calls it
+waits for; what is committed is kept.
 
 The numbers of a real run are recorded where DL-8 of the roadmap records them,
 with the services they were measured on; none is written here.

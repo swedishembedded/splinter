@@ -13,6 +13,7 @@ members = [
     "samples/brain-session",
     "samples/agent/loop",
     "samples/campaign-lua",
+    "samples/document-learning",
     "samples/goal-selection",
     "samples/health",
     "samples/jefferson",
