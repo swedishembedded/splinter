@@ -117,9 +117,29 @@ fn judge_decides(view: Option<&std::path::Path>, min: f64) -> Result<(), String>
     }
 }
 
+/// What the stage kept and left out, with the reasons and how many tasks each
+/// applied to: the exam is narrowed to what a verifier can decide, and the
+/// run says by how much.
+fn narrowing(kept: usize, left_out: &[String]) -> String {
+    let mut reasons: std::collections::BTreeMap<&str, usize> = std::collections::BTreeMap::new();
+    for reason in left_out {
+        *reasons.entry(reason).or_default() += 1;
+    }
+    let mut report = format!(
+        "# Gradable tasks\n\nkept {kept} of {}; left out {}.\n",
+        kept + left_out.len(),
+        left_out.len()
+    );
+    for (reason, count) in reasons {
+        report.push_str(&format!("\n- {count} tasks: {reason}"));
+    }
+    report.push('\n');
+    report
+}
+
 impl Execute for Gradable {
     fn implementation(&self) -> String {
-        format!("{GRADABLE} 1")
+        format!("{GRADABLE} 2")
     }
 
     fn execute(&self, call: &Call<'_>) -> Result<Outcome, String> {
@@ -137,6 +157,7 @@ impl Execute for Gradable {
             p.min_precision,
         );
         let (mut items, mut rejected) = (Vec::new(), Vec::new());
+        let mut left_out: Vec<String> = Vec::new();
         let index = read_index(view)?;
         rejected.extend(index.rejected);
         for item in index.items {
@@ -156,19 +177,26 @@ impl Execute for Gradable {
                         id: item.id,
                     });
                 }
-                (Err(why), false) => rejected.push(Rejection {
-                    id: item.id,
-                    reason: format!(
+                (Err(why), false) => {
+                    let reason = format!(
                         "ungradable: its kind {} {JUDGE_ALONE}, and {why}",
                         kind.name
-                    ),
-                }),
+                    );
+                    left_out.push(reason.clone());
+                    rejected.push(Rejection {
+                        id: item.id,
+                        reason,
+                    });
+                }
             }
         }
+        let kept = items.len();
         write(
             &call.out.join(ITEMS_FILE),
             &ItemIndex::new(items, rejected).map_err(|e| e.to_string())?,
         )?;
+        std::fs::write(call.out.join("report.md"), narrowing(kept, &left_out))
+            .map_err(|e| format!("report.md: {e}"))?;
         Ok(Outcome::Produced)
     }
 }

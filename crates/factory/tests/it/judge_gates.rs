@@ -133,3 +133,29 @@ fn a_judge_that_cannot_stand_is_not_asked_and_one_that_can_is() {
     let (verdict, asked) = judged_asking("FAIL it is wrong", 0.95, &both);
     assert_eq!((verdict.as_str(), asked > 0), ("fail", true));
 }
+
+/// What the exam was narrowed to is written where a person reads the run: how
+/// many tasks were kept, how many left out, and for which reason.
+#[test]
+fn the_gradable_stage_reports_what_it_kept_and_what_it_left_out_with_reasons() {
+    let stages = "  - id: gradable
+    uses: task.gradable
+    inputs: { tasks: $stages.generated.tasks, calibration: $inputs.calibration }
+    with: { min_precision: 0.9 }
+";
+    let repo = docs();
+    calibration_file(&repo, 0.48);
+    let roles = Roles::new([("org/author", counter_author())]);
+    let (dir, result) = run(
+        &repo,
+        &recipe(MODELS, stages).replace("KIND", "counterexample"),
+        &roles,
+        None,
+    );
+    result.unwrap();
+    let report = std::fs::read_to_string(dir.path().join("gradable/report.md")).unwrap();
+    assert!(
+        report.contains("kept 0 of 1") && report.contains("left out 1") && report.contains("0.48"),
+        "{report}"
+    );
+}
