@@ -69,6 +69,7 @@ use splinter_data::{
 };
 use splinter_eval::verifiers::calibration::CALIBRATED_SUFFIX;
 use splinter_knowledge::corpus::item_terms;
+use splinter_store::decision::decide;
 use splinter_store::factory::products::Staging;
 use splinter_store::sources::SourceStore;
 use splinter_store::workspace::Workspace;
@@ -296,8 +297,13 @@ struct Answered {
     teacher_solves: Vec<Excluded>,
 }
 
-/// The calibration a verdict among `notes` was gated by, when one was.
+/// The calibration the verdict that decides `notes` was gated by: only a
+/// record decided by a judge rests on one, whatever calibrated verdict it
+/// also holds beside a stronger one.
 fn calibration_of(notes: &[Annotation]) -> Option<Digest> {
+    if decide(notes)?.strength != Strength::Judged {
+        return None;
+    }
     notes.iter().find_map(|note| match &note.body {
         AnnotationBody::Verdict { evidence, .. }
             if note.producer.name.ends_with(CALIBRATED_SUFFIX) =>
@@ -732,4 +738,45 @@ pub(super) fn produce(
         report.push_str(&format!("| {reason} | {count} |\n"));
     }
     std::fs::write(staging.path().join("report.md"), report).map_err(io(staging.path()))
+}
+
+#[cfg(test)]
+mod tests {
+    use serde_json::json;
+    use splinter_core::annotation::{Outcome, Producer};
+    use splinter_core::experience::ExperienceId;
+
+    use super::*;
+
+    fn verdict(producer: &str, strength: Strength, calibration: Option<&str>) -> Annotation {
+        Annotation {
+            experience: ExperienceId(Digest::of(b"an answer")),
+            producer: Producer {
+                name: producer.into(),
+                version: "1".into(),
+            },
+            body: AnnotationBody::Verdict {
+                outcome: Outcome::Pass,
+                strength,
+                evidence: calibration.map_or(
+                    json!({}),
+                    |c| json!({ "calibration": Digest::of(c.as_bytes()) }),
+                ),
+            },
+        }
+    }
+
+    /// A record names the calibration of the judge that decided it, and none
+    /// when a stronger verdict decided it, though a calibrated judge also
+    /// passed it.
+    #[test]
+    fn only_a_record_decided_by_a_judge_names_a_calibration() {
+        let judge = verdict("judge+calibrated", Strength::Judged, Some("measured"));
+        assert_eq!(
+            calibration_of(std::slice::from_ref(&judge)),
+            Some(Digest::of(b"measured"))
+        );
+        let formal = verdict("formal", Strength::Formal, None);
+        assert_eq!(calibration_of(&[judge, formal]), None);
+    }
 }
