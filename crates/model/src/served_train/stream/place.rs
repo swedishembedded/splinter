@@ -47,28 +47,52 @@ impl StreamJob {
             .build()
             .map_err(|e| StreamError::Failed(format!("starting a runtime: {e}")))?;
         let client = runtime.block_on(async { http_client() })?;
-        let sent = runtime.block_on(async {
-            client
-                .delete(format!("{}/jobs/{}", place.url, place.id))
-                .bearer_auth(brain.key())
-                .timeout(CALL)
-                .send()
-                .await
-        });
-        let Ok(response) = sent else { return Ok(()) };
-        let status = response.status();
-        if status.is_success() || matches!(status.as_u16(), 404 | 410) {
-            return Ok(());
-        }
-        let text = runtime.block_on(response.text()).unwrap_or_default();
-        Err(StreamError::Failed(format!(
-            "cancelling the job {} left at {} (HTTP {}): {}",
-            place.id,
-            place.url,
-            status.as_u16(),
-            message_of(&text)
-        )))
+        runtime.block_on(cancel_job(&client, &place.url, brain.key(), &place.id))
     }
+
+    /// Cancels this job when it did not finish: a run that stops early (its stage failed, or it was cancelled)
+    /// lets its card go and keeps what it applied, as a resumed run would find it. A process that exits without
+    /// unwinding (a detach) leaves the job running, and the next run of it cancels it ([`Self::cancel_left`]).
+    pub(super) fn cancel_unfinished(&mut self) {
+        if self.finished {
+            return;
+        }
+        if let Err(e) =
+            self.runtime
+                .block_on(cancel_job(&self.client, &self.url, &self.key, &self.id))
+        {
+            eprintln!("{e}");
+        }
+    }
+}
+
+/// `DELETE /jobs/{id}` at `url`: brain writes the job's training state and ends it. A job the server does not know
+/// (it ended, or the server restarted since) and a server that cannot be reached leave nothing to cancel.
+async fn cancel_job(
+    client: &reqwest::Client,
+    url: &str,
+    key: &str,
+    id: &str,
+) -> Result<(), StreamError> {
+    let Ok(response) = client
+        .delete(format!("{url}/jobs/{id}"))
+        .bearer_auth(key)
+        .timeout(CALL)
+        .send()
+        .await
+    else {
+        return Ok(());
+    };
+    let status = response.status();
+    if status.is_success() || matches!(status.as_u16(), 404 | 410) {
+        return Ok(());
+    }
+    let text = response.text().await.unwrap_or_default();
+    Err(StreamError::Failed(format!(
+        "cancelling the job {id} at {url} (HTTP {}): {}",
+        status.as_u16(),
+        message_of(&text)
+    )))
 }
 
 /// `error` and every error under it, which reqwest's own message leaves out (a closed connection, a refusal).

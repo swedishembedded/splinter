@@ -140,6 +140,7 @@ impl StreamJob {
         let status = response.status().as_u16();
         let text = self.runtime.block_on(response.text()).unwrap_or_default();
         if (200..300).contains(&status) || (unanswered && status == 410) {
+            self.finished = true;
             return Ok(());
         }
         Err(self.refusal(status, &text))

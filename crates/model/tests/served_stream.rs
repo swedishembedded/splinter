@@ -312,3 +312,29 @@ fn a_hold_or_result_the_server_does_not_answer_is_asked_again() {
     let outputs = job.result().unwrap();
     assert!(outputs["adapter_digest"].is_string(), "{outputs}");
 }
+
+/// A run dropped before it finished (its stage failed, or the run was
+/// cancelled) cancels its job, so the server writes what it applied and lets
+/// the card go; one that finished is left as it ended.
+#[test]
+fn a_run_dropped_before_it_finished_cancels_its_job_and_a_finished_one_does_not() {
+    let rig = rig();
+    let service = ScriptedEndpoint::start(vec![]).with_training(JobScript::over(rig.store.clone()));
+    let brain = endpoints(&service, &rig);
+    drop(StreamJob::start(&brain, &spec(10, 20)).unwrap());
+    assert!(
+        service.jobs().was_cancelled(),
+        "the dropped run's job was left running"
+    );
+
+    let rig = self::rig();
+    let service = ScriptedEndpoint::start(vec![]).with_training(JobScript::over(rig.store.clone()));
+    let brain = endpoints(&service, &rig);
+    let mut job = StreamJob::start(&brain, &spec(10, 20)).unwrap();
+    job.finish().unwrap();
+    drop(job);
+    assert!(
+        !service.jobs().was_cancelled(),
+        "a finished run's job was cancelled"
+    );
+}

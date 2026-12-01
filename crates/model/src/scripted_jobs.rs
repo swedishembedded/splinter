@@ -243,6 +243,7 @@ pub(crate) fn route(
     } else if request_line.starts_with(&format!("DELETE /v1/jobs/{JOB_ID}"))
         && jobs.stream_runs.cancel()
     {
+        jobs.cancelled.store(true, Ordering::SeqCst);
         let _ = respond(
             stream,
             "200 OK",

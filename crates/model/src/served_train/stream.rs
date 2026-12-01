@@ -280,6 +280,8 @@ pub struct StreamJob {
     reader: Option<std::thread::JoinHandle<()>>,
     /// Since when the endpoint could not be reached, while it cannot.
     unreachable_since: Option<std::time::Instant>,
+    /// Whether the run was finished ([`Self::finish`]): a job dropped unfinished is cancelled.
+    finished: bool,
 }
 
 /// The HTTP client of one runtime: a client is used on the runtime that
@@ -449,6 +451,7 @@ impl StreamJob {
             stop,
             reader: Some(reader),
             unreachable_since: None,
+            finished: false,
         };
         // A job reports its progress (`{"step", "total"}`) and its stages
         // (`{"type": "stage"}`) before it streams: the run starts at its
@@ -656,6 +659,7 @@ impl StreamJob {
 
 impl Drop for StreamJob {
     fn drop(&mut self) {
+        self.cancel_unfinished();
         self.stop.store(true, Ordering::SeqCst);
         if let Some(reader) = self.reader.take() {
             let _ = reader.join();
