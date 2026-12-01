@@ -12,9 +12,11 @@
 //! The kinds are those of a catalogue file (`splinter.task-catalogue/v1`),
 //! pinned in the lock like every file a stage names, so a changed catalogue
 //! is a changed stage. Inside one document the sections are shown
-//! `sections_per_request` at a time, every window to every kind, and what a
-//! task cites is resolved against the whole document, which the task's item
-//! holds. Across documents, scale is `foreach`.
+//! `sections_per_request` at a time at most, every window to every kind, a
+//! window being as many sections as the generator model's context holds
+//! (a section longer than that is cut at sentence ends); what a task cites is
+//! resolved against the whole document, which the task's item holds. Across
+//! documents, scale is `foreach`.
 
 use std::collections::BTreeMap;
 use std::sync::Arc;
@@ -37,8 +39,7 @@ use splinter_knowledge::corpus::{read, ItemTerms, TERMS_FILE, TEXT_FIELD};
 use splinter_knowledge::tasks::catalogue_file::parse;
 use splinter_knowledge::tasks::dedup::Seen;
 use splinter_knowledge::tasks::{
-    windows, Catalogue, GenerationPolicy, ModelTaskGenerator, SourceText, TaskKind,
-    SECTIONS_PER_REQUEST,
+    Catalogue, GenerationPolicy, ModelTaskGenerator, SourceText, TaskKind, SECTIONS_PER_REQUEST,
 };
 
 use super::{port, runtime, runtimes, source_store, write, KIND_FILE, SOURCES_DIR, TASK_FILE};
@@ -82,8 +83,9 @@ pub struct GenerateParams {
     /// otherwise).
     #[serde(default)]
     pub tasks_per_request: Option<usize>,
-    /// Sections of a document one request shows (3 otherwise); a longer
-    /// document is shown window by window.
+    /// The most sections of a document one request shows (3 otherwise); a
+    /// longer document is shown window by window, and a window with fewer
+    /// when the generator model's context holds no more.
     #[serde(default)]
     pub sections_per_request: Option<usize>,
     /// The most windows asked of one document, each a request per kind; a
@@ -250,6 +252,7 @@ fn generate(call: &Call<'_>, abort: &Abort) -> Result<Outcome, String> {
         &state.path().join("sandbox"),
         kinds.iter().filter_map(|k| k.runtime.as_deref()),
     );
+    let context_tokens = model.provider.catalog_context_window();
     let policy = policy_of(&p);
     let generator =
         ModelTaskGenerator::new(Arc::new(SvenProposer::new(model.clone())), store.clone())
@@ -287,8 +290,7 @@ fn generate(call: &Call<'_>, abort: &Abort) -> Result<Outcome, String> {
         if let Some(author) = &found.metadata.author {
             source = source.by(author);
         }
-        let positions: Vec<usize> = (0..source.sections().len()).collect();
-        if positions.is_empty() {
+        if source.sections().is_empty() {
             rejected.push(json!({ "document": document, "reason": "the text has no sections" }));
         }
         // What the document's earlier windows made: shown to the model
@@ -296,8 +298,12 @@ fn generate(call: &Call<'_>, abort: &Abort) -> Result<Outcome, String> {
         let mut written: Vec<String> = Vec::new();
         let mut seen = Seen::new(policy.shingle_words, policy.max_overlap);
         let per_request = p.sections_per_request.unwrap_or(SECTIONS_PER_REQUEST);
-        for window in windows(&positions, per_request, p.max_requests) {
-            let shown = source.clone().select(window).map_err(|e| e.to_string())?;
+        // The model's own window: a request over it is refused, so each
+        // window is sized to what its context leaves for the sections.
+        let shown_windows = generator
+            .shown_windows(&source, &kinds, per_request, p.max_requests, context_tokens)
+            .map_err(|e| format!("{document}: {e}"))?;
+        for shown in shown_windows {
             let report = runtime
                 .block_on(abort.guard(generator.generate_avoiding(
                     &shown,

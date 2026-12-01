@@ -14,6 +14,9 @@
 //! any other text splits into blank-line paragraphs. A section starts at
 //! its first non-blank line and ends with its last non-blank line, line
 //! terminator excluded; blank lines between sections belong to none.
+//! [`Section::cut`] divides one section that is too long to be shown whole
+//! into consecutive sections of the same text, so what refers to a span of
+//! the text still resolves against the whole of it.
 
 use std::ops::Range;
 
@@ -24,7 +27,8 @@ pub const MARKDOWN: &str = "text/markdown";
 /// One section of a text: the bytes `range` covers.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Section {
-    /// Its byte range in the text; both ends are on line boundaries.
+    /// Its byte range in the text; it starts at a non-blank character and
+    /// ends after one.
     pub range: Range<usize>,
 }
 
@@ -33,6 +37,63 @@ impl Section {
     #[must_use]
     pub fn text<'a>(&self, text: &'a str) -> Option<&'a str> {
         text.get(self.range.clone())
+    }
+}
+
+impl Section {
+    /// This section of `text` divided into consecutive sections of at most
+    /// `max_bytes` each (at least one byte; a section that is short enough
+    /// is returned as it is). A cut falls at the last paragraph break that
+    /// leaves a piece at least a quarter of `max_bytes` long, else the last
+    /// line break, sentence end or white space that does, else inside a
+    /// word, never inside a character; the white space at a cut belongs to
+    /// neither piece.
+    #[must_use]
+    pub fn cut(&self, text: &str, max_bytes: usize) -> Vec<Section> {
+        let max_bytes = max_bytes.max(1);
+        let Range { mut start, end } = self.range.clone();
+        let mut pieces = Vec::new();
+        while end - start > max_bytes {
+            let mut limit = start + max_bytes;
+            while !text.is_char_boundary(limit) {
+                limit -= 1;
+            }
+            if limit == start {
+                // `max_bytes` is inside the first character: it is cut alone.
+                limit = start + text[start..].chars().next().map_or(1, char::len_utf8);
+            }
+            let window = &text[start..limit];
+            let floor = max_bytes / 4;
+            let rightmost = |ends: &dyn Fn(usize, char) -> bool| {
+                window
+                    .char_indices()
+                    .filter(|&(at, c)| at >= floor && ends(at, c))
+                    .map(|(at, c)| at + c.len_utf8())
+                    .last()
+            };
+            let cut = rightmost(&|at, c| c == '\n' && window[..at].ends_with('\n'))
+                .or_else(|| rightmost(&|_, c| c == '\n'))
+                .or_else(|| {
+                    rightmost(&|at, c| {
+                        c.is_whitespace() && window[..at].ends_with(['.', '!', '?', '。'])
+                    })
+                })
+                .or_else(|| rightmost(&|_, c| c.is_whitespace()))
+                .map_or(limit, |at| start + at);
+            // A section starts at a non-blank character, so a piece is never
+            // empty once the white space at its cut is trimmed.
+            let piece_end = start + text[start..cut].trim_end().len();
+            pieces.push(Section {
+                range: start..piece_end,
+            });
+            let rest = &text[cut..end];
+            start = cut + (rest.len() - rest.trim_start().len());
+            if start >= end {
+                return pieces;
+            }
+        }
+        pieces.push(Section { range: start..end });
+        pieces
     }
 }
 
@@ -182,4 +243,55 @@ fn paragraphs(text: &str) -> Vec<Section> {
     }
     open.close(&mut out);
     out
+}
+
+#[cfg(test)]
+mod cut_spec {
+    use super::*;
+
+    fn cut(text: &str, max: usize) -> Vec<&str> {
+        let whole = Section {
+            range: 0..text.len(),
+        };
+        whole
+            .cut(text, max)
+            .iter()
+            .map(|s| s.text(text).unwrap())
+            .collect()
+    }
+
+    #[test]
+    fn a_long_section_is_cut_at_sentence_ends_and_nothing_is_lost() {
+        let text = "One is first. Two is second. Three is third. Four is fourth.";
+        let pieces = cut(text, 32);
+        assert_eq!(
+            pieces,
+            [
+                "One is first. Two is second.",
+                "Three is third. Four is fourth."
+            ]
+        );
+        assert!(pieces.iter().all(|p| p.len() <= 32));
+        assert_eq!(pieces.concat().replace(' ', ""), text.replace(' ', ""));
+    }
+
+    #[test]
+    fn a_paragraph_break_is_cut_before_a_sentence_end() {
+        let text = "Alpha one. Alpha two.\n\nBeta one. Beta two.";
+        assert_eq!(
+            cut(text, 30),
+            ["Alpha one. Alpha two.", "Beta one. Beta two."]
+        );
+    }
+
+    #[test]
+    fn text_without_a_boundary_is_cut_inside_a_word_never_inside_a_character() {
+        let text = "ö".repeat(10);
+        let pieces = cut(&text, 5);
+        assert!(pieces
+            .iter()
+            .all(|p| p.len() <= 5 && p.chars().all(|c| c == 'ö')));
+        assert_eq!(pieces.concat(), text);
+        assert_eq!(cut("short", 100), ["short"]);
+    }
 }

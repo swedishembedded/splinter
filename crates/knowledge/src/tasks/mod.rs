@@ -54,6 +54,7 @@
 //! is the [`GenerationReport`].
 
 pub mod catalogue_file;
+mod fit;
 pub mod generator;
 pub mod grounding;
 pub mod kind;
@@ -86,7 +87,7 @@ pub use kind::{
     TAUGHT,
 };
 pub use variants::{can_vary, DEFAULT_VARIANTS_PER_TASK};
-pub use windows::{windows, SECTIONS_PER_REQUEST};
+pub use windows::{windows, windows_within, SECTIONS_PER_REQUEST};
 
 /// The generator's name in a task's provenance, before the model identity.
 pub const GENERATOR: &str = "splinter-knowledge/model-tasks@1";

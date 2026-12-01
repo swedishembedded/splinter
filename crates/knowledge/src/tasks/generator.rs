@@ -55,7 +55,7 @@ const ROLE: &str = "You write training tasks from source material, exactly as br
 /// What the generator model is shown: what the source is, and the
 /// sections, by position.
 #[derive(Serialize)]
-struct Sections<'a> {
+pub(super) struct Sections<'a> {
     source: &'a SourceIdentity,
     sections: Vec<ShownSection<'a>>,
 }
@@ -308,6 +308,19 @@ pub enum GenerateError {
     /// The text has no sections to generate from.
     #[error("the text has no sections")]
     NoSections,
+    /// The model's context cannot hold the brief, a window of any size and
+    /// the reply.
+    #[error(
+        "the generator model's context ({context_tokens} tokens) is too small for a request: \
+         the brief, the reply's schema and a reply need about {needed_tokens}; serve the model \
+         with a longer context"
+    )]
+    ContextTooSmall {
+        /// The context the model has.
+        context_tokens: usize,
+        /// About what the smallest request needs.
+        needed_tokens: usize,
+    },
     /// The source store failed.
     #[error(transparent)]
     Store(#[from] StoreError),
@@ -565,7 +578,7 @@ impl ModelTaskGenerator {
 
 /// The identity and sections of `source`, by position, as the model is
 /// shown them.
-fn shown(source: &SourceText) -> Sections<'_> {
+pub(super) fn shown(source: &SourceText) -> Sections<'_> {
     Sections {
         source: &source.identity,
         sections: (0..source.sections.len())
@@ -584,7 +597,7 @@ pub(super) fn prompt_digest<I: Serialize + ?Sized>(brief: &str, shown: &I) -> Di
 }
 
 /// Everything one request showed the model, as one text.
-fn prompt_text<I: Serialize + ?Sized>(brief: &str, shown: &I) -> String {
+pub(super) fn prompt_text<I: Serialize + ?Sized>(brief: &str, shown: &I) -> String {
     let sections = serde_json::to_string(shown).unwrap_or_else(|e| {
         // Integers and strings always serialize.
         unreachable!("sections serialize: {e}")
@@ -617,7 +630,7 @@ fn listed(instruction: &str) -> String {
 /// known, since a generator that has no name for the writer calls them "the
 /// writer", which no instruction may. The sections are the call's input; the
 /// reply's shape is its return type.
-fn brief(
+pub(super) fn brief(
     kind: &TaskKind,
     count: usize,
     refused: &[Rejection],

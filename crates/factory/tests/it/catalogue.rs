@@ -27,7 +27,7 @@ use splinter_core::factory::items::{ItemIndex, ITEMS_FILE};
 use splinter_factory::execute::Models;
 use splinter_factory::resolve::resolve;
 use splinter_factory::run::{fork, Factory, Services};
-use sven_sdk::model::{CompletionRequest, ModelProvider, ResponseEvent, ResponseStream};
+use sven_sdk::model::{CompletionRequest, Message, ModelProvider, ResponseEvent, ResponseStream};
 
 use crate::fakes::{FakeBackend, Outcome};
 use crate::repo::{connections, Repo};
@@ -45,8 +45,25 @@ kinds:
 /// What the teacher is shown, and what it proposes about it.
 type Proposer = dyn Fn(&str) -> Value + Send + Sync;
 
-/// A model whose reply is a function of everything it was shown.
-struct Scripted(Arc<dyn Fn(&str) -> String + Send + Sync>);
+/// A model whose reply is a function of everything it was shown, and whose
+/// context window, when it has one, is what a client reads from the server.
+struct Scripted {
+    reply: Arc<dyn Fn(&str) -> String + Send + Sync>,
+    context_tokens: Option<u32>,
+    /// What each request was estimated to cost, as a server's input gate
+    /// counts it: a quarter of the characters, with a tenth over.
+    estimates: Arc<Mutex<Vec<usize>>>,
+}
+
+impl Scripted {
+    fn new(reply: Arc<dyn Fn(&str) -> String + Send + Sync>) -> Self {
+        Self {
+            reply,
+            context_tokens: None,
+            estimates: Arc::default(),
+        }
+    }
+}
 
 #[async_trait::async_trait]
 impl ModelProvider for Scripted {
@@ -56,9 +73,14 @@ impl ModelProvider for Scripted {
     fn model_name(&self) -> &str {
         "model-1"
     }
+    fn catalog_context_window(&self) -> Option<u32> {
+        self.context_tokens
+    }
     async fn complete(&self, request: CompletionRequest) -> anyhow::Result<ResponseStream> {
         let shown = serde_json::to_string(&request.messages).unwrap_or_default();
-        let reply = (self.0)(&shown);
+        let tokens: usize = request.messages.iter().map(Message::approx_tokens).sum();
+        self.estimates.lock().unwrap().push(tokens * 11 / 10);
+        let reply = (self.reply)(&shown);
         Ok(Box::pin(futures::stream::iter(vec![
             Ok(ResponseEvent::TextDelta(reply)),
             Ok(ResponseEvent::Done),
@@ -72,20 +94,28 @@ struct Room {
     teacher: Arc<Scripted>,
     student: Arc<Scripted>,
     requests: Arc<Mutex<Vec<String>>>,
+    estimates: Arc<Mutex<Vec<usize>>>,
 }
 
 impl Room {
     fn new(proposer: Arc<Proposer>, answer: &str) -> Self {
+        Self::within(proposer, answer, None)
+    }
+
+    /// A room whose teacher serves a context of `context_tokens`.
+    fn within(proposer: Arc<Proposer>, answer: &str, context_tokens: Option<u32>) -> Self {
         let requests = Arc::new(Mutex::new(Vec::new()));
         let seen = Arc::clone(&requests);
-        let teacher = Scripted(Arc::new(move |shown| {
+        let mut teacher = Scripted::new(Arc::new(move |shown| {
             seen.lock().unwrap().push(shown.to_owned());
             json!({ "tasks": proposer(shown) }).to_string()
         }));
+        teacher.context_tokens = context_tokens;
         let answer = answer.to_owned();
         Self {
+            estimates: Arc::clone(&teacher.estimates),
             teacher: Arc::new(teacher),
-            student: Arc::new(Scripted(Arc::new(move |_| answer.clone()))),
+            student: Arc::new(Scripted::new(Arc::new(move |_| answer.clone()))),
             requests,
         }
     }
@@ -127,20 +157,54 @@ fn stations(stations: impl IntoIterator<Item = usize>) -> String {
     facts.join("\n\n") + "\n"
 }
 
+/// The sections a request showed, by position: the input the typed call
+/// carries inside the messages it sends.
+fn shown_sections(shown: &str) -> Vec<String> {
+    fn strings(value: &Value, into: &mut Vec<String>) {
+        match value {
+            Value::String(text) => into.push(text.clone()),
+            Value::Array(items) => items.iter().for_each(|v| strings(v, into)),
+            Value::Object(fields) => fields.values().for_each(|v| strings(v, into)),
+            _ => {}
+        }
+    }
+    let messages: Value = serde_json::from_str(shown).unwrap();
+    let mut texts = Vec::new();
+    strings(&messages, &mut texts);
+    texts
+        .iter()
+        .filter_map(|text| {
+            let from = text.find("\nInput:\n")? + "\nInput:\n".len();
+            let input = serde_json::Deserializer::from_str(&text[from..])
+                .into_iter::<Value>()
+                .next()?
+                .ok()?;
+            Some(
+                input["sections"]
+                    .as_array()?
+                    .iter()
+                    .map(|s| s["text"].as_str().unwrap().to_owned())
+                    .collect(),
+            )
+        })
+        .next()
+        .unwrap_or_default()
+}
+
 /// A teacher that writes one task for each station sentence it is shown,
-/// citing the sentence by its position among the sections shown.
+/// citing the sentence by the position of the section that holds it.
 fn pump_teacher() -> Arc<Proposer> {
     Arc::new(|shown| {
+        let sections = shown_sections(shown);
         let tasks: Vec<Value> = (1..=99)
-            .filter(|k| shown.contains(&fact(*k)))
-            .enumerate()
-            .map(|(position, k)| {
-                json!({
+            .filter_map(|k| {
+                let position = sections.iter().position(|s| s.contains(&fact(k)))?;
+                Some(json!({
                     "instruction": format!("At what speed does the pump at station {k} run under full load?"),
                     "reference": format!("{} rpm", 1000 + 50 * k),
                     "subject": format!("pump at station {k}"),
                     "evidence": [{ "section": position, "quote": fact(k) }],
-                })
+                }))
             })
             .collect();
         Value::Array(tasks)
@@ -367,6 +431,82 @@ fn a_long_document_is_covered_window_by_window_and_its_evidence_resolves_in_the_
     let dir = run(&repo, &capped, &room);
     assert_eq!(room.requests.lock().unwrap().len(), 2);
     assert_eq!(ids(&dir.path().join("generated")).len(), 4);
+}
+
+/// What follows each station's sentence in a long document: text a section
+/// carries that the question is not about.
+const LOG: &str = " The crew logs the vibration, the bearing temperature and the seal pressure at every shift change and files the sheet.";
+
+/// A station's sentence followed by `LOG` repeated `n` times.
+fn logged(k: usize, n: usize) -> String {
+    format!("{}{}", fact(k), LOG.repeat(n))
+}
+
+/// The input budget a window must stay within: the context less the room
+/// reserved for a reply.
+fn input_budget(context_tokens: u32) -> usize {
+    context_tokens as usize - 256
+}
+
+/// A model with a small context is never sent a request over its input
+/// budget: the window shrinks below `sections_per_request`, and every section
+/// of the document is still shown.
+#[test]
+fn a_window_is_sized_to_the_generators_context_and_every_section_is_still_covered() {
+    let context = 4300;
+    let text = (1..=7)
+        .map(|k| logged(k, 20))
+        .collect::<Vec<_>>()
+        .join("\n\n");
+    let recipe = single("catalogues/plant.yaml", ", sections_per_request: 3");
+    let repo = Repo::new();
+    repo.write("catalogues/plant.yaml", PLANT);
+    repo.write("documents/pumps.txt", &text);
+    let room = Room::within(pump_teacher(), "Any answer.", Some(context));
+    let dir = run(&repo, &recipe, &room);
+
+    let estimates = room.estimates.lock().unwrap().clone();
+    assert!(estimates.len() > 3, "windows shrank: {estimates:?}");
+    for estimate in &estimates {
+        assert!(
+            *estimate <= input_budget(context),
+            "{estimate} tokens sent to a model with {} to spare",
+            input_budget(context)
+        );
+    }
+    assert_eq!(ids(&dir.path().join("generated")).len(), 7, "every section");
+}
+
+/// One section longer than the whole budget is cut at sentence boundaries,
+/// not failed, and what a task cites still resolves in the whole document.
+#[test]
+fn a_section_over_the_budget_is_cut_and_its_evidence_resolves_in_the_whole_document() {
+    let context = 4300;
+    let text = (1..=6).map(|k| logged(k, 20)).collect::<Vec<_>>().join(" ") + "\n";
+    assert!(!text.trim().contains("\n\n"), "one section");
+    let recipe = single("catalogues/plant.yaml", "");
+    let repo = Repo::new();
+    repo.write("catalogues/plant.yaml", PLANT);
+    repo.write("documents/pumps.txt", &text);
+    let room = Room::within(pump_teacher(), "Any answer.", Some(context));
+    let dir = run(&repo, &recipe, &room);
+
+    for estimate in room.estimates.lock().unwrap().iter() {
+        assert!(*estimate <= input_budget(context), "{estimate}");
+    }
+    let tasks = ids(&dir.path().join("generated"));
+    assert_eq!(tasks.len(), 6, "every station was asked about: {tasks:?}");
+    for id in tasks {
+        let task = json_of(&dir.path().join("generated").join(id).join("task.json"));
+        let start = task["evidence"][0]["start"].as_u64().unwrap() as usize;
+        let end = task["evidence"][0]["end"].as_u64().unwrap() as usize;
+        assert!(fact_in(&text[start..end]), "{}", &text[start..end]);
+    }
+}
+
+/// Whether `quoted` is the sentence of some station.
+fn fact_in(quoted: &str) -> bool {
+    (1..=99).any(|k| quoted == fact(k))
 }
 
 const FANNED: &str = "schema: splinter.recipe/v2

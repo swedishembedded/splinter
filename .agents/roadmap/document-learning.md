@@ -241,6 +241,31 @@ sign test's statistics; wall time by stage; the result of killing the
 controller during generation and during training. Exit 3 when a prerequisite
 is missing, with nothing claimed.
 
+### Defects a run against local models found
+
+A run of `learning.documents@1` over a small corpus against three local brain
+servers (student, teacher and judge, the latter two with a 6144-token context)
+found four defects; each has a regression test written first.
+
+- A generation window larger than the generator's context failed the item,
+  and one failed item blocked every downstream stage. `task.generate` now
+  reads the model's context (`ModelProvider::catalog_context_window`, the
+  window the client's own input gate uses) and sizes each window through
+  `ModelTaskGenerator::shown_windows`: the room is the context less the
+  gate's minimal reply and a reply share (a quarter of the usable context at
+  most, `max_output_tokens` otherwise), less the brief at its longest, the
+  reply schema and the call's framing. Fewer sections than
+  `sections_per_request` go in a window when they do not fit; a section alone
+  over the room is cut at paragraph, line and sentence ends (`Section::cut`)
+  into sections of the same text, so evidence still resolves against the whole
+  document. A context that cannot hold the brief fails with the size it
+  needs. A model whose context is unknown is shown `sections_per_request`
+  sections as before. Tests: `tests/it/catalogue.rs`
+  (`a_window_is_sized_to_the_generators_context...`,
+  `a_section_over_the_budget_is_cut...`), `sections::cut_spec`,
+  `windows::spec`. The pipelines tier's own windowing
+  (`crates/pipelines/src/tasks/mod.rs`) does not size windows to a context.
+
 ## The two paths every change is held to
 
 - **GPU-free smoke (minutes, in `make test`).** The factory tests on scripted
