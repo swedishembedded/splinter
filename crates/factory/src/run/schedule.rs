@@ -35,7 +35,7 @@ use std::num::NonZeroUsize;
 use std::panic::{catch_unwind, AssertUnwindSafe};
 use std::sync::mpsc;
 
-use super::compute::panic_message;
+use super::item_retry::panic_message;
 use super::{online, stage_error, Factory, RunError, StageEntry, StagesAtOnce};
 use crate::ops::names;
 use crate::plan::PlannedStage;

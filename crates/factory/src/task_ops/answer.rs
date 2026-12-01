@@ -25,6 +25,7 @@ use std::time::Duration;
 use schemars::{schema_for, JsonSchema};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
+use splinter_agent::abort::Abort;
 use splinter_agent::solve::{open_book_prompt, solve_prompted, Solution, SolveOptions};
 use splinter_core::clock::{Clock, SystemClock};
 use splinter_core::experience::{Provenance, Task};
@@ -38,9 +39,9 @@ use splinter_knowledge::corpus::TERMS_FILE;
 use splinter_knowledge::material::teacher_material;
 
 use super::grading::{grading, item_kind, Grading};
-use super::{attempt_file, port, runtime, source_store, write, SOURCES_DIR, TASK_FILE};
+use super::{attempt_file, port, source_store, write, SOURCES_DIR, TASK_FILE};
 use crate::execute::{Call, Execute, Outcome};
-use crate::judge_ops::{read_calibration, Judging, DEADLINE_SECONDS};
+use crate::judge_ops::{read_calibration, ModelRuntime, DEADLINE_SECONDS, STOPPED};
 use crate::knowledge_ops::read_index;
 use crate::registry::OperationSpec;
 
@@ -166,7 +167,8 @@ impl OperationSpec for Answer {
 fn calibrated_judge(
     call: &Call<'_>,
     p: &AnswerParams,
-    judging: &Judging,
+    runtime: &ModelRuntime,
+    abort: &Abort,
 ) -> Result<Option<Box<dyn Verifier>>, String> {
     let Some(role) = &p.judge else {
         return Ok(None);
@@ -189,7 +191,7 @@ fn calibrated_judge(
         .ok_or_else(|| format!("judge role {role} has no calibration bound: a judge's verdict stands only above the precision it was measured at"))?;
     let calibration = read_calibration(view)?;
     let gated = CalibratedJudge::new(
-        judging.verifier(judge, p.deadline_seconds),
+        runtime.verifier(judge, p.deadline_seconds, abort)?,
         calibration,
         p.min_precision,
     )
@@ -236,112 +238,118 @@ impl Execute for Answer {
     }
 
     fn execute(&self, call: &Call<'_>) -> Result<Outcome, String> {
-        let p = answer_params(call.params)?;
-        if carry_over(call)? {
-            return Ok(Outcome::Produced);
-        }
-        let model = call
-            .models
-            .get(&p.model)
-            .ok_or_else(|| format!("model role {} is not bound", p.model))?;
-        let judging = Judging::new()?;
-        let judge = calibrated_judge(call, &p, &judging)?;
-        let dir = call
-            .inputs
-            .get("task")
-            .and_then(|v| v.first())
-            .ok_or("no task is bound")?;
-        let task: Task = serde_json::from_str(
-            &std::fs::read_to_string(dir.join(TASK_FILE)).map_err(|e| e.to_string())?,
-        )
-        .map_err(|e| e.to_string())?;
-        let kind = match item_kind(dir, &task) {
-            Ok(kind) => kind,
-            Err(why) => return Ok(Outcome::Rejected(why)),
-        };
-        let stored = dir.join(SOURCES_DIR);
-        let sources = stored.is_dir().then(|| source_store(&stored));
-        if stored.is_dir() {
-            // The answers keep the evidence they are graded against.
-            crate::tree::link_tree(&stored, &call.out.join(SOURCES_DIR))
-                .map_err(|e| e.to_string())?;
-        }
-        // And the terms of the document it came from, which the stages that
-        // read the answers are held to.
-        if dir.join(TERMS_FILE).is_file() {
-            std::fs::copy(dir.join(TERMS_FILE), call.out.join(TERMS_FILE))
-                .map_err(|e| format!("{TERMS_FILE}: {e}"))?;
-        }
-        let prompt = match (p.role, &sources) {
-            (Role::Student, _) => task.instruction.clone(),
-            (Role::Teacher, Some(store)) => {
-                let material = teacher_material(store, &task).map_err(|e| e.to_string())?;
-                if material.is_empty() {
-                    return Ok(Outcome::Rejected(
-                        "the task rests on no material to show a teacher".into(),
-                    ));
-                }
-                open_book_prompt(&task.instruction, &material)
-            }
-            (Role::Teacher, None) => {
+        call.abortable(|abort| answer(call, abort))
+    }
+}
+
+/// One task answered, graded and written; the model's answers and the judge's
+/// are dropped where they wait once `abort` is set.
+fn answer(call: &Call<'_>, abort: &Abort) -> Result<Outcome, String> {
+    let p = answer_params(call.params)?;
+    if carry_over(call)? {
+        return Ok(Outcome::Produced);
+    }
+    let model = call
+        .models
+        .get(&p.model)
+        .ok_or_else(|| format!("model role {} is not bound", p.model))?;
+    let runtime = ModelRuntime::default();
+    let judge = calibrated_judge(call, &p, &runtime, abort)?;
+    let dir = call
+        .inputs
+        .get("task")
+        .and_then(|v| v.first())
+        .ok_or("no task is bound")?;
+    let task: Task = serde_json::from_str(
+        &std::fs::read_to_string(dir.join(TASK_FILE)).map_err(|e| e.to_string())?,
+    )
+    .map_err(|e| e.to_string())?;
+    let kind = match item_kind(dir, &task) {
+        Ok(kind) => kind,
+        Err(why) => return Ok(Outcome::Rejected(why)),
+    };
+    let stored = dir.join(SOURCES_DIR);
+    let sources = stored.is_dir().then(|| source_store(&stored));
+    if stored.is_dir() {
+        // The answers keep the evidence they are graded against.
+        crate::tree::link_tree(&stored, &call.out.join(SOURCES_DIR)).map_err(|e| e.to_string())?;
+    }
+    // And the terms of the document it came from, which the stages that
+    // read the answers are held to.
+    if dir.join(TERMS_FILE).is_file() {
+        std::fs::copy(dir.join(TERMS_FILE), call.out.join(TERMS_FILE))
+            .map_err(|e| format!("{TERMS_FILE}: {e}"))?;
+    }
+    let prompt = match (p.role, &sources) {
+        (Role::Student, _) => task.instruction.clone(),
+        (Role::Teacher, Some(store)) => {
+            let material = teacher_material(store, &task).map_err(|e| e.to_string())?;
+            if material.is_empty() {
                 return Ok(Outcome::Rejected(
-                    "the item holds no sources to show a teacher".into(),
-                ))
-            }
-        };
-        let scratch = tempfile::tempdir().map_err(|e| e.to_string())?;
-        let Grading {
-            environment,
-            verifiers,
-        } = match grading(&task, &kind, sources.as_ref(), scratch.path(), judge) {
-            Ok(grading) => grading,
-            Err(why) => return Ok(Outcome::Rejected(why)),
-        };
-        let runtime = runtime()?;
-        for attempt in 0..p.attempts {
-            let solution = runtime
-                .block_on(solve_prompted(
-                    &task,
-                    &prompt,
-                    &environment,
-                    model.provider.clone(),
-                    SolveOptions::new(Duration::from_secs(p.deadline_seconds)),
-                ))
-                .map_err(|e| e.to_string())?;
-            write(
-                &call.out.join(attempt_file("usage", attempt)),
-                &usage_of(&solution),
-            )?;
-            let provenance = Provenance {
-                solver: model.identity.clone(),
-                generator: None,
-                policy: None,
-                prompt_digests: Vec::new(),
-                attempt: (p.attempts > 1).then_some(attempt),
-                teacher: p.role == Role::Teacher,
-                created_at: SystemClock.utc_now(),
-            };
-            let experience = solution
-                .into_experience(task.clone(), provenance)
-                .map_err(|e| e.to_string())?;
-            let report = verifiers
-                .run(&task, &experience)
-                .map_err(|e| e.to_string())?;
-            if let Some((producer, why)) = report.errors.first() {
-                return Err(format!(
-                    "{} could not grade the answer: {why}",
-                    producer.name
+                    "the task rests on no material to show a teacher".into(),
                 ));
             }
-            write(
-                &call.out.join(attempt_file("experience", attempt)),
-                &experience,
-            )?;
-            write(
-                &call.out.join(attempt_file("verdicts", attempt)),
-                &report.annotations,
-            )?;
+            open_book_prompt(&task.instruction, &material)
         }
-        Ok(Outcome::Produced)
+        (Role::Teacher, None) => {
+            return Ok(Outcome::Rejected(
+                "the item holds no sources to show a teacher".into(),
+            ))
+        }
+    };
+    let scratch = tempfile::tempdir().map_err(|e| e.to_string())?;
+    let Grading {
+        environment,
+        verifiers,
+    } = match grading(&task, &kind, sources.as_ref(), scratch.path(), judge) {
+        Ok(grading) => grading,
+        Err(why) => return Ok(Outcome::Rejected(why)),
+    };
+    for attempt in 0..p.attempts {
+        let solution = runtime
+            .get()?
+            .block_on(abort.guard(solve_prompted(
+                &task,
+                &prompt,
+                &environment,
+                model.provider.clone(),
+                SolveOptions::new(Duration::from_secs(p.deadline_seconds)),
+            )))
+            .map_err(|_| STOPPED.to_owned())?
+            .map_err(|e| e.to_string())?;
+        write(
+            &call.out.join(attempt_file("usage", attempt)),
+            &usage_of(&solution),
+        )?;
+        let provenance = Provenance {
+            solver: model.identity.clone(),
+            generator: None,
+            policy: None,
+            prompt_digests: Vec::new(),
+            attempt: (p.attempts > 1).then_some(attempt),
+            teacher: p.role == Role::Teacher,
+            created_at: SystemClock.utc_now(),
+        };
+        let experience = solution
+            .into_experience(task.clone(), provenance)
+            .map_err(|e| e.to_string())?;
+        let report = verifiers
+            .run(&task, &experience)
+            .map_err(|e| e.to_string())?;
+        if let Some((producer, why)) = report.errors.first() {
+            return Err(format!(
+                "{} could not grade the answer: {why}",
+                producer.name
+            ));
+        }
+        write(
+            &call.out.join(attempt_file("experience", attempt)),
+            &experience,
+        )?;
+        write(
+            &call.out.join(attempt_file("verdicts", attempt)),
+            &report.annotations,
+        )?;
     }
+    Ok(Outcome::Produced)
 }

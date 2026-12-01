@@ -17,8 +17,10 @@
 
 use std::collections::BTreeMap;
 use std::path::PathBuf;
+use std::sync::atomic::{AtomicBool, Ordering};
 
 use serde_json::Value;
+use splinter_agent::abort::Abort;
 use splinter_agent::solve::Model;
 use splinter_core::factory::execution::ModelBinding;
 
@@ -42,7 +44,39 @@ pub struct Call<'a> {
     pub variables: Option<&'a Variables>,
     /// Where the product is written: an empty directory.
     pub out: PathBuf,
+    /// Whether the run was asked to stop. A computation that waits for a
+    /// model stops waiting once it is true ([`Call::abortable`]); whatever it
+    /// returns then, the controller commits none of it.
+    pub cancelled: &'a (dyn Fn() -> bool + Send + Sync),
 }
+
+impl Call<'_> {
+    /// Runs `work` with an [`Abort`] that is set once the run is asked to
+    /// stop, within [`CANCEL_POLL`]; `work` guards its model calls with it.
+    pub fn abortable<R>(&self, work: impl FnOnce(&Abort) -> R) -> R {
+        let abort = Abort::new();
+        let finished = AtomicBool::new(false);
+        std::thread::scope(|scope| {
+            let watcher = scope.spawn(|| {
+                while !finished.load(Ordering::SeqCst) {
+                    if (self.cancelled)() {
+                        abort.trigger();
+                        return;
+                    }
+                    std::thread::park_timeout(CANCEL_POLL);
+                }
+            });
+            let result = work(&abort);
+            finished.store(true, Ordering::SeqCst);
+            watcher.thread().unpark();
+            result
+        })
+    }
+}
+
+/// How often a computation waiting for a model looks whether the run was
+/// asked to stop.
+pub const CANCEL_POLL: std::time::Duration = std::time::Duration::from_millis(100);
 
 /// How the host reads a variable of the controller's environment (only the
 /// host reads its environment).

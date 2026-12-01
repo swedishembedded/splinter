@@ -28,6 +28,7 @@ use splinter_eval::verifiers::{Finding, Verifier, VerifyError};
 use splinter_sandbox::ResolvedEnvironment;
 use tokio::runtime::Handle;
 
+use crate::abort::Abort;
 use crate::solve::{solve, Model, SolveOptions};
 
 /// The producer name of a judge's verdicts, before its model identity.
@@ -85,6 +86,7 @@ pub struct JudgeVerifier {
     runtime: Handle,
     deadline: Duration,
     judging: Judging,
+    abort: Abort,
 }
 
 impl JudgeVerifier {
@@ -99,7 +101,16 @@ impl JudgeVerifier {
             runtime,
             deadline,
             judging: Judging::Reference,
+            abort: Abort::new(),
         }
+    }
+
+    /// The judge, its solves dropped where they wait once `abort` is set:
+    /// the verdict is then a failure, not a wait for the model.
+    #[must_use]
+    pub fn with_abort(mut self, abort: Abort) -> Self {
+        self.abort = abort;
+        self
     }
 
     /// A judge of fit on `model`: it reads the task's instruction and the
@@ -221,18 +232,20 @@ impl Verifier for JudgeVerifier {
             vec![],
         )?;
         let options = self.model.transport(SolveOptions::new(self.deadline));
+        let failed = |source: Box<dyn std::error::Error + Send + Sync>| VerifyError::Failed {
+            producer: self.producer().name,
+            source,
+        };
         let solution = self
             .runtime
-            .block_on(solve(
+            .block_on(self.abort.guard(solve(
                 &question,
                 &ResolvedEnvironment::ClosedBook,
                 self.model.provider.clone(),
                 options,
-            ))
-            .map_err(|e| VerifyError::Failed {
-                producer: self.producer().name,
-                source: Box::new(e),
-            })?;
+            )))
+            .map_err(|e| failed(Box::new(e)))?
+            .map_err(|e| failed(Box::new(e)))?;
         let mut evidence = json!({
             "judge": self.model.identity,
             "prompt": Digest::of(prompt.as_bytes()),

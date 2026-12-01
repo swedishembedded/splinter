@@ -11,6 +11,8 @@
 //!   records show; the result is what an experience records. A teacher's
 //!   solve is the same solve with the task's grounding material shown
 //!   beside the instruction ([`solve::open_book_prompt`]).
+//! * [`abort`] - stopping a model call from outside: the call is dropped
+//!   where it waits, which closes its request.
 //! * [`chat`] - a model's next reply to a conversation it was not in, the
 //!   turns given as they are, an assistant turn included.
 //! * [`judge`] - the judged verifier: a different model grading an answer
@@ -60,6 +62,7 @@
 
 #![warn(missing_docs)]
 
+pub mod abort;
 pub mod attempt_harness;
 pub mod blocking;
 mod budget;

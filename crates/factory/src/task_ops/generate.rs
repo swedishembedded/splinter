@@ -23,6 +23,7 @@ use std::time::Duration;
 use schemars::{schema_for, JsonSchema};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
+use splinter_agent::abort::Abort;
 use splinter_agent::proposer::SvenProposer;
 use splinter_core::clock::SystemClock;
 use splinter_core::factory::execution::Isolation;
@@ -42,6 +43,7 @@ use splinter_knowledge::tasks::{
 
 use super::{port, runtime, runtimes, source_store, write, KIND_FILE, SOURCES_DIR, TASK_FILE};
 use crate::execute::{Call, Execute, Outcome};
+use crate::judge_ops::STOPPED;
 use crate::registry::OperationSpec;
 
 /// `task.generate`.
@@ -224,128 +226,134 @@ impl Execute for Generate {
     }
 
     fn execute(&self, call: &Call<'_>) -> Result<Outcome, String> {
-        let p = generate_params(call.params)?;
-        let model = call
-            .models
-            .get(&p.model)
-            .ok_or_else(|| format!("model role {} is not bound", p.model))?;
-        let text = call
-            .files
-            .get(&p.catalogue)
-            .ok_or_else(|| format!("{} is not pinned", p.catalogue))?;
-        let catalogue = parse(text).map_err(|e| format!("{}: {e}", p.catalogue))?;
-        let kinds = chosen(&p, &catalogue).map_err(|e| format!("{}: {e}", p.catalogue))?;
-        let state = tempfile::tempdir().map_err(|e| e.to_string())?;
-        let store = source_store(&state.path().join(SOURCES_DIR));
-        let offered = runtimes(
-            &state.path().join("sandbox"),
-            kinds.iter().filter_map(|k| k.runtime.as_deref()),
-        );
-        let policy = policy_of(&p);
-        let generator =
-            ModelTaskGenerator::new(Arc::new(SvenProposer::new(model.clone())), store.clone())
-                .with_policy(policy)
-                .with_runtimes(offered);
-        let mut found = Vec::new();
-        for root in call.inputs.get("documents").into_iter().flatten() {
-            found.extend(read(root, TEXT_FIELD).map_err(|e| e.to_string())?.documents);
-        }
-        let runtime = runtime()?;
-        let (mut items, mut rejected) = (Vec::new(), Vec::new());
-        for found in found {
-            let (document, media) = (found.path, found.media_type);
-            let terms = ItemTerms {
-                usage_policy: found.metadata.usage_policy.unwrap_or(UsagePolicy::Unknown),
-            };
-            let part = document.rsplit('/').next().unwrap_or(&document).to_owned();
-            let captured = CapturedSource::new(
-                Origin::Document {
-                    path: document.clone(),
-                },
-                vec![PartContent {
-                    name: part.clone(),
-                    media_type: media.into(),
-                    bytes: found.text.into_bytes(),
-                }],
-                &SystemClock,
-            )
-            .map_err(|e| format!("{document}: {e}"))?;
-            let id = store.put_source(&captured).map_err(|e| e.to_string())?;
-            let mut source = SourceText::load(&store, &id, &part).map_err(|e| e.to_string())?;
-            if let Some(title) = &found.metadata.title {
-                source = source.titled(title);
-            }
-            if let Some(author) = &found.metadata.author {
-                source = source.by(author);
-            }
-            let positions: Vec<usize> = (0..source.sections().len()).collect();
-            if positions.is_empty() {
-                rejected
-                    .push(json!({ "document": document, "reason": "the text has no sections" }));
-            }
-            // What the document's earlier windows made: shown to the model
-            // as tasks not to repeat, and held to by code.
-            let mut written: Vec<String> = Vec::new();
-            let mut seen = Seen::new(policy.shingle_words, policy.max_overlap);
-            let per_request = p.sections_per_request.unwrap_or(SECTIONS_PER_REQUEST);
-            for window in windows(&positions, per_request, p.max_requests) {
-                let shown = source.clone().select(window).map_err(|e| e.to_string())?;
-                let report = runtime
-                    .block_on(generator.generate_avoiding(
-                        &shown,
-                        &kinds,
-                        &BTreeMap::new(),
-                        &written,
-                    ))
-                    .map_err(|e| format!("{document}: {e}"))?;
-                for rejection in &report.rejections {
-                    rejected.push(json!({
-                        "document": document, "kind": rejection.kind, "index": rejection.index,
-                        "reason": format!("{:?}", rejection.reason), "detail": rejection.detail,
-                    }));
-                }
-                for generated in report.admitted {
-                    let instruction = generated.task.instruction.clone();
-                    if seen.repeats(&instruction).is_some() {
-                        rejected.push(json!({
-                            "document": document, "kind": generated.task.task.kind,
-                            "reason": "Repeat",
-                            "detail": "repeats a task admitted from another window of the document",
-                        }));
-                        continue;
-                    }
-                    seen.admit(&instruction);
-                    written.push(instruction);
-                    // Named by its content alone: the same task is the same item,
-                    // and the document that holds it is named by whatever
-                    // flattens the collections of several.
-                    let id = generated.task.task.id.hex()[..16].to_owned();
-                    if !item_id(&id) {
-                        return Err(format!("{document}: a task cannot be named {id:?}"));
-                    }
-                    let kind = catalogue.get(&generated.task.task.kind).ok_or_else(|| {
-                        format!("{document}: no kind {}", generated.task.task.kind)
-                    })?;
-                    let dir = call.out.join(&id);
-                    std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
-                    write(&dir.join(TASK_FILE), &generated.task)?;
-                    write(&dir.join(KIND_FILE), kind)?;
-                    write(&dir.join(TERMS_FILE), &terms)?;
-                    source_store(&dir.join(SOURCES_DIR))
-                        .put_source(&captured)
-                        .map_err(|e| e.to_string())?;
-                    items.push(Item {
-                        path: id.clone(),
-                        id,
-                    });
-                }
-            }
-        }
-        let lines: Vec<String> = rejected.iter().map(Value::to_string).collect();
-        std::fs::write(call.out.join("rejected.jsonl"), lines.join("\n") + "\n")
-            .map_err(|e| e.to_string())?;
-        let index = ItemIndex::new(items, Vec::new()).map_err(|e| e.to_string())?;
-        write(&call.out.join(ITEMS_FILE), &index)?;
-        Ok(Outcome::Produced)
+        call.abortable(|abort| generate(call, abort))
     }
+}
+
+/// The tasks of each document, asked of the model; its requests are dropped
+/// where they wait once `abort` is set.
+fn generate(call: &Call<'_>, abort: &Abort) -> Result<Outcome, String> {
+    let p = generate_params(call.params)?;
+    let model = call
+        .models
+        .get(&p.model)
+        .ok_or_else(|| format!("model role {} is not bound", p.model))?;
+    let text = call
+        .files
+        .get(&p.catalogue)
+        .ok_or_else(|| format!("{} is not pinned", p.catalogue))?;
+    let catalogue = parse(text).map_err(|e| format!("{}: {e}", p.catalogue))?;
+    let kinds = chosen(&p, &catalogue).map_err(|e| format!("{}: {e}", p.catalogue))?;
+    let state = tempfile::tempdir().map_err(|e| e.to_string())?;
+    let store = source_store(&state.path().join(SOURCES_DIR));
+    let offered = runtimes(
+        &state.path().join("sandbox"),
+        kinds.iter().filter_map(|k| k.runtime.as_deref()),
+    );
+    let policy = policy_of(&p);
+    let generator =
+        ModelTaskGenerator::new(Arc::new(SvenProposer::new(model.clone())), store.clone())
+            .with_policy(policy)
+            .with_runtimes(offered);
+    let mut found = Vec::new();
+    for root in call.inputs.get("documents").into_iter().flatten() {
+        found.extend(read(root, TEXT_FIELD).map_err(|e| e.to_string())?.documents);
+    }
+    let runtime = runtime()?;
+    let (mut items, mut rejected) = (Vec::new(), Vec::new());
+    for found in found {
+        let (document, media) = (found.path, found.media_type);
+        let terms = ItemTerms {
+            usage_policy: found.metadata.usage_policy.unwrap_or(UsagePolicy::Unknown),
+        };
+        let part = document.rsplit('/').next().unwrap_or(&document).to_owned();
+        let captured = CapturedSource::new(
+            Origin::Document {
+                path: document.clone(),
+            },
+            vec![PartContent {
+                name: part.clone(),
+                media_type: media.into(),
+                bytes: found.text.into_bytes(),
+            }],
+            &SystemClock,
+        )
+        .map_err(|e| format!("{document}: {e}"))?;
+        let id = store.put_source(&captured).map_err(|e| e.to_string())?;
+        let mut source = SourceText::load(&store, &id, &part).map_err(|e| e.to_string())?;
+        if let Some(title) = &found.metadata.title {
+            source = source.titled(title);
+        }
+        if let Some(author) = &found.metadata.author {
+            source = source.by(author);
+        }
+        let positions: Vec<usize> = (0..source.sections().len()).collect();
+        if positions.is_empty() {
+            rejected.push(json!({ "document": document, "reason": "the text has no sections" }));
+        }
+        // What the document's earlier windows made: shown to the model
+        // as tasks not to repeat, and held to by code.
+        let mut written: Vec<String> = Vec::new();
+        let mut seen = Seen::new(policy.shingle_words, policy.max_overlap);
+        let per_request = p.sections_per_request.unwrap_or(SECTIONS_PER_REQUEST);
+        for window in windows(&positions, per_request, p.max_requests) {
+            let shown = source.clone().select(window).map_err(|e| e.to_string())?;
+            let report = runtime
+                .block_on(abort.guard(generator.generate_avoiding(
+                    &shown,
+                    &kinds,
+                    &BTreeMap::new(),
+                    &written,
+                )))
+                .map_err(|_| STOPPED.to_owned())?
+                .map_err(|e| format!("{document}: {e}"))?;
+            for rejection in &report.rejections {
+                rejected.push(json!({
+                    "document": document, "kind": rejection.kind, "index": rejection.index,
+                    "reason": format!("{:?}", rejection.reason), "detail": rejection.detail,
+                }));
+            }
+            for generated in report.admitted {
+                let instruction = generated.task.instruction.clone();
+                if seen.repeats(&instruction).is_some() {
+                    rejected.push(json!({
+                        "document": document, "kind": generated.task.task.kind,
+                        "reason": "Repeat",
+                        "detail": "repeats a task admitted from another window of the document",
+                    }));
+                    continue;
+                }
+                seen.admit(&instruction);
+                written.push(instruction);
+                // Named by its content alone: the same task is the same item,
+                // and the document that holds it is named by whatever
+                // flattens the collections of several.
+                let id = generated.task.task.id.hex()[..16].to_owned();
+                if !item_id(&id) {
+                    return Err(format!("{document}: a task cannot be named {id:?}"));
+                }
+                let kind = catalogue
+                    .get(&generated.task.task.kind)
+                    .ok_or_else(|| format!("{document}: no kind {}", generated.task.task.kind))?;
+                let dir = call.out.join(&id);
+                std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+                write(&dir.join(TASK_FILE), &generated.task)?;
+                write(&dir.join(KIND_FILE), kind)?;
+                write(&dir.join(TERMS_FILE), &terms)?;
+                source_store(&dir.join(SOURCES_DIR))
+                    .put_source(&captured)
+                    .map_err(|e| e.to_string())?;
+                items.push(Item {
+                    path: id.clone(),
+                    id,
+                });
+            }
+        }
+    }
+    let lines: Vec<String> = rejected.iter().map(Value::to_string).collect();
+    std::fs::write(call.out.join("rejected.jsonl"), lines.join("\n") + "\n")
+        .map_err(|e| e.to_string())?;
+    let index = ItemIndex::new(items, Vec::new()).map_err(|e| e.to_string())?;
+    write(&call.out.join(ITEMS_FILE), &index)?;
+    Ok(Outcome::Produced)
 }

@@ -35,6 +35,7 @@ use std::time::Duration;
 use schemars::{schema_for, JsonSchema};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
+use splinter_agent::abort::Abort;
 use splinter_agent::judge::JudgeVerifier;
 use splinter_agent::solve::Model;
 use splinter_core::annotation::{Outcome, Strength};
@@ -156,30 +157,46 @@ impl OperationSpec for Calibrate {
     }
 }
 
-/// The judge on `model`, and the runtime its verdicts are asked on: the
-/// runtime lives as long as the judge is used, and is multi-threaded because
-/// the judge blocks on it from threads of its own.
-pub(crate) struct Judging {
-    runtime: tokio::runtime::Runtime,
+/// Why a computation that was asked to stop gives nothing.
+pub(crate) const STOPPED: &str = "the run was asked to stop";
+
+/// The runtime a computation asks its models on, built on first use and
+/// shared by every call and judge of it. It is multi-threaded because a judge
+/// blocks on it from the threads that grade, while the computation blocks on
+/// it from its own.
+#[derive(Default)]
+pub(crate) struct ModelRuntime {
+    runtime: std::cell::OnceCell<tokio::runtime::Runtime>,
 }
 
-impl Judging {
-    pub(crate) fn new() -> Result<Self, String> {
-        tokio::runtime::Builder::new_multi_thread()
+impl ModelRuntime {
+    /// The runtime, built when first asked for.
+    pub(crate) fn get(&self) -> Result<&tokio::runtime::Runtime, String> {
+        if let Some(runtime) = self.runtime.get() {
+            return Ok(runtime);
+        }
+        let built = tokio::runtime::Builder::new_multi_thread()
             .worker_threads(1)
             .enable_all()
             .build()
-            .map(|runtime| Self { runtime })
-            .map_err(|e| e.to_string())
+            .map_err(|e| e.to_string())?;
+        Ok(self.runtime.get_or_init(|| built))
     }
 
-    /// The judged verifier on `model`.
-    pub(crate) fn verifier(&self, model: &Model, deadline_seconds: u64) -> JudgeVerifier {
-        JudgeVerifier::new(
+    /// The judged verifier on `model`, its solves dropped where they wait
+    /// once `abort` is set.
+    pub(crate) fn verifier(
+        &self,
+        model: &Model,
+        deadline_seconds: u64,
+        abort: &Abort,
+    ) -> Result<JudgeVerifier, String> {
+        Ok(JudgeVerifier::new(
             model.clone(),
-            self.runtime.handle().clone(),
+            self.get()?.handle().clone(),
             Duration::from_secs(deadline_seconds),
         )
+        .with_abort(abort.clone()))
     }
 }
 
@@ -288,10 +305,18 @@ impl Execute for Calibrate {
             .values()
             .map(|l| (l.task.clone(), l.experience.clone(), l.label))
             .collect();
-        let judging = Judging::new()?;
-        let verifier = judging.verifier(model, p.deadline_seconds);
-        let (calibration, measurements) =
-            measure_tolerating(&verifier, &controls).map_err(|e| e.to_string())?;
+        let runtime = ModelRuntime::default();
+        let measured = call.abortable(|abort| {
+            let verifier = runtime.verifier(model, p.deadline_seconds, abort)?;
+            let measured = measure_tolerating(&verifier, &controls).map_err(|e| e.to_string());
+            // Calls the stop dropped are tolerated failures of the judge; a
+            // calibration made of what was left would be a partial one.
+            if abort.is_set() {
+                return Err(STOPPED.to_owned());
+            }
+            measured
+        });
+        let (calibration, measurements) = measured?;
         // A call the judge failed leaves its answer out of the measurement;
         // what remains must still hold the labels a calibration needs.
         let answered = |label| {

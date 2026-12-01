@@ -25,7 +25,7 @@
 pub mod behaviour;
 mod commit;
 mod compute;
-pub use compute::ItemRetry;
+pub use item_retry::ItemRetry;
 pub(crate) use json::{read_json, read_lines, write_json, write_lines};
 pub mod corpus;
 pub mod dataset;
@@ -39,6 +39,7 @@ pub mod fork;
 pub mod harness_search;
 mod identity;
 pub mod import;
+mod item_retry;
 mod json;
 mod lease;
 pub mod online;

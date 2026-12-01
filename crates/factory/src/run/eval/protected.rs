@@ -81,6 +81,7 @@ fn examine_by_operator(
         models: &std::collections::BTreeMap::new(),
         variables: factory.services.variables,
         out: written.path().to_path_buf(),
+        cancelled: &*factory.cancel,
     };
     match executor.execute(&call) {
         Ok(crate::execute::Outcome::Produced) => {}
