@@ -516,9 +516,16 @@ fn a_killed_run_resumes_without_repeating_an_item() {
         std::thread::sleep(Duration::from_millis(20));
     }
     // The tasks of every document are proposed (stages that need not wait
-    // for the student run beside it); the student is held in its practice.
+    // for the student run beside it); the student is held.
     while world.asked().get(&Asked::Generation) < total.get(&Asked::Generation) {
         assert!(Instant::now() < until, "the tasks were never all proposed");
+        std::thread::sleep(Duration::from_millis(20));
+    }
+    // The tasks are committed once their stage is published: the requests
+    // that proposed them are asked before their items are written, and a
+    // stage runs all of its documents at once.
+    while !out.join("tasks.flat").is_dir() {
+        assert!(Instant::now() < until, "the tasks were never committed");
         std::thread::sleep(Duration::from_millis(20));
     }
     std::thread::sleep(Duration::from_millis(500));
@@ -535,13 +542,18 @@ fn a_killed_run_resumes_without_repeating_an_item() {
     // committed were kept (only the interrupted item's, at most its
     // attempts, are asked a second time).
     assert_eq!(after[&Asked::Generation], total[&Asked::Generation]);
-    let attempts = 4;
     assert!(
         after[&Asked::Student] < before[&Asked::Student] + total[&Asked::Student],
         "the answers of the finished items were kept: {before:?} then {after:?} against {total:?}"
     );
+    // The items in flight when the process was killed are asked again, each
+    // for its attempts: a stage that asks a model runs as many items at once
+    // as a brain server has slots, and two stages of the student (the
+    // practice and the retention tasks) run beside each other.
+    let attempts = 4;
+    let in_flight = 2 * splinter_model::endpoint::DEFAULT_ATTEMPTS_PER_ENDPOINT;
     assert!(
-        after[&Asked::Student] <= total[&Asked::Student] + attempts,
+        after[&Asked::Student] <= total[&Asked::Student] + attempts * in_flight,
         "{after:?} against {total:?}"
     );
     assert_eq!(
