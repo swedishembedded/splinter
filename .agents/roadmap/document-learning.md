@@ -698,6 +698,21 @@ Each has a spec written first and seen failing on the code it fixes.
   `document_template::{the_supervised_stage_rehearses_anchor_tasks_that_retention_does_not_ask,
   a_run_below_the_record_floor_ends_at_its_datasets_and_says_why}`,
   `document_learning::a_salted_anchor_draw_leaves_out_the_tasks_of_the_draw_it_excludes`.
+- An optional calibration was skipped while a task waited for the judge: a task
+  whose kind only a judge grades is turned away by the stage that answers
+  without one, so it had no attempt for `awaits_judge` to see, and with a
+  custom catalogue the calibration was left out and the task dropped as given
+  no judge. The rejection is counted
+  (`calibration::an_optional_calibration_is_not_skipped_while_a_judge_only_task_waits`).
+- `max_requests` is held over the narrower windows of a refused window; it had
+  no spec (`window_refusals::max_requests_holds_over_the_narrower_windows_of_a_refusal`:
+  16 requests with the limit dropped from the narrower windows, at most 3
+  with it).
+- Two connections to one URL that state different `slots` are refused when the
+  connections are validated, naming both
+  (`machine_config::two_connections_to_one_server_with_different_slots_are_refused`).
+- The `evaluation.paired` revision stated in this ledger (2) was not the
+  descriptor's (1) nor the implementation string's (3); both are 4 now.
 
 ## The two paths every change is held to
 

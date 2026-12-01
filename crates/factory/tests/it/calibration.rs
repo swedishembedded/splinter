@@ -207,6 +207,42 @@ fn an_optional_calibration_is_skipped_only_when_the_judge_has_nothing_to_grade()
     assert!(why.contains("a calibration needs"), "{why}");
 }
 
+/// A task whose kind only a judge grades is turned away by the stage that
+/// answers it without one: that is a task waiting for the judge as much as a
+/// teacher's answer code left undecided, so the calibration it would be held
+/// to cannot be left out, and the task is not dropped for want of a verdict.
+#[test]
+fn an_optional_calibration_is_not_skipped_while_a_judge_only_task_waits() {
+    let roles = Roles::new([
+        ("org/author", counter_author()),
+        (
+            "org/tutor",
+            Scripted::new(|_| "The pump runs at 1450 rpm.".into()),
+        ),
+        ("org/judge", exact_judge()),
+    ]);
+    let stages = "  - id: taught
+    uses: answer.collect
+    foreach: $stages.generated.tasks
+    inputs: { task: $item }
+    with: { model: tutor, role: teacher }
+  - id: calibrated
+    uses: judge.calibrate
+    inputs: { answers: [$stages.taught.answers] }
+    # seed: the draw of a calibration that is refused before it draws.
+    with: { judge: judge, seed: 3, min_passes: 2, min_fails: 2, optional: true }
+";
+    let (dir, result) = run(
+        &docs(),
+        &recipe(MODELS, stages).replace("KIND", "counterexample"),
+        &roles,
+        None,
+    );
+    let why = result.expect_err("the calibration is not left out");
+    assert!(why.contains("a calibration needs"), "{why}");
+    assert!(!dir.path().join("calibrated/skipped.json").exists());
+}
+
 /// A calibration that rests on fewer passes or fails than stated is no
 /// measurement: the stage is refused.
 #[test]

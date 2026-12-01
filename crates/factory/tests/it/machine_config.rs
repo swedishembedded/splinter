@@ -381,6 +381,35 @@ fn a_connection_with_no_slots_is_refused() {
     );
 }
 
+/// One server has one number of slots: two connections to one URL that state
+/// different ones would schedule the same decode slots two ways, so the
+/// configuration is refused, naming both. The same slots, or other servers,
+/// are fine.
+#[test]
+fn two_connections_to_one_server_with_different_slots_are_refused() {
+    let text = |a: &str, b: &str| {
+        format!(
+            "connections:\n  a: {{ protocol: openai, url: \"http://127.0.0.1:8992/v1\"{a} }}\n  b: {{ protocol: openai, url: \"http://127.0.0.1:8992/v1\"{b} }}\n"
+        )
+    };
+    let refused = Connections::parse(&text(", slots: 2", ", slots: 4"))
+        .unwrap_err()
+        .to_string();
+    assert!(
+        refused.contains("a")
+            && refused.contains("b")
+            && refused.contains("8992")
+            && refused.contains("slots"),
+        "{refused}"
+    );
+    // One that states its slots and one that does not still say two things.
+    assert!(Connections::parse(&text(", slots: 2", "")).is_err());
+    assert!(Connections::parse(&text(", slots: 2", ", slots: 2")).is_ok());
+    assert!(Connections::parse(&text("", "")).is_ok());
+    let other = "connections:\n  a: { protocol: openai, url: \"http://127.0.0.1:8992/v1\", slots: 2 }\n  b: { protocol: openai, url: \"http://127.0.0.1:8993/v1\", slots: 4 }\n";
+    assert!(Connections::parse(other).is_ok());
+}
+
 #[test]
 fn the_schedule_set_on_a_machine_is_kept_in_its_file() {
     use splinter_factory::machine_config::{set, MachineConfig};

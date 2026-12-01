@@ -49,7 +49,7 @@ use splinter_store::decision::decide;
 use crate::execute::{Call, Execute, Outcome as Computed};
 use crate::knowledge_ops::{read_index, write};
 use crate::registry::OperationSpec;
-use crate::task_ops::read_attempts;
+use crate::task_ops::{read_attempts, JUDGE_ALONE};
 
 /// `judge.calibrate`.
 pub const CALIBRATE: &str = "judge.calibrate";
@@ -226,8 +226,9 @@ struct Answers {
     labelled: BTreeMap<String, Labelled>,
     /// Whether any item carries the terms of a data use agreement.
     restricted: bool,
-    /// Whether an answer of a teacher is left undecided by code, for a judge
-    /// to grade.
+    /// Whether a task waits for a judge: an answer of a teacher that code
+    /// left undecided, or a task whose kind only a judge grades, which the
+    /// stage that answered it without one turned away.
     awaits_judge: bool,
 }
 
@@ -238,7 +239,12 @@ fn labelled(views: &[std::path::PathBuf]) -> Result<Answers, String> {
     let mut restricted = false;
     let mut awaits_judge = false;
     for view in views {
-        for item in read_index(view)?.items {
+        let index = read_index(view)?;
+        awaits_judge |= index
+            .rejected
+            .iter()
+            .any(|turned_away| turned_away.reason.contains(JUDGE_ALONE));
+        for item in index.items {
             let dir = view.join(&item.path);
             restricted |=
                 item_terms(&dir).map_err(|e| e.to_string())? == Some(UsagePolicy::RestrictedDua);

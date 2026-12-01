@@ -119,3 +119,35 @@ fn a_refused_kind_is_asked_again_over_half_the_room_and_the_others_are_not() {
         setpoint.len()
     );
 }
+
+/// The stage's request limit holds over the narrower windows a refusal makes:
+/// a window the server refuses is shown again within `max_requests`, not
+/// split into as many requests as its sections need, so a limit that bounds
+/// what a document costs still bounds it when the server's context is
+/// smaller than the model's.
+#[test]
+fn max_requests_holds_over_the_narrower_windows_of_a_refusal() {
+    let asked = |extra: &str| {
+        let room = Room::serving(pump_teacher(), "Any answer.", |teacher| {
+            teacher.context_tokens = Some(16_000);
+            teacher.refuses_over = Some(4500);
+        });
+        let recipe = single("catalogues/plant.yaml", extra);
+        let repo = Repo::new();
+        repo.write("catalogues/plant.yaml", PLANT);
+        repo.write("documents/pumps.txt", &long_document());
+        let dir = tempfile::tempdir().unwrap();
+        run_in(&repo, &recipe, &room, dir.path()).unwrap();
+        let requests = room.requests.lock().unwrap().len();
+        requests
+    };
+    let unlimited = asked(", sections_per_request: 3");
+    let limited = asked(", sections_per_request: 3, max_requests: 1");
+    // One window, shown again at each halving of the room until the server
+    // takes it: 16000, 8000 and 4000 tokens.
+    assert!(limited <= 3, "{limited} requests under max_requests: 1");
+    assert!(
+        unlimited > limited,
+        "without the limit the document takes more: {unlimited} against {limited}"
+    );
+}

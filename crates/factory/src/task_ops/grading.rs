@@ -21,6 +21,10 @@ use splinter_store::sources::SourceStore;
 
 use super::{runtimes, KIND_FILE};
 
+/// What a rejection says of a kind that only a judge grades, which a stage
+/// without a judge turns away: the task then waits for a judge.
+pub(crate) const JUDGE_ALONE: &str = "is graded by a judge alone";
+
 /// Where `task` is answered, and the verifiers its kind grades it with:
 /// the evidence read from `sources`, code run in `runtimes`. A reason
 /// names what is missing for either.
@@ -71,7 +75,7 @@ pub(super) fn grading(
     // graded.
     if out.is_empty() {
         return Err(format!(
-            "its kind {} is graded by a judge alone, and answer.collect is given none",
+            "its kind {} {JUDGE_ALONE}, and answer.collect is given none",
             kind.name
         ));
     }

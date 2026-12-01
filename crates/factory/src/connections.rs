@@ -183,6 +183,36 @@ impl Connections {
                 )));
             }
         }
+        Self::one_slot_count_per_server(connections)
+    }
+
+    /// Connections to one URL share a server, and so its decode slots: they
+    /// state the same number, or none.
+    fn one_slot_count_per_server(
+        connections: &BTreeMap<String, Connection>,
+    ) -> Result<(), ConnectionError> {
+        let mut first: BTreeMap<&str, (&String, Option<u32>)> = BTreeMap::new();
+        for (name, connection) in connections {
+            let Some(url) = connection.url.as_deref() else {
+                continue;
+            };
+            match first.get(url) {
+                Some((other, slots)) if *slots != connection.slots => {
+                    let say = |slots: &Option<u32>| {
+                        slots.map_or("no slots".to_owned(), |n| format!("{n} slots"))
+                    };
+                    return Err(ConnectionError::Parse(format!(
+                        "connections {other} and {name} both reach {url} and state different slots ({} and {}); a server has one number of decode slots",
+                        say(slots),
+                        say(&connection.slots)
+                    )));
+                }
+                Some(_) => {}
+                None => {
+                    first.insert(url, (name, connection.slots));
+                }
+            }
+        }
         Ok(())
     }
 

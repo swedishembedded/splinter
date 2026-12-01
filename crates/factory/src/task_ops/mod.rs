@@ -63,6 +63,7 @@ use splinter_store::StateRoot;
 pub use answer::{Answer, AnswerParams, Role, ANSWER};
 pub use generate::{Generate, GenerateParams, GENERATE};
 pub use gradable::{Gradable, GradableParams, GRADABLE};
+pub(crate) use grading::JUDGE_ALONE;
 
 /// An admitted task in its item.
 pub(crate) const TASK_FILE: &str = "task.json";
