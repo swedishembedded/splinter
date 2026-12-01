@@ -751,6 +751,8 @@ pub(crate) fn produce(
         control: dataset.control.map(|c| c.name().to_owned()),
         composition: Some(file_ref(staging, COMPOSITION_FILE)?),
         sessions: BTreeMap::new(),
+        terms: None,
+        block: None,
     };
     write_json(&staging.path().join(DATASET_FILE), &product)?;
     let report = report::Report {

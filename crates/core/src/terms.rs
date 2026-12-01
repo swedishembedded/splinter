@@ -159,7 +159,7 @@ pub enum Distribution {
 }
 
 /// The terms of one source, or of several combined.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct Terms {
     /// What the terms are called (a licence, a data use agreement).
     pub name: String,
@@ -278,6 +278,24 @@ pub fn combine_stated<'a>(parts: impl IntoIterator<Item = Option<&'a Terms>>) ->
     Terms::combine(&stated)
 }
 
+/// The terms of data made from parts that came under `policies` (`None`: a
+/// part that states none), each distinct label counted once; see
+/// [`combine_stated`].
+#[must_use]
+pub fn combine_policies(policies: impl IntoIterator<Item = Option<UsagePolicy>>) -> Option<Terms> {
+    let mut distinct: Vec<Option<UsagePolicy>> = Vec::new();
+    for policy in policies {
+        if !distinct.contains(&policy) {
+            distinct.push(policy);
+        }
+    }
+    let terms: Vec<Option<Terms>> = distinct
+        .into_iter()
+        .map(|policy| policy.map(|p| p.terms(p.as_str())))
+        .collect();
+    combine_stated(terms.iter().map(Option::as_ref))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -360,5 +378,21 @@ mod tests {
         assert!(mixed.permits_unrestricted_release().is_err());
         let both = combine_stated([Some(&open), Some(&open)]).unwrap();
         assert!(both.permits_unrestricted_release().is_ok());
+    }
+
+    #[test]
+    fn policies_combine_by_label_and_one_unstated_part_fails_closed() {
+        use UsagePolicy::{Noncommercial, Redistributable};
+        assert_eq!(combine_policies([None, None]), None);
+        let both = combine_policies([
+            Some(Redistributable),
+            Some(Noncommercial),
+            Some(Noncommercial),
+        ])
+        .unwrap();
+        assert_eq!(both.name, "redistributable + noncommercial");
+        assert_eq!(both.commercial_use, Permission::Forbidden);
+        let unstated = combine_policies([Some(Redistributable), None]).unwrap();
+        assert_eq!(unstated.training, Permission::Unknown);
     }
 }

@@ -304,6 +304,8 @@ pub(crate) fn produce(
         control: None,
         composition: None,
         sessions: std::collections::BTreeMap::new(),
+        terms: None,
+        block: None,
     };
     write_json(&staging.path().join(DATASET_FILE), &product)?;
     let held = splits[1].1.len();

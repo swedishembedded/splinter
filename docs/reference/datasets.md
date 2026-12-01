@@ -13,7 +13,7 @@ using them is [Build datasets and train a candidate](../guides/training.md).
 | Operation | Makes |
 |---|---|
 | `dataset.project` | Training records projected from the `attempts` of an attempt stage, for one objective. |
-| `dataset.text` | A continued-pretraining dataset from the documents of an input or of a stage's product. |
+| `dataset.text` | A continued-pretraining dataset from the documents of an input or of a stage's product, each text cut to fit a block. |
 | `dataset.import` | A dataset from training records made elsewhere. |
 | `dataset.extend` | A dataset that admits new records of an existing one only as new solutions of their task. |
 | `dataset.rlvr` | The tasks a reinforcement learner can learn from, selected by their measured pass rate. It makes a task collection, not a dataset. |
@@ -118,11 +118,37 @@ By objective:
 
 ### dataset.text
 
-`dataset.text` reads the documents of its input (a directory, a directory bound at invocation, or a prepared
-corpus; see the learning factory guide) and makes one record of each document's text: a single assistant turn with nothing before it, supervised whole, so training
-minimises the next-token loss over all of its tokens. A text that two documents share is trained on once
-(`duplicate`); a file that is not text or is empty is left out and counted. The dataset's objective is `cpt`.
-Parameters: `target` (required), `seed` (required) and `validation: {percent}`, which holds whole documents out.
+`dataset.text` reads the documents of its `documents` input, any `files` product: a directory, a directory bound at
+invocation (`--input documents=DIR`), a prepared corpus or one side of a split one (see the learning factory
+guide). All of them are read by the one document reader, so a plain tree and a prepared corpus are read alike. Each
+document's text becomes records: a single assistant turn with nothing before it, supervised whole. A text that two
+documents share is trained on once (`duplicate`); a file that is not text or is empty is left out and counted. The
+dataset's objective is `cpt`. Parameters:
+
+- `target` (required) and `seed` (required).
+- `validation: {percent}` holds whole groups out, drawn by the seed: the duplicate family of a prepared corpus's
+  documents (two editions of one text are never on both sides), else the document.
+- `max_block`: the longest record in the target's tokens. A document longer than that is several records, each
+  within the block, that joined are the document: every byte is in exactly one of them. A cut falls where a section
+  ends (a heading of Markdown, a blank line of plain text), when a section is longer than the block at the end of a
+  paragraph, then of a sentence, and only then between characters. A text within the headroom of the block may be
+  cut as well. With a trainer the target's own tokenizer counts: the tokens a record takes beyond its text are
+  measured on a record of one character, the tokens a byte takes are the highest rate among the records that are
+  too long, a cut keeps 5% of the room back, and a record the target still counts past the block is left out and
+  listed as `longer_than_max_block`. With no trainer nothing can be measured, so a token is taken to be at most two
+  bytes of text and a record's frame 32 tokens. `dataset.json` states which in `block.counted_by`.
+
+The records carry their document's terms (`dataset.json` holds the combination as `terms`; the usage policy of each
+record is in `supervision.jsonl`).
+
+**What is trained.** A record is one assistant turn with `train: true` and no turn before it. Brain renders it
+through the target's chat template and supervises the answer segment alone: the tokens the template renders for the
+assistant turn, the text and the turn's end-of-turn token. What the template renders before it (its header and the
+opening of the assistant turn) is context and is not trained. The loss is therefore the next-token loss over the
+whole text under the chat frame, and the dataset trains as a chat dataset under `model.train`'s `lora` method; it is
+not brain's raw-text pretraining, which trains every weight. A checkpoint whose chat template refuses a
+conversation without a user turn refuses the record when brain renders it; `splinter dataset check` shows that
+before a device is claimed.
 
 ### dataset.import and dataset.extend
 

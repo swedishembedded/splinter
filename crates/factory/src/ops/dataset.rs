@@ -80,9 +80,17 @@ pub struct DocumentSplit {
 pub struct TextDatasetParams {
     /// The model role the records are for.
     pub target: String,
-    /// How documents are held out for validation; none when unset.
+    /// How documents are held out for validation; none when unset. A
+    /// document of a prepared corpus is held out with the family of its
+    /// editions.
     #[serde(default)]
     pub validation: Option<DocumentSplit>,
+    /// The longest record, in the target's tokens, when bounded: a document
+    /// longer than that is several records, cut at section, paragraph,
+    /// sentence and last character boundaries, each within the bound and
+    /// together the whole document.
+    #[serde(default)]
+    pub max_block: Option<u64>,
     /// The seed the held-out documents are drawn by.
     pub seed: u64,
 }

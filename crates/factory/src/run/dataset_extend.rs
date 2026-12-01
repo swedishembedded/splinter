@@ -473,6 +473,8 @@ pub(crate) fn produce(
         control: base.control.clone(),
         composition: None,
         sessions: BTreeMap::new(),
+        terms: None,
+        block: None,
     };
     write_json(&staging.path().join(DATASET_FILE), &product)?;
     let new_tasks: Vec<&String> = train_tasks

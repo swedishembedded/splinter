@@ -197,6 +197,25 @@ pub struct DatasetProduct {
     /// per call, by why); absent for any other dataset.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub sessions: BTreeMap<String, u64>,
+    /// The terms the records' data came under, combined over everything
+    /// they were made from; absent when nothing it was made from stated any
+    /// (a consumer treats that as unknown).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub terms: Option<crate::terms::Terms>,
+    /// The block a text dataset was cut to fit and how its length was
+    /// counted; absent for a dataset whose records were not cut.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub block: Option<BlockReport>,
+}
+
+/// The block a text dataset's records were cut to fit.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct BlockReport {
+    /// The longest record, in the target's tokens.
+    pub max_block: u64,
+    /// How a record's tokens were counted: by the target's tokenizer through
+    /// the trainer, or by a stated estimate with its headroom.
+    pub counted_by: String,
 }
 
 /// The form a trained model takes.

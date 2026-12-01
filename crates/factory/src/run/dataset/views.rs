@@ -62,11 +62,13 @@ use splinter_core::digest::Digest;
 use splinter_core::experience::ExperienceId;
 use splinter_core::factory::items::{ItemIndex, ITEMS_FILE};
 use splinter_core::factory::product::{DatasetProduct, WaterfallStep, DATASET_SCHEMA};
+use splinter_core::terms::{combine_policies, UsagePolicy};
 use splinter_data::{
     Corpus, Distill, Feedback, Objective, PolicyGradient, Preference, Record, RecordBody,
     Retrieval, SftFinal, TrialSource, View,
 };
 use splinter_eval::verifiers::calibration::CALIBRATED_SUFFIX;
+use splinter_knowledge::corpus::item_terms;
 use splinter_store::factory::products::Staging;
 use splinter_store::sources::SourceStore;
 use splinter_store::workspace::Workspace;
@@ -253,6 +255,8 @@ struct Member {
     teacher: bool,
     /// The calibration of the judge whose verdict is among the answer's.
     calibration: Option<Digest>,
+    /// The usage policy of the document an answer's task was made from.
+    policy: Option<UsagePolicy>,
 }
 
 impl Member {
@@ -368,6 +372,7 @@ fn add_answers(
                     guided: false,
                     teacher,
                     calibration,
+                    policy: item_terms(&dir),
                 },
             );
         }
@@ -425,6 +430,7 @@ pub(super) fn produce(
                 guided: trial.guided,
                 teacher: false,
                 calibration: None,
+                policy: None,
             };
             (id.clone(), member)
         })
@@ -596,6 +602,9 @@ pub(super) fn produce(
                 if let Some(calibration) = &m.calibration {
                     named["calibration"] = json!(calibration);
                 }
+                if let Some(policy) = m.policy {
+                    named["usage_policy"] = json!(policy);
+                }
                 named
             })
             .collect();
@@ -666,6 +675,14 @@ pub(super) fn produce(
         control: None,
         composition: None,
         sessions: session_counts(&projection.sessions),
+        terms: combine_policies(
+            projection
+                .records
+                .iter()
+                .flat_map(&of)
+                .map(|member| member.policy),
+        ),
+        block: None,
     };
     write_json(&staging.path().join(DATASET_FILE), &product)?;
     let mut report = format!(
