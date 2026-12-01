@@ -147,7 +147,7 @@ pub async fn propose_skills(
 ) -> Result<Proposed, CallError> {
     let mut call =
         TypedCall::<SkillsReply>::new("plan_skills", BRIEF, "planner", request.deadline).repairs(1);
-    call.max_output_tokens = request.max_output_tokens;
+    call.reply_cap = request.max_output_tokens;
     call.cancel = request.cancel.clone();
     let input = PlanInput {
         objective: request.objective,

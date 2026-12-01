@@ -76,19 +76,30 @@ fn escaped_len(text: &str) -> usize {
 }
 
 impl ModelTaskGenerator {
-    /// The tokens a reply asking for `tasks` tasks may take in a request over
-    /// a context of `context` tokens: the policy's output cap, else the room
-    /// one task takes for each, and no more than the share of the usable
-    /// context the input leaves for it - but never less than one task takes.
-    fn reply_tokens(&self, context: usize, tasks: usize) -> usize {
+    /// The tokens a reply may take in a request over a context of `context`
+    /// tokens: the share of the usable context a reply is given, and no more
+    /// than the policy's output cap when it states one - but never less than
+    /// one task takes.
+    fn reply_room(&self, context: usize) -> usize {
         let usable = context.saturating_sub(MIN_REPLY_TOKENS);
-        let one_task = REPLY_TOKENS_PER_TASK as usize;
-        let asked = self.policy.max_output_tokens.unwrap_or_else(|| {
-            REPLY_TOKENS_PER_TASK.saturating_mul(u64::try_from(tasks).unwrap_or(u64::MAX))
-        });
-        usize::try_from(asked)
-            .unwrap_or(usize::MAX)
-            .min((usable / REPLY_SHARE).max(one_task))
+        let share = (usable / REPLY_SHARE).max(REPLY_TOKENS_PER_TASK as usize);
+        self.policy.max_output_tokens.map_or(share, |stated| {
+            usize::try_from(stated).unwrap_or(usize::MAX).min(share)
+        })
+    }
+
+    /// The tokens a reply asking for `tasks` tasks may take: the room the
+    /// context leaves it when the policy states a cap, else what the tasks
+    /// need. `tasks` is at most what [`Self::reply_room`] holds at
+    /// [`REPLY_TOKENS_PER_TASK`] each.
+    fn reply_tokens(&self, context: usize, tasks: usize) -> usize {
+        let room = self.reply_room(context);
+        match self.policy.max_output_tokens {
+            Some(_) => room,
+            None => (REPLY_TOKENS_PER_TASK as usize)
+                .saturating_mul(tasks)
+                .min(room),
+        }
     }
 
     /// This generator asking for no more tasks, and no longer a reply, than a
@@ -126,7 +137,10 @@ impl ModelTaskGenerator {
         let usable = context.saturating_sub(MIN_REPLY_TOKENS);
         let least = SECTION_FRAMING_BYTES + MIN_WINDOW_BYTES;
         let mut smallest = 0;
-        for tasks in (1..=self.policy.tasks_per_request).rev() {
+        // A reply is asked for as many tasks as it has room for at the least
+        // a task takes: a reply asked for more tasks than that is cut mid-task.
+        let holds = (self.reply_room(context) / REPLY_TOKENS_PER_TASK as usize).max(1);
+        for tasks in (1..=self.policy.tasks_per_request.min(holds)).rev() {
             let reply = self.reply_tokens(context, tasks);
             let mut fitted = self.clone();
             fitted.policy = GenerationPolicy {

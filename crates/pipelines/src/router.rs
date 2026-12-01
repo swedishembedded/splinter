@@ -342,7 +342,7 @@ pub fn classify(ctx: &Context, sentence: &str) -> Result<Classification, Orchest
         task.push_str(&format!("\n{example:?} is classified as {classified}"));
     }
     let call = TypedCall::<Classification>::new("classify_sentence", task, ROLE, CLASSIFY_DEADLINE)
-        .max_output_tokens(CLASSIFY_MAX_OUTPUT_TOKENS)
+        .reply_cap(CLASSIFY_MAX_OUTPUT_TOKENS)
         .postcondition(|c: &Classification| {
             if c.candidates
                 .iter()

@@ -146,7 +146,7 @@ impl Abstainer for ModelAbstainer<'_> {
             self.persona_prompt.clone(),
             remaining(self.deadline, DEFAULT_REQUEST_DEADLINE),
         )
-        .max_output_tokens(MAX_OUTPUT_TOKENS)
+        .reply_cap(MAX_OUTPUT_TOKENS)
         .repairs(REPAIRS)
         .cancel(self.cancel.clone())
         .postcondition(move |asked: &Asked| admit_question(&asked.question, &original));
@@ -182,7 +182,7 @@ impl Abstainer for ModelAbstainer<'_> {
             self.persona_prompt.clone(),
             remaining(self.deadline, DEFAULT_REQUEST_DEADLINE),
         )
-        .max_output_tokens(MAX_OUTPUT_TOKENS)
+        .reply_cap(MAX_OUTPUT_TOKENS)
         .repairs(REPAIRS)
         .cancel(self.cancel.clone())
         .postcondition(move |said: &Reply| admit_reply(&said.reply, &asked, &known));

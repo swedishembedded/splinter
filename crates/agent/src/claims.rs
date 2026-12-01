@@ -94,7 +94,7 @@ impl ClaimExtractor {
         pass: u32,
     ) -> Result<Extraction, ExtractError> {
         let mut call = TypedCall::<ClaimReply>::new(METHOD, BRIEF, ROLE, self.policy.deadline)
-            .max_output_tokens(self.policy.max_output_tokens)
+            .reply_cap(self.policy.max_output_tokens)
             .repairs(self.policy.repairs)
             .postcondition(ClaimReply::check);
         call.cancel = self.cancel.clone();

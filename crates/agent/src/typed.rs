@@ -12,7 +12,8 @@
 //! shape, and sven reads a reply as that shape and sends one that is not
 //! back for correction (up to `repairs` times) or one that breaks the
 //! caller's postcondition. It runs with no tools, bounded by a deadline and
-//! an optional output-token budget that cover every attempt. Every typed
+//! a cap on each reply and the output-token budget that follows from it, which
+//! cover every attempt. Every typed
 //! call Splinter makes is described by a [`TypedCall`] and run here, so the
 //! bounds, the empty toolset and the stream idle limit are set in one place.
 
@@ -63,6 +64,22 @@ pub struct Measured<T> {
     pub spent: Spent,
 }
 
+/// How many corrections sven allows a reply when a call states none.
+const SVEN_DEFAULT_REPAIRS: u32 = 1;
+
+/// The output tokens a whole call may spend when each of its replies is cut
+/// at `reply_cap`: the first attempt and every correction, and one more, so
+/// that the last reply cut at its cap is read and reported as the malformed
+/// reply it is rather than ending the run `BudgetExhausted` unread. A budget
+/// of one reply's cap would end the run at the first reply a server cut at
+/// its cap, so that a reply that was too long could never be corrected.
+#[must_use]
+pub fn run_budget(reply_cap: u64, repairs: u32) -> u64 {
+    reply_cap
+        .saturating_mul(u64::from(repairs) + 1)
+        .saturating_add(1)
+}
+
 /// What a typed call asks and how it is bounded.
 pub struct TypedCall<T> {
     /// The call's name.
@@ -73,9 +90,11 @@ pub struct TypedCall<T> {
     pub role: String,
     /// How long the call may take, every attempt included.
     pub deadline: Duration,
-    /// Output tokens the call may generate; `None` leaves it to the model's
-    /// own default.
-    pub max_output_tokens: Option<u64>,
+    /// The most tokens one reply may take, sent as the limit of every
+    /// request (a correction included); `None` leaves it to the model's own
+    /// default. The call's run budget is derived from it: see
+    /// [`run_budget`].
+    pub reply_cap: Option<u64>,
     /// How many times a reply that is not the shape is sent back for
     /// correction; `None` leaves it to sven's default.
     pub repairs: Option<u32>,
@@ -100,17 +119,17 @@ impl<T> TypedCall<T> {
             task: task.into(),
             role: role.into(),
             deadline,
-            max_output_tokens: None,
+            reply_cap: None,
             repairs: None,
             cancel: None,
             postcondition: None,
         }
     }
 
-    /// Bounds the call's output to `tokens`.
+    /// Caps each reply, a correction's too, at `tokens`.
     #[must_use]
-    pub fn max_output_tokens(mut self, tokens: u64) -> Self {
-        self.max_output_tokens = Some(tokens);
+    pub fn reply_cap(mut self, tokens: u64) -> Self {
+        self.reply_cap = Some(tokens);
         self
     }
 
@@ -143,7 +162,10 @@ impl<T: DeserializeOwned + JsonSchema + Send + 'static> TypedCall<T> {
     /// The call set up on `model`, to be run once or many times.
     pub fn start(self, model: &Model) -> Result<TypedSession<T>, CallError> {
         let mut bounds = model.transport(SolveOptions::new(self.deadline));
-        bounds.max_output_tokens = self.max_output_tokens;
+        bounds.reply_cap = self.reply_cap;
+        bounds.max_output_tokens = self
+            .reply_cap
+            .map(|cap| run_budget(cap, self.repairs.unwrap_or(SVEN_DEFAULT_REPAIRS)));
         bounds.cancel = self.cancel;
         let mut method = Method::<T>::new(self.method)
             .task(self.task)

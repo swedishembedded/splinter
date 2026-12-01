@@ -66,7 +66,7 @@ pub async fn propose_prompts<I: serde::Serialize + Sync>(
             }
             Ok(())
         });
-    call.max_output_tokens = request.max_output_tokens;
+    call.reply_cap = request.max_output_tokens;
     call.cancel = request.cancel.clone();
     let reply = call.run(model, request.input).await?;
     Ok(reply

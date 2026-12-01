@@ -109,7 +109,7 @@ impl SchemaCall {
                 }
             });
         if let Some(tokens) = self.max_output_tokens {
-            call = call.max_output_tokens(tokens);
+            call = call.reply_cap(tokens);
         }
         let session = call.start(model).map_err(|e| e.to_string())?;
         let runtime = shared_runtime()?;

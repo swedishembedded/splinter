@@ -58,14 +58,13 @@ impl ModelProvider for OutputCap {
     async fn complete(&self, mut request: CompletionRequest) -> anyhow::Result<ResponseStream> {
         // A limit that only stands for the room the prompt leaves of the
         // context is no cap: a server sent it answers until its context is
-        // full. The tighter of the two is the limit.
-        if request
+        // full. The tighter of the two is always sent as a real limit, also
+        // when the room is the tighter.
+        let limit = request
             .max_output_tokens_override
-            .is_none_or(|limit| limit > self.tokens)
-        {
-            request.max_output_tokens_override = Some(self.tokens);
-            request.output_limit_is_room = false;
-        }
+            .map_or(self.tokens, |limit| limit.min(self.tokens));
+        request.max_output_tokens_override = Some(limit);
+        request.output_limit_is_room = false;
         self.inner.complete(request).await
     }
 
@@ -95,5 +94,57 @@ impl ModelProvider for OutputCap {
 
     fn supports_audio(&self) -> bool {
         self.inner.supports_audio()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::sync::Mutex;
+
+    use super::*;
+
+    /// A provider that remembers the request it was sent.
+    #[derive(Default)]
+    struct Recording {
+        sent: Mutex<Option<CompletionRequest>>,
+    }
+
+    #[async_trait::async_trait]
+    impl ModelProvider for Recording {
+        fn name(&self) -> &str {
+            "recording"
+        }
+        fn model_name(&self) -> &str {
+            "model-1"
+        }
+        async fn complete(&self, request: CompletionRequest) -> anyhow::Result<ResponseStream> {
+            *self.sent.lock().unwrap() = Some(request);
+            Ok(Box::pin(futures::stream::empty()))
+        }
+    }
+
+    /// What a request that names `limit` (as the room its prompt leaves of
+    /// the context, or as a real limit) is sent with under a cap of 500.
+    async fn sent_with(limit: Option<u32>, is_room: bool) -> (Option<u32>, bool) {
+        let recording = Arc::new(Recording::default());
+        let capped = OutputCap::wrap(recording.clone(), 500);
+        let request = CompletionRequest {
+            max_output_tokens_override: limit,
+            output_limit_is_room: is_room,
+            ..CompletionRequest::default()
+        };
+        let _reply = capped.complete(request).await.unwrap();
+        let sent = recording.sent.lock().unwrap().take().unwrap();
+        (sent.max_output_tokens_override, sent.output_limit_is_room)
+    }
+
+    #[tokio::test]
+    async fn a_reply_is_always_sent_with_the_tighter_of_its_limit_and_the_cap_as_a_real_limit() {
+        // The room is below the cap: it is still a limit the server is sent,
+        // not left for it to fill its context.
+        assert_eq!(sent_with(Some(100), true).await, (Some(100), false));
+        assert_eq!(sent_with(Some(100), false).await, (Some(100), false));
+        assert_eq!(sent_with(Some(9000), true).await, (Some(500), false));
+        assert_eq!(sent_with(None, false).await, (Some(500), false));
     }
 }

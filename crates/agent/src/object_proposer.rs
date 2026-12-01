@@ -99,7 +99,7 @@ impl ObjectProposer for SvenObjectProposer {
             self.deadline,
         )
         .repairs(self.repairs)
-        .max_output_tokens(self.max_output_tokens)
+        .reply_cap(self.max_output_tokens)
         .postcondition({
             let (checked, vocab) = (Arc::clone(&checked), Arc::clone(&vocab));
             move |reply: &ObjectReply| check_reply(&checked, reply, &vocab).map(|_| ())

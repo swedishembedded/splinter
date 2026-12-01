@@ -57,7 +57,7 @@ impl FormsWriter {
     /// why the call gave nothing.
     pub async fn write(&self, claim: &Claim) -> Result<Forms, String> {
         let mut call = TypedCall::<FormsReply>::new(METHOD, BRIEF, ROLE, self.policy.deadline)
-            .max_output_tokens(self.policy.max_output_tokens)
+            .reply_cap(self.policy.max_output_tokens)
             .repairs(self.policy.repairs)
             .postcondition(FormsReply::check);
         call.cancel = self.cancel.clone();

@@ -485,7 +485,7 @@ fn input_budget(context_tokens: u32) -> usize {
 fn a_window_is_sized_to_the_generators_context_and_every_section_is_still_covered() {
     let context = 6500;
     let text = (1..=7)
-        .map(|k| logged(k, 20))
+        .map(|k| logged(k, 26))
         .collect::<Vec<_>>()
         .join("\n\n");
     let recipe = single("catalogues/plant.yaml", ", sections_per_request: 3");
@@ -512,7 +512,9 @@ fn a_window_is_sized_to_the_generators_context_and_every_section_is_still_covere
 #[test]
 fn a_section_over_the_budget_is_cut_and_its_evidence_resolves_in_the_whole_document() {
     let context = 6500;
-    let text = (1..=6).map(|k| logged(k, 20)).collect::<Vec<_>>().join(" ") + "\n";
+    // A window shows few enough stations for the tasks a request asks for at
+    // this context to cover each.
+    let text = (1..=6).map(|k| logged(k, 30)).collect::<Vec<_>>().join(" ") + "\n";
     assert!(!text.trim().contains("\n\n"), "one section");
     let recipe = single("catalogues/plant.yaml", "");
     let repo = Repo::new();

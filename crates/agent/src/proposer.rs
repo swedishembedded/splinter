@@ -68,7 +68,7 @@ impl TaskProposer for SvenProposer {
             request.deadline,
         )
         .repairs(request.repairs);
-        call.max_output_tokens = request.max_output_tokens;
+        call.reply_cap = request.max_output_tokens;
         call.cancel = self.cancel.clone();
         match call.run(&self.model, &request.input).await {
             Ok(reply) => Ok(Proposed::Replied(reply)),

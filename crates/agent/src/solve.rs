@@ -63,9 +63,12 @@ pub(crate) const SOLVER_MODE: &str = "agent";
 pub struct SolveOptions {
     /// Wall-clock time the run may take ([`RunConclusion::Timeout`]).
     pub deadline: Duration,
-    /// Output tokens the model may generate
+    /// Output tokens the model may generate over the whole run
     /// ([`RunConclusion::BudgetExhausted`]); `None` sets no budget.
     pub max_output_tokens: Option<u64>,
+    /// The most tokens one reply may take, as the limit of every request;
+    /// `None` is the run's budget, which suits a run of one reply.
+    pub reply_cap: Option<u64>,
     /// Stops the run from outside ([`RunConclusion::Cancelled`]).
     pub cancel: Option<CancelToken>,
     /// The longest silence between two chunks of the model's stream before
@@ -175,6 +178,7 @@ impl SolveOptions {
         Self {
             deadline,
             max_output_tokens: None,
+            reply_cap: None,
             cancel: None,
             stream_idle: None,
             first_response: None,
@@ -241,7 +245,7 @@ impl SolveOptions {
             None => model,
         };
         let model = crate::retry::Retrying::wrap(model);
-        match self.max_output_tokens {
+        match self.reply_cap.or(self.max_output_tokens) {
             Some(tokens) => crate::budget::OutputCap::wrap(model, tokens),
             None => model,
         }

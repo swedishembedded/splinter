@@ -170,7 +170,7 @@ pub fn describe(
             ROLE,
             remaining(request.deadline, DEFAULT_REQUEST_DEADLINE),
         )
-        .max_output_tokens(MAX_OUTPUT_TOKENS)
+        .reply_cap(MAX_OUTPUT_TOKENS)
         .repairs(REPAIRS)
         .cancel(request.cancel.clone())
         .postcondition(move |said: &Said| {

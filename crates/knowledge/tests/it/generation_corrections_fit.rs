@@ -87,7 +87,7 @@ fn fit_dir(test: &str) -> std::path::PathBuf {
 }
 
 fn document(test: &str) -> SourceText {
-    document_of(test, 800)
+    document_of(test, 1600)
 }
 
 /// A document of `stations` sentences.
@@ -242,7 +242,8 @@ async fn a_request_asks_for_no_longer_a_reply_than_the_context_leaves_beside_its
 struct Repaired {
     /// Each request's input estimate with all its repairs, in tokens, and the
     /// reply it allows, in tokens.
-    estimates: Mutex<Vec<(usize, usize)>>,
+    /// Per request: its input tokens, its reply cap and the tasks it asks for.
+    estimates: Mutex<Vec<(usize, usize, usize)>>,
 }
 
 /// The correction a repair turn appends, at its longest: the client's fixed
@@ -264,7 +265,10 @@ impl TaskProposer for Repaired {
             + schema
             + CALL_FRAMING_BYTES
             + request.repairs as usize * (excerpt + CORRECTION_BYTES);
-        self.estimates.lock().unwrap().push((bytes * 11 / 40, cap));
+        self.estimates
+            .lock()
+            .unwrap()
+            .push((bytes * 11 / 40, cap, request.count));
         Ok(Proposed::Declined {
             rejection: Rejection::WrongForm,
             detail: "scripted".into(),
@@ -304,9 +308,9 @@ async fn repaired_requests(
             .await
             .unwrap();
     }
-    let sizes = model.estimates.lock().unwrap().clone();
-    assert_eq!(sizes.len(), windows.len());
-    for (input, reply) in &sizes {
+    let requests = model.estimates.lock().unwrap().clone();
+    assert_eq!(requests.len(), windows.len());
+    for (input, reply, tasks) in &requests {
         assert!(
             input + reply <= context - MIN_REPLY_TOKENS,
             "a request cost {input} tokens beside a reply of {reply} in a context of {context}"
@@ -315,8 +319,15 @@ async fn repaired_requests(
             *reply >= REPLY_TOKENS_PER_TASK as usize,
             "a reply of {reply} tokens holds less than one task"
         );
+        assert!(
+            *reply >= *tasks * REPLY_TOKENS_PER_TASK as usize,
+            "{tasks} tasks are asked in a reply of {reply} tokens, under {REPLY_TOKENS_PER_TASK} a task"
+        );
     }
-    sizes
+    requests
+        .into_iter()
+        .map(|(input, reply, _)| (input, reply))
+        .collect()
 }
 
 /// A request that is sent back for repair carries an excerpt of the malformed

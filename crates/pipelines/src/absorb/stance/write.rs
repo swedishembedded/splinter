@@ -108,7 +108,7 @@ pub(super) fn facts(
         "You write facts for a check on what an assistant knows.",
         REQUEST_DEADLINE,
     )
-    .max_output_tokens(MAX_OUTPUT_TOKENS)
+    .reply_cap(MAX_OUTPUT_TOKENS)
     .repairs(DEFAULT_REPAIRS)
     .cancel(cancel.clone())
     .postcondition(|written: &Facts| {

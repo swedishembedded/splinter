@@ -122,7 +122,7 @@ impl Student {
         cancel: &CancelToken,
     ) -> Result<Self, CallError> {
         let session = TypedCall::<Said>::new("say_next", TASK, STUDENT_ROLE, options.deadline)
-            .max_output_tokens(MESSAGE_MAX_OUTPUT_TOKENS)
+            .reply_cap(MESSAGE_MAX_OUTPUT_TOKENS)
             .cancel(cancel.clone())
             .postcondition(|said: &Said| {
                 let n = said.message.chars().count();
