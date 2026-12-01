@@ -72,17 +72,26 @@ pub struct Measured<T> {
 /// How many corrections sven allows a reply when a call states none.
 const SVEN_DEFAULT_REPAIRS: u32 = 1;
 
+/// The tokens a reply may be reported to have used beyond its cap. A server
+/// stops a reply at its cap, but what it reports as used can count tokens the
+/// reply does not hold (a stop sequence, an end-of-turn marker), so a run
+/// that is to read the last reply a server cut at its cap has to be allowed
+/// them: sven ends a run `BudgetExhausted` once the spent tokens reach the
+/// budget, before the reply is read.
+pub const REPLY_SLACK_TOKENS: u64 = 16;
+
 /// The output tokens a whole call may spend when each of its replies is cut
-/// at `reply_cap`: the first attempt and every correction, and one more, so
-/// that the last reply cut at its cap is read and reported as the malformed
-/// reply it is rather than ending the run `BudgetExhausted` unread. A budget
-/// of one reply's cap would end the run at the first reply a server cut at
-/// its cap, so that a reply that was too long could never be corrected.
+/// at `reply_cap`: the first attempt and every correction, each with
+/// [`REPLY_SLACK_TOKENS`] over the cap, so that the last reply cut at its cap
+/// is read and reported as the malformed reply it is rather than ending the
+/// run `BudgetExhausted` unread. A budget of one reply's cap would end the
+/// run at the first reply a server cut at its cap, so that a reply that was
+/// too long could never be corrected.
 #[must_use]
 pub fn run_budget(reply_cap: u64, repairs: u32) -> u64 {
     reply_cap
+        .saturating_add(REPLY_SLACK_TOKENS)
         .saturating_mul(u64::from(repairs) + 1)
-        .saturating_add(1)
 }
 
 /// What a typed call asks and how it is bounded.
@@ -287,5 +296,17 @@ impl<T: DeserializeOwned + JsonSchema + Send + 'static> TypedSession<T> {
                 SolveOptions::new(deadline).run_options(),
             )
             .await
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::run_budget;
+
+    #[test]
+    fn every_attempt_may_report_a_little_over_its_cap() {
+        // Two attempts (one correction) of 100 tokens, each 16 over.
+        assert_eq!(run_budget(100, 1), 232);
+        assert_eq!(run_budget(100, 0), 116);
     }
 }

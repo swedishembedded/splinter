@@ -20,6 +20,14 @@ use std::sync::Arc;
 
 use sven_sdk::model::{CompletionRequest, ModelProvider, ResponseStream};
 
+/// What is kept back from the room a prompt leaves of the context when that
+/// room is sent as a limit. The room is an estimate (the prompt is counted by
+/// the client, not tokenized), and a server that refuses a request whose
+/// prompt and limit together exceed its capacity, as brain's does with
+/// `context_length_exceeded`, would refuse one whose estimate was a little
+/// low where it would have answered one asked for a little less.
+pub(crate) const ROOM_MARGIN_TOKENS: u32 = 64;
+
 /// `inner`, sent every request with a limit no higher than `tokens`.
 pub(crate) struct OutputCap {
     inner: Arc<dyn ModelProvider>,
@@ -62,7 +70,14 @@ impl ModelProvider for OutputCap {
         // when the room is the tighter.
         let limit = request
             .max_output_tokens_override
-            .map_or(self.tokens, |limit| limit.min(self.tokens));
+            .map_or(self.tokens, |limit| {
+                let limit = if request.output_limit_is_room {
+                    limit.saturating_sub(ROOM_MARGIN_TOKENS).max(1)
+                } else {
+                    limit
+                };
+                limit.min(self.tokens)
+            });
         request.max_output_tokens_override = Some(limit);
         request.output_limit_is_room = false;
         self.inner.complete(request).await
@@ -142,7 +157,11 @@ mod tests {
     async fn a_reply_is_always_sent_with_the_tighter_of_its_limit_and_the_cap_as_a_real_limit() {
         // The room is below the cap: it is still a limit the server is sent,
         // not left for it to fill its context.
-        assert_eq!(sent_with(Some(100), true).await, (Some(100), false));
+        // The room is the client's estimate of what the prompt leaves, and a
+        // server that refuses a prompt and reply over its capacity (brain's
+        // does) is sent that much less by the margin.
+        assert_eq!(sent_with(Some(100), true).await, (Some(36), false));
+        assert_eq!(sent_with(Some(64), true).await, (Some(1), false));
         assert_eq!(sent_with(Some(100), false).await, (Some(100), false));
         assert_eq!(sent_with(Some(9000), true).await, (Some(500), false));
         assert_eq!(sent_with(None, false).await, (Some(500), false));
