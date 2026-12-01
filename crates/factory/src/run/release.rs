@@ -362,9 +362,11 @@ fn improved_within(statistics: &serde_json::Value, share: f64) -> bool {
 /// them; a measurement that is not there retains nothing (inconclusive).
 ///
 /// * A development plan's paired sign test (`wins`, `losses`, `difference`,
-///   `alpha`, `pairs`, `unpaired_slots`): inconclusive without a counted
-///   pair; regressed on a loss the sign test finds significant or a point
-///   difference below `-margin`; else inconclusive when the share of slots
+///   `alpha`, `pairs`, `unpaired_slots`, and `pass_rate_difference` where the
+///   evaluation counts tasks): inconclusive without a counted pair;
+///   regressed on a loss the sign test finds significant or a pass-rate
+///   difference (`pass_rate_difference`, else `difference`) below
+///   `-margin`; else inconclusive when the share of slots
 ///   one arm did not count exceeds `max_unpaired_share` (any uncounted slot
 ///   when unset, the target rule); else retained.
 /// * An examiner's aggregate (`gain`, `one_sided_lower`): retained only when
@@ -381,7 +383,10 @@ fn retention(statistics: &serde_json::Value, margin: f64, max_unpaired_share: Op
     if let (Some(wins), Some(losses), Some(difference), Some(alpha)) = (
         count("wins"),
         count("losses"),
-        number("difference"),
+        // An evaluation that counts tasks states the difference of its pass
+        // rates over attempts beside its sign test; the margin is held
+        // against that, not against the share of tasks won or lost.
+        number("pass_rate_difference").or_else(|| number("difference")),
         number("alpha"),
     ) {
         // Nothing counted retains nothing: zero pairs read as no difference.

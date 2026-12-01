@@ -115,9 +115,9 @@ answers, continuing the first adapter, measures the candidate with
 `knowledge.assessment@1`, and `promotion` releases it only when it improved on
 the exam and did not regress on retention. The sign test over the tasks decides
 each comparison (one pair a task, however many attempts it has: five tasks the
-candidate answers better are the least that reach 0.05); a task one side did not
-answer, or that nothing decides, is unpaired, and more than `max_unpaired_share`
-of them makes it `inconclusive`, never a win.
+candidate answers better are the least that reach 0.05); a task is compared on the
+attempts both sides answered and a verdict decided, one with none is unpaired, and
+more than `max_unpaired_share` of them makes it `inconclusive`, never a win.
 
 ```bash
 splinter run std:learning.documents@1 --input documents=DIR \
@@ -146,8 +146,8 @@ and any run can be repeated. The ones you will want:
 | `transfer_percent`, `exam_percent`, `validation_percent` | 10, 20, 10 | the share of families set aside as transfer, of tasks held out as the exam, of records held out for validation |
 | `student_attempts`, `teacher_attempts` | 4, 1 | answers per task |
 | `calibration_labels` | 10 | the passes, and fails, the judge is measured on |
-| `max_unpaired_share` | 0.2 | the largest share of an evaluation's tasks that may be left unpaired (an arm did not answer, or no verdict decides) for the release still to be decided |
-| `retention_margin` | 0.05 | how far below the base's pass rate on the retention tasks the candidate may fall before it counts as having forgotten |
+| `max_unpaired_share` | 0.2 | the largest share of an evaluation's tasks that may be left unpaired (no attempt both arms answered and a verdict decided) for the release still to be decided |
+| `retention_margin` | 0.05 | how far the candidate's pass rate per attempt on the retention tasks may fall below the base's, over the attempts both decided, before it counts as having forgotten |
 | `min_strength` | judged | the weakest verdict a supervised record may rest on: `formal` (code only) or `judged` (a calibrated judge too) |
 | `max_block` | 2048 | the longest continued-pretraining record, in tokens |
 | `training` | rank 16, 3 epochs | the trainer's parameters, for both stages (a continued adapter keeps its rank) |

@@ -16,6 +16,7 @@
 //! trained for and lost nothing the base could do.
 
 use std::path::Path;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 
 use serde_json::Value;
@@ -378,8 +379,7 @@ fn decision(repo: &Repo, stage: &str) -> String {
 }
 
 /// Candidate answers that pass where the base's fail are an improvement, the
-/// reverse is not, and a task one side answered at other attempts than the
-/// other decides nothing.
+/// reverse is not, and a task is compared on the attempts both sides made.
 #[test]
 fn a_paired_evaluation_decides_by_the_sign_test_over_the_same_tasks() {
     let more = FACTS.len();
@@ -394,12 +394,14 @@ fn a_paired_evaluation_decides_by_the_sign_test_over_the_same_tasks() {
     let worse = assessed(student(more, true), student(2, true), 8, "promote: false");
     assert_eq!(decision(&worse, "eval-target"), "not_improved");
 
-    let unanswered = assessed(student(2, true), student(more, true), 7, "promote: false");
-    assert_eq!(decision(&unanswered, "eval-target"), "inconclusive");
-    let statistics = json_of(&unanswered.root.join("runs/learned/eval-target/result.json"))
-        ["statistics"]
-        .clone();
-    assert_eq!(statistics["unpaired_slots"], more, "{statistics:#}");
+    // An attempt only the base made is left out; the tasks are compared on
+    // the seven both made.
+    let fewer = assessed(student(2, true), student(more, true), 7, "promote: false");
+    assert_eq!(decision(&fewer, "eval-target"), "improved");
+    let statistics =
+        json_of(&fewer.root.join("runs/learned/eval-target/result.json"))["statistics"].clone();
+    assert_eq!(statistics["unpaired_slots"], 0, "{statistics:#}");
+    assert_eq!(statistics["paired_attempts"], 7 * more, "{statistics:#}");
 }
 
 /// The attempts of one task are not independent evidence: a candidate that
@@ -490,4 +492,73 @@ fn a_candidate_is_released_only_when_it_improved_and_retained() {
     let gates = &release["candidates"][0]["gates"];
     assert_eq!(gates["target"], "improved", "{release:#}");
     assert_eq!(gates["retention"], "regressed", "{release:#}");
+}
+
+/// `inner`, except that the first request `matching` shows is answered
+/// `instead`: one attempt of one task goes otherwise than the rest.
+fn once_otherwise(
+    inner: Arc<Scripted>,
+    matching: impl Fn(&str) -> bool + Send + Sync + 'static,
+    instead: &'static str,
+) -> Arc<Scripted> {
+    let spent = AtomicBool::new(false);
+    Scripted::new(move |shown| {
+        if matching(shown) && !spent.swap(true, Ordering::SeqCst) {
+            return instead.to_owned();
+        }
+        (inner.reply)(shown)
+    })
+}
+
+/// What the candidate lost on retention is measured by the attempts it lost,
+/// not by the tasks it lost an attempt at: a task answered right seven times
+/// in eight, against eight in eight, is noise on one task of six, not
+/// forgetting, and the release is not blocked by it.
+#[test]
+fn one_attempt_lost_on_a_retention_task_is_not_forgetting() {
+    let more = FACTS.len();
+    let first_anchor = anchor_replies().remove(0).0;
+    let candidate = once_otherwise(
+        student(more, true),
+        move |shown| shown.contains(&first_anchor),
+        "I do not know.",
+    );
+    let repo = assessed(
+        student(2, true),
+        candidate,
+        8,
+        "promote: true, requires: [target, retention]",
+    );
+    let result = json_of(&repo.root.join("runs/learned/eval-retention/result.json"));
+    let statistics = &result["statistics"];
+    assert_eq!(statistics["losses"], 1, "{statistics:#}");
+    assert_eq!(statistics["unpaired_slots"], 0, "{statistics:#}");
+    let release = json_of(&repo.root.join("runs/learned/release/release.json"));
+    assert_eq!(
+        release["candidates"][0]["gates"]["retention"], "retained",
+        "{release:#}"
+    );
+    assert_eq!(release["promoted"], "sft", "{release:#}");
+}
+
+/// An attempt one arm left undecided leaves that attempt out, not the task:
+/// the task is still paired on the attempts both arms decided.
+#[test]
+fn a_task_with_one_undecided_attempt_stays_paired_on_the_rest() {
+    let more = FACTS.len();
+    // An answer that offers the reference among alternatives is neither
+    // right nor wrong by code.
+    let hedged = format!("{} or 1200 rpm", FACTS[more - 1].3);
+    let hedged: &'static str = Box::leak(hedged.into_boxed_str());
+    let question = FACTS[more - 1].1;
+    let candidate = once_otherwise(
+        student(more, true),
+        move |shown| shown.contains(question),
+        hedged,
+    );
+    let repo = assessed(student(2, true), candidate, 8, "promote: false");
+    let statistics =
+        json_of(&repo.root.join("runs/learned/eval-target/result.json"))["statistics"].clone();
+    assert_eq!(statistics["unpaired_slots"], 0, "{statistics:#}");
+    assert_eq!(statistics["wins"], more - 2, "{statistics:#}");
 }

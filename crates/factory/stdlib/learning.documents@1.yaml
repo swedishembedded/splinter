@@ -46,8 +46,8 @@ params:
   anchors: { type: integer, default: 24 }
   alpha: { type: number, default: 0.05 }
   min_difference: { type: number, default: 0.0 }
-  max_unpaired_share: { type: number, default: 0.2, description: "the largest share of an evaluation's tasks that may be left unpaired (a task an arm did not answer, or no verdict decides) for the evaluation to still decide the release" }
-  retention_margin: { type: number, default: 0.05, description: "how far below the base's pass rate on the retention tasks the candidate may fall before it counts as having forgotten" }
+  max_unpaired_share: { type: number, default: 0.2, description: "the largest share of an evaluation's tasks that may be left unpaired (a task with no attempt both arms answered and a verdict decided) for the evaluation to still decide the release" }
+  retention_margin: { type: number, default: 0.05, description: "how far the candidate's pass rate per attempt on the retention tasks may fall below the base's, over the attempts both decided, before it counts as having forgotten" }
 inputs:
   documents: { kind: files, description: "the documents, any directory or file the document reader takes" }
 models: { student: ~, teacher: ~, judge: ~ }

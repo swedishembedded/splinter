@@ -1074,10 +1074,13 @@ when the candidate passed more of its attempts than the base, a loss when fewer,
 a tie when as many. The decision is the exact one-sided paired sign test of
 every evaluation over the tasks, at `decision.alpha` divided among `comparisons`,
 and `improved` needs a difference of at least `decision.min_difference` (the net
-share of tasks won). A task only one side answered, answered at other attempts,
-or left an attempt no verdict decides, leaves the evaluation `inconclusive`: it
-is never counted as a win. The statistics count tasks (`pairs`, `unpaired_slots`);
-the arms' pass rates stay per attempt. Five tasks the candidate answers better is
+share of tasks won). A task is compared on the attempts both arms answered and
+the verdicts decided: an attempt only one side answered, or that no verdict
+decides, is left out, and a task with no attempt left is unpaired and leaves the
+evaluation `inconclusive`: it is never counted as a win. The statistics count tasks
+(`pairs`, `unpaired_slots`); the arms' pass rates stay per attempt, and
+`pass_rate_difference` is the candidate's minus the base's over the attempts
+compared, which is what the retention margin is held against. Five tasks the candidate answers better is
 the least that reaches `alpha` 0.05. The product is the
 result an `evaluation` writes (`result.json`, `report.md`) and `slots.jsonl`, so
 `promotion` reads it by its `purpose` (`target`, `transfer` or `retention`) as it
@@ -1596,7 +1599,8 @@ compiles its collection evaluates on the same compiled tasks:
   (tasks it was not trained on, must be `improved`) and `retention` (what the baseline could
   already do: must be `retained`). A development plan's retention is `regressed` on a loss the
   plan's sign test finds significant or a point difference (candidate minus baseline pass rate
-  over the counted pairs) below `-retention_margin` (0.05); otherwise it is `inconclusive` when
+  per attempt, over the counted attempts; an `evaluation.paired` counts the attempts both arms decided,
+  so a task lost by one attempt in eight moves it by a fraction of a task) below `-retention_margin` (0.05); otherwise it is `inconclusive` when
   it counted no pair or when the share of its slots either arm left uncounted exceeds
   `max_unpaired_share` (any uncounted slot when that is unset, as for a target), and `retained`
   only past those checks. An examiner's retention is `retained` when its one-sided lower bound

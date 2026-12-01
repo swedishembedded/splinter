@@ -357,6 +357,19 @@ found five defects; each has a regression test written first.
   limited. The deadline of a solve still includes waiting for a permit.
   Test: `tests/it/endpoint_slots.rs` (two stages, one endpoint, peak in
   flight within its slots).
+- Retention compared tasks, not attempts: `evaluation.paired` fed the sign
+  test synthetic per-task pairs and `decide_slots` took
+  `(wins - losses) / tasks` as the difference, so a task at 7/8 against 8/8
+  was a whole loss to the retention margin, and one undecided attempt
+  unpaired the task. A task is now paired on the attempts both arms decided
+  and unpaired only when none remain; the evaluation writes
+  `pass_rate_difference` (the arms' pass rates over the attempts compared) and
+  `paired_attempts`, and the retention gate holds `retention_margin` against
+  `pass_rate_difference`, the sign test keeping task counts. An arm that made
+  fewer attempts than the other is compared on those both made (it was
+  `inconclusive`). `evaluation.paired` is revision 2. Tests:
+  `document_learning::one_attempt_lost_on_a_retention_task_is_not_forgetting`,
+  `document_learning::a_task_with_one_undecided_attempt_stays_paired_on_the_rest`.
 
 ## The two paths every change is held to
 

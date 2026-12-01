@@ -21,14 +21,18 @@
 //! The unit of the decision is the task, not the attempt: attempts of one
 //! task are not independent draws of the student's knowledge, so a task is
 //! one pair, a win when the candidate passed more of its attempts than the
-//! baseline, a loss when fewer, and concordant when as many. A task one arm
-//! did not answer, answered at other attempts than the other arm, or left
-//! any attempt undecided is unpaired. The decision is the one
+//! baseline, a loss when fewer, and concordant when as many. The attempts
+//! compared are those both arms answered and the verdicts decided; one
+//! attempt an arm left undecided leaves that attempt out, and a task is
+//! unpaired only when no attempt remains. The decision is the one
 //! [`super::eval::decide_slots`] makes for every evaluation, the exact
 //! one-sided paired sign test over the tasks, at `alpha` divided among the
 //! comparisons: an unpaired task leaves the evaluation inconclusive rather
-//! than counting for or against the candidate. The arms' pass rates stay
-//! per attempt.
+//! than counting for or against the candidate. How far the candidate fell
+//! or rose is a separate statistic, `pass_rate_difference`: the difference
+//! of the arms' pass rates over the attempts compared, which a margin (the
+//! retention gate's) is held against, as a task lost by one attempt in eight
+//! is not a task forgotten.
 //!
 //! The product is the [`EvalResult`] an `evaluation` writes (`result.json`,
 //! `report.md`), so `promotion` reads its purpose, its decision and its
@@ -160,33 +164,50 @@ fn wiring_problem(
     }
 }
 
-/// What each arm made of the attempts of one task, as one pair of outcomes
-/// for the sign test: `(Some(false), Some(true))` a win, the reverse a loss,
-/// `(Some(true), Some(true))` a tie; `(None, None)` where the task is
-/// unpaired.
-fn pair_of(baseline: &Arm, answered: &Arm, task: &str) -> (Option<bool>, Option<bool>) {
-    let attempts = |arm: &Arm| -> Vec<(usize, Option<bool>)> {
+/// What the arms made of one task, over the attempts both decided.
+struct Pairing {
+    /// The task as one pair of outcomes for the sign test:
+    /// `(Some(false), Some(true))` a win, the reverse a loss,
+    /// `(Some(true), Some(true))` a tie; `(None, None)` where no attempt was
+    /// decided in both arms and the task is unpaired.
+    pair: (Option<bool>, Option<bool>),
+    /// The attempts both arms decided.
+    attempts: usize,
+    /// How many of them each arm passed.
+    baseline_passes: usize,
+    candidate_passes: usize,
+}
+
+/// What each arm made of the attempts of `task`. An attempt either arm did not
+/// answer, or whose verdicts decide nothing, leaves that attempt out; the
+/// task is unpaired only when no attempt is left.
+fn pairing_of(baseline: &Arm, answered: &Arm, task: &str) -> Pairing {
+    let decided = |arm: &Arm| -> BTreeMap<usize, bool> {
         arm.range((task.to_owned(), 0)..=(task.to_owned(), usize::MAX))
-            .map(|((_, attempt), passed)| (*attempt, *passed))
+            .filter_map(|((_, attempt), passed)| passed.map(|passed| (*attempt, passed)))
             .collect()
     };
-    let (base, cand) = (attempts(baseline), attempts(answered));
-    let same_attempts = base.iter().map(|a| a.0).eq(cand.iter().map(|a| a.0));
-    let decided = |arm: &[(usize, Option<bool>)]| -> Option<usize> {
-        arm.iter()
-            .map(|a| a.1)
-            .collect::<Option<Vec<bool>>>()
-            .map(|all| all.into_iter().filter(|p| *p).count())
+    let (base, cand) = (decided(baseline), decided(answered));
+    let both: Vec<usize> = base
+        .keys()
+        .filter(|a| cand.contains_key(a))
+        .copied()
+        .collect();
+    let (b, c) = (
+        both.iter().filter(|a| base[a]).count(),
+        both.iter().filter(|a| cand[a]).count(),
+    );
+    let pair = match (both.is_empty(), c.cmp(&b)) {
+        (true, _) => (None, None),
+        (false, std::cmp::Ordering::Greater) => (Some(false), Some(true)),
+        (false, std::cmp::Ordering::Less) => (Some(true), Some(false)),
+        (false, std::cmp::Ordering::Equal) => (Some(true), Some(true)),
     };
-    match (
-        same_attempts && !base.is_empty(),
-        decided(&base),
-        decided(&cand),
-    ) {
-        (true, Some(b), Some(c)) if c > b => (Some(false), Some(true)),
-        (true, Some(b), Some(c)) if c < b => (Some(true), Some(false)),
-        (true, Some(_), Some(_)) => (Some(true), Some(true)),
-        _ => (None, None),
+    Pairing {
+        pair,
+        attempts: both.len(),
+        baseline_passes: b,
+        candidate_passes: c,
     }
 }
 
@@ -209,7 +230,7 @@ fn arm_result(arm: &str, model: &str, slots: &Arm) -> ArmResult {
 
 impl Execute for Paired {
     fn implementation(&self) -> String {
-        format!("{PAIRED} 1")
+        format!("{PAIRED} 2")
     }
 
     fn execute(&self, call: &Call<'_>) -> Result<Outcome, String> {
@@ -235,11 +256,26 @@ impl Execute for Paired {
         let slots: BTreeSet<&(String, usize)> = baseline.keys().chain(answered.keys()).collect();
         let tasks: BTreeSet<&str> = slots.iter().map(|slot| slot.0.as_str()).collect();
         let alpha = p.decision.alpha / f64::from(p.comparisons.unwrap_or(1));
-        let (decision, statistics) = decide_slots(
-            tasks.iter().map(|task| pair_of(&baseline, &answered, task)),
+        let pairings: Vec<Pairing> = tasks
+            .iter()
+            .map(|task| pairing_of(&baseline, &answered, task))
+            .collect();
+        let (decision, mut statistics) = decide_slots(
+            pairings.iter().map(|pairing| pairing.pair),
             alpha,
             p.decision.min_difference,
         );
+        // The sign test counts tasks; how much the candidate lost or gained
+        // is the difference of the arms' pass rates over the attempts both
+        // decided, which one attempt lost on one task hardly moves.
+        let attempts: usize = pairings.iter().map(|pairing| pairing.attempts).sum();
+        if attempts > 0 {
+            let passes = |of: fn(&Pairing) -> usize| pairings.iter().map(of).sum::<usize>() as f64;
+            statistics["pass_rate_difference"] = json!(
+                (passes(|p| p.candidate_passes) - passes(|p| p.baseline_passes)) / attempts as f64
+            );
+            statistics["paired_attempts"] = json!(attempts);
+        }
         let result = EvalResult {
             schema: EVAL_SCHEMA.into(),
             plan: digest_of(&p),
