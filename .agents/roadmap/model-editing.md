@@ -5,11 +5,11 @@
 
 Scope: the learning factory's path from admitted document knowledge to associations, a direct weight edit computed by brain's `edit` job, and the same paired evaluation and promotion every trained candidate goes through (items ME-1 to ME-7 below).
 
-**Status: designed 2026-12-01, nothing implemented.** The numerical half
+**Status: designed 2026-12-01; nothing implemented here.** The numerical half
 (capture, statistics, the constrained solve, the edit as an adapter, the
 served `edit` action) is brain's and lives in brain's `model-editing` ledger;
-until that action exists every item here past ME-1 is blocked on it, and the
-gap is brain's to close, never an in-process fallback here. sven needs no
+brain's `edit` action exists as of 2026-12-01, so ME-2 onwards can start. A gap
+in it is brain's to close, never an in-process fallback here. sven needs no
 change: executable checks keep running through `splinter-agent` as today.
 
 ## Target
@@ -57,7 +57,7 @@ Corrections to the original plan:
 | id | item | acceptance | status |
 |---|---|---|---|
 | ME-1 | Associations: from admitted `fact` and `threshold` objects, a generator proposes `(subject, prompt with the subject, target, paraphrases, neighbourhood prompts)`; code admits one only if subject and target occur in the object's quote and every number of the target is in it; contradictions with another admitted association are refused by name. In `crates/knowledge`, an operation `knowledge.associations` in `factory` | on the document-learning corpus every admitted association traces to a quote; a planted contradiction is refused | open |
-| ME-2 | `splinter-model`: `run_action("edit", ...)` with associations and a preservation set published by digest, the report and adapter digest back; `TrainingCapabilities` gains the edit entry; a scripted double of the action for tests | cancel, resume and a refused action behave as for `merge`; no bulk data in the request | blocked on brain ED-5 |
+| ME-2 | `splinter-model`: `run_action("edit", ...)` with associations and a preservation set published by digest, the report and adapter digest back; `TrainingCapabilities` gains the edit entry; a scripted double of the action for tests | cancel, resume and a refused action behave as for `merge`; no bulk data in the request | open: brain's `edit` action exists (params `base`, `associations_digest`, `preserve_digest`, `statistics_digest`, `layers`, `write_share`, `group`, `target_steps`, `target_clamp`, `install_as`; outputs `adapter_digest`, `statistics_digest` and the report) |
 | ME-3 | `model.edit` operation: inputs `associations` (Files), `preserve` (Dataset), `base` (Model); output `model`; parameters `layers`, `rank_per_edit`, `lambda`, `seed`; registered in `ops.rs`, schemas regenerated | compiles, plans and resumes on the scripted double; a failed edit fails the stage with brain's reason | blocked on ME-2 |
 | ME-4 | `std:learning.editing@1`: corpus, knowledge, associations, `model.edit`, the same three evaluations and promotion as `learning.documents@1`; `splinter init --template` row | runs end to end on scripted services from the real binary | open |
 | ME-5 | Comparison on the document-learning corpus (12 invented documents, 36 facts, so nothing was seen in pretraining): base, edit, LoRA SFT (`learning.documents@1`) and edit-then-SFT, same student, same held-out tasks, same gate; cost per arm (GPU seconds, teacher calls) recorded | the four arms' paired results and costs recorded here; a negative result is recorded as such | open (needs DL-8's real services) |
