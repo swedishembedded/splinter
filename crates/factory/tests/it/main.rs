@@ -21,6 +21,7 @@ mod dataset_extend;
 mod dataset_import;
 mod document_learning;
 mod document_workflows;
+mod endpoint_slots;
 mod eval_given;
 mod exports;
 mod external;

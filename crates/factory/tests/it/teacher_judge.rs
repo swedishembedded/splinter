@@ -331,7 +331,7 @@ inputs:
 pub(crate) fn run(
     repo: &Repo,
     recipe: &str,
-    roles: &Roles,
+    roles: &dyn Models,
     trainer: Option<&FakeTrainer>,
 ) -> (tempfile::TempDir, Result<RunManifest, String>) {
     let resolved = resolve(&repo.root, recipe, connections()).unwrap();

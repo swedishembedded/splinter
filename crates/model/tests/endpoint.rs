@@ -381,6 +381,20 @@ fn the_width_asked_of_endpoints_is_the_configured_one_else_a_stated_default_per_
     assert_eq!(one.with_attempt_concurrency(48).attempt_concurrency(), 48);
 }
 
+/// What each endpoint is asked at once is the slots a model reached through
+/// them is declared to decode together: the default width of one endpoint,
+/// or the width named, shared among the endpoints.
+#[test]
+fn the_slots_of_a_model_are_the_attempts_asked_of_each_endpoint() {
+    let url = |port: u16| format!("http://127.0.0.1:{port}/v1");
+    let one = BrainEndpoints::new(vec![url(1)], "k").unwrap();
+    let two = BrainEndpoints::new(vec![url(1), url(2)], "k").unwrap();
+    let default = splinter_model::endpoint::DEFAULT_ATTEMPTS_PER_ENDPOINT;
+    assert_eq!(one.attempts_per_endpoint(), default);
+    assert_eq!(two.attempts_per_endpoint(), default);
+    assert_eq!(two.with_attempt_concurrency(48).attempts_per_endpoint(), 24);
+}
+
 #[test]
 fn embeddings_are_requested_from_the_served_model_in_text_order_with_the_query_instructed() {
     use splinter_model::embed::{Embeddings, MAX_TOKENS};

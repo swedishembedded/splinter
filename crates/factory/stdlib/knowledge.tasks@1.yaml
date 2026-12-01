@@ -17,6 +17,7 @@ params:
   max_requests: { type: integer, default: null }
   tasks_per_request: { type: integer, default: null }
   max_output_tokens: { type: integer, default: null }
+  requests_in_flight: { type: integer, default: null, description: "how many of a window's requests (one per kind) are with the teacher at once; as many as its server decodes together when not given" }
   exam_percent: { type: integer, default: 20 }
   split: { type: boolean, default: true, description: "split the tasks into practice and exam; off, only the flattened `tasks` are made" }
 inputs:
@@ -29,7 +30,8 @@ stages:
     inputs: { documents: [$item] }
     with: { model: teacher, catalogue: $params.catalogue, kinds: $params.kinds,
             sections_per_request: $params.sections_per_request, max_requests: $params.max_requests,
-            tasks_per_request: $params.tasks_per_request, max_output_tokens: $params.max_output_tokens }
+            tasks_per_request: $params.tasks_per_request, max_output_tokens: $params.max_output_tokens,
+            requests_in_flight: $params.requests_in_flight }
   - id: flat
     uses: collection.flatten
     inputs: { collections: $stages.generated.tasks }

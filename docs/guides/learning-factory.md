@@ -333,7 +333,11 @@ be read, copied and changed like any other. A standard workflow's concurrency pa
 are unset unless given, so the machine's `execution.concurrency` decides how
 many run at once; a fan-out whose items ask a model and that no one configures
 runs 16 items at once, the width brain serves by default, and any other
-fan-out one at a time. A stage names one as
+fan-out one at a time. That bounds the threads of a stage, not the requests a
+server is asked: each model is declared to decode as many requests together as an
+endpoint is asked at once (16, or the width `--attempt-concurrency` names), and every
+stage of a run that asks the same endpoint shares that many requests, so several
+stages and their items together never queue more at a server than its slots. A stage names one as
 `std:NAME@VERSION`; a version is never changed once published, so a recipe
 computes the same graph on every later build.
 

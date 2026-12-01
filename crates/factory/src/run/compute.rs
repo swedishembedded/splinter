@@ -250,9 +250,20 @@ impl<'f, 'a> Context<'f, 'a> {
                 }
                 _ => serve(self.factory, &self.stage.key, binding, champion.as_ref())?,
             };
-            let model = host
+            let mut model = host
                 .model(&served)
                 .map_err(|e| stage_error(&self.stage.key, format!("model role {role}: {e}")))?;
+            // A model that says how many requests its server decodes together
+            // is asked no more at once than that, by every stage of the run
+            // that asks the endpoint.
+            if model.declares_slots() {
+                let endpoint = served.url.as_deref().unwrap_or(&served.connection);
+                model.provider = self.factory.endpoint_limits.limit(
+                    endpoint,
+                    model.slots(),
+                    model.provider.clone(),
+                );
+            }
             models.insert(role.clone(), model);
         }
         Ok(self.models.get_or_init(|| models))

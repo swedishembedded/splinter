@@ -311,6 +311,19 @@ impl BrainEndpoints {
             .unwrap_or(DEFAULT_ATTEMPTS_PER_ENDPOINT * self.urls.len())
     }
 
+    /// How many requests each endpoint is asked at once: the width the
+    /// command line named, shared among the endpoints, else
+    /// [`DEFAULT_ATTEMPTS_PER_ENDPOINT`]. It is the slots a model reached
+    /// through these endpoints is declared to decode together.
+    #[must_use]
+    pub fn attempts_per_endpoint(&self) -> usize {
+        self.attempt_concurrency
+            .map_or(DEFAULT_ATTEMPTS_PER_ENDPOINT, |width| {
+                width.div_ceil(self.urls.len().max(1))
+            })
+            .max(1)
+    }
+
     /// The index of the endpoint the conversation `id` is pinned to: a stable
     /// hash of the id, so it is the same in every run and on every machine.
     #[must_use]

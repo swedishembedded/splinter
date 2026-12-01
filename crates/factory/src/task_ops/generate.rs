@@ -27,6 +27,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use splinter_agent::abort::Abort;
 use splinter_agent::proposer::SvenProposer;
+use splinter_agent::solve::Model;
 use splinter_core::clock::SystemClock;
 use splinter_core::factory::execution::Isolation;
 use splinter_core::factory::items::{item_id, Item, ItemIndex, ITEMS_FILE};
@@ -205,7 +206,7 @@ impl OperationSpec for Generate {
 }
 
 /// The generator's policy as `p` states it.
-fn policy_of(p: &GenerateParams) -> GenerationPolicy {
+fn policy_of(p: &GenerateParams, model: &Model) -> GenerationPolicy {
     let mut policy = GenerationPolicy::default();
     if let Some(tokens) = p.max_output_tokens {
         policy.max_output_tokens = Some(tokens);
@@ -216,7 +217,12 @@ fn policy_of(p: &GenerateParams) -> GenerationPolicy {
     if let Some(count) = p.tasks_per_request {
         policy.tasks_per_request = count;
     }
-    if let Some(count) = p.requests_in_flight {
+    // A model that batches is asked as many of a window's requests at once as
+    // it decodes together, unless the stage says otherwise.
+    if let Some(count) = p
+        .requests_in_flight
+        .or_else(|| model.declares_slots().then(|| model.slots()))
+    {
         policy.requests_in_flight = count;
     }
     policy
@@ -253,7 +259,7 @@ fn generate(call: &Call<'_>, abort: &Abort) -> Result<Outcome, String> {
         kinds.iter().filter_map(|k| k.runtime.as_deref()),
     );
     let context_tokens = model.provider.catalog_context_window();
-    let policy = policy_of(&p);
+    let policy = policy_of(&p, model);
     let generator =
         ModelTaskGenerator::new(Arc::new(SvenProposer::new(model.clone())), store.clone())
             .with_policy(policy)

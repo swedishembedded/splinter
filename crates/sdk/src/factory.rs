@@ -27,7 +27,7 @@ use splinter_factory::machine_config::MachineConfig;
 use splinter_factory::recipe::RecipeError;
 use splinter_factory::resolve::{resolve_bound, Resolved};
 use splinter_factory::training::BrainTrainer;
-use splinter_model::endpoint::BrainEndpoints;
+use splinter_model::endpoint::{BrainEndpoints, DEFAULT_ATTEMPTS_PER_ENDPOINT};
 use splinter_model::selection::{ModelSelection, RemoteModel};
 use splinter_orchestrator::config::credential;
 use splinter_orchestrator::config::Config;
@@ -45,10 +45,22 @@ pub use carry_out::carry_out;
 /// The models a run's computed stages call in process: each binding's
 /// endpoint and model, with the credential its connection names read from
 /// its file, and the `brain` connection's the key held for the brain
-/// endpoints.
-#[derive(Clone, Debug, Default)]
+/// endpoints. Each model is declared to decode as many requests together as
+/// an endpoint is asked at once ([`BrainEndpoints::attempts_per_endpoint`]),
+/// which is what the fan-outs over it ask it and what a run's stages share.
+#[derive(Clone, Debug)]
 pub struct HostModels {
     brain_key: Option<Secret>,
+    slots: usize,
+}
+
+impl Default for HostModels {
+    fn default() -> Self {
+        Self {
+            brain_key: None,
+            slots: DEFAULT_ATTEMPTS_PER_ENDPOINT,
+        }
+    }
 }
 
 impl HostModels {
@@ -57,6 +69,10 @@ impl HostModels {
     pub fn of(config: &Config) -> Self {
         Self {
             brain_key: brain_key_of(config),
+            slots: config.brain.as_ref().map_or(
+                DEFAULT_ATTEMPTS_PER_ENDPOINT,
+                BrainEndpoints::attempts_per_endpoint,
+            ),
         }
     }
 }
@@ -106,7 +122,7 @@ impl Models for HostModels {
         let loaded = ModelSelection::Remote(remote)
             .load_remote()
             .map_err(|e| e.to_string())?;
-        Ok(Model::new(loaded.provider(), loaded.identity()))
+        Ok(Model::new(loaded.provider(), loaded.identity()).with_slots(self.slots))
     }
 }
 
@@ -416,6 +432,22 @@ mod tests {
             drop_headers: Vec::new(),
             driver: None,
         }
+    }
+
+    #[test]
+    fn a_model_is_declared_to_decode_as_many_requests_as_an_endpoint_is_asked() {
+        // A fan-out over the model (a judge's calibration, a stage's items)
+        // asks as many requests at once as its slots.
+        let model = HostModels::default()
+            .model(&binding("hosted", Protocol::Openai))
+            .unwrap();
+        assert_eq!(model.slots(), DEFAULT_ATTEMPTS_PER_ENDPOINT);
+        let wide = HostModels {
+            slots: 24,
+            ..HostModels::default()
+        };
+        let model = wide.model(&binding("brain", Protocol::Openai)).unwrap();
+        assert_eq!(model.slots(), 24);
     }
 
     #[test]

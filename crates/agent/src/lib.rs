@@ -59,6 +59,8 @@
 //! * [`timed`] - a model provider that counts its requests and how long each
 //!   waited for its first stream item, so a run that took long can be told
 //!   from one that did a lot.
+//! * [`limit`] - how many requests one server is asked at once, shared by
+//!   every stage of a run that asks it.
 
 #![warn(missing_docs)]
 
@@ -81,6 +83,7 @@ pub mod harness_space;
 pub mod harness_work;
 pub mod judge;
 pub mod knowledge;
+pub mod limit;
 pub mod mapper;
 pub mod mcp_stdio;
 pub mod object_proposer;

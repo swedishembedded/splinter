@@ -367,6 +367,9 @@ pub struct Factory<'a> {
     /// The champions of this run's own release stages (`champion:.#STAGE`),
     /// read once each, after their stage committed.
     pub(crate) own_champions: std::sync::Mutex<BTreeMap<String, crate::champion::Champion>>,
+    /// How many requests each endpoint the run's stages ask is asked at once,
+    /// whichever stage asks: a server's slots are the run's, not a stage's.
+    pub(crate) endpoint_limits: splinter_agent::limit::EndpointLimits,
     cancel: Box<dyn Fn() -> bool + Send + Sync + 'a>,
     /// How many stages may run at once.
     concurrent_stages: NonZeroUsize,
@@ -518,6 +521,7 @@ impl<'a> Factory<'a> {
                 .collect(),
             collections: collection_cells(resolved),
             own_champions: std::sync::Mutex::default(),
+            endpoint_limits: splinter_agent::limit::EndpointLimits::default(),
             cancel: Box::new(|| false),
             concurrent_stages: DEFAULT_CONCURRENT_STAGES,
             evaluation: None,

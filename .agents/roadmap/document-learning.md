@@ -334,6 +334,29 @@ found five defects; each has a regression test written first.
   experience again with its own full verifier set, the judge among them,
   without a second solve (one teacher answer per task; the stored usage is
   copied). Test: `tests/it/completes.rs`.
+- The judge's fan-outs asked one request at a time. `HostModels` built every
+  model without declared slots, so a calibration (and `task.generate`'s
+  requests per window) ran as wide as `Model::slots()`, one. `HostModels` now
+  declares each model's slots as the attempts asked of one endpoint
+  (`BrainEndpoints::attempts_per_endpoint`: `DEFAULT_ATTEMPTS_PER_ENDPOINT`,
+  or the width `--attempt-concurrency` names shared among the endpoints), and
+  `task.generate` asks as many of a window's requests at once as the model has
+  slots unless `requests_in_flight` says otherwise (`knowledge.tasks@1`
+  passes it). `scheduled_concurrency` still defaults a model-asking fan-out to
+  the same `DEFAULT_ATTEMPTS_PER_ENDPOINT`; a width named for the endpoints is
+  not read by it (the machine's `execution.concurrency` is). Test:
+  `factory::tests::a_model_is_declared_to_decode_as_many_requests_as_an_endpoint_is_asked`
+  in the SDK, `tests/endpoint.rs` in the model crate.
+- Fan-out concurrency was per stage, not per endpoint: several stages at 16
+  items each queued far more requests than a server's slots, queue wait spent
+  the solve deadline, timeouts retried and failed items. The run now holds one
+  semaphore per endpoint URL (`splinter_agent::limit::EndpointLimits`, owned
+  by the `Factory`), sized by the slots the first model asking it declares and
+  held by each model request from its first byte to the end of its stream, so
+  item concurrency bounds threads and a model that declares no slots is not
+  limited. The deadline of a solve still includes waiting for a permit.
+  Test: `tests/it/endpoint_slots.rs` (two stages, one endpoint, peak in
+  flight within its slots).
 
 ## The two paths every change is held to
 

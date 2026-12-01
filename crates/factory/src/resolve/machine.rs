@@ -81,7 +81,10 @@ pub fn resolve_bound(
 /// A fan-out stage's concurrency: the recipe's, else the machine's for its
 /// operation, else [`DEFAULT_ATTEMPTS_PER_ENDPOINT`] where each item asks a
 /// model (one request at a time leaves a multi-slot server idle), else one
-/// at a time.
+/// at a time. That is the slots a host declares for a model by default, and
+/// the item concurrency bounds threads only: the requests a server is asked
+/// at once are bounded by its slots across every stage of the run
+/// ([`splinter_agent::limit::EndpointLimits`]).
 pub(super) fn scheduled_concurrency(
     stage: &CompiledStage,
     concurrency: &BTreeMap<String, u32>,
