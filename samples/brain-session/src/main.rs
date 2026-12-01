@@ -277,6 +277,7 @@ fn rollouts(args: &Args, work: &Path, url: &str, key: &str) -> Result<Vec<Rollou
         top_logprobs: None,
         scratch: work.join("online"),
         sessions: Sessions::Merged { block: Some(BLOCK) },
+        grade_only: false,
     };
     let task = tasks
         .first()
