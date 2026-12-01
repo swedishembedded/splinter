@@ -275,6 +275,32 @@ calibrates above `min_precision` (14B or larger), the larger corpus above, and
 training whose retention is held (fewer epochs or replay of anchor-like data),
 before a learning claim can be made.
 
+#### Second complete run: 14B judge, replay and CPT off (2026-12-01)
+
+The same corpus, seed and splits with the defaults the first run led to
+(`cpt: false`, replay of the base's code-passed arithmetic anchors at share
+0.3, `min_records: 8` for this corpus) and Qwen/Qwen3-14B (int8) as judge.
+Started as one run and continued with `splinter fork` onto the build that
+fixed the calibration shortfall (14 stages reused, 17 recomputed, 10 min).
+
+| Measure | Value |
+|---|---|
+| judge calibration | not calibrated: code decided 9 passes and 78 fails of 87 answers, 10 of each needed; the judge abstained and was not asked |
+| SFT records / replay records | 8 / 46 |
+| target (closed book, 18 exam tasks kept by `task.gradable`) | base 0.109, candidate 0.000; 0 wins, 1 loss, 10 tasks unpaired, 56% of attempts left out: inconclusive |
+| transfer (open book, unseen documents) | base 0.375, candidate 0.470; 1 win, 0 losses, 56% of attempts left out: inconclusive |
+| retention (24 anchors) | base 0.906, candidate 0.995; 3 wins, 1 loss: inconclusive |
+| release | not promoted |
+
+Replay removed the forgetting of the first run (retention 0.906 to 0.995
+instead of 0.917 to 0.557). Knowledge of the documents is still not shown:
+with a 1.7B student that passes almost nothing closed book, code decides too
+few passes to calibrate any judge, so judged kinds cannot be taught or
+examined, and eight code-graded records are too few to move the exam. A
+learning claim needs the larger corpus (more code-gradable tasks, more passes
+to calibrate on) or a stronger student; the pipeline itself ran every stage on
+real models and decided correctly not to release.
+
 ### Defects a run against local models found
 
 A run of `learning.documents@1` over a small corpus against three local brain
