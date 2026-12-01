@@ -482,7 +482,15 @@ impl Trainer for BrainTrainer {
                 report
                     .tokens_at(record + 1)
                     .map(|t| t as u64)
-                    .ok_or_else(|| TrainError(format!("brain gave no length for record {record}")))
+                    .ok_or_else(|| {
+                        let line = record + 1;
+                        TrainError(match report.refused.iter().find(|r| r.line == line) {
+                            Some(refusal) => {
+                                format!("brain refused record {record}: {}", refusal.error)
+                            }
+                            None => format!("brain gave no length for record {record}"),
+                        })
+                    })
             })
             .collect()
     }

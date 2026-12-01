@@ -40,6 +40,9 @@ pub(super) const ESTIMATED_BYTES_PER_TOKEN: u64 = 2;
 /// The tokens a record takes beyond its text, when none is measured.
 pub(super) const ESTIMATED_FRAME_TOKENS: u64 = 32;
 
+/// What brain's chat template says of a conversation that has no user turn.
+const NO_USER_TURN: &str = "No user query found";
+
 /// How the length of a record is counted.
 pub(super) struct Counting<'a> {
     pub(super) trainer: Option<&'a dyn Trainer>,
@@ -83,7 +86,24 @@ impl Counting<'_> {
         let lines = lines_of(records)?;
         trainer
             .measure(self.target, &lines)
-            .map_err(|e| e.to_string())
+            .map_err(|e| self.explained(&e.to_string()))
+    }
+
+    /// Why a measurement failed, said so a person can act on it: a target
+    /// whose chat template wants a user turn refuses a record that is only
+    /// text, and the way out is a run without continued pretraining. No user
+    /// turn is made up to get past it, which would train on text no document
+    /// holds.
+    fn explained(&self, why: &str) -> String {
+        if why.contains(NO_USER_TURN) {
+            return format!(
+                "the target {} cannot be continued-pretrained on raw text: its chat template refuses a \
+                 conversation without a user turn ({why}); give --param cpt=false to train on the \
+                 answers alone",
+                self.target.model
+            );
+        }
+        why.to_owned()
     }
 
     /// What a byte of text costs, from `records` whose `lengths` are known:
@@ -104,7 +124,7 @@ impl Counting<'_> {
         probe.body = RecordBody::Text { text: ".".into() };
         let frame = trainer
             .measure(self.target, &lines_of(std::slice::from_ref(&probe))?)
-            .map_err(|e| e.to_string())?
+            .map_err(|e| self.explained(&e.to_string()))?
             .first()
             .map_or(0, |n| n.saturating_sub(1));
         let per_byte = records

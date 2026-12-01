@@ -277,3 +277,36 @@ fn editions_of_one_text_are_never_on_both_sides() {
         );
     }
 }
+
+/// A target whose chat template needs a user turn refuses a record that is
+/// only text. The stage fails saying so, naming the target and the way out,
+/// and does not invent a user turn to get past it.
+#[test]
+fn a_target_whose_template_wants_a_user_turn_fails_the_text_dataset_with_the_way_out() {
+    let trainer = crate::fakes::FakeTrainer {
+        refuses_to_measure: Some("brain refused record 0: No user query found in messages.".into()),
+        ..Default::default()
+    };
+    let repo = Repo::new();
+    repo.write("documents/manual.md", &manual());
+    let resolved = resolve(&repo.root, BLOCKED, connections()).unwrap();
+    let backend = FakeBackend::with(Outcome::Pass);
+    let services = Services {
+        backend: &backend,
+        trainer: Some(&trainer),
+        models: None,
+        variables: None,
+        online: None,
+        build: splinter_core::build::BuildInfo::this_executable(),
+    };
+    let dir = tempfile::tempdir().unwrap();
+    let why = Factory::open(&resolved, dir.path(), services, "test")
+        .unwrap()
+        .run()
+        .unwrap_err()
+        .to_string();
+    assert!(
+        why.contains("Qwen/Qwen3-4B") && why.contains("--param cpt=false"),
+        "{why}"
+    );
+}

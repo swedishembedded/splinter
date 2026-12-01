@@ -554,6 +554,9 @@ pub struct FakeTrainer {
     pub account: Option<serde_json::Value>,
     /// Stand for a trainer whose servers are not on this machine.
     pub away: bool,
+    /// Refuse to measure records, in these words (brain's own, for a
+    /// target whose chat template refuses what it is shown).
+    pub refuses_to_measure: Option<String>,
 }
 
 impl Trainer for FakeTrainer {
@@ -586,6 +589,9 @@ impl Trainer for FakeTrainer {
     }
 
     fn measure(&self, _: &ModelRef, lines: &[String]) -> Result<Vec<u64>, TrainError> {
+        if let Some(why) = &self.refuses_to_measure {
+            return Err(TrainError(why.clone()));
+        }
         Ok(lines.iter().map(|l| l.len() as u64 / 4).collect())
     }
 
