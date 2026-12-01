@@ -380,6 +380,9 @@ fn shipped(root: &Path, name: &str, test_sh: &str, metadata: &str) -> PathBuf {
 
 const SHIPPED_REWARD: &str = "#!/bin/bash\ncd \"$WORKSPACE_DIR\"\ntest -f \"$TESTS_DIR/test.sh\" || exit 9\nif [ \"$(sh calc.sh)\" = 3 ]; then echo 1 > \"$LOGS_DIR/reward.txt\"; else echo 0 > \"$LOGS_DIR/reward.txt\"; fi\n";
 
+/// A check of a task answered in the reply: a reward of 1 when answer.txt says the answer its `[verifier.env]` names.
+const ANSWER_REWARD: &str = "#!/bin/bash\ncd \"$WORKSPACE_DIR\"\nif grep -qx \"Answer: ${WANT:-unset}\" answer.txt 2>/dev/null; then echo 1 > \"$LOGS_DIR/reward.txt\"; else echo 0 > \"$LOGS_DIR/reward.txt\"; fi\n";
+
 /// The exit status of the one command a foreign task's check runs, as the
 /// workspace verifier's evidence records it.
 fn check_exit(rig: &Rig, admitted: &WorkspaceTask, patch: &str) -> Option<i64> {
@@ -541,14 +544,35 @@ fn a_task_answered_in_the_reply_needs_no_starting_files_and_one_worked_on_does()
             &dir.join("task.toml"),
             &format!("schema_version = \"1.4\"\n[task]\nname = \"org/{name}\"\n{agent}"),
         );
-        write(&dir.join("tests/test.sh"), SHIPPED_REWARD);
+        write(&dir.join("tests/test.sh"), ANSWER_REWARD);
+        write(
+            &dir.join("solution/solve.sh"),
+            "#!/bin/bash\ncd \"${TREE:-/workspace/repo}\"\necho 'Answer: 4' > answer.txt\n",
+        );
         dir
     };
-    let answered_dir = empty("answered", "[agent]\nanswer_file = \"answer.txt\"\n");
+    let answered_dir = empty(
+        "answered",
+        "[agent]\nanswer_file = \"answer.txt\"\n[verifier.env]\nWANT = \"4\"\n",
+    );
     let answered = HarborTask::read(&answered_dir).unwrap();
     assert_eq!(answered.answer_file.as_deref(), Some("answer.txt"));
-    // Its tree is laid out and archived, empty, as any task's is.
-    import(&rig, &answered_dir, Oracle::Skip).unwrap();
+    // Its tree is laid out empty, its check is given the task's [verifier.env], and its reference solution, the one
+    // file it writes, is what passes the check; an empty reply does not.
+    let admitted = import(&rig, &answered_dir, Oracle::Require).unwrap();
+    assert_eq!(verdict(&rig, &admitted, ""), Outcome::Fail);
+    for (name, env) in [
+        ("bad-name", "[verifier.env]\n\"1X\" = \"a\"\n"),
+        ("bad-value", "[verifier.env]\nX = 3\n"),
+    ] {
+        let refused = HarborTask::read(&empty(
+            name,
+            &format!("[agent]\nanswer_file = \"a.txt\"\n{env}"),
+        ))
+        .unwrap_err()
+        .to_string();
+        assert!(refused.contains("verifier.env"), "{name}: {refused}");
+    }
     let refused = HarborTask::read(&empty("worked", ""))
         .unwrap_err()
         .to_string();

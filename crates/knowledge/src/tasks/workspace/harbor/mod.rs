@@ -125,8 +125,33 @@ pub struct HarborTask {
     /// answer_file`), for a task answered in the reply rather than by a
     /// change the agent makes with tools; a relative path inside the tree.
     pub answer_file: Option<String>,
+    /// What its `[verifier.env]` gives the check's environment, as Harbor's verifier does: names that are shell
+    /// identifiers, string values.
+    pub verifier_env: BTreeMap<String, String>,
     config: toml::Table,
     layout: Layout,
+}
+
+/// The task's `[verifier.env]`: each name a shell identifier and each value a string, or why not.
+fn verifier_env(verifier: Option<&toml::Table>) -> Result<BTreeMap<String, String>, String> {
+    let Some(env) = verifier.and_then(|v| v.get("env")) else {
+        return Ok(BTreeMap::new());
+    };
+    let env = env
+        .as_table()
+        .ok_or("[verifier.env] is not a table of variables")?;
+    env.iter()
+        .map(|(name, value)| {
+            let identifier = name.starts_with(|c: char| c.is_ascii_alphabetic() || c == '_')
+                && name.chars().all(|c| c.is_ascii_alphanumeric() || c == '_');
+            match value.as_str() {
+                Some(text) if identifier => Ok((name.clone(), text.to_string())),
+                _ => Err(format!(
+                    "[verifier.env] {name} = {value} is not a variable name with a string value"
+                )),
+            }
+        })
+        .collect()
 }
 
 /// Where a task's starting files come from.
@@ -253,12 +278,14 @@ impl HarborTask {
             .map(str::to_string)
             .or_else(|| dir.file_name().map(|n| n.to_string_lossy().into_owned()))
             .unwrap_or_default();
+        let verifier_env = verifier_env(table("verifier")).or_else(|why| refuse(dir, why))?;
         Ok(Self {
             dir: dir.to_path_buf(),
             name,
             instruction,
             workdir,
             answer_file,
+            verifier_env,
             config,
             layout,
         })
@@ -416,7 +443,10 @@ impl Fixture {
             hidden.insert(format!("{}/tests/{file}", script::HIDDEN_DIR), bytes);
         }
         let runner = runner_path();
-        hidden.insert(runner.clone(), script::runner().into_bytes());
+        hidden.insert(
+            runner.clone(),
+            script::runner(&task.verifier_env).into_bytes(),
+        );
         if tree.join(script::HIDDEN_DIR).exists() {
             return refuse(
                 &task.dir,
