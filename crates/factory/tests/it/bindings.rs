@@ -333,6 +333,27 @@ fn an_input_inside_the_run_directory_is_refused() {
     assert!(refused.contains("inside the run directory"), "{refused}");
 }
 
+/// A run directory inside a bound input would have the input copied into the
+/// run, which holds the copy: it is refused before any copying starts.
+#[test]
+fn a_run_directory_inside_an_input_is_refused() {
+    let repo = repository();
+    let docs = documents();
+    let bound = bindings(&docs.path().join("policies"));
+    let text = apply(BOUND, &bound).unwrap();
+    let resolved = resolve_bound_text(&repo, &text, &bound).unwrap();
+    let backend = FakeBackend::with(Outcome::Pass);
+    let run = docs.path().join("policies/run");
+    let refused = Factory::open(&resolved, &run, services(&backend), "test")
+        .err()
+        .expect("refused")
+        .to_string();
+    assert!(
+        refused.contains("run directory") && refused.contains("is inside"),
+        "{refused}"
+    );
+}
+
 /// A recipe whose parameters are two seeds, one stated by a default, and
 /// another integer that is no seed.
 const SEEDED: &str = "schema: splinter.recipe/v2

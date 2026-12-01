@@ -582,3 +582,18 @@ fn without_training_the_run_stops_at_the_datasets_and_needs_no_trainer() {
         "the seed was given, so none is drawn: {text}"
     );
 }
+
+/// A run directory inside the documents it learns from is refused before
+/// anything is copied, and the command fails.
+#[test]
+fn a_run_directory_inside_the_documents_is_refused() {
+    let world = World::new("inside", None);
+    let out = world.root.join("repository/documents/run");
+    let (code, text) = world.run(&world.learn(&out, &[]));
+    assert_ne!(code, 0, "{text}");
+    assert!(text.contains("is inside"), "{text}");
+    assert!(
+        !out.join("staging").exists(),
+        "nothing was copied into the run"
+    );
+}

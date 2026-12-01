@@ -433,6 +433,21 @@ impl<'a> Factory<'a> {
                 ),
             ));
         }
+        if let Some((name, path)) = resolved
+            .external
+            .iter()
+            .flat_map(|(name, paths)| paths.iter().map(move |path| (name, path)))
+            .find(|(_, path)| run.starts_with(path))
+        {
+            return Err(stage_error(
+                &format!("_inputs/{name}"),
+                format!(
+                    "the run directory {} is inside {}; an input is copied into the run, which would then hold its own copy",
+                    run.display(),
+                    path.display()
+                ),
+            ));
+        }
         let lock_path = run.join(LOCK_FILE);
         match std::fs::read_to_string(&lock_path) {
             Ok(text) => {
