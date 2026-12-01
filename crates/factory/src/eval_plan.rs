@@ -19,6 +19,11 @@
 //! decision: { alpha: 0.05, min_difference: 0.0 }
 //! ```
 //!
+//! `executor` says what carries out the attempts: the execution worker
+//! (default; one sandbox in `environment` per attempt) or `in-process` (one
+//! reply of the served model per attempt, for tasks answered in one reply;
+//! the plan then names no `environment`).
+//!
 //! A protected plan names an evaluation authority (the examiner) instead of
 //! tasks: its sealed tasks stay with the authority, which examines the
 //! candidate and signs the verdict.
@@ -64,6 +69,32 @@ pub struct Authority {
     pub public_key: String,
 }
 
+/// What carries out a development plan's attempts.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum Executor {
+    /// The execution worker: one sandbox and one agent process per attempt,
+    /// in the plan's environment. Any task the worker can run.
+    #[default]
+    Worker,
+    /// The factory's own process: one reply of the served model per attempt,
+    /// graded by the task's own check, on the host. Only tasks answered in
+    /// one reply (`[agent] answer_file`), asked of a model the factory's
+    /// in-process rollouts reach.
+    InProcess,
+}
+
+impl Executor {
+    /// The executor as a plan spells it.
+    #[must_use]
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::Worker => "worker",
+            Self::InProcess => "in-process",
+        }
+    }
+}
+
 /// An evaluation plan file.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -76,9 +107,14 @@ pub struct EvalPlan {
     /// The split of it.
     #[serde(default)]
     pub split: Option<String>,
-    /// The environment every arm runs in.
+    /// The environment every arm runs in (the worker's sandbox; an
+    /// in-process plan names none).
     #[serde(default)]
     pub environment: Option<String>,
+    /// What carries out the attempts: the execution worker, or this
+    /// process.
+    #[serde(default)]
+    pub executor: Executor,
     /// Attempts per task and arm.
     pub attempts: u32,
     /// Reruns of a task an arm failed, at most this many more attempts of that task alone
@@ -118,16 +154,31 @@ impl EvalPlan {
                 plan.schema
             ));
         }
+        let sandboxed = plan.executor == Executor::Worker;
+        if plan.executor == Executor::InProcess {
+            if plan.authority.is_some() {
+                problems.push(
+                    "a protected plan is examined by its authority: it has no in-process executor"
+                        .into(),
+                );
+            }
+            if plan.environment.is_some() {
+                problems.push(
+                    "an in-process plan names no environment: its attempts run on the host, not in a sandbox"
+                        .into(),
+                );
+            }
+        }
         match (&plan.collection, &plan.authority) {
             (Some(_), Some(_)) => {
                 problems.push("a plan names tasks or an authority, not both".into())
             }
             // A development plan without a collection is given its tasks by
             // the evaluation stage (`tasks`).
-            (None, None) if plan.environment.is_none() => problems.push(
+            (None, None) if sandboxed && plan.environment.is_none() => problems.push(
                 "a plan names an environment (development) or an authority (protected)".into(),
             ),
-            (_, None) if plan.environment.is_none() => {
+            (_, None) if sandboxed && plan.environment.is_none() => {
                 problems.push("a development plan names the environment its arms run in".into());
             }
             _ => {}

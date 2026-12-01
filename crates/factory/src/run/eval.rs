@@ -21,6 +21,13 @@
 //! least `min_difference`, `not_improved` when the candidate did not do
 //! better, `inconclusive` otherwise.
 //!
+//! **In-process plans** (`executor: in-process`) run the arms' attempts as
+//! rollouts of the factory's own episodes against the served models (the
+//! baseline's base model, the candidate as the trainer serves it), at the
+//! stage's sampling (greedy unless it says otherwise): the same arms, slots,
+//! decision and products, for tasks answered in one reply, without a
+//! sandbox or an agent process per attempt.
+//!
 //! **Protected plans** name an evaluation authority instead of tasks: the
 //! authority runs the sealed tasks and signs the verdict; this stage hands
 //! it the candidate and keeps what it answers, checking its signature with
@@ -47,12 +54,13 @@ use super::pass::{RolloutPass, TaskSelector};
 use super::rollout::{run_arm, sandbox_of, trials_of, Arm};
 use super::training::{adapter_of, candidate_of};
 use super::{io, read_json, stage_error, write_json, Factory, RunError};
-use crate::eval_plan::EvalPlan;
+use crate::eval_plan::{EvalPlan, Executor};
 use crate::ops::{names, EvaluationParams, TrainParams};
 use crate::plan::PlannedStage;
 use crate::recipe::ModelRef;
 use crate::tree::link_tree;
 
+mod in_process;
 pub(super) mod report;
 mod reruns;
 
@@ -79,6 +87,9 @@ pub(crate) struct Evaluation {
     budget: Option<RunBudget>,
     baseline: ModelRef,
     comparisons: Option<u32>,
+    /// The temperature the stage's sampling asks, when it asks one: what an
+    /// in-process arm samples at (greedy otherwise).
+    temperature: Option<f64>,
     /// The `model.train` stage whose candidate it evaluates.
     pub(crate) candidate: String,
     /// The `tasks.pin` stage its tasks are from, when the plan names no
@@ -135,6 +146,7 @@ fn section<'r>(
             budget: params.budget,
             baseline,
             comparisons: params.comparisons,
+            temperature: params.sampling.as_ref().and_then(|s| s.temperature),
             candidate,
             tasks_from: stage.source("tasks").map(str::to_owned),
         },
@@ -216,8 +228,8 @@ fn collection<'r>(
 }
 
 /// The settings every arm of the evaluation runs under.
-fn arm_pass(section: &Evaluation, plan: &EvalPlan, name: &str) -> Result<RolloutPass, RunError> {
-    Ok(RolloutPass {
+fn arm_pass(section: &Evaluation, plan: &EvalPlan, name: &str) -> RolloutPass {
+    RolloutPass {
         name: name.to_owned(),
         agent: section.agent.clone(),
         args: section.args.clone(),
@@ -225,10 +237,8 @@ fn arm_pass(section: &Evaluation, plan: &EvalPlan, name: &str) -> Result<Rollout
         model: None,
         system_prompt: section.system_prompt.clone(),
         environment_variables: BTreeMap::new(),
-        environment: plan
-            .environment
-            .clone()
-            .ok_or_else(|| stage_error("eval", "a development plan names its environment"))?,
+        // An in-process plan names none: its arms run in no sandbox.
+        environment: plan.environment.clone().unwrap_or_default(),
         tasks: TaskSelector::default(),
         attempts: plan.attempts,
         concurrency: plan.concurrency,
@@ -241,7 +251,29 @@ fn arm_pass(section: &Evaluation, plan: &EvalPlan, name: &str) -> Result<Rollout
         harness: None,
         made_harness: None,
         made_config: section.made_config.clone(),
-    })
+    }
+}
+
+/// Refuses, before the run spends anything, an evaluation whose plan runs in
+/// process when the run has no in-process rollouts to run it with.
+pub(crate) fn check_services(
+    resolved: &crate::resolve::Resolved,
+    services: &super::Services<'_>,
+) -> Result<(), RunError> {
+    for stage in resolved.plan.of_operation(names::EVALUATION) {
+        let params: EvaluationParams = stage.params().map_err(|e| stage_error(&stage.key, e))?;
+        let in_process = resolved
+            .eval_plans
+            .get(&params.plan)
+            .is_some_and(|(plan, _)| plan.executor == Executor::InProcess);
+        if in_process && services.online.is_none() {
+            return Err(stage_error(
+                &stage.key,
+                "its plan runs in process, and this run has no in-process rollouts",
+            ));
+        }
+    }
+    Ok(())
 }
 
 pub(crate) fn identity(
@@ -259,27 +291,43 @@ pub(crate) fn identity(
     let development = if plan.protected() {
         serde_json::Value::Null
     } else {
-        let environment = plan
-            .environment
-            .as_deref()
-            .ok_or_else(|| stage_error(&stage.key, "a development plan names its environment"))?;
-        let (sandbox, environment) = sandbox_of(factory, &stage.key, environment)?;
         let tasks: Vec<_> = tasks(factory, &section, plan)?
             .iter()
             .map(|t| json!([t.id, t.digest]))
             .collect();
-        json!({ "tasks": tasks, "environment": environment, "sandbox": sandbox })
+        match plan.environment.as_deref() {
+            Some(environment) => {
+                let (sandbox, environment) = sandbox_of(factory, &stage.key, environment)?;
+                json!({ "tasks": tasks, "environment": environment, "sandbox": sandbox })
+            }
+            None if plan.executor == Executor::InProcess => json!({ "tasks": tasks }),
+            None => {
+                return Err(stage_error(
+                    &stage.key,
+                    "a development plan names its environment",
+                ))
+            }
+        }
     };
-    let parameters = json!({
+    let mut parameters = json!({
         "plan": plan_digest(factory, &section)?, "agent": section.agent, "args": section.args,
         "files": pinned_files(factory, &section)?, "budget": section.budget,
         "baseline": super::models::binding_of(factory, &stage.key, &section.baseline)?.0, "comparisons": comparisons,
         "development": development,
     });
+    // Only an in-process evaluation names them: the identity of one run on the
+    // worker is what it was before the executor was a choice.
+    if plan.executor == Executor::InProcess {
+        parameters["executor"] = json!(plan.executor.name());
+        parameters["temperature"] = json!(section.temperature);
+    }
     let backend = if plan.protected() {
         String::new()
     } else {
-        factory.services.backend.identity()
+        match runner(factory, &stage.key, plan, section.temperature)? {
+            Runner::Worker => factory.services.backend.identity(),
+            Runner::InProcess(answers) => answers.rollouts.identity(),
+        }
     };
     Ok(factory.identity_of(
         &stage.versioned_operation(),
@@ -319,7 +367,56 @@ fn pinned_tasks(
     Ok(factory.view(&key))
 }
 
-/// Commit one arm and return its trials and product digest.
+/// How an evaluation's arms are carried out, as its plan says.
+enum Runner<'a> {
+    /// On the execution worker.
+    Worker,
+    /// In this process, against the served models.
+    InProcess(in_process::Answers<'a>),
+}
+
+/// The runner of an evaluation under `plan`: the plan's executor, held to
+/// what the run has to carry it out. An in-process arm samples at the
+/// stage's temperature, greedily when it asks none.
+fn runner<'a>(
+    factory: &Factory<'a>,
+    key: &str,
+    plan: &EvalPlan,
+    temperature: Option<f64>,
+) -> Result<Runner<'a>, RunError> {
+    match plan.executor {
+        Executor::Worker => Ok(Runner::Worker),
+        Executor::InProcess => Ok(Runner::InProcess(in_process::Answers {
+            rollouts: factory.services.online.ok_or_else(|| {
+                stage_error(
+                    key,
+                    "the plan runs in process, and this run has no in-process rollouts",
+                )
+            })?,
+            temperature: temperature.unwrap_or(0.0) as f32,
+        })),
+    }
+}
+
+impl Runner<'_> {
+    /// Commit one arm as this runner carries it out and return its trials
+    /// and product digest.
+    pub(super) fn arm_trials(
+        &self,
+        factory: &Factory<'_>,
+        key: &str,
+        arm: &Arm<'_>,
+        inputs: Vec<(String, Digest)>,
+    ) -> Result<(Vec<TrialResult>, Digest), RunError> {
+        match self {
+            Self::Worker => arm_trials(factory, key, arm, inputs),
+            Self::InProcess(answers) => in_process::arm_trials(factory, key, arm, inputs, answers),
+        }
+    }
+}
+
+/// Commit one arm on the execution worker and return its trials and product
+/// digest.
 pub(crate) fn arm_trials(
     factory: &Factory<'_>,
     key: &str,
@@ -474,7 +571,7 @@ pub(crate) fn produce(
     let baseline = Arm {
         name: baseline_name.clone(),
         key: baseline_key.clone(),
-        pass: arm_pass(&section, plan, &baseline_name)?,
+        pass: arm_pass(&section, plan, &baseline_name),
         tasks: selected.clone(),
         task_root: task_root.clone(),
         model: Some(base_binding),
@@ -482,8 +579,10 @@ pub(crate) fn produce(
         briefs: None,
         continue_from: None,
     };
+    let runner = runner(factory, &stage.key, plan, section.temperature)?;
     let (base_trials, base_product) = reruns::with_reruns(
         factory,
+        &runner,
         &baseline_key,
         &baseline,
         vec![("plan-tasks#0".into(), tasks_digest.clone())],
@@ -509,7 +608,7 @@ pub(crate) fn produce(
     let candidate_arm = Arm {
         name: name.clone(),
         key: key.clone(),
-        pass: arm_pass(&section, plan, &name)?,
+        pass: arm_pass(&section, plan, &name),
         tasks: selected,
         task_root,
         model: Some(binding),
@@ -524,8 +623,14 @@ pub(crate) fn produce(
             factory.product(&training_key)?.1.digest(),
         ),
     ];
-    let (cand_trials, cand_product) =
-        reruns::with_reruns(factory, &key, &candidate_arm, inputs, plan.rerun_failed)?;
+    let (cand_trials, cand_product) = reruns::with_reruns(
+        factory,
+        &runner,
+        &key,
+        &candidate_arm,
+        inputs,
+        plan.rerun_failed,
+    )?;
     let alpha = plan.decision.alpha / f64::from(comparisons);
     let (decision, statistics) = decide(
         &base_trials,

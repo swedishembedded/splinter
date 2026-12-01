@@ -54,11 +54,18 @@ pub fn carry_out(
             s.operation == splinter_factory::ops::names::TRAIN
                 || s.operation == splinter_factory::ops::names::EVALUATION
         });
-    let online = resolved
+    let online_stage = resolved
         .plan
         .stages
         .iter()
         .any(|s| s.operation == splinter_factory::run::online::ONLINE);
+    // An evaluation whose plan runs in process asks its models through the
+    // same rollouts.
+    let online = online_stage
+        || resolved
+            .eval_plans
+            .values()
+            .any(|(plan, _)| plan.executor == splinter_factory::eval_plan::Executor::InProcess);
     let (backend, brain) = services(config);
     if (needs_trainer || online) && brain.is_none() {
         return Err(refused(
@@ -67,7 +74,7 @@ pub fn carry_out(
         ));
     }
     // An online stage's rollouts run here, as sven sessions against the
-    // version its learner serves.
+    // version its learner serves; so do an in-process evaluation's.
     let context = online
         .then(|| crate::Context::new(config.clone(), false))
         .transpose()?;
@@ -76,7 +83,7 @@ pub fn carry_out(
         .and_then(|ctx| super::online_rollouts(config, ctx));
     // The servers an online run's watchdog evaluates on, each with the in-process rollouts that reach it.
     let eval_rollouts: Vec<_> = match (&context, &config.brain_eval) {
-        (Some(ctx), Some(eval)) => eval
+        (Some(ctx), Some(eval)) if online_stage => eval
             .urls()
             .iter()
             .filter_map(|url| {
@@ -90,7 +97,7 @@ pub fn carry_out(
     let evaluation = config
         .brain_eval
         .clone()
-        .filter(|_| online)
+        .filter(|_| online_stage)
         .map(|endpoints| run::EvaluationServers {
             endpoints,
             rollouts: eval_rollouts.iter().map(|r| r as _).collect(),

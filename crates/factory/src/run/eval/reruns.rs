@@ -15,12 +15,13 @@ use super::*;
 /// The arm's trials with its reruns, one trial per task, and the product digest of both runs.
 pub(super) fn with_reruns(
     factory: &Factory<'_>,
+    runner: &Runner<'_>,
     key: &str,
     arm: &Arm<'_>,
     inputs: Vec<(String, Digest)>,
     rerun_failed: u32,
 ) -> Result<(Vec<TrialResult>, Digest), RunError> {
-    let (first, first_product) = arm_trials(factory, key, arm, inputs.clone())?;
+    let (first, first_product) = runner.arm_trials(factory, key, arm, inputs.clone())?;
     if rerun_failed == 0 {
         return Ok((first, first_product));
     }
@@ -44,7 +45,7 @@ pub(super) fn with_reruns(
     again.pass.seed = arm.pass.seed.wrapping_add(1_000_003);
     let mut inputs = inputs;
     inputs.push(("first-attempts#0".into(), first_product.clone()));
-    let (reruns, rerun_product) = arm_trials(factory, &again.key.clone(), &again, inputs)?;
+    let (reruns, rerun_product) = runner.arm_trials(factory, &again.key.clone(), &again, inputs)?;
     let digest = digest_of(&(first_product.to_string(), rerun_product.to_string()));
     Ok((solved_per_task(arm, first, reruns), digest))
 }

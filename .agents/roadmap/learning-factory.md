@@ -220,3 +220,10 @@ and classified as a model error.
     request unanswered, 504) is the infrastructure's. Telling them apart
     needs request times in the attempt report, which keeps only status and
     tokens.
+  - *Evaluating tasks answered in one reply on the worker* (executor added 2026-12-01). One
+    sandbox, one agent process and one trial per attempt cost far more than the reply they
+    wait for. An evaluation plan can now say `executor: in-process`: the arms' attempts run
+    as the factory's own rollouts against the served models (the online stage's executor),
+    with the same arms, pairing, decision, reruns, products and reuse. Landed with specs on
+    scripted rollouts; not yet measured on a real evaluation against a served model, and
+    greedy decoding (temperature 0) through brain's server is unconfirmed.

@@ -15,11 +15,12 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use crate::champion;
 use crate::collection::LoadedCollection;
-use crate::eval_plan::EvalPlan;
+use crate::eval_plan::{EvalPlan, Executor};
 use crate::plan::Plan;
+use splinter_knowledge::tasks::workspace::HarborTask;
 
 use crate::graph::CompiledPlan;
-use crate::ops::{self, names, AttemptParams, ProjectParams, PromotionParams};
+use crate::ops::{self, names, AttemptParams, EvaluationParams, ProjectParams, PromotionParams};
 use crate::plan::PlannedStage;
 use crate::registry::Registry;
 use splinter_core::factory::task::TaskRef;
@@ -78,9 +79,104 @@ pub(crate) fn harness_refusals(params: &AttemptParams) -> Vec<&'static str> {
     out
 }
 
+/// Why an evaluation stage cannot run its arms in process: they ask the
+/// served model for one reply and run no agent process, so nothing that
+/// configures one is honoured, and the reply is drawn from the whole
+/// distribution.
+pub(crate) fn in_process_refusals(params: &EvaluationParams) -> Vec<String> {
+    const NONE: &str = "an in-process evaluation runs no agent process: it takes no";
+    let mut out = Vec::new();
+    if params.agent != "sven" {
+        out.push(format!(
+            "an in-process evaluation asks the model through sven's solver: its agent is sven, not {}",
+            params.agent
+        ));
+    }
+    for (given, name) in [
+        (!params.args.is_empty(), "args"),
+        (!params.files.is_empty(), "files"),
+        (params.system_prompt.is_some(), "system_prompt"),
+        (params.thinking.is_some(), "thinking"),
+        (params.budget.is_some(), "budget"),
+    ] {
+        if given {
+            out.push(format!("{NONE} {name}"));
+        }
+    }
+    if let Some(sampling) = &params.sampling {
+        if sampling.top_k.is_some() || sampling.top_p.is_some_and(|p| p < 1.0) {
+            out.push(
+                "an in-process evaluation samples the whole distribution: it takes no sampling.top_k and no sampling.top_p below 1"
+                    .to_owned(),
+            );
+        }
+    }
+    out
+}
+
+/// Why the tasks of `split` of `tasks` are not all answered in one reply
+/// (`[agent] answer_file`), as an in-process evaluation needs: the ones that
+/// are not, named.
+pub(crate) fn single_reply_problems(tasks: &LoadedCollection, split: Option<&str>) -> Vec<String> {
+    let mut not_answered = Vec::new();
+    let mut out = Vec::new();
+    for task in tasks.split(split) {
+        match HarborTask::read(&tasks.dir(&task.id)) {
+            Ok(folder) if folder.answer_file.is_some() => {}
+            Ok(_) => not_answered.push(task.id.as_str()),
+            Err(e) => out.push(format!("{}: {e}", task.id)),
+        }
+    }
+    if !not_answered.is_empty() {
+        const SHOWN: usize = 5;
+        let more = not_answered.len().saturating_sub(SHOWN);
+        out.push(format!(
+            "an in-process evaluation runs tasks answered in one reply ([agent] answer_file in task.toml); not answered in one reply: {}{}",
+            not_answered[..not_answered.len().min(SHOWN)].join(", "),
+            if more > 0 { format!(" and {more} more") } else { String::new() }
+        ));
+    }
+    out
+}
+
+/// Why the evaluation stages cannot examine: an authority that is an
+/// operator the repository does not have, and, of a stage whose plan runs in
+/// process, what its parameters and its tasks ask of an executor that runs
+/// one reply per attempt.
+pub(crate) fn evaluation_problems(
+    plan: &Plan,
+    plans: &BTreeMap<String, (EvalPlan, Option<LoadedCollection>)>,
+    collections: &BTreeMap<String, LoadedCollection>,
+    registry: &Registry,
+) -> Vec<String> {
+    let mut out = authority_problems(plans, registry);
+    for stage in plan.of_operation(names::EVALUATION) {
+        let Ok(params) = stage.params::<EvaluationParams>() else {
+            continue;
+        };
+        let Some((eval, own)) = plans.get(&params.plan) else {
+            continue;
+        };
+        if eval.executor != Executor::InProcess {
+            continue;
+        }
+        let tasks = match stage.source("tasks") {
+            Some(pin) => collections.get(pin),
+            None => own.as_ref(),
+        };
+        let found = in_process_refusals(&params).into_iter().chain(
+            tasks
+                .into_iter()
+                .flat_map(|t| single_reply_problems(t, eval.split.as_deref())),
+        );
+        out.extend(found.map(|why| format!("stage {}: {why}", stage.key)));
+    }
+    out
+}
+
 /// Why the evaluation plans' authorities cannot examine: an authority that
 /// is an operator the repository does not have.
-pub(crate) fn authority_problems(
+fn authority_problems(
     plans: &BTreeMap<String, (EvalPlan, Option<LoadedCollection>)>,
     registry: &Registry,
 ) -> Vec<String> {

@@ -319,8 +319,10 @@ pub(super) fn resolve_scheduled(
     }
     reader
         .problems
-        .extend(crate::stage_checks::authority_problems(
+        .extend(crate::stage_checks::evaluation_problems(
+            &plan,
             &found.eval_plans,
+            &found.collections,
             &registry,
         ));
     for stage in &mut plan.stages {
@@ -718,17 +720,15 @@ fn check(
             let Some(text) = reader.read(&params.plan) else {
                 return;
             };
-            if let Ok(plan) = EvalPlan::parse(&text) {
-                if let Some(why) = crate::stage_checks::task_source_problem(
-                    &plan,
-                    &params.plan,
-                    stage.source("tasks").is_some(),
-                ) {
-                    problem(reader, &why);
-                }
-            }
             match EvalPlan::parse(&text) {
                 Ok(plan) => {
+                    if let Some(why) = crate::stage_checks::task_source_problem(
+                        &plan,
+                        &params.plan,
+                        stage.source("tasks").is_some(),
+                    ) {
+                        problem(reader, &why);
+                    }
                     if let Some(env) = &plan.environment {
                         reader.environment(env, &mut found.environments);
                     }

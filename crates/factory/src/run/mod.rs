@@ -480,6 +480,7 @@ impl<'a> Factory<'a> {
         // before the lease is taken, so a refusal holds nothing.
         revisions::pin(run, services.build, resolved.compiled.revisions)?;
         let served = revisions::served(resolved, &services)?;
+        eval::check_services(resolved, &services)?;
         // A variant the trainer would refuse is refused before any rollout
         // spends anything.
         if let Some(trainer) = services.trainer {

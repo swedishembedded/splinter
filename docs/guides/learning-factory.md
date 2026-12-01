@@ -1570,7 +1570,41 @@ compiles its collection evaluates on the same compiled tasks:
   `rerun_failed: N` gives a task an arm failed up to N more attempts of that task
   alone (one attempt of every task first, nothing more for a task that passed); a
   task counts as solved when any of its attempts passed, both arms get the same
-  chances, and the sign test runs over tasks. A protected plan names the
+  chances, and the sign test runs over tasks.
+
+  A plan's `executor` says what carries out the attempts: `worker` (the default) runs each
+  one as a trial on the execution worker, a sandbox and an agent process in the plan's
+  `environment`; `in-process` runs each as one rollout of the factory's own episodes against
+  the served model, with no sandbox and no agent process, graded by the task's own check:
+
+  ```yaml
+  schema: splinter.evalplan/v1
+  collection: collections/math.yaml
+  split: eval
+  executor: in-process
+  attempts: 4
+  seed: 7
+  decision: { alpha: 0.05 }
+  ```
+
+  It is for tasks answered in one reply, those whose `task.toml` names the file the reply is
+  written to (`[agent] answer_file`), and for a run that has brain: the baseline arm asks the
+  base model and the candidate arm asks the candidate as the trainer serves it, both at the
+  stage's `sampling.temperature` (greedy when it names none). The arms, their slot-by-slot
+  pairing, the decision rule, the reruns, the products and their reuse are the worker's, so
+  promotion, reports and `observe` read the same results. The executor is part of the
+  plan, so it is part of what the evaluation and its arms are identified by: a result made in
+  process is never taken for one the worker made, and the other way round. Recipes that name
+  an in-process plan are refused when they resolve if a task is not answered in one reply, if
+  the plan is protected or names an `environment`, or if the evaluation stage gives what
+  runs an agent process (`args`, `files`, `system_prompt`, `thinking`, `budget`, an agent
+  other than sven) or a sampling that cuts the distribution (`top_k`, `top_p` below 1); a run
+  without in-process rollouts refuses it before anything starts. A slot whose rollout
+  failed in the infrastructure is attempted again up to twice, then kept uncounted, as on the
+  worker, and `splinter status` shows no run-state slots for such an arm: its attempts are in
+  its product (`attempts.jsonl`).
+
+  A protected plan names the
   task repository's examiner instead of tasks, whose sealed tasks never leave it:
 
   ```yaml
