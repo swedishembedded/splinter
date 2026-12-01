@@ -19,7 +19,7 @@ use crate::eval_plan::EvalPlan;
 use crate::plan::Plan;
 
 use crate::graph::CompiledPlan;
-use crate::ops::{self, names, AttemptParams, EvaluationParams, ProjectParams, PromotionParams};
+use crate::ops::{self, names, AttemptParams, ProjectParams, PromotionParams};
 use crate::plan::PlannedStage;
 use crate::registry::Registry;
 use splinter_core::factory::task::TaskRef;
@@ -287,8 +287,9 @@ pub(crate) fn trained_objective_problems(
     compiled: &CompiledPlan,
 ) -> Vec<String> {
     let mut out = Vec::new();
-    // `start` names a champion served from the base the candidate trains on.
     if let Ok(params) = ops::params::<crate::ops::TrainParams>(&stage.params) {
+        out.extend(continued_problems(stage, &params, compiled));
+        // `start` names a champion served from the base the candidate trains on.
         if let Some(role) = &params.start {
             let start = compiled.models.get(role);
             let base = compiled.models.get(&params.base);
@@ -312,6 +313,45 @@ pub(crate) fn trained_objective_problems(
         if retrieval {
             out.push(format!(
                 "{source} is a retrieval dataset; a retrieval dataset trains an embedder, not a model.train LoRA"
+            ));
+        }
+    }
+    out
+}
+
+/// What is wrong with the adapter a `model.train` stage continues through
+/// its `start` input: named twice, or of another base, or of another rank
+/// (brain continues an adapter at the rank it was trained at and refuses any
+/// other).
+fn continued_problems(
+    stage: &PlannedStage,
+    params: &ops::TrainParams,
+    compiled: &CompiledPlan,
+) -> Vec<String> {
+    let Some(source) = stage.source("start") else {
+        return Vec::new();
+    };
+    if params.start.is_some() {
+        return vec!["names both a start role and a start input: continue one adapter".into()];
+    }
+    let Some(earlier) = compiled.stages.iter().find(|s| s.id == source) else {
+        return Vec::new();
+    };
+    let Ok(earlier) = ops::params::<ops::TrainParams>(&earlier.params) else {
+        return Vec::new();
+    };
+    let mut out = Vec::new();
+    if compiled.models.get(&earlier.base) != compiled.models.get(&params.base) {
+        out.push(format!(
+            "start {source} was trained on {}, not on the base {} this candidate trains on",
+            earlier.base, params.base
+        ));
+    }
+    let rank = |p: &serde_json::Value| p.get("rank").and_then(serde_json::Value::as_u64);
+    if let (Some(then), Some(now)) = (rank(&earlier.params), rank(&params.params)) {
+        if then != now {
+            out.push(format!(
+                "start {source} is a rank-{then} adapter and cannot be continued at rank {now}: brain continues an adapter at its own rank"
             ));
         }
     }
@@ -346,8 +386,7 @@ pub(crate) fn promotion_problems(
     let purposes: Vec<ops::Purpose> = evaluations
         .iter()
         .filter_map(|source| compiled.stages.iter().find(|s| s.id == *source))
-        .filter_map(|s| ops::params::<EvaluationParams>(&s.params).ok())
-        .map(|p| p.purpose)
+        .filter_map(|s| ops::purpose_of(&s.operation, &s.params))
         .collect();
     for purpose in params.required() {
         if !purposes.contains(&purpose) {

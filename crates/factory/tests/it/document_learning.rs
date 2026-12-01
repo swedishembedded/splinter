@@ -1,0 +1,431 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright (c) 2026 Martin Schröder <info@swedishembedded.com>
+//
+// Swedish Embedded AB implements learning pipelines that teach a model what
+// a set of documents says and release it only once it is measured to know
+// more and to have forgotten nothing, for its clients. If your team needs
+// expertise in continual learning from documents you can trust, you can
+// procure our services by sending an email to info@swedishembedded.com.
+
+//! The training chain of document learning: a candidate continued by the
+//! next training stage through a port (continued pretraining, then
+//! supervised fine-tuning, with no release between), code-built retention
+//! tasks `answer.collect` grades, a paired comparison of the base's and the
+//! candidate's answers to the same tasks decided by the sign test, and a
+//! promotion that releases a candidate only when it improved on what it was
+//! trained for and lost nothing the base could do.
+
+use std::path::Path;
+use std::sync::Arc;
+
+use serde_json::Value;
+use splinter_core::experience::{PrivilegedKind, Task};
+use splinter_core::factory::execution::ModelBinding;
+use splinter_core::terms::UsagePolicy;
+use splinter_factory::champion;
+use splinter_factory::execute::Models;
+use splinter_factory::recipe::ModelRef;
+use splinter_factory::resolve::resolve;
+use splinter_factory::run::{fork, Factory, Services};
+use splinter_knowledge::corpus::item_terms;
+use splinter_knowledge::rehearsal::form_tasks;
+
+use crate::fakes::{FakeBackend, FakeTrainer, Outcome};
+use crate::repo::{connections, Repo};
+use crate::teacher_judge::{author, docs, json_of, recipe, Roles, Scripted, FACTS, MODELS};
+
+/// The seed and size of the anchor tasks every recipe here builds.
+const ANCHORS: &str = "{ seed: 7, count: 6 }";
+
+/// The tasks `task.anchor` builds from [`ANCHORS`], by instruction, with the
+/// reply that is right for each.
+fn anchor_replies() -> Vec<(String, String)> {
+    form_tasks(7, 6)
+        .into_iter()
+        .map(|task: Task| {
+            let reference = task
+                .privileged
+                .iter()
+                .find(|p| p.kind == PrivilegedKind::Reference)
+                .map(|p| p.content.clone())
+                .unwrap_or_default();
+            let reply = if task.task.kind == "arithmetic" {
+                format!("The answer is {reference}")
+            } else {
+                let lines: usize = reference.parse().unwrap();
+                vec!["item"; lines].join("\n")
+            };
+            (task.instruction, reply)
+        })
+        .collect()
+}
+
+/// A student that knows the first `facts` of the manual's facts and, when
+/// `anchors`, works the anchor tasks right.
+fn student(facts: usize, anchors: bool) -> Arc<Scripted> {
+    let replies = anchor_replies();
+    Scripted::new(move |shown| {
+        if anchors {
+            if let Some((_, reply)) = replies.iter().find(|(q, _)| shown.contains(q.as_str())) {
+                return reply.clone();
+            }
+        }
+        FACTS[..facts]
+            .iter()
+            .find(|(_, question, ..)| shown.contains(question))
+            .map_or("Nobody can say.", |(.., reference)| reference)
+            .to_owned()
+    })
+}
+
+/// The base student and a candidate, served under the name a trainer gives
+/// an adapter, each its own scripted model.
+struct Classroom {
+    base: Roles,
+    candidate: Arc<Scripted>,
+}
+
+impl Models for Classroom {
+    fn model(&self, binding: &ModelBinding) -> Result<splinter_agent::solve::Model, String> {
+        if binding.model.contains(":candidate:") {
+            return Ok(splinter_agent::solve::Model::new(
+                self.candidate.clone(),
+                format!("scripted/{}", binding.model),
+            ));
+        }
+        self.base.model(binding)
+    }
+}
+
+fn classroom(base: Arc<Scripted>, candidate: Arc<Scripted>) -> Classroom {
+    Classroom {
+        base: Roles::new([("org/author", author()), ("org/student", base)]),
+        candidate,
+    }
+}
+
+/// Runs `recipe` in `dir`, a run directory kept between calls.
+fn run_in(
+    repo: &Repo,
+    recipe: &str,
+    dir: &Path,
+    models: &dyn Models,
+    trainer: &FakeTrainer,
+) -> Result<(), String> {
+    let resolved = resolve(&repo.root, recipe, connections()).map_err(|e| format!("{e:?}"))?;
+    let backend = FakeBackend::with(Outcome::Pass);
+    let services = Services {
+        backend: &backend,
+        trainer: Some(trainer),
+        models: Some(models),
+        variables: None,
+        online: None,
+        build: splinter_core::build::BuildInfo::this_executable(),
+    };
+    let mut factory = Factory::open(&resolved, dir, services, "test").map_err(|e| e.to_string())?;
+    let run = factory.run();
+    run.map(|_| ()).map_err(|e| e.to_string())
+}
+
+// seed: the datasets and the training stages state theirs; nothing else draws.
+const PRACTICE: &str = "  - id: practised
+    uses: answer.collect
+    foreach: $stages.generated.tasks
+    inputs: { task: $item }
+    with: { model: student }
+  - id: facts
+    uses: dataset.project
+    inputs: { answers: [$stages.practised.answers] }
+    with: { target: student, seed: 13 }
+  - id: text
+    uses: dataset.text
+    inputs: { documents: $inputs.docs }
+    with: { target: student, seed: 3 }
+  - id: cpt
+    uses: model.train
+    inputs: { dataset: $stages.text.dataset }
+    with: { base: student, method: lora, params: { steps: 4, rank: 8 }, seed: 1 }
+";
+
+// seed: the training stage states its seed; the fake trainer draws nothing from it.
+fn chained(steps: u32, rank: u32, start: &str) -> String {
+    let stages = format!(
+        "{PRACTICE}  - id: sft
+    uses: model.train
+    inputs: {{ dataset: $stages.facts.dataset{start} }}
+    with: {{ base: student, method: lora, params: {{ steps: {steps}, rank: {rank} }}, seed: 2 }}
+"
+    );
+    recipe(MODELS, &stages).replace("KIND", "recall")
+}
+
+const START_PORT: &str = ", start: $stages.cpt.model";
+
+/// The second training stage is given the first's adapter to continue, and a
+/// changed second stage trains again alone.
+#[test]
+fn a_candidate_continues_a_candidate_through_a_port() {
+    let repo = docs();
+    let dir = tempfile::tempdir().unwrap();
+    let models = classroom(student(2, false), student(4, false));
+    let trainer = FakeTrainer::default();
+    run_in(
+        &repo,
+        &chained(6, 8, START_PORT),
+        dir.path(),
+        &models,
+        &trainer,
+    )
+    .unwrap();
+
+    let starts = trainer.starts.lock().unwrap().clone();
+    assert_eq!(starts.len(), 2, "two trainings: {starts:?}");
+    assert_eq!(starts[0], None, "the first starts from the base");
+    let given = starts[1].clone().expect("the second continues an adapter");
+    assert_eq!(
+        std::fs::read(given).unwrap(),
+        std::fs::read(dir.path().join("cpt/adapter.safetensors")).unwrap(),
+        "it is the first stage's adapter"
+    );
+
+    // A run is locked to its recipe: the changed stage is a fork of it.
+    let changed = tempfile::tempdir().unwrap();
+    fork(dir.path(), changed.path()).unwrap();
+    run_in(
+        &repo,
+        &chained(7, 8, START_PORT),
+        changed.path(),
+        &models,
+        &trainer,
+    )
+    .unwrap();
+    assert_eq!(
+        trainer.starts.lock().unwrap().len(),
+        3,
+        "only the changed stage trained again"
+    );
+}
+
+fn refusal(recipe: &str) -> String {
+    let repo = docs();
+    resolve(&repo.root, recipe, connections())
+        .err()
+        .map(|e| format!("{e:?}"))
+        .unwrap_or_default()
+}
+
+/// A continued adapter keeps its rank in brain (a different rank is refused
+/// there), and a stage that names the adapter twice is ambiguous.
+#[test]
+fn a_start_is_given_once_and_continued_at_its_own_rank() {
+    let mismatch = refusal(&chained(6, 16, START_PORT));
+    assert!(
+        mismatch.contains("rank") && mismatch.contains("cpt"),
+        "{mismatch}"
+    );
+    let twice = refusal(&chained(6, 8, START_PORT).replace(
+        "params: { steps: 6, rank: 8 }, seed: 2",
+        "params: { steps: 6, rank: 8 }, seed: 2, start: student",
+    ));
+    assert!(twice.contains("start"), "{twice}");
+}
+
+// seed: the anchor tasks are drawn from the seed they state.
+fn anchored(replying: Arc<Scripted>) -> (tempfile::TempDir, Value) {
+    let stages = format!(
+        "  - id: anchor
+    uses: task.anchor
+    with: {ANCHORS}
+  - id: answered
+    uses: answer.collect
+    foreach: $stages.anchor.tasks
+    inputs: {{ task: $item }}
+    with: {{ model: student }}
+"
+    );
+    let repo = docs();
+    let dir = tempfile::tempdir().unwrap();
+    let models = classroom(replying, student(0, false));
+    run_in(
+        &repo,
+        &recipe(MODELS, &stages).replace("KIND", "recall"),
+        dir.path(),
+        &models,
+        &FakeTrainer::default(),
+    )
+    .unwrap();
+    let index = json_of(&dir.path().join("answered/items.json"));
+    (dir, index)
+}
+
+/// Anchor tasks are built by code, carry the kind that grades them and no
+/// document's terms, and `answer.collect` grades them: a right reply passes,
+/// a wrong one fails.
+#[test]
+fn anchor_tasks_are_graded_by_code() {
+    let (dir, index) = anchored(student(0, true));
+    let items = index["items"].as_array().unwrap();
+    assert_eq!(items.len(), 6, "{index:#}");
+    for item in items {
+        let path = dir
+            .path()
+            .join("anchor")
+            .join(item["path"].as_str().unwrap());
+        assert!(path.join("kind.json").is_file(), "{}", path.display());
+        assert_ne!(item_terms(&path), Some(UsagePolicy::RestrictedDua));
+    }
+    let passes = |dir: &Path, index: &Value| {
+        index["items"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter(|item| {
+                let item = dir.join("answered").join(item["path"].as_str().unwrap());
+                json_of(&item.join("verdicts-0.json"))
+                    .as_array()
+                    .unwrap()
+                    .iter()
+                    .any(|v| v["body"]["outcome"] == "pass")
+            })
+            .count()
+    };
+    assert_eq!(passes(dir.path(), &index), 6);
+    let (dir, index) = anchored(student(0, false));
+    assert_eq!(passes(dir.path(), &index), 0);
+}
+
+// seed: the anchor tasks are drawn from the seed they state.
+fn assessed(
+    base: Arc<Scripted>,
+    candidate: Arc<Scripted>,
+    candidate_attempts: u32,
+    promote: &str,
+) -> Repo {
+    let stages = format!(
+        "{PRACTICE}  - id: sft
+    uses: model.train
+    inputs: {{ dataset: $stages.facts.dataset, start: $stages.cpt.model }}
+    with: {{ base: student, method: lora, params: {{ steps: 6, rank: 8 }}, seed: 2 }}
+  - id: anchor
+    uses: task.anchor
+    with: {ANCHORS}
+  - id: base-target
+    uses: answer.collect
+    foreach: $stages.generated.tasks
+    inputs: {{ task: $item }}
+    with: {{ model: student, attempts: 8 }}
+  - id: cand-target
+    uses: answer.collect
+    foreach: $stages.generated.tasks
+    inputs: {{ task: $item, candidate: $stages.sft.model }}
+    with: {{ model: student, attempts: {candidate_attempts} }}
+  - id: base-anchor
+    uses: answer.collect
+    foreach: $stages.anchor.tasks
+    inputs: {{ task: $item }}
+    with: {{ model: student, attempts: 8 }}
+  - id: cand-anchor
+    uses: answer.collect
+    foreach: $stages.anchor.tasks
+    inputs: {{ task: $item, candidate: $stages.sft.model }}
+    with: {{ model: student, attempts: 8 }}
+  - id: eval-target
+    uses: evaluation.paired
+    inputs: {{ candidate: $stages.sft.model, baseline: $stages.base-target.answers, answers: $stages.cand-target.answers }}
+    with: {{ decision: {{ alpha: 0.05, min_difference: 0.1 }}, purpose: target }}
+  - id: eval-retention
+    uses: evaluation.paired
+    inputs: {{ candidate: $stages.sft.model, baseline: $stages.base-anchor.answers, answers: $stages.cand-anchor.answers }}
+    with: {{ decision: {{ alpha: 0.05, min_difference: 0.1 }}, purpose: retention }}
+  - id: release
+    uses: promotion
+    inputs: {{ evaluations: [$stages.eval-target.evaluation, $stages.eval-retention.evaluation] }}
+    with: {{ {promote} }}
+"
+    );
+    // The run directory is in the repository, where `champion:RUN` finds it.
+    let repo = docs();
+    let run = repo.root.join("runs/learned");
+    std::fs::create_dir_all(&run).unwrap();
+    let models = classroom(base, candidate);
+    run_in(
+        &repo,
+        &recipe(MODELS, &stages).replace("KIND", "recall"),
+        &run,
+        &models,
+        &FakeTrainer::default(),
+    )
+    .unwrap();
+    repo
+}
+
+fn decision(repo: &Repo, stage: &str) -> String {
+    let result = json_of(
+        &repo
+            .root
+            .join("runs/learned")
+            .join(stage)
+            .join("result.json"),
+    );
+    result["decision"].as_str().unwrap().to_owned()
+}
+
+/// Candidate answers that pass where the base's fail are an improvement, the
+/// reverse is not, and a slot one side never answered decides nothing.
+#[test]
+fn a_paired_evaluation_decides_by_the_sign_test_over_the_same_slots() {
+    let improved = assessed(student(2, true), student(4, true), 8, "promote: false");
+    assert_eq!(decision(&improved, "eval-target"), "improved");
+    assert_eq!(decision(&improved, "eval-retention"), "not_improved");
+    let statistics =
+        json_of(&improved.root.join("runs/learned/eval-target/result.json"))["statistics"].clone();
+    assert_eq!(statistics["wins"], 16, "{statistics:#}");
+    assert_eq!(statistics["losses"], 0, "{statistics:#}");
+
+    let worse = assessed(student(4, true), student(2, true), 8, "promote: false");
+    assert_eq!(decision(&worse, "eval-target"), "not_improved");
+
+    let unanswered = assessed(student(2, true), student(4, true), 7, "promote: false");
+    assert_eq!(decision(&unanswered, "eval-target"), "inconclusive");
+    let statistics = json_of(&unanswered.root.join("runs/learned/eval-target/result.json"))
+        ["statistics"]
+        .clone();
+    assert_eq!(statistics["unpaired_slots"], 4, "{statistics:#}");
+}
+
+/// A candidate is released when it improved on the target and did not
+/// regress on retention, and `champion:RUN` serves it; one that lost what
+/// the base could do is not released.
+#[test]
+fn a_candidate_is_released_only_when_it_improved_and_retained() {
+    let repo = assessed(
+        student(2, true),
+        student(4, true),
+        8,
+        "promote: true, requires: [target, retention]",
+    );
+    let release = json_of(&repo.root.join("runs/learned/release/release.json"));
+    assert_eq!(release["promoted"], "sft", "{release:#}");
+    let served = champion::load(
+        &repo.root,
+        &"champion:runs/learned".parse::<ModelRef>().unwrap(),
+    )
+    .unwrap();
+    assert_eq!(
+        std::fs::read(served.adapter.unwrap()).unwrap(),
+        std::fs::read(repo.root.join("runs/learned/sft/adapter.safetensors")).unwrap(),
+        "the champion is the candidate's adapter"
+    );
+
+    let repo = assessed(
+        student(2, true),
+        student(4, false),
+        8,
+        "promote: true, requires: [target, retention]",
+    );
+    let release = json_of(&repo.root.join("runs/learned/release/release.json"));
+    assert_eq!(release["promoted"], Value::Null, "{release:#}");
+    let gates = &release["candidates"][0]["gates"];
+    assert_eq!(gates["target"], "improved", "{release:#}");
+    assert_eq!(gates["retention"], "regressed", "{release:#}");
+}

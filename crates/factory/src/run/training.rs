@@ -40,6 +40,9 @@ pub const CANDIDATE_FILE: &str = "candidate.json";
 pub(crate) struct Variant {
     /// The champion whose adapter the candidate continues (`start`).
     pub(crate) start: Option<crate::champion::Champion>,
+    /// The adapter of the candidate of the run it continues (the `start`
+    /// input).
+    pub(crate) continues: Option<std::path::PathBuf>,
     pub(crate) name: String,
     pub(crate) engine: String,
     pub(crate) base: ModelRef,
@@ -85,8 +88,16 @@ pub(crate) fn variant(factory: &Factory<'_>, stage: &PlannedStage) -> Result<Var
             Ok(champion)
         })
         .transpose()?;
+    let continues = stage
+        .source("start")
+        .map(|key| {
+            adapter_for(&factory.view(key), &base)
+                .map_err(|why| stage_error(&stage.key, format!("start {key} {why}")))
+        })
+        .transpose()?;
     Ok(Variant {
         start,
+        continues,
         name: stage.key.clone(),
         engine: params.engine,
         base,
@@ -177,6 +188,10 @@ pub(crate) fn identity(
     let variant = variant(factory, stage)?;
     let key = dataset_key(stage)?;
     let mut inputs = vec![(key.clone(), factory.product(&key)?.1.digest())];
+    // The candidate continued is an input like the dataset: trained again, so is this.
+    if let Some(continued) = stage.source("start") {
+        inputs.push((continued.to_owned(), factory.product(continued)?.1.digest()));
+    }
     for replayed in stage.sources("replay") {
         inputs.push((replayed.to_owned(), factory.product(replayed)?.1.digest()));
     }
@@ -256,7 +271,10 @@ pub(crate) fn produce(
             thinking: dataset.thinking,
             resume_key: &tag,
             out: &out,
-            start: variant.start.as_ref().and_then(|c| c.adapter.as_deref()),
+            start: variant
+                .continues
+                .as_deref()
+                .or_else(|| variant.start.as_ref().and_then(|c| c.adapter.as_deref())),
         })
         .map_err(|e| stage_error(&stage.key, e))?;
     // brain's account of the job, when the trainer delivered one: the devices

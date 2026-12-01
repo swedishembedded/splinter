@@ -16,6 +16,7 @@ mod corpus;
 mod curriculum;
 mod dataset_extend;
 mod dataset_import;
+mod document_learning;
 mod eval_given;
 mod exports;
 mod external;

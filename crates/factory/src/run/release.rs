@@ -419,10 +419,8 @@ fn purpose_of(factory: &Factory<'_>, key: &str) -> Result<Purpose, RunError> {
             "the promotion names an evaluation the plan does not hold",
         )
     })?;
-    stage
-        .params::<EvaluationParams>()
-        .map(|p| p.purpose)
-        .map_err(|e| stage_error(key, e))
+    crate::ops::purpose_of(&stage.operation, &stage.params)
+        .ok_or_else(|| stage_error(key, format!("{} states no purpose", stage.operation)))
 }
 
 /// The stage identity's parameters: whether it promotes, the champion it
@@ -467,20 +465,40 @@ fn kept_champion(
     factory: &Factory<'_>,
     stage: &PlannedStage,
 ) -> Result<(ModelRef, Option<Champion>), RunError> {
-    let role = stage
+    let model = stage
         .sources("evaluations")
         .into_iter()
         .filter_map(|e| factory.resolved.plan.stage(e))
-        .find_map(|e| e.params::<EvaluationParams>().ok())
-        .map(|p| p.baseline)
-        .ok_or_else(|| stage_error(&stage.key, "a release decides about evaluated candidates"))?;
-    let model = factory
-        .resolved
-        .model(&role)
-        .cloned()
-        .ok_or_else(|| stage_error(&stage.key, format!("model role {role} is not bound")))?;
+        .find_map(|e| baseline_of(factory, e).transpose())
+        .ok_or_else(|| stage_error(&stage.key, "a release decides about evaluated candidates"))??;
     let champion = factory.champion(&stage.key, &model)?;
     Ok((model, champion))
+}
+
+/// The model the evaluation `stage` measured its candidate against: the
+/// baseline role an `evaluation` names, or, for a paired comparison of
+/// answers, the base its candidate was trained from.
+fn baseline_of(
+    factory: &Factory<'_>,
+    evaluation: &PlannedStage,
+) -> Result<Option<ModelRef>, RunError> {
+    if let Ok(params) = evaluation.params::<EvaluationParams>() {
+        return factory
+            .resolved
+            .model(&params.baseline)
+            .cloned()
+            .map(Some)
+            .ok_or_else(|| {
+                stage_error(
+                    &evaluation.key,
+                    format!("model role {} is not bound", params.baseline),
+                )
+            });
+    }
+    let Some(candidate) = evaluation.source("candidate") else {
+        return Ok(None);
+    };
+    super::eval::training_base(factory, candidate).map(|base| Some(base.clone()))
 }
 
 /// A champion record, its adapter copied into the release product.

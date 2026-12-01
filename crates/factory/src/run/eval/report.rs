@@ -10,7 +10,7 @@
 use super::*;
 
 /// The decision for a person.
-pub(super) fn report(result: &EvalResult) -> String {
+pub(in crate::run) fn report(result: &EvalResult) -> String {
     let mut out = format!("# Evaluation of {}\n\n", result.name);
     if let (Some(baseline), Some(candidate)) = (&result.baseline, &result.candidate) {
         out.push_str(

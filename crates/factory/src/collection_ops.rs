@@ -24,7 +24,14 @@
 //!   training side under the generator's near-duplicate rule
 //!   ([`splinter_knowledge::tasks::dedup`]) is dropped, and listed among
 //!   the held-out side's rejected items with the reason.
+//! * `task.anchor` builds retention tasks by code
+//!   ([`splinter_knowledge::rehearsal::form_tasks`]: arithmetic and format
+//!   tasks, fresh numbers and subjects from a seed, each with its reference
+//!   computed) as task items beside the kind that grades them, so
+//!   `answer.collect` grades them like any task. They are made of no
+//!   document, so they carry no terms and rest on no sources.
 
+use std::collections::BTreeMap;
 use std::path::Path;
 
 use schemars::{schema_for, JsonSchema};
@@ -33,6 +40,8 @@ use serde_json::Value;
 use splinter_core::experience::Task;
 use splinter_core::factory::items::{item_id, Item, ItemIndex, Rejection, ITEMS_FILE};
 use splinter_core::factory::operation::{ArtifactKind, OperationDescriptor};
+use splinter_knowledge::rehearsal::form_tasks;
+use splinter_knowledge::tasks::catalogue_file::parse;
 use splinter_knowledge::tasks::dedup::{Repeat, Seen};
 use splinter_knowledge::tasks::GenerationPolicy;
 
@@ -46,12 +55,23 @@ use crate::tree::link_tree;
 pub const FLATTEN: &str = "collection.flatten";
 /// `task.split`.
 pub const SPLIT: &str = "task.split";
+/// `task.anchor`.
+pub const ANCHOR: &str = "task.anchor";
+
+/// The catalogue the anchor tasks' kinds are read from unless stated.
+const STANDARD_CATALOGUE: &str = "std:catalogues/knowledge@1.yaml";
+
+/// The kinds of task `form_tasks` builds: what the catalogue must define.
+const FORM_KINDS: [&str; 2] = ["arithmetic", "format"];
 
 /// The separator between an outer item's id and an inner one's.
 const JOIN: &str = "--";
 
 /// The file a task item keeps its task in.
 const TASK_FILE: &str = "task.json";
+
+/// The file a task item keeps its kind in.
+const KIND_FILE: &str = "kind.json";
 
 /// The `collection.flatten` operation.
 pub struct Flatten;
@@ -234,6 +254,123 @@ impl Execute for Split {
             })
             .collect();
         let index = ItemIndex::new(items, rejected).map_err(|e| e.to_string())?;
+        write(&call.out.join(ITEMS_FILE), &index)?;
+        Ok(Outcome::Produced)
+    }
+}
+
+fn standard_catalogue() -> String {
+    STANDARD_CATALOGUE.into()
+}
+
+/// `task.anchor`'s parameters.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct AnchorParams {
+    /// The seed the tasks are built from: the same seed and count give the
+    /// same tasks.
+    pub seed: u64,
+    /// How many tasks to build (at least 1), arithmetic and format turn
+    /// about.
+    pub count: usize,
+    /// The catalogue file (`splinter.task-catalogue/v1`) that defines the
+    /// `arithmetic` and `format` kinds: a repository file, or a standard
+    /// one (`std:PATH`).
+    #[serde(default = "standard_catalogue")]
+    pub catalogue: String,
+}
+
+fn anchor_params(value: &Value) -> Result<AnchorParams, String> {
+    serde_json::from_value(value.clone()).map_err(|e| e.to_string())
+}
+
+/// The `task.anchor` operation.
+pub struct Anchor;
+
+impl OperationSpec for Anchor {
+    fn descriptor(&self) -> OperationDescriptor {
+        descriptor(
+            ANCHOR,
+            "retention tasks built by code, arithmetic and format with computed references",
+            Vec::new(),
+            port("tasks", ArtifactKind::Files),
+            serde_json::to_value(schema_for!(AnchorParams)).unwrap_or(Value::Null),
+        )
+    }
+
+    fn check(&self, params: &Value) -> Result<(), String> {
+        if anchor_params(params)?.count == 0 {
+            return Err("count is at least 1".into());
+        }
+        Ok(())
+    }
+
+    fn files(&self, params: &Value) -> Vec<String> {
+        anchor_params(params)
+            .map(|p| vec![p.catalogue])
+            .unwrap_or_default()
+    }
+
+    fn check_files(&self, params: &Value, files: &BTreeMap<String, String>) -> Vec<String> {
+        let Ok(p) = anchor_params(params) else {
+            return Vec::new();
+        };
+        let Some(text) = files.get(&p.catalogue) else {
+            return Vec::new();
+        };
+        let said = |why: String| format!("{}: {why}", p.catalogue);
+        match parse(text) {
+            Err(e) => e.0.into_iter().map(said).collect(),
+            Ok(catalogue) => FORM_KINDS
+                .iter()
+                .filter(|name| catalogue.get(name).is_none())
+                .map(|name| {
+                    said(format!(
+                        "defines no task kind {name:?} for the anchor tasks"
+                    ))
+                })
+                .collect(),
+        }
+    }
+
+    fn executor(&self) -> Option<&dyn Execute> {
+        Some(self)
+    }
+}
+
+impl Execute for Anchor {
+    fn implementation(&self) -> String {
+        format!("{ANCHOR} 1")
+    }
+
+    fn execute(&self, call: &Call<'_>) -> Result<Outcome, String> {
+        let p = anchor_params(call.params)?;
+        let text = call
+            .files
+            .get(&p.catalogue)
+            .ok_or_else(|| format!("{} is not pinned", p.catalogue))?;
+        let catalogue = parse(text).map_err(|e| format!("{}: {e}", p.catalogue))?;
+        let mut items = Vec::new();
+        for task in form_tasks(p.seed, p.count) {
+            let kind = catalogue.get(&task.task.kind).ok_or_else(|| {
+                format!("{} defines no task kind {:?}", p.catalogue, task.task.kind)
+            })?;
+            // Named by its content: the same task is the same item, and a
+            // draw that repeats a task names it once.
+            let id = format!("anchor--{}", &task.task.id.hex()[..16]);
+            if items.iter().any(|item: &Item| item.id == id) {
+                continue;
+            }
+            let dir = call.out.join(&id);
+            std::fs::create_dir_all(&dir).map_err(|e| format!("{}: {e}", dir.display()))?;
+            write(&dir.join(TASK_FILE), &task)?;
+            write(&dir.join(KIND_FILE), kind)?;
+            items.push(Item {
+                path: id.clone(),
+                id,
+            });
+        }
+        let index = ItemIndex::new(items, Vec::new()).map_err(|e| e.to_string())?;
         write(&call.out.join(ITEMS_FILE), &index)?;
         Ok(Outcome::Produced)
     }

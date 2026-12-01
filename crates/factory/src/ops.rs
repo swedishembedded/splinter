@@ -19,8 +19,9 @@
 //! | `dataset.text` | `documents` (files) | `dataset` |
 //! | `harness.search` | `tasks` | `harness` |
 //! | `task.mutate` | (a repository and revision) | `tasks` |
-//! | `model.train` | `dataset`, `replay` (many, optional) | `model` |
+//! | `model.train` | `dataset`, `replay` (many, optional), `start` (model, optional) | `model` |
 //! | `evaluation` | `candidate` (model) | `evaluation` |
+//! | `evaluation.paired` | `candidate` (model), `baseline`, `answers` (files) | `evaluation` ([`crate::run::eval_answers`]) |
 //! | `promotion` | `evaluations` (many) | `release` |
 //! | `agent` | `input` (files, many) | `output` ([`crate::agent_op`]) |
 //! | `attempts.failures` | `tasks`, `attempts` (many) | `failures` ([`crate::failures_op`]) |
@@ -31,6 +32,7 @@
 //! | `source.split` | `corpus` | `corpus` ([`crate::source_ops`]) |
 //! | `collection.flatten` | `collections` (files) | `collection` ([`crate::collection_ops`]) |
 //! | `task.split` | `tasks` (files) | `tasks` ([`crate::collection_ops`]) |
+//! | `task.anchor` | (none) | `tasks` ([`crate::collection_ops`]) |
 //! | `source.ingest` | `documents` (files) | `sections` ([`crate::knowledge_ops`]) |
 //! | `knowledge.admit` | `sections`, `proposals` | `knowledge` ([`crate::knowledge_ops`]) |
 //! | `knowledge.query` | `sections` | `passages` ([`crate::knowledge_ops`]) |
@@ -66,10 +68,15 @@ use splinter_core::factory::trial::{RunBudget, TimeoutPolicy};
 use crate::registry::{OperationSpec, Registry};
 
 mod dataset;
+mod evaluation;
 pub use dataset::{
     Control, DocumentSplit, ExtendDatasetParams, ImportDatasetParams, MinStrength, Prefer,
     PreferenceOptions, ProjectParams, RewardOptions, Sessions, Supervise, TextDatasetParams,
     ValidationSplit, OBJECTIVES,
+};
+
+pub use evaluation::{
+    purpose_of, EvaluationParams, PairedDecision, PairedParams, PromotionParams, Purpose,
 };
 
 /// `tasks.pin`: the tasks of a collection, pinned into the run.
@@ -262,6 +269,8 @@ pub struct TrainParams {
     /// A champion role whose adapter the candidate continues instead of
     /// starting a fresh one on the base: a preference run polishes the policy
     /// that made its pairs. The champion must be served from the same base.
+    /// A candidate of the run is continued through the `start` input
+    /// instead; a stage names one of the two.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub start: Option<String>,
     /// The share of the training draws that come from the `replay`
@@ -372,126 +381,6 @@ fn one_at_a_time() -> u32 {
     1
 }
 
-/// What an evaluation measures a candidate for, which a promotion requires.
-#[derive(
-    Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize, JsonSchema,
-)]
-#[serde(rename_all = "lowercase")]
-pub enum Purpose {
-    /// What it was trained for: it must improve.
-    #[default]
-    Target,
-    /// Tasks it was not trained on: the improvement must carry to them.
-    Transfer,
-    /// What the baseline could already do: it must not be lost.
-    Retention,
-}
-
-impl Purpose {
-    /// Every purpose, in order.
-    pub const ALL: [Purpose; 3] = [Purpose::Target, Purpose::Transfer, Purpose::Retention];
-
-    /// Its name in a recipe.
-    #[must_use]
-    pub fn name(self) -> &'static str {
-        match self {
-            Self::Target => "target",
-            Self::Transfer => "transfer",
-            Self::Retention => "retention",
-        }
-    }
-}
-
-/// `evaluation`: a candidate against a baseline under an evaluation plan.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
-#[serde(deny_unknown_fields)]
-pub struct EvaluationParams {
-    /// The evaluation plan file.
-    pub plan: String,
-    /// The agent every arm runs with.
-    pub agent: String,
-    /// The agent's arguments, identical for every arm.
-    #[serde(default)]
-    pub args: Vec<String>,
-    /// How the agent samples in every arm, translated to its flags after
-    /// `args`.
-    #[serde(default)]
-    pub sampling: Option<crate::sampling::Sampling>,
-    /// Whether the model reasons in every arm, made into the agent's
-    /// configuration (`agent_config`).
-    #[serde(default)]
-    pub thinking: Option<bool>,
-    /// Files the arguments refer to, pinned into the run and given to every
-    /// arm's agent as an attempt stage's are.
-    #[serde(default)]
-    pub files: Vec<String>,
-    /// A system prompt file appended to the agent's own, the same for every
-    /// arm: a candidate trained on records that carry it is served with it.
-    #[serde(default)]
-    pub system_prompt: Option<String>,
-    /// The per-trial budget of every arm.
-    #[serde(default)]
-    pub budget: Option<RunBudget>,
-    /// The baseline model's role.
-    pub baseline: String,
-    /// The comparisons the plan's significance level is divided among (the
-    /// candidates of one experiment); the plan's own setting, else one.
-    #[serde(default)]
-    pub comparisons: Option<u32>,
-    /// What the evaluation measures the candidate for.
-    #[serde(default)]
-    pub purpose: Purpose,
-}
-
-fn retention_margin() -> f64 {
-    0.05
-}
-
-/// `promotion`: what the run decides about its candidates.
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
-#[serde(deny_unknown_fields)]
-pub struct PromotionParams {
-    /// Promote the best candidate that meets every requirement.
-    #[serde(default)]
-    pub promote: bool,
-    /// The purposes a promoted candidate must have been evaluated for and
-    /// met; all three when unset.
-    #[serde(default)]
-    pub requires: Option<Vec<Purpose>>,
-    /// How far below the baseline a retention evaluation's pass rate may
-    /// fall before the candidate counts as having lost it, beside a loss the
-    /// plan's sign test finds significant.
-    #[serde(default = "retention_margin")]
-    pub retention_margin: f64,
-    /// The generations the divergence alarm reads a trend over: a candidate
-    /// whose target pass rate rises across them while its transfer pass
-    /// rate stays flat is not promoted.
-    #[serde(default = "divergence_window")]
-    pub divergence_window: usize,
-    /// The largest share of an evaluation's slots that the infrastructure may
-    /// have left uncounted for its paired test to still decide a promotion.
-    /// Unset, any uncounted slot leaves the evaluation inconclusive (the
-    /// sign test's own rule); set (a run's registered infrastructure bound,
-    /// such as 0.02), an evaluation within it is judged on the slots both
-    /// arms counted.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub max_unpaired_share: Option<f64>,
-}
-
-fn divergence_window() -> usize {
-    3
-}
-
-impl PromotionParams {
-    /// The purposes a promoted candidate must have met.
-    #[must_use]
-    pub fn required(&self) -> Vec<Purpose> {
-        self.requires
-            .clone()
-            .unwrap_or_else(|| Purpose::ALL.to_vec())
-    }
-}
-
 /// The operation names.
 pub mod names {
     /// `tasks.pin`.
@@ -595,6 +484,8 @@ pub fn registry() -> Registry {
         .with(crate::source_ops::Split)
         .with(crate::collection_ops::Flatten)
         .with(crate::collection_ops::Split)
+        .with(crate::collection_ops::Anchor)
+        .with(crate::run::eval_answers::Paired)
         .with(crate::knowledge_ops::Ingest)
         .with(crate::knowledge_ops::Admit)
         .with(crate::knowledge_ops::Query)
@@ -753,6 +644,10 @@ pub fn registry() -> Registry {
                     many: true,
                     optional: true,
                     ..port("replay", ArtifactKind::Dataset)
+                },
+                Port {
+                    optional: true,
+                    ..port("start", ArtifactKind::Model)
                 },
             ],
             output: port("model", ArtifactKind::Model),

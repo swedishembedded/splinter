@@ -53,7 +53,7 @@ use crate::plan::PlannedStage;
 use crate::recipe::ModelRef;
 use crate::tree::link_tree;
 
-mod report;
+pub(super) mod report;
 mod reruns;
 
 /// The operation of an evaluation's pinned tasks.
@@ -369,20 +369,36 @@ pub fn decide(
         .iter()
         .map(|t| ((t.task.as_str(), t.slot.slot), t))
         .collect();
+    let counted = |t: &TrialResult| t.grade.counted.then(|| t.verified_success());
+    decide_slots(
+        candidate.iter().map(|trial| {
+            let base = by_slot.get(&(trial.task.as_str(), trial.slot.slot));
+            (base.and_then(|b| counted(b)), counted(trial))
+        }),
+        alpha,
+        min_difference,
+    )
+}
+
+/// [`decide`] over slots given as what each arm counted there: `Some(passed)`,
+/// or `None` where the arm never counted the slot (a trial that was never
+/// graded, an answer never given). The baseline's first, the candidate's
+/// second.
+#[must_use]
+pub(crate) fn decide_slots(
+    slots: impl IntoIterator<Item = (Option<bool>, Option<bool>)>,
+    alpha: f64,
+    min_difference: f64,
+) -> (Decision, serde_json::Value) {
     let (mut wins, mut losses, mut pairs, mut base_pass, mut cand_pass) =
         (0usize, 0usize, 0usize, 0usize, 0usize);
     let mut unpaired = 0usize;
-    for trial in candidate {
-        let Some(base) = by_slot.get(&(trial.task.as_str(), trial.slot.slot)) else {
+    for slot in slots {
+        let (Some(b), Some(c)) = slot else {
             unpaired += 1;
             continue;
         };
-        if !(trial.grade.counted && base.grade.counted) {
-            unpaired += 1;
-            continue;
-        }
         pairs += 1;
-        let (b, c) = (base.verified_success(), trial.verified_success());
         base_pass += usize::from(b);
         cand_pass += usize::from(c);
         wins += usize::from(c && !b);

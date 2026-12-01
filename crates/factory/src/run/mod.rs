@@ -26,6 +26,7 @@ pub mod behaviour;
 mod commit;
 mod compute;
 pub use compute::ItemRetry;
+pub(crate) use json::{read_json, read_lines, write_json, write_lines};
 pub mod corpus;
 pub mod dataset;
 pub mod dataset_extend;
@@ -33,10 +34,12 @@ pub mod dataset_import;
 pub mod dataset_text;
 mod directory;
 pub mod eval;
+pub mod eval_answers;
 pub mod fork;
 pub mod harness_search;
 mod identity;
 pub mod import;
+mod json;
 mod lease;
 pub mod online;
 mod online_eval;
@@ -746,55 +749,4 @@ fn collection_cells(
         let _ = cells.entry(key.clone()).or_default().set(loaded.clone());
     }
     cells
-}
-
-/// Write `value` as pretty JSON to `path`.
-pub(crate) fn write_json(path: &Path, value: &impl Serialize) -> Result<(), RunError> {
-    if let Some(parent) = path.parent() {
-        std::fs::create_dir_all(parent).map_err(io(parent))?;
-    }
-    let text = serde_json::to_string_pretty(value).map_err(|e| RunError::Io {
-        path: path.to_path_buf(),
-        message: e.to_string(),
-    })?;
-    std::fs::write(path, format!("{text}\n")).map_err(io(path))
-}
-
-/// Read JSON from `path`.
-pub(crate) fn read_json<T: serde::de::DeserializeOwned>(path: &Path) -> Result<T, RunError> {
-    let text = std::fs::read_to_string(path).map_err(io(path))?;
-    serde_json::from_str(&text).map_err(|e| RunError::Io {
-        path: path.to_path_buf(),
-        message: e.to_string(),
-    })
-}
-
-/// Write `lines` as JSON lines to `path`.
-pub(crate) fn write_lines<T: Serialize>(path: &Path, lines: &[T]) -> Result<(), RunError> {
-    let mut text = String::new();
-    for line in lines {
-        text.push_str(&serde_json::to_string(line).map_err(|e| RunError::Io {
-            path: path.to_path_buf(),
-            message: e.to_string(),
-        })?);
-        text.push('\n');
-    }
-    if let Some(parent) = path.parent() {
-        std::fs::create_dir_all(parent).map_err(io(parent))?;
-    }
-    std::fs::write(path, text).map_err(io(path))
-}
-
-/// Read JSON lines from `path`.
-pub(crate) fn read_lines<T: serde::de::DeserializeOwned>(path: &Path) -> Result<Vec<T>, RunError> {
-    let text = std::fs::read_to_string(path).map_err(io(path))?;
-    text.lines()
-        .filter(|l| !l.trim().is_empty())
-        .map(|l| {
-            serde_json::from_str(l).map_err(|e| RunError::Io {
-                path: path.to_path_buf(),
-                message: e.to_string(),
-            })
-        })
-        .collect()
 }
