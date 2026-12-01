@@ -478,8 +478,19 @@ slot frees. Each defect below has a spec written first and seen failing.
   against an endpoint that paces a reply as brain does
   (`ScriptedEndpoint::with_generation_time`). `Model::with_first_response`
   states the limit for a model (sven's `agent.first_byte_timeout_secs`, which
-  Splinter had no way to set). The wait for an endpoint's permit still runs
-  inside that window, as does a server's own queue past its slots.
+  Splinter had no way to set). The wait for an endpoint's permit counted
+  against that window, so under load a healthy server was declared dead: with
+  one slot, replies of 700 ms and a 1 s limit, two stages asking at once failed
+  every call that queued (`no response headers`, asked again by the item
+  retry). The clock now starts when the permit is held and the request is sent:
+  the endpoint limit enforces the limit itself (`Model::limited_by`; a model
+  naming none has sven's 120 s hosted or 600 s local default) and sven's own
+  clock for such a model is left to the run's deadline, so the first-token limit
+  of a limited model is also the deadline. A server's own queue past its stated
+  slots still counts. `answer.collect` took no transport settings from its
+  model (`first_response`, `stream_idle`); it does now. Tests:
+  `endpoint_slots::waiting_for_the_endpoints_turn_does_not_spend_the_first_byte_limit`,
+  `endpoint_slots::a_server_that_does_not_answer_a_sent_request_in_the_first_byte_limit_fails_the_call`.
 - The width came from the host alone. A connection of the machine's
   configuration states `slots`, the server's `--max-batch`: the endpoint
   semaphore takes it and the items of a stage over its models run that many at

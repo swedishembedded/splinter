@@ -373,6 +373,11 @@ pub struct Model {
     /// (the slots of the batching server it launched); `None` leaves the
     /// width to the reference the model is asked for by. See [`Self::slots`].
     declared_slots: Option<usize>,
+    /// Whether the endpoint limit enforces [`Self::first_response`] from the
+    /// moment a request is sent ([`Self::limited_by`]), so sven's own clock,
+    /// which also counts the wait for the endpoint's turn, is left to the
+    /// run's deadline.
+    first_response_after_turn: bool,
     /// Where sessions asking this model keep sven's audit trail, set by the
     /// host to a file in its run state ([`Self::with_audit_log`]).
     audit_log: Option<PathBuf>,
@@ -390,8 +395,26 @@ impl Model {
             system: None,
             sampling: None,
             declared_slots: None,
+            first_response_after_turn: false,
             audit_log: None,
         }
+    }
+
+    /// This model, asked through `limits` as many requests at once as it
+    /// declares slots, together with every other model asking `endpoint`. Its
+    /// first-byte limit then runs from the moment a request is sent and not
+    /// from the moment it asks for its turn: a server that is busy with
+    /// others' requests is not a dead one.
+    #[must_use]
+    pub fn limited_by(mut self, limits: &crate::limit::EndpointLimits, endpoint: &str) -> Self {
+        self.provider = limits.limit(
+            endpoint,
+            self.slots(),
+            self.first_response,
+            self.provider.clone(),
+        );
+        self.first_response_after_turn = true;
+        self
     }
 
     /// This model, its sessions keeping sven's audit trail in `path`.
@@ -456,7 +479,12 @@ impl Model {
     #[must_use]
     pub fn transport(&self, mut options: SolveOptions) -> SolveOptions {
         options.stream_idle = self.stream_idle;
-        options.first_response = self.first_response;
+        options.first_response = if self.first_response_after_turn {
+            // The limit is enforced by the provider once the request is sent.
+            Some(options.deadline)
+        } else {
+            self.first_response
+        };
         if self.audit_log.is_some() {
             options.audit_log.clone_from(&self.audit_log);
         }

@@ -27,7 +27,7 @@ use splinter_core::factory::execution::ModelBinding;
 use splinter_eval::verifiers::calibration::Calibration;
 use splinter_factory::execute::Models;
 use splinter_factory::resolve::resolve;
-use splinter_factory::run::{Factory, RunManifest, Services};
+use splinter_factory::run::{Factory, ItemRetry, RunManifest, Services};
 use sven_sdk::model::{CompletionRequest, ModelProvider, ResponseEvent, ResponseStream};
 
 use crate::calibration::CALIBRATED;
@@ -345,6 +345,25 @@ pub(crate) fn run_on(
     roles: &dyn Models,
     trainer: Option<&FakeTrainer>,
 ) -> (tempfile::TempDir, Result<RunManifest, String>) {
+    run_retrying(
+        repo,
+        recipe,
+        connections,
+        roles,
+        trainer,
+        ItemRetry::default(),
+    )
+}
+
+/// [`run_on`], asking an item that failed transiently again as `retry` says.
+pub(crate) fn run_retrying(
+    repo: &Repo,
+    recipe: &str,
+    connections: splinter_factory::connections::Connections,
+    roles: &dyn Models,
+    trainer: Option<&FakeTrainer>,
+    retry: ItemRetry,
+) -> (tempfile::TempDir, Result<RunManifest, String>) {
     let resolved = resolve(&repo.root, recipe, connections).unwrap();
     let backend = FakeBackend::with(Outcome::Pass);
     let services = Services {
@@ -358,6 +377,7 @@ pub(crate) fn run_on(
     let dir = tempfile::tempdir().unwrap();
     let result = Factory::open(&resolved, dir.path(), services, "test")
         .unwrap()
+        .with_item_retry(retry)
         .run()
         .map_err(|e| e.to_string());
     (dir, result)

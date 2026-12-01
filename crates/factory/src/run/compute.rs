@@ -270,11 +270,7 @@ impl<'f, 'a> Context<'f, 'a> {
             // that asks the endpoint.
             if model.declares_slots() {
                 let endpoint = served.url.as_deref().unwrap_or(&served.connection);
-                model.provider = self.factory.endpoint_limits.limit(
-                    endpoint,
-                    model.slots(),
-                    model.provider.clone(),
-                );
+                model = model.limited_by(&self.factory.endpoint_limits, endpoint);
             }
             models.insert(role.clone(), model);
         }

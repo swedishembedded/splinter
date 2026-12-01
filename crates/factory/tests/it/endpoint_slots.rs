@@ -19,10 +19,14 @@ use std::time::Duration;
 use splinter_agent::solve::Model;
 use splinter_core::factory::execution::ModelBinding;
 use splinter_factory::execute::Models;
+use splinter_factory::run::ItemRetry;
 use sven_sdk::model::{CompletionRequest, ModelProvider, ResponseEvent, ResponseStream};
 
 use crate::calibration::CALIBRATED;
-use crate::teacher_judge::{author, docs, recipe, run, run_on, Roles, FACTS, MODELS};
+use crate::repo::connections;
+use crate::teacher_judge::{
+    author, docs, items, recipe, run, run_on, run_retrying, Roles, FACTS, MODELS,
+};
 
 /// A server that answers each request after a pause and remembers the most
 /// requests it was ever asked together.
@@ -66,13 +70,19 @@ struct Classroom {
     /// What the host declares of the server; `None`: nothing, as a host that
     /// does not know the server's slots.
     slots: Option<usize>,
+    /// How long the server may take to answer a request with its first
+    /// byte; `None`: the host states no limit.
+    first_response: Option<Duration>,
     served: &'static str,
 }
 
 impl Models for Classroom {
     fn model(&self, binding: &ModelBinding) -> Result<Model, String> {
         if binding.model == self.served {
-            let model = Model::new(self.server.clone(), format!("scripted/{}", binding.model));
+            let mut model = Model::new(self.server.clone(), format!("scripted/{}", binding.model));
+            if let Some(limit) = self.first_response {
+                model = model.with_first_response(limit);
+            }
             return Ok(match self.slots {
                 Some(slots) => model.with_slots(slots),
                 None => model,
@@ -98,6 +108,7 @@ fn stages_asking_one_endpoint_together_never_exceed_its_slots() {
         others: Roles::new([("org/author", author())]),
         server: server.clone(),
         slots: Some(SLOTS),
+        first_response: None,
         served: "org/student",
     };
     let stages = "  - id: first
@@ -148,6 +159,7 @@ fn a_verdict_waiting_for_its_endpoints_turn_does_not_spend_its_deadline() {
         ]),
         server: server.clone(),
         slots: Some(1),
+        first_response: None,
         served: "org/judge",
     };
     let (dir, result) = run(
@@ -185,6 +197,7 @@ fn a_connection_that_states_its_slots_is_never_asked_more_at_once() {
         others: Roles::new([("org/author", author())]),
         server: server.clone(),
         slots: None,
+        first_response: None,
         served: "org/student",
     };
     let connections = splinter_factory::connections::Connections::parse(&format!(
@@ -219,4 +232,99 @@ fn a_connection_that_states_its_slots_is_never_asked_more_at_once() {
         "{peak} requests were with a server whose connection states {SLOTS} slots"
     );
     assert!(peak > 1, "the server was asked one request at a time");
+}
+
+/// The first-byte limit tells a dead server from a slow one, so it runs from
+/// the moment a request is sent, not from the moment it asks for the
+/// endpoint's turn: with one slot, replies a little shorter than the limit and
+/// several stages asking at once, every call is answered by its first request.
+#[test]
+fn waiting_for_the_endpoints_turn_does_not_spend_the_first_byte_limit() {
+    let server = Arc::new(Server {
+        in_flight: AtomicUsize::new(0),
+        peak: AtomicUsize::new(0),
+        pause: Duration::from_millis(700),
+        asked: AtomicUsize::new(0),
+        reply: "Nobody can say.",
+    });
+    let models = Classroom {
+        others: Roles::new([("org/author", author())]),
+        server: server.clone(),
+        slots: Some(1),
+        first_response: Some(Duration::from_secs(1)),
+        served: "org/student",
+    };
+    let stages = "  - id: first
+    uses: answer.collect
+    foreach: $stages.generated.tasks
+    inputs: { task: $item }
+    with: { model: student }
+  - id: second
+    uses: answer.collect
+    foreach: $stages.generated.tasks
+    inputs: { task: $item }
+    with: { model: student, attempts: 2 }
+";
+    // A call that fails is asked again at once, so a retry shows in `asked`.
+    let (dir, result) = run_retrying(
+        &docs(),
+        &recipe(MODELS, stages).replace("KIND", "recall"),
+        connections(),
+        &models,
+        None,
+        ItemRetry {
+            attempts: 2,
+            first_pause: Duration::from_millis(1),
+        },
+    );
+    result.unwrap();
+    let answered = items(dir.path(), "first").len() + 2 * items(dir.path(), "second").len();
+    assert!(
+        answered > 2,
+        "{answered} calls do not queue behind one slot"
+    );
+    assert_eq!(
+        server.asked.load(Ordering::SeqCst),
+        answered,
+        "{answered} calls asked: a call was asked again because its wait for the turn spent the first-byte limit"
+    );
+}
+
+/// The limit still tells a dead server from a busy one: a server that does
+/// not answer a request it was sent within the limit fails the call.
+#[test]
+fn a_server_that_does_not_answer_a_sent_request_in_the_first_byte_limit_fails_the_call() {
+    let server = Arc::new(Server {
+        in_flight: AtomicUsize::new(0),
+        peak: AtomicUsize::new(0),
+        pause: Duration::from_millis(1500),
+        asked: AtomicUsize::new(0),
+        reply: "Nobody can say.",
+    });
+    let models = Classroom {
+        others: Roles::new([("org/author", author())]),
+        server,
+        slots: Some(1),
+        first_response: Some(Duration::from_secs(1)),
+        served: "org/student",
+    };
+    let stages = "  - id: first
+    uses: answer.collect
+    foreach: $stages.generated.tasks
+    inputs: { task: $item }
+    with: { model: student }
+";
+    let (_, result) = run_retrying(
+        &docs(),
+        &recipe(MODELS, stages).replace("KIND", "recall"),
+        connections(),
+        &models,
+        None,
+        ItemRetry {
+            attempts: 1,
+            first_pause: Duration::from_millis(1),
+        },
+    );
+    let failure = result.unwrap_err();
+    assert!(failure.contains("no response headers"), "{failure}");
 }

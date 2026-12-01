@@ -370,7 +370,7 @@ fn answer(call: &Call<'_>, abort: &Abort) -> Result<Outcome, String> {
                         &prompt,
                         &environment,
                         model.provider.clone(),
-                        SolveOptions::new(Duration::from_secs(p.deadline_seconds)),
+                        model.transport(SolveOptions::new(Duration::from_secs(p.deadline_seconds))),
                     )))
                     .map_err(|_| STOPPED.to_owned())?
                     .map_err(|e| e.to_string())?;
