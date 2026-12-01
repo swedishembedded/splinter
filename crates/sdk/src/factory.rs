@@ -36,6 +36,10 @@ pub use splinter_factory::{
     registry, resolve as resolution, run, stdlib, study, templates, training, tree,
 };
 
+mod carry_out;
+
+pub use carry_out::carry_out;
+
 /// The models a run's computed stages call in process: each binding's
 /// endpoint and model, with the credential its connection names read from
 /// this process's environment.

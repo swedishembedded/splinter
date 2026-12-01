@@ -13,14 +13,12 @@ use std::path::{Path, PathBuf};
 use std::process::Command as Process;
 
 use serde::Serialize;
-use splinter_sdk::factory::backend::{ExecutionBackend, NoWorker};
 use splinter_sdk::factory::bindings::Bindings;
 use splinter_sdk::factory::resolution::Resolved;
 use splinter_sdk::factory::run::{self, Factory, RunError, RunManifest, Services, REPORT_FILE};
 use splinter_sdk::factory::templates;
-use splinter_sdk::factory::training::BrainTrainer;
 use splinter_sdk::factory::{
-    host_variable, resolve_recipe, resolve_run, trainer, worker, HostModels,
+    carry_out, host_variable, resolve_recipe, resolve_run, trainer, worker, HostModels,
 };
 use splinter_sdk::{Config, Error};
 
@@ -178,16 +176,6 @@ impl Report for Ran<'_> {
     }
 }
 
-/// The execution worker (or, on a machine that offers none, a backend that
-/// refuses with why, for a recipe that executes no attempts) and the trainer.
-fn services(config: &Config) -> (Box<dyn ExecutionBackend>, Option<BrainTrainer>) {
-    let backend: Box<dyn ExecutionBackend> = match worker(config) {
-        Ok(worker) => Box::new(worker),
-        Err(why) => Box::new(NoWorker(why.to_string())),
-    };
-    (backend, trainer(config))
-}
-
 /// Run `resolved` into `dir`.
 pub(crate) fn execute(
     config: &Config,
@@ -221,86 +209,6 @@ pub(crate) fn execute(
             Ok(Exit::Failed)
         }
     }
-}
-
-/// Carries out `resolved` in the run directory `dir` with this machine's
-/// worker and trainer: the run's manifest, or why it stopped.
-fn carry_out(
-    config: &Config,
-    resolved: &Resolved,
-    dir: &Path,
-) -> Result<Result<RunManifest, RunError>, Error> {
-    // Training, evaluating and serving a champion go through brain.
-    let needs_trainer = !resolved.champions.is_empty()
-        || resolved.plan.stages.iter().any(|s| {
-            s.operation == splinter_sdk::factory::ops::names::TRAIN
-                || s.operation == splinter_sdk::factory::ops::names::EVALUATION
-        });
-    let online = resolved
-        .plan
-        .stages
-        .iter()
-        .any(|s| s.operation == splinter_sdk::factory::run::online::ONLINE);
-    let (backend, brain) = services(config);
-    if (needs_trainer || online) && brain.is_none() {
-        return Err(refused(
-            "the recipe trains or evaluates; give brain with --brain-endpoint (and --brain-artifact-store, --brain-adapter-dir)",
-        ));
-    }
-    // An online stage's rollouts run here, as sven sessions against the
-    // version its learner serves.
-    let context = online
-        .then(|| splinter_sdk::Context::new(config.clone(), false))
-        .transpose()?;
-    let rollouts = context
-        .as_ref()
-        .and_then(|ctx| splinter_sdk::factory::online_rollouts(config, ctx));
-    // The servers an online run's watchdog evaluates on, each with the in-process rollouts that reach it.
-    let eval_rollouts: Vec<_> = match (&context, &config.brain_eval) {
-        (Some(ctx), Some(eval)) => eval
-            .urls()
-            .iter()
-            .filter_map(|url| {
-                let mut reaching = config.clone();
-                reaching.brain = eval.clone().reaching_only(url);
-                splinter_sdk::factory::online_rollouts(&reaching, ctx)
-            })
-            .collect(),
-        _ => Vec::new(),
-    };
-    let evaluation = config
-        .brain_eval
-        .clone()
-        .filter(|_| online)
-        .map(|endpoints| run::EvaluationServers {
-            endpoints,
-            rollouts: eval_rollouts.iter().map(|r| r as _).collect(),
-        });
-    let services = Services {
-        backend: backend.as_ref(),
-        trainer: brain.as_ref().map(|b| b as _),
-        models: Some(&HostModels),
-        variables: Some(&host_variable),
-        online: rollouts.as_ref().map(|r| r as _),
-        build: &config.build,
-    };
-    let mut factory =
-        Factory::open(resolved, dir, services, &owner(config)).map_err(|e| match e {
-            RunError::InputsChanged(_) | RunError::State(_) => refused(e),
-            other => refused(other),
-        })?;
-    if let Some(bound) = config.factory.concurrent_stages {
-        factory = factory.with_concurrent_stages(bound);
-    }
-    if let Some(servers) = &evaluation {
-        factory = factory.with_evaluation_servers(servers);
-    }
-    // Ctrl-C and SIGTERM stop the run as `splinter cancel` does, killing the
-    // attempts it runs, instead of exiting and leaving them running.
-    let _in_progress = splinter_sdk::interrupt::InProgress::enter();
-    let mut factory = factory.with_cancel(splinter_sdk::interrupt::interrupted);
-    let ran = factory.run();
-    Ok(ran)
 }
 
 /// The bindings a command line gives its recipe.
