@@ -503,30 +503,47 @@ fn a_judged_verdict_stands_only_above_the_calibrated_precision() {
     assert_eq!(abstained, "abstain");
 }
 
-/// A judge is another model than the one that answers; given the answering
-/// model's own identity it is refused, whatever its calibration.
+/// A judge is another model than the one it grades, whatever role names it:
+/// validation refuses a judge bound to the student's model, to the teacher's,
+/// and to the model of the answers it is calibrated on, before anything runs.
 #[test]
-fn a_judge_of_the_answering_models_identity_is_refused() {
+fn a_judge_bound_to_the_model_it_grades_is_refused_by_validation() {
     let repo = docs();
     calibration_file(&repo, 0.95);
-    let roles = Roles::new([
-        ("org/author", counter_author()),
-        (
-            "org/student",
-            Scripted::new(|_| "The pump runs at 1450 rpm.".into()),
-        ),
-    ]);
-    let models = MODELS.replace("hosted:org/judge", "brain:org/student");
-    let (_, result) = run(
-        &repo,
-        &recipe(&models, JUDGED).replace("KIND", "counterexample"),
-        &roles,
-        None,
+    let refused = |models: &str, stages: &str, mentions: &str| {
+        let why = resolve(
+            &repo.root,
+            &recipe(models, stages).replace("KIND", "counterexample"),
+            connections(),
+        )
+        .expect_err("validation refuses it")
+        .to_string();
+        assert!(why.contains("judge") && why.contains(mentions), "{why}");
+    };
+    // The student's own model under the judge's role.
+    refused(
+        &MODELS.replace("hosted:org/judge", "brain:org/student"),
+        JUDGED,
+        "model that answers",
     );
-    let why = result.unwrap_err();
-    assert!(
-        why.contains("judge") && why.contains("answering model"),
-        "{why}"
+    // The teacher's model, which a stage that makes the teacher's answers
+    // grades with.
+    let teacher = "  - id: taught
+    uses: answer.collect
+    foreach: $stages.generated.tasks
+    inputs: { task: $item, calibration: $inputs.calibration }
+    with: { model: tutor, role: teacher, judge: judge, min_precision: 0.9 }
+";
+    refused(
+        &MODELS.replace("hosted:org/judge", "hosted:org/tutor"),
+        teacher,
+        "model that answers",
+    );
+    // The model of the answers it is measured on.
+    refused(
+        &MODELS.replace("hosted:org/judge", "brain:org/student"),
+        CALIBRATED,
+        "answers it is measured on",
     );
 }
 

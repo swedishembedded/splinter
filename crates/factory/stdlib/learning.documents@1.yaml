@@ -12,7 +12,8 @@
 # the run stops at the datasets and their exports, and needs no trainer.
 #
 # The teacher, the judge and the student are roles the caller binds: no model, endpoint, path or domain is written here.
-# A role left unused still has to be bound (the judge is part of every run; bind it to any model to keep it idle).
+# Every role has to be bound, and the judge is a model other than the teacher and the student: a model does not grade
+# its own answers, and validation refuses a judge bound to either.
 # A seed that is not given is drawn and printed.
 schema: splinter.recipe/v2
 name: learning.documents

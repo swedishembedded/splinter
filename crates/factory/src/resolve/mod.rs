@@ -633,7 +633,15 @@ fn check(
             let Ok(params) = stage.params::<crate::task_ops::AnswerParams>() else {
                 return;
             };
-            for text in crate::stage_checks::answer_problems(stage, &params) {
+            for text in crate::stage_checks::answer_problems(stage, &params, compiled) {
+                problem(reader, &text);
+            }
+        }
+        crate::judge_ops::CALIBRATE => {
+            let Ok(params) = stage.params::<crate::judge_ops::CalibrateParams>() else {
+                return;
+            };
+            for text in crate::stage_checks::calibration_problems(stage, &params, compiled) {
                 problem(reader, &text);
             }
         }

@@ -99,12 +99,25 @@ pub(crate) fn authority_problems(
         .collect()
 }
 
+/// Whether the roles `a` and `b` are bound to the same model, by name or by
+/// reference.
+fn same_model(compiled: &CompiledPlan, a: &str, b: &str) -> bool {
+    a == b
+        || compiled
+            .models
+            .get(a)
+            .zip(compiled.models.get(b))
+            .is_some_and(|(a, b)| a == b)
+}
+
 /// What is wrong with an `answer.collect` stage's judge, calibration and
-/// candidate: a judge stands only on a calibration, and a model is answered
-/// by one candidate in one role.
+/// candidate: a judge stands only on a calibration, it is never the model
+/// that answers (whatever role names it), and a model is answered by one
+/// candidate in one role.
 pub(crate) fn answer_problems(
     stage: &PlannedStage,
     params: &crate::task_ops::AnswerParams,
+    compiled: &CompiledPlan,
 ) -> Vec<String> {
     let mut out = Vec::new();
     let calibrated = stage.inputs.contains_key("calibration");
@@ -116,15 +129,47 @@ pub(crate) fn answer_problems(
         (None, true) => out.push("binds a calibration and names no judge".to_owned()),
         _ => {}
     }
-    if params.judge.as_deref() == Some(params.model.as_str()) {
+    if params
+        .judge
+        .as_deref()
+        .is_some_and(|judge| same_model(compiled, judge, &params.model))
+    {
         out.push(
-            "grades with the model that answers: a model does not grade its own answers".to_owned(),
+            "its judge is the model that answers: a model does not grade its own answers"
+                .to_owned(),
         );
     }
     if params.role == crate::task_ops::Role::Teacher && stage.inputs.contains_key("candidate") {
         out.push("serves a candidate as its teacher: a teacher is shown the evidence, a candidate is examined without it".to_owned());
     }
     out
+}
+
+/// What is wrong with a `judge.calibrate` stage: its judge is the model of
+/// the answers it is measured on, which would grade its own answers.
+pub(crate) fn calibration_problems(
+    stage: &PlannedStage,
+    params: &crate::judge_ops::CalibrateParams,
+    compiled: &CompiledPlan,
+) -> Vec<String> {
+    stage
+        .sources("answers")
+        .into_iter()
+        .filter_map(|source| compiled.stages.iter().find(|s| s.id == source))
+        .filter(|upstream| upstream.operation == crate::task_ops::ANSWER)
+        .filter_map(|upstream| {
+            ops::params::<crate::task_ops::AnswerParams>(&upstream.params)
+                .ok()
+                .map(|answers| (upstream, answers))
+        })
+        .filter(|(_, answers)| same_model(compiled, &params.judge, &answers.model))
+        .map(|(upstream, _)| {
+            format!(
+                "its judge is the model of the answers it is measured on ({}): a model does not grade its own answers",
+                upstream.id
+            )
+        })
+        .collect()
 }
 
 /// What is wrong with a `dataset.project` stage: its sources, its split,
