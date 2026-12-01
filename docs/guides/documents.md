@@ -130,7 +130,13 @@ the exam and did not regress on retention. The sign test over the tasks decides
 each comparison (one pair a task, however many attempts it has: five tasks the
 candidate answers better are the least that reach 0.05); a task is compared on the
 attempts both sides answered and a verdict decided, one with none is unpaired, and
-more than `max_unpaired_share` of them makes it `inconclusive`, never a win.
+more than `max_unpaired_share` of them makes it `inconclusive`, never a win. The
+share counts attempts as well as tasks: the evaluation states the attempts it
+left out of tasks that stayed paired (`unpaired_attempt_share`), and the release holds
+the larger of the two shares to the bound. In the assessment a judge grades only if its
+calibration reaches `min_precision` on passes and on fails both, so an assessment is not
+decided by the answers a judge can condemn; the tasks whose kind only that judge grades
+are then left out of the exam up front (`task.gradable`) and listed as ungradable.
 
 ```bash
 splinter run std:learning.documents@1 --input documents=DIR \

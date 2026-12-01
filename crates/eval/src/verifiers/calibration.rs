@@ -184,6 +184,7 @@ pub struct CalibratedJudge<V> {
     inner: V,
     calibration: Calibration,
     min_precision: f64,
+    both_outcomes: bool,
 }
 
 impl<V: Verifier> CalibratedJudge<V> {
@@ -214,7 +215,19 @@ impl<V: Verifier> CalibratedJudge<V> {
             inner,
             calibration,
             min_precision,
+            both_outcomes: false,
         })
+    }
+
+    /// The judge stands only when it is precise enough on passes and on
+    /// fails, and abstains on everything otherwise. A judge that stands on
+    /// its fails alone decides a comparison by what it can condemn: the
+    /// answers it cannot credit are then left out and the rest favour
+    /// whichever arm is the briefer.
+    #[must_use]
+    pub fn on_both_outcomes(mut self) -> Self {
+        self.both_outcomes = true;
+        self
     }
 
     /// The calibration verdicts are gated by.
@@ -255,9 +268,18 @@ impl<V: Verifier> Verifier for CalibratedJudge<V> {
             "judged": judged.outcome,
             "judge": judged.evidence,
         });
-        let stands = precision.is_some_and(|p| p >= self.min_precision);
+        let precise = |measured: Option<f64>| measured.is_some_and(|p| p >= self.min_precision);
+        let stands = if self.both_outcomes {
+            precise(self.calibration.precision_pass) && precise(self.calibration.precision_fail)
+        } else {
+            precise(precision)
+        };
         if judged.outcome != Outcome::Abstain && !stands {
-            evidence["abstained"] = json!("the judge's measured precision is below the threshold");
+            evidence["abstained"] = json!(if self.both_outcomes {
+                "the judge's measured precision on passes or on fails is below the threshold"
+            } else {
+                "the judge's measured precision is below the threshold"
+            });
         }
         Ok(Finding {
             outcome: if stands {

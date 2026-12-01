@@ -44,6 +44,7 @@
 
 mod answer;
 mod generate;
+mod gradable;
 mod grading;
 
 use std::path::Path;
@@ -61,6 +62,7 @@ use splinter_store::StateRoot;
 
 pub use answer::{Answer, AnswerParams, Role, ANSWER};
 pub use generate::{Generate, GenerateParams, GENERATE};
+pub use gradable::{Gradable, GradableParams, GRADABLE};
 
 /// An admitted task in its item.
 pub(crate) const TASK_FILE: &str = "task.json";

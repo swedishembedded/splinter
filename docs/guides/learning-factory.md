@@ -162,6 +162,7 @@ outputs: { dataset: $stages.sft.dataset }
 | `knowledge.query` | `sections` | `passages` |
 | `task.generate` | `documents` (one or more) | `tasks` |
 | `answer.collect` | `task`, `calibration` (optional), `candidate` (a model, optional), `completes` (optional) | `answers` |
+| `task.gradable` | `tasks`, `calibration` (optional) | `tasks` |
 | `judge.calibrate` | `answers` (one or more) | `calibration` |
 | `environment.build` | `documents` (optional) | `environments` |
 | `environment.qualify` | `environments`, `attempts` | `environments` |

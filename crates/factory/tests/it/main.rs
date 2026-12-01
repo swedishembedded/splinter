@@ -45,6 +45,7 @@ mod import;
 mod in_process_eval;
 mod interrupted_runs;
 mod interventions;
+mod judge_gates;
 mod knowledge;
 mod lineage;
 mod machine_config;

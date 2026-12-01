@@ -111,6 +111,13 @@ pub struct AnswerParams {
     /// needs to stand; below it the judge abstains.
     #[serde(default = "min_precision")]
     pub min_precision: f64,
+    /// Whether the judge stands only when it reaches `min_precision` on
+    /// passes and on fails both, abstaining on everything otherwise. An
+    /// assessment sets it: a judge that stands on its fails alone leaves
+    /// the long correct answers it cannot credit undecided, and what is
+    /// decided then favours the arm that answers tersely.
+    #[serde(default)]
+    pub judge_both_outcomes: bool,
 }
 
 /// The `answer.collect` operation.
@@ -217,6 +224,11 @@ fn calibrated_judge(
         p.min_precision,
     )
     .map_err(|e| format!("the calibration is not of judge role {role}: {e}"))?;
+    let gated = if p.judge_both_outcomes {
+        gated.on_both_outcomes()
+    } else {
+        gated
+    };
     Ok(Some(Box::new(gated)))
 }
 

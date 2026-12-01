@@ -47,6 +47,7 @@ fn the_registry_holds_exactly_the_documented_operations() {
         "source.split",
         "task.anchor",
         "task.generate",
+        "task.gradable",
         "task.mutate",
         "task.split",
         "tasks.pin",

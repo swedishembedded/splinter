@@ -531,7 +531,7 @@ fn a_teachers_answer_never_enters_a_reward_dataset() {
     assert!(excluded.contains("teacher_solve"), "{excluded}");
 }
 
-const JUDGED: &str = "  - id: judged
+pub(crate) const JUDGED: &str = "  - id: judged
     uses: answer.collect
     foreach: $stages.generated.tasks
     inputs: { task: $item, calibration: $inputs.calibration }

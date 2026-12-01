@@ -635,6 +635,20 @@ Each has a spec written first and seen failing on the code it fixes.
   `document_learning::a_terse_candidate_does_not_win_over_attempts_the_base_left_undecided`
   (the target gate read `improved` before; the unit spec is
   `release::retention_spec::attempts_left_out_count_toward_the_unpaired_bound`).
+- A judge that stood on its fails alone decided exams by what it could
+  condemn: at pass precision 0.48 and fail precision 1.00 it kept its fails and
+  abstained on passes, so the slots left decided were mostly fails. In the
+  assessment's answer stages a judge now stands only when it reaches
+  `min_precision` on passes and on fails both (`answer.collect`
+  `judge_both_outcomes`, `CalibratedJudge::on_both_outcomes`), and the new
+  `task.gradable` stage, decided from the calibration and each task's kind
+  alone, leaves out of the exam and the transfer tasks the tasks whose kind only
+  that judge grades, listing them as ungradable among its rejected items. Tests:
+  `teacher_judge::a_judge_below_the_precision_on_one_outcome_abstains_entirely_where_both_are_required`
+  (a fail judged at pass precision 0.48 stood before: `unknown field` at the
+  parameter, then `fail` against `abstain`),
+  `teacher_judge::tasks_no_verifier_can_decide_are_left_out_of_an_exam_and_listed`
+  (the imprecise judge kept the task when the exclusion was disabled).
 - A lock could pin a commit its dependency's remote does not hold: the lock
   gate read only the source's URL prefix, and `Cargo.lock` pinned a sven
   revision that is not an ancestor of the checkout's `origin/main`. Gate

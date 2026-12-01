@@ -90,7 +90,7 @@ impl OperationSpec for Flatten {
 }
 
 /// Links `from` (a tree, or one file) to `to`.
-fn link(from: &Path, to: &Path) -> Result<(), String> {
+pub(crate) fn link(from: &Path, to: &Path) -> Result<(), String> {
     if from.is_dir() {
         return link_tree(from, to).map_err(|e| e.to_string());
     }

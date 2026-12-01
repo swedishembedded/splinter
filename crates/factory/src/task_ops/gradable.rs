@@ -1,0 +1,174 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright (c) 2026 Martin Schröder <info@swedishembedded.com>
+//
+// Swedish Embedded AB implements evaluations that decide, before anything is
+// asked, which questions a grader can settle, for its clients. If your team
+// needs expertise in exams whose grading is measured before it is trusted,
+// you can procure our services by sending an email to
+// info@swedishembedded.com.
+
+//! `task.gradable`: the tasks of a collection that an exam can grade.
+//!
+//! A task whose kind names a verifier other than a judge is graded by code,
+//! which may abstain on an answer but can decide. A task whose kind is graded
+//! by a judge alone has no deciding verifier unless the judge's calibration
+//! reaches `min_precision` on passes and on fails; where it does not, an exam
+//! that kept the task would be decided by the answers the judge happened to
+//! condemn, and left to the briefer arm. Such a task is listed as ungradable
+//! among the rejected items and left out up front, decided from the
+//! calibration and the task's kind and never from an outcome.
+
+use schemars::{schema_for, JsonSchema};
+use serde::{Deserialize, Serialize};
+use serde_json::Value;
+use splinter_core::experience::Task;
+use splinter_core::factory::items::{Item, ItemIndex, Rejection, ITEMS_FILE};
+use splinter_core::factory::operation::{ArtifactKind, OperationDescriptor, Port};
+use splinter_eval::verifiers::calibration::DEFAULT_MIN_PRECISION;
+use splinter_knowledge::tasks::VerifierKind;
+
+use super::grading::item_kind;
+use super::TASK_FILE;
+use crate::collection_ops::link;
+use crate::execute::{Call, Execute, Outcome};
+use crate::judge_ops::{read_calibration, CALIBRATION_FILE, SKIPPED_FILE};
+use crate::knowledge_ops::{descriptor, port, read_index, write};
+use crate::registry::OperationSpec;
+
+/// `task.gradable`.
+pub const GRADABLE: &str = "task.gradable";
+
+fn min_precision() -> f64 {
+    DEFAULT_MIN_PRECISION
+}
+
+/// `task.gradable`'s parameters.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct GradableParams {
+    /// The precision a judge needs on its passes and on its fails to be a
+    /// verifier that decides.
+    #[serde(default = "min_precision")]
+    pub min_precision: f64,
+}
+
+fn gradable_params(value: &Value) -> Result<GradableParams, String> {
+    serde_json::from_value(value.clone()).map_err(|e| e.to_string())
+}
+
+/// The `task.gradable` operation.
+pub struct Gradable;
+
+impl OperationSpec for Gradable {
+    fn descriptor(&self) -> OperationDescriptor {
+        descriptor(
+            GRADABLE,
+            "the tasks an exam can grade: those code decides, and those a judge decides where it is precise on passes and on fails",
+            vec![
+                port("tasks", ArtifactKind::Files),
+                Port {
+                    optional: true,
+                    ..port("calibration", ArtifactKind::Files)
+                },
+            ],
+            port("tasks", ArtifactKind::Files),
+            serde_json::to_value(schema_for!(GradableParams)).unwrap_or(Value::Null),
+        )
+    }
+
+    fn check(&self, value: &Value) -> Result<(), String> {
+        let p = gradable_params(value)?;
+        if !(0.0..=1.0).contains(&p.min_precision) {
+            return Err(format!(
+                "min_precision {} is not in [0, 1]",
+                p.min_precision
+            ));
+        }
+        Ok(())
+    }
+
+    fn executor(&self) -> Option<&dyn Execute> {
+        Some(self)
+    }
+}
+
+/// Whether the judge the calibration `view` measured decides: it is precise
+/// enough on passes and on fails, and says why it is not otherwise. A
+/// calibration the run left out, or none bound, measured no judge.
+fn judge_decides(view: Option<&std::path::Path>, min: f64) -> Result<(), String> {
+    let Some(view) = view else {
+        return Err("no calibration is bound".into());
+    };
+    if view.join(SKIPPED_FILE).is_file() && !view.join(CALIBRATION_FILE).is_file() {
+        return Err("the judge was not calibrated".into());
+    }
+    let calibration = read_calibration(view)?;
+    let measured =
+        |precision: Option<f64>| precision.map_or("unmeasured".to_owned(), |p| format!("{p:.2}"));
+    let precise = |precision: Option<f64>| precision.is_some_and(|p| p >= min);
+    if precise(calibration.precision_pass) && precise(calibration.precision_fail) {
+        Ok(())
+    } else {
+        Err(format!(
+            "the judge's precision is {} on passes and {} on fails, and {min:.2} is needed on both",
+            measured(calibration.precision_pass),
+            measured(calibration.precision_fail)
+        ))
+    }
+}
+
+impl Execute for Gradable {
+    fn implementation(&self) -> String {
+        format!("{GRADABLE} 1")
+    }
+
+    fn execute(&self, call: &Call<'_>) -> Result<Outcome, String> {
+        let p = gradable_params(call.params)?;
+        let view = call
+            .inputs
+            .get("tasks")
+            .and_then(|v| v.first())
+            .ok_or("tasks is not bound")?;
+        let judge = judge_decides(
+            call.inputs
+                .get("calibration")
+                .and_then(|v| v.first())
+                .map(std::path::PathBuf::as_path),
+            p.min_precision,
+        );
+        let (mut items, mut rejected) = (Vec::new(), Vec::new());
+        let index = read_index(view)?;
+        rejected.extend(index.rejected);
+        for item in index.items {
+            let dir = view.join(&item.path);
+            let path = dir.join(TASK_FILE);
+            let text =
+                std::fs::read_to_string(&path).map_err(|e| format!("{}: {e}", path.display()))?;
+            let task: Task =
+                serde_json::from_str(&text).map_err(|e| format!("{}: {e}", path.display()))?;
+            let kind = item_kind(&dir, &task).map_err(|e| format!("{}: {e}", item.id))?;
+            let decided_by_code = kind.verifiers.iter().any(|v| *v != VerifierKind::Judged);
+            match (&judge, decided_by_code) {
+                (_, true) | (Ok(()), false) => {
+                    link(&dir, &call.out.join(&item.id))?;
+                    items.push(Item {
+                        path: item.id.clone(),
+                        id: item.id,
+                    });
+                }
+                (Err(why), false) => rejected.push(Rejection {
+                    id: item.id,
+                    reason: format!(
+                        "ungradable: its kind {} is graded by a judge alone, and {why}",
+                        kind.name
+                    ),
+                }),
+            }
+        }
+        write(
+            &call.out.join(ITEMS_FILE),
+            &ItemIndex::new(items, rejected).map_err(|e| e.to_string())?,
+        )?;
+        Ok(Outcome::Produced)
+    }
+}

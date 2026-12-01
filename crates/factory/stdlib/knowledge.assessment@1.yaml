@@ -8,7 +8,11 @@
 # wait for. Retention: tasks built by code that have nothing to do with the documents (arithmetic and
 # format), so a candidate that forgot what the base could do shows. Each is the paired sign test over the tasks (one pair a
 # task, whatever its attempts): a task only one side answered, or that no verdict decides, is unpaired, and leaves the
-# comparison inconclusive beyond what the release allows, rather than counting for or against the candidate. The judge grades the kinds code cannot, as calibrated.
+# comparison inconclusive beyond what the release allows, rather than counting for or against the candidate. The judge grades
+# the kinds code cannot, and only where its calibration reaches `min_precision` on passes and on fails both: a judge that
+# stands on its fails alone leaves the long correct answers it cannot credit undecided, and what is decided then favours
+# the arm that answers tersely. A task whose kind only that judge grades is left out of the exam up front, from the
+# calibration and the kind, and listed as ungradable in the stage that makes the exam.
 schema: splinter.recipe/v2
 name: knowledge.assessment
 summary: a candidate against its base on the exam, on unseen documents and on retention tasks, by paired comparison
@@ -30,30 +34,40 @@ stages:
   - id: anchor
     uses: task.anchor
     with: { seed: $params.seed, count: $params.anchors }
+  - id: gradable_exam
+    uses: task.gradable
+    inputs: { tasks: $inputs.exam, calibration: $inputs.calibration }
+    with: { min_precision: $params.min_precision }
+  - id: gradable_transfer
+    uses: task.gradable
+    inputs: { tasks: $inputs.transfer, calibration: $inputs.calibration }
+    with: { min_precision: $params.min_precision }
   - id: base_exam
     uses: answer.collect
-    foreach: $inputs.exam
+    foreach: $stages.gradable_exam.tasks
     inputs: { task: $item, calibration: $inputs.calibration }
     with: { model: student, judge: judge, attempts: $params.attempts, min_precision: $params.min_precision,
-            deadline_seconds: $params.deadline_seconds }
+            judge_both_outcomes: true, deadline_seconds: $params.deadline_seconds }
   - id: candidate_exam
     uses: answer.collect
-    foreach: $inputs.exam
+    foreach: $stages.gradable_exam.tasks
     inputs: { task: $item, calibration: $inputs.calibration, candidate: $inputs.candidate }
     with: { model: student, judge: judge, attempts: $params.attempts, min_precision: $params.min_precision,
-            deadline_seconds: $params.deadline_seconds }
+            judge_both_outcomes: true, deadline_seconds: $params.deadline_seconds }
   - id: base_transfer
     uses: answer.collect
-    foreach: $inputs.transfer
+    foreach: $stages.gradable_transfer.tasks
     inputs: { task: $item, calibration: $inputs.calibration }
     with: { model: student, open_book: true, judge: judge, attempts: $params.attempts,
-            min_precision: $params.min_precision, deadline_seconds: $params.deadline_seconds }
+            min_precision: $params.min_precision,
+            judge_both_outcomes: true, deadline_seconds: $params.deadline_seconds }
   - id: candidate_transfer
     uses: answer.collect
-    foreach: $inputs.transfer
+    foreach: $stages.gradable_transfer.tasks
     inputs: { task: $item, calibration: $inputs.calibration, candidate: $inputs.candidate }
     with: { model: student, open_book: true, judge: judge, attempts: $params.attempts,
-            min_precision: $params.min_precision, deadline_seconds: $params.deadline_seconds }
+            min_precision: $params.min_precision,
+            judge_both_outcomes: true, deadline_seconds: $params.deadline_seconds }
   - id: base_anchor
     uses: answer.collect
     foreach: $stages.anchor.tasks

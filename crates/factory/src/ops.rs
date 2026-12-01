@@ -38,6 +38,7 @@
 //! | `knowledge.query` | `sections` | `passages` ([`crate::knowledge_ops`]) |
 //! | `task.generate` | `documents` (files, many) | `tasks` ([`crate::task_ops`]) |
 //! | `answer.collect` | `task`, `calibration` (optional), `candidate` (model, optional), `completes` (optional) | `answers` ([`crate::task_ops`]) |
+//! | `task.gradable` | `tasks`, `calibration` (optional) | `tasks` ([`crate::task_ops`]) |
 //! | `judge.calibrate` | `answers` (files, many) | `calibration` ([`crate::judge_ops`]) |
 //! | `dataset.export` | `dataset` | `export` (files; [`crate::export_op`]) |
 //! | `environment.build` | `documents` (files, optional) | `environments` ([`crate::env_ops`]) |
@@ -491,6 +492,7 @@ pub fn registry() -> Registry {
         .with(crate::knowledge_ops::Query)
         .with(crate::task_ops::Generate)
         .with(crate::task_ops::Answer)
+        .with(crate::task_ops::Gradable)
         .with(crate::judge_ops::Calibrate)
         .with(crate::export_op::Export)
         .with(crate::env_ops::Build)
