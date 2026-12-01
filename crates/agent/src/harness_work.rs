@@ -125,6 +125,9 @@ pub async fn solve_harness_in_workspace(
             offered_snapshot: offered.snapshot,
         });
     }
+    // The turn at the server is waited for before the run's deadline starts,
+    // and every request of the run goes out under it.
+    let (_turn, model) = crate::solve::admitted(model, &options.solve).await?;
     let scratch = tempfile::tempdir().map_err(|source| SandboxError::Io {
         path: "temporary directory".into(),
         source,

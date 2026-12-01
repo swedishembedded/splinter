@@ -645,6 +645,19 @@ pub(crate) async fn admit(options: &SolveOptions) -> Result<Option<Admission>, C
     }
 }
 
+/// `model` and the turn `options` take for a call: the turn at the server
+/// ([`admit`]) and, under it, the provider the call sends its requests
+/// through (`model` itself when its model is not limited). The call holds the
+/// turn until the returned [`Admission`] is dropped.
+pub(crate) async fn admitted(
+    model: Arc<dyn ModelProvider>,
+    options: &SolveOptions,
+) -> Result<(Option<Admission>, Arc<dyn ModelProvider>), CallError> {
+    let admission = admit(options).await?;
+    let provider = admission.as_ref().map_or(model, Admission::provider);
+    Ok((admission, provider))
+}
+
 /// What sven reports when a model's replies were all empty.
 const EMPTY_REPLY: &str = "model returned no content and no tool calls";
 

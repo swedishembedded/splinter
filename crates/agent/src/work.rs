@@ -544,6 +544,9 @@ pub async fn solve_in_workspace(
             offered_snapshot: offered.snapshot,
         });
     }
+    // The turn at the server is waited for before the episode's deadline
+    // starts, and every request of the episode goes out under it.
+    let (_turn, model) = crate::solve::admitted(model, &options.solve).await?;
     // A solver of a repository works under the coding-agent prompt unless the
     // model it is asked for brings one of its own (a policy trained to be a
     // person); what it was held to is recorded with the attempt.
