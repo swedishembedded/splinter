@@ -22,6 +22,10 @@ serde = { workspace = true }
 serde_json = { workspace = true }
 
 [dev-dependencies]
+# The scripted OpenAI-compatible endpoint and training service the document tests run the binary against.
+splinter-core = { workspace = true }
+splinter-knowledge = { workspace = true }
+splinter-model = { workspace = true, features = ["scripted"] }
 tempfile = { workspace = true }
 
 [lints]

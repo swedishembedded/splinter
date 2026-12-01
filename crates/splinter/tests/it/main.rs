@@ -9,6 +9,7 @@
 
 mod absorb_json;
 mod archived_revision;
+mod documents_cli;
 mod factory_cli;
 mod first_run;
 mod harbor_episodes_cli;

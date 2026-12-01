@@ -4958,6 +4958,9 @@ dependencies = [
  "clap",
  "serde",
  "serde_json",
+ "splinter-core",
+ "splinter-knowledge",
+ "splinter-model",
  "splinter-sdk",
  "tempfile",
 ]
