@@ -63,6 +63,11 @@ pub(crate) struct Scripted {
     /// With `refuses_over`, the one kind whose requests it refuses: a server
     /// whose gate counts the prompts of other kinds smaller.
     pub(crate) refuses_kind: Option<&'static str>,
+    /// The one kind whose requests fail for a reason that is not the size of
+    /// the window, as a server that resets the connection does.
+    pub(crate) fails_kind: Option<&'static str>,
+    /// Every request the server was sent, those it refused or failed too.
+    pub(crate) attempts: Arc<Mutex<Vec<String>>>,
 }
 
 impl Scripted {
@@ -74,6 +79,8 @@ impl Scripted {
             served_context_tokens: None,
             refuses_over: None,
             refuses_kind: None,
+            fails_kind: None,
+            attempts: Arc::default(),
         }
     }
 }
@@ -96,6 +103,13 @@ impl ModelProvider for Scripted {
         let shown = serde_json::to_string(&request.messages).unwrap_or_default();
         let tokens: usize = request.messages.iter().map(Message::approx_tokens).sum();
         self.estimates.lock().unwrap().push(tokens * 11 / 10);
+        self.attempts.lock().unwrap().push(shown.clone());
+        if self
+            .fails_kind
+            .is_some_and(|kind| shown.contains(&format!("of the kind \\\"{kind}\\\"")))
+        {
+            anyhow::bail!("the server closed the connection before it answered");
+        }
         if let Some(context) = self
             .refuses_over
             .filter(|c| tokens * 11 / 10 > *c as usize - 256)
@@ -126,6 +140,8 @@ pub(crate) struct Room {
     student: Arc<Scripted>,
     pub(crate) requests: Arc<Mutex<Vec<String>>>,
     pub(crate) estimates: Arc<Mutex<Vec<usize>>>,
+    /// Every request the teacher was sent, those it refused or failed too.
+    pub(crate) attempts: Arc<Mutex<Vec<String>>>,
 }
 
 impl Room {
@@ -156,6 +172,7 @@ impl Room {
         let answer = answer.to_owned();
         Self {
             estimates: Arc::clone(&teacher.estimates),
+            attempts: Arc::clone(&teacher.attempts),
             teacher: Arc::new(teacher),
             student: Arc::new(Scripted::new(Arc::new(move |_| answer.clone()))),
             requests,

@@ -100,13 +100,19 @@ pub enum GenerateError {
     /// The requests of some kinds failed while the others were answered:
     /// what those admitted is kept, so that a caller that can ask the failed
     /// kinds again (over a narrower window, say) asks only them.
-    #[error("{error}")]
+    #[error("{}", first_failure(.failed))]
     Partial {
-        /// The kinds whose requests failed, in the order of the kinds.
-        refused: Vec<String>,
-        /// Why the first of them failed.
-        error: Box<GenerateError>,
+        /// The kinds whose requests failed, each with why, in the order of
+        /// the kinds.
+        failed: Vec<(String, GenerateError)>,
         /// What the kinds that were answered produced.
         answered: Box<super::GenerationReport>,
     },
+}
+
+/// Why the first of `failed` failed.
+fn first_failure(failed: &[(String, GenerateError)]) -> String {
+    failed
+        .first()
+        .map_or_else(String::new, |(_, error)| error.to_string())
 }

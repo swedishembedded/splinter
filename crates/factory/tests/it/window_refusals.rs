@@ -120,11 +120,10 @@ fn a_refused_kind_is_asked_again_over_half_the_room_and_the_others_are_not() {
     );
 }
 
-/// The stage's request limit holds over the narrower windows a refusal makes:
-/// a window the server refuses is shown again within `max_requests`, not
-/// split into as many requests as its sections need, so a limit that bounds
-/// what a document costs still bounds it when the server's context is
-/// smaller than the model's.
+/// The stage's request limit bounds the document, not each split of it: the
+/// windows a refusal shows again are asked within `max_requests` together with
+/// the ones asked before, so a limit that bounds what a document costs still
+/// bounds it when the server's context is smaller than the model's.
 #[test]
 fn max_requests_holds_over_the_narrower_windows_of_a_refusal() {
     let asked = |extra: &str| {
@@ -138,16 +137,68 @@ fn max_requests_holds_over_the_narrower_windows_of_a_refusal() {
         repo.write("documents/pumps.txt", &long_document());
         let dir = tempfile::tempdir().unwrap();
         run_in(&repo, &recipe, &room, dir.path()).unwrap();
-        let requests = room.requests.lock().unwrap().len();
+        let requests = room.attempts.lock().unwrap().len();
         requests
     };
     let unlimited = asked(", sections_per_request: 3");
     let limited = asked(", sections_per_request: 3, max_requests: 1");
-    // One window, shown again at each halving of the room until the server
-    // takes it: 16000, 8000 and 4000 tokens.
-    assert!(limited <= 3, "{limited} requests under max_requests: 1");
+    // The window the limit allows was asked, refused, and that was the one
+    // request the document was allowed.
+    assert!(limited <= 1, "{limited} requests under max_requests: 1");
     assert!(
         unlimited > limited,
         "without the limit the document takes more: {unlimited} against {limited}"
     );
+}
+
+/// Two windows are all a document may be asked, each a request of every kind,
+/// whatever a refusal of one kind shows again.
+#[test]
+fn max_requests_bounds_the_whole_document_when_one_kind_is_refused() {
+    let room = Room::serving(pump_teacher(), "Any answer.", |teacher| {
+        teacher.context_tokens = Some(16_000);
+        teacher.refuses_over = Some(4500);
+        teacher.refuses_kind = Some("rating");
+    });
+    let repo = Repo::new();
+    repo.write("catalogues/plant.yaml", PLANT_TWO);
+    repo.write("documents/pumps.txt", &long_document());
+    let recipe = single(
+        "catalogues/plant.yaml",
+        ", sections_per_request: 3, max_requests: 2",
+    );
+    let dir = tempfile::tempdir().unwrap();
+    run_in(&repo, &recipe, &room, dir.path()).unwrap();
+    let asked = room.attempts.lock().unwrap().len();
+    // Two windows, each a request of the two kinds.
+    assert!(asked <= 4, "{asked} requests under max_requests: 2");
+}
+
+/// A kind whose request failed for a reason other than the size of the window
+/// is not asked again as though it had been refused for it: the failure is
+/// the document's, whichever kind came first.
+#[test]
+fn a_kind_that_failed_for_another_reason_is_not_asked_again_beside_a_refused_one() {
+    let room = Room::serving(pump_teacher(), "Any answer.", |teacher| {
+        teacher.context_tokens = Some(16_000);
+        teacher.refuses_over = Some(4500);
+        // The kinds are asked in the order of their names.
+        teacher.refuses_kind = Some("rating");
+        teacher.fails_kind = Some("setpoint");
+    });
+    let repo = Repo::new();
+    repo.write("catalogues/plant.yaml", PLANT_TWO);
+    repo.write("documents/pumps.txt", &long_document());
+    let recipe = single("catalogues/plant.yaml", ", sections_per_request: 3");
+    let dir = tempfile::tempdir().unwrap();
+    let failure = run_in(&repo, &recipe, &room, dir.path()).unwrap_err();
+    assert!(failure.contains("closed the connection"), "{failure}");
+    let failed = room
+        .attempts
+        .lock()
+        .unwrap()
+        .iter()
+        .filter(|shown| shown.contains("of the kind \\\"setpoint\\\""))
+        .count();
+    assert_eq!(failed, 1, "the failed kind was asked again");
 }

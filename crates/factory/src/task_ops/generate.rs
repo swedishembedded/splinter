@@ -347,7 +347,14 @@ fn generate(call: &Call<'_>, abort: &Abort) -> Result<Outcome, String> {
                 kinds: kinds.clone(),
             })
             .collect();
+        // The windows asked of the document, refused ones included: what
+        // `max_requests` bounds, however many splits a refusal makes.
+        let mut windows_asked = 0;
         while let Some(window) = pending.pop_front() {
+            if p.max_requests.is_some_and(|most| windows_asked >= most) {
+                break;
+            }
+            windows_asked += 1;
             let Window {
                 shown,
                 context,
@@ -366,34 +373,51 @@ fn generate(call: &Call<'_>, abort: &Abort) -> Result<Outcome, String> {
             {
                 Ok(report) => (report, None),
                 // The context is less than it was taken to be: the kinds the
-                // server refused are asked again over windows of half the
-                // room, and the others keep the replies they were given.
-                Err(GenerateError::Partial {
-                    refused,
-                    error,
-                    answered,
-                }) if rewindowed < MAX_REWINDOWS && is_context_refusal(&format!("{error:#}")) => {
-                    (*answered, Some((refused, error)))
+                // server refused for it are asked again over windows of half
+                // the room, and the others keep the replies they were given.
+                // A kind that failed for another reason (a timeout, a closed
+                // connection) fails the document as that, not as a refusal.
+                Err(GenerateError::Partial { failed, answered }) if rewindowed < MAX_REWINDOWS => {
+                    if let Some((kind, error)) = failed
+                        .iter()
+                        .find(|(_, error)| !is_context_refusal(&format!("{error:#}")))
+                    {
+                        return Err(format!("{document}: {kind}: {error}"));
+                    }
+                    (*answered, Some(failed))
                 }
                 Err(e) => return Err(format!("{document}: {e}")),
             };
-            if let Some((refused, error)) = refused {
+            if let Some(failed) = refused {
                 let smaller = context / 2;
+                let refused: Vec<&str> = failed.iter().map(|(kind, _)| kind.as_str()).collect();
+                let error = failed.first().map(|(_, error)| error.to_string());
+                let error = error.unwrap_or_default();
                 let again: Vec<&TaskKind> = asked_kinds
                     .iter()
                     .copied()
-                    .filter(|kind| refused.contains(&kind.name))
+                    .filter(|kind| refused.contains(&kind.name.as_str()))
                     .collect();
-                let narrower = generator_for(smaller)
-                    .shown_windows(&shown, &again, per_request, p.max_requests, Some(smaller))
-                    .map_err(|e| format!("{document}: {error}; over half the room: {e}"))?;
-                for shown in narrower.into_iter().rev() {
-                    pending.push_front(Window {
-                        shown,
-                        context: smaller,
-                        rewindowed: rewindowed + 1,
-                        kinds: again.clone(),
-                    });
+                let remaining = p.max_requests.map(|most| most - windows_asked);
+                if remaining == Some(0) {
+                    for kind in &again {
+                        rejected.push(json!({
+                            "document": document, "kind": kind.name, "reason": "Unasked",
+                            "detail": "refused for the size of its window, and max_requests leaves no request to ask it over a narrower one",
+                        }));
+                    }
+                } else {
+                    let narrower = generator_for(smaller)
+                        .shown_windows(&shown, &again, per_request, remaining, Some(smaller))
+                        .map_err(|e| format!("{document}: {error}; over half the room: {e}"))?;
+                    for shown in narrower.into_iter().rev() {
+                        pending.push_front(Window {
+                            shown,
+                            context: smaller,
+                            rewindowed: rewindowed + 1,
+                            kinds: again.clone(),
+                        });
+                    }
                 }
             }
             for rejection in &report.rejections {

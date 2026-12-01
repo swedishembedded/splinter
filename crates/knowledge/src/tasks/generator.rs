@@ -451,16 +451,13 @@ impl ModelTaskGenerator {
             }
         }
         let report = self.admit_answered(source, answered).await?;
-        let mut failed = failed.into_iter();
-        match failed.next() {
-            None => Ok(report),
-            Some((first, error)) => Err(GenerateError::Partial {
-                refused: std::iter::once(first)
-                    .chain(failed.map(|(kind, _)| kind))
-                    .collect(),
-                error: Box::new(error),
+        if failed.is_empty() {
+            Ok(report)
+        } else {
+            Err(GenerateError::Partial {
+                failed,
                 answered: Box::new(report),
-            }),
+            })
         }
     }
 
