@@ -381,13 +381,18 @@ fn an_executable_pass_outranks_a_judged_fail_through_the_store() {
     let id = store.put(&exp).unwrap();
 
     let rt = runtime();
+    let judge = judge(ScriptedJudge::new(always_fails), &rt);
     let verifiers = Strongest::new(vec![
-        Box::new(ExecutableVerifier::new(vec![env])),
-        Box::new(judge(ScriptedJudge::new(always_fails), &rt)),
+        Box::new(ExecutableVerifier::new(vec![env])) as Box<dyn Verifier>
     ]);
     let report = verify_and_annotate(&store, &verifiers, &task, &exp).unwrap();
     assert!(report.errors.is_empty(), "{:?}", report.errors);
-    assert_eq!(report.annotations.len(), 2);
+    assert_eq!(report.annotations.len(), 1);
+    // A judge asked anyway (by a person's hand, not by `Strongest`, which
+    // leaves it out where code has decided) is outranked by the store.
+    store
+        .annotate(&annotation(&judge, &task, &exp).unwrap())
+        .unwrap();
 
     let log = store.annotations(&id).unwrap();
     assert_eq!(log.annotations.len(), 2);
