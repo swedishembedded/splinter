@@ -77,8 +77,14 @@ impl TaskProposer for Refused {
     }
 }
 
-fn document() -> SourceText {
-    let dir = std::env::temp_dir().join(format!("splinter-fit-{}", std::process::id()));
+/// The directory of the sources a test of this file keeps, one for each test
+/// (they run beside each other in one process).
+fn fit_dir(test: &str) -> std::path::PathBuf {
+    std::env::temp_dir().join(format!("splinter-fit-{}-{test}", std::process::id()))
+}
+
+fn document(test: &str) -> SourceText {
+    let dir = fit_dir(test);
     let _ = std::fs::remove_dir_all(&dir);
     let store = SourceStore::new(&splinter_store::workspace::Workspace::at(&StateRoot::new(
         dir,
@@ -109,7 +115,7 @@ fn document() -> SourceText {
 
 #[tokio::test]
 async fn a_request_stays_within_the_context_however_many_corrections_the_retries_carry() {
-    let text = document();
+    let text = document("corrections");
     let catalogue = Catalogue::builtin();
     let kinds: Vec<_> = ["recall", "explain"]
         .iter()
@@ -120,7 +126,7 @@ async fn a_request_stays_within_the_context_however_many_corrections_the_retries
         estimates: Mutex::new(Vec::new()),
     });
     let store = SourceStore::new(&splinter_store::workspace::Workspace::at(&StateRoot::new(
-        std::env::temp_dir().join(format!("splinter-fit-{}", std::process::id())),
+        fit_dir("corrections"),
     )));
     let generator = ModelTaskGenerator::new(model.clone(), store);
     let windows = generator
@@ -161,4 +167,61 @@ async fn a_request_stays_within_the_context_however_many_corrections_the_retries
         *worst <= budget,
         "a request cost {worst} tokens of the {budget} the context leaves for input"
     );
+}
+
+/// A model that records the longest reply each request lets it write.
+struct Capped {
+    caps: Mutex<Vec<Option<u64>>>,
+}
+
+#[async_trait]
+impl TaskProposer for Capped {
+    fn identity(&self) -> &str {
+        "capped"
+    }
+
+    async fn propose(&self, request: &ProposalRequest<'_>) -> Result<Proposed, ProposeError> {
+        self.caps.lock().unwrap().push(request.max_output_tokens);
+        Ok(Proposed::Declined {
+            rejection: Rejection::WrongForm,
+            detail: "scripted".into(),
+        })
+    }
+}
+
+/// A generator told its model's context asks for no longer a reply than the
+/// room its windows leave: a server refuses a request whose prompt and
+/// reply together exceed the context, whatever the generator's own cap.
+#[tokio::test]
+async fn a_request_asks_for_no_longer_a_reply_than_the_context_leaves_beside_its_window() {
+    let text = document("reply");
+    let catalogue = Catalogue::builtin();
+    let kinds = [catalogue.get("recall").unwrap()];
+    let model = Arc::new(Capped {
+        caps: Mutex::new(Vec::new()),
+    });
+    let store = SourceStore::new(&splinter_store::workspace::Workspace::at(&StateRoot::new(
+        fit_dir("reply"),
+    )));
+    let generator =
+        ModelTaskGenerator::new(model.clone(), store).with_context(Some(CONTEXT_TOKENS as u32));
+    let window = generator
+        .shown_windows(&text, &kinds, 50, None, Some(CONTEXT_TOKENS as u32))
+        .unwrap()
+        .remove(0);
+    generator
+        .generate_avoiding(&window, &kinds, &BTreeMap::new(), &[])
+        .await
+        .unwrap();
+
+    let usable = CONTEXT_TOKENS - MIN_REPLY_TOKENS;
+    let caps = model.caps.lock().unwrap().clone();
+    assert!(!caps.is_empty());
+    for cap in caps {
+        let cap = cap.expect("a request names the reply it allows");
+        assert!(
+            cap <= (usable / REPLY_SHARE) as u64,
+            "{cap} tokens of reply asked for in a context of {CONTEXT_TOKENS}"
+        );
+    }
 }

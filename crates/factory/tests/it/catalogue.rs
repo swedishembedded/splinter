@@ -53,6 +53,13 @@ struct Scripted {
     /// What each request was estimated to cost, as a server's input gate
     /// counts it: a quarter of the characters, with a tenth over.
     estimates: Arc<Mutex<Vec<usize>>>,
+    /// What the server says it holds when asked, as brain lists it on its
+    /// models; the provider's own cache of it (`context_tokens`) may be empty
+    /// still.
+    served_context_tokens: Option<u32>,
+    /// The context of a server that refuses a request over it, as the
+    /// client's own gate does, though it advertises none.
+    refuses_over: Option<u32>,
 }
 
 impl Scripted {
@@ -61,6 +68,8 @@ impl Scripted {
             reply,
             context_tokens: None,
             estimates: Arc::default(),
+            served_context_tokens: None,
+            refuses_over: None,
         }
     }
 }
@@ -76,10 +85,24 @@ impl ModelProvider for Scripted {
     fn catalog_context_window(&self) -> Option<u32> {
         self.context_tokens
     }
+    async fn probe_context_window(&self) -> Option<u32> {
+        self.served_context_tokens
+    }
     async fn complete(&self, request: CompletionRequest) -> anyhow::Result<ResponseStream> {
         let shown = serde_json::to_string(&request.messages).unwrap_or_default();
         let tokens: usize = request.messages.iter().map(Message::approx_tokens).sum();
         self.estimates.lock().unwrap().push(tokens * 11 / 10);
+        if let Some(context) = self
+            .refuses_over
+            .filter(|c| tokens * 11 / 10 > *c as usize - 256)
+        {
+            anyhow::bail!(
+                "prompt (~{tokens} tokens) leaves no room for a response in this model's context \
+                 (context {context} tokens, usable input budget {} tokens after reserving a minimal \
+                 response); reduce context or raise the server's capacity",
+                context - 256
+            );
+        }
         let reply = (self.reply)(&shown);
         Ok(Box::pin(futures::stream::iter(vec![
             Ok(ResponseEvent::TextDelta(reply)),
@@ -104,13 +127,20 @@ impl Room {
 
     /// A room whose teacher serves a context of `context_tokens`.
     fn within(proposer: Arc<Proposer>, answer: &str, context_tokens: Option<u32>) -> Self {
+        Self::serving(proposer, answer, |teacher| {
+            teacher.context_tokens = context_tokens;
+        })
+    }
+
+    /// A room whose teacher is set up by `setup`.
+    fn serving(proposer: Arc<Proposer>, answer: &str, setup: impl FnOnce(&mut Scripted)) -> Self {
         let requests = Arc::new(Mutex::new(Vec::new()));
         let seen = Arc::clone(&requests);
         let mut teacher = Scripted::new(Arc::new(move |shown| {
             seen.lock().unwrap().push(shown.to_owned());
             json!({ "tasks": proposer(shown) }).to_string()
         }));
-        teacher.context_tokens = context_tokens;
+        setup(&mut teacher);
         let answer = answer.to_owned();
         Self {
             estimates: Arc::clone(&teacher.estimates),
@@ -700,4 +730,58 @@ fn the_sides_of_a_task_split_are_complementary_and_share_no_near_duplicate() {
     let (train_more, held_more, _) = sides(&more);
     assert!(train.iter().all(|id| train_more.contains(id)));
     assert!(held.iter().all(|id| held_more.contains(id)));
+}
+
+/// A document of seven stations, each a section of about as many tokens as a
+/// small window holds a few of.
+fn long_document() -> String {
+    (1..=7)
+        .map(|k| logged(k, 40))
+        .collect::<Vec<_>>()
+        .join("\n\n")
+}
+
+fn generated_from(text: &str, room: &Room) -> Result<tempfile::TempDir, String> {
+    let recipe = single("catalogues/plant.yaml", ", sections_per_request: 3");
+    let repo = Repo::new();
+    repo.write("catalogues/plant.yaml", PLANT);
+    repo.write("documents/pumps.txt", text);
+    let dir = tempfile::tempdir().unwrap();
+    run_in(&repo, &recipe, room, dir.path())?;
+    Ok(dir)
+}
+
+/// A server lists the context it holds on its models, as brain does; a
+/// provider built before the listing was read (the server was busy) does not
+/// know it yet. The windows are sized to what the server says when asked,
+/// as the client's own gate would refuse them.
+#[test]
+fn a_window_is_sized_to_the_context_the_server_lists_when_the_provider_has_not_learned_it() {
+    let context = 4300;
+    let room = Room::serving(pump_teacher(), "Any answer.", |teacher| {
+        teacher.served_context_tokens = Some(context);
+        teacher.refuses_over = Some(context);
+    });
+    let dir = generated_from(&long_document(), &room).unwrap();
+    for estimate in room.estimates.lock().unwrap().iter() {
+        assert!(*estimate <= input_budget(context), "{estimate}");
+    }
+    assert_eq!(ids(&dir.path().join("generated")).len(), 7, "every section");
+}
+
+/// A server that says nothing of its context and refuses a request over it
+/// has the window shown again over half the room, not the item failed.
+#[test]
+fn a_window_a_server_refuses_for_its_size_is_shown_again_over_half_the_room() {
+    let context = 3600;
+    let room = Room::serving(pump_teacher(), "Any answer.", |teacher| {
+        teacher.refuses_over = Some(context);
+    });
+    let dir = generated_from(&long_document(), &room).unwrap();
+    assert_eq!(ids(&dir.path().join("generated")).len(), 7, "every section");
+    let estimates = room.estimates.lock().unwrap().clone();
+    assert!(
+        estimates.iter().any(|e| *e > input_budget(context)),
+        "the first windows were too large for the server: {estimates:?}"
+    );
 }

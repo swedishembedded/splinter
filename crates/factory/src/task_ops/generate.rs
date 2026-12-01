@@ -18,7 +18,7 @@
 //! resolved against the whole document, which the task's item holds. Across
 //! documents, scale is `foreach`.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, VecDeque};
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -26,6 +26,7 @@ use schemars::{schema_for, JsonSchema};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use splinter_agent::abort::Abort;
+use splinter_agent::context::{context_window, is_context_refusal, FALLBACK_CONTEXT_TOKENS};
 use splinter_agent::proposer::SvenProposer;
 use splinter_agent::solve::Model;
 use splinter_core::clock::SystemClock;
@@ -50,6 +51,10 @@ use crate::registry::OperationSpec;
 
 /// `task.generate`.
 pub const GENERATE: &str = "task.generate";
+
+/// How many times a window a server refused for its size is shown again
+/// over half the room before the document fails.
+const MAX_REWINDOWS: usize = 4;
 
 /// The catalogue a stage that names none generates from.
 const STANDARD_CATALOGUE: &str = "std:catalogues/knowledge@1.yaml";
@@ -258,17 +263,26 @@ fn generate(call: &Call<'_>, abort: &Abort) -> Result<Outcome, String> {
         &state.path().join("sandbox"),
         kinds.iter().filter_map(|k| k.runtime.as_deref()),
     );
-    let context_tokens = model.provider.catalog_context_window();
     let policy = policy_of(&p, model);
-    let generator =
+    let runtime = call.runtime.get()?;
+    // The context the model's own gate refuses a request over: what the
+    // provider knows, else what its server says now, else what a small
+    // served model holds (a request over it is asked again over half the room
+    // when the server refuses it).
+    let context = runtime
+        .block_on(context_window(&*model.provider))
+        .unwrap_or(FALLBACK_CONTEXT_TOKENS);
+    let generator_for = |context: u32| {
         ModelTaskGenerator::new(Arc::new(SvenProposer::new(model.clone())), store.clone())
             .with_policy(policy)
-            .with_runtimes(offered);
+            .with_runtimes(offered.clone())
+            .with_context(Some(context))
+    };
+    let generator = generator_for(context);
     let mut found = Vec::new();
     for root in call.inputs.get("documents").into_iter().flatten() {
         found.extend(read(root, TEXT_FIELD).map_err(|e| e.to_string())?.documents);
     }
-    let runtime = call.runtime.get()?;
     let (mut items, mut rejected) = (Vec::new(), Vec::new());
     for found in found {
         let (document, media) = (found.path, found.media_type);
@@ -307,18 +321,41 @@ fn generate(call: &Call<'_>, abort: &Abort) -> Result<Outcome, String> {
         // The model's own window: a request over it is refused, so each
         // window is sized to what its context leaves for the sections.
         let shown_windows = generator
-            .shown_windows(&source, &kinds, per_request, p.max_requests, context_tokens)
+            .shown_windows(&source, &kinds, per_request, p.max_requests, Some(context))
             .map_err(|e| format!("{document}: {e}"))?;
-        for shown in shown_windows {
-            let report = runtime
-                .block_on(abort.guard(generator.generate_avoiding(
+        let mut pending: VecDeque<(SourceText, u32, usize)> = shown_windows
+            .into_iter()
+            .map(|window| (window, context, 0))
+            .collect();
+        while let Some((shown, context, rewindowed)) = pending.pop_front() {
+            let asked = generator_for(context);
+            let report = match runtime
+                .block_on(abort.guard(asked.generate_avoiding(
                     &shown,
                     &kinds,
                     &BTreeMap::new(),
                     &written,
                 )))
                 .map_err(|_| STOPPED.to_owned())?
-                .map_err(|e| format!("{document}: {e}"))?;
+            {
+                Ok(report) => report,
+                // The context is less than it was taken to be: the window is
+                // shown again as windows of half the room.
+                Err(refused)
+                    if rewindowed < MAX_REWINDOWS
+                        && is_context_refusal(&format!("{refused:#}")) =>
+                {
+                    let smaller = context / 2;
+                    let narrower = generator_for(smaller)
+                        .shown_windows(&shown, &kinds, per_request, None, Some(smaller))
+                        .map_err(|e| format!("{document}: {refused}; over half the room: {e}"))?;
+                    for window in narrower.into_iter().rev() {
+                        pending.push_front((window, smaller, rewindowed + 1));
+                    }
+                    continue;
+                }
+                Err(e) => return Err(format!("{document}: {e}")),
+            };
             for rejection in &report.rejections {
                 rejected.push(json!({
                     "document": document, "kind": rejection.kind, "index": rejection.index,

@@ -56,6 +56,29 @@ fn escaped_len(text: &str) -> usize {
 }
 
 impl ModelTaskGenerator {
+    /// The tokens a reply may take in a request over a context of `context`
+    /// tokens: the policy's output cap, and no more than the share of the
+    /// usable context [`Self::shown_windows`] keeps for it.
+    fn reply_tokens(&self, context: usize) -> usize {
+        let usable = context.saturating_sub(MIN_REPLY_TOKENS);
+        usize::try_from(self.policy.max_output_tokens.unwrap_or(u64::MAX))
+            .unwrap_or(usize::MAX)
+            .min(usable / REPLY_SHARE)
+    }
+
+    /// This generator asking for no longer a reply than a request over
+    /// `context_tokens` leaves room for, so that the prompt its windows are
+    /// sized to and the reply it asks for together fit the context. A
+    /// context that is not known leaves the policy's cap as it is.
+    #[must_use]
+    pub fn with_context(mut self, context_tokens: Option<u32>) -> Self {
+        if let Some(context) = context_tokens {
+            let reply = self.reply_tokens(context as usize);
+            self.policy.max_output_tokens = Some(u64::try_from(reply).unwrap_or(u64::MAX));
+        }
+        self
+    }
+
     /// What every request of `kinds` over `source` carries whatever its
     /// window: the brief at its longest (with every instruction it may list
     /// as already written and the most corrections it may carry after
@@ -108,9 +131,7 @@ impl ModelTaskGenerator {
         };
         let context = context as usize;
         let usable = context.saturating_sub(MIN_REPLY_TOKENS);
-        let reply = usize::try_from(self.policy.max_output_tokens.unwrap_or(u64::MAX))
-            .unwrap_or(usize::MAX)
-            .min(usable / REPLY_SHARE);
+        let reply = self.reply_tokens(context);
         let input_bytes = usable.saturating_sub(reply) * BYTES_PER_TOKEN_NUM / BYTES_PER_TOKEN_DEN;
         let fixed = self.fixed_request_bytes(source, kinds);
         let room = input_bytes.saturating_sub(fixed);

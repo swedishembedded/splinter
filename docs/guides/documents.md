@@ -91,7 +91,8 @@ many of the run's requests it answers at once; a server whose slots times
 context do not fit its devices refuses to start. The run asks each endpoint no
 more requests at once than 16 (all its stages together), so a server started
 with another `--max-batch` is told so with `--attempt-concurrency`, its
-slots. A connection is one URL, so
+slots, and a context the server does not list is taken as 8192 tokens, with a
+window it refuses for its size shown again over half the room. A connection is one URL, so
 one server is one connection; the connection named `brain` is the one asked
 as brain's own client, which switches a reasoning model's thinking off for a
 caller that wants an answer.

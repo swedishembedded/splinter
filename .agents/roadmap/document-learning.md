@@ -370,6 +370,25 @@ found five defects; each has a regression test written first.
   `inconclusive`). `evaluation.paired` is revision 2. Tests:
   `document_learning::one_attempt_lost_on_a_retention_task_is_not_forgetting`,
   `document_learning::a_task_with_one_undecided_attempt_stays_paired_on_the_rest`.
+- Window sizing did not take effect against a plain OpenAI connection to a
+  brain server. The sizing read `catalog_context_window()`, which a provider
+  answers only from what its probe at build time learned (bounded and best
+  effort), while the client's own gate reads the same provider at each request
+  and refused a window that sizing had left unsized. `task.generate` and
+  the pipelines' tasks stage now read the window as the gate does
+  (`splinter_agent::context::context_window`: the provider's knowledge, else a
+  probe now). A window of a server that says nothing is sized to
+  `FALLBACK_CONTEXT_TOKENS` (8192), and a window the server or the gate
+  refuses for its size is shown again as windows of half the room, at most
+  four times, instead of failing the item. The generator is told the context
+  (`ModelTaskGenerator::with_context`) and asks for no longer a reply than the
+  room its windows leave, not its policy's cap. Not reproduced against a
+  server: whether the probe that failed was a timeout or the credential a
+  connection without a token file sends (a server that requires a key refuses
+  its model list); the code handles both. Tests: `tests/it/catalogue.rs`
+  (`a_window_is_sized_to_the_context_the_server_lists_when_the_provider_has_not_learned_it`,
+  `a_window_a_server_refuses_for_its_size_is_shown_again_over_half_the_room`),
+  `generation_corrections_fit.rs` in the knowledge crate.
 
 ## The two paths every change is held to
 

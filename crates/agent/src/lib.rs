@@ -15,6 +15,8 @@
 //!   where it waits, which closes its request.
 //! * [`chat`] - a model's next reply to a conversation it was not in, the
 //!   turns given as they are, an assistant turn included.
+//! * [`context`] - the context a model's server holds, read as the client's
+//!   gate reads it, and when a failure says a request did not fit it.
 //! * [`judge`] - the judged verifier: a different model grading an answer
 //!   closed-book through that same solve, from the output and the task's
 //!   reference material alone.
@@ -71,6 +73,7 @@ mod budget;
 pub mod chat;
 pub mod claim_judge;
 pub mod claims;
+pub mod context;
 pub mod converse;
 pub mod correction;
 pub mod critic;
