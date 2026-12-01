@@ -63,11 +63,11 @@ pub use answer::{Answer, AnswerParams, Role, ANSWER};
 pub use generate::{Generate, GenerateParams, GENERATE};
 
 /// An admitted task in its item.
-const TASK_FILE: &str = "task.json";
+pub(crate) const TASK_FILE: &str = "task.json";
 
 /// The kind of an admitted task, in its item: what its answers are graded
 /// by, so no stage reads a catalogue of its own.
-const KIND_FILE: &str = "kind.json";
+pub(crate) const KIND_FILE: &str = "kind.json";
 
 /// The source store, in a task's item, its evidence is in.
 const SOURCES_DIR: &str = "sources";

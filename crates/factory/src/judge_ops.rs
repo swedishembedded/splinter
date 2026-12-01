@@ -29,7 +29,7 @@
 //! document under a data use agreement is itself restricted.
 
 use std::collections::BTreeMap;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use schemars::{schema_for, JsonSchema};
@@ -202,23 +202,47 @@ impl ModelRuntime {
 
 /// The calibration at `view`: the product of `judge.calibrate`, or the file a
 /// person's `judge calibrate` wrote, which a recipe input holds under
-/// `files/`, alone or in the directory bound.
+/// `files/`, alone or in the directory bound. A view that holds more than one
+/// is refused: which of them a stage is held to is not for the order of a
+/// directory to say.
 pub(crate) fn read_calibration(view: &Path) -> Result<Calibration, String> {
-    let direct = [
+    let mut found: Vec<PathBuf> = [
         view.join(CALIBRATION_FILE),
         view.join("files").join(CALIBRATION_FILE),
-    ];
-    let bound = std::fs::read_dir(view.join("files"))
+    ]
+    .into_iter()
+    .filter(|path| path.is_file())
+    .collect();
+    let mut bound: Vec<PathBuf> = std::fs::read_dir(view.join("files"))
         .into_iter()
         .flatten()
         .flatten()
-        .map(|entry| entry.path().join(CALIBRATION_FILE));
-    let path = direct
-        .into_iter()
-        .chain(bound)
-        .find(|path| path.is_file())
-        .ok_or_else(|| format!("{} holds no {CALIBRATION_FILE}", view.display()))?;
-    let text = std::fs::read_to_string(&path).map_err(|e| format!("{}: {e}", path.display()))?;
+        .map(|entry| entry.path().join(CALIBRATION_FILE))
+        .filter(|path| path.is_file())
+        .collect();
+    bound.sort();
+    found.extend(bound);
+    let path = match found.as_slice() {
+        [] => return Err(format!("{} holds no {CALIBRATION_FILE}", view.display())),
+        [path] => path,
+        several => {
+            let named: Vec<String> = several
+                .iter()
+                .map(|path| {
+                    path.strip_prefix(view)
+                        .unwrap_or(path)
+                        .display()
+                        .to_string()
+                })
+                .collect();
+            return Err(format!(
+                "{} holds more than one {CALIBRATION_FILE} ({}): bind the one that is the judge's",
+                view.display(),
+                named.join(", ")
+            ));
+        }
+    };
+    let text = std::fs::read_to_string(path).map_err(|e| format!("{}: {e}", path.display()))?;
     serde_json::from_str(&text).map_err(|e| format!("{}: not a calibration: {e}", path.display()))
 }
 
@@ -359,5 +383,47 @@ impl Execute for Calibrate {
             )?;
         }
         Ok(Computed::Produced)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use splinter_core::annotation::Producer;
+
+    use super::*;
+
+    fn calibration_json(n: usize) -> String {
+        serde_json::to_string(&Calibration {
+            id: Digest::of(format!("measured {n}").as_bytes()),
+            producer: Producer {
+                name: "judge".into(),
+                version: "1".into(),
+            },
+            n,
+            precision_pass: Some(1.0),
+            precision_fail: Some(1.0),
+            abstain_rate: Some(0.0),
+        })
+        .unwrap()
+    }
+
+    /// A calibration bound by directory is the one it holds; two of them are
+    /// two judges' and which one a stage uses is not for the directory
+    /// order to say.
+    #[test]
+    fn a_directory_of_calibrations_is_read_only_when_it_holds_one() {
+        let view = tempfile::tempdir().unwrap();
+        for (name, n) in [("b", 2), ("a", 1)] {
+            let dir = view.path().join("files").join(name);
+            std::fs::create_dir_all(&dir).unwrap();
+            std::fs::write(dir.join(CALIBRATION_FILE), calibration_json(n)).unwrap();
+        }
+        let why = read_calibration(view.path()).unwrap_err();
+        assert!(
+            why.contains("more than one") && why.contains("files/a") && why.contains("files/b"),
+            "{why}"
+        );
+        std::fs::remove_dir_all(view.path().join("files/b")).unwrap();
+        assert_eq!(read_calibration(view.path()).unwrap().n, 1);
     }
 }

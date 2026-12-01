@@ -18,6 +18,7 @@ params:
   tasks_per_request: { type: integer, default: null }
   max_output_tokens: { type: integer, default: null }
   exam_percent: { type: integer, default: 20 }
+  split: { type: boolean, default: true, description: "split the tasks into practice and exam; off, only the flattened `tasks` are made" }
 inputs:
   documents: { kind: files, description: "prepared documents, one item each" }
 models: { teacher: ~ }
@@ -34,10 +35,12 @@ stages:
     inputs: { collections: $stages.generated.tasks }
   - id: practice
     uses: task.split
+    when: $params.split
     inputs: { tasks: $stages.flat.collection }
     with: { seed: $params.seed, percent: $params.exam_percent, side: train }
   - id: exam
     uses: task.split
+    when: $params.split
     inputs: { tasks: $stages.flat.collection }
     with: { seed: $params.seed, percent: $params.exam_percent, side: held_out }
 outputs:

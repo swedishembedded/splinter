@@ -100,3 +100,28 @@ fn the_transfer_arms_read_the_documents_and_the_exam_arms_do_not() {
     assert!(open_book("base_transfer") && open_book("candidate_transfer"));
     assert!(!open_book("base_exam") && !open_book("candidate_exam"));
 }
+
+/// The significance level is shared among the comparisons that decide the
+/// release (the target and the retention it requires), not among the control
+/// that decides nothing.
+#[test]
+fn the_assessment_divides_alpha_among_the_comparisons_the_release_requires() {
+    let all = graph::parse(workflow("learning.documents@1").unwrap()).unwrap();
+    let release = all.stages.iter().find(|s| s.id == "release").unwrap();
+    let required = release.params["requires"].as_array().unwrap().len();
+    let assessment = graph::parse(workflow("knowledge.assessment@1").unwrap()).unwrap();
+    for id in ["target", "transfer", "retention"] {
+        let stage = assessment.stages.iter().find(|s| s.id == id).unwrap();
+        assert_eq!(stage.params["comparisons"], required, "{id}");
+    }
+}
+
+/// Tasks about the documents set aside for transfer are only asked, so no
+/// practice and exam split is made of them.
+#[test]
+fn the_unseen_documents_tasks_are_generated_without_a_split() {
+    let all = graph::parse(workflow("learning.documents@1").unwrap()).unwrap();
+    let unseen = all.stages.iter().find(|s| s.id == "unseen").unwrap();
+    assert_eq!(unseen.params["params"]["split"], false);
+    assert!(unseen.params["params"].get("exam_percent").is_none());
+}

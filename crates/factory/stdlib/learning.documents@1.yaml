@@ -75,7 +75,7 @@ stages:
       recipe: std:knowledge.tasks@1
       params: { seed: $params.seed, catalogue: $params.catalogue, kinds: $params.kinds,
                 sections_per_request: $params.sections_per_request, max_requests: $params.max_requests,
-                tasks_per_request: $params.tasks_per_request, exam_percent: $params.exam_percent }
+                tasks_per_request: $params.tasks_per_request, split: false }
   - id: experience
     uses: recipe
     inputs: { tasks: $stages.tasks.practice }

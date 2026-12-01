@@ -49,6 +49,7 @@ use crate::execute::{Call, Execute, Outcome};
 use crate::holdout::held_out_by_id;
 use crate::knowledge_ops::{descriptor, empty_schema, no_params, port, read_index, write};
 use crate::registry::OperationSpec;
+use crate::task_ops::{KIND_FILE, TASK_FILE};
 use crate::tree::link_tree;
 
 /// `collection.flatten`.
@@ -66,12 +67,6 @@ const FORM_KINDS: [&str; 2] = ["arithmetic", "format"];
 
 /// The separator between an outer item's id and an inner one's.
 const JOIN: &str = "--";
-
-/// The file a task item keeps its task in.
-const TASK_FILE: &str = "task.json";
-
-/// The file a task item keeps its kind in.
-const KIND_FILE: &str = "kind.json";
 
 /// The `collection.flatten` operation.
 pub struct Flatten;
