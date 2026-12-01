@@ -334,7 +334,18 @@ pub(crate) fn run(
     roles: &dyn Models,
     trainer: Option<&FakeTrainer>,
 ) -> (tempfile::TempDir, Result<RunManifest, String>) {
-    let resolved = resolve(&repo.root, recipe, connections()).unwrap();
+    run_on(repo, recipe, connections(), roles, trainer)
+}
+
+/// [`run`] over the connections `connections`.
+pub(crate) fn run_on(
+    repo: &Repo,
+    recipe: &str,
+    connections: splinter_factory::connections::Connections,
+    roles: &dyn Models,
+    trainer: Option<&FakeTrainer>,
+) -> (tempfile::TempDir, Result<RunManifest, String>) {
+    let resolved = resolve(&repo.root, recipe, connections).unwrap();
     let backend = FakeBackend::with(Outcome::Pass);
     let services = Services {
         backend: &backend,

@@ -52,12 +52,13 @@ pub(super) fn bind_models(
 
 /// The connections the recipe's models are reached through (a champion's
 /// through its base): what a run's lock pins. Another connection of the
-/// machine or the repository, added or changed, changes no run.
+/// machine or the repository, added or changed, changes no run, and nor does
+/// how wide a connection is asked ([`Connection::slots`] is scheduling).
 pub(super) fn used_connections<'c>(
     connections: &'c Connections,
     compiled: &CompiledPlan,
     champions: &BTreeMap<String, Champion>,
-) -> BTreeMap<&'c str, &'c Connection> {
+) -> BTreeMap<&'c str, Connection> {
     let names: BTreeSet<&str> = compiled
         .models
         .values()
@@ -70,6 +71,12 @@ pub(super) fn used_connections<'c>(
         .connections
         .iter()
         .filter(|(name, _)| names.contains(name.as_str()))
-        .map(|(name, c)| (name.as_str(), c))
+        .map(|(name, c)| {
+            let pinned = Connection {
+                slots: None,
+                ..c.clone()
+            };
+            (name.as_str(), pinned)
+        })
         .collect()
 }

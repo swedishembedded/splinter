@@ -80,21 +80,33 @@ pub fn resolve_bound(
 
 /// A fan-out stage's concurrency: the recipe's, else the machine's for its
 /// operation, else the width each endpoint is asked at once where each item
-/// asks a model (one request at a time leaves a multi-slot server idle;
+/// asks a model (one request at a time leaves a multi-slot server idle: the
+/// fewest slots a connection of the stage's models states, else
 /// [`Execution::attempts_per_endpoint`], else
 /// [`DEFAULT_ATTEMPTS_PER_ENDPOINT`]), else one at a time. That is the slots
 /// a host declares for a model, and the item concurrency bounds threads only: the requests a server is asked
 /// at once are bounded by its slots across every stage of the run
 /// ([`splinter_agent::limit::EndpointLimits`]).
-pub(super) fn scheduled_concurrency(stage: &CompiledStage, execution: &Execution) -> u32 {
+pub(super) fn scheduled_concurrency(
+    stage: &CompiledStage,
+    execution: &Execution,
+    slots_of: &dyn Fn(&str) -> Option<u32>,
+) -> u32 {
     if stage.foreach.is_none() || stage.concurrency_stated {
         return stage.concurrency;
     }
     match execution.concurrency.get(&stage.operation) {
         Some(n) => *n,
-        None if !stage.models.is_empty() => execution
-            .attempts_per_endpoint
-            .unwrap_or_else(|| u32::try_from(DEFAULT_ATTEMPTS_PER_ENDPOINT).unwrap_or(u32::MAX)),
+        None if !stage.models.is_empty() => {
+            // The narrowest server a stage asks bounds its items: a wider
+            // fan-out only queues at it.
+            let stated = stage.models.iter().filter_map(|role| slots_of(role)).min();
+            stated.unwrap_or_else(|| {
+                execution.attempts_per_endpoint.unwrap_or_else(|| {
+                    u32::try_from(DEFAULT_ATTEMPTS_PER_ENDPOINT).unwrap_or(u32::MAX)
+                })
+            })
+        }
         None => stage.concurrency,
     }
 }

@@ -22,7 +22,7 @@ use splinter_factory::execute::Models;
 use sven_sdk::model::{CompletionRequest, ModelProvider, ResponseEvent, ResponseStream};
 
 use crate::calibration::CALIBRATED;
-use crate::teacher_judge::{author, docs, recipe, run, Roles, FACTS, MODELS};
+use crate::teacher_judge::{author, docs, recipe, run, run_on, Roles, FACTS, MODELS};
 
 /// A server that answers each request after a pause and remembers the most
 /// requests it was ever asked together.
@@ -63,17 +63,20 @@ impl ModelProvider for Server {
 struct Classroom {
     others: Roles,
     server: Arc<Server>,
-    slots: usize,
+    /// What the host declares of the server; `None`: nothing, as a host that
+    /// does not know the server's slots.
+    slots: Option<usize>,
     served: &'static str,
 }
 
 impl Models for Classroom {
     fn model(&self, binding: &ModelBinding) -> Result<Model, String> {
         if binding.model == self.served {
-            return Ok(
-                Model::new(self.server.clone(), format!("scripted/{}", binding.model))
-                    .with_slots(self.slots),
-            );
+            let model = Model::new(self.server.clone(), format!("scripted/{}", binding.model));
+            return Ok(match self.slots {
+                Some(slots) => model.with_slots(slots),
+                None => model,
+            });
         }
         self.others.model(binding)
     }
@@ -94,7 +97,7 @@ fn stages_asking_one_endpoint_together_never_exceed_its_slots() {
     let models = Classroom {
         others: Roles::new([("org/author", author())]),
         server: server.clone(),
-        slots: SLOTS,
+        slots: Some(SLOTS),
         served: "org/student",
     };
     let stages = "  - id: first
@@ -144,7 +147,7 @@ fn a_verdict_waiting_for_its_endpoints_turn_does_not_spend_its_deadline() {
             ("org/student", crate::teacher_judge::student()),
         ]),
         server: server.clone(),
-        slots: 1,
+        slots: Some(1),
         served: "org/judge",
     };
     let (dir, result) = run(
@@ -162,4 +165,58 @@ fn a_verdict_waiting_for_its_endpoints_turn_does_not_spend_its_deadline() {
     let calibration =
         crate::teacher_judge::json_of(&dir.path().join("calibrated/calibration.json"));
     assert_eq!(calibration["n"], FACTS.len(), "{calibration}");
+}
+
+/// A connection says how many requests its server decodes together, because
+/// the host cannot know: stages asking the server through it are asked of it
+/// no more at once than that, and the items of a stage are scheduled by the
+/// same number.
+#[test]
+fn a_connection_that_states_its_slots_is_never_asked_more_at_once() {
+    const SLOTS: usize = 2;
+    let server = Arc::new(Server {
+        in_flight: AtomicUsize::new(0),
+        peak: AtomicUsize::new(0),
+        pause: Duration::from_millis(150),
+        asked: AtomicUsize::new(0),
+        reply: "Nobody can say.",
+    });
+    let models = Classroom {
+        others: Roles::new([("org/author", author())]),
+        server: server.clone(),
+        slots: None,
+        served: "org/student",
+    };
+    let connections = splinter_factory::connections::Connections::parse(&format!(
+        "connections:
+  brain: {{ protocol: openai, url: \"http://127.0.0.1:8990/v1\", slots: {SLOTS} }}
+  hosted: {{ protocol: openai, url: \"https://example.invalid/v1\", token: \"file:/run/keys/sven.key\" }}
+"
+    ))
+    .unwrap();
+    let stages = "  - id: first
+    uses: answer.collect
+    foreach: $stages.generated.tasks
+    inputs: { task: $item }
+    with: { model: student }
+  - id: second
+    uses: answer.collect
+    foreach: $stages.generated.tasks
+    inputs: { task: $item }
+    with: { model: student, attempts: 2 }
+";
+    let (_, result) = run_on(
+        &docs(),
+        &recipe(MODELS, stages).replace("KIND", "recall"),
+        connections,
+        &models,
+        None,
+    );
+    result.unwrap();
+    let peak = server.peak.load(Ordering::SeqCst);
+    assert!(
+        peak <= SLOTS,
+        "{peak} requests were with a server whose connection states {SLOTS} slots"
+    );
+    assert!(peak > 1, "the server was asked one request at a time");
 }

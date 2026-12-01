@@ -445,6 +445,59 @@ Minor findings of a later review, each with a spec written first:
   quotes to the same check. `Call::cancelled`'s documentation says an item
   produced whole after a stop is committed.
 
+### Defects a run against a batching server found
+
+A run of `learning.documents@1` with a teacher on a `brain serve --openai
+--ctx 6144 --max-batch 8` failed every `task.generate` item with `no response
+headers from openai after 120 s`, at the default width and at
+`--attempt-concurrency 4`. Measured against that server: a reply that is not
+streamed has no headers until its generation ends, a streamed one has them in
+well under a second, and a request past the server's slots has none until a
+slot frees. Each defect below has a spec written first and seen failing.
+
+- A reply was never capped on the wire. `OutputCap` set a limit only on a
+  request that carried none, and sven puts the room the prompt leaves of the
+  context into every request's limit, which the OpenAI driver then leaves out
+  of the body (`output_limit_is_room`): the server wrote until its context was
+  full, and a reply that was cut off came back as the history of the repair
+  turn. The cap is now the tighter of the two and a real limit. A generation
+  reply is asked for `tasks_per_request` times `REPLY_TOKENS_PER_TASK` (512)
+  tokens, no more than the context leaves, unless `max_output_tokens` states
+  another bound. Tests: `slow_server::a_request_asks_the_server_for_no_more_reply_than_the_operation_needs`
+  (the request's `max_tokens` was absent, now the cap),
+  `generation_calls::a_reply_is_asked_for_the_length_of_the_tasks_it_asks_for`
+  (the cap was the fixed 6144), `generation_request::a_reply_cut_at_its_cap_and_sent_back_for_repair_still_fits_the_context`.
+- The provider wrappers hid where a server runs. The endpoint limit, retry,
+  timing, output cap and system prompt wrappers did not forward `is_local` or
+  `endpoint_host`, so sven gave a server on this machine the hosted 120 s
+  first-byte limit instead of the local 600 s and named no host in its error.
+  Test: `wrapped::every_wrapper_is_the_server_it_wraps`.
+- Every call already streams (the typed call, the solves, the chat, the
+  judge), so a reply slower than the first-byte limit completes: held by
+  `slow_server::a_reply_slower_than_the_first_byte_limit_still_arrives_by_streaming`
+  against an endpoint that paces a reply as brain does
+  (`ScriptedEndpoint::with_generation_time`). `Model::with_first_response`
+  states the limit for a model (sven's `agent.first_byte_timeout_secs`, which
+  Splinter had no way to set). The wait for an endpoint's permit still runs
+  inside that window, as does a server's own queue past its slots.
+- The width came from the host alone. A connection of the machine's
+  configuration states `slots`, the server's `--max-batch`: the endpoint
+  semaphore takes it and the items of a stage over its models run that many at
+  once (the narrowest of the stage's roles), and it is no part of what a run
+  pins. Tests: `endpoint_slots::a_connection_that_states_its_slots_is_never_asked_more_at_once`,
+  `machine_config::a_model_fan_out_runs_many_items_at_once_unless_told_otherwise`.
+- The generation brief was not the 7k-token prompt it was taken for. One
+  request per kind of the standard catalogue over a document of a few words
+  carries 3.7 to 4.1 KB through the whole stack (the kind's brief, the rules,
+  the reply example, the input and the reply schema: about 1.3k tokens at three
+  bytes a token), and every kind is still asked. The 7.1k-token requests were
+  consistent with a repair turn carrying a reply of the size of the context's
+  room; with the cap above a repaired request is the brief and a reply of at
+  most the cap. Not reproduced against the live server. Tests:
+  `generation_request::every_kind_of_the_standard_catalogue_is_asked_in_a_request_that_fits_a_small_context`
+  (one request per kind, each under 1536 tokens), and the repair spec above
+  (prompt and reply cap fit 4096).
+
 ## The two paths every change is held to
 
 - **GPU-free smoke (minutes, in `make test`).** The factory tests on scripted

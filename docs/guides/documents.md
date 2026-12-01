@@ -71,11 +71,11 @@ brain serve --openai 8992 --checkpoint <judge checkpoint> --ctx 6144 --max-batch
 ```
 
 ```yaml
-# the machine's configuration (`splinter config`)
+# the machine's configuration (`splinter config`): `slots` is the server's --max-batch
 connections:
-  brain:   { protocol: openai, url: "http://127.0.0.1:8990/v1", token: "env:BRAIN_KEY" }
-  teacher: { protocol: openai, url: "http://127.0.0.1:8991/v1", token: "env:BRAIN_KEY" }
-  judge:   { protocol: openai, url: "http://127.0.0.1:8992/v1", token: "env:BRAIN_KEY" }
+  brain:   { protocol: openai, url: "http://127.0.0.1:8990/v1", token: "file:/etc/splinter/brain.key", slots: 4 }
+  teacher: { protocol: openai, url: "http://127.0.0.1:8991/v1", token: "file:/etc/splinter/brain.key", slots: 4 }
+  judge:   { protocol: openai, url: "http://127.0.0.1:8992/v1", token: "file:/etc/splinter/brain.key", slots: 4 }
 ```
 
 ```bash
@@ -92,11 +92,17 @@ ends), so a longer `--ctx` means fewer, larger requests, and a context too
 small to hold the brief and a reply is refused with the size it needs.
 `--max-batch` is how many sequences the server carries together, which is how
 many of the run's requests it answers at once; a server whose slots times
-context do not fit its devices refuses to start. The run asks each endpoint no
-more requests at once than 16 (all its stages together), so a server started
-with another `--max-batch` is told so with `--attempt-concurrency`, its
-slots, and a context the server does not list is taken as 8192 tokens, with a
-window it refuses for its size shown again over half the room. A connection is one URL, so
+context do not fit its devices refuses to start. Say it in the connection's
+`slots`: the run asks that server no more requests at once than that (all its
+stages together), and a stage over its models runs that many items at once. A
+server answers a request past its slots only when one frees, and a stage's
+deadlines and stall limits count that wait as silence. A connection that
+states no `slots` is asked as many as `--attempt-concurrency` says (16 when it
+is not given). A reply is asked for no more tokens than the tasks it asks for
+need (512 a task; `max_output_tokens` of `task.generate` states another
+bound) and the context leaves, and a context the
+server does not list is taken as 8192 tokens, with a window it refuses for its
+size shown again over half the room. A connection is one URL, so
 one server is one connection; the connection named `brain` is the one asked
 as brain's own client, which switches a reasoning model's thinking off for a
 caller that wants an answer.

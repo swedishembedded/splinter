@@ -290,15 +290,17 @@ fn a_model_fan_out_runs_many_items_at_once_unless_told_otherwise() {
         &bound,
     )
     .unwrap();
-    let concurrency_on = |machine: &MachineConfig| {
-        let resolved = resolve_bound(
+    let resolved_on = |machine: &MachineConfig, connections| {
+        resolve_bound(
             &repo.root,
             &text,
-            crate::repo::connections(),
+            connections,
             machine,
             &bound.bound_inputs(),
         )
-        .unwrap();
+        .unwrap()
+    };
+    let concurrency_of = |resolved: &splinter_factory::resolve::Resolved| {
         let stage = |key: &str| {
             resolved
                 .plan
@@ -310,6 +312,8 @@ fn a_model_fan_out_runs_many_items_at_once_unless_told_otherwise() {
         };
         (stage("generated"), stage("flat"))
     };
+    let concurrency_on =
+        |machine: &MachineConfig| concurrency_of(&resolved_on(machine, crate::repo::connections()));
     let concurrency = |machine: &str| {
         let machine = MachineConfig::parse(machine).unwrap();
         concurrency_on(&machine)
@@ -328,6 +332,35 @@ fn a_model_fan_out_runs_many_items_at_once_unless_told_otherwise() {
     let mut wide = MachineConfig::default();
     wide.execution.attempts_per_endpoint = Some(40);
     assert_eq!(concurrency_on(&wide), (40, 1));
+    // A connection that states its slots schedules the items of the stages
+    // asking through it by them, whatever the host was asked for, and how
+    // wide a server is asked is no part of what the run pins.
+    let narrow = splinter_factory::connections::Connections::parse(
+        "connections:\n  hosted: { protocol: openai, url: \"https://example.invalid/v1\", slots: 2 }\n",
+    )
+    .unwrap();
+    let stated = resolved_on(&wide, narrow.clone());
+    assert_eq!(concurrency_of(&stated), (2, 1));
+    let mut wider = narrow;
+    wider.connections.get_mut("hosted").unwrap().slots = Some(6);
+    assert_eq!(concurrency_of(&resolved_on(&wide, wider.clone())), (6, 1));
+    assert_eq!(
+        stated.lock.connections,
+        resolved_on(&wide, wider).lock.connections
+    );
+}
+
+#[test]
+fn a_connection_with_no_slots_is_refused() {
+    let refused = splinter_factory::connections::Connections::parse(
+        "connections:\n  brain: { protocol: openai, slots: 0 }\n",
+    )
+    .unwrap_err()
+    .to_string();
+    assert!(
+        refused.contains("brain") && refused.contains("0 slots"),
+        "{refused}"
+    );
 }
 
 #[test]

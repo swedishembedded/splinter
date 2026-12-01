@@ -276,6 +276,15 @@ pub(super) fn resolve_scheduled(
         problems,
     };
     let champions = bind_models(&compiled, &connections, repository, &mut reader);
+    // The slots a role's connection states: a champion is asked through its
+    // base's.
+    let slots_of = |role: &str| {
+        let model = compiled.models.get(role)?;
+        let model = champions
+            .get(&model.to_string())
+            .map_or(model, |c| &c.record.base);
+        connections.connections.get(&model.connection)?.slots
+    };
     let mut found = Found::default();
     let mut plan = Plan {
         stages: compiled
@@ -290,7 +299,7 @@ pub(super) fn resolve_scheduled(
                 inputs: s.inputs.clone(),
                 params: scheduled_params(s, execution),
                 foreach: s.foreach.clone(),
-                concurrency: scheduled_concurrency(s, execution),
+                concurrency: scheduled_concurrency(s, execution, &slots_of),
                 tolerate_failed_items: s.tolerate_failed_items,
             })
             .collect(),

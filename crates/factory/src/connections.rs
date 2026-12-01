@@ -60,6 +60,16 @@ pub struct Connection {
     /// worker's gateway drops (an endpoint that refuses `anthropic-beta`).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub drop_headers: Vec<String>,
+    /// How many requests the server decodes together (a brain server's
+    /// `--max-batch`): the most a run asks it at once, and the items a stage
+    /// over its models runs at once. A server queues the requests past its
+    /// slots without answering them, which a stage's deadlines and stall
+    /// limits count as silence. Unstated, the width the host was started with
+    /// (`--attempt-concurrency`), else the default. Scheduling only: it is no
+    /// part of what a run pins.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[schemars(range(min = 1))]
+    pub slots: Option<u32>,
 }
 
 /// Every connection of an installation.
@@ -166,6 +176,11 @@ impl Connections {
                 if token_path(token).is_none() {
                     return Err(ConnectionError::BadToken(name.clone()));
                 }
+            }
+            if connection.slots == Some(0) {
+                return Err(ConnectionError::Parse(format!(
+                    "connection {name} has 0 slots; a server decodes at least one request"
+                )));
             }
         }
         Ok(())

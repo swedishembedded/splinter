@@ -253,6 +253,18 @@ impl<'f, 'a> Context<'f, 'a> {
             let mut model = host
                 .model(&served)
                 .map_err(|e| stage_error(&self.stage.key, format!("model role {role}: {e}")))?;
+            // What the connection says of its server beats what the host
+            // assumes of every one.
+            if let Some(slots) = self
+                .factory
+                .resolved
+                .connections
+                .connections
+                .get(&served.connection)
+                .and_then(|c| c.slots)
+            {
+                model = model.with_slots(slots as usize);
+            }
             // A model that says how many requests its server decodes together
             // is asked no more at once than that, by every stage of the run
             // that asks the endpoint.

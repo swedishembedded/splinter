@@ -18,10 +18,11 @@ passed its own `DOCKER_*` variables). The flags are listed under
 What is particular to this machine and not to a run lives in one file,
 `$XDG_CONFIG_HOME/splinter/config.yaml` (else `~/.config/splinter/config.yaml`;
 `--config FILE` names another). It has four sections:
-`connections:` (how each model is reached: protocol, URL, and the file that
-holds the credential as `file:/ABSOLUTE/PATH`, never the credential; the
-`brain` connection names none and is asked with the key given as
-`--brain-key-file`),
+`connections:` (how each model is reached: protocol, URL, the file that
+holds the credential as `file:/ABSOLUTE/PATH`, never the credential, and
+`slots`, how many requests the server decodes together, which bounds what a
+run asks it at once; the `brain` connection names no credential and is asked
+with the key given as `--brain-key-file`),
 `operators:` (what a task repository's operators may read, write, reach and be
 passed from the environment) and `execution:` (how this machine schedules
 work: `concurrency`, by operation name, is how many items of a fan-out or
