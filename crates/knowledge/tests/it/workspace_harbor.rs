@@ -544,12 +544,11 @@ fn a_task_answered_in_the_reply_needs_no_starting_files_and_one_worked_on_does()
         write(&dir.join("tests/test.sh"), SHIPPED_REWARD);
         dir
     };
-    let answered = HarborTask::read(&empty(
-        "answered",
-        "[agent]\nanswer_file = \"answer.txt\"\n",
-    ))
-    .unwrap();
+    let answered_dir = empty("answered", "[agent]\nanswer_file = \"answer.txt\"\n");
+    let answered = HarborTask::read(&answered_dir).unwrap();
     assert_eq!(answered.answer_file.as_deref(), Some("answer.txt"));
+    // Its tree is laid out and archived, empty, as any task's is.
+    import(&rig, &answered_dir, Oracle::Skip).unwrap();
     let refused = HarborTask::read(&empty("worked", ""))
         .unwrap_err()
         .to_string();

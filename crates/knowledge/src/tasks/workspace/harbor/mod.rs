@@ -318,8 +318,10 @@ impl HarborTask {
         exam_material(&self.dir, &self.config)
     }
 
-    /// The repository the environment copies, laid out in `into`.
+    /// The repository the environment copies, laid out in `into`; an environment that copies nothing (a task
+    /// answered in the reply) lays out an empty tree.
     fn lay_tree(&self, into: &Path) -> Result<(), WorkspaceError> {
+        std::fs::create_dir_all(into).map_err(io(into))?;
         let plan = match &self.layout {
             Layout::Shipped => return copy_dir(&self.dir.join("workspace"), into, skip_nothing),
             Layout::Built(plan) => plan,
