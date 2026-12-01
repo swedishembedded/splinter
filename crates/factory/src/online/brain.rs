@@ -38,7 +38,7 @@ use splinter_model::served_train::{ArtifactStore, Offered, StreamError, StreamEv
 
 use super::seams::{
     Learner, LearnerError, LearnerEvent, LearnerState, LearnerTelemetry, OutgoingGroup,
-    PublishedVersion, SendOutcome, StreamLearner,
+    PublishedVersion, SendOutcome, StreamLearner, WeightsCheckpoint,
 };
 
 /// An online run's learner on a streaming job.
@@ -307,6 +307,26 @@ impl StreamLearner for BrainLearner {
         self.store
             .fetch(&digest, to)
             .map_err(|e| LearnerError::new(e.to_string()))
+    }
+
+    fn final_weights(&mut self, to: &Path) -> Result<WeightsCheckpoint, LearnerError> {
+        let outputs = self.job.result().map_err(error)?;
+        let field = |name: &str| {
+            outputs[name].as_str().map(str::to_owned).ok_or_else(|| {
+                LearnerError::new(format!("the ended run names no {name}: {outputs}"))
+            })
+        };
+        let (checkpoint_digest, weights_sha256) =
+            (field("checkpoint_digest")?, field("weights_sha256")?);
+        let fetched = self
+            .store
+            .fetch_checkpoint(&checkpoint_digest, to)
+            .map_err(|e| LearnerError::new(e.to_string()))?;
+        Ok(WeightsCheckpoint {
+            files: fetched.into_iter().map(|f| f.path).collect(),
+            weights_sha256,
+            checkpoint_digest,
+        })
     }
 
     fn served_as(&self) -> String {

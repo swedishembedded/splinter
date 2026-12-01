@@ -1492,6 +1492,21 @@ compiles its collection evaluates on the same compiled tasks:
   rollout asks the id of the version that was newest when it started, so its span is one
   version. The watchdog's evaluations ask versions by the same ids.
 
+  `policy: weights` trains every weight of the base instead of an adapter (the default is
+  `policy: adapter`). The job publishes weights versions, served under the same ids as adapter
+  versions (`<id>-v<N>`, kept by `retain_versions` and held by the watchdog), and
+  `params.train_precision` (for example `weights=bf16,projected=64,refresh=16`) reaches it as
+  written. A rollback starts the next epoch from the weights of the held anchor version, by the
+  id the server serves it under. The stage's candidate is a full model: the checkpoint the ended
+  job leaves, fetched from its artifact store into the product's `checkpoint/` folder, with
+  `weights_sha256` and `checkpoint_digest` in the candidate's report; it is not load-checked,
+  since the server serves a weights run's versions only while the run holds them. A weights
+  stage refuses the adapter settings (`params.rank`, `alpha`, `adapter_id`, `base_format`,
+  `return_adapter`) and a nonzero `params.kl_beta`, and before any stage of the run starts it
+  refuses a `start` input (it starts from a served version, never a candidate) and a watchdog
+  whose evaluations are to run on `--brain-eval-endpoint` servers, which serve adapters from the
+  artifact store.
+
   `sessions: merged` writes each append-only segment of an exact session as one record (its every
   answer supervised where it stands, the job started with `pack_answers`, every segment with the
   rollout's one reward). A rewrite of the history (a compaction, a changed system prompt or tool

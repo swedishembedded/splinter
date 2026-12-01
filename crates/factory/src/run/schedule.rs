@@ -36,7 +36,7 @@ use std::panic::{catch_unwind, AssertUnwindSafe};
 use std::sync::mpsc;
 
 use super::item_retry::panic_message;
-use super::{online, stage_error, Factory, RunError, StageEntry, StagesAtOnce};
+use super::{online, online_policy, stage_error, Factory, RunError, StageEntry, StagesAtOnce};
 use crate::ops::names;
 use crate::plan::PlannedStage;
 
@@ -120,6 +120,10 @@ impl Factory<'_> {
     /// the bound at once; the entries in plan order.
     pub(super) fn run_stages(&self) -> Result<(Vec<StageEntry>, StagesAtOnce), RunError> {
         let stages = self.resolved.plan.stages.as_slice();
+        // What a stage cannot do with the services of this run is refused before any stage starts.
+        for stage in stages.iter().filter(|s| s.operation == online::ONLINE) {
+            online_policy::preflight(self, stage)?;
+        }
         let bound = self.stage_bound().get();
         let mut ledger = Ledger::new(stages);
         let mut entries: Vec<Option<StageEntry>> = vec![None; stages.len()];

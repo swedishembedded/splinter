@@ -49,6 +49,7 @@ mod model_refs;
 mod monitoring;
 mod online_episodes;
 mod online_factory;
+mod online_weights;
 mod pipeline_seeds;
 mod powered;
 mod practice_episodes;

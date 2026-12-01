@@ -196,7 +196,7 @@ pub trait Trainer: Send + Sync {
     }
 }
 
-pub use crate::online::seams::OnlineTrain;
+pub use crate::online::seams::{OnlineTrain, PolicyStart};
 
 pub use params::{LoraParams, PolicyGradientParams};
 
@@ -609,22 +609,32 @@ impl Trainer for BrainTrainer {
     ) -> Result<Box<dyn crate::online::seams::StreamLearner>, TrainError> {
         use splinter_model::served_train::{JobPlace, Publish, StreamDoc, StreamJob, StreamSpec};
         let store = self.endpoints.artifact_store().map_err(error)?.clone();
-        let start_adapter = request
-            .start
-            .map(|adapter| {
-                store
-                    .publish(adapter)
-                    .map(|digest| serde_json::json!({ "digest": digest.hex() }))
-                    .map_err(error)
-            })
-            .transpose()?;
+        let (publish, start_adapter, start_weights) = match request.policy {
+            PolicyStart::Adapter(start) => (
+                Publish::Adapter(request.publish.to_string()),
+                start
+                    .map(|adapter| {
+                        store
+                            .publish(adapter)
+                            .map(|digest| serde_json::json!({ "digest": digest.hex() }))
+                            .map_err(error)
+                    })
+                    .transpose()?,
+                None,
+            ),
+            PolicyStart::Weights(start) => (
+                Publish::Weights(request.publish.to_string()),
+                None,
+                start.map(|version| serde_json::json!({ "version": version })),
+            ),
+        };
         let spec = StreamSpec {
             base: request.base.model.clone(),
             params: request.params.clone(),
             resume_key: Some(request.resume_key.to_string()),
             checkpoint_every: request.checkpoint_every,
             stream: StreamDoc {
-                publish: Publish::Adapter(request.publish_adapter.to_string()),
+                publish,
                 publish_every: request.publish_every,
                 step_tokens: request.step_tokens,
                 queue_tokens: request.queue_tokens,
@@ -633,7 +643,7 @@ impl Trainer for BrainTrainer {
                 top_k: request.top_k,
                 retain_versions: request.retain_versions,
                 start_adapter,
-                start_weights: None,
+                start_weights,
             },
         };
         // A job a stopped controller left running holds the run: brain starts no other job of it meanwhile.

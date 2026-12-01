@@ -27,7 +27,7 @@ use std::time::Duration;
 
 #[allow(dead_code)]
 #[path = "../../../factory/tests/it/fakes.rs"]
-mod fakes;
+pub(super) mod fakes;
 
 use common::repo::{call, request_of, tool_calls, write};
 use common::{config, Scratch};
@@ -56,7 +56,7 @@ const MARKER: &str = "hidden-online-marker-41b2";
 /// A policy that solves a task when its request's seed is even: it writes
 /// what the task asks for, then says it is done. Every reply carries the
 /// policy trace and the identity of the version that decoded it.
-struct Policy;
+pub(super) struct Policy;
 
 /// The output bound every request that asked for the policy trace (an online
 /// rollout's) carried.
@@ -118,7 +118,7 @@ impl ModelProvider for Policy {
     }
 }
 
-fn task(root: &Path, id: &str, instruction: &str, file: &str, check: &str) {
+pub(super) fn task(root: &Path, id: &str, instruction: &str, file: &str, check: &str) {
     let dir = root.join("tasks/rl").join(id);
     write(&dir.join(format!("workspace/{file}")), "start\n");
     write(&dir.join("instruction.md"), &format!("{instruction}\n"));
@@ -175,7 +175,7 @@ stages:
     with: { plan: eval/dev.yaml, agent: sven, baseline: student }
 "#;
 
-fn repo(root: &Path) {
+pub(super) fn repo(root: &Path) {
     task(
         root,
         "train/greet",

@@ -40,17 +40,18 @@ use std::time::Instant;
 use schemars::{schema_for, JsonSchema};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Map, Value};
-use splinter_core::factory::execution::{FileRef, Isolation};
+use splinter_core::factory::execution::Isolation;
 use splinter_core::factory::group::GroupState;
 use splinter_core::factory::identity::StageIdentity;
 use splinter_core::factory::operation::{
     ArtifactKind, OperationDescriptor, Port, Reproducibility, OPERATION_SCHEMA,
 };
-use splinter_core::factory::product::{CandidateKind, ModelCandidate, CANDIDATE_SCHEMA};
-use splinter_core::revision::{ModelDigests, REVISIONS_FILE};
+use splinter_core::revision::REVISIONS_FILE;
 use splinter_store::factory::products::Staging;
 
+use super::online_candidate::{candidate, served_models};
 use super::online_eval;
+pub use super::online_policy::TrainedPolicy;
 use super::online_train::{self, Trained};
 use super::online_worker::{self, OnlineAgent};
 use super::training::CANDIDATE_FILE;
@@ -59,12 +60,11 @@ use super::{io, stage_error, write_json, Factory, RunError};
 use crate::online::frontier::SelectorKind;
 use crate::online::group_log::GROUPS_FILE;
 use crate::online::rollout::Sessions;
-use crate::online::seams::{LearnerTelemetry, OnlineRollouts};
+use crate::online::seams::OnlineRollouts;
 use crate::online::watchdog::WatchdogSettings;
 use crate::online::Settings;
 use crate::plan::PlannedStage;
 use crate::registry::OperationSpec;
-use crate::training::sha256;
 
 /// The operation's name.
 pub const ONLINE: &str = "train.online";
@@ -91,6 +91,14 @@ fn two() -> u32 {
 pub struct OnlineParams {
     /// The model role of the base the policy is trained from.
     pub base: String,
+    /// What the run trains: an `adapter` over the base (the default), or
+    /// every weight of it (`weights`). A weights run publishes weights
+    /// versions, rolls back to the weights of a held anchor version, and
+    /// ends with a full model; it cannot continue a `start` candidate or run
+    /// its watchdog's evaluations on evaluation servers, and refuses the
+    /// adapter settings (`params.rank`, `alpha`, ...).
+    #[serde(default, skip_serializing_if = "TrainedPolicy::is_default")]
+    pub policy: TrainedPolicy,
     /// Groups the run produces in all, its tasks in turn.
     pub groups: u64,
     /// Rollouts per group.
@@ -223,7 +231,7 @@ fn port(name: &str, kind: ArtifactKind) -> Port {
 }
 
 impl OnlineParams {
-    fn of(value: &Value) -> Result<Self, String> {
+    pub(super) fn of(value: &Value) -> Result<Self, String> {
         let p: Self = serde_json::from_value(value.clone()).map_err(|e| e.to_string())?;
         p.settings("check").validate().map_err(|e| e.to_string())?;
         if p.queue_tokens < p.step_tokens {
@@ -265,6 +273,7 @@ impl OnlineParams {
                  the learner's block (a segment is cut before a call that would pass it)"
                 .into());
         }
+        p.policy.check(&p.params)?;
         if let Some(watchdog) = &p.watchdog {
             watchdog.validate().map_err(|e| format!("watchdog: {e}"))?;
         }
@@ -413,7 +422,7 @@ fn start_adapter(
     Ok(Some(adapter))
 }
 
-fn tasks_key(stage: &PlannedStage) -> Result<String, RunError> {
+pub(super) fn tasks_key(stage: &PlannedStage) -> Result<String, RunError> {
     stage
         .source("tasks")
         .map(str::to_owned)
@@ -569,78 +578,6 @@ pub(crate) fn produce(
     write_json(&staging.path().join(CANDIDATE_FILE), &candidate)
 }
 
-/// The candidate: the newest version a checkpoint holds, served once.
-fn candidate(
-    factory: &Factory<'_>,
-    stage: &PlannedStage,
-    params: &OnlineParams,
-    base: &crate::recipe::ModelRef,
-    trained: &mut Trained,
-    staging: &Staging,
-) -> Result<ModelCandidate, RunError> {
-    let fail = |e: String| stage_error(&stage.key, e);
-    let (version, _) = trained
-        .telemetry
-        .committed_version()
-        .ok_or_else(|| fail("the learner committed no published version".into()))?;
-    let name = "adapter.safetensors";
-    let adapter = staging.path().join(name);
-    trained
-        .learner
-        .final_adapter(&adapter)
-        .map_err(|e| fail(e.to_string()))?;
-    let trainer = factory
-        .services
-        .trainer
-        .ok_or_else(|| fail("no trainer".into()))?;
-    // The load check: the candidate counts only once the trainer's server lists it.
-    let served_as = trainer
-        .serve(base, Some(&adapter))
-        .map_err(|e| fail(e.to_string()))?;
-    Ok(ModelCandidate {
-        schema: CANDIDATE_SCHEMA.into(),
-        name: stage.key.clone(),
-        kind: CandidateKind::Adapter,
-        base: base.to_string(),
-        artifacts: vec![FileRef {
-            path: name.into(),
-            digest: sha256(&adapter).map_err(io(&adapter))?,
-        }],
-        dataset: factory.product(&tasks_key(stage)?)?.1.digest(),
-        method: ONLINE.into(),
-        params: json!({"params": params, "version": version}),
-        trainer: trainer.identity(),
-        seed: params.seed,
-        report: json!({"version": version, "steps": trained.telemetry.steps}),
-        served_as: Some(served_as),
-        load_checked: true,
-    })
-}
-
-/// The base and tokenizer the learner's versions name: each base digest a
-/// published version's lineage names, with the tokenizer the run streamed
-/// against; none when the server named neither.
-fn served_models(telemetry: &LearnerTelemetry) -> Vec<ModelDigests> {
-    let mut models: Vec<ModelDigests> = telemetry
-        .published
-        .iter()
-        .filter_map(|p| p.lineage.as_ref())
-        .map(|lineage| ModelDigests {
-            base_digest: Some(lineage.base_digest.clone()),
-            tokenizer_digest: telemetry.tokenizer_digest.clone(),
-        })
-        .collect();
-    if models.is_empty() && telemetry.tokenizer_digest.is_some() {
-        models.push(ModelDigests {
-            base_digest: None,
-            tokenizer_digest: telemetry.tokenizer_digest.clone(),
-        });
-    }
-    models.sort();
-    models.dedup();
-    models
-}
-
 #[allow(clippy::cast_precision_loss)]
 fn report(trained: &Trained, started: Instant) -> Value {
     let stats = &trained.report.stats;
@@ -753,6 +690,15 @@ mod tests {
             (json!({"surprise": 1}), "unknown field"),
             (json!({"params": {"thinking": true}}), "thinking"),
             (json!({"max_output_tokens": 0}), "max_output_tokens"),
+            (json!({"policy": "everything"}), "unknown variant"),
+            (
+                json!({"policy": "weights", "params": {"rank": 8}}),
+                "params.rank",
+            ),
+            (
+                json!({"policy": "weights", "params": {"kl_beta": 0.1}}),
+                "kl_beta",
+            ),
         ] {
             let refused = Online.check(&params(bad.clone())).unwrap_err();
             assert!(refused.contains(why), "{bad}: {refused}");
@@ -762,6 +708,18 @@ mod tests {
                 json!({"estimator": "score-centred", "top_logprobs": 8})
             ))
             .is_ok());
+        assert!(Online
+            .check(&params(
+                json!({"policy": "weights", "params": {"kl_beta": 0.0}})
+            ))
+            .is_ok());
+        // An adapter stage's identity is the one it had before the setting existed.
+        assert!(
+            serde_json::to_value(OnlineParams::of(&params(json!({}))).unwrap())
+                .unwrap()
+                .get("policy")
+                .is_none()
+        );
         assert_eq!(Online.model_roles(&params(json!({}))), ["policy"]);
     }
 

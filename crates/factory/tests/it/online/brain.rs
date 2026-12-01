@@ -28,7 +28,7 @@ use splinter_factory::online::seams::{
     LearnerEvent, Member, OutgoingGroup, SendOutcome, StreamLearner,
 };
 use splinter_factory::recipe::ModelRef;
-use splinter_factory::training::{BrainTrainer, OnlineTrain, Trainer};
+use splinter_factory::training::{BrainTrainer, OnlineTrain, PolicyStart, Trainer};
 use splinter_model::endpoint::BrainEndpoints;
 use splinter_model::scripted_endpoint::{ScriptedEndpoint, SCRIPTED_KEY};
 use splinter_model::scripted_jobs::JobScript;
@@ -133,7 +133,7 @@ fn groups_reach_the_streaming_job_and_a_restart_is_resumed_from_its_checkpoint()
         params: &params,
         resume_key: "online-run",
         checkpoint_every: Some(2),
-        publish_adapter: "splinter/online:s:abc:latest",
+        publish: "splinter/online:s:abc:latest",
         publish_every: 1,
         step_tokens: 10,
         queue_tokens: 100,
@@ -141,7 +141,7 @@ fn groups_reach_the_streaming_job_and_a_restart_is_resumed_from_its_checkpoint()
         max_steps: None,
         top_k: None,
         retain_versions: None,
-        start: None,
+        policy: PolicyStart::Adapter(None),
         job_place: &dir.path().join("stream-job.json"),
     };
 
@@ -244,7 +244,7 @@ fn a_resumed_controller_cancels_the_job_it_left_running_and_continues_the_run() 
         params: &params,
         resume_key: "online-run",
         checkpoint_every: Some(100),
-        publish_adapter: "splinter/online:s:abc:latest",
+        publish: "splinter/online:s:abc:latest",
         publish_every: 1,
         step_tokens: 10,
         queue_tokens: 100,
@@ -252,7 +252,7 @@ fn a_resumed_controller_cancels_the_job_it_left_running_and_continues_the_run() 
         max_steps: None,
         top_k: None,
         retain_versions: None,
-        start: None,
+        policy: PolicyStart::Adapter(None),
         job_place: &place,
     };
 

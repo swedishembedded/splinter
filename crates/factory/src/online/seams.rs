@@ -430,8 +430,27 @@ pub trait StreamLearner: Learner {
     /// The run has not ended, left no adapter, or it cannot be copied.
     fn final_adapter(&mut self, to: &std::path::Path) -> Result<(), LearnerError>;
 
+    /// The checkpoint the ended weights run left (its final, committed
+    /// weights), its files fetched into the directory `to`.
+    ///
+    /// # Errors
+    /// The run has not ended, trained no weights, or its checkpoint cannot be
+    /// fetched.
+    fn final_weights(&mut self, to: &std::path::Path) -> Result<WeightsCheckpoint, LearnerError>;
+
     /// The id every published version is served under.
     fn served_as(&self) -> String;
+}
+
+/// The checkpoint a weights run ended with, fetched.
+#[derive(Clone, Debug, PartialEq)]
+pub struct WeightsCheckpoint {
+    /// Its files, by their path inside the checkpoint.
+    pub files: Vec<std::path::PathBuf>,
+    /// `sha256:<hex>` of its weights, as the run reports it.
+    pub weights_sha256: String,
+    /// The digest of its manifest in the learner's artifact store.
+    pub checkpoint_digest: String,
 }
 
 /// What a run's rollouts are asked to be.
@@ -479,6 +498,16 @@ pub trait OnlineRollouts: Sync {
     ) -> Result<(), String>;
 }
 
+/// What an online run trains and what it continues.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum PolicyStart<'a> {
+    /// An adapter over the base, continuing the adapter in this file.
+    Adapter(Option<&'a std::path::Path>),
+    /// Every weight of the base, continuing the weights of the version the
+    /// server serves under this id (a version of an earlier run it holds).
+    Weights(Option<&'a str>),
+}
+
 /// An online policy-gradient run to start.
 #[derive(Clone, Debug)]
 pub struct OnlineTrain<'a> {
@@ -493,7 +522,7 @@ pub struct OnlineTrain<'a> {
     /// Steps between durable checkpoints.
     pub checkpoint_every: Option<u32>,
     /// The id every published version is served under.
-    pub publish_adapter: &'a str,
+    pub publish: &'a str,
     /// Steps between two published versions.
     pub publish_every: u32,
     /// Policy tokens a step trains.
@@ -510,8 +539,8 @@ pub struct OnlineTrain<'a> {
     /// their own (episode pinning, the watchdog's evaluations); `None`
     /// serves none.
     pub retain_versions: Option<u32>,
-    /// The adapter the run continues, if it continues one.
-    pub start: Option<&'a std::path::Path>,
+    /// What the run trains, and what it continues, if it continues one.
+    pub policy: PolicyStart<'a>,
     /// Where the run's job is recorded (the endpoint that placed it and its id), beside the run's state: a job a
     /// stopped controller left running is cancelled before the run is asked for again, since brain starts no other
     /// job of the run while one runs.

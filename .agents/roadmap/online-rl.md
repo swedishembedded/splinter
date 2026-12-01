@@ -158,3 +158,16 @@ identity when it is the default.
       checkpoint, the Harbor worker with sven, the toy-answers tasks with a coin verifier, since the worker writes no
       reply to their answer file): 3 comparisons, 6 versions served on the evaluation server and 6 withdrawn, the
       learner answered 40 requests for the published id and none for its 5 retained version ids, 6 pairs graded.
+- [x] **Full-weight online stage** (2026-12-01). `train.online` takes `policy: weights`: the stream document carries
+      `publish_weights` (and `start_weights` after a rollback, naming the held anchor's version id) instead of the
+      adapter fields, versions are served and held under the adapter ids' `-v<N>` names, and the candidate is a `Full`
+      one built from the ended job's checkpoint (`checkpoint_digest`, `weights_sha256`; fetched into the product's
+      `checkpoint/`). Refused before any stage starts: a `start` input and a watchdog evaluating on evaluation servers
+      (adapter-only); refused at recipe check: adapter settings and a nonzero `params.kl_beta`. Tests: splinter-model
+      `it::served_stream` (the weights stream, `start_weights`, its refusals) and splinter-pipelines `it::online_weights`
+      (end to end, rollback from the anchor's weights, the refusals) on the scripted service. Not run against a real
+      brain: the lineage of a weights version and the load check of a full candidate are open.
+- [x] **Stream client idle connections** (2026-12-01). brain closes a connection idle for ten seconds and the stream
+      client's runtime runs only inside a call, so a `hold` or `finish` after a pause was sent on a closed connection
+      and again a second later, often several times; the client's pool now keeps an idle connection for two seconds.
+      Test: `a_call_after_the_server_closed_an_idle_connection_is_answered_without_a_retry`.

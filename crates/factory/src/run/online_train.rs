@@ -13,8 +13,9 @@
 //! the base); a learner that restarts under it is started again under the
 //! same key and resumed (up to [`RESTARTS`] times). With a watchdog, a
 //! rollback ends the epoch: its audit is appended to the group log, the next
-//! epoch's learner starts from the anchor's adapter (a frozen copy, by
-//! digest) under a key of its own (fresh optimiser state) with its learning
+//! epoch's learner starts from the anchor (an adapter's frozen copy, by
+//! digest, or the weights of the version the server holds under its id)
+//! under a key of its own (fresh optimiser state) with its learning
 //! rate cooled down, and its controller rolls back every group of the
 //! earlier epoch the learner had not committed. The epoch, the run's
 //! rollbacks and its evaluations are kept in `epochs.json` beside the
@@ -28,7 +29,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{json, Map, Value};
 use splinter_core::clock::unix_now;
 
-use super::online::OnlineParams;
+use super::online::{OnlineParams, TrainedPolicy};
 use super::online_eval::{Served, ServedEvaluator};
 use super::{io, stage_error, write_json, Factory, RunError, LEASE_SECONDS};
 use crate::online::driver::{run_watched, Ended, OnlineError, Report, RunLedger, Seams};
@@ -44,7 +45,7 @@ use crate::online::watchdog::monitor::MonitorPool;
 use crate::online::watchdog::{Version, Watchdog};
 use crate::plan::PlannedStage;
 use crate::recipe::ModelRef;
-use crate::training::{OnlineTrain, Trainer};
+use crate::training::{OnlineTrain, PolicyStart, Trainer};
 
 /// How many times a restarted job is started again before the stage fails.
 const RESTARTS: u32 = 8;
@@ -115,6 +116,14 @@ pub(super) struct Stage<'a> {
     pub elsewhere: Option<Elsewhere<'a>>,
 }
 
+/// What an epoch starts from after a rollback; nothing in the first epoch.
+enum AnchorStart {
+    /// The anchor's adapter, frozen in a file.
+    Adapter(Option<PathBuf>),
+    /// The id the server holds the anchor's weights under.
+    Weights(Option<String>),
+}
+
 /// The ids of the tasks the folder `dir` holds, as the rollouts name them.
 fn ids(
     rollouts: &dyn OnlineRollouts,
@@ -166,6 +175,44 @@ impl Stage<'_> {
             params.insert("lr".into(), json!(cooled));
         }
         params
+    }
+
+    /// What the stage's epoch `epochs.epoch` starts from: after a rollback, the anchor.
+    ///
+    /// # Errors
+    /// The learner kept the anchor nowhere a later run can start from.
+    fn anchor_start(&self, epochs: &Epochs) -> Result<AnchorStart, RunError> {
+        let weights = self.params.policy == TrainedPolicy::Weights;
+        let anchor = match &epochs.anchor {
+            Some(anchor) if epochs.epoch > 0 => anchor,
+            _ if weights => return Ok(AnchorStart::Weights(None)),
+            _ => return Ok(AnchorStart::Adapter(None)),
+        };
+        if weights {
+            // The watchdog holds its anchor served under the id its version was published with.
+            let id = anchor.id.clone().ok_or_else(|| {
+                self.fail(format!(
+                    "the anchor, version {}, is served under no id of its own: the learner kept no versions",
+                    anchor.version
+                ))
+            })?;
+            return Ok(AnchorStart::Weights(Some(id)));
+        }
+        let path = self
+            .work()
+            .join(format!("anchor-e{}.safetensors", epochs.epoch));
+        if !path.is_file() {
+            let artifact = anchor.artifact.as_deref().ok_or_else(|| {
+                self.fail(format!(
+                    "the anchor, version {}, is in no artifact store: the learner kept no versions",
+                    anchor.version
+                ))
+            })?;
+            self.trainer
+                .published_adapter(artifact, &path)
+                .map_err(|e| self.fail(format!("the anchor {artifact}: {e}")))?;
+        }
+        Ok(AnchorStart::Adapter(Some(path)))
     }
 
     /// The groups of `epoch` a rollback leaves untrained.
@@ -247,25 +294,7 @@ fn train_in<'s, 'e>(
     let mut rolled_back: Vec<Value> = Vec::new();
     loop {
         let epoch = epochs.epoch;
-        let anchor_adapter = match &epochs.anchor {
-            Some(anchor) if epoch > 0 => {
-                let path = stage.work().join(format!("anchor-e{epoch}.safetensors"));
-                if !path.is_file() {
-                    let artifact = anchor.artifact.as_deref().ok_or_else(|| {
-                        stage.fail(format!(
-                            "the anchor, version {}, is in no artifact store: the learner kept no versions",
-                            anchor.version
-                        ))
-                    })?;
-                    stage
-                        .trainer
-                        .published_adapter(artifact, &path)
-                        .map_err(|e| stage.fail(format!("the anchor {artifact}: {e}")))?;
-                }
-                Some(path)
-            }
-            _ => None,
-        };
+        let from_anchor = stage.anchor_start(&epochs)?;
         // Each epoch is a run of its own: fresh optimiser state, its own id.
         let (resume_key, publish) = if epoch == 0 {
             (stage.tag.to_string(), stage.publish.to_string())
@@ -287,7 +316,7 @@ fn train_in<'s, 'e>(
                 params: &learner_params,
                 resume_key: &resume_key,
                 checkpoint_every: params.checkpoint_every,
-                publish_adapter: &publish,
+                publish: &publish,
                 publish_every: params.publish_every,
                 step_tokens: params.step_tokens,
                 queue_tokens: params.queue_tokens,
@@ -297,7 +326,12 @@ fn train_in<'s, 'e>(
                     .top_logprobs
                     .filter(|_| params.estimator == "score-centred"),
                 retain_versions: params.retained_versions(),
-                start: anchor_adapter.as_deref().or(stage.start),
+                policy: match &from_anchor {
+                    AnchorStart::Adapter(adapter) => {
+                        PolicyStart::Adapter(adapter.as_deref().or(stage.start))
+                    }
+                    AnchorStart::Weights(version) => PolicyStart::Weights(version.as_deref()),
+                },
                 job_place: &stage.work().join("stream-job.json"),
             })
             .map_err(|e| stage.fail(e))?;

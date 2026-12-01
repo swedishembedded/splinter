@@ -10,6 +10,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added (a full-weight online stage)
+- `train.online` takes `policy: weights` (the default is `adapter`): the learner trains every weight of the base and publishes weights versions under the same `<id>-v<N>` names as adapter versions, a watchdog rollback restarts the next epoch from the weights of the held anchor version, and the stage's candidate is a full model built from the checkpoint the ended job leaves. A weights stage refuses a `start` input, adapter settings, a nonzero `params.kl_beta` and a watchdog whose evaluations run on evaluation servers (which serve adapters), the last two before any stage of the run starts.
+
+### Fixed (stream calls sent on connections the server had closed)
+- The stream client keeps an idle connection for two seconds, not the ninety of its HTTP library's default: brain closes a connection idle for ten seconds, and a `hold` or `finish` after a pause was sent on the closed one and again a second later, often several times.
+
 ## [0.3.0] - 2026-11-28
 
 ### Added (an append-only session contract checked on a real brain server)
