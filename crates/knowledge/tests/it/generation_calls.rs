@@ -10,7 +10,9 @@
 //! request, up to a stated number at once, and keeps the proposals in the
 //! order of the kinds however the answers arrive. It records every request -
 //! the kind, a digest of what the model was shown, how long it took and what
-//! came of it - so a run can be reconstructed from the report.
+//! came of it - so a run can be reconstructed from the report. A request asks
+//! for a reply of the length the tasks it asks for need, not the model's whole
+//! context.
 
 // Helpers outside a #[test] fn unwrap too: a panic is the failure report.
 #![allow(clippy::unwrap_used)]
@@ -25,6 +27,7 @@ use splinter_core::source::{CapturedSource, Origin, PartContent};
 use splinter_knowledge::tasks::propose::{ProposalRequest, ProposeError, Proposed, TaskProposer};
 use splinter_knowledge::tasks::{
     CallOutcome, Catalogue, GenerationPolicy, ModelTaskGenerator, Rejection, SourceText,
+    REPLY_TOKENS_PER_TASK,
 };
 use splinter_store::sources::SourceStore;
 use splinter_store::StateRoot;
@@ -54,6 +57,55 @@ impl TaskProposer for Probe {
             detail: "nothing to say".into(),
         })
     }
+}
+
+/// A model that records the reply length every request allows it.
+struct Caps(std::sync::Mutex<Vec<Option<u64>>>);
+
+#[async_trait]
+impl TaskProposer for Caps {
+    fn identity(&self) -> &str {
+        "caps"
+    }
+
+    async fn propose(&self, request: &ProposalRequest<'_>) -> Result<Proposed, ProposeError> {
+        self.0.lock().unwrap().push(request.max_output_tokens);
+        Ok(Proposed::Declined {
+            rejection: Rejection::NoReply,
+            detail: "nothing to say".into(),
+        })
+    }
+}
+
+/// The reply caps of the requests for `recall` over a context of
+/// `context_tokens` (unknown: `None`) asking `tasks` tasks each.
+async fn caps(test: &str, tasks: usize, context_tokens: Option<u32>) -> Vec<Option<u64>> {
+    let (store, text) = source(test);
+    let model = Arc::new(Caps(std::sync::Mutex::default()));
+    let kind = Catalogue::builtin().get("recall").unwrap().clone();
+    let policy = GenerationPolicy {
+        tasks_per_request: tasks,
+        ..GenerationPolicy::default()
+    };
+    ModelTaskGenerator::new(model.clone(), store)
+        .with_policy(policy)
+        .with_context(context_tokens)
+        .generate(&text, &[&kind])
+        .await
+        .unwrap();
+    let caps = model.0.lock().unwrap().clone();
+    caps
+}
+
+#[tokio::test]
+async fn a_reply_is_asked_for_the_length_of_the_tasks_it_asks_for() {
+    let expected = Some(3 * REPLY_TOKENS_PER_TASK);
+    assert_eq!(caps("cap-tasks", 3, None).await, [expected]);
+    // A context with room for more than that leaves the cap as it is; one
+    // with room for less bounds it by the room.
+    assert_eq!(caps("cap-roomy", 3, Some(32_768)).await, [expected]);
+    let tight = caps("cap-tight", 3, Some(4096)).await;
+    assert!(tight[0].is_some_and(|cap| cap <= 4096 / 4), "{tight:?}");
 }
 
 fn source(test: &str) -> (SourceStore, SourceText) {

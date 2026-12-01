@@ -567,7 +567,7 @@ impl ModelTaskGenerator {
             runtime: kind.and_then(|k| k.runtime.as_deref()),
             count,
             deadline: self.policy.deadline,
-            max_output_tokens: self.policy.max_output_tokens,
+            max_output_tokens: Some(self.policy.reply_cap()),
             repairs: self.policy.repairs,
         };
         Ok(match self.model.propose(&request).await? {

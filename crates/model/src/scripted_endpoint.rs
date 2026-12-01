@@ -82,6 +82,13 @@ pub struct Seen {
     pub policy_trace: bool,
     /// Whether it asked for the sampler's log-probabilities (`logprobs`).
     pub sampler_logprobs: bool,
+    /// Whether it asked for a streamed reply (`stream: true`).
+    pub streamed: bool,
+    /// The reply cap it named (`max_tokens` or `max_completion_tokens`), if
+    /// it named one.
+    pub max_tokens: Option<u64>,
+    /// The role and text of every message it carried, in order.
+    pub messages: Vec<(String, String)>,
 }
 
 type Reply = dyn Fn(&Seen) -> String + Send + Sync;
@@ -94,6 +101,8 @@ struct Shared {
     runs: Mutex<Vec<serde_json::Value>>,
     speech: Mutex<Vec<(String, serde_json::Value)>>,
     delay: Mutex<Duration>,
+    generation: Mutex<Duration>,
+    cut_at_cap: AtomicBool,
     reply: Mutex<Arc<Reply>>,
     jobs: crate::scripted_jobs::Jobs,
     in_flight: AtomicUsize,
@@ -139,6 +148,8 @@ impl ScriptedEndpoint {
             runs: Mutex::new(Vec::new()),
             speech: Mutex::new(Vec::new()),
             delay: Mutex::new(Duration::ZERO),
+            generation: Mutex::new(Duration::ZERO),
+            cut_at_cap: AtomicBool::new(false),
             reply: Mutex::new(Arc::new(|_: &Seen| "an answer".to_string())),
             jobs: crate::scripted_jobs::Jobs::default(),
             in_flight: AtomicUsize::new(0),
@@ -204,6 +215,26 @@ impl ScriptedEndpoint {
     #[must_use]
     pub fn with_delay(self, delay: Duration) -> Self {
         *self.shared.delay.lock().unwrap() = delay;
+        self
+    }
+
+    /// Every chat reply takes `time` to generate, paced as brain paces it: a
+    /// streamed reply's headers go out at once and its text when the
+    /// generation ends; a reply that is not streamed has no headers until the
+    /// generation ends. A client that waits for headers for less than `time`
+    /// gets a reply only by streaming.
+    #[must_use]
+    pub fn with_generation_time(self, time: Duration) -> Self {
+        *self.shared.generation.lock().unwrap() = time;
+        self
+    }
+
+    /// Ends a reply where its request's cap does, at [`CHARS_PER_CAPPED_TOKEN`]
+    /// characters a token, as a server does; by default a reply is sent whole
+    /// whatever the cap. A request that names no cap is answered whole.
+    #[must_use]
+    pub fn cutting_at_the_cap(self) -> Self {
+        self.shared.cut_at_cap.store(true, Ordering::SeqCst);
         self
     }
 
@@ -520,6 +551,22 @@ fn chat(stream: &mut TcpStream, shared: &Shared, body: &[u8], bearer: String) ->
         bearer,
         policy_trace: request["policy_trace"] == serde_json::json!(true),
         sampler_logprobs: request["logprobs"] == serde_json::json!(true),
+        streamed: request["stream"].as_bool().unwrap_or(false),
+        max_tokens: request["max_tokens"]
+            .as_u64()
+            .or_else(|| request["max_completion_tokens"].as_u64()),
+        messages: request["messages"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .map(|m| {
+                let text = match &m["content"] {
+                    serde_json::Value::String(text) => text.clone(),
+                    other => other.to_string(),
+                };
+                (m["role"].as_str().unwrap_or_default().to_string(), text)
+            })
+            .collect(),
     };
     shared.seen.lock().unwrap().push(seen.clone());
     let now = shared.in_flight.fetch_add(1, Ordering::SeqCst) + 1;
@@ -530,19 +577,31 @@ fn chat(stream: &mut TcpStream, shared: &Shared, body: &[u8], bearer: String) ->
     let known = listed(shared).iter().any(|card| card.id == seen.model);
     if known {
         let reply = Arc::clone(&shared.reply.lock().unwrap());
-        let text = reply(&seen);
+        let mut text = reply(&seen);
+        if let (true, Some(cap)) = (shared.cut_at_cap.load(Ordering::SeqCst), seen.max_tokens) {
+            let kept = usize::try_from(cap).unwrap_or(usize::MAX) * CHARS_PER_CAPPED_TOKEN;
+            text = text.chars().take(kept).collect();
+        }
+        let generation = *shared.generation.lock().unwrap();
         if request["stream"].as_bool().unwrap_or(false) {
-            let chunks = [
-                serde_json::json!({"choices": [{"index": 0, "delta": {"role": "assistant", "content": text}, "finish_reason": null}]}),
-                serde_json::json!({"choices": [{"index": 0, "delta": {}, "finish_reason": "stop"}]}),
-            ];
-            let mut sse = String::new();
-            for chunk in chunks {
-                sse.push_str(&format!("data: {chunk}\n\n"));
+            if generation.is_zero() {
+                let chunks = [
+                    serde_json::json!({"choices": [{"index": 0, "delta": {"role": "assistant", "content": text}, "finish_reason": null}]}),
+                    serde_json::json!({"choices": [{"index": 0, "delta": {}, "finish_reason": "stop"}]}),
+                ];
+                let mut sse = String::new();
+                for chunk in chunks {
+                    sse.push_str(&format!("data: {chunk}\n\n"));
+                }
+                sse.push_str("data: [DONE]\n\n");
+                let _ = respond_keeping(stream, "200 OK", "text/event-stream", &sse, keep);
+            } else {
+                stream_over(stream, &text, generation);
+                shared.in_flight.fetch_sub(1, Ordering::SeqCst);
+                return false;
             }
-            sse.push_str("data: [DONE]\n\n");
-            let _ = respond_keeping(stream, "200 OK", "text/event-stream", &sse, keep);
         } else {
+            std::thread::sleep(generation);
             let whole = serde_json::json!({"choices": [{"index": 0, "message": {"role": "assistant", "content": text}, "finish_reason": "stop"}]});
             let _ = respond_keeping(
                 stream,
@@ -564,6 +623,36 @@ fn chat(stream: &mut TcpStream, shared: &Shared, body: &[u8], bearer: String) ->
     }
     shared.in_flight.fetch_sub(1, Ordering::SeqCst);
     keep && known
+}
+
+/// The characters a token of a capped reply stands for.
+pub const CHARS_PER_CAPPED_TOKEN: usize = 4;
+
+/// How many pieces a paced reply is generated in.
+const PACED_PIECES: usize = 4;
+
+/// Streams `text` as brain does while it generates: the headers at once, then
+/// the text in [`PACED_PIECES`] pieces spread over `generation`. The body ends
+/// with the connection.
+fn stream_over(stream: &mut TcpStream, text: &str, generation: Duration) {
+    let _ = write!(
+        stream,
+        "HTTP/1.1 200 OK\r\ncontent-type: text/event-stream\r\nconnection: close\r\n\r\n"
+    );
+    let _ = stream.flush();
+    let chars: Vec<char> = text.chars().collect();
+    let size = chars.len().div_ceil(PACED_PIECES).max(1);
+    for piece in chars.chunks(size) {
+        std::thread::sleep(generation / u32::try_from(PACED_PIECES).unwrap_or(1));
+        let delta: String = piece.iter().collect();
+        let chunk = serde_json::json!({"choices": [{"index": 0, "delta": {"content": delta}, "finish_reason": null}]});
+        if write!(stream, "data: {chunk}\n\n").is_err() || stream.flush().is_err() {
+            return;
+        }
+    }
+    let stop = serde_json::json!({"choices": [{"index": 0, "delta": {}, "finish_reason": "stop"}]});
+    let _ = write!(stream, "data: {stop}\n\ndata: [DONE]\n\n");
+    let _ = stream.flush();
 }
 
 /// A refusal as brain words it: `{"error": {"message"}}` under `status`.

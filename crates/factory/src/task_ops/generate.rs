@@ -77,8 +77,10 @@ pub struct GenerateParams {
     pub kinds: Option<Vec<String>>,
     /// The generator model's role.
     pub model: String,
-    /// Output tokens one request may generate (the generator's default
-    /// otherwise); a model that reasons before it answers needs more.
+    /// Output tokens one request may generate (otherwise what the tasks it
+    /// asks for need, `tasks_per_request` times
+    /// [`splinter_knowledge::tasks::REPLY_TOKENS_PER_TASK`], and no more than
+    /// the context leaves); a model that reasons before it answers needs more.
     #[serde(default)]
     pub max_output_tokens: Option<u64>,
     /// How long one request may take, in seconds (the generator's default

@@ -115,10 +115,19 @@ pub const DEFAULT_REPAIRS: u32 = 1;
 /// How long one request to the generator model may take, by default.
 pub const DEFAULT_REQUEST_DEADLINE: Duration = Duration::from_secs(600);
 
-/// The output tokens one request may generate: room for a whole batch of
-/// tasks. A request that names no budget gets its model's own default, which
-/// for a local model is a few hundred tokens and cuts a batch off mid-reply.
+/// The output tokens one request for a batch of text may generate: room for
+/// a whole batch. A request that names no budget gets its model's own
+/// default, which for a local model is a few hundred tokens and cuts a batch
+/// off mid-reply.
 pub const DEFAULT_REQUEST_MAX_OUTPUT_TOKENS: u64 = 6144;
+
+/// The output tokens one task of a reply takes at the most: its instruction,
+/// reference, subject, evidence and the JSON around them, with a check or a
+/// test of code beside them for the kinds that carry one. A request for
+/// `tasks_per_request` tasks may generate that many times this, and no more
+/// than the context leaves: a model asked for the whole room of its context
+/// writes until the context is full.
+pub const REPLY_TOKENS_PER_TASK: u64 = 512;
 
 /// How many requests for different kinds of task are put to the model at
 /// once, by default: one, since a model on a single device answers one thing
@@ -141,8 +150,8 @@ pub struct GenerationPolicy {
     pub max_overlap: f64,
     /// How long one request may take.
     pub deadline: Duration,
-    /// Output tokens one request may generate; `None` leaves it to the
-    /// model's own default.
+    /// Output tokens one request may generate; `None` is what the tasks it
+    /// asks for need ([`GenerationPolicy::reply_cap`]).
     pub max_output_tokens: Option<u64>,
     /// How many times a reply that is not the shape is sent back to the
     /// model for correction, within the request's deadline and budget.
@@ -162,7 +171,7 @@ impl Default for GenerationPolicy {
             shingle_words: DEFAULT_SHINGLE_WORDS,
             max_overlap: DEFAULT_MAX_OVERLAP,
             deadline: DEFAULT_REQUEST_DEADLINE,
-            max_output_tokens: Some(DEFAULT_REQUEST_MAX_OUTPUT_TOKENS),
+            max_output_tokens: None,
             repairs: DEFAULT_REPAIRS,
             requests_in_flight: DEFAULT_REQUESTS_IN_FLIGHT,
         }
@@ -170,6 +179,15 @@ impl Default for GenerationPolicy {
 }
 
 impl GenerationPolicy {
+    /// The output tokens one request may generate: the limit the policy
+    /// states, else [`REPLY_TOKENS_PER_TASK`] for each task a request asks
+    /// for.
+    #[must_use]
+    pub fn reply_cap(&self) -> u64 {
+        self.max_output_tokens
+            .unwrap_or(REPLY_TOKENS_PER_TASK.saturating_mul(self.tasks_per_request as u64))
+    }
+
     /// Refuses a parameter out of its range.
     pub fn validate(&self) -> Result<(), GenerateError> {
         let refuse =

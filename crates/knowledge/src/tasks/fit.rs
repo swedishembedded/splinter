@@ -71,7 +71,7 @@ impl ModelTaskGenerator {
     /// usable context [`Self::shown_windows`] keeps for it.
     fn reply_tokens(&self, context: usize) -> usize {
         let usable = context.saturating_sub(MIN_REPLY_TOKENS);
-        usize::try_from(self.policy.max_output_tokens.unwrap_or(u64::MAX))
+        usize::try_from(self.policy.reply_cap())
             .unwrap_or(usize::MAX)
             .min(usable / REPLY_SHARE)
     }

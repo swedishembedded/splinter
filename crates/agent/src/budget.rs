@@ -20,14 +20,15 @@ use std::sync::Arc;
 
 use sven_sdk::model::{CompletionRequest, ModelProvider, ResponseStream};
 
-/// `inner`, sent every unlimited request with a limit of `tokens`.
+/// `inner`, sent every request with a limit no higher than `tokens`.
 pub(crate) struct OutputCap {
     inner: Arc<dyn ModelProvider>,
     tokens: u32,
 }
 
 impl OutputCap {
-    /// `inner`, limited to `tokens` a reply where a request names none.
+    /// `inner`, limited to `tokens` a reply where a request names none or a higher
+    /// one, the room its prompt leaves of the context included.
     pub(crate) fn wrap(inner: Arc<dyn ModelProvider>, tokens: u64) -> Arc<dyn ModelProvider> {
         Arc::new(Self {
             inner,
@@ -46,10 +47,25 @@ impl ModelProvider for OutputCap {
         self.inner.model_name()
     }
 
+    fn endpoint_host(&self) -> Option<String> {
+        self.inner.endpoint_host()
+    }
+
+    fn is_local(&self) -> bool {
+        self.inner.is_local()
+    }
+
     async fn complete(&self, mut request: CompletionRequest) -> anyhow::Result<ResponseStream> {
-        request
+        // A limit that only stands for the room the prompt leaves of the
+        // context is no cap: a server sent it answers until its context is
+        // full. The tighter of the two is the limit.
+        if request
             .max_output_tokens_override
-            .get_or_insert(self.tokens);
+            .is_none_or(|limit| limit > self.tokens)
+        {
+            request.max_output_tokens_override = Some(self.tokens);
+            request.output_limit_is_room = false;
+        }
         self.inner.complete(request).await
     }
 

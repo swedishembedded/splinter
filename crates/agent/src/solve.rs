@@ -358,6 +358,11 @@ pub struct Model {
     /// gone stale. A local model is silent through its prefill for as long
     /// as the prompt takes, so it carries a longer limit.
     pub stream_idle: Option<Duration>,
+    /// The longest it may take to answer a request with its response
+    /// headers; `None` keeps sven's default. A server that streams answers at
+    /// once, so this limit tells a dead server from a slow one, and the
+    /// operation's own deadline bounds how long its reply may take.
+    pub first_response: Option<Duration>,
     /// The system prompt this model answers under, when that is not the
     /// default: a policy trained to be a person has that person's.
     pub system: Option<String>,
@@ -381,6 +386,7 @@ impl Model {
             provider,
             identity: identity.into(),
             stream_idle: None,
+            first_response: None,
             system: None,
             sampling: None,
             declared_slots: None,
@@ -450,6 +456,7 @@ impl Model {
     #[must_use]
     pub fn transport(&self, mut options: SolveOptions) -> SolveOptions {
         options.stream_idle = self.stream_idle;
+        options.first_response = self.first_response;
         if self.audit_log.is_some() {
             options.audit_log.clone_from(&self.audit_log);
         }
@@ -460,6 +467,14 @@ impl Model {
     #[must_use]
     pub fn with_sampling_record(mut self, sampling: serde_json::Value) -> Self {
         self.sampling = Some(sampling);
+        self
+    }
+
+    /// This model, allowed `limit` to answer a request with its response
+    /// headers (sven's `agent.first_byte_timeout_secs`, in whole seconds).
+    #[must_use]
+    pub fn with_first_response(mut self, limit: Duration) -> Self {
+        self.first_response = Some(limit);
         self
     }
 
