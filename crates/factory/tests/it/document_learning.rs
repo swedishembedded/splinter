@@ -15,9 +15,10 @@
 //! promotion that releases a candidate only when it improved on what it was
 //! trained for and lost nothing the base could do.
 
+use std::collections::BTreeMap;
 use std::path::Path;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 
 use serde_json::Value;
 use splinter_core::experience::{PrivilegedKind, Task};
@@ -603,4 +604,57 @@ fn a_task_with_one_undecided_attempt_stays_paired_on_the_rest() {
         json_of(&repo.root.join("runs/learned/eval-target/result.json"))["statistics"].clone();
     assert_eq!(statistics["unpaired_slots"], 0, "{statistics:#}");
     assert_eq!(statistics["wins"], more - 2, "{statistics:#}");
+}
+
+/// A base that answers the facts it does not know at length, offering the
+/// reference among alternatives, which code can neither pass nor fail, and
+/// wrongly at every eighth request for it: the practice stage's one request
+/// and the exam's eight leave at least one wrong, so every task is decided on
+/// some attempt and on few.
+fn long_winded_base(known: usize) -> Arc<Scripted> {
+    let inner = student(known, true);
+    let asked: Mutex<BTreeMap<&'static str, usize>> = Mutex::new(BTreeMap::new());
+    Scripted::new(move |shown| {
+        let unknown = FACTS[known..].iter().find(|(_, q, ..)| shown.contains(q));
+        let Some((.., reference)) = unknown else {
+            return (inner.reply)(shown);
+        };
+        let question = unknown.map(|f| f.1).unwrap_or_default();
+        let mut asked = asked.lock().unwrap();
+        let count = asked.entry(question).or_default();
+        *count += 1;
+        if (*count - 1).is_multiple_of(8) {
+            "It is thirteen.".to_owned()
+        } else {
+            format!("{reference} or 1200 rpm")
+        }
+    })
+}
+
+/// What code cannot grade is mostly a long correct answer. A base that answers
+/// seven attempts in eight so, against a candidate that answers tersely and
+/// passes all eight, is compared on the one attempt both decided: a win on
+/// every task that cannot be called an improvement, because the attempts left
+/// out are most of what was asked.
+#[test]
+fn a_terse_candidate_does_not_win_over_attempts_the_base_left_undecided() {
+    let more = FACTS.len();
+    let repo = assessed(
+        long_winded_base(2),
+        student(more, true),
+        8,
+        "promote: true, requires: [target, retention]",
+    );
+    let result = json_of(&repo.root.join("runs/learned/eval-target/result.json"));
+    let statistics = &result["statistics"];
+    assert_eq!(statistics["unpaired_slots"], 0, "{statistics:#}");
+    assert_eq!(statistics["wins"], more - 2, "{statistics:#}");
+    let release = json_of(&repo.root.join("runs/learned/release/release.json"));
+    assert_eq!(
+        release["candidates"][0]["gates"]["target"], "inconclusive",
+        "{release:#}"
+    );
+    assert_eq!(release["promoted"], Value::Null, "{release:#}");
+    let share = statistics["unpaired_attempt_share"].as_f64().unwrap();
+    assert!(share > 0.5, "{statistics:#}");
 }

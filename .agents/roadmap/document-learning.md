@@ -406,7 +406,7 @@ found five defects; each has a regression test written first.
   `paired_attempts`, and the retention gate holds `retention_margin` against
   `pass_rate_difference`, the sign test keeping task counts. An arm that made
   fewer attempts than the other is compared on those both made (it was
-  `inconclusive`). `evaluation.paired` is revision 2. Tests:
+  `inconclusive`). `evaluation.paired` is revision 4 (descriptor and implementation agree). Tests:
   `document_learning::one_attempt_lost_on_a_retention_task_is_not_forgetting`,
   `document_learning::a_task_with_one_undecided_attempt_stays_paired_on_the_rest`.
 - Window sizing did not take effect against a plain OpenAI connection to a
@@ -614,6 +614,36 @@ Each has a spec written first and seen failing on the code it fixes.
   the whole family, as a prohibition on training does. The families are
   computed once, in `admit`, and carried to the records. Test:
   `corpus_terms::a_document_under_a_data_use_agreement_binds_its_whole_family`.
+
+### Defects a second review of the document-learning pipeline found
+
+Each has a spec written first and seen failing on the code it fixes.
+
+- A target evaluation could score a win on attempts that were a sliver of
+  what was asked. A slot is undecided when code abstains (the reference stated
+  inside a long answer) and the gated judge abstains; since a task paired on
+  any attempt both arms decided, a base answering seven attempts in eight at
+  length against a terse candidate passing all eight was one pair, a win, with
+  no task unpaired and nothing for `max_unpaired_share` to count. The
+  evaluation now writes `unpaired_attempt_share` (the attempts of either arm
+  left out of the comparison, over all attempts asked) and the release holds
+  it to the same bound as the unpaired tasks: a development evaluation whose
+  sign test improves is `inconclusive` when the share exceeds
+  `max_unpaired_share` (any, when unset), and a retention is retained only
+  within the larger of the two shares. `evaluation.paired` is revision 4,
+  in its descriptor and its implementation string alike. Test:
+  `document_learning::a_terse_candidate_does_not_win_over_attempts_the_base_left_undecided`
+  (the target gate read `improved` before; the unit spec is
+  `release::retention_spec::attempts_left_out_count_toward_the_unpaired_bound`).
+- A lock could pin a commit its dependency's remote does not hold: the lock
+  gate read only the source's URL prefix, and `Cargo.lock` pinned a sven
+  revision that is not an ancestor of the checkout's `origin/main`. Gate
+  `lock-pushed` (`make check/gates/lock-pushed`, part of `make check`, not of
+  the commit hook) reads each pinned revision against the local
+  `origin/main` of `SVEN_DIR` and `BRAIN_DIR`, never fetches, says when a
+  checkout is missing, and names the push order (dependencies first). Its
+  specification is `scripts/gates/test-lock-pushed.py`. Run on the current
+  tree it reports the sven pin.
 
 ## The two paths every change is held to
 

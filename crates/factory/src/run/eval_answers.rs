@@ -32,7 +32,11 @@
 //! or rose is a separate statistic, `pass_rate_difference`: the difference
 //! of the arms' pass rates over the attempts compared, which a margin (the
 //! retention gate's) is held against, as a task lost by one attempt in eight
-//! is not a task forgotten.
+//! is not a task forgotten. `unpaired_attempt_share` is the share of the
+//! arms' attempts left out of the comparison; `promotion` holds it to the
+//! same bound as the share of unpaired tasks, because attempts a verifier
+//! abstains on are mostly long correct answers and leaving them out favours
+//! the arm that answers tersely.
 //!
 //! The product is the [`EvalResult`] an `evaluation` writes (`result.json`,
 //! `report.md`), so `promotion` reads its purpose, its decision and its
@@ -87,7 +91,7 @@ impl OperationSpec for Paired {
         OperationDescriptor {
             schema: OPERATION_SCHEMA.into(),
             name: PAIRED.into(),
-            revision: 1,
+            revision: 4,
             summary: "a candidate's answers against the base's answers to the same tasks, \
                       decided by the paired sign test"
                 .into(),
@@ -270,7 +274,7 @@ fn arm_result(arm: &str, model: &str, slots: &Arm) -> ArmResult {
 
 impl Execute for Paired {
     fn implementation(&self) -> String {
-        format!("{PAIRED} 3")
+        format!("{PAIRED} 4")
     }
 
     fn execute(&self, call: &Call<'_>) -> Result<Outcome, String> {
@@ -321,6 +325,13 @@ impl Execute for Paired {
                 (passes(|p| p.candidate_passes) - passes(|p| p.baseline_passes)) / attempts as f64
             );
             statistics["paired_attempts"] = json!(attempts);
+        }
+        // Tasks left unpaired are counted by the sign test; attempts left out
+        // of a task that is still paired are not, and are what a terse
+        // candidate profits from where a long correct answer is undecided.
+        if !slots.is_empty() {
+            statistics["unpaired_attempt_share"] =
+                json!((slots.len() - attempts) as f64 / slots.len() as f64);
         }
         let result = EvalResult {
             schema: EVAL_SCHEMA.into(),

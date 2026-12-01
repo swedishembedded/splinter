@@ -325,6 +325,9 @@ fn gate(
         return retention(&result.statistics, margin, max_unpaired_share);
     }
     match result.decision {
+        Decision::Improved if attempts_left_out(&result.statistics, max_unpaired_share) => {
+            Gate::Inconclusive
+        }
         Decision::Improved => Gate::Improved,
         Decision::NotImproved => Gate::NotImproved,
         Decision::Inconclusive => match max_unpaired_share {
@@ -332,6 +335,24 @@ fn gate(
             _ => Gate::Inconclusive,
         },
     }
+}
+
+/// The share of an evaluation's attempts that were left out of its
+/// comparison (`unpaired_attempt_share`, which `evaluation.paired` states);
+/// absent where the evaluation counts slots only.
+fn attempt_share(statistics: &serde_json::Value) -> Option<f64> {
+    statistics
+        .get("unpaired_attempt_share")
+        .and_then(serde_json::Value::as_f64)
+}
+
+/// Whether more attempts were left out of the comparison than the run's bound
+/// allows (none, without one). A task paired on one attempt both arms decided
+/// is no task paired when the arms left the rest undecided: what code cannot
+/// grade is mostly what a long, correct answer says, and the arms' decided
+/// attempts then favour whoever answers tersely.
+fn attempts_left_out(statistics: &serde_json::Value, max_unpaired_share: Option<f64>) -> bool {
+    attempt_share(statistics).is_some_and(|share| share > max_unpaired_share.unwrap_or(0.0))
 }
 
 /// Whether a development plan's paired sign test that is inconclusive only
@@ -352,7 +373,7 @@ fn improved_within(statistics: &serde_json::Value, share: f64) -> bool {
     let slots = pairs + unpaired;
     pairs > 0.0
         && slots > 0.0
-        && unpaired / slots <= share
+        && (unpaired / slots).max(attempt_share(statistics).unwrap_or(0.0)) <= share
         && p < alpha
         && difference >= min
         && difference > 0.0
@@ -400,10 +421,11 @@ fn retention(statistics: &serde_json::Value, margin: f64, max_unpaired_share: Op
         if lost || difference < -margin {
             return Gate::Regressed;
         }
-        let share = unpaired as f64 / (pairs + unpaired) as f64;
+        let share = (unpaired as f64 / (pairs + unpaired) as f64)
+            .max(attempt_share(statistics).unwrap_or(0.0));
         return match max_unpaired_share {
             Some(bound) if share <= bound => Gate::Retained,
-            None if unpaired == 0 => Gate::Retained,
+            None if share == 0.0 => Gate::Retained,
             _ => Gate::Inconclusive,
         };
     }
@@ -617,6 +639,35 @@ mod retention_spec {
             ),
             Gate::Inconclusive
         );
+    }
+
+    /// Attempts left out of tasks that stay paired count toward the bound the
+    /// release holds the unpaired share to, as tasks left out do: a clear
+    /// improvement over few of the attempts is not one, and a retention over
+    /// few of them retains nothing.
+    #[test]
+    fn attempts_left_out_count_toward_the_unpaired_bound() {
+        let mut stats = json!({ "pairs": 8, "unpaired_slots": 0, "wins": 6, "losses": 0,
+                                "p": 0.0156, "alpha": 0.05, "difference": 0.7, "min_difference": 0.0 });
+        let improved = |stats: &serde_json::Value, share| {
+            let mut result = result(false, stats.clone());
+            result.decision = Decision::Improved;
+            gate(Purpose::Target, &result, 0.05, share)
+        };
+        assert_eq!(improved(&stats, None), Gate::Improved);
+        stats["unpaired_attempt_share"] = json!(0.75);
+        assert_eq!(improved(&stats, None), Gate::Inconclusive);
+        assert_eq!(improved(&stats, Some(0.2)), Gate::Inconclusive);
+        assert_eq!(improved(&stats, Some(0.8)), Gate::Improved);
+        let retained = paired(1, 1, 40, 0, 0.0);
+        let with = |share: f64, bound| {
+            let mut stats = retained.clone();
+            stats["unpaired_attempt_share"] = json!(share);
+            retention_within(stats, bound)
+        };
+        assert_eq!(with(0.5, Some(0.2)), Gate::Inconclusive);
+        assert_eq!(with(0.1, Some(0.2)), Gate::Retained);
+        assert_eq!(with(0.1, None), Gate::Inconclusive);
     }
 
     /// A development plan's paired sign test over `pairs` counted pairs and
