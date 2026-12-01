@@ -12,7 +12,13 @@
 //! when it passed), a preference dataset (a pass and a fail of one task,
 //! from where they part) and a policy-gradient dataset (every graded attempt
 //! with its reward and its group), each by splinter-data's own view, and the
-//! attempts are made once.
+//! attempts are made once. The same holds for answers collected in process:
+//! a student's repeated answers give the preference and policy-gradient
+//! datasets, a teacher's answers the SFT dataset, and a teacher's solve is
+//! never in a pair or a reward group.
+
+use std::collections::BTreeMap;
+use std::sync::Mutex;
 
 use serde_json::Value;
 use splinter_factory::resolve::resolve;
@@ -20,6 +26,7 @@ use splinter_factory::run::{Factory, Services};
 
 use crate::fakes::{FakeBackend, Outcome};
 use crate::repo::{connections, Repo};
+use crate::teacher_judge::{docs, recipe, run, Roles, Scripted, FACTS, MODELS};
 
 // seed: a recipe states every seed; the fake backend's outcomes are scripted, so none draws.
 const RECIPE: &str = "schema: splinter.recipe/v2
@@ -573,4 +580,109 @@ fn a_policy_gradient_dataset_merges_sessions_only_when_asked() {
         refused.contains("sessions: merged is a policy-gradient dataset's"),
         "{refused}"
     );
+}
+
+/// A student that answers each question right the first time it is asked
+/// and wrongly the second: every task has a pass and a fail of its own.
+fn wavering_student() -> std::sync::Arc<Scripted> {
+    let asked: Mutex<BTreeMap<String, usize>> = Mutex::new(BTreeMap::new());
+    Scripted::new(move |shown| {
+        let (.., question, _, reference) = FACTS
+            .iter()
+            .find(|(_, question, ..)| shown.contains(question))
+            .copied()
+            .unwrap();
+        let mut asked = asked.lock().unwrap();
+        let times = asked.entry(question.to_owned()).or_default();
+        *times += 1;
+        if *times == 1 {
+            reference
+        } else {
+            "Nobody can say."
+        }
+        .to_owned()
+    })
+}
+
+// seed: a dataset stage states its seed; no record is held out.
+pub(crate) const FROM_ANSWERS: &str = "  - id: taught
+    uses: answer.collect
+    foreach: $stages.generated.tasks
+    inputs: { task: $item }
+    with: { model: tutor, role: teacher }
+  - id: practised
+    uses: answer.collect
+    foreach: $stages.generated.tasks
+    inputs: { task: $item }
+    with: { model: student, attempts: 2 }
+  - id: sft
+    uses: dataset.project
+    inputs: { answers: [$stages.taught.answers] }
+    with: { target: student, seed: 13 }
+  - id: preferred
+    uses: dataset.project
+    inputs: { answers: [$stages.taught.answers, $stages.practised.answers] }
+    with: { objective: preference, target: student, seed: 13 }
+  - id: rewarded
+    uses: dataset.project
+    inputs: { answers: [$stages.taught.answers, $stages.practised.answers] }
+    with: { objective: policy-gradient, target: student, seed: 13 }
+";
+
+fn answered_run() -> (tempfile::TempDir, std::sync::Arc<Scripted>) {
+    answered_run_with("")
+}
+
+pub(crate) fn answered_run_with(stages: &str) -> (tempfile::TempDir, std::sync::Arc<Scripted>) {
+    let author = crate::teacher_judge::author();
+    let tutor = Scripted::new(|shown| {
+        FACTS
+            .iter()
+            .find(|(_, question, ..)| shown.contains(question))
+            .map(|(.., reference)| (*reference).to_owned())
+            .unwrap()
+    });
+    let roles = Roles::new([
+        ("org/author", author.clone()),
+        ("org/tutor", tutor),
+        ("org/student", wavering_student()),
+    ]);
+    let (dir, result) = run(
+        &docs(),
+        &recipe(MODELS, &format!("{FROM_ANSWERS}{stages}")).replace("KIND", "recall"),
+        &roles,
+        None,
+    );
+    result.unwrap();
+    (dir, author)
+}
+
+/// One set of student answers gives a preference and a policy-gradient
+/// dataset, one set of teacher answers an SFT dataset, and the tasks and the
+/// answers are made once however many datasets read them.
+#[test]
+fn one_set_of_answers_gives_sft_preference_and_policy_gradient_datasets() {
+    let (dir, author) = answered_run();
+    // The four sections of the manual are two windows of three; each is
+    // asked once, not once a dataset.
+    assert_eq!(author.seen().len(), 2, "the tasks are generated once");
+
+    let sft = lines(&dir.path().join("sft/train.jsonl"));
+    assert_eq!(sft.len(), FACTS.len(), "a record of each teacher answer");
+    let pairs = lines(&dir.path().join("preferred/train.jsonl"));
+    assert_eq!(pairs.len(), FACTS.len(), "a pass and a fail of each task");
+    let rewards = lines(&dir.path().join("rewarded/train.jsonl"));
+    assert_eq!(rewards.len(), 2 * FACTS.len(), "every student attempt");
+
+    // The teacher's solve, shown the evidence, is no attempt of the policy:
+    // it is in neither the pairs nor the reward groups.
+    for dataset in ["preferred", "rewarded"] {
+        let accepted =
+            std::fs::read_to_string(dir.path().join(dataset).join("accepted.jsonl")).unwrap();
+        assert!(accepted.contains("practised"), "{dataset}: {accepted}");
+        assert!(!accepted.contains("taught"), "{dataset}: {accepted}");
+        let excluded =
+            std::fs::read_to_string(dir.path().join(dataset).join("excluded.jsonl")).unwrap();
+        assert!(excluded.contains("teacher_solve"), "{dataset}: {excluded}");
+    }
 }

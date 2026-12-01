@@ -38,20 +38,20 @@ type Reply = dyn Fn(&str) -> String + Send + Sync;
 
 /// A model whose reply is a function of everything it was shown, and which
 /// remembers what it was shown.
-struct Scripted {
+pub(crate) struct Scripted {
     reply: Box<Reply>,
     seen: Mutex<Vec<String>>,
 }
 
 impl Scripted {
-    fn new(reply: impl Fn(&str) -> String + Send + Sync + 'static) -> Arc<Self> {
+    pub(crate) fn new(reply: impl Fn(&str) -> String + Send + Sync + 'static) -> Arc<Self> {
         Arc::new(Self {
             reply: Box::new(reply),
             seen: Mutex::new(Vec::new()),
         })
     }
 
-    fn seen(&self) -> Vec<String> {
+    pub(crate) fn seen(&self) -> Vec<String> {
         self.seen.lock().unwrap().clone()
     }
 }
@@ -95,13 +95,13 @@ impl ModelProvider for Scripted {
 /// The models of a classroom by the name a role is bound to; a candidate
 /// served from a model is the model's. The identity a model is known by is
 /// its binding's.
-struct Roles {
+pub(crate) struct Roles {
     models: BTreeMap<&'static str, Arc<Scripted>>,
     served: Mutex<Vec<String>>,
 }
 
 impl Roles {
-    fn new(models: impl IntoIterator<Item = (&'static str, Arc<Scripted>)>) -> Self {
+    pub(crate) fn new(models: impl IntoIterator<Item = (&'static str, Arc<Scripted>)>) -> Self {
         Self {
             models: models.into_iter().collect(),
             served: Mutex::new(Vec::new()),
@@ -134,7 +134,7 @@ impl Models for Roles {
 
 /// What a plant manual states, one sentence a section, with the question
 /// each answers, its subject and the reference.
-const FACTS: [(&str, &str, &str, &str); 4] = [
+pub(crate) const FACTS: [(&str, &str, &str, &str); 4] = [
     (
         "The pump runs at 1450 rpm under full load.",
         "At what speed does the pump run under full load?",
@@ -166,7 +166,7 @@ fn manual() -> String {
 }
 
 /// A generator that writes one recall task for each sentence it is shown.
-fn author() -> Arc<Scripted> {
+pub(crate) fn author() -> Arc<Scripted> {
     Scripted::new(|shown| {
         let tasks: Vec<Value> = FACTS
             .iter()
@@ -199,7 +199,7 @@ fn counter_author() -> Arc<Scripted> {
 }
 
 /// A student that knows the answer to the first two questions only.
-fn student() -> Arc<Scripted> {
+pub(crate) fn student() -> Arc<Scripted> {
     Scripted::new(|shown| {
         FACTS[..2]
             .iter()
@@ -237,7 +237,7 @@ fn generous_judge() -> Arc<Scripted> {
     Scripted::new(|_| "PASS it is fine".into())
 }
 
-fn docs() -> Repo {
+pub(crate) fn docs() -> Repo {
     let repo = Repo::new();
     repo.write("docs/manual.txt", &manual());
     repo
@@ -265,7 +265,7 @@ fn calibration_file(repo: &Repo, precision_pass: f64) -> Digest {
     id
 }
 
-const MODELS: &str = "models:
+pub(crate) const MODELS: &str = "models:
   author: \"hosted:org/author\"
   student: \"brain:org/student\"
   tutor: \"hosted:org/tutor\"
@@ -273,7 +273,7 @@ const MODELS: &str = "models:
 ";
 
 /// A recipe over the manual (and a calibration, when stages name one).
-fn recipe(models: &str, stages: &str) -> String {
+pub(crate) fn recipe(models: &str, stages: &str) -> String {
     format!(
         "schema: splinter.recipe/v2
 name: teacher-judge
@@ -289,7 +289,7 @@ inputs:
     )
 }
 
-fn run(
+pub(crate) fn run(
     repo: &Repo,
     recipe: &str,
     roles: &Roles,
@@ -313,7 +313,7 @@ fn run(
     (dir, result)
 }
 
-fn json_of(path: &Path) -> Value {
+pub(crate) fn json_of(path: &Path) -> Value {
     serde_json::from_str(&std::fs::read_to_string(path).unwrap_or_else(|e| {
         panic!("{}: {e}", path.display());
     }))

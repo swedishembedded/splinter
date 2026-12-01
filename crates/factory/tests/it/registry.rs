@@ -21,6 +21,7 @@ fn the_registry_holds_exactly_the_documented_operations() {
         "attempt.import",
         "attempts.failures",
         "collection.flatten",
+        "dataset.export",
         "dataset.extend",
         "dataset.import",
         "dataset.project",

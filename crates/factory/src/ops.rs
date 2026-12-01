@@ -37,6 +37,7 @@
 //! | `task.generate` | `documents` (files, many) | `tasks` ([`crate::task_ops`]) |
 //! | `answer.collect` | `task`, `calibration` (optional), `candidate` (model, optional) | `answers` ([`crate::task_ops`]) |
 //! | `judge.calibrate` | `answers` (files, many) | `calibration` ([`crate::judge_ops`]) |
+//! | `dataset.export` | `dataset` | `export` (files; [`crate::export_op`]) |
 //! | `environment.build` | `documents` (files, optional) | `environments` ([`crate::env_ops`]) |
 //! | `environment.qualify` | `environments`, `attempts` | `environments` ([`crate::env_ops`]) |
 //! | `tasks.select` | `tasks`, `attempts` (many) | `selected` ([`crate::curriculum_op`]) |
@@ -600,6 +601,7 @@ pub fn registry() -> Registry {
         .with(crate::task_ops::Generate)
         .with(crate::task_ops::Answer)
         .with(crate::judge_ops::Calibrate)
+        .with(crate::export_op::Export)
         .with(crate::env_ops::Build)
         .with(crate::env_ops::Qualify)
         .with(Builtin::<PinParams> {

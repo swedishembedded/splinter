@@ -289,13 +289,9 @@ pub(crate) fn produce(
         } else {
             &mut validation
         };
-        let mut named = json!({
+        supervision.push(json!({
             "split": split, "line": lines.len(), "document": document, "group": group_of(record),
-        });
-        if let Some(policy) = member.and_then(|m| m.policy) {
-            named["usage_policy"] = json!(policy);
-        }
-        supervision.push(named);
+        }));
         lines.push(line);
         accepted.push(Accepted {
             pass: stage.key.clone(),

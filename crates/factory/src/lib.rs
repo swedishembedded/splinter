@@ -50,6 +50,7 @@ pub mod env_ops;
 pub mod environment;
 pub mod eval_plan;
 pub mod execute;
+pub mod export_op;
 pub mod external_input;
 pub mod external_op;
 pub mod failures_op;

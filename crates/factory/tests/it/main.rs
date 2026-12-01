@@ -17,6 +17,7 @@ mod curriculum;
 mod dataset_extend;
 mod dataset_import;
 mod eval_given;
+mod exports;
 mod external;
 mod factory_run;
 mod fakes;

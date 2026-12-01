@@ -602,9 +602,6 @@ pub(super) fn produce(
                 if let Some(calibration) = &m.calibration {
                     named["calibration"] = json!(calibration);
                 }
-                if let Some(policy) = m.policy {
-                    named["usage_policy"] = json!(policy);
-                }
                 named
             })
             .collect();
