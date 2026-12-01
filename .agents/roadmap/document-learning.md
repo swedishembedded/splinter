@@ -840,28 +840,90 @@ slack of another, are specs only).
   not a turn, so an episode's deadline counted the wait. Both now admit before
   the deadline starts and send every request through the admission's provider,
   as `solve`, typed calls and `harness.call` do. Test:
-  `workspace_session::a_worker_waiting_for_its_endpoints_turn_does_not_spend_its_deadline`
-  (one slot, replies of 700 ms, a 1 s deadline, two episodes at once: the second
-  timed out before, both conclude now).
+  `endpoint_turn::a_worker_waiting_for_its_endpoints_turn_does_not_spend_its_deadline`
+  (a slow model under a long deadline holds the one slot of a shared endpoint;
+  a second model answering at once under a 400 ms deadline is asked in between
+  and concludes, its slack being its whole deadline).
 - Replay answers were collected before the `min_records` halt was known, so a
   run that halts at the floor still paid for answering the anchor tasks. The
   floor is its own cheap stage, `dataset.floor` (`floor_op`), which applies
   `model.train`'s own rule (`floor_for`) to the supervised dataset and commits
-  a halt product as a training stage does; the scheduler treats a halted
-  `dataset.floor` like a halted `model.train`. `answer.collect` takes an
-  optional `after` input (products it waits for and reads nothing of), and
-  `learning.documents@1` binds `replay_answers` to `sft_floor`, so a run below
-  the floor blocks the replay answers, the replay dataset, the supervised stage
-  and everything after it. Stages that do not depend on the floor keep their
-  identities (`after` is absent from an identity unless bound, and the
-  operation revisions are unchanged); `replay_answers` is asked again once.
-  `model.train` keeps its own floor for recipes that use it alone, so the halt
-  is reported at `sft_floor` in the workflow. Tests:
-  `document_template::a_run_below_the_record_floor_ends_at_its_datasets_and_says_why`
-  (24 replay tasks were answered before, none now),
-  `document_workflows::the_replay_answers_wait_for_the_supervised_datasets_record_floor`.
-  A run with `cpt=true` below the floor still trains the first stage, which
-  has no input the floor could gate.
+  a halt product as a training stage does. `learning.documents@1` has
+  `replay_answers` wait for `sft_floor` (stage-level `after`, below), so a run
+  below the floor blocks the replay answers, the replay dataset, the supervised
+  stage and everything after it. `model.train` keeps its own floor for recipes
+  that use it alone, so the halt is reported at `sft_floor` in the workflow.
+  Test: `document_template::a_run_below_the_record_floor_ends_at_its_datasets_and_says_why`
+  (24 replay tasks were answered before, none now).
+
+### Defects the final expert review found
+
+- `after` was an input port of `answer.collect`, so the floor stage's product
+  digest, which carries the supervised dataset's digest and `min_records`,
+  entered `replay_answers`' identity: any change to the supervised data asked
+  the base all its anchor answers again. `after` is now a stage-level field of
+  the recipe (`after: [ID, ...]`): an ordering the compiler adds to
+  `depends_on` and binds nothing of, so it is outside every identity; the port
+  is gone from `answer.collect`. The scheduler reads `halted.json` of any
+  completed stage, not of the operations it used to name, and blocks the stages
+  that wait for it. `cpt_train` waits for `sft_floor` too, so a run below the
+  floor spends no continued-pretraining job. A subrecipe stage takes no
+  `after`. `plan --expanded` shows the ordering-only waits as `after`. Tests:
+  `document_template::changing_the_supervised_datas_floor_does_not_ask_the_base_its_anchor_tasks_again`
+  (48 anchor questions asked, 24 now), `document_replay::a_run_below_the_record_floor_makes_no_continued_pretraining_call`,
+  `graph::a_stage_waits_for_the_stages_it_names_after_and_binds_nothing_of_them`,
+  `document_workflows::the_replay_answers_and_continued_pretraining_wait_for_the_record_floor_and_bind_nothing_of_it`
+  (asserts the compiled plan). No spec drives a halt from a stage other than
+  `dataset.floor` and `model.train`, since no other operation writes one.
+- A judge that answered too few of enough labels (an outage) committed
+  `uncalibrated.json` as a produced product, so a stalled server removed the
+  judged kinds from a cached stage for good. Only the shortfall of
+  code-decided labels is a record now; a failed-call shortfall fails the stage
+  naming the first error, and a resume asks again. Test:
+  `calibration::a_judge_that_fails_its_calls_fails_the_stage_and_is_not_recorded_uncalibrated`.
+- `max_requests` dropped the windows still queued when it stopped the loop,
+  and re-splits of a refused kind were queued with a limit that ignored the
+  windows already queued. A re-split now gets what the limit leaves after the
+  asked and the queued windows (none: the kind is recorded `Unasked`), and
+  every kind of a window left at the stop is recorded `Unasked`. Test:
+  `window_refusals::a_window_the_request_limit_leaves_unasked_is_recorded_not_dropped`
+  (no `Unasked` record with `max_requests: 4` before).
+- The turn at the endpoint was taken before the tree was laid out;
+  `solve_in_workspace` and `solve_harness_in_workspace` now admit just before
+  the worker or engine is built (`work.rs` was split first: the episode is
+  `work/episode.rs`). Test:
+  `endpoint_turn::a_worker_lays_out_its_tree_before_it_waits_for_its_turn`.
+  The harness path has no hook to observe the layout, so its order is not
+  specified by a test of its own.
+- `Model.provider` is private. `Model::provider()` is the queued provider and
+  `Model::map_provider` wraps the model's own provider, so a wrapper reaches
+  admitted calls too; the gate is built from the model's current limits when
+  its options are made and reads the clocks when the turn is given, so
+  `with_stream_idle` and `with_first_response` after `limited_by` take effect;
+  an admission owns the one-at-a-time semaphore its providers share. Tests in
+  `endpoint_turn` (a wrapper after the limit, a stream idle limit after the
+  limit, two providers of one turn) failed before, and `limit::tests` proves
+  under a paused clock that a wait for a permit or a turn spends no first-byte
+  or idle clock.
+- The flaky waiting specs held the endpoint with the model they measured, so
+  the slack was a share of the deadline. A slow model under a long deadline now
+  holds the one slot of a shared endpoint and the measured model answers at
+  once under a two second deadline
+  (`endpoint_slots::a_verdict_waiting_for_its_endpoints_turn_does_not_spend_its_deadline`,
+  `an_answer_waiting_for_its_endpoints_turn_does_not_spend_its_deadline`,
+  `waiting_for_the_endpoints_turn_does_not_spend_the_first_byte_limit`); with
+  the pre-admission behaviour restored the first two fail.
+- `server_key` kept only scheme, host and port, so two backends routed by path
+  on one host shared slots and an endpoint limit; the path (without its
+  trailing slash) is part of the key
+  (`machine_config::one_server_spelled_differently_has_one_number_of_slots`).
+- The stall defaults and the default repairs Splinter copied from sven are
+  `sven_sdk::default_first_byte`, `default_stream_idle` and
+  `DEFAULT_MAX_REPAIRS`; the lock pins the sven commit that exports them.
+- `task.anchor` refuses a replay draw that names every anchor kind beside an
+  excluded draw (`document_learning::a_replay_draw_that_rehearses_every_anchor_kind_is_refused`);
+  `projections::each_dataset_is_trained_by_its_objectives_regime` also counts
+  the training calls, which a mapping alone cannot.
 
 ## The two paths every change is held to
 

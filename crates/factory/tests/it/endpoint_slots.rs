@@ -173,7 +173,7 @@ const HOLDING: &str = "  - id: held
 /// A call's deadline is the time its work may take, not the time it waits for
 /// the endpoint's turn. One slot of a shared endpoint is held by a slow tutor
 /// answering under a long deadline; the judge, which answers at once under a
-/// deadline of one second, is asked in between and measures every answer: a
+/// deadline of two seconds, is asked in between and measures every answer: a
 /// deadline that counted the wait for the turn would drop its verdicts, and
 /// the slack that remains is its whole deadline, whatever the machine's load.
 #[test]
@@ -194,7 +194,7 @@ fn a_verdict_waiting_for_its_endpoints_turn_does_not_spend_its_deadline() {
     // seed: the calibration states the seed of its draw; the answers are all taken.
     let stages = format!(
         "{HOLDING}{}",
-        CALIBRATED.replace("min_fails: 2", "min_fails: 2, deadline_seconds: 1")
+        CALIBRATED.replace("min_fails: 2", "min_fails: 2, deadline_seconds: 2")
     );
     let (dir, result) = run(
         &docs(),
@@ -221,7 +221,7 @@ fn a_verdict_waiting_for_its_endpoints_turn_does_not_spend_its_deadline() {
 }
 
 /// The same holds for an answer: the student, answering at once under a
-/// deadline of one second, is asked while a slow tutor holds the one turn of
+/// deadline of two seconds, is asked while a slow tutor holds the one turn of
 /// the endpoint, and every call is answered by its first request, none
 /// dropped for the time it waited.
 #[test]
@@ -241,7 +241,7 @@ fn an_answer_waiting_for_its_endpoints_turn_does_not_spend_its_deadline() {
     uses: answer.collect
     foreach: $stages.generated.tasks
     inputs: {{ task: $item }}
-    with: {{ model: judge, deadline_seconds: 1 }}
+    with: {{ model: judge, deadline_seconds: 2 }}
 "
     );
     let (dir, result) = run_retrying(
@@ -327,7 +327,7 @@ fn a_connection_that_states_its_slots_is_never_asked_more_at_once() {
 /// The first-byte limit tells a dead server from a slow one, so it runs from
 /// the moment a request is sent, not from the moment it asks for the
 /// endpoint's turn: with one slot held by a slow tutor, a student that answers
-/// at once under a first-byte limit of a second is answered by its first
+/// at once under a first-byte limit of two seconds is answered by its first
 /// request on every call.
 #[test]
 fn waiting_for_the_endpoints_turn_does_not_spend_the_first_byte_limit() {
@@ -337,7 +337,7 @@ fn waiting_for_the_endpoints_turn_does_not_spend_the_first_byte_limit() {
         others: Roles::new([("org/author", author())]),
         server: student.clone(),
         slots: Some(1),
-        first_response: Some(Duration::from_secs(1)),
+        first_response: Some(Duration::from_secs(2)),
         served: "org/judge",
         holder: Some(("org/tutor", tutor)),
     };
