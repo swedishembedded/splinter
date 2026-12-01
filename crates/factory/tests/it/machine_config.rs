@@ -410,6 +410,32 @@ fn two_connections_to_one_server_with_different_slots_are_refused() {
     assert!(Connections::parse(other).is_ok());
 }
 
+/// A server is one host and port however its URL is spelled: the case of the
+/// host, a default port left out, a trailing slash or another path, and
+/// `localhost` for the loopback address name the same one.
+#[test]
+fn one_server_spelled_differently_has_one_number_of_slots() {
+    let text = |a: &str, b: &str| {
+        format!(
+            "connections:\n  a: {{ protocol: openai, url: \"{a}\", slots: 2 }}\n  b: {{ protocol: openai, url: \"{b}\", slots: 4 }}\n"
+        )
+    };
+    for (a, b) in [
+        ("http://127.0.0.1:8992/v1", "http://localhost:8992/v1/"),
+        ("http://LocalHost:8992", "http://127.0.0.1:8992/v1"),
+        ("https://Api.Example.com/v1", "https://api.example.com:443"),
+        ("http://example.com", "http://example.com:80/"),
+    ] {
+        assert!(Connections::parse(&text(a, b)).is_err(), "{a} and {b}");
+    }
+    for (a, b) in [
+        ("http://127.0.0.1:8992/v1", "http://127.0.0.1:8993/v1"),
+        ("http://example.com", "https://example.com"),
+    ] {
+        assert!(Connections::parse(&text(a, b)).is_ok(), "{a} and {b}");
+    }
+}
+
 #[test]
 fn the_schedule_set_on_a_machine_is_kept_in_its_file() {
     use splinter_factory::machine_config::{set, MachineConfig};

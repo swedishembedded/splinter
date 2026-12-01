@@ -269,8 +269,11 @@ impl<'f, 'a> Context<'f, 'a> {
             // is asked no more at once than that, by every stage of the run
             // that asks the endpoint.
             if model.declares_slots() {
-                let endpoint = served.url.as_deref().unwrap_or(&served.connection);
-                model = model.limited_by(&self.factory.endpoint_limits, endpoint);
+                let endpoint = served
+                    .url
+                    .as_deref()
+                    .map_or_else(|| served.connection.clone(), crate::connections::server_key);
+                model = model.limited_by(&self.factory.endpoint_limits, &endpoint);
             }
             models.insert(role.clone(), model);
         }

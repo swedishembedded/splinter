@@ -90,6 +90,40 @@ pub struct Connections {
     pub unvouched: BTreeMap<String, String>,
 }
 
+/// The server a URL reaches, as one key: scheme, host and port, lowercased,
+/// with the scheme's default port made explicit and the path dropped, and
+/// `localhost` and the loopback addresses `127.0.0.1` and `[::1]` as one host.
+/// Two spellings of one server then share its slots and its endpoint limit.
+/// A string that is not a `scheme://host` URL is its own key, unchanged.
+#[must_use]
+pub fn server_key(url: &str) -> String {
+    let Some((scheme, rest)) = url.split_once("://") else {
+        return url.to_owned();
+    };
+    let scheme = scheme.to_ascii_lowercase();
+    let authority = rest.split(['/', '?', '#']).next().unwrap_or_default();
+    let authority = authority
+        .rsplit('@')
+        .next()
+        .unwrap_or_default()
+        .to_ascii_lowercase();
+    let (host, port) = match authority.rsplit_once(':') {
+        Some((host, port)) if !port.contains(']') && port.chars().all(|c| c.is_ascii_digit()) => {
+            (host.to_owned(), Some(port.to_owned()))
+        }
+        _ => (authority.clone(), None),
+    };
+    let host = match host.as_str() {
+        "localhost" | "127.0.0.1" | "[::1]" => "localhost".to_owned(),
+        _ => host,
+    };
+    let port = port.unwrap_or_else(|| match scheme.as_str() {
+        "https" => "443".to_owned(),
+        _ => "80".to_owned(),
+    });
+    format!("{scheme}://{host}:{port}")
+}
+
 /// The connections file of a task repository: shared defaults (it can hold
 /// no credential), each overridden by this machine's connection of the same
 /// name.
@@ -191,12 +225,13 @@ impl Connections {
     fn one_slot_count_per_server(
         connections: &BTreeMap<String, Connection>,
     ) -> Result<(), ConnectionError> {
-        let mut first: BTreeMap<&str, (&String, Option<u32>)> = BTreeMap::new();
+        let mut first: BTreeMap<String, (&String, Option<u32>)> = BTreeMap::new();
         for (name, connection) in connections {
             let Some(url) = connection.url.as_deref() else {
                 continue;
             };
-            match first.get(url) {
+            let server = server_key(url);
+            match first.get(&server) {
                 Some((other, slots)) if *slots != connection.slots => {
                     let say = |slots: &Option<u32>| {
                         slots.map_or("no slots".to_owned(), |n| format!("{n} slots"))
@@ -209,7 +244,7 @@ impl Connections {
                 }
                 Some(_) => {}
                 None => {
-                    first.insert(url, (name, connection.slots));
+                    first.insert(server, (name, connection.slots));
                 }
             }
         }
