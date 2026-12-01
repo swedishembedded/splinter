@@ -403,7 +403,7 @@ pub(super) fn produce(
         }
         projection.records = kept;
     }
-    if projection.records.is_empty() {
+    if projection.records.is_empty() && !dataset.allow_empty {
         return Err(fail(format!(
             "no record of {raw} attempts; the {} view left out {:?}",
             view.name(),
@@ -563,6 +563,13 @@ pub(super) fn produce(
         train.len(),
         validation.len()
     );
+    if projection.records.is_empty() {
+        report.push_str(&format!(
+            "No record: none of the {raw} attempts was projected; the {} view left out {:?}.\n\n",
+            view.name(),
+            projection.excluded
+        ));
+    }
     if !projection.sessions.is_empty() {
         let sessions = &projection.sessions;
         let fell_back: Vec<String> = sessions

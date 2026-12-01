@@ -149,12 +149,21 @@ fn document_teacher() -> Arc<Scripted> {
 /// A student that knows every third statement, is right every other time
 /// about every third of the others, and works the retention tasks right; `all` knows them all.
 fn document_student(all: bool) -> Arc<Scripted> {
-    // The retention anchors and the anchor tasks the supervised stage rehearses.
-    let mut anchors = anchor_replies(TEMPLATE_SEED, 24);
-    anchors.extend(anchor_replies(
-        splinter_knowledge::rehearsal::salted_seed(TEMPLATE_SEED, "replay"),
-        48,
-    ));
+    document_student_on(all, true)
+}
+
+/// [`document_student`]; `anchors_pass` false fails every anchor task, the
+/// retention ones and the ones the supervised stage would rehearse.
+fn document_student_on(all: bool, anchors_pass: bool) -> Arc<Scripted> {
+    let mut anchors = Vec::new();
+    if anchors_pass {
+        // The retention anchors and the anchor tasks the supervised stage rehearses.
+        anchors = anchor_replies(TEMPLATE_SEED, 24);
+        anchors.extend(anchor_replies(
+            splinter_knowledge::rehearsal::salted_seed(TEMPLATE_SEED, "replay"),
+            48,
+        ));
+    }
     let asked = std::sync::Mutex::new(std::collections::BTreeMap::<usize, usize>::new());
     Scripted::new(move |shown| {
         if let Some((_, reply)) = anchors.iter().find(|(q, _)| shown.contains(q.as_str())) {
@@ -247,12 +256,17 @@ struct Learned {
 
 /// [`document_learning`] over the template's recipe as `edit` changes it.
 fn document_learning_with(edit: impl Fn(&str) -> String) -> Learned {
+    document_learning_of(document_student_on(false, true), edit)
+}
+
+/// [`document_learning_with`] over a base that answers as `base` scripts.
+fn document_learning_of(base: Arc<Scripted>, edit: impl Fn(&str) -> String) -> Learned {
     let repo = written("document-learning");
     let classroom = DocumentClassroom {
         roles: Roles::new([
             ("deepseek/deepseek-v4.1-flash", document_teacher()),
             ("inclusionai/ling-3.0-flash", exact_judge()),
-            ("Qwen/Qwen3-4B", document_student(false)),
+            ("Qwen/Qwen3-4B", base),
         ]),
         candidate: document_student(true),
     };
@@ -579,4 +593,31 @@ fn a_run_below_the_record_floor_ends_at_its_datasets_and_says_why() {
     }
     let report = std::fs::read_to_string(learned.out.join("report.md")).unwrap();
     assert!(report.contains("1000"), "{report}");
+}
+
+/// A base that passes no anchor task leaves nothing to rehearse: the
+/// supervised stage trains on its dataset alone, and the run says that the
+/// replay was empty and why, as it does not fail.
+#[test]
+fn a_base_that_passes_no_anchor_task_trains_without_replay_and_says_so() {
+    let learned = document_learning_of(document_student_on(false, false), |recipe| {
+        recipe.to_owned()
+    });
+    assert_eq!(learned.trained, 1, "the supervised stage trained");
+    assert_eq!(
+        learned
+            .replayed
+            .iter()
+            .map(|(files, _)| *files)
+            .sum::<usize>(),
+        0,
+        "no record was rehearsed: {:?}",
+        learned.replayed
+    );
+    assert!(candidate_of(&learned.out.join("learn.sft_train")).is_ok());
+    let report = std::fs::read_to_string(learned.out.join("report.md")).unwrap();
+    assert!(
+        report.contains("replay: none") && report.contains("No record: none of the"),
+        "{report}"
+    );
 }

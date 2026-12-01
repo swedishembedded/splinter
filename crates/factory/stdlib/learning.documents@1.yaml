@@ -111,7 +111,7 @@ stages:
     uses: dataset.project
     when: $params.train
     inputs: { answers: [$stages.replay_answers.answers] }
-    with: { target: student, min_strength: formal, per_task: 1, seed: $params.seed }
+    with: { target: student, min_strength: formal, per_task: 1, allow_empty: true, seed: $params.seed }
   - id: cpt_train
     uses: model.train
     when: [$params.train, $params.cpt]

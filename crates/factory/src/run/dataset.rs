@@ -148,6 +148,8 @@ struct Dataset {
     sessions: Sessions,
     /// The weakest verdict of answers a record rests on.
     min_strength: MinStrength,
+    /// An empty projection is an empty product, not a failure.
+    allow_empty: bool,
     seed: u64,
 }
 
@@ -210,6 +212,7 @@ fn section(factory: &Factory<'_>, stage: &PlannedStage) -> Result<Dataset, RunEr
             .map(|limit| (limit, params.prefer.unwrap_or_default())),
         control: params.control,
         min_strength: params.min_strength,
+        allow_empty: params.allow_empty,
         seed: params.seed,
     })
 }
@@ -289,6 +292,9 @@ pub(crate) fn identity(
     }
     if dataset.min_strength != MinStrength::Formal {
         parameters["min_strength"] = json!(dataset.min_strength);
+    }
+    if dataset.allow_empty {
+        parameters["allow_empty"] = json!(true);
     }
     Ok(factory.identity_of(
         &stage.versioned_operation(),

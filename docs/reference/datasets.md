@@ -48,6 +48,8 @@ held-out tasks out of a dataset built from attempts that cover all of them. Its 
   other objective. So is an attempt of the student itself that was shown the evidence (`open_book: true`, recorded
   in the experience's provenance), excluded as `open_book`: the policy would not have acted so on the instruction
   alone.
+- `allow_empty`: a projection that leaves no record is an empty dataset instead of a failure (default false). A
+  `model.train` stage that rehearses an empty dataset trains without it and its report says `replay: none`.
 - `max_block`: the longest record in the target's tokens; a longer one is excluded and listed.
 - `thinking`: train the target to reason before it answers; off means no-think mode.
 - `validation`: `{group_by, percent}` holds out whole groups for validation, so that no group is in both files.

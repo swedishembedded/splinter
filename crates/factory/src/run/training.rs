@@ -263,6 +263,7 @@ pub(crate) fn produce(
     .map_err(|why| stage_error(&stage.key, why))?;
     // Each replayed dataset's training records.
     let mut replay = Vec::new();
+    let mut rehearsal = Vec::new();
     for replayed in stage.sources("replay") {
         let at = factory.view(replayed);
         let rehearsed = dataset_of(&at)?;
@@ -273,7 +274,13 @@ pub(crate) fn produce(
             rehearsed.terms.as_ref(),
         )
         .map_err(|why| stage_error(&stage.key, why))?;
-        replay.push(at.join(rehearsed.train.path));
+        let records = at.join(rehearsed.train.path);
+        let count = records_in(&records)?;
+        rehearsal.push(format!("{replayed}: {count} records"));
+        // A dataset without a record rehearses nothing.
+        if count > 0 {
+            replay.push(records);
+        }
     }
     let share = stage
         .params::<crate::ops::TrainParams>()
@@ -374,6 +381,18 @@ pub(crate) fn produce(
         &staging.path().join(splinter_core::revision::REVISIONS_FILE),
         &factory.stage_revisions(identity, models),
     )?;
+    if !rehearsal.is_empty() {
+        let line = if replay.is_empty() {
+            format!(
+                "replay: none, trained on the dataset alone ({}); the dataset's report says why it is empty",
+                rehearsal.join(", ")
+            )
+        } else {
+            format!("replay: {}", rehearsal.join(", "))
+        };
+        let path = staging.path().join("report.md");
+        std::fs::write(&path, format!("# Training\n\n{line}\n")).map_err(io(&path))?;
+    }
     write_json(&staging.path().join(CANDIDATE_FILE), &candidate)
 }
 

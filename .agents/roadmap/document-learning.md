@@ -691,6 +691,12 @@ Each has a spec written first and seen failing on the code it fixes.
   parameter description says so. A floor with CPT on halts at the CPT stage,
   after the replay was made and before anything trained. The template states
   `min_records: 1` for its four documents and the sample's `learn` states 8.
+  A base that passes no anchor task leaves the replay empty: `dataset.project`
+  takes `allow_empty` (default false, the workflow sets it on `replay`), the
+  empty dataset is committed with a report that says no attempt was projected
+  and why, and `model.train` trains on its dataset alone and writes `replay:
+  none` into its report (it had failed the run with "no record of N attempts").
+  Test: `document_template::a_base_that_passes_no_anchor_task_trains_without_replay_and_says_so`.
   Not measured: whether the replay holds retention on the real run; that is the
   next run's question. Tests: `document_workflows::{continued_pretraining_is_off_by_default_until_it_is_measured_to_help,
   a_record_floor_is_a_parameter_of_both_training_stages,

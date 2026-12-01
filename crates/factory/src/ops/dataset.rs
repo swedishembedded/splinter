@@ -280,6 +280,11 @@ pub struct ProjectParams {
     /// default, or `judged`).
     #[serde(default)]
     pub min_strength: MinStrength,
+    /// A dataset that projects no record is a valid, empty product instead of
+    /// a failure: for a dataset whose records may legitimately not exist,
+    /// such as the base's own passes a trainer rehearses.
+    #[serde(default)]
+    pub allow_empty: bool,
     /// The seed of the split and of every draw the projection makes.
     pub seed: u64,
 }
