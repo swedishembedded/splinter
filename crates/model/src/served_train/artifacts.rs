@@ -208,6 +208,39 @@ impl ArtifactStore {
         }
         Ok(fetched)
     }
+
+    /// Fetches the checkpoint whose manifest is stored under `manifest` (a
+    /// BLAKE3 hex name, a run's `checkpoint_digest`) into `dir`: the manifest
+    /// lists each file's path and digest, and each is fetched and checked as
+    /// [`Self::fetch_listed`] does.
+    ///
+    /// # Errors
+    /// The manifest is missing, altered or not a checkpoint manifest, or a
+    /// file it lists cannot be fetched.
+    pub fn fetch_checkpoint(
+        &self,
+        manifest: &str,
+        dir: &Path,
+    ) -> Result<Vec<Fetched>, PolicyError> {
+        let refused = |reason: String| PolicyError::Endpoint {
+            url: self.root.display().to_string(),
+            reason,
+        };
+        let digest = Digest::from_content_hex(manifest)
+            .map_err(|e| refused(format!("checkpoint manifest {manifest}: {e}")))?;
+        std::fs::create_dir_all(dir).map_err(Self::io(dir))?;
+        let kept = dir.join(".manifest.json");
+        self.fetch(&digest, &kept)?;
+        let text = std::fs::read_to_string(&kept).map_err(Self::io(&kept))?;
+        std::fs::remove_file(&kept).map_err(Self::io(&kept))?;
+        #[derive(serde::Deserialize)]
+        struct Manifest {
+            files: Vec<ListedFile>,
+        }
+        let manifest: Manifest = serde_json::from_str(&text)
+            .map_err(|e| refused(format!("the checkpoint manifest {digest}: {e}")))?;
+        self.fetch_listed(&manifest.files, dir)
+    }
 }
 
 #[cfg(test)]

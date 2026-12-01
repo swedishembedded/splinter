@@ -657,6 +657,40 @@ fn check(script: &JobScript, params: &Value) -> Value {
     report
 }
 
+/// A checkpoint published to the artifact store.
+pub(crate) struct PublishedCheckpoint {
+    /// Its files, by name.
+    pub files: Vec<(&'static str, Vec<u8>)>,
+    /// The files as a report lists them.
+    pub listed: Vec<Value>,
+    /// The digest its manifest is stored under.
+    pub manifest: Digest,
+}
+
+/// Publishes a checkpoint of two files, one holding `weights`, and its manifest to `store`.
+pub(crate) fn publish_checkpoint(store: &std::path::Path, weights: &[u8]) -> PublishedCheckpoint {
+    let publish = |bytes: &[u8]| {
+        let digest = Digest::of(bytes);
+        std::fs::write(store.join(digest.hex()), bytes).unwrap();
+        digest
+    };
+    let files = vec![
+        ("config.json", b"{\"model_type\": \"qwen3\"}".to_vec()),
+        ("model.safetensors", weights.to_vec()),
+    ];
+    let listed: Vec<Value> = files
+        .iter()
+        .map(|(name, bytes)| json!({"name": name, "digest": publish(bytes).hex(), "bytes": bytes.len()}))
+        .collect();
+    let manifest = json!({"format": "brain-checkpoint-manifest-v1", "files": listed});
+    let manifest = publish(manifest.to_string().as_bytes());
+    PublishedCheckpoint {
+        files,
+        listed,
+        manifest,
+    }
+}
+
 /// A checkpoint job (`full_train`, `speech_sft` or `merge`): two files and
 /// their manifest published to the store, installed in the model store when
 /// the script names one.
@@ -665,20 +699,12 @@ fn checkpoint(
     action: &str,
     params: &Value,
 ) -> (Vec<(u64, String, Value)>, Value) {
-    let publish = |bytes: &[u8]| {
-        let digest = Digest::of(bytes);
-        std::fs::write(script.store.join(digest.hex()), bytes).unwrap();
-        digest
-    };
     let weights = format!("scripted {action} weights, seed {}", params["seed"]).into_bytes();
-    let config = b"{\"model_type\": \"qwen3\"}".to_vec();
-    let files = [("config.json", &config), ("model.safetensors", &weights)];
-    let listed: Vec<Value> = files
-        .iter()
-        .map(|(name, bytes)| json!({"name": name, "digest": publish(bytes).hex(), "bytes": bytes.len()}))
-        .collect();
-    let manifest = json!({"format": "brain-checkpoint-manifest-v1", "files": listed});
-    let manifest_digest = publish(manifest.to_string().as_bytes());
+    let PublishedCheckpoint {
+        files,
+        listed,
+        manifest: manifest_digest,
+    } = publish_checkpoint(&script.store, &weights);
     let name = params["install_as"].as_str().unwrap_or_default();
     if let (Some(models), false) = (&script.models, name.is_empty()) {
         let dir = models.join("local").join(name);

@@ -12,8 +12,9 @@
 //! publishes.
 //!
 //! * **Create** (`POST /jobs`, action `train`, objective `policy_gradient`
-//!   with a `stream` document): the job publishes its adapter under a fixed
-//!   id every `publish_every` steps, trains a step once `step_tokens` policy
+//!   with a `stream` document): the job publishes its adapter (or, with
+//!   [`Publish::Weights`], every weight it trains) under a fixed id every
+//!   `publish_every` steps, trains a step once `step_tokens` policy
 //!   tokens are queued, and holds at most `queue_tokens`. The first frame of
 //!   its events names the run's `epoch` and published `version`.
 //! * **Offer** (`POST /jobs/{id}/records?epoch=N`, a JSONL body of complete
@@ -32,7 +33,8 @@
 //!   (same `resume_key`: the epoch rises, committed keys come back as
 //!   duplicates) and offers everything not committed.
 //! * **Finish** (`POST /jobs/{id}/finish`): no more groups; the run trains
-//!   what is queued, commits it and ends.
+//!   what is queued, commits it and ends. A weights run's result names its
+//!   checkpoint ([`crate::served_train::ArtifactStore::fetch_checkpoint`]).
 
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{channel, Receiver};
@@ -72,12 +74,35 @@ const START_WAIT: Duration = Duration::from_secs(300);
 /// is sent again. Kept well under the server's limit, a call after a long pause opens a new connection instead.
 const POOL_IDLE_TIMEOUT: Duration = Duration::from_secs(2);
 
+/// What a streaming run publishes, and the id it serves every published
+/// version under (`<vendor>/<repo>:<owner>:<name>:<tag>`).
+#[derive(Clone, Debug, PartialEq, Serialize)]
+pub enum Publish {
+    /// The run trains an adapter and publishes it.
+    #[serde(rename = "publish_adapter")]
+    Adapter(String),
+    /// The run trains every weight and publishes them.
+    #[serde(rename = "publish_weights")]
+    Weights(String),
+}
+
+impl Publish {
+    /// The id the published versions are served under.
+    #[must_use]
+    pub fn id(&self) -> &str {
+        match self {
+            Self::Adapter(id) | Self::Weights(id) => id,
+        }
+    }
+}
+
 /// What the job's `stream` document holds.
 #[derive(Clone, Debug, PartialEq, Serialize)]
 pub struct StreamDoc {
-    /// The id every published version is served under
-    /// (`<vendor>/<repo>:<owner>:<name>:<tag>`).
-    pub publish_adapter: String,
+    /// What the run publishes and under which id; the document's
+    /// `publish_adapter` or `publish_weights`, exactly one.
+    #[serde(flatten)]
+    pub publish: Publish,
     /// Optimiser steps between two published versions.
     pub publish_every: u32,
     /// Policy tokens a step trains.
@@ -97,8 +122,12 @@ pub struct StreamDoc {
     /// store).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub start_adapter: Option<Value>,
+    /// The weights a weights run starts from (`{"version": <id>}`, a
+    /// version of weights the server serves, held or retained).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub start_weights: Option<Value>,
     /// How many of the newest versions brain also serves under an id of
-    /// their own (`<publish_adapter>-v<version>`), so an episode stays on
+    /// their own (`<published id>-v<version>`), so an episode stays on
     /// the version it started on; unset serves none (a brain that predates
     /// it refuses the field).
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -277,7 +306,7 @@ pub struct StreamJob {
     id: String,
     epoch: u64,
     version: u64,
-    publish_adapter: String,
+    published_as: String,
     tokenizer_digest: Option<String>,
     frames: Receiver<Value>,
     /// Frames read while the policy was awaited, reported first by `events`.
@@ -451,7 +480,7 @@ impl StreamJob {
             id,
             epoch: 0,
             version: 0,
-            publish_adapter: String::new(),
+            published_as: String::new(),
             tokenizer_digest: None,
             frames,
             held: std::collections::VecDeque::new(),
@@ -482,8 +511,9 @@ impl StreamJob {
         }
         job.epoch = first["epoch"].as_u64().unwrap_or(0);
         job.version = first["version"].as_u64().unwrap_or(0);
-        job.publish_adapter = first["publish_adapter"]
-            .as_str()
+        job.published_as = ["publish_adapter", "publish_weights"]
+            .iter()
+            .find_map(|field| first[field].as_str())
             .unwrap_or_default()
             .to_string();
         job.tokenizer_digest = first["tokenizer_digest"].as_str().map(str::to_owned);
@@ -511,8 +541,8 @@ impl StreamJob {
 
     /// The id the run serves its versions under.
     #[must_use]
-    pub fn publish_adapter(&self) -> &str {
-        &self.publish_adapter
+    pub fn published_as(&self) -> &str {
+        &self.published_as
     }
 
     fn refusal(&self, status: u16, text: &str) -> StreamError {

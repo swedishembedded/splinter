@@ -310,6 +310,6 @@ impl StreamLearner for BrainLearner {
     }
 
     fn served_as(&self) -> String {
-        self.job.publish_adapter().to_string()
+        self.job.published_as().to_string()
     }
 }

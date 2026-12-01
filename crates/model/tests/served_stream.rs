@@ -26,7 +26,7 @@ use splinter_model::scripted_endpoint::ScriptedEndpoint;
 use splinter_model::scripted_jobs::JobScript;
 use splinter_model::scripted_stream::StreamScript;
 use splinter_model::served_train::{
-    Offered, StreamDoc, StreamError, StreamEvent, StreamJob, StreamSpec,
+    ArtifactStore, Offered, Publish, StreamDoc, StreamError, StreamEvent, StreamJob, StreamSpec,
 };
 
 #[allow(dead_code)]
@@ -58,7 +58,7 @@ fn spec(step_tokens: u64, queue_tokens: u64) -> StreamSpec {
         resume_key: Some("online-run".into()),
         checkpoint_every: Some(2),
         stream: StreamDoc {
-            publish_adapter: "local/toy:splinter:online:v".into(),
+            publish: Publish::Adapter("local/toy:splinter:online:v".into()),
             publish_every: 1,
             step_tokens,
             queue_tokens,
@@ -67,6 +67,7 @@ fn spec(step_tokens: u64, queue_tokens: u64) -> StreamSpec {
             top_k: None,
             retain_versions: None,
             start_adapter: None,
+            start_weights: None,
         },
     }
 }
@@ -104,7 +105,7 @@ fn groups_are_queued_trained_published_and_committed_and_a_full_queue_says_so() 
     // A step trains 10 tokens (one group); the queue holds 20.
     let mut job = StreamJob::start(&brain, &spec(10, 20)).unwrap();
     assert_eq!((job.epoch(), job.version()), (1, 0));
-    assert_eq!(job.publish_adapter(), "local/toy:splinter:online:v");
+    assert_eq!(job.published_as(), "local/toy:splinter:online:v");
 
     let taken = job.offer(&group("g0")).unwrap();
     assert!(
@@ -311,6 +312,130 @@ fn a_hold_or_result_the_server_does_not_answer_is_asked_again() {
     job.finish().unwrap();
     let outputs = job.result().unwrap();
     assert!(outputs["adapter_digest"].is_string(), "{outputs}");
+}
+
+/// `spec` for a run that trains every weight and publishes them under `id`, keeping two versions served.
+fn weights_spec(id: &str, resume_key: &str) -> StreamSpec {
+    let mut spec = spec(10, 20);
+    spec.resume_key = Some(resume_key.into());
+    spec.stream.publish = Publish::Weights(id.into());
+    spec.stream.retain_versions = Some(2);
+    spec
+}
+
+#[test]
+fn a_weights_run_serves_each_version_under_its_own_id_and_ends_with_a_checkpoint() {
+    let rig = rig();
+    let service = ScriptedEndpoint::start(vec![]).with_training(JobScript::over(rig.store.clone()));
+    let brain = endpoints(&service, &rig);
+    let id = "local/toy:splinter:online:w";
+    let mut job = StreamJob::start(&brain, &weights_spec(id, "weights-run")).unwrap();
+    assert_eq!(job.published_as(), id);
+    job.offer(&group("g0")).unwrap();
+    let seen = events_until(&mut job, |e| {
+        e.iter().any(|e| matches!(e, StreamEvent::Published { .. }))
+    });
+    let published = seen.iter().find_map(|e| match e {
+        StreamEvent::Published {
+            version_id,
+            artifact_digest,
+            ..
+        } => Some((version_id.clone(), artifact_digest.clone())),
+        _ => None,
+    });
+    assert_eq!(
+        published,
+        Some((Some(format!("{id}-v1")), None)),
+        "a weights version is served under its own id and is no adapter in the store"
+    );
+    assert_eq!(job.hold(1, true).unwrap(), format!("{id}-v1"));
+    job.finish().unwrap();
+    events_until(&mut job, |e| {
+        e.iter().any(|e| matches!(e, StreamEvent::Done { .. }))
+    });
+    let outputs = job.result().unwrap();
+    let checkpoint = outputs["checkpoint_digest"].as_str().unwrap();
+    let weights = outputs["weights_sha256"].as_str().unwrap();
+    let dir = rig.dir.path().join("checkpoint");
+    let files = ArtifactStore::open(&rig.store)
+        .unwrap()
+        .fetch_checkpoint(checkpoint, &dir)
+        .unwrap();
+    let names: Vec<&str> = files.iter().map(|f| f.name.as_str()).collect();
+    assert_eq!(names, ["config.json", "model.safetensors"]);
+    let hashed = splinter_core::digest::Digest::sha256_of_reader(
+        std::fs::File::open(dir.join("model.safetensors")).unwrap(),
+    )
+    .unwrap();
+    assert_eq!(
+        hashed.as_str(),
+        weights,
+        "the fetched weights are the ones the run reports"
+    );
+}
+
+#[test]
+fn a_weights_run_starts_from_a_version_the_server_serves_and_refuses_what_an_adapter_run_takes() {
+    let rig = rig();
+    let service = ScriptedEndpoint::start(vec![]).with_training(JobScript::over(rig.store.clone()));
+    let brain = endpoints(&service, &rig);
+    let first = "local/toy:splinter:online:e0";
+    let mut job = StreamJob::start(&brain, &weights_spec(first, "run")).unwrap();
+    job.offer(&group("g0")).unwrap();
+    events_until(&mut job, |e| {
+        e.iter().any(|e| matches!(e, StreamEvent::Published { .. }))
+    });
+    let held = job.hold(1, true).unwrap();
+    drop(job);
+
+    let started = |mutate: &dyn Fn(&mut StreamSpec)| {
+        let mut next = weights_spec("local/toy:splinter:online:e1", "run-e1");
+        mutate(&mut next);
+        StreamJob::start(&brain, &next).map(|job| job.published_as().to_string())
+    };
+    assert_eq!(
+        started(&|s| s.stream.start_weights = Some(json!({"version": held}))).unwrap(),
+        "local/toy:splinter:online:e1",
+        "a held version is a start"
+    );
+    for (why, mutate) in [
+        (
+            "a version nobody serves",
+            Box::new(|s: &mut StreamSpec| {
+                s.stream.start_weights =
+                    Some(json!({"version": "local/toy:splinter:online:nope-v9"}));
+            }) as Box<dyn Fn(&mut StreamSpec)>,
+        ),
+        (
+            "an adapter start",
+            Box::new(|s| s.stream.start_adapter = Some(json!({"digest": "ab"}))),
+        ),
+        (
+            "a rank",
+            Box::new(|s| {
+                s.params.insert("rank".into(), json!(8));
+            }),
+        ),
+        (
+            "a kl penalty",
+            Box::new(|s| {
+                s.params.insert("kl_beta".into(), json!(0.1));
+            }),
+        ),
+    ] {
+        let refused = started(&*mutate).unwrap_err();
+        assert!(
+            matches!(refused, StreamError::Failed(ref m) if m.contains("HTTP 400")),
+            "{why}: {refused:?}"
+        );
+    }
+    let mut adapter = spec(10, 20);
+    adapter.stream.start_weights = Some(json!({"version": held}));
+    let refused = StreamJob::start(&brain, &adapter).map(|_| ()).unwrap_err();
+    assert!(
+        matches!(refused, StreamError::Failed(ref m) if m.contains("start_weights")),
+        "{refused:?}"
+    );
 }
 
 #[test]

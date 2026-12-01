@@ -26,7 +26,7 @@ const RESULT_POLL: Duration = Duration::from_millis(200);
 const SERVED_POLL: Duration = Duration::from_millis(250);
 
 impl StreamJob {
-    /// Waits until the server lists the run's policy (`publish_adapter`)
+    /// Waits until the server lists the run's policy (`published_as`)
     /// among its models: brain lists it once the base is loaded and the
     /// first version is published (from the start for a run that continues
     /// one it serves), and a rollout drawn before then is refused as a model
@@ -49,14 +49,14 @@ impl StreamJob {
                 if ended {
                     return Err(StreamError::Failed(format!(
                         "the run ended before its server served its policy {}: {why}",
-                        self.publish_adapter
+                        self.published_as
                     )));
                 }
             }
             if started.elapsed() >= within {
                 return Err(StreamError::Failed(format!(
                     "the server did not serve the run's policy {} within {}s",
-                    self.publish_adapter,
+                    self.published_as,
                     within.as_secs()
                 )));
             }
@@ -88,7 +88,7 @@ impl StreamJob {
             .as_array()
             .into_iter()
             .flatten()
-            .any(|m| m["id"].as_str() == Some(self.publish_adapter.as_str())))
+            .any(|m| m["id"].as_str() == Some(self.published_as.as_str())))
     }
 
     /// The ended run's outputs (`GET /jobs/{id}/result`): its final adapter

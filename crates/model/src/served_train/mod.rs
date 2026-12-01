@@ -60,7 +60,9 @@ pub(crate) use served_job::action_params;
 pub use served_job::{
     run_served_job, Published, SeedUsed, ServedJob, ServedJobReport, RESULT_FILE,
 };
-pub use stream::{JobPlace, Offered, StreamDoc, StreamError, StreamEvent, StreamJob, StreamSpec};
+pub use stream::{
+    JobPlace, Offered, Publish, StreamDoc, StreamError, StreamEvent, StreamJob, StreamSpec,
+};
 
 use std::path::Path;
 

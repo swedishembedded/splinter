@@ -45,6 +45,9 @@ use splinter_core::digest::Digest;
 
 use crate::scripted_endpoint::{respond, respond_keeping};
 
+mod served;
+use served::{published, ServedVersion};
+
 /// How a scripted streaming run behaves beyond its stream document.
 #[derive(Clone, Debug, Default)]
 pub struct StreamScript {
@@ -90,6 +93,8 @@ struct Durable {
     committed_step: u64,
     restarted: bool,
     last_adapter: Option<String>,
+    /// What a weights run last published.
+    last_weights: Option<Vec<u8>>,
 }
 
 /// The run being streamed now.
@@ -113,6 +118,9 @@ struct Live {
 /// The streaming runs of the scripted service.
 #[derive(Default)]
 pub struct Streams {
+    /// The versions served under ids of their own (`<published id>-v<version>`), by id: those a run retains and
+    /// those held, which stay after the run that published them ended.
+    served: Mutex<BTreeMap<String, ServedVersion>>,
     live: Mutex<Option<Live>>,
     durable: Mutex<BTreeMap<String, Durable>>,
     offered: Mutex<Vec<String>>,
@@ -155,7 +163,7 @@ impl Streams {
         let run = live.as_ref().filter(|run| !run.gone)?;
         run.served_from
             .is_some_and(|from| std::time::Instant::now() >= from)
-            .then(|| run.doc["publish_adapter"].as_str().map(str::to_string))
+            .then(|| published(&run.doc).map(|(id, _)| id.to_string()))
             .flatten()
     }
 
@@ -210,6 +218,48 @@ pub(crate) enum NotCreated {
     Busy(String),
 }
 
+/// What a weights run refuses of an adapter run, and the reverse: as brain does, each says which field it refused.
+fn check_policy(
+    streams: &Streams,
+    doc: &Value,
+    params: &Value,
+    weights: bool,
+) -> Result<(), NotCreated> {
+    let invalid = |why: String| Err(NotCreated::Invalid(format!("stream: {why}")));
+    if !weights {
+        if doc.get("start_weights").is_some() {
+            return invalid("start_weights needs a weights stream (publish_weights)".into());
+        }
+        return Ok(());
+    }
+    if doc.get("start_adapter").is_some() {
+        return invalid("a weights stream refuses start_adapter".into());
+    }
+    for field in [
+        "rank",
+        "alpha",
+        "adapter_id",
+        "base_format",
+        "return_adapter",
+    ] {
+        if params.get(field).is_some() {
+            return invalid(format!("a weights stream refuses {field}"));
+        }
+    }
+    if params["kl_beta"].as_f64().is_some_and(|beta| beta != 0.0) {
+        return invalid("a weights stream needs kl_beta 0".into());
+    }
+    if let Some(start) = doc.get("start_weights") {
+        let id = start["version"].as_str().unwrap_or_default();
+        if !streams.serves_version(id) {
+            return invalid(format!(
+                "start_weights: the server serves no version {id:?}"
+            ));
+        }
+    }
+    Ok(())
+}
+
 pub(crate) fn create(
     streams: &Streams,
     script: &StreamScript,
@@ -217,16 +267,17 @@ pub(crate) fn create(
 ) -> Result<u64, NotCreated> {
     let doc: Value = serde_json::from_str(params["stream"].as_str().unwrap_or("{}"))
         .map_err(|e| NotCreated::Invalid(format!("stream: {e}")))?;
-    for field in [
-        "publish_adapter",
-        "publish_every",
-        "step_tokens",
-        "queue_tokens",
-    ] {
+    for field in ["publish_every", "step_tokens", "queue_tokens"] {
         if doc.get(field).is_none() {
             return Err(NotCreated::Invalid(format!("stream: missing {field}")));
         }
     }
+    let (published_as, weights) = published(&doc).ok_or_else(|| {
+        NotCreated::Invalid(
+            "stream: exactly one of publish_adapter and publish_weights".to_string(),
+        )
+    })?;
+    check_policy(streams, &doc, params, weights)?;
     if number(&doc, "queue_tokens", 0) < number(&doc, "step_tokens", 1) {
         return Err(NotCreated::Invalid(
             "stream: queue_tokens is below step_tokens".into(),
@@ -253,7 +304,7 @@ pub(crate) fn create(
     record.step = record.committed_step;
     let first = json!({
         "type": "stream", "epoch": record.epoch, "tokenizer_digest": SCRIPTED_TOKENIZER_DIGEST,
-        "publish_adapter": doc["publish_adapter"],
+        (if weights { "publish_weights" } else { "publish_adapter" }): published_as,
         "version": record.version, "step_tokens": doc["step_tokens"],
         "queue_tokens": doc["queue_tokens"], "max_staleness": doc["max_staleness"],
     });
@@ -487,27 +538,34 @@ fn advance(
         run.applied.extend(taken);
         if step.is_multiple_of(publish_every) {
             durable.version += 1;
+            let (id, weights) = published(&run.doc).unwrap_or_default();
+            let retain = run.doc["retain_versions"].as_u64().unwrap_or(0);
+            let kind = if weights { "weights" } else { "adapter" };
             let bytes =
-                format!("scripted streamed adapter, version {}", durable.version).into_bytes();
+                format!("scripted streamed {kind}, version {}", durable.version).into_bytes();
             let digest = Digest::of(&bytes);
-            // In the store by its BLAKE3 name (the run's result names the
-            // last); the frame names the file's SHA-256, as brain's does.
-            let _ = std::fs::write(store.join(digest.hex()), &bytes);
-            durable.last_adapter = Some(digest.hex().to_string());
             let sha = format!("sha256:{}", Digest::sha256_of(&bytes).hex());
-            // The run-level identity brain names beside the serving version.
-            let lineage = json!({"run": run.resume_key, "epoch": durable.epoch, "update": step,
-                                 "base_digest": SCRIPTED_BASE_DIGEST, "adapter_digest": sha});
             let mut frame = json!({"type": "published", "version": durable.version, "digest": sha,
-                                   "step": step, "lineage": lineage});
+                                   "step": step});
+            if weights {
+                // The weights are written when the run ends, as a checkpoint.
+                durable.last_weights = Some(bytes);
+            } else {
+                // In the store by its BLAKE3 name (the run's result names the last); the frame names the
+                // file's SHA-256, as brain's does, and the run-level identity brain names beside the
+                // serving version.
+                let _ = std::fs::write(store.join(digest.hex()), &bytes);
+                durable.last_adapter = Some(digest.hex().to_string());
+                frame["lineage"] = json!({"run": run.resume_key, "epoch": durable.epoch, "update": step,
+                                          "base_digest": SCRIPTED_BASE_DIGEST, "adapter_digest": sha});
+            }
             // As brain: a run that retains its versions names the id each is served under.
-            if run.doc["retain_versions"].as_u64().is_some_and(|n| n > 0) {
-                frame["version_id"] = json!(format!(
-                    "{}-v{}",
-                    run.doc["publish_adapter"].as_str().unwrap_or_default(),
-                    durable.version
-                ));
-                frame["artifact_digest"] = json!(digest.hex());
+            if retain > 0 {
+                frame["version_id"] = json!(format!("{id}-v{}", durable.version));
+                if !weights {
+                    frame["artifact_digest"] = json!(digest.hex());
+                }
+                streams.serve_version(id, durable.version, retain);
             }
             push(run, frame);
         }
@@ -613,8 +671,18 @@ pub(crate) fn route(
             .get(&run.resume_key)
             .cloned()
             .unwrap_or_default();
-        let outputs = json!({"status": "completed", "version": durable.version, "steps": durable.step,
-                             "committed": durable.committed.len(), "adapter_digest": durable.last_adapter});
+        let mut outputs = json!({"status": "completed", "version": durable.version, "steps": durable.step,
+                                 "committed": durable.committed.len()});
+        // As brain: a weights run's outputs are a checkpoint, an adapter run's an adapter.
+        match &durable.last_weights {
+            Some(weights) if published(&run.doc).is_some_and(|(_, w)| w) => {
+                let checkpoint = crate::scripted_jobs::publish_checkpoint(store, weights);
+                outputs["checkpoint_digest"] = json!(checkpoint.manifest.hex());
+                outputs["weights_sha256"] = json!(Digest::sha256_of(weights).as_str());
+                outputs["files"] = json!(checkpoint.listed);
+            }
+            _ => outputs["adapter_digest"] = json!(durable.last_adapter),
+        }
         let body = json!({"outputs": outputs, "blobs": {}});
         reply_json(stream, script, &body.to_string());
         return true;
@@ -626,10 +694,11 @@ pub(crate) fn route(
         let id = live.as_ref().map_or(String::new(), |run| {
             format!(
                 "{}-v{}",
-                run.doc["publish_adapter"].as_str().unwrap_or_default(),
+                published(&run.doc).map_or("", |(id, _)| id),
                 asked["version"]
             )
         });
+        streams.hold_version(&id, asked["held"].as_bool().unwrap_or(false));
         let body = json!({"version": asked["version"], "held": asked["held"], "version_id": id});
         reply_json(stream, script, &body.to_string());
         return true;

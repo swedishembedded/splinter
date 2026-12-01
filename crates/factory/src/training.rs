@@ -607,7 +607,7 @@ impl Trainer for BrainTrainer {
         &self,
         request: &OnlineTrain<'_>,
     ) -> Result<Box<dyn crate::online::seams::StreamLearner>, TrainError> {
-        use splinter_model::served_train::{JobPlace, StreamDoc, StreamJob, StreamSpec};
+        use splinter_model::served_train::{JobPlace, Publish, StreamDoc, StreamJob, StreamSpec};
         let store = self.endpoints.artifact_store().map_err(error)?.clone();
         let start_adapter = request
             .start
@@ -624,7 +624,7 @@ impl Trainer for BrainTrainer {
             resume_key: Some(request.resume_key.to_string()),
             checkpoint_every: request.checkpoint_every,
             stream: StreamDoc {
-                publish_adapter: request.publish_adapter.to_string(),
+                publish: Publish::Adapter(request.publish_adapter.to_string()),
                 publish_every: request.publish_every,
                 step_tokens: request.step_tokens,
                 queue_tokens: request.queue_tokens,
@@ -633,6 +633,7 @@ impl Trainer for BrainTrainer {
                 top_k: request.top_k,
                 retain_versions: request.retain_versions,
                 start_adapter,
+                start_weights: None,
             },
         };
         // A job a stopped controller left running holds the run: brain starts no other job of it meanwhile.
