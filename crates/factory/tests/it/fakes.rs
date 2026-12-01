@@ -537,6 +537,9 @@ pub struct FakeTrainer {
     pub thinking: Mutex<Vec<bool>>,
     /// The objective of each training request's dataset.
     pub objectives: Mutex<Vec<String>>,
+    /// The directory of the training records of each training request, named by
+    /// its last component (the stage that made the dataset), with the objective.
+    pub trained_datasets: Mutex<Vec<(String, String)>>,
     /// The adapter each training request continues, if it continues one.
     pub starts: Mutex<Vec<Option<std::path::PathBuf>>>,
     /// Each training request's replayed record files and their share.
@@ -616,6 +619,16 @@ impl Trainer for FakeTrainer {
             .lock()
             .unwrap()
             .push(request.objective.to_owned());
+        let dataset = request
+            .train
+            .parent()
+            .and_then(Path::file_name)
+            .map(|name| name.to_string_lossy().into_owned())
+            .unwrap_or_default();
+        self.trained_datasets
+            .lock()
+            .unwrap()
+            .push((dataset, request.objective.to_owned()));
         self.replayed
             .lock()
             .unwrap()

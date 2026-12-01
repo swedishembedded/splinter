@@ -212,16 +212,26 @@ fn each_dataset_is_trained_by_its_objectives_regime() {
         .unwrap()
         .run()
         .unwrap();
-    assert_eq!(
-        *trainer.objectives.lock().unwrap(),
-        [
-            "sft",
-            "preference",
-            "feedback",
-            "policy-gradient",
-            "distill"
-        ]
-    );
+    // Stages train beside each other, so the order of the calls is not the
+    // plan's: what holds is which objective each dataset was trained by.
+    let trained: std::collections::BTreeMap<String, String> = trainer
+        .trained_datasets
+        .lock()
+        .unwrap()
+        .iter()
+        .cloned()
+        .collect();
+    let expected: std::collections::BTreeMap<String, String> = [
+        ("sft", "sft"),
+        ("preferred", "preference"),
+        ("judged", "feedback"),
+        ("rewarded", "policy-gradient"),
+        ("distilled", "distill"),
+    ]
+    .into_iter()
+    .map(|(dataset, objective)| (dataset.to_owned(), objective.to_owned()))
+    .collect();
+    assert_eq!(trained, expected);
 }
 
 #[test]
