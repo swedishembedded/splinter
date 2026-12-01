@@ -287,13 +287,17 @@ fixed the calibration shortfall (14 stages reused, 17 recomputed, 10 min).
 |---|---|
 | judge calibration | not calibrated: code decided 9 passes and 78 fails of 87 answers, 10 of each needed; the judge abstained and was not asked |
 | SFT records / replay records | 8 / 46 |
-| target (closed book, 18 exam tasks kept by `task.gradable`) | base 0.109, candidate 0.000; 0 wins, 1 loss, 10 tasks unpaired, 56% of attempts left out: inconclusive |
+| target (closed book, 20 exam tasks kept by `task.gradable`, 18 compared) | base 0.109, candidate 0.000; 0 wins, 1 loss, 10 tasks unpaired, 56% of attempts left out: inconclusive |
 | transfer (open book, unseen documents) | base 0.375, candidate 0.470; 1 win, 0 losses, 56% of attempts left out: inconclusive |
 | retention (24 anchors) | base 0.906, candidate 0.995; 3 wins, 1 loss: inconclusive |
 | release | not promoted |
 
-Replay removed the forgetting of the first run (retention 0.906 to 0.995
-instead of 0.917 to 0.557). Knowledge of the documents is still not shown:
+Retention held (0.906 to 0.995) where the first run lost a third of its
+anchors, but this run changed two things at once: CPT was off and replay was
+on. The rehearsed kind (arithmetic) stayed at 1.000 and the unrehearsed kind
+(format) rose from 0.813 to 0.990, so at eight SFT records the run shows no
+measurable cost to retention, not that replay protects it; that needs a run
+with more supervised records and the arms separated. Knowledge of the documents is still not shown:
 with a 1.7B student that passes almost nothing closed book, code decides too
 few passes to calibrate any judge, so judged kinds cannot be taught or
 examined, and eight code-graded records are too few to move the exam. A
@@ -836,7 +840,7 @@ slack of another, are specs only).
   not a turn, so an episode's deadline counted the wait. Both now admit before
   the deadline starts and send every request through the admission's provider,
   as `solve`, typed calls and `harness.call` do. Test:
-  `workspace::a_worker_waiting_for_its_endpoints_turn_does_not_spend_its_deadline`
+  `workspace_session::a_worker_waiting_for_its_endpoints_turn_does_not_spend_its_deadline`
   (one slot, replies of 700 ms, a 1 s deadline, two episodes at once: the second
   timed out before, both conclude now).
 - Replay answers were collected before the `min_records` halt was known, so a
