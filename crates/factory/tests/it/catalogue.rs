@@ -449,6 +449,29 @@ fn over_a_fan_out_one_changed_document_regenerates_alone_and_a_changed_catalogue
     assert_eq!(asked(&room), [2, 3, 2]);
 }
 
+/// A document with a long name in a script that takes two bytes a letter
+/// still gives tasks whose ids fit an item id (which is bounded in bytes),
+/// through preparation, generation and flattening alike.
+#[test]
+fn a_long_non_ascii_file_name_still_names_valid_items() {
+    let repo = Repo::new();
+    repo.write("catalogues/plant.yaml", PLANT);
+    let name = format!("{}.txt", "\u{f6}".repeat(110));
+    repo.write(&format!("documents/{name}"), &stations([1]));
+    let dir = run(&repo, FANNED, &Room::new(pump_teacher(), "Any answer."));
+    for stage in ["corpus", "tasks", "flat", "answered"] {
+        let found = ids(&dir.path().join(stage));
+        assert!(!found.is_empty(), "{stage} made no item");
+        for id in found {
+            assert!(
+                splinter_core::factory::items::item_id(&id),
+                "{stage}: {} bytes: {id}",
+                id.len()
+            );
+        }
+    }
+}
+
 /// A tasks collection of `instructions` (by item id), each a task of the
 /// answered-closed-book fixture asking that.
 fn tasks_of(repo: &Repo, instructions: &BTreeMap<String, String>) {

@@ -316,8 +316,10 @@ impl Execute for Generate {
                     }
                     seen.admit(&instruction);
                     written.push(instruction);
-                    // Named by its content: the same task is the same item.
-                    let id = format!("{part}--{}", &generated.task.task.id.hex()[..16]);
+                    // Named by its content alone: the same task is the same item,
+                    // and the document that holds it is named by whatever
+                    // flattens the collections of several.
+                    let id = generated.task.task.id.hex()[..16].to_owned();
                     if !item_id(&id) {
                         return Err(format!("{document}: a task cannot be named {id:?}"));
                     }

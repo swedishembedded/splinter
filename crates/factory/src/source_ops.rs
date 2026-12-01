@@ -29,7 +29,7 @@
 //!   moves no family that it does not join, and the stages of the three
 //!   sides, given one seed and shares, are disjoint and cover the corpus.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 
 use schemars::{schema_for, JsonSchema};
@@ -55,7 +55,7 @@ pub const PREPARE: &str = "source.prepare";
 /// `source.split`.
 pub const SPLIT: &str = "source.split";
 
-/// The longest stem of an item id taken from a document's path.
+/// The longest stem, in bytes, of an item id taken from a document's path.
 const MAX_STEM: usize = 120;
 
 fn default_text_field() -> String {
@@ -197,9 +197,23 @@ fn id_of(path: &str, content: &Digest) -> String {
     let stem: String = path
         .chars()
         .map(|c| if c == '/' || c.is_control() { '-' } else { c })
-        .take(MAX_STEM)
         .collect();
-    format!("{}--{}", stem.trim_start_matches('.'), &content.hex()[..8])
+    format!(
+        "{}--{}",
+        bounded(stem.trim_start_matches('.'), MAX_STEM),
+        &content.hex()[..8]
+    )
+}
+
+/// `text` cut to at most `bytes` bytes, at a character boundary: an item id is
+/// bounded in bytes, which a script of multi-byte letters spends faster than
+/// characters.
+fn bounded(text: &str, bytes: usize) -> &str {
+    let mut end = bytes.min(text.len());
+    while !text.is_char_boundary(end) {
+        end -= 1;
+    }
+    &text[..end]
 }
 
 /// A document of the input, admitted: scrubbed and under its terms.
@@ -215,13 +229,15 @@ struct Admitted {
 }
 
 /// Which of `documents` are admitted (scrubbed, with their terms) and which
-/// are left out, and why.
+/// are left out, and why. A text one of whose copies forbids training is
+/// left out under every path it has: the prohibition binds the text, not the
+/// file it was found in.
 fn admit(
     documents: Vec<Document>,
     p: &PrepareParams,
     rejected: &mut Vec<RejectedDocument>,
 ) -> Vec<Admitted> {
-    let mut admitted = Vec::new();
+    let mut scrubbed = Vec::new();
     for document in documents {
         let policy = document
             .metadata
@@ -233,7 +249,17 @@ fn admit(
             .training
             .unwrap_or_else(|| policy.terms("").training);
         let (text, redactions) = scrub(&document.text);
-        let reason = if training == Permission::Forbidden {
+        scrubbed.push((document, policy, training, text, redactions));
+    }
+    let forbidden: BTreeSet<Digest> = scrubbed
+        .iter()
+        .filter(|(_, _, training, ..)| *training == Permission::Forbidden)
+        .map(|(.., text, _)| Digest::of(text.as_bytes()))
+        .collect();
+    let mut admitted = Vec::new();
+    for (document, policy, training, text, redactions) in scrubbed {
+        let content = Digest::of(text.as_bytes());
+        let reason = if training == Permission::Forbidden || forbidden.contains(&content) {
             Some(RejectionReason::ForbidsTraining)
         } else if text.trim().chars().count() < p.min_chars {
             Some(RejectionReason::TooShort)
@@ -246,7 +272,7 @@ fn admit(
                 reason,
             }),
             None => admitted.push(Admitted {
-                content: Digest::of(text.as_bytes()),
+                content,
                 path: document.path,
                 text,
                 media_type: document.media_type,

@@ -291,6 +291,40 @@ fn a_mixed_corpus_is_prepared_into_deduplicated_scrubbed_documents_with_terms() 
     );
 }
 
+/// A prohibition on training binds the text, not the path it was found at:
+/// a copy that forbids it takes every other copy of the same text out too.
+#[test]
+fn a_copy_that_forbids_training_binds_every_copy_of_its_text() {
+    let repo = Repo::new();
+    fixture(&repo);
+    repo.write("documents/secret/pump-copy.txt", PUMP);
+    repo.write(
+        "documents/manifest.jsonl",
+        &format!(
+            "{MANIFEST}{}\n",
+            r#"{"path": "secret/pump-copy.txt", "usage_policy": "research_only", "training": "forbidden"}"#
+        ),
+    );
+    let dir = prepared(&repo);
+    let report = json(&dir.path().join("corpus/corpus.json"));
+    let forbidden: BTreeSet<&str> = report["rejected"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|r| r["reason"] == "forbids_training")
+        .map(|r| r["path"].as_str().unwrap())
+        .collect();
+    assert!(
+        forbidden.contains("manuals/pump.txt") && forbidden.contains("secret/pump-copy.txt"),
+        "{forbidden:?}"
+    );
+    assert!(records(dir.path(), "train")
+        .keys()
+        .chain(records(dir.path(), "validation").keys())
+        .chain(records(dir.path(), "transfer").keys())
+        .all(|path| !path.contains("pump")));
+}
+
 /// The side of every document of the three split stages, by origin path.
 fn sides(run: &Path) -> BTreeMap<String, &'static str> {
     let mut out = BTreeMap::new();
@@ -433,7 +467,7 @@ stages:
 }
 
 /// What the three readers made of `recipe_documents`: the documents the sections
-/// came from, the tasks' ids, and the texts of the dataset.
+/// came from, the instructions of the tasks, and the texts of the dataset.
 fn read(recipe_documents: &str) -> (BTreeSet<String>, Vec<String>, String) {
     let repo = Repo::new();
     fixture(&repo);
@@ -466,7 +500,17 @@ fn read(recipe_documents: &str) -> (BTreeSet<String>, Vec<String>, String) {
         .as_array()
         .unwrap()
         .iter()
-        .map(|i| i["id"].as_str().unwrap().to_owned())
+        .map(|i| {
+            json(
+                &dir.path()
+                    .join("tasks")
+                    .join(i["path"].as_str().unwrap())
+                    .join("task.json"),
+            )["instruction"]
+                .as_str()
+                .unwrap()
+                .to_owned()
+        })
         .collect();
     let train = std::fs::read_to_string(dir.path().join("text/train.jsonl")).unwrap();
     (from, tasks, train)
@@ -496,7 +540,7 @@ fn documents_are_read_the_same_from_a_plain_tree_and_a_prepared_corpus() {
     // Both generate the pump's task from the pump's text.
     for tasks in [&plain_tasks, &prepared_tasks] {
         assert!(
-            tasks.iter().any(|id| id.starts_with("pump.txt--")),
+            tasks.iter().any(|task| task.contains("the pump run")),
             "{tasks:?}"
         );
     }
