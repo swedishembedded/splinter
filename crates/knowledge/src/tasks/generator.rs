@@ -313,8 +313,8 @@ pub enum GenerateError {
     /// the reply.
     #[error(
         "the generator model's context ({context_tokens} tokens) is too small for a request: \
-         the brief, the reply's schema and a reply need about {needed_tokens}; serve the model \
-         with a longer context"
+         the brief, the reply's schema and the reply of one task need about {needed_tokens}; \
+         serve the model with a longer context"
     )]
     ContextTooSmall {
         /// The context the model has.
@@ -351,6 +351,8 @@ pub struct ModelTaskGenerator {
     runtimes: Vec<RuntimeEnvironment>,
     pub(super) policy: GenerationPolicy,
     pub(super) mutation: MutationPolicy,
+    /// The model's context, when known: a request is sized to it.
+    pub(super) context_tokens: Option<u32>,
 }
 
 impl ModelTaskGenerator {
@@ -365,6 +367,7 @@ impl ModelTaskGenerator {
             runtimes: Vec::new(),
             policy: GenerationPolicy::default(),
             mutation: MutationPolicy::default(),
+            context_tokens: None,
         }
     }
 
@@ -424,6 +427,25 @@ impl ModelTaskGenerator {
         written: &[String],
     ) -> Result<GenerationReport, GenerateError> {
         self.policy.validate()?;
+        match self.context_tokens {
+            Some(context) if !source.sections.is_empty() => {
+                self.fitted(source, kinds, context as usize)?
+                    .0
+                    .generate_fitted(source, kinds, avoid, written)
+                    .await
+            }
+            _ => self.generate_fitted(source, kinds, avoid, written).await,
+        }
+    }
+
+    /// [`Self::generate_avoiding`] with the policy as it is.
+    async fn generate_fitted(
+        &self,
+        source: &SourceText,
+        kinds: &[&TaskKind],
+        avoid: &BTreeMap<String, Vec<Rejection>>,
+        written: &[String],
+    ) -> Result<GenerationReport, GenerateError> {
         if self.model.identity().trim().is_empty() {
             return Err(GenerateError::Parameter {
                 name: "identity",

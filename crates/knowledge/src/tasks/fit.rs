@@ -18,15 +18,24 @@
 //! than the whole room cut at paragraph and sentence ends
 //! ([`crate::sections::Section::cut`]). The cut sections are ranges of the
 //! same text, so what a task cites still resolves against the whole document.
+//!
+//! A repair resends the malformed reply only as an excerpt of at most
+//! [`REPAIR_EXCERPT_BYTES`], so each repair reserves that and its correction,
+//! not a whole reply. The reply a request may write is the room one task
+//! takes for each task asked for, at most a share of the context; where the
+//! request would not fit beside it, fewer tasks are asked for, down to one,
+//! and only a context that cannot hold the request beside the reply of one
+//! task is refused.
 
 use schemars::schema_for;
 
 use super::corrections::max_corrections_bytes;
 use super::generator::{brief, prompt_text, shown, GenerateError, ModelTaskGenerator, SourceText};
 use super::kind::TaskKind;
+use super::propose::REPAIR_EXCERPT_BYTES;
 use super::reply::Reply;
 use super::windows::{windows, windows_within};
-use super::{MAX_LISTED_CHARS, MAX_LISTED_INSTRUCTIONS};
+use super::{GenerationPolicy, MAX_LISTED_CHARS, MAX_LISTED_INSTRUCTIONS, REPLY_TOKENS_PER_TASK};
 
 /// Tokens a server keeps for the reply at the least: a request whose input
 /// leaves less is refused by the client before it is sent.
@@ -34,7 +43,8 @@ const MIN_REPLY_TOKENS: usize = 256;
 
 /// The share of the usable context, as a divisor, kept for the reply at most: a
 /// reply cut off by the end of the context is malformed, so the input leaves
-/// room for it; but a small context is not all reply.
+/// room for it; but a small context is not all reply. The room one task's
+/// reply takes is kept whatever the share.
 const REPLY_SHARE: usize = 4;
 
 /// The client's estimate of a request is a quarter of its bytes in tokens,
@@ -66,35 +76,78 @@ fn escaped_len(text: &str) -> usize {
 }
 
 impl ModelTaskGenerator {
-    /// The tokens a reply may take in a request over a context of `context`
-    /// tokens: the policy's output cap, and no more than the share of the
-    /// usable context [`Self::shown_windows`] keeps for it.
-    fn reply_tokens(&self, context: usize) -> usize {
+    /// The tokens a reply asking for `tasks` tasks may take in a request over
+    /// a context of `context` tokens: the policy's output cap, else the room
+    /// one task takes for each, and no more than the share of the usable
+    /// context the input leaves for it - but never less than one task takes.
+    fn reply_tokens(&self, context: usize, tasks: usize) -> usize {
         let usable = context.saturating_sub(MIN_REPLY_TOKENS);
-        usize::try_from(self.policy.reply_cap())
+        let one_task = REPLY_TOKENS_PER_TASK as usize;
+        let asked = self.policy.max_output_tokens.unwrap_or_else(|| {
+            REPLY_TOKENS_PER_TASK.saturating_mul(u64::try_from(tasks).unwrap_or(u64::MAX))
+        });
+        usize::try_from(asked)
             .unwrap_or(usize::MAX)
-            .min(usable / REPLY_SHARE)
+            .min((usable / REPLY_SHARE).max(one_task))
     }
 
-    /// This generator asking for no longer a reply than a request over
-    /// `context_tokens` leaves room for, so that the prompt its windows are
-    /// sized to and the reply it asks for together fit the context. A
-    /// context that is not known leaves the policy's cap as it is.
+    /// This generator asking for no more tasks, and no longer a reply, than a
+    /// request over `context_tokens` leaves room for, so that the prompt its
+    /// windows are sized to and the reply it asks for together fit the
+    /// context (see [`Self::fitted`]). A context that is not known leaves the
+    /// policy as it is.
     #[must_use]
     pub fn with_context(mut self, context_tokens: Option<u32>) -> Self {
-        if let Some(context) = context_tokens {
-            let reply = self.reply_tokens(context as usize);
-            self.policy.max_output_tokens = Some(u64::try_from(reply).unwrap_or(u64::MAX));
-        }
+        self.context_tokens = context_tokens;
         self
     }
 
     /// What a request is sent back with for repair: each repair the policy
-    /// allows keeps the malformed reply, at its longest, and a correction in
-    /// the thread the next turn is asked over.
+    /// allows keeps an excerpt of the malformed reply, at its longest, and a
+    /// correction in the thread the next turn is asked over.
     fn repair_bytes(&self, reply_tokens: usize) -> usize {
         let reply_bytes = reply_tokens * BYTES_PER_TOKEN_NUM / BYTES_PER_TOKEN_DEN;
-        self.policy.repairs as usize * (reply_bytes + REPAIR_CORRECTION_BYTES)
+        self.policy.repairs as usize
+            * (reply_bytes.min(REPAIR_EXCERPT_BYTES) + REPAIR_CORRECTION_BYTES)
+    }
+
+    /// This generator as a request of `kinds` over `source` is sent: asking
+    /// for the most tasks, up to the policy's, whose reply fits the context
+    /// beside the brief, the repairs and the least window worth a request,
+    /// and for no longer a reply than those tasks need. Returns it with the
+    /// bytes a window of sections may take. Fails when not even one task's
+    /// reply fits.
+    pub(super) fn fitted(
+        &self,
+        source: &SourceText,
+        kinds: &[&TaskKind],
+        context: usize,
+    ) -> Result<(Self, usize), GenerateError> {
+        let usable = context.saturating_sub(MIN_REPLY_TOKENS);
+        let least = SECTION_FRAMING_BYTES + MIN_WINDOW_BYTES;
+        let mut smallest = 0;
+        for tasks in (1..=self.policy.tasks_per_request).rev() {
+            let reply = self.reply_tokens(context, tasks);
+            let mut fitted = self.clone();
+            fitted.policy = GenerationPolicy {
+                tasks_per_request: tasks,
+                max_output_tokens: Some(u64::try_from(reply).unwrap_or(u64::MAX)),
+                ..self.policy
+            };
+            let input_bytes =
+                usable.saturating_sub(reply) * BYTES_PER_TOKEN_NUM / BYTES_PER_TOKEN_DEN;
+            let fixed = fitted.fixed_request_bytes(source, kinds) + fitted.repair_bytes(reply);
+            if input_bytes > fixed + least {
+                return Ok((fitted, input_bytes - fixed));
+            }
+            smallest = (fixed + least) * BYTES_PER_TOKEN_DEN / BYTES_PER_TOKEN_NUM
+                + reply
+                + MIN_REPLY_TOKENS;
+        }
+        Err(GenerateError::ContextTooSmall {
+            context_tokens: context,
+            needed_tokens: smallest,
+        })
     }
 
     /// What every request of `kinds` over `source` carries whatever its
@@ -147,21 +200,7 @@ impl ModelTaskGenerator {
                 .map(|window| source.clone().select(window))
                 .collect();
         };
-        let context = context as usize;
-        let usable = context.saturating_sub(MIN_REPLY_TOKENS);
-        let reply = self.reply_tokens(context);
-        let input_bytes = usable.saturating_sub(reply) * BYTES_PER_TOKEN_NUM / BYTES_PER_TOKEN_DEN;
-        let fixed = self.fixed_request_bytes(source, kinds) + self.repair_bytes(reply);
-        let room = input_bytes.saturating_sub(fixed);
-        if room <= SECTION_FRAMING_BYTES + MIN_WINDOW_BYTES {
-            let request_tokens = (fixed + SECTION_FRAMING_BYTES + MIN_WINDOW_BYTES)
-                * BYTES_PER_TOKEN_DEN
-                / BYTES_PER_TOKEN_NUM;
-            return Err(GenerateError::ContextTooSmall {
-                context_tokens: context,
-                needed_tokens: request_tokens + reply + MIN_REPLY_TOKENS,
-            });
-        }
+        let (_, room) = self.fitted(source, kinds, context as usize)?;
         let fitted = source.cut_to(room - SECTION_FRAMING_BYTES);
         let sizes: Vec<usize> = (0..fitted.sections.len())
             .map(|at| {

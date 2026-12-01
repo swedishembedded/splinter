@@ -23,11 +23,13 @@ use async_trait::async_trait;
 use schemars::schema_for;
 use splinter_core::clock::FixedClock;
 use splinter_core::source::{CapturedSource, Origin, PartContent};
-use splinter_knowledge::tasks::propose::{ProposalRequest, ProposeError, Proposed, TaskProposer};
+use splinter_knowledge::tasks::propose::{
+    ProposalRequest, ProposeError, Proposed, TaskProposer, REPAIR_EXCERPT_BYTES,
+};
 use splinter_knowledge::tasks::reply::Reply;
 use splinter_knowledge::tasks::{
     Catalogue, GenerationPolicy, ModelTaskGenerator, Rejection, SourceText, MAX_LISTED_CHARS,
-    MAX_LISTED_INSTRUCTIONS,
+    MAX_LISTED_INSTRUCTIONS, REPLY_TOKENS_PER_TASK,
 };
 use splinter_store::sources::SourceStore;
 use splinter_store::StateRoot;
@@ -85,7 +87,7 @@ fn fit_dir(test: &str) -> std::path::PathBuf {
 }
 
 fn document(test: &str) -> SourceText {
-    document_of(test, 400)
+    document_of(test, 800)
 }
 
 /// A document of `stations` sentences.
@@ -233,18 +235,18 @@ async fn a_request_asks_for_no_longer_a_reply_than_the_context_leaves_beside_its
 }
 
 /// A model that records what a request costs when every repair its policy
-/// allows is sent: the request, then for each repair the malformed reply it
-/// may have written (as long as the reply cap lets it) and the correction
-/// the client appends, counted as the client's input gate counts them.
+/// allows is sent, and the reply it may write: the request, then for each
+/// repair the excerpt of the malformed reply (one as long as the cap lets it
+/// be) and the correction the client appends, counted as the client's input
+/// gate counts them.
 struct Repaired {
-    estimates: Mutex<Vec<usize>>,
+    /// Each request's input estimate with all its repairs, in tokens, and the
+    /// reply it allows, in tokens.
+    estimates: Mutex<Vec<(usize, usize)>>,
 }
 
 /// The correction a repair turn appends, at its longest: the client's fixed
 /// words and the parse error it quotes.
-/// A context that holds two repairs of a full reply beside a window.
-const REPAIR_CONTEXT_TOKENS: usize = 16000;
-
 const CORRECTION_BYTES: usize = 400;
 
 #[async_trait]
@@ -255,13 +257,14 @@ impl TaskProposer for Repaired {
 
     async fn propose(&self, request: &ProposalRequest<'_>) -> Result<Proposed, ProposeError> {
         let schema = serde_json::to_string(&schema_for!(Reply)).unwrap().len();
-        let reply_bytes = request.max_output_tokens.unwrap() as usize * 40 / 11;
+        let cap = request.max_output_tokens.unwrap() as usize;
+        let excerpt = (cap * 40 / 11).min(REPAIR_EXCERPT_BYTES);
         let bytes = request.brief.len()
             + request.input.to_string().len()
             + schema
             + CALL_FRAMING_BYTES
-            + request.repairs as usize * (reply_bytes + CORRECTION_BYTES);
-        self.estimates.lock().unwrap().push(bytes * 11 / 40);
+            + request.repairs as usize * (excerpt + CORRECTION_BYTES);
+        self.estimates.lock().unwrap().push((bytes * 11 / 40, cap));
         Ok(Proposed::Declined {
             rejection: Rejection::WrongForm,
             detail: "scripted".into(),
@@ -269,43 +272,97 @@ impl TaskProposer for Repaired {
     }
 }
 
-/// A request that is sent back for repair carries the malformed reply and the
-/// correction beside the prompt: the sizing reserves them for every repair the
-/// policy allows, so the last repair still fits the context.
-#[tokio::test]
-async fn a_repaired_request_stays_within_the_context() {
-    let text = document_of("repairs", 1500);
+/// Every window of a document of `stations` sentences, sent with all the
+/// repairs of `policy` over a context of `context` tokens: the request, the
+/// excerpts and corrections it may be sent back with, and the reply it allows
+/// together fit the context. Returns the requests' sizes (input tokens, reply
+/// tokens).
+async fn repaired_requests(
+    test: &str,
+    stations: usize,
+    context: usize,
+    policy: GenerationPolicy,
+) -> Vec<(usize, usize)> {
+    let text = document_of(test, stations);
     let catalogue = Catalogue::builtin();
     let kinds = [catalogue.get("recall").unwrap()];
     let model = Arc::new(Repaired {
         estimates: Mutex::new(Vec::new()),
     });
     let store = SourceStore::new(&splinter_store::workspace::Workspace::at(&StateRoot::new(
-        fit_dir("repairs"),
+        fit_dir(test),
     )));
-    let policy = GenerationPolicy {
-        repairs: 2,
-        ..GenerationPolicy::default()
-    };
     let generator = ModelTaskGenerator::new(model.clone(), store)
         .with_policy(policy)
-        .with_context(Some(REPAIR_CONTEXT_TOKENS as u32));
+        .with_context(Some(context as u32));
     let windows = generator
-        .shown_windows(&text, &kinds, 50, None, Some(REPAIR_CONTEXT_TOKENS as u32))
+        .shown_windows(&text, &kinds, 50, None, Some(context as u32))
         .unwrap();
-    assert!(windows.len() > 1, "the document needs several windows");
     for window in &windows {
         generator
             .generate_avoiding(window, &kinds, &BTreeMap::new(), &[])
             .await
             .unwrap();
     }
+    let sizes = model.estimates.lock().unwrap().clone();
+    assert_eq!(sizes.len(), windows.len());
+    for (input, reply) in &sizes {
+        assert!(
+            input + reply <= context - MIN_REPLY_TOKENS,
+            "a request cost {input} tokens beside a reply of {reply} in a context of {context}"
+        );
+        assert!(
+            *reply >= REPLY_TOKENS_PER_TASK as usize,
+            "a reply of {reply} tokens holds less than one task"
+        );
+    }
+    sizes
+}
 
-    let usable = REPAIR_CONTEXT_TOKENS - MIN_REPLY_TOKENS;
-    let budget = usable - usable / REPLY_SHARE;
-    let worst = *model.estimates.lock().unwrap().iter().max().unwrap();
+/// A request that is sent back for repair carries an excerpt of the malformed
+/// reply and the correction beside the prompt: the sizing reserves them for
+/// every repair the policy allows, so the last repair still fits the context.
+#[tokio::test]
+async fn a_repair_turn_after_a_malformed_reply_of_cap_length_stays_within_the_context() {
+    let policy = GenerationPolicy {
+        repairs: 2,
+        ..GenerationPolicy::default()
+    };
+    let sizes = repaired_requests("repairs", 1500, 6144, policy).await;
+    assert!(sizes.len() > 1, "the document needs several windows");
+}
+
+/// One kind over a short document is a small request: a context of four
+/// thousand tokens holds it with its repairs, by asking for fewer tasks when
+/// the reply cap the context's share allows would not fit.
+#[tokio::test]
+async fn one_kind_over_a_short_document_fits_a_4096_token_context_with_its_repairs() {
+    let sizes = repaired_requests("short", 4, 4096, GenerationPolicy::default()).await;
+    assert_eq!(sizes.len(), 1);
+}
+
+/// A context that cannot hold the brief, the schema and the reply of one
+/// task is refused before anything is sent, saying so.
+#[test]
+fn a_context_too_small_for_one_task_is_refused_saying_so() {
+    let text = document_of("tiny", 4);
+    let catalogue = Catalogue::builtin();
+    let kinds = [catalogue.get("recall").unwrap()];
+    let store = SourceStore::new(&splinter_store::workspace::Workspace::at(&StateRoot::new(
+        fit_dir("tiny"),
+    )));
+    let generator = ModelTaskGenerator::new(
+        Arc::new(Capped {
+            caps: Mutex::new(Vec::new()),
+        }),
+        store,
+    );
+    let refused = generator
+        .shown_windows(&text, &kinds, 50, None, Some(1500))
+        .unwrap_err();
+    let message = refused.to_string();
     assert!(
-        worst <= budget,
-        "a repaired request cost {worst} tokens of the {budget} the context leaves for input"
+        message.contains("1500 tokens") && message.contains("one task"),
+        "{message}"
     );
 }

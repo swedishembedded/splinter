@@ -14,6 +14,7 @@
 //! optional output-token budget that cover every attempt.
 
 use async_trait::async_trait;
+use splinter_knowledge::tasks::propose::REPAIR_EXCERPT_BYTES;
 use splinter_knowledge::tasks::propose::{ProposalRequest, ProposeError, Proposed, TaskProposer};
 use splinter_knowledge::tasks::reply::Reply;
 use splinter_knowledge::tasks::Rejection;
@@ -21,6 +22,10 @@ use sven_sdk::{CallError, CancelToken};
 
 use crate::solve::Model;
 use crate::typed::TypedCall;
+
+// A generator reserves `REPAIR_EXCERPT_BYTES` for each repair; sven resends no
+// more than its own excerpt of a rejected reply, so the reservation holds.
+const _: () = assert!(sven_sdk::REPAIR_EXCERPT_BYTES <= REPAIR_EXCERPT_BYTES);
 
 /// A [`TaskProposer`] that asks `model` through a typed sven call.
 #[derive(Clone)]

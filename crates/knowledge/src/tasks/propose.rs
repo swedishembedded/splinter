@@ -22,6 +22,13 @@ use async_trait::async_trait;
 use super::reply::Reply;
 use super::Rejection;
 
+/// The most bytes of a malformed reply a proposer sends back with the
+/// correction asked for it: a longer reply is cut to its head and tail, so a
+/// request's repairs cost a known part of the model's context however long a
+/// reply was. A generator sizing a request to its context reserves
+/// [`ProposalRequest::repairs`] of this beside each correction.
+pub const REPAIR_EXCERPT_BYTES: usize = 1024;
+
 /// One request to a proposer.
 #[derive(Clone, Debug)]
 pub struct ProposalRequest<'a> {

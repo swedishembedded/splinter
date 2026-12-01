@@ -398,18 +398,33 @@ found five defects; each has a regression test written first.
 Minor findings of a later review, each with a spec written first:
 
 - A repair resends the malformed reply and a correction, which window sizing
-  did not reserve. `ModelTaskGenerator::shown_windows` now keeps
-  `repairs x (reply cap + correction)` bytes beside the brief (the reply at the
-  cap the context allows, the correction at `REPAIR_CORRECTION_BYTES`), so the
-  last repair of a request still fits. A context that leaves less than
-  `MIN_WINDOW_BYTES` for sections beside all of that is refused as too small,
-  naming the context it needs, rather than the document being cut into pieces no
-  task can be written from; so the least context a generator holds is now about
-  4.6k tokens, and a window shown again over half the room of a smaller server
-  needs a stated context of about twice that. Test:
-  `generation_corrections_fit::a_repaired_request_stays_within_the_context`
-  (the contexts of `generation_corrections_fit.rs` and `catalogue.rs` are
-  raised to hold a repair).
+  did not reserve. The reservation was `repairs x (reply cap + correction)`, a
+  whole reply per repair, and it refused every document, however short, at a
+  6144-token context (one request needed about 6234 tokens, of which the brief
+  and schema are about 1.3k; a document of 30 words adds nothing). The repair loop is
+  sven's typed call (`Agent::call_with`): the rejected answer stayed in the
+  thread whole. A correction turn now resends at most `REPAIR_EXCERPT_BYTES`
+  (1024) of a rejected answer, its head and tail with the omitted length
+  between them, and the agent's record keeps it whole (sven
+  `typed_methods::a_repair_turn_resends_a_bounded_excerpt_of_a_long_malformed_answer`;
+  Cargo.lock pins sven past it). `splinter_knowledge::tasks::propose::REPAIR_EXCERPT_BYTES`
+  is the generator's reservation and `splinter-agent` holds it at least sven's
+  by a compile-time assertion. `ModelTaskGenerator::shown_windows` keeps
+  `repairs x (excerpt + correction)` beside the brief. The reply cap is the room
+  one task takes for each task asked for (`REPLY_TOKENS_PER_TASK`), at most a
+  quarter of the usable context and never less than one task; where the request
+  does not fit beside it, `fitted` asks for fewer tasks, down to one, and only a
+  context that cannot hold the request beside one task's reply is refused
+  (`ContextTooSmall`, "the reply of one task"). `with_context` stores the
+  context and `generate_avoiding` sizes the policy to it per request. Request
+  of one kind over a four-word document at 4096 tokens: refused needing about
+  5111 tokens before; after, 1646 input tokens with all its repairs beside a
+  512-token reply (one task). `MIN_WINDOW_BYTES` (2048 bytes, about 560 tokens)
+  stays: it is the least room a window is worth a request for, and a document
+  shorter than it is shown whole, so it refuses no short document. Specs:
+  `generation_corrections_fit::one_kind_over_a_short_document_fits_a_4096_token_context_with_its_repairs`,
+  `a_repair_turn_after_a_malformed_reply_of_cap_length_stays_within_the_context`
+  (6144 tokens, two repairs), `a_context_too_small_for_one_task_is_refused_saying_so`.
 - An open-book student's solve was recorded like a closed-book one.
   `Provenance::open_book` records it (left out of the canonical form when
   false); `Provenance::shown_material` is true for a teacher or an open-book
