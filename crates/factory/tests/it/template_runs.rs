@@ -609,6 +609,80 @@ fn document_learning_runs_as_written_to_a_release() {
     assert_eq!(release["promoted"], "learn.sft_train", "{release:#}");
 }
 
+/// Nothing held out reaches what a model is trained on or handed: no exam
+/// task's instruction and no sentence of a document held out as transfer is
+/// in a supervised or continued-pretraining line, or in any export of them.
+#[test]
+fn nothing_held_out_reaches_a_training_line_or_an_export() {
+    let (_repo, out, _) = document_learning();
+    let files = |dir: &str| -> Vec<std::path::PathBuf> {
+        let mut found = Vec::new();
+        let mut pending = vec![out.join(dir)];
+        while let Some(at) = pending.pop() {
+            for entry in std::fs::read_dir(&at).unwrap().flatten() {
+                let path = entry.path();
+                if path.is_dir() {
+                    pending.push(path);
+                } else if path
+                    .extension()
+                    .is_some_and(|e| e == "jsonl" || e == "json")
+                {
+                    found.push(path);
+                }
+            }
+        }
+        found
+    };
+    let lines: String = ["sft", "cpt", "sft_export", "cpt_export"]
+        .iter()
+        .flat_map(|dataset| files(&format!("learn.datasets.{dataset}")))
+        .map(|path| std::fs::read_to_string(path).unwrap())
+        .collect();
+    assert!(lines.len() > 100, "the datasets hold lines");
+
+    let exam = out.join("learn.tasks.exam");
+    let index: Value =
+        serde_json::from_slice(&std::fs::read(exam.join("items.json")).unwrap()).unwrap();
+    let items = index["items"].as_array().unwrap();
+    assert!(!items.is_empty(), "the run held an exam out");
+    for item in items {
+        let task: Value = serde_json::from_slice(
+            &std::fs::read(exam.join(item["path"].as_str().unwrap()).join("task.json")).unwrap(),
+        )
+        .unwrap();
+        let instruction = task["instruction"].as_str().unwrap();
+        assert!(
+            !lines.contains(instruction),
+            "exam task {instruction:?} is in a training line or an export"
+        );
+    }
+    let transfer = splinter_knowledge::corpus::read(
+        &out.join("learn.corpus.transfer"),
+        splinter_knowledge::corpus::TEXT_FIELD,
+    )
+    .unwrap();
+    assert!(
+        !transfer.documents.is_empty(),
+        "the run held a document out"
+    );
+    for document in &transfer.documents {
+        let sentences: Vec<&str> = document
+            .text
+            .split(['.', '\n'])
+            .map(str::trim)
+            .filter(|s| s.len() > 20 && !s.contains(['"', '\\']))
+            .collect();
+        assert!(!sentences.is_empty(), "{}", document.path);
+        for sentence in sentences {
+            assert!(
+                !lines.contains(sentence),
+                "{}: {sentence:?} is in a training line or an export",
+                document.path
+            );
+        }
+    }
+}
+
 /// The template's own bindings file stops the run at the datasets and their
 /// exports: no stage trains or measures, and the run needs no trainer.
 #[test]
