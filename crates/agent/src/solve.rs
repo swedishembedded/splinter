@@ -69,6 +69,10 @@ pub struct SolveOptions {
     /// The most tokens one reply may take, as the limit of every request;
     /// `None` is the run's budget, which suits a run of one reply.
     pub reply_cap: Option<u64>,
+    /// How the run takes its turn at a server that decodes a few requests
+    /// together, before its deadline starts ([`Model::limited_by`]): a deadline
+    /// bounds the work, not the wait. `None` for a model that is not limited.
+    pub gate: Option<crate::limit::Gate>,
     /// Stops the run from outside ([`RunConclusion::Cancelled`]).
     pub cancel: Option<CancelToken>,
     /// The longest silence between two chunks of the model's stream before
@@ -179,6 +183,7 @@ impl SolveOptions {
             deadline,
             max_output_tokens: None,
             reply_cap: None,
+            gate: None,
             cancel: None,
             stream_idle: None,
             first_response: None,
@@ -382,6 +387,9 @@ pub struct Model {
     /// which also counts the wait for the endpoint's turn, is left to the
     /// run's deadline.
     first_response_after_turn: bool,
+    /// How a call takes its turn at the server before its deadline starts,
+    /// when the model is limited ([`Self::limited_by`]).
+    gate: Option<crate::limit::Gate>,
     /// Where sessions asking this model keep sven's audit trail, set by the
     /// host to a file in its run state ([`Self::with_audit_log`]).
     audit_log: Option<PathBuf>,
@@ -400,6 +408,7 @@ impl Model {
             sampling: None,
             declared_slots: None,
             first_response_after_turn: false,
+            gate: None,
             audit_log: None,
         }
     }
@@ -418,6 +427,7 @@ impl Model {
             self.provider.clone(),
         );
         self.first_response_after_turn = true;
+        self.gate = Some(limits.gate(endpoint, self.slots()));
         self
     }
 
@@ -483,6 +493,7 @@ impl Model {
     #[must_use]
     pub fn transport(&self, mut options: SolveOptions) -> SolveOptions {
         options.stream_idle = self.stream_idle;
+        options.gate.clone_from(&self.gate);
         options.first_response = if self.first_response_after_turn {
             // The limit is enforced by the provider once the request is sent.
             Some(options.deadline)
@@ -585,6 +596,13 @@ pub async fn solve_prompted(
             offered_snapshot: offered.snapshot,
         });
     }
+    // The turn at the server is waited for before the deadline starts.
+    let _admission = match &options.gate {
+        Some(gate) => Some(gate.admit().await.map_err(|e| {
+            CallError::Infrastructure(anyhow::anyhow!("the endpoint's turns are closed: {e}"))
+        })?),
+        None => None,
+    };
     let engine = engine(
         environment,
         crate::retry::Retrying::wrap(model),

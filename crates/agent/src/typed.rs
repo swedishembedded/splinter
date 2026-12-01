@@ -24,6 +24,7 @@ use serde::Serialize;
 use sven_sdk::schemars::JsonSchema;
 use sven_sdk::{CallError, CancelToken, Engine, Method, SessionEvent, Toolset};
 
+use crate::limit::Admission;
 use crate::solve::{Model, SolveOptions};
 
 /// The check a reply must pass beyond its shape, with the correction sent
@@ -208,9 +209,21 @@ pub struct TypedSession<T> {
     bounds: SolveOptions,
 }
 
+/// The turn at the model's server a call takes before its deadline starts,
+/// held until the call is over.
+async fn admitted(bounds: &SolveOptions) -> Result<Option<Admission>, CallError> {
+    match &bounds.gate {
+        Some(gate) => gate.admit().await.map(Some).map_err(|e| {
+            CallError::Infrastructure(anyhow::anyhow!("the endpoint's turns are closed: {e}"))
+        }),
+        None => Ok(None),
+    }
+}
+
 impl<T: DeserializeOwned + JsonSchema + Send + 'static> TypedSession<T> {
     /// The reply to `input`, within the call's own bounds.
     pub async fn call<I: Serialize + ?Sized + Sync>(&self, input: &I) -> Result<T, CallError> {
+        let _turn = admitted(&self.bounds).await?;
         self.engine
             .call_with(&self.method, input, self.bounds.run_options())
             .await
@@ -219,6 +232,15 @@ impl<T: DeserializeOwned + JsonSchema + Send + 'static> TypedSession<T> {
     /// [`Self::call`], with the tokens the provider reported for it, on a
     /// failed call too. Must run on a tokio runtime.
     pub async fn call_measured<I: Serialize + ?Sized + Sync>(&self, input: &I) -> Measured<T> {
+        let _turn = match admitted(&self.bounds).await {
+            Ok(turn) => turn,
+            Err(e) => {
+                return Measured {
+                    result: Err(e),
+                    spent: Spent::default(),
+                }
+            }
+        };
         let mut agent = self.engine.agent_for(&self.method);
         let mut events = agent.events();
         // Read while the call runs: the stream is bounded, and a long reply
@@ -251,6 +273,7 @@ impl<T: DeserializeOwned + JsonSchema + Send + 'static> TypedSession<T> {
         input: &I,
         deadline: Duration,
     ) -> Result<T, CallError> {
+        let _turn = admitted(&self.bounds).await?;
         self.engine
             .call_with(
                 &self.method,

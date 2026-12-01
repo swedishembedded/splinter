@@ -140,9 +140,11 @@ fn stages_asking_one_endpoint_together_never_exceed_its_slots() {
     assert!(peak > 1, "the server was asked one request at a time");
 }
 
-/// A judge's deadline is the time its verdict may take, not the time it waits
-/// for the endpoint's turn: with one slot and a verdict that takes most of a
-/// deadline, the verdicts queued behind the first still arrive.
+/// A call's deadline is the time its work may take, not the time it waits for
+/// the endpoint's turn: with one slot and verdicts that take most of a
+/// deadline, two stages asking the judge at once both measure every answer
+/// (each verdict waits for the other stage's, so a deadline that counted the
+/// wait would drop one).
 #[test]
 fn a_verdict_waiting_for_its_endpoints_turn_does_not_spend_its_deadline() {
     let server = Arc::new(Server {
@@ -162,21 +164,89 @@ fn a_verdict_waiting_for_its_endpoints_turn_does_not_spend_its_deadline() {
         first_response: None,
         served: "org/judge",
     };
+    // seed: the calibration states the seed of its draw; the answers are all taken.
+    let stages = format!(
+        "{}  - id: recalibrated
+    uses: judge.calibrate
+    inputs: {{ answers: [$stages.answered.answers] }}
+    with: {{ judge: judge, seed: 4, min_passes: 2, min_fails: 2, deadline_seconds: 1 }}
+",
+        CALIBRATED.replace("min_fails: 2", "min_fails: 2, deadline_seconds: 1")
+    );
     let (dir, result) = run(
         &docs(),
-        &recipe(
-            MODELS,
-            &CALIBRATED.replace("min_fails: 2", "min_fails: 2, deadline_seconds: 1"),
-        )
-        .replace("KIND", "recall"),
+        &recipe(MODELS, &stages).replace("KIND", "recall"),
         &models,
         None,
     );
     result.unwrap();
-    // Every labelled answer is measured: none was dropped for timing out in the queue.
-    let calibration =
-        crate::teacher_judge::json_of(&dir.path().join("calibrated/calibration.json"));
-    assert_eq!(calibration["n"], FACTS.len(), "{calibration}");
+    // Every labelled answer is judged by both stages: a verdict that timed
+    // out in the queue is recorded as the judge giving no reply.
+    for stage in ["calibrated", "recalibrated"] {
+        let dir = dir.path().join(stage);
+        let calibration = crate::teacher_judge::json_of(&dir.join("calibration.json"));
+        assert_eq!(calibration["n"], FACTS.len(), "{stage}: {calibration}");
+        let measurements = std::fs::read_to_string(dir.join("measurements.jsonl")).unwrap();
+        let timed_out = measurements
+            .lines()
+            .filter(|line| line.contains("\"Timeout\""))
+            .count();
+        assert_eq!(timed_out, 0, "{stage}: {measurements}");
+    }
+}
+
+/// The same holds for an answer: with one slot and replies near the deadline,
+/// two stages asking the student at once are each answered whole, and no
+/// request is dropped from the queue for the time it waited.
+#[test]
+fn an_answer_waiting_for_its_endpoints_turn_does_not_spend_its_deadline() {
+    let server = Arc::new(Server {
+        in_flight: AtomicUsize::new(0),
+        peak: AtomicUsize::new(0),
+        pause: Duration::from_millis(700),
+        asked: AtomicUsize::new(0),
+        reply: "Nobody can say.",
+    });
+    let models = Classroom {
+        others: Roles::new([("org/author", author())]),
+        server: server.clone(),
+        slots: Some(1),
+        first_response: None,
+        served: "org/student",
+    };
+    let stages = "  - id: first
+    uses: answer.collect
+    foreach: $stages.generated.tasks
+    inputs: { task: $item }
+    with: { model: student, deadline_seconds: 1 }
+  - id: second
+    uses: answer.collect
+    foreach: $stages.generated.tasks
+    inputs: { task: $item }
+    with: { model: student, attempts: 2, deadline_seconds: 1 }
+";
+    let (dir, result) = run_retrying(
+        &docs(),
+        &recipe(MODELS, stages).replace("KIND", "recall"),
+        connections(),
+        &models,
+        None,
+        ItemRetry {
+            attempts: 1,
+            first_pause: Duration::from_millis(1),
+        },
+    );
+    result.unwrap();
+    let answered = items(dir.path(), "first").len() + 2 * items(dir.path(), "second").len();
+    assert!(
+        answered > 2,
+        "{answered} calls do not queue behind one slot"
+    );
+    assert_eq!(
+        server.asked.load(Ordering::SeqCst),
+        answered,
+        "{answered} calls were due: one was dropped for the time it waited for its turn"
+    );
 }
 
 /// A connection says how many requests its server decodes together, because

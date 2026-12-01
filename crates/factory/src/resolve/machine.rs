@@ -83,10 +83,11 @@ pub fn resolve_bound(
 /// asks a model (one request at a time leaves a multi-slot server idle: the
 /// fewest slots a connection of the stage's models states, else
 /// [`Execution::attempts_per_endpoint`], else
-/// [`DEFAULT_ATTEMPTS_PER_ENDPOINT`]), else one at a time. That is the slots
-/// a host declares for a model, and the item concurrency bounds threads only: the requests a server is asked
-/// at once are bounded by its slots across every stage of the run
-/// ([`splinter_agent::limit::EndpointLimits`]).
+/// [`DEFAULT_ATTEMPTS_PER_ENDPOINT`]) divided by the requests each item asks
+/// at once ([`requests_per_item`]), else one at a time. That is the slots a
+/// host declares for a model. The item concurrency bounds threads; the
+/// requests a server is asked at once are bounded by its slots across every
+/// stage of the run ([`splinter_agent::limit::EndpointLimits`]).
 pub(super) fn scheduled_concurrency(
     stage: &CompiledStage,
     execution: &Execution,
@@ -101,14 +102,32 @@ pub(super) fn scheduled_concurrency(
             // The narrowest server a stage asks bounds its items: a wider
             // fan-out only queues at it.
             let stated = stage.models.iter().filter_map(|role| slots_of(role)).min();
-            stated.unwrap_or_else(|| {
+            let width = stated.unwrap_or_else(|| {
                 execution.attempts_per_endpoint.unwrap_or_else(|| {
                     u32::try_from(DEFAULT_ATTEMPTS_PER_ENDPOINT).unwrap_or(u32::MAX)
                 })
-            })
+            });
+            width / requests_per_item(stage, width)
         }
         None => stage.concurrency,
     }
+}
+
+/// How many requests each item of a fan-out stage asks at once, of the `width`
+/// the server decodes together: the stage's own `requests_in_flight`, which a
+/// generation item asks as many of as the server has slots when none is
+/// stated, and one for every other operation. Items times this never pass the
+/// slots, so the requests do not queue at the server.
+fn requests_per_item(stage: &CompiledStage, width: u32) -> u32 {
+    if stage.operation != crate::task_ops::GENERATE {
+        return 1;
+    }
+    let stated = stage
+        .params
+        .get("requests_in_flight")
+        .and_then(serde_json::Value::as_u64)
+        .and_then(|n| u32::try_from(n).ok());
+    stated.unwrap_or(width).clamp(1, width.max(1))
 }
 
 /// A stage's parameters, an attempt stage's `concurrency` the machine's for
