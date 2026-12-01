@@ -93,6 +93,14 @@ class Pushed(unittest.TestCase):
         problems, _ = gate.check(lock(["0" * 40]), self.checkouts)
         self.assertIn("does not hold", problems[0])
 
+    def test_a_pin_that_is_not_a_full_revision_is_reported_and_never_given_to_git(self):
+        commit(self.sven, "one")
+        self.synchronise(self.sven)
+        for malformed in ["--output=/tmp/x", "abc123", "G" * 40, "a" * 41]:
+            problems, _ = gate.check(lock([malformed]), self.checkouts)
+            self.assertEqual(len(problems), 1, (malformed, problems))
+            self.assertIn("40", problems[0])
+
     def test_a_checkout_that_never_synchronised_has_nothing_pushed(self):
         pinned = commit(self.sven, "one")
         problems, _ = gate.check(lock([pinned]), self.checkouts)

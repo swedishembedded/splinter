@@ -18,6 +18,7 @@ said so.
 
 Usage: lock-pushed.py LOCK SVEN_DIR BRAIN_DIR
 """
+import re
 import subprocess
 import sys
 import tomllib
@@ -28,6 +29,7 @@ REMOTES = {
     "brain": "git+https://github.com/swedishembedded/brain",
 }
 MAIN = "origin/main"
+FULL_REVISION = re.compile(r"[0-9a-f]{40}")
 
 
 def pinned(lock_text):
@@ -49,9 +51,16 @@ def git(checkout, *args):
 
 def unpushed(checkout, revisions):
     """Why each of `revisions` is not on the checkout's main, as (revision, reason)."""
+    found = [
+        (rev, "it is not a full revision (40 lowercase hexadecimal characters)")
+        for rev in sorted(revisions)
+        if not FULL_REVISION.fullmatch(rev)
+    ]
+    # A lock is read from a file a dependency's author may influence: what is
+    # not a revision never reaches git as an argument.
+    revisions = {rev for rev in revisions if FULL_REVISION.fullmatch(rev)}
     if git(checkout, "rev-parse", "--verify", "-q", f"{MAIN}^{{commit}}").returncode != 0:
-        return [(rev, f"the checkout has no {MAIN} ref") for rev in sorted(revisions)]
-    found = []
+        return found + [(rev, f"the checkout has no {MAIN} ref") for rev in sorted(revisions)]
     for rev in sorted(revisions):
         if git(checkout, "cat-file", "-e", f"{rev}^{{commit}}").returncode != 0:
             found.append((rev, "the checkout does not hold it"))
