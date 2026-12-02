@@ -295,11 +295,12 @@ pub struct Global {
     #[arg(long, global = true, value_name = "SEED")]
     pub sampling_seed: Option<u64>,
     /// Let a model reason before it answers (the request says so); without
-    /// it a brain server, or an OpenAI-compatible server on this machine, is
-    /// asked for no reasoning block. Covers every model the run calls,
-    /// whatever its role, except where a connection's own `thinking` says
-    /// otherwise. Another OpenAI-compatible server is sent the control only
-    /// when the connection states `thinking` or this flag is given; OpenAI's
+    /// it a brain server, or an OpenAI-compatible server on this machine or a
+    /// private network, is asked for no reasoning block. Covers every model the
+    /// run calls, whatever its role, except where a connection's own `thinking`
+    /// says otherwise. Another OpenAI-compatible server, a host of the local
+    /// network addressed by name included, is sent the control only when the
+    /// connection states `thinking` or this flag is given; OpenAI's
     /// own API and Anthropic connections are not controlled. Recorded with the attempt and in the
     /// run's pinned connections.
     #[arg(long, global = true)]

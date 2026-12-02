@@ -119,8 +119,10 @@ reasoning, so the run asks every request with the reasoning block closed
 (`chat_template_kwargs.enable_thinking: false`) unless `--thinking` is given,
 or the connection states `thinking: true` (`thinking: false` closes it for one
 connection whatever the flag says). A brain server and a server on this
-machine are always sent the control; any other OpenAI-compatible server only
-when its connection states `thinking` itself, since a hosted API may refuse a
+machine or a private network (by its address) are always sent the control; any
+other OpenAI-compatible server, a host of the local network addressed by name
+included (it is taken to be hosted), only when its connection states `thinking`
+itself, since a hosted API may refuse a
 request field it does not know (OpenAI's own API and Anthropic connections have
 no such control, and a reasoning model behind them reasons as its provider
 decides). When the models think, `task.generate`

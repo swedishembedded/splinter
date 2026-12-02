@@ -37,10 +37,12 @@ pub struct RemoteModel {
     /// reasoning block. `None` is not stated: the caller wrote no setting
     /// (neither its connection nor the run's `--thinking`), and the model is
     /// asked not to reason ([`Self::thinks`]). The control is sent to a brain
-    /// server and to an OpenAI-compatible server on this machine always, and
-    /// to any other OpenAI-compatible server but OpenAI's own API only when
-    /// the caller states it, since a hosted API may refuse a request field it
-    /// does not know; a model of another provider is not affected.
+    /// server and to an OpenAI-compatible server on this machine or a private
+    /// network, by its address, always; to any other OpenAI-compatible server
+    /// but OpenAI's own API (a host on the local network addressed by name
+    /// among them: it is taken to be hosted) only when the caller states it,
+    /// since a hosted API may refuse a request field it does not know; a
+    /// model of another provider is not affected.
     pub thinking: Option<bool>,
     /// The sampling temperature to ask for; `None` keeps the provider's.
     pub temperature: Option<f32>,
@@ -101,9 +103,10 @@ impl RemoteModel {
 
     /// Whether every request carries the thinking control
     /// (`chat_template_kwargs.enable_thinking`): to a brain server and an
-    /// OpenAI-compatible server on this machine always, to another
-    /// OpenAI-compatible server only when the caller stated it, and never to
-    /// OpenAI's own API or a model of another protocol.
+    /// OpenAI-compatible server on this machine or a private network (by its
+    /// address: a host addressed by name is taken to be hosted) always, to
+    /// another OpenAI-compatible server only when the caller stated it, and
+    /// never to OpenAI's own API or a model of another protocol.
     #[must_use]
     pub fn sends_thinking_control(&self) -> bool {
         let provider = self
@@ -113,24 +116,17 @@ impl RemoteModel {
         provider == LOCAL_SERVER_PROVIDER
             || (provider == OPENAI_PROVIDER
                 && !self.is_openai_service()
-                && (self.thinking.is_some() || self.is_loopback()))
+                && (self.thinking.is_some() || self.is_private_network()))
     }
 
     /// Whether a model asked not to reason is held to it: a reply that
-    /// reasons anyway is a failure, not a reply the reasoning has eaten. Every
-    /// server that is sent the control, and any OpenAI-compatible server on
-    /// a private network, whether or not the control was sent to it.
+    /// reasons anyway is a failure, not a reply the reasoning has eaten. It
+    /// is where the model is asked not to think and the control that closes
+    /// reasoning was sent, so a failure never blames a control the server
+    /// was not given.
     #[must_use]
     pub fn guards_reasoning(&self) -> bool {
-        let provider = self
-            .spec
-            .split_once('/')
-            .map_or("", |(provider, _)| provider);
-        !self.thinks()
-            && (self.sends_thinking_control()
-                || (provider == OPENAI_PROVIDER
-                    && !self.is_openai_service()
-                    && self.is_private_network()))
+        !self.thinks() && self.sends_thinking_control()
     }
 
     /// Whether the endpoint is on this machine or on a private network: a

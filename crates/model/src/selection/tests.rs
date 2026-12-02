@@ -63,6 +63,29 @@ fn an_openai_compatible_server_is_asked_whether_to_reason_only_where_it_is_ours_
             "{local}"
         );
     }
+    // So is one on a private network, whose address names it: the guard against reasoning
+    // that goes on after the control closed it applies there, so the control is sent.
+    for lan in [
+        "http://192.168.1.20:8000/v1",
+        "http://10.0.0.5:8000/v1",
+        "http://[fd00::1]:8000/v1",
+    ] {
+        assert_eq!(
+            control(Some(lan), false, false),
+            serde_json::json!(false),
+            "{lan}"
+        );
+        assert_eq!(
+            control(Some(lan), true, true),
+            serde_json::json!(true),
+            "{lan}"
+        );
+    }
+    // A host on the same network addressed by name is taken to be hosted: it is told only
+    // what the caller states.
+    let named = Some("http://frobnicator.lan:8000/v1");
+    assert!(control(named, false, false).is_null());
+    assert_eq!(control(named, false, true), serde_json::json!(false));
     // A hosted API that refuses fields it does not know is told only what the caller
     // states: a connection's own setting or the run's `--thinking`.
     let hosted = Some("https://router.example/v1");
@@ -74,19 +97,25 @@ fn an_openai_compatible_server_is_asked_whether_to_reason_only_where_it_is_ours_
     assert!(control(Some("https://API.openai.com/v1"), true, true).is_null());
 }
 
-/// A server on the local network is not sent the control at the default, but a
-/// reply that reasons after the model was asked not to is still a failure, as
-/// it is on this machine: the guard does not depend on the control.
+/// A server on the local network is held to closed reasoning at the default, as
+/// one on this machine is, and only where it was sent the control that closes
+/// it: the guard is a model not asked to think and a control that was sent, so
+/// a failure never blames a control the server was not given.
 #[test]
 fn a_server_on_the_local_network_is_held_to_closed_reasoning_at_the_default() {
     let guarded = |base_url: Option<&str>, thinking: bool, stated: bool| {
-        RemoteModel {
+        let model = RemoteModel {
             spec: "openai/Qwen/Qwen3-8B".into(),
             base_url: base_url.map(str::to_owned),
             thinking: stated.then_some(thinking),
             ..RemoteModel::default()
-        }
-        .guards_reasoning()
+        };
+        assert_eq!(
+            model.guards_reasoning(),
+            !model.thinks() && model.sends_thinking_control(),
+            "{base_url:?}: the guard is the control sent to a model asked not to think"
+        );
+        model.guards_reasoning()
     };
     for lan in [
         "http://192.168.1.20:8000/v1",
@@ -105,6 +134,11 @@ fn a_server_on_the_local_network_is_held_to_closed_reasoning_at_the_default() {
     let hosted = Some("https://router.example/v1");
     assert!(!guarded(hosted, false, false));
     assert!(guarded(hosted, false, true));
+    assert!(!guarded(
+        Some("http://frobnicator.lan:8000/v1"),
+        false,
+        false
+    ));
     assert!(
         !guarded(None, false, true),
         "OpenAI's own API is not sent it"

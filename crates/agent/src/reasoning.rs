@@ -24,7 +24,9 @@ use sven_sdk::model::{CompletionRequest, ModelProvider, ResponseEvent, ResponseS
 pub const REASONED_ANYWAY: &str = "the server reasoned although the request asked it not to \
 (chat_template_kwargs.enable_thinking is false): it ignores that control, and its reasoning spends \
 the reply cap before an answer is written; use a server that honours the control, or let the model \
-think (--thinking, or `thinking: true` on the connection)";
+think (--thinking, or `thinking: true` on the connection). A server on a private network, by its \
+address, is sent the control at the default; one addressed by a name is taken to be hosted and is \
+sent it only when the connection states `thinking: false` or `thinking: true`";
 
 /// `inner`, whose every call fails when the server streams reasoning.
 pub struct ClosedReasoning {
@@ -162,5 +164,14 @@ mod tests {
         .await;
         assert_eq!(seen.len(), 4);
         assert!(seen.iter().all(Result::is_ok));
+    }
+
+    /// The failure names what to change: the connection's own `thinking`
+    /// setting, either way.
+    #[test]
+    fn the_failure_lists_the_connection_settings_that_end_it() {
+        for remedy in ["thinking: true", "thinking: false"] {
+            assert!(REASONED_ANYWAY.contains(remedy), "{REASONED_ANYWAY}");
+        }
     }
 }
