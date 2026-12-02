@@ -68,9 +68,9 @@ pub(crate) fn monitored(script: &JobScript, params: &Value) -> Option<Monitored>
         stopped_early: false,
     };
     let (mut best, mut stale) = (f64::INFINITY, 0);
-    // A run that selects evaluates the budget's end too, as brain's does,
-    // whether or not the spacing reaches it.
-    let last = (patience > 0 && !script.steps.is_multiple_of(every)).then_some(script.steps);
+    // A run that evaluates selects on it, patience or not, and evaluates the
+    // budget's end too, as brain's does, whether or not the spacing reaches it.
+    let last = (!script.steps.is_multiple_of(every)).then_some(script.steps);
     let due = (every..=script.steps).step_by(every as usize).chain(last);
     for (index, step) in due.enumerate() {
         let loss = script

@@ -78,7 +78,7 @@ impl Monitoring {
                 skipped: Some(format!(
                     "early stopping is off: {validation_records} validation records are fewer \
                      than the {MIN_VALIDATION_FOR_PATIENCE} a patience stops on; the run \
-                     trains its whole budget and exports the last step"
+                     trains its whole budget and exports its best evaluation"
                 )),
             };
         }

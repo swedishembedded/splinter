@@ -427,6 +427,11 @@ fn a_handful_of_validation_records_is_watched_but_never_stops_the_run() {
     assert_eq!(job["patience"].as_u64().unwrap_or(0), 0, "{job}");
     let skipped = report["curve"]["monitoring_skipped"].as_str().unwrap();
     assert!(skipped.contains("early stopping"), "{skipped}");
+    // Brain exports the best evaluation whenever the run evaluates, patience or not.
+    assert!(
+        skipped.contains("best evaluation") && !skipped.contains("last step"),
+        "{skipped}"
+    );
 
     let (job, report) = monitored_by(splinter_factory::training::MIN_VALIDATION_FOR_PATIENCE);
     assert_eq!(job["patience"], 2, "{job}");

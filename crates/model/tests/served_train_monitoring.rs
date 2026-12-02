@@ -114,6 +114,39 @@ fn a_selecting_fine_tune_evaluates_its_last_step_though_the_spacing_does_not_rea
     assert!(adapter.contains("step 7"), "{adapter}");
 }
 
+/// Brain selects on the monitoring loss whenever the run evaluates at all, with
+/// no patience too: the last step is an evaluation then as well.
+#[test]
+fn a_fine_tune_that_evaluates_selects_and_takes_its_last_step_without_a_patience() {
+    let rig = rig();
+    let (train, held_out, monitor, attempt) = (
+        rig.dir.path().join("train.jsonl"),
+        rig.dir.path().join("held.jsonl"),
+        rig.dir.path().join("monitor.jsonl"),
+        rig.dir.path().join("attempt-1"),
+    );
+    for file in [&train, &held_out, &monitor] {
+        records(file, false);
+    }
+    let service = ScriptedEndpoint::start(vec![]).with_training(JobScript {
+        steps: 7,
+        validation_losses: vec![0.9, 0.8, 0.7, 0.1],
+        ..JobScript::over(rig.store.clone())
+    });
+    let brain = endpoints(&service, &rig);
+    let mut request = fine_tune_request(&rig, &attempt, &train, &held_out);
+    request.monitor = Some(&monitor);
+    request.eval_every = 2;
+    request.patience = 0;
+    request.steps = 7;
+
+    let trained = fine_tune_served(&brain, &request).unwrap();
+
+    let steps: Vec<u32> = trained.curve.points.iter().map(|p| p.step).collect();
+    assert_eq!(steps, [2, 4, 6, 7]);
+    assert_eq!(trained.curve.selected_step, 7);
+}
+
 /// A patience selects on the monitoring loss, and with `eval_every` 0 nothing
 /// is ever evaluated: the service refuses the job as brain does, naming the
 /// cause, instead of exporting a last step as though it had been chosen.
