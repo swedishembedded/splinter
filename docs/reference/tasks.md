@@ -53,8 +53,10 @@ kinds:
 A kind's fields are those of the built-in ones (`schemas/factory/splinter.task-catalogue.v1.schema.json`
 states them): `name`, `brief` (`{count}` and `{runtime}` are filled in), `answer` (`text`,
 `program`, `output`, `patch`), `verifiers`, and optionally `shows_material`, `environment`,
-`runtime`, `requires`, `min_sections`, `focus`, `reference_verbatim`, `subject_required`
-and `dialogue`. Validating a recipe reads the file and reports every problem of it at
+`runtime`, `requires`, `min_sections`, `focus`, `reference_verbatim`, `subject_required`,
+`dialogue` and `derived_number` (the reference is a number worked out from numbers the
+sections and the question state, as `arithmetic`'s is; it needs the `final_number` verifier,
+and a final-number kind without it is admitted as any text answer is). Validating a recipe reads the file and reports every problem of it at
 once: another schema, an included name that is no built-in kind, a kind that does not
 parse or is inconsistent, a name used twice, a stage naming a kind the file does not hold.
 The standard catalogue holds `recall`, `arithmetic`, `format`, `classify`, `retrieve`,

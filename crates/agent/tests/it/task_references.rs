@@ -127,3 +127,49 @@ async fn an_arithmetic_reference_is_admitted_only_as_a_result_of_quantities_the_
     assert_eq!(report.count(Rejection::NotDerived), 2, "{report:#?}");
     assert!(Rejection::NotDerived.advice().is_some());
 }
+
+/// Whether a reference is worked out is a property of the kind, not of the
+/// verifier that grades it: a kind that asks for a stated number and grades it
+/// by the final number keeps the grounded admission of a text answer, and
+/// the standard arithmetic kind refuses a reference that is not the operation
+/// its question names.
+#[tokio::test]
+async fn only_a_kind_that_asks_for_a_derived_number_refuses_a_stated_one() {
+    let scratch = Scratch::new("model-tasks-derived-kind");
+    let (store, _, source) = stored(&scratch, MANUAL);
+    let ask = |instruction: &str, reference: &str| {
+        about(
+            entry(
+                &format!("{instruction} Work it out, then end your reply with 'The answer is' and the number."),
+                reference,
+                2,
+                Some("draws 40 mA when idle and 900 mA at full load"),
+            ),
+            "Frobnicator",
+        )
+    };
+    let mut stated = kind("arithmetic");
+    stated.name = "stated-number".into();
+    stated.derived_number = false;
+    let model = Scripted::new(vec![reply(vec![ask(
+        "How many mA does the Frobnicator draw at full load?",
+        "900",
+    )])]);
+    let report = generator(model, store.clone(), vec![])
+        .generate(&source, &[&stated])
+        .await
+        .unwrap();
+    assert_eq!(report.admitted.len(), 1, "{report:#?}");
+
+    let model = Scripted::new(vec![reply(vec![ask(
+        "What is the total of the idle and the full-load draw of the Frobnicator, in mA?",
+        "860",
+    )])]);
+    let report = generator(model, store, vec![])
+        .generate(&source, &[&kind("arithmetic")])
+        .await
+        .unwrap();
+    assert_eq!(report.count(Rejection::NotDerived), 1, "{report:#?}");
+    let refused = &report.rejections[0];
+    assert!(refused.detail.contains("sum"), "{refused:?}");
+}

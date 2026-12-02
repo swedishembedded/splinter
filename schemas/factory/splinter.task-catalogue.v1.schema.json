@@ -132,6 +132,11 @@
           "description": "What the generator model is asked to write. `{count}` becomes the\nmost tasks one request may return, `{runtime}` the kind's runtime.",
           "type": "string"
         },
+        "derived_number": {
+          "description": "Whether the reference is a number the student works out from numbers\nthe cited sections and the question state, and not one they state\noutright; admission searches for the expression\n([`super::arithmetic`]). Needs the final-number verifier.",
+          "type": "boolean",
+          "default": false
+        },
         "dialogue": {
           "description": "Whether the answer is a dialogue: the instruction is the opening\nmessage of someone speaking to the writer, and the teacher's answer\nis a conversation that continues it.",
           "type": "boolean",

@@ -227,6 +227,12 @@ pub struct TaskKind {
     /// is a conversation that continues it.
     #[serde(default)]
     pub dialogue: bool,
+    /// Whether the reference is a number the student works out from numbers
+    /// the cited sections and the question state, and not one they state
+    /// outright; admission searches for the expression
+    /// ([`super::arithmetic`]). Needs the final-number verifier.
+    #[serde(default)]
+    pub derived_number: bool,
 }
 
 fn yes() -> bool {
@@ -304,6 +310,9 @@ impl TaskKind {
         if self.answer == AnswerForm::Output && !self.shows_material {
             return refuse("an output answer needs the code it is the output of shown");
         }
+        if self.derived_number && !verifies(VerifierKind::FinalNumber) {
+            return refuse("a derived number is graded by the final-number verifier");
+        }
         if verifies(VerifierKind::Executable) && !checks {
             return refuse("the executable verifier needs checks");
         }
@@ -366,7 +375,7 @@ impl Catalogue {
     /// variants of predict, construct and debug.
     #[must_use]
     pub fn builtin() -> Self {
-        let kinds = builtin_kinds()
+        let kinds = super::builtin_kinds::builtin_kinds()
             .into_iter()
             .map(|kind| (kind.name.clone(), kind))
             .collect();
@@ -406,275 +415,6 @@ pub const DEFAULT_CODE_RUNTIME: &str = "python3";
 
 /// The runtime the `-lua` variants of the code kinds run in.
 pub const LUA_RUNTIME: &str = "lua";
-
-/// A text kind, closed-book, graded by `verifiers`.
-fn text(name: &str, brief: &str, verifiers: &[VerifierKind]) -> TaskKind {
-    TaskKind {
-        name: name.into(),
-        brief: brief.into(),
-        answer: AnswerForm::Text,
-        shows_material: false,
-        environment: SolverEnvironment::ClosedBook,
-        runtime: None,
-        requires: Vec::new(),
-        verifiers: verifiers.to_vec(),
-        min_sections: 1,
-        focus: None,
-        reference_verbatim: false,
-        subject_required: true,
-        dialogue: false,
-    }
-}
-
-fn builtin_kinds() -> Vec<TaskKind> {
-    let mut kinds = base_kinds();
-    // The code kinds again for Lua 5.1: the same briefs and checks, run in
-    // the `lua` runtime, which is that version and no other.
-    let lua: Vec<TaskKind> = kinds
-        .iter()
-        .filter(|k| matches!(k.name.as_str(), "predict" | "construct" | "debug"))
-        .map(|k| TaskKind {
-            name: format!("{}-lua", k.name),
-            runtime: Some(LUA_RUNTIME.to_string()),
-            ..k.clone()
-        })
-        .collect();
-    kinds.extend(lua);
-    // `predict` is Python already; the drills of a repository's Python code
-    // carry the name that says so, beside `predict-lua`.
-    let predict = kinds.iter().find(|k| k.name == "predict").cloned();
-    kinds.extend(predict.map(|k| TaskKind {
-        name: "predict-python".into(),
-        ..k
-    }));
-    kinds
-}
-
-fn base_kinds() -> Vec<TaskKind> {
-    use VerifierKind::{
-        Consistency, Executable, FinalNumber, Formal, Grounding, Judged, LineCount,
-        MutationValidated, Quotation, Speech, Stated, Terms, Workspace,
-    };
-    let code = || Some(DEFAULT_CODE_RUNTIME.to_string());
-    vec![
-        text(
-            "recall",
-            "Write up to {count} questions, each asking for one fact the sections state. The \
-             reference is the fact, as short as it can be while complete.",
-            &[Stated, Judged],
-        ),
-        // What a person told an agent, which the model should be able to
-        // give back. Its reference is a sentence, so an answer is graded by
-        // the terms it carries, not by containing the sentence.
-        text(
-            TAUGHT,
-            "Write up to {count} questions, each asking for something a person told the agent \
-             that the sections record. The reference is what they told it, as one complete \
-             sentence.",
-            &[Terms, Judged],
-        ),
-        // The two form kinds are what an anchor suite holds a release to. An
-        // arithmetic task is admitted only where its number is worked out
-        // from numbers the sections state; a format task's N is stated.
-        text(
-            "arithmetic",
-            "Write up to {count} questions, each needing a number worked out from quantities \
-             the sections state: a total, a difference, a product or a quotient of two or more \
-             of them, never a figure they give outright. Each question names the quantities it \
-             combines and ends with: work it out, then end your reply with 'The answer is' and \
-             the number. The reference is that number alone, with no unit.",
-            &[FinalNumber],
-        ),
-        text(
-            "format",
-            "Write up to {count} requests, each for exactly N items the sections name, one per \
-             line and no other text, where N is a number the sections state. The reference is \
-             N alone.",
-            &[LineCount],
-        ),
-        TaskKind {
-            name: "advise".into(),
-            brief: "Write up to {count} requests for advice, each the message of someone \
-                    describing a concrete predicament in their own words and asking what the \
-                    writer of the sections would advise. The reference is the writer's advice \
-                    itself: a passage of the sections, copied word for word, of at most 85 \
-                    words, that answers the predicament. Cite the section it is in as the \
-                    evidence. The instruction must stand on its own: do not mention the \
-                    sections, a letter, a date or the person written to, and do not give the \
-                    advice."
-                .into(),
-            answer: AnswerForm::Text,
-            shows_material: false,
-            environment: SolverEnvironment::ClosedBook,
-            runtime: None,
-            requires: Vec::new(),
-            verifiers: vec![Quotation, Judged],
-            min_sections: 1,
-            focus: Some(Focus::Advice),
-            reference_verbatim: true,
-            subject_required: false,
-            dialogue: false,
-        },
-        TaskKind {
-            name: "converse".into(),
-            brief: "Write up to {count} opening messages, each from someone who wants to talk \
-                    with the writer of the sections about a matter the sections bear on: their \
-                    own situation, a decision, a question about how to think or live. The \
-                    reference is the passage of the sections, copied word for word, of at most \
-                    85 words, that the writer would draw on in answering. Cite the section it \
-                    is in as the evidence. The message must stand on its own: do not \
-                    mention the sections, a letter, a date or the person written to, and do \
-                    not give the answer."
-                .into(),
-            answer: AnswerForm::Text,
-            shows_material: false,
-            environment: SolverEnvironment::ClosedBook,
-            runtime: None,
-            requires: Vec::new(),
-            verifiers: vec![Grounding, Speech, Judged],
-            min_sections: 1,
-            focus: Some(Focus::Judgment),
-            reference_verbatim: true,
-            subject_required: false,
-            dialogue: true,
-        },
-        text(
-            "explain",
-            "Write up to {count} requests to explain why or how something the sections \
-             describe works. The reference is a short explanation built from the sections' \
-             own statements.",
-            &[Judged],
-        ),
-        TaskKind {
-            name: "predict".into(),
-            brief: "Write up to {count} tasks that show a short, self-contained {runtime} \
-                    program exercising what the sections describe and ask what it prints. Put \
-                    the program in `material` and the question alone in the instruction (the \
-                    program is shown below it); the reference is what you expect it to print \
-                    (the program is run, and what it prints is the answer)."
-                .into(),
-            answer: AnswerForm::Output,
-            shows_material: true,
-            environment: SolverEnvironment::ClosedBook,
-            runtime: code(),
-            requires: Vec::new(),
-            verifiers: vec![Formal],
-            min_sections: 1,
-            focus: None,
-            reference_verbatim: false,
-            subject_required: true,
-            dialogue: false,
-        },
-        TaskKind {
-            name: "construct".into(),
-            brief: "Write up to {count} tasks asking for {runtime} code that meets a \
-                    specification the sections give. The reference is a correct solution; \
-                    add checks that call it, and tests strong enough to fail on small \
-                    mistakes in it."
-                .into(),
-            answer: AnswerForm::Program,
-            shows_material: false,
-            environment: SolverEnvironment::Runtime,
-            runtime: code(),
-            requires: vec![Material::ChecksOrTests],
-            verifiers: vec![Executable, MutationValidated],
-            min_sections: 1,
-            focus: None,
-            reference_verbatim: false,
-            subject_required: true,
-            dialogue: false,
-        },
-        TaskKind {
-            name: "debug".into(),
-            brief: "Write up to {count} tasks that show a short {runtime} snippet with one bug \
-                    against what the sections specify, and ask for the fixed code. Put the \
-                    faulty snippet in `material` and the question alone in the instruction (the \
-                    snippet is shown below it); the \
-                    reference is the fixed code, and the checks pass on it and fail on the \
-                    snippet."
-                .into(),
-            answer: AnswerForm::Program,
-            shows_material: true,
-            environment: SolverEnvironment::Runtime,
-            runtime: code(),
-            requires: vec![Material::Checks],
-            verifiers: vec![Executable],
-            min_sections: 1,
-            focus: None,
-            reference_verbatim: false,
-            subject_required: true,
-            dialogue: false,
-        },
-        // Built by code from a repository, never proposed by a model: the
-        // brief is the sentence the instruction is composed from.
-        TaskKind {
-            name: WORKSPACE_CHANGE.into(),
-            brief: "Change the source tree so that the behaviour its tests describe holds again."
-                .into(),
-            answer: AnswerForm::Patch,
-            shows_material: false,
-            environment: SolverEnvironment::Workspace,
-            runtime: None,
-            requires: Vec::new(),
-            verifiers: vec![Workspace],
-            min_sections: 1,
-            focus: None,
-            reference_verbatim: false,
-            subject_required: false,
-            dialogue: false,
-        },
-        text(
-            "counterexample",
-            "Write up to {count} tasks that state a plausible but false generalisation about \
-             what the sections describe and ask for a counterexample. The reference is the \
-             counterexample the sections give.",
-            &[Judged],
-        ),
-        TaskKind {
-            shows_material: true,
-            ..text(
-                "transform",
-                "Write up to {count} tasks that show a short excerpt of the sections in \
-                 `material` (shown below the instruction, which is the question alone) and ask \
-                 for it in another form \
-                 (a list, a table row, JSON). The reference is the transformed excerpt.",
-                &[Formal, Judged],
-            )
-        },
-        text(
-            "classify",
-            "Write up to {count} tasks that name an item the sections describe and ask which \
-             of a stated set of categories it belongs to. The reference is the category, as \
-             the sections name it.",
-            &[Formal, Consistency],
-        ),
-        text(
-            "retrieve",
-            "Write up to {count} questions and, as each reference, the heading of the section \
-             that answers it, exactly as the section writes it.",
-            &[Formal],
-        ),
-        text(
-            "multi-turn",
-            "Write up to {count} short dialogues about what the sections describe: two or \
-             three alternating 'User:' and 'Assistant:' turns in the instruction, ending with a \
-             user turn. The reference is the assistant's next reply.",
-            &[Judged],
-        ),
-        TaskKind {
-            min_sections: 2,
-            focus: None,
-            reference_verbatim: false,
-            subject_required: true,
-            ..text(
-                "combine",
-                "Write up to {count} questions that can only be answered by combining facts \
-                 from two or more different sections. Cite evidence from each section used.",
-                &[Judged],
-            )
-        },
-    ]
-}
 
 #[cfg(test)]
 mod tests {
@@ -728,6 +468,22 @@ mod tests {
         ] {
             assert!(!v.compares_with_reference(), "{v:?}");
         }
+    }
+
+    /// Only the standard arithmetic kind asks for a number worked out, and a kind
+    /// that does so is graded by the final number.
+    #[test]
+    fn the_derived_property_belongs_to_arithmetic_and_needs_the_final_number_verifier() {
+        let catalogue = Catalogue::builtin();
+        let derived: Vec<&str> = catalogue
+            .kinds()
+            .filter(|k| k.derived_number)
+            .map(|k| k.name.as_str())
+            .collect();
+        assert_eq!(derived, ["arithmetic"]);
+        let mut broken = catalogue.get("recall").unwrap().clone();
+        broken.derived_number = true;
+        assert!(broken.validate().is_err());
     }
 
     /// A change to a source tree is built by code from a repository and graded

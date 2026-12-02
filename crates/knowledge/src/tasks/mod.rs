@@ -53,7 +53,10 @@
 //! What was admitted and what was rejected, by [`Rejection`] and by kind,
 //! is the [`GenerationReport`].
 
+pub mod arithmetic;
+mod builtin_kinds;
 pub mod catalogue_file;
+mod cited;
 mod corrections;
 mod fit;
 pub mod generator;
@@ -348,8 +351,9 @@ impl Rejection {
             ),
             Self::NotDerived => Some(
                 "The reference of an arithmetic task is a number the sections do not state: \
-                 ask for the sum, difference, product or quotient of quantities they do \
-                 state, and give that result alone.",
+                 ask for the sum, difference, product, quotient or percentage of quantities they \
+                 (or your question) state, name that operation in the question, and give the \
+                 result alone.",
             ),
             Self::Ungradable => Some(
                 "Where a kind's reference is a number, write the number alone (\"12\", never \
