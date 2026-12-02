@@ -339,36 +339,18 @@ fn generate(call: &Call<'_>, abort: &Abort) -> Result<Outcome, String> {
         let shown_windows = generator
             .shown_windows(&source, &kinds, per_request, p.max_requests, Some(context))
             .map_err(|e| format!("{document}: {e}"))?;
-        let mut pending: VecDeque<Window<'_>> = shown_windows
-            .into_iter()
-            .map(|shown| Window {
+        // The windows asked of the document, refused ones included, are what
+        // `max_requests` bounds, however many splits a refusal makes.
+        let mut pending = Pending::within(
+            p.max_requests,
+            shown_windows.into_iter().map(|shown| Window {
                 shown,
                 context,
                 rewindowed: 0,
                 kinds: kinds.clone(),
-            })
-            .collect();
-        // The windows asked of the document, refused ones included: what
-        // `max_requests` bounds, however many splits a refusal makes.
-        let mut windows_asked = 0;
-        while let Some(window) = pending.pop_front() {
-            // Windows are queued within `max_requests` (the document's own
-            // and every split of a refusal), so a queued window never
-            // outruns it. A build that did would otherwise ask past the
-            // limit: it stops here and records what the limit left.
-            if p.max_requests.is_some_and(|most| windows_asked >= most) {
-                debug_assert!(
-                    false,
-                    "a window was queued beyond max_requests, which the queueing bounds"
-                );
-                leave_unasked(
-                    &document,
-                    std::iter::once(window).chain(pending.drain(..)),
-                    &mut rejected,
-                );
-                break;
-            }
-            windows_asked += 1;
+            }),
+        );
+        while let Some(window) = pending.next_window() {
             let Window {
                 shown,
                 context,
@@ -414,9 +396,7 @@ fn generate(call: &Call<'_>, abort: &Abort) -> Result<Outcome, String> {
                     .collect();
                 // What the limit leaves once the windows already queued are
                 // asked: a narrower window takes a request of that room.
-                let remaining = p
-                    .max_requests
-                    .map(|most| most.saturating_sub(windows_asked + pending.len()));
+                let remaining = pending.room();
                 if remaining == Some(0) {
                     for kind in &again {
                         rejected.push(json!({
@@ -442,14 +422,12 @@ fn generate(call: &Call<'_>, abort: &Abort) -> Result<Outcome, String> {
                             }));
                         }
                     }
-                    for shown in narrower.into_iter().rev() {
-                        pending.push_front(Window {
-                            shown,
-                            context: smaller,
-                            rewindowed: rewindowed + 1,
-                            kinds: again.clone(),
-                        });
-                    }
+                    pending.split_front(narrower.into_iter().map(|shown| Window {
+                        shown,
+                        context: smaller,
+                        rewindowed: rewindowed + 1,
+                        kinds: again.clone(),
+                    }));
                 }
             }
             for rejection in &report.rejections {
@@ -503,19 +481,56 @@ fn generate(call: &Call<'_>, abort: &Abort) -> Result<Outcome, String> {
     Ok(Outcome::Produced)
 }
 
-/// Records, for every kind of every window the request limit left unasked,
-/// that it was not asked, so no window of a document is dropped unrecorded.
-fn leave_unasked<'a>(
-    document: &str,
-    windows: impl Iterator<Item = Window<'a>>,
-    rejected: &mut Vec<Value>,
-) {
-    for window in windows {
-        for kind in &window.kinds {
-            rejected.push(json!({
-                "document": document, "kind": kind.name, "reason": "Unasked",
-                "detail": "max_requests left no request to ask its window",
-            }));
+/// The windows of one document still to be asked, and how many were asked.
+///
+/// `max_requests` is held by construction: windows enter only through
+/// [`Pending::within`] and [`Pending::split_front`], which take no more than
+/// the room the limit leaves, so the windows asked and queued never outnumber
+/// it and a queued window can always be asked.
+struct Pending<'k> {
+    queued: VecDeque<Window<'k>>,
+    asked: usize,
+    most: Option<usize>,
+}
+
+impl<'k> Pending<'k> {
+    /// A queue of the first of `windows` that `most` allows; no limit takes
+    /// them all.
+    fn within(most: Option<usize>, windows: impl IntoIterator<Item = Window<'k>>) -> Self {
+        let mut pending = Self {
+            queued: VecDeque::new(),
+            asked: 0,
+            most,
+        };
+        pending
+            .queued
+            .extend(windows.into_iter().take(pending.room_or_all()));
+        pending
+    }
+
+    /// How many more windows the limit leaves room to queue; none when there
+    /// is no limit.
+    fn room(&self) -> Option<usize> {
+        self.most.map(|most| most - self.asked - self.queued.len())
+    }
+
+    fn room_or_all(&self) -> usize {
+        self.room().unwrap_or(usize::MAX)
+    }
+
+    /// The next window to ask; it counts as asked.
+    fn next_window(&mut self) -> Option<Window<'k>> {
+        let window = self.queued.pop_front()?;
+        self.asked += 1;
+        Some(window)
+    }
+
+    /// `windows` queued ahead of the rest, in their order, as many as the
+    /// limit leaves room for.
+    fn split_front(&mut self, windows: impl IntoIterator<Item = Window<'k>>) {
+        let taken: Vec<_> = windows.into_iter().take(self.room_or_all()).collect();
+        for window in taken.into_iter().rev() {
+            self.queued.push_front(window);
         }
     }
 }
@@ -703,5 +718,46 @@ mod tests {
         let middle = unshown_parts(&shown, &ends);
         assert_eq!(middle.len(), 1, "{middle:?}");
         assert_eq!(middle[0], start..start + between.trim().len());
+    }
+
+    fn windows(count: usize) -> Vec<Window<'static>> {
+        let shown = shown_document();
+        (0..count)
+            .map(|_| Window {
+                shown: shown.clone(),
+                context: 1,
+                rewindowed: 0,
+                kinds: Vec::new(),
+            })
+            .collect()
+    }
+
+    /// However windows are offered, the windows asked never outnumber
+    /// `max_requests`: the queue takes no more than the limit leaves room
+    /// for, so nothing queued is ever left unasked and nothing needs a check
+    /// at the point of asking.
+    #[test]
+    fn the_windows_asked_never_outnumber_the_request_limit() {
+        let pending = Pending::within(Some(3), windows(5));
+        assert_eq!(pending.room(), Some(0), "five offered, three taken");
+
+        let mut pending = Pending::within(Some(4), windows(2));
+        assert!(pending.next_window().is_some());
+        assert_eq!(pending.room(), Some(2));
+        pending.split_front(windows(5));
+        assert_eq!((pending.queued.len(), pending.room()), (3, Some(0)));
+
+        // Every window asked is refused and split in three: the limit ends it.
+        let mut pending = Pending::within(Some(7), windows(1));
+        while pending.next_window().is_some() {
+            pending.split_front(windows(3));
+            assert!(pending.asked + pending.queued.len() <= 7);
+        }
+        assert_eq!(pending.asked, 7);
+
+        // Without a limit nothing is held back.
+        let mut pending = Pending::within(None, windows(5));
+        pending.split_front(windows(4));
+        assert_eq!((pending.queued.len(), pending.room()), (9, None));
     }
 }
