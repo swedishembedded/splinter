@@ -21,8 +21,12 @@ What is particular to this machine and not to a run lives in one file,
 `connections:` (how each model is reached: protocol, URL, the file that
 holds the credential as `file:/ABSOLUTE/PATH`, never the credential, and
 `slots`, how many requests the server decodes together, which bounds what a
-run asks it at once; two connections that reach one server, whatever the case of the host, a default port left out, `localhost` for the loopback address, a trailing slash or the `/v1` base, are refused when they state different `slots`, while any other path on a host, such as `/model-a/v1` beside `/model-b/v1`, is a server of its own; the `brain` connection names no credential and is asked
-with the key given as `--brain-key-file`),
+run asks it at once; two connections that reach one server, whatever the case
+of the host, a default port left out, `localhost` for the loopback address, a
+trailing slash or the `/v1` base, are refused when they state different
+`slots`, while any other path on a host, such as `/model-a/v1` beside
+`/model-b/v1`, is a server of its own; the `brain` connection names no
+credential and is asked with the key given as `--brain-key-file`),
 `operators:` (what a task repository's operators may read, write, reach and be
 passed from the environment) and `execution:` (how this machine schedules
 work: `concurrency`, by operation name, is how many items of a fan-out or
