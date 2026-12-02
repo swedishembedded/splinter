@@ -336,6 +336,32 @@ drawn about eleven times. The 29 unpaired tasks are code-verifier abstentions
 on references their verifier cannot grade (arithmetic references such as "11
 galleries", format references that are no line count), the same in both arms.
 
+#### Fourth to sixth runs: the retention defaults on a regenerated corpus (2026-12-02)
+
+`document-learning corpus --documents 48 --seed 7`, the defaults of the
+fixes since the third run (`epochs: 1`, `learning_rate: 1e-4`, evaluation
+every eighth of the steps with the best adapter exported, replay sized in
+records, stricter admission: references a kind's verifier cannot grade and
+underived arithmetic refused, `classify` dropped). Same three models.
+
+| Run | Change | Result |
+|---|---|---|
+| 4 | defaults | 436 tasks generated, 433 kept; judge calibration precision on passes 0.846 (n=200), below `min_precision` 0.9, so judged passes did not count; 38 SFT records against `min_records` 50: halted at the datasets as designed |
+| 5 | fork of 4, judge connection `thinking: true` | calibration 0.843 on passes: halted the same way |
+| 6 | fork of 5, `min_records: 30` | 55 steps (38 records, 17 replay records at share 0.3); target base 0.000, candidate 0.000 (20 tasks unpaired); retention base 0.906, candidate 0.667: arithmetic (rehearsed) 1.000 to 0.938, format (not rehearsed) 0.813 to 0.396; not released |
+
+Two findings. First, the 14B judge sits close to the 0.9 threshold on this
+corpus (0.93 in the third run, 0.84-0.85 here); reasoning does not move it.
+Its disagreements are with strict code verdicts, so the calibration labels
+themselves may be what is low. Second, the forgetting of the third run is
+not only overtraining: 55 steps on 38 terse one-line answers halve the
+format anchors while the rehearsed kind holds. Replay protects the kinds it
+rehearses; the unrehearsed format kind, kept out of replay to measure that,
+shows what it does not protect. A replay drawn from broader instruction data
+than the two form-task kinds, with a separate measured family, is the next
+design step; the pipeline measured and refused all three candidates
+correctly.
+
 ### Defects a run against local models found
 
 A run of `learning.documents@1` over a small corpus against three local brain
