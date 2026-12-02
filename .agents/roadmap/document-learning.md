@@ -512,7 +512,7 @@ Minor findings of a later review, each with a spec written first:
   never fails a run; see the last review's defects below.)
 - A copy that forbids training bound only byte-identical text. Every text of the
   family of a forbidden one is now left out (`forbids_training`). Test:
-  `corpus::a_document_that_forbids_training_binds_its_whole_family`.
+  `corpus_terms::a_document_that_forbids_training_binds_its_whole_family`.
 - `item_terms` returns an error for a `terms.json` that cannot be read
   instead of "states none"; its callers (calibration, transmission check,
   projection) fail the item. Test: `reader_spec` in `corpus.rs`.
@@ -629,7 +629,7 @@ Each has a spec written first and seen failing on the code it fixes.
   dropped and every kind asked again. The kinds whose requests failed are
   reported with what the others produced (`GenerateError::Partial`), and only
   they are asked over the narrower windows, under the stage's `max_requests`.
-  Test: `catalogue::a_refused_kind_is_asked_again_over_half_the_room_and_the_others_are_not`
+  Test: `window_refusals::a_refused_kind_is_asked_again_over_half_the_room_and_the_others_are_not`
   (56 requests of each kind, now fewer of the one that was not refused).
   `max_requests` kept on the narrower windows has no spec of its own.
 - `Strongest` asked every verifier, so the judge was asked about attempts code
@@ -671,10 +671,10 @@ Each has a spec written first and seen failing on the code it fixes.
   `task.gradable` stage, decided from the calibration and each task's kind
   alone, leaves out of the exam and the transfer tasks the tasks whose kind only
   that judge grades, listing them as ungradable among its rejected items. Tests:
-  `teacher_judge::a_judge_below_the_precision_on_one_outcome_abstains_entirely_where_both_are_required`
+  `judge_gates::a_judge_below_the_precision_on_one_outcome_abstains_entirely_where_both_are_required`
   (a fail judged at pass precision 0.48 stood before: `unknown field` at the
   parameter, then `fail` against `abstain`),
-  `teacher_judge::tasks_no_verifier_can_decide_are_left_out_of_an_exam_and_listed`
+  `judge_gates::tasks_no_verifier_can_decide_are_left_out_of_an_exam_and_listed`
   (the imprecise judge kept the task when the exclusion was disabled).
 - A lock could pin a commit its dependency's remote does not hold: the lock
   gate read only the source's URL prefix, and `Cargo.lock` pinned a sven
@@ -723,7 +723,7 @@ Each has a spec written first and seen failing on the code it fixes.
   empty dataset is committed with a report that says no attempt was projected
   and why, and `model.train` trains on its dataset alone and writes `replay:
   none` into its report (it had failed the run with "no record of N attempts").
-  Test: `document_template::a_base_that_passes_no_anchor_task_trains_without_replay_and_says_so`.
+  Test: `document_replay::a_base_that_passes_no_anchor_task_trains_without_replay_and_says_so`.
   Not measured: whether the replay holds retention on the real run; that is the
   next run's question. Tests: `document_workflows::{continued_pretraining_is_off_by_default_until_it_is_measured_to_help,
   a_record_floor_is_a_parameter_of_both_training_stages,
@@ -751,7 +751,7 @@ slack of another, are specs only).
   `epochs: 3` trained about 4.3 passes while the report said the dataset alone.
   The share is dropped when the replay holds no record, for the budget and for
   the trainer (`run/training.rs`). Test:
-  `document_template::a_base_that_passes_no_anchor_task_trains_without_replay_and_says_so`
+  `document_replay::a_base_that_passes_no_anchor_task_trains_without_replay_and_says_so`
   (the trainer was asked a share of 0.3 over no file).
 - The endpoint limit used the first-byte limit as the silence allowed between
   two events of a reply, tighter than sven's idle limits (300 s hosted, 1200 s
@@ -782,7 +782,7 @@ slack of another, are specs only).
   anchor draw and is reported, not gated; the held-out kind is one the workflow
   names, not one the run proves is distinct in what it exercises. Tests:
   `document_learning::an_anchor_draw_limited_to_a_kind_makes_only_that_kind_and_as_many_as_asked`,
-  `document_template::the_replay_never_holds_the_kind_retention_keeps_apart_and_retention_is_reported_by_kind`.
+  `document_replay::the_replay_never_holds_the_kind_retention_keeps_apart_and_retention_is_reported_by_kind`.
 - A window's failures were read through the first alone. `GenerateError::Partial`
   keeps an error per kind, and only context refusals are shown again over
   narrower windows; a kind that failed otherwise fails the document as that.
@@ -807,7 +807,7 @@ slack of another, are specs only).
   answers out of the datasets. Tests:
   `calibration::too_few_labels_leave_the_judge_uncalibrated_and_unasked_in_every_case`
   (the judge-only case ended the run with "a calibration needs" before),
-  `document_template::too_few_code_decided_labels_leave_the_judge_uncalibrated_and_unasked_not_the_run_failed`.
+  `document_replay::too_few_code_decided_labels_leave_the_judge_uncalibrated_and_unasked_not_the_run_failed`.
 - `task.gradable` wrote no report: it writes `report.md` with what it kept and
   left out and why (the run report carries it); the release does not restate it.
   Test: `judge_gates::the_gradable_stage_reports_what_it_kept_and_what_it_left_out_with_reasons`.
@@ -825,7 +825,7 @@ slack of another, are specs only).
 - `min_records` counted CPT blocks, so a corpus of a few long blocks halted
   with `cpt: true`: the floor applies to the supervised stage, and continued
   pretraining needs one block. Test:
-  `document_template::the_record_floor_counts_supervised_records_not_the_blocks_of_continued_pretraining`.
+  `document_replay::the_record_floor_counts_supervised_records_not_the_blocks_of_continued_pretraining`.
   Replay answers are still collected before a halt is known (no stage can
   condition them on a record count yet).
 - The lock gate hands only a 40-character lowercase revision to git. Test:
@@ -853,7 +853,7 @@ slack of another, are specs only).
   below the floor blocks the replay answers, the replay dataset, the supervised
   stage and everything after it. `model.train` keeps its own floor for recipes
   that use it alone, so the halt is reported at `sft_floor` in the workflow.
-  Test: `document_template::a_run_below_the_record_floor_ends_at_its_datasets_and_says_why`
+  Test: `document_replay::a_run_below_the_record_floor_ends_at_its_datasets_and_says_why`
   (24 replay tasks were answered before, none now).
 
 ### Defects the final expert review found
@@ -869,12 +869,12 @@ slack of another, are specs only).
   that wait for it. `cpt_train` waits for `sft_floor` too, so a run below the
   floor spends no continued-pretraining job. A subrecipe stage takes no
   `after`. `plan --expanded` shows the ordering-only waits as `after`. Tests:
-  `document_template::changing_the_supervised_datas_floor_does_not_ask_the_base_its_anchor_tasks_again`
+  `document_replay::changing_the_supervised_datas_floor_does_not_ask_the_base_its_anchor_tasks_again`
   (48 anchor questions asked, 24 now), `document_replay::a_run_below_the_record_floor_makes_no_continued_pretraining_call`,
   `graph::a_stage_waits_for_the_stages_it_names_after_and_binds_nothing_of_them`,
   `document_workflows::the_replay_answers_and_continued_pretraining_wait_for_the_record_floor_and_bind_nothing_of_it`
-  (asserts the compiled plan). No spec drives a halt from a stage other than
-  `dataset.floor` and `model.train`, since no other operation writes one.
+  (asserts the compiled plan). Which operations may halt is settled in the
+  review that follows this one.
 - A judge that answered too few of enough labels (an outage) committed
   `uncalibrated.json` as a produced product, so a stalled server removed the
   judged kinds from a cached stage for good. Only the shortfall of
@@ -915,7 +915,7 @@ slack of another, are specs only).
   the pre-admission behaviour restored the first two fail.
 - `server_key` kept only scheme, host and port, so two backends routed by path
   on one host shared slots and an endpoint limit; the path (without its
-  trailing slash) is part of the key
+  trailing slash, and without a final `/v1`) is part of the key
   (`machine_config::one_server_spelled_differently_has_one_number_of_slots`).
 - The stall defaults and the default repairs Splinter copied from sven are
   `sven_sdk::default_first_byte`, `default_stream_idle` and
@@ -924,6 +924,45 @@ slack of another, are specs only).
   excluded draw (`document_learning::a_replay_draw_that_rehearses_every_anchor_kind_is_refused`);
   `projections::each_dataset_is_trained_by_its_objectives_regime` also counts
   the training calls, which a mapping alone cannot.
+
+### Defects the review of the last fixes found
+
+- `after` naming a subrecipe stage compiled to a dependency on an id no
+  compiled stage has (a subrecipe stage expands into `ID.*`), so `next_ready`
+  never selected the waiting stage and the run ended with "never had its inputs
+  committed". `after` on a subrecipe now waits for every stage it expanded
+  into; the compiler refuses any `depends_on` entry that is no stage above it;
+  and a stage the schedule leaves over fails naming the dependencies it waited
+  for. Tests: `graph::a_stage_waits_for_the_stages_it_names_after_and_binds_nothing_of_them`
+  (the subrecipe case; `last` depended on `book`) and
+  `stage_halts::a_stage_waiting_after_a_subrecipe_runs_once_the_whole_subrecipe_completed`
+  (the run failed before).
+- The scheduler read `halted.json` of every stage's product, so restoring the
+  old two-operation check passed every test. `OperationSpec::may_halt` now
+  declares it: `model.train` and `dataset.floor` do, and a `halted.json` of
+  any other operation is only a product. Tests:
+  `stage_halts::a_halt_from_an_operation_that_declares_it_blocks_the_stages_waiting_after_it`
+  and `stage_halts::a_halted_file_from_an_operation_that_declares_no_halt_is_only_a_product`
+  (a stage waiting after the undeclared operation was blocked before).
+- A window the server refused for its size was shown again over narrower
+  windows sampled by what `max_requests` leaves, so the sections sampled out
+  were never shown to the refused kind and nothing said so. Every part of the
+  refused window no narrower window shows is recorded `Unasked` for each
+  refused kind. The stop at `max_requests` stays as a guard that records every
+  kind of the windows it leaves; the queueing keeps it from being reached.
+  Test: `window_refusals::the_parts_of_a_refused_window_the_request_limit_does_not_show_again_are_recorded`.
+- `server_key` made `http://h:8992` and `http://h:8992/v1` two endpoints. A
+  final `/v1`, the base every OpenAI-protocol URL ends in, is no part of a
+  server's identity; any other path is, and the configuration guide says so
+  (`machine_config::one_server_spelled_differently_has_one_number_of_slots`).
+- `plan --expanded` showed every non-consumed dependency as `after`, a
+  champion's release-stage wait included. The compiled stage now carries the
+  recipe's `after` edges apart (`CompiledStage::after`) and the plan shows
+  those (`graph::a_champion_of_this_run_is_the_release_of_a_stage_above_the_stages_using_it`
+  asserts none for a champion wait).
+- Six tests cited as `document_template::` live in `document_replay`, and four
+  more cited the wrong module; every cited test path was checked against the
+  test sources.
 
 ## The two paths every change is held to
 
