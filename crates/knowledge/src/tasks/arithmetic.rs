@@ -49,6 +49,13 @@
 //! * the question's asking clause is its last sentence ending in `?`, and a
 //!   question that asks nothing is refused; the working's last operation is
 //!   the one the clause names first ([`question`]);
+//! * a percentage, a ratio and a comparison take their operands in the order
+//!   the question names them ([`order`]): `x / y * 100` for "x as a percent of
+//!   y", `(b - a) / a * 100` for "percent change from a to b", `b / a` for
+//!   "how many times larger is b than a", and `larger - smaller`, a positive
+//!   number, for "how many more is b than a". A quote is read as the operand
+//!   whose distinguishing words describe it in the source; where none does,
+//!   the working is refused;
 //! * the result equals the reference at the precision the reference states:
 //!   `0.333` is `1/3`; a reference written with an exponent or a scale word
 //!   (`1.0e-6`, `2 million`) is refused, since its decimals are its mantissa's.
@@ -64,6 +71,7 @@
 
 mod measure;
 mod numbers;
+mod order;
 mod parse;
 mod question;
 
@@ -343,6 +351,16 @@ pub fn check(
             named.name, named.word
         ));
     }
+    if let Some(order) = &named.order {
+        order::check(&expr, order, sections, question)?;
+    }
+    if named.positive && result.value <= 0.0 {
+        return Err(format!(
+            "the question asks how many more, and the working gives {}: a comparison is a \
+             positive number, larger minus smaller",
+            result.value
+        ));
+    }
     check_unit(&result.unit, &named)?;
     if (result.value - wanted).abs() > tolerance(wanted, decimals) {
         return Err(format!(
@@ -414,6 +432,8 @@ fn quoted(quote: &str, sections: &[String], question: &str) -> Result<Quoted, St
 
 #[cfg(test)]
 mod context_tests;
+#[cfg(test)]
+mod order_tests;
 #[cfg(test)]
 mod question_tests;
 #[cfg(test)]

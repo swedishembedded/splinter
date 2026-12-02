@@ -11,6 +11,7 @@
 //! clause names, and the unit it asks the answer in.
 
 use super::measure;
+use super::order::{self, Order};
 
 const ADD: u8 = 1;
 const SUB: u8 = 2;
@@ -61,7 +62,7 @@ const OPERATION_WORDS: [(u8, &str, &[&str]); 5] = [
 
 /// The comparatives that end "how many amperes more", "how much larger": a
 /// difference, unless `times` comes first ("how many times larger").
-const COMPARATIVES: &[&str] = &[
+pub(super) const COMPARATIVES: &[&str] = &[
     "more", "less", "fewer", "larger", "smaller", "greater", "higher", "lower", "bigger",
 ];
 
@@ -148,6 +149,11 @@ pub(super) struct Named {
     /// "as", beside "how many" or alone in brackets, in its asking clause and
     /// what follows it, where the word is a unit ([`is_unit`]).
     pub(super) asked: Vec<String>,
+    /// The two operands the question names and the order the working takes
+    /// them in, for a percentage, a ratio or a comparison with "than".
+    pub(super) order: Option<Order>,
+    /// Whether the answer to "how many more" is a positive quantity.
+    pub(super) positive: bool,
 }
 
 impl Named {
@@ -338,6 +344,8 @@ fn operation_in(words: &[String]) -> Result<Named, String> {
         average: word == "average",
         percentage: name == "percentage",
         pure_number: name == "percentage" || word == "ratio" || word == "how many times",
+        order: order::from_clause(words, name, &word)?,
+        positive: name == "difference" && word.starts_with("how"),
         word,
         asked: Vec::new(),
     })
