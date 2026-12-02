@@ -56,7 +56,7 @@ states them): `name`, `brief` (`{count}` and `{runtime}` are filled in), `answer
 `runtime`, `requires`, `min_sections`, `focus`, `reference_verbatim`, `subject_required`,
 `dialogue` and `derived_number` (the reference is a number worked out from numbers the
 sections and the question state, as `arithmetic`'s is; it needs the `final_number` verifier,
-and a final-number kind without it is admitted as any text answer is). Validating a recipe reads the file and reports every problem of it at
+and a final-number kind without it is admitted as any text answer is: a reference the sections state outright is admitted). A derived reference is admitted when a sum, difference, product or quotient of up to three of those numbers, or a percentage of two, gives it (a result converted by 1000, 1,000,000, 60, 3600 or 24 too), to the precision the reference states (`0.333` is a third); a trivial step (a number minus or divided by itself, times 1) does not count, a minus sign counts only where it does not follow a letter or a digit, a number inside a name (`UART-2`, `I2C`) is none, and when the question names an operation (sum or total, difference, product or times, ratio or per, percent) the result must use it. Validating a recipe reads the file and reports every problem of it at
 once: another schema, an included name that is no built-in kind, a kind that does not
 parse or is inconsistent, a name used twice, a stage naming a kind the file does not hold.
 The standard catalogue holds `recall`, `arithmetic`, `format`, `classify`, `retrieve`,

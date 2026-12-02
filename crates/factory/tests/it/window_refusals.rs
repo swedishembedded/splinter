@@ -23,7 +23,12 @@ fn long_document() -> String {
 }
 
 fn generated_from(text: &str, room: &Room) -> Result<tempfile::TempDir, String> {
-    let recipe = single("catalogues/plant.yaml", ", sections_per_request: 3");
+    let recipe = single(
+        "catalogues/plant.yaml",
+        // A window as large as the sections are: the server, not the window's own
+        // limit, is what refuses them.
+        ", sections_per_request: 3, window_bytes: 1000000",
+    );
     let repo = Repo::new();
     repo.write("catalogues/plant.yaml", PLANT);
     repo.write("documents/pumps.txt", text);
@@ -97,7 +102,10 @@ fn a_refused_kind_is_asked_again_over_half_the_room_and_the_others_are_not() {
     let repo = Repo::new();
     repo.write("catalogues/plant.yaml", PLANT_TWO);
     repo.write("documents/pumps.txt", &long_document());
-    let recipe = single("catalogues/plant.yaml", ", sections_per_request: 3");
+    let recipe = single(
+        "catalogues/plant.yaml",
+        ", sections_per_request: 3, window_bytes: 1000000",
+    );
     let dir = tempfile::tempdir().unwrap();
     run_in(&repo, &recipe, &room, dir.path()).unwrap();
     let asked_of = |kind: &str| {
@@ -189,7 +197,10 @@ fn a_kind_that_failed_for_another_reason_is_not_asked_again_beside_a_refused_one
     let repo = Repo::new();
     repo.write("catalogues/plant.yaml", PLANT_TWO);
     repo.write("documents/pumps.txt", &long_document());
-    let recipe = single("catalogues/plant.yaml", ", sections_per_request: 3");
+    let recipe = single(
+        "catalogues/plant.yaml",
+        ", sections_per_request: 3, window_bytes: 1000000",
+    );
     let dir = tempfile::tempdir().unwrap();
     let failure = run_in(&repo, &recipe, &room, dir.path()).unwrap_err();
     assert!(failure.contains("closed the connection"), "{failure}");
@@ -219,7 +230,7 @@ fn a_window_the_request_limit_leaves_unasked_is_recorded_not_dropped() {
     repo.write("documents/pumps.txt", &long_document());
     let recipe = single(
         "catalogues/plant.yaml",
-        ", sections_per_request: 3, max_requests: 4",
+        ", sections_per_request: 3, max_requests: 4, window_bytes: 1000000",
     );
     let dir = tempfile::tempdir().unwrap();
     run_in(&repo, &recipe, &room, dir.path()).unwrap();

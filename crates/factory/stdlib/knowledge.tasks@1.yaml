@@ -14,6 +14,7 @@ params:
   catalogue: { type: string, default: "std:catalogues/knowledge@1.yaml", description: "the task kinds, a splinter.task-catalogue/v1 file" }
   kinds: { type: array, default: null, description: "the kinds asked for, by name in the catalogue; every kind a model can propose when not given" }
   sections_per_request: { type: integer, default: null }
+  window_bytes: { type: integer, default: null, description: "the most bytes of a document one request shows (4096 when not given); a longer section is cut to it" }
   max_requests: { type: integer, default: null }
   tasks_per_request: { type: integer, default: null }
   max_output_tokens: { type: integer, default: null }
@@ -29,7 +30,8 @@ stages:
     foreach: $inputs.documents
     inputs: { documents: [$item] }
     with: { model: teacher, catalogue: $params.catalogue, kinds: $params.kinds,
-            sections_per_request: $params.sections_per_request, max_requests: $params.max_requests,
+            sections_per_request: $params.sections_per_request, window_bytes: $params.window_bytes,
+            max_requests: $params.max_requests,
             tasks_per_request: $params.tasks_per_request, max_output_tokens: $params.max_output_tokens,
             requests_in_flight: $params.requests_in_flight }
   - id: flat

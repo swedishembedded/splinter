@@ -88,10 +88,11 @@ splinter run std:learning.documents@1 --input documents=DIR \
 
 The name after the colon is the model id the server lists (`GET /v1/models`).
 `--ctx` is the context of every request to that server: the generator sizes
-each window of a document to the teacher's context (fewer sections than
-`window_bytes` or `sections_per_request` allow when they do not fit, a longer
-section cut at sentence ends), so a longer `--ctx` means fewer, larger requests, and a context too
-small to hold the brief and a reply is refused with the size it needs.
+each window of a document to the teacher's context and to `window_bytes` (4096 by
+default), whichever is smaller, and shows as many sections as fit in it (at most
+`sections_per_request` when that is given); a longer section is cut at sentence ends to
+that size. A longer `--ctx` therefore means larger requests only up to `window_bytes`,
+and a context too small to hold the brief and a reply is refused with the size it needs.
 `--max-batch` is how many sequences the server carries together, which is how
 many of the run's requests it answers at once; a server whose slots times
 context do not fit its devices refuses to start. Say it in the connection's
@@ -182,10 +183,11 @@ and any run can be repeated. The ones you will want:
 | `train` | true | train, measure and release; false stops at the datasets and exports |
 | `cpt` | false | continue pretraining on the documents before the supervised stage; off until a measured run shows it beats the supervised stage alone at held retention |
 | `min_records` | 50 | the fewest supervised training records the supervised stage's dataset may hold for it to train (continued pretraining needs one block); a corpus below it ends the run at its datasets and exports, as `train=false` does (not a failure), and the run says how many records it got and the floor |
-| `replay_share` | 0.3 | the share of the supervised stage's training draws taken from the student's own code-verified answers to anchor tasks; the student answers `ceil(share / (1 - share) * records)` such tasks for the records the supervised dataset holds, so a replayed record is drawn no more often than a supervised one; none is a task the retention comparison asks |
+| `replay_share` | 0.3 | the share of the supervised stage's training draws taken from the student's own code-verified answers to anchor tasks; the student answers `ceil(share / (1 - share) * records)` such tasks for the records the supervised dataset holds, so a replayed record is drawn no more often than a supervised one when the student passes every such task; it rehearses only the answers code verified, so a student that passes fewer replays fewer records than the share names (a run that replays none says `replay: none` in the training report and trains on the supervised records alone, with nothing protecting what the base could do); none is a task the retention comparison asks |
 | `replay_kinds` | `[arithmetic]` | the anchor kinds the replay rehearses (`arithmetic`, `format`); a kind left out is never rehearsed, and retention is reported for each kind, so the loss on a kind that was not rehearsed is read apart from the one that was. Leave at least one out: a list naming both is refused when the plan is made |
 | `practice` | false | also make the preference and policy-gradient datasets; they need tasks the student passes on some attempts and fails on others, so a small corpus may have none and the stage then fails |
 | `promote` | true | release an eligible candidate; false is an experiment that releases nothing |
+| `window_bytes` | 4096 | the most bytes of a document one request shows to the teacher; a longer section is cut to it |
 | `catalogue` | the standard one | the task kinds, a [catalogue file](../reference/tasks.md#catalogue-files) |
 | `transfer_percent`, `exam_percent`, `validation_percent` | 10, 20, 10 | the share of families set aside as transfer, of tasks held out as the exam, of records held out for validation |
 | `student_attempts`, `teacher_attempts` | 4, 1 | answers per task |

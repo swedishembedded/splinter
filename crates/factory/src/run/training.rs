@@ -398,7 +398,7 @@ pub(crate) fn produce(
     if !rehearsal.is_empty() {
         let line = if replay.is_empty() {
             format!(
-                "replay: none, trained on the dataset alone ({}); the dataset's report says why it is empty",
+                "replay: none, trained on the dataset alone ({}), so nothing rehearsed protects what the base could do; the dataset's report says why it is empty",
                 rehearsal.join(", ")
             )
         } else {

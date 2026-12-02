@@ -242,3 +242,20 @@ fn the_default_training_is_one_epoch_with_the_best_validation_step_and_a_replay_
         Some(&graph::Binding::One("$stages.datasets.sft".to_owned()))
     );
 }
+
+/// How many bytes of a document one request shows is the person's to set from
+/// the workflow that runs the whole learning, and reaches the stage that asks
+/// the teacher: a parameter of `learning.documents@1` and `knowledge.tasks@1`,
+/// passed down by each.
+#[test]
+fn the_window_a_request_shows_is_a_parameter_of_the_workflows_that_generate_tasks() {
+    for name in ["knowledge.tasks@1", "learning.documents@1"] {
+        let text = workflow(name).unwrap();
+        let recipe = graph::parse(text).unwrap();
+        assert!(recipe.params.contains_key("window_bytes"), "{name}");
+        assert!(
+            text.contains("window_bytes: $params.window_bytes"),
+            "{name}"
+        );
+    }
+}

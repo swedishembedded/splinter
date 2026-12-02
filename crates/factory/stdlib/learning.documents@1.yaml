@@ -35,6 +35,7 @@ params:
   exam_percent: { type: integer, default: 20 }
   validation_percent: { type: integer, default: 10 }
   sections_per_request: { type: integer, default: null }
+  window_bytes: { type: integer, default: null }
   max_requests: { type: integer, default: null }
   tasks_per_request: { type: integer, default: null }
   student_attempts: { type: integer, default: 4 }
@@ -71,7 +72,8 @@ stages:
     with:
       recipe: std:knowledge.tasks@1
       params: { seed: $params.seed, catalogue: $params.catalogue, kinds: $params.kinds,
-                sections_per_request: $params.sections_per_request, max_requests: $params.max_requests,
+                sections_per_request: $params.sections_per_request, window_bytes: $params.window_bytes,
+                max_requests: $params.max_requests,
                 tasks_per_request: $params.tasks_per_request, exam_percent: $params.exam_percent }
   - id: unseen
     uses: recipe
@@ -80,7 +82,8 @@ stages:
     with:
       recipe: std:knowledge.tasks@1
       params: { seed: $params.seed, catalogue: $params.catalogue, kinds: $params.kinds,
-                sections_per_request: $params.sections_per_request, max_requests: $params.max_requests,
+                sections_per_request: $params.sections_per_request, window_bytes: $params.window_bytes,
+                max_requests: $params.max_requests,
                 tasks_per_request: $params.tasks_per_request, split: false }
   - id: experience
     uses: recipe
