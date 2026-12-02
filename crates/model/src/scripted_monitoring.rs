@@ -9,7 +9,8 @@
 //! What a scripted `train` job's report holds beyond its steps: a run that
 //! names monitoring records and `eval_every > 0` evaluates them every
 //! `eval_every` steps, stops once `patience` evaluations in a row did not beat
-//! the best, and exports the best evaluation's adapter, as brain's does; a
+//! the best, evaluates the last step when it selects, and exports the best
+//! evaluation's adapter, as brain's does; a
 //! preference or feedback run reports the scores of its objective.
 
 use serde_json::{json, Value};
@@ -67,7 +68,11 @@ pub(crate) fn monitored(script: &JobScript, params: &Value) -> Option<Monitored>
         stopped_early: false,
     };
     let (mut best, mut stale) = (f64::INFINITY, 0);
-    for (index, step) in (every..=script.steps).step_by(every as usize).enumerate() {
+    // A run that selects evaluates the budget's end too, as brain's does,
+    // whether or not the spacing reaches it.
+    let last = (patience > 0 && !script.steps.is_multiple_of(every)).then_some(script.steps);
+    let due = (every..=script.steps).step_by(every as usize).chain(last);
+    for (index, step) in due.enumerate() {
         let loss = script
             .validation_losses
             .get(index)

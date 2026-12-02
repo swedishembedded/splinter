@@ -77,3 +77,65 @@ fn a_monitored_fine_tune_exports_the_best_evaluation_and_stops_when_patience_run
         "the adapter exported is the best evaluation's: {adapter}"
     );
 }
+
+/// The step budget's end is an evaluation too when the run selects on the
+/// monitoring loss, whether or not `eval_every` divides it: otherwise the
+/// last steps, which may be the best, could never be exported.
+#[test]
+fn a_selecting_fine_tune_evaluates_its_last_step_though_the_spacing_does_not_reach_it() {
+    let rig = rig();
+    let (train, held_out, monitor, attempt) = (
+        rig.dir.path().join("train.jsonl"),
+        rig.dir.path().join("held.jsonl"),
+        rig.dir.path().join("monitor.jsonl"),
+        rig.dir.path().join("attempt-1"),
+    );
+    for file in [&train, &held_out, &monitor] {
+        records(file, false);
+    }
+    let service = ScriptedEndpoint::start(vec![]).with_training(JobScript {
+        steps: 7,
+        validation_losses: vec![0.9, 0.8, 0.7, 0.1],
+        ..JobScript::over(rig.store.clone())
+    });
+    let brain = endpoints(&service, &rig);
+    let mut request = fine_tune_request(&rig, &attempt, &train, &held_out);
+    request.monitor = Some(&monitor);
+    request.eval_every = 2;
+    request.patience = 1;
+    request.steps = 7;
+
+    let trained = fine_tune_served(&brain, &request).unwrap();
+
+    let steps: Vec<u32> = trained.curve.points.iter().map(|p| p.step).collect();
+    assert_eq!(steps, [2, 4, 6, 7]);
+    assert_eq!(trained.curve.selected_step, 7);
+    let adapter = std::fs::read_to_string(&trained.adapter).unwrap();
+    assert!(adapter.contains("step 7"), "{adapter}");
+}
+
+/// A patience selects on the monitoring loss, and with `eval_every` 0 nothing
+/// is ever evaluated: the service refuses the job as brain does, naming the
+/// cause, instead of exporting a last step as though it had been chosen.
+#[test]
+fn a_patience_without_evaluations_is_refused_as_brain_refuses_it() {
+    let rig = rig();
+    let (train, held_out, attempt) = (
+        rig.dir.path().join("train.jsonl"),
+        rig.dir.path().join("held.jsonl"),
+        rig.dir.path().join("attempt-1"),
+    );
+    for file in [&train, &held_out] {
+        records(file, false);
+    }
+    let service = ScriptedEndpoint::start(vec![]).with_training(JobScript::over(rig.store.clone()));
+    let brain = endpoints(&service, &rig);
+    let mut request = fine_tune_request(&rig, &attempt, &train, &held_out);
+    request.eval_every = 0;
+    request.patience = 2;
+
+    let why = fine_tune_served(&brain, &request).unwrap_err().to_string();
+
+    assert!(why.contains("needs eval_every > 0"), "{why}");
+    assert!(service.jobs().created().is_empty(), "no job was made");
+}

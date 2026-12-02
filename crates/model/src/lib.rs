@@ -64,6 +64,8 @@ pub mod report;
 pub mod revision;
 pub mod scratch;
 #[cfg(feature = "scripted")]
+mod scripted_check;
+#[cfg(feature = "scripted")]
 pub mod scripted_endpoint;
 #[cfg(feature = "scripted")]
 pub mod scripted_jobs;
