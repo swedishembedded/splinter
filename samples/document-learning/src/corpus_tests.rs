@@ -122,3 +122,31 @@ fn a_corpus_is_not_written_over_another() {
     let out = written(3, 1);
     assert!(write(&generate(3, 1).unwrap(), out.path()).is_err());
 }
+
+/// The unit of an answer such as "4200 visitors": its words after the number.
+fn unit(reference: &str) -> Option<&str> {
+    let (number, unit) = reference.split_once(' ')?;
+    number.parse::<u64>().ok()?;
+    Some(unit)
+}
+
+#[test]
+fn every_document_states_two_quantities_of_one_unit_that_combine_into_a_number_it_never_states() {
+    // seed: any seed would do; one is needed to draw the corpus at all.
+    for document in generate(DEFAULT_DOCUMENTS, 3).unwrap() {
+        let quantities: Vec<(&str, u64)> = document
+            .facts
+            .iter()
+            .filter_map(|fact| {
+                let unit = unit(&fact.reference)?;
+                Some((unit, fact.reference.split(' ').next()?.parse().ok()?))
+            })
+            .collect();
+        let combined = quantities.iter().any(|(unit, a)| {
+            quantities.iter().any(|(other, b)| {
+                other == unit && a != b && !quantities.iter().any(|(_, stated)| *stated == a + b)
+            })
+        });
+        assert!(combined, "{}", document.text);
+    }
+}

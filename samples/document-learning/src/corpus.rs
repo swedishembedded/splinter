@@ -12,8 +12,11 @@
 //!
 //! Every fact is one sentence with a short exact answer (a year, a count or
 //! measure with its unit, a time, a price, the name of an invented person or
-//! town), so the workflow's code verifiers decide recall and arithmetic tasks
-//! about it and need no judge. The people and towns come from pools much
+//! town), so the workflow's code verifiers decide recall tasks about it and
+//! need no judge. Every document also states how many visitors it welcomed in
+//! spring and in summer, two quantities of one unit whose total it never
+//! states, so a question that asks for the total is an arithmetic task whose
+//! reference a code verifier can grade. The people and towns come from pools much
 //! smaller than the corpus, so documents share them and a few questions span
 //! documents. Everything is invented from syllables; nothing names a real
 //! person, place or brand.
@@ -184,8 +187,8 @@ const fn number(
     }
 }
 
-/// Every document states when it was built and where it stands; the others
-/// are drawn.
+/// Every document states when it was built, where it stands and how many
+/// visitors came in each of two seasons; the others are drawn.
 const BUILT: Template = Template {
     section: Section::History,
     statement: "{name} was built in {value}.",
@@ -202,8 +205,30 @@ const TOWN: Template = Template {
     value: Value::Town,
 };
 
-/// The facts any kind of site can state besides `BUILT` and `TOWN`.
-const COMMON: [Template; 8] = [
+/// The two quantities of one unit every document states, which add up to a
+/// number it does not.
+const SEASONS: [Template; 2] = [
+    number(
+        Section::Visiting,
+        "In spring {name} welcomed {value}.",
+        "How many visitors did {name} welcome in spring?",
+        1000,
+        40000,
+        "visitors",
+    ),
+    number(
+        Section::Visiting,
+        "In summer {name} welcomed {value}.",
+        "How many visitors did {name} welcome in summer?",
+        1000,
+        40000,
+        "visitors",
+    ),
+];
+
+/// The facts any kind of site can state besides the ones every document
+/// states.
+const COMMON: [Template; 7] = [
     Template {
         section: Section::History,
         statement: "{name} was restored in {value}.",
@@ -243,14 +268,6 @@ const COMMON: [Template; 8] = [
         question: "What does a visit to {name} cost?",
         value: Value::Price { from: 2, to: 40 },
     },
-    number(
-        Section::Visiting,
-        "{name} welcomes about {value} each year.",
-        "How many visitors does {name} welcome each year?",
-        1000,
-        90000,
-        "visitors",
-    ),
     Template {
         section: Section::People,
         statement: "{name} is looked after by {value}.",
@@ -604,7 +621,8 @@ fn compose(rng: &mut SplitMix64, world: &World, kind: &Kind, name: &str, file: &
     rng.shuffle(&mut optional);
     let wanted = MIN_FACTS + rng.below(MAX_FACTS - MIN_FACTS + 1);
     let mut chosen = vec![BUILT, TOWN];
-    chosen.extend(optional.into_iter().take(wanted - 2));
+    chosen.extend(SEASONS);
+    chosen.extend(optional.into_iter().take(wanted - chosen.len()));
     chosen.sort_by_key(|template| template.section);
 
     let mut people = Vec::new();

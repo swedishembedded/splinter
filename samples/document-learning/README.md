@@ -143,9 +143,12 @@ Each document is Markdown of about a hundred words in two to five sections
 lighthouse, a ferry, a bridge, a library, an observatory ...) in an invented
 town, and states four to eight facts. Every fact is one sentence with a short
 exact answer (a year, a count or measure with its unit, a time, a price, the
-name of an invented person or town), so the code verifiers decide recall and
-arithmetic tasks about it, and `facts.json` lists each with its question and
-reference, in the format of the sample's own (`smoke --facts` reads it). The towns and people come from
+name of an invented person or town), so the code verifiers decide recall tasks
+about it. Every document also states how many visitors it welcomed in spring
+and in summer, two quantities of one unit whose total it never states, so an
+arithmetic question that asks for the total has a number a code verifier can
+grade. `facts.json` lists each fact with its question and reference, in the
+format of the sample's own (`smoke --facts` reads it). The towns and people come from
 pools far smaller than the corpus, so documents share them and questions
 across documents can be asked. Names are made from invented syllables; nothing
 names a real person, place or brand. The generated corpus is not committed.
