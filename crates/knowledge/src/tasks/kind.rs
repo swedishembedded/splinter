@@ -229,7 +229,7 @@ pub struct TaskKind {
     pub dialogue: bool,
     /// Whether the reference is a number the student works out from numbers
     /// the cited sections and the question state, and not one they state
-    /// outright; admission searches for the expression
+    /// outright; admission checks the working the proposal states
     /// ([`super::arithmetic`]). Needs the final-number verifier.
     #[serde(default)]
     pub derived_number: bool,

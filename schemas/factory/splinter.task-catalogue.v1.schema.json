@@ -133,7 +133,7 @@
           "type": "string"
         },
         "derived_number": {
-          "description": "Whether the reference is a number the student works out from numbers\nthe cited sections and the question state, and not one they state\noutright; admission searches for the expression\n([`super::arithmetic`]). Needs the final-number verifier.",
+          "description": "Whether the reference is a number the student works out from numbers\nthe cited sections and the question state, and not one they state\noutright; admission checks the working the proposal states\n([`super::arithmetic`]). Needs the final-number verifier.",
           "type": "boolean",
           "default": false
         },
