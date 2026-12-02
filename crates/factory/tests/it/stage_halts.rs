@@ -254,6 +254,10 @@ fn a_stage_waiting_for_what_never_ran_fails_naming_it() {
         .find(|stage| stage.key == "free")
         .unwrap();
     free.depends_on.push("ghost".into());
+    assert!(
+        !resolved.plan.is_ordered(),
+        "a stage waiting for one that is no stage above it is unordered"
+    );
     let dir = tempfile::tempdir().unwrap();
     let failure = run(&resolved, dir.path()).unwrap_err().to_string();
     assert!(

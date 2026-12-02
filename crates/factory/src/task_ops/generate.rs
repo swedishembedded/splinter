@@ -556,3 +556,71 @@ fn unshown_parts(shown: &SourceText, narrower: &[SourceText]) -> Vec<Range<usize
     }
     lost
 }
+
+#[cfg(test)]
+mod tests {
+    use std::collections::BTreeSet;
+
+    use splinter_core::clock::SystemClock;
+
+    use super::*;
+
+    const DOCUMENT: &str = "# One\nfirst section\n\n# Two\nsecond section\n\n\
+                            # Three\nthird section\n\n# Four\nfourth section\n\n\
+                            # Five\nfifth section\n";
+
+    fn shown_document() -> SourceText {
+        let state = tempfile::tempdir().unwrap();
+        let store = source_store(state.path());
+        let captured = CapturedSource::new(
+            Origin::Document {
+                path: "corpus/document.md".into(),
+            },
+            vec![PartContent {
+                name: "document.md".into(),
+                media_type: "text/markdown".into(),
+                bytes: DOCUMENT.as_bytes().to_vec(),
+            }],
+            &SystemClock,
+        )
+        .unwrap();
+        let id = store.put_source(&captured).unwrap();
+        SourceText::load(&store, &id, "document.md").unwrap()
+    }
+
+    fn bytes(ranges: impl IntoIterator<Item = Range<usize>>) -> BTreeSet<usize> {
+        ranges.into_iter().flatten().collect()
+    }
+
+    /// What the windows over a refused window never show is exactly the bytes
+    /// of its sections the narrower windows leave out: no recorded range
+    /// reaches into a section a narrower window shows, and none leaves out a
+    /// byte nobody shows again.
+    #[test]
+    fn the_unshown_parts_are_exactly_the_bytes_no_narrower_window_shows() {
+        let shown = shown_document();
+        assert_eq!(shown.sections().len(), 5);
+        let narrower: Vec<SourceText> = [vec![0, 1], vec![3]]
+            .into_iter()
+            .map(|positions| shown.clone().select(&positions).unwrap())
+            .collect();
+        let covered = bytes(
+            narrower
+                .iter()
+                .flat_map(|window| window.sections().iter().map(|s| s.range.clone())),
+        );
+        let lost = unshown_parts(&shown, &narrower);
+        assert_eq!(lost.len(), 2, "sections two and four of five: {lost:?}");
+        for range in &lost {
+            assert!(
+                bytes([range.clone()]).is_disjoint(&covered),
+                "{range:?} reaches into a section a narrower window shows"
+            );
+        }
+        let unshown = bytes(shown.sections().iter().map(|s| s.range.clone()))
+            .difference(&covered)
+            .copied()
+            .collect();
+        assert_eq!(bytes(lost), unshown);
+    }
+}
