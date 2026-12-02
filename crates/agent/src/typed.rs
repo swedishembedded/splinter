@@ -205,6 +205,19 @@ impl<T: DeserializeOwned + JsonSchema + Send + 'static> TypedCall<T> {
     ) -> Result<T, CallError> {
         self.start(model)?.call(input).await
     }
+
+    /// [`Self::run`], with how long the call waited for its turn at the
+    /// model's endpoint before it began.
+    pub async fn run_queued<I: Serialize + ?Sized + Sync>(
+        self,
+        model: &Model,
+        input: &I,
+    ) -> (Result<T, CallError>, Duration) {
+        match self.start(model) {
+            Ok(session) => session.call_queued(input).await,
+            Err(e) => (Err(e), Duration::ZERO),
+        }
+    }
 }
 
 /// A typed call ready to run: each call builds the engine it runs on, under the
@@ -233,10 +246,30 @@ impl<T: DeserializeOwned + JsonSchema + Send + 'static> TypedSession<T> {
 
     /// The reply to `input`, within the call's own bounds.
     pub async fn call<I: Serialize + ?Sized + Sync>(&self, input: &I) -> Result<T, CallError> {
-        let turn = admit(&self.bounds).await?;
-        self.engine(turn.as_ref())?
-            .call_with(&self.method, input, self.bounds.run_options())
-            .await
+        self.call_queued(input).await.0
+    }
+
+    /// [`Self::call`], with how long the call waited for its turn at the
+    /// model's endpoint, which its deadline does not count.
+    pub async fn call_queued<I: Serialize + ?Sized + Sync>(
+        &self,
+        input: &I,
+    ) -> (Result<T, CallError>, Duration) {
+        let queued = std::time::Instant::now();
+        let turn = match admit(&self.bounds).await {
+            Ok(turn) => turn,
+            Err(e) => return (Err(e), queued.elapsed()),
+        };
+        let queued = queued.elapsed();
+        let result = match self.engine(turn.as_ref()) {
+            Ok(engine) => {
+                engine
+                    .call_with(&self.method, input, self.bounds.run_options())
+                    .await
+            }
+            Err(e) => Err(e),
+        };
+        (result, queued)
     }
 
     /// [`Self::call`], with the tokens the provider reported for it, on a

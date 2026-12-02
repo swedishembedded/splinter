@@ -26,7 +26,7 @@
 
 use std::collections::BTreeMap;
 use std::sync::Arc;
-use std::time::Instant;
+use std::time::{Duration, Instant};
 
 use futures::stream::{self, StreamExt};
 
@@ -426,11 +426,11 @@ impl ModelTaskGenerator {
                 let shown = &shown;
                 async move {
                     let started = Instant::now();
-                    let reply = match self
+                    let (reply, queued) = match self
                         .request(GENERATION_METHOD, &brief, shown, Some(kind), count)
                         .await
                     {
-                        Ok(reply) => reply,
+                        Ok(answered) => answered,
                         Err(e) => return (order, Err((kind.name.clone(), e))),
                     };
                     let text = prompt_text(&brief, shown);
@@ -438,7 +438,8 @@ impl ModelTaskGenerator {
                         kind: kind.name.clone(),
                         prompt: Digest::of(text.as_bytes()),
                         prompt_bytes: text.len(),
-                        elapsed: started.elapsed(),
+                        queued,
+                        elapsed: started.elapsed().saturating_sub(queued),
                         outcome: match &reply {
                             Ok(reply) => CallOutcome::Replied {
                                 candidates: reply.tasks.len(),
@@ -536,7 +537,7 @@ impl ModelTaskGenerator {
         shown: &I,
         kind: Option<&TaskKind>,
         count: usize,
-    ) -> Result<Result<Reply, Refusal>, GenerateError> {
+    ) -> Result<(Result<Reply, Refusal>, Duration), GenerateError> {
         let input = serde_json::to_value(shown).unwrap_or_else(|e| {
             // Integers and strings always serialize.
             unreachable!("sections serialize: {e}")
@@ -553,10 +554,14 @@ impl ModelTaskGenerator {
             max_output_tokens: Some(self.policy.reply_cap()),
             repairs: self.policy.repairs,
         };
-        Ok(match self.model.propose(&request).await? {
-            Proposed::Replied(reply) => Ok(reply),
-            Proposed::Declined { rejection, detail } => Err((rejection, detail)),
-        })
+        let (proposed, queued) = self.model.propose_queued(&request).await?;
+        Ok((
+            match proposed {
+                Proposed::Replied(reply) => Ok(reply),
+                Proposed::Declined { rejection, detail } => Err((rejection, detail)),
+            },
+            queued,
+        ))
     }
 }
 

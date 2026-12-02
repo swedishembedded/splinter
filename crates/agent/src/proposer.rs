@@ -13,6 +13,8 @@
 //! for correction. It runs with no tools, bounded by a deadline and an
 //! optional output-token budget that cover every attempt.
 
+use std::time::Duration;
+
 use async_trait::async_trait;
 use splinter_knowledge::tasks::propose::REPAIR_EXCERPT_BYTES;
 use splinter_knowledge::tasks::propose::{ProposalRequest, ProposeError, Proposed, TaskProposer};
@@ -61,6 +63,15 @@ impl TaskProposer for SvenProposer {
     }
 
     async fn propose(&self, request: &ProposalRequest<'_>) -> Result<Proposed, ProposeError> {
+        self.propose_queued(request)
+            .await
+            .map(|(proposed, _)| proposed)
+    }
+
+    async fn propose_queued(
+        &self,
+        request: &ProposalRequest<'_>,
+    ) -> Result<(Proposed, Duration), ProposeError> {
         let mut call = TypedCall::<Reply>::new(
             request.method,
             request.brief,
@@ -70,7 +81,8 @@ impl TaskProposer for SvenProposer {
         .repairs(request.repairs);
         call.reply_cap = request.max_output_tokens;
         call.cancel = self.cancel.clone();
-        match call.run(&self.model, &request.input).await {
+        let (result, queued) = call.run_queued(&self.model, &request.input).await;
+        let proposed = match result {
             Ok(reply) => Ok(Proposed::Replied(reply)),
             Err(CallError::Invalid {
                 attempts,
@@ -86,6 +98,7 @@ impl TaskProposer for SvenProposer {
                 detail: format!("the call ended without a reply: {conclusion:?}"),
             }),
             Err(e) => Err(ProposeError(e.to_string())),
-        }
+        };
+        proposed.map(|proposed| (proposed, queued))
     }
 }

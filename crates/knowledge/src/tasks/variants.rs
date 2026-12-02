@@ -158,10 +158,10 @@ impl ModelTaskGenerator {
         let brief = brief(count, subject);
         let kind = original.task.kind.as_str();
         let mut report = GenerationReport::default();
-        let reply = match self
+        let (reply, _) = self
             .request(VARIANTS_METHOD, &brief, &shown, None, count)
-            .await?
-        {
+            .await?;
+        let reply = match reply {
             Ok(reply) => reply,
             Err((reason, detail)) => {
                 report.reject(kind, 0, reason, detail);

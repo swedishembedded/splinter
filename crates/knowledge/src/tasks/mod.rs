@@ -430,7 +430,10 @@ pub struct CallRecord {
     pub prompt: Digest,
     /// The size of what the model was shown, in bytes.
     pub prompt_bytes: usize,
-    /// How long the request took, repairs included.
+    /// How long the request waited for the model's endpoint to take it.
+    pub queued: Duration,
+    /// How long the request took from the moment the endpoint took it,
+    /// repairs included.
     pub elapsed: Duration,
     /// What came of it.
     pub outcome: CallOutcome,

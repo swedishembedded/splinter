@@ -192,3 +192,131 @@ stages:
         "both documents' requests were with the server together"
     );
 }
+
+/// Two kinds of one window are asked together of an endpoint that decodes one
+/// request at a time: the second waits for the first's slot. `calls.jsonl`
+/// keeps that wait as `queued_ms`, apart from `elapsed_ms`, which counts from
+/// the moment the request had the endpoint, so a slow request is told from one
+/// that waited.
+#[test]
+fn a_request_that_waited_for_the_endpoint_records_the_wait_apart_from_its_time() {
+    const TWO_KINDS: &str = "schema: splinter.task-catalogue/v1
+name: plant
+kinds:
+  - name: setpoint
+    brief: \"Write up to {count} questions, each asking for one pump speed the sections state. The reference is the speed with its unit.\"
+    answer: text
+    verifiers: [stated]
+  - name: recall
+    brief: \"Write up to {count} questions, each asking for one fact the sections state. The reference is the fact.\"
+    answer: text
+    verifiers: [stated]
+";
+    let repo = Repo::new();
+    repo.write("catalogues/plant.yaml", TWO_KINDS);
+    repo.write("documents/a/pumps.txt", &document(3));
+    let recipe = "schema: splinter.recipe/v2
+name: queued
+inputs:
+  docs: { kind: files, path: documents }
+models:
+  teacher: \"brain:org/teacher\"
+stages:
+  - id: generated
+    uses: task.generate
+    foreach: $inputs.docs
+    inputs: { documents: [$item] }
+    with: { model: teacher, catalogue: catalogues/plant.yaml, requests_in_flight: 2 }
+";
+    let server = Arc::new(Pausing {
+        in_flight: AtomicUsize::new(0),
+        peak: AtomicUsize::new(0),
+    });
+    let models = OneSlot {
+        server: server.clone(),
+        limits: splinter_agent::limit::EndpointLimits::default(),
+    };
+    let resolved = resolve(&repo.root, recipe, connections()).unwrap();
+    let backend = FakeBackend::with(Outcome::Pass);
+    let services = Services {
+        backend: &backend,
+        trainer: None,
+        models: Some(&models),
+        variables: None,
+        online: None,
+        build: splinter_core::build::BuildInfo::this_executable(),
+    };
+    let dir = tempfile::tempdir().unwrap();
+    Factory::open(&resolved, dir.path(), services, "test")
+        .unwrap()
+        .run()
+        .unwrap();
+    assert_eq!(server.peak.load(Ordering::SeqCst), 1, "one slot");
+    let text = std::fs::read_to_string(
+        std::fs::read_dir(dir.path())
+            .unwrap()
+            .flatten()
+            .map(|entry| entry.path())
+            .find_map(|path| {
+                walk(&path)
+                    .into_iter()
+                    .find(|file| file.ends_with("calls.jsonl"))
+            })
+            .expect("a calls.jsonl"),
+    )
+    .unwrap();
+    let calls: Vec<serde_json::Value> = text
+        .lines()
+        .map(|line| serde_json::from_str(line).unwrap())
+        .collect();
+    assert_eq!(calls.len(), 2, "{text}");
+    let queued: Vec<u64> = calls
+        .iter()
+        .map(|call| call["queued_ms"].as_u64().unwrap_or(u64::MAX))
+        .collect();
+    let waited = queued.iter().copied().max().unwrap();
+    assert!(
+        (200..u64::MAX).contains(&waited),
+        "one request waited for the other: {text}"
+    );
+    assert!(
+        queued.contains(&0) || queued.iter().min().unwrap() < &50,
+        "{text}"
+    );
+    for call in &calls {
+        let elapsed = call["elapsed_ms"].as_u64().unwrap();
+        assert!(
+            elapsed < 550,
+            "a request's time is its own, not its wait's: {text}"
+        );
+    }
+}
+
+/// The files under `root`, as paths.
+fn walk(root: &std::path::Path) -> Vec<std::path::PathBuf> {
+    if root.is_file() {
+        return vec![root.to_path_buf()];
+    }
+    std::fs::read_dir(root)
+        .map(|entries| {
+            entries
+                .flatten()
+                .flat_map(|entry| walk(&entry.path()))
+                .collect()
+        })
+        .unwrap_or_default()
+}
+
+/// A server of one slot: every model made from it asks the same endpoint.
+struct OneSlot {
+    server: Arc<Pausing>,
+    limits: splinter_agent::limit::EndpointLimits,
+}
+
+impl Models for OneSlot {
+    fn model(&self, _binding: &ModelBinding, _thinking: Thinking) -> Result<Model, String> {
+        Ok(Model::new(self.server.clone(), "scripted/model-1")
+            .with_slots(1)
+            .limited_by(&self.limits, "one-slot"))
+    }
+}

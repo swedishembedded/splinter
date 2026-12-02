@@ -46,7 +46,10 @@ pub struct CallNote {
     pub prompt: String,
     /// The size of what the model was shown, in bytes.
     pub prompt_bytes: usize,
-    /// How long the request took, repairs included, in milliseconds.
+    /// How long the request waited for the model's endpoint, in milliseconds.
+    pub queued_ms: u64,
+    /// How long the request took once the endpoint had it, repairs
+    /// included, in milliseconds.
     pub elapsed_ms: u64,
     /// Tasks in the model's reply, when it replied in the shape asked for.
     pub candidates: Option<usize>,
@@ -65,6 +68,7 @@ impl From<&CallRecord> for CallNote {
             kind: call.kind.clone(),
             prompt: call.prompt.to_string(),
             prompt_bytes: call.prompt_bytes,
+            queued_ms: u64::try_from(call.queued.as_millis()).unwrap_or(u64::MAX),
             elapsed_ms: u64::try_from(call.elapsed.as_millis()).unwrap_or(u64::MAX),
             candidates,
             declined,

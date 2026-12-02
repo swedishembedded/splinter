@@ -85,4 +85,14 @@ pub trait TaskProposer: Send + Sync {
 
     /// The model's answer to `request`.
     async fn propose(&self, request: &ProposalRequest<'_>) -> Result<Proposed, ProposeError>;
+
+    /// [`Self::propose`], with how long the request waited for the model's
+    /// endpoint to take it before the model began on it. A proposer that
+    /// does not queue has no wait to report.
+    async fn propose_queued(
+        &self,
+        request: &ProposalRequest<'_>,
+    ) -> Result<(Proposed, Duration), ProposeError> {
+        Ok((self.propose(request).await?, Duration::ZERO))
+    }
 }

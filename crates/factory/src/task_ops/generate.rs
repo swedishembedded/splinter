@@ -231,8 +231,8 @@ impl OperationSpec for Generate {
 }
 
 /// One request to the generator as `calls.jsonl` keeps it: what was asked of
-/// which document, how large it was, how long the model took and what came
-/// of it, so a run's throughput is read from the run.
+/// which document, how large it was, how long it waited for the endpoint and then how long the
+/// model took, and what came of it, so a run's throughput is read from the run.
 fn call_record(document: &str, call: &CallRecord) -> Value {
     let outcome = match call.outcome {
         CallOutcome::Replied { candidates } => {
@@ -245,6 +245,7 @@ fn call_record(document: &str, call: &CallRecord) -> Value {
     let mut record = json!({
         "document": document, "kind": call.kind, "prompt": call.prompt.to_string(),
         "prompt_bytes": call.prompt_bytes,
+        "queued_ms": u64::try_from(call.queued.as_millis()).unwrap_or(u64::MAX),
         "elapsed_ms": u64::try_from(call.elapsed.as_millis()).unwrap_or(u64::MAX),
     });
     record.as_object_mut().into_iter().for_each(|fields| {
