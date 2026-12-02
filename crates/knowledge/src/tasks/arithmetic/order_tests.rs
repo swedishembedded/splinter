@@ -185,3 +185,22 @@ fn operands_named_by_numbers_or_by_no_telling_words_are_read_or_refused() {
     )
     .is_ok());
 }
+
+#[test]
+fn what_an_operand_is_of_does_not_tell_it_from_the_other() {
+    let source = "The Frobnicator draws 40 mA when idle and 900 mA at full load.";
+    let times =
+        "How many times larger is the full-load draw of the Frobnicator than its idle draw?";
+    assert!(on(source, "'900 mA' / '40 mA'", "22.5", times).is_ok());
+    let found = on(source, "'40 mA' / '900 mA'", "0.044", times);
+    assert!(refused(&found, "order the question names"), "{found:?}");
+    let change =
+        "What is the percent change from the idle draw of the Frobnicator to its full-load draw?";
+    assert!(on(
+        source,
+        "('900 mA' - '40 mA') / '40 mA' * 100",
+        "2150",
+        change
+    )
+    .is_ok());
+}

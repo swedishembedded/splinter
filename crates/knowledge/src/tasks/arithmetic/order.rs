@@ -112,6 +112,17 @@ fn position_from(words: &[String], from: usize, word: &str) -> Option<usize> {
         .map(|offset| from + offset)
 }
 
+/// The words of an operand's phrase up to its "of": "the full-load draw of
+/// the Frobnicator" is a full-load draw, and what it is of is no word that
+/// tells it from the other operand.
+fn head_of(phrase: &[String]) -> Vec<String> {
+    phrase
+        .iter()
+        .take_while(|word| *word != "of")
+        .cloned()
+        .collect()
+}
+
 /// The operands the clause `words` names, for a percentage, a ratio or a
 /// comparison with "than"; `None` for a question that names no such shape.
 ///
@@ -125,8 +136,8 @@ pub(super) fn from_clause(
     let order = |shape, first: &[String], second: &[String]| {
         Some(Order {
             shape,
-            first: first.to_vec(),
-            second: second.to_vec(),
+            first: head_of(first),
+            second: head_of(second),
         })
     };
     if name == "percentage" {
@@ -180,8 +191,8 @@ fn percentage_order(words: &[String]) -> Option<Order> {
     let order = |shape, first: &[String], second: &[String]| {
         Some(Order {
             shape,
-            first: first.to_vec(),
-            second: second.to_vec(),
+            first: head_of(first),
+            second: head_of(second),
         })
     };
     // "x as a percent of y"
