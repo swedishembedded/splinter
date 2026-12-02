@@ -561,7 +561,12 @@ fn unshown_parts(shown: &SourceText, narrower: &[SourceText]) -> Vec<Range<usize
 mod tests {
     use std::collections::BTreeSet;
 
+    use async_trait::async_trait;
     use splinter_core::clock::SystemClock;
+    use splinter_knowledge::tasks::propose::{
+        ProposalRequest, ProposeError, Proposed, TaskProposer,
+    };
+    use splinter_store::sources::SourceStore;
 
     use super::*;
 
@@ -571,7 +576,10 @@ mod tests {
 
     fn shown_document() -> SourceText {
         let state = tempfile::tempdir().unwrap();
-        let store = source_store(state.path());
+        source_of(&source_store(state.path()), DOCUMENT)
+    }
+
+    fn source_of(store: &SourceStore, text: &str) -> SourceText {
         let captured = CapturedSource::new(
             Origin::Document {
                 path: "corpus/document.md".into(),
@@ -579,13 +587,27 @@ mod tests {
             vec![PartContent {
                 name: "document.md".into(),
                 media_type: "text/markdown".into(),
-                bytes: DOCUMENT.as_bytes().to_vec(),
+                bytes: text.as_bytes().to_vec(),
             }],
             &SystemClock,
         )
         .unwrap();
         let id = store.put_source(&captured).unwrap();
-        SourceText::load(&store, &id, "document.md").unwrap()
+        SourceText::load(store, &id, "document.md").unwrap()
+    }
+
+    /// A proposer that is never asked: windows are only drawn, not sent.
+    struct Unasked;
+
+    #[async_trait]
+    impl TaskProposer for Unasked {
+        fn identity(&self) -> &str {
+            "unasked"
+        }
+
+        async fn propose(&self, _: &ProposalRequest<'_>) -> Result<Proposed, ProposeError> {
+            Err(ProposeError("a window was sent".into()))
+        }
     }
 
     fn bytes(ranges: impl IntoIterator<Item = Range<usize>>) -> BTreeSet<usize> {
@@ -622,5 +644,64 @@ mod tests {
             .copied()
             .collect();
         assert_eq!(bytes(lost), unshown);
+    }
+
+    /// A window over one long paragraph, cut again over half the room and
+    /// sampled by a request limit, leaves its section partly shown: the
+    /// range recorded as unshown is exactly the bytes of the section that no
+    /// narrower piece covers, from the first non-blank byte after the shown
+    /// piece to the last before the next.
+    #[test]
+    fn a_section_partly_shown_by_narrower_cut_windows_is_recorded_for_its_unshown_bytes() {
+        let paragraph: String = (1..=900)
+            .map(|k| format!("Station {k} logs its pump pressure every hour. "))
+            .collect();
+        let state = tempfile::tempdir().unwrap();
+        let store = source_store(state.path());
+        let source = source_of(&store, &paragraph);
+        let catalogue = Catalogue::builtin();
+        let kinds = [catalogue.get("recall").unwrap()];
+        let generator = |context| {
+            ModelTaskGenerator::new(Arc::new(Unasked), store.clone()).with_context(Some(context))
+        };
+        let (context, smaller) = (8000, 4000);
+        let shown = generator(context)
+            .shown_windows(&source, &kinds, 50, None, Some(context))
+            .unwrap()
+            .swap_remove(0);
+        let all = generator(smaller)
+            .shown_windows(&shown, &kinds, 50, None, Some(smaller))
+            .unwrap();
+        assert!(
+            all.len() >= 3,
+            "the window is cut into several: {}",
+            all.len()
+        );
+        let piece = |window: &SourceText| window.sections()[0].range.clone();
+
+        // The first narrower window only: everything after it is unshown.
+        let first = generator(smaller)
+            .shown_windows(&shown, &kinds, 50, Some(1), Some(smaller))
+            .unwrap();
+        assert_eq!(first.len(), 1);
+        let tail = unshown_parts(&shown, &first);
+        let section = shown.sections()[0].range.clone();
+        let after = &paragraph[piece(&first[0]).end..section.end];
+        let start = piece(&first[0]).end + (after.len() - after.trim_start().len());
+        assert_eq!(tail.len(), 1, "{tail:?}");
+        assert_eq!(tail[0], start..section.end);
+        assert!(paragraph[tail[0].clone()].starts_with("Station "));
+
+        // The first and the last: exactly what lies between them is unshown.
+        let ends = generator(smaller)
+            .shown_windows(&shown, &kinds, 50, Some(2), Some(smaller))
+            .unwrap();
+        assert_eq!(ends.len(), 2);
+        let (head, last) = (piece(&ends[0]), piece(&ends[1]));
+        let between = &paragraph[head.end..last.start];
+        let start = head.end + (between.len() - between.trim_start().len());
+        let middle = unshown_parts(&shown, &ends);
+        assert_eq!(middle.len(), 1, "{middle:?}");
+        assert_eq!(middle[0], start..start + between.trim().len());
     }
 }
