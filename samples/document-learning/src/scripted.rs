@@ -30,7 +30,7 @@ use std::path::Path;
 use std::sync::Mutex;
 
 use anyhow::{Context as _, Result};
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 use serde_json::json;
 use splinter_sdk::model::scripted_endpoint::{Card, ScriptedEndpoint, Seen};
 
@@ -47,8 +47,10 @@ const EVIDENCE: &str = "Reference material:";
 const NO_ANSWER: &str = "Nobody can say.";
 
 /// One statement of the corpus, as `facts.json` lists it.
-#[derive(Debug, Deserialize)]
+#[derive(Debug, Deserialize, Serialize)]
 pub struct Fact {
+    /// The document file that states it.
+    pub document: String,
     /// The passage that states it.
     pub quote: String,
     /// The question it answers.

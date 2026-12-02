@@ -20,10 +20,14 @@
 //!   the trained documents, on documents it never saw and on retention
 //!   tasks, and prints what the run's own evaluations say.
 //!
+//! - `corpus` writes N invented documents and their facts from a seed, for
+//!   a run that needs more than the twelve the sample carries.
+//!
 //! Exit status: 0 the run completed; 1 it failed; 2 a usage error; 3 a
 //! prerequisite is missing, in which case nothing was run and nothing is
 //! claimed.
 
+mod corpus;
 mod report;
 mod scripted;
 mod workflow;
@@ -85,6 +89,21 @@ enum Command {
     Smoke(SmokeArgs),
     /// Real services: train a candidate and measure it against the student.
     Learn(Box<LearnArgs>),
+    /// Write a corpus of invented documents and its facts, from a seed.
+    Corpus(CorpusArgs),
+}
+
+#[derive(clap::Args)]
+struct CorpusArgs {
+    /// How many documents to write.
+    #[arg(long, default_value_t = corpus::DEFAULT_DOCUMENTS)]
+    documents: usize,
+    /// The seed the corpus is drawn from: the same seed writes the same bytes.
+    #[arg(long, default_value_t = corpus::DEFAULT_SEED)]
+    seed: u64,
+    /// The new or empty directory the documents and `facts.json` go to.
+    #[arg(long)]
+    out: PathBuf,
 }
 
 #[derive(clap::Args)]
@@ -151,6 +170,7 @@ fn main() -> ExitCode {
     let outcome = match &cli.command {
         Command::Smoke(args) => smoke(args),
         Command::Learn(args) => learn(args),
+        Command::Corpus(args) => return corpus_command(args),
     };
     match outcome {
         Ok(Outcome::Completed(summary)) => {
@@ -168,6 +188,26 @@ fn main() -> ExitCode {
             ExitCode::from(1)
         }
         Ok(Outcome::Missing(why)) => missing(&why),
+        Err(why) => {
+            eprintln!("document-learning: {why:#}");
+            ExitCode::from(1)
+        }
+    }
+}
+
+/// Writes the corpus the command line asks for.
+fn corpus_command(args: &CorpusArgs) -> ExitCode {
+    let written = corpus::generate(args.documents, args.seed)
+        .and_then(|documents| corpus::write(&documents, &args.out).map(|()| documents.len()));
+    match written {
+        Ok(count) => {
+            println!(
+                "wrote {count} documents and facts.json to {} (seed {})",
+                args.out.display(),
+                args.seed
+            );
+            ExitCode::SUCCESS
+        }
         Err(why) => {
             eprintln!("document-learning: {why:#}");
             ExitCode::from(1)
@@ -309,5 +349,7 @@ fn absolute(path: &Path) -> Result<PathBuf> {
     std::path::absolute(path).with_context(|| path.display().to_string())
 }
 
+#[cfg(test)]
+mod corpus_tests;
 #[cfg(test)]
 mod tests;

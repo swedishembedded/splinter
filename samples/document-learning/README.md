@@ -117,6 +117,35 @@ waits for; what is committed is kept.
 The numbers of a real run are recorded where DL-8 of the roadmap records them,
 with the services they were measured on; none is written here.
 
+## A larger corpus
+
+Twelve documents are too few to show learning: a small student answers almost
+nothing closed-book, few tasks are decided by code, and the supervised dataset
+is tiny. `corpus` writes as many invented documents as a run needs, drawn from
+a seed, so the same command writes the same bytes on every machine:
+
+```bash
+cargo run --release -p splinter-document-learning -- corpus --documents 120 --seed 7 --out /tmp/dl-corpus-120
+# or: make samples/document-learning/corpus DOCUMENTS=120 OUT=/tmp/dl-corpus-120 ARGS="--seed 7"
+cargo run --release -p splinter-document-learning -- learn --corpus /tmp/dl-corpus-120 \
+  --student brain:Qwen/Qwen3-4B --teacher hosted:TEACHER --judge hosted:JUDGE \
+  --out /tmp/dl-run-120 --brain-endpoint http://127.0.0.1:8990/v1 \
+  --brain-key-file KEY --brain-artifact-store DIR --brain-adapter-dir DIR
+```
+
+`--documents` defaults to 120 and `--seed` to 7; `--out` must be new or empty.
+Each document is Markdown of about a hundred words in two to five sections
+(History, Location, Measurements, Visiting, People) about one invented site (a
+lighthouse, a ferry, a bridge, a library, an observatory ...) in an invented
+town, and states four to eight facts. Every fact is one sentence with a short
+exact answer (a year, a count or measure with its unit, a time, a price, the
+name of an invented person or town), so the code verifiers decide recall and
+arithmetic tasks about it, and `facts.json` lists each with its question and
+reference, in the format of the sample's own. The towns and people come from
+pools far smaller than the corpus, so documents share them and questions
+across documents can be asked. Names are made from invented syllables; nothing
+names a real person, place or brand. The generated corpus is not committed.
+
 ## Serving several local models
 
 A real run with three local models pins one `brain serve` to each, so that

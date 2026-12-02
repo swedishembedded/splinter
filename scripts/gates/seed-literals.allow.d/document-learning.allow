@@ -1,0 +1,3 @@
+# path<TAB>symbol<TAB>reason; format and reason prefixes in scripts/gates/seed-literals.py
+samples/document-learning/src/corpus.rs	DEFAULT_SEED	world: the seed of the corpus the README shows, so every checkout writes the same one; the corpus command takes --seed to draw another
+samples/document-learning/README.md	doc:--seed 7	world: the README shows the corpus command with the seed the corpus is drawn from by default, so the corpus it names is the one every checkout writes
