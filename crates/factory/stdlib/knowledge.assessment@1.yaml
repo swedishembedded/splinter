@@ -23,6 +23,7 @@ params:
   alpha: { type: number, default: 0.05, description: "the significance level, shared among the two comparisons the release is decided by (target and retention)" }
   min_difference: { type: number, default: 0.0 }
   min_precision: { type: number, default: 0.9 }
+  max_unpaired_share: { type: number, default: null, description: "the release's bound on the unpaired share of an evaluation, stated so that each evaluation's report says whether its unpaired shares are within it; it changes no decision of the evaluation" }
   deadline_seconds: { type: integer, default: null }
 inputs:
   candidate: { kind: model, description: "the trained candidate" }
@@ -81,15 +82,18 @@ stages:
   - id: target
     uses: evaluation.paired
     inputs: { candidate: $inputs.candidate, baseline: $stages.base_exam.answers, answers: $stages.candidate_exam.answers }
-    with: { decision: { alpha: $params.alpha, min_difference: $params.min_difference }, comparisons: 2, purpose: target }
+    with: { decision: { alpha: $params.alpha, min_difference: $params.min_difference }, comparisons: 2, purpose: target,
+            max_unpaired_share: $params.max_unpaired_share }
   - id: transfer
     uses: evaluation.paired
     inputs: { candidate: $inputs.candidate, baseline: $stages.base_transfer.answers, answers: $stages.candidate_transfer.answers }
-    with: { decision: { alpha: $params.alpha, min_difference: $params.min_difference }, comparisons: 2, purpose: transfer }
+    with: { decision: { alpha: $params.alpha, min_difference: $params.min_difference }, comparisons: 2, purpose: transfer,
+            max_unpaired_share: $params.max_unpaired_share }
   - id: retention
     uses: evaluation.paired
     inputs: { candidate: $inputs.candidate, baseline: $stages.base_anchor.answers, answers: $stages.candidate_anchor.answers }
-    with: { decision: { alpha: $params.alpha, min_difference: $params.min_difference }, comparisons: 2, purpose: retention }
+    with: { decision: { alpha: $params.alpha, min_difference: $params.min_difference }, comparisons: 2, purpose: retention,
+            max_unpaired_share: $params.max_unpaired_share }
 outputs:
   target: $stages.target.evaluation
   transfer: $stages.transfer.evaluation

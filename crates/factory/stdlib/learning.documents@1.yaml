@@ -141,7 +141,8 @@ stages:
     with:
       recipe: std:knowledge.assessment@1
       params: { seed: $params.seed, attempts: $params.assessment_attempts, anchors: $params.anchors,
-                alpha: $params.alpha, min_difference: $params.min_difference, min_precision: $params.min_precision }
+                alpha: $params.alpha, min_difference: $params.min_difference, min_precision: $params.min_precision,
+                max_unpaired_share: $params.max_unpaired_share }
   - id: release
     uses: promotion
     when: $params.train

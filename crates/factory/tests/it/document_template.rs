@@ -360,6 +360,38 @@ fn document_learning_runs_as_written_to_a_release() {
     assert_eq!(release["promoted"], "learn.sft_train", "{release:#}");
 }
 
+/// The run's report ends in what the release decided, gate by gate with the
+/// reason, read from `release.json`: an evaluation's own `Inconclusive` is no
+/// reader's answer to whether the release was refused, or why.
+#[test]
+fn the_run_report_has_a_release_section_that_lists_each_gate_with_its_reason() {
+    let (_repo, out, _) = document_learning();
+    let report = std::fs::read_to_string(out.join("report.md")).unwrap();
+    let section = report
+        .split_once("\n## Release\n")
+        .unwrap_or_else(|| panic!("no release section in\n{report}"))
+        .1;
+    assert!(section.contains("Promoted: learn.sft_train."), "{section}");
+    for row in [
+        "| target | improved |",
+        "| transfer | missing |",
+        "| retention | retained |",
+    ] {
+        assert!(section.contains(row), "{row:?} is not in\n{section}");
+    }
+    let release: Value =
+        serde_json::from_slice(&std::fs::read(out.join("learn.release/release.json")).unwrap())
+            .unwrap();
+    let reasons = &release["candidates"][0]["gate_reasons"];
+    assert!(
+        section.contains(reasons["target"].as_str().unwrap()),
+        "{section}"
+    );
+    // The paired evaluations say what the release's bound makes of their unpaired shares.
+    let target = std::fs::read_to_string(out.join("learn.assessment.target/result.json")).unwrap();
+    assert!(target.contains("\"max_unpaired_share\": 0.2"), "{target}");
+}
+
 /// With continued pretraining asked for, the supervised stage continues the
 /// adapter the documents trained, and the continued-pretraining dataset and
 /// its export are made.

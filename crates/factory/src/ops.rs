@@ -707,7 +707,7 @@ pub fn registry() -> Registry {
         .with(Builtin::<PromotionParams> {
             name: names::PROMOTION,
             may_halt: false,
-            revision: 2,
+            revision: 3,
             summary: "record every decision and promote the best improved candidate",
             inputs: vec![Port {
                 many: true,

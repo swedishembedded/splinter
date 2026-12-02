@@ -26,7 +26,9 @@ splinter rollback default        # move an alias back (below)
 ```
 
 A factory candidate that does not meet its gates is not promoted, and `report` names each gate it
-failed. An absorption that does not pass its gate makes no release, and the alias stays.
+failed. The run's own `report.md` ends in a `Release` section that lists, for each candidate, every gate
+with its decision and the reason (the sign test's counts, the unpaired share against
+`max_unpaired_share`, the retention margin), read from `release.json`. An absorption that does not pass its gate makes no release, and the alias stays.
 
 ## What a release is
 

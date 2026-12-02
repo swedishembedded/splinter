@@ -53,6 +53,11 @@ use crate::recipe::ModelRef;
 
 pub use crate::champion::RELEASE_FILE;
 
+mod reasons;
+mod report;
+#[cfg(test)]
+mod tests;
+
 pub(crate) fn identity(
     factory: &Factory<'_>,
     stage: &PlannedStage,
@@ -93,19 +98,19 @@ pub(crate) fn produce(
             .to_owned();
         evaluated.push((purpose_of(factory, key)?, result));
     }
-    // Each candidate's gates, by purpose: the weakest evaluation decides.
-    let mut gates: std::collections::BTreeMap<String, std::collections::BTreeMap<Purpose, Gate>> =
-        std::collections::BTreeMap::new();
+    // Each candidate's gates, by purpose, with why: the weakest evaluation decides.
+    let mut gates: std::collections::BTreeMap<
+        String,
+        std::collections::BTreeMap<Purpose, (Gate, String)>,
+    > = std::collections::BTreeMap::new();
     for (purpose, result) in &evaluated {
-        let gate = gate(
-            *purpose,
-            result,
-            params.retention_margin,
-            params.max_unpaired_share,
-        );
+        let (margin, bound) = (params.retention_margin, params.max_unpaired_share);
+        let gate = gate(*purpose, result, margin, bound);
+        let why = reasons::reason(*purpose, result, gate, margin, bound);
         let held = gates.entry(result.name.clone()).or_default();
-        let worst = held.get(purpose).map_or(gate, |g| (*g).min(gate));
-        held.insert(*purpose, worst);
+        if held.get(purpose).is_none_or(|(worse, _)| gate < *worse) {
+            held.insert(*purpose, (gate, why));
+        }
     }
     let lineage = lineage_of(kept_champion(factory, stage)?.1.as_ref())?;
     let generation = lineage.last().map_or(0, |p| p.generation + 1);
@@ -124,7 +129,7 @@ pub(crate) fn produce(
             .as_ref()
             .map(|p| divergence(&lineage, p, params.divergence_window));
         let diverging = matches!(alarm, Some(Signal::Diverging(_)));
-        let eligible = held.values().all(|g| g.met())
+        let eligible = held.values().all(|(g, _)| g.met())
             && params.required().iter().all(|p| held.contains_key(p))
             && !diverging;
         if eligible && *purpose == Purpose::Target {
@@ -136,14 +141,24 @@ pub(crate) fn produce(
         let shown: serde_json::Map<String, serde_json::Value> = Purpose::ALL
             .iter()
             .map(|p| {
-                let state = held.get(p).map_or("missing", |g| g.name());
+                let state = held.get(p).map_or("missing", |(g, _)| g.name());
                 (p.name().to_owned(), json!(state))
+            })
+            .collect();
+        let why: serde_json::Map<String, serde_json::Value> = Purpose::ALL
+            .iter()
+            .map(|p| {
+                let said = held.get(p).map_or(
+                    "no evaluation of this purpose reached the release",
+                    |(_, why)| why.as_str(),
+                );
+                (p.name().to_owned(), json!(said))
             })
             .collect();
         candidates.push(json!({
             "candidate": name, "purpose": purpose.name(), "decision": result.decision,
             "protected": result.protected, "signed": result.signature.is_some(),
-            "difference": difference, "gates": shown, "eligible": eligible,
+            "difference": difference, "gates": shown, "gate_reasons": why, "eligible": eligible,
             "divergence": alarm.as_ref().map(signal_name), "point": point,
             "served_as": candidate.served_as, "artifacts": candidate.artifacts,
         }));
@@ -181,13 +196,13 @@ pub(crate) fn produce(
             (base, None) => champion_record(staging, base, None, None)?,
         },
     };
-    write_json(
-        &staging.path().join(RELEASE_FILE),
-        &json!({
-            "schema": RELEASE_SCHEMA, "promote": promote, "promoted": promoted,
-            "candidates": candidates, "champion": champion, "lineage": left,
-        }),
-    )
+    let release = json!({
+        "schema": RELEASE_SCHEMA, "promote": promote, "promoted": promoted,
+        "candidates": candidates, "champion": champion, "lineage": left,
+    });
+    write_json(&staging.path().join(RELEASE_FILE), &release)?;
+    let text = report::report(&release);
+    std::fs::write(staging.path().join("report.md"), text).map_err(io(staging.path()))
 }
 
 /// One generation's point of the divergence alarm: its champion's pass rate

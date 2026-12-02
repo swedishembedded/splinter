@@ -1122,7 +1122,10 @@ evaluation `inconclusive`: it is never counted as a win. The statistics count ta
 compared, which is what the retention margin is held against. The same
 numbers are stated for each kind of task (`by_kind`: its tasks, the unpaired
 ones, the attempts compared, both pass rates and their difference) and in the
-stage's `report.md`, so a loss on one kind is not averaged with another. Five tasks the candidate answers better is
+stage's `report.md`, so a loss on one kind is not averaged with another. An `evaluation.paired` stage
+that is given `max_unpaired_share` (the promotion's bound, which `knowledge.assessment@1` passes on) says
+in its report whether its unpaired shares are within it, since its own `Inconclusive` is what any unpaired
+task gives and not what the release decides. Five tasks the candidate answers better is
 the least that reaches `alpha` 0.05. The product is the
 result an `evaluation` writes (`result.json`, `report.md`) and `slots.jsonl`, so
 `promotion` reads it by its `purpose` (`target`, `transfer` or `retention`) as it

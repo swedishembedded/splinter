@@ -163,6 +163,12 @@ pub struct PairedParams {
     /// What the comparison measures the candidate for.
     #[serde(default)]
     pub purpose: Purpose,
+    /// The largest share of the comparison that may be left unpaired for the
+    /// release to still decide on it (the promotion's `max_unpaired_share`),
+    /// stated so that the evaluation's report says whether its unpaired
+    /// shares are within it. It changes no decision of the evaluation.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub max_unpaired_share: Option<f64>,
 }
 
 /// The purpose the evaluation stage of `operation` with `params` states:

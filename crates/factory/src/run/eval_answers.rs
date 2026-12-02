@@ -332,7 +332,7 @@ fn by_kind(
 
 impl Execute for Paired {
     fn implementation(&self) -> String {
-        format!("{PAIRED} 5")
+        format!("{PAIRED} 6")
     }
 
     fn execute(&self, call: &Call<'_>) -> Result<Outcome, String> {
@@ -395,6 +395,9 @@ impl Execute for Paired {
         if !slots.is_empty() {
             statistics["unpaired_attempt_share"] =
                 json!((slots.len() - attempts) as f64 / slots.len() as f64);
+        }
+        if let Some(bound) = p.max_unpaired_share {
+            statistics["max_unpaired_share"] = json!(bound);
         }
         let by_kind = by_kind(&tasks, &pairings, &kinds);
         if !by_kind.is_empty() {

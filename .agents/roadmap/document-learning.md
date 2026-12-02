@@ -1236,6 +1236,26 @@ A run of 34 steps with replay lost nothing; one of about 54 steps without it los
   `documents_thinking::a_server_that_reasons_though_asked_not_to_fails_the_call_with_that_reason`
   (the run exited 0 against an endpoint that reasons despite the control).
 
+- **The report had no release section and called a passed gate inconclusive.**
+  The paired evaluation's `Decision: Inconclusive` is what any unpaired task
+  gives the sign test; the release decides on the tasks both arms counted when
+  the larger of the unpaired task and attempt shares is within
+  `max_unpaired_share`, which misled a reader of the third run (target gate
+  `improved` beside 29 of 162 tasks unpaired). `evaluation.paired` takes the
+  bound (`knowledge.assessment@1` passes it from `max_unpaired_share`; the
+  evaluation's own decision is unchanged, and the stage is implementation 6) and its
+  report says whether the shares are within it. The release stage now writes
+  a `report.md` that the run's report carries as its `Release` section: per
+  candidate every gate with its decision and its reason, which `release.json`
+  keeps beside the gate (`gate_reasons`). Red:
+  `eval::report::tests::the_report_says_whether_the_unpaired_shares_are_within_the_releases_bound`
+  (the shares are not in the report),
+  `release::tests::{a_gate_improved_on_the_tasks_both_arms_counted_says_how_much_was_unpaired_and_against_what,
+  a_retention_gate_names_the_margin_and_what_was_lost,
+  the_report_lists_each_gate_with_its_decision_and_reason_from_the_record}` (empty
+  reasons and report) and `document_template::the_run_report_has_a_release_section_that_lists_each_gate_with_its_reason`
+  (no release section in the run's report).
+
 ## The two paths every change is held to
 
 - **GPU-free smoke (minutes, in `make test`).** The factory tests on scripted
@@ -1272,6 +1292,11 @@ A run of 34 steps with replay lost nothing; one of about 54 steps without it los
 - Not verified: that the replay holds retention on a real run (the first run
   lost 0.92 to 0.56 before it existed), and whether a judge at pass precision
   above `min_precision` makes the exam decide; the next local run answers both.
+- Not verified on a real run: that one epoch with the best evaluation exported
+  and a replay sized by its share hold retention (the third run lost 0.891 to
+  0.578); the scripted training service models the selection, brain's own job
+  was not run, and `training.json` of the next run states `selection` and the
+  evaluations taken.
 - Not verified: raw-text records trained by a real brain server (the scripted
   service and brain's own toy-model jobs read them; no card was used). The
   calibrated cut was run against a trainer that counts bytes, not a
