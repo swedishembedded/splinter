@@ -1677,6 +1677,64 @@ Each fix has a spec written first and seen failing on the code before it.
   tests pass at `--test-threads=4` after the fix; the 13 s and 95 s timings in
   the removed entry were not repeated under load.
 
+### Defects the ninth review found
+
+Wrong labels the arithmetic gate admitted, and normal questions it refused. Each
+fix has a spec written first and seen failing on the code before it (red lines
+below), except where noted.
+
+- **A unit written elsewhere than beside the number made the quote unitless.**
+  `| Sleep current | 2 | 5 | µA |`, `Sleep current (µA): 2.` and `40 typ` were
+  pure numbers, so `'2' + '40'` and `'40' / '2'` (true ratio 20000) were
+  admitted. A number with no unit token beside it now has no known unit in a
+  table row, after a bracket or a colon, or in a sentence with a unit elsewhere;
+  it is unitless only in plain prose with no unit in its sentence, and a
+  qualifier (`typ`, `max`, `min`, `nom`) is no unit. Red:
+  `a_number_in_a_table_row_without_its_unit_beside_it_has_no_known_unit`.
+- **A quote after a dash the reader takes no sign from** (`5-12 V`, an en dash
+  or an em dash between numbers) is refused. Red: `a_dash_before_a_number_that_is_no_sign_makes_it_no_quote`.
+- **An en dash or figure dash was no minus** (`-40 °C` with an en dash read as 40). Red:
+  `an_en_dash_or_a_figure_dash_is_a_minus_where_a_hyphen_is` (core).
+- **A percentage, a ratio and a comparison constrained nothing.** The working
+  must now be `x / y * 100` for "x as a percent of y", `(b - a) / a * 100` for
+  "percent change from a to b", `b / a` for "how many times larger is b than a",
+  `a / b` for "the ratio of a to b", and `larger - smaller`, positive, for "how
+  many more is b than a", with each quote read as the operand whose
+  distinguishing words describe it in the source (the clause before or after the
+  number, so a table row, `40 mA when idle` and `The idle draw is 40 mA` all
+  read). Red: six specs in `order_tests`.
+- **A reference written with an exponent was held to the decimals of its
+  mantissa** (`1.0e-6` admitted 0.0444). Such a reference, and one with a scale
+  word, is refused. Red:
+  `a_reference_written_with_an_exponent_or_a_scale_word_is_refused`.
+- **A single letter before a dot never ended a sentence**, so `a total budget of
+  2 A. What is the difference ...?` named "total". After a number it is a unit
+  and ends the sentence; after none it is an initial. The rule had no spec.
+  Red: `a_single_letter_after_a_number_is_a_unit_and_its_dot_ends_the_sentence`.
+- **Any word after "in" was taken as the asked unit** ("in spring", "in idle",
+  "in current", "in milliamps" were refused with advice to quote in that
+  "unit"). A word is an asked unit only where the text writes it beside a number
+  or it is a standard symbol; a unit alone in brackets (`draw (A)?`) is read.
+  Red: three specs in `question_tests`.
+- **Reference and grader readers.** `+5`, `.5` and `5.` were gradable as plain
+  floats and were not after the shared reader; they are read again. `1e3` is
+  1000 and `3 thousand` is 3000 (documented and specified); a label before a
+  hyphenated number (`A-4`) reads no number. The walk around each comma of a
+  list of integers was quadratic (26 KB of `1,2,...` took 2.4 s); it is bounded
+  per comma. Red: `a_long_list_of_integers_is_read_in_linear_time`,
+  `a_reference_may_carry_a_plus_sign_a_bare_point_or_a_trailing_point` (core) and
+  the eval spec on the same references.
+- **Mutants the review found alive** (unit equality in the trivial-step test, a
+  quote cutting a word short on either side, the trailing-slash trim) are killed
+  by specs in `context_tests`; each fails with its mutation applied. A unitless
+  result with an asked unit was already refused; its spec is a guard, not a red
+  line.
+- **Limits.** The operand order reads the words of the source around a number,
+  so a question that names its operands by words the source does not use is
+  refused, as is a source that describes numbers by both clauses; a ratio or
+  "how many times" that names no order (`the ratio of the two draws`) is held to
+  its units only.
+
 ## The two paths every change is held to
 
 - **GPU-free smoke (minutes, in `make test`).** The factory tests on scripted
