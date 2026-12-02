@@ -43,6 +43,7 @@ mod retrieve;
 mod sections;
 mod session_import;
 mod session_intake;
+mod source_units;
 mod stance;
 mod survey;
 mod tabular;

@@ -253,17 +253,17 @@ impl SourceText {
         &self.sections
     }
 
-    /// How many sentences the sections hold: runs of at least three words
-    /// that a full stop, question mark or exclamation mark ends. A request
-    /// asks for no more tasks than there are sentences to ask about.
+    /// How many things the sections have to ask about: the sentences of
+    /// their prose (runs of at least three words that a full stop, question
+    /// mark or exclamation mark followed by white space ends) and each line of
+    /// a list or a table. A request asks for no more tasks than there are.
     #[must_use]
     pub fn sentences(&self) -> usize {
         self.sections
             .iter()
             .filter_map(|section| section.text(&self.text))
-            .flat_map(|text| text.split(['.', '!', '?']))
-            .filter(|run| run.split_whitespace().count() >= 3)
-            .count()
+            .map(super::units::units)
+            .sum()
     }
 
     /// The text of the section at `position`.

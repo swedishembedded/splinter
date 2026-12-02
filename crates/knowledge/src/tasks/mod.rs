@@ -74,6 +74,7 @@ mod generate_error;
 pub mod propose;
 pub mod reply;
 mod shown;
+mod units;
 
 use std::collections::BTreeMap;
 use std::time::Duration;
