@@ -52,6 +52,9 @@ pub struct Call<'a> {
     /// The controller's environment variables, by name, as the host reads
     /// them: what an external operator's grant passes through.
     pub variables: Option<&'a Variables>,
+    /// The run's trainer, for an operation that runs a served model's job
+    /// (`model.fit`); none when the run has no training engine.
+    pub trainer: Option<&'a dyn crate::training::Trainer>,
     /// Where the product is written: an empty directory.
     pub out: PathBuf,
     /// Whether the run was asked to stop. A computation that waits for a

@@ -78,6 +78,7 @@ fn gradable(tasks: &[(&str, &str, &str)]) -> (Vec<String>, String, serde_json::V
         models: &BTreeMap::new(),
         runtime: &ModelRuntime::default(),
         variables: None,
+        trainer: None,
         out: out.path().to_path_buf(),
         cancelled: &|| false,
     };

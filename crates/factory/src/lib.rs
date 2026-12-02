@@ -68,6 +68,7 @@ pub mod knobs;
 pub mod knowledge_ops;
 pub mod lineage;
 pub mod machine_config;
+pub mod model_job;
 pub mod observe;
 pub mod online;
 pub mod ops;

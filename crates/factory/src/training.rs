@@ -246,6 +246,27 @@ pub trait Trainer: Send + Sync {
             self.identity()
         )))
     }
+
+    /// Run one action of a served model as a job (`brain/textrec`'s `train`,
+    /// `brain/yolov8`'s `eval`): its params as given, each step frame to
+    /// `on_frame`; returns the action's outputs. What a model with its own
+    /// trainer is trained and measured through.
+    ///
+    /// # Errors
+    /// The trainer runs no served jobs, or the job was refused or failed.
+    fn run_job(
+        &self,
+        model: &str,
+        action: &str,
+        params: &serde_json::Map<String, Value>,
+        on_frame: &mut dyn FnMut(&Value),
+    ) -> Result<Value, TrainError> {
+        let _ = (model, action, params, on_frame);
+        Err(TrainError(format!(
+            "{} runs no served jobs",
+            self.identity()
+        )))
+    }
 }
 
 pub use crate::online::seams::{OnlineTrain, PolicyStart};
@@ -459,6 +480,26 @@ impl Trainer for BrainTrainer {
             .urls()
             .iter()
             .all(|url| splinter_core::factory::execution::endpoint_is_local(url))
+    }
+
+    fn run_job(
+        &self,
+        model: &str,
+        action: &str,
+        params: &serde_json::Map<String, Value>,
+        on_frame: &mut dyn FnMut(&Value),
+    ) -> Result<Value, TrainError> {
+        let job = splinter_model::served_train::ServedJob {
+            model,
+            action,
+            params,
+            artifacts: &[],
+            out_dir: None,
+            cancel: None,
+        };
+        splinter_model::served_train::run_served_job(&self.endpoints, &job, on_frame)
+            .map(|report| report.result)
+            .map_err(|e| TrainError(format!("{model} {action}: {e}")))
     }
 
     fn serves_one_adapter_at_a_time(&self) -> bool {

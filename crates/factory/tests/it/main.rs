@@ -55,6 +55,7 @@ mod knowledge;
 mod lineage;
 mod machine_config;
 mod machine_mounts;
+mod model_job;
 mod native;
 mod observe;
 mod online;

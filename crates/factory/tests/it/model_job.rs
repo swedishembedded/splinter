@@ -1,0 +1,123 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright (c) 2026 Martin Schröder <info@swedishembedded.com>
+
+//! `model.fit` trains a model through its own served trainer: the stage's
+//! params reach the model's action as a job, `{out}` names the product being
+//! written, and the product records the job; a run without a training engine,
+//! and a model the servers do not serve, fail by name.
+
+use std::time::Duration;
+
+use splinter_factory::resolve::resolve;
+use splinter_factory::run::{Factory, Services};
+use splinter_factory::training::BrainTrainer;
+use splinter_model::endpoint::BrainEndpoints;
+use splinter_model::scripted_endpoint::{ScriptedEndpoint, SCRIPTED_KEY};
+use splinter_model::scripted_jobs::JobScript;
+use splinter_model::served_train::ArtifactStore;
+
+use crate::fakes::{FakeBackend, Outcome as Trial};
+use crate::repo::{connections, Repo};
+
+fn recipe(model: &str) -> String {
+    format!(
+        "schema: splinter.recipe/v2
+name: fit
+stages:
+  - id: rec
+    uses: model.fit
+    with: {{ model: {model}, action: train, with: {{ save: \"{{out}}/rec.safetensors\", steps: 3, seed: 7 }} }}
+outputs: {{ model: $stages.rec.model }}
+"
+    )
+}
+
+fn trainer(dir: &std::path::Path) -> (ScriptedEndpoint, BrainTrainer) {
+    let store = dir.join("artifacts");
+    std::fs::create_dir_all(&store).unwrap();
+    let mut script = JobScript::over(store.clone());
+    script.other_trainers = vec![("brain/textrec".into(), "train".into())];
+    let service = ScriptedEndpoint::start(vec![])
+        .with_capabilities(serde_json::json!([
+            {"model": "brain/textrec", "action": "train", "params": [{"name": "save"}, {"name": "steps"}, {"name": "seed"}]}
+        ]))
+        .with_training(script);
+    let endpoints = BrainEndpoints::new(vec![service.url()], SCRIPTED_KEY)
+        .unwrap()
+        .with_artifact_store(ArtifactStore::open(&store).unwrap())
+        .with_refused_wait(Duration::from_millis(10));
+    let trainer = BrainTrainer::new(endpoints, dir.join("models"));
+    (service, trainer)
+}
+
+fn run(recipe: &str, dir: &std::path::Path, trainer: Option<&BrainTrainer>) -> Result<(), String> {
+    let repo = Repo::new();
+    let resolved = resolve(&repo.root, recipe, connections()).map_err(|e| e.to_string())?;
+    let backend = FakeBackend::with(Trial::Pass);
+    let services = Services {
+        backend: &backend,
+        trainer: trainer.map(|t| t as &dyn splinter_factory::training::Trainer),
+        models: None,
+        variables: None,
+        online: None,
+        build: splinter_core::build::BuildInfo::this_executable(),
+    };
+    let mut factory = Factory::open(&resolved, dir, services, "test").map_err(|e| e.to_string())?;
+    let ran = factory.run().map(|_| ()).map_err(|e| e.to_string());
+    drop(factory);
+    ran
+}
+
+#[test]
+fn a_model_with_its_own_trainer_is_fit_as_a_stage_and_its_job_recorded() {
+    let dir = tempfile::tempdir().unwrap();
+    let (service, trainer) = trainer(dir.path());
+    let run_dir = dir.path().join("run");
+    run(&recipe("brain/textrec"), &run_dir, Some(&trainer)).unwrap();
+    let created = service.jobs().created();
+    assert_eq!(created.len(), 1, "one job");
+    let save = created[0]["save"].as_str().unwrap();
+    assert!(
+        save.ends_with("/rec.safetensors") && !save.contains("{out}"),
+        "{save}"
+    );
+    assert_eq!(created[0]["steps"], 3);
+    let job = walk(&run_dir)
+        .into_iter()
+        .find(|p| p.ends_with("job.json"))
+        .expect("the product records its job");
+    let record: serde_json::Value =
+        serde_json::from_str(&std::fs::read_to_string(job).unwrap()).unwrap();
+    assert_eq!(
+        (record["model"].as_str(), record["action"].as_str()),
+        (Some("brain/textrec"), Some("train"))
+    );
+}
+
+#[test]
+fn without_a_training_engine_or_a_served_model_the_stage_fails_by_name() {
+    let dir = tempfile::tempdir().unwrap();
+    let err = run(&recipe("brain/textrec"), &dir.path().join("a"), None).unwrap_err();
+    assert!(err.contains("no training engine"), "{err}");
+    let (_service, trainer) = trainer(dir.path());
+    let err = run(
+        &recipe("brain/yolov8"),
+        &dir.path().join("b"),
+        Some(&trainer),
+    )
+    .unwrap_err();
+    assert!(err.contains("brain/yolov8"), "{err}");
+}
+
+fn walk(dir: &std::path::Path) -> Vec<std::path::PathBuf> {
+    let mut out = Vec::new();
+    for e in std::fs::read_dir(dir).into_iter().flatten().flatten() {
+        let p = e.path();
+        if p.is_dir() {
+            out.extend(walk(&p));
+        } else {
+            out.push(p);
+        }
+    }
+    out
+}

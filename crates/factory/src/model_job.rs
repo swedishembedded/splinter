@@ -1,0 +1,259 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright (c) 2026 Martin Schröder <info@swedishembedded.com>
+//
+// Swedish Embedded AB implements learning factories that train and measure
+// any kind of model - language, detection, recognition - through one recipe
+// language, for its clients. If your team needs expertise in model-agnostic
+// training pipelines, you can procure our services by sending an email to
+// info@swedishembedded.com.
+
+//! `model.fit` and `model.assess`: one action of a served model run as a job
+//! through the run's trainer, for every model that trains and measures itself
+//! (a detector, a text recognizer, any model brain serves with its own
+//! `train`, `finetune` or `eval` action) rather than through `brain/train`'s
+//! language-model objectives.
+//!
+//! The stage names the served model, its action and the action's params
+//! (`with`), exactly as the model's capability declares them. A string in
+//! `with` may name a product of the stage by `{port}` (the path of the first
+//! product bound to that input port) and the product being written by
+//! `{out}`; any other `{name}` is an error, so a typo never reaches the
+//! engine. Those are paths on this machine, so a trainer whose servers are not
+//! all local is refused when the params name one. The product holds
+//! `job.json` (the model, the action, the params as sent and the action's
+//! outputs) and whatever the action writes under `{out}`: `model.fit`'s is a
+//! `model` (a checkpoint), `model.assess`'s an `evaluation`.
+
+use std::collections::BTreeMap;
+use std::path::PathBuf;
+
+use schemars::{schema_for, JsonSchema};
+use serde::{Deserialize, Serialize};
+use serde_json::{json, Map, Value};
+use splinter_core::factory::execution::Isolation;
+use splinter_core::factory::operation::{
+    ArtifactKind, OperationDescriptor, Port, Reproducibility, OPERATION_SCHEMA,
+};
+
+use crate::execute::{Call, Execute, Outcome};
+use crate::registry::OperationSpec;
+
+/// `model.fit`.
+pub const MODEL_FIT: &str = "model.fit";
+/// `model.assess`.
+pub const MODEL_ASSESS: &str = "model.assess";
+/// The record of the job in its product.
+pub const JOB_FILE: &str = "job.json";
+
+/// A served model's action and its params.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct ModelJobParams {
+    /// The served model whose action runs (`brain/textrec`, `brain/yolov8`).
+    pub model: String,
+    /// The action (`train`, `finetune`, `eval`).
+    pub action: String,
+    /// The action's params as the model declares them; `{port}` and `{out}`
+    /// inside a string name paths (see the module documentation).
+    #[serde(default)]
+    pub with: Map<String, Value>,
+}
+
+/// Which of the two operations.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ModelJob {
+    /// Trains: `data` (datasets, many, optional) and `start` (a model,
+    /// optional) in, a `model` out.
+    Fit,
+    /// Measures: `candidate` (a model) and `data` (datasets, many,
+    /// optional) in, an `evaluation` out.
+    Assess,
+}
+
+fn port(name: &str, kind: ArtifactKind, many: bool, optional: bool) -> Port {
+    Port {
+        name: name.into(),
+        kind,
+        many,
+        optional,
+    }
+}
+
+fn params(value: &Value) -> Result<ModelJobParams, String> {
+    let p: ModelJobParams = serde_json::from_value(value.clone()).map_err(|e| e.to_string())?;
+    if p.model.trim().is_empty() || p.action.trim().is_empty() {
+        return Err("model and action name a served model's action".into());
+    }
+    Ok(p)
+}
+
+/// The `{name}` tokens of `text`.
+fn tokens(text: &str) -> Vec<&str> {
+    let mut out = Vec::new();
+    let mut rest = text;
+    while let Some(open) = rest.find('{') {
+        let Some(close) = rest[open..].find('}') else {
+            break;
+        };
+        out.push(&rest[open + 1..open + close]);
+        rest = &rest[open + close + 1..];
+    }
+    out
+}
+
+/// `with` with every `{port}` and `{out}` replaced by its path; whether any
+/// was; an unknown name is an error.
+pub fn resolve_paths(
+    with: &Map<String, Value>,
+    paths: &BTreeMap<String, PathBuf>,
+) -> Result<(Map<String, Value>, bool), String> {
+    let mut named = false;
+    let mut resolve = |text: &str| -> Result<String, String> {
+        let mut out = text.to_string();
+        for token in tokens(text) {
+            let path = paths.get(token).ok_or_else(|| {
+                format!("{{{token}}} in {text:?} names no input of the stage nor {{out}}; it may name {}", paths.keys().map(|k| format!("{{{k}}}")).collect::<Vec<_>>().join(", "))
+            })?;
+            out = out.replace(&format!("{{{token}}}"), &path.to_string_lossy());
+            named = true;
+        }
+        Ok(out)
+    };
+    fn walk(v: &Value, f: &mut dyn FnMut(&str) -> Result<String, String>) -> Result<Value, String> {
+        Ok(match v {
+            Value::String(s) => Value::String(f(s)?),
+            Value::Array(a) => {
+                Value::Array(a.iter().map(|x| walk(x, f)).collect::<Result<_, _>>()?)
+            }
+            Value::Object(o) => Value::Object(
+                o.iter()
+                    .map(|(k, x)| Ok((k.clone(), walk(x, f)?)))
+                    .collect::<Result<_, String>>()?,
+            ),
+            other => other.clone(),
+        })
+    }
+    let resolved = with
+        .iter()
+        .map(|(k, v)| Ok((k.clone(), walk(v, &mut resolve)?)))
+        .collect::<Result<Map<_, _>, String>>()?;
+    Ok((resolved, named))
+}
+
+impl OperationSpec for ModelJob {
+    fn descriptor(&self) -> OperationDescriptor {
+        let (name, summary, inputs, output) = match self {
+            ModelJob::Fit => (
+                MODEL_FIT,
+                "train a model through its own served trainer (a detector, a text recognizer, ...)",
+                vec![
+                    port("data", ArtifactKind::Dataset, true, true),
+                    port("start", ArtifactKind::Model, false, true),
+                ],
+                port("model", ArtifactKind::Model, false, false),
+            ),
+            ModelJob::Assess => (
+                MODEL_ASSESS,
+                "measure a model through its own served evaluation action",
+                vec![
+                    port("candidate", ArtifactKind::Model, false, false),
+                    port("data", ArtifactKind::Dataset, true, true),
+                ],
+                port("evaluation", ArtifactKind::Evaluation, false, false),
+            ),
+        };
+        OperationDescriptor {
+            schema: OPERATION_SCHEMA.into(),
+            name: name.into(),
+            revision: 1,
+            summary: summary.into(),
+            inputs,
+            outputs: vec![output],
+            parameters: serde_json::to_value(schema_for!(ModelJobParams)).unwrap_or(Value::Null),
+            reproducibility: Reproducibility::Seeded,
+            isolation: Isolation::Any,
+        }
+    }
+
+    fn check(&self, value: &Value) -> Result<(), String> {
+        params(value).map(|_| ())
+    }
+
+    fn executor(&self) -> Option<&dyn Execute> {
+        Some(self)
+    }
+}
+
+impl Execute for ModelJob {
+    fn implementation(&self) -> String {
+        format!("{} 1", self.descriptor().name)
+    }
+
+    fn execute(&self, call: &Call<'_>) -> Result<Outcome, String> {
+        let p = params(call.params)?;
+        let trainer = call.trainer.ok_or_else(|| {
+            format!(
+                "{} runs a served model's job, and this run has no training engine",
+                self.descriptor().name
+            )
+        })?;
+        let mut paths: BTreeMap<String, PathBuf> = call
+            .inputs
+            .iter()
+            .filter_map(|(port, products)| products.first().map(|p| (port.clone(), p.clone())))
+            .collect();
+        paths.insert("out".into(), call.out.clone());
+        let (with, names_paths) = resolve_paths(&p.with, &paths)?;
+        if names_paths && !trainer.is_local() {
+            return Ok(Outcome::Rejected(format!(
+                "{} {}'s params name paths on this machine, and the trainer's servers are not all on it",
+                p.model, p.action
+            )));
+        }
+        let result = call
+            .abortable(|_| trainer.run_job(&p.model, &p.action, &with, &mut |_| {}))
+            .map_err(|e| e.to_string())?;
+        let record =
+            json!({ "model": p.model, "action": p.action, "params": with, "result": result });
+        let text = serde_json::to_string_pretty(&record).map_err(|e| e.to_string())?;
+        std::fs::write(call.out.join(JOB_FILE), text + "\n").map_err(|e| e.to_string())?;
+        Ok(Outcome::Produced)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn ports_and_out_resolve_inside_strings_and_an_unknown_name_is_refused() {
+        let with = json!({"data": "{data}", "save": "{out}/rec.safetensors", "steps": 5, "nested": ["{start}"]}).as_object().unwrap().clone();
+        let paths = BTreeMap::from([
+            ("data".to_string(), PathBuf::from("/p/d")),
+            ("out".to_string(), PathBuf::from("/p/o")),
+            ("start".to_string(), PathBuf::from("/p/s")),
+        ]);
+        let (resolved, named) = resolve_paths(&with, &paths).unwrap();
+        assert!(named);
+        assert_eq!(resolved["data"], "/p/d");
+        assert_eq!(resolved["save"], "/p/o/rec.safetensors");
+        assert_eq!(resolved["steps"], 5);
+        assert_eq!(resolved["nested"][0], "/p/s");
+        let typo = json!({"data": "{dataa}"}).as_object().unwrap().clone();
+        assert!(resolve_paths(&typo, &paths)
+            .unwrap_err()
+            .contains("{dataa}"));
+        let plain = json!({"steps": 3}).as_object().unwrap().clone();
+        assert!(!resolve_paths(&plain, &paths).unwrap().1);
+    }
+
+    #[test]
+    fn the_params_name_a_model_and_an_action_and_nothing_else() {
+        assert!(params(
+            &json!({"model": "brain/textrec", "action": "train", "with": {"steps": 3}})
+        )
+        .is_ok());
+        assert!(params(&json!({"model": "", "action": "train"})).is_err());
+        assert!(params(&json!({"model": "m", "action": "a", "extra": 1})).is_err());
+    }
+}

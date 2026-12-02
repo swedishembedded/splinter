@@ -95,6 +95,7 @@ pub(super) fn stage(
                     models: ctx.models()?,
                     runtime: &ctx.runtime,
                     variables: ctx.factory.services.variables,
+                    trainer: ctx.factory.services.trainer,
                     out: staging.path().to_path_buf(),
                     cancelled: &*ctx.factory.cancel,
                 };
@@ -604,6 +605,7 @@ fn run_items(ctx: &Context<'_, '_>, pending: Vec<Pending>) -> Result<ItemsRun, R
                             models,
                             runtime: &ctx.runtime,
                             variables: factory.services.variables,
+                            trainer: factory.services.trainer,
                             out: out.clone(),
                             cancelled,
                         };

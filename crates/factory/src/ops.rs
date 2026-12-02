@@ -20,6 +20,8 @@
 //! | `harness.search` | `tasks` | `harness` |
 //! | `task.mutate` | (a repository and revision) | `tasks` |
 //! | `model.train` | `dataset`, `replay` (many, optional), `start` (model, optional) | `model` |
+//! | `model.fit` | `data` (datasets, many, optional), `start` (model, optional) | `model` ([`crate::model_job`]) |
+//! | `model.assess` | `candidate` (model), `data` (datasets, many, optional) | `evaluation` ([`crate::model_job`]) |
 //! | `evaluation` | `candidate` (model) | `evaluation` |
 //! | `evaluation.paired` | `candidate` (model), `baseline`, `answers` (files) | `evaluation` ([`crate::run::eval_answers`]) |
 //! | `promotion` | `evaluations` (many) | `release` |
@@ -488,6 +490,8 @@ pub fn registry() -> Registry {
     Registry::default()
         .with(crate::agent_op::Agent)
         .with(crate::floor_op::Floor)
+        .with(crate::model_job::ModelJob::Fit)
+        .with(crate::model_job::ModelJob::Assess)
         .with(crate::failures_op::Failures)
         .with(crate::curriculum_op::Select)
         .with(crate::practice_forward::Propose)

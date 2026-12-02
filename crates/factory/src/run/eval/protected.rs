@@ -81,6 +81,7 @@ fn examine_by_operator(
         models: &std::collections::BTreeMap::new(),
         runtime: &crate::execute::ModelRuntime::default(),
         variables: factory.services.variables,
+        trainer: factory.services.trainer,
         out: written.path().to_path_buf(),
         cancelled: &*factory.cancel,
     };
