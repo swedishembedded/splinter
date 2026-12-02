@@ -987,6 +987,8 @@ slack of another, are specs only).
   failed with a range shifted by one byte and with the white space kept).
 - The `max_requests` guard of a document's windows is a debug assertion; a
   release build still stops and records what the limit left.
+- The registry spec was red on main because `dataset.floor` was missing from
+  its list of documented operations; fixed in dfb31cdb.
 
 ## The two paths every change is held to
 
