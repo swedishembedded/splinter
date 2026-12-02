@@ -319,19 +319,22 @@ Qwen/Qwen3-1.7B, as before.
 |---|---|
 | judge calibration (n=200) | precision on passes 0.93, on fails 1.00: calibrated |
 | SFT records / replay records | 403 / 46 |
-| target (closed book, held-out tasks of trained documents) | base 0.083, candidate 0.528; 78 wins, 7 losses, 29 tasks unpaired (18% of attempts left out): inconclusive |
+| target (closed book, held-out tasks of trained documents) | base 0.083, candidate 0.528; 78 wins, 7 losses, 29 of 162 tasks unpaired (18% of attempts left out, under `max_unpaired_share` 0.2): gate `improved` |
 | transfer (open book, unseen documents) | base 0.862, candidate 0.917; 21 wins, 10 losses: inconclusive |
-| retention (24 anchors) | base 0.891, candidate 0.578; 9 losses: not improved |
+| retention (24 anchors) | base 0.891, candidate 0.578 (arithmetic 1.000 to 0.833, format 0.781 to 0.323); 9 losses: gate `regressed` |
 | release | not promoted |
 
 The student learned the documents: held-out questions about them went from
-8% to 53% answered correctly, 78 tasks won against 7 lost. The release gate
-still refused, for two reasons it is right to hold to: a quarter of the exam
-tasks had no attempt both arms decided, more than `max_unpaired_share` 0.2
-allows, and retention fell by a third despite replay at 0.3, so three epochs
-over 449 records cost more general skill than the replay protects. The
-retention result carries no per-kind rates (`by_kind` is null), which the
-`evaluation.paired` revision that reports them should have written.
+8% to 53% answered correctly, 78 tasks won against 7 lost, and the target
+gate passed (`release.json`: `target: improved`). The release was refused on
+retention alone (`retention: regressed`): format anchors fell from 0.781 to
+0.323 and arithmetic from 1.000 to 0.833. The training record shows why:
+replay was mixed at the stated share 0.3, but three epochs at one record per
+step drove the train loss to 0.0045 against a held-out 0.80, and the model
+took on the one-sentence style of the SFT answers; each replay record was
+drawn about eleven times. The 29 unpaired tasks are code-verifier abstentions
+on references their verifier cannot grade (arithmetic references such as "11
+galleries", format references that are no line count), the same in both arms.
 
 ### Defects a run against local models found
 
