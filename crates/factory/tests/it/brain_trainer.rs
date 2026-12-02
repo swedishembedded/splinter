@@ -361,6 +361,14 @@ fn a_step_consumes_grad_accum_records_on_every_rank() {
 /// How a supervised stage trained over `validation_records` (none: an empty
 /// file) was sent to brain, and what its report says of the monitoring.
 fn monitored_by(validation_records: usize) -> (serde_json::Value, serde_json::Value) {
+    monitored_over(Some(validation_records)).unwrap()
+}
+
+/// [`monitored_by`] where `None` leaves the validation file unwritten, so the
+/// trainer cannot read it.
+fn monitored_over(
+    validation_records: Option<usize>,
+) -> Result<(serde_json::Value, serde_json::Value), splinter_factory::training::TrainError> {
     let dir = tempfile::tempdir().unwrap();
     let store = dir.path().join("artifacts");
     std::fs::create_dir_all(&store).unwrap();
@@ -376,33 +384,39 @@ fn monitored_by(validation_records: usize) -> (serde_json::Value, serde_json::Va
         dir.path().join("validation.jsonl"),
     );
     records(&train);
-    if validation_records == 0 {
-        std::fs::write(&validation, "").unwrap();
-    } else {
-        records_of(&validation, validation_records);
+    match validation_records {
+        None => {}
+        Some(0) => std::fs::write(&validation, "").unwrap(),
+        Some(records) => records_of(&validation, records),
     }
     let out = dir.path().join("lora-r4-abc");
     std::fs::create_dir_all(&out).unwrap();
     let params = json!({"rank": 4, "steps": 4, "eval_every": 2, "patience": 2});
-    let trained = trainer
-        .train(&TrainRequest {
-            base: &base,
-            method: "lora",
-            params: &params,
-            objective: "sft",
-            train: &train,
-            validation: &validation,
-            replay: &[],
-            replay_share: None,
-            seed: std::process::id().into(),
-            thinking: false,
-            resume_key: "lora-r4-abc",
-            out: &out,
-            start: None,
-        })
-        .unwrap();
+    let trained = trainer.train(&TrainRequest {
+        base: &base,
+        method: "lora",
+        params: &params,
+        objective: "sft",
+        train: &train,
+        validation: &validation,
+        replay: &[],
+        replay_share: None,
+        seed: std::process::id().into(),
+        thinking: false,
+        resume_key: "lora-r4-abc",
+        out: &out,
+        start: None,
+    })?;
     let job = service.jobs().created().last().unwrap().clone();
-    (job, trained.report)
+    Ok((job, trained.report))
+}
+
+/// A validation file that cannot be read is an error naming it, not a run
+/// that silently watches nothing: an empty file is the case of no records.
+#[test]
+fn a_validation_file_that_cannot_be_read_fails_the_run_naming_it() {
+    let why = monitored_over(None).unwrap_err().to_string();
+    assert!(why.contains("validation.jsonl"), "{why}");
 }
 
 /// Watching the validation records needs some: with none, brain refuses a job

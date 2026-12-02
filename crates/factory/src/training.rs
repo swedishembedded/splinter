@@ -579,7 +579,12 @@ impl Trainer for BrainTrainer {
         }
         let validation_records = std::fs::read_to_string(request.validation)
             .map(|text| text.lines().filter(|line| !line.trim().is_empty()).count())
-            .unwrap_or(0);
+            .map_err(|e| {
+                TrainError(format!(
+                    "brain trainer: cannot read the validation records {}: {e}",
+                    request.validation.display()
+                ))
+            })?;
         let validation_empty = validation_records == 0;
         let held_out = if validation_empty {
             request.train
