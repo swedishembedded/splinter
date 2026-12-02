@@ -25,6 +25,13 @@ pub(super) fn reference_number(reference: &str) -> Option<(f64, usize)> {
     sole_number(reference)
 }
 
+/// Whether `c` is a dash or a minus sign. A number that follows one the
+/// reader takes no sign from is the other end of a range or part of a name,
+/// and no quote can say which.
+fn is_dash(c: char) -> bool {
+    matches!(c, '-' | '\u{2010}'..='\u{2015}' | '\u{2212}')
+}
+
 /// Where the number of `quote` is written in `text`, at each place the quote
 /// occurs word for word as that number: neither it nor a number or word of
 /// `text` is cut short (`5` is not in `250` or `UART-2`, `40 m` is not in
@@ -46,6 +53,7 @@ pub(super) fn quote_sites(text: &str, quote: &str, value: f64) -> Vec<Range<usiz
                         .chars()
                         .next()
                         .is_some_and(char::is_alphanumeric));
+            let after_a_dash = text[..span.start].chars().next_back().is_some_and(is_dash);
             if cuts_word {
                 return None;
             }
@@ -55,6 +63,7 @@ pub(super) fn quote_sites(text: &str, quote: &str, value: f64) -> Vec<Range<usiz
             match (touching.next(), touching.next()) {
                 (Some(n), None)
                     if span.start <= n.bytes.start
+                        && !after_a_dash
                         && n.bytes.end <= span.end
                         && (n.value - value).abs() <= 1e-9 * value.abs().max(1.0) =>
                 {

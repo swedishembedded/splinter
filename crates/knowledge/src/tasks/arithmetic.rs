@@ -23,8 +23,13 @@
 //!   least one occurs in the cited sections;
 //! * a quote's unit is the token beside its number where the quote occurs in
 //!   the source, as written (`mA`, `mA·h`, `m/s`, `m2`; `5 MW` is no `5 mW`).
-//!   A sum or difference needs the identical token on every operand or none
-//!   on any: `40 mA` and `2 A` are refused, with no scaling, and a bare number
+//!   A number with no token beside it has no known unit in a table row, after
+//!   a bracketed unit or a label with a colon, or in a sentence with a unit
+//!   elsewhere, and is a bare count only in plain prose with no unit in its
+//!   sentence (a qualifier such as `typ` or `max` is no unit). A number
+//!   that follows a dash the reader takes no sign from (`5-12 V`) is no
+//!   quote. A sum or difference needs the identical token on every operand
+//!   or none on any: `40 mA` and `2 A` are refused, with no scaling, and a bare number
 //!   does not join a united one. A product or quotient takes any units; its
 //!   result has a unit only as a count times one united operand, a united
 //!   operand over a count, or a quotient of identical units (a pure number);
@@ -405,6 +410,8 @@ fn quoted(quote: &str, sections: &[String], question: &str) -> Result<Quoted, St
     }
 }
 
+#[cfg(test)]
+mod context_tests;
 #[cfg(test)]
 mod question_tests;
 #[cfg(test)]

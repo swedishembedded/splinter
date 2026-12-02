@@ -16,16 +16,20 @@
 
 use std::ops::Range;
 
+use splinter_core::numbers::written_numbers;
+
 /// The unit a value is stated in.
 #[derive(Clone, Debug, PartialEq)]
 pub(super) enum Unit {
-    /// A pure number: a count, a constant, a quote with no unit beside it,
-    /// or the quotient of one unit by itself.
+    /// A pure number: a count, a constant, a quote with no unit beside it in
+    /// plain prose with none in its sentence, or the quotient of one unit by
+    /// itself.
     Pure,
     /// The token beside the number in the source (`mA`, `mA·h`, `m/s`, `m2`).
     Token(String),
     /// The unit of a product or quotient of different units, which no rule
-    /// here names.
+    /// here names, and of a quote whose unit the text writes elsewhere than
+    /// beside it (a table's column, a header, a bracket).
     Unknown,
 }
 
@@ -66,27 +70,101 @@ pub(super) fn join(op: char, a: &Unit, b: &Unit) -> Result<Unit, String> {
     })
 }
 
-/// The unit token beside the number written at `number` in `text`: the word
-/// after it (past one space), kept whole (`mA·h`, `m/s`, `V/m`, `m2`), or the
-/// currency symbol before it. `None` where nothing stands beside it.
-pub(super) fn beside(text: &str, number: &Range<usize>) -> Unit {
-    let starts_token = |c: char| c.is_alphabetic() || matches!(c, '%' | '\u{b0}');
-    let in_token = |c: char| {
-        c.is_alphanumeric() || matches!(c, '/' | '\u{b7}' | '\u{22c5}' | '^' | '%' | '\u{b0}')
-    };
+/// Words written beside a number that qualify it and are no unit: `40 typ`.
+const QUALIFIERS: [&str; 9] = [
+    "typ", "typical", "max", "maximum", "min", "minimum", "nom", "nominal", "approx",
+];
+
+/// The characters a unit token starts with and continues with.
+fn starts_token(c: char) -> bool {
+    c.is_alphabetic() || matches!(c, '%' | '\u{b0}')
+}
+
+fn in_token(c: char) -> bool {
+    c.is_alphanumeric() || matches!(c, '/' | '\u{b7}' | '\u{22c5}' | '^' | '%' | '\u{b0}')
+}
+
+/// The unit written beside the number at `number` in `text`: the word after
+/// it (past one space), kept whole (`mA\u{b7}h`, `m/s`, `V/m`, `m2`), or a
+/// currency symbol before it. A qualifier (`typ`, `max`) is no unit.
+fn written_beside(text: &str, number: &Range<usize>) -> Option<String> {
     let rest = &text[number.end..];
     let rest = rest
         .strip_prefix([' ', '\u{a0}', '\u{2009}', '\u{202f}'])
         .unwrap_or(rest);
     if rest.chars().next().is_some_and(starts_token) {
         let token: String = rest.chars().take_while(|c| in_token(*c)).collect();
-        return Unit::Token(token.trim_end_matches('/').to_string());
+        let token = token.trim_end_matches('/');
+        let qualifier = QUALIFIERS.contains(&token.to_lowercase().as_str());
+        return (!qualifier).then(|| token.to_string());
     }
     text[..number.start]
         .chars()
         .next_back()
         .filter(|c| matches!(c, '$' | '\u{20ac}' | '\u{a3}' | '\u{a5}'))
-        .map_or(Unit::Pure, |symbol| Unit::Token(symbol.to_string()))
+        .map(|symbol| symbol.to_string())
+}
+
+/// The bytes of the sentence of `text` that holds `at`: a line, cut at a
+/// `.`, `?`, `!` or `;` that whitespace or the end follows.
+fn sentence_around(text: &str, at: usize) -> Range<usize> {
+    let line_start = text[..at].rfind('\n').map_or(0, |i| i + 1);
+    let line_end = text[at..].find('\n').map_or(text.len(), |i| at + i);
+    let ends = |i: usize, c: char| {
+        matches!(c, '.' | '?' | '!' | ';')
+            && text[i + 1..line_end]
+                .chars()
+                .next()
+                .is_none_or(char::is_whitespace)
+    };
+    let start = text[line_start..at]
+        .char_indices()
+        .rfind(|(i, c)| ends(line_start + i, *c))
+        .map_or(line_start, |(i, _)| line_start + i + 1);
+    let end = text[at..line_end]
+        .char_indices()
+        .find(|(i, c)| ends(at + i, *c))
+        .map_or(line_end, |(i, _)| at + i + 1);
+    start..end
+}
+
+/// Whether the number at `number` stands where its unit is written
+/// elsewhere: in a table row (a line with `|` or a tab), after a bracketed
+/// unit or a label ending in a colon, or in a sentence that has a unit
+/// beside another number or in brackets.
+fn unit_is_written_elsewhere(text: &str, number: &Range<usize>) -> bool {
+    let sentence = sentence_around(text, number.start);
+    let line_start = text[..number.start].rfind('\n').map_or(0, |i| i + 1);
+    let line_end = text[number.end..]
+        .find('\n')
+        .map_or(text.len(), |i| number.end + i);
+    if text[line_start..line_end].contains(['|', '\t']) {
+        return true;
+    }
+    if text[sentence.clone()].contains(['(', ')', '[', ']'])
+        || text[sentence.start..number.start].contains(':')
+    {
+        return true;
+    }
+    written_numbers(text).iter().any(|other| {
+        other.bytes != *number
+            && sentence.start <= other.bytes.start
+            && other.bytes.end <= sentence.end
+            && written_beside(text, &other.bytes).is_some()
+    })
+}
+
+/// The unit of the number written at `number` in `text`: the token beside it
+/// ([`written_beside`]); where none is, no unit when the number stands in
+/// plain prose with no unit in its sentence (a count), and otherwise an
+/// unknown one: a table's column, a header or a bracket holds it, and which
+/// one is not read.
+pub(super) fn beside(text: &str, number: &Range<usize>) -> Unit {
+    match written_beside(text, number) {
+        Some(token) => Unit::Token(token),
+        None if unit_is_written_elsewhere(text, number) => Unit::Unknown,
+        None => Unit::Pure,
+    }
 }
 
 /// Whether `unit` is what a question asks the answer in: a percentage is a
