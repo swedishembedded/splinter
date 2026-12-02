@@ -48,7 +48,8 @@
 //!   question that asks nothing is refused; the working's last operation is
 //!   the one the clause names first ([`question`]);
 //! * the result equals the reference at the precision the reference states:
-//!   `0.333` is `1/3`.
+//!   `0.333` is `1/3`; a reference written with an exponent or a scale word
+//!   (`1.0e-6`, `2 million`) is refused, since its decimals are its mantissa's.
 //!
 //! Numbers are read as a table writes them by the one reader every grader
 //! shares ([`splinter_core::numbers`]): a dot is a decimal point, a comma
@@ -293,8 +294,7 @@ pub fn check(
     sections: &[String],
     question: &str,
 ) -> Result<(), String> {
-    let (wanted, decimals) =
-        reference_number(reference).ok_or_else(|| format!("{reference:?} is not a number"))?;
+    let (wanted, decimals) = reference_number(reference)?;
     let reference = reference.trim();
     let Some(working) = working.map(str::trim).filter(|w| !w.is_empty()) else {
         return Err(format!(

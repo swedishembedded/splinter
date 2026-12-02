@@ -127,3 +127,20 @@ fn a_unit_the_clause_asks_the_answer_in_is_the_unit_of_the_result() {
         assert!(found.is_ok(), "{question}: {found:?}");
     }
 }
+
+#[test]
+fn a_reference_written_with_an_exponent_or_a_scale_word_is_refused() {
+    let ratio = "What is the ratio of the idle draw to the full-load draw?";
+    let working = "'40 mA' / '900 mA'";
+    assert!(asked(working, "0.0444", ratio).is_ok());
+    // The decimals of `1.0e-6` are one, which would admit 0.0444 within 0.05.
+    for reference in ["1.0e-6", "1e-6", "0.0444e0", "0.0000444 million"] {
+        let found = asked(working, reference, ratio);
+        assert!(
+            found
+                .as_ref()
+                .is_err_and(|why| why.contains("exponent or a scale word")),
+            "{reference}: {found:?}"
+        );
+    }
+}

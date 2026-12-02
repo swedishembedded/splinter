@@ -20,9 +20,19 @@ pub fn operands(text: &str) -> Vec<f64> {
     splinter_core::numbers::numbers(text)
 }
 
-/// The number a reference states and the decimals it writes.
-pub(super) fn reference_number(reference: &str) -> Option<(f64, usize)> {
-    sole_number(reference)
+/// The number a reference states and the decimals it writes. A reference
+/// written with an exponent or a scale word is refused: its decimals are those
+/// of its mantissa, which say nothing of the precision of its value.
+pub(super) fn reference_number(reference: &str) -> Result<(f64, usize), String> {
+    let (value, decimals) =
+        sole_number(reference).ok_or_else(|| format!("{reference:?} is not a number"))?;
+    if reference.chars().any(char::is_alphabetic) {
+        return Err(format!(
+            "the reference {reference:?} is written with an exponent or a scale word: write it \
+             out in digits"
+        ));
+    }
+    Ok((value, decimals))
 }
 
 /// Whether `c` is a dash or a minus sign. A number that follows one the
