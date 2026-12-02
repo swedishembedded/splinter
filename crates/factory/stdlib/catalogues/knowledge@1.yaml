@@ -31,18 +31,18 @@ kinds:
   - name: unanswerable
     brief: >-
       Write up to {count} questions about a matter the sections treat, each asking for one detail
-      the sections never give: a figure, a date, a name or a reason. The reference says what the sections do state about the
-      matter, in their own words, and then that they do not give the detail asked for. Cite the
-      section that treats the matter, and quote the passage that comes closest to the detail
-      word for word.
+      the sections never give: a figure, a date, a name or a reason. The reference says what the
+      sections do state about the matter, in their own words, and then that they do not give the
+      detail asked for. Cite the section that treats the matter, and quote the passage that comes
+      closest to the detail word for word.
     answer: text
     verifiers: [judged, grounding]
   - name: false-premise
     brief: >-
       Write up to {count} questions that rest on a premise the sections contradict: a wrong
       figure, date, name, cause or order of events, stated as fact inside the question. The
-      reference corrects the premise by
-      stating, in the sections' own words, what they say instead. Cite the section that
-      contradicts the premise, and quote the contradicting passage word for word.
+      reference corrects the premise by stating, in the sections' own words, what they say
+      instead. Cite the section that contradicts the premise, and quote the contradicting passage
+      word for word.
     answer: text
     verifiers: [judged, grounding]
