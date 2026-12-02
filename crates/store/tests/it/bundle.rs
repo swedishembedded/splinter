@@ -14,7 +14,7 @@
 use std::fs;
 use std::path::Path;
 
-use splinter_store::bundle::{pack_directory, unpack_directory};
+use splinter_store::bundle::{pack_directory, pack_tree, unpack_directory};
 
 fn directory(root: &Path, name: &str, files: &[(&str, &[u8])]) -> std::path::PathBuf {
     let dir = root.join(name);
@@ -72,4 +72,54 @@ fn what_is_not_a_flat_directory_or_a_bundle_is_refused() {
     fs::write(&bundle, bytes).unwrap();
     assert!(unpack_directory(&bundle, &root.path().join("cut")).is_err());
     assert!(!root.path().join("cut").exists());
+}
+
+/// Spec: a directory tree packs into one plain ustar file, every regular file
+/// under it a member at its relative path in path order, the files a caller
+/// skips left out; a standard tar lists exactly those members.
+#[test]
+fn a_tree_packs_into_ustar_by_relative_path_leaving_out_what_is_skipped() {
+    let root = tempfile::tempdir().unwrap();
+    let dir = directory(
+        root.path(),
+        "dataset",
+        &[
+            ("samples.jsonl", b"{}\n"),
+            ("dataset.json", b"{}"),
+            ("manifest.json", b"record"),
+        ],
+    );
+    fs::create_dir_all(dir.join("images")).unwrap();
+    fs::write(dir.join("images").join("b.jpg"), [1u8; 700]).unwrap();
+    fs::write(dir.join("images").join("a.jpg"), [2u8; 10]).unwrap();
+    let out = root.path().join("dataset.tar");
+    let files = pack_tree(&dir, &out, &|p: &Path| p == Path::new("manifest.json")).unwrap();
+    assert_eq!(
+        files,
+        vec![
+            "dataset.json",
+            "images/a.jpg",
+            "images/b.jpg",
+            "samples.jsonl"
+        ]
+    );
+    let listed = std::process::Command::new("tar")
+        .arg("-tf")
+        .arg(&out)
+        .output()
+        .unwrap();
+    assert!(listed.status.success());
+    assert_eq!(
+        String::from_utf8(listed.stdout)
+            .unwrap()
+            .lines()
+            .collect::<Vec<_>>(),
+        files
+    );
+    assert!(pack_tree(
+        &root.path().join("missing"),
+        &root.path().join("x.tar"),
+        &|_: &Path| false
+    )
+    .is_err());
 }

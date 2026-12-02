@@ -90,3 +90,4 @@ pub mod task_ops;
 pub mod templates;
 pub mod training;
 pub mod tree;
+pub mod vision_ops;

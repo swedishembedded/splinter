@@ -127,3 +127,74 @@ fn walk(dir: &std::path::Path) -> Vec<std::path::PathBuf> {
     }
     out
 }
+
+/// `vision.pack` hands brain the dataset as one archive by digest: its members
+/// are the dataset's own files at their relative paths, never the
+/// controller's records, and the job is recorded in the product.
+#[test]
+fn a_dataset_is_packed_by_brain_from_an_archive_of_its_files() {
+    let dir = tempfile::tempdir().unwrap();
+    let store = dir.path().join("artifacts");
+    std::fs::create_dir_all(&store).unwrap();
+    let mut script = JobScript::over(store.clone());
+    script.other_trainers = vec![("brain/train".into(), "vision_pack".into())];
+    let service = ScriptedEndpoint::start(vec![])
+        .with_capabilities(serde_json::json!([{"model": "brain/train", "action": "vision_pack", "params": [{"name": "archive_digest"}]}]))
+        .with_training(script);
+    let endpoints = BrainEndpoints::new(vec![service.url()], SCRIPTED_KEY)
+        .unwrap()
+        .with_artifact_store(ArtifactStore::open(&store).unwrap())
+        .with_refused_wait(Duration::from_millis(10));
+    let trainer = BrainTrainer::new(endpoints, dir.path().join("models"));
+    let recipe = "schema: splinter.recipe/v2
+name: pack
+inputs:
+  plates: { kind: files, path: plates }
+stages:
+  - id: shard
+    uses: vision.pack
+    inputs: { dataset: $inputs.plates }
+outputs: { shard: $stages.shard.shard }
+";
+    let repo = Repo::new();
+    repo.write("plates/dataset.json", "{}");
+    repo.write("plates/samples.jsonl", "{}\n");
+    repo.write("plates/images/a.jpg", "jpeg");
+    let resolved = resolve(&repo.root, recipe, connections()).unwrap();
+    let backend = FakeBackend::with(Trial::Pass);
+    let services = Services {
+        backend: &backend,
+        trainer: Some(&trainer),
+        models: None,
+        variables: None,
+        online: None,
+        build: splinter_core::build::BuildInfo::this_executable(),
+    };
+    let run_dir = dir.path().join("run");
+    let mut factory = Factory::open(&resolved, &run_dir, services, "test").unwrap();
+    factory.run().unwrap();
+    drop(factory);
+    let created = service.jobs().created();
+    assert_eq!(created.len(), 1, "{created:?}");
+    let digest = created[0]["archive_digest"].as_str().unwrap().to_string();
+    let archive = walk(&store)
+        .into_iter()
+        .find(|p| p.to_string_lossy().contains(&digest))
+        .expect("the archive is in the store by its digest");
+    let listed = std::process::Command::new("tar")
+        .arg("-tf")
+        .arg(&archive)
+        .output()
+        .unwrap();
+    assert_eq!(
+        String::from_utf8(listed.stdout)
+            .unwrap()
+            .lines()
+            .collect::<Vec<_>>(),
+        ["dataset.json", "images/a.jpg", "samples.jsonl"]
+    );
+    assert!(
+        walk(&run_dir).iter().any(|p| p.ends_with("job.json")),
+        "the product records its job"
+    );
+}

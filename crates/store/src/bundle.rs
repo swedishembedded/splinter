@@ -99,6 +99,70 @@ pub fn pack_directory(dir: &Path, out: &Path) -> Result<Packed, StoreError> {
     })
 }
 
+/// Packs every regular file under `dir`, subdirectories included, into the
+/// single plain ustar file `out` at its path relative to `dir` (`/`-separated,
+/// in path order), leaving out the files `skip` names by that relative path:
+/// how a directory (a dataset) crosses a boundary that moves one file, a
+/// service's artifact store. The files stream into `out` as they are read.
+/// Returns the members' paths. Refuses a link, a path ustar cannot hold and a
+/// tree with nothing to pack.
+pub fn pack_tree(
+    dir: &Path,
+    out: &Path,
+    skip: &dyn Fn(&Path) -> bool,
+) -> Result<Vec<String>, StoreError> {
+    const WHAT: &str = "archive";
+    let mut files: Vec<(String, PathBuf)> = Vec::new();
+    let mut dirs = vec![dir.to_path_buf()];
+    while let Some(d) = dirs.pop() {
+        for entry in fs::read_dir(&d).map_err(|e| io_failure(WHAT, &d, &e))? {
+            let entry = entry.map_err(|e| io_failure(WHAT, &d, &e))?;
+            let path = entry.path();
+            let kind = entry.file_type().map_err(|e| io_failure(WHAT, &path, &e))?;
+            let relative = path.strip_prefix(dir).unwrap_or(&path).to_path_buf();
+            if kind.is_dir() {
+                dirs.push(path);
+            } else if kind.is_file() {
+                if !skip(&relative) {
+                    let name = relative
+                        .to_str()
+                        .map(|s| s.replace(std::path::MAIN_SEPARATOR, "/"))
+                        .ok_or_else(|| {
+                            refused(WHAT, format!("{} is not a UTF-8 path", path.display()))
+                        })?;
+                    files.push((name, path));
+                }
+            } else {
+                return Err(refused(
+                    WHAT,
+                    format!("{} is neither a file nor a directory", path.display()),
+                ));
+            }
+        }
+    }
+    if files.is_empty() {
+        return Err(refused(
+            WHAT,
+            format!("{} holds no file to pack", dir.display()),
+        ));
+    }
+    files.sort();
+    let pending = out.with_extension("pending");
+    let written = (|| -> io::Result<()> {
+        let mut tar = Writer::new(BufWriter::new(fs::File::create(&pending)?));
+        for (name, path) in &files {
+            tar.member(name, fs::metadata(path)?.len(), fs::File::open(path)?)?;
+        }
+        tar.finish()?.flush()
+    })();
+    if let Err(e) = written {
+        let _ = fs::remove_file(&pending);
+        return Err(io_failure(WHAT, out, &e));
+    }
+    fs::rename(&pending, out).map_err(|e| io_failure(WHAT, out, &e))?;
+    Ok(files.into_iter().map(|(name, _)| name).collect())
+}
+
 /// Unpacks `bundle` into `dest`, which must not exist yet; it is created, and
 /// removed again when the bundle is not one [`pack_directory`] wrote. Returns
 /// the file names in the order they were stored.

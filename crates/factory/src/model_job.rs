@@ -177,6 +177,24 @@ const PRODUCT_RECORDS: [&str; 3] = [
     splinter_core::factory::items::ITEMS_FILE,
 ];
 
+/// Where a product's content is: `files/` for a captured input, else the
+/// product itself, beside the controller's records ([`is_record`]).
+pub(crate) fn content_dir(product: &std::path::Path) -> PathBuf {
+    if product.join("files").is_dir() {
+        product.join("files")
+    } else {
+        product.to_path_buf()
+    }
+}
+
+/// Whether `relative` (a path inside a product's content directory) is one of
+/// the controller's own records rather than content.
+pub(crate) fn is_record(relative: &std::path::Path) -> bool {
+    PRODUCT_RECORDS
+        .iter()
+        .any(|r| relative == std::path::Path::new(r))
+}
+
 /// `path` when it is a file; when it is a product, its one content file (under
 /// `files/` for a captured input, else beside the controller's records);
 /// else what it holds.
@@ -184,21 +202,14 @@ fn one_file(path: &std::path::Path) -> Result<PathBuf, String> {
     if path.is_file() {
         return Ok(path.to_path_buf());
     }
-    let content = if path.join("files").is_dir() {
-        path.join("files")
-    } else {
-        path.to_path_buf()
-    };
+    let content = content_dir(path);
     let mut found = Vec::new();
     let mut dirs = vec![content.clone()];
     while let Some(dir) = dirs.pop() {
         let entries = std::fs::read_dir(&dir).map_err(|e| format!("{}: {e}", dir.display()))?;
         for entry in entries.flatten() {
             let p = entry.path();
-            let record = dir == content
-                && PRODUCT_RECORDS
-                    .iter()
-                    .any(|r| p.file_name().is_some_and(|n| n == *r));
+            let record = dir == content && p.strip_prefix(&content).is_ok_and(is_record);
             if p.is_dir() {
                 dirs.push(p);
             } else if p.is_file() && !record {
