@@ -59,6 +59,12 @@ pub trait OperationSpec: Send + Sync {
     fn sends_document_text(&self) -> bool {
         false
     }
+    /// Whether its product may say that it ended the run where it stood
+    /// (a `halted.json` file): only such an operation's halt blocks the
+    /// stages that wait for it; the file of any other operation is a product.
+    fn may_halt(&self) -> bool {
+        false
+    }
     /// Its implementation, when the controller runs it as a plain
     /// computation ([`Execute`]); only such an operation runs once per item.
     fn executor(&self) -> Option<&dyn Execute> {

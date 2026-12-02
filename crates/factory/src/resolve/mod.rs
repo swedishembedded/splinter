@@ -301,6 +301,7 @@ pub(super) fn resolve_scheduled(
                 foreach: s.foreach.clone(),
                 concurrency: scheduled_concurrency(s, execution, &slots_of),
                 tolerate_failed_items: s.tolerate_failed_items,
+                after: s.after.clone(),
             })
             .collect(),
     };

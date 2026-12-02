@@ -53,6 +53,9 @@ fn params(value: &Value) -> Result<FloorParams, String> {
 }
 
 impl OperationSpec for Floor {
+    fn may_halt(&self) -> bool {
+        true
+    }
     fn descriptor(&self) -> OperationDescriptor {
         OperationDescriptor {
             schema: OPERATION_SCHEMA.into(),

@@ -34,6 +34,9 @@ pub struct PlannedStage {
     pub revision: u32,
     /// The keys of the stages it consumes.
     pub depends_on: Vec<String>,
+    /// The part of `depends_on` that is an ordering by the recipe's `after`.
+    #[serde(skip)]
+    pub after: Vec<String>,
     /// What it will do, for a person.
     pub work: String,
     /// Each input port's sources.

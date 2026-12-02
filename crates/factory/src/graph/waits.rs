@@ -20,7 +20,8 @@ use super::{Compiler, Scope, StageSpec};
 use crate::recipe::ModelRef;
 
 impl Compiler<'_> {
-    /// The expanded ids of the stages `stage` names in `after`, those a false
+    /// The compiled ids of the stages `stage` names in `after` (a subrecipe's
+    /// are all its stages), those a false
     /// `when:` left out excepted; a name that is no stage above it is a problem.
     pub(super) fn waited_for(
         &mut self,
@@ -35,7 +36,8 @@ impl Compiler<'_> {
                 continue;
             }
             if other != id && plain_name(name) && self.ports.contains_key(&other) {
-                waited.push(other);
+                // A subrecipe that expanded into no stage leaves nothing to wait for.
+                waited.extend(self.compiled_stages_of(&other));
             } else {
                 self.problems.push(format!(
                     "stage {id}: after: {name:?} is not a stage above this one in its recipe"
@@ -43,6 +45,36 @@ impl Compiler<'_> {
             }
         }
         waited
+    }
+
+    /// The compiled stages `other` stands for: itself, or, for a subrecipe
+    /// stage (which expands into stages `other.*` and has no stage of its
+    /// own), every stage it expanded into.
+    fn compiled_stages_of(&self, other: &str) -> Vec<String> {
+        let nested = format!("{other}.");
+        self.stages
+            .iter()
+            .map(|s| s.id.as_str())
+            .filter(|id| *id == other || id.starts_with(&nested))
+            .map(str::to_owned)
+            .collect()
+    }
+
+    /// Refuses a plan in which a stage depends on an id that is no compiled
+    /// stage above it: the scheduler would never find it ready.
+    pub(super) fn refuse_unknown_dependencies(&mut self) {
+        let mut seen = std::collections::BTreeSet::new();
+        for stage in &self.stages {
+            for dependency in &stage.depends_on {
+                if !seen.contains(dependency.as_str()) {
+                    self.problems.push(format!(
+                        "stage {}: depends on {dependency}, which is no stage above it",
+                        stage.id
+                    ));
+                }
+            }
+            seen.insert(stage.id.as_str());
+        }
     }
 
     /// Every stage served a champion of this run (`champion:.#STAGE`) made

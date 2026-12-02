@@ -288,6 +288,9 @@ pub struct CompiledStage {
     /// The stages it consumes, and the release stages whose champion it is
     /// served (`champion:.#STAGE`).
     pub depends_on: Vec<String>,
+    /// The stages it waits for by `after` and consumes nothing of: the part of
+    /// `depends_on` that is an ordering, outside its identity.
+    pub after: Vec<String>,
     /// The model roles of the recipe it uses.
     pub models: Vec<String>,
 }
@@ -578,7 +581,12 @@ impl Compiler<'_> {
             })
             .collect();
         depends_on.remove(id);
-        depends_on.extend(self.waited_for(id, stage, scope));
+        let after: Vec<String> = self
+            .waited_for(id, stage, scope)
+            .into_iter()
+            .filter(|waited| !depends_on.contains(waited))
+            .collect();
+        depends_on.extend(after.iter().cloned());
         self.ports.insert(
             id.to_owned(),
             descriptor
@@ -598,6 +606,7 @@ impl Compiler<'_> {
             concurrency_stated: stage.concurrency.is_some(),
             tolerate_failed_items: stage.tolerate_failed_items,
             depends_on: depends_on.into_iter().collect(),
+            after,
             models,
         });
     }
@@ -773,6 +782,7 @@ pub fn compile_partly(
         }
     }
     compiler.wait_for_champions(&models);
+    compiler.refuse_unknown_dependencies();
     // Declaration order is an order in which each stage comes after what it
     // consumes: a stage consumes only stages declared above it.
     let (problems, stages) = (compiler.problems, compiler.stages);

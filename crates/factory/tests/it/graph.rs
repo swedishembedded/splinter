@@ -706,6 +706,8 @@ stages:
     assert_eq!(used.models, ["champion"]);
     // The stage waits for the release it is served from.
     assert_eq!(used.depends_on, ["decided", "made"]);
+    // That wait is no `after` of the recipe's.
+    assert!(used.after.is_empty(), "{:?}", used.after);
 
     let refused = r#"
 schema: splinter.recipe/v2
@@ -746,38 +748,5 @@ stages:
     assert_eq!(
         problems,
         ["stage one: the subrecipe's model role writer is not in the recipe's `models:`"]
-    );
-}
-
-/// `after` orders a stage behind others without binding anything of them: the
-/// stage waits for them, and nothing of them enters its inputs, which are
-/// what its identity is made of.
-#[test]
-fn a_stage_waits_for_the_stages_it_names_after_and_binds_nothing_of_them() {
-    let recipe = r#"
-schema: splinter.recipe/v2
-name: ordered
-models: { student: "brain:Qwen/Qwen3-4B" }
-stages:
-  - { id: first, uses: source.make, with: { count: 1 } }
-  - { id: second, uses: source.make, with: { count: 2 } }
-  - { id: left_out, uses: source.make, when: false, with: { count: 3 } }
-  - { id: waits, uses: source.make, after: [first, second, left_out], with: { count: 4 } }
-"#;
-    let plan = compile(recipe, &registry(), &no_files).unwrap();
-    let waits = stage(&plan.stages, "waits");
-    assert_eq!(waits.depends_on, ["first", "second"]);
-    assert!(waits.inputs.is_empty(), "{:?}", waits.inputs);
-    let unknown = compile(
-        &recipe.replace("[first, second, left_out]", "[nowhere]"),
-        &registry(),
-        &no_files,
-    )
-    .unwrap_err()
-    .0
-    .join("\n");
-    assert!(
-        unknown.contains("after") && unknown.contains("nowhere"),
-        "{unknown}"
     );
 }

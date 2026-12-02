@@ -449,6 +449,11 @@ struct Builtin<P> {
 }
 
 impl<P: JsonSchema + DeserializeOwned + Send + Sync> OperationSpec for Builtin<P> {
+    /// A trainer below its record floor commits no candidate and says so.
+    fn may_halt(&self) -> bool {
+        self.name == names::TRAIN
+    }
+
     fn descriptor(&self) -> OperationDescriptor {
         OperationDescriptor {
             schema: OPERATION_SCHEMA.into(),

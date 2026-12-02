@@ -209,9 +209,19 @@ impl Factory<'_> {
                 match result {
                     Ok(entry) => {
                         ledger.completed.insert(stages[index].key.as_str());
-                        // Any product may say that it ended the run: a
-                        // trainer below its record floor, a floor stage.
-                        if let Some(reason) = super::training::halted(&self.view(&entry.key)) {
+                        // The product of an operation that declares it may halt
+                        // says that it ended the run: a trainer below its record
+                        // floor, a floor stage. Another operation's file of that
+                        // name is only a product.
+                        let may_halt = self
+                            .resolved
+                            .registry
+                            .get(&stages[index].operation)
+                            .is_some_and(|operation| operation.may_halt());
+                        if let Some(reason) = may_halt
+                            .then(|| super::training::halted(&self.view(&entry.key)))
+                            .flatten()
+                        {
                             ledger.halted.push(Halted {
                                 stage: entry.key.clone(),
                                 reason,
@@ -241,9 +251,22 @@ impl Factory<'_> {
                 Some(entry) => kept.push(entry),
                 // A stage that depends on a halted one is not part of the run.
                 None if ledger.blocked.contains(stage.key.as_str()) => {}
-                // Unreachable for a plan in dependency order, which the
-                // compiler guarantees.
-                None => return Err(stage_error(&stage.key, "never had its inputs committed")),
+                // The compiler refuses a dependency that is no stage above
+                // its own, so a stage left over has a dependency that was
+                // neither completed nor halted: a stage that ran and left no
+                // entry.
+                None => {
+                    let unmet: Vec<&str> = stage
+                        .depends_on
+                        .iter()
+                        .map(String::as_str)
+                        .filter(|d| !ledger.completed.contains(d))
+                        .collect();
+                    return Err(stage_error(
+                        &stage.key,
+                        format!("never ran: it waits for {}", unmet.join(", ")),
+                    ));
+                }
             }
         }
         Ok((kept, StagesAtOnce { bound, most }, ledger.halted))
