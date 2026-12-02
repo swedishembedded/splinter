@@ -23,6 +23,7 @@ fn the_registry_holds_exactly_the_documented_operations() {
         "collection.flatten",
         "dataset.export",
         "dataset.extend",
+        "dataset.floor",
         "dataset.import",
         "dataset.project",
         "dataset.rlvr",
