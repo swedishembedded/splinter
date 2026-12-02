@@ -18,6 +18,7 @@ use std::collections::BTreeSet;
 
 use crate::gates::answer_numbers_traceable;
 use splinter_core::text::words;
+use splinter_eval::verifiers::form::numbers;
 
 /// Words too common to show that a text is supported.
 pub const STOPWORDS: &[&str] = &[
@@ -76,9 +77,72 @@ pub fn content_words(text: &str) -> BTreeSet<String> {
         .collect()
 }
 
+/// Two numbers closer than this are one number, as the final-number verifier
+/// compares them.
+const NUMBER_TOLERANCE: f64 = 1e-9;
+
+/// The most numbers of a text whose every subset sum is tried.
+const MAX_SUMMED: usize = 12;
+
+/// How a number `reference` stands to the numbers `evidence` states.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Computation {
+    /// The evidence states the number itself: answering is a lookup.
+    Stated,
+    /// The number is the sum of two or more of the numbers the evidence
+    /// states, or the difference, product or quotient of two of them.
+    Derived,
+    /// No such combination gives it.
+    Unrelated,
+}
+
+/// How `reference` stands to the numbers `evidence` states; `None` when the
+/// reference is not a number.
+#[must_use]
+pub fn computation(reference: &str, evidence: &str) -> Option<Computation> {
+    let wanted = reference.trim().parse::<f64>().ok()?;
+    let is = |value: f64| (value - wanted).abs() < NUMBER_TOLERANCE;
+    let mut stated = numbers(evidence);
+    if stated.iter().any(|&n| is(n)) {
+        return Some(Computation::Stated);
+    }
+    stated.dedup_by(|a, b| (*a - *b).abs() < NUMBER_TOLERANCE);
+    let pair = stated.iter().enumerate().any(|(at, &a)| {
+        stated.iter().enumerate().any(|(other, &b)| {
+            at != other && (is(a + b) || is(a - b) || is(a * b) || (b != 0.0 && is(a / b)))
+        })
+    });
+    let summed = &stated[..stated.len().min(MAX_SUMMED)];
+    let sum = (3..1_usize << summed.len()).any(|subset| {
+        subset.count_ones() >= 2
+            && is((0..summed.len())
+                .filter(|at| subset >> at & 1 == 1)
+                .map(|at| summed[at])
+                .sum())
+    });
+    Some(if pair || sum {
+        Computation::Derived
+    } else {
+        Computation::Unrelated
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_number_is_stated_derived_from_the_evidences_numbers_or_unrelated() {
+        let evidence = "It draws 40 mA when idle, 900 mA at full load and 3 mA asleep.";
+        let of = |reference| computation(reference, evidence);
+        assert_eq!(of("900"), Some(Computation::Stated));
+        assert_eq!(of("860"), Some(Computation::Derived), "a difference");
+        assert_eq!(of("943"), Some(Computation::Derived), "a sum of three");
+        assert_eq!(of("120"), Some(Computation::Derived), "a product");
+        assert_eq!(of("300"), Some(Computation::Derived), "a quotient");
+        assert_eq!(of("1234"), Some(Computation::Unrelated));
+        assert_eq!(of("11 galleries"), None);
+    }
 
     #[test]
     fn support_counts_content_words_and_insists_on_numbers() {

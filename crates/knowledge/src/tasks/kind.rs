@@ -473,14 +473,16 @@ fn base_kinds() -> Vec<TaskKind> {
              sentence.",
             &[Terms, Judged],
         ),
-        // The two form kinds are what an anchor suite holds a release to;
-        // generated from sources, a task of either is admitted only where its
-        // number is one the sections state.
+        // The two form kinds are what an anchor suite holds a release to. An
+        // arithmetic task is admitted only where its number is worked out
+        // from numbers the sections state; a format task's N is stated.
         text(
             "arithmetic",
-            "Write up to {count} questions, each asking for one number the sections state and \
-             each ending with: work it out, then end your reply with 'The answer is' and the \
-             number. The reference is the number alone.",
+            "Write up to {count} questions, each needing a number worked out from quantities \
+             the sections state: a total, a difference, a product or a quotient of two or more \
+             of them, never a figure they give outright. Each question names the quantities it \
+             combines and ends with: work it out, then end your reply with 'The answer is' and \
+             the number. The reference is that number alone, with no unit.",
             &[FinalNumber],
         ),
         text(

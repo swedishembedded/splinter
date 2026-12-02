@@ -267,6 +267,9 @@ pub enum Rejection {
     /// A kind whose reference is the source author's own words has a
     /// reference that is not a passage of its evidence word for word.
     NotQuoted,
+    /// A computed number's reference is not the result of combining numbers
+    /// its evidence states: it is stated outright (a lookup) or invented.
+    NotDerived,
     /// The reference is one its kind's code verifier cannot grade: every
     /// answer to the task would be abstained on, in every arm.
     Ungradable,
@@ -329,6 +332,11 @@ impl Rejection {
             Self::Ungrounded => Some(
                 "The reference must be stated by the cited evidence itself, not inferred from \
                  it or added to it.",
+            ),
+            Self::NotDerived => Some(
+                "The reference of an arithmetic task is a number the sections do not state: \
+                 ask for the sum, difference, product or quotient of quantities they do \
+                 state, and give that result alone.",
             ),
             Self::Ungradable => Some(
                 "Where a kind's reference is a number, write the number alone (\"12\", never \

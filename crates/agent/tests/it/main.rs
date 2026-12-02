@@ -29,6 +29,7 @@ mod model_tasks;
 mod object_proposer;
 mod repair;
 mod solve;
+mod task_references;
 mod task_variants;
 mod timed;
 mod tool_turn;

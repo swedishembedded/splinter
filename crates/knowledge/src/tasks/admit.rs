@@ -32,8 +32,8 @@ use crate::gates::unmarked;
 use super::dedup::{contradicts, Asked, Repeat, Seen};
 use super::generate_error::GenerateError;
 use super::generator::SourceText;
-use super::grounding::{content_words, support};
-use super::kind::{AnswerForm, Material, SolverEnvironment, TaskKind};
+use super::grounding::{computation, content_words, support, Computation};
+use super::kind::{AnswerForm, Material, SolverEnvironment, TaskKind, VerifierKind};
 use super::reply::{Candidate, Reply};
 use super::shown::{computed, shown};
 use super::verifiers::plain_verifier;
@@ -425,6 +425,9 @@ impl Admission {
         }
 
         let grounded = match kind.answer {
+            AnswerForm::Text if kind.verifiers.contains(&VerifierKind::FinalNumber) => {
+                derived_number(&candidate.reference, &texts.join("\n"))
+            }
             AnswerForm::Text => grounded_text(),
             AnswerForm::Program => self.program_passes(context, &task, &candidate)?,
             AnswerForm::Output => run_checks(context, &task, OUTPUT_CHECK, "")?,
@@ -474,6 +477,27 @@ impl Admission {
             }
         }
         Ok(Ok(()))
+    }
+}
+
+/// A final-number reference is held to be worked out: the result of
+/// combining numbers the evidence states, and not one of them, which a
+/// student would only look up. Evidence that no number of is stated cannot
+/// support one.
+fn derived_number(reference: &str, evidence: &str) -> Result<(), Refusal> {
+    match computation(reference, evidence) {
+        Some(Computation::Derived) => Ok(()),
+        Some(Computation::Stated) => Err((
+            Rejection::NotDerived,
+            format!("{reference} is a number the cited sections state outright"),
+        )),
+        _ => Err((
+            Rejection::NotDerived,
+            format!(
+                "{reference} is no sum, difference, product or quotient of numbers the cited \
+                 sections state"
+            ),
+        )),
     }
 }
 

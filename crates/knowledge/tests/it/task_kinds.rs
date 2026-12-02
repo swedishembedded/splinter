@@ -243,3 +243,22 @@ fn every_kind_graded_from_the_task_and_answer_alone_is_in_the_matrix() {
         "kinds graded by plain verifiers with no case: {missing:?}"
     );
 }
+
+/// An arithmetic task is a sum to work out, not a figure to look up: its
+/// brief asks for a number combined from stated quantities and forbids one
+/// the sections give outright.
+#[test]
+fn the_arithmetic_brief_asks_for_a_computation_and_not_a_lookup() {
+    let brief = Catalogue::builtin()
+        .get("arithmetic")
+        .unwrap()
+        .brief
+        .clone();
+    for required in [
+        "worked out from quantities",
+        "never a figure they give outright",
+    ] {
+        assert!(brief.contains(required), "{brief}");
+    }
+    assert!(!brief.contains("one number the sections state"), "{brief}");
+}

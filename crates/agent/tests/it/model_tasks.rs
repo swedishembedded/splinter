@@ -35,7 +35,7 @@ use splinter_store::sources::SourceStore;
 use splinter_store::StateRoot;
 use sven_sdk::model::ResponseFormat;
 
-const MANUAL: &str = "# Frobnicator manual
+pub(crate) const MANUAL: &str = "# Frobnicator manual
 
 The Frobnicator is a bench power controller.
 
@@ -70,7 +70,7 @@ assert clamp(0, 0, 10) == 0
 assert clamp(10, 0, 10) == 10
 ";
 
-fn kind(name: &str) -> TaskKind {
+pub(crate) fn kind(name: &str) -> TaskKind {
     Catalogue::builtin().get(name).unwrap().clone()
 }
 
@@ -133,64 +133,6 @@ async fn a_grounded_recall_task_is_admitted_and_an_ungrounded_one_rejected() {
         .generator
         .ends_with("scripted/generator-1"));
     assert_eq!(report.admitted[0].subject.as_deref(), Some("Frobnicator"));
-}
-
-/// A kind graded by a code verifier admits only a reference that verifier can
-/// grade: one it abstains on would abstain identically for every answer, and
-/// leave the task unpaired in an exam. The refusal carries advice, which the
-/// next request's brief repeats.
-#[tokio::test]
-async fn a_reference_its_kinds_code_verifier_cannot_grade_is_refused_with_advice() {
-    let scratch = Scratch::new("model-tasks-gradable");
-    let (store, _, source) = stored(&scratch, MANUAL);
-    let model = Scripted::new(vec![reply(vec![
-        about(
-            entry(
-                "How many mA does the Frobnicator draw at full load? Work it out, then end your reply with 'The answer is' and the number.",
-                "900 mA",
-                2,
-                Some("900 mA at full load"),
-            ),
-            "Frobnicator",
-        ),
-        about(
-            entry(
-                "How many mA does the Frobnicator draw when idle? Work it out, then end your reply with 'The answer is' and the number.",
-                "40",
-                2,
-                Some("40 mA when idle"),
-            ),
-            "Frobnicator",
-        ),
-    ])]);
-    let report = generator(model, store.clone(), vec![])
-        .generate(&source, &[&kind("arithmetic")])
-        .await
-        .unwrap();
-    assert_eq!(report.admitted.len(), 1, "{report:#?}");
-    assert_eq!(report.count(Rejection::Ungradable), 1, "{report:#?}");
-    let refused = report
-        .rejections
-        .iter()
-        .find(|r| r.reason == Rejection::Ungradable)
-        .unwrap();
-    assert!(refused.detail.contains("not a number"), "{refused:?}");
-    assert!(Rejection::Ungradable.advice().is_some());
-
-    let model = Scripted::new(vec![reply(vec![about(
-        entry(
-            "List the 3 states the Frobnicator draws power in, one per line and no other text.",
-            "three",
-            2,
-            Some("40 mA when idle"),
-        ),
-        "Frobnicator",
-    )])]);
-    let report = generator(model, store.clone(), vec![])
-        .generate(&source, &[&kind("format")])
-        .await
-        .unwrap();
-    assert_eq!(report.count(Rejection::Ungradable), 1, "{report:#?}");
 }
 
 #[tokio::test]
