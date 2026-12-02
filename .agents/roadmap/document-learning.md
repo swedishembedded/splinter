@@ -295,7 +295,7 @@ fixed the calibration shortfall (14 stages reused, 17 recomputed, 10 min).
 Retention held (0.906 to 0.995) where the first run lost a third of its
 anchors, but this run changed two things at once: CPT was off and replay was
 on. The rehearsed kind (arithmetic) stayed at 1.000 and the unrehearsed kind
-(format) rose from 0.813 to 0.990, so at eight SFT records the run shows no
+(format) rose from 0.8125 to 0.990, so at eight SFT records the run shows no
 measurable cost to retention, not that replay protects it; that needs a run
 with more supervised records and the arms separated. Knowledge of the documents is still not shown:
 with a 1.7B student that passes almost nothing closed book, code decides too
@@ -348,7 +348,7 @@ underived arithmetic refused, `classify` dropped). Same three models.
 |---|---|---|
 | 4 | defaults | 436 tasks generated, 433 kept; judge calibration precision on passes 0.846 (n=200), below `min_precision` 0.9, so judged passes did not count; 38 SFT records against `min_records` 50: halted at the datasets as designed |
 | 5 | fork of 4, judge connection `thinking: true` | calibration 0.843 on passes: halted the same way |
-| 6 | fork of 5, `min_records: 30` | 55 steps (38 records, 17 replay records at share 0.3); target base 0.000, candidate 0.000 (20 tasks unpaired); retention base 0.906, candidate 0.667: arithmetic (rehearsed) 1.000 to 0.938, format (not rehearsed) 0.813 to 0.396; not released |
+| 6 | fork of 5, `min_records: 30` | 55 steps (38 records, 17 replay records at share 0.3); target base 0.000, candidate 0.000 (20 tasks unpaired); retention base 0.906, candidate 0.667: arithmetic (rehearsed) 1.000 to 0.938, format (not rehearsed) 0.8125 to 0.396; not released |
 
 Two findings. First, the 14B judge sits close to the 0.9 threshold on this
 corpus (0.93 in the third run, 0.84-0.85 here); reasoning does not move it.
@@ -1402,8 +1402,8 @@ Each fix has a spec written first and seen failing on the code before it.
   quotient), a question naming none being refused; and the result to equal the
   reference at the precision the reference states. Numbers in a quote or the
   question are read with both ends of a range (`5V-12V`), exponents (`1e6`),
-  scale words (`2 million`) and thin or plain space thousands separators
-  (`1 000 000`). A result equal to an incidental number of the sections ("Section 3")
+  scale words (`2 million`) and comma or typographic-space thousands separators
+  (a plain space does not group, see the sixth review). A result equal to an incidental number of the sections ("Section 3")
   is no longer a lookup, and no operand is dropped past a bound. The arithmetic
   brief asks for `working` and the schema carries it as one string with no
   description, since the reply schema is part of every request's size. Red
@@ -1472,6 +1472,78 @@ Each fix has a spec written first and seen failing on the code before it.
   naming the file; an empty file is still the case of no records. Red:
   `brain_trainer::a_validation_file_that_cannot_be_read_fails_the_run_naming_it`.
 
+### Defects the sixth expert review found
+
+Each fix has a spec written first and seen failing on the code before it.
+
+- **A long working aborted the process.** `MAX_DEPTH` bounded parentheses
+  only; `a + 2 + 2 + ...` is a left-deep tree and `evaluate` recursed into it
+  (a stack overflow at 5 000 terms in debug). A working over 512 bytes is
+  refused before it is read and one of more than 16 operations while it is,
+  so evaluation's recursion is bounded by the working. Red:
+  `arithmetic::tests::a_working_of_twenty_thousand_terms_is_refused_and_does_not_overflow_the_stack`
+  (the test process aborted with SIGABRT, stack overflow),
+  `a_working_of_more_than_sixteen_operations_is_refused`.
+- **NaN was admitted for any reference.** `'1e308' * '1e308' - '1e308' * '1e308'`
+  is `inf - inf`, and `NaN > tolerance` is false. A step that is not finite is
+  refused, and the comparison to the reference is the negation of "within the
+  tolerance". Red: `a_result_that_is_not_finite_is_never_a_reference`.
+- **A working quoted only from the question was admitted.** At least one quote
+  must occur in the cited sections. Red:
+  `a_working_quoted_only_from_the_question_is_no_derivation_from_the_sections`.
+- **Units were never compared** (`'40 mA' + '2 A'` was 42). A sum or
+  difference takes the second quote in the first's unit (`mA` and `A`, with
+  the SI prefixes of a known base unit, scaled: 2040 mA) and refuses quotes of
+  different bases; a product or quotient may relate any. Units of other text
+  (`EUR`) are compared as written without case; a quote with no unit text and
+  one with is a mismatch. Red: `a_sum_or_difference_is_over_quotes_of_one_unit_scaled_to_the_first`.
+- **The brief's own example failed on its constant.** `('40 mA' + '900 mA') / 2`
+  for an average: a divisor equal to the number of quotes of the dividend is
+  allowed where the question asks for an average, and the repair advice and
+  the brief say so. Red: `an_average_may_divide_by_the_number_of_quotes_it_sums`.
+- **Operation words matched incidentally and their union was accepted.** "At
+  all times ... per load" asked for a product, "more than 1 A ... average" for a
+  difference. Words count only in the last sentence that asks (a sentence with
+  what, how, which, calculate and the like), the scene words `times`,
+  `more than` and `less than` are no longer words, and the one nearest the
+  head of that sentence gives the last operation. Red:
+  `operation_words_outside_the_interrogative_clause_name_nothing`,
+  `of_several_operation_words_the_one_nearest_the_head_gives_the_last_operation`.
+- **Number reading.** A comma before one or two digits is a decimal comma
+  (`1,5 EUR` is 1.5; `1,200` is still a thousand); a plain space separates
+  columns and never groups (`12 100 mA` is 12 and 100), only the thin, narrow
+  no-break and no-break spaces do (`1\u202f000\u202f000`); a reference `0.` is
+  held to the unit, not to 0.5. Red: `numbers_are_read_as_a_table_writes_them`
+  (`[1.0, 5.0]` for `[1.5]`), `a_reference_that_states_no_decimals_is_held_to_the_unit`.
+  `tasks/arithmetic.rs` is split into `arithmetic/numbers.rs` and
+  `arithmetic/parse.rs` with its specs in `arithmetic/tests.rs`.
+- **The replay report misstated the base's pass rate.** It printed a rate
+  where a count belongs ("passed 0.5 of 96"); it now prints passed and decided
+  counts. Red: `document_replay::the_replay_draws_tasks_until_the_records_the_share_names_are_expected_at_the_base_pass_rate`.
+- **A branch of the scripted trainer was unreachable and its comment stale.**
+  The last step of a run that evaluates is always evaluated (brain arms its
+  selection whenever `eval_every` is above 0), so only a job of no steps takes
+  no evaluation; that is now the explicit condition. Behaviour is unchanged,
+  so no spec could fail first.
+- **`knowledge.assessment@1` and `@2` were 90-line near-copies.** `@1` is now
+  its two anchor stages and a `recipe` stage over `@2`, with the interface and
+  outputs it had; its expanded plan is held equal to the plan of its former text
+  (kept as a fixture). Red:
+  `document_workflows::the_assessment_that_builds_its_anchors_is_those_stages_and_the_one_that_takes_them`.
+- **Weak specs.** The spec of the base's and the candidate's attempts and
+  deadline compared two absent keys; it asserts the parameters each stage
+  states. The selection spec asserted the guard equal to the implementation's
+  formula; it holds concrete cases only. The arithmetic brief spec holds the
+  brief to every rule admission enforces. Red (the brief): `task_kinds::the_arithmetic_brief_asks_for_a_computation_and_not_a_lookup`.
+- **`--thinking` was documented two ways.** The run flag is copied into every
+  remote connection's `thinking`, so a hosted OpenAI-compatible server is sent
+  the control when the connection states `thinking` or the run is given the
+  flag; the manual's configuration page said the flag did not count. The
+  manual, the help, the command reference and the failure text now agree. No
+  code changed, so no spec could fail first.
+- Nits: a stale doc comment on `derived_number`, uneven wrapping in the standard
+  catalogue, and the ledger's format retention is 0.8125 as the report prints it.
+
 ## The two paths every change is held to
 
 - **GPU-free smoke (minutes, in `make test`).** The factory tests on scripted
@@ -1509,6 +1581,10 @@ Each fix has a spec written first and seen failing on the code before it.
   with 2 threads; the cargo test alone in 13 s). They did not change with the
   generation briefs; the cause is the fixture build's budget under contention,
   which is still to be measured.
+- Not verified on a real run: the sixth review's admission rules (units, the
+  interrogative clause, an average's divisor, decimal commas) were made against
+  scripted proposals; the next run's `calls.jsonl` shows how many arithmetic
+  proposals are refused for each reason.
 - Not verified on a real run: the fifth review's fixes were made against scripted
   models. The next run's `calls.jsonl` shows how many arithmetic proposals carry
   a `working` that evaluates and how many are refused as not derived, and whether
