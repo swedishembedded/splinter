@@ -490,7 +490,7 @@ pub(super) fn named_operation(question: &str, sections: &[String]) -> Result<Nam
         .iter()
         .map(String::as_str)
         .chain([question])
-        .flat_map(measure::units_written_in)
+        .flat_map(|text| measure::Layout::of(text).units_written())
         .collect();
     named.asked = sentences[*at..]
         .iter()

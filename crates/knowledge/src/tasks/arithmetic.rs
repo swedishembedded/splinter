@@ -75,7 +75,7 @@ mod order;
 mod parse;
 mod question;
 
-use measure::Unit;
+use measure::{Layout, Unit};
 pub use numbers::operands;
 use numbers::{quote_sites, reference_number};
 use parse::{parse, Expr};
@@ -398,8 +398,9 @@ fn quoted(quote: &str, sections: &[String], question: &str) -> Result<Quoted, St
     let units_in = |texts: &[&str]| -> Vec<Unit> {
         let mut units: Vec<Unit> = Vec::new();
         for text in texts {
-            for site in quote_sites(text, quote, number.value) {
-                let unit = measure::beside(text, &site);
+            let layout = Layout::of(text);
+            for site in quote_sites(text, layout.numbers(), quote, number.value) {
+                let unit = layout.beside(&site);
                 if !units.contains(&unit) {
                     units.push(unit);
                 }

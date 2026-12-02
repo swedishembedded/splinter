@@ -136,3 +136,19 @@ fn a_quantity_over_a_quantity_of_another_unit_is_not_a_quantity_over_itself() {
     );
     assert!(found.is_ok(), "{found:?}");
 }
+
+#[test]
+fn a_long_section_of_numbers_is_checked_in_time_linear_in_its_size() {
+    // 32 K of `2 ` quote sites in one unterminated sentence that holds a
+    // united number: each site must be read in constant time.
+    let source = format!("{}7 mA", "2 ".repeat(32 * 1024));
+    let (sent, received) = std::sync::mpsc::channel();
+    std::thread::spawn(move || {
+        let sum = "What is the sum of the first two numbers?";
+        let _ = sent.send(on(&source, "'2' + '7 mA'", "9", sum));
+    });
+    let found = received
+        .recv_timeout(std::time::Duration::from_secs(20))
+        .expect("a 64 KB section is checked in linear time");
+    assert!(found.is_err(), "{found:?}");
+}

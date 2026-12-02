@@ -16,7 +16,7 @@
 
 use std::ops::Range;
 
-use splinter_core::numbers::written_numbers;
+use splinter_core::numbers::{written_numbers, Written};
 
 /// The unit a value is stated in.
 #[derive(Clone, Debug, PartialEq)]
@@ -105,73 +105,140 @@ fn written_beside(text: &str, number: &Range<usize>) -> Option<String> {
         .map(|symbol| symbol.to_string())
 }
 
-/// The unit tokens `text` writes beside its numbers.
-pub(super) fn units_written_in(text: &str) -> Vec<String> {
-    written_numbers(text)
-        .iter()
-        .filter_map(|number| written_beside(text, &number.bytes))
-        .collect()
+/// What a text says around its numbers, read once: the numbers, and for each
+/// line and each sentence the facts that decide whether a number in it has its
+/// unit written elsewhere. A site is then looked up by position, so a section
+/// of any size is read in linear time whatever its number of quote sites.
+pub(super) struct Layout<'a> {
+    text: &'a str,
+    numbers: Vec<Written>,
+    lines: Vec<Line>,
+    sentences: Vec<Sentence>,
 }
 
-/// The bytes of the sentence of `text` that holds `at`: a line, cut at a
-/// `.`, `?`, `!` or `;` that whitespace or the end follows.
-fn sentence_around(text: &str, at: usize) -> Range<usize> {
-    let line_start = text[..at].rfind('\n').map_or(0, |i| i + 1);
-    let line_end = text[at..].find('\n').map_or(text.len(), |i| at + i);
-    let ends = |i: usize, c: char| {
-        matches!(c, '.' | '?' | '!' | ';')
-            && text[i + 1..line_end]
-                .chars()
-                .next()
-                .is_none_or(char::is_whitespace)
-    };
-    let start = text[line_start..at]
-        .char_indices()
-        .rfind(|(i, c)| ends(line_start + i, *c))
-        .map_or(line_start, |(i, _)| line_start + i + 1);
-    let end = text[at..line_end]
-        .char_indices()
-        .find(|(i, c)| ends(at + i, *c))
-        .map_or(line_end, |(i, _)| at + i + 1);
-    start..end
+/// A line, and whether it is a table row (it has a `|` or a tab).
+struct Line {
+    start: usize,
+    is_row: bool,
 }
 
-/// Whether the number at `number` stands where its unit is written
-/// elsewhere: in a table row (a line with `|` or a tab), after a bracketed
-/// unit or a label ending in a colon, or in a sentence that has a unit
-/// beside another number or in brackets.
-fn unit_is_written_elsewhere(text: &str, number: &Range<usize>) -> bool {
-    let sentence = sentence_around(text, number.start);
-    let line_start = text[..number.start].rfind('\n').map_or(0, |i| i + 1);
-    let line_end = text[number.end..]
-        .find('\n')
-        .map_or(text.len(), |i| number.end + i);
-    if text[line_start..line_end].contains(['|', '\t']) {
-        return true;
+/// A sentence of a line: a cut at a `.`, `?`, `!` or `;` that whitespace or the
+/// end of the line follows.
+struct Sentence {
+    start: usize,
+    /// Whether it has a bracket.
+    bracketed: bool,
+    /// Where its first colon is.
+    first_colon: Option<usize>,
+    /// Whether a number inside it has a unit written beside it.
+    has_united_number: bool,
+}
+
+impl<'a> Layout<'a> {
+    pub(super) fn of(text: &'a str) -> Self {
+        let numbers = written_numbers(text);
+        let mut lines = Vec::new();
+        let mut sentences = Vec::new();
+        let mut line_start = 0;
+        for line in text.split('\n') {
+            let line_end = line_start + line.len();
+            lines.push(Line {
+                start: line_start,
+                is_row: line.contains(['|', '\t']),
+            });
+            let mut begin = line_start;
+            let mut chars = line.char_indices().peekable();
+            while begin <= line_end {
+                let mut end = line_end;
+                while let Some((i, c)) = chars.next() {
+                    let ends = matches!(c, '.' | '?' | '!' | ';')
+                        && chars.peek().is_none_or(|(_, next)| next.is_whitespace());
+                    if ends {
+                        end = line_start + i + c.len_utf8();
+                        break;
+                    }
+                }
+                sentences.push(Sentence::over(text, &numbers, begin..end));
+                if end == line_end {
+                    break;
+                }
+                begin = end;
+            }
+            line_start = line_end + 1;
+        }
+        Self {
+            text,
+            numbers,
+            lines,
+            sentences,
+        }
     }
-    if text[sentence.clone()].contains(['(', ')', '[', ']'])
-        || text[sentence.start..number.start].contains(':')
-    {
-        return true;
+
+    /// The numbers the text states, in order.
+    pub(super) fn numbers(&self) -> &[Written] {
+        &self.numbers
     }
-    written_numbers(text).iter().any(|other| {
-        other.bytes != *number
-            && sentence.start <= other.bytes.start
-            && other.bytes.end <= sentence.end
-            && written_beside(text, &other.bytes).is_some()
-    })
+
+    /// The text.
+    pub(super) fn text(&self) -> &'a str {
+        self.text
+    }
+
+    /// The unit tokens the text writes beside its numbers.
+    pub(super) fn units_written(&self) -> Vec<String> {
+        self.numbers
+            .iter()
+            .filter_map(|number| written_beside(self.text, &number.bytes))
+            .collect()
+    }
+
+    /// Whether the number at `number` stands where its unit is written
+    /// elsewhere: in a table row (a line with `|` or a tab), after a bracketed
+    /// unit or a label ending in a colon, or in a sentence that has a unit
+    /// beside another number or in brackets.
+    fn unit_is_written_elsewhere(&self, number: &Range<usize>) -> bool {
+        let line = &self.lines[self.lines.partition_point(|l| l.start <= number.start) - 1];
+        if line.is_row {
+            return true;
+        }
+        let at = self.sentences.partition_point(|s| s.start <= number.start);
+        let sentence = &self.sentences[at - 1];
+        sentence.bracketed
+            || sentence
+                .first_colon
+                .is_some_and(|colon| colon < number.start)
+            || sentence.has_united_number
+    }
+
+    /// The unit of the number written at `number`: the token beside it
+    /// ([`written_beside`]); where none is, no unit when the number stands in
+    /// plain prose with no unit in its sentence (a count), and otherwise an
+    /// unknown one: a table's column, a header or a bracket holds it, and which
+    /// one is not read.
+    pub(super) fn beside(&self, number: &Range<usize>) -> Unit {
+        match written_beside(self.text, number) {
+            Some(token) => Unit::Token(token),
+            None if self.unit_is_written_elsewhere(number) => Unit::Unknown,
+            None => Unit::Pure,
+        }
+    }
 }
 
-/// The unit of the number written at `number` in `text`: the token beside it
-/// ([`written_beside`]); where none is, no unit when the number stands in
-/// plain prose with no unit in its sentence (a count), and otherwise an
-/// unknown one: a table's column, a header or a bracket holds it, and which
-/// one is not read.
-pub(super) fn beside(text: &str, number: &Range<usize>) -> Unit {
-    match written_beside(text, number) {
-        Some(token) => Unit::Token(token),
-        None if unit_is_written_elsewhere(text, number) => Unit::Unknown,
-        None => Unit::Pure,
+impl Sentence {
+    /// The facts of the sentence at `span` of `text`, whose numbers are
+    /// `numbers`.
+    fn over(text: &str, numbers: &[Written], span: Range<usize>) -> Self {
+        let body = &text[span.clone()];
+        let first = numbers.partition_point(|n| n.bytes.start < span.start);
+        Self {
+            start: span.start,
+            bracketed: body.contains(['(', ')', '[', ']']),
+            first_colon: body.find(':').map(|at| span.start + at),
+            has_united_number: numbers[first..]
+                .iter()
+                .take_while(|n| n.bytes.end <= span.end)
+                .any(|n| written_beside(text, &n.bytes).is_some()),
+        }
     }
 }
 

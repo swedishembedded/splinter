@@ -12,7 +12,7 @@
 
 use std::ops::Range;
 
-use splinter_core::numbers::{sole_number, written_numbers};
+use splinter_core::numbers::{sole_number, Written};
 
 /// The numbers `text` states, in order.
 #[must_use]
@@ -45,9 +45,13 @@ fn is_dash(c: char) -> bool {
 /// Where the number of `quote` is written in `text`, at each place the quote
 /// occurs word for word as that number: neither it nor a number or word of
 /// `text` is cut short (`5` is not in `250` or `UART-2`, `40 m` is not in
-/// `40 mA`).
-pub(super) fn quote_sites(text: &str, quote: &str, value: f64) -> Vec<Range<usize>> {
-    let numbers = written_numbers(text);
+/// `40 mA`). `numbers` are those `text` states, read once by the caller.
+pub(super) fn quote_sites(
+    text: &str,
+    numbers: &[Written],
+    quote: &str,
+    value: f64,
+) -> Vec<Range<usize>> {
     let first = quote.chars().next();
     let last = quote.chars().next_back();
     text.match_indices(quote)
@@ -67,9 +71,10 @@ pub(super) fn quote_sites(text: &str, quote: &str, value: f64) -> Vec<Range<usiz
             if cuts_word {
                 return None;
             }
-            let mut touching = numbers
+            let first_touching = numbers.partition_point(|n| n.bytes.end <= span.start);
+            let mut touching = numbers[first_touching..]
                 .iter()
-                .filter(|n| n.bytes.start < span.end && span.start < n.bytes.end);
+                .take_while(|n| n.bytes.start < span.end);
             match (touching.next(), touching.next()) {
                 (Some(n), None)
                     if span.start <= n.bytes.start

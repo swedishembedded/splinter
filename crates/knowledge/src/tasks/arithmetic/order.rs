@@ -22,6 +22,7 @@ use std::ops::Range;
 
 use splinter_core::numbers::written_numbers;
 
+use super::measure::Layout;
 use super::numbers::quote_sites;
 use super::parse::Expr;
 use super::question::COMPARATIVES;
@@ -266,24 +267,22 @@ fn before_first_break(text: &str) -> &str {
 
 /// The words a number is described by: the clause before it back to the
 /// previous number, and the clause after it up to the next.
-fn clauses_around<'a>(text: &'a str, site: &Range<usize>) -> (&'a str, &'a str) {
-    let numbers = written_numbers(text);
-    let start = numbers
-        .iter()
-        .filter(|n| n.bytes.end <= site.start)
-        .map(|n| n.bytes.end)
-        .max()
-        .unwrap_or(0);
-    let end = numbers
-        .iter()
-        .filter(|n| n.bytes.start >= site.end)
-        .map(|n| n.bytes.start)
-        .min()
-        .unwrap_or(text.len());
+fn clauses_around<'a>(reading: &Layout<'a>, site: &Range<usize>) -> (&'a str, &'a str) {
+    let (text, numbers) = (reading.text(), reading.numbers());
+    let before = numbers.partition_point(|n| n.bytes.end <= site.start);
+    let after = numbers.partition_point(|n| n.bytes.start < site.end);
+    let start = before.checked_sub(1).map_or(0, |i| numbers[i].bytes.end);
+    let end = numbers.get(after).map_or(text.len(), |n| n.bytes.start);
     (
         after_last_break(&text[start..site.start]),
         before_first_break(&text[site.end..end]),
     )
+}
+
+/// What the source and the question say around their numbers, read once.
+struct Texts<'a> {
+    sections: Vec<Layout<'a>>,
+    question: Layout<'a>,
 }
 
 /// Whether the number `quote` states stands where the source describes it by
@@ -293,8 +292,7 @@ fn clauses_around<'a>(text: &'a str, site: &Range<usize>) -> (&'a str, &'a str) 
 /// one of the two readings.
 fn has_role(
     quote: &str,
-    sections: &[String],
-    question: &str,
+    texts: &Texts<'_>,
     mine: &BTreeSet<String>,
     other: &BTreeSet<String>,
 ) -> bool {
@@ -306,30 +304,28 @@ fn has_role(
     if mine.contains(stated) != other.contains(stated) {
         return mine.contains(stated);
     }
-    let from_sections: Vec<&str> = sections
+    let sites_in =
+        |reading: &Layout<'_>| quote_sites(reading.text(), reading.numbers(), quote, number.value);
+    let from_sections: Vec<(&Layout<'_>, Vec<Range<usize>>)> = texts
+        .sections
         .iter()
-        .map(String::as_str)
-        .filter(|text| !quote_sites(text, quote, number.value).is_empty())
+        .map(|reading| (reading, sites_in(reading)))
+        .filter(|(_, sites)| !sites.is_empty())
         .collect();
-    let in_question = from_sections.is_empty();
-    let texts = if in_question {
-        vec![question]
-    } else {
-        from_sections
-    };
     // evidence[reading][0 for mine, 1 for other]
     let mut evidence = [[0usize; 2]; 2];
-    for text in texts {
-        for site in quote_sites(text, quote, number.value) {
-            if in_question {
-                let digits = &text[site.clone()];
-                for reading in &mut evidence {
-                    reading[0] += usize::from(mine.contains(digits));
-                    reading[1] += usize::from(other.contains(digits));
-                }
-                continue;
+    if from_sections.is_empty() {
+        for site in sites_in(&texts.question) {
+            let digits = &texts.question.text()[site];
+            for reading in &mut evidence {
+                reading[0] += usize::from(mine.contains(digits));
+                reading[1] += usize::from(other.contains(digits));
             }
-            let (before, after) = clauses_around(text, &site);
+        }
+    }
+    for (reading, sites) in &from_sections {
+        for site in sites {
+            let (before, after) = clauses_around(reading, site);
             for (reading, clause) in evidence.iter_mut().zip([before, after]) {
                 let words = stems(clause);
                 reading[0] += mine.intersection(&words).count();
@@ -430,6 +426,10 @@ pub(super) fn check(
                 .into(),
         );
     }
+    let texts = Texts {
+        sections: sections.iter().map(|text| Layout::of(text)).collect(),
+        question: Layout::of(question),
+    };
     for (operand, role, opposite) in [
         (first, &first_only, &second_only),
         (second, &second_only, &first_only),
@@ -439,7 +439,7 @@ pub(super) fn check(
         if quotes.is_empty()
             || !quotes
                 .iter()
-                .all(|quote| has_role(quote, sections, question, role, opposite))
+                .all(|quote| has_role(quote, &texts, role, opposite))
         {
             return Err(format!(
                 "the working does not take the operands in the order the question names them \
