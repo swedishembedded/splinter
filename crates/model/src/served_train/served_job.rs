@@ -31,6 +31,7 @@
 //!   beside them as `result.json`; the `parallel` report is checked against
 //!   the spread asked for.
 
+use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
 use serde::Serialize;
@@ -64,7 +65,10 @@ pub struct ServedJob<'a> {
     /// Its params, as brain takes them.
     pub params: &'a Map<String, Value>,
     /// Files published to the artifact store, each param set to its file's
-    /// digest (`dataset_digest`, `held_out_digest`, ...).
+    /// digest (`dataset_digest`, `held_out_digest`, ...). A key that starts
+    /// with `@` names no param: its digest replaces `{@key}` inside the
+    /// params' strings, for an action that takes several digests in one
+    /// param (`"sources": "{@a}:train {@b}:val"`).
     pub artifacts: &'a [(String, PathBuf)],
     /// Where the files the job publishes are fetched to, with the result;
     /// `None` fetches nothing.
@@ -196,7 +200,11 @@ pub fn run_served_job(
             model_actions(&listing, job.model).join(", ")
         ))
     })?;
-    if let Some((param, _)) = job.artifacts.iter().find(|(p, _)| !takes.contains(p)) {
+    if let Some((param, _)) = job
+        .artifacts
+        .iter()
+        .find(|(p, _)| !p.starts_with('@') && !takes.contains(p))
+    {
         return Err(refused(format!(
             "{} {} takes no param {param:?} to name a file by; it takes: {}",
             job.model,
@@ -230,15 +238,21 @@ pub fn run_served_job(
     let mut artifacts = Vec::with_capacity(job.artifacts.len());
     if !job.artifacts.is_empty() {
         let store = brain.artifact_store()?;
+        let mut tokens = BTreeMap::new();
         for (param, file) in job.artifacts {
             let digest = store.publish(file)?.hex().to_string();
-            params.insert(param.clone(), Value::from(digest.clone()));
+            if param.starts_with('@') {
+                tokens.insert(param.clone(), digest.clone());
+            } else {
+                params.insert(param.clone(), Value::from(digest.clone()));
+            }
             artifacts.push(Published {
                 param: param.clone(),
                 file: file.clone(),
                 digest,
             });
         }
+        substitute_digests(&mut params, &tokens).map_err(refused)?;
     }
     let started = std::time::Instant::now();
     let result = super::run_spread_action(
@@ -307,6 +321,35 @@ fn fetch(brain: &BrainEndpoints, result: &Value, dir: &Path) -> Result<Vec<Fetch
     Ok(fetched)
 }
 
+/// Replace each `{@key}` inside the string values of `params` (nested ones
+/// too) by the digest `tokens` holds for `@key`; a `{@...}` token left over
+/// names no artifact and is an error.
+fn substitute_digests(
+    params: &mut Map<String, Value>,
+    tokens: &BTreeMap<String, String>,
+) -> Result<(), String> {
+    fn walk(v: &mut Value, tokens: &BTreeMap<String, String>) -> Result<(), String> {
+        match v {
+            Value::String(s) => {
+                for (key, digest) in tokens {
+                    *s = s.replace(&format!("{{{key}}}"), digest);
+                }
+                match s.find("{@") {
+                    Some(at) => Err(format!(
+                        "{:?} names an artifact the job does not publish",
+                        &s[at..s[at..].find('}').map_or(s.len(), |e| at + e + 1)]
+                    )),
+                    None => Ok(()),
+                }
+            }
+            Value::Array(a) => a.iter_mut().try_for_each(|x| walk(x, tokens)),
+            Value::Object(o) => o.values_mut().try_for_each(|x| walk(x, tokens)),
+            _ => Ok(()),
+        }
+    }
+    params.values_mut().try_for_each(|v| walk(v, tokens))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -337,5 +380,26 @@ mod tests {
             span_for(&TrainSpan::OneCard, &names(&["cards"])),
             (TrainSpan::OneCard, None)
         );
+    }
+
+    #[test]
+    fn at_keys_put_their_digests_inside_param_strings() {
+        let mut params = serde_json::json!({"sources": "{@a}:train {@b}:val:x3", "nested": ["{@a}"], "steps": 3})
+            .as_object()
+            .cloned()
+            .unwrap_or_default();
+        let tokens = BTreeMap::from([
+            ("@a".to_string(), "aa".to_string()),
+            ("@b".to_string(), "bb".to_string()),
+        ]);
+        assert!(substitute_digests(&mut params, &tokens).is_ok());
+        assert_eq!(params["sources"], "aa:train bb:val:x3");
+        assert_eq!(params["nested"][0], "aa");
+        let mut unknown = serde_json::json!({"sources": "{@c}:train"})
+            .as_object()
+            .cloned()
+            .unwrap_or_default();
+        let e = substitute_digests(&mut unknown, &tokens).unwrap_err();
+        assert!(e.contains("{@c}"), "{e}");
     }
 }
