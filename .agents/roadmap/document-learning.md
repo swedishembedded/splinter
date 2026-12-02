@@ -1499,9 +1499,9 @@ Each fix has a spec written first and seen failing on the code before it.
   one with is a mismatch. Red: `a_sum_or_difference_is_over_quotes_of_one_unit_scaled_to_the_first`.
 - **The brief's own example failed on its constant.** `('40 mA' + '900 mA') / 2`
   for an average: a divisor equal to the number of quotes of the dividend is
-  allowed where the question asks for an average, and the repair advice says
-  so (with the unit and the section rules; the brief is as it was, since every
-  kind's request has to fit a 4096-token context and it has no room left). Red: `an_average_may_divide_by_the_number_of_quotes_it_sums`.
+  allowed where the question asks for an average, and the brief says so with
+  the unit and the section rules (the factory's teacher is sent the brief, and
+  advice only after earlier refusals; see the seventh review). Red: `an_average_may_divide_by_the_number_of_quotes_it_sums`.
 - **Operation words matched incidentally and their union was accepted.** "At
   all times ... per load" asked for a product, "more than 1 A ... average" for a
   difference. Words count only in the last sentence that asks (a sentence with
@@ -1535,8 +1535,9 @@ Each fix has a spec written first and seen failing on the code before it.
   deadline compared two absent keys; it asserts the parameters each stage
   states. The selection spec asserted the guard equal to the implementation's
   formula; it holds concrete cases only. The arithmetic brief spec holds the
-  brief to the rules a proposal cannot otherwise know: the operation named, two
-  or more quotes of one number each word for word, a named count, 100 for a
+  brief to every rule of the working: the operation named, two or more quotes
+  of one number each word for word, one at least from the sections, one unit
+  in a sum, a named count (an average's the number of quotes), 100 for a
   percentage, the last operation the question's.
 - **`--thinking` was documented two ways.** The run flag is copied into every
   remote connection's `thinking`, so a hosted OpenAI-compatible server is sent
@@ -1546,6 +1547,63 @@ Each fix has a spec written first and seen failing on the code before it.
   code changed, so no spec could fail first.
 - Nits: a stale doc comment on `derived_number`, uneven wrapping in the standard
   catalogue, and the ledger's format retention is 0.8125 as the report prints it.
+
+### Defects the seventh review found
+
+- **Every arithmetic question the brief asks for was refused.** The brief ends
+  each question "Work it out, then end your reply with 'The answer is' and the
+  number", and `work` counted as an interrogative, so that ending was the
+  asking clause and named no operation (the same for "Give the answer in mA.").
+  The asking clause is now the last sentence ending in `?`, or, where none
+  does, the last that names an operation; a sentence that says how to write the
+  answer ("Work it out", "Round to ...", "Give/State/Report the answer ...") is
+  never the clause. The clause alone gives the operation and the 100 of a
+  percentage; `%` is a word of its own (`20%`); "how many amperes more", "how
+  much larger" name a difference, "how many times larger" a quotient. Red: the
+  five `task_references` agent specs and
+  `an_instruction_on_how_to_answer_never_asks_and_a_question_before_it_does`,
+  `a_question_is_read_for_its_operation_however_it_words_a_difference_or_a_percentage`.
+- **Repair advice never reached the factory's teacher.** `task.generate`
+  passed no refusals, so the rules moved into the advice were never sent
+  (the pipelines tier sends it after three refusals). The arithmetic brief
+  states the section, unit and average rules again, with its wording trimmed to
+  stay inside the 4096-token request bound and the `NotDerived` advice
+  shortened (its room is reserved in every request), and `task.generate` now
+  carries each kind's refusals from the earlier windows of a document into the
+  next request's `avoid`. Red:
+  `the_arithmetic_brief_asks_for_a_computation_and_not_a_lookup`,
+  `window_refusals::a_window_is_sent_the_advice_for_what_its_kind_was_refused_in_an_earlier_window`.
+- **Units were not carried through products and quotients.** `'3 sensors' *
+  '40 mA' + '2 A'` and `'3' * '40 mA' + '2 A'` were admitted at 122 (2120 mA),
+  `'2 A' / '40 mA'` at 0.05 (50) and `'40 mA' / '2 A' * 100` at 2000 (2). A
+  unit is now units to a power and a scale through every node: a count or a
+  label (`sensors`) beside a known unit scales it and drops out, a quotient of
+  one base at two scales is the pure number, and a sum or difference needs the
+  same powers after scaling; the `Derived` shortcut is gone. Red:
+  `a_product_or_quotient_carries_the_unit_of_what_it_scales`,
+  `a_quotient_of_one_unit_at_two_scales_is_a_pure_number`.
+- **A unit was everything beside the number.** It is the word after the number
+  (or the symbol attached before it), case kept: `'max 5 mW' + 'max 5 MW'` is
+  5000000005 mW, not 10, `'draw 40 mA' + '2 A'` is no longer refused, and a
+  quote may not begin or end inside a word of the source (`'40 m'` in `40 mA`).
+  Red: `a_unit_is_the_word_beside_the_number_and_is_compared_with_its_case`.
+- **An average divided any dividend.** The divisor is the number of quotes of a
+  pure sum only. Red: `an_average_divides_by_the_quotes_of_a_pure_sum_only`.
+- **Number reading.** A comma before one or two digits is a decimal unless it
+  is in a list of integers (`Pins 1,2 and 10,11`, `40,50,60`); `1,500` is 1500;
+  a dot is always a decimal point (`1.500` is 1.5; European thousands dots are
+  not read); a reference may write `3,0`. Red:
+  `a_comma_between_digits_is_a_decimal_only_before_one_or_two_digits_outside_a_list`,
+  `a_reference_may_write_its_decimals_with_a_comma`.
+- **Mutations survived.** Specs now hold the nesting limit of six levels
+  (`a_working_nests_six_levels_of_parentheses_and_no_more`), the count beside a
+  quantity in a sum, and unit comparison with case. The negated `close` of the
+  result check is gone.
+- **A timing spec was load-dependent.** `a_request_that_waited_for_the_endpoint_records_the_wait_apart_from_its_time`
+  held its slot 300 ms and asserted upper bounds a loaded machine broke; it
+  holds 600 ms and asserts only bounds that load cannot cross (each request's
+  time at least the hold, the wait at least half of it, a request's own time
+  under twice the hold less a tenth, which merging the wait into it exceeds).
 
 ## The two paths every change is held to
 
