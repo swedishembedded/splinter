@@ -27,6 +27,8 @@ use splinter_agent::judge::JudgeVerifier;
 use splinter_agent::solve::Model;
 use splinter_core::factory::execution::ModelBinding;
 
+pub use crate::connections::Thinking;
+
 /// One computation of an operation.
 pub struct Call<'a> {
     /// Each input port's products (or the item), read-only, in the order
@@ -154,11 +156,12 @@ pub type Variables = dyn Fn(&str) -> Option<String> + Send + Sync;
 /// names.
 pub trait Models: Send + Sync {
     /// The model `binding` names, asked with its reasoning block open when
-    /// `thinking` and closed otherwise, on every request it makes.
+    /// `thinking.on` and closed otherwise, on every request it makes, and
+    /// recorded as asked so ([`Model::thinks`]).
     ///
     /// # Errors
     /// It cannot be reached (no credential, an endpoint that refuses).
-    fn model(&self, binding: &ModelBinding, thinking: bool) -> Result<Model, String>;
+    fn model(&self, binding: &ModelBinding, thinking: Thinking) -> Result<Model, String>;
 }
 
 /// What a computation came to.

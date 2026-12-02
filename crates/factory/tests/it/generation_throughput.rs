@@ -17,7 +17,7 @@ use std::time::Duration;
 
 use splinter_agent::solve::Model;
 use splinter_core::factory::execution::ModelBinding;
-use splinter_factory::execute::Models;
+use splinter_factory::execute::{Models, Thinking};
 use splinter_factory::resolve::resolve;
 use splinter_factory::run::{Factory, Services};
 use sven_sdk::model::{CompletionRequest, ModelProvider, ResponseEvent, ResponseStream};
@@ -139,7 +139,7 @@ impl ModelProvider for Pausing {
 struct Shared(Arc<Pausing>);
 
 impl Models for Shared {
-    fn model(&self, _binding: &ModelBinding, _thinking: bool) -> Result<Model, String> {
+    fn model(&self, _binding: &ModelBinding, _thinking: Thinking) -> Result<Model, String> {
         Ok(Model::new(self.0.clone(), "scripted/model-1"))
     }
 }

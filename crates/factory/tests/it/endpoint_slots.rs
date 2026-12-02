@@ -18,7 +18,7 @@ use std::time::Duration;
 
 use splinter_agent::solve::Model;
 use splinter_core::factory::execution::ModelBinding;
-use splinter_factory::execute::Models;
+use splinter_factory::execute::{Models, Thinking};
 use splinter_factory::run::ItemRetry;
 use sven_sdk::model::{CompletionRequest, ModelProvider, ResponseEvent, ResponseStream};
 
@@ -80,7 +80,7 @@ struct Classroom {
 }
 
 impl Models for Classroom {
-    fn model(&self, binding: &ModelBinding, _thinking: bool) -> Result<Model, String> {
+    fn model(&self, binding: &ModelBinding, _thinking: Thinking) -> Result<Model, String> {
         if binding.model == self.served {
             let mut model = Model::new(self.server.clone(), format!("scripted/{}", binding.model));
             if let Some(limit) = self.first_response {

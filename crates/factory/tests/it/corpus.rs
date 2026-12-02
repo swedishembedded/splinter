@@ -20,7 +20,7 @@ use serde_json::Value;
 use splinter_agent::solve::Model;
 use splinter_core::factory::execution::ModelBinding;
 use splinter_factory::bindings::Bindings;
-use splinter_factory::execute::Models;
+use splinter_factory::execute::{Models, Thinking};
 use splinter_factory::machine_config::MachineConfig;
 use splinter_factory::resolve::{resolve, resolve_bound};
 use splinter_factory::run::{Factory, Services};
@@ -393,7 +393,7 @@ impl Teachers {
 }
 
 impl Models for Teachers {
-    fn model(&self, binding: &ModelBinding, _thinking: bool) -> Result<Model, String> {
+    fn model(&self, binding: &ModelBinding, _thinking: Thinking) -> Result<Model, String> {
         self.served.lock().unwrap().push(binding.reference());
         Ok(Model::new(
             Arc::new(Teacher(self.requests.clone())),

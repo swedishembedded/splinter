@@ -1178,13 +1178,27 @@ A run of 34 steps with replay lost nothing; one of about 54 steps without it los
 - Tests, red before the change: `budget::tests::{evaluations_resolve_into_the_steps_between_them_and_never_below_one,
   evaluations_need_an_epoch_budget_and_leave_no_second_say_on_eval_every}`
   (`{"evaluations":8}` left in the trainer's parameters; no problem for
-  `evaluations` beside steps), `served_train::a_monitored_fine_tune_exports_the_best_evaluation_and_stops_when_patience_runs_out`
+  `evaluations` beside steps), `served_train_monitoring::a_monitored_fine_tune_exports_the_best_evaluation_and_stops_when_patience_runs_out`
   (an empty curve where evaluations at steps 2, 4, 6 and 8 were expected),
   `document_workflows::the_default_training_is_one_epoch_with_the_best_validation_step_and_a_replay_sized_by_its_share`
   (`{epochs: 3, rank: 16}`), `document_replay::the_supervised_stage_trains_one_epoch_and_keeps_the_best_validation_step`
   (18 steps for the template's 4 supervised records where 6 were expected, no
   `eval_every`) and `document_replay::the_replay_is_as_large_as_its_share_of_the_draws_needs_so_no_record_is_drawn_more_often`
   (48 anchor tasks for 4 supervised records, 2 expected).
+
+- **The thinking control reached every OpenAI-compatible host.** The request
+  field `chat_template_kwargs` went to every host but api.openai.com even at the
+  default, so a hosted API that refuses unknown fields failed every call. A
+  brain server and an OpenAI-compatible server on this machine (loopback
+  address or `localhost`) are always sent it; any other host only when its
+  connection states `thinking` itself (`RemoteModel::thinking_stated`, from
+  `Connections::thinking_for`, which tells the connection's own word from the
+  run's default written in by `with_default_thinking`). `Models::model` takes
+  that as a `Thinking { on, stated }` and returns the model with its thinking
+  set, so the factory's `compute.rs` no longer sets it a second time. Red:
+  `selection::tests::an_openai_compatible_server_is_asked_whether_to_reason_only_where_it_is_ours_or_the_caller_says_so`
+  (a hosted host asked at the default), `thinking::a_model_is_asked_not_to_think_unless_the_run_or_its_connection_says_so`
+  (`stated: false` where the connection's own `thinking: false` was stated).
 
 ## The two paths every change is held to
 

@@ -17,7 +17,7 @@ use std::sync::Mutex;
 use splinter_agent::solve::Model;
 use splinter_core::factory::execution::ModelBinding;
 use splinter_factory::connections::Connections;
-use splinter_factory::execute::Models;
+use splinter_factory::execute::{Models, Thinking};
 
 use crate::repo::{connections, CONNECTIONS};
 use crate::teacher_judge::{author, docs, recipe, run_on, student, Roles, MODELS};
@@ -26,17 +26,16 @@ use crate::teacher_judge::{author, docs, recipe, run_on, student, Roles, MODELS}
 /// thinking it was asked with.
 struct Recording {
     roles: Roles,
-    asked: Mutex<Vec<(String, bool)>>,
+    asked: Mutex<Vec<(String, Thinking)>>,
 }
 
 impl Models for Recording {
-    fn model(&self, binding: &ModelBinding, thinking: bool) -> Result<Model, String> {
+    fn model(&self, binding: &ModelBinding, thinking: Thinking) -> Result<Model, String> {
         self.asked
             .lock()
             .unwrap()
             .push((binding.connection.clone(), thinking));
-        let model = self.roles.model(binding, thinking)?;
-        Ok(model.with_thinking(thinking))
+        self.roles.model(binding, thinking)
     }
 }
 
@@ -54,7 +53,7 @@ fn generating() -> String {
 
 /// What the generator's model was asked with when a run over `connections`
 /// generated, and the digest of the stage that did.
-fn generated_over(connections: Connections) -> (Vec<(String, bool)>, String, String) {
+fn generated_over(connections: Connections) -> (Vec<(String, Thinking)>, String, String) {
     let roles = recording();
     let (_dir, result) = run_on(&docs(), &generating(), connections, &roles, None);
     let manifest = result.unwrap();
@@ -69,13 +68,19 @@ fn generated_over(connections: Connections) -> (Vec<(String, bool)>, String, Str
     (asked, stage, manifest.lock.connections.to_string())
 }
 
+/// What the host is told of a model: whether it reasons, and whether its
+/// connection said so (a hosted API is sent the control only then).
+fn asked(on: bool, stated: bool) -> Thinking {
+    Thinking { on, stated }
+}
+
 #[test]
 fn a_model_is_asked_not_to_think_unless_the_run_or_its_connection_says_so() {
     let (off, ..) = generated_over(connections().with_default_thinking(false));
-    assert_eq!(off, [("hosted".to_owned(), false)]);
+    assert_eq!(off, [("hosted".to_owned(), asked(false, false))]);
 
     let (on, ..) = generated_over(connections().with_default_thinking(true));
-    assert_eq!(on, [("hosted".to_owned(), true)]);
+    assert_eq!(on, [("hosted".to_owned(), asked(true, false))]);
 
     // A connection's own setting beats the run's, either way.
     let own = |thinking: bool| {
@@ -86,9 +91,9 @@ fn a_model_is_asked_not_to_think_unless_the_run_or_its_connection_says_so() {
         .unwrap()
     };
     let (kept_off, ..) = generated_over(own(false).with_default_thinking(true));
-    assert_eq!(kept_off, [("hosted".to_owned(), false)]);
+    assert_eq!(kept_off, [("hosted".to_owned(), asked(false, true))]);
     let (kept_on, ..) = generated_over(own(true).with_default_thinking(false));
-    assert_eq!(kept_on, [("hosted".to_owned(), true)]);
+    assert_eq!(kept_on, [("hosted".to_owned(), asked(true, true))]);
 }
 
 #[test]

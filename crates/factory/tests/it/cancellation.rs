@@ -18,7 +18,7 @@ use std::time::{Duration, Instant};
 
 use splinter_agent::solve::Model;
 use splinter_core::factory::execution::ModelBinding;
-use splinter_factory::execute::Models;
+use splinter_factory::execute::{Models, Thinking};
 use splinter_factory::resolve::resolve;
 use splinter_factory::run::{Factory, RunError, Services};
 use sven_sdk::model::{CompletionRequest, ModelProvider, ResponseStream};
@@ -52,7 +52,7 @@ struct Classroom {
 }
 
 impl Models for Classroom {
-    fn model(&self, binding: &ModelBinding, _thinking: bool) -> Result<Model, String> {
+    fn model(&self, binding: &ModelBinding, _thinking: Thinking) -> Result<Model, String> {
         let provider: Arc<dyn ModelProvider> = match binding.model.as_str() {
             "org/author" => author(),
             "org/tutor" => Arc::clone(&self.tutor),

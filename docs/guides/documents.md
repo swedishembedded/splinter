@@ -117,7 +117,12 @@ otherwise, and a teacher or generator that thinks spends its reply on the
 reasoning, so the run asks every request with the reasoning block closed
 (`chat_template_kwargs.enable_thinking: false`) unless `--thinking` is given,
 or the connection states `thinking: true` (`thinking: false` closes it for one
-connection whatever the flag says). When the models think, `task.generate`
+connection whatever the flag says). A brain server and a server on this
+machine are always sent the control; any other OpenAI-compatible server only
+when its connection states `thinking` itself, since a hosted API may refuse a
+request field it does not know (OpenAI's own API and Anthropic connections have
+no such control, and a reasoning model behind them reasons as its provider
+decides). When the models think, `task.generate`
 allows each request `reasoning_tokens` beside its reply (4096 when the stage
 states none, and no more than a quarter of what the context leaves; a smaller
 context gives less); the supervised dataset is still made and trained in

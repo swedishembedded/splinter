@@ -25,7 +25,7 @@ use splinter_core::experience::{PrivilegedKind, Task};
 use splinter_core::factory::execution::ModelBinding;
 use splinter_core::terms::UsagePolicy;
 use splinter_factory::champion;
-use splinter_factory::execute::Models;
+use splinter_factory::execute::{Models, Thinking};
 use splinter_factory::recipe::ModelRef;
 use splinter_factory::resolve::resolve;
 use splinter_factory::run::{fork, Factory, Services};
@@ -91,15 +91,16 @@ impl Models for Classroom {
     fn model(
         &self,
         binding: &ModelBinding,
-        _thinking: bool,
+        thinking: Thinking,
     ) -> Result<splinter_agent::solve::Model, String> {
         if binding.model.contains(":candidate:") {
             return Ok(splinter_agent::solve::Model::new(
                 self.candidate.clone(),
                 format!("scripted/{}", binding.model),
-            ));
+            )
+            .with_thinking(thinking.on));
         }
-        self.base.model(binding, _thinking)
+        self.base.model(binding, thinking)
     }
 }
 

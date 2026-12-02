@@ -295,10 +295,13 @@ pub struct Global {
     #[arg(long, global = true, value_name = "SEED")]
     pub sampling_seed: Option<u64>,
     /// Let a model reason before it answers (the request says so); without
-    /// it the server is asked for no reasoning block. Covers every model the
-    /// run calls, whatever its role, except where a connection's own
-    /// `thinking` says otherwise. Recorded with the attempt and in the run's
-    /// pinned connections.
+    /// it a brain server, or an OpenAI-compatible server on this machine, is
+    /// asked for no reasoning block. Covers every model the run calls,
+    /// whatever its role, except where a connection's own `thinking` says
+    /// otherwise. Another OpenAI-compatible server is sent the control only
+    /// when its connection states `thinking`; OpenAI's own API and Anthropic
+    /// connections are not controlled. Recorded with the attempt and in the
+    /// run's pinned connections.
     #[arg(long, global = true)]
     pub thinking: bool,
     /// With --thinking: the most tokens the model may think in one response;

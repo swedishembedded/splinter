@@ -25,7 +25,7 @@ use splinter_core::annotation::Producer;
 use splinter_core::digest::Digest;
 use splinter_core::factory::execution::ModelBinding;
 use splinter_eval::verifiers::calibration::Calibration;
-use splinter_factory::execute::Models;
+use splinter_factory::execute::{Models, Thinking};
 use splinter_factory::resolve::resolve;
 use splinter_factory::run::{Factory, ItemRetry, RunManifest, Services};
 use sven_sdk::model::{CompletionRequest, ModelProvider, ResponseEvent, ResponseStream};
@@ -129,7 +129,7 @@ impl Roles {
 }
 
 impl Models for Roles {
-    fn model(&self, binding: &ModelBinding, _thinking: bool) -> Result<Model, String> {
+    fn model(&self, binding: &ModelBinding, thinking: Thinking) -> Result<Model, String> {
         self.served.lock().unwrap().push(binding.model.clone());
         let name = binding
             .model
@@ -140,10 +140,10 @@ impl Models for Roles {
             .models
             .get(name)
             .ok_or_else(|| format!("no scripted model {name}"))?;
-        Ok(Model::new(
-            provider.clone(),
-            format!("scripted/{}", binding.model),
-        ))
+        Ok(
+            Model::new(provider.clone(), format!("scripted/{}", binding.model))
+                .with_thinking(thinking.on),
+        )
     }
 }
 

@@ -15,7 +15,7 @@ use std::sync::Arc;
 use serde_json::Value;
 use splinter_agent::solve::Model;
 use splinter_core::factory::execution::ModelBinding;
-use splinter_factory::execute::Models;
+use splinter_factory::execute::{Models, Thinking};
 use splinter_factory::resolve::resolve;
 use splinter_factory::run::{Factory, Services};
 use sven_sdk::model::{CompletionRequest, ModelProvider, ResponseEvent, ResponseStream};
@@ -51,7 +51,7 @@ impl ModelProvider for Summariser {
 struct Summarisers;
 
 impl Models for Summarisers {
-    fn model(&self, _: &ModelBinding, _thinking: bool) -> Result<Model, String> {
+    fn model(&self, _: &ModelBinding, _thinking: Thinking) -> Result<Model, String> {
         Ok(Model::new(Arc::new(Summariser), "scripted/summariser-1"))
     }
 }

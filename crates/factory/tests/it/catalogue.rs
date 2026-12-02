@@ -24,7 +24,7 @@ use serde_json::{json, Value};
 use splinter_agent::solve::Model;
 use splinter_core::factory::execution::ModelBinding;
 use splinter_core::factory::items::{ItemIndex, ITEMS_FILE};
-use splinter_factory::execute::Models;
+use splinter_factory::execute::{Models, Thinking};
 use splinter_factory::resolve::resolve;
 use splinter_factory::run::{fork, Factory, Services};
 use splinter_knowledge::tasks::verifiers::needs_a_run;
@@ -193,7 +193,7 @@ impl Room {
 }
 
 impl Models for Room {
-    fn model(&self, binding: &ModelBinding, _thinking: bool) -> Result<Model, String> {
+    fn model(&self, binding: &ModelBinding, _thinking: Thinking) -> Result<Model, String> {
         let provider = if binding.model == "org/teacher" {
             &self.teacher
         } else {

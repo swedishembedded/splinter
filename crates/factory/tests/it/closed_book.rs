@@ -19,7 +19,7 @@ use serde_json::Value;
 use splinter_agent::solve::Model;
 use splinter_core::factory::execution::ModelBinding;
 use splinter_core::factory::items::{ItemIndex, ITEMS_FILE};
-use splinter_factory::execute::Models;
+use splinter_factory::execute::{Models, Thinking};
 use splinter_factory::resolve::resolve;
 use splinter_factory::run::{Factory, Services};
 use splinter_knowledge::tasks::Catalogue;
@@ -51,7 +51,7 @@ impl ModelProvider for Answering {
 struct Student(Arc<Answering>);
 
 impl Models for Student {
-    fn model(&self, _: &ModelBinding, _thinking: bool) -> Result<Model, String> {
+    fn model(&self, _: &ModelBinding, _thinking: Thinking) -> Result<Model, String> {
         Ok(Model::new(self.0.clone(), "scripted/student-1"))
     }
 }
@@ -64,7 +64,7 @@ struct Classroom {
 }
 
 impl Models for Classroom {
-    fn model(&self, binding: &ModelBinding, _thinking: bool) -> Result<Model, String> {
+    fn model(&self, binding: &ModelBinding, _thinking: Thinking) -> Result<Model, String> {
         let provider = if binding.model == "org/teacher" {
             &self.teacher
         } else {

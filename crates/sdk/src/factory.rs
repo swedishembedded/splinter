@@ -20,7 +20,7 @@ use splinter_factory::backend::HarborWorker;
 use splinter_factory::bindings::{apply, Bindings};
 use splinter_factory::connections::Connections;
 use splinter_factory::credentials::Secret;
-use splinter_factory::execute::Models;
+use splinter_factory::execute::{Models, Thinking};
 use splinter_factory::external_input::BoundInputs;
 use splinter_factory::grants::Grants;
 use splinter_factory::machine_config::MachineConfig;
@@ -101,7 +101,7 @@ fn provider_of(binding: &ModelBinding) -> &'static str {
 }
 
 impl Models for HostModels {
-    fn model(&self, binding: &ModelBinding, thinking: bool) -> Result<Model, String> {
+    fn model(&self, binding: &ModelBinding, thinking: Thinking) -> Result<Model, String> {
         let provider = provider_of(binding);
         let api_key = match (&binding.token_file, &self.brain_key) {
             (Some(file), _) => BrainEndpoints::read_key(Path::new(file)).map_err(|e| {
@@ -117,13 +117,16 @@ impl Models for HostModels {
             spec: format!("{provider}/{}", binding.model),
             base_url: binding.url.clone(),
             api_key: Some(api_key),
-            thinking,
+            thinking: thinking.on,
+            thinking_stated: thinking.stated,
             ..RemoteModel::default()
         };
         let loaded = ModelSelection::Remote(remote)
             .load_remote()
             .map_err(|e| e.to_string())?;
-        Ok(Model::new(loaded.provider(), loaded.identity()).with_slots(self.slots))
+        Ok(Model::new(loaded.provider(), loaded.identity())
+            .with_slots(self.slots)
+            .with_thinking(thinking.on))
     }
 }
 
@@ -450,7 +453,13 @@ mod tests {
         // A fan-out over the model (a judge's calibration, a stage's items)
         // asks as many requests at once as its slots.
         let model = HostModels::default()
-            .model(&binding("hosted", Protocol::Openai), false)
+            .model(
+                &binding("hosted", Protocol::Openai),
+                Thinking {
+                    on: false,
+                    stated: false,
+                },
+            )
             .unwrap();
         assert_eq!(model.slots(), DEFAULT_ATTEMPTS_PER_ENDPOINT);
         let wide = HostModels {
@@ -458,7 +467,13 @@ mod tests {
             ..HostModels::default()
         };
         let model = wide
-            .model(&binding("brain", Protocol::Openai), false)
+            .model(
+                &binding("brain", Protocol::Openai),
+                Thinking {
+                    on: false,
+                    stated: false,
+                },
+            )
             .unwrap();
         assert_eq!(model.slots(), 24);
     }
@@ -467,7 +482,15 @@ mod tests {
     fn a_credential_file_that_cannot_be_read_is_refused_naming_the_file() {
         let mut bound = binding("hosted", Protocol::Openai);
         bound.token_file = Some("/nonexistent/hosted.key".into());
-        let refused = HostModels::default().model(&bound, false).unwrap_err();
+        let refused = HostModels::default()
+            .model(
+                &bound,
+                Thinking {
+                    on: false,
+                    stated: false,
+                },
+            )
+            .unwrap_err();
         assert!(
             refused.contains("/nonexistent/hosted.key") && refused.contains("hosted"),
             "{refused}"

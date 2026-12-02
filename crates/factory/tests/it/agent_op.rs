@@ -20,7 +20,7 @@ use serde_json::{json, Value};
 use splinter_agent::solve::Model;
 use splinter_core::factory::execution::ModelBinding;
 use splinter_core::factory::items::{ItemIndex, ITEMS_FILE};
-use splinter_factory::execute::Models;
+use splinter_factory::execute::{Models, Thinking};
 use splinter_factory::resolve::{resolve, Resolved};
 use splinter_factory::run::{Factory, ItemRetry, RunError, Services};
 use sven_sdk::model::{CompletionRequest, ModelProvider, ResponseEvent, ResponseStream};
@@ -68,7 +68,7 @@ struct Fake {
 }
 
 impl Models for Fake {
-    fn model(&self, binding: &ModelBinding, _thinking: bool) -> Result<Model, String> {
+    fn model(&self, binding: &ModelBinding, _thinking: Thinking) -> Result<Model, String> {
         self.bound.lock().unwrap().push(binding.clone());
         Ok(Model::new(self.provider.clone(), "scripted/writer-1"))
     }
@@ -264,7 +264,7 @@ impl ModelProvider for Flaky {
 struct Serving(Arc<Flaky>);
 
 impl Models for Serving {
-    fn model(&self, _: &ModelBinding, _thinking: bool) -> Result<Model, String> {
+    fn model(&self, _: &ModelBinding, _thinking: Thinking) -> Result<Model, String> {
         Ok(Model::new(self.0.clone(), "flaky/writer-1"))
     }
 }

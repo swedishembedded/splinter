@@ -20,7 +20,7 @@ use std::sync::{Arc, Mutex};
 use splinter_agent::solve::Model;
 use splinter_core::factory::execution::ModelBinding;
 use splinter_core::factory::items::{ItemIndex, ITEMS_FILE};
-use splinter_factory::execute::Models;
+use splinter_factory::execute::{Models, Thinking};
 use splinter_factory::resolve::{resolve, Resolved};
 use splinter_factory::run::dataset::dataset_of;
 use splinter_factory::run::{Factory, RunError, Services};
@@ -59,7 +59,7 @@ impl ModelProvider for Teacher {
 struct Teachers;
 
 impl Models for Teachers {
-    fn model(&self, _: &ModelBinding, _thinking: bool) -> Result<Model, String> {
+    fn model(&self, _: &ModelBinding, _thinking: Thinking) -> Result<Model, String> {
         Ok(Model::new(Arc::new(Teacher), "scripted/teacher-1"))
     }
 }
@@ -311,7 +311,7 @@ impl ModelProvider for Locator {
 struct Locators;
 
 impl Models for Locators {
-    fn model(&self, _: &ModelBinding, _thinking: bool) -> Result<Model, String> {
+    fn model(&self, _: &ModelBinding, _thinking: Thinking) -> Result<Model, String> {
         Ok(Model::new(Arc::new(Locator), "scripted/locator-1"))
     }
 }

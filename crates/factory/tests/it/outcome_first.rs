@@ -12,7 +12,7 @@ use std::sync::Arc;
 
 use splinter_agent::solve::Model;
 use splinter_core::factory::execution::ModelBinding;
-use splinter_factory::execute::Models;
+use splinter_factory::execute::{Models, Thinking};
 use splinter_factory::resolve::resolve;
 use splinter_factory::run::{Factory, Services};
 use sven_sdk::model::{CompletionRequest, ModelProvider, ResponseEvent, ResponseStream};
@@ -66,7 +66,7 @@ impl ModelProvider for Author {
 struct Fake;
 
 impl Models for Fake {
-    fn model(&self, _: &ModelBinding, _thinking: bool) -> Result<Model, String> {
+    fn model(&self, _: &ModelBinding, _thinking: Thinking) -> Result<Model, String> {
         Ok(Model::new(Arc::new(Author), "scripted/author-1"))
     }
 }
@@ -207,7 +207,7 @@ impl ModelProvider for Proposer {
 struct ProposerModels;
 
 impl Models for ProposerModels {
-    fn model(&self, _: &ModelBinding, _thinking: bool) -> Result<Model, String> {
+    fn model(&self, _: &ModelBinding, _thinking: Thinking) -> Result<Model, String> {
         Ok(Model::new(Arc::new(Proposer), "scripted/proposer-1"))
     }
 }

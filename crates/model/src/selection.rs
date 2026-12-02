@@ -34,10 +34,18 @@ pub struct RemoteModel {
     /// sven's configuration already has.
     pub api_key: Option<String>,
     /// Let a model reason before it answers; off asks its server for no
-    /// reasoning block. Sent to a brain server and to any OpenAI-compatible
-    /// server but OpenAI's own API; a model of another provider is not
+    /// reasoning block. Sent to a brain server and to an OpenAI-compatible
+    /// server on this machine always, and to any other OpenAI-compatible
+    /// server but OpenAI's own API only when the caller states it
+    /// ([`Self::thinking_stated`]); a model of another provider is not
     /// affected.
     pub thinking: bool,
+    /// Whether the caller stated `thinking` for this model (its connection's
+    /// own setting, or a run asked to think), as opposed to leaving it at
+    /// its default. A hosted OpenAI-compatible API may refuse a request
+    /// field it does not know, so it is sent the control only when the
+    /// caller said so.
+    pub thinking_stated: bool,
     /// The sampling temperature to ask for; `None` keeps the provider's.
     pub temperature: Option<f32>,
     /// Nucleus sampling to ask for (`top_p`); `None` leaves the server's.
@@ -88,6 +96,20 @@ impl RemoteModel {
         })
     }
 
+    /// Whether the endpoint is on this machine: a loopback address or
+    /// `localhost`.
+    fn is_loopback(&self) -> bool {
+        self.base_url
+            .as_deref()
+            .and_then(|url| url::Url::parse(url).ok())
+            .is_some_and(|u| match u.host() {
+                Some(url::Host::Domain(name)) => name.eq_ignore_ascii_case("localhost"),
+                Some(url::Host::Ipv4(ip)) => ip.is_loopback(),
+                Some(url::Host::Ipv6(ip)) => ip.is_loopback(),
+                None => false,
+            })
+    }
+
     /// Writes this model into sven's configuration: provider, model name,
     /// endpoint and key.
     pub fn apply_to(&self, config: &mut sven_sdk::config::Config) -> Result<(), PolicyError> {
@@ -115,14 +137,19 @@ impl RemoteModel {
             .as_object()
             .cloned()
             .unwrap_or_default();
-        // A model served by an OpenAI-compatible server answers as the caller
-        // needs it to: without a reasoning block that would spend the
-        // caller's output budget before any answer is written. When it may
-        // reason, the request says so, so the answer does not depend on the
-        // server's default. OpenAI's own API refuses the field, and a model
-        // of another protocol has no such control to send.
+        // A model served by brain, or by an OpenAI-compatible server on this
+        // machine, answers as the caller needs it to: without a reasoning
+        // block that would spend the caller's output budget before any answer
+        // is written. When it may reason, the request says so, so the answer
+        // does not depend on the server's default. Another OpenAI-compatible
+        // server is sent the control only when the caller states it, since a
+        // hosted API may refuse a field it does not know; OpenAI's own API
+        // refuses it always, and a model of another protocol has no such
+        // control to send.
         if provider == LOCAL_SERVER_PROVIDER
-            || (provider == OPENAI_PROVIDER && !self.is_openai_service())
+            || (provider == OPENAI_PROVIDER
+                && !self.is_openai_service()
+                && (self.thinking_stated || self.is_loopback()))
         {
             options.insert(
                 "chat_template_kwargs".into(),
@@ -386,6 +413,7 @@ fn served_config_capped(
         base_url: Some(base_url.to_string()),
         api_key: Some(api_key.to_string()),
         thinking: sampling.thinking,
+        thinking_stated: true,
         temperature: sampling.temperature,
         top_p: sampling.top_p,
         top_k: sampling.top_k,

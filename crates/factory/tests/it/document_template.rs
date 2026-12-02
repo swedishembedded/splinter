@@ -20,7 +20,7 @@ use std::sync::Arc;
 use serde_json::Value;
 use splinter_agent::solve::Model;
 use splinter_core::factory::execution::ModelBinding;
-use splinter_factory::execute::Models;
+use splinter_factory::execute::{Models, Thinking};
 use splinter_factory::resolve::resolve;
 use splinter_factory::run::dataset::dataset_of;
 use splinter_factory::run::training::candidate_of;
@@ -219,7 +219,7 @@ pub(crate) struct DocumentClassroom {
 }
 
 impl Models for DocumentClassroom {
-    fn model(&self, binding: &ModelBinding, _thinking: bool) -> Result<Model, String> {
+    fn model(&self, binding: &ModelBinding, _thinking: Thinking) -> Result<Model, String> {
         if binding.model.contains(":candidate:") {
             return Ok(Model::new(
                 self.candidate.clone(),

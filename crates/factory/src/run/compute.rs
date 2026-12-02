@@ -254,11 +254,10 @@ impl<'f, 'a> Context<'f, 'a> {
                 .factory
                 .resolved
                 .connections
-                .thinking_of(&served.connection);
+                .thinking_for(&served.connection);
             let mut model = host
                 .model(&served, thinking)
-                .map_err(|e| stage_error(&self.stage.key, format!("model role {role}: {e}")))?
-                .with_thinking(thinking);
+                .map_err(|e| stage_error(&self.stage.key, format!("model role {role}: {e}")))?;
             // What the connection says of its server beats what the host
             // assumes of every one.
             if let Some(slots) = self

@@ -32,30 +32,48 @@ fn a_served_model_is_asked_to_answer_without_a_reasoning_block_and_greedily() {
 }
 
 #[test]
-fn an_openai_compatible_server_is_asked_whether_to_reason_and_openai_itself_is_not() {
-    let control = |base_url: Option<&str>, thinking: bool| {
+fn an_openai_compatible_server_is_asked_whether_to_reason_only_where_it_is_ours_or_the_caller_says_so(
+) {
+    let control = |base_url: Option<&str>, thinking: bool, stated: bool| {
         let mut config = sven_sdk::config::Config::default();
         RemoteModel {
             spec: "openai/Qwen/Qwen3-8B".into(),
             base_url: base_url.map(str::to_owned),
             thinking,
+            thinking_stated: stated,
             ..RemoteModel::default()
         }
         .apply_to(&mut config)
         .unwrap();
         config.model.driver_options["chat_template_kwargs"]["enable_thinking"].clone()
     };
-    assert_eq!(
-        control(Some("http://127.0.0.1:8996/v1"), false),
-        serde_json::json!(false)
-    );
-    assert_eq!(
-        control(Some("https://router.example/v1"), true),
-        serde_json::json!(true)
-    );
-    // OpenAI's own API refuses a field its schema does not name.
-    assert!(control(None, false).is_null());
-    assert!(control(Some("https://API.openai.com/v1"), true).is_null());
+    // A server on this machine is always told, stated or not.
+    for local in [
+        "http://127.0.0.1:8996/v1",
+        "http://localhost:8996/v1",
+        "http://[::1]:8996/v1",
+    ] {
+        assert_eq!(
+            control(Some(local), false, false),
+            serde_json::json!(false),
+            "{local}"
+        );
+        assert_eq!(
+            control(Some(local), true, false),
+            serde_json::json!(true),
+            "{local}"
+        );
+    }
+    // A hosted API that refuses fields it does not know is told only what its
+    // connection states.
+    let hosted = Some("https://router.example/v1");
+    assert!(control(hosted, false, false).is_null());
+    assert!(control(hosted, true, false).is_null());
+    assert_eq!(control(hosted, false, true), serde_json::json!(false));
+    assert_eq!(control(hosted, true, true), serde_json::json!(true));
+    // OpenAI's own API refuses a field its schema does not name, stated or not.
+    assert!(control(None, false, true).is_null());
+    assert!(control(Some("https://API.openai.com/v1"), true, true).is_null());
 }
 
 #[test]

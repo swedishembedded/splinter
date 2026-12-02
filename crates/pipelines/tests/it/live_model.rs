@@ -95,6 +95,7 @@ fn live_model() -> Option<Model> {
         base_url: Some(field("openai_base_url")),
         api_key: Some(field("token")),
         thinking: false,
+        thinking_stated: true,
         temperature: Some(0.0),
         top_p: None,
         top_k: None,

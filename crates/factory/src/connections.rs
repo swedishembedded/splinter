@@ -78,6 +78,23 @@ pub struct Connection {
     /// changes what the models answer.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub thinking: Option<bool>,
+    /// Whether `thinking` is the run's default written in
+    /// ([`Connections::with_default_thinking`]) and not the connection's own
+    /// word. Never read from a file, and no part of what a run pins.
+    #[serde(skip)]
+    #[schemars(skip)]
+    pub thinking_from_run: bool,
+}
+
+/// How a model is asked to reason, and whether its connection said so.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Thinking {
+    /// Whether every request opens the model's reasoning block.
+    pub on: bool,
+    /// Whether the connection itself states it, not the run's default: a
+    /// hosted API that refuses fields it does not know is sent the control
+    /// only when it was stated.
+    pub stated: bool,
 }
 
 /// Every connection of an installation.
@@ -329,7 +346,10 @@ impl Connections {
     #[must_use]
     pub fn with_default_thinking(mut self, run_default: bool) -> Self {
         for connection in self.connections.values_mut() {
-            connection.thinking.get_or_insert(run_default);
+            if connection.thinking.is_none() {
+                connection.thinking = Some(run_default);
+                connection.thinking_from_run = true;
+            }
         }
         self
     }
@@ -342,6 +362,16 @@ impl Connections {
             .get(connection)
             .and_then(|c| c.thinking)
             .unwrap_or(false)
+    }
+
+    /// How the models reached through `connection` are asked to reason.
+    #[must_use]
+    pub fn thinking_for(&self, connection: &str) -> Thinking {
+        let found = self.connections.get(connection);
+        Thinking {
+            on: self.thinking_of(connection),
+            stated: found.is_some_and(|c| c.thinking.is_some() && !c.thinking_from_run),
+        }
     }
 
     /// The binding a worker needs for `model`.
