@@ -25,6 +25,10 @@
 //!   every record of the dataset is seen `epochs` times (the trainer realises
 //!   the share to within its own mixing tolerance); a replayed record is seen
 //!   as often as its share and size make it.
+//! - `evaluations` states how many times the run watches its validation
+//!   records; it resolves with the steps into the trainer's
+//!   `eval_every = max(1, steps / evaluations)`, so the evaluations keep their
+//!   spacing as the dataset grows.
 //! - `records_per_step` is what one optimizer step of the trainer consumes
 //!   ([`crate::training::Trainer::records_per_step`]).
 
@@ -36,6 +40,13 @@ pub const EPOCHS: &str = "epochs";
 
 /// The trainer parameter an epoch budget resolves into.
 pub const STEPS: &str = "steps";
+
+/// The parameter that states how many times the run watches its validation
+/// records, resolved into the trainer's `eval_every` once the steps are known.
+pub const EVALUATIONS: &str = "evaluations";
+
+/// The trainer parameter `evaluations` resolves into.
+pub const EVAL_EVERY: &str = "eval_every";
 
 /// The records a training stage draws from.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -81,13 +92,34 @@ pub struct EpochBudget {
 }
 
 /// What is wrong with the budget of `params` before any data is counted:
-/// `epochs` beside `steps`, or `epochs` that is not a positive number.
+/// `epochs` beside `steps`, `epochs` that is not a positive number, or
+/// `evaluations` that is not a whole number of at least one, or stated
+/// without an epoch budget or beside `eval_every`.
 #[must_use]
 pub fn problems(params: &Value) -> Vec<String> {
-    let Some(epochs) = params.get(EPOCHS) else {
-        return Vec::new();
-    };
     let mut out = Vec::new();
+    if let Some(evaluations) = params.get(EVALUATIONS) {
+        if !in_epochs(params) {
+            out.push(
+                "params: evaluations is a share of an epoch budget's steps; give epochs, or eval_every for a budget in steps"
+                    .to_owned(),
+            );
+        }
+        if params.get(EVAL_EVERY).is_some() {
+            out.push(
+                "params: evaluations and eval_every both state how often validation is evaluated; give one"
+                    .to_owned(),
+            );
+        }
+        if !evaluations.as_u64().is_some_and(|n| n >= 1) {
+            out.push(format!(
+                "params: evaluations must be a whole number of at least 1, got {evaluations}"
+            ));
+        }
+    }
+    let Some(epochs) = params.get(EPOCHS) else {
+        return out;
+    };
     if params.get(STEPS).is_some() {
         out.push(
             "params: epochs and steps both state the budget; give one (epochs scales with the records drawn, steps does not)"
@@ -117,6 +149,7 @@ pub fn for_trainer_check(params: &Value) -> Value {
     if in_epochs(params) {
         if let Some(object) = checked.as_object_mut() {
             object.remove(EPOCHS);
+            object.remove(EVALUATIONS);
             object.insert(STEPS.into(), Value::from(1));
         }
     }
@@ -150,6 +183,7 @@ pub fn resolve(
     let mut trainer_params = params.clone();
     if let Some(map) = trainer_params.as_object_mut() {
         map.remove(EPOCHS);
+        map.remove(EVALUATIONS);
     }
     let per_step = records_per_step(&trainer_params)?;
     if per_step == 0 {
@@ -167,6 +201,10 @@ pub fn resolve(
     }
     let steps = steps as u32;
     trainer_params[STEPS] = Value::from(steps);
+    if let Some(evaluations) = params.get(EVALUATIONS).and_then(Value::as_u64) {
+        // The remainder of an uneven division stays at the end of the run.
+        trainer_params[EVAL_EVERY] = Value::from((u64::from(steps) / evaluations).max(1));
+    }
     Ok((
         trainer_params,
         Some(EpochBudget {
@@ -290,6 +328,46 @@ mod tests {
             four
         )
         .is_err());
+    }
+
+    #[test]
+    fn evaluations_resolve_into_the_steps_between_them_and_never_below_one() {
+        let draws = Draws {
+            dataset: 100,
+            replay: 0,
+            replay_share: None,
+        };
+        // 100 steps watched 8 times: every 12 steps (the remainder stays at the end).
+        let (params, _) = resolve(&json!({"epochs": 1, "evaluations": 8}), draws, |p| {
+            assert!(p.get(EVALUATIONS).is_none(), "{p}");
+            Ok(1)
+        })
+        .unwrap();
+        assert_eq!(params, json!({"steps": 100, "eval_every": 12}));
+        // Fewer steps than evaluations: every step.
+        let small = Draws {
+            dataset: 3,
+            ..draws
+        };
+        let (params, _) = resolve(&json!({"epochs": 1, "evaluations": 8}), small, four).unwrap();
+        assert_eq!(params["eval_every"], 1);
+    }
+
+    #[test]
+    fn evaluations_need_an_epoch_budget_and_leave_no_second_say_on_eval_every() {
+        assert!(!problems(&json!({"steps": 5, "evaluations": 8})).is_empty());
+        let both = problems(&json!({"epochs": 1, "evaluations": 8, "eval_every": 4}));
+        assert!(both.iter().any(|p| p.contains("eval_every")), "{both:?}");
+        for bad in [json!(0), json!(-1), json!("eight"), json!(2.5)] {
+            assert!(
+                !problems(&json!({"epochs": 1, "evaluations": bad})).is_empty(),
+                "{bad}"
+            );
+        }
+        assert_eq!(
+            for_trainer_check(&json!({"epochs": 1, "evaluations": 8})),
+            json!({"steps": 1})
+        );
     }
 
     #[test]

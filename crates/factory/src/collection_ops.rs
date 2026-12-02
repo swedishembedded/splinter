@@ -39,7 +39,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use splinter_core::experience::Task;
 use splinter_core::factory::items::{item_id, Item, ItemIndex, Rejection, ITEMS_FILE};
-use splinter_core::factory::operation::{ArtifactKind, OperationDescriptor};
+use splinter_core::factory::operation::{ArtifactKind, OperationDescriptor, Port};
 use splinter_knowledge::rehearsal::{form_tasks, salted_seed};
 use splinter_knowledge::tasks::catalogue_file::parse;
 use splinter_knowledge::tasks::dedup::{Repeat, Seen};
@@ -49,6 +49,8 @@ use crate::execute::{Call, Execute, Outcome};
 use crate::holdout::held_out_by_id;
 use crate::knowledge_ops::{descriptor, empty_schema, no_params, port, read_index, write};
 use crate::registry::OperationSpec;
+use crate::run::dataset::dataset_of;
+use crate::run::training::records_in;
 use crate::task_ops::{KIND_FILE, TASK_FILE};
 use crate::tree::link_tree;
 
@@ -259,15 +261,23 @@ fn standard_catalogue() -> String {
 }
 
 /// `task.anchor`'s parameters.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct AnchorParams {
     /// The seed the tasks are built from: the same seed and count give the
     /// same tasks.
     pub seed: u64,
     /// How many tasks to build (at least 1), arithmetic and format turn
-    /// about.
-    pub count: usize,
+    /// about. Left out when `replay_share` sizes the draw.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub count: Option<usize>,
+    /// The share, between 0 and 1, of a training stage's draws these tasks'
+    /// answers are to make up beside the `dataset` input's training records:
+    /// the draw is `ceil(share / (1 - share) * records)` tasks, so that each
+    /// replayed record comes up no more often than each of the dataset's.
+    /// Given instead of `count`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub replay_share: Option<f64>,
     /// The catalogue file (`splinter.task-catalogue/v1`) that defines the
     /// `arithmetic` and `format` kinds: a repository file, or a standard
     /// one (`std:PATH`).
@@ -322,6 +332,28 @@ fn drawn_tasks(seed: u64, count: usize, kinds: Option<&[String]>) -> Vec<Task> {
         .collect()
 }
 
+/// How many tasks the draw makes: `count`, or the replay a share of the
+/// `dataset` input's training records asks for.
+fn count_of(p: &AnchorParams, call: &Call<'_>) -> Result<usize, String> {
+    if let Some(count) = p.count {
+        return Ok(count);
+    }
+    let share = p
+        .replay_share
+        .ok_or("neither count nor replay_share is given")?;
+    let view = call
+        .inputs
+        .get("dataset")
+        .and_then(|v| v.first())
+        .ok_or("replay_share sizes the draw from a dataset, and none is bound")?;
+    let dataset = dataset_of(view).map_err(|e| e.to_string())?;
+    let records = records_in(&view.join(&dataset.train.path)).map_err(|e| e.to_string())?;
+    // At least one task: a dataset of no records is the training stage's to refuse.
+    // A product that is whole in exact arithmetic is not rounded up past it on a last-bit error.
+    let exact = share / (1.0 - share) * records as f64;
+    Ok(((exact - exact.max(1.0) * 1e-9).ceil() as usize).max(1))
+}
+
 /// The `task.anchor` operation.
 pub struct Anchor;
 
@@ -330,7 +362,10 @@ impl OperationSpec for Anchor {
         descriptor(
             ANCHOR,
             "retention tasks built by code, arithmetic and format with computed references",
-            Vec::new(),
+            vec![Port {
+                optional: true,
+                ..port("dataset", ArtifactKind::Dataset)
+            }],
             port("tasks", ArtifactKind::Files),
             serde_json::to_value(schema_for!(AnchorParams)).unwrap_or(Value::Null),
         )
@@ -338,8 +373,16 @@ impl OperationSpec for Anchor {
 
     fn check(&self, params: &Value) -> Result<(), String> {
         let p = anchor_params(params)?;
-        if p.count == 0 {
-            return Err("count is at least 1".into());
+        match (p.count, p.replay_share) {
+            (Some(0), None) => return Err("count is at least 1".into()),
+            (Some(_), Some(_)) => {
+                return Err("count and replay_share both size the draw; give one".into())
+            }
+            (None, None) => return Err("give count, or replay_share to size the draw".into()),
+            (None, Some(share)) if !(share > 0.0 && share < 1.0) => {
+                return Err(format!("replay_share is between 0 and 1, got {share}"))
+            }
+            _ => {}
         }
         if let Some(kinds) = &p.kinds {
             if kinds.is_empty() {
@@ -425,7 +468,7 @@ impl Execute for Anchor {
             .map(|task| anchor_id(&task))
             .collect();
         let mut items = Vec::new();
-        for task in drawn_tasks(drawn, p.count, p.kinds.as_deref()) {
+        for task in drawn_tasks(drawn, count_of(&p, call)?, p.kinds.as_deref()) {
             let kind = catalogue.get(&task.task.kind).ok_or_else(|| {
                 format!("{} defines no task kind {:?}", p.catalogue, task.task.kind)
             })?;

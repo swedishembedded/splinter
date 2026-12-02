@@ -15,7 +15,8 @@
 # Every role has to be bound, and the judge is a model other than the teacher and the student: a model does not grade
 # its own answers, and validation refuses a judge bound to either. The supervised stage rehearses the base's own
 # code-verified answers to anchor tasks that retention does not ask (replay), and a dataset with fewer training records
-# than `min_records` is not trained on: the run ends at its datasets and exports and says why.
+# than `min_records` is not trained on: the run ends at its datasets and exports and says why. The supervised stage
+# trains one epoch, watches the validation records and exports the best evaluation's adapter, not the last step's.
 # A seed that is not given is drawn and printed.
 schema: splinter.recipe/v2
 name: learning.documents
@@ -44,10 +45,9 @@ params:
   max_block: { type: integer, default: 2048 }
   method: { type: string, default: lora }
   min_records: { type: integer, default: 50, description: "the fewest supervised training records the supervised stage's dataset may hold for it to train (continued pretraining needs one block); a corpus below it ends the run at its datasets and exports (as train=false does), saying how many records it got and this floor" }
-  replay_share: { type: number, default: 0.3, description: "the share of the supervised stage's training draws taken from the base's own code-verified answers to anchor tasks, so that training on a few records does not cost what the base could do" }
-  replay_tasks: { type: integer, default: 48, description: "how many anchor tasks the base answers for the supervised stage to rehearse; none is a task the retention comparison asks" }
+  replay_share: { type: number, default: 0.3, description: "the share of the supervised stage's training draws taken from the base's own code-verified answers to anchor tasks, so that training on a few records does not cost what the base could do; the base answers as many anchor tasks as that share needs over the supervised records, so no replayed record is drawn more often than a supervised one (none of them is a task the retention comparison asks)" }
   replay_kinds: { type: array, default: [arithmetic], description: "the anchor kinds the replay rehearses; the other kind is never rehearsed, so retention on it measures what training on the documents cost, apart from what the replay protected. Leave at least one of arithmetic and format out" }
-  training: { type: object, default: { rank: 16, epochs: 3 }, description: "the trainer's parameters, for both stages (a continued adapter keeps its rank)" }
+  training: { type: object, default: { rank: 16, epochs: 1, learning_rate: 0.0001, evaluations: 8, patience: 2 }, description: "the trainer's parameters, for both stages (a continued adapter keeps its rank): one pass over the supervised records, the validation records evaluated `evaluations` times over the run (every steps/evaluations steps, at least every step), the run stopped after `patience` evaluations that did not improve, and the adapter exported the one of the lowest validation loss, not the last" }
   assessment_attempts: { type: integer, default: 8 }
   anchors: { type: integer, default: 24 }
   alpha: { type: number, default: 0.05 }
@@ -105,7 +105,8 @@ stages:
   - id: replay_tasks
     uses: task.anchor
     when: $params.train
-    with: { seed: $params.seed, salt: replay, count: $params.replay_tasks, kinds: $params.replay_kinds,
+    inputs: { dataset: $stages.datasets.sft }
+    with: { seed: $params.seed, salt: replay, replay_share: $params.replay_share, kinds: $params.replay_kinds,
             exclude: { seed: $params.seed, count: $params.anchors } }
   - id: replay_answers
     uses: answer.collect

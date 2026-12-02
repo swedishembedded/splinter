@@ -42,6 +42,7 @@ use serde_json::{json, Value};
 use splinter_core::digest::Digest;
 
 use crate::scripted_endpoint::respond;
+use crate::scripted_monitoring::monitored;
 
 /// How a scripted training service behaves.
 #[derive(Clone, Debug)]
@@ -81,6 +82,10 @@ pub struct JobScript {
     /// Whether `check_dataset` takes `kind` `text` (raw-text records); off,
     /// it refuses the kind as a brain that predates it does.
     pub reads_text: bool,
+    /// The monitoring loss of each evaluation of a run that watches its
+    /// monitoring records, in order; an evaluation past the list reads the
+    /// loss falling as `1 / evaluation`.
+    pub validation_losses: Vec<f64>,
 }
 
 impl JobScript {
@@ -101,6 +106,7 @@ impl JobScript {
             stream: crate::scripted_stream::StreamScript::default(),
             account: None,
             reads_text: true,
+            validation_losses: Vec::new(),
         }
     }
 }
@@ -478,8 +484,14 @@ fn train(script: &JobScript, params: &Value) -> (Vec<(u64, String, Value)>, Valu
         std::fs::write(script.store.join(digest.hex()), bytes).unwrap();
         digest
     };
-    let adapter = format!("scripted adapter, seed {}", params["seed"]).into_bytes();
+    let watched = monitored(script, params);
+    let adapter = match &watched {
+        Some(run) => run.adapter(&params["seed"]),
+        None => format!("scripted adapter, seed {}", params["seed"]),
+    }
+    .into_bytes();
     let adapter_digest = publish(&adapter);
+    let completed = watched.as_ref().map_or(script.steps, |run| run.completed);
     let step_series: Vec<Value> = (1..=script.steps)
         .map(|s| {
             json!({"step": s, "loss": 1.0 / f64::from(s), "clip_fraction": 0.0, "kl": 0.01 * f64::from(s),
@@ -500,7 +512,7 @@ fn train(script: &JobScript, params: &Value) -> (Vec<(u64, String, Value)>, Valu
             json!({"type": "stage", "stage": "loading the base and training"}),
         ),
     ];
-    for s in 1..=script.steps {
+    for s in 1..=completed {
         let mut frame = json!({"type": "step", "step": s, "steps": script.steps, "loss": 1.0 / f64::from(s), "lr": 0.0003, "seconds": f64::from(s)});
         if pg {
             frame["pg"] = json!({"kl": 0.01 * f64::from(s), "clip_fraction": 0.0, "ratio_mean": 1.0, "scoring_seconds": 0.1});
@@ -514,7 +526,7 @@ fn train(script: &JobScript, params: &Value) -> (Vec<(u64, String, Value)>, Valu
         "record_digest": record_digest.hex(),
         "adapter_sha256": Digest::sha256_of(&adapter).as_str(),
         "base_digest": format!("sha256:{}", "ab".repeat(32)),
-        "block": 128, "steps": script.steps, "steps_completed": script.steps,
+        "block": 128, "steps": script.steps, "steps_completed": completed,
         "eval_every": params["eval_every"], "patience": params["patience"],
         "monitor_records": 0, "curve": [], "selected_step": script.steps,
         "selection": "last_step", "stopped_early": false, "evaluations": [],
@@ -522,31 +534,17 @@ fn train(script: &JobScript, params: &Value) -> (Vec<(u64, String, Value)>, Valu
         "tuned_score": if pg { Value::Null } else { score(1.5) },
         "policy_gradient": if pg { json!({"steps_skipped_nonfinite": 0, "steps_taken": script.steps}) } else { Value::Null },
     });
+    if let Some(run) = &watched {
+        run.report_into(&mut report);
+    }
     if let Some(parallel) = &script.parallel {
         report["parallel"] = parallel.clone();
     }
     if dpo {
-        let pairs = json!({"accuracy": 0.75, "mean_margin": 0.5, "pairs": 4, "skipped": 0});
-        report["beta"] = params["beta"].clone();
-        report["nll_weight"] = params["nll_weight"].clone();
-        report["trained_from"] = Value::Null;
-        report["train_score"] = pairs.clone();
-        report["held_out_score"] = pairs;
-        report["base_score"] = Value::Null;
-        report["tuned_score"] = Value::Null;
+        crate::scripted_monitoring::preference_fields(&mut report, params);
     }
     if kto {
-        report["beta"] = json!(0.1);
-        report["desirable_weight"] = params["desirable_weight"].clone();
-        report["undesirable_weight"] = params["undesirable_weight"].clone();
-        report["desirable_examples"] = json!(2);
-        report["undesirable_examples"] = json!(1);
-        report["initial_loss"] = json!(0.69);
-        report["final_loss"] = json!(0.5);
-        report["desirable_logratio"] = json!(0.2);
-        report["undesirable_logratio"] = json!(-0.3);
-        report["base_score"] = Value::Null;
-        report["tuned_score"] = Value::Null;
+        crate::scripted_monitoring::feedback_fields(&mut report, params);
     }
     (frames, report)
 }

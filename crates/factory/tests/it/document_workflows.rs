@@ -213,3 +213,32 @@ fn the_default_plan_rehearses_anchor_tasks_disjoint_from_the_retention_anchors()
     assert_eq!(assessment.params["params"]["seed"], "$params.seed");
     assert_eq!(assessment.params["params"]["anchors"], "$params.anchors");
 }
+
+/// The supervised stage's defaults hold what a run that forgot its anchors
+/// taught: one epoch (three drove the training loss to 0.0045 against 0.80
+/// held out), a stated learning rate, validation watched eight times with a
+/// patience of two so the best evaluation is exported, and a replay sized
+/// from the supervised records by the share, not a count that rehearses each
+/// replayed record several times a supervised one.
+#[test]
+fn the_default_training_is_one_epoch_with_the_best_validation_step_and_a_replay_sized_by_its_share()
+{
+    let all = graph::parse(workflow("learning.documents@1").unwrap()).unwrap();
+    assert_eq!(
+        all.params.get("training").unwrap().default,
+        Some(serde_json::json!({
+            "rank": 16, "epochs": 1, "learning_rate": 0.0001, "evaluations": 8, "patience": 2
+        }))
+    );
+    assert!(
+        !all.params.contains_key("replay_tasks"),
+        "the replay's size follows from its share and the supervised records"
+    );
+    let anchors = all.stages.iter().find(|s| s.id == "replay_tasks").unwrap();
+    assert_eq!(anchors.params["replay_share"], "$params.replay_share");
+    assert!(anchors.params.get("count").is_none());
+    assert_eq!(
+        anchors.inputs.get("dataset"),
+        Some(&graph::Binding::One("$stages.datasets.sft".to_owned()))
+    );
+}

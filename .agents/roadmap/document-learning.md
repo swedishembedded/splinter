@@ -1146,6 +1146,46 @@ about four minutes each. Each fix has a spec written first and seen failing.
   `window_queue::tests::the_windows_the_request_limit_leaves_no_room_for_are_handed_back_and_recorded`
   (0 handed back, 2 expected).
 
+### Defects the review of the third run found
+
+The third run's release was refused on retention (0.891 to 0.578). The training
+record of its supervised stage shows why: replay mixed at the stated share 0.3
+(46 replay records, 575.7 draws an epoch, 1728 steps), a training loss of 0.0045
+against a held-out 0.80, a mean training loss of 0.36 by the end of the first
+epoch, no evaluation during training (`eval_every` 0, selection `last_step`), and
+each replay record drawn about eleven times against three for a supervised one.
+A run of 34 steps with replay lost nothing; one of about 54 steps without it lost
+0.36. Each fix has a spec written first and seen failing.
+
+- **Training defaults of `learning.documents@1`.** `training` is now
+  `{rank: 16, epochs: 1, learning_rate: 0.0001, evaluations: 8, patience: 2}`.
+  `evaluations` is a budget parameter beside `epochs` (`budget::resolve`): it
+  resolves with the steps into the trainer's `eval_every = max(1, steps /
+  evaluations)`, so the spacing follows the dataset, and it is refused beside
+  `eval_every`, beside a budget in steps, or below one. brain's job already
+  exports the evaluation with the lowest validation loss when `eval_every > 0`
+  and keeps its patience, so no new selection mechanism was needed; the
+  scripted training service now models it (`JobScript::validation_losses`: an
+  evaluation every `eval_every` steps, a stop after `patience` evaluations
+  without improvement, the best evaluation's adapter exported). The validation
+  records are the supervised dataset's existing validation split.
+- **The replay is sized by its share.** `replay_tasks` is gone as a parameter:
+  `task.anchor` takes `replay_share` in place of `count` and a `dataset` input,
+  and draws `ceil(share / (1 - share) * records)` tasks over the supervised
+  dataset's training records, so a replayed record is drawn no more often than
+  a supervised one. The stage still waits for the record floor through
+  `replay_answers`.
+- Tests, red before the change: `budget::tests::{evaluations_resolve_into_the_steps_between_them_and_never_below_one,
+  evaluations_need_an_epoch_budget_and_leave_no_second_say_on_eval_every}`
+  (`{"evaluations":8}` left in the trainer's parameters; no problem for
+  `evaluations` beside steps), `served_train::a_monitored_fine_tune_exports_the_best_evaluation_and_stops_when_patience_runs_out`
+  (an empty curve where evaluations at steps 2, 4, 6 and 8 were expected),
+  `document_workflows::the_default_training_is_one_epoch_with_the_best_validation_step_and_a_replay_sized_by_its_share`
+  (`{epochs: 3, rank: 16}`), `document_replay::the_supervised_stage_trains_one_epoch_and_keeps_the_best_validation_step`
+  (18 steps for the template's 4 supervised records where 6 were expected, no
+  `eval_every`) and `document_replay::the_replay_is_as_large_as_its_share_of_the_draws_needs_so_no_record_is_drawn_more_often`
+  (48 anchor tasks for 4 supervised records, 2 expected).
+
 ## The two paths every change is held to
 
 - **GPU-free smoke (minutes, in `make test`).** The factory tests on scripted

@@ -103,6 +103,61 @@ fn the_replay_never_holds_the_kind_retention_keeps_apart_and_retention_is_report
     assert!(report.contains("| format |"), "{report}");
 }
 
+/// The replay holds as many anchor tasks as a share of the draws asks for over
+/// the supervised records, so no replayed record is drawn more often than a
+/// supervised one (a fixed count rehearsed 46 records about eleven times each
+/// beside supervised records seen three times, and the model forgot what the
+/// replay was there to hold).
+#[test]
+fn the_replay_is_as_large_as_its_share_of_the_draws_needs_so_no_record_is_drawn_more_often() {
+    let learned = document_learning_with(|recipe| recipe.to_owned());
+    let lines = |path: &str| {
+        std::fs::read_to_string(learned.out.join(path))
+            .unwrap()
+            .lines()
+            .filter(|l| !l.trim().is_empty())
+            .count()
+    };
+    let sft = lines("learn.datasets.sft/train.jsonl");
+    assert_eq!(sft, learned.train_records[0]);
+    // ceil(0.3 / 0.7 * sft) in integers: a replay record is drawn once an epoch where a
+    // supervised one is.
+    let wanted = (3 * sft).div_ceil(7);
+    let index: Value = serde_json::from_slice(
+        &std::fs::read(learned.out.join("learn.replay_tasks/items.json")).unwrap(),
+    )
+    .unwrap();
+    assert_eq!(
+        index["items"].as_array().unwrap().len(),
+        wanted,
+        "{sft} records"
+    );
+    assert_eq!(lines("learn.replay/train.jsonl"), wanted);
+}
+
+/// The supervised stage trains one epoch at a stated learning rate, watches
+/// the validation records eight times and stops after two evaluations that did
+/// not improve, and the adapter it exports is the best evaluation's.
+#[test]
+fn the_supervised_stage_trains_one_epoch_and_keeps_the_best_validation_step() {
+    let learned = document_learning_with(|recipe| recipe.to_owned());
+    let sft = learned.train_records[0];
+    let params = &learned.params[0];
+    // One pass over the supervised records at a share of 0.3 replay: n / 0.7 draws, a record a step.
+    let steps = (10 * sft).div_ceil(7);
+    assert_eq!(params["steps"], steps, "{params}");
+    assert_eq!(params["eval_every"], (steps / 8).max(1), "{params}");
+    assert_eq!(
+        (params["patience"].as_u64(), params["rank"].as_u64()),
+        (Some(2), Some(16)),
+        "{params}"
+    );
+    assert!(params["learning_rate"]
+        .as_f64()
+        .is_some_and(|lr| (lr - 1e-4).abs() < 1e-12));
+    assert!(params.get("epochs").is_none() && params.get("evaluations").is_none());
+}
+
 /// Code decides fewer passes than a calibration needs: the run does not fail
 /// for it. The judge is left uncalibrated, so every gate that reads the
 /// calibration treats it as abstaining on both outcomes and it is never
@@ -330,15 +385,10 @@ fn a_base_that_passes_no_anchor_task_trains_without_replay_and_says_so() {
         "a share of nothing was still asked of the trainer: {:?}",
         learned.replayed
     );
-    // Three epochs over the dataset alone, not over a dataset inflated by
+    // One epoch over the dataset alone, not over a dataset inflated by
     // the share of draws an empty replay would have taken.
-    let epochs = 3;
     for (params, records) in learned.params.iter().zip(&learned.train_records) {
-        assert_eq!(
-            params["steps"].as_u64(),
-            Some((epochs * records) as u64),
-            "{params}"
-        );
+        assert_eq!(params["steps"].as_u64(), Some(*records as u64), "{params}");
     }
     assert!(candidate_of(&learned.out.join("learn.sft_train")).is_ok());
     let report = std::fs::read_to_string(learned.out.join("report.md")).unwrap();

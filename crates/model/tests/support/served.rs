@@ -42,6 +42,8 @@ pub fn rig() -> Rig {
     }
 }
 
+// Shared by test binaries that do not all use it.
+#[allow(dead_code)]
 pub fn pairs(path: &Path) {
     let lines: Vec<String> = ["a", "bb", "ccc"]
         .iter()

@@ -177,7 +177,7 @@ and any run can be repeated. The ones you will want:
 | `train` | true | train, measure and release; false stops at the datasets and exports |
 | `cpt` | false | continue pretraining on the documents before the supervised stage; off until a measured run shows it beats the supervised stage alone at held retention |
 | `min_records` | 50 | the fewest supervised training records the supervised stage's dataset may hold for it to train (continued pretraining needs one block); a corpus below it ends the run at its datasets and exports, as `train=false` does (not a failure), and the run says how many records it got and the floor |
-| `replay_share`, `replay_tasks` | 0.3, 48 | the share of the supervised stage's training draws taken from the student's own code-verified answers to anchor tasks, and how many such tasks it answers; none is a task the retention comparison asks |
+| `replay_share` | 0.3 | the share of the supervised stage's training draws taken from the student's own code-verified answers to anchor tasks; the student answers `ceil(share / (1 - share) * records)` such tasks for the records the supervised dataset holds, so a replayed record is drawn no more often than a supervised one; none is a task the retention comparison asks |
 | `replay_kinds` | `[arithmetic]` | the anchor kinds the replay rehearses (`arithmetic`, `format`); a kind left out is never rehearsed, and retention is reported for each kind, so the loss on a kind that was not rehearsed is read apart from the one that was. Leave at least one out: a list naming both is refused when the plan is made |
 | `practice` | false | also make the preference and policy-gradient datasets; they need tasks the student passes on some attempts and fails on others, so a small corpus may have none and the stage then fails |
 | `promote` | true | release an eligible candidate; false is an experiment that releases nothing |
@@ -189,7 +189,7 @@ and any run can be repeated. The ones you will want:
 | `retention_margin` | 0.05 | how far the candidate's pass rate per attempt on the retention tasks may fall below the base's, over the attempts both decided, before it counts as having forgotten |
 | `min_strength` | judged | the weakest verdict a supervised record may rest on: `formal` (code only) or `judged` (a calibrated judge too) |
 | `max_block` | 2048 | the longest continued-pretraining record, in tokens |
-| `training` | rank 16, 3 epochs | the trainer's parameters, for both stages (a continued adapter keeps its rank) |
+| `training` | rank 16, 1 epoch, learning rate 0.0001, 8 evaluations, patience 2 | the trainer's parameters, for both stages (a continued adapter keeps its rank): one pass over the supervised records, the validation records evaluated eight times over the run, the run stopped after two evaluations without improvement, and the adapter exported the one with the lowest validation loss, not the last step's |
 | `assessment_attempts`, `anchors` | 8, 24 | answers per task and retention tasks in the comparisons |
 
 A corpus of a dozen documents needs smaller numbers than these (a judge cannot be

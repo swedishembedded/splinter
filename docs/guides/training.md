@@ -45,6 +45,9 @@ A `model.train` stage names its `base` role, its `method` (`lora`), its `seed` a
 - `eval_every` is the steps between evaluations of the validation records. Its default 0 evaluates nothing
   and exports the last step. With a value above 0 and validation records, the run evaluates every
   `eval_every` steps and exports the step with the best validation loss.
+- `evaluations` (with `epochs`, in place of `eval_every`) is how many times the run evaluates the validation
+  records: `eval_every` is resolved to `steps / evaluations` (at least 1) once the steps are known, so the
+  evaluations keep their spacing as the dataset grows. It is refused beside `eval_every` or `steps`.
 - `patience` is the evaluations without improvement before the run stops. Its default 0 runs the whole
   budget; the best evaluation is exported either way.
 - For preference datasets: `loss` (`dpo`, `ipo`, `simpo` or `orpo`; `dpo` when absent), `beta`,
