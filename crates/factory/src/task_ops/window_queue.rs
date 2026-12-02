@@ -166,7 +166,9 @@ mod tests {
     use splinter_knowledge::tasks::propose::{
         ProposalRequest, ProposeError, Proposed, TaskProposer,
     };
-    use splinter_knowledge::tasks::{Catalogue, ModelTaskGenerator};
+    use splinter_knowledge::tasks::{
+        Catalogue, GenerationPolicy, ModelTaskGenerator, DEFAULT_WINDOW_BYTES,
+    };
     use splinter_store::sources::SourceStore;
 
     use super::super::source_store;
@@ -267,8 +269,14 @@ mod tests {
         let generator = |context| {
             ModelTaskGenerator::new(Arc::new(Unasked), store.clone()).with_context(Some(context))
         };
-        let (context, smaller) = (8000, 4000);
-        let shown = generator(context)
+        // A window of four times the default, which the smaller context
+        // then holds in several pieces whatever the brief's length.
+        let wide = generator(16_000).with_policy(GenerationPolicy {
+            window_bytes: 4 * DEFAULT_WINDOW_BYTES,
+            ..GenerationPolicy::default()
+        });
+        let (context, smaller) = (16_000, 4000);
+        let shown = wide
             .shown_windows(&source, &kinds, 50, None, Some(context))
             .unwrap()
             .swap_remove(0);
