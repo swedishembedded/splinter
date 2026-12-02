@@ -86,6 +86,9 @@ pub struct JobScript {
     /// monitoring records, in order; an evaluation past the list reads the
     /// loss falling as `1 / evaluation`.
     pub validation_losses: Vec<f64>,
+    /// `(model, action)` pairs it trains beyond `brain/train`'s actions, as a
+    /// brain serving a model with its own trainer (`brain/textrec` `train`) does.
+    pub other_trainers: Vec<(String, String)>,
 }
 
 impl JobScript {
@@ -107,6 +110,7 @@ impl JobScript {
             account: None,
             reads_text: true,
             validation_losses: Vec::new(),
+            other_trainers: Vec::new(),
         }
     }
 }
@@ -329,16 +333,21 @@ fn digests_of(data: &Value) -> Vec<String> {
 fn create(stream: &mut TcpStream, jobs: &Jobs, script: &JobScript, body: &[u8]) {
     let call: Value = serde_json::from_slice(body).unwrap_or_default();
     let action = call["action"].as_str().unwrap_or_default().to_string();
-    if call["model"] != "brain/train"
-        || ![
+    let model = call["model"].as_str().unwrap_or_default();
+    let brain_train = model == "brain/train"
+        && [
             "train",
             "check_dataset",
             "full_train",
             "merge",
             "speech_sft",
         ]
-        .contains(&action.as_str())
-    {
+        .contains(&action.as_str());
+    let other = script
+        .other_trainers
+        .iter()
+        .any(|(m, a)| m == model && *a == action);
+    if !brain_train && !other {
         error(stream, "404 Not Found", "no such model or action");
         return;
     }

@@ -120,6 +120,7 @@ fn an_action_that_takes_cards_and_job_spreads_over_every_server_with_its_dataset
     let report = run_served_job(
         &fleet.brain(),
         &ServedJob {
+            model: splinter_model::served_train::TRAIN_MODEL,
             action: "speech_sft",
             params: &params(),
             artifacts: &artifacts,
@@ -184,6 +185,7 @@ fn an_action_that_takes_no_job_runs_on_one_card_of_one_server() {
     let report = run_served_job(
         &fleet.brain(),
         &ServedJob {
+            model: splinter_model::served_train::TRAIN_MODEL,
             action: "speech_sft",
             params: &params(),
             artifacts: &artifacts,
@@ -229,6 +231,7 @@ fn a_failure_on_one_server_fails_the_job_and_stops_the_other() {
     let error = run_served_job(
         &fleet.brain(),
         &ServedJob {
+            model: splinter_model::served_train::TRAIN_MODEL,
             action: "speech_sft",
             params: &params(),
             artifacts: &artifacts,
@@ -265,6 +268,7 @@ fn a_cancel_stops_every_servers_run() {
     let error = run_served_job(
         &fleet.brain(),
         &ServedJob {
+            model: splinter_model::served_train::TRAIN_MODEL,
             action: "speech_sft",
             params: &params(),
             artifacts: &artifacts,
@@ -288,6 +292,7 @@ fn a_request_brain_could_not_run_as_asked_is_refused_before_any_job() {
         run_served_job(
             &brain,
             &ServedJob {
+                model: splinter_model::served_train::TRAIN_MODEL,
                 action,
                 params: &params,
                 artifacts: &artifacts,
@@ -317,5 +322,59 @@ fn a_request_brain_could_not_run_as_asked_is_refused_before_any_job() {
     assert!(
         fleet.servers.iter().all(|s| s.jobs().created().is_empty()),
         "no job was started"
+    );
+}
+
+/// A model with its own trainer (a text recognizer, a detector) runs through
+/// the same served job, its id in the job's body and its own action's params
+/// checked against the listing; a model the servers do not list is refused by
+/// name before anything is created.
+#[test]
+fn a_model_with_its_own_trainer_runs_as_a_served_job_under_its_own_id() {
+    let dir = tempfile::tempdir().unwrap();
+    let store = dir.path().join("artifacts");
+    std::fs::create_dir_all(&store).unwrap();
+    let mut script = JobScript::over(store.clone());
+    script.other_trainers = vec![("brain/textrec".into(), "train".into())];
+    let server = ScriptedEndpoint::start(vec![])
+        .with_capabilities(json!([
+            {"model": "brain/textrec", "action": "train", "params": [{"name": "data"}, {"name": "save"}, {"name": "steps"}, {"name": "seed"}]}
+        ]))
+        .with_training(script);
+    let brain = BrainEndpoints::new(vec![server.url()], SCRIPTED_KEY)
+        .unwrap()
+        .with_artifact_store(ArtifactStore::open(&store).unwrap());
+    let params = json!({"data": "lines", "save": "rec.safetensors", "steps": 3, "seed": 7})
+        .as_object()
+        .unwrap()
+        .clone();
+    let job = |model: &'static str| ServedJob {
+        model,
+        action: "train",
+        params: &params,
+        artifacts: &[],
+        out_dir: None,
+        cancel: None,
+    };
+    let report = run_served_job(&brain, &job("brain/textrec"), &mut |_| {}).unwrap();
+    assert_eq!(
+        (report.model.as_str(), report.action.as_str()),
+        ("brain/textrec", "train")
+    );
+    let created = server.jobs().created();
+    assert_eq!(created.len(), 1);
+    assert_eq!(created[0]["data"], "lines", "{created:?}");
+
+    let refused = run_served_job(&brain, &job("brain/yolov8"), &mut |_| {})
+        .unwrap_err()
+        .to_string();
+    assert!(
+        refused.contains("brain/yolov8") && refused.contains("no action"),
+        "{refused}"
+    );
+    assert_eq!(
+        server.jobs().created().len(),
+        1,
+        "nothing is created for a model the servers do not list"
     );
 }

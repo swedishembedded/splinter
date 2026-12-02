@@ -21,7 +21,7 @@ use std::time::Duration;
 use futures::stream::{FuturesUnordered, StreamExt};
 use serde_json::{json, Value};
 
-use super::{Api, Cancel, JobError};
+use super::{Api, Cancel, JobError, JobTarget};
 use crate::endpoint::ServersJob;
 
 /// How long every rank may take to join the job: each server's run first
@@ -75,14 +75,14 @@ pub(super) fn server_params(params: &Value, job: &ServersJob, name: &str) -> Vec
         .collect()
 }
 
-/// Runs `action` as one job over every server of `urls`, frames from rank 0's
+/// Runs `target` as one job over every server of `urls`, frames from rank 0's
 /// server to `frames`, and returns rank 0's server's report.
 pub(super) fn drive(
     urls: &[String],
     key: &str,
     refused_wait: Duration,
     job: &ServersJob,
-    (action, params): (&str, &Value),
+    (target, params): (JobTarget<'_>, &Value),
     cancel: Option<&dyn Cancel>,
     frames: &Sender<Value>,
 ) -> Result<Value, JobError> {
@@ -122,7 +122,7 @@ pub(super) fn drive(
         };
         // Every server at once: a server's run waits for the others' ranks.
         let created = futures::future::join_all(urls.iter().zip(&bodies).map(|(url, body)| {
-            api.create(std::slice::from_ref(url), refused_wait, 0, action, body)
+            api.create(std::slice::from_ref(url), refused_wait, 0, target, body)
         }))
         .await;
         let mut placed = Vec::with_capacity(created.len());
@@ -288,7 +288,7 @@ mod tests {
             SCRIPTED_KEY,
             Duration::from_millis(10),
             &job(),
-            ("train", &params),
+            (JobTarget::train("train"), &params),
             None,
             &frames,
         )
@@ -338,7 +338,7 @@ mod tests {
             SCRIPTED_KEY,
             Duration::from_millis(10),
             &job(),
-            ("train", &params),
+            (JobTarget::train("train"), &params),
             None,
             &frames,
         )
@@ -377,7 +377,7 @@ mod tests {
             SCRIPTED_KEY,
             Duration::from_millis(10),
             &job(),
-            ("train", &params),
+            (JobTarget::train("train"), &params),
             Some(&Flag(flag)),
             &frames,
         )
@@ -398,7 +398,7 @@ mod tests {
             "k",
             Duration::ZERO,
             &job(),
-            ("train", &json!({})),
+            (JobTarget::train("train"), &json!({})),
             None,
             &frames,
         );
@@ -408,7 +408,7 @@ mod tests {
             "k",
             Duration::ZERO,
             &job(),
-            ("train", &json!({"seed": 1})),
+            (JobTarget::train("train"), &json!({"seed": 1})),
             None,
             &frames,
         );

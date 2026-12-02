@@ -35,6 +35,8 @@ use serde_json::Value;
 #[path = "job_servers.rs"]
 mod servers;
 
+use super::target::JobTarget;
+
 /// How often the caller's cancel token is read.
 const POLL: Duration = Duration::from_millis(250);
 
@@ -132,7 +134,7 @@ impl Cancel for sven_sdk::CancelToken {
     }
 }
 
-/// Runs the `brain/train` job `action` with `params` on the first of `urls` that places
+/// Runs the job `target` with `params` on the first of `urls` that places
 /// it, calling `on_frame` with each structured frame (a training step) as it
 /// arrives, and returns the job's report (`outputs` of its result).
 pub fn run(
@@ -140,7 +142,7 @@ pub fn run(
     key: &str,
     refused_wait: Duration,
     first: usize,
-    (action, params): (&str, &Value),
+    (target, params): (JobTarget<'_>, &Value),
     cancel: Option<&dyn Cancel>,
     on_frame: &mut dyn FnMut(&Value),
 ) -> Result<Value, JobError> {
@@ -152,7 +154,7 @@ pub fn run(
                 key,
                 refused_wait,
                 first,
-                (action, params),
+                (target, params),
                 cancel,
                 &frames,
             )
@@ -173,24 +175,24 @@ pub fn run(
 pub fn run_spread(
     brain: &crate::endpoint::BrainEndpoints,
     first: usize,
-    (action, params): (&str, &Value),
+    (target, params): (JobTarget<'_>, &Value),
     cancel: Option<&dyn Cancel>,
     on_frame: &mut dyn FnMut(&Value),
 ) -> Result<Value, JobError> {
     use crate::endpoint::TrainSpan;
     let (urls, key, wait) = (brain.urls(), brain.key(), brain.refused_wait());
     match brain.train_span() {
-        TrainSpan::OneCard => run(urls, key, wait, first, (action, params), cancel, on_frame),
+        TrainSpan::OneCard => run(urls, key, wait, first, (target, params), cancel, on_frame),
         TrainSpan::Cards(cards) => {
             let mut wide = params.clone();
             wide["cards"] = serde_json::json!(cards);
-            run(urls, key, wait, first, (action, &wide), cancel, on_frame)
+            run(urls, key, wait, first, (target, &wide), cancel, on_frame)
         }
         TrainSpan::Servers(job) => {
             let (frames, received) = channel::<Value>();
             std::thread::scope(|scope| {
                 let worker = scope.spawn(move || {
-                    servers::drive(urls, key, wait, job, (action, params), cancel, &frames)
+                    servers::drive(urls, key, wait, job, (target, params), cancel, &frames)
                 });
                 for frame in received {
                     on_frame(&frame);
@@ -287,7 +289,7 @@ fn drive(
     key: &str,
     refused_wait: Duration,
     first: usize,
-    (action, params): (&str, &Value),
+    (target, params): (JobTarget<'_>, &Value),
     cancel: Option<&dyn Cancel>,
     frames: &Sender<Value>,
 ) -> Result<Value, JobError> {
@@ -307,7 +309,7 @@ fn drive(
             cancel,
         };
         let (url, id) = api
-            .create(urls, refused_wait, first, action, params)
+            .create(urls, refused_wait, first, target, params)
             .await?;
         let outcome = match api.follow(&url, &id, frames).await {
             Ok(()) => match api.result(&url, &id).await {
@@ -401,12 +403,12 @@ impl Api<'_> {
         urls: &[String],
         refused_wait: Duration,
         first: usize,
-        action: &str,
+        target: JobTarget<'_>,
         params: &Value,
     ) -> Result<(String, String), JobError> {
         let body = serde_json::json!({
-            "model": "brain/train",
-            "action": action,
+            "model": target.model,
+            "action": target.action,
             "params": params,
         });
         let mut rounds = 0u32;

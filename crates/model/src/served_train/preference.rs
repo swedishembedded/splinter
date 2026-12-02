@@ -116,7 +116,7 @@ pub fn train_preference_served(
         brain,
         request.attempt_dir,
         request.seed,
-        "train",
+        super::JobTarget::train("train"),
         &Value::Object(params),
         request.cancel,
         &mut |frame| {

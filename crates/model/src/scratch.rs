@@ -437,7 +437,7 @@ impl ServedBrain {
             &endpoints,
             out,
             0,
-            action,
+            crate::served_train::JobTarget::train(action),
             params,
             None,
             &mut |frame| {

@@ -59,8 +59,11 @@ pub enum JobsCommand {
 /// `jobs run-served`.
 #[derive(Debug, Args)]
 pub struct RunServedArgs {
-    /// The `brain/train` action, as the servers' `GET /v1/capabilities`
-    /// lists it.
+    /// The served model whose action it is: `brain/train` (brain's language-model
+    /// trainers) or a model with its own trainer (`brain/textrec`, `brain/yolov8`).
+    #[arg(long, value_name = "MODEL", default_value = splinter_sdk::served_job::TRAIN_MODEL)]
+    pub model: String,
+    /// The action, as the servers' `GET /v1/capabilities` lists it.
     #[arg(long, value_name = "ACTION")]
     pub action: String,
     /// A file holding the action's params as one JSON object, as brain

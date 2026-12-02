@@ -145,7 +145,7 @@ pub fn full_fine_tune_served(
         brain,
         request.attempt_dir,
         request.seed,
-        "full_train",
+        super::JobTarget::train("full_train"),
         &Value::Object(params),
         request.cancel,
         &mut |frame| {
@@ -195,7 +195,7 @@ pub fn merge_served(
         brain,
         &dir,
         0,
-        "merge",
+        super::JobTarget::train("merge"),
         &Value::Object(params),
         cancel,
         &mut |_| {},

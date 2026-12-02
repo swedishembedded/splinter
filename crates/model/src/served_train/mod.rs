@@ -44,6 +44,7 @@ mod score;
 mod served_adapter;
 mod served_job;
 mod stream;
+mod target;
 
 pub use artifacts::{ArtifactStore, Fetched, ListedFile};
 pub use check::{
@@ -63,6 +64,7 @@ pub use served_job::{
 pub use stream::{
     JobPlace, Offered, Publish, StreamDoc, StreamError, StreamEvent, StreamJob, StreamSpec,
 };
+pub use target::{JobTarget, TRAIN_MODEL};
 
 use std::path::Path;
 
@@ -230,18 +232,26 @@ fn run(
     cancel: Option<&sven_sdk::CancelToken>,
     on_frame: &mut dyn FnMut(&Value),
 ) -> Result<Value, PolicyError> {
-    run_spread_action(brain, attempt_dir, seed, "train", params, cancel, on_frame)
+    run_spread_action(
+        brain,
+        attempt_dir,
+        seed,
+        JobTarget::train("train"),
+        params,
+        cancel,
+        on_frame,
+    )
 }
 
-/// Runs the `brain/train` job `action`, one brain trains as ranks (`train`'s
-/// supervised, policy-gradient and preference objectives, `full_train`), spread over the
+/// Runs the job `target` - `brain/train`'s `train` (supervised, policy-gradient and preference objectives) and
+/// `full_train` train as ranks, as may another model's trainer - spread over the
 /// endpoints' cards and servers as [`BrainEndpoints::train_span`] says; how it
 /// ended maps to a [`PolicyError`] naming `attempt_dir`.
 pub(super) fn run_spread_action(
     brain: &BrainEndpoints,
     attempt_dir: &Path,
     seed: u64,
-    action: &str,
+    target: JobTarget<'_>,
     params: &Value,
     cancel: Option<&sven_sdk::CancelToken>,
     on_frame: &mut dyn FnMut(&Value),
@@ -250,7 +260,7 @@ pub(super) fn run_spread_action(
     job::run_spread(
         brain,
         first,
-        (action, params),
+        (target, params),
         cancel.map(|c| c as &dyn job::Cancel),
         on_frame,
     )
@@ -273,7 +283,7 @@ fn job_error(error: job::JobError, attempt_dir: &Path) -> PolicyError {
     }
 }
 
-/// Runs the `brain/train` job `action` (`train`, `init_model`, `pretrain`,
+/// Runs the job `target` (`brain/train`'s `train`, `init_model`, `pretrain`,
 /// `full_train`, ...) with `params` on the endpoints, calling `on_frame` with
 /// every step frame, and returns its report; how it ended maps to a
 /// [`PolicyError`] naming `attempt_dir`. `seed` pins which endpoint is asked
@@ -285,7 +295,7 @@ pub fn run_action(
     brain: &BrainEndpoints,
     attempt_dir: &Path,
     seed: u64,
-    action: &str,
+    target: JobTarget<'_>,
     params: &Value,
     cancel: Option<&sven_sdk::CancelToken>,
     on_frame: &mut dyn FnMut(&Value),
@@ -296,7 +306,7 @@ pub fn run_action(
         brain.key(),
         brain.refused_wait(),
         first,
-        (action, params),
+        (target, params),
         cancel.map(|c| c as &dyn job::Cancel),
         on_frame,
     )

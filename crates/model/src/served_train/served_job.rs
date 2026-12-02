@@ -7,8 +7,8 @@
 // orchestrating distributed fine-tuning through a serving API, you can
 // procure our services by sending an email to info@swedishembedded.com.
 
-//! Any `brain/train` action as one served job ([`run_served_job`]): the
-//! request a caller writes (an action and its params), with its datasets
+//! Any training action of a served model as one served job ([`run_served_job`]):
+//! the request a caller writes (a model, an action and its params), with its datasets
 //! published to the artifact store and named by digest, spread as far as
 //! the action allows, followed to its end, and its checkpoint fetched.
 //!
@@ -56,7 +56,10 @@ const REPORTED_DIGESTS: [(&str, &str); 2] = [
 
 /// One served job, as its caller asks for it.
 pub struct ServedJob<'a> {
-    /// The `brain/train` action (`speech_sft`, `full_train`, `train`, ...).
+    /// The served model whose action it is: `brain/train` for brain's
+    /// language-model trainers, or a model with its own (`brain/textrec`).
+    pub model: &'a str,
+    /// The action (`speech_sft`, `full_train`, `train`, `finetune`, ...).
     pub action: &'a str,
     /// Its params, as brain takes them.
     pub params: &'a Map<String, Value>,
@@ -93,6 +96,8 @@ pub struct Published {
 /// What a served job came to.
 #[derive(Clone, Debug, Serialize)]
 pub struct ServedJobReport {
+    /// The served model.
+    pub model: String,
     /// The action.
     pub action: String,
     /// The seed, when the action takes one.
@@ -109,14 +114,14 @@ pub struct ServedJobReport {
     pub seconds: f64,
 }
 
-/// The names of the params `action` of `brain/train` takes in a capability
+/// The names of the params `action` of `model` takes in a capability
 /// listing (`{"data": [{"model", "action", "params": [{"name"}]}]}`), or
 /// `None` when the listing has no such action.
-pub(crate) fn action_params(listing: &Value, action: &str) -> Option<Vec<String>> {
+pub(crate) fn action_params(listing: &Value, model: &str, action: &str) -> Option<Vec<String>> {
     listing["data"]
         .as_array()?
         .iter()
-        .find(|entry| entry["model"] == "brain/train" && entry["action"] == action)
+        .find(|entry| entry["model"] == model && entry["action"] == action)
         .map(|entry| {
             entry["params"]
                 .as_array()
@@ -127,13 +132,13 @@ pub(crate) fn action_params(listing: &Value, action: &str) -> Option<Vec<String>
         })
 }
 
-/// The `brain/train` actions a capability listing names.
-fn train_actions(listing: &Value) -> Vec<String> {
+/// The actions of `model` a capability listing names.
+fn model_actions(listing: &Value, model: &str) -> Vec<String> {
     listing["data"]
         .as_array()
         .into_iter()
         .flatten()
-        .filter(|entry| entry["model"] == "brain/train")
+        .filter(|entry| entry["model"] == model)
         .filter_map(|entry| entry["action"].as_str().map(str::to_string))
         .collect()
 }
@@ -183,16 +188,18 @@ pub fn run_served_job(
         )));
     }
     let listing = brain.get(0, "capabilities")?;
-    let takes = action_params(&listing, job.action).ok_or_else(|| {
+    let takes = action_params(&listing, job.model, job.action).ok_or_else(|| {
         refused(format!(
-            "the servers' brain/train has no action {:?}; it has: {}",
+            "the servers' {} has no action {:?}; it has: {}",
+            job.model,
             job.action,
-            train_actions(&listing).join(", ")
+            model_actions(&listing, job.model).join(", ")
         ))
     })?;
     if let Some((param, _)) = job.artifacts.iter().find(|(p, _)| !takes.contains(p)) {
         return Err(refused(format!(
-            "brain/train {} takes no param {param:?} to name a file by; it takes: {}",
+            "{} {} takes no param {param:?} to name a file by; it takes: {}",
+            job.model,
             job.action,
             takes.join(", ")
         )));
@@ -239,7 +246,10 @@ pub fn run_served_job(
         &place,
         // Only which endpoint is asked first, for an action that takes no seed.
         seed.map_or_else(|| crate::seed::draw().value(), |s| s.value),
-        job.action,
+        super::JobTarget {
+            model: job.model,
+            action: job.action,
+        },
         &Value::Object(params),
         job.cancel,
         on_frame,
@@ -251,6 +261,7 @@ pub fn run_served_job(
         None => Vec::new(),
     };
     Ok(ServedJobReport {
+        model: job.model.to_string(),
         action: job.action.to_string(),
         seed,
         artifacts,

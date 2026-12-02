@@ -18,6 +18,7 @@ use std::path::{Path, PathBuf};
 use serde::Serialize;
 use serde_json::{Map, Value};
 use splinter_agent::CancelToken;
+pub use splinter_model::served_train::TRAIN_MODEL;
 use splinter_model::served_train::{run_served_job, ServedJob, ServedJobReport};
 use splinter_orchestrator::context::Context;
 use splinter_orchestrator::OrchestratorError;
@@ -29,7 +30,9 @@ pub const MAX_PARAMS_BYTES: u64 = 1 << 20;
 /// What `jobs run-served` is asked.
 #[derive(Clone, Debug, Serialize)]
 pub struct ServedJobRequest {
-    /// The `brain/train` action.
+    /// The served model whose action it is (`brain/train`, `brain/textrec`).
+    pub model: String,
+    /// Its action.
     pub action: String,
     /// The file holding its params, one JSON object.
     pub params: PathBuf,
@@ -93,6 +96,7 @@ pub fn run(
     run_served_job(
         &ctx.brain()?,
         &ServedJob {
+            model: &request.model,
             action: &request.action,
             params: &params,
             artifacts: &request.artifacts,

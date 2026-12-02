@@ -98,7 +98,7 @@ pub fn train_feedback_served(
         brain,
         request.attempt_dir,
         request.seed,
-        "train",
+        super::JobTarget::train("train"),
         &Value::Object(params),
         request.cancel,
         &mut |frame| {

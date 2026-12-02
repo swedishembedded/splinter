@@ -352,7 +352,7 @@ pub fn check_published(
             brain,
             dataset,
             offset as u64,
-            "check_dataset",
+            super::JobTarget::train("check_dataset"),
             &Value::Object(params.clone()),
             None,
             &mut |_| {},

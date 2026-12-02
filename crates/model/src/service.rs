@@ -189,11 +189,12 @@ fn trains_across_cards(endpoints: &BrainEndpoints) -> Result<bool, String> {
 /// Whether a capability listing (`{"data": [{"model", "action", "params":
 /// [{"name"}]}]}`) has `brain/train`'s `train` take `cards` and `job`.
 fn takes_cards_and_job(listing: &serde_json::Value) -> bool {
-    crate::served_train::action_params(listing, "train").is_some_and(|params| {
-        ["cards", "job"]
-            .iter()
-            .all(|p| params.iter().any(|n| n == p))
-    })
+    crate::served_train::action_params(listing, crate::served_train::TRAIN_MODEL, "train")
+        .is_some_and(|params| {
+            ["cards", "job"]
+                .iter()
+                .all(|p| params.iter().any(|n| n == p))
+        })
 }
 
 /// Where a fleet of servers runs: one `brain serve` per node of the

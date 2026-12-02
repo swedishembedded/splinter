@@ -190,6 +190,7 @@ pub struct RanServed(pub Recorded<ServedJobReport>);
 /// that has a `run`).
 pub fn run_served(ctx: &Context, json: bool, args: RunServedArgs) -> Result<Exit, Error> {
     let request = ServedJobRequest {
+        model: args.model,
         action: args.action,
         params: args.params,
         artifacts: args.artifacts,
