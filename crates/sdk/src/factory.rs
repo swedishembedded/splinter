@@ -122,7 +122,7 @@ impl Models for HostModels {
             thinking_stated: thinking.stated,
             ..RemoteModel::default()
         };
-        let remote_closes_reasoning = !thinking.on && remote.sends_thinking_control();
+        let remote_closes_reasoning = remote.guards_reasoning();
         let loaded = ModelSelection::Remote(remote)
             .load_remote()
             .map_err(|e| e.to_string())?;

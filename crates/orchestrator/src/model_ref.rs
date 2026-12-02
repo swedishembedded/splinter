@@ -96,6 +96,8 @@ pub fn resolve_on(
                 base_url: None,
                 api_key: None,
                 thinking: config.thinking,
+                // The configuration holds a plain switch, off by default: it states
+                // the setting only by turning it on.
                 thinking_stated: config.thinking,
                 temperature: config.served_temperature,
                 top_p: config.served_top_p,

@@ -113,6 +113,43 @@ impl RemoteModel {
                 && (self.thinking_stated || self.is_loopback()))
     }
 
+    /// Whether a model asked not to reason is held to it: a reply that
+    /// reasons anyway is a failure, not a reply the reasoning has eaten. Every
+    /// server that is sent the control, and any OpenAI-compatible server on
+    /// a private network, whether or not the control was sent to it.
+    #[must_use]
+    pub fn guards_reasoning(&self) -> bool {
+        let provider = self
+            .spec
+            .split_once('/')
+            .map_or("", |(provider, _)| provider);
+        !self.thinking
+            && (self.sends_thinking_control()
+                || (provider == OPENAI_PROVIDER
+                    && !self.is_openai_service()
+                    && self.is_private_network()))
+    }
+
+    /// Whether the endpoint is on this machine or on a private network: a
+    /// loopback, private (RFC 1918), link-local or unique-local address, or
+    /// `localhost`.
+    fn is_private_network(&self) -> bool {
+        self.is_loopback()
+            || self
+                .base_url
+                .as_deref()
+                .and_then(|url| url::Url::parse(url).ok())
+                .is_some_and(|u| match u.host() {
+                    Some(url::Host::Ipv4(ip)) => ip.is_private() || ip.is_link_local(),
+                    Some(url::Host::Ipv6(ip)) => {
+                        // fc00::/7 unique local, fe80::/10 link local.
+                        (ip.segments()[0] & 0xfe00) == 0xfc00
+                            || (ip.segments()[0] & 0xffc0) == 0xfe80
+                    }
+                    _ => false,
+                })
+    }
+
     /// Whether the endpoint is on this machine: a loopback address or
     /// `localhost`.
     fn is_loopback(&self) -> bool {

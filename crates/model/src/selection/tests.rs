@@ -76,6 +76,44 @@ fn an_openai_compatible_server_is_asked_whether_to_reason_only_where_it_is_ours_
     assert!(control(Some("https://API.openai.com/v1"), true, true).is_null());
 }
 
+/// A server on the local network is not sent the control at the default, but a
+/// reply that reasons after the model was asked not to is still a failure, as
+/// it is on this machine: the guard does not depend on the control.
+#[test]
+fn a_server_on_the_local_network_is_held_to_closed_reasoning_at_the_default() {
+    let guarded = |base_url: Option<&str>, thinking: bool, stated: bool| {
+        RemoteModel {
+            spec: "openai/Qwen/Qwen3-8B".into(),
+            base_url: base_url.map(str::to_owned),
+            thinking,
+            thinking_stated: stated,
+            ..RemoteModel::default()
+        }
+        .guards_reasoning()
+    };
+    for lan in [
+        "http://192.168.1.20:8000/v1",
+        "http://10.0.0.5:8000/v1",
+        "http://172.16.3.4/v1",
+        "http://[fd00::1]:8000/v1",
+        "http://127.0.0.1:8996/v1",
+    ] {
+        assert!(guarded(Some(lan), false, false), "{lan}");
+        assert!(
+            !guarded(Some(lan), true, false),
+            "{lan}: reasoning is allowed"
+        );
+    }
+    // A hosted API is held to it only where it was sent the control.
+    let hosted = Some("https://router.example/v1");
+    assert!(!guarded(hosted, false, false));
+    assert!(guarded(hosted, false, true));
+    assert!(
+        !guarded(None, false, true),
+        "OpenAI's own API is not sent it"
+    );
+}
+
 #[test]
 fn a_model_served_on_this_machine_is_asked_for_no_reasoning_block_and_another_provider_is_not() {
     let mut config = sven_sdk::config::Config::default();
