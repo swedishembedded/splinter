@@ -57,7 +57,10 @@ pub(crate) fn monitored(script: &JobScript, params: &Value) -> Option<Monitored>
     let every = u32::try_from(params["eval_every"].as_u64()?).ok()?;
     let data: Value =
         serde_json::from_str(params["data"].as_str().unwrap_or("{}")).unwrap_or_default();
-    if every == 0 || data["monitor"].is_null() || params["objective"] != "sft" {
+    // Brain evaluates after a step it has trained, so a job of no steps takes
+    // none, and one whose budget is shorter than `eval_every` takes its last.
+    if every == 0 || script.steps == 0 || data["monitor"].is_null() || params["objective"] != "sft"
+    {
         return None;
     }
     let patience = params["patience"].as_u64().unwrap_or(0);
@@ -89,8 +92,7 @@ pub(crate) fn monitored(script: &JobScript, params: &Value) -> Option<Monitored>
             break;
         }
     }
-    // A budget shorter than `eval_every` takes no evaluation: the last step is exported.
-    (!run.points.is_empty()).then_some(run)
+    Some(run)
 }
 
 /// The fields of a preference run's report.
