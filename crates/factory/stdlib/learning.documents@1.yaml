@@ -46,7 +46,7 @@ params:
   max_block: { type: integer, default: 2048 }
   method: { type: string, default: lora }
   min_records: { type: integer, default: 50, description: "the fewest supervised training records the supervised stage's dataset may hold for it to train (continued pretraining needs one block); a corpus below it ends the run at its datasets and exports (as train=false does), saying how many records it got and this floor" }
-  replay_share: { type: number, default: 0.3, description: "the share of the supervised stage's training draws taken from the base's own code-verified answers to anchor tasks, so that training on a few records does not cost what the base could do; the base answers as many anchor tasks as that share needs over the supervised records, so no replayed record is drawn more often than a supervised one (none of them is a task the retention comparison asks)" }
+  replay_share: { type: number, default: 0.3, description: "the share of the supervised stage's training draws taken from the base's own code-verified answers to anchor tasks, so that training on a few records does not cost what the base could do; the base answers as many anchor tasks as expect that share's records over the supervised records at its pass rate on the retention anchors of the replayed kinds (at most MAX_REPLAY_TASKS), so no replayed record is drawn more often than a supervised one (none of them is a task the retention comparison asks)" }
   replay_kinds: { type: array, default: [arithmetic], description: "the anchor kinds the replay rehearses; the other kind is never rehearsed, so retention on it measures what training on the documents cost, apart from what the replay protected. Leave at least one of arithmetic and format out" }
   training: { type: object, default: { rank: 16, epochs: 1, learning_rate: 0.0001, evaluations: 8, patience: 2 }, description: "the trainer's parameters, for both stages (a continued adapter keeps its rank): one pass over the supervised records, the validation records evaluated `evaluations` times over the run (every steps/evaluations steps, at least every step), the run stopped after `patience` evaluations that did not improve, and the adapter exported the one of the lowest validation loss, not the last" }
   assessment_attempts: { type: integer, default: 8 }
@@ -105,10 +105,22 @@ stages:
     when: $params.train
     inputs: { dataset: $stages.datasets.sft }
     with: { min_records: $params.min_records }
+  - id: anchor
+    uses: task.anchor
+    when: $params.train
+    with: { seed: $params.seed, count: $params.anchors }
+  - id: base_anchor
+    uses: answer.collect
+    when: $params.train
+    foreach: $stages.anchor.tasks
+    after: [sft_floor]
+    inputs: { task: $item }
+    with: { model: student, attempts: $params.assessment_attempts }
   - id: replay_tasks
     uses: task.anchor
     when: $params.train
-    inputs: { dataset: $stages.datasets.sft }
+    after: [sft_floor]
+    inputs: { dataset: $stages.datasets.sft, baseline: $stages.base_anchor.answers }
     with: { seed: $params.seed, salt: replay, replay_share: $params.replay_share, kinds: $params.replay_kinds,
             exclude: { seed: $params.seed, count: $params.anchors } }
   - id: replay_answers
@@ -140,10 +152,11 @@ stages:
     uses: recipe
     when: $params.train
     inputs: { candidate: $stages.sft_train.model, exam: $stages.tasks.exam, transfer: $stages.unseen.tasks,
-              calibration: $stages.experience.calibration }
+              calibration: $stages.experience.calibration, anchors: $stages.anchor.tasks,
+              base_anchor: $stages.base_anchor.answers }
     with:
       recipe: std:knowledge.assessment@1
-      params: { seed: $params.seed, attempts: $params.assessment_attempts, anchors: $params.anchors,
+      params: { attempts: $params.assessment_attempts,
                 alpha: $params.alpha, min_difference: $params.min_difference, min_precision: $params.min_precision,
                 max_unpaired_share: $params.max_unpaired_share }
   - id: release

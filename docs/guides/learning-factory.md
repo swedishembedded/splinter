@@ -1083,10 +1083,12 @@ listed among the held-out stage's rejected items with the reason.
 
 `task.anchor` (`seed`, `count`, `catalogue:` for the file that defines
 `arithmetic` and `format`, and `kinds:` to draw only some of the two, `count`
-then being the tasks of those kinds; `replay_share:` in place of `count`, with a `dataset` input,
-draws `ceil(share / (1 - share) * records)` tasks over the dataset's training records, so that a
-replay of their answers at that share of a training stage's draws is drawn no more often a record
-than the dataset's own) builds retention tasks by code: arithmetic and format
+then being the tasks of those kinds; `replay_share:` in place of `count`, with a `dataset` input and a `baseline` input of the
+base's answers to retention anchors, draws as many tasks as expect
+`ceil(share / (1 - share) * records)` verified answers over the dataset's training records at the
+base's pass rate on the drawn kinds, at most 2048 tasks, so that a replay of their answers at that share of
+a training stage's draws is drawn no more often a record than the dataset's own; its `report.md`
+states the rates and says when the replay may be empty) builds retention tasks by code: arithmetic and format
 tasks with fresh numbers and subjects from the seed, each with its reference
 computed, as task items with their `kind.json` and no terms, since they are made
 of no document. `answer.collect` grades them like any task, so what the base

@@ -18,8 +18,8 @@ use splinter_factory::run::training::candidate_of;
 
 use crate::document_template::{
     anchor_replies, document_learning_judged, document_learning_of, document_learning_with,
-    document_student, document_student_on, document_teacher, DocumentClassroom, Learned,
-    TEMPLATE_SEED,
+    document_student, document_student_answering, document_student_on, document_teacher,
+    DocumentClassroom, Learned, TEMPLATE_SEED,
 };
 use crate::teacher_judge::{exact_judge, Roles, Scripted};
 use crate::template_runs::{run_text, written, Fakes};
@@ -38,7 +38,7 @@ fn the_supervised_stage_rehearses_anchor_tasks_that_retention_does_not_ask() {
     );
     let replay = std::fs::read_to_string(out.join("learn.replay/train.jsonl")).unwrap();
     assert!(replay.lines().count() >= 1, "the base passed anchor tasks");
-    let anchors = out.join("learn.assessment.anchor");
+    let anchors = out.join("learn.anchor");
     let index: Value =
         serde_json::from_slice(&std::fs::read(anchors.join("items.json")).unwrap()).unwrap();
     for item in index["items"].as_array().unwrap() {
@@ -133,6 +133,82 @@ fn the_replay_is_as_large_as_its_share_of_the_draws_needs_so_no_record_is_drawn_
         "{sft} records"
     );
     assert_eq!(lines("learn.replay/train.jsonl"), wanted);
+}
+
+/// A base that answers right every other arithmetic anchor task of the draws
+/// `draws` (seed and size, counting the arithmetic tasks in the order drawn),
+/// and the documents' questions as any student of the template does.
+fn half_passing_base(draws: &[(u64, usize)]) -> Arc<Scripted> {
+    let mut right = Vec::new();
+    for (seed, count) in draws {
+        let arithmetic: Vec<(String, String)> = anchor_replies(*seed, *count)
+            .into_iter()
+            .filter(|(_, reply)| reply.starts_with("The answer is"))
+            .collect();
+        right.extend(arithmetic.into_iter().step_by(2));
+    }
+    document_student_answering(false, right)
+}
+
+/// The replay is sized in records, not tasks: only the base's verified answers
+/// are rehearsed, so a base that passes half the arithmetic anchors is asked
+/// twice the tasks, and the replay holds the records the share names (within
+/// one), drawn no more often than a supervised record.
+#[test]
+fn the_replay_draws_tasks_until_the_records_the_share_names_are_expected_at_the_base_pass_rate() {
+    let base = half_passing_base(&[
+        (TEMPLATE_SEED, 24),
+        (
+            splinter_knowledge::rehearsal::salted_seed(TEMPLATE_SEED, "replay"),
+            2 * splinter_factory::collection_ops::MAX_REPLAY_TASKS,
+        ),
+    ]);
+    // A share of 0.8 over a handful of supervised records: a target of 4 records per record.
+    let learned = document_learning_of(base, |recipe| {
+        recipe.replace("min_records: 1,", "min_records: 1, replay_share: 0.8,")
+    });
+    let lines = |path: &str| {
+        std::fs::read_to_string(learned.out.join(path))
+            .unwrap()
+            .lines()
+            .filter(|l| !l.trim().is_empty())
+            .count()
+    };
+    let sft = lines("learn.datasets.sft/train.jsonl");
+    let target = 4 * sft;
+    let records = lines("learn.replay/train.jsonl");
+    assert!(
+        records.abs_diff(target) <= 1,
+        "{records} replay records for a target of {target} ({sft} supervised)"
+    );
+    // One record per task, so a record is drawn once an epoch at most, as a supervised one is.
+    assert!(records <= target + 1, "{records} > {target}");
+    let sizing = std::fs::read_to_string(learned.out.join("learn.replay_tasks/report.md")).unwrap();
+    assert!(
+        sizing.contains("arithmetic") && sizing.contains("0.5"),
+        "{sizing}"
+    );
+}
+
+/// A base that passes no anchor task of the kinds the replay draws gives the
+/// replay no rate to size by: the draw is the bounded maximum, and the report
+/// says the replay may be empty.
+#[test]
+fn a_base_that_passes_none_of_the_replayed_kind_draws_the_bounded_maximum_and_says_so() {
+    let learned = document_learning_of(document_student_on(false, false), |recipe| {
+        recipe.to_owned()
+    });
+    let index: Value = serde_json::from_slice(
+        &std::fs::read(learned.out.join("learn.replay_tasks/items.json")).unwrap(),
+    )
+    .unwrap();
+    let drawn = index["items"].as_array().unwrap().len();
+    assert!(
+        drawn > 100 && drawn <= splinter_factory::collection_ops::MAX_REPLAY_TASKS,
+        "{drawn} tasks"
+    );
+    let sizing = std::fs::read_to_string(learned.out.join("learn.replay_tasks/report.md")).unwrap();
+    assert!(sizing.contains("may be empty"), "{sizing}");
 }
 
 /// The supervised stage trains one epoch at a stated learning rate, watches

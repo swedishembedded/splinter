@@ -1326,13 +1326,21 @@ Each fix has a spec written first and seen failing on the code before it.
   Red: `selection::tests::a_server_on_the_local_network_is_held_to_closed_reasoning_at_the_default`.
 - **`grades_reference` accepted `NaN` and `inf`**; the reference must be finite.
   Red: `form_verifiers::a_verifier_says_from_the_task_alone_whether_its_reference_can_be_graded`.
-- **Replay sizing counts tasks, not records: stated, not fixed.** The replay
-  keeps the anchor answers code verified, so a student that passes fewer than
-  every anchor task rehearses fewer records than the share names. Drawing more
-  tasks until a record target is met needs the student's answers before the
-  draw, which the stage graph orders the other way. The documents guide states
-  the limit, and a replay that yields no record says in the training report
-  that nothing rehearsed protects what the base could do.
+- **Replay sizing counted tasks, not records.** Only the base's formally
+  verified answers are replay records, so at base pass rate p each replay record
+  was drawn about 1/p times as often as a supervised one. The retention anchors
+  and the base's answers to them are now stages of `learning.documents@1`
+  (`anchor`, `base_anchor`, after the record floor) that `knowledge.assessment@1`
+  takes as inputs, so the base answers them once. `task.anchor` takes those
+  answers as `baseline` and draws `ceil(target / p)` tasks, `target` being
+  `ceil(share / (1 - share) * records)` and `p` the mean of the base's pass rates
+  per attempt on the replayed kinds, at most `MAX_REPLAY_TASKS` (2048); a base
+  that passes none of them is asked the maximum, and the draw's `report.md`
+  says the replay may be empty. The draw keeps its salt and its exclusion of the
+  retention anchors. Red: `document_replay::the_replay_draws_tasks_until_the_records_the_share_names_are_expected_at_the_base_pass_rate`
+  (8 replay records for a target of 16 over 4 supervised records, the base passing
+  half the arithmetic anchors), `a_base_that_passes_none_of_the_replayed_kind_draws_the_bounded_maximum_and_says_so`
+  (2 tasks drawn), `document_workflows::the_default_plan_rehearses_anchor_tasks_disjoint_from_the_retention_anchors`.
 - **`thinking` "stated" still has two sources.** The factory's connections know
   whether the setting was written (either value); the orchestrator's
   configuration holds a plain switch and states it only by turning it on. Both

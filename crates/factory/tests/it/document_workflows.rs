@@ -208,10 +208,27 @@ fn the_default_plan_rehearses_anchor_tasks_disjoint_from_the_retention_anchors()
         anchors.params["exclude"],
         serde_json::json!({ "seed": "$params.seed", "count": "$params.anchors" })
     );
-    // The retention anchors are the assessment's, drawn from the run's seed.
+    // The retention anchors are drawn once, from the run's seed, and the base answers them once:
+    // the replay is sized by those answers and the assessment compares against them.
+    let retention = all.stages.iter().find(|s| s.id == "anchor").unwrap();
+    assert_eq!(retention.params["seed"], "$params.seed");
+    assert_eq!(retention.params["count"], "$params.anchors");
+    let base = all.stages.iter().find(|s| s.id == "base_anchor").unwrap();
+    assert_eq!(base.after, ["sft_floor"]);
+    assert_eq!(
+        anchors.inputs.get("baseline"),
+        Some(&graph::Binding::One(
+            "$stages.base_anchor.answers".to_owned()
+        ))
+    );
+    assert_eq!(anchors.after, ["sft_floor"]);
     let assessment = all.stages.iter().find(|s| s.id == "assessment").unwrap();
-    assert_eq!(assessment.params["params"]["seed"], "$params.seed");
-    assert_eq!(assessment.params["params"]["anchors"], "$params.anchors");
+    assert_eq!(
+        assessment.inputs.get("base_anchor"),
+        Some(&graph::Binding::One(
+            "$stages.base_anchor.answers".to_owned()
+        ))
+    );
 }
 
 /// The supervised stage's defaults hold what a run that forgot its anchors

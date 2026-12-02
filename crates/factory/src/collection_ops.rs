@@ -61,6 +61,12 @@ pub const SPLIT: &str = "task.split";
 /// `task.anchor`.
 pub const ANCHOR: &str = "task.anchor";
 
+/// The most tasks a replay draw asks for, however few of the base's answers
+/// pass: the draw that makes up for a low pass rate is bounded, and a base that
+/// passes none of the drawn kinds is asked this many and may leave the replay
+/// empty.
+pub const MAX_REPLAY_TASKS: usize = 2048;
+
 /// The catalogue the anchor tasks' kinds are read from unless stated.
 const STANDARD_CATALOGUE: &str = "std:catalogues/knowledge@1.yaml";
 
@@ -273,9 +279,12 @@ pub struct AnchorParams {
     pub count: Option<usize>,
     /// The share, between 0 and 1, of a training stage's draws these tasks'
     /// answers are to make up beside the `dataset` input's training records:
-    /// the draw is `ceil(share / (1 - share) * records)` tasks, so that each
-    /// replayed record comes up no more often than each of the dataset's.
-    /// Given instead of `count`.
+    /// the records wanted are `ceil(share / (1 - share) * records)`, so that
+    /// each replayed record comes up no more often than each of the dataset's,
+    /// and only the base's verified answers are records. The draw is that many
+    /// over the base's pass rate on the kinds drawn, read from the `baseline`
+    /// input (its answers to the retention anchors) and bounded by
+    /// [`MAX_REPLAY_TASKS`]. Given instead of `count`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub replay_share: Option<f64>,
     /// The catalogue file (`splinter.task-catalogue/v1`) that defines the
@@ -332,11 +341,12 @@ fn drawn_tasks(seed: u64, count: usize, kinds: Option<&[String]>) -> Vec<Task> {
         .collect()
 }
 
-/// How many tasks the draw makes: `count`, or the replay a share of the
-/// `dataset` input's training records asks for.
-fn count_of(p: &AnchorParams, call: &Call<'_>) -> Result<usize, String> {
+/// How many tasks the draw makes, and the report of how that was reached:
+/// `count`, or the replay a share of the `dataset` input's training records
+/// asks for, over the base's pass rate.
+fn count_of(p: &AnchorParams, call: &Call<'_>) -> Result<(usize, Option<String>), String> {
     if let Some(count) = p.count {
-        return Ok(count);
+        return Ok((count, None));
     }
     let share = p
         .replay_share
@@ -351,7 +361,18 @@ fn count_of(p: &AnchorParams, call: &Call<'_>) -> Result<usize, String> {
     // At least one task: a dataset of no records is the training stage's to refuse.
     // A product that is whole in exact arithmetic is not rounded up past it on a last-bit error.
     let exact = share / (1.0 - share) * records as f64;
-    Ok(((exact - exact.max(1.0) * 1e-9).ceil() as usize).max(1))
+    let target = ((exact - exact.max(1.0) * 1e-9).ceil() as usize).max(1);
+    let baseline = call
+        .inputs
+        .get("baseline")
+        .filter(|views| !views.is_empty())
+        .ok_or("replay_share sizes the draw by the base's pass rate, and no baseline of its answers is bound")?;
+    let kinds: Vec<&str> = p.kinds.as_ref().map_or_else(
+        || FORM_KINDS.to_vec(),
+        |kinds| kinds.iter().map(String::as_str).collect(),
+    );
+    let sized = crate::anchor_sizing::size(target, &kinds, baseline)?;
+    Ok((sized.tasks, Some(sized.report)))
 }
 
 /// The `task.anchor` operation.
@@ -362,10 +383,16 @@ impl OperationSpec for Anchor {
         descriptor(
             ANCHOR,
             "retention tasks built by code, arithmetic and format with computed references",
-            vec![Port {
-                optional: true,
-                ..port("dataset", ArtifactKind::Dataset)
-            }],
+            vec![
+                Port {
+                    optional: true,
+                    ..port("dataset", ArtifactKind::Dataset)
+                },
+                Port {
+                    optional: true,
+                    ..port("baseline", ArtifactKind::Files)
+                },
+            ],
             port("tasks", ArtifactKind::Files),
             serde_json::to_value(schema_for!(AnchorParams)).unwrap_or(Value::Null),
         )
@@ -447,7 +474,7 @@ impl OperationSpec for Anchor {
 
 impl Execute for Anchor {
     fn implementation(&self) -> String {
-        format!("{ANCHOR} 2")
+        format!("{ANCHOR} 3")
     }
 
     fn execute(&self, call: &Call<'_>) -> Result<Outcome, String> {
@@ -467,8 +494,9 @@ impl Execute for Anchor {
             .flat_map(|draw| form_tasks(draw.seed, draw.count))
             .map(|task| anchor_id(&task))
             .collect();
+        let (count, sizing) = count_of(&p, call)?;
         let mut items = Vec::new();
-        for task in drawn_tasks(drawn, count_of(&p, call)?, p.kinds.as_deref()) {
+        for task in drawn_tasks(drawn, count, p.kinds.as_deref()) {
             let kind = catalogue.get(&task.task.kind).ok_or_else(|| {
                 format!("{} defines no task kind {:?}", p.catalogue, task.task.kind)
             })?;
@@ -489,6 +517,10 @@ impl Execute for Anchor {
         }
         let index = ItemIndex::new(items, Vec::new()).map_err(|e| e.to_string())?;
         write(&call.out.join(ITEMS_FILE), &index)?;
+        if let Some(report) = sizing {
+            std::fs::write(call.out.join("report.md"), report)
+                .map_err(|e| format!("report.md: {e}"))?;
+        }
         Ok(Outcome::Produced)
     }
 }

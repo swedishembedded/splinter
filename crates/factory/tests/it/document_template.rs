@@ -164,6 +164,14 @@ pub(crate) fn document_student_on(all: bool, anchors_pass: bool) -> Arc<Scripted
             48,
         ));
     }
+    document_student_answering(all, anchors)
+}
+
+/// [`document_student`] that answers exactly the anchor tasks `anchors` pairs with a right reply.
+pub(crate) fn document_student_answering(
+    all: bool,
+    anchors: Vec<(String, String)>,
+) -> Arc<Scripted> {
     let asked = std::sync::Mutex::new(std::collections::BTreeMap::<usize, usize>::new());
     Scripted::new(move |shown| {
         if let Some((_, reply)) = anchors.iter().find(|(q, _)| shown.contains(q.as_str())) {
