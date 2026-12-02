@@ -219,6 +219,16 @@ mod tests {
     }
 
     #[test]
+    fn a_reference_written_with_a_plus_a_bare_point_or_a_trailing_point_is_graded() {
+        assert_eq!(final_number_is("It is 5.", "+5"), Some(true));
+        assert_eq!(final_number_is("It is 0.5.", ".5"), Some(true));
+        assert_eq!(final_number_is("It is 5", "5."), Some(true));
+        assert_eq!(final_number_is("The label is A-4", "4"), Some(false));
+        assert_eq!(final_number_is("That is 1e3", "1000"), Some(true));
+        assert_eq!(final_number_is("That is 3 thousand", "3000"), Some(true));
+    }
+
+    #[test]
     fn a_format_answer_has_exactly_the_lines_asked_for() {
         assert_eq!(line_count_is("apple\nbanana\n\ncherry\n", "3"), Some(true));
         assert_eq!(

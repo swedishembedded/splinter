@@ -23,7 +23,8 @@
 //!   ascend, so it is two decimals.
 //! * A thin, narrow no-break or no-break space groups thousands; a plain
 //!   space never does, since it separates the columns of a table.
-//! * An exponent (`1e6`) and a scale word (`2 million`) are read; a minus is
+//! * An exponent (`1e6` is 1000000) and a scale word (`2 million`, `3 thousand`
+//!   is 3000) are read; a minus (a hyphen, figure dash, en dash or minus sign) is
 //!   a sign only where it does not follow a letter or a digit; a hyphen after
 //!   a word with a digit (`5V-12V`, `2019-2024`) begins the other end of a
 //!   range; a number inside a name (`UART-2`, `I2C`) is none.
@@ -70,9 +71,16 @@ const NUMBERED_THINGS: [&str; 20] = [
 /// Words that join the items of a list.
 const JOINERS: [&str; 4] = [" and ", " or ", " & ", ", "];
 
+/// The characters a minus is written with: a hyphen, a figure dash, an en
+/// dash and the minus sign. An em dash and the other dashes are punctuation.
 fn is_minus(c: char) -> bool {
-    c == '-' || c == '\u{2212}'
+    matches!(c, '-' | '\u{2012}' | '\u{2013}' | '\u{2212}')
 }
+
+/// The most items of a list the walk around one comma reads to each side. A
+/// list that long is a list whatever lies beyond, and the bound keeps the
+/// reading of a text of many commas linear.
+const MAX_LIST_WALK: usize = 64;
 
 /// Characters a thousands group may be separated by: a comma and the thin,
 /// narrow no-break and no-break spaces.
@@ -127,7 +135,7 @@ impl Chars {
             // A run that is the end of a decimal or a name is no integer.
             let inside = start > 0 && matches!(self.chars[start - 1].1, '.' | '-')
                 || start > 0 && self.chars[start - 1].1.is_alphabetic();
-            if length == 0 || inside {
+            if length == 0 || inside || runs.len() >= MAX_LIST_WALK {
                 break;
             }
             runs.push(start..end);
@@ -161,7 +169,7 @@ impl Chars {
                 .is_some_and(|(_, c)| c.is_alphabetic())
                 || self.chars.get(after).is_some_and(|(_, c)| *c == '.')
                     && self.digit_at(after + 1);
-            if spoiled {
+            if spoiled || runs.len() >= 2 * MAX_LIST_WALK {
                 break;
             }
             runs.push(start..after);
@@ -346,10 +354,33 @@ pub fn numbers(text: &str) -> Vec<f64> {
 #[must_use]
 pub fn sole_number(text: &str) -> Option<(f64, usize)> {
     let text = text.trim();
-    let [only] = &written_numbers(text)[..] else {
+    let unsigned = match text.strip_prefix('+') {
+        Some(rest) if rest.starts_with(['-', '+', '\u{2212}']) => return None,
+        Some(rest) => rest,
+        None => text,
+    };
+    let (sign, digits) = match unsigned.strip_prefix(['-', '\u{2212}']) {
+        Some(rest) => ("-", rest),
+        None => ("", unsigned),
+    };
+    // `.5` and `5.` are written as `0.5` and `5`; a point with no digit
+    // beside it is no number.
+    let digits = match digits.strip_suffix('.') {
+        Some(whole) if whole.ends_with(|c: char| c.is_ascii_digit()) && !whole.contains('.') => {
+            whole
+        }
+        _ => digits,
+    };
+    let padded = if digits.starts_with('.') {
+        format!("{sign}0{digits}")
+    } else {
+        format!("{sign}{digits}")
+    };
+    let [only] = &written_numbers(&padded)[..] else {
         return None;
     };
-    (only.bytes == (0..text.len()) && only.value.is_finite()).then_some((only.value, only.decimals))
+    (only.bytes == (0..padded.len()) && only.value.is_finite())
+        .then_some((only.value, only.decimals))
 }
 
 #[cfg(test)]
@@ -365,5 +396,47 @@ mod tests {
         for not_a_reference in ["11 galleries", "10:45", "NaN", "inf", "three", "", "1 2"] {
             assert_eq!(sole_number(not_a_reference), None, "{not_a_reference}");
         }
+    }
+
+    #[test]
+    fn a_reference_may_carry_a_plus_sign_a_bare_point_or_a_trailing_point() {
+        assert_eq!(sole_number("+5"), Some((5.0, 0)));
+        assert_eq!(sole_number(".5"), Some((0.5, 1)));
+        assert_eq!(sole_number("5."), Some((5.0, 0)));
+        assert_eq!(sole_number("-.5"), Some((-0.5, 1)));
+        assert_eq!(sole_number("1e3"), Some((1000.0, 0)));
+        assert_eq!(sole_number("3 thousand"), Some((3000.0, 0)));
+        for not_a_reference in ["+-5", "++5", "+", ".", "5..", "+ 5", "5.5."] {
+            assert_eq!(sole_number(not_a_reference), None, "{not_a_reference}");
+        }
+    }
+
+    #[test]
+    fn an_en_dash_or_a_figure_dash_is_a_minus_where_a_hyphen_is() {
+        assert_eq!(numbers("\u{2013}40 \u{b0}C to 85 \u{b0}C"), [-40.0, 85.0]);
+        assert_eq!(numbers("from \u{2012}5 V"), [-5.0]);
+        assert_eq!(numbers("from \u{2212}5 V"), [-5.0]);
+        // After a digit it is the other end of a range, after a letter a name.
+        assert_eq!(numbers("5\u{2013}10 V"), [5.0, 10.0]);
+        assert_eq!(numbers("UART\u{2013}2"), Vec::<f64>::new());
+        // A label before a hyphenated number is a name: no number is read.
+        assert_eq!(numbers("A-4"), Vec::<f64>::new());
+    }
+
+    #[test]
+    fn a_long_list_of_integers_is_read_in_linear_time() {
+        // Every comma is before one or two digits, so each one asks whether
+        // it is inside a list; the list is as long as the text.
+        let list: Vec<String> = (0..9000).map(|n| (n % 99 + 1).to_string()).collect();
+        let text = list.join(",");
+        let started = std::time::Instant::now();
+        let read = numbers(&text);
+        assert!(!read.is_empty());
+        assert!(
+            started.elapsed() < std::time::Duration::from_secs(2),
+            "{:?} for {} bytes",
+            started.elapsed(),
+            text.len()
+        );
     }
 }
