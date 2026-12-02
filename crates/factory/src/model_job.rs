@@ -16,7 +16,7 @@
 //! The stage names the served model, its action and the action's params
 //! (`with`), exactly as the model's capability declares them. A string in
 //! `with` may name a product of the stage by `{port}` (the path of the first
-//! product bound to that input port) and the product being written by
+//! product bound to that input port, `{port.i}` the `i`-th from 0) and the product being written by
 //! `{out}`; any other `{name}` is an error, so a typo never reaches the
 //! engine. Those are paths on this machine, so a trainer whose servers are not
 //! all local is refused when the params name one. A param the model takes as
@@ -110,6 +110,25 @@ fn tokens(text: &str) -> Vec<&str> {
         rest = &rest[open + close + 1..];
     }
     out
+}
+
+/// What `{name}` may name: each port's first product as `{port}`, its
+/// `i`-th as `{port.i}` (from 0), and the product being written as `{out}`.
+pub fn port_paths(
+    inputs: &BTreeMap<String, Vec<PathBuf>>,
+    out: &std::path::Path,
+) -> BTreeMap<String, PathBuf> {
+    let mut paths = BTreeMap::new();
+    for (port, products) in inputs {
+        if let Some(first) = products.first() {
+            paths.insert(port.clone(), first.clone());
+        }
+        for (i, p) in products.iter().enumerate() {
+            paths.insert(format!("{port}.{i}"), p.clone());
+        }
+    }
+    paths.insert("out".into(), out.to_path_buf());
+    paths
 }
 
 /// `with` with every `{port}` and `{out}` replaced by its path; whether any
@@ -259,12 +278,7 @@ impl Execute for ModelJob {
                 self.descriptor().name
             )
         })?;
-        let mut paths: BTreeMap<String, PathBuf> = call
-            .inputs
-            .iter()
-            .filter_map(|(port, products)| products.first().map(|p| (port.clone(), p.clone())))
-            .collect();
-        paths.insert("out".into(), call.out.clone());
+        let paths = port_paths(&call.inputs, &call.out);
         let (with, names_paths) = resolve_paths(&p.with, &paths)?;
         let mut artifacts = Vec::with_capacity(p.artifacts.len());
         for (param, spec) in &p.artifacts {
@@ -328,6 +342,26 @@ mod tests {
             .contains("{dataa}"));
         let plain = json!({"steps": 3}).as_object().unwrap().clone();
         assert!(!resolve_paths(&plain, &paths).unwrap().1);
+    }
+
+    #[test]
+    fn each_product_of_a_port_is_named_by_its_position() {
+        let inputs = BTreeMap::from([(
+            "data".to_string(),
+            vec![PathBuf::from("/p/a"), PathBuf::from("/p/b")],
+        )]);
+        let paths = port_paths(&inputs, std::path::Path::new("/p/o"));
+        assert_eq!(
+            paths["data"],
+            PathBuf::from("/p/a"),
+            "the port alone is its first product"
+        );
+        assert_eq!(
+            (&paths["data.0"], &paths["data.1"]),
+            (&PathBuf::from("/p/a"), &PathBuf::from("/p/b"))
+        );
+        assert_eq!(paths["out"], PathBuf::from("/p/o"));
+        assert!(!paths.contains_key("data.2"));
     }
 
     #[test]
