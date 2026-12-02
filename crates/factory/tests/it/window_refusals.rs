@@ -244,9 +244,10 @@ fn the_parts_of_a_refused_window_the_request_limit_does_not_show_again_are_recor
         teacher.refuses_over = Some(4500);
         teacher.refuses_kind = Some("rating");
     });
+    let document = long_document();
     let repo = Repo::new();
     repo.write("catalogues/plant.yaml", PLANT_TWO);
-    repo.write("documents/pumps.txt", &long_document());
+    repo.write("documents/pumps.txt", &document);
     let recipe = single(
         "catalogues/plant.yaml",
         ", sections_per_request: 3, max_requests: 5",
@@ -270,5 +271,45 @@ fn the_parts_of_a_refused_window_the_request_limit_does_not_show_again_are_recor
     for record in &records {
         assert_eq!(record["kind"], "rating", "{record}");
         assert_eq!(record["reason"], "Unasked", "{record}");
+    }
+    // Each range lies inside the document and is its lost bytes, with no
+    // white space beside them; across records the ranges name bytes no
+    // answered request of the refused kind showed.
+    let shown_of_rating: Vec<String> = room
+        .requests
+        .lock()
+        .unwrap()
+        .iter()
+        .filter(|shown| shown.contains("of the kind \\\"rating\\\""))
+        .cloned()
+        .collect();
+    let mut ranges: Vec<(usize, usize)> = records
+        .iter()
+        .map(|record| {
+            let detail = record["detail"].as_str().unwrap();
+            let range = detail
+                .strip_prefix("bytes ")
+                .and_then(|rest| rest.split(' ').next())
+                .and_then(|range| range.split_once(".."))
+                .unwrap_or_else(|| panic!("no range in {detail}"));
+            (range.0.parse().unwrap(), range.1.parse().unwrap())
+        })
+        .collect();
+    ranges.sort_unstable();
+    ranges.dedup();
+    for (start, end) in ranges {
+        let lost = document.get(start..end).unwrap_or_else(|| {
+            panic!(
+                "{start}..{end} is no part of the {} byte document",
+                document.len()
+            )
+        });
+        assert!(!lost.is_empty() && lost == lost.trim(), "{lost:?}");
+        let escaped = serde_json::to_string(lost).unwrap();
+        let escaped = &escaped[1..escaped.len() - 1];
+        assert!(
+            !shown_of_rating.iter().any(|shown| shown.contains(escaped)),
+            "bytes {start}..{end} were shown again"
+        );
     }
 }

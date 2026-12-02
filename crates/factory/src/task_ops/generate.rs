@@ -517,8 +517,8 @@ fn leave_unasked<'a>(
 }
 
 /// The byte ranges of `shown`'s sections that no section of `narrower` covers,
-/// white space between pieces of a cut section excepted: what the windows
-/// over a refused window never show.
+/// trimmed of the white space beside them and without the ranges that are
+/// only white space: what the windows over a refused window never show.
 fn unshown_parts(shown: &SourceText, narrower: &[SourceText]) -> Vec<Range<usize>> {
     let mut covered: Vec<Range<usize>> = narrower
         .iter()
@@ -542,9 +542,12 @@ fn unshown_parts(shown: &SourceText, narrower: &[SourceText]) -> Vec<Range<usize
         if cursor < section.range.end {
             gaps.push(cursor..section.range.end);
         }
-        lost.extend(gaps.into_iter().filter(|gap| {
-            text.get(gap.start - section.range.start..gap.end - section.range.start)
-                .is_some_and(|part| !part.trim().is_empty())
+        lost.extend(gaps.into_iter().filter_map(|gap| {
+            let part = text.get(gap.start - section.range.start..gap.end - section.range.start)?;
+            let lost = part.trim();
+            // The bytes of the lost piece, not the white space beside it.
+            let start = gap.start + (part.len() - part.trim_start().len());
+            (!lost.is_empty()).then(|| start..start + lost.len())
         }));
     }
     lost
