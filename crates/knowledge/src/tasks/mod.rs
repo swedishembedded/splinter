@@ -144,6 +144,11 @@ pub const DEFAULT_REASONING_TOKENS: u64 = 4096;
 /// keeps its answers tied to what it was shown.
 pub const DEFAULT_WINDOW_BYTES: usize = 4096;
 
+/// The least a window may be: each section is framed by about a hundred bytes
+/// of position and JSON, so a smaller window leaves a section next to no text
+/// and a longer one is cut into pieces of a few bytes.
+pub const LEAST_WINDOW_BYTES: usize = 256;
+
 /// How many requests for different kinds of task are put to the model at
 /// once, by default: one, since a model on a single device answers one thing
 /// at a time. A model that batches, or is reached over an API, takes more.
@@ -181,8 +186,8 @@ pub struct GenerationPolicy {
     /// least one. The proposals are admitted in the order of the kinds
     /// however the answers arrive.
     pub requests_in_flight: usize,
-    /// The most bytes of sections one request shows (a section over it is
-    /// shown alone); at least one.
+    /// The most bytes of sections one request shows (a section over it is cut
+    /// to it); at least [`LEAST_WINDOW_BYTES`].
     pub window_bytes: usize,
 }
 
@@ -234,8 +239,15 @@ impl GenerationPolicy {
                 "at least one request at a time".into(),
             );
         }
-        if self.window_bytes == 0 {
-            return refuse("window_bytes", "a window holds at least one byte".into());
+        if self.window_bytes < LEAST_WINDOW_BYTES {
+            return refuse(
+                "window_bytes",
+                format!(
+                    "{} bytes leave a section next to no text beside its framing; a window \
+                     holds at least {LEAST_WINDOW_BYTES}",
+                    self.window_bytes
+                ),
+            );
         }
         if self.shingle_words == 0 {
             return refuse("shingle_words", "a shingle has at least one word".into());

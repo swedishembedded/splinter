@@ -189,7 +189,7 @@ and any run can be repeated. The ones you will want:
 | `replay_kinds` | `[arithmetic]` | the anchor kinds the replay rehearses (`arithmetic`, `format`); a kind left out is never rehearsed, and retention is reported for each kind, so the loss on a kind that was not rehearsed is read apart from the one that was. Leave at least one out: a list naming both is refused when the plan is made, as is a kind the retention anchors hold none of (`format` with `anchors: 1`) |
 | `practice` | false | also make the preference and policy-gradient datasets; they need tasks the student passes on some attempts and fails on others, so a small corpus may have none and the stage then fails |
 | `promote` | true | release an eligible candidate; false is an experiment that releases nothing |
-| `window_bytes` | 4096 | the most bytes of a document one request shows to the teacher; a longer section is cut to it |
+| `window_bytes` | 4096 | the most bytes of a document one request shows to the teacher (at least 256); a longer section is cut to it |
 | `catalogue` | the standard one | the task kinds, a [catalogue file](../reference/tasks.md#catalogue-files) |
 | `transfer_percent`, `exam_percent`, `validation_percent` | 10, 20, 10 | the share of families set aside as transfer, of tasks held out as the exam, of records held out for validation |
 | `student_attempts`, `teacher_attempts` | 4, 1 | answers per task |

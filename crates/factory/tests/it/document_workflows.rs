@@ -282,6 +282,26 @@ fn the_window_a_request_shows_is_a_parameter_of_the_workflows_that_generate_task
     }
 }
 
+/// A window under the least the generator accepts is refused when the plan is
+/// made, naming that least, not at the first request.
+#[test]
+fn a_window_too_small_to_show_a_section_is_refused_when_the_plan_is_made() {
+    let generate = splinter_factory::ops::registry();
+    let check = |bytes: usize| {
+        generate
+            .get("task.generate")
+            .unwrap()
+            .check(&serde_json::json!({ "model": "teacher", "window_bytes": bytes }))
+    };
+    let least = splinter_knowledge::tasks::LEAST_WINDOW_BYTES;
+    let refused = check(least - 1).unwrap_err();
+    assert!(
+        refused.contains("window_bytes") && refused.contains(&least.to_string()),
+        "{refused}"
+    );
+    assert!(check(least).is_ok());
+}
+
 /// A recipe a user may name keeps its version's contract: `knowledge.assessment@1`
 /// still builds and answers the retention anchors itself (a seed and a count),
 /// and the version that takes them, with the base's answers to them, as inputs

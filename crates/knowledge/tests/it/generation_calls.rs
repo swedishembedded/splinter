@@ -27,7 +27,7 @@ use splinter_core::source::{CapturedSource, Origin, PartContent};
 use splinter_knowledge::tasks::propose::{ProposalRequest, ProposeError, Proposed, TaskProposer};
 use splinter_knowledge::tasks::{
     CallOutcome, Catalogue, GenerationPolicy, ModelTaskGenerator, Rejection, SourceText,
-    REPLY_TOKENS_PER_TASK,
+    LEAST_WINDOW_BYTES, REPLY_TOKENS_PER_TASK,
 };
 use splinter_store::sources::SourceStore;
 use splinter_store::StateRoot;
@@ -270,4 +270,30 @@ async fn a_policy_that_allows_no_request_is_refused() {
         .generate(&text, &[&kind])
         .await;
     assert!(refused.is_err());
+}
+
+/// A window that holds less than a section's own framing cuts every section
+/// into one-byte pieces: the policy refuses it, naming the least a window holds.
+#[tokio::test]
+async fn a_window_too_small_to_show_a_section_is_refused() {
+    let (store, text) = source("window");
+    let probe = Arc::new(Probe {
+        now: AtomicUsize::new(0),
+        peak: AtomicUsize::new(0),
+    });
+    let kind = Catalogue::builtin().get("recall").unwrap().clone();
+    let policy = GenerationPolicy {
+        window_bytes: LEAST_WINDOW_BYTES - 1,
+        ..GenerationPolicy::default()
+    };
+    let refused = ModelTaskGenerator::new(probe, store)
+        .with_policy(policy)
+        .generate(&text, &[&kind])
+        .await
+        .unwrap_err()
+        .to_string();
+    assert!(
+        refused.contains("window_bytes") && refused.contains(&LEAST_WINDOW_BYTES.to_string()),
+        "{refused}"
+    );
 }

@@ -43,7 +43,7 @@ use splinter_knowledge::tasks::catalogue_file::parse;
 use splinter_knowledge::tasks::dedup::Seen;
 use splinter_knowledge::tasks::{
     CallOutcome, CallRecord, Catalogue, GenerateError, GenerationPolicy, ModelTaskGenerator,
-    SourceText, TaskKind, DEFAULT_REASONING_TOKENS,
+    SourceText, TaskKind, DEFAULT_REASONING_TOKENS, LEAST_WINDOW_BYTES,
 };
 
 use super::window_queue::{record_unasked, unshown_parts, Pending, Window};
@@ -187,11 +187,16 @@ impl OperationSpec for Generate {
             ("max_requests", p.max_requests),
             ("requests_in_flight", p.requests_in_flight),
             ("tasks_per_request", p.tasks_per_request),
-            ("window_bytes", p.window_bytes),
         ];
-        match nonzero.iter().find(|(_, n)| *n == Some(0)) {
-            Some((name, _)) => Err(format!("{name} is at least 1")),
-            None => Ok(()),
+        if let Some((name, _)) = nonzero.iter().find(|(_, n)| *n == Some(0)) {
+            return Err(format!("{name} is at least 1"));
+        }
+        match p.window_bytes {
+            Some(bytes) if bytes < LEAST_WINDOW_BYTES => Err(format!(
+                "window_bytes is at least {LEAST_WINDOW_BYTES}: a smaller window leaves a section \
+                 next to no text beside its framing"
+            )),
+            _ => Ok(()),
         }
     }
 
