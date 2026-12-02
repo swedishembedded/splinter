@@ -19,6 +19,7 @@ use crate::model_tasks::{kind, MANUAL};
 use common::{about, entry, generator, reply, stored, Scratch, Scripted};
 use serde_json::{json, Value};
 use splinter_core::experience::PrivilegedKind;
+use splinter_eval::verifiers::form::final_number_is;
 use splinter_knowledge::tasks::Rejection;
 
 /// A kind graded by a code verifier admits only a reference that verifier can
@@ -344,4 +345,42 @@ async fn only_a_kind_that_asks_for_a_derived_number_refuses_a_stated_one() {
     assert_eq!(report.count(Rejection::NotDerived), 1, "{report:#?}");
     let refused = &report.rejections[0];
     assert!(refused.detail.contains("sum"), "{refused:?}");
+}
+
+/// A reference may write its decimals with a comma, as the table it was worked
+/// from does: it is admitted and its verifier can grade it, and an answer that
+/// writes "3,5" is read as 3.5 by the same reader, so admission and grading
+/// agree on every figure.
+#[tokio::test]
+async fn a_reference_with_a_decimal_comma_is_admitted_and_graded_as_that_number() {
+    const SHEET: &str = "# Frobnicator datasheet
+
+The Frobnicator is a bench power controller.
+
+## Power
+
+The Frobnicator draws 1 A when idle and 2 A at full load.
+";
+    let (admitted, refused) = arithmetic(
+        "model-tasks-decimal-comma",
+        SHEET,
+        vec![
+            worked(
+                "What is the sum of the idle and the full-load draw of the Frobnicator, in A?",
+                "3,0",
+                Some("'1 A' + '2 A'"),
+            ),
+            worked(
+                "How many A do the idle draw and the full-load draw of the Frobnicator make together?",
+                "3,5",
+                Some("'1 A' + '2 A'"),
+            ),
+        ],
+    )
+    .await;
+    assert_eq!(admitted, ["3,0"]);
+    assert_eq!(refused, 1);
+    assert_eq!(final_number_is("The answer is 3,0", "3,0"), Some(true));
+    assert_eq!(final_number_is("The answer is 3,5", "3,0"), Some(false));
+    assert_eq!(final_number_is("The answer is 3,5", "3.5"), Some(true));
 }

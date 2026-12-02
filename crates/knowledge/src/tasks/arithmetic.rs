@@ -51,8 +51,9 @@ mod numbers;
 mod parse;
 
 pub use numbers::operands;
-use numbers::{quotes_number_of, written_numbers};
+use numbers::{quotes_number_of, reference_number};
 use parse::{parse, Expr};
+use splinter_core::numbers::written_numbers;
 use std::collections::BTreeMap;
 
 /// Unit factors a working may scale by, up or down: thousands and millions
@@ -316,42 +317,13 @@ fn allowed_constants(question: &str, percentage: bool) -> Vec<f64> {
     allowed
 }
 
-/// The number a reference states and its text with a dot for the decimal
-/// point: a reference may write its decimals with a comma (`3,0`), as a
-/// table does ([`operands`]).
-fn reference_number(reference: &str) -> Option<(f64, String)> {
-    let text = reference.trim();
-    let decimal_comma = text.split_once(',').is_some_and(|(whole, fraction)| {
-        !whole.is_empty()
-            && whole
-                .trim_start_matches(['-', '\u{2212}'])
-                .chars()
-                .all(|c| c.is_ascii_digit())
-            && (1..=2).contains(&fraction.len())
-            && fraction.chars().all(|c| c.is_ascii_digit())
-    });
-    let text = if decimal_comma {
-        text.replace(',', ".")
+/// How closely a result must equal a reference of `value` that states
+/// `decimals`: the decimals it states.
+fn tolerance(value: f64, decimals: usize) -> f64 {
+    if decimals > 0 {
+        0.5 * 10f64.powi(-(decimals as i32)) + 1e-9
     } else {
-        text.to_string()
-    };
-    let value = text.parse::<f64>().ok().filter(|n| n.is_finite())?;
-    Some((value, text))
-}
-
-/// How closely a result must equal `reference`: the decimals it states.
-fn tolerance(reference: &str) -> f64 {
-    match reference.trim().split_once('.') {
-        Some((_, fraction)) if !fraction.is_empty() => {
-            0.5 * 10f64.powi(-(fraction.len() as i32)) + 1e-9
-        }
-        _ => {
-            1e-9 * reference
-                .trim()
-                .parse::<f64>()
-                .map_or(1.0, f64::abs)
-                .max(1.0)
-        }
+        1e-9 * value.abs().max(1.0)
     }
 }
 
@@ -689,8 +661,9 @@ pub fn check(
     sections: &[String],
     question: &str,
 ) -> Result<(), String> {
-    let (wanted, reference) =
+    let (wanted, decimals) =
         reference_number(reference).ok_or_else(|| format!("{reference:?} is not a number"))?;
+    let reference = reference.trim();
     let Some(working) = working.map(str::trim).filter(|w| !w.is_empty()) else {
         return Err(format!(
             "{reference} comes with no working: state in `working` the expression over quoted \
@@ -742,7 +715,7 @@ pub fn check(
             named.name, named.word
         ));
     }
-    if (result - wanted).abs() > tolerance(&reference) {
+    if (result - wanted).abs() > tolerance(wanted, decimals) {
         return Err(format!("the working gives {result}, not {reference}"));
     }
     Ok(())

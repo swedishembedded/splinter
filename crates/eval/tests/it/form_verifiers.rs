@@ -18,7 +18,9 @@ use splinter_core::clock::FixedClock;
 use splinter_core::experience::{
     Digest, Environment, Experience, Privileged, PrivilegedKind, Provenance, Span, Task,
 };
-use splinter_eval::verifiers::form::{FinalNumberVerifier, LineCountVerifier};
+use splinter_eval::verifiers::form::{
+    final_number_is, numbers, FinalNumberVerifier, LineCountVerifier,
+};
 use splinter_eval::verifiers::{annotation, Verifier};
 
 fn task_of(kind: &str, reference: Option<&str>) -> Task {
@@ -182,5 +184,65 @@ fn a_verifier_says_from_the_task_alone_whether_its_reference_can_be_graded() {
             .grades_reference(&task_of("arithmetic", None))
             .is_err(),
         "no reference to grade by"
+    );
+}
+
+/// One reader gives the numbers of a source, of a reference and of an answer:
+/// a dot is a decimal point, a comma before exactly three digits groups
+/// thousands (not after a bare 0), a comma before one or two is a decimal
+/// unless it is inside a list of integers, and only a thin, narrow no-break or
+/// no-break space groups.
+#[test]
+fn numbers_are_read_as_a_table_writes_them() {
+    assert_eq!(numbers("0,125 W"), [0.125]);
+    assert_eq!(numbers("a fee of 3,5 EUR"), [3.5]);
+    assert_eq!(numbers("between 1,5 and 2,5 V"), [1.5, 2.5]);
+    assert_eq!(numbers("a reference 2,040"), [2040.0]);
+    assert_eq!(numbers("1,200,300 baud"), [1_200_300.0]);
+    // A list of integers: three or more that ascend, a pair after a noun that
+    // numbers things, two pairs that ascend.
+    assert_eq!(numbers("pins 1,2"), [1.0, 2.0]);
+    assert_eq!(numbers("Pins 1,2 and 10,11"), [1.0, 2.0, 10.0, 11.0]);
+    assert_eq!(numbers("channels 40,50,60"), [40.0, 50.0, 60.0]);
+    // A dot is always a decimal point.
+    assert_eq!(numbers("1.500 mA"), [1.5]);
+    assert_eq!(
+        numbers("1\u{202f}000\u{202f}000 baud, 12\u{a0}000.5 g, 1\u{2009}200 mA"),
+        [1e6, 12000.5, 1200.0]
+    );
+    assert_eq!(numbers("12 100 mA"), [12.0, 100.0]);
+    assert_eq!(numbers("UART-2 on I2C draws -5 V"), [-5.0]);
+}
+
+/// A reference that writes its decimals with a comma is gradable, and an
+/// answer that does is read the same way: the admission of "3,0" and the
+/// grading of "3,5" agree with the reader of the sources.
+#[test]
+fn a_decimal_comma_is_read_in_a_reference_and_in_an_answer() {
+    let verifier = FinalNumberVerifier::new(producer());
+    assert_eq!(
+        verifier.grades_reference(&task_of("arithmetic", Some("3,0"))),
+        Ok(())
+    );
+    assert_eq!(final_number_is("So it is 3,5 A.", "3.5"), Some(true));
+    assert_eq!(final_number_is("The answer is 3.0", "3,0"), Some(true));
+    assert_eq!(final_number_is("The answer is 3,5", "3,0"), Some(false));
+    assert_eq!(final_number_is("That is 2,040 mA", "2040"), Some(true));
+    assert_eq!(final_number_is("That is 2040 mA", "2,040"), Some(true));
+    assert_eq!(
+        judged(
+            &verifier,
+            &experience("arithmetic", Some("3,0"), Some("The answer is 3,5"))
+        )
+        .0,
+        Outcome::Fail
+    );
+    assert_eq!(
+        judged(
+            &verifier,
+            &experience("arithmetic", Some("3,5"), Some("The answer is 3.5"))
+        )
+        .0,
+        Outcome::Pass
     );
 }

@@ -19,6 +19,9 @@
 use serde_json::json;
 use splinter_core::annotation::{Producer, Strength};
 use splinter_core::experience::{Experience, Task};
+use splinter_core::numbers::sole_number;
+
+pub use splinter_core::numbers::numbers;
 
 use super::{single_reference, Finding, Verifier, VerifyError};
 
@@ -26,44 +29,13 @@ use super::{single_reference, Finding, Verifier, VerifyError};
 /// two ways needs, and no more.
 const NUMBER_TOLERANCE: f64 = 1e-9;
 
-/// The numbers `text` states, in order, thousands separators read and a
-/// leading minus kept.
-#[must_use]
-pub fn numbers(text: &str) -> Vec<f64> {
-    let chars: Vec<char> = text.chars().collect();
-    let mut found = Vec::new();
-    let mut current = String::new();
-    for (i, &c) in chars.iter().enumerate() {
-        let next_is_digit = chars.get(i + 1).is_some_and(char::is_ascii_digit);
-        let starts_negative = c == '-' && current.is_empty() && next_is_digit;
-        let continues =
-            c.is_ascii_digit() || ((c == '.' || c == ',') && !current.is_empty() && next_is_digit);
-        if starts_negative || continues {
-            if c != ',' {
-                current.push(c);
-            }
-        } else if !current.is_empty() {
-            found.extend(current.parse::<f64>());
-            current.clear();
-        }
-    }
-    if !current.is_empty() {
-        found.extend(current.parse::<f64>());
-    }
-    found
-}
-
 const NOT_A_NUMBER: &str = "the reference is not a number";
 const NOT_A_LINE_COUNT: &str = "the reference is not a line count";
 
-/// The number `reference` is, when it is a finite one and nothing else
-/// (`NaN` and `inf` parse but compare with nothing).
+/// The number `reference` is, when it is a finite one and nothing else, as
+/// the sources it was worked out from write their numbers (`3,0` is 3).
 fn reference_number(reference: &str) -> Option<f64> {
-    reference
-        .trim()
-        .parse::<f64>()
-        .ok()
-        .filter(|n| n.is_finite())
+    sole_number(reference).map(|(value, _)| value)
 }
 
 /// The line count `reference` is, when it is one and nothing else.

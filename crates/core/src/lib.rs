@@ -41,6 +41,8 @@
 //!   history, the rule demonstration curation and failure diagnosis share.
 //! * [`outcome`] and [`diagnosis`] - what an attempt came to, and why a failed
 //!   one failed: its class, who it is about, and the evidence that decided it.
+//! * [`numbers`] - the one reader of the numbers a source, a reference and an
+//!   answer state, so admission and grading read a figure the same way.
 //! * [`model_ref`] and [`role`] - how a command names a model, and which
 //!   model plays which role in a run.
 //! * [`dataset`], [`release`] and [`training`] - what names a dataset and a
@@ -100,6 +102,7 @@ pub mod job;
 pub mod kinds;
 pub mod longitudinal;
 pub mod model_ref;
+pub mod numbers;
 pub mod outcome;
 pub mod prompt;
 pub mod quantile;

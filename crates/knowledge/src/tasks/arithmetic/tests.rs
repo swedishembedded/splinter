@@ -111,7 +111,7 @@ fn a_reference_that_states_no_decimals_is_held_to_the_unit() {
     let sections = vec!["A pin takes 4 mA and a rail 10 mA.".to_string()];
     let ratio = "'4 mA' / '10 mA'";
     assert!(check(Some(ratio), "0.4", &sections, question).is_ok());
-    let found = check(Some(ratio), "0.", &sections, question);
+    let found = check(Some(ratio), "0", &sections, question);
     assert!(found.is_err_and(|why| why.contains("gives 0.4")));
 }
 
