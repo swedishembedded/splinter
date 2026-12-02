@@ -964,6 +964,30 @@ slack of another, are specs only).
   more cited the wrong module; every cited test path was checked against the
   test sources.
 
+### Defects the final review found
+
+- `OperationSpec::may_halt` of the built-in operations was a comparison of the
+  operation's name; it is a field of the operation definition now. Test:
+  `stage_halts::a_trainer_below_its_record_floor_blocks_the_stages_waiting_after_it`
+  (a stage waiting after the trainer ran with the field false).
+- The compiler's refusal of a dependency that is no stage above its stage and
+  `Plan::is_ordered` share one ordering check (`plan::unordered`); a recipe
+  already refused for what a stage binds is not refused a second time for the
+  dependency of that binding. Tests: `graph::waits::tests::{a_dependency_that_is_no_stage_above_the_stage_is_refused,
+  a_recipe_already_refused_is_not_refused_again_for_the_dependency_of_its_refusal}`
+  over hand-built compiled stages, and
+  `stage_halts::a_stage_waiting_for_what_never_ran_fails_naming_it` for the
+  scheduler's leftover-stage error.
+- `after: [a, a]` compiled to a stage waiting twice; each stage is waited for
+  once (`graph_after::a_stage_named_twice_after_is_waited_for_once`).
+- The bytes of a refused window not shown again are recorded without the white
+  space beside them, and a spec holds each range inside the document and
+  outside every request of the refused kind
+  (`window_refusals::the_parts_of_a_refused_window_the_request_limit_does_not_show_again_are_recorded`
+  failed with a range shifted by one byte and with the white space kept).
+- The `max_requests` guard of a document's windows is a debug assertion; a
+  release build still stops and records what the limit left.
+
 ## The two paths every change is held to
 
 - **GPU-free smoke (minutes, in `make test`).** The factory tests on scripted
