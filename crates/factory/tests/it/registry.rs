@@ -37,6 +37,8 @@ fn the_registry_holds_exactly_the_documented_operations() {
         "judge.calibrate",
         "knowledge.admit",
         "knowledge.query",
+        "model.assess",
+        "model.fit",
         "model.train",
         "practice.describe",
         "practice.final",

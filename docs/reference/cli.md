@@ -2241,7 +2241,8 @@ splinter jobs run-served [OPTIONS] --action <ACTION> --params <FILE>
 
 Options:
 
-- `--action <ACTION>` (required): The `brain/train` action, as the servers' `GET /v1/capabilities` lists it.
+- `--model <MODEL>`: The served model whose action it is: `brain/train` (brain's language-model trainers) or a model with its own trainer (`brain/textrec`, `brain/yolov8`) Default: `brain/train`.
+- `--action <ACTION>` (required): The action, as the servers' `GET /v1/capabilities` lists it.
 - `--params <FILE>` (required): A file holding the action's params as one JSON object, as brain takes them; `cards` and `job` are set by the spread, and a `seed` left out is drawn and reported.
 - `--artifact <PARAM=FILE>...`: `PARAM=FILE`: publish FILE to the servers' artifact store and set PARAM to its digest (`dataset_digest=train.bttshrd`); repeat for more.
 - `--out <DIR>`: Fetch the files the job publishes (a checkpoint, an adapter, a training record) into DIR by digest, each verified, with the result as `result.json`.
