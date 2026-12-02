@@ -191,10 +191,11 @@ fn the_replay_draws_tasks_until_the_records_the_share_names_are_expected_at_the_
 }
 
 /// A base that passes no anchor task of the kinds the replay draws gives the
-/// replay no rate to size by: the draw is the bounded maximum, and the report
-/// says the replay may be empty.
+/// replay no rate to size by: the draw is the target, not the bounded maximum
+/// (which would only be the same few records drawn many times over), and the
+/// report says the replay is likely empty and training unprotected.
 #[test]
-fn a_base_that_passes_none_of_the_replayed_kind_draws_the_bounded_maximum_and_says_so() {
+fn a_base_that_passes_none_of_the_replayed_kind_draws_the_target_and_says_so() {
     let learned = document_learning_of(document_student_on(false, false), |recipe| {
         recipe.to_owned()
     });
@@ -203,12 +204,22 @@ fn a_base_that_passes_none_of_the_replayed_kind_draws_the_bounded_maximum_and_sa
     )
     .unwrap();
     let drawn = index["items"].as_array().unwrap().len();
-    assert!(
-        drawn > 100 && drawn <= splinter_factory::collection_ops::MAX_REPLAY_TASKS,
-        "{drawn} tasks"
+    let supervised = std::fs::read_to_string(learned.out.join("learn.datasets.sft/train.jsonl"))
+        .unwrap()
+        .lines()
+        .filter(|l| !l.trim().is_empty())
+        .count();
+    // The recipe's replay share is 0.3: records are 0.3 / 0.7 of the supervised ones.
+    let target = (3 * supervised).div_ceil(7);
+    assert_eq!(
+        drawn, target,
+        "{drawn} tasks for {supervised} supervised records"
     );
     let sizing = std::fs::read_to_string(learned.out.join("learn.replay_tasks/report.md")).unwrap();
-    assert!(sizing.contains("may be empty"), "{sizing}");
+    assert!(
+        sizing.contains("likely empty") && sizing.contains("unprotected"),
+        "{sizing}"
+    );
 }
 
 /// The supervised stage trains one epoch at a stated learning rate, watches

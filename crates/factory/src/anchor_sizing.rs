@@ -14,8 +14,10 @@
 //! The draw is `ceil(target / p)` where `p` is the base's pass rate per
 //! attempt on the retention anchors of the kinds the draw makes (the mean over
 //! the kinds, which a draw takes turn about), bounded by [`MAX_REPLAY_TASKS`].
-//! A base that passes none of them gives no rate to size by: the bounded
-//! maximum is drawn and the report says the replay may be empty.
+//! A base that passes none of them gives no rate to size by, and a draw of
+//! the bounded maximum would be the same few answers many times over: `target`
+//! tasks are drawn and the report says the replay is likely empty and training
+//! unprotected.
 
 use std::collections::BTreeMap;
 use std::path::PathBuf;
@@ -82,7 +84,7 @@ pub(crate) fn size(target: usize, kinds: &[&str], baseline: &[PathBuf]) -> Resul
         let exact = target as f64 / rate;
         ((exact - exact.max(1.0) * 1e-9).ceil() as usize).max(1)
     } else {
-        MAX_REPLAY_TASKS
+        target.max(1)
     };
     let tasks = wanted.min(MAX_REPLAY_TASKS);
     let mut report =
@@ -94,7 +96,8 @@ pub(crate) fn size(target: usize, kinds: &[&str], baseline: &[PathBuf]) -> Resul
     }
     if rate <= 0.0 {
         report.push_str(&format!(
-            "\nThe base passed none of them: the draw is the bounded maximum ({MAX_REPLAY_TASKS}) and the replay may be empty.\n"
+            "\nThe base passed none of them, so no rate sizes the draw: it is the target, {tasks} tasks, and the \
+             replay is likely empty, which leaves training unprotected against losing what the base could do.\n"
         ));
     } else if wanted > MAX_REPLAY_TASKS {
         report.push_str(&format!(
