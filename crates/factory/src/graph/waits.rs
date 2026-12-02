@@ -21,15 +21,16 @@ use crate::recipe::ModelRef;
 
 impl Compiler<'_> {
     /// The compiled ids of the stages `stage` names in `after` (a subrecipe's
-    /// are all its stages), those a false
-    /// `when:` left out excepted; a name that is no stage above it is a problem.
+    /// are all its stages), those a false `when:` left out excepted, each
+    /// once, in the order named; a name that is no stage above it is a
+    /// problem.
     pub(super) fn waited_for(
         &mut self,
         id: &str,
         stage: &StageSpec,
         scope: &Scope<'_>,
     ) -> Vec<String> {
-        let mut waited = Vec::new();
+        let mut waited: Vec<String> = Vec::new();
         for name in &stage.after {
             let other = format!("{}{name}", scope.prefix);
             if self.left_out.contains(&other) {
@@ -37,7 +38,11 @@ impl Compiler<'_> {
             }
             if other != id && plain_name(name) && self.ports.contains_key(&other) {
                 // A subrecipe that expanded into no stage leaves nothing to wait for.
-                waited.extend(self.compiled_stages_of(&other));
+                for compiled in self.compiled_stages_of(&other) {
+                    if !waited.contains(&compiled) {
+                        waited.push(compiled);
+                    }
+                }
             } else {
                 self.problems.push(format!(
                     "stage {id}: after: {name:?} is not a stage above this one in its recipe"

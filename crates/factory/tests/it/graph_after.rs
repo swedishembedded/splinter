@@ -90,3 +90,19 @@ stages:
         }
     }
 }
+
+/// A stage named twice in `after` is waited for once.
+#[test]
+fn a_stage_named_twice_after_is_waited_for_once() {
+    let recipe = r#"
+schema: splinter.recipe/v2
+name: twice
+models: { student: "brain:Qwen/Qwen3-4B" }
+stages:
+  - { id: first, uses: source.make, with: { count: 1 } }
+  - { id: waits, uses: source.make, after: [first, first], with: { count: 2 } }
+"#;
+    let plan = compile(recipe, &registry(), &no_files).unwrap();
+    assert_eq!(stage(&plan.stages, "waits").after, ["first"]);
+    assert_eq!(stage(&plan.stages, "waits").depends_on, ["first"]);
+}
