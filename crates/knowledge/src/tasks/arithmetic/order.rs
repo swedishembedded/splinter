@@ -32,8 +32,11 @@ use super::question::COMPARATIVES;
 pub(super) enum Shape {
     /// `x / y * 100`: x as a percent of y.
     PercentOf,
-    /// `(b - a) / a * 100`: the percent change from a to b.
+    /// `(b - a) / a * 100`: the percent change or increase from a to b.
     PercentChange,
+    /// `(a - b) / a * 100`: the percent decrease from a to b, a positive
+    /// number.
+    PercentDecrease,
     /// `minuend - subtrahend`: how many more is b than a.
     Difference,
     /// `numerator / denominator`: the ratio of a to b, how many times larger.
@@ -187,7 +190,8 @@ pub(super) fn from_clause(
     }))
 }
 
-/// The operands of "x as a percent of y" and "percent change from a to b".
+/// The operands of "x as a percent of y" and "percent change, increase or
+/// decrease from a to b".
 fn percentage_order(words: &[String]) -> Option<Order> {
     let order = |shape, first: &[String], second: &[String]| {
         Some(Order {
@@ -205,11 +209,13 @@ fn percentage_order(words: &[String]) -> Option<Order> {
     }
     // "percent change from a to b"
     if let Some(at) = words.iter().position(|w| is_percent(w)) {
+        let shape = match words.get(at + 1).map(String::as_str) {
+            Some("decrease") => Shape::PercentDecrease,
+            _ => Shape::PercentChange,
+        };
         let from = position_from(words, at + 1, "from");
         let to = from.and_then(|from| position_from(words, from, "to").map(|to| (from, to)));
-        return to.and_then(|(from, to)| {
-            order(Shape::PercentChange, &words[from + 1..to], &words[to + 1..])
-        });
+        return to.and_then(|(from, to)| order(shape, &words[from + 1..to], &words[to + 1..]));
     }
     None
 }
@@ -373,6 +379,12 @@ fn operands(expr: &Expr, shape: Shape) -> Option<(&Expr, &Expr)> {
         (Shape::PercentChange, Apply('*', hundred, change)) if is_hundred(hundred) => {
             relative_change(change)
         }
+        (Shape::PercentDecrease, Apply('*', change, hundred)) if is_hundred(hundred) => {
+            relative_decrease(change)
+        }
+        (Shape::PercentDecrease, Apply('*', hundred, change)) if is_hundred(hundred) => {
+            relative_decrease(change)
+        }
         (Shape::Difference, Apply('-', minuend, subtrahend))
         | (Shape::Ratio, Apply('/', minuend, subtrahend)) => Some((minuend, subtrahend)),
         _ => None,
@@ -394,6 +406,14 @@ fn relative_change(expr: &Expr) -> Option<(&Expr, &Expr)> {
     }
 }
 
+/// `(a - b) / a`: the operands are a (the base) and b.
+fn relative_decrease(expr: &Expr) -> Option<(&Expr, &Expr)> {
+    match quotient(expr)? {
+        (Expr::Apply('-', taken, b), base) if **taken == *base => Some((taken, b)),
+        _ => None,
+    }
+}
+
 /// Why `expr` does not take the operands `order` names in its order, or `Ok`.
 ///
 /// # Errors
@@ -408,7 +428,8 @@ pub(super) fn check(
     let wrong_shape = || {
         match order.shape {
         Shape::PercentOf => "a percent of is worked as `x / y * 100`, x the number the question names first",
-        Shape::PercentChange => "a percent change from a to b is worked as `(b - a) / a * 100`, a the number the question starts from",
+        Shape::PercentChange => "a percent change or increase from a to b is worked as `(b - a) / a * 100`, a the number the question starts from",
+        Shape::PercentDecrease => "a percent decrease from a to b is worked as `(a - b) / a * 100`, a the number the question starts from",
         Shape::Difference => "a comparison is worked as `larger - smaller`, taking the one the question compares first",
         Shape::Ratio => "a ratio is worked as `a / b`, taking the first number the question names first",
     }

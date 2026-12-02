@@ -204,3 +204,33 @@ fn what_an_operand_is_of_does_not_tell_it_from_the_other() {
     )
     .is_ok());
 }
+
+#[test]
+fn a_percent_decrease_from_a_to_b_is_a_minus_b_over_a_times_100_and_positive() {
+    let down = "What is the percent decrease from the full-load draw to the idle draw?";
+    let up = "What is the percent increase from the idle draw to the full-load draw?";
+    for source in [SHEET, PROSE, ROWS] {
+        assert!(on(
+            source,
+            "('900 mA' - '40 mA') / '900 mA' * 100",
+            "95.6",
+            down
+        )
+        .is_ok());
+        let found = on(
+            source,
+            "('40 mA' - '900 mA') / '900 mA' * 100",
+            "-95.6",
+            down,
+        );
+        assert!(
+            refused(&found, "worked as `(a - b) / a * 100`"),
+            "{source}: {found:?}"
+        );
+        // An increase is `(b - a) / a * 100`, a change keeps that form.
+        let forward = "('900 mA' - '40 mA') / '40 mA' * 100";
+        assert!(on(source, forward, "2150", up).is_ok());
+        let found = on(source, "('40 mA' - '900 mA') / '900 mA' * 100", "-95.6", up);
+        assert!(found.is_err(), "{source}: {found:?}");
+    }
+}
