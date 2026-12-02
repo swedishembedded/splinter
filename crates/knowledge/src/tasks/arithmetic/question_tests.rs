@@ -169,7 +169,6 @@ fn a_word_after_in_that_is_no_unit_the_text_writes_asks_for_none() {
     for question in [
         "What is the sum of the idle and full-load draw in spring and summer?",
         "What is the difference in current between the full-load and the idle draw?",
-        "What is the sum of the idle and full-load draw, in milliamps?",
         "How much current is drawn in idle and at full load, as a sum?",
     ] {
         let working = if question.contains("difference") {
@@ -225,4 +224,55 @@ fn a_unit_alone_in_brackets_at_the_end_of_the_question_is_the_unit_asked() {
     // A bracketed word that is no unit asks for none.
     let question = "What is the sum of the idle and full-load draw (in total)?";
     assert!(asked(SUM, "940", question).is_ok());
+}
+
+#[test]
+fn a_unit_asked_by_its_name_is_the_symbol_the_result_is_in() {
+    let on = |text: &str, working: &str, reference: &str, question: &str| {
+        check(Some(working), reference, &[text.to_string()], question)
+    };
+    let names_unit = |found: &Result<(), String>| {
+        found
+            .as_ref()
+            .is_err_and(|why| why.contains("names the unit"))
+    };
+    let amps = "Idle takes 1.5 A and sleep takes 0.5 A.";
+    let found = on(
+        amps,
+        "'1.5 A' + '0.5 A'",
+        "2.0",
+        "What is the sum of the idle and sleep draw in milliamps?",
+    );
+    assert!(names_unit(&found), "{found:?}");
+    let milli = "Idle takes 40 mA and full load takes 900 mA.";
+    let found = on(
+        milli,
+        "'40 mA' + '900 mA'",
+        "940",
+        "What is the sum of the idle and full-load draw in amps?",
+    );
+    assert!(names_unit(&found), "{found:?}");
+    let volts = "The low rail is 40 mV and the high rail is 2 mV.";
+    let found = on(
+        volts,
+        "'40 mV' + '2 mV'",
+        "42",
+        "How many volts do the low and the high rail make together?",
+    );
+    assert!(names_unit(&found), "{found:?}");
+    // The name of the unit the result is in asks for nothing else.
+    assert!(on(
+        milli,
+        "'40 mA' + '900 mA'",
+        "940",
+        "What is the sum of the idle and full-load draw in milliamps?"
+    )
+    .is_ok());
+    assert!(on(
+        volts,
+        "'40 mV' + '2 mV'",
+        "42",
+        "How many millivolts do the low and the high rail make together?"
+    )
+    .is_ok());
 }

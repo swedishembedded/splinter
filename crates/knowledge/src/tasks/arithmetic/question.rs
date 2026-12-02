@@ -147,7 +147,7 @@ pub(super) struct Named {
     pub(super) pure_number: bool,
     /// The units the question asks the answer in, as written: after "in" or
     /// "as", beside "how many" or alone in brackets, in its asking clause and
-    /// what follows it, where the word is a unit ([`is_unit`]).
+    /// what follows it, where the word is a unit ([`asked_symbol`]), a name read as its symbol.
     pub(super) asked: Vec<String>,
     /// The two operands the question names and the order the working takes
     /// them in, for a percentage, a ratio or a comparison with "than".
@@ -414,15 +414,114 @@ const STANDARD_UNITS: &[&str] = &[
     "percentage",
 ];
 
-/// Whether `token` can be a unit asked for: it is a unit the text writes
-/// beside a number (`known`) or a standard symbol, and none of the words that
-/// follow "in", "as" or "how many" without being one. The words are compared
-/// as written, so `A` (ampere) is not the article `a`. Any other word is no
-/// unit: "in spring", "in idle", "in current", "in milliamps" ask for none.
-fn is_unit(token: &str, known: &[String]) -> bool {
-    !NOT_UNITS.contains(&token)
-        && !COMPARATIVES.contains(&token)
-        && (STANDARD_UNITS.contains(&token) || known.iter().any(|unit| unit == token))
+/// Unit names, as a question spells them, and the symbol each stands for. A
+/// result is in a unit asked by name only where it is in that symbol.
+const UNIT_NAMES: &[(&str, &str)] = &[
+    ("amp", "A"),
+    ("amps", "A"),
+    ("ampere", "A"),
+    ("amperes", "A"),
+    ("milliamp", "mA"),
+    ("milliamps", "mA"),
+    ("milliampere", "mA"),
+    ("milliamperes", "mA"),
+    ("microamp", "\u{b5}A"),
+    ("microamps", "\u{b5}A"),
+    ("microampere", "\u{b5}A"),
+    ("microamperes", "\u{b5}A"),
+    ("volt", "V"),
+    ("volts", "V"),
+    ("millivolt", "mV"),
+    ("millivolts", "mV"),
+    ("microvolt", "\u{b5}V"),
+    ("microvolts", "\u{b5}V"),
+    ("kilovolt", "kV"),
+    ("kilovolts", "kV"),
+    ("watt", "W"),
+    ("watts", "W"),
+    ("milliwatt", "mW"),
+    ("milliwatts", "mW"),
+    ("microwatt", "\u{b5}W"),
+    ("microwatts", "\u{b5}W"),
+    ("kilowatt", "kW"),
+    ("kilowatts", "kW"),
+    ("megawatt", "MW"),
+    ("megawatts", "MW"),
+    ("ohms", "\u{3a9}"),
+    ("kilohm", "k\u{3a9}"),
+    ("kilohms", "k\u{3a9}"),
+    ("megohm", "M\u{3a9}"),
+    ("megohms", "M\u{3a9}"),
+    ("hertz", "Hz"),
+    ("kilohertz", "kHz"),
+    ("megahertz", "MHz"),
+    ("gigahertz", "GHz"),
+    ("joule", "J"),
+    ("joules", "J"),
+    ("kilojoule", "kJ"),
+    ("kilojoules", "kJ"),
+    ("farad", "F"),
+    ("farads", "F"),
+    ("microfarad", "\u{b5}F"),
+    ("microfarads", "\u{b5}F"),
+    ("nanofarad", "nF"),
+    ("nanofarads", "nF"),
+    ("picofarad", "pF"),
+    ("picofarads", "pF"),
+    ("henry", "H"),
+    ("henries", "H"),
+    ("second", "s"),
+    ("seconds", "s"),
+    ("millisecond", "ms"),
+    ("milliseconds", "ms"),
+    ("microsecond", "\u{b5}s"),
+    ("microseconds", "\u{b5}s"),
+    ("nanosecond", "ns"),
+    ("nanoseconds", "ns"),
+    ("minute", "min"),
+    ("minutes", "min"),
+    ("hour", "h"),
+    ("hours", "h"),
+    ("meter", "m"),
+    ("meters", "m"),
+    ("metre", "m"),
+    ("metres", "m"),
+    ("centimeter", "cm"),
+    ("centimeters", "cm"),
+    ("millimeter", "mm"),
+    ("millimeters", "mm"),
+    ("kilometer", "km"),
+    ("kilometers", "km"),
+    ("gram", "g"),
+    ("grams", "g"),
+    ("milligram", "mg"),
+    ("milligrams", "mg"),
+    ("kilogram", "kg"),
+    ("kilograms", "kg"),
+    ("kelvin", "K"),
+    ("decibel", "dB"),
+    ("decibels", "dB"),
+];
+
+/// The unit `token` asks for, as the symbol a result must be in: the token
+/// itself where it is a unit the text writes beside a number (`known`) or a
+/// standard symbol, the symbol of a unit name (`milliamps` is `mA`), and none
+/// for the words that follow "in", "as" or "how many" without being a unit.
+/// Symbols are compared as written, so `A` (ampere) is not the article `a`.
+/// Any other word is no unit: "in spring", "in idle", "in current" ask for
+/// none.
+fn asked_symbol(token: &str, known: &[String]) -> Option<String> {
+    if NOT_UNITS.contains(&token) || COMPARATIVES.contains(&token) {
+        return None;
+    }
+    if STANDARD_UNITS.contains(&token) || known.iter().any(|unit| unit == token) {
+        return Some(token.to_string());
+    }
+    let lower = token.to_lowercase();
+    UNIT_NAMES
+        .iter()
+        .find(|(name, _)| *name == lower)
+        .map(|(_, symbol)| (*symbol).to_string())
 }
 
 /// The units `text` asks the answer in, as written: the unit after "in" or
@@ -435,9 +534,11 @@ fn asked_units(text: &str, known: &[String]) -> Vec<String> {
     let raw: Vec<&str> = text.split_whitespace().collect();
     let tokens: Vec<String> = raw.iter().map(|t| bare(t)).collect();
     let mut asked: Vec<String> = Vec::new();
-    let mut ask = |unit: &str| {
-        if is_unit(unit, known) && !asked.iter().any(|a| a == unit) {
-            asked.push(unit.to_string());
+    let mut ask = |token: &str| {
+        if let Some(unit) = asked_symbol(token, known) {
+            if !asked.contains(&unit) {
+                asked.push(unit);
+            }
         }
     };
     for (at, token) in tokens.iter().enumerate() {

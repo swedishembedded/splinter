@@ -35,8 +35,9 @@
 //!   operand over a count, or a quotient of identical units (a pure number);
 //! * where the asking clause names a unit (after "in" or "as", beside "how
 //!   many", or alone in brackets), and the word is a unit the text writes
-//!   beside a number or a standard symbol (`in spring`, `in current` name
-//!   none), the result's unit is exactly it, and a result of no known
+//!   beside a number, a standard symbol or a unit name read as its symbol
+//!   (`in milliamps` is `mA`; `in spring`, `in current` name none), the
+//!   result's unit is exactly it, and a result of no known
 //!   unit is refused; a ratio, "how many times" and a percentage are pure
 //!   numbers;
 //! * a constant is a count the question names, 100 where it asks for a
