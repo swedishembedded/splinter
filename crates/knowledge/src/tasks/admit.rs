@@ -27,7 +27,7 @@ use splinter_store::sources::SourceStore;
 
 use crate::gates::unmarked;
 
-use super::arithmetic::{computation, Computation};
+use super::arithmetic::check as check_working;
 use super::cited::{evidence, is_passage_of};
 use super::dedup::{contradicts, Asked, Repeat, Seen};
 use super::generate_error::GenerateError;
@@ -427,11 +427,7 @@ impl Admission {
         }
 
         let grounded = match kind.answer {
-            AnswerForm::Text if kind.derived_number => derived_number(
-                &candidate.reference,
-                &texts.join("\n"),
-                &candidate.instruction,
-            ),
+            AnswerForm::Text if kind.derived_number => derived_number(&candidate, &texts),
             AnswerForm::Text => grounded_text(),
             AnswerForm::Program => self.program_passes(context, &task, &candidate)?,
             AnswerForm::Output => run_checks(context, &task, OUTPUT_CHECK, "")?,
@@ -484,32 +480,17 @@ impl Admission {
     }
 }
 
-/// A final-number reference is held to be worked out: the result of
-/// combining numbers the evidence states, and not one of them, which a
-/// student would only look up. Evidence that no number of is stated cannot
-/// support one.
-fn derived_number(reference: &str, evidence: &str, question: &str) -> Result<(), Refusal> {
-    match computation(reference, evidence, question) {
-        Some(Computation::Derived) => Ok(()),
-        Some(Computation::Stated) => Err((
-            Rejection::NotDerived,
-            format!("{reference} is a number the cited sections state outright"),
-        )),
-        Some(Computation::WrongOperation(named)) => Err((
-            Rejection::NotDerived,
-            format!(
-                "{reference} is not the {} the question asks for",
-                named.join(" or ")
-            ),
-        )),
-        _ => Err((
-            Rejection::NotDerived,
-            format!(
-                "{reference} is no sum, difference, product or quotient of numbers the cited \
-                 sections state"
-            ),
-        )),
-    }
+/// A final-number reference is held to be worked out: the candidate states
+/// the working that gives it from numbers the evidence and the question
+/// state, and the working is checked ([`check_working`]).
+fn derived_number(candidate: &Candidate, evidence: &[String]) -> Result<(), Refusal> {
+    check_working(
+        candidate.working.as_deref(),
+        &candidate.reference,
+        evidence,
+        &candidate.instruction,
+    )
+    .map_err(|why| (Rejection::NotDerived, why))
 }
 
 /// Whether every code verifier of `kind` that reads the task alone could

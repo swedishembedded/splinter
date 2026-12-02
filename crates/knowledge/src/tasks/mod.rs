@@ -353,8 +353,10 @@ impl Rejection {
             Self::NotDerived => Some(
                 "The reference of an arithmetic task is a number the sections do not state: \
                  ask for the sum, difference, product, quotient or percentage of quantities they \
-                 (or your question) state, name that operation in the question, and give the \
-                 result alone.",
+                 (or your question) state, name that operation in the question, give the \
+                 result alone, and state in `working` the expression that gives it: each quote copied \
+                 word for word and holding one number, the last operation the one the question \
+                 names.",
             ),
             Self::Ungradable => Some(
                 "Where a kind's reference is a number, write the number alone (\"12\", never \

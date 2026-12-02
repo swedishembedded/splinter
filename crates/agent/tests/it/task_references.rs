@@ -17,6 +17,7 @@ use crate::common;
 use crate::model_tasks::{kind, MANUAL};
 
 use common::{about, entry, generator, reply, stored, Scratch, Scripted};
+use serde_json::{json, Value};
 use splinter_core::experience::PrivilegedKind;
 use splinter_knowledge::tasks::Rejection;
 
@@ -38,15 +39,19 @@ async fn a_reference_its_kinds_code_verifier_cannot_grade_is_refused_with_advice
             ),
             "Frobnicator",
         ),
-        about(
-            entry(
-                "By how many mA does the full-load draw of the Frobnicator exceed its idle draw? Work it out, then end your reply with 'The answer is' and the number.",
-                "860",
-                2,
-                Some("draws 40 mA when idle and 900 mA at full load"),
-            ),
-            "Frobnicator",
-        ),
+        {
+            let mut task = about(
+                entry(
+                    "By how many mA does the full-load draw of the Frobnicator exceed its idle draw? Work it out, then end your reply with 'The answer is' and the number.",
+                    "860",
+                    2,
+                    Some("draws 40 mA when idle and 900 mA at full load"),
+                ),
+                "Frobnicator",
+            );
+            task["working"] = json!("'900 mA' - '40 mA'");
+            task
+        },
     ])]);
     let report = generator(model, store.clone(), vec![])
         .generate(&source, &[&kind("arithmetic")])
@@ -78,38 +83,201 @@ async fn a_reference_its_kinds_code_verifier_cannot_grade_is_refused_with_advice
     assert_eq!(report.count(Rejection::Ungradable), 1, "{report:#?}");
 }
 
+const DATASHEET: &str = "# Frobnicator datasheet
+
+The Frobnicator is a bench power controller.
+
+## Power
+
+The Frobnicator draws 40 mA when idle and 900 mA at full load, from a 5V-12V supply. Its reserve is 200 Wh and a pack holds 3 cells. It runs 24 h per charge, 6 of the 18 pins carry power, the casing is 3 cm tall and weighs 12 g, and the fuse is rated 15 A. See Section 3 for the pinout. A full tray holds 25 units, 2 trays fit a rack, and the rack costs 1,250 credits.
+";
+
+/// A power section holding only the figures its questions work from, so no
+/// other figure of it could be combined into an answer.
+const PLAIN_SHEET: &str = "# Frobnicator datasheet
+
+The Frobnicator is a bench power controller.
+
+## Power
+
+The Frobnicator draws 40 mA when idle and 900 mA at full load. Its reserve is made of packs of 200 Wh.
+";
+
+const ENDING: &str = "Work it out, then end your reply with 'The answer is' and the number.";
+
+/// An arithmetic task over the datasheet's power section, with `working`
+/// (none when `None`).
+fn worked(instruction: &str, reference: &str, working: Option<&str>) -> Value {
+    let mut task = about(
+        entry(&format!("{instruction} {ENDING}"), reference, 1, None),
+        "Frobnicator",
+    );
+    if let Some(working) = working {
+        task["working"] = json!(working);
+    }
+    task
+}
+
+/// The references admitted of one reply of `tasks` to the arithmetic kind,
+/// and how many were refused as not derived.
+async fn arithmetic(name: &str, sheet: &str, tasks: Vec<Value>) -> (Vec<String>, usize) {
+    let scratch = Scratch::new(name);
+    let (store, _, source) = stored(&scratch, sheet);
+    let model = Scripted::new(vec![reply(tasks)]);
+    let report = generator(model, store, vec![])
+        .generate(&source, &[&kind("arithmetic")])
+        .await
+        .unwrap();
+    let references = report
+        .admitted
+        .iter()
+        .flat_map(|t| &t.task.privileged)
+        .filter(|p| p.kind == PrivilegedKind::Reference)
+        .map(|p| p.content.clone())
+        .collect();
+    (references, report.count(Rejection::NotDerived))
+}
+
+/// A number worked out is admitted on the working the model states, and on
+/// nothing a search of the datasheet's figures could find: a reference with no
+/// working, with working that evaluates to another number, with a quote the
+/// sections do not hold, or whose question names no operation is refused,
+/// though each is a number some combination of the sheet's figures gives.
+#[tokio::test]
+async fn a_derived_number_is_admitted_only_on_working_that_evaluates_to_it() {
+    let sum = "What is the sum of the pins that carry power and the fuse rating of the Frobnicator, in whole numbers?";
+    let total = "What is the sum of the idle and the full-load draw of the Frobnicator, in mA?";
+    let (admitted, refused) = arithmetic(
+        "model-tasks-working",
+        DATASHEET,
+        vec![
+            worked(sum, "21", None),
+            worked(
+                total,
+                "21",
+                Some("'40 mA' + '900 mA'"),
+            ),
+            worked(
+                "What is the sum of the idle and the full-load draw of the Frobnicator, as a whole number of mA?",
+                "940",
+                Some("'40 mA draw' + '900 mA'"),
+            ),
+            worked(
+                "How many mA do the idle and the full-load draw of the Frobnicator make?",
+                "940",
+                Some("'40 mA' + '900 mA'"),
+            ),
+            worked(
+                total,
+                "940",
+                Some("'40 mA' + '900 mA'"),
+            ),
+        ],
+    )
+    .await;
+    assert_eq!(admitted, ["940"]);
+    assert_eq!(refused, 4);
+}
+
+/// The results a student can be asked for are admitted when the working
+/// states how: an average (a count the question names), a percent change (an
+/// operand twice), a product of a count and a quantity under "total", a
+/// ratio under "how many times larger".
+#[tokio::test]
+async fn an_average_a_percent_change_a_total_of_packs_and_a_times_larger_are_admitted_with_their_working(
+) {
+    let (admitted, refused) = arithmetic(
+        "model-tasks-forms",
+        PLAIN_SHEET,
+        vec![
+            worked(
+                "What is the average of the two currents the Frobnicator draws, idle and at full load, in mA?",
+                "470",
+                Some("('40 mA' + '900 mA') / 2"),
+            ),
+            worked(
+                "By what percent does the full-load draw of the Frobnicator exceed its idle draw?",
+                "2150",
+                Some("('900 mA' - '40 mA') / '40 mA' * 100"),
+            ),
+            worked(
+                "What is the total energy, in Wh, of 3 packs of 200 Wh each, as the Frobnicator reserve?",
+                "600",
+                Some("'3 packs' * '200 Wh'"),
+            ),
+            worked(
+                "How many times larger is the full-load draw of the Frobnicator than its idle draw?",
+                "22.5",
+                Some("'900 mA' / '40 mA'"),
+            ),
+        ],
+    )
+    .await;
+    assert_eq!(admitted, ["470", "2150", "600", "22.5"]);
+    assert_eq!(refused, 0);
+}
+
+/// Working that evaluates to the reference makes it derived even when the
+/// datasheet happens to hold the same number elsewhere ("Section 3"): the
+/// result is no lookup of that figure.
+#[tokio::test]
+async fn a_result_equal_to_an_incidental_number_of_the_sections_is_still_derived() {
+    let (admitted, refused) = arithmetic(
+        "model-tasks-incidental",
+        DATASHEET,
+        vec![worked(
+            "What is the ratio of the pins of the Frobnicator to those that carry power?",
+            "3",
+            Some("'18 pins' / '6 of'"),
+        )],
+    )
+    .await;
+    assert_eq!((admitted, refused), (vec!["3".to_string()], 0));
+}
+
 /// An arithmetic task asks for a number worked out from quantities the
 /// sections state, so a student trained on it computes; a reference the
-/// sections state outright is a lookup, and one that no combination of their
-/// numbers gives is invented.
+/// sections state outright is a lookup, and one that no working gives is
+/// invented.
 #[tokio::test]
 async fn an_arithmetic_reference_is_admitted_only_as_a_result_of_quantities_the_sections_state() {
     let scratch = Scratch::new("model-tasks-derived");
     let (store, _, source) = stored(&scratch, MANUAL);
-    let ask = |instruction: &str, reference: &str| {
-        about(
+    let ask = |instruction: &str, reference: &str, working: Option<&str>| {
+        let mut task = about(
             entry(
-                &format!("{instruction} Work it out, then end your reply with 'The answer is' and the number."),
+                &format!("{instruction} {ENDING}"),
                 reference,
                 2,
                 Some("draws 40 mA when idle and 900 mA at full load"),
             ),
             "Frobnicator",
-        )
+        );
+        if let Some(working) = working {
+            task["working"] = json!(working);
+        }
+        task
     };
     let model = Scripted::new(vec![reply(vec![
         ask(
             "By how many mA does the full-load draw of the Frobnicator exceed its idle draw?",
             "860",
+            Some("'900 mA' - '40 mA'"),
         ),
         ask(
             "What is the idle and full-load draw of the Frobnicator together, in mA?",
             "940",
+            Some("'40 mA' + '900 mA'"),
         ),
-        ask("How many mA does the Frobnicator draw at full load?", "900"),
         ask(
-            "How many mA does the Frobnicator draw in a standby that the sections never state?",
+            "How many mA does the Frobnicator draw at full load?",
+            "900",
+            Some("'900 mA' * 1"),
+        ),
+        ask(
+            "How many mA does the Frobnicator draw in a standby that the sections never state, in total?",
             "1234",
+            None,
         ),
     ])]);
     let report = generator(model, store, vec![])
@@ -131,22 +299,24 @@ async fn an_arithmetic_reference_is_admitted_only_as_a_result_of_quantities_the_
 /// Whether a reference is worked out is a property of the kind, not of the
 /// verifier that grades it: a kind that asks for a stated number and grades it
 /// by the final number keeps the grounded admission of a text answer, and
-/// the standard arithmetic kind refuses a reference that is not the operation
+/// the standard arithmetic kind refuses working that is not the operation
 /// its question names.
 #[tokio::test]
 async fn only_a_kind_that_asks_for_a_derived_number_refuses_a_stated_one() {
     let scratch = Scratch::new("model-tasks-derived-kind");
     let (store, _, source) = stored(&scratch, MANUAL);
-    let ask = |instruction: &str, reference: &str| {
-        about(
+    let ask = |instruction: &str, reference: &str, working: &str| {
+        let mut task = about(
             entry(
-                &format!("{instruction} Work it out, then end your reply with 'The answer is' and the number."),
+                &format!("{instruction} {ENDING}"),
                 reference,
                 2,
                 Some("draws 40 mA when idle and 900 mA at full load"),
             ),
             "Frobnicator",
-        )
+        );
+        task["working"] = json!(working);
+        task
     };
     let mut stated = kind("arithmetic");
     stated.name = "stated-number".into();
@@ -154,6 +324,7 @@ async fn only_a_kind_that_asks_for_a_derived_number_refuses_a_stated_one() {
     let model = Scripted::new(vec![reply(vec![ask(
         "How many mA does the Frobnicator draw at full load?",
         "900",
+        "",
     )])]);
     let report = generator(model, store.clone(), vec![])
         .generate(&source, &[&stated])
@@ -164,6 +335,7 @@ async fn only_a_kind_that_asks_for_a_derived_number_refuses_a_stated_one() {
     let model = Scripted::new(vec![reply(vec![ask(
         "What is the total of the idle and the full-load draw of the Frobnicator, in mA?",
         "860",
+        "'900 mA' - '40 mA'",
     )])]);
     let report = generator(model, store, vec![])
         .generate(&source, &[&kind("arithmetic")])

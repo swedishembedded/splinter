@@ -12,11 +12,12 @@
 //!   "material": "...",
 //!   "hints": ["..."],
 //!   "checks": [{"code": "...", "stdin": null, "exit_code": 0, "stdout": null}],
-//!   "tests": [{"code": "...", "exit_code": 0}]
+//!   "tests": [{"code": "...", "exit_code": 0}],
+//!   "working": "('40 mA' + '900 mA') / 2"
 //! }]}
 //! ```
 //!
-//! `subject`, `quote`, `material`, `hints`, `checks`, `tests`, `stdin`,
+//! `subject`, `quote`, `material`, `hints`, `checks`, `tests`, `working`, `stdin`,
 //! `exit_code` and `stdout` may be left out; admission refuses a task of a
 //! kind that must name its subject when `subject` is missing
 //! ([`super::kind::TaskKind::names_subject`]). Anything else - a missing
@@ -68,6 +69,13 @@ pub struct Candidate {
     pub(crate) checks: Vec<Check>,
     #[serde(default)]
     pub(crate) tests: Vec<Check>,
+    // An expression that works a number reference out from numbers quoted
+    // from the cited sections or the instruction, e.g. `('40 mA' + '900 mA') / 2`;
+    // read only for a kind whose reference is derived. Not a doc comment: a
+    // description would be part of the schema every request carries, and the
+    // arithmetic brief explains the field.
+    #[serde(default)]
+    pub(crate) working: Option<String>,
     /// The output the model claimed its material prints, set by admission
     /// when running the material proved the claim wrong and the reference
     /// became what it printed. Never read from a reply.
