@@ -985,8 +985,16 @@ slack of another, are specs only).
   outside every request of the refused kind
   (`window_refusals::the_parts_of_a_refused_window_the_request_limit_does_not_show_again_are_recorded`
   failed with a range shifted by one byte and with the white space kept).
-- The `max_requests` guard of a document's windows is a debug assertion; a
-  release build still stops and records what the limit left.
+- The windows of a document are queued by a type that takes no more than the
+  `max_requests` limit leaves room for, so no guard is needed at the point of
+  asking (`the_windows_asked_never_outnumber_the_request_limit`); a section
+  partly shown by narrower cut windows is recorded for exactly its unshown
+  bytes (`a_section_partly_shown_by_narrower_cut_windows_is_recorded_for_its_unshown_bytes`,
+  red with the start of the range shifted by one byte).
+- The sample's `corpus` subcommand writes a larger invented corpus (decided
+  by code, shared people and towns) from a seed, for the run the twelve
+  documents could not make: too few decided passes to calibrate and too few
+  supervised records.
 - The registry spec was red on main because `dataset.floor` was missing from
   its list of documented operations; fixed in dfb31cdb.
 
