@@ -75,8 +75,9 @@ pub enum ModelJob {
     /// files until ports carry a schema) and `start` (a model, optional) in,
     /// a `model` out.
     Fit,
-    /// Measures: `candidate` (a model) and `data` (files, many, optional)
-    /// in, an `evaluation` out.
+    /// Measures: `candidate` (a model), `companion` (a second model the
+    /// action reads beside it, as a detector beside a recognizer; optional)
+    /// and `data` (files, many, optional) in, an `evaluation` out.
     Assess,
 }
 
@@ -217,6 +218,7 @@ impl OperationSpec for ModelJob {
                 "measure a model through its own served evaluation action",
                 vec![
                     port("candidate", ArtifactKind::Model, false, false),
+                    port("companion", ArtifactKind::Model, false, true),
                     port("data", ArtifactKind::Files, true, true),
                 ],
                 port("evaluation", ArtifactKind::Evaluation, false, false),
