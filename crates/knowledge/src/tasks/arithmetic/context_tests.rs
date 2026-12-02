@@ -152,3 +152,52 @@ fn a_long_section_of_numbers_is_checked_in_time_linear_in_its_size() {
         .expect("a 64 KB section is checked in linear time");
     assert!(found.is_err(), "{found:?}");
 }
+
+#[test]
+fn a_bare_number_beside_another_number_with_a_unit_in_its_sentence_is_no_count() {
+    let source = "Alpha holds 4, weighs 6 kg. Beta holds 8, weighs 9 kg.";
+    let found = on(
+        source,
+        "'8' / '4'",
+        "2",
+        "What is the ratio of the two counts?",
+    );
+    assert!(
+        found.as_ref().is_err_and(|why| why.contains("pure number")),
+        "{found:?}"
+    );
+}
+
+#[test]
+fn a_bracket_in_the_sentence_of_a_number_hides_its_unit() {
+    let source = "The sleep current (\u{b5}A) is 2, the standby current is 3.";
+    let found = on(
+        source,
+        "'2' + '3'",
+        "5",
+        "What is the sum of the sleep current and the standby current?",
+    );
+    assert!(
+        found
+            .as_ref()
+            .is_err_and(|why| why.contains("no known unit")),
+        "{found:?}"
+    );
+}
+
+#[test]
+fn a_colon_before_a_number_in_its_sentence_hides_its_unit() {
+    let source = "Sleep current in \u{b5}A: 2. Standby current in \u{b5}A: 3.";
+    let found = on(
+        source,
+        "'2' + '3'",
+        "5",
+        "What is the sum of the sleep current and the standby current?",
+    );
+    assert!(
+        found
+            .as_ref()
+            .is_err_and(|why| why.contains("no known unit")),
+        "{found:?}"
+    );
+}

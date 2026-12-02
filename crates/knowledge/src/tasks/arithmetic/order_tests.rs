@@ -234,3 +234,20 @@ fn a_percent_decrease_from_a_to_b_is_a_minus_b_over_a_times_100_and_positive() {
         assert!(found.is_err(), "{source}: {found:?}");
     }
 }
+
+#[test]
+fn a_number_the_source_describes_by_the_other_operands_words_too_is_refused() {
+    let source = "The idle peak draw is 40 mA and the peak draw is 900 mA.";
+    let question = "What is the idle draw as a percent of the peak draw?";
+    let found = on(source, "'40 mA' / '900 mA' * 100", "4.4", question);
+    assert!(refused(&found, "order the question names"), "{found:?}");
+}
+
+#[test]
+fn numbers_only_the_question_states_are_ordered_by_the_phrases_that_state_them() {
+    let source = "The alpha rail draws 4 mA.".to_string();
+    let question = "A beta rail draws 10 mA. What is the ratio of the alpha draw to the beta \
+                    draw?";
+    let found = check(Some("'4 mA' / '10 mA'"), "0.4", &[source], question);
+    assert!(refused(&found, "order the question names"), "{found:?}");
+}
