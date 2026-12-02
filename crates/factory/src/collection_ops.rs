@@ -421,6 +421,22 @@ impl OperationSpec for Anchor {
                     FORM_KINDS.join(", ")
                 ));
             }
+            // A replay is sized by the base's pass rate on the retention
+            // anchors of each of its kinds: the anchors draw the kinds turn
+            // about, so a draw of one holds the first kind only.
+            if let Some(held_out) = &p.exclude {
+                if let Some((_, kind)) = FORM_KINDS
+                    .iter()
+                    .enumerate()
+                    .find(|(at, kind)| *at >= held_out.count && kinds.iter().any(|k| k == *kind))
+                {
+                    return Err(format!(
+                        "kinds names {kind}, and the {} retention anchors held out hold none of it: \
+                         raise anchors, or leave {kind} out",
+                        held_out.count
+                    ));
+                }
+            }
             // A draw that leaves out the retention anchors is a replay: it
             // must leave a kind out, or retention has nothing the candidate
             // was not rehearsed on to be read apart.

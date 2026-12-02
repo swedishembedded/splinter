@@ -1088,7 +1088,7 @@ base's answers to retention anchors, draws as many tasks as expect
 `ceil(share / (1 - share) * records)` verified answers over the dataset's training records at the
 base's pass rate on the drawn kinds, at most 2048 tasks, so that a replay of their answers at that share of
 a training stage's draws is drawn no more often a record than the dataset's own; its `report.md`
-states the rates and, for a base that passes none of them, that the replay is likely empty and training unprotected, the draw then being the `ceil(share / (1 - share) * records)` records themselves) builds retention tasks by code: arithmetic and format
+states the rates and, for a base that passes none of them, that the replay is likely empty and training unprotected, the draw then being the `ceil(share / (1 - share) * records)` records themselves; a draw that names a kind the held-out retention anchors hold none of, `format` after one anchor, is refused when the plan is made) builds retention tasks by code: arithmetic and format
 tasks with fresh numbers and subjects from the seed, each with its reference
 computed, as task items with their `kind.json` and no terms, since they are made
 of no document. `answer.collect` grades them like any task, so what the base

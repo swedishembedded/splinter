@@ -484,3 +484,27 @@ fn a_base_that_passes_no_anchor_task_trains_without_replay_and_says_so() {
         "{report}"
     );
 }
+
+/// A replay of a kind the retention anchors hold none of cannot be sized by the
+/// base's pass rate on it: with one retention anchor (arithmetic) a replay of
+/// `format` is refused when the plan is made, not at the replay draw.
+#[test]
+fn a_replay_of_a_kind_the_retention_anchors_hold_none_of_is_refused_at_the_plan() {
+    let anchor = splinter_factory::ops::registry();
+    let check = |kinds: serde_json::Value, anchors: usize| {
+        anchor
+            .get("task.anchor")
+            .unwrap()
+            .check(&serde_json::json!({
+                "seed": 7, "salt": "replay", "replay_share": 0.3, "kinds": kinds,
+                "exclude": { "seed": 7, "count": anchors },
+            }))
+    };
+    let refused = check(serde_json::json!(["format"]), 1).unwrap_err();
+    assert!(
+        refused.contains("format") && refused.contains("anchors"),
+        "{refused}"
+    );
+    assert!(check(serde_json::json!(["arithmetic"]), 1).is_ok());
+    assert!(check(serde_json::json!(["format"]), 2).is_ok());
+}
