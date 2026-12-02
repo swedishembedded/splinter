@@ -170,11 +170,14 @@ pub fn resolve_paths(
     Ok((resolved, named))
 }
 
-/// The controller's own records in a product directory, beside its content.
-const PRODUCT_RECORDS: [&str; 3] = [
+/// The records in a product directory beside its content: the controller's, and a job's.
+const PRODUCT_RECORDS: [&str; 5] = [
     "manifest.json",
     "stage.json",
     splinter_core::factory::items::ITEMS_FILE,
+    // A job's records: the stage's own, and the served job's result.
+    JOB_FILE,
+    splinter_model::served_train::RESULT_FILE,
 ];
 
 /// Where a product's content is: `files/` for a captured input, else the
@@ -353,6 +356,27 @@ mod tests {
             .contains("{dataa}"));
         let plain = json!({"steps": 3}).as_object().unwrap().clone();
         assert!(!resolve_paths(&plain, &paths).unwrap().1);
+    }
+
+    /// A served job's product is its fetched files beside the records of the
+    /// job (`job.json`, the served job's `result.json`) and the controller's:
+    /// a shard packed by a job is that product's one file.
+    #[test]
+    fn a_job_products_one_file_is_its_fetched_file_not_its_records() {
+        let dir = tempfile::tempdir().unwrap();
+        for name in [
+            "dataset.vshard",
+            JOB_FILE,
+            splinter_model::served_train::RESULT_FILE,
+            "manifest.json",
+            "stage.json",
+        ] {
+            std::fs::write(dir.path().join(name), "x").unwrap();
+        }
+        assert_eq!(
+            one_file(dir.path()).unwrap(),
+            dir.path().join("dataset.vshard")
+        );
     }
 
     #[test]
