@@ -461,6 +461,7 @@ fn check(
                 params.args.clone(),
                 params.files.clone(),
                 params.thinking,
+                None,
                 params.budget.as_ref(),
                 &read,
             ) {
@@ -709,6 +710,7 @@ fn check(
                 params.args.clone(),
                 params.files.clone(),
                 params.thinking,
+                None,
                 params.budget.as_ref(),
                 &read,
             ) {

@@ -116,11 +116,14 @@ pub(crate) fn pass(factory: &Factory<'_>, stage: &PlannedStage) -> Result<Rollou
     } = configured(
         factory,
         &stage.key,
-        &params.agent,
-        params.args,
-        params.files,
-        params.thinking,
-        params.budget.as_ref(),
+        AgentRequest {
+            agent: &params.agent,
+            args: params.args,
+            files: params.files,
+            thinking: params.thinking,
+            model: model.as_ref(),
+            budget: params.budget.as_ref(),
+        },
     )?;
     Ok(RolloutPass {
         name: stage.key.clone(),
@@ -161,22 +164,47 @@ pub(crate) fn pass(factory: &Factory<'_>, stage: &PlannedStage) -> Result<Rollou
     })
 }
 
+/// What a pass states of its agent: the profile's arguments, files and typed
+/// settings, and the model the agent is pointed at.
+pub(crate) struct AgentRequest<'a> {
+    pub(crate) agent: &'a str,
+    pub(crate) args: Vec<String>,
+    pub(crate) files: Vec<String>,
+    pub(crate) thinking: Option<bool>,
+    pub(crate) model: Option<&'a ModelRef>,
+    pub(crate) budget: Option<&'a RunBudget>,
+}
+
 /// The agent's arguments and files with its typed settings made into its
 /// configuration (`agent_config`), the made file written under the stage's
 /// work directory: its published path and where it is.
 pub(crate) fn configured(
     factory: &Factory<'_>,
     key: &str,
-    agent: &str,
-    args: Vec<String>,
-    files: Vec<String>,
-    thinking: Option<bool>,
-    budget: Option<&RunBudget>,
+    request: AgentRequest<'_>,
 ) -> Result<AgentSetup, RunError> {
+    let AgentRequest {
+        agent,
+        args,
+        files,
+        thinking,
+        model,
+        budget,
+    } = request;
     let repository = &factory.resolved.repository;
     let read = |path: &str| crate::stdlib::read_file(repository, path);
-    let configured = crate::agent_config::configure(agent, args, files, thinking, budget, &read)
-        .map_err(|e| stage_error(key, e))?;
+    // How the connection of the agent's model asks it to reason.
+    let inherited = model.and_then(|m| {
+        factory
+            .resolved
+            .connections
+            .connections
+            .get(&m.connection)
+            .and_then(|c| c.thinking)
+    });
+    let configured =
+        crate::agent_config::configure(agent, args, files, thinking, inherited, budget, &read)
+            .map_err(|e| stage_error(key, e))?;
     let made = match configured.made {
         Some((published, text)) => {
             let file = factory.work(key).join(&published);

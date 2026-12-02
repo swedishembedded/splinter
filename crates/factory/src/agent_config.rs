@@ -43,6 +43,13 @@ pub struct Configured {
 /// neither is given, or for another agent's budget (which is then only
 /// checked after a trial).
 ///
+/// `inherited` is how the connection of the model the agent is pointed at
+/// asks it to reason: the setting of a `sven` profile that states no
+/// `thinking` of its own and whose configuration file does not state it
+/// either, so the agent does not fall back to a default that would make a
+/// reasoning model think where the run closes reasoning. It is never an
+/// error and never applies to an agent whose configuration is not known.
+///
 /// # Errors
 /// `thinking` for an agent whose configuration is not known; a `--config`
 /// that is not one of `files`, or not a YAML mapping; a setting its file
@@ -52,6 +59,7 @@ pub fn configure(
     args: Vec<String>,
     files: Vec<String>,
     thinking: Option<bool>,
+    inherited: Option<bool>,
     budget: Option<&RunBudget>,
     read: &dyn Fn(&str) -> Result<String, String>,
 ) -> Result<Configured, String> {
@@ -68,9 +76,10 @@ pub fn configure(
         }
         return Ok(unchanged(args, files));
     }
-    if thinking.is_none() && budget.is_none() {
+    if thinking.is_none() && inherited.is_none() && budget.is_none() {
         return Ok(unchanged(args, files));
     }
+    let (original_args, original_files) = (args.clone(), files.clone());
     let (args, base) = take_config(args)?;
     let mut document = match &base {
         Some(path) => {
@@ -86,12 +95,18 @@ pub fn configure(
         None => Mapping::new(),
     };
     let from = base.as_deref().unwrap_or("the profile");
+    let file_states_thinking = mentions(&Value::Mapping(document.clone()), "enable_thinking");
+    if file_states_thinking && thinking.is_some() {
+        return Err(format!(
+            "{from} sets enable_thinking and the profile states `thinking`: state it once"
+        ));
+    }
+    // What the profile's own file says is the profile's word, over the connection's.
+    let thinking = thinking.or(inherited.filter(|_| !file_states_thinking));
+    if thinking.is_none() && budget.is_none() {
+        return Ok(unchanged(original_args, original_files));
+    }
     if let Some(thinking) = thinking {
-        if mentions(&Value::Mapping(document.clone()), "enable_thinking") {
-            return Err(format!(
-                "{from} sets enable_thinking and the profile states `thinking`: state it once"
-            ));
-        }
         set(
             &mut document,
             "model",

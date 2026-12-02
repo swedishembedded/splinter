@@ -133,3 +133,60 @@ fn reasoning_and_the_turn_budget_reach_sven_as_one_configuration_over_the_profil
         .join("\n");
     assert!(refused.contains("takes no `thinking`"), "{refused}");
 }
+
+/// A profile that states no `thinking` is run with what the connection of the
+/// model it is pointed at is asked with (its own setting, else the run's):
+/// left to the agent's own default, a reasoning model reached through a
+/// connection that closes reasoning would be asked to think by the agent
+/// alone, and its replies would be spent on the reasoning.
+#[test]
+fn a_profile_that_states_no_thinking_takes_its_models_connection_setting() {
+    for thinking in [false, true] {
+        let repo = Repo::new();
+        let backend = FakeBackend::with(Outcome::Pass);
+        let dir = tempfile::tempdir().unwrap();
+        let resolved = resolve(
+            &repo.root,
+            RECIPE,
+            connections().with_default_thinking(thinking),
+        )
+        .unwrap();
+        run(&resolved, dir.path(), &backend, &FakeTrainer::default()).unwrap();
+        let spec = backend.executed().remove(0);
+        let config = spec
+            .agent
+            .args
+            .iter()
+            .find(|arg| arg.starts_with("agent/sven-"))
+            .unwrap_or_else(|| panic!("no made configuration: {:?}", spec.agent.args));
+        assert_eq!(
+            published(dir.path(), config)["model"]["enable_thinking"],
+            serde_yaml::Value::Bool(thinking)
+        );
+    }
+
+    // A profile whose own file states it keeps it: the file is the profile's word.
+    let repo = Repo::new();
+    repo.write(
+        "presets/sven.yaml",
+        "model: { enable_thinking: true }\nagent: { max_turns: 20 }\n",
+    );
+    let backend = FakeBackend::with(Outcome::Pass);
+    let dir = tempfile::tempdir().unwrap();
+    let resolved = resolve(
+        &repo.root,
+        RECIPE,
+        connections().with_default_thinking(false),
+    )
+    .unwrap();
+    run(&resolved, dir.path(), &backend, &FakeTrainer::default()).unwrap();
+    assert!(
+        backend
+            .executed()
+            .remove(0)
+            .agent
+            .args
+            .contains(&"presets/sven.yaml".to_owned()),
+        "the profile's own configuration is the one the agent reads"
+    );
+}

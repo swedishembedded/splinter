@@ -128,11 +128,14 @@ fn section<'r>(
     } = super::pass::configured(
         factory,
         &stage.key,
-        &params.agent,
-        params.args,
-        params.files,
-        params.thinking,
-        params.budget.as_ref(),
+        super::pass::AgentRequest {
+            agent: &params.agent,
+            args: params.args,
+            files: params.files,
+            thinking: params.thinking,
+            model: Some(&baseline),
+            budget: params.budget.as_ref(),
+        },
     )?;
     Ok((
         Evaluation {

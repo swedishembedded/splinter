@@ -1200,6 +1200,15 @@ A run of 34 steps with replay lost nothing; one of about 54 steps without it los
   (a hosted host asked at the default), `thinking::a_model_is_asked_not_to_think_unless_the_run_or_its_connection_says_so`
   (`stated: false` where the connection's own `thinking: false` was stated).
 
+- **Worker-run agents ignored the connection's thinking.** A profile with no
+  `thinking` left a `sven` agent at its own default, so a reasoning model behind
+  a connection that closes reasoning was asked to think by the agent alone. The
+  profile now takes the setting of the connection of its model (`inherited` in
+  `agent_config::configure`) unless its configuration file states
+  `enable_thinking` itself, and never for an agent whose configuration is not
+  known. Red: `sampling::a_profile_that_states_no_thinking_takes_its_models_connection_setting`
+  (no configuration made, the agent's arguments unchanged).
+
 ## The two paths every change is held to
 
 - **GPU-free smoke (minutes, in `make test`).** The factory tests on scripted
