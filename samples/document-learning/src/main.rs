@@ -20,7 +20,7 @@
 //!   the trained documents, on documents it never saw and on retention
 //!   tasks, and prints what the run's own evaluations say.
 //!
-//! - `corpus` writes N invented documents and their facts from a seed, for
+//! - `corpus` writes N invented documents (to `OUT/corpus/`) and their facts (to `OUT/facts.json`) from a seed, for
 //!   a run that needs more than the twelve the sample carries.
 //!
 //! Exit status: 0 the run completed; 1 it failed; 2 a usage error; 3 a
@@ -63,8 +63,8 @@ const MIN_RECORDS: u64 = 8;
 
 /// The sample's corpus and its facts, beside its source, so the binary finds
 /// them from any working directory.
-const CORPUS: &str = "corpus";
-const FACTS: &str = "facts.json";
+const CORPUS: &str = corpus::CORPUS_DIR;
+const FACTS: &str = corpus::FACTS_FILE;
 
 /// `file` of the sample's own directory.
 fn sample_file(file: &str) -> PathBuf {
@@ -101,7 +101,8 @@ struct CorpusArgs {
     /// The seed the corpus is drawn from: the same seed writes the same bytes.
     #[arg(long, default_value_t = corpus::DEFAULT_SEED)]
     seed: u64,
-    /// The new or empty directory the documents and `facts.json` go to.
+    /// The new or empty directory that gets `corpus/` (the documents) and
+    /// `facts.json` (the answer key, kept out of the documents).
     #[arg(long)]
     out: PathBuf,
 }
@@ -202,8 +203,9 @@ fn corpus_command(args: &CorpusArgs) -> ExitCode {
     match written {
         Ok(count) => {
             println!(
-                "wrote {count} documents and facts.json to {} (seed {})",
-                args.out.display(),
+                "wrote {count} documents to {} and their facts to {} (seed {})",
+                args.out.join(corpus::CORPUS_DIR).display(),
+                args.out.join(corpus::FACTS_FILE).display(),
                 args.seed
             );
             ExitCode::SUCCESS

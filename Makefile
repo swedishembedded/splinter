@@ -388,9 +388,9 @@ samples/document-learning/smoke:
 samples/document-learning/learn:
 	$(CARGO) run $(PROFILE) -q -p splinter-document-learning -- learn --student "$(STUDENT)" --teacher "$(TEACHER)" --judge "$(JUDGE)" --out "$(or $(OUT),target/samples/document-learning)" $(ARGS)
 
-## samples/document-learning/corpus - write a corpus of invented documents and its facts.json into OUT (DOCUMENTS=<count>; OUT=<new or empty directory>; ARGS=<more flags, such as --seed>); generated, never committed
+## samples/document-learning/corpus - write a corpus of invented documents to OUT/corpus and their facts to OUT/facts.json (the answer key stays out of the documents) (DOCUMENTS=<count>; OUT=<new or empty directory>; ARGS=<more flags, such as --seed>); generated, never committed
 samples/document-learning/corpus:
-	$(CARGO) run $(PROFILE) -q -p splinter-document-learning -- corpus $(if $(DOCUMENTS),--documents "$(DOCUMENTS)") --out "$(or $(OUT),target/samples/document-learning/corpus)" $(ARGS)
+	$(CARGO) run $(PROFILE) -q -p splinter-document-learning -- corpus $(if $(DOCUMENTS),--documents "$(DOCUMENTS)") --out "$(or $(OUT),target/samples/document-learning/generated)" $(ARGS)
 
 ## samples/tool-syntax - lists the tool-syntax sample's targets; runs nothing
 samples/tool-syntax:

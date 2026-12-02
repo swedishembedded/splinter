@@ -36,6 +36,13 @@ pub const DEFAULT_DOCUMENTS: usize = 120;
 /// shows is the one every checkout writes.
 pub const DEFAULT_SEED: u64 = 7;
 
+/// Where under the output directory the documents go, and the answer key
+/// beside it, as in the sample's own directory: the documents directory is
+/// what a run is given as its input, so the key must not be inside it or the
+/// run would train on every answer.
+pub const CORPUS_DIR: &str = "corpus";
+pub const FACTS_FILE: &str = "facts.json";
+
 /// The most documents a seed can name apart: the invented names run out.
 const MAX_DOCUMENTS: usize = 400;
 
@@ -711,7 +718,8 @@ pub fn generate(documents: usize, seed: u64) -> Result<Vec<Document>> {
         .collect())
 }
 
-/// Writes `documents` and their `facts.json` into the new or empty `out`.
+/// Writes `documents` to `out/corpus/` and their facts to `out/facts.json`,
+/// `out` being new or empty.
 ///
 /// # Errors
 /// `out` holds files already (a corpus is never mixed with another's), or a
@@ -726,9 +734,10 @@ pub fn write(documents: &[Document], out: &Path) -> Result<()> {
             );
         }
     }
-    std::fs::create_dir_all(out).with_context(|| out.display().to_string())?;
+    let corpus = out.join(CORPUS_DIR);
+    std::fs::create_dir_all(&corpus).with_context(|| corpus.display().to_string())?;
     for document in documents {
-        let path = out.join(&document.file);
+        let path = corpus.join(&document.file);
         std::fs::write(&path, &document.text).with_context(|| path.display().to_string())?;
     }
     let facts: Vec<&Fact> = documents
@@ -737,6 +746,6 @@ pub fn write(documents: &[Document], out: &Path) -> Result<()> {
         .collect();
     let mut json = serde_json::to_string_pretty(&facts).context("the facts")?;
     json.push('\n');
-    let path = out.join("facts.json");
+    let path = out.join(FACTS_FILE);
     std::fs::write(&path, json).with_context(|| path.display().to_string())
 }

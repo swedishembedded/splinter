@@ -127,13 +127,17 @@ a seed, so the same command writes the same bytes on every machine:
 ```bash
 cargo run --release -p splinter-document-learning -- corpus --documents 120 --seed 7 --out /tmp/dl-corpus-120
 # or: make samples/document-learning/corpus DOCUMENTS=120 OUT=/tmp/dl-corpus-120 ARGS="--seed 7"
-cargo run --release -p splinter-document-learning -- learn --corpus /tmp/dl-corpus-120 \
+cargo run --release -p splinter-document-learning -- learn --corpus /tmp/dl-corpus-120/corpus \
   --student brain:Qwen/Qwen3-4B --teacher hosted:TEACHER --judge hosted:JUDGE \
   --out /tmp/dl-run-120 --brain-endpoint http://127.0.0.1:8990/v1 \
   --brain-key-file KEY --brain-artifact-store DIR --brain-adapter-dir DIR
 ```
 
-`--documents` defaults to 120 and `--seed` to 7; `--out` must be new or empty.
+`--documents` defaults to 120 and `--seed` to 7; `--out` must be new or empty
+and gets `corpus/` (the documents, the directory to give a run as its input,
+`--input documents=/tmp/dl-corpus-120/corpus`) and `facts.json` beside it, as in
+the sample's own directory: the answer key is kept out of the documents, or a
+run would train on every answer.
 Each document is Markdown of about a hundred words in two to five sections
 (History, Location, Measurements, Visiting, People) about one invented site (a
 lighthouse, a ferry, a bridge, a library, an observatory ...) in an invented
@@ -141,7 +145,7 @@ town, and states four to eight facts. Every fact is one sentence with a short
 exact answer (a year, a count or measure with its unit, a time, a price, the
 name of an invented person or town), so the code verifiers decide recall and
 arithmetic tasks about it, and `facts.json` lists each with its question and
-reference, in the format of the sample's own. The towns and people come from
+reference, in the format of the sample's own (`smoke --facts` reads it). The towns and people come from
 pools far smaller than the corpus, so documents share them and questions
 across documents can be asked. Names are made from invented syllables; nothing
 names a real person, place or brand. The generated corpus is not committed.
