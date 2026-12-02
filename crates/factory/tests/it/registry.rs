@@ -56,6 +56,7 @@ fn the_registry_holds_exactly_the_documented_operations() {
         "tasks.pin",
         "tasks.select",
         "train.online",
+        "vision.merge",
         "vision.pack",
         "vision.score",
     ];

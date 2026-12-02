@@ -261,3 +261,66 @@ outputs: { score: $stages.scored.score }
         );
     }
 }
+
+/// `vision.merge` hands brain every source shard by digest inside one
+/// `sources` spec, each with the splits and repeat its `take` entry names.
+#[test]
+fn shards_are_merged_by_brain_each_by_digest_with_its_take() {
+    let dir = tempfile::tempdir().unwrap();
+    let store = dir.path().join("artifacts");
+    std::fs::create_dir_all(&store).unwrap();
+    let mut script = JobScript::over(store.clone());
+    script.other_trainers = vec![("brain/train".into(), "vision_merge".into())];
+    let service = ScriptedEndpoint::start(vec![])
+        .with_capabilities(serde_json::json!([{"model": "brain/train", "action": "vision_merge", "params": [{"name": "sources"}, {"name": "name"}]}]))
+        .with_training(script);
+    let endpoints = BrainEndpoints::new(vec![service.url()], SCRIPTED_KEY)
+        .unwrap()
+        .with_artifact_store(ArtifactStore::open(&store).unwrap())
+        .with_refused_wait(Duration::from_millis(10));
+    let trainer = BrainTrainer::new(endpoints, dir.path().join("models"));
+    let recipe = "schema: splinter.recipe/v2
+name: merge
+inputs:
+  synth: { kind: files, path: synth }
+  real: { kind: files, path: real }
+stages:
+  - id: mix
+    uses: vision.merge
+    inputs: { sources: [$inputs.synth, $inputs.real] }
+    with: { name: mix, take: [{ splits: [train] }, { splits: [train, val], repeat: 20 }] }
+outputs: { shard: $stages.mix.shard }
+";
+    let repo = Repo::new();
+    repo.write("synth/synth.vshard", "VSHARD01 synthetic");
+    repo.write("real/real.vshard", "VSHARD01 real");
+    let resolved = resolve(&repo.root, recipe, connections()).unwrap();
+    let backend = FakeBackend::with(Trial::Pass);
+    let services = Services {
+        backend: &backend,
+        trainer: Some(&trainer),
+        models: None,
+        variables: None,
+        online: None,
+        build: splinter_core::build::BuildInfo::this_executable(),
+    };
+    let mut factory = Factory::open(&resolved, &dir.path().join("run"), services, "test").unwrap();
+    factory.run().unwrap();
+    drop(factory);
+    let created = service.jobs().created();
+    assert_eq!(created.len(), 1, "{created:?}");
+    let sources = created[0]["sources"].as_str().unwrap().to_string();
+    let entries: Vec<&str> = sources.split(' ').collect();
+    assert_eq!(entries.len(), 2, "{sources}");
+    assert!(
+        entries[0].ends_with(":train") && entries[1].ends_with(":train,val:x20"),
+        "{sources}"
+    );
+    assert!(
+        entries
+            .iter()
+            .all(|e| e.split(':').next().map(str::len) == Some(64)),
+        "every source by digest: {sources}"
+    );
+    assert_eq!(created[0]["name"], "mix");
+}

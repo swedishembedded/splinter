@@ -17,6 +17,10 @@
 //! store and checked and packed by brain's `vision_pack`; the shard is fetched
 //! into the product.
 //!
+//! `vision.merge` merges shards into one by brain's `vision_merge`: each
+//! source (in the order bound to `sources`) contributes the splits its entry
+//! of `take` names and its train records `repeat` times.
+//!
 //! `vision.score` scores a reading pipeline's predictions (the
 //! `predictions.jsonl` of a `model.assess` of `vision_eval`) against a split of
 //! a truth shard by brain's `vision_score`; the report (`score.json`) is the
@@ -38,10 +42,13 @@ use crate::registry::OperationSpec;
 pub const VISION_PACK: &str = "vision.pack";
 /// `vision.score`.
 pub const VISION_SCORE: &str = "vision.score";
+/// `vision.merge`.
+pub const VISION_MERGE: &str = "vision.merge";
 /// The served model whose actions take vision datasets.
 const TRAINER: &str = "brain/train";
 const PACK_ACTION: &str = "vision_pack";
 const SCORE_ACTION: &str = "vision_score";
+const MERGE_ACTION: &str = "vision_merge";
 /// The predictions file a reading pipeline's evaluation holds.
 const PREDICTIONS_FILE: &str = "predictions.jsonl";
 
@@ -236,6 +243,135 @@ impl Execute for Score {
             ("predictions_digest".to_string(), predictions),
         ];
         run_action(call, VISION_SCORE, SCORE_ACTION, &params, &artifacts)?;
+        Ok(Outcome::Produced)
+    }
+}
+
+/// What `vision.merge` takes of one source.
+#[derive(Clone, Debug, Default, Deserialize, Serialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct Take {
+    /// The splits taken (`train`, `val`, `test`); every split when absent.
+    #[serde(default)]
+    pub splits: Option<Vec<String>>,
+    /// How many times each train record is taken; 1 when absent.
+    #[serde(default)]
+    pub repeat: Option<u32>,
+}
+
+/// `vision.merge`'s params.
+#[derive(Clone, Debug, Deserialize, Serialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct MergeParams {
+    /// The merged dataset's name.
+    pub name: String,
+    /// What is taken of each source, in the order the sources are bound;
+    /// a source without an entry gives every split once.
+    #[serde(default)]
+    pub take: Vec<Take>,
+}
+
+fn merge_params(value: &Value) -> Result<MergeParams, String> {
+    let p: MergeParams = serde_json::from_value(value.clone()).map_err(|e| e.to_string())?;
+    if p.name.trim().is_empty() {
+        return Err("name names the merged dataset".into());
+    }
+    for (n, t) in p.take.iter().enumerate() {
+        if let Some(bad) = t
+            .splits
+            .iter()
+            .flatten()
+            .find(|s| !["train", "val", "test"].contains(&s.as_str()))
+        {
+            return Err(format!(
+                "take[{n}] names the split {bad:?}; train, val or test"
+            ));
+        }
+        if t.repeat.is_some_and(|r| !(1..=1000).contains(&r)) {
+            return Err(format!("take[{n}].repeat must be 1 to 1000"));
+        }
+    }
+    Ok(p)
+}
+
+/// `vision.merge`.
+pub struct Merge;
+
+impl OperationSpec for Merge {
+    fn descriptor(&self) -> OperationDescriptor {
+        OperationDescriptor {
+            schema: OPERATION_SCHEMA.into(),
+            name: VISION_MERGE.into(),
+            revision: 1,
+            summary: "merge vision dataset shards into one, each source contributing the splits it names and its train records as many times as asked (by the trainer's own reader of the format)".into(),
+            inputs: vec![Port { many: true, ..port("sources", ArtifactKind::Files) }],
+            outputs: vec![port("shard", ArtifactKind::Files)],
+            parameters: serde_json::to_value(schema_for!(MergeParams)).unwrap_or(Value::Null),
+            reproducibility: Reproducibility::Deterministic,
+            isolation: Isolation::Any,
+        }
+    }
+
+    fn check(&self, value: &Value) -> Result<(), String> {
+        merge_params(value).map(drop)
+    }
+
+    fn executor(&self) -> Option<&dyn Execute> {
+        Some(self)
+    }
+}
+
+impl Execute for Merge {
+    fn implementation(&self) -> String {
+        format!("{VISION_MERGE} 1")
+    }
+
+    fn execute(&self, call: &Call<'_>) -> Result<Outcome, String> {
+        let p = merge_params(call.params)?;
+        let sources = call.inputs.get("sources").cloned().unwrap_or_default();
+        if sources.is_empty() || p.take.len() > sources.len() {
+            return Ok(Outcome::Rejected(format!(
+                "{} take entries for {} sources",
+                p.take.len(),
+                sources.len()
+            )));
+        }
+        let mut artifacts = Vec::with_capacity(sources.len());
+        let mut spec = Vec::with_capacity(sources.len());
+        for (n, product) in sources.iter().enumerate() {
+            let file = match one_file(product) {
+                Ok(file) => file,
+                Err(found) => {
+                    return Ok(Outcome::Rejected(format!(
+                        "source {n} is not one shard file: {found}"
+                    )))
+                }
+            };
+            let key = format!("@source{n}");
+            let take = p.take.get(n).cloned().unwrap_or_default();
+            let mut entry = format!("{{{key}}}");
+            match (&take.splits, take.repeat) {
+                (Some(splits), repeat) => {
+                    entry += &format!(":{}", splits.join(","));
+                    if let Some(r) = repeat {
+                        entry += &format!(":x{r}");
+                    }
+                }
+                (None, Some(_)) => {
+                    return Ok(Outcome::Rejected(format!(
+                        "take[{n}]: a repeat needs the splits named"
+                    )))
+                }
+                (None, None) => {}
+            }
+            spec.push(entry);
+            artifacts.push((key, file));
+        }
+        let params = Map::from_iter([
+            ("name".to_string(), json!(p.name)),
+            ("sources".to_string(), json!(spec.join(" "))),
+        ]);
+        run_action(call, VISION_MERGE, MERGE_ACTION, &params, &artifacts)?;
         Ok(Outcome::Produced)
     }
 }
