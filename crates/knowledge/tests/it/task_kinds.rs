@@ -27,7 +27,7 @@ use splinter_core::experience::{
 };
 use splinter_eval::verifiers::Strongest;
 use splinter_knowledge::tasks::verifiers::plain_verifier;
-use splinter_knowledge::tasks::Catalogue;
+use splinter_knowledge::tasks::{Catalogue, Rejection};
 
 /// One kind's case: its instruction, reference and the six answers.
 struct Case {
@@ -247,7 +247,8 @@ fn every_kind_graded_from_the_task_and_answer_alone_is_in_the_matrix() {
 /// An arithmetic task is a sum to work out, not a figure to look up: its
 /// brief asks for a number combined from stated quantities, forbids one the
 /// sections give outright, asks for the working that gives it, and states
-/// every rule of that working; the factory sends no repair advice with it.
+/// the rules of that working a model can follow before it is refused; the
+/// rest travel as the repair advice of a refusal.
 #[test]
 fn the_arithmetic_brief_asks_for_a_computation_and_not_a_lookup() {
     let brief = Catalogue::builtin()
@@ -267,7 +268,8 @@ fn the_arithmetic_brief_asks_for_a_computation_and_not_a_lookup() {
         "word for word",
         // The rules the factory's teacher is never sent as advice.
         "(one at least)",
-        "the same unit in a sum or difference",
+        "in the same unit",
+        "the unit of its answer",
         "a count your question names",
         "the number of quotes",
         "100 for a percentage",
@@ -276,4 +278,10 @@ fn the_arithmetic_brief_asks_for_a_computation_and_not_a_lookup() {
         assert!(brief.contains(required), "{brief}");
     }
     assert!(!brief.contains("one number the sections state"), "{brief}");
+    // The refusal's advice carries the unit rules the next request is held to.
+    let advice = Rejection::NotDerived.advice().unwrap();
+    assert!(
+        advice.contains("same unit") && advice.contains("asked in that unit"),
+        "{advice}"
+    );
 }

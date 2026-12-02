@@ -363,7 +363,8 @@ impl Rejection {
                 "An arithmetic reference is a number the sections do not state: name the \
                  operation on quantities they (or your question) state and write its expression \
                  in `working`, quotes copied word for word, the last operation the one the \
-                 question names.",
+                 question names, the quotes of a sum or difference in the same unit, the answer \
+                 asked in that unit.",
             ),
             Self::Ungradable => Some(
                 "Where a kind's reference is a number, write the number alone (\"12\", never \
