@@ -1734,6 +1734,15 @@ below), except where noted.
   refused, as is a source that describes numbers by both clauses; a ratio or
   "how many times" that names no order (`the ratio of the two draws`) is held to
   its units only.
+- **Documented limits of the conservative heuristic** (refused or read as a
+  count, not defects to fix): a cell alone on its line is read as a pure count;
+  a unit named only in a previous sentence is not the unit of a number; a
+  part-of-whole percentage is refused; "the X of A than the X of B" is refused by
+  the "of" cut; "how many more ... at full load than when idle" is refused;
+  numbered operands (`channel 1` / `channel 2`) are mostly refused; a percent
+  change whose decimals are stated in the question is refused; a name and a number joined by a dash
+  without spaces (`Idle-40 mA`) read as one name; "in spring" is refused when the source writes
+  "2020 spring"; two "how many" in one clause check the order of the first only.
 
 ## The two paths every change is held to
 
