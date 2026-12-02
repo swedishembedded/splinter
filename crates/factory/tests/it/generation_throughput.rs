@@ -109,9 +109,14 @@ fn every_request_is_timed_in_the_item() {
     }
 }
 
+/// How long the queued-request spec holds the one slot.
+const QUEUE_HOLD: Duration = Duration::from_millis(600);
+
 /// A server that answers every request with no tasks after a pause, and
 /// remembers the most requests it was ever asked together.
 struct Pausing {
+    /// How long each request is held before it is answered.
+    hold: Duration,
     in_flight: AtomicUsize,
     peak: AtomicUsize,
 }
@@ -127,7 +132,7 @@ impl ModelProvider for Pausing {
     async fn complete(&self, _request: CompletionRequest) -> anyhow::Result<ResponseStream> {
         let now = self.in_flight.fetch_add(1, Ordering::SeqCst) + 1;
         self.peak.fetch_max(now, Ordering::SeqCst);
-        tokio::time::sleep(Duration::from_millis(300)).await;
+        tokio::time::sleep(self.hold).await;
         self.in_flight.fetch_sub(1, Ordering::SeqCst);
         Ok(Box::pin(futures::stream::iter(vec![
             Ok(ResponseEvent::TextDelta(r#"{"tasks": []}"#.into())),
@@ -167,6 +172,7 @@ stages:
     with: { model: teacher, catalogue: catalogues/plant.yaml }
 ";
     let server = Arc::new(Pausing {
+        hold: Duration::from_millis(300),
         in_flight: AtomicUsize::new(0),
         peak: AtomicUsize::new(0),
     });
@@ -198,6 +204,12 @@ stages:
 /// keeps that wait as `queued_ms`, apart from `elapsed_ms`, which counts from
 /// the moment the request had the endpoint, so a slow request is told from one
 /// that waited.
+///
+/// Only bounds a loaded machine cannot break are asserted: every request is
+/// held at least `QUEUE_HOLD`, so the waiter's wait is at least about that
+/// and a request's own time is at least that, while merging the two would put
+/// the waiter's time at twice it; the upper bound sits between them, so the
+/// whole of the hold is the margin for delay.
 #[test]
 fn a_request_that_waited_for_the_endpoint_records_the_wait_apart_from_its_time() {
     const TWO_KINDS: &str = "schema: splinter.task-catalogue/v1
@@ -229,6 +241,7 @@ stages:
     with: { model: teacher, catalogue: catalogues/plant.yaml, requests_in_flight: 2 }
 ";
     let server = Arc::new(Pausing {
+        hold: QUEUE_HOLD,
         in_flight: AtomicUsize::new(0),
         peak: AtomicUsize::new(0),
     });
@@ -274,19 +287,20 @@ stages:
         .iter()
         .map(|call| call["queued_ms"].as_u64().unwrap_or(u64::MAX))
         .collect();
+    let hold = QUEUE_HOLD.as_millis() as u64;
     let waited = queued.iter().copied().max().unwrap();
     assert!(
-        (200..u64::MAX).contains(&waited),
+        waited >= hold / 2,
         "one request waited for the other: {text}"
     );
     assert!(
-        queued.contains(&0) || queued.iter().min().unwrap() < &50,
-        "{text}"
+        queued.iter().copied().min().unwrap() < hold / 2,
+        "the other did not wait: {text}"
     );
     for call in &calls {
         let elapsed = call["elapsed_ms"].as_u64().unwrap();
         assert!(
-            elapsed < 550,
+            (hold..2 * hold - hold / 10).contains(&elapsed),
             "a request's time is its own, not its wait's: {text}"
         );
     }
