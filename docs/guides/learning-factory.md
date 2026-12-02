@@ -940,7 +940,11 @@ counts against the same limit), and a task
 cites a quote of its window that is resolved against the whole document, which
 its item holds. `requests_in_flight` bounds the requests of one window that are
 with the model at once (as many as its server decodes together when not given);
-the documents asked together are as many as that leaves of the server's slots. Each admitted task is an item: `task.json`, `kind.json`
+the documents asked together are as many as that leaves of the server's slots. A request may generate `max_output_tokens`
+(what the tasks it asks for need, 512 a task, when not given), and when the generator's connection lets its model think
+(`--thinking`, or the connection's `thinking: true`) `reasoning_tokens` more for the reasoning (4096 when not given, at most
+a quarter of what the context leaves, and less where the window cannot be shown otherwise); a model that does not think is
+given none. Each admitted task is an item: `task.json`, `kind.json`
 (the kind it is graded by, so no stage reads a catalogue of its own),
 `terms.json` and `sources/`, the document its evidence is in; the title and
 author of a prepared document reach the generator. `rejected.jsonl` keeps every

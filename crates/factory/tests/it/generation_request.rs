@@ -22,7 +22,7 @@ use splinter_agent::solve::Model;
 use splinter_core::clock::FixedClock;
 use splinter_core::source::{CapturedSource, Origin, PartContent};
 use splinter_knowledge::tasks::catalogue_file::parse;
-use splinter_knowledge::tasks::{ModelTaskGenerator, SourceText};
+use splinter_knowledge::tasks::{GenerationPolicy, ModelTaskGenerator, SourceText};
 use splinter_model::scripted_endpoint::{Card, ScriptedEndpoint, Seen, SCRIPTED_KEY};
 use splinter_model::selection::{ModelSelection, RemoteModel};
 use splinter_store::sources::SourceStore;
@@ -47,6 +47,15 @@ fn tokens_of(request: &Seen) -> usize {
 }
 
 fn generator_on(endpoint: &ScriptedEndpoint) -> (ModelTaskGenerator, SourceText) {
+    generator_over(endpoint, CONTEXT_TOKENS, FERRY)
+}
+
+/// A generator over a server of `context` tokens, and `document`.
+fn generator_over(
+    endpoint: &ScriptedEndpoint,
+    context: u32,
+    document: &str,
+) -> (ModelTaskGenerator, SourceText) {
     let remote = RemoteModel {
         spec: "openai/org/teacher".into(),
         base_url: Some(endpoint.url()),
@@ -69,7 +78,7 @@ fn generator_on(endpoint: &ScriptedEndpoint) -> (ModelTaskGenerator, SourceText)
         vec![PartContent {
             name: "ferry.md".into(),
             media_type: "text/markdown".into(),
-            bytes: FERRY.as_bytes().to_vec(),
+            bytes: document.as_bytes().to_vec(),
         }],
         &FixedClock::new("2026-10-01T00:00:00.000Z"),
     )
@@ -77,7 +86,7 @@ fn generator_on(endpoint: &ScriptedEndpoint) -> (ModelTaskGenerator, SourceText)
     let id = store.put_source(&captured).unwrap();
     let source = SourceText::load(&store, &id, "ferry.md").unwrap();
     let generator = ModelTaskGenerator::new(Arc::new(SvenProposer::new(model)), store)
-        .with_context(Some(CONTEXT_TOKENS));
+        .with_context(Some(context));
     (generator, source)
 }
 
@@ -141,4 +150,75 @@ async fn a_reply_cut_at_its_cap_and_sent_back_for_repair_still_fits_the_context(
             tokens_of(request)
         );
     }
+}
+
+/// The requests a generator of `policy` asks of a server of `context` tokens
+/// for recall tasks over `document`.
+async fn asked_under(policy: GenerationPolicy, context: u32, document: &str) -> Vec<Seen> {
+    let endpoint = ScriptedEndpoint::start(vec![Card::base("org/teacher")])
+        .with_reply(|_| json!({ "tasks": [] }).to_string());
+    let (generator, source) = generator_over(&endpoint, context, document);
+    let kind = parse(include_str!("../../stdlib/catalogues/knowledge@1.yaml"))
+        .unwrap()
+        .get("recall")
+        .unwrap()
+        .clone();
+    generator
+        .with_policy(policy)
+        .generate(&source, &[&kind])
+        .await
+        .unwrap();
+    endpoint.seen()
+}
+
+fn cap_of(request: &Seen) -> usize {
+    usize::try_from(request.max_tokens.expect("a request names its reply cap")).unwrap()
+}
+
+/// A model asked to think spends part of its reply on reasoning, so the
+/// reply it is allowed leaves room for it beside the answer.
+#[tokio::test]
+async fn a_reasoning_allowance_is_added_to_the_reply_cap() {
+    let roomy = 16_384;
+    let plain = asked_under(GenerationPolicy::default(), roomy, FERRY).await;
+    let allowance = 512;
+    let thinking = asked_under(
+        GenerationPolicy {
+            reasoning_tokens: allowance,
+            ..GenerationPolicy::default()
+        },
+        roomy,
+        FERRY,
+    )
+    .await;
+    assert_eq!(cap_of(&thinking[0]), cap_of(&plain[0]) + allowance as usize);
+}
+
+/// The allowance gives way to the context: on the smallest server the request
+/// is still made, with the reasoning that fits beside its prompt, and holds
+/// prompt and reply in the context.
+#[tokio::test]
+async fn reasoning_never_pushes_a_request_past_the_context() {
+    let plain = asked_under(GenerationPolicy::default(), CONTEXT_TOKENS, FERRY).await;
+    let asked = asked_under(
+        GenerationPolicy {
+            reasoning_tokens: 2048,
+            ..GenerationPolicy::default()
+        },
+        CONTEXT_TOKENS,
+        FERRY,
+    )
+    .await;
+    for request in &asked {
+        assert!(
+            tokens_of(request) + cap_of(request) <= CONTEXT_TOKENS as usize,
+            "{} tokens of prompt and a reply of up to {} do not fit {CONTEXT_TOKENS}",
+            tokens_of(request),
+            cap_of(request)
+        );
+    }
+    assert!(
+        cap_of(&asked[0]) > cap_of(&plain[0]),
+        "some reasoning is allowed"
+    );
 }

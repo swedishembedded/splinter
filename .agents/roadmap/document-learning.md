@@ -998,6 +998,49 @@ slack of another, are specs only).
 - The registry spec was red on main because `dataset.floor` was missing from
   its list of documented operations; fixed in dfb31cdb.
 
+### Defect: the factory's model calls reasoned by default
+
+A run against a local `brain serve` of a reasoning model through an
+`openai` connection (`teacher`, eight slots) ran one 110-word document's
+`task.generate` item for over 40 minutes without finishing. The factory asked
+every model through its connection with the server's default, which for such a
+model is to think: one direct request returned `completion_tokens: 400`,
+`reasoning_tokens: 358` and JSON cut off, and the same request with
+`chat_template_kwargs.enable_thinking: false` returned the whole JSON in 50
+tokens. `--thinking` (off by default) reached only the policy models the
+pipelines serve; the factory's host built every connection's model without it,
+and only the `brain` connection's driver closed the block.
+
+- Every model call of a run now carries the run's setting: `Connection.thinking`
+  (`true` or `false`) overrides it for one connection, `--thinking` is the run's
+  default and the default of the default is off. `connections_of` states the
+  effective value in each connection, so it is in the connections digest the
+  lock pins; the host is handed it with every model
+  (`Models::model(binding, thinking)`) and sends
+  `chat_template_kwargs.enable_thinking` on every request to a brain server or
+  any OpenAI-compatible server but OpenAI's own API (`RemoteModel::apply_to`).
+  It is in a stage's identity beside the models it names, so a run asked to
+  think shares no product with one that was not. No sven change was needed:
+  the OpenAI driver already carries `driver_options` into the request body.
+- With thinking on, `task.generate` allows a request `reasoning_tokens` beside
+  its reply (4096 when the stage states none, at most a quarter of the usable
+  context, halved until the window fits), so the reply cap `tasks x 512` is not
+  spent on reasoning; the operation's implementation version is 3.
+- The supervised dataset of the document workflows is made with
+  `thinking: false` (its default): reasoning is removed from every turn and the
+  trainer is asked for no-think mode, which is how a thinking-off student is
+  prompted (`factory_run` asserts both).
+- Tests, red before the change:
+  `documents_thinking::every_model_call_carries_the_runs_thinking_setting`
+  (of 88 requests of the run only the student's, on the `brain` connection,
+  carried a control; the teacher's and the judge's carried none, and under
+  `--thinking` the ones that carried it still said `false`). Green after, with
+  `thinking::{a_model_is_asked_not_to_think_unless_the_run_or_its_connection_says_so,
+  thinking_is_part_of_the_stage_identity_and_of_the_pinned_connections}`,
+  `generation_request::{a_reasoning_allowance_is_added_to_the_reply_cap,
+  reasoning_never_pushes_a_request_past_the_context}` and
+  `selection::tests::an_openai_compatible_server_is_asked_whether_to_reason_and_openai_itself_is_not`.
+
 ## The two paths every change is held to
 
 - **GPU-free smoke (minutes, in `make test`).** The factory tests on scripted

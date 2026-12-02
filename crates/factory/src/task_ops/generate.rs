@@ -43,7 +43,7 @@ use splinter_knowledge::tasks::catalogue_file::parse;
 use splinter_knowledge::tasks::dedup::Seen;
 use splinter_knowledge::tasks::{
     Catalogue, GenerateError, GenerationPolicy, ModelTaskGenerator, SourceText, TaskKind,
-    SECTIONS_PER_REQUEST,
+    DEFAULT_REASONING_TOKENS, SECTIONS_PER_REQUEST,
 };
 
 use super::{port, runtimes, source_store, write, KIND_FILE, SOURCES_DIR, TASK_FILE};
@@ -82,9 +82,17 @@ pub struct GenerateParams {
     /// Output tokens one request may generate (otherwise what the tasks it
     /// asks for need, `tasks_per_request` times
     /// [`splinter_knowledge::tasks::REPLY_TOKENS_PER_TASK`], and no more than
-    /// the context leaves); a model that reasons before it answers needs more.
+    /// the context leaves); the reasoning of a model that thinks is allowed
+    /// beside it ([`Self::reasoning_tokens`]).
     #[serde(default)]
     pub max_output_tokens: Option<u64>,
+    /// Output tokens one request may spend reasoning, beside the answer's,
+    /// when the generator's connection lets its model think (`--thinking`, or
+    /// the connection's `thinking`); a model that does not think is given
+    /// none. [`splinter_knowledge::tasks::DEFAULT_REASONING_TOKENS`]
+    /// otherwise, and no more than the context leaves.
+    #[serde(default)]
+    pub reasoning_tokens: Option<u64>,
     /// How long one request may take, in seconds (the generator's default
     /// otherwise).
     #[serde(default)]
@@ -232,6 +240,9 @@ fn policy_of(p: &GenerateParams, model: &Model) -> GenerationPolicy {
     if let Some(tokens) = p.max_output_tokens {
         policy.max_output_tokens = Some(tokens);
     }
+    if model.thinks() {
+        policy.reasoning_tokens = p.reasoning_tokens.unwrap_or(DEFAULT_REASONING_TOKENS);
+    }
     if let Some(seconds) = p.deadline_seconds {
         policy.deadline = Duration::from_secs(seconds);
     }
@@ -251,7 +262,7 @@ fn policy_of(p: &GenerateParams, model: &Model) -> GenerationPolicy {
 
 impl Execute for Generate {
     fn implementation(&self) -> String {
-        format!("{GENERATE} 2")
+        format!("{GENERATE} 3")
     }
 
     fn execute(&self, call: &Call<'_>) -> Result<Outcome, String> {

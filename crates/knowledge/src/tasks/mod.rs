@@ -131,6 +131,10 @@ pub const DEFAULT_REQUEST_MAX_OUTPUT_TOKENS: u64 = 6144;
 /// writes until the context is full.
 pub const REPLY_TOKENS_PER_TASK: u64 = 512;
 
+/// The output tokens one request may spend on reasoning, beside its answer,
+/// when the model is asked to think and the stage states no allowance.
+pub const DEFAULT_REASONING_TOKENS: u64 = 4096;
+
 /// How many requests for different kinds of task are put to the model at
 /// once, by default: one, since a model on a single device answers one thing
 /// at a time. A model that batches, or is reached over an API, takes more.
@@ -152,9 +156,14 @@ pub struct GenerationPolicy {
     pub max_overlap: f64,
     /// How long one request may take.
     pub deadline: Duration,
-    /// Output tokens one request may generate; `None` is what the tasks it
-    /// asks for need ([`GenerationPolicy::reply_cap`]).
+    /// Output tokens one request may generate for its answer; `None` is what
+    /// the tasks it asks for need ([`GenerationPolicy::reply_cap`]).
     pub max_output_tokens: Option<u64>,
+    /// Output tokens one request may spend on reasoning before the answer,
+    /// beside [`Self::max_output_tokens`]: nonzero for a model asked to think,
+    /// whose reasoning block would otherwise use up the answer's room and cut
+    /// the reply off. Zero for a model that does not.
+    pub reasoning_tokens: u64,
     /// How many times a reply that is not the shape is sent back to the
     /// model for correction, within the request's deadline and budget.
     pub repairs: u32,
@@ -174,6 +183,7 @@ impl Default for GenerationPolicy {
             max_overlap: DEFAULT_MAX_OVERLAP,
             deadline: DEFAULT_REQUEST_DEADLINE,
             max_output_tokens: None,
+            reasoning_tokens: 0,
             repairs: DEFAULT_REPAIRS,
             requests_in_flight: DEFAULT_REQUESTS_IN_FLIGHT,
         }
@@ -183,11 +193,12 @@ impl Default for GenerationPolicy {
 impl GenerationPolicy {
     /// The output tokens one request may generate: the limit the policy
     /// states, else [`REPLY_TOKENS_PER_TASK`] for each task a request asks
-    /// for.
+    /// for, and the reasoning allowance beside either.
     #[must_use]
     pub fn reply_cap(&self) -> u64 {
         self.max_output_tokens
             .unwrap_or(REPLY_TOKENS_PER_TASK.saturating_mul(self.tasks_per_request as u64))
+            .saturating_add(self.reasoning_tokens)
     }
 
     /// Refuses a parameter out of its range.

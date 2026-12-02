@@ -103,6 +103,15 @@ impl ModelTaskGenerator {
         }
     }
 
+    /// The tokens of reasoning a request over `context` tokens may take beside
+    /// its reply: the policy's allowance, at most the share of the usable
+    /// context a reply is given.
+    fn reasoning_room(&self, context: usize) -> usize {
+        usize::try_from(self.policy.reasoning_tokens)
+            .unwrap_or(usize::MAX)
+            .min(context.saturating_sub(MIN_REPLY_TOKENS) / REPLY_SHARE)
+    }
+
     /// This generator asking for no more tasks, and no longer a reply, than a
     /// request over `context_tokens` leaves room for, so that the prompt its
     /// windows are sized to and the reply it asks for together fit the
@@ -126,14 +135,34 @@ impl ModelTaskGenerator {
     /// This generator as a request of `kinds` over `source` is sent: asking
     /// for the most tasks, up to the policy's, whose reply fits the context
     /// beside the brief, the repairs and the least window worth a request,
-    /// and for no longer a reply than those tasks need. Returns it with the
-    /// bytes a window of sections may take. Fails when not even one task's
-    /// reply fits.
+    /// and for no longer a reply than those tasks need, with the reasoning the
+    /// policy allows beside it. A context too small to hold that is given
+    /// less reasoning, half as much at a time, before it is given fewer
+    /// tasks than the policy asks. Returns it with the bytes a window of
+    /// sections may take. Fails when not even one task's reply fits.
     pub(super) fn fitted(
         &self,
         source: &SourceText,
         kinds: &[&TaskKind],
         context: usize,
+    ) -> Result<(Self, usize), GenerateError> {
+        let mut reasoning = self.reasoning_room(context);
+        loop {
+            match self.fitted_with(source, kinds, context, reasoning) {
+                Err(GenerateError::ContextTooSmall { .. }) if reasoning > 0 => reasoning /= 2,
+                fitted => return fitted,
+            }
+        }
+    }
+
+    /// [`Self::fitted`] with `reasoning` tokens of reasoning allowed beside
+    /// the reply.
+    fn fitted_with(
+        &self,
+        source: &SourceText,
+        kinds: &[&TaskKind],
+        context: usize,
+        reasoning: usize,
     ) -> Result<(Self, usize), GenerateError> {
         let usable = context.saturating_sub(MIN_REPLY_TOKENS);
         let least = SECTION_FRAMING_BYTES + MIN_WINDOW_BYTES;
@@ -142,16 +171,20 @@ impl ModelTaskGenerator {
         // a task takes: a reply asked for more tasks than that is cut mid-task.
         let holds = (self.reply_room(context) / REPLY_TOKENS_PER_TASK as usize).max(1);
         for tasks in (1..=self.policy.tasks_per_request.min(holds)).rev() {
-            let reply = self.reply_tokens(context, tasks);
+            let answer = self.reply_tokens(context, tasks);
+            let reply = answer.saturating_add(reasoning);
             let mut fitted = self.clone();
             fitted.policy = GenerationPolicy {
                 tasks_per_request: tasks,
                 max_output_tokens: Some(u64::try_from(reply).unwrap_or(u64::MAX)),
+                // Already in the reply's cap.
+                reasoning_tokens: 0,
                 ..self.policy
             };
             let input_bytes =
                 usable.saturating_sub(reply) * BYTES_PER_TOKEN_NUM / BYTES_PER_TOKEN_DEN;
-            let fixed = fitted.fixed_request_bytes(source, kinds) + fitted.repair_bytes(reply);
+            // A repair resends an excerpt of the answer, never the reasoning.
+            let fixed = fitted.fixed_request_bytes(source, kinds) + fitted.repair_bytes(answer);
             if input_bytes > fixed + least {
                 return Ok((fitted, input_bytes - fixed));
             }

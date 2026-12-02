@@ -111,6 +111,20 @@ one server is one connection; the connection named `brain` is the one asked
 as brain's own client, which switches a reasoning model's thinking off for a
 caller that wants an answer.
 
+Every model of the run is asked the same way, whatever its role: a reasoning
+model (Qwen3, for one) thinks before it answers unless its request says
+otherwise, and a teacher or generator that thinks spends its reply on the
+reasoning, so the run asks every request with the reasoning block closed
+(`chat_template_kwargs.enable_thinking: false`) unless `--thinking` is given,
+or the connection states `thinking: true` (`thinking: false` closes it for one
+connection whatever the flag says). When the models think, `task.generate`
+allows each request `reasoning_tokens` beside its reply (4096 when the stage
+states none, and no more than a quarter of what the context leaves; a smaller
+context gives less); the supervised dataset is still made and trained in
+no-think mode, as its `thinking: false` says. The setting is in the stage's
+identity and in the connections the run pins, so a different setting makes
+new products.
+
 ## What the run does
 
 `std:learning.documents@1` is made of five workflows, each usable alone
