@@ -30,8 +30,9 @@ impl StreamJob {
     /// among its models: brain lists it once the base is loaded and the
     /// first version is published (from the start for a run that continues
     /// one it serves), and a rollout drawn before then is refused as a model
-    /// it does not know. What the run reports meanwhile is kept for
-    /// [`Self::events`].
+    /// it does not know. A weights run is listed under its versions' ids
+    /// only; the newest listed is kept ([`Self::served_version`]). What the
+    /// run reports meanwhile is kept for [`Self::events`].
     ///
     /// # Errors
     /// The run ended or was forgotten first, the policy is not listed within
@@ -84,11 +85,29 @@ impl StreamJob {
         let listed: Value = serde_json::from_str(&text).map_err(|e| {
             StreamError::Transport(format!("{}: a model list that is not JSON: {e}", self.url))
         })?;
-        Ok(listed["data"]
+        let ids = listed["data"]
             .as_array()
             .into_iter()
             .flatten()
-            .any(|m| m["id"].as_str() == Some(self.published_as.as_str())))
+            .filter_map(|m| m["id"].as_str());
+        if !self.weights {
+            return Ok(ids.into_iter().any(|id| id == self.published_as));
+        }
+        // A weights run is served under each version's own id (`<published_as>-v<N>`), the newest being the policy.
+        let prefix = format!("{}-v", self.published_as);
+        let newest = ids
+            .filter_map(|id| {
+                id.strip_prefix(&prefix)
+                    .and_then(|n| n.parse::<u64>().ok())
+                    .map(|n| (n, id))
+            })
+            .max_by_key(|(n, _)| *n)
+            .map(|(_, id)| id.to_string());
+        let served = newest.is_some();
+        if newest.is_some() {
+            self.served_version = newest;
+        }
+        Ok(served)
     }
 
     /// The ended run's outputs (`GET /jobs/{id}/result`): its final adapter

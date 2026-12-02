@@ -157,14 +157,28 @@ impl Streams {
         *self.live.lock().unwrap() = None;
     }
 
-    /// The policy id the live run serves now, as `GET /v1/models` lists it.
+    /// The policy id the live run serves now, as `GET /v1/models` lists it. As brain: an adapter run is served under
+    /// its publish id (the newest version), a weights run only under the id of each version it keeps
+    /// (`<id>-v<N>`): the newest is the policy.
     pub(crate) fn served_policy(&self) -> Option<String> {
         let live = self.live.lock().unwrap();
         let run = live.as_ref().filter(|run| !run.gone)?;
-        run.served_from
+        if !run
+            .served_from
             .is_some_and(|from| std::time::Instant::now() >= from)
-            .then(|| published(&run.doc).map(|(id, _)| id.to_string()))
-            .flatten()
+        {
+            return None;
+        }
+        let (id, weights) = published(&run.doc)?;
+        if !weights {
+            return Some(id.to_string());
+        }
+        let served = self.served.lock().unwrap();
+        served
+            .iter()
+            .filter(|(_, v)| v.published == id)
+            .max_by_key(|(_, v)| v.version)
+            .map(|(versioned, _)| versioned.clone())
     }
 
     /// Every group key offered, in order, each time it was offered.
@@ -328,6 +342,18 @@ pub(crate) fn create(
     if record.restarted && epoch > 1 {
         record.version += 1;
         frames.push((4, json!({"type": "published", "version": record.version, "digest": format!("sha256:{}", record.last_adapter.clone().unwrap_or_default()), "step": record.committed_step})));
+    }
+    // As brain: a weights run serves the weights it starts from as its first version at once, under that version's
+    // own id, before it takes records.
+    if weights && record.version == 0 {
+        record.version = 1;
+        let retain = doc["retain_versions"].as_u64().unwrap_or(2);
+        streams.serve_version(published_as, 1, retain);
+        frames.push((
+            4,
+            json!({"type": "published", "version": 1, "digest": "sha256:start", "step": 0,
+                               "version_id": format!("{published_as}-v1")}),
+        ));
     }
     *streams.live.lock().unwrap() = Some(Live {
         resume_key,

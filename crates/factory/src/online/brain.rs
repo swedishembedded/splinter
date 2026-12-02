@@ -285,7 +285,12 @@ impl Learner for BrainLearner {
     }
 
     fn version_now(&self) -> Option<String> {
-        self.telemetry.published.last()?.version_id.clone()
+        // Before its first published frame is read, a weights run's newest version is the one the server listed.
+        self.telemetry
+            .published
+            .last()
+            .and_then(|p| p.version_id.clone())
+            .or_else(|| self.job.served_version().map(str::to_owned))
     }
 
     fn telemetry(&self) -> LearnerTelemetry {
@@ -330,6 +335,10 @@ impl StreamLearner for BrainLearner {
     }
 
     fn served_as(&self) -> String {
-        self.job.published_as().to_string()
+        // A weights run is served under its versions' ids only; an adapter run under its publish id.
+        self.job
+            .served_version()
+            .unwrap_or(self.job.published_as())
+            .to_string()
     }
 }

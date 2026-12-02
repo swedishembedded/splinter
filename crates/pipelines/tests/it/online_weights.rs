@@ -101,9 +101,9 @@ const WATCHDOG: &str = r#"
         bounds: { guard_skip_rate: 1.0, ratio_max: 1000, truncation_rate: 1.0, infra_failure_rate: 1.0,
                   window: 8, min_rollouts: 1000 }
         drift: { slack: 0.05, threshold: 10, reference_window: 3 }
-        test: { delta: 0.25, alpha: 0.5, beta: 0.5, max_discordant: 4 }
+        test: { delta: 0.25, alpha: 0.5, beta: 0.5, max_discordant: 12 }
         evaluate_every: 1
-        monitor_size: 4
+        monitor_size: 12
         max_uses: 50
         max_rollbacks: 1
         cooldown: 0.5
@@ -117,6 +117,14 @@ fn tasks_repo(root: &Path) {
         ("monitor/two", "count.txt"),
         ("monitor/three", "greeting.txt"),
         ("monitor/four", "count.txt"),
+        ("monitor/five", "greeting.txt"),
+        ("monitor/six", "count.txt"),
+        ("monitor/seven", "greeting.txt"),
+        ("monitor/eight", "count.txt"),
+        ("monitor/nine", "greeting.txt"),
+        ("monitor/ten", "count.txt"),
+        ("monitor/eleven", "greeting.txt"),
+        ("monitor/twelve", "count.txt"),
         ("confirm/sealed", "greeting.txt"),
     ] {
         let (instruction, check) = if file == "count.txt" {
@@ -303,14 +311,16 @@ fn a_rollback_in_a_weights_stage_restarts_from_the_weights_of_the_held_anchor_ve
         "online-weights-rollback",
         &RECIPE.replace("WATCHDOG\n", WATCHDOG),
     );
-    // The anchor is the first version published: it solves every task. Every later version of the first epoch
-    // solves none, so the watchdog rolls back; the second epoch's versions solve every task.
+    // Every rollout of a weights run is pinned to a version (the server serves no other id). The anchor is the first
+    // version, the weights the run starts from, which solves some tasks: its groups have something to learn from.
+    // Every later version of the first epoch solves none, so over the monitor tasks the anchor wins the discordant
+    // pairs and the watchdog rolls back; the second epoch starts from the anchor's weights and trains as the first did.
     world
         .run(
             |served| match served.rsplit_once("-v") {
                 None => mixed(),
-                Some((_, "1")) => fixed(true),
-                Some(_) if served.contains(":e1-v") => fixed(true),
+                Some((_, "1")) => mixed(),
+                Some(_) if served.contains(":e1-v") => mixed(),
                 Some(_) => fixed(false),
             },
             None,

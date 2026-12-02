@@ -24,8 +24,8 @@ use super::Streams;
 #[derive(Clone, Debug)]
 pub(super) struct ServedVersion {
     /// The id every version of its run is served under.
-    published: String,
-    version: u64,
+    pub(super) published: String,
+    pub(super) version: u64,
     /// The versions of its run served at most, held ones apart.
     retain: u64,
     held: bool,

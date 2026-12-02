@@ -287,7 +287,7 @@ pub enum StreamError {
 /// One round of asking the endpoints for a job.
 enum Placed {
     /// An endpoint placed it (or the run was refused for good).
-    Job(Result<StreamJob, StreamError>),
+    Job(Box<Result<StreamJob, StreamError>>),
     /// Every endpoint was busy or out of reach: ask again after `wait`.
     Busy {
         runtime: tokio::runtime::Runtime,
@@ -307,6 +307,10 @@ pub struct StreamJob {
     epoch: u64,
     version: u64,
     published_as: String,
+    /// Whether the run publishes whole weights: those are served only under each version's own id.
+    weights: bool,
+    /// The newest version id the server listed while the policy was awaited, for a weights run.
+    served_version: Option<String>,
     tokenizer_digest: Option<String>,
     frames: Receiver<Value>,
     /// Frames read while the policy was awaited, reported first by `events`.
@@ -368,7 +372,7 @@ impl StreamJob {
         let deadline = std::time::Instant::now() + START_WAIT;
         loop {
             match Self::place_once(runtime, client, brain, &body) {
-                Placed::Job(job) => return job,
+                Placed::Job(job) => return *job,
                 Placed::Busy {
                     runtime: r,
                     client: c,
@@ -438,9 +442,9 @@ impl StreamJob {
                 .ok()
                 .and_then(|v| v["id"].as_str().map(str::to_string))
                 .ok_or_else(|| StreamError::Transport(format!("{url} created a job with no id")));
-            return Placed::Job(id.and_then(|id| {
+            return Placed::Job(Box::new(id.and_then(|id| {
                 Self::follow(runtime, client, url.clone(), brain.key().to_string(), id)
-            }));
+            })));
         }
         if let Some(wait) = wait {
             return Placed::Busy {
@@ -450,10 +454,10 @@ impl StreamJob {
                 refusals,
             };
         }
-        Placed::Job(Err(StreamError::Failed(format!(
+        Placed::Job(Box::new(Err(StreamError::Failed(format!(
             "no endpoint placed the streaming run: {}",
             refusals.join("; ")
-        ))))
+        )))))
     }
 
     fn follow(
@@ -481,6 +485,8 @@ impl StreamJob {
             epoch: 0,
             version: 0,
             published_as: String::new(),
+            weights: false,
+            served_version: None,
             tokenizer_digest: None,
             frames,
             held: std::collections::VecDeque::new(),
@@ -516,6 +522,7 @@ impl StreamJob {
             .find_map(|field| first[field].as_str())
             .unwrap_or_default()
             .to_string();
+        job.weights = first["publish_weights"].is_string();
         job.tokenizer_digest = first["tokenizer_digest"].as_str().map(str::to_owned);
         Ok(job)
     }
@@ -543,6 +550,14 @@ impl StreamJob {
     #[must_use]
     pub fn published_as(&self) -> &str {
         &self.published_as
+    }
+
+    /// For a run that publishes whole weights, the id of the newest version the server listed while its policy was
+    /// awaited ([`Self::await_served`]); a weights run is served under no other id. `None` for an adapter run, which
+    /// is served under [`Self::published_as`] itself.
+    #[must_use]
+    pub fn served_version(&self) -> Option<&str> {
+        self.served_version.as_deref()
     }
 
     fn refusal(&self, status: u16, text: &str) -> StreamError {

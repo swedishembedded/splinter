@@ -283,12 +283,18 @@ impl OnlineParams {
         Ok(p)
     }
 
+    /// Whether each episode is pinned to the version it started on: when asked, and always for whole weights, which
+    /// the server serves under each version's own id and under no id of the run.
+    pub(super) fn pins_episodes(&self) -> bool {
+        self.pin_episodes || self.policy == TrainedPolicy::Weights
+    }
+
     /// How many of its newest versions the learner keeps served under ids
     /// of their own: enough for a pinned episode to stay on its version as
     /// long as its group may lag (and for the watchdog to evaluate them);
     /// none when nothing addresses a version.
     pub(super) fn retained_versions(&self) -> Option<u32> {
-        (self.pin_episodes || self.watchdog.is_some()).then(|| {
+        (self.pins_episodes() || self.watchdog.is_some()).then(|| {
             u32::try_from(self.max_staleness.saturating_add(2))
                 .unwrap_or(u32::MAX)
                 .min(RETAINED_VERSIONS)
@@ -319,7 +325,7 @@ impl OnlineParams {
             poll_ms: 200,
             epoch: 0,
             pin_versions: self.pin_versions,
-            pin_episodes: self.pin_episodes,
+            pin_episodes: self.pins_episodes(),
         }
     }
 
