@@ -360,11 +360,9 @@ impl Rejection {
                  it or added to it.",
             ),
             Self::NotDerived => Some(
-                "An arithmetic reference is a number the sections do not state: name the \
-                 operation on quantities they (or your question) state and write its expression \
-                 in `working`, quotes copied word for word, the last operation the one the \
-                 question names, the quotes of a sum or difference in the same unit, the answer \
-                 asked in that unit.",
+                "An arithmetic reference is worked out, not stated: its `working` quotes word for \
+                 word, ends in the operation asked, sums quotes in one unit and answers in the \
+                 unit asked.",
             ),
             Self::Ungradable => Some(
                 "Where a kind's reference is a number, write the number alone (\"12\", never \

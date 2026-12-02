@@ -268,8 +268,8 @@ fn the_arithmetic_brief_asks_for_a_computation_and_not_a_lookup() {
         "word for word",
         // The rules the factory's teacher is never sent as advice.
         "(one at least)",
-        "in the same unit",
-        "the unit of its answer",
+        "in the same unit in a sum or difference",
+        "its answer's unit",
         "a count your question names",
         "the number of quotes",
         "100 for a percentage",
@@ -281,7 +281,7 @@ fn the_arithmetic_brief_asks_for_a_computation_and_not_a_lookup() {
     // The refusal's advice carries the unit rules the next request is held to.
     let advice = Rejection::NotDerived.advice().unwrap();
     assert!(
-        advice.contains("same unit") && advice.contains("asked in that unit"),
+        advice.contains("in one unit") && advice.contains("the unit asked"),
         "{advice}"
     );
 }
