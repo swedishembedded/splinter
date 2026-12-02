@@ -166,7 +166,7 @@ fn a_verifier_says_from_the_task_alone_whether_its_reference_can_be_graded() {
             Ok(())
         );
     }
-    for ungradable in ["11 galleries", "Hobar Orlund", "10:45"] {
+    for ungradable in ["11 galleries", "Hobar Orlund", "10:45", "NaN", "inf"] {
         let why = number
             .grades_reference(&task("arithmetic", ungradable))
             .unwrap_err();

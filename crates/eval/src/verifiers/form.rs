@@ -56,9 +56,14 @@ pub fn numbers(text: &str) -> Vec<f64> {
 const NOT_A_NUMBER: &str = "the reference is not a number";
 const NOT_A_LINE_COUNT: &str = "the reference is not a line count";
 
-/// The number `reference` is, when it is one and nothing else.
+/// The number `reference` is, when it is a finite one and nothing else
+/// (`NaN` and `inf` parse but compare with nothing).
 fn reference_number(reference: &str) -> Option<f64> {
-    reference.trim().parse::<f64>().ok()
+    reference
+        .trim()
+        .parse::<f64>()
+        .ok()
+        .filter(|n| n.is_finite())
 }
 
 /// The line count `reference` is, when it is one and nothing else.
