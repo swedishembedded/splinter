@@ -871,7 +871,7 @@ slack of another, are specs only).
   `after`. `plan --expanded` shows the ordering-only waits as `after`. Tests:
   `document_replay::changing_the_supervised_datas_floor_does_not_ask_the_base_its_anchor_tasks_again`
   (48 anchor questions asked, 24 now), `document_replay::a_run_below_the_record_floor_makes_no_continued_pretraining_call`,
-  `graph::a_stage_waits_for_the_stages_it_names_after_and_binds_nothing_of_them`,
+  `graph_after::a_stage_waits_for_the_stages_it_names_after_and_binds_nothing_of_them`,
   `document_workflows::the_replay_answers_and_continued_pretraining_wait_for_the_record_floor_and_bind_nothing_of_it`
   (asserts the compiled plan). Which operations may halt is settled in the
   review that follows this one.
@@ -933,7 +933,7 @@ slack of another, are specs only).
   committed". `after` on a subrecipe now waits for every stage it expanded
   into; the compiler refuses any `depends_on` entry that is no stage above it;
   and a stage the schedule leaves over fails naming the dependencies it waited
-  for. Tests: `graph::a_stage_waits_for_the_stages_it_names_after_and_binds_nothing_of_them`
+  for. Tests: `graph_after::a_stage_waits_for_the_stages_it_names_after_and_binds_nothing_of_them`
   (the subrecipe case; `last` depended on `book`) and
   `stage_halts::a_stage_waiting_after_a_subrecipe_runs_once_the_whole_subrecipe_completed`
   (the run failed before).
