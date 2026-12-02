@@ -27,6 +27,7 @@ use splinter_core::factory::items::{ItemIndex, ITEMS_FILE};
 use splinter_factory::execute::Models;
 use splinter_factory::resolve::resolve;
 use splinter_factory::run::{fork, Factory, Services};
+use splinter_knowledge::tasks::verifiers::needs_a_run;
 use sven_sdk::model::{CompletionRequest, Message, ModelProvider, ResponseEvent, ResponseStream};
 
 use crate::fakes::{FakeBackend, Outcome};
@@ -376,14 +377,7 @@ fn the_standard_catalogue_holds_the_code_graded_kinds_and_the_judged_ones_worth_
             .map(|k| k.name.as_str())
             .collect()
     };
-    for graded_by_code in [
-        "recall",
-        "arithmetic",
-        "format",
-        "classify",
-        "retrieve",
-        "transform",
-    ] {
+    for graded_by_code in ["recall", "arithmetic", "format", "retrieve", "transform"] {
         assert!(kinds(false).contains(graded_by_code), "{graded_by_code}");
     }
     for judged in [
@@ -396,6 +390,21 @@ fn the_standard_catalogue_holds_the_code_graded_kinds_and_the_judged_ones_worth_
         "false-premise",
     ] {
         assert!(kinds(true).contains(judged), "{judged}");
+    }
+    // An exam grades answers with the tasks and the answers alone: no kind
+    // may name a verifier that needs what only a run has, which refuses every
+    // answer to it.
+    let template = std::fs::read_to_string(
+        Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("templates/document-learning/catalogues/documents.yaml"),
+    )
+    .unwrap();
+    for text in [text, template] {
+        let catalogue = splinter_knowledge::tasks::catalogue_file::parse(&text).unwrap();
+        for kind in catalogue.kinds() {
+            let run_only: Vec<_> = kind.verifiers.iter().filter(|v| needs_a_run(**v)).collect();
+            assert!(run_only.is_empty(), "{}: {run_only:?}", kind.name);
+        }
     }
     // Written for any documents, and asking for what code can check.
     for kind in ["summary", "unanswerable", "false-premise"] {

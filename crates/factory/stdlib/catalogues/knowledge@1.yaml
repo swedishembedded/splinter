@@ -12,7 +12,6 @@ include:
   - recall
   - arithmetic
   - format
-  - classify
   - retrieve
   - transform
   - explain
