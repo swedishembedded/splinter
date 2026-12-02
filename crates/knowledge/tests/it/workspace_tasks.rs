@@ -41,6 +41,7 @@ use splinter_knowledge::tasks::workspace::{
 };
 use splinter_knowledge::tasks::{Catalogue, SolverEnvironment, VerifierKind};
 use splinter_sandbox::host::DEFAULT_SEARCH_PATH;
+use splinter_sandbox::limits::{process_workspace_limits, WORKSPACE_OUTPUT_CAP_BYTES};
 use splinter_sandbox::{CommandCall, Limits, ProcessSandbox};
 
 /// A project and the generator that makes tasks from its snapshots.
@@ -83,14 +84,15 @@ impl Rig {
     /// A rig over the Rust crate [`RUST_CRATE`]; its sandbox reaches the
     /// toolchain that built this test through [`toolchain()`]'s environment,
     /// not the process environment, and runs its commands under
-    /// [`build_limits`].
+    /// the limits of a workspace in production, whose cargo link needs them: the
+    /// defaults of a script (1 GiB per process) fail a cold link on a busy machine.
     fn rust(name: &str) -> Self {
         Self::over(
             Repo::of_files(name, &RUST_CRATE),
             6,
             toolchain(),
             false,
-            build_limits(),
+            process_workspace_limits(WORKSPACE_OUTPUT_CAP_BYTES, None, None),
         )
     }
 
@@ -691,9 +693,12 @@ fn a_mutant_that_loops_is_stopped_at_the_time_budget_and_not_at_the_sandbox_limi
     );
     let calls = rig.scratch.0.join("slow-calls");
     fs::create_dir_all(&calls).unwrap();
+    // The CPU time is the sandbox's limit too: a lower one would kill the
+    // looping mutant by itself and pass with the budget's `timeout` gone.
     let limits = Limits {
         wall_time_ms: SANDBOX_LIMIT.as_millis() as u64,
-        ..Limits::default()
+        cpu_seconds: SANDBOX_LIMIT.as_secs(),
+        ..process_workspace_limits(WORKSPACE_OUTPUT_CAP_BYTES, None, None)
     };
     rig.generator = WorkspaceGenerator::new(
         Arc::new(ProcessSandbox::new(&calls, BTreeMap::new(), &[], limits)),
@@ -759,21 +764,6 @@ fn a_cargo_crate_is_read_per_test_and_a_seeded_fault_is_caught_by_exactly_the_na
         }
         assert!(baseline_fails(&rig, admitted));
         assert!(reverse_patch_passes(&rig, admitted));
-    }
-}
-
-/// What a cargo build and test run is allowed, as in production
-/// (`workspace_limits` of the orchestrator); the defaults suit a script. The linker of a cold build starts a thread per core,
-/// each reserving address space, so under the default 1 GiB per process a
-/// busy machine fails the link with `Resource temporarily unavailable` and
-/// the suite reports no tests: a broken build the fixture does not have.
-fn build_limits() -> Limits {
-    Limits {
-        wall_time_ms: 600_000,
-        cpu_seconds: 580,
-        memory_bytes: 32 * 1024 * 1024 * 1024,
-        file_size_bytes: 1024 * 1024 * 1024,
-        ..Limits::default()
     }
 }
 

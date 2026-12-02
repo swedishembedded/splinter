@@ -23,6 +23,9 @@ use crate::repo::Repo;
 const PRICING: &str = "def total(prices):\n    \"\"\"Sum of prices.\"\"\"\n    result = 0\n    for price in prices:\n        result += price\n    return result\n\n\ndef discount(price, percent):\n    if percent > 100:\n        raise ValueError(\"percent over 100\")\n    return price - price * percent // 100\n";
 const STATUS: &str = "def is_ready(flag, count):\n    return bool(flag) and count > 0\n";
 const TEST_PRICING: &str = "import unittest\n\nfrom shop.pricing import discount, total\n\n\nclass TotalTest(unittest.TestCase):\n    def test_empty_basket_costs_nothing(self):\n        self.assertEqual(total([]), 0)\n\n    def test_prices_are_added_up(self):\n        self.assertEqual(total([2, 3]), 5)\n\n\nclass DiscountTest(unittest.TestCase):\n    def test_ten_percent_off(self):\n        self.assertEqual(discount(200, 10), 180)\n\n    def test_over_hundred_percent_is_refused(self):\n        with self.assertRaises(ValueError):\n            discount(10, 101)\n";
+/// A test that holds the commands of the project to what a workspace's
+/// commands have in production: the CPU time of a cargo link, not a script's.
+const TEST_LIMITS: &str = "import resource\nimport unittest\n\n\nclass LimitsTest(unittest.TestCase):\n    def test_commands_have_a_workspaces_cpu_time(self):\n        self.assertGreaterEqual(resource.getrlimit(resource.RLIMIT_CPU)[0], 580)\n";
 const TEST_STATUS: &str = "import unittest\n\nfrom shop.status import is_ready\n\n\nclass StatusTest(unittest.TestCase):\n    def test_a_truthy_flag_with_work_is_ready(self):\n        self.assertTrue(is_ready(1, 1))\n\n    def test_a_falsy_flag_is_not(self):\n        self.assertFalse(is_ready(0, 1))\n\n    def test_no_work_is_not_ready(self):\n        self.assertFalse(is_ready(1, 0))\n";
 
 fn git(dir: &std::path::Path, args: &[&str]) -> String {
@@ -50,6 +53,11 @@ fn git(dir: &std::path::Path, args: &[&str]) -> String {
 /// A task repository holding a small Python project as a git repository of
 /// its own, and the commit it is at.
 fn repository() -> (Repo, String) {
+    repository_with(&[])
+}
+
+/// [`repository`] with `extra` files (path under the project, text) added.
+fn repository_with(extra: &[(&str, &str)]) -> (Repo, String) {
     let repo = Repo::new();
     for (path, text) in [
         (
@@ -64,6 +72,9 @@ fn repository() -> (Repo, String) {
         ("project/tests/test_status.py", TEST_STATUS),
     ] {
         repo.write(path, text);
+    }
+    for (path, text) in extra {
+        repo.write(&format!("project/{path}"), text);
     }
     let project = repo.root.join("project");
     git(&project, &["init", "-q", "-b", "main"]);
@@ -218,4 +229,29 @@ stages:
         pinned.tasks.len(),
         "each task's pass over its fail"
     );
+}
+
+#[test]
+fn the_tests_of_a_repository_run_under_the_limits_a_workspace_has_in_production() {
+    // A baseline run under the script defaults (5 CPU-seconds) fails the
+    // project's own test of its limits, and the stage is refused as red.
+    let (repo, commit) = repository_with(&[("tests/test_limits.py", TEST_LIMITS)]);
+    // seed: the stage requires one; which faults it draws does not matter here.
+    let recipe = format!(
+        "schema: splinter.recipe/v2
+name: limited
+stages:
+  - id: practised
+    uses: task.mutate
+    with: {{ repository: project, revision: {commit}, max_tasks: 4, eval_percent: 50, seed: 3 }}
+"
+    );
+    let dir = tempfile::tempdir().unwrap();
+    let outcome = run(
+        &resolved(&repo, &recipe),
+        dir.path(),
+        &FakeBackend::with(Outcome::Pass),
+        &FakeTrainer::default(),
+    );
+    assert!(outcome.is_ok(), "{outcome:?}");
 }

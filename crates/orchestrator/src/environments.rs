@@ -29,6 +29,7 @@ use serde::Deserialize;
 use splinter_core::digest::Digest;
 use splinter_core::experience::Environment;
 use splinter_sandbox::host::DEFAULT_SEARCH_PATH;
+use splinter_sandbox::limits::{process_workspace_limits, workspace_limits};
 use splinter_sandbox::{
     ContainerSandbox, ImageRef, Limits, ProcessSandbox, ResolvedEnvironment, RuntimeEnvironment,
     RuntimeRegistry, Sandbox, SandboxError, TreeSnapshot, WorkspaceEnvironment, WorkspaceHost,
@@ -37,70 +38,6 @@ use splinter_store::StateRoot;
 
 use crate::config::WorkspaceSettings;
 use crate::error::OrchestratorError;
-
-/// The longest one command of a workspace may run, in milliseconds: a
-/// project's whole test suite, or a build, is one command.
-pub const WORKSPACE_WALL_TIME_MS: u64 = 600_000;
-
-/// The CPU time one command of a workspace may use, in seconds.
-pub const WORKSPACE_CPU_SECONDS: u64 = 580;
-
-/// The memory one command of a workspace may use, in bytes: address space
-/// in the process sandbox, which a compiler maps generously.
-pub const WORKSPACE_MEMORY_BYTES: u64 = 32 * 1024 * 1024 * 1024;
-
-/// The most memory the processes of one command of a workspace may hold
-/// resident together, in bytes, in the process sandbox. The address space
-/// limit binds each process alone; a test command that starts many
-/// interpreters (a mutant that leaks in each) is bounded only by this, and a
-/// command that passes it is killed and reported as stopped by a limit. It
-/// is part of the environment record of the tasks made from now on.
-pub const WORKSPACE_TREE_MEMORY_BYTES: u64 = 24 * 1024 * 1024 * 1024;
-
-/// The largest file one command of a workspace may write, in bytes.
-pub const WORKSPACE_FILE_SIZE_BYTES: u64 = 1024 * 1024 * 1024;
-
-/// What a workspace's commands run under: [`Limits::default`] raised to the
-/// size of a project's own test suite and its report, with each output
-/// stream kept up to `output_cap_bytes`.
-///
-/// `memory_bytes` bounds the address space of each process of a command;
-/// `None` keeps [`WORKSPACE_MEMORY_BYTES`]. The bound is part of the
-/// environment record, so only a run that names one changes the record of
-/// the tasks it makes.
-#[must_use]
-pub fn workspace_limits(output_cap_bytes: u64, memory_bytes: Option<u64>) -> Limits {
-    Limits {
-        wall_time_ms: WORKSPACE_WALL_TIME_MS,
-        cpu_seconds: WORKSPACE_CPU_SECONDS,
-        memory_bytes: memory_bytes.unwrap_or(WORKSPACE_MEMORY_BYTES),
-        file_size_bytes: WORKSPACE_FILE_SIZE_BYTES,
-        output_cap_bytes,
-        ..Limits::default()
-    }
-}
-
-/// [`workspace_limits`] for the process sandbox, which also bounds the memory
-/// of the whole command: by `tree_memory` when one is named (`Some(0)` names
-/// none, which is the environment identity of every task made before the
-/// bound existed), else by `memory_bytes` when one is named (so one figure
-/// bounds each process and their sum), else by [`WORKSPACE_TREE_MEMORY_BYTES`].
-#[must_use]
-pub fn process_workspace_limits(
-    output_cap_bytes: u64,
-    memory_bytes: Option<u64>,
-    tree_memory: Option<u64>,
-) -> Limits {
-    let tree_memory_bytes = match tree_memory {
-        Some(0) => None,
-        Some(bytes) => Some(bytes),
-        None => Some(memory_bytes.unwrap_or(WORKSPACE_TREE_MEMORY_BYTES)),
-    };
-    Limits {
-        tree_memory_bytes,
-        ..workspace_limits(output_cap_bytes, memory_bytes)
-    }
-}
 
 /// What a workspace is made of, short of its tree: the sandbox its commands
 /// run in, the host tools, and where scratch trees go. Cheap to clone:
@@ -335,49 +272,5 @@ impl Environments {
         Ok(ResolvedEnvironment::Workspace(
             self.workspace()?.environment(snapshot),
         ))
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn a_named_memory_bound_changes_the_limits_and_none_keeps_the_recorded_default() {
-        let default = workspace_limits(1 << 20, None);
-        assert_eq!(default.memory_bytes, WORKSPACE_MEMORY_BYTES);
-        let bounded = workspace_limits(1 << 20, Some(8 << 30));
-        assert_eq!(bounded.memory_bytes, 8 << 30);
-        assert_eq!(
-            Limits {
-                memory_bytes: WORKSPACE_MEMORY_BYTES,
-                ..bounded
-            },
-            default
-        );
-    }
-
-    #[test]
-    fn the_process_sandbox_also_bounds_the_whole_command() {
-        let default = process_workspace_limits(1 << 20, None, None);
-        assert_eq!(default.tree_memory_bytes, Some(WORKSPACE_TREE_MEMORY_BYTES));
-        assert_eq!(default.memory_bytes, WORKSPACE_MEMORY_BYTES);
-        let named = process_workspace_limits(1 << 20, Some(8 << 30), None);
-        assert_eq!(named.tree_memory_bytes, Some(8 << 30));
-        assert_eq!(named.memory_bytes, 8 << 30);
-        // A container has its own memory limit and records no such bound.
-        assert_eq!(workspace_limits(1 << 20, None).tree_memory_bytes, None);
-    }
-
-    /// Tasks stored before the whole-command bound name an environment without
-    /// it; a run that names no bound (`Some(0)`) offers exactly that one, so
-    /// those tasks can still be solved, and a figure names its own bound.
-    #[test]
-    fn no_whole_command_bound_offers_the_environment_of_tasks_made_before_it() {
-        let before = process_workspace_limits(1 << 20, None, Some(0));
-        assert_eq!(before, workspace_limits(1 << 20, None));
-        let named = process_workspace_limits(1 << 20, None, Some(4 << 30));
-        assert_eq!(named.tree_memory_bytes, Some(4 << 30));
-        assert_eq!(named.memory_bytes, WORKSPACE_MEMORY_BYTES);
     }
 }

@@ -374,13 +374,7 @@ impl Default for WorkspaceSettings {
     }
 }
 
-/// The most bytes kept of each output stream of one workspace command, when
-/// the command line names none: the verbose report of a project's whole test
-/// suite runs to hundreds of KiB (115 KiB for sqlglot's 1301 tests). A run
-/// holds at most two streams of this size in memory (2 MiB), against the
-/// gigabytes its tree and test process already use, so concurrent runs are
-/// not made unsafe by it.
-pub const WORKSPACE_OUTPUT_CAP_BYTES: u64 = 1024 * 1024;
+pub use splinter_sandbox::limits::WORKSPACE_OUTPUT_CAP_BYTES;
 
 /// The variables a docker client may need to reach its daemon.
 pub const DOCKER_CLIENT_ENV: &[&str] = &[

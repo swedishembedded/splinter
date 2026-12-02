@@ -38,8 +38,9 @@ use splinter_knowledge::tasks::workspace::{
     Held, RepositoryProfile, WorkspaceError, WorkspaceGenerator, WorkspacePlan,
 };
 use splinter_sandbox::host::DEFAULT_SEARCH_PATH;
+use splinter_sandbox::limits::{process_workspace_limits, WORKSPACE_OUTPUT_CAP_BYTES};
 use splinter_sandbox::workspace_host::WorkspaceHost;
-use splinter_sandbox::{Limits, ProcessSandbox};
+use splinter_sandbox::ProcessSandbox;
 use splinter_store::artifacts::ArtifactStore;
 use splinter_store::factory::products::Staging;
 use splinter_store::workspace::Workspace;
@@ -118,7 +119,14 @@ pub(crate) fn produce(
         &SystemClock,
     )
     .map_err(|e| refused("capturing the revision", &e))?;
-    let sandbox = ProcessSandbox::new(scratch.join("calls"), Vec::new(), &[], Limits::default());
+    // The tests of a project are built and run by it, so they get what a
+    // workspace's commands get in production, not a script's defaults.
+    let sandbox = ProcessSandbox::new(
+        scratch.join("calls"),
+        Vec::new(),
+        &[],
+        process_workspace_limits(WORKSPACE_OUTPUT_CAP_BYTES, None, None),
+    );
     let defaults = WorkspacePlan::default();
     let generator = WorkspaceGenerator::new(Arc::new(sandbox), host, store, scratch.join("work"))
         .with_plan(WorkspacePlan {
