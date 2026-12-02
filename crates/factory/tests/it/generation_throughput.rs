@@ -205,11 +205,12 @@ stages:
 /// the moment the request had the endpoint, so a slow request is told from one
 /// that waited.
 ///
-/// Only bounds a loaded machine cannot break are asserted: every request is
-/// held at least `QUEUE_HOLD`, so the waiter's wait is at least about that
-/// and a request's own time is at least that, while merging the two would put
-/// the waiter's time at twice it; the upper bound sits between them, so the
-/// whole of the hold is the margin for delay.
+/// Every request is held at least `QUEUE_HOLD`, so the waiter's wait is at
+/// least about half of it and a request's own time is at least the hold,
+/// while merging the two would put the waiter's time at twice it. The upper
+/// bound on a request's own time is 1.9 times the hold, so the spec holds a
+/// stall margin of 540 ms: a request delayed by that much or more by the
+/// machine fails it.
 #[test]
 fn a_request_that_waited_for_the_endpoint_records_the_wait_apart_from_its_time() {
     const TWO_KINDS: &str = "schema: splinter.task-catalogue/v1

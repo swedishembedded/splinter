@@ -1601,9 +1601,81 @@ Each fix has a spec written first and seen failing on the code before it.
   result check is gone.
 - **A timing spec was load-dependent.** `a_request_that_waited_for_the_endpoint_records_the_wait_apart_from_its_time`
   held its slot 300 ms and asserted upper bounds a loaded machine broke; it
-  holds 600 ms and asserts only bounds that load cannot cross (each request's
-  time at least the hold, the wait at least half of it, a request's own time
-  under twice the hold less a tenth, which merging the wait into it exceeds).
+  holds 600 ms and asserts the wait at least half of it and a request's own
+  time between the hold and twice the hold less a tenth, which merging the
+  wait into it exceeds. It holds a stall margin of 540 ms; a request the
+  machine delays by more fails it.
+
+### Defects the eighth review found
+
+Each fix has a spec written first and seen failing on the code before it.
+
+- **The arithmetic gate kept finding unit and number edge cases.** Seven rounds
+  of them, in a gate whose wrong admission is a wrong training label, so the
+  gate is now conservative and the unit algebra (scale tables, prefix
+  conversion, "a label beside a known unit is a count", unit factors as
+  constants) is gone. A quote's unit is the token beside its number where the
+  quote occurs in the source, case kept, compound tokens whole (`mA·h`, `m/s`,
+  `V/m`, `m2`). A sum or difference needs the identical token on every operand
+  or none (`40 mA` and `2 A` are refused, with advice to quote both in one
+  unit); a product or quotient has a unit only as a count times one united
+  operand, a united operand over a count, or a quotient of identical tokens;
+  a unit the asking clause names must equal the result's; a ratio, "how many
+  times" and a percentage are unitless, and a percentage is asked only as "a as
+  a percent of b" or "percent change from a to b". The trivial-step check is on
+  the evaluated values (`1 kΩ * 5 mA` is a product). The asking clause is the
+  last sentence ending in `?` (no split at `typ.`, `max.`, `e.g.` or a decimal
+  point), instructions on how to answer are never it, and a question that asks
+  nothing is refused. Red against the code before: twelve specs in
+  `unit_tests`, `question_tests` and `tests` of `tasks::arithmetic`
+  (`a_sum_or_difference_needs_the_identical_unit_token_and_converts_nothing`,
+  `a_unit_token_is_kept_whole_with_its_digits_and_its_compound_marks`,
+  `a_quotes_unit_is_read_where_it_occurs_in_the_source_not_in_the_quote`,
+  `a_bare_number_does_not_join_a_united_one_in_a_sum`,
+  `a_product_or_quotient_has_a_unit_only_where_a_rule_gives_one`,
+  `a_step_is_trivial_by_the_values_it_evaluates_not_by_the_units_beside_them`,
+  `no_constant_is_a_unit_factor_unless_the_question_names_it`,
+  `a_question_that_asks_nothing_is_refused`,
+  `a_dot_after_an_abbreviation_or_inside_a_number_does_not_end_the_sentence`,
+  `a_percentage_is_asked_as_a_percent_of_another_or_as_a_change_between_two`,
+  `a_unit_the_clause_asks_the_answer_in_is_the_unit_of_the_result`, and the
+  instruction spec ending in `?`). The two mutations the review found alive
+  (the `instructs` filter, the first against the last `?`) are killed by
+  `an_instruction_on_how_to_answer_is_never_the_clause_even_when_it_ends_in_a_question_mark`
+  and `the_asking_clause_is_the_last_sentence_ending_in_a_question_mark`; each
+  fails with its mutation applied.
+- **The grader read numbers differently from the gate.** `FinalNumberVerifier`
+  dropped every comma (`3,5` was 35) and a reference `3,0` was ungradable
+  while admission accepted it. One reader in `splinter-core` serves both: a dot
+  is a decimal point, a comma before exactly three digits groups thousands
+  unless a bare `0` precedes it (`0,125` is 0.125), a comma before one or two
+  digits is a decimal outside a list of integers (`between 1,5 and 2,5 V` is two
+  decimals, `pins 1,2` two pins). Red:
+  `numbers_are_read_as_a_table_writes_them` and
+  `a_decimal_comma_is_read_in_a_reference_and_in_an_answer` (eval), and the
+  admission-level `a_reference_with_a_decimal_comma_is_admitted_and_graded_as_that_number`
+  (agent).
+- **The looping-mutant test passed without the budget.** It raised only the wall
+  time, so the kernel's 5 CPU-second limit killed the mutant and the test passed
+  with the `timeout` wrapper removed. It now sets the CPU time to the sandbox
+  limit too and fails with the wrapper disabled (a 135 s run against a 20 s
+  limit).
+- **`task.mutate` ran a project's tests under a script's limits.** It built its
+  generator with the defaults (1 GiB of address space, 10 s, 5 CPU-seconds),
+  which break a cargo link; the workspace limits (and the test rig's copy of
+  them) are now one definition in `splinter-sandbox`, used by the orchestrator,
+  `task.mutate` and the cargo rig. Red:
+  `the_tests_of_a_repository_run_under_the_limits_a_workspace_has_in_production`
+  (a baseline refused as red).
+- **The cause of the load-dependent workspace tests, measured.** The cargo
+  fixture rig ran its builds under the script defaults; a cold link starts a
+  thread per core, each reserving address space, so under 1 GiB per process a
+  busy machine failed the link (`Resource temporarily unavailable`) and the
+  suite reported no tests (`refused {BrokenBuild: 6}`). Fixed by running the rig
+  under the workspace limits; the looping-mutant test's whole-run bound is now
+  the sandbox limit (five minutes) a looping mutant would spend alone. Both
+  tests pass at `--test-threads=4` after the fix; the 13 s and 95 s timings in
+  the removed entry were not repeated under load.
 
 ## The two paths every change is held to
 
@@ -1634,6 +1706,12 @@ Each fix has a spec written first and seen failing on the code before it.
 
 ## Open
 
+- Not verified on a real run: the eighth review's arithmetic gate rules (exact
+  unit tokens, the asked unit, the asking clause as the last sentence ending in
+  `?`, the percentage shapes) were made against scripted proposals. A gate this
+  strict may refuse most of what a model writes; the next run's `calls.jsonl`
+  shows how many arithmetic proposals are refused for each reason, and whether
+  the brief's new wording (the unit of the answer, quotes in one unit) moves it.
 - Not verified on a real run: the sixth review's admission rules (units, the
   interrogative clause, an average's divisor, decimal commas) were made against
   scripted proposals; the next run's `calls.jsonl` shows how many arithmetic
