@@ -371,6 +371,10 @@ pub(super) fn resolve_scheduled(
                 .collect::<BTreeMap<_, _>>(),
         ),
         connections: digest_of(&used_connections(&connections, &compiled, &champions)),
+        thinking: used_connections(&connections, &compiled, &champions)
+            .into_iter()
+            .map(|(name, connection)| (name.to_owned(), connection.thinking.unwrap_or(false)))
+            .collect(),
     };
     Ok(Resolved {
         repository: repository.to_path_buf(),

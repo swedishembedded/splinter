@@ -1209,6 +1209,14 @@ A run of 34 steps with replay lost nothing; one of about 54 steps without it los
   known. Red: `sampling::a_profile_that_states_no_thinking_takes_its_models_connection_setting`
   (no configuration made, the agent's arguments unchanged).
 
+- **A run resumed without `--thinking` was refused as "the connections
+  changed".** The lock now keeps each pinned connection's thinking setting
+  (`Lock::thinking`, empty in a lock made before it was kept) and the refusal
+  names it: the connections it was on or off for, and that `--thinking` or the
+  connection's own `thinking` gives it back. Red:
+  `resolve::the_lock_names_a_change_of_the_thinking_setting_a_run_was_started_with`
+  (`["the connections changed"]`).
+
 ## The two paths every change is held to
 
 - **GPU-free smoke (minutes, in `make test`).** The factory tests on scripted

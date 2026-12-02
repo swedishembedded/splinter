@@ -151,6 +151,35 @@ fn the_lock_names_exactly_what_changed_since_a_run_started() {
     );
 }
 
+/// A run resumed without the `--thinking` it was started with is refused as a
+/// change of its connections; the lock says which setting, so the person
+/// who forgot the flag is told to give it.
+#[test]
+fn the_lock_names_a_change_of_the_thinking_setting_a_run_was_started_with() {
+    let repo = Repo::new();
+    let lock = |thinking: bool| {
+        resolve(
+            &repo.root,
+            RECIPE,
+            connections().with_default_thinking(thinking),
+        )
+        .unwrap()
+        .lock
+    };
+    // A lock is read against the connections of the run as it is resumed.
+    let (on, off) = (lock(true), lock(false));
+    assert_eq!(
+        on.changes(&off),
+        ["the connections changed: thinking was on for brain, hosted when the run began and is off now \
+          (pass --thinking as the run began, or state `thinking` in the connection)"]
+    );
+    assert_eq!(
+        off.changes(&on),
+        ["the connections changed: thinking was off for brain, hosted when the run began and is on now \
+          (drop --thinking as the run began, or state `thinking` in the connection)"]
+    );
+}
+
 #[test]
 fn a_literal_credential_in_connections_is_refused() {
     let error = splinter_factory::connections::Connections::parse(
