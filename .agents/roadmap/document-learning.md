@@ -728,7 +728,7 @@ Each has a spec written first and seen failing on the code it fixes.
   next run's question. Tests: `document_workflows::{continued_pretraining_is_off_by_default_until_it_is_measured_to_help,
   a_record_floor_is_a_parameter_of_both_training_stages,
   the_default_plan_rehearses_anchor_tasks_disjoint_from_the_retention_anchors}`,
-  `document_template::{the_supervised_stage_rehearses_anchor_tasks_that_retention_does_not_ask,
+  `document_replay::{the_supervised_stage_rehearses_anchor_tasks_that_retention_does_not_ask,
   a_run_below_the_record_floor_ends_at_its_datasets_and_says_why}`,
   `document_learning::a_salted_anchor_draw_leaves_out_the_tasks_of_the_draw_it_excludes`.
 - `max_requests` is held over the narrower windows of a refused window
