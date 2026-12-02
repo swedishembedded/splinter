@@ -101,7 +101,7 @@ The Frobnicator is a bench power controller.
 
 ## Power
 
-The Frobnicator draws 40 mA when idle and 900 mA at full load. Its reserve is made of packs of 200 Wh.
+The Frobnicator draws 40 mA when idle and 900 mA at full load. Its reserve is made of packs of 200 Wh and a spare of 100 Wh.
 ";
 
 const ENDING: &str = "Work it out, then end your reply with 'The answer is' and the number.";
@@ -182,7 +182,7 @@ async fn a_derived_number_is_admitted_only_on_working_that_evaluates_to_it() {
 
 /// The results a student can be asked for are admitted when the working
 /// states how: an average (a count the question names), a percent change (an
-/// operand twice), a product of a count and a quantity under "total", a
+/// operand twice), a count times a quantity plus a quantity under "total", a
 /// ratio under "how many times larger".
 #[tokio::test]
 async fn an_average_a_percent_change_a_total_of_packs_and_a_times_larger_are_admitted_with_their_working(
@@ -197,14 +197,14 @@ async fn an_average_a_percent_change_a_total_of_packs_and_a_times_larger_are_adm
                 Some("('40 mA' + '900 mA') / 2"),
             ),
             worked(
-                "By what percent does the full-load draw of the Frobnicator exceed its idle draw?",
+                "What is the percent change from the idle draw of the Frobnicator to its full-load draw?",
                 "2150",
                 Some("('900 mA' - '40 mA') / '40 mA' * 100"),
             ),
             worked(
-                "What is the total energy, in Wh, of 3 packs of 200 Wh each, as the Frobnicator reserve?",
-                "600",
-                Some("'3 packs' * '200 Wh'"),
+                "What is the total energy, in Wh, of 3 packs of 200 Wh each and the spare of the Frobnicator reserve?",
+                "700",
+                Some("3 * '200 Wh' + '100 Wh'"),
             ),
             worked(
                 "How many times larger is the full-load draw of the Frobnicator than its idle draw?",
@@ -214,7 +214,7 @@ async fn an_average_a_percent_change_a_total_of_packs_and_a_times_larger_are_adm
         ],
     )
     .await;
-    assert_eq!(admitted, ["470", "2150", "600", "22.5"]);
+    assert_eq!(admitted, ["470", "2150", "700", "22.5"]);
     assert_eq!(refused, 0);
 }
 
@@ -223,13 +223,21 @@ async fn an_average_a_percent_change_a_total_of_packs_and_a_times_larger_are_adm
 /// result is no lookup of that figure.
 #[tokio::test]
 async fn a_result_equal_to_an_incidental_number_of_the_sections_is_still_derived() {
+    const SHEET: &str = "# Frobnicator datasheet
+
+The Frobnicator is a bench power controller.
+
+## Power
+
+The Frobnicator draws 2 A when idle and 6 A at full load. See Section 3 for the pinout.
+";
     let (admitted, refused) = arithmetic(
         "model-tasks-incidental",
-        DATASHEET,
+        SHEET,
         vec![worked(
-            "What is the ratio of the pins of the Frobnicator to those that carry power?",
+            "How many times larger is the full-load draw of the Frobnicator than its idle draw?",
             "3",
-            Some("'18 pins' / '6 of'"),
+            Some("'6 A' / '2 A'"),
         )],
     )
     .await;

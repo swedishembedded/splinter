@@ -1,0 +1,129 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright (c) 2026 Martin Schröder <info@swedishembedded.com>
+//
+// Swedish Embedded AB implements admission gates that keep ungrounded and
+// unverifiable model-written tasks out of training data, for its clients.
+// If your team needs expertise in synthetic data quality or verifier
+// design, you can procure our services by sending an email to
+// info@swedishembedded.com.
+
+//! Spec: what a question asks is read from its asking clause alone, and a
+//! unit it asks the answer in is held to.
+
+use super::*;
+
+fn sections() -> Vec<String> {
+    vec!["It draws 40 mA when idle and 900 mA at full load.".to_string()]
+}
+
+fn asked(working: &str, reference: &str, question: &str) -> Result<(), String> {
+    check(Some(working), reference, &sections(), question)
+}
+
+const SUM: &str = "'40 mA' + '900 mA'";
+
+#[test]
+fn the_asking_clause_is_the_last_sentence_ending_in_a_question_mark() {
+    let two = "What is the product of the idle and full-load draw? What is the sum of the idle \
+               and full-load draw?";
+    assert!(asked(SUM, "940", two).is_ok());
+    let found = asked("'40 mA' * '900 mA'", "36000", two);
+    assert!(found.as_ref().is_err_and(|why| why.contains("sum")));
+}
+
+#[test]
+fn a_question_that_asks_nothing_is_refused() {
+    for question in [
+        "Give the sum of the idle and full-load draw.",
+        "Calculate the sum of the idle and full-load draw. Give the answer in mA.",
+        "The sum of the idle and full-load draw. Work it out, then end your reply with 'The \
+         answer is' and the number.",
+    ] {
+        let found = asked(SUM, "940", question);
+        assert!(
+            found
+                .as_ref()
+                .is_err_and(|why| why.contains("asks nothing")),
+            "{question}"
+        );
+    }
+}
+
+#[test]
+fn an_instruction_on_how_to_answer_is_never_the_clause_even_when_it_ends_in_a_question_mark() {
+    for instruction in [
+        "Give the answer in mA?",
+        "Express the answer in mA?",
+        "Provide the result in mA?",
+        "State the answer in mA?",
+        "Work it out, then end your reply with 'The answer is' and the number?",
+    ] {
+        let question = format!("What is the sum of the idle and full-load draw? {instruction}");
+        let found = asked(SUM, "940", &question);
+        assert!(found.is_ok(), "{question}: {found:?}");
+    }
+}
+
+#[test]
+fn a_dot_after_an_abbreviation_or_inside_a_number_does_not_end_the_sentence() {
+    for question in [
+        "What is the sum of the idle draw, typ. 40 mA, and the peak draw, max. 900 mA?",
+        "What is the sum of two draws, e.g. the idle and the peak draw?",
+        "What is the sum of the idle draw, i.e. 40 mA, and the 0.9 A peak draw's 900 mA?",
+    ] {
+        let found = asked(SUM, "940", question);
+        assert!(found.is_ok(), "{question}: {found:?}");
+    }
+}
+
+#[test]
+fn a_percentage_is_asked_as_a_percent_of_another_or_as_a_change_between_two() {
+    let of = "What is the idle draw as a percent of the full-load draw?";
+    assert!(asked("'40 mA' / '900 mA' * 100", "4.4", of).is_ok());
+    let change = "What is the percent change from the idle draw to the full-load draw?";
+    let working = "('900 mA' - '40 mA') / '40 mA' * 100";
+    assert!(asked(working, "2150", change).is_ok());
+    for question in [
+        "By what percent does the full-load draw exceed the idle draw?",
+        "What percent of the full-load draw is the idle draw?",
+    ] {
+        let found = asked(working, "2150", question);
+        assert!(
+            found
+                .as_ref()
+                .is_err_and(|why| why.contains("percent change from")),
+            "{question}"
+        );
+    }
+}
+
+#[test]
+fn a_unit_the_clause_asks_the_answer_in_is_the_unit_of_the_result() {
+    assert!(asked(
+        SUM,
+        "940",
+        "What is the sum of the idle and full-load draw, in mA?"
+    )
+    .is_ok());
+    for question in [
+        "What is the sum of the idle and full-load draw, in A?",
+        "What is the sum of the idle and full-load draw as A?",
+        "How many A do the idle and full-load draw make together?",
+        "What is the sum of the idle and full-load draw? Give the answer in A.",
+    ] {
+        let found = asked(SUM, "940", question);
+        assert!(
+            found.as_ref().is_err_and(|why| why.contains("\"A\"")),
+            "{question}"
+        );
+    }
+    // Words after "in" that are no unit ask for none.
+    for question in [
+        "What is the sum of the idle and full-load draw in total?",
+        "What is the sum of the idle and full-load draw, in whole numbers?",
+        "What is the sum of the idle and full-load draw in the sections?",
+    ] {
+        let found = asked(SUM, "940", question);
+        assert!(found.is_ok(), "{question}: {found:?}");
+    }
+}

@@ -65,8 +65,3 @@ pub(super) fn quote_sites(text: &str, quote: &str, value: f64) -> Vec<Range<usiz
         })
         .collect()
 }
-
-/// Whether `quote`, which holds one number, occurs in `text` as that number.
-pub(super) fn quotes_number_of(text: &str, quote: &str, value: f64) -> bool {
-    !quote_sites(text, quote, value).is_empty()
-}
