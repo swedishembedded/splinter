@@ -65,7 +65,8 @@ impl ModelProvider for ClosedReasoning {
             if *failed {
                 return futures::future::ready(None);
             }
-            *failed = matches!(&event, Ok(ResponseEvent::ThinkingDelta(text)) if !text.is_empty());
+            *failed =
+                matches!(&event, Ok(ResponseEvent::ThinkingDelta(text)) if !text.trim().is_empty());
             futures::future::ready(Some(if *failed {
                 Err(anyhow::anyhow!(REASONED_ANYWAY))
             } else {
@@ -148,16 +149,18 @@ mod tests {
         assert!(!crate::retry::is_transient_text(&why), "{why}");
     }
 
-    /// A server that honours the control is passed through untouched.
+    /// A server that honours the control is passed through untouched, though it
+    /// streams empty reasoning deltas or the blank line a template leaves.
     #[tokio::test]
     async fn a_server_that_answers_without_reasoning_is_not_touched() {
         let seen = run(vec![
             ResponseEvent::ThinkingDelta(String::new()),
+            ResponseEvent::ThinkingDelta("\n\n".into()),
             ResponseEvent::TextDelta("42".into()),
             ResponseEvent::Done,
         ])
         .await;
-        assert_eq!(seen.len(), 3);
+        assert_eq!(seen.len(), 4);
         assert!(seen.iter().all(Result::is_ok));
     }
 }
