@@ -93,7 +93,8 @@ pub struct Connections {
 /// The server a URL reaches, as one key: scheme, host and port, lowercased,
 /// with the scheme's default port made explicit, and `localhost` and the
 /// loopback addresses `127.0.0.1` and `[::1]` as one host, then the path
-/// without its trailing slash (a router may serve several backends on one host
+/// without its trailing slash and without a final `/v1`, the base every
+/// OpenAI-protocol URL ends in (a router may serve several backends on one host
 /// under different paths, and each has slots and a limit of its own). Two
 /// spellings of one server then share its slots and its endpoint limit.
 /// A string that is not a `scheme://host` URL is its own key, unchanged.
@@ -125,6 +126,11 @@ pub fn server_key(url: &str) -> String {
         _ => "80".to_owned(),
     });
     let path = path.trim_end_matches('/');
+    let path = match path.strip_suffix("v1") {
+        Some("") => "",
+        Some(parent) if parent.ends_with('/') => parent.trim_end_matches('/'),
+        _ => path,
+    };
     if path.is_empty() {
         format!("{scheme}://{host}:{port}")
     } else {
