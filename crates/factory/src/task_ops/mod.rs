@@ -17,7 +17,8 @@
 //!   (`task.json`, its kind in `kind.json`, the terms of its document in
 //!   `terms.json`), holding the document its evidence is in as a source
 //!   store of its own (`sources/`), so the item is graded against it
-//!   wherever it goes; `rejected.jsonl` keeps every refusal with its reason.
+//!   wherever it goes; `rejected.jsonl` keeps every refusal with its reason and
+//!   `calls.jsonl` every request with its time.
 //!   A kind that runs code is offered the runtime it names, found on the
 //!   default search path, in the process sandbox.
 //! * `answer.collect` ([`answer`]), run once per task, has the stage's model

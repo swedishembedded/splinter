@@ -41,8 +41,8 @@ use splinter_knowledge::corpus::{read, ItemTerms, TERMS_FILE, TEXT_FIELD};
 use splinter_knowledge::tasks::catalogue_file::parse;
 use splinter_knowledge::tasks::dedup::Seen;
 use splinter_knowledge::tasks::{
-    Catalogue, GenerateError, GenerationPolicy, ModelTaskGenerator, SourceText, TaskKind,
-    DEFAULT_REASONING_TOKENS, SECTIONS_PER_REQUEST,
+    CallOutcome, CallRecord, Catalogue, GenerateError, GenerationPolicy, ModelTaskGenerator,
+    SourceText, TaskKind, DEFAULT_REASONING_TOKENS, SECTIONS_PER_REQUEST,
 };
 
 use super::window_queue::{record_unasked, unshown_parts, Pending, Window};
@@ -222,6 +222,29 @@ impl OperationSpec for Generate {
     }
 }
 
+/// One request to the generator as `calls.jsonl` keeps it: what was asked of
+/// which document, how large it was, how long the model took and what came
+/// of it, so a run's throughput is read from the run.
+fn call_record(document: &str, call: &CallRecord) -> Value {
+    let outcome = match call.outcome {
+        CallOutcome::Replied { candidates } => {
+            json!({ "outcome": "replied", "candidates": candidates })
+        }
+        CallOutcome::Declined { rejection } => {
+            json!({ "outcome": "declined", "reason": format!("{rejection:?}") })
+        }
+    };
+    let mut record = json!({
+        "document": document, "kind": call.kind, "prompt": call.prompt.to_string(),
+        "prompt_bytes": call.prompt_bytes,
+        "elapsed_ms": u64::try_from(call.elapsed.as_millis()).unwrap_or(u64::MAX),
+    });
+    record.as_object_mut().into_iter().for_each(|fields| {
+        fields.extend(outcome.as_object().cloned().unwrap_or_default());
+    });
+    record
+}
+
 /// The generator's policy as `p` states it.
 fn policy_of(p: &GenerateParams, model: &Model) -> GenerationPolicy {
     let mut policy = GenerationPolicy::default();
@@ -250,7 +273,7 @@ fn policy_of(p: &GenerateParams, model: &Model) -> GenerationPolicy {
 
 impl Execute for Generate {
     fn implementation(&self) -> String {
-        format!("{GENERATE} 3")
+        format!("{GENERATE} 4")
     }
 
     fn execute(&self, call: &Call<'_>) -> Result<Outcome, String> {
@@ -299,6 +322,7 @@ fn generate(call: &Call<'_>, abort: &Abort) -> Result<Outcome, String> {
         found.extend(read(root, TEXT_FIELD).map_err(|e| e.to_string())?.documents);
     }
     let (mut items, mut rejected) = (Vec::new(), Vec::new());
+    let mut calls: Vec<Value> = Vec::new();
     for found in found {
         let (document, media) = (found.path, found.media_type);
         let terms = ItemTerms {
@@ -431,6 +455,7 @@ fn generate(call: &Call<'_>, abort: &Abort) -> Result<Outcome, String> {
                     record_unasked(&mut rejected, &document, &unasked);
                 }
             }
+            calls.extend(report.calls.iter().map(|call| call_record(&document, call)));
             for rejection in &report.rejections {
                 rejected.push(json!({
                     "document": document, "kind": rejection.kind, "index": rejection.index,
@@ -474,9 +499,10 @@ fn generate(call: &Call<'_>, abort: &Abort) -> Result<Outcome, String> {
             }
         }
     }
-    let lines: Vec<String> = rejected.iter().map(Value::to_string).collect();
-    std::fs::write(call.out.join("rejected.jsonl"), lines.join("\n") + "\n")
-        .map_err(|e| e.to_string())?;
+    for (file, records) in [("rejected.jsonl", &rejected), ("calls.jsonl", &calls)] {
+        let lines: Vec<String> = records.iter().map(Value::to_string).collect();
+        std::fs::write(call.out.join(file), lines.join("\n") + "\n").map_err(|e| e.to_string())?;
+    }
     let index = ItemIndex::new(items, Vec::new()).map_err(|e| e.to_string())?;
     write(&call.out.join(ITEMS_FILE), &index)?;
     Ok(Outcome::Produced)

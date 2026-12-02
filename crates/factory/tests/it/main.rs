@@ -34,6 +34,7 @@ mod fakes;
 mod foreach;
 mod fuzz;
 mod generation_request;
+mod generation_throughput;
 mod generations;
 mod golden;
 mod golden_statistics;
