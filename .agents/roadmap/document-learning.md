@@ -1072,6 +1072,80 @@ and only the `brain` connection's driver closed the block.
   reasoning_never_pushes_a_request_past_the_context}` and
   `selection::tests::an_openai_compatible_server_is_asked_whether_to_reason_and_openai_itself_is_not`.
 
+### Defects the third complete run exposed
+
+The third run (a generated corpus of 48 documents) left 29 of 162 exam tasks
+unpaired, rejected every `classify` task at answer time, trained a one-sentence
+lookup beside the anchor behaviour, and generated documents one after another at
+about four minutes each. Each fix has a spec written first and seen failing.
+
+- **Admission accepted references their kind's code verifier cannot grade.**
+  23 `arithmetic` exam tasks (references such as "11 galleries", "Hobar
+  Orlund", "10:45") and 6 `format` ones (a reference that is no line count) were
+  abstained on identically in both arms. `Verifier::grades_reference` says from
+  the task alone whether the verifier could decide its reference; the
+  final-number and line-count verifiers answer it with the parse their own
+  `verify` uses. Admission refuses such a proposal as `Rejection::Ungradable`
+  with advice to the teacher, and `task.gradable` (implementation 3) leaves the
+  same tasks of an existing collection out and reports them by reason. Red:
+  `form_verifiers::a_verifier_says_from_the_task_alone_whether_its_reference_can_be_graded`
+  (`unwrap_err()` on an `Ok` value for "11 galleries"),
+  `task_references::a_reference_its_kinds_code_verifier_cannot_grade_is_refused_with_advice`
+  (2 admitted, 1 expected), `gradable_tasks::a_task_whose_reference_its_code_verifier_cannot_grade_is_left_out_and_reported`
+  (five kept, two expected).
+- **`classify` was rejected at answer time while `task.gradable` kept it.** Its
+  `consistency` verifier needs other answers to the same task, which an exam has
+  not got. `task.gradable` leaves out any kind with a verifier that
+  `verifiers::needs_a_run` (consistency, workspace), with the reason, and
+  `classify` is dropped from `knowledge@1`'s and the generated document
+  catalogue's `include`. Red: `gradable_tasks::a_kind_graded_by_a_verifier_that_needs_a_run_is_left_out_with_the_reason`
+  (both kept), `catalogue::the_standard_catalogue_holds_the_code_graded_kinds_and_the_judged_ones_worth_their_cost`
+  (`classify: [Consistency]`).
+- **The arithmetic brief asked for a lookup.** It asked for "one number the
+  sections state", so the SFT held 47 "...? Work it out." records answered by a
+  one-sentence lookup. The brief now asks for a total, difference, product or
+  quotient of stated quantities, never a figure given outright. A computed number
+  is not in the evidence, so the text grounding check would have refused every such
+  task; a final-number kind is instead admitted only where its reference is
+  such a result of numbers its cited sections state (`grounding::computation`),
+  as `Rejection::NotDerived` otherwise (a figure stated outright, or one no
+  combination gives). Red: `task_kinds::the_arithmetic_brief_asks_for_a_computation_and_not_a_lookup`,
+  `task_references::an_arithmetic_reference_is_admitted_only_as_a_result_of_quantities_the_sections_state`
+  (`["900"]` admitted where `["860", "940"]` was expected).
+- **The corpus generator's arithmetic claim was untrue.** Its facts never
+  combined into a number. Every generated document now states the visitors of two
+  seasons, two quantities of one unit whose total it never states. Red:
+  `corpus_tests::every_document_states_two_quantities_of_one_unit_that_combine_into_a_number_it_never_states`.
+- **Generation throughput.** Documents were generated one at a time
+  (`requests_per_item` divided the slots by the requests each item asks), each
+  100-word document as two windows of three sections, each window's kinds through
+  `buffered`, which keeps a finished request waiting for the head of the line,
+  and 13 kinds asked for up to 8 tasks about ~6 sentences. Item concurrency is
+  now the slot count (the endpoint's own limit holds the requests to the slots);
+  windows are sized by bytes (`window_bytes`, 4096 by default, and
+  `sections_per_request` only when a stage states it); a request asks for no
+  more tasks than its window has sentences (`SourceText::sentences`), up to
+  `tasks_per_request`, and admission holds a reply to what was asked; requests
+  run through `buffer_unordered` and are put back in the order of the kinds, so
+  what is admitted does not depend on the arrival order. `task.generate` is
+  implementation 5 and operation revision 3. Red:
+  `machine_config::a_model_fan_out_runs_many_items_at_once_unless_told_otherwise`
+  (`(1, 1)` where `(6, 1)`), `generation_throughput::a_short_document_is_one_window_however_many_sections_it_has`
+  (3 requests, 1 expected), `generation_throughput::the_tasks_a_request_asks_for_scale_with_what_the_window_holds`
+  (7 asked for a 3-sentence window).
+- **`task.generate` kept no timing.** `GenerationReport.calls` was dropped. Each
+  request is now a line of `calls.jsonl` in the item (document, kind, prompt
+  digest and bytes, elapsed milliseconds, outcome). Red:
+  `generation_throughput::every_request_is_timed_in_the_item` (no file).
+  A request that fails outright (a refused window, a closed connection) is
+  recorded by the item's failure, not in `calls.jsonl`.
+- **`Pending::within` and `split_front` dropped windows silently.** They return
+  the windows the request limit leaves no room for, and `task.generate` records
+  each kind of each as `Unasked`. The queue moved to
+  `crates/factory/src/task_ops/window_queue.rs`. Red:
+  `window_queue::tests::the_windows_the_request_limit_leaves_no_room_for_are_handed_back_and_recorded`
+  (0 handed back, 2 expected).
+
 ## The two paths every change is held to
 
 - **GPU-free smoke (minutes, in `make test`).** The factory tests on scripted
@@ -1101,6 +1175,10 @@ and only the `brain` connection's driver closed the block.
 
 ## Open
 
+- Not verified on a real run: the third run's defects were fixed against
+  scripted models; the next local run answers whether the unpaired share falls,
+  the arithmetic records stop being lookups and a document is generated in
+  well under the earlier four minutes (`calls.jsonl` holds the times to read).
 - Not verified: that the replay holds retention on a real run (the first run
   lost 0.92 to 0.56 before it existed), and whether a judge at pass precision
   above `min_precision` makes the exam decide; the next local run answers both.
