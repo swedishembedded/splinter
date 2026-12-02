@@ -48,11 +48,17 @@ pub fn carry_out(
     dir: &Path,
 ) -> Result<Result<RunManifest, RunError>, crate::Error> {
     let refused = |why: String| crate::Error::Refused(why);
-    // Training, evaluating and serving a champion go through brain.
+    // Training, evaluating, a served model's own jobs and serving a champion
+    // go through brain.
     let needs_trainer = !resolved.champions.is_empty()
         || resolved.plan.stages.iter().any(|s| {
-            s.operation == splinter_factory::ops::names::TRAIN
-                || s.operation == splinter_factory::ops::names::EVALUATION
+            [
+                splinter_factory::ops::names::TRAIN,
+                splinter_factory::ops::names::EVALUATION,
+                splinter_factory::model_job::MODEL_FIT,
+                splinter_factory::model_job::MODEL_ASSESS,
+            ]
+            .contains(&s.operation.as_str())
         });
     let online_stage = resolved
         .plan
