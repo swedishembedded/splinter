@@ -75,6 +75,13 @@ pub trait Verifier: Send + Sync {
     /// it could not carry out the check at all. Blocks until it has run.
     fn verify(&self, task: &Task, exp: &Experience) -> Result<Finding, VerifyError>;
 
+    /// Whether this verifier could decide `task`'s reference, that is, would
+    /// not abstain on every answer for the reference alone; the reason it
+    /// could not otherwise. A verifier that grades any reference accepts all.
+    fn grades_reference(&self, _task: &Task) -> Result<(), String> {
+        Ok(())
+    }
+
     /// How many verdicts may be asked for at once: the decode slots of the
     /// model that decides them, one for a check that holds its thread or
     /// whose model answers a request at a time. A caller grading many

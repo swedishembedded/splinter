@@ -9,7 +9,11 @@
 
 //! `task.gradable`: the tasks of a collection that an exam can grade.
 //!
-//! A task whose kind names a verifier other than a judge is graded by code,
+//! A task is first left out when no answer to it could be graded, decided
+//! from the task and its kind alone: its kind needs what only a run has
+//! (other answers to compare, a workspace), or a code verifier of its kind
+//! cannot read its reference (a final-number kind whose reference is "11
+//! galleries"), so it would abstain identically in every arm. Of the rest, a task whose kind names a verifier other than a judge is graded by code,
 //! which may abstain on an answer but can decide. A task whose kind is graded
 //! by a judge alone has no deciding verifier unless the judge's calibration
 //! reaches `min_precision` on passes and on fails; where it does not, an exam
@@ -27,7 +31,7 @@ use splinter_core::factory::operation::{ArtifactKind, OperationDescriptor, Port}
 use splinter_eval::verifiers::calibration::DEFAULT_MIN_PRECISION;
 use splinter_knowledge::tasks::VerifierKind;
 
-use super::grading::{item_kind, JUDGE_ALONE};
+use super::grading::{item_kind, ungradable, JUDGE_ALONE};
 use super::TASK_FILE;
 use crate::collection_ops::link;
 use crate::execute::{Call, Execute, Outcome};
@@ -139,7 +143,7 @@ fn narrowing(kept: usize, left_out: &[String]) -> String {
 
 impl Execute for Gradable {
     fn implementation(&self) -> String {
-        format!("{GRADABLE} 2")
+        format!("{GRADABLE} 3")
     }
 
     fn execute(&self, call: &Call<'_>) -> Result<Outcome, String> {
@@ -168,6 +172,15 @@ impl Execute for Gradable {
             let task: Task =
                 serde_json::from_str(&text).map_err(|e| format!("{}: {e}", path.display()))?;
             let kind = item_kind(&dir, &task).map_err(|e| format!("{}: {e}", item.id))?;
+            if let Some(why) = ungradable(&kind, &task) {
+                let reason = format!("ungradable: {why}");
+                left_out.push(reason.clone());
+                rejected.push(Rejection {
+                    id: item.id,
+                    reason,
+                });
+                continue;
+            }
             let decided_by_code = kind.verifiers.iter().any(|v| *v != VerifierKind::Judged);
             match (&judge, decided_by_code) {
                 (_, true) | (Ok(()), false) => {

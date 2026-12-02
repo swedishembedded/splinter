@@ -13,7 +13,9 @@ use std::path::Path;
 
 use splinter_core::experience::Task;
 use splinter_eval::verifiers::{Strongest, Verifier};
-use splinter_knowledge::tasks::verifiers::{evidence_verifier, plain_verifier, runtime_verifier};
+use splinter_knowledge::tasks::verifiers::{
+    evidence_verifier, needs_a_run, plain_verifier, runtime_verifier,
+};
 use splinter_knowledge::tasks::{SolverEnvironment, TaskKind, VerifierKind};
 use splinter_sandbox::environment::{ResolvedEnvironment, RUNTIME_KIND_PREFIX};
 use splinter_sandbox::RuntimeEnvironment;
@@ -108,6 +110,29 @@ fn verifier_of(
             "its kind {} is graded by {verifier:?}, which needs {missing}",
             kind.name
         )
+    })
+}
+
+/// Why `task`, of `kind`, cannot be graded however it is answered, decided
+/// from the kind and the task alone: a verifier of the kind needs what only a
+/// run has, or reads no reference of the task's that it could decide.
+pub(super) fn ungradable(kind: &TaskKind, task: &Task) -> Option<String> {
+    kind.verifiers.iter().find_map(|verifier| {
+        if needs_a_run(*verifier) {
+            return Some(format!(
+                "its kind {} is graded by {verifier:?}, which needs what only a run has",
+                kind.name
+            ));
+        }
+        plain_verifier(*verifier)?
+            .grades_reference(task)
+            .err()
+            .map(|why| {
+                format!(
+                    "its kind {} is graded by {verifier:?}, and {why}",
+                    kind.name
+                )
+            })
     })
 }
 

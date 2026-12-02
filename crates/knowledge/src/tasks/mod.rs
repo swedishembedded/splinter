@@ -267,6 +267,9 @@ pub enum Rejection {
     /// A kind whose reference is the source author's own words has a
     /// reference that is not a passage of its evidence word for word.
     NotQuoted,
+    /// The reference is one its kind's code verifier cannot grade: every
+    /// answer to the task would be abstained on, in every arm.
+    Ungradable,
     /// A computed reference does not pass its own checks.
     ChecksFailed,
     /// A generated test fails the reference or survives its mutants.
@@ -326,6 +329,11 @@ impl Rejection {
             Self::Ungrounded => Some(
                 "The reference must be stated by the cited evidence itself, not inferred from \
                  it or added to it.",
+            ),
+            Self::Ungradable => Some(
+                "Where a kind's reference is a number, write the number alone (\"12\", never \
+                 \"12 galleries\", a name or a time); where it is a count of lines, write the \
+                 count alone as digits.",
             ),
             Self::Duplicate | Self::NearDuplicate => Some(
                 "Ask about something the tasks already written do not: another matter, \

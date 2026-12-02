@@ -21,7 +21,7 @@ use splinter_core::experience::{
 use splinter_eval::verifiers::form::{FinalNumberVerifier, LineCountVerifier};
 use splinter_eval::verifiers::{annotation, Verifier};
 
-fn experience(kind: &str, reference: Option<&str>, output: Option<&str>) -> Experience {
+fn task_of(kind: &str, reference: Option<&str>) -> Task {
     let source = "the source text";
     let span = Span::new(Digest::of(source.as_bytes()), 0, source.len() as u64).unwrap();
     let privileged = reference
@@ -32,7 +32,7 @@ fn experience(kind: &str, reference: Option<&str>, output: Option<&str>) -> Expe
         })
         .into_iter()
         .collect();
-    let task = Task::new(
+    Task::new(
         kind,
         vec![span],
         Environment {
@@ -43,7 +43,11 @@ fn experience(kind: &str, reference: Option<&str>, output: Option<&str>) -> Expe
         "Work it out.",
         privileged,
     )
-    .unwrap();
+    .unwrap()
+}
+
+fn experience(kind: &str, reference: Option<&str>, output: Option<&str>) -> Experience {
+    let task = task_of(kind, reference);
     let profile = AgentProfile {
         name: "t".into(),
         version: "1".into(),
@@ -146,5 +150,37 @@ fn a_list_passes_with_exactly_the_lines_asked_for() {
         )
         .0,
         Outcome::Abstain
+    );
+}
+
+/// A task whose reference the verifier cannot compare an answer with is
+/// abstained on whatever is answered, so it is known from the task alone.
+#[test]
+fn a_verifier_says_from_the_task_alone_whether_its_reference_can_be_graded() {
+    let number = FinalNumberVerifier::new(producer());
+    let lines = LineCountVerifier::new(producer());
+    let task = |kind, reference| task_of(kind, Some(reference));
+    for gradable in ["320", "-4", "1250.5"] {
+        assert_eq!(
+            number.grades_reference(&task("arithmetic", gradable)),
+            Ok(())
+        );
+    }
+    for ungradable in ["11 galleries", "Hobar Orlund", "10:45"] {
+        let why = number
+            .grades_reference(&task("arithmetic", ungradable))
+            .unwrap_err();
+        assert!(why.contains("not a number"), "{why}");
+    }
+    assert_eq!(lines.grades_reference(&task("format", "3")), Ok(()));
+    let why = lines
+        .grades_reference(&task("format", "three"))
+        .unwrap_err();
+    assert!(why.contains("not a line count"), "{why}");
+    assert!(
+        number
+            .grades_reference(&task_of("arithmetic", None))
+            .is_err(),
+        "no reference to grade by"
     );
 }

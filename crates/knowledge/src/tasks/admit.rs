@@ -36,6 +36,7 @@ use super::grounding::{content_words, support};
 use super::kind::{AnswerForm, Material, SolverEnvironment, TaskKind};
 use super::reply::{Candidate, Reply};
 use super::shown::{computed, shown};
+use super::verifiers::plain_verifier;
 use super::{GeneratedTask, GenerationPolicy, GenerationReport, Rejection};
 
 /// One request's outcome, waiting for admission.
@@ -416,6 +417,12 @@ impl Admission {
             Ok(task) => task,
             Err(e) => return refuse((Rejection::Invalid, e.to_string())),
         };
+        if let Err(why) = gradable_reference(kind, &task) {
+            return refuse((
+                Rejection::Ungradable,
+                format!("{why}: {:?}", candidate.reference),
+            ));
+        }
 
         let grounded = match kind.answer {
             AnswerForm::Text => grounded_text(),
@@ -470,8 +477,16 @@ impl Admission {
     }
 }
 
-/// The task's checks of privileged kind `kind` run against `answer` in the
-/// kind's runtime, through the executable verifier.
+/// Whether every code verifier of `kind` that reads the task alone could
+/// grade `task`'s reference; the reason one could not otherwise. The
+/// verifier says so itself, so admission and grading never disagree.
+fn gradable_reference(kind: &TaskKind, task: &Task) -> Result<(), String> {
+    kind.verifiers
+        .iter()
+        .filter_map(|verifier| plain_verifier(*verifier))
+        .try_for_each(|verifier| verifier.grades_reference(task))
+}
+
 /// Whether `instruction` is a person speaking to someone: it uses the first or
 /// second person ("I keep meaning to ...", "how do you ..."). A question about
 /// a named writer in the third person does not.
@@ -485,6 +500,8 @@ fn speaks_to_the_writer(instruction: &str) -> bool {
         .any(|word| PERSON.contains(&word))
 }
 
+/// The task's checks of privileged kind `kind` run against `answer` in the
+/// kind's runtime, through the executable verifier.
 fn run_checks(
     context: &Context<'_>,
     task: &Task,

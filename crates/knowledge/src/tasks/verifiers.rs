@@ -125,6 +125,15 @@ pub fn plain_verifier(kind: VerifierKind) -> Option<Box<dyn Verifier>> {
     })
 }
 
+/// Whether `kind` needs what only a run has (other answers to the same task,
+/// a workspace to build in): no stage given tasks and an answer alone can
+/// grade by it, so [`plain_verifier`], [`evidence_verifier`] and
+/// [`runtime_verifier`] make none.
+#[must_use]
+pub fn needs_a_run(kind: VerifierKind) -> bool {
+    matches!(kind, VerifierKind::Consistency | VerifierKind::Workspace)
+}
+
 /// The grounding check over the sources in `store`.
 #[must_use]
 pub fn grounding_verifier(store: SourceStore) -> GroundingVerifier {

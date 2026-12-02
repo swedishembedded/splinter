@@ -53,11 +53,24 @@ pub fn numbers(text: &str) -> Vec<f64> {
     found
 }
 
+const NOT_A_NUMBER: &str = "the reference is not a number";
+const NOT_A_LINE_COUNT: &str = "the reference is not a line count";
+
+/// The number `reference` is, when it is one and nothing else.
+fn reference_number(reference: &str) -> Option<f64> {
+    reference.trim().parse::<f64>().ok()
+}
+
+/// The line count `reference` is, when it is one and nothing else.
+fn reference_count(reference: &str) -> Option<usize> {
+    reference.trim().parse::<usize>().ok()
+}
+
 /// Whether the last number `answer` states is `reference`, a number.
 /// `None` when the reference is not a number: there is nothing to compare.
 #[must_use]
 pub fn final_number_is(answer: &str, reference: &str) -> Option<bool> {
-    let wanted = reference.trim().parse::<f64>().ok()?;
+    let wanted = reference_number(reference)?;
     Some(
         numbers(answer)
             .last()
@@ -69,8 +82,22 @@ pub fn final_number_is(answer: &str, reference: &str) -> Option<bool> {
 /// says. `None` when the reference is not a count.
 #[must_use]
 pub fn line_count_is(answer: &str, reference: &str) -> Option<bool> {
-    let wanted = reference.trim().parse::<usize>().ok()?;
+    let wanted = reference_count(reference)?;
     Some(answer.lines().filter(|l| !l.trim().is_empty()).count() == wanted)
+}
+
+/// `Ok` when `task` has exactly one reference and `is_gradable` holds of it;
+/// otherwise what the verifier would abstain with, as its reason.
+fn graded_reference(
+    task: &Task,
+    is_gradable: impl Fn(&str) -> bool,
+    otherwise: &str,
+) -> Result<(), String> {
+    match single_reference(task) {
+        Ok(reference) if is_gradable(reference) => Ok(()),
+        Ok(_) => Err(otherwise.to_owned()),
+        Err(_) => Err("the task does not carry exactly one reference".into()),
+    }
 }
 
 /// Grades an answer by the last number it states: a worked sum is right when
@@ -113,8 +140,16 @@ impl Verifier for FinalNumberVerifier {
                 passed,
                 json!({ "comparison": "last number stated", "numbers_stated": numbers(answer).len() }),
             )),
-            None => Ok(Finding::abstain("the reference is not a number", json!({}))),
+            None => Ok(Finding::abstain(NOT_A_NUMBER, json!({}))),
         }
+    }
+
+    fn grades_reference(&self, task: &Task) -> Result<(), String> {
+        graded_reference(
+            task,
+            |reference| reference_number(reference).is_some(),
+            NOT_A_NUMBER,
+        )
     }
 }
 
@@ -161,11 +196,16 @@ impl Verifier for LineCountVerifier {
                     "lines": answer.lines().filter(|l| !l.trim().is_empty()).count(),
                 }),
             )),
-            None => Ok(Finding::abstain(
-                "the reference is not a line count",
-                json!({}),
-            )),
+            None => Ok(Finding::abstain(NOT_A_LINE_COUNT, json!({}))),
         }
+    }
+
+    fn grades_reference(&self, task: &Task) -> Result<(), String> {
+        graded_reference(
+            task,
+            |reference| reference_count(reference).is_some(),
+            NOT_A_LINE_COUNT,
+        )
     }
 }
 

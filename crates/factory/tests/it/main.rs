@@ -37,6 +37,7 @@ mod generation_request;
 mod generations;
 mod golden;
 mod golden_statistics;
+mod gradable_tasks;
 mod graph;
 mod graph_after;
 mod graph_conditions;

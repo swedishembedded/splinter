@@ -28,7 +28,7 @@ pub(super) const CORRECTIONS_HEADING: &str =
 
 impl Rejection {
     /// Every reason a proposal is refused for.
-    const ALL: [Self; 21] = [
+    const ALL: [Self; 22] = [
         Self::Malformed,
         Self::NoReply,
         Self::OverCount,
@@ -42,6 +42,7 @@ impl Rejection {
         Self::WrongForm,
         Self::Ungrounded,
         Self::NotQuoted,
+        Self::Ungradable,
         Self::ChecksFailed,
         Self::TestNotAdmitted,
         Self::Duplicate,
@@ -120,14 +121,15 @@ mod tests {
             Rejection::WrongForm => 10,
             Rejection::Ungrounded => 11,
             Rejection::NotQuoted => 12,
-            Rejection::ChecksFailed => 13,
-            Rejection::TestNotAdmitted => 14,
-            Rejection::Duplicate => 15,
-            Rejection::NearDuplicate => 16,
-            Rejection::ReferenceChanged => 17,
-            Rejection::NoSubject => 18,
-            Rejection::Contradiction => 19,
-            Rejection::Invalid => 20,
+            Rejection::Ungradable => 13,
+            Rejection::ChecksFailed => 14,
+            Rejection::TestNotAdmitted => 15,
+            Rejection::Duplicate => 16,
+            Rejection::NearDuplicate => 17,
+            Rejection::ReferenceChanged => 18,
+            Rejection::NoSubject => 19,
+            Rejection::Contradiction => 20,
+            Rejection::Invalid => 21,
         }
     }
 
@@ -136,6 +138,6 @@ mod tests {
         for (at, reason) in Rejection::ALL.iter().enumerate() {
             assert_eq!(place(*reason), at, "{reason:?}");
         }
-        assert_eq!(Rejection::ALL.len(), 21);
+        assert_eq!(Rejection::ALL.len(), 22);
     }
 }
