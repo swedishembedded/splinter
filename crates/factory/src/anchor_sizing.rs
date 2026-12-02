@@ -76,9 +76,9 @@ pub(crate) fn size(target: usize, kinds: &[&str], baseline: &[PathBuf]) -> Resul
                  the retention anchors hold none (raise anchors)"
             )
         })?;
-        rates.push((*kind, passed as f64 / decided as f64, decided));
+        rates.push((*kind, passed as f64 / decided as f64, passed, decided));
     }
-    let rate = rates.iter().map(|(_, rate, _)| rate).sum::<f64>() / rates.len() as f64;
+    let rate = rates.iter().map(|(_, rate, ..)| rate).sum::<f64>() / rates.len() as f64;
     let wanted = if rate > 0.0 {
         // A quotient that is whole in exact arithmetic is not rounded up past it on a last-bit error.
         let exact = target as f64 / rate;
@@ -89,9 +89,9 @@ pub(crate) fn size(target: usize, kinds: &[&str], baseline: &[PathBuf]) -> Resul
     let tasks = wanted.min(MAX_REPLAY_TASKS);
     let mut report =
         format!("# Replay draw\n\nTarget {target} records, drawn as {tasks} anchor tasks.\n\n");
-    for (kind, rate, decided) in &rates {
+    for (kind, _, passed, decided) in &rates {
         report.push_str(&format!(
-            "- {kind}: the base passed {rate} of {decided} decided attempts on the retention anchors\n"
+            "- {kind}: the base passed {passed} of {decided} decided attempts on the retention anchors\n"
         ));
     }
     if rate <= 0.0 {

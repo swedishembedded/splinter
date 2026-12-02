@@ -184,9 +184,23 @@ fn the_replay_draws_tasks_until_the_records_the_share_names_are_expected_at_the_
     // One record per task, so a record is drawn once an epoch at most, as a supervised one is.
     assert!(records <= target + 1, "{records} > {target}");
     let sizing = std::fs::read_to_string(learned.out.join("learn.replay_tasks/report.md")).unwrap();
+    // The report states how many attempts the base passed of how many it decided
+    // (half of them here), never a rate where a count belongs.
+    let line = sizing.lines().find(|l| l.contains("arithmetic")).unwrap();
+    let counts: Vec<u64> = line
+        .split(|c: char| !c.is_ascii_digit() && c != '.')
+        .filter_map(|word| word.parse().ok())
+        .collect();
+    let [passed, decided] = counts[..] else {
+        panic!("a pass count and a decided count in {line:?}");
+    };
     assert!(
-        sizing.contains("arithmetic") && sizing.contains("0.5"),
-        "{sizing}"
+        decided > 1 && 2 * passed.abs_diff(decided - passed) <= decided / 4,
+        "{line}"
+    );
+    assert!(
+        line.contains(&format!("passed {passed} of {decided}")),
+        "{line}"
     );
 }
 
