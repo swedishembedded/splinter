@@ -86,22 +86,20 @@ fn the_release_states_how_much_an_evaluation_may_leave_undecided() {
 /// weights, so its arms are not.
 #[test]
 fn the_transfer_arms_read_the_documents_and_the_exam_arms_do_not() {
-    for name in ["knowledge.assessment@1", "knowledge.assessment@2"] {
-        let assessment = graph::parse(workflow(name).unwrap()).unwrap();
-        let open_book = |id: &str| {
-            assessment
-                .stages
-                .iter()
-                .find(|s| s.id == id)
-                .unwrap_or_else(|| panic!("{name}: {id}"))
-                .params
-                .get("open_book")
-                .and_then(serde_json::Value::as_bool)
-                .unwrap_or(false)
-        };
-        assert!(open_book("base_transfer") && open_book("candidate_transfer"));
-        assert!(!open_book("base_exam") && !open_book("candidate_exam"));
-    }
+    let assessment = graph::parse(workflow("knowledge.assessment@2").unwrap()).unwrap();
+    let open_book = |id: &str| {
+        assessment
+            .stages
+            .iter()
+            .find(|s| s.id == id)
+            .unwrap_or_else(|| panic!("{id}"))
+            .params
+            .get("open_book")
+            .and_then(serde_json::Value::as_bool)
+            .unwrap_or(false)
+    };
+    assert!(open_book("base_transfer") && open_book("candidate_transfer"));
+    assert!(!open_book("base_exam") && !open_book("candidate_exam"));
 }
 
 /// The significance level is shared among the comparisons that decide the
@@ -112,12 +110,10 @@ fn the_assessment_divides_alpha_among_the_comparisons_the_release_requires() {
     let all = graph::parse(workflow("learning.documents@1").unwrap()).unwrap();
     let release = all.stages.iter().find(|s| s.id == "release").unwrap();
     let required = release.params["requires"].as_array().unwrap().len();
-    for name in ["knowledge.assessment@1", "knowledge.assessment@2"] {
-        let assessment = graph::parse(workflow(name).unwrap()).unwrap();
-        for id in ["target", "transfer", "retention"] {
-            let stage = assessment.stages.iter().find(|s| s.id == id).unwrap();
-            assert_eq!(stage.params["comparisons"], required, "{name}: {id}");
-        }
+    let assessment = graph::parse(workflow("knowledge.assessment@2").unwrap()).unwrap();
+    for id in ["target", "transfer", "retention"] {
+        let stage = assessment.stages.iter().find(|s| s.id == id).unwrap();
+        assert_eq!(stage.params["comparisons"], required, "{id}");
     }
 }
 
@@ -320,12 +316,148 @@ fn the_assessment_that_takes_the_base_answers_to_the_anchors_is_a_new_version() 
     let stage = |id: &str| all.stages.iter().find(|s| s.id == id).unwrap();
     let assessment = stage("assessment");
     assert_eq!(assessment.params["recipe"], "std:knowledge.assessment@2");
+    // The base's answers are asked as many times as the assessment is told
+    // the candidate's are, and the candidate's attempts at the anchors are
+    // that same parameter of `knowledge.assessment@2`.
     let base = &stage("base_anchor").params;
-    let candidate = &assessment.params["params"];
-    assert_eq!(base["attempts"], candidate["attempts"], "attempts");
+    let passed_on = &assessment.params["params"];
+    assert_eq!(base["attempts"], "$params.assessment_attempts");
+    assert_eq!(passed_on["attempts"], "$params.assessment_attempts");
+    let candidate = graph::parse(workflow("knowledge.assessment@2").unwrap()).unwrap();
+    let candidate_anchor = candidate
+        .stages
+        .iter()
+        .find(|s| s.id == "candidate_anchor")
+        .unwrap();
+    assert_eq!(candidate_anchor.params["attempts"], "$params.attempts");
+    // Neither side has a deadline: the base's stage names none, the
+    // assessment passes none on, and the candidate's defaults to none.
+    assert!(!base.as_object().unwrap().contains_key("deadline_seconds"));
+    assert!(!passed_on
+        .as_object()
+        .unwrap()
+        .contains_key("deadline_seconds"));
     assert_eq!(
-        base.get("deadline_seconds"),
-        candidate.get("deadline_seconds"),
-        "deadline"
+        candidate_anchor.params["deadline_seconds"],
+        "$params.deadline_seconds"
+    );
+    assert!(candidate.params["deadline_seconds"]
+        .default
+        .clone()
+        .unwrap_or_default()
+        .is_null());
+}
+
+/// `knowledge.assessment@1` is the two stages that build and answer the
+/// retention anchors, then `knowledge.assessment@2` over them: one
+/// implementation of the three comparisons, not a near copy.
+#[test]
+fn the_assessment_that_builds_its_anchors_is_those_stages_and_the_one_that_takes_them() {
+    let first = graph::parse(workflow("knowledge.assessment@1").unwrap()).unwrap();
+    let stages: Vec<(&str, &str)> = first
+        .stages
+        .iter()
+        .map(|s| (s.id.as_str(), s.uses.as_str()))
+        .collect();
+    assert_eq!(
+        stages,
+        [
+            ("anchor", "task.anchor"),
+            ("base_anchor", "answer.collect"),
+            ("assessment", "recipe")
+        ]
+    );
+    let second = graph::parse(workflow("knowledge.assessment@2").unwrap()).unwrap();
+    assert_eq!(
+        first.stages[2].params["recipe"],
+        "std:knowledge.assessment@2"
+    );
+    // The interface is as it was: every parameter @2 has, and the seed and the
+    // count of anchors it does not, every input but the anchors it is given,
+    // and the three evaluations.
+    for name in second.params.keys() {
+        assert!(first.params.contains_key(name), "{name}");
+    }
+    assert!(first.params.contains_key("seed") && first.params.contains_key("anchors"));
+    assert_eq!(
+        first.inputs.keys().collect::<Vec<_>>(),
+        ["calibration", "candidate", "exam", "transfer"]
+    );
+    assert_eq!(
+        first.outputs.keys().collect::<Vec<_>>(),
+        second.outputs.keys().collect::<Vec<_>>()
+    );
+}
+
+/// Expanded, `knowledge.assessment@1` is the plan it was when it spelled the
+/// stages out itself (kept as a fixture), up to the prefix a subrecipe's
+/// stages carry.
+#[test]
+fn the_assessment_that_builds_its_anchors_plans_to_the_stages_and_outputs_it_always_did() {
+    let direct = include_str!("fixtures/assessment_direct.yaml");
+    let load = |path: &str| match path {
+        "fixtures/assessment_direct.yaml" => Ok(direct.to_owned()),
+        other => splinter_factory::stdlib::load(other, &|p| Err(format!("{p}: no such file"))),
+    };
+    let expanded = |recipe: &str, prefix: &str| {
+        let first = graph::parse(workflow("knowledge.assessment@1").unwrap()).unwrap();
+        let inputs: serde_json::Map<String, serde_json::Value> = first
+            .inputs
+            .iter()
+            .map(|(name, decl)| {
+                (
+                    name.clone(),
+                    serde_json::json!({"kind": decl.kind, "path": "some/input"}),
+                )
+            })
+            .collect();
+        let bound: serde_json::Map<String, serde_json::Value> = first
+            .inputs
+            .keys()
+            .map(|name| (name.clone(), serde_json::json!(format!("$inputs.{name}"))))
+            .collect();
+        let outer = serde_json::json!({
+            "schema": "splinter.recipe/v2", "name": "outer", "inputs": inputs,
+            "models": {"student": "brain:some/model", "judge": "brain:some/judge"},
+            "stages": [{"id": "it", "uses": "recipe", "inputs": bound,
+                        "with": {"recipe": recipe, "params": {"seed": 7}}}],
+            "outputs": {"target": "$stages.it.target", "transfer": "$stages.it.transfer",
+                        "retention": "$stages.it.retention"},
+        });
+        let plan = graph::compile(
+            &serde_json::to_string(&outer).unwrap(),
+            &splinter_factory::ops::registry(),
+            &load,
+        )
+        .unwrap_or_else(|e| panic!("{recipe}: {}", e.0.join("\n")));
+        let strip = |text: &str| {
+            if prefix.is_empty() {
+                text.to_owned()
+            } else {
+                text.replace(prefix, "it.")
+            }
+        };
+        let mut stages: std::collections::BTreeMap<String, String> = plan
+            .stages
+            .iter()
+            .map(|stage| {
+                let mut stage = stage.clone();
+                stage.depends_on = stage.depends_on.iter().map(|id| strip(id)).collect();
+                stage.depends_on.sort();
+                (
+                    strip(&stage.id),
+                    strip(&serde_json::to_string(&stage).unwrap()),
+                )
+            })
+            .collect();
+        stages.insert(
+            "outputs".into(),
+            strip(&serde_json::to_string(&plan.outputs).unwrap()),
+        );
+        stages
+    };
+    assert_eq!(
+        expanded("std:knowledge.assessment@1", "it.assessment."),
+        expanded("fixtures/assessment_direct.yaml", "")
     );
 }
