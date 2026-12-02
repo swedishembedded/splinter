@@ -251,3 +251,199 @@ fn numbers_are_read_as_a_table_writes_them() {
         [1e6, 12100.0]
     );
 }
+
+const ENDING: &str = "Work it out, then end your reply with 'The answer is' and the number.";
+
+/// The sections and question of a sum of the idle and full-load draw.
+fn idle_and_full() -> Vec<String> {
+    vec!["It draws 40 mA when idle and 900 mA at full load.".to_string()]
+}
+
+#[test]
+fn an_instruction_on_how_to_answer_never_asks_and_a_question_before_it_does() {
+    let sections = idle_and_full();
+    let working = "'40 mA' + '900 mA'";
+    for question in [
+        format!("What is the sum of the idle and full-load draw? {ENDING}"),
+        "What is the sum of the idle and full-load draw? Give the answer in mA.".to_string(),
+        "What is the sum of the idle and full-load draw? State the answer in mA.".to_string(),
+        "What is the sum of the idle and full-load draw? The board is rated for 5 V.".to_string(),
+        format!("Calculate the sum of the idle and full-load draw. {ENDING}"),
+        "Calculate the sum of the idle and full-load draw. Give the answer in mA.".to_string(),
+        "The sum of the idle and full-load draw is?".to_string(),
+    ] {
+        let found = check(Some(working), "940", &sections, &question);
+        assert!(found.is_ok(), "{question}: {found:?}");
+    }
+    // The instruction names no operation, so it cannot stand in for a sum.
+    let found = check(
+        Some("'40 mA' * '900 mA'"),
+        "36000",
+        &sections,
+        &format!("What is the sum of the idle and full-load draw? {ENDING}"),
+    );
+    assert!(found.is_err_and(|why| why.contains("sum")));
+    // A statement that gives the operation is the clause where nothing asks.
+    let found = check(
+        Some("'40 mA' + '900 mA'"),
+        "940",
+        &sections,
+        "Give the sum of the idle and full-load draw.",
+    );
+    assert!(found.is_ok(), "{found:?}");
+}
+
+#[test]
+fn a_question_is_read_for_its_operation_however_it_words_a_difference_or_a_percentage() {
+    let sections = idle_and_full();
+    let difference = "'900 mA' - '40 mA'";
+    for question in [
+        "How many amperes more does the full-load draw take than the idle draw?",
+        "How much larger is the full-load draw than the idle draw?",
+    ] {
+        let found = check(Some(difference), "860", &sections, question);
+        assert!(found.is_ok(), "{question}: {found:?}");
+    }
+    // `times` makes it a quotient, whatever follows.
+    let times = "How many times larger is the full-load draw than the idle draw?";
+    assert!(check(Some("'900 mA' / '40 mA'"), "22.5", &sections, times).is_ok());
+    assert!(check(Some(difference), "860", &sections, times).is_err());
+    // A `%` is a word of its own, and the clause alone gives the 100.
+    assert_eq!(
+        question_words("within 20% of it"),
+        ["within", "20", "%", "of", "it"]
+    );
+    let scene = "The supply is good to 20%. What is the idle draw as a % of the full-load draw?";
+    assert!(check(Some("'40 mA' / '900 mA' * 100"), "4.4", &sections, scene).is_ok());
+    let tail =
+        "What is the ratio of the full-load draw to the idle draw? Round to 2 decimals, in %.";
+    let found = check(Some("'900 mA' / '40 mA' * 100"), "2250", &sections, tail);
+    assert!(found.is_err_and(|why| why.contains("constant")));
+}
+
+#[test]
+fn a_product_or_quotient_carries_the_unit_of_what_it_scales() {
+    let sections =
+        vec!["Each of 3 sensors draws 40 mA. The bus draws 2 A and the board 40 mA.".to_string()];
+    let total = "What is the total draw of 3 sensors and the bus?";
+    for working in ["'3 sensors' * '40 mA' + '2 A'", "'3' * '40 mA' + '2 A'"] {
+        let found = check(Some(working), "122", &sections, total);
+        assert!(
+            found.is_err_and(|why| why.contains("gives 2120")),
+            "{working}"
+        );
+        assert!(
+            check(Some(working), "2120", &sections, total).is_ok(),
+            "{working}"
+        );
+    }
+    // A constant scales either side, in a sum too.
+    let sum = "What is the sum of the bus draw, 2 and the board draw?";
+    assert!(check(Some("2 + '40 mA' + '2 A'"), "2042", &sections, sum).is_ok());
+    assert!(check(Some("2 * '40 mA' + '2 A'"), "2080", &sections, sum).is_ok());
+    // Quantities of unlike units multiply, but the product is no ampere.
+    let product = "What is the sum of the product of the board draw and the bus draw, and 2 A?";
+    let found = check(Some("'40 mA' * '2 A' + '2 A'"), "82", &sections, product);
+    assert!(found.is_err_and(|why| why.contains("unit")));
+}
+
+#[test]
+fn a_quotient_of_one_unit_at_two_scales_is_a_pure_number() {
+    let sections = vec!["The bus draws 2 A and the board 40 mA.".to_string()];
+    let times = "How many times the board draw is the bus draw?";
+    let found = check(Some("'2 A' / '40 mA'"), "0.05", &sections, times);
+    assert!(found.is_err_and(|why| why.contains("gives 50")));
+    assert!(check(Some("'2 A' / '40 mA'"), "50", &sections, times).is_ok());
+    let percent = "What percentage of the bus draw is the board draw?";
+    let found = check(Some("'40 mA' / '2 A' * 100"), "2000", &sections, percent);
+    assert!(found.is_err_and(|why| why.contains("gives 2")));
+    assert!(check(Some("'40 mA' / '2 A' * 100"), "2", &sections, percent).is_ok());
+    // A quantity divided by itself at another scale is still trivial.
+    let same = vec!["It draws 1000 mA and 1 A.".to_string()];
+    let found = check(Some("'1000 mA' / '1 A'"), "1", &same, times);
+    assert!(found.is_err_and(|why| why.contains("trivial")));
+}
+
+#[test]
+fn a_unit_is_the_word_beside_the_number_and_is_compared_with_its_case() {
+    let sections = vec![
+        "A rail has max 5 mW and a bus max 5 MW. The board will draw 40 mA at idle, 3300 mV \
+         at the pin and 2 A peak. Fees are 5 EUR or 3 eur."
+            .to_string(),
+    ];
+    let sum = "What is the sum of the two figures?";
+    let on = |working: &str, reference: &str| check(Some(working), reference, &sections, sum);
+    // mW and MW are one base at two scales, never the same quantity.
+    let found = on("'max 5 mW' + 'max 5 MW'", "10");
+    assert!(found.is_err_and(|why| why.contains("gives 5000000005")));
+    assert!(on("'max 5 mW' + 'max 5 MW'", "5000000005").is_ok());
+    // Words before the number are no part of the unit.
+    assert!(on("'draw 40 mA' + '2 A'", "2040").is_ok());
+    // A quote that starts or ends inside a word of the source is not word for word.
+    for cut in ["'40 m' + '2 A'", "'40 mA' + '3300 m'", "'0 mA' + '2 A'"] {
+        let found = on(cut, "2040");
+        assert!(
+            found.is_err_and(|why| why.contains("word for word")),
+            "{cut}"
+        );
+    }
+    // Text that is no known unit is a unit of its own, kept as written.
+    let found = on("'5 EUR' + '3 eur'", "8");
+    assert!(found.is_err_and(|why| why.contains("unit")));
+    let found = on("'5 EUR' + '2 A'", "7");
+    assert!(found.is_err_and(|why| why.contains("unit")));
+}
+
+#[test]
+fn an_average_divides_by_the_quotes_of_a_pure_sum_only() {
+    let sections = vec!["It draws 40 mA when idle and 900 mA at full load.".to_string()];
+    let average = "What is the average of the idle and full-load draw?";
+    let found = check(Some("'40 mA' * '900 mA' / 2"), "18000", &sections, average);
+    assert!(found.is_err_and(|why| why.contains("constant")));
+    let found = check(Some("('900 mA' - '40 mA') / 2"), "430", &sections, average);
+    assert!(found.is_err_and(|why| why.contains("constant")));
+}
+
+#[test]
+fn a_working_nests_six_levels_of_parentheses_and_no_more() {
+    let nested = |levels: usize| {
+        format!(
+            "{}'40 mA' + '900 mA'{}",
+            "(".repeat(levels),
+            ")".repeat(levels)
+        )
+    };
+    let sections = idle_and_full();
+    let question = "What is the sum of the idle and full-load draw?";
+    assert!(check(Some(&nested(6)), "940", &sections, question).is_ok());
+    let found = check(Some(&nested(7)), "940", &sections, question);
+    assert!(found.is_err_and(|why| why.contains("nests deeper")));
+}
+
+#[test]
+fn a_comma_between_digits_is_a_decimal_only_before_one_or_two_digits_outside_a_list() {
+    // A list of integers is never decimals.
+    assert_eq!(operands("Pins 1,2 and 10,11"), [1.0, 2.0, 10.0, 11.0]);
+    assert_eq!(
+        operands("Pins 1,2 or 10,11 drive it"),
+        [1.0, 2.0, 10.0, 11.0]
+    );
+    assert_eq!(operands("channels 40,50,60"), [40.0, 50.0, 60.0]);
+    // Exactly three digits make thousands; one or two make a decimal.
+    assert_eq!(operands("1,500 mA"), [1500.0]);
+    assert_eq!(operands("a fee of 3,5 EUR"), [3.5]);
+    // A dot is a decimal point, also before three digits: European
+    // thousands dots are not read.
+    assert_eq!(operands("1.500 mA"), [1.5]);
+    assert_eq!(operands("1.5 mA"), [1.5]);
+}
+
+#[test]
+fn a_reference_may_write_its_decimals_with_a_comma() {
+    let sections = vec!["It draws 1 A and 2 A.".to_string()];
+    let question = "What is the sum of the two draws?";
+    assert!(check(Some("'1 A' + '2 A'"), "3,0", &sections, question).is_ok());
+    let found = check(Some("'1 A' + '2 A'"), "3,5", &sections, question);
+    assert!(found.is_err_and(|why| why.contains("gives 3")));
+    assert!(check(Some("'1 A' + '2 A'"), "three", &sections, question).is_err());
+}

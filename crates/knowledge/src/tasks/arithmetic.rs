@@ -19,20 +19,30 @@
 //! * every quote occurs word for word in the cited sections or the question,
 //!   holds one number as that text states it, and cuts no number short; at
 //!   least one occurs in the cited sections;
-//! * a sum or difference is over quotes of one unit (`mA` and `A` are scaled
-//!   to the first quote's, `mA` and `V` refused); a product or quotient may
-//!   relate different units;
+//! * a quote's unit is the word beside its number, as written (`mA`, not
+//!   `mW`, and `5 MW` is no `5 mW`); a unit follows every step: a sum or
+//!   difference is over one unit (`mA` and `A` are scaled to the first
+//!   quote's, `mA` and `V` refused), a product or quotient of units is
+//!   their product or quotient (`A` over `mA` is a number), and a count
+//!   scales a quantity without changing its unit;
 //! * a constant is a count the question names, 100 where it asks for a
 //!   percentage, a unit factor ([`FACTORS`]), or, where it asks for an average,
 //!   the number of quotes the sum it divides holds;
 //! * no operation is trivial (`a - a`, `a / a`, a product with 0 or 1, a sum with 0)
 //!   and the working combines at least two quoted numbers, so a number that is
 //!   only looked up or rescaled is no derivation;
-//! * the working's last operation is the one the question's interrogative
-//!   clause names first ([`named_operation`]), and a question naming none is
+//! * the working's last operation is the one the question's asking clause
+//!   names first ([`named_operation`]), and a question naming none is
 //!   refused;
 //! * the result equals the reference at the precision the reference states:
 //!   `0.333` is `1/3`.
+//!
+//! Numbers are read as a table writes them (`numbers`): a comma between
+//! digits is a decimal separator only before one or two digits and outside a
+//! list of integers (`1,5` is 1.5, `1,2 and 10,11` is four pins, `1,500` is
+//! 1500); a dot is always a decimal point (`1.500` is 1.5; European
+//! thousands dots are not read). A reference may write its decimals with a
+//! comma.
 //!
 //! Nothing is searched for: a reference some combination of the task's
 //! numbers happens to equal is admitted only when the working says which.
@@ -43,6 +53,7 @@ mod parse;
 pub use numbers::operands;
 use numbers::{quotes_number_of, written_numbers};
 use parse::{parse, Expr};
+use std::collections::BTreeMap;
 
 /// Unit factors a working may scale by, up or down: thousands and millions
 /// (milli, kilo), minutes, hours and days.
@@ -86,10 +97,6 @@ const OPERATION_WORDS: [(u8, &str, &[&str]); 6] = [
             "minus",
             "subtract",
             "fewer",
-            "how many more",
-            "how many fewer",
-            "how much more",
-            "how much less",
         ],
     ),
     (MUL, "product", &["product", "multiplied", "multiply"]),
@@ -109,19 +116,23 @@ const OPERATION_WORDS: [(u8, &str, &[&str]); 6] = [
     (MUL | DIV, "percentage", &["percent", "percentage", "%"]),
 ];
 
-/// Words that open the clause of a question that asks.
-const INTERROGATIVES: [&str; 10] = [
-    "what",
-    "how",
-    "which",
-    "calculate",
-    "compute",
-    "find",
-    "determine",
-    "give",
-    "state",
-    "work",
+/// The comparatives that end "how many amperes more", "how much larger": a
+/// difference, unless `times` comes first ("how many times larger").
+const COMPARATIVES: [&str; 9] = [
+    "more", "less", "fewer", "larger", "smaller", "greater", "higher", "lower", "bigger",
 ];
+
+/// The words, after "how many" or "how much", a comparative may follow
+/// ("how many amperes more").
+const COMPARED_WITHIN: usize = 2;
+
+/// Words that open a sentence that says how to write the answer, whatever
+/// follows ("Work it out, then end ...", "Round to 2 decimals"), and the ones
+/// that do so only where the sentence speaks of the answer ("Give the answer
+/// in mA", but "Give the sum of ...").
+const INSTRUCTION_OPENERS: [&str; 4] = ["work", "end", "round", "answer"];
+const INSTRUCTION_WHEN_ABOUT_THE_ANSWER: [&str; 3] = ["give", "state", "report"];
+const ANSWER_WORDS: [&str; 4] = ["answer", "reply", "result", "it"];
 
 /// Where a count a question names in words is a constant of the working.
 const NUMBER_WORDS: [(&str, f64); 16] = [
@@ -147,16 +158,23 @@ const NUMBER_WORDS: [(&str, f64); 16] = [
 struct Named {
     /// The operations a working may end in for it.
     accepted: u8,
-    /// What it is called, and the word of the question that names it.
+    /// What it is called, and the words of the question that name it.
     name: &'static str,
-    word: &'static str,
-    /// Whether the question asks for an average.
+    word: String,
+    /// Whether the question asks for an average, or for a percentage.
     average: bool,
+    percentage: bool,
+}
+
+/// A sentence of a question, and whether it ends in `?`.
+struct Sentence<'a> {
+    text: &'a str,
+    asks: bool,
 }
 
 /// The sentences of `text`: a `?` or `!` ends one, a `.` or `;` only where
 /// whitespace or the end follows, so `1.5 A` is one number.
-fn sentences(text: &str) -> Vec<&str> {
+fn sentences(text: &str) -> Vec<Sentence<'_>> {
     let mut found = Vec::new();
     let mut start = 0;
     let mut following = text.char_indices().peekable();
@@ -169,69 +187,120 @@ fn sentences(text: &str) -> Vec<&str> {
             _ => false,
         };
         if ends {
-            found.push(&text[start..at]);
+            found.push(Sentence {
+                text: &text[start..at],
+                asks: c == '?',
+            });
             start = at + c.len_utf8();
         }
     }
-    found.push(&text[start..]);
+    found.push(Sentence {
+        text: &text[start..],
+        asks: false,
+    });
     found
 }
 
-/// The words of `text`, lowercased, in `%`-aware form.
+/// The words of `text`, lowercased; a `%` is a word of its own (`20%`).
 fn question_words(text: &str) -> Vec<String> {
     text.to_lowercase()
+        .replace('%', " % ")
         .split(|c: char| !(c.is_alphanumeric() || c == '%'))
         .filter(|w| !w.is_empty())
         .map(str::to_string)
         .collect()
 }
 
-/// The operation the question's interrogative clause asks for: the clause is
-/// the last sentence that asks (a scene before it names nothing), and of the
-/// operation words in it the first from the head of the question counts, so
-/// "the sum of ..., per hour" asks for a sum.
-fn named_operation(question: &str) -> Option<Named> {
-    let sentences = sentences(question);
-    let clause = sentences
-        .iter()
-        .rev()
-        .find(|s| {
-            question_words(s)
-                .iter()
-                .any(|w| INTERROGATIVES.contains(&w.as_str()))
-        })
-        .or(sentences.last())?;
-    let padded = format!(" {} ", question_words(clause).join(" "));
+/// Whether `words` say how to write the answer rather than what to find.
+fn instructs(words: &[String]) -> bool {
+    let Some(first) = words.first().map(String::as_str) else {
+        return false;
+    };
+    INSTRUCTION_OPENERS.contains(&first)
+        || (INSTRUCTION_WHEN_ABOUT_THE_ANSWER.contains(&first)
+            && words.iter().any(|w| ANSWER_WORDS.contains(&w.as_str())))
+}
+
+/// Where `phrase` (words joined by spaces) starts in `words`.
+fn find_phrase(words: &[String], phrase: &str) -> Option<usize> {
+    let wanted: Vec<&str> = phrase.split(' ').collect();
+    words
+        .windows(wanted.len())
+        .position(|window| window.iter().zip(&wanted).all(|(w, p)| w == p))
+}
+
+/// Where a "how many ... more" or "how much larger" starts in `words`, and
+/// the words it spans.
+fn find_comparison(words: &[String]) -> Option<(usize, String)> {
+    (0..words.len().saturating_sub(2)).find_map(|at| {
+        if words[at] != "how" || !matches!(words[at + 1].as_str(), "many" | "much") {
+            return None;
+        }
+        let tail = &words[at + 2..];
+        let within = tail.iter().take(COMPARED_WITHIN + 1);
+        for (offset, word) in within.enumerate() {
+            if word == "times" {
+                return None;
+            }
+            if COMPARATIVES.contains(&word.as_str()) {
+                return Some((at, words[at..at + 3 + offset].join(" ")));
+            }
+        }
+        None
+    })
+}
+
+/// The operation the words of one clause ask for: of the operation words in
+/// it the first from the head counts, so "the sum of ..., per hour" asks for
+/// a sum.
+fn operation_in(words: &[String]) -> Option<Named> {
     OPERATION_WORDS
         .iter()
         .flat_map(|(accepted, name, spellings)| {
             spellings.iter().map(move |word| (*accepted, *name, *word))
         })
         .filter_map(|(accepted, name, word)| {
-            padded
-                .find(&format!(" {word} "))
-                .map(|at| (at, accepted, name, word))
+            find_phrase(words, word).map(|at| (at, accepted, name, word.to_string()))
         })
+        .chain(find_comparison(words).map(|(at, phrase)| (at, SUB, "difference", phrase)))
         .min_by_key(|(at, ..)| *at)
         .map(|(_, accepted, name, word)| Named {
             accepted,
             name,
             word,
-            average: padded.contains(" average "),
+            average: words.iter().any(|w| w == "average"),
+            percentage: words
+                .iter()
+                .any(|w| matches!(w.as_str(), "%" | "percent" | "percentage")),
         })
 }
 
-/// Whether the question asks for a percentage.
-fn names_percentage(question: &str) -> bool {
-    let lowered = question.to_lowercase();
-    lowered.contains('%') || lowered.contains("percent")
+/// The operation a question asks for. The asking clause is the last
+/// sentence that ends in `?`, or, where none does, the last that names an
+/// operation; a sentence that says how to write the answer ("Work it out,
+/// then end your reply with 'The answer is' and the number") is never the
+/// clause, and a scene before the clause names nothing.
+fn named_operation(question: &str) -> Option<Named> {
+    let sentences = sentences(question);
+    let asked: Vec<(&Sentence<'_>, Vec<String>)> = sentences
+        .iter()
+        .map(|s| (s, question_words(s.text)))
+        .filter(|(_, words)| !instructs(words))
+        .collect();
+    if let Some((_, words)) = asked.iter().rev().find(|(s, _)| s.asks) {
+        return operation_in(words);
+    }
+    asked
+        .iter()
+        .rev()
+        .find_map(|(_, words)| operation_in(words))
 }
 
 /// The constants the question allows its working: counts it states in
-/// digits or words, 100 where it asks for a percentage, and the unit factors
-/// (an average's divisor, the number of quotes summed, is admitted where the
-/// working divides, [`evaluate`]).
-fn allowed_constants(question: &str) -> Vec<f64> {
+/// digits or words, 100 where its asking clause is for a percentage, and the
+/// unit factors (an average's divisor, the number of quotes summed, is
+/// admitted where the working divides, [`evaluate`]).
+fn allowed_constants(question: &str, percentage: bool) -> Vec<f64> {
     let mut allowed = operands(question);
     let lowered = question.to_lowercase();
     allowed.extend(
@@ -240,11 +309,34 @@ fn allowed_constants(question: &str) -> Vec<f64> {
             .filter_map(|word| NUMBER_WORDS.iter().find(|(name, _)| *name == word))
             .map(|(_, value)| *value),
     );
-    if names_percentage(question) {
+    if percentage {
         allowed.push(100.0);
     }
     allowed.extend(FACTORS);
     allowed
+}
+
+/// The number a reference states and its text with a dot for the decimal
+/// point: a reference may write its decimals with a comma (`3,0`), as a
+/// table does ([`operands`]).
+fn reference_number(reference: &str) -> Option<(f64, String)> {
+    let text = reference.trim();
+    let decimal_comma = text.split_once(',').is_some_and(|(whole, fraction)| {
+        !whole.is_empty()
+            && whole
+                .trim_start_matches(['-', '\u{2212}'])
+                .chars()
+                .all(|c| c.is_ascii_digit())
+            && (1..=2).contains(&fraction.len())
+            && fraction.chars().all(|c| c.is_ascii_digit())
+    });
+    let text = if decimal_comma {
+        text.replace(',', ".")
+    } else {
+        text.to_string()
+    };
+    let value = text.parse::<f64>().ok().filter(|n| n.is_finite())?;
+    Some((value, text))
 }
 
 /// How closely a result must equal `reference`: the decimals it states.
@@ -274,12 +366,11 @@ struct Tally {
 /// The unit a value is stated in.
 #[derive(Clone, Debug, PartialEq)]
 enum Unit {
-    /// A constant: a count or a factor, which takes the unit of what it scales.
+    /// A count or a pure number, which takes the unit of what it scales.
     Constant,
-    /// A quoted unit: its base (`A`) and the factor to it (`mA` is 1e-3).
-    Of { base: String, scale: f64 },
-    /// Whatever a product or quotient of units is.
-    Derived,
+    /// Units to a power each (`A` is `{A: 1}`, a rate `{V: 1, A: -1}`), and
+    /// the factor from the value's scale to them (`mA` is 1e-3).
+    Of { powers: Powers, scale: f64 },
 }
 
 /// Units whose scale prefixes are read: `mA` is milli-ampere, `min` is not.
@@ -297,39 +388,91 @@ const SCALE_PREFIXES: [(char, f64); 8] = [
     ('G', 1e9),
 ];
 
-/// The unit a quote's text states beside its number: a known unit with a
-/// scale prefix is read as that scale of its base, any other text (`EUR`, a
-/// bare number's none) is a base of its own, compared without case.
+impl Unit {
+    fn base(name: &str, scale: f64) -> Self {
+        Self::Of {
+            powers: BTreeMap::from([(name.to_string(), 1)]),
+            scale,
+        }
+    }
+}
+
+/// The unit a quote states beside its number: the word after it, or the
+/// symbol attached before it (`$5`), as written. A known unit with a scale
+/// prefix is that scale of its base (`mW` is not `MW`); any other text
+/// (`EUR`, `sensors`) is a unit of its own, a label, and a quote with none
+/// is a count.
 fn quoted_unit(quote: &str, number: &std::ops::Range<usize>) -> Unit {
-    let beside = format!("{} {}", &quote[..number.start], &quote[number.end..]);
-    let words: Vec<&str> = beside.split_whitespace().collect();
-    let text = words
-        .join(" ")
-        .trim_matches(['.', ',', ';', ':', '(', ')'])
-        .to_string();
+    let is_unit_char = |c: char| !c.is_whitespace() && !c.is_ascii_digit();
+    let trim = |word: &str| {
+        word.trim_matches(['.', ',', ';', ':', '(', ')', '\'', '"'])
+            .to_string()
+    };
+    let after = trim(
+        quote[number.end..]
+            .trim_start()
+            .split(|c: char| !is_unit_char(c))
+            .next()
+            .unwrap_or_default(),
+    );
+    let text = if after.is_empty() {
+        let before = &quote[..number.start];
+        trim(
+            &before[before.rfind(|c: char| !is_unit_char(c)).map_or(0, |at| {
+                at + before[at..].chars().next().map_or(0, char::len_utf8)
+            })..],
+        )
+    } else {
+        after
+    };
+    if text.is_empty() {
+        return Unit::Constant;
+    }
     if BASE_UNITS.contains(&text.as_str()) {
-        return Unit::Of {
-            base: text,
-            scale: 1.0,
-        };
+        return Unit::base(&text, 1.0);
     }
     let mut chars = text.chars();
     if let Some(first) = chars.next() {
         let rest = chars.as_str();
         if let Some((_, scale)) = SCALE_PREFIXES.iter().find(|(prefix, _)| *prefix == first) {
             if BASE_UNITS.contains(&rest) {
-                return Unit::Of {
-                    base: rest.to_string(),
-                    scale: *scale,
-                };
+                return Unit::base(rest, *scale);
             }
         }
     }
-    Unit::Of {
-        base: text.to_lowercase(),
-        scale: 1.0,
+    Unit::base(&text, 1.0)
+}
+
+/// Whether `unit` is a known quantity (`A`), not a label (`sensors`).
+fn is_physical(name: &str) -> bool {
+    BASE_UNITS.contains(&name)
+}
+
+/// The unit as a refusal names it: `A`, `A*V`, `V/A`.
+fn describe(powers: &Powers) -> String {
+    let side = |sign: i32| {
+        powers
+            .iter()
+            .filter(|(_, p)| p.signum() == sign)
+            .map(|(name, p)| match p.abs() {
+                1 => name.clone(),
+                n => format!("{name}^{n}"),
+            })
+            .collect::<Vec<_>>()
+            .join("*")
+    };
+    match (side(1), side(-1)) {
+        (up, down) if down.is_empty() => up,
+        (up, down) if up.is_empty() => format!("1/{down}"),
+        (up, down) => format!("{up}/{down}"),
     }
 }
+
+/// Units to a power each, by name.
+type Powers = BTreeMap<String, i32>;
+
+/// A unit's powers and the scale of the value stated in it.
+type Quantity<'a> = (&'a Powers, f64);
 
 /// A value and the unit it is stated in.
 struct Measured {
@@ -353,6 +496,17 @@ fn quote_count(expr: &Expr) -> usize {
         Expr::Quote(_) => 1,
         Expr::Constant(_) => 0,
         Expr::Apply(_, left, right) => quote_count(left) + quote_count(right),
+    }
+}
+
+/// Whether `expr` is only quotes added together: the dividend of an average.
+fn is_sum_of_quotes(expr: &Expr) -> bool {
+    match expr {
+        Expr::Quote(_) => true,
+        Expr::Constant(_) => false,
+        Expr::Apply(op, left, right) => {
+            *op == '+' && is_sum_of_quotes(left) && is_sum_of_quotes(right)
+        }
     }
 }
 
@@ -395,6 +549,7 @@ fn evaluate(expr: &Expr, tally: &mut Tally, reading: &Reading<'_>) -> Result<Mea
                 Expr::Constant(count)
                     if *op == '/'
                         && reading.average
+                        && is_sum_of_quotes(left)
                         && (count - quote_count(left) as f64).abs() < 1e-9 =>
                 {
                     Measured {
@@ -409,28 +564,86 @@ fn evaluate(expr: &Expr, tally: &mut Tally, reading: &Reading<'_>) -> Result<Mea
     }
 }
 
-/// `a op b`, the units joined: a sum or difference takes the second quantity
-/// in the first's unit (`40 mA + 2 A` is 2040 mA) and refuses units of
-/// different bases; a product or quotient relates any.
-fn apply(op: char, a: &Measured, b: &Measured) -> Result<Measured, String> {
-    let (b_value, unit) = match (op, &a.unit, &b.unit) {
-        ('+' | '-', Unit::Of { base: x, scale: sx }, Unit::Of { base: y, scale: sy }) => {
-            if x != y {
-                return Err(format!(
-                    "the units {x:?} and {y:?} differ: only quantities of one unit are summed or \
-                     taken from one another"
-                ));
-            }
-            (b.value * sy / sx, a.unit.clone())
+/// The powers of a product or quotient of units, and the factor of their
+/// scale. A label (`sensors`) beside a known unit is a count of it and drops
+/// out, so `3 sensors * 40 mA` is milliamperes.
+fn combine(op: char, (a, scale_a): Quantity<'_>, (b, scale_b): Quantity<'_>) -> Unit {
+    let sign = if op == '*' { 1 } else { -1 };
+    let physical = |powers: &Powers| powers.keys().any(|name| is_physical(name));
+    let mut powers = Powers::new();
+    if physical(a) || !physical(b) {
+        for (name, power) in a {
+            *powers.entry(name.clone()).or_insert(0) += power;
         }
-        (_, Unit::Derived, _) | (_, _, Unit::Derived) => (b.value, Unit::Derived),
-        ('+' | '-' | '*' | '/', Unit::Of { .. }, Unit::Constant) => (b.value, a.unit.clone()),
-        ('+' | '-' | '*', Unit::Constant, Unit::Of { .. }) => (b.value, b.unit.clone()),
-        (_, Unit::Constant, Unit::Constant) => (b.value, Unit::Constant),
-        _ => (b.value, Unit::Derived),
+    }
+    if physical(b) || !physical(a) {
+        for (name, power) in b {
+            *powers.entry(name.clone()).or_insert(0) += sign * power;
+        }
+    }
+    powers.retain(|_, power| *power != 0);
+    let scale = if op == '*' {
+        scale_a * scale_b
+    } else {
+        scale_a / scale_b
     };
-    let a = a.value;
-    let b = b_value;
+    Unit::Of { powers, scale }
+}
+
+/// The two values of `a op b` on one footing, and the unit of the result: a
+/// sum or difference takes the second quantity in the first's unit (`40 mA +
+/// 2 A` is 2040 mA) and refuses units that differ; a product or quotient
+/// carries the units of both, a count scaling a quantity without changing its
+/// unit, and units that cancel leave the pure number they are (`2 A / 40 mA`
+/// is 50).
+fn join(op: char, a: &Measured, b: &Measured) -> Result<(f64, f64, Unit), String> {
+    let (powers_a, scale_a, powers_b, scale_b) = match (&a.unit, &b.unit) {
+        (Unit::Constant, Unit::Constant) => return Ok((a.value, b.value, Unit::Constant)),
+        (Unit::Of { .. }, Unit::Constant) => return Ok((a.value, b.value, a.unit.clone())),
+        (Unit::Constant, Unit::Of { powers, scale }) if op != '/' => {
+            return Ok((
+                a.value,
+                b.value,
+                Unit::Of {
+                    powers: powers.clone(),
+                    scale: *scale,
+                },
+            ));
+        }
+        (Unit::Constant, Unit::Of { powers, scale }) => (&Powers::new(), 1.0, powers, *scale),
+        (
+            Unit::Of {
+                powers: powers_a,
+                scale: scale_a,
+            },
+            Unit::Of {
+                powers: powers_b,
+                scale: scale_b,
+            },
+        ) => (powers_a, *scale_a, powers_b, *scale_b),
+    };
+    if matches!(op, '+' | '-') {
+        if powers_a != powers_b {
+            return Err(format!(
+                "the units {:?} and {:?} differ: only quantities of one unit are summed or taken \
+                 from one another",
+                describe(powers_a),
+                describe(powers_b)
+            ));
+        }
+        return Ok((a.value, b.value * scale_b / scale_a, a.unit.clone()));
+    }
+    match combine(op, (powers_a, scale_a), (powers_b, scale_b)) {
+        Unit::Of { powers, .. } if powers.is_empty() => {
+            Ok((a.value * scale_a, b.value * scale_b, Unit::Constant))
+        }
+        unit => Ok((a.value, b.value, unit)),
+    }
+}
+
+/// `a op b`, the units joined ([`join`]).
+fn apply(op: char, a: &Measured, b: &Measured) -> Result<Measured, String> {
+    let (a, b, unit) = join(op, a, b)?;
     let trivial = |why: &str| Err(format!("a trivial step ({a} {op} {b}): {why}"));
     let same = (a - b).abs() < 1e-9;
     let value = match op {
@@ -476,12 +689,8 @@ pub fn check(
     sections: &[String],
     question: &str,
 ) -> Result<(), String> {
-    let wanted = reference
-        .trim()
-        .parse::<f64>()
-        .ok()
-        .filter(|n| n.is_finite())
-        .ok_or_else(|| format!("{reference:?} is not a number"))?;
+    let (wanted, reference) =
+        reference_number(reference).ok_or_else(|| format!("{reference:?} is not a number"))?;
     let Some(working) = working.map(str::trim).filter(|w| !w.is_empty()) else {
         return Err(format!(
             "{reference} comes with no working: state in `working` the expression over quoted \
@@ -507,7 +716,7 @@ pub fn check(
     };
     let mut tally = Tally::default();
     let reading = Reading {
-        constants: allowed_constants(question),
+        constants: allowed_constants(question, named.percentage),
         sections,
         question,
         average: named.average,
@@ -533,8 +742,7 @@ pub fn check(
             named.name, named.word
         ));
     }
-    let close = (result - wanted).abs() <= tolerance(reference);
-    if !close {
+    if (result - wanted).abs() > tolerance(&reference) {
         return Err(format!("the working gives {result}, not {reference}"));
     }
     Ok(())
