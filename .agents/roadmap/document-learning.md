@@ -1353,6 +1353,99 @@ Each fix has a spec written first and seen failing on the code before it.
   Red: `thinking::a_model_is_asked_not_to_think_unless_the_run_or_its_connection_says_so`
   (`Thinking { on: true, stated: false }` for a run asked to think).
 
+### Defects the fifth expert review found
+
+Each fix has a spec written first and seen failing on the code before it.
+
+- **The derived-number search accepted almost any number.** On a datasheet
+  paragraph of 18 operands the review measured 81% of the integers 1..1000
+  accepted as derived for "What is the sum of the two?", 88% with no named
+  operation and 98% of one-decimal values (any expression containing the named
+  operation passed, a question naming none accepted anything, every scale was
+  tried, a decimal reference matched to half its last place), and it refused
+  correct forms (an average, a percent change, "3 packs of 200 Wh", "how many
+  times larger"). The search is deleted. The proposal now carries its working,
+  `working`: an expression of `+ - * /` and parentheses over quotes and
+  constants (`('40 mA' + '900 mA') / 2`). Admission (`tasks/arithmetic.rs`)
+  needs every quote word for word in the cited sections or the question,
+  holding one number and cutting none short (`5` is not in `250` or `UART-2`);
+  a constant to be a count the question names, 100 for a percentage, or a unit
+  factor; no trivial operation and at least two quoted numbers; the last
+  operation to be one the question names (a total is a sum or a product, an
+  average and "how many times" are quotients, a percentage a product or a
+  quotient), a question naming none being refused; and the result to equal the
+  reference at the precision the reference states. Numbers in a quote or the
+  question are read with both ends of a range (`5V-12V`), exponents (`1e6`),
+  scale words (`2 million`) and thin or plain space thousands separators
+  (`1 000 000`). A result equal to an incidental number of the sections ("Section 3")
+  is no longer a lookup, and no operand is dropped past a bound. The arithmetic
+  brief asks for `working` and the schema carries it as one string with no
+  description, since the reply schema is part of every request's size. Red
+  (`working` accepted and unused, the search deciding):
+  `task_references::a_derived_number_is_admitted_only_on_working_that_evaluates_to_it`
+  (`["21", "21", "940", "940"]` admitted for `["940"]`: no working, working that
+  evaluates to another number, a fabricated quote),
+  `an_average_a_percent_change_a_total_of_packs_and_a_times_larger_are_admitted_with_their_working`
+  (`["600"]` of four), `a_result_equal_to_an_incidental_number_of_the_sections_is_still_derived`
+  (refused as stated), `arithmetic::tests::a_range_keeps_both_ends_and_a_number_is_read_as_written`
+  (`[5.0]` for `[5.0, 12.0]`), `task_kinds::the_arithmetic_brief_asks_for_a_computation_and_not_a_lookup`.
+  The standard catalogue's request over a 4096-token context was already over
+  that context before this change (4124 needed tokens against 4096 in
+  `generation_request::every_kind_of_the_standard_catalogue_is_asked_in_a_request_that_fits_a_small_context`
+  and two `window_refusals` specs); the arithmetic brief is now the longest of
+  the catalogue and adds about 100 tokens to it.
+- **The private-network reasoning guard failed every call with a false reason.**
+  The guard held a model to closed reasoning on a private network without the
+  control having been sent, so its failure blamed a control the server was never
+  given. The control is now sent wherever the guard applies (a brain server, and
+  an OpenAI-compatible server on this machine or a private network by its
+  address), and the guard is `!thinks() && sends_thinking_control()`. The
+  failure names `thinking: true` and `thinking: false` on the connection. A host
+  of the local network addressed by name is taken to be hosted and is sent the
+  control, and held to it, only when the connection or the run states `thinking`;
+  the documentation says so. Red:
+  `selection::tests::a_server_on_the_local_network_is_held_to_closed_reasoning_at_the_default`
+  (guard true, control not sent),
+  `an_openai_compatible_server_is_asked_whether_to_reason_only_where_it_is_ours_or_the_caller_says_so`
+  (no control to `192.168.1.20`), `reasoning::tests::the_failure_lists_the_connection_settings_that_end_it`.
+- **Monitoring was described and modelled as selecting only with a patience.**
+  Brain exports the best evaluation whenever `eval_every` is above 0, so the
+  report's `monitoring_skipped` text no longer says the last step is exported
+  where the run evaluates, and the scripted training service evaluates the last
+  step whenever the run evaluates, patience or not. Red:
+  `brain_trainer::a_handful_of_validation_records_is_watched_but_never_stops_the_run`
+  (text said "exports the last step"),
+  `served_train_monitoring::a_fine_tune_that_evaluates_selects_and_takes_its_last_step_without_a_patience`
+  (evaluations at 2, 4, 6 where 2, 4, 6, 7 were expected).
+- **A base that passes no anchor task drew 2048 replay tasks.** They would be
+  the same few answers drawn many times over, and the replay is likely empty.
+  The draw is now the target (`ceil(share / (1 - share) * records)`), and its
+  report says the replay is likely empty and training unprotected. Red:
+  `document_replay::a_base_that_passes_none_of_the_replayed_kind_draws_the_target_and_says_so`
+  (1844 tasks for a target of 2).
+- **A replay kind the retention anchors hold none of failed only at the replay
+  draw.** The anchors draw `arithmetic` and `format` turn about, so one anchor
+  holds `arithmetic` only; the plan check of `task.anchor` now refuses a draw
+  that names a kind the held-out anchors hold none of. Red:
+  `document_replay::a_replay_of_a_kind_the_retention_anchors_hold_none_of_is_refused_at_the_plan`.
+- **`knowledge.assessment@1` was changed in place** (parameters removed,
+  inputs required). `@1` is restored as it was (it builds and answers the
+  retention anchors from a `seed` and a count of `anchors`), and the version that
+  takes the anchors and the base's answers to them as inputs is
+  `knowledge.assessment@2`, which `learning.documents@1` runs; a spec holds that
+  the base's answers are asked with the assessment's `attempts` and
+  `deadline_seconds`. Red:
+  `document_workflows::the_assessment_that_takes_the_base_answers_to_the_anchors_is_a_new_version`
+  (no `@2`).
+- **A `window_bytes` below a section's framing cut sections into one-byte
+  pieces.** The policy and the plan check of `task.generate` refuse a window
+  below `LEAST_WINDOW_BYTES` (256). Red:
+  `generation_calls::a_window_too_small_to_show_a_section_is_refused`,
+  `document_workflows::a_window_too_small_to_show_a_section_is_refused_when_the_plan_is_made`.
+- **An unreadable validation file was treated as empty.** The trainer now fails
+  naming the file; an empty file is still the case of no records. Red:
+  `brain_trainer::a_validation_file_that_cannot_be_read_fails_the_run_naming_it`.
+
 ## The two paths every change is held to
 
 - **GPU-free smoke (minutes, in `make test`).** The factory tests on scripted
@@ -1382,6 +1475,10 @@ Each fix has a spec written first and seen failing on the code before it.
 
 ## Open
 
+- Not verified on a real run: the fifth review's fixes were made against scripted
+  models. The next run's `calls.jsonl` shows how many arithmetic proposals carry
+  a `working` that evaluates and how many are refused as not derived, and whether
+  the teacher quotes one number at a time.
 - Not verified on a real run: the fourth review's fixes were made against scripted
   models. The next run's `calls.jsonl` shows whether `queued_ms` and `elapsed_ms`
   now separate a slow request from one that waited, and its training report
