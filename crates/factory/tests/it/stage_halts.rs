@@ -237,3 +237,27 @@ stages:
         "nothing trained"
     );
 }
+
+/// A stage the schedule leaves over, with a dependency that neither completed
+/// nor halted, fails naming what it waited for rather than ending the run as
+/// if it had nothing to do. The compiler never plans one, so the plan is
+/// edited after it was compiled.
+#[test]
+fn a_stage_waiting_for_what_never_ran_fails_naming_it() {
+    let repo = Repo::new();
+    repo.write("seed/seed.txt", "seed");
+    let mut resolved = resolved(&repo, &recipe("test.silent"));
+    let free = resolved
+        .plan
+        .stages
+        .iter_mut()
+        .find(|stage| stage.key == "free")
+        .unwrap();
+    free.depends_on.push("ghost".into());
+    let dir = tempfile::tempdir().unwrap();
+    let failure = run(&resolved, dir.path()).unwrap_err().to_string();
+    assert!(
+        failure.contains("free") && failure.contains("never ran") && failure.contains("ghost"),
+        "{failure}"
+    );
+}

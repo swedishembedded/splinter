@@ -66,20 +66,23 @@ impl Compiler<'_> {
     }
 
     /// Refuses a plan in which a stage depends on an id that is no compiled
-    /// stage above it: the scheduler would never find it ready.
+    /// stage above it: the scheduler would never find it ready. A recipe
+    /// already refused for what a stage binds (a stage a false `when:` left
+    /// out, a port that is not there) is not refused a second time for the
+    /// dependency that binding names.
     pub(super) fn refuse_unknown_dependencies(&mut self) {
-        let mut seen = std::collections::BTreeSet::new();
-        for stage in &self.stages {
-            for dependency in &stage.depends_on {
-                if !seen.contains(dependency.as_str()) {
-                    self.problems.push(format!(
-                        "stage {}: depends on {dependency}, which is no stage above it",
-                        stage.id
-                    ));
-                }
-            }
-            seen.insert(stage.id.as_str());
+        if !self.problems.is_empty() {
+            return;
         }
+        let refused = crate::plan::unordered(
+            self.stages
+                .iter()
+                .map(|stage| (stage.id.as_str(), stage.depends_on.as_slice())),
+        );
+        self.problems
+            .extend(refused.into_iter().map(|(id, dependency)| {
+                format!("stage {id}: depends on {dependency}, which is no stage above it")
+            }));
     }
 
     /// Every stage served a champion of this run (`champion:.#STAGE`) made
@@ -115,5 +118,74 @@ impl Compiler<'_> {
                 }
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use serde_json::json;
+
+    use super::*;
+    use crate::registry::Registry;
+
+    fn compiled(id: &str, depends_on: &[&str]) -> super::super::CompiledStage {
+        super::super::CompiledStage {
+            id: id.into(),
+            operation: "test.op".into(),
+            revision: 1,
+            inputs: BTreeMap::new(),
+            params: json!({}),
+            foreach: None,
+            concurrency: 1,
+            concurrency_stated: false,
+            tolerate_failed_items: None,
+            depends_on: depends_on.iter().map(|d| (*d).to_owned()).collect(),
+            after: Vec::new(),
+            models: Vec::new(),
+        }
+    }
+
+    /// The problems the refusal states over `stages`, listed as given.
+    fn refusals(stages: Vec<super::super::CompiledStage>, earlier: &[&str]) -> Vec<String> {
+        let registry = Registry::default();
+        let load = |_: &str| -> Result<String, String> { Err("no files".into()) };
+        let mut compiler = Compiler {
+            registry: &registry,
+            load: &load,
+            stages,
+            ports: BTreeMap::new(),
+            aliases: BTreeMap::new(),
+            left_out: Default::default(),
+            dropped: Default::default(),
+            inputs: BTreeMap::new(),
+            problems: earlier.iter().map(|p| (*p).to_owned()).collect(),
+        };
+        compiler.refuse_unknown_dependencies();
+        compiler.problems
+    }
+
+    #[test]
+    fn a_dependency_that_is_no_stage_above_the_stage_is_refused() {
+        let ordered = vec![compiled("a", &[]), compiled("b", &["a"])];
+        assert!(refusals(ordered, &[]).is_empty());
+
+        let unknown = vec![compiled("a", &[]), compiled("b", &["ghost"])];
+        assert_eq!(
+            refusals(unknown, &[]),
+            ["stage b: depends on ghost, which is no stage above it"]
+        );
+
+        let later = vec![compiled("a", &["b"]), compiled("b", &[])];
+        assert_eq!(
+            refusals(later, &[]),
+            ["stage a: depends on b, which is no stage above it"]
+        );
+    }
+
+    #[test]
+    fn a_recipe_already_refused_is_not_refused_again_for_the_dependency_of_its_refusal() {
+        let unknown = vec![compiled("a", &[]), compiled("b", &["ghost"])];
+        let earlier = "stage b: files: stage ghost is left out (its `when:` is false)";
+        assert_eq!(refusals(unknown, &[earlier]), [earlier]);
     }
 }

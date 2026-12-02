@@ -119,6 +119,28 @@ pub struct Plan {
     pub stages: Vec<PlannedStage>,
 }
 
+/// The dependencies, as (stage, dependency) pairs, that no stage above the
+/// stage that names them has: an unknown id and a stage listed later alike,
+/// which the scheduler would never find ready. `stages` is each stage's id
+/// with the ids it depends on, in listed order.
+pub(crate) fn unordered<'a>(
+    stages: impl IntoIterator<Item = (&'a str, &'a [String])>,
+) -> Vec<(&'a str, &'a str)> {
+    let mut above = BTreeSet::new();
+    let mut refused = Vec::new();
+    for (id, depends_on) in stages {
+        refused.extend(
+            depends_on
+                .iter()
+                .map(String::as_str)
+                .filter(|dependency| !above.contains(dependency))
+                .map(|dependency| (id, dependency)),
+        );
+        above.insert(id);
+    }
+    refused
+}
+
 impl Plan {
     /// The stage with `key`.
     #[must_use]
@@ -137,12 +159,12 @@ impl Plan {
     /// Whether every stage comes after all it depends on.
     #[must_use]
     pub fn is_ordered(&self) -> bool {
-        let mut seen = BTreeSet::new();
-        self.stages.iter().all(|stage| {
-            let ok = stage.depends_on.iter().all(|d| seen.contains(d.as_str()));
-            seen.insert(stage.key.as_str());
-            ok
-        })
+        unordered(
+            self.stages
+                .iter()
+                .map(|stage| (stage.key.as_str(), stage.depends_on.as_slice())),
+        )
+        .is_empty()
     }
 
     /// Every stage that depends on `key`, directly or not.
