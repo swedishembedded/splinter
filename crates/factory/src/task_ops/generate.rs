@@ -353,10 +353,14 @@ fn generate(call: &Call<'_>, abort: &Abort) -> Result<Outcome, String> {
         let mut windows_asked = 0;
         while let Some(window) = pending.pop_front() {
             // Windows are queued within `max_requests` (the document's own
-            // and every split of a refusal), so this stops nothing the
-            // queueing did not already bound; it keeps the limit, and the
-            // record of what it left, if a queued window ever outruns it.
+            // and every split of a refusal), so a queued window never
+            // outruns it. A build that did would otherwise ask past the
+            // limit: it stops here and records what the limit left.
             if p.max_requests.is_some_and(|most| windows_asked >= most) {
+                debug_assert!(
+                    false,
+                    "a window was queued beyond max_requests, which the queueing bounds"
+                );
                 leave_unasked(
                     &document,
                     std::iter::once(window).chain(pending.drain(..)),
