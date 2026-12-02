@@ -24,7 +24,7 @@ use splinter_factory::registry::{OperationSpec, Registry};
 use splinter_factory::resolve::{resolve_with, Resolved};
 use splinter_factory::run::{Factory, RunError, RunManifest, Services};
 
-use crate::fakes::{FakeBackend, Outcome as Trial};
+use crate::fakes::{FakeBackend, FakeTrainer, Outcome as Trial};
 use crate::repo::{connections, Repo};
 
 /// `test.declares` and `test.silent`: copy nothing, write a product, and
@@ -105,10 +105,18 @@ fn resolved(repo: &Repo, recipe: &str) -> Resolved {
 }
 
 fn run(resolved: &Resolved, dir: &Path) -> Result<RunManifest, RunError> {
+    run_with(resolved, dir, None)
+}
+
+fn run_with(
+    resolved: &Resolved,
+    dir: &Path,
+    trainer: Option<&FakeTrainer>,
+) -> Result<RunManifest, RunError> {
     let backend = FakeBackend::with(Trial::Pass);
     let services = Services {
         backend: &backend,
-        trainer: None,
+        trainer: trainer.map(|t| t as &dyn splinter_factory::training::Trainer),
         models: None,
         variables: None,
         online: None,
@@ -185,5 +193,47 @@ stages:
     assert_eq!(
         keys(&manifest),
         ["made", "book.first", "book.second", "last"]
+    );
+}
+
+/// A trainer below its `min_records` ends the run at its datasets on its own,
+/// not through a `dataset.floor` stage: the stage waiting `after` it is blocked
+/// and the run reports the halt.
+#[test]
+fn a_trainer_below_its_record_floor_blocks_the_stages_waiting_after_it() {
+    let repo = Repo::new();
+    repo.write("seed/seed.txt", "seed");
+    repo.write(
+        "records/train.jsonl",
+        r#"{"messages":[{"role":"user","content":"do it","train":false},{"role":"assistant","content":"done","train":true}],"tools":[],"metadata":{"group":"g"}}
+"#,
+    );
+    // seed: a recipe states every seed; the fake trainer draws nothing from them.
+    let recipe = "schema: splinter.recipe/v2
+name: trainer_halts
+inputs:
+  seed: { kind: files, path: seed }
+  records: { kind: files, path: records }
+models:
+  student: \"brain:Qwen/Qwen3-4B\"
+stages:
+  - { id: text, uses: dataset.import, inputs: { records: $inputs.records }, with: { target: student } }
+  - { id: lora, uses: model.train, inputs: { dataset: $stages.text.dataset }, with: { base: student, method: lora, params: { rank: 8 }, seed: 1, min_records: 1000 } }
+  - { id: waits, uses: test.silent, after: [lora], inputs: { text: $inputs.seed } }
+";
+    let trainer = FakeTrainer::default();
+    let dir = tempfile::tempdir().unwrap();
+    let manifest = run_with(&resolved(&repo, recipe), dir.path(), Some(&trainer)).unwrap();
+    assert_eq!(keys(&manifest), ["text", "lora"]);
+    assert_eq!(manifest.halted.len(), 1, "{:?}", manifest.halted);
+    assert_eq!(manifest.halted[0].stage, "lora");
+    assert!(
+        manifest.halted[0].reason.contains("1000"),
+        "{}",
+        manifest.halted[0].reason
+    );
+    assert!(
+        trainer.trained.lock().unwrap().is_empty(),
+        "nothing trained"
     );
 }

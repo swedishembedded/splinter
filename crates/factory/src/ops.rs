@@ -440,6 +440,10 @@ struct Builtin<P> {
     /// Raised whenever what the operation decides or writes changes, so a
     /// product an earlier revision computed is never reused as this one's.
     revision: u32,
+    /// Whether the product may say that it ended the run where it stood
+    /// (a `halted.json` file): a trainer below its record floor commits no
+    /// candidate and says so.
+    may_halt: bool,
     summary: &'static str,
     inputs: Vec<Port>,
     output: Port,
@@ -449,9 +453,8 @@ struct Builtin<P> {
 }
 
 impl<P: JsonSchema + DeserializeOwned + Send + Sync> OperationSpec for Builtin<P> {
-    /// A trainer below its record floor commits no candidate and says so.
     fn may_halt(&self) -> bool {
-        self.name == names::TRAIN
+        self.may_halt
     }
 
     fn descriptor(&self) -> OperationDescriptor {
@@ -512,6 +515,7 @@ pub fn registry() -> Registry {
         .with(crate::env_ops::Qualify)
         .with(Builtin::<PinParams> {
             name: names::PIN,
+            may_halt: false,
             revision: 1,
             summary: "pin a collection's tasks (one split) into the run",
             inputs: vec![port("collection", ArtifactKind::Files)],
@@ -522,6 +526,7 @@ pub fn registry() -> Registry {
         })
         .with(Builtin::<AttemptParams> {
             name: names::ATTEMPTS,
+            may_halt: false,
             revision: 1,
             summary: "agents attempt tasks; every attempt graded by the one classifier",
             inputs: vec![
@@ -552,6 +557,7 @@ pub fn registry() -> Registry {
         })
         .with(Builtin::<ImportParams> {
             name: names::IMPORT,
+            may_halt: false,
             revision: 1,
             summary: "the trials of Harbor jobs run elsewhere, matched to the pinned tasks and \
                       graded by the one classifier; runs nothing",
@@ -569,6 +575,7 @@ pub fn registry() -> Registry {
         })
         .with(Builtin::<ImportDatasetParams> {
             name: names::IMPORT_DATASET,
+            may_halt: false,
             revision: 1,
             summary: "training records made elsewhere (a directory of train.jsonl and \
                       validation.jsonl), carried over unchanged as a dataset",
@@ -580,6 +587,7 @@ pub fn registry() -> Registry {
         })
         .with(Builtin::<ExtendDatasetParams> {
             name: names::EXTEND_DATASET,
+            may_halt: false,
             revision: 1,
             summary: "new verified records added to an existing dataset only when they are a \
                       new solution of their task, a task's side never changing",
@@ -594,6 +602,7 @@ pub fn registry() -> Registry {
         })
         .with(Builtin::<MutateParams> {
             name: names::MUTATE,
+            may_halt: false,
             revision: 1,
             summary: "a revision of a repository made into Harbor tasks by its own tests",
             inputs: Vec::new(),
@@ -604,6 +613,7 @@ pub fn registry() -> Registry {
         })
         .with(Builtin::<HarnessSearchParams> {
             name: names::HARNESS_SEARCH,
+            may_halt: false,
             revision: 2,
             summary: "candidates from a harness's mutation space, each run on the tasks; the \
                       one that verifiably beats the baseline",
@@ -615,6 +625,7 @@ pub fn registry() -> Registry {
         })
         .with(Builtin::<TextDatasetParams> {
             name: names::TEXT_DATASET,
+            may_halt: false,
             revision: 3,
             summary:
                 "documents as a continued-pretraining dataset, each text once, cut to fit a block",
@@ -626,6 +637,7 @@ pub fn registry() -> Registry {
         })
         .with(Builtin::<ProjectParams> {
             name: names::PROJECT,
+            may_halt: false,
             revision: 1,
             summary: "project attempts, or answers made in process, into training records",
             inputs: vec![
@@ -651,6 +663,7 @@ pub fn registry() -> Registry {
         })
         .with(Builtin::<TrainParams> {
             name: names::TRAIN,
+            may_halt: true,
             revision: 1,
             summary: "train one candidate from a base through the training engine",
             inputs: vec![
@@ -676,6 +689,7 @@ pub fn registry() -> Registry {
         })
         .with(Builtin::<EvaluationParams> {
             name: names::EVALUATION,
+            may_halt: false,
             revision: 1,
             summary: "evaluate a candidate against a baseline under an evaluation plan",
             inputs: vec![
@@ -692,6 +706,7 @@ pub fn registry() -> Registry {
         })
         .with(Builtin::<PromotionParams> {
             name: names::PROMOTION,
+            may_halt: false,
             revision: 2,
             summary: "record every decision and promote the best improved candidate",
             inputs: vec![Port {
