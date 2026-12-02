@@ -21,7 +21,8 @@ What is particular to this machine and not to a run lives in one file,
 `connections:` (how each model is reached: protocol, URL, the file that
 holds the credential as `file:/ABSOLUTE/PATH`, never the credential, and
 `slots`, how many requests the server decodes together, which bounds what a
-run asks it at once; two connections that reach one server, whatever the case
+run asks it at once, and `thinking`, whether its models reason before they
+answer (`--thinking` when not stated, off by default); two connections that reach one server, whatever the case
 of the host, a default port left out, `localhost` for the loopback address, a
 trailing slash or the `/v1` base, are refused when they state different
 `slots`, while any other path on a host, such as `/model-a/v1` beside
@@ -231,7 +232,7 @@ splinter jobs reconcile
 | `--assistant-model REF` | The stronger model that plans, writes tasks, teaches, judges and reads sentences when the command names none (default: none, the policy plays its roles; see [Roles](#roles)). |
 | `--judge-model REF` | The model that judges what only a judge can decide (default: the assistant). |
 | `--front-door-model REF` | The model that reads sentences (default: the assistant). |
-| `--thinking` | Lets local models reason before they answer. Off, a reasoning model is asked with its reasoning block closed, so every reply is the answer and comes at once; training renders its answers the same way. |
+| `--thinking` | Lets models reason before they answer, in every role of a run (policy, teacher, judge, generator, candidate). Off, a reasoning model is asked with its reasoning block closed (`chat_template_kwargs.enable_thinking: false` on every request to a brain server or any OpenAI-compatible server but OpenAI's own API), so every reply is the answer and comes at once; training renders its answers the same way. A connection's own `thinking: true` or `false` overrides the flag for the models reached through it. The setting is part of what a stage's product is identified by and of the connections a run pins, so a run asked to think does not reuse the products of one that was not. |
 | `--min-calibration-controls N` | The fewest controls a judge is measured on before its verdicts count (default 16). |
 | `--allow-remote` | Permits models reached over the network. |
 | `--docker PATH`, `--workspace-image IMAGE` | A docker client and a digest-pinned image: an agent's commands then run in a container with no network. |

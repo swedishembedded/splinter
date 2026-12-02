@@ -294,9 +294,11 @@ pub struct Global {
     /// attempt. The server draws its own when not given.
     #[arg(long, global = true, value_name = "SEED")]
     pub sampling_seed: Option<u64>,
-    /// Let a model served on this machine reason before it answers (the
-    /// request says so); without it the server is asked for no reasoning
-    /// block. Recorded with the attempt.
+    /// Let a model reason before it answers (the request says so); without
+    /// it the server is asked for no reasoning block. Covers every model the
+    /// run calls, whatever its role, except where a connection's own
+    /// `thinking` says otherwise. Recorded with the attempt and in the run's
+    /// pinned connections.
     #[arg(long, global = true)]
     pub thinking: bool,
     /// With --thinking: the most tokens the model may think in one response;

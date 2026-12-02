@@ -1,0 +1,105 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright (c) 2026 Martin Schröder <info@swedishembedded.com>
+//
+// Swedish Embedded AB implements learning pipelines whose model calls are
+// asked the same way every time, for its clients. If your team needs
+// expertise in running reasoning models in data pipelines without paying for
+// their reasoning on every request, you can procure our services by sending
+// an email to info@swedishembedded.com.
+
+//! Whether a model reasons before it answers is a setting of the connection
+//! it is reached through, stated in the connections a run pins, handed to the
+//! host with every model it is asked for, and part of what a stage's product
+//! is identified by: a run asked to think is not a run asked not to.
+
+use std::sync::Mutex;
+
+use splinter_agent::solve::Model;
+use splinter_core::factory::execution::ModelBinding;
+use splinter_factory::connections::Connections;
+use splinter_factory::execute::Models;
+
+use crate::repo::{connections, CONNECTIONS};
+use crate::teacher_judge::{author, docs, recipe, run_on, student, Roles, MODELS};
+
+/// The roles of a classroom, each connection asked for recorded with the
+/// thinking it was asked with.
+struct Recording {
+    roles: Roles,
+    asked: Mutex<Vec<(String, bool)>>,
+}
+
+impl Models for Recording {
+    fn model(&self, binding: &ModelBinding, thinking: bool) -> Result<Model, String> {
+        self.asked
+            .lock()
+            .unwrap()
+            .push((binding.connection.clone(), thinking));
+        let model = self.roles.model(binding, thinking)?;
+        Ok(model.with_thinking(thinking))
+    }
+}
+
+fn recording() -> Recording {
+    Recording {
+        roles: Roles::new([("org/author", author()), ("org/student", student())]),
+        asked: Mutex::default(),
+    }
+}
+
+/// The recipe of one generating stage, whose model is on `hosted`.
+fn generating() -> String {
+    recipe(MODELS, "").replace("KIND", "recall")
+}
+
+/// What the generator's model was asked with when a run over `connections`
+/// generated, and the digest of the stage that did.
+fn generated_over(connections: Connections) -> (Vec<(String, bool)>, String, String) {
+    let roles = recording();
+    let (_dir, result) = run_on(&docs(), &generating(), connections, &roles, None);
+    let manifest = result.unwrap();
+    let stage = manifest
+        .stages
+        .iter()
+        .find(|s| s.key == "generated")
+        .unwrap()
+        .stage
+        .to_string();
+    let asked = roles.asked.lock().unwrap().clone();
+    (asked, stage, manifest.lock.connections.to_string())
+}
+
+#[test]
+fn a_model_is_asked_not_to_think_unless_the_run_or_its_connection_says_so() {
+    let (off, ..) = generated_over(connections().with_default_thinking(false));
+    assert_eq!(off, [("hosted".to_owned(), false)]);
+
+    let (on, ..) = generated_over(connections().with_default_thinking(true));
+    assert_eq!(on, [("hosted".to_owned(), true)]);
+
+    // A connection's own setting beats the run's, either way.
+    let own = |thinking: bool| {
+        Connections::parse(&CONNECTIONS.replace(
+            "protocol: openai, url: \"https://example.invalid/v1\"",
+            &format!("protocol: openai, thinking: {thinking}, url: \"https://example.invalid/v1\""),
+        ))
+        .unwrap()
+    };
+    let (kept_off, ..) = generated_over(own(false).with_default_thinking(true));
+    assert_eq!(kept_off, [("hosted".to_owned(), false)]);
+    let (kept_on, ..) = generated_over(own(true).with_default_thinking(false));
+    assert_eq!(kept_on, [("hosted".to_owned(), true)]);
+}
+
+#[test]
+fn thinking_is_part_of_the_stage_identity_and_of_the_pinned_connections() {
+    let (_, off_stage, off_lock) = generated_over(connections().with_default_thinking(false));
+    let (_, on_stage, on_lock) = generated_over(connections().with_default_thinking(true));
+    assert_ne!(off_stage, on_stage, "the same product for both settings");
+    assert_ne!(
+        off_lock, on_lock,
+        "the lock does not say how models are asked"
+    );
+    let (_, again, _) = generated_over(connections().with_default_thinking(false));
+    assert_eq!(off_stage, again, "the same setting is the same product");
+}

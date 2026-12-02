@@ -331,9 +331,9 @@ impl Script {
 
 /// A scratch home whose machine configuration reaches the scripted endpoint,
 /// beside a directory of documents and what the scripted services keep.
-struct World {
-    root: PathBuf,
-    endpoint: ScriptedEndpoint,
+pub(crate) struct World {
+    pub(crate) root: PathBuf,
+    pub(crate) endpoint: ScriptedEndpoint,
     held: Arc<AtomicBool>,
     release: Arc<AtomicBool>,
     tally: Arc<Tally>,
@@ -346,7 +346,7 @@ fn write(path: &Path, text: &str) {
 
 impl World {
     /// `hold_at`: hold the `n`th request of the base student.
-    fn new(name: &str, hold_at: Option<usize>) -> Self {
+    pub(crate) fn new(name: &str, hold_at: Option<usize>) -> Self {
         let root = std::env::temp_dir().join(format!(
             "splinter-documents-cli-{name}-{}",
             std::process::id()
@@ -419,7 +419,7 @@ impl World {
     }
 
     /// The arguments of the one command, the documents and the models.
-    fn learn(&self, out: &Path, extra: &[String]) -> Vec<String> {
+    pub(crate) fn learn(&self, out: &Path, extra: &[String]) -> Vec<String> {
         let mut args: Vec<String> = [
             "run",
             "std:learning.documents@1",
@@ -458,7 +458,7 @@ impl World {
         counts
     }
 
-    fn run(&self, args: &[String]) -> (i32, String) {
+    pub(crate) fn run(&self, args: &[String]) -> (i32, String) {
         let args: Vec<&str> = args.iter().map(String::as_str).collect();
         let output = self.splinter(&args).output().unwrap();
         let text = String::from_utf8_lossy(&output.stdout).into_owned()

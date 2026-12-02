@@ -101,7 +101,7 @@ fn provider_of(binding: &ModelBinding) -> &'static str {
 }
 
 impl Models for HostModels {
-    fn model(&self, binding: &ModelBinding) -> Result<Model, String> {
+    fn model(&self, binding: &ModelBinding, thinking: bool) -> Result<Model, String> {
         let provider = provider_of(binding);
         let api_key = match (&binding.token_file, &self.brain_key) {
             (Some(file), _) => BrainEndpoints::read_key(Path::new(file)).map_err(|e| {
@@ -117,6 +117,7 @@ impl Models for HostModels {
             spec: format!("{provider}/{}", binding.model),
             base_url: binding.url.clone(),
             api_key: Some(api_key),
+            thinking,
             ..RemoteModel::default()
         };
         let loaded = ModelSelection::Remote(remote)
@@ -153,12 +154,15 @@ pub enum SetupError {
 
 /// The connections a run of the task repository at `repository` uses: the
 /// repository's `connections.yaml`, each connection overridden by this
-/// machine's configuration of the same name ([`Connections::layered`]).
+/// machine's configuration of the same name ([`Connections::layered`]), and
+/// each stating whether its models reason: its own `thinking`, else the
+/// run's (`--thinking`).
 ///
 /// # Errors
 /// A file exists and is invalid.
 pub fn connections_of(config: &Config, repository: &Path) -> Result<Connections, SetupError> {
-    Ok(Connections::layered(repository, &config.factory.config)?)
+    Ok(Connections::layered(repository, &config.factory.config)?
+        .with_default_thinking(config.thinking))
 }
 
 /// This machine's settings: what it grants the task repository's operators
@@ -446,14 +450,16 @@ mod tests {
         // A fan-out over the model (a judge's calibration, a stage's items)
         // asks as many requests at once as its slots.
         let model = HostModels::default()
-            .model(&binding("hosted", Protocol::Openai))
+            .model(&binding("hosted", Protocol::Openai), false)
             .unwrap();
         assert_eq!(model.slots(), DEFAULT_ATTEMPTS_PER_ENDPOINT);
         let wide = HostModels {
             slots: 24,
             ..HostModels::default()
         };
-        let model = wide.model(&binding("brain", Protocol::Openai)).unwrap();
+        let model = wide
+            .model(&binding("brain", Protocol::Openai), false)
+            .unwrap();
         assert_eq!(model.slots(), 24);
     }
 
@@ -461,7 +467,7 @@ mod tests {
     fn a_credential_file_that_cannot_be_read_is_refused_naming_the_file() {
         let mut bound = binding("hosted", Protocol::Openai);
         bound.token_file = Some("/nonexistent/hosted.key".into());
-        let refused = HostModels::default().model(&bound).unwrap_err();
+        let refused = HostModels::default().model(&bound, false).unwrap_err();
         assert!(
             refused.contains("/nonexistent/hosted.key") && refused.contains("hosted"),
             "{refused}"

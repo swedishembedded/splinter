@@ -51,7 +51,7 @@ impl ModelProvider for Answering {
 struct Student(Arc<Answering>);
 
 impl Models for Student {
-    fn model(&self, _: &ModelBinding) -> Result<Model, String> {
+    fn model(&self, _: &ModelBinding, _thinking: bool) -> Result<Model, String> {
         Ok(Model::new(self.0.clone(), "scripted/student-1"))
     }
 }
@@ -64,7 +64,7 @@ struct Classroom {
 }
 
 impl Models for Classroom {
-    fn model(&self, binding: &ModelBinding) -> Result<Model, String> {
+    fn model(&self, binding: &ModelBinding, _thinking: bool) -> Result<Model, String> {
         let provider = if binding.model == "org/teacher" {
             &self.teacher
         } else {

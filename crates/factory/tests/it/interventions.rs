@@ -59,7 +59,7 @@ impl ModelProvider for Teacher {
 struct Teachers;
 
 impl Models for Teachers {
-    fn model(&self, _: &ModelBinding) -> Result<Model, String> {
+    fn model(&self, _: &ModelBinding, _thinking: bool) -> Result<Model, String> {
         Ok(Model::new(Arc::new(Teacher), "scripted/teacher-1"))
     }
 }
@@ -311,7 +311,7 @@ impl ModelProvider for Locator {
 struct Locators;
 
 impl Models for Locators {
-    fn model(&self, _: &ModelBinding) -> Result<Model, String> {
+    fn model(&self, _: &ModelBinding, _thinking: bool) -> Result<Model, String> {
         Ok(Model::new(Arc::new(Locator), "scripted/locator-1"))
     }
 }

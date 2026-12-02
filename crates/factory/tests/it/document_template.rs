@@ -219,14 +219,14 @@ pub(crate) struct DocumentClassroom {
 }
 
 impl Models for DocumentClassroom {
-    fn model(&self, binding: &ModelBinding) -> Result<Model, String> {
+    fn model(&self, binding: &ModelBinding, _thinking: bool) -> Result<Model, String> {
         if binding.model.contains(":candidate:") {
             return Ok(Model::new(
                 self.candidate.clone(),
                 format!("scripted/{}", binding.model),
             ));
         }
-        self.roles.model(binding)
+        self.roles.model(binding, _thinking)
     }
 }
 

@@ -87,6 +87,9 @@ pub struct Seen {
     /// The reply cap it named (`max_tokens` or `max_completion_tokens`), if
     /// it named one.
     pub max_tokens: Option<u64>,
+    /// Its thinking control (`chat_template_kwargs.enable_thinking`), if it
+    /// carried one.
+    pub thinking: Option<bool>,
     /// The role and text of every message it carried, in order.
     pub messages: Vec<(String, String)>,
 }
@@ -558,6 +561,7 @@ fn chat(stream: &mut TcpStream, shared: &Shared, body: &[u8], bearer: String) ->
         max_tokens: request["max_tokens"]
             .as_u64()
             .or_else(|| request["max_completion_tokens"].as_u64()),
+        thinking: request["chat_template_kwargs"]["enable_thinking"].as_bool(),
         messages: request["messages"]
             .as_array()
             .into_iter()

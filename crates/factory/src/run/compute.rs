@@ -250,9 +250,15 @@ impl<'f, 'a> Context<'f, 'a> {
                 }
                 _ => serve(self.factory, &self.stage.key, binding, champion.as_ref())?,
             };
+            let thinking = self
+                .factory
+                .resolved
+                .connections
+                .thinking_of(&served.connection);
             let mut model = host
-                .model(&served)
-                .map_err(|e| stage_error(&self.stage.key, format!("model role {role}: {e}")))?;
+                .model(&served, thinking)
+                .map_err(|e| stage_error(&self.stage.key, format!("model role {role}: {e}")))?
+                .with_thinking(thinking);
             // What the connection says of its server beats what the host
             // assumes of every one.
             if let Some(slots) = self
@@ -290,10 +296,26 @@ impl<'f, 'a> Context<'f, 'a> {
             .map(|(role, (b, _))| (role, b))
             .collect();
         inputs.extend(self.file_digests.iter().cloned());
+        // Whether a model reasons changes what it answers, so it is part of
+        // what the product is identified by, as the model is.
+        let thinking: BTreeMap<&String, bool> = self
+            .bindings
+            .iter()
+            .map(|(role, (b, _))| {
+                (
+                    role,
+                    self.factory.resolved.connections.thinking_of(&b.connection),
+                )
+            })
+            .collect();
+        let mut identified = json!({ "params": self.stage.params, "models": models });
+        if !thinking.is_empty() {
+            identified["thinking"] = json!(thinking);
+        }
         self.factory.identity_of(
             &self.stage.versioned_operation(),
             name,
-            json!({ "params": self.stage.params, "models": models }),
+            identified,
             inputs,
             &self.executor.implementation(),
             None,

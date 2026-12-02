@@ -88,14 +88,18 @@ struct Classroom {
 }
 
 impl Models for Classroom {
-    fn model(&self, binding: &ModelBinding) -> Result<splinter_agent::solve::Model, String> {
+    fn model(
+        &self,
+        binding: &ModelBinding,
+        _thinking: bool,
+    ) -> Result<splinter_agent::solve::Model, String> {
         if binding.model.contains(":candidate:") {
             return Ok(splinter_agent::solve::Model::new(
                 self.candidate.clone(),
                 format!("scripted/{}", binding.model),
             ));
         }
-        self.base.model(binding)
+        self.base.model(binding, _thinking)
     }
 }
 

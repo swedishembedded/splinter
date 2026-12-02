@@ -68,7 +68,7 @@ struct Fake {
 }
 
 impl Models for Fake {
-    fn model(&self, binding: &ModelBinding) -> Result<Model, String> {
+    fn model(&self, binding: &ModelBinding, _thinking: bool) -> Result<Model, String> {
         self.bound.lock().unwrap().push(binding.clone());
         Ok(Model::new(self.provider.clone(), "scripted/writer-1"))
     }
@@ -264,7 +264,7 @@ impl ModelProvider for Flaky {
 struct Serving(Arc<Flaky>);
 
 impl Models for Serving {
-    fn model(&self, _: &ModelBinding) -> Result<Model, String> {
+    fn model(&self, _: &ModelBinding, _thinking: bool) -> Result<Model, String> {
         Ok(Model::new(self.0.clone(), "flaky/writer-1"))
     }
 }

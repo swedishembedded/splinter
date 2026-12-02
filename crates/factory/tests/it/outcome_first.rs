@@ -66,7 +66,7 @@ impl ModelProvider for Author {
 struct Fake;
 
 impl Models for Fake {
-    fn model(&self, _: &ModelBinding) -> Result<Model, String> {
+    fn model(&self, _: &ModelBinding, _thinking: bool) -> Result<Model, String> {
         Ok(Model::new(Arc::new(Author), "scripted/author-1"))
     }
 }
@@ -207,7 +207,7 @@ impl ModelProvider for Proposer {
 struct ProposerModels;
 
 impl Models for ProposerModels {
-    fn model(&self, _: &ModelBinding) -> Result<Model, String> {
+    fn model(&self, _: &ModelBinding, _thinking: bool) -> Result<Model, String> {
         Ok(Model::new(Arc::new(Proposer), "scripted/proposer-1"))
     }
 }

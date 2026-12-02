@@ -129,7 +129,7 @@ impl Roles {
 }
 
 impl Models for Roles {
-    fn model(&self, binding: &ModelBinding) -> Result<Model, String> {
+    fn model(&self, binding: &ModelBinding, _thinking: bool) -> Result<Model, String> {
         self.served.lock().unwrap().push(binding.model.clone());
         let name = binding
             .model

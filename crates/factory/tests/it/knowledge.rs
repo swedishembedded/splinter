@@ -65,7 +65,7 @@ impl ModelProvider for Extractor {
 struct Extractors;
 
 impl Models for Extractors {
-    fn model(&self, _: &ModelBinding) -> Result<Model, String> {
+    fn model(&self, _: &ModelBinding, _thinking: bool) -> Result<Model, String> {
         Ok(Model::new(Arc::new(Extractor), "scripted/extractor-1"))
     }
 }

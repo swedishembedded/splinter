@@ -300,7 +300,7 @@ impl ModelProvider for Author {
 }
 
 impl Models for Author {
-    fn model(&self, _: &ModelBinding) -> Result<Model, String> {
+    fn model(&self, _: &ModelBinding, _thinking: bool) -> Result<Model, String> {
         Ok(Model::new(Arc::new(Author), "scripted/author-1"))
     }
 }

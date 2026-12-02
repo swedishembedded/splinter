@@ -52,7 +52,7 @@ struct Classroom {
 }
 
 impl Models for Classroom {
-    fn model(&self, binding: &ModelBinding) -> Result<Model, String> {
+    fn model(&self, binding: &ModelBinding, _thinking: bool) -> Result<Model, String> {
         let provider: Arc<dyn ModelProvider> = match binding.model.as_str() {
             "org/author" => author(),
             "org/tutor" => Arc::clone(&self.tutor),

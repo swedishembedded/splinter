@@ -393,7 +393,7 @@ impl Teachers {
 }
 
 impl Models for Teachers {
-    fn model(&self, binding: &ModelBinding) -> Result<Model, String> {
+    fn model(&self, binding: &ModelBinding, _thinking: bool) -> Result<Model, String> {
         self.served.lock().unwrap().push(binding.reference());
         Ok(Model::new(
             Arc::new(Teacher(self.requests.clone())),

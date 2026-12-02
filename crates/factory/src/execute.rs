@@ -153,11 +153,12 @@ pub type Variables = dyn Fn(&str) -> Option<String> + Send + Sync;
 /// supplies it, since only the host reads the credentials a connection
 /// names.
 pub trait Models: Send + Sync {
-    /// The model `binding` names.
+    /// The model `binding` names, asked with its reasoning block open when
+    /// `thinking` and closed otherwise, on every request it makes.
     ///
     /// # Errors
     /// It cannot be reached (no credential, an endpoint that refuses).
-    fn model(&self, binding: &ModelBinding) -> Result<Model, String>;
+    fn model(&self, binding: &ModelBinding, thinking: bool) -> Result<Model, String>;
 }
 
 /// What a computation came to.

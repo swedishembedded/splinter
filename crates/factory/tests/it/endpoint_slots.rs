@@ -80,7 +80,7 @@ struct Classroom {
 }
 
 impl Models for Classroom {
-    fn model(&self, binding: &ModelBinding) -> Result<Model, String> {
+    fn model(&self, binding: &ModelBinding, _thinking: bool) -> Result<Model, String> {
         if binding.model == self.served {
             let mut model = Model::new(self.server.clone(), format!("scripted/{}", binding.model));
             if let Some(limit) = self.first_response {
@@ -97,7 +97,7 @@ impl Models for Classroom {
                 return Ok(model.with_slots(self.slots.unwrap_or(1)));
             }
         }
-        self.others.model(binding)
+        self.others.model(binding, _thinking)
     }
 }
 

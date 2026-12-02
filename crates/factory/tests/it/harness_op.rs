@@ -51,7 +51,7 @@ impl ModelProvider for Summariser {
 struct Summarisers;
 
 impl Models for Summarisers {
-    fn model(&self, _: &ModelBinding) -> Result<Model, String> {
+    fn model(&self, _: &ModelBinding, _thinking: bool) -> Result<Model, String> {
         Ok(Model::new(Arc::new(Summariser), "scripted/summariser-1"))
     }
 }

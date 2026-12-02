@@ -384,6 +384,10 @@ pub struct Model {
     /// (the slots of the batching server it launched); `None` leaves the
     /// width to the reference the model is asked for by. See [`Self::slots`].
     declared_slots: Option<usize>,
+    /// Whether the model is asked with its reasoning block open: the setting
+    /// every request of its provider carries, which a caller sizing a reply
+    /// reads to leave room for the reasoning.
+    thinking: bool,
     /// The endpoint this model is limited to ([`Self::limited_by`]): it
     /// enforces [`Self::first_response`] from the moment a request is sent, so
     /// sven's own clock, which also counts the wait for the endpoint's turn,
@@ -407,9 +411,25 @@ impl Model {
             system: None,
             sampling: None,
             declared_slots: None,
+            thinking: false,
             endpoint: None,
             audit_log: None,
         }
+    }
+
+    /// This model, recorded as asked with its reasoning block open
+    /// (`thinking`) or closed. The provider carries the setting on the wire;
+    /// this is what callers that size a reply by it read ([`Self::thinks`]).
+    #[must_use]
+    pub fn with_thinking(mut self, thinking: bool) -> Self {
+        self.thinking = thinking;
+        self
+    }
+
+    /// Whether the model is asked with its reasoning block open.
+    #[must_use]
+    pub fn thinks(&self) -> bool {
+        self.thinking
     }
 
     /// This model, asked through `limits` as many requests at once as it

@@ -192,7 +192,7 @@ impl Room {
 }
 
 impl Models for Room {
-    fn model(&self, binding: &ModelBinding) -> Result<Model, String> {
+    fn model(&self, binding: &ModelBinding, _thinking: bool) -> Result<Model, String> {
         let provider = if binding.model == "org/teacher" {
             &self.teacher
         } else {

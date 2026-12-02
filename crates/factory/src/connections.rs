@@ -70,6 +70,14 @@ pub struct Connection {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[schemars(range(min = 1))]
     pub slots: Option<u32>,
+    /// Whether the models this connection reaches reason before they answer:
+    /// every request carries the setting (a reasoning model's own default is
+    /// to think, which spends a reply on its reasoning block). Unstated, the
+    /// run's own setting (`--thinking`, off by default) decides; stated, it
+    /// overrides that for this connection. Part of what a run pins, since it
+    /// changes what the models answer.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub thinking: Option<bool>,
 }
 
 /// Every connection of an installation.
@@ -312,6 +320,28 @@ impl Connections {
             layered.looked_in.push(format!("read {}", path.display()));
         }
         Ok(layered)
+    }
+
+    /// These connections with the run's own setting made each one's: a
+    /// connection that states no `thinking` takes `run_default`, so the
+    /// setting every model call is made with is stated in the connections a
+    /// run pins.
+    #[must_use]
+    pub fn with_default_thinking(mut self, run_default: bool) -> Self {
+        for connection in self.connections.values_mut() {
+            connection.thinking.get_or_insert(run_default);
+        }
+        self
+    }
+
+    /// Whether the models reached through `connection` are asked with their
+    /// reasoning open: what it states, else off.
+    #[must_use]
+    pub fn thinking_of(&self, connection: &str) -> bool {
+        self.connections
+            .get(connection)
+            .and_then(|c| c.thinking)
+            .unwrap_or(false)
     }
 
     /// The binding a worker needs for `model`.
