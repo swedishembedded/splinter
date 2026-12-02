@@ -26,7 +26,8 @@ pub const REASONED_ANYWAY: &str = "the server reasoned although the request aske
 the reply cap before an answer is written; use a server that honours the control, or let the model \
 think (--thinking, or `thinking: true` on the connection). A server on a private network, by its \
 address, is sent the control at the default; one addressed by a name is taken to be hosted and is \
-sent it only when the connection states `thinking: false` or `thinking: true`";
+sent it only when the connection states `thinking: false` or `thinking: true`, or the run is given \
+`--thinking`";
 
 /// `inner`, whose every call fails when the server streams reasoning.
 pub struct ClosedReasoning {

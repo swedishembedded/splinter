@@ -300,9 +300,9 @@ pub struct Global {
     /// run calls, whatever its role, except where a connection's own `thinking`
     /// says otherwise. Another OpenAI-compatible server, a host of the local
     /// network addressed by name included, is sent the control only when the
-    /// connection states `thinking` or this flag is given; OpenAI's
-    /// own API and Anthropic connections are not controlled. Recorded with the attempt and in the
-    /// run's pinned connections.
+    /// connection states `thinking` or this flag is given; OpenAI's own API
+    /// and Anthropic connections are not controlled. Recorded with the
+    /// attempt and in the run's pinned connections.
     #[arg(long, global = true)]
     pub thinking: bool,
     /// With --thinking: the most tokens the model may think in one response;
