@@ -46,6 +46,7 @@ mod answer;
 mod generate;
 mod gradable;
 mod grading;
+mod window_queue;
 
 use std::path::Path;
 use std::sync::Arc;
