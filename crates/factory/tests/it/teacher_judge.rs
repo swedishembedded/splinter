@@ -323,7 +323,7 @@ inputs:
   - id: generated
     uses: task.generate
     inputs: {{ documents: $inputs.docs }}
-    with: {{ model: author, kinds: [KIND] }}
+    with: {{ model: author, kinds: [KIND], sections_per_request: 3 }}
 {stages}"
     )
 }

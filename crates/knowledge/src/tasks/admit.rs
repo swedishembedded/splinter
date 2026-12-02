@@ -47,6 +47,8 @@ pub(crate) struct Proposal {
     pub(crate) runtime: Option<RuntimeEnvironment>,
     /// The digest of the prompt sent.
     pub(crate) prompt: Digest,
+    /// The most tasks the request asked for.
+    pub(crate) asked: usize,
     /// The tasks the model proposed, or why it proposed none.
     pub(crate) reply: Result<Reply, Refusal>,
 }
@@ -190,8 +192,8 @@ impl Admission {
                 runtime_record,
             };
             for (index, candidate) in parsed.tasks.into_iter().enumerate() {
-                if index >= self.policy.tasks_per_request {
-                    let detail = format!("{} tasks were asked for", self.policy.tasks_per_request);
+                if index >= proposal.asked {
+                    let detail = format!("{} tasks were asked for", proposal.asked);
                     report.reject(name, index, Rejection::OverCount, detail);
                     continue;
                 }

@@ -11,10 +11,11 @@
 //!
 //! The kinds are those of a catalogue file (`splinter.task-catalogue/v1`),
 //! pinned in the lock like every file a stage names, so a changed catalogue
-//! is a changed stage. Inside one document the sections are shown
-//! `sections_per_request` at a time at most, every window to every kind, a
-//! window being as many sections as the generator model's context holds
-//! (a section longer than that is cut at sentence ends); what a task cites is
+//! is a changed stage. Inside one document the sections are shown in windows
+//! of at most `window_bytes` (and `sections_per_request` sections when a stage
+//! says so), every window to every kind, a window being no more than the
+//! generator model's context holds (a section longer than that is cut at
+//! sentence ends); every request is timed in `calls.jsonl`; what a task cites is
 //! resolved against the whole document, which the task's item holds. Across
 //! documents, scale is `foreach`.
 
@@ -42,7 +43,7 @@ use splinter_knowledge::tasks::catalogue_file::parse;
 use splinter_knowledge::tasks::dedup::Seen;
 use splinter_knowledge::tasks::{
     CallOutcome, CallRecord, Catalogue, GenerateError, GenerationPolicy, ModelTaskGenerator,
-    SourceText, TaskKind, DEFAULT_REASONING_TOKENS, SECTIONS_PER_REQUEST,
+    SourceText, TaskKind, DEFAULT_REASONING_TOKENS,
 };
 
 use super::window_queue::{record_unasked, unshown_parts, Pending, Window};
@@ -101,11 +102,17 @@ pub struct GenerateParams {
     /// otherwise).
     #[serde(default)]
     pub tasks_per_request: Option<usize>,
-    /// The most sections of a document one request shows (3 otherwise); a
-    /// longer document is shown window by window, and a window with fewer
-    /// when the generator model's context holds no more.
+    /// The most sections of a document one request shows; as many as fit
+    /// the window's bytes otherwise. A longer document is shown window by
+    /// window, and a window with fewer sections when the generator model's
+    /// context holds no more.
     #[serde(default)]
     pub sections_per_request: Option<usize>,
+    /// The most bytes of sections one request shows
+    /// ([`splinter_knowledge::tasks::DEFAULT_WINDOW_BYTES`] otherwise): a
+    /// short document is one window, whatever its sections.
+    #[serde(default)]
+    pub window_bytes: Option<usize>,
     /// The most windows asked of one document, each a request per kind; a
     /// document with more windows is sampled from its first to its last.
     /// Every window otherwise.
@@ -162,7 +169,7 @@ impl OperationSpec for Generate {
         OperationDescriptor {
             schema: OPERATION_SCHEMA.into(),
             name: GENERATE.into(),
-            revision: 2,
+            revision: 3,
             summary: "closed-book tasks a generator proposes from documents, admitted by code"
                 .into(),
             inputs: vec![port("documents", ArtifactKind::Files, true)],
@@ -180,6 +187,7 @@ impl OperationSpec for Generate {
             ("max_requests", p.max_requests),
             ("requests_in_flight", p.requests_in_flight),
             ("tasks_per_request", p.tasks_per_request),
+            ("window_bytes", p.window_bytes),
         ];
         match nonzero.iter().find(|(_, n)| *n == Some(0)) {
             Some((name, _)) => Err(format!("{name} is at least 1")),
@@ -260,6 +268,9 @@ fn policy_of(p: &GenerateParams, model: &Model) -> GenerationPolicy {
     if let Some(count) = p.tasks_per_request {
         policy.tasks_per_request = count;
     }
+    if let Some(bytes) = p.window_bytes {
+        policy.window_bytes = bytes;
+    }
     // A model that batches is asked as many of a window's requests at once as
     // it decodes together, unless the stage says otherwise.
     if let Some(count) = p
@@ -273,7 +284,7 @@ fn policy_of(p: &GenerateParams, model: &Model) -> GenerationPolicy {
 
 impl Execute for Generate {
     fn implementation(&self) -> String {
-        format!("{GENERATE} 4")
+        format!("{GENERATE} 5")
     }
 
     fn execute(&self, call: &Call<'_>) -> Result<Outcome, String> {
@@ -356,7 +367,7 @@ fn generate(call: &Call<'_>, abort: &Abort) -> Result<Outcome, String> {
         // as tasks not to repeat, and held to by code.
         let mut written: Vec<String> = Vec::new();
         let mut seen = Seen::new(policy.shingle_words, policy.max_overlap);
-        let per_request = p.sections_per_request.unwrap_or(SECTIONS_PER_REQUEST);
+        let per_request = p.sections_per_request.unwrap_or(usize::MAX);
         // The model's own window: a request over it is refused, so each
         // window is sized to what its context leaves for the sections.
         let shown_windows = generator

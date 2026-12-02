@@ -35,7 +35,7 @@ use super::generator::{brief, prompt_text, shown, ModelTaskGenerator, SourceText
 use super::kind::TaskKind;
 use super::propose::REPAIR_EXCERPT_BYTES;
 use super::reply::Reply;
-use super::windows::{windows, windows_within};
+use super::windows::windows_within;
 use super::{GenerationPolicy, MAX_LISTED_CHARS, MAX_LISTED_INSTRUCTIONS, REPLY_TOKENS_PER_TASK};
 
 /// Tokens a server keeps for the reply at the least: a request whose input
@@ -225,8 +225,8 @@ impl ModelTaskGenerator {
     }
 
     /// The windows `source` is shown through, one request per kind each: at
-    /// most `per_request` sections, `cap` windows sampled from the first to
-    /// the last (see [`windows`]); and, when the model's context is known,
+    /// most `per_request` sections and the policy's `window_bytes`, `cap`
+    /// windows sampled from the first to the last (see [`windows_within`]); and, when the model's context is known,
     /// each small enough that a request over it fits `context_tokens`
     /// together with the reply it asks for.
     ///
@@ -241,21 +241,26 @@ impl ModelTaskGenerator {
         cap: Option<usize>,
         context_tokens: Option<u32>,
     ) -> Result<Vec<SourceText>, GenerateError> {
-        let positions: Vec<usize> = (0..source.sections.len()).collect();
+        let escaped_size = |source: &SourceText, at: usize| {
+            escaped_len(source.section_text(at).unwrap_or_default()) + SECTION_FRAMING_BYTES
+        };
         let Some(context) = context_tokens else {
-            return windows(&positions, per_request, cap)
+            let sizes: Vec<usize> = (0..source.sections.len())
+                .map(|at| escaped_size(source, at))
+                .collect();
+            return windows_within(&sizes, per_request, self.policy.window_bytes, cap)
                 .into_iter()
-                .map(|window| source.clone().select(window))
+                .map(|range| source.clone().select(&range.collect::<Vec<_>>()))
                 .collect();
         };
         let (_, room) = self.fitted(source, kinds, context as usize)?;
         let fitted = source.cut_to(room - SECTION_FRAMING_BYTES);
         let sizes: Vec<usize> = (0..fitted.sections.len())
-            .map(|at| {
-                escaped_len(fitted.section_text(at).unwrap_or_default()) + SECTION_FRAMING_BYTES
-            })
+            .map(|at| escaped_size(&fitted, at))
             .collect();
-        windows_within(&sizes, per_request, room, cap)
+        // The window a model is shown is small by default, whatever its
+        // context would hold; a section over it is shown alone.
+        windows_within(&sizes, per_request, room.min(self.policy.window_bytes), cap)
             .into_iter()
             .map(|range| fitted.clone().select(&range.collect::<Vec<_>>()))
             .collect()

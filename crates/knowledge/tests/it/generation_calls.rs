@@ -17,7 +17,7 @@
 // Helpers outside a #[test] fn unwrap too: a panic is the failure report.
 #![allow(clippy::unwrap_used)]
 
-use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -165,6 +165,72 @@ async fn requests_for_kinds_overlap_up_to_the_stated_limit() {
     assert_eq!(probe.peak.load(Ordering::SeqCst), 3);
     let (probe, _) = run("serial", 1).await;
     assert_eq!(probe.peak.load(Ordering::SeqCst), 1);
+}
+
+/// A model whose first request waits for the third to start, and says
+/// whether it did within a second.
+struct Waits {
+    third_started: AtomicBool,
+    first_saw_it: AtomicBool,
+}
+
+#[async_trait]
+impl TaskProposer for Waits {
+    fn identity(&self) -> &str {
+        "waits"
+    }
+
+    async fn propose(&self, request: &ProposalRequest<'_>) -> Result<Proposed, ProposeError> {
+        match request.kind {
+            Some("advise") => self.third_started.store(true, Ordering::SeqCst),
+            Some("recall") => {
+                for _ in 0..100 {
+                    if self.third_started.load(Ordering::SeqCst) {
+                        self.first_saw_it.store(true, Ordering::SeqCst);
+                        break;
+                    }
+                    tokio::time::sleep(Duration::from_millis(10)).await;
+                }
+            }
+            _ => {}
+        }
+        Ok(Proposed::Declined {
+            rejection: Rejection::NoReply,
+            detail: "nothing to say".into(),
+        })
+    }
+}
+
+/// A slow request does not hold up the ones behind it: with two in flight, the
+/// third kind is asked as soon as the second answers, not when the first does,
+/// and the proposals are still kept in the order of the kinds.
+#[tokio::test]
+async fn a_slow_request_does_not_hold_the_next_one_back_and_the_order_is_kept() {
+    let (store, text) = source("unordered");
+    let model = Arc::new(Waits {
+        third_started: AtomicBool::new(false),
+        first_saw_it: AtomicBool::new(false),
+    });
+    let catalogue = Catalogue::builtin();
+    let kinds: Vec<_> = ["recall", "explain", "advise"]
+        .iter()
+        .map(|name| catalogue.get(name).unwrap())
+        .collect();
+    let policy = GenerationPolicy {
+        requests_in_flight: 2,
+        ..GenerationPolicy::default()
+    };
+    let report = ModelTaskGenerator::new(model.clone(), store)
+        .with_policy(policy)
+        .generate(&text, &kinds)
+        .await
+        .unwrap();
+    assert!(
+        model.first_saw_it.load(Ordering::SeqCst),
+        "the third request waited for the first"
+    );
+    let order: Vec<_> = report.calls.iter().map(|c| c.kind.as_str()).collect();
+    assert_eq!(order, ["recall", "explain", "advise"]);
 }
 
 #[tokio::test]

@@ -269,10 +269,10 @@ stages:
 
 /// A fan-out whose items each ask a model for something fills the server's
 /// decode slots by default; the machine and the stage still say otherwise,
-/// and a fan-out that asks no model stays as it was. Where each item itself
-/// asks several requests at once (`task.generate`), the items run as many at
-/// once as the server's slots hold of them, so that items times requests
-/// never pass the slots.
+/// and a fan-out that asks no model stays as it was. Items that each ask
+/// several requests at once (`task.generate`) still run as many at once as
+/// the server has slots: the endpoint's own limit holds the requests to its
+/// slots, and an item between its requests leaves a slot to another item's.
 #[test]
 fn a_model_fan_out_runs_many_items_at_once_unless_told_otherwise() {
     use splinter_factory::bindings::{apply, Bindings};
@@ -290,7 +290,6 @@ fn a_model_fan_out_runs_many_items_at_once_unless_told_otherwise() {
     bound.bind_param("seed=1").unwrap();
     let workflow = splinter_factory::stdlib::workflow("knowledge.tasks@1").unwrap();
     let default_text = apply(workflow, &bound).unwrap();
-    // One request at a time per item: the items alone fill the slots.
     let inputs = bound.bound_inputs();
     bound.bind_param("requests_in_flight=2").unwrap();
     let two = apply(workflow, &bound).unwrap();
@@ -349,23 +348,23 @@ fn a_model_fan_out_runs_many_items_at_once_unless_told_otherwise() {
         stated.lock.connections,
         resolved_on(&wide, wider).lock.connections
     );
-    // Each item asks as many requests at once as the server has slots unless
-    // the stage says fewer: one item then fills the server, and a stage that
-    // asks fewer runs the items that fill it together.
+    // However many requests each item asks at once, as many documents are
+    // generated from together as the server has slots, so that the requests of
+    // one document do not leave the server's other slots idle.
     let mut six = splinter_factory::connections::Connections::parse(
         "connections:\n  hosted: { protocol: openai, url: \"https://example.invalid/v1\", slots: 6 }\n",
     )
     .unwrap();
     assert_eq!(
         concurrency_of(&resolved_with(&default_text, &wide, six.clone())),
-        (1, 1)
+        (6, 1)
     );
     assert_eq!(
         concurrency_of(&resolved_with(&two, &wide, six.clone())),
-        (3, 1)
+        (6, 1)
     );
     six.connections.get_mut("hosted").unwrap().slots = Some(2);
-    assert_eq!(concurrency_of(&resolved_with(&two, &wide, six)), (1, 1));
+    assert_eq!(concurrency_of(&resolved_with(&two, &wide, six)), (2, 1));
 }
 
 #[test]

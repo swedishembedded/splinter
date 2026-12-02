@@ -28,7 +28,7 @@ fn part(sections: usize) -> String {
     let mut text = String::from("# Notes\n\n");
     for n in 0..sections {
         text.push_str(&format!(
-            "## S{n}\n\nThe machine number {n} is housed in the north shed and is oiled each Tuesday morning by the keeper.\n\n"
+            "## S{n}\n\nThe machine number {n} is housed in the north shed and is oiled each Tuesday morning by the keeper. It is inspected by the foreman on the first day of every month.\n\n"
         ));
     }
     text

@@ -932,15 +932,20 @@ runtime, found on the default search path. The kinds are those of a
 **catalogue file** (`catalogue:`, a repository file or a standard one, pinned in
 the lock like every file a stage names; `std:catalogues/knowledge@1.yaml` when
 none is given), the stage's `kinds:` choosing among them (every kind a model can
-propose when not given). A document's sections are shown `sections_per_request`
-at a time (3 when not given), every window to every kind, at most `max_requests`
+propose when not given). A document is shown window by window, a window being as many
+sections as fit in `window_bytes` (4096 when not given; a short document is one
+window) and in `sections_per_request` when that is given, every window to every
+kind, at most `max_requests`
 windows of a long document altogether (sampled from its first to its last; a
 window a server refuses for its size and is shown again over narrower ones
 counts against the same limit), and a task
 cites a quote of its window that is resolved against the whole document, which
 its item holds. `requests_in_flight` bounds the requests of one window that are
 with the model at once (as many as its server decodes together when not given);
-the documents asked together are as many as that leaves of the server's slots. A request may generate `max_output_tokens`
+as many documents are generated from together as the server has slots, and its slots bound the requests of all of them. A request asks for at most
+`tasks_per_request` tasks (8 when not given) and for no more than its window has
+sentences. `calls.jsonl` keeps every request's document, kind, size, time and
+outcome. A request may generate `max_output_tokens`
 (what the tasks it asks for need, 512 a task, when not given), and when the generator's connection lets its model think
 (`--thinking`, or the connection's `thinking: true`) `reasoning_tokens` more for the reasoning (4096 when not given, at most
 a quarter of what the context leaves, and less where the window cannot be shown otherwise); a model that does not think is

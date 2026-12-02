@@ -42,10 +42,12 @@ The Frobnicator is a bench power controller.
 ## Console
 
 The console UART of the Frobnicator runs at 115200 baud with eight data bits.
+It is wired to the header marked J2. The cable is a standard lead.
 
 ## Power
 
 The Frobnicator draws 40 mA when idle and 900 mA at full load.
+The supply is regulated by the board. The casing is painted grey.
 ";
 
 const CLAMP_SPEC: &str = "# Numeric helpers

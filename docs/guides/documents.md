@@ -89,8 +89,8 @@ splinter run std:learning.documents@1 --input documents=DIR \
 The name after the colon is the model id the server lists (`GET /v1/models`).
 `--ctx` is the context of every request to that server: the generator sizes
 each window of a document to the teacher's context (fewer sections than
-`sections_per_request` when they do not fit, a longer section cut at sentence
-ends), so a longer `--ctx` means fewer, larger requests, and a context too
+`window_bytes` or `sections_per_request` allow when they do not fit, a longer
+section cut at sentence ends), so a longer `--ctx` means fewer, larger requests, and a context too
 small to hold the brief and a reply is refused with the size it needs.
 `--max-batch` is how many sequences the server carries together, which is how
 many of the run's requests it answers at once; a server whose slots times

@@ -41,7 +41,7 @@ use splinter_store::sources::SourceStore;
 use super::admit::{Admission, Proposal, Refusal};
 use super::corrections::write_corrections;
 use super::generate_error::GenerateError;
-use super::kind::{KindError, Material, SolverEnvironment, TaskKind};
+use super::kind::{AnswerForm, KindError, Material, SolverEnvironment, TaskKind};
 use super::propose::{ProposalRequest, Proposed, TaskProposer};
 use super::reply::{Reply, REPLY_EXAMPLE};
 use super::{CallOutcome, CallRecord, GenerationPolicy, GenerationReport, Rejection, GENERATOR};
@@ -253,6 +253,19 @@ impl SourceText {
         &self.sections
     }
 
+    /// How many sentences the sections hold: runs of at least three words
+    /// that a full stop, question mark or exclamation mark ends. A request
+    /// asks for no more tasks than there are sentences to ask about.
+    #[must_use]
+    pub fn sentences(&self) -> usize {
+        self.sections
+            .iter()
+            .filter_map(|section| section.text(&self.text))
+            .flat_map(|text| text.split(['.', '!', '?']))
+            .filter(|run| run.split_whitespace().count() >= 3)
+            .count()
+    }
+
     /// The text of the section at `position`.
     pub fn section_text(&self, position: usize) -> Option<&str> {
         self.sections.get(position)?.text(&self.text)
@@ -373,9 +386,18 @@ impl ModelTaskGenerator {
             return Err(GenerateError::NoSections);
         }
         let shown = shown(source);
+        // A window of a few sentences has a few things to ask about; asking
+        // for more only writes the same question again. Code is not counted
+        // in sentences.
+        let sentences = self.policy.tasks_per_request.min(source.sentences().max(1));
         let mut asks = Vec::with_capacity(kinds.len());
         for kind in kinds {
             kind.validate()?;
+            let count = if kind.answer == AnswerForm::Text {
+                sentences
+            } else {
+                self.policy.tasks_per_request
+            };
             if !kind.model_proposable() {
                 return Err(KindError {
                     kind: kind.name.clone(),
@@ -389,32 +411,27 @@ impl ModelTaskGenerator {
             let refused = avoid.get(&kind.name).map_or(&[][..], Vec::as_slice);
             let brief = brief(
                 kind,
-                self.policy.tasks_per_request,
+                count,
                 refused,
                 source.identity.author.as_deref(),
                 written,
             );
-            asks.push((*kind, runtime, brief));
+            asks.push((*kind, runtime, brief, count));
         }
-        // `buffered` yields the answers in the order of the kinds, so what is
+        // Each request is with the model as soon as one is free; the answers
+        // are put back in the order of the kinds afterwards, so what is
         // admitted does not depend on which request the model finished first.
-        let results: Vec<_> = stream::iter(asks)
-            .map(|(kind, runtime, brief)| {
+        let mut results: Vec<_> = stream::iter(asks.into_iter().enumerate())
+            .map(|(order, (kind, runtime, brief, count))| {
                 let shown = &shown;
                 async move {
                     let started = Instant::now();
                     let reply = match self
-                        .request(
-                            GENERATION_METHOD,
-                            &brief,
-                            shown,
-                            Some(kind),
-                            self.policy.tasks_per_request,
-                        )
+                        .request(GENERATION_METHOD, &brief, shown, Some(kind), count)
                         .await
                     {
                         Ok(reply) => reply,
-                        Err(e) => return Err((kind.name.clone(), e)),
+                        Err(e) => return (order, Err((kind.name.clone(), e))),
                     };
                     let text = prompt_text(&brief, shown);
                     let call = CallRecord {
@@ -435,16 +452,18 @@ impl ModelTaskGenerator {
                         kind: kind.clone(),
                         runtime,
                         prompt: call.prompt.clone(),
+                        asked: count,
                         reply,
                     };
-                    Ok((proposal, call))
+                    (order, Ok((proposal, call)))
                 }
             })
-            .buffered(self.policy.requests_in_flight)
+            .buffer_unordered(self.policy.requests_in_flight)
             .collect()
             .await;
+        results.sort_by_key(|(order, _)| *order);
         let (mut answered, mut failed) = (Vec::new(), Vec::new());
-        for result in results {
+        for (_, result) in results {
             match result {
                 Ok(answer) => answered.push(answer),
                 Err(failure) => failed.push(failure),

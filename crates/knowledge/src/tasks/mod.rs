@@ -135,6 +135,11 @@ pub const REPLY_TOKENS_PER_TASK: u64 = 512;
 /// when the model is asked to think and the stage states no allowance.
 pub const DEFAULT_REASONING_TOKENS: u64 = 4096;
 
+/// The most bytes of sections one request shows by default: a short document
+/// is one window, a longer one a few, each small enough that a small model
+/// keeps its answers tied to what it was shown.
+pub const DEFAULT_WINDOW_BYTES: usize = 4096;
+
 /// How many requests for different kinds of task are put to the model at
 /// once, by default: one, since a model on a single device answers one thing
 /// at a time. A model that batches, or is reached over an API, takes more.
@@ -143,8 +148,9 @@ pub const DEFAULT_REQUESTS_IN_FLIGHT: usize = 1;
 /// The parameters of generation.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct GenerationPolicy {
-    /// The most tasks one request asks for; further tasks in a reply are
-    /// rejected.
+    /// The most tasks one request asks for, fewer where the window holds
+    /// fewer sentences ([`SourceText::sentences`]); further tasks in a reply
+    /// are rejected.
     pub tasks_per_request: usize,
     /// The share of a text reference's content words its evidence must
     /// carry, in `[0, 1]`.
@@ -171,6 +177,9 @@ pub struct GenerationPolicy {
     /// least one. The proposals are admitted in the order of the kinds
     /// however the answers arrive.
     pub requests_in_flight: usize,
+    /// The most bytes of sections one request shows (a section over it is
+    /// shown alone); at least one.
+    pub window_bytes: usize,
 }
 
 impl Default for GenerationPolicy {
@@ -186,6 +195,7 @@ impl Default for GenerationPolicy {
             reasoning_tokens: 0,
             repairs: DEFAULT_REPAIRS,
             requests_in_flight: DEFAULT_REQUESTS_IN_FLIGHT,
+            window_bytes: DEFAULT_WINDOW_BYTES,
         }
     }
 }
@@ -219,6 +229,9 @@ impl GenerationPolicy {
                 "requests_in_flight",
                 "at least one request at a time".into(),
             );
+        }
+        if self.window_bytes == 0 {
+            return refuse("window_bytes", "a window holds at least one byte".into());
         }
         if self.shingle_words == 0 {
             return refuse("shingle_words", "a shingle has at least one word".into());

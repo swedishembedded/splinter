@@ -250,7 +250,7 @@ fn the_parts_of_a_refused_window_the_request_limit_does_not_show_again_are_recor
     repo.write("documents/pumps.txt", &document);
     let recipe = single(
         "catalogues/plant.yaml",
-        ", sections_per_request: 3, max_requests: 5",
+        ", sections_per_request: 3, max_requests: 5, window_bytes: 1000000",
     );
     let dir = tempfile::tempdir().unwrap();
     run_in(&repo, &recipe, &room, dir.path()).unwrap();
