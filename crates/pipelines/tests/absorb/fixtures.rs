@@ -117,7 +117,7 @@ pub fn world(reply: impl Fn(&str) -> String + Send + Sync + 'static) -> anyhow::
         min_calibration_controls: 2,
         coding_prompt: splinter_core::prompt::CodingPrompt::default(),
         workspace: Default::default(),
-        thinking: false,
+        thinking: None,
         served_temperature: None,
         served_top_p: None,
         served_top_k: None,

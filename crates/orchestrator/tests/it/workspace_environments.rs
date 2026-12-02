@@ -74,7 +74,7 @@ fn runtime(scratch: &Scratch, workspace: WorkspaceSettings) -> Runtime {
         solve_deadline: splinter_orchestrator::config::DEFAULT_SOLVE_DEADLINE,
         coding_prompt: splinter_core::prompt::CodingPrompt::default(),
         min_calibration_controls: 2,
-        thinking: false,
+        thinking: None,
         served_temperature: None,
         served_top_p: None,
         served_top_k: None,

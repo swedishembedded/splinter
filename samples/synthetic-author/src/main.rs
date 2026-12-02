@@ -343,7 +343,7 @@ fn main() -> anyhow::Result<()> {
             )?;
             let mut config = Config::from_env();
             config.state_root = StateRoot::new(cache.dir().join("state"));
-            config.thinking = false;
+            config.thinking = None;
             config.allow_remote = allow_remote;
             let splinter = Splinter::builder(config)
                 .build()

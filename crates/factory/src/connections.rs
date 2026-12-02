@@ -73,17 +73,18 @@ pub struct Connection {
     /// Whether the models this connection reaches reason before they answer:
     /// every request carries the setting (a reasoning model's own default is
     /// to think, which spends a reply on its reasoning block). Unstated, the
-    /// run's own setting (`--thinking`, off by default) decides; stated, it
-    /// overrides that for this connection. Part of what a run pins, since it
+    /// run's own setting (`--thinking`) decides, and a run that states none
+    /// asks for no reasoning; stated, it overrides that for this connection. Part of what a run pins, since it
     /// changes what the models answer.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub thinking: Option<bool>,
-    /// Whether `thinking` is the run's default written in
-    /// ([`Connections::with_default_thinking`]) and not the connection's own
-    /// word. Never read from a file, and no part of what a run pins.
+    /// Whether `thinking` is the no-reasoning setting written in for a run
+    /// that stated none ([`Connections::with_default_thinking`]), which is
+    /// not a setting anyone wrote. Never read from a file, and no part of
+    /// what a run pins.
     #[serde(skip)]
     #[schemars(skip)]
-    pub thinking_from_run: bool,
+    pub thinking_unstated: bool,
 }
 
 /// How a model is asked to reason, and whether its connection said so.
@@ -340,15 +341,17 @@ impl Connections {
     }
 
     /// These connections with the run's own setting made each one's: a
-    /// connection that states no `thinking` takes `run_default`, so the
-    /// setting every model call is made with is stated in the connections a
-    /// run pins.
+    /// connection that states no `thinking` takes what the run states
+    /// (`--thinking`), so the setting every model call is made with is in the
+    /// connections a run pins. A run that states none asks for no reasoning
+    /// (pinned as off) and states nothing: a connection's setting is stated
+    /// when its file or the run wrote it, whatever its value.
     #[must_use]
-    pub fn with_default_thinking(mut self, run_default: bool) -> Self {
+    pub fn with_default_thinking(mut self, run: Option<bool>) -> Self {
         for connection in self.connections.values_mut() {
             if connection.thinking.is_none() {
-                connection.thinking = Some(run_default);
-                connection.thinking_from_run = true;
+                connection.thinking = Some(run.unwrap_or(false));
+                connection.thinking_unstated = run.is_none();
             }
         }
         self
@@ -370,7 +373,7 @@ impl Connections {
         let found = self.connections.get(connection);
         Thinking {
             on: self.thinking_of(connection),
-            stated: found.is_some_and(|c| c.thinking.is_some() && !c.thinking_from_run),
+            stated: found.is_some_and(|c| c.thinking.is_some() && !c.thinking_unstated),
         }
     }
 

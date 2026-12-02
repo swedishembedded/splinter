@@ -21,7 +21,7 @@ use std::collections::BTreeMap;
 use std::path::PathBuf;
 
 use splinter_core::model_ref::{ModelRef, RefError};
-use splinter_model::ModelSelection;
+use splinter_model::{ModelSelection, RemoteModel};
 use splinter_orchestrator::model_ref::resolve;
 use splinter_orchestrator::Config;
 use splinter_store::StateRoot;
@@ -52,7 +52,7 @@ fn config() -> Config {
         coding_prompt: splinter_core::prompt::CodingPrompt::default(),
         min_calibration_controls: 2,
         workspace: Default::default(),
-        thinking: false,
+        thinking: None,
         served_temperature: None,
         served_top_p: None,
         served_top_k: None,
@@ -169,6 +169,32 @@ fn a_remote_model_is_refused_without_the_network_opt_in() {
         ..config()
     };
     assert!(resolve(&remote, &opted_in, false, None).is_ok());
+}
+
+/// One definition of a stated reasoning setting: the run's, written by
+/// `--thinking` into the configuration, or none. A configuration that wrote
+/// nothing states nothing, so a server that is not this machine's is sent no
+/// control for it.
+#[test]
+fn a_remote_model_states_its_reasoning_setting_only_where_the_configuration_wrote_one() {
+    let remote = parse("remote:openai/qwen3").unwrap();
+    let selected = |thinking: Option<bool>| {
+        let config = Config {
+            thinking,
+            ..config()
+        };
+        let ModelSelection::Remote(model) = resolve(&remote, &config, true, None).unwrap() else {
+            panic!("remote");
+        };
+        RemoteModel {
+            base_url: Some("https://router.example/v1".into()),
+            ..model
+        }
+    };
+    assert_eq!(selected(None).thinking, None);
+    assert!(!selected(None).sends_thinking_control());
+    assert_eq!(selected(Some(true)).thinking, Some(true));
+    assert!(selected(Some(true)).sends_thinking_control());
 }
 
 #[test]

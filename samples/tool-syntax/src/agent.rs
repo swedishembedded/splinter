@@ -106,7 +106,7 @@ pub async fn run_agent(
         spec: endpoint.model.sven_model(),
         base_url: endpoint.base_url.map(String::from),
         api_key: endpoint.api_key.map(String::from),
-        thinking: false,
+        thinking: None,
         temperature: None,
         ..RemoteModel::default()
     }

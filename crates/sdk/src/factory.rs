@@ -118,8 +118,7 @@ impl Models for HostModels {
             spec: format!("{provider}/{}", binding.model),
             base_url: binding.url.clone(),
             api_key: Some(api_key),
-            thinking: thinking.on,
-            thinking_stated: thinking.stated,
+            thinking: thinking.stated.then_some(thinking.on),
             ..RemoteModel::default()
         };
         let remote_closes_reasoning = remote.guards_reasoning();

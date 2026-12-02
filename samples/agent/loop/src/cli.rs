@@ -182,7 +182,7 @@ fn config(cli: &Cli) -> Result<Config> {
             allow_unconfined: cli.allow_unconfined_workspace,
             ..Default::default()
         },
-        thinking: cli.thinking,
+        thinking: cli.thinking.then_some(true),
         served_temperature: cli.temperature.filter(|t| (0.0..=2.0).contains(t)),
         served_top_p: None,
         served_top_k: None,

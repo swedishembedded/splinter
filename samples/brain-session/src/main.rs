@@ -251,7 +251,7 @@ fn rollouts(args: &Args, work: &Path, url: &str, key: &str) -> Result<Vec<Rollou
     let mut config = Config::from_vars(|_| None, work);
     config.state_root = StateRoot::new(work.join("state"));
     config.model_store = work.join("models");
-    config.thinking = false;
+    config.thinking = None;
     config.workspace.allow_unconfined = args.allow_unconfined_workspace;
     let ctx = Context::new(config, false)?;
     let tasks = load_collection(&ctx, &work.join("tasks"))?;

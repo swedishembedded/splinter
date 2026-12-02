@@ -118,8 +118,11 @@ pub struct Config {
     /// brain on this machine too. Off by default: a model whose template
     /// opens a reasoning block is asked with it closed, so agent work,
     /// probes and exams get the answer at once. Models reached over an API
-    /// are not affected.
-    pub thinking: bool,
+    /// are not affected. `None` is not stated: no `--thinking` was given, and
+    /// a server that is not this machine's is sent no reasoning control; the
+    /// setting is stated once it is written, as a connection's own `thinking`
+    /// is ([`Self::thinks`] reads it).
+    pub thinking: Option<bool>,
     /// The sampling temperature asked of a model reached through sven's
     /// providers, a model served on this machine included; `None` leaves the
     /// provider's own default. Greedy decoding (temperature 0) can fall into
@@ -414,6 +417,13 @@ pub struct FactorySettings {
 pub const DEFAULT_MIN_CALIBRATION_CONTROLS: usize = 16;
 
 impl Config {
+    /// Whether models are asked to reason: what [`Self::thinking`] states,
+    /// else not.
+    #[must_use]
+    pub fn thinks(&self) -> bool {
+        self.thinking.unwrap_or(false)
+    }
+
     /// The configuration this process runs with before its command line
     /// names anything: every setting at its default, and the facts of this
     /// machine and user it needs:
@@ -486,7 +496,7 @@ impl Config {
             assistant_model: None,
             judge_model: None,
             bf16_base: false,
-            thinking: false,
+            thinking: None,
             served_temperature: None,
             served_top_p: None,
             served_top_k: None,

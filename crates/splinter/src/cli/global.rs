@@ -299,8 +299,8 @@ pub struct Global {
     /// asked for no reasoning block. Covers every model the run calls,
     /// whatever its role, except where a connection's own `thinking` says
     /// otherwise. Another OpenAI-compatible server is sent the control only
-    /// when its connection states `thinking`; OpenAI's own API and Anthropic
-    /// connections are not controlled. Recorded with the attempt and in the
+    /// when the connection states `thinking` or this flag is given; OpenAI's
+    /// own API and Anthropic connections are not controlled. Recorded with the attempt and in the
     /// run's pinned connections.
     #[arg(long, global = true)]
     pub thinking: bool,

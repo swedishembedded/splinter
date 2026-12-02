@@ -1341,11 +1341,17 @@ Each fix has a spec written first and seen failing on the code before it.
   (8 replay records for a target of 16 over 4 supervised records, the base passing
   half the arithmetic anchors), `a_base_that_passes_none_of_the_replayed_kind_draws_the_bounded_maximum_and_says_so`
   (2 tasks drawn), `document_workflows::the_default_plan_rehearses_anchor_tasks_disjoint_from_the_retention_anchors`.
-- **`thinking` "stated" still has two sources.** The factory's connections know
-  whether the setting was written (either value); the orchestrator's
-  configuration holds a plain switch and states it only by turning it on. Both
-  feed `RemoteModel::thinking_stated`; making the configuration say whether it
-  was written is open.
+- **`thinking` "stated" had two definitions.** The factory's connections knew
+  whether the setting was written; the orchestrator's configuration held a plain
+  switch and stated it only by turning it on. Now there is one: the setting is
+  stated when a connection writes it or the run does (`--thinking`, or the
+  configuration), whatever its value. `Config::thinking` and
+  `RemoteModel::thinking` are `Option<bool>` (`None` is not stated and asks for
+  no reasoning), `Connections::with_default_thinking` takes the run's
+  `Option<bool>`, and a run's `--thinking` now states the setting of the
+  connections that wrote none, so a non-loopback host is sent the control.
+  Red: `thinking::a_model_is_asked_not_to_think_unless_the_run_or_its_connection_says_so`
+  (`Thinking { on: true, stated: false }` for a run asked to think).
 
 ## The two paths every change is held to
 

@@ -78,7 +78,7 @@ pub fn open_cycle(
 fn base_config(state: &Path, models: Option<&PathBuf>) -> Config {
     let mut config = Config::from_env();
     config.state_root = StateRoot::new(state);
-    config.thinking = false;
+    config.thinking = None;
     config.allow_remote = false;
     if let Some(models) = models {
         config.model_store.clone_from(models);

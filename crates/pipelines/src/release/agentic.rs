@@ -256,7 +256,7 @@ impl Arm<'_> {
             return Ok(self.model.clone());
         };
         let seeded = Sampling {
-            thinking: ctx.config().thinking,
+            thinking: ctx.config().thinks(),
             seed: Some(attempt_seed(task, attempt)),
             ..GREEDY_SAMPLING
         };

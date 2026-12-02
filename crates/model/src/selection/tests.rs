@@ -39,8 +39,7 @@ fn an_openai_compatible_server_is_asked_whether_to_reason_only_where_it_is_ours_
         RemoteModel {
             spec: "openai/Qwen/Qwen3-8B".into(),
             base_url: base_url.map(str::to_owned),
-            thinking,
-            thinking_stated: stated,
+            thinking: stated.then_some(thinking),
             ..RemoteModel::default()
         }
         .apply_to(&mut config)
@@ -59,16 +58,15 @@ fn an_openai_compatible_server_is_asked_whether_to_reason_only_where_it_is_ours_
             "{local}"
         );
         assert_eq!(
-            control(Some(local), true, false),
+            control(Some(local), true, true),
             serde_json::json!(true),
             "{local}"
         );
     }
-    // A hosted API that refuses fields it does not know is told only what its
-    // connection states.
+    // A hosted API that refuses fields it does not know is told only what the caller
+    // states: a connection's own setting or the run's `--thinking`.
     let hosted = Some("https://router.example/v1");
     assert!(control(hosted, false, false).is_null());
-    assert!(control(hosted, true, false).is_null());
     assert_eq!(control(hosted, false, true), serde_json::json!(false));
     assert_eq!(control(hosted, true, true), serde_json::json!(true));
     // OpenAI's own API refuses a field its schema does not name, stated or not.
@@ -85,8 +83,7 @@ fn a_server_on_the_local_network_is_held_to_closed_reasoning_at_the_default() {
         RemoteModel {
             spec: "openai/Qwen/Qwen3-8B".into(),
             base_url: base_url.map(str::to_owned),
-            thinking,
-            thinking_stated: stated,
+            thinking: stated.then_some(thinking),
             ..RemoteModel::default()
         }
         .guards_reasoning()
@@ -100,7 +97,7 @@ fn a_server_on_the_local_network_is_held_to_closed_reasoning_at_the_default() {
     ] {
         assert!(guarded(Some(lan), false, false), "{lan}");
         assert!(
-            !guarded(Some(lan), true, false),
+            !guarded(Some(lan), true, true),
             "{lan}: reasoning is allowed"
         );
     }
@@ -121,7 +118,7 @@ fn a_model_served_on_this_machine_is_asked_for_no_reasoning_block_and_another_pr
         spec: spec.to_string(),
         base_url: None,
         api_key: None,
-        thinking: false,
+        thinking: None,
         temperature: None,
         ..RemoteModel::default()
     };
@@ -144,7 +141,7 @@ fn a_model_served_on_this_machine_is_asked_for_no_reasoning_block_and_another_pr
     // unless the configuration lets models reason
     let mut reasoning = sven_sdk::config::Config::default();
     RemoteModel {
-        thinking: true,
+        thinking: Some(true),
         ..remote("brain/unsloth/Qwen3.8-27B-Q8_0")
     }
     .apply_to(&mut reasoning)
@@ -165,7 +162,7 @@ fn the_sampling_of_a_remote_model_rides_every_request_and_is_recorded() {
         top_k: Some(20),
         // seed: the request and the record must carry exactly this value
         seed: Some(16_022_413_115_216_019_911),
-        thinking: true,
+        thinking: Some(true),
         ..RemoteModel::default()
     };
     let mut config = sven_sdk::config::Config::default();
@@ -198,7 +195,7 @@ fn the_sampling_of_a_remote_model_rides_every_request_and_is_recorded() {
 fn a_thinking_budget_is_sent_only_to_a_model_that_thinks_and_is_recorded() {
     let model = |thinking, thinking_budget| RemoteModel {
         spec: "brain/unsloth/Qwen3-8B".into(),
-        thinking,
+        thinking: Some(thinking),
         thinking_budget,
         ..RemoteModel::default()
     };
@@ -274,7 +271,7 @@ fn a_remote_model_is_told_the_context_window_its_server_reports() {
         spec: "brain/m".into(),
         base_url: Some(format!("http://127.0.0.1:{port}/v1")),
         api_key: Some("k".into()),
-        thinking: false,
+        thinking: None,
         temperature: None,
         ..RemoteModel::default()
     }
@@ -291,7 +288,7 @@ fn the_configured_temperature_is_asked_of_a_remote_model_and_otherwise_left_alon
         spec: "brain/unsloth/Qwen3.8-27B-Q8_0".into(),
         base_url: None,
         api_key: None,
-        thinking: false,
+        thinking: None,
         temperature,
         ..RemoteModel::default()
     };
@@ -363,7 +360,7 @@ fn a_local_selection_is_named_by_its_checkpoint_and_adapter() {
         spec: "openrouter/z-ai/glm-5.3-flash".into(),
         base_url: None,
         api_key: None,
-        thinking: false,
+        thinking: None,
         temperature: None,
         ..RemoteModel::default()
     });
@@ -377,7 +374,7 @@ fn a_remote_spec_without_a_provider_is_refused() {
         spec: "glm".into(),
         base_url: None,
         api_key: None,
-        thinking: false,
+        thinking: None,
         temperature: None,
         ..RemoteModel::default()
     };
@@ -386,7 +383,7 @@ fn a_remote_spec_without_a_provider_is_refused() {
         spec: "openrouter/z-ai/glm".into(),
         base_url: Some("http://example.invalid/v1".into()),
         api_key: None,
-        thinking: false,
+        thinking: None,
         temperature: None,
         ..RemoteModel::default()
     };

@@ -215,7 +215,7 @@ impl ServedHost {
             .iter()
             .map(absolute)
             .collect::<Result<_, _>>()?;
-        config.thinking = asked.thinking;
+        config.thinking = asked.thinking.then_some(true);
         config.allow_remote = false;
         config.brain = Some(endpoints.clone());
         // Without reasoning, the training distribution itself: temperature

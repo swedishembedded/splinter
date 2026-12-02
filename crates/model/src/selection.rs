@@ -34,18 +34,14 @@ pub struct RemoteModel {
     /// sven's configuration already has.
     pub api_key: Option<String>,
     /// Let a model reason before it answers; off asks its server for no
-    /// reasoning block. Sent to a brain server and to an OpenAI-compatible
-    /// server on this machine always, and to any other OpenAI-compatible
-    /// server but OpenAI's own API only when the caller states it
-    /// ([`Self::thinking_stated`]); a model of another provider is not
-    /// affected.
-    pub thinking: bool,
-    /// Whether the caller stated `thinking` for this model (its connection's
-    /// own setting, or a run asked to think), as opposed to leaving it at
-    /// its default. A hosted OpenAI-compatible API may refuse a request
-    /// field it does not know, so it is sent the control only when the
-    /// caller said so.
-    pub thinking_stated: bool,
+    /// reasoning block. `None` is not stated: the caller wrote no setting
+    /// (neither its connection nor the run's `--thinking`), and the model is
+    /// asked not to reason ([`Self::thinks`]). The control is sent to a brain
+    /// server and to an OpenAI-compatible server on this machine always, and
+    /// to any other OpenAI-compatible server but OpenAI's own API only when
+    /// the caller states it, since a hosted API may refuse a request field it
+    /// does not know; a model of another provider is not affected.
+    pub thinking: Option<bool>,
     /// The sampling temperature to ask for; `None` keeps the provider's.
     pub temperature: Option<f32>,
     /// Nucleus sampling to ask for (`top_p`); `None` leaves the server's.
@@ -64,6 +60,13 @@ pub struct RemoteModel {
 }
 
 impl RemoteModel {
+    /// Whether the model is asked to reason: the setting the caller stated,
+    /// else not.
+    #[must_use]
+    pub fn thinks(&self) -> bool {
+        self.thinking.unwrap_or(false)
+    }
+
     /// How this model is asked to sample, as a record an attempt keeps: what
     /// was asked of the server, not what it did (the seed it echoes is in the
     /// trajectory).
@@ -75,7 +78,7 @@ impl RemoteModel {
             "top_p": self.top_p,
             "top_k": self.top_k,
             "seed": self.seed,
-            "thinking": self.thinking,
+            "thinking": self.thinks(),
             "thinking_budget": self.thinking_budget,
         })
     }
@@ -110,7 +113,7 @@ impl RemoteModel {
         provider == LOCAL_SERVER_PROVIDER
             || (provider == OPENAI_PROVIDER
                 && !self.is_openai_service()
-                && (self.thinking_stated || self.is_loopback()))
+                && (self.thinking.is_some() || self.is_loopback()))
     }
 
     /// Whether a model asked not to reason is held to it: a reply that
@@ -123,7 +126,7 @@ impl RemoteModel {
             .spec
             .split_once('/')
             .map_or("", |(provider, _)| provider);
-        !self.thinking
+        !self.thinks()
             && (self.sends_thinking_control()
                 || (provider == OPENAI_PROVIDER
                     && !self.is_openai_service()
@@ -203,7 +206,7 @@ impl RemoteModel {
         if self.sends_thinking_control() {
             options.insert(
                 "chat_template_kwargs".into(),
-                serde_json::json!({ "enable_thinking": self.thinking }),
+                serde_json::json!({ "enable_thinking": self.thinks() }),
             );
         }
         // Not in the OpenAI schema, so they ride in the driver's options with
@@ -219,7 +222,7 @@ impl RemoteModel {
             // own seeds from.
             options.insert("seed".into(), serde_json::json!(seed));
         }
-        if let (Some(budget), true) = (self.thinking_budget, self.thinking) {
+        if let (Some(budget), true) = (self.thinking_budget, self.thinks()) {
             // brain's name for the per-response thinking budget; a response
             // that exhausts it is closed by the server and continues as the
             // answer.
@@ -462,8 +465,7 @@ fn served_config_capped(
         spec: spec.to_string(),
         base_url: Some(base_url.to_string()),
         api_key: Some(api_key.to_string()),
-        thinking: sampling.thinking,
-        thinking_stated: true,
+        thinking: Some(sampling.thinking),
         temperature: sampling.temperature,
         top_p: sampling.top_p,
         top_k: sampling.top_k,

@@ -156,7 +156,7 @@ pub fn config(scratch: &Scratch) -> Config {
         coding_prompt: splinter_core::prompt::CodingPrompt::default(),
         min_calibration_controls: 2,
         workspace: Default::default(),
-        thinking: false,
+        thinking: None,
         served_temperature: None,
         served_top_p: None,
         served_top_k: None,

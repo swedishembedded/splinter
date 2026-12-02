@@ -191,7 +191,7 @@ fn episode_work(
         spec: format!("brain/{model}"),
         base_url: Some(endpoint.url().to_string()),
         api_key: Some("minimind".into()),
-        thinking: false,
+        thinking: None,
         seed,
         // The model's own sampling unless the episode is one of several
         // sampled attempts; seeded either way, so a rerun repeats it.

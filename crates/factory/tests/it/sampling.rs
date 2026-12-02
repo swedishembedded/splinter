@@ -148,7 +148,7 @@ fn a_profile_that_states_no_thinking_takes_its_models_connection_setting() {
         let resolved = resolve(
             &repo.root,
             RECIPE,
-            connections().with_default_thinking(thinking),
+            connections().with_default_thinking(thinking.then_some(true)),
         )
         .unwrap();
         run(&resolved, dir.path(), &backend, &FakeTrainer::default()).unwrap();
@@ -176,7 +176,7 @@ fn a_profile_that_states_no_thinking_takes_its_models_connection_setting() {
     let resolved = resolve(
         &repo.root,
         RECIPE,
-        connections().with_default_thinking(false),
+        connections().with_default_thinking(None),
     )
     .unwrap();
     run(&resolved, dir.path(), &backend, &FakeTrainer::default()).unwrap();

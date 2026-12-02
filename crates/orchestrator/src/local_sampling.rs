@@ -21,7 +21,7 @@ use crate::config::Config;
 /// [`AGENT_SAMPLING`]. The per-response thinking budget is not honoured
 /// in process: brain's request has no such field.
 pub(crate) fn local_sampling(config: &Config) -> Option<Sampling> {
-    let asked = config.thinking
+    let asked = config.thinks()
         || config.served_temperature.is_some()
         || config.served_top_p.is_some()
         || config.served_top_k.is_some()
@@ -33,7 +33,7 @@ pub(crate) fn local_sampling(config: &Config) -> Option<Sampling> {
         top_p: config.served_top_p,
         top_k: config.served_top_k.unwrap_or(AGENT_SAMPLING.top_k),
         seed: config.served_seed,
-        thinking: config.thinking,
+        thinking: config.thinks(),
         ..AGENT_SAMPLING
     })
 }
@@ -46,7 +46,7 @@ mod tests {
     /// environment of the test run holds.
     fn unasked() -> Config {
         Config {
-            thinking: false,
+            thinking: None,
             served_temperature: None,
             served_top_p: None,
             served_top_k: None,

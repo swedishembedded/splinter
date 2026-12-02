@@ -161,7 +161,7 @@ fn the_lock_names_a_change_of_the_thinking_setting_a_run_was_started_with() {
         resolve(
             &repo.root,
             RECIPE,
-            connections().with_default_thinking(thinking),
+            connections().with_default_thinking(thinking.then_some(true)),
         )
         .unwrap()
         .lock

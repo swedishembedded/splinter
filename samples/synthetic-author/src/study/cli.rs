@@ -324,7 +324,7 @@ fn corpus_stage(args: &CorpusStageArgs) -> anyhow::Result<()> {
     }
     let mut config = Config::from_env();
     config.state_root = StateRoot::new(study.root().join("state"));
-    config.thinking = false;
+    config.thinking = None;
     config.allow_remote = args.allow_remote;
     let splinter = Splinter::builder(config)
         .build()

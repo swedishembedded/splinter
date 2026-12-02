@@ -76,11 +76,12 @@ fn asked(on: bool, stated: bool) -> Thinking {
 
 #[test]
 fn a_model_is_asked_not_to_think_unless_the_run_or_its_connection_says_so() {
-    let (off, ..) = generated_over(connections().with_default_thinking(false));
+    let (off, ..) = generated_over(connections().with_default_thinking(None));
     assert_eq!(off, [("hosted".to_owned(), asked(false, false))]);
 
-    let (on, ..) = generated_over(connections().with_default_thinking(true));
-    assert_eq!(on, [("hosted".to_owned(), asked(true, false))]);
+    // A run asked to think states it: a hosted API is sent the control then.
+    let (on, ..) = generated_over(connections().with_default_thinking(Some(true)));
+    assert_eq!(on, [("hosted".to_owned(), asked(true, true))]);
 
     // A connection's own setting beats the run's, either way.
     let own = |thinking: bool| {
@@ -90,21 +91,21 @@ fn a_model_is_asked_not_to_think_unless_the_run_or_its_connection_says_so() {
         ))
         .unwrap()
     };
-    let (kept_off, ..) = generated_over(own(false).with_default_thinking(true));
+    let (kept_off, ..) = generated_over(own(false).with_default_thinking(Some(true)));
     assert_eq!(kept_off, [("hosted".to_owned(), asked(false, true))]);
-    let (kept_on, ..) = generated_over(own(true).with_default_thinking(false));
+    let (kept_on, ..) = generated_over(own(true).with_default_thinking(None));
     assert_eq!(kept_on, [("hosted".to_owned(), asked(true, true))]);
 }
 
 #[test]
 fn thinking_is_part_of_the_stage_identity_and_of_the_pinned_connections() {
-    let (_, off_stage, off_lock) = generated_over(connections().with_default_thinking(false));
-    let (_, on_stage, on_lock) = generated_over(connections().with_default_thinking(true));
+    let (_, off_stage, off_lock) = generated_over(connections().with_default_thinking(None));
+    let (_, on_stage, on_lock) = generated_over(connections().with_default_thinking(Some(true)));
     assert_ne!(off_stage, on_stage, "the same product for both settings");
     assert_ne!(
         off_lock, on_lock,
         "the lock does not say how models are asked"
     );
-    let (_, again, _) = generated_over(connections().with_default_thinking(false));
+    let (_, again, _) = generated_over(connections().with_default_thinking(None));
     assert_eq!(off_stage, again, "the same setting is the same product");
 }

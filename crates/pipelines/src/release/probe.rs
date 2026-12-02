@@ -311,7 +311,7 @@ fn record_task(ctx: &Context, line: &str) -> Result<Option<Task>, OrchestratorEr
 /// here (a model reached over an API, or handed in rather than loaded).
 pub fn greedy(ctx: &Context, reference: &ModelRef) -> Result<Model, OrchestratorError> {
     let greedy = Sampling {
-        thinking: ctx.config().thinking,
+        thinking: ctx.config().thinks(),
         ..GREEDY_SAMPLING
     };
     match ctx.resampled(reference, greedy)? {

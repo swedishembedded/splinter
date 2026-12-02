@@ -237,7 +237,7 @@ impl Fixture {
             coding_prompt: Default::default(),
             min_calibration_controls: 1,
             workspace: Default::default(),
-            thinking: false,
+            thinking: None,
             served_temperature: None,
             served_top_p: None,
             served_top_k: None,
