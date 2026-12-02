@@ -1634,14 +1634,6 @@ Each fix has a spec written first and seen failing on the code before it.
 
 ## Open
 
-- Load-dependent, not a regression: `workspace_tasks` tests that build and run a
-  fixture crate (`a_cargo_crate_is_read_per_test_and_a_seeded_fault_is_caught_by_exactly_the_named_tests`,
-  `a_mutant_that_loops_is_stopped_at_the_time_budget_and_not_at_the_sandbox_limit`)
-  failed in runs with the machine loaded (the first with `refused {BrokenBuild: 6}`
-  in a run at `--test-threads=8`) and pass alone (13 of 13 in 95 s at load average 20
-  with 2 threads; the cargo test alone in 13 s). They did not change with the
-  generation briefs; the cause is the fixture build's budget under contention,
-  which is still to be measured.
 - Not verified on a real run: the sixth review's admission rules (units, the
   interrogative clause, an average's divisor, decimal commas) were made against
   scripted proposals; the next run's `calls.jsonl` shows how many arithmetic

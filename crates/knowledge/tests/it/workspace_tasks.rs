@@ -64,21 +64,34 @@ impl Rig {
 
     /// A rig that considers `mutants_per_file` mutants of each file.
     fn with_mutants(name: &str, extra: &[(&str, &str)], mutants_per_file: usize) -> Self {
-        Self::over(Repo::new(name, extra), mutants_per_file, [], false)
+        Self::over(
+            Repo::new(name, extra),
+            mutants_per_file,
+            [],
+            false,
+            Limits::default(),
+        )
     }
 
     /// A rig whose commands may reach outside their tree: for a fixture whose
     /// state must outlive one run (a flaky test's counter), which the
     /// workspace confinement would otherwise deny.
     fn unconfined(name: &str, extra: &[(&str, &str)]) -> Self {
-        Self::over(Repo::new(name, extra), 6, [], true)
+        Self::over(Repo::new(name, extra), 6, [], true, Limits::default())
     }
 
     /// A rig over the Rust crate [`RUST_CRATE`]; its sandbox reaches the
     /// toolchain that built this test through [`toolchain()`]'s environment,
-    /// not the process environment.
+    /// not the process environment, and runs its commands under
+    /// [`build_limits`].
     fn rust(name: &str) -> Self {
-        Self::over(Repo::of_files(name, &RUST_CRATE), 6, toolchain(), false)
+        Self::over(
+            Repo::of_files(name, &RUST_CRATE),
+            6,
+            toolchain(),
+            false,
+            build_limits(),
+        )
     }
 
     /// A rig whose sandbox gets `caller_env` on top of its defaults; a
@@ -89,18 +102,14 @@ impl Rig {
         mutants_per_file: usize,
         caller_env: impl IntoIterator<Item = (String, String)>,
         unconfined: bool,
+        limits: Limits,
     ) -> Self {
         let calls = repo.scratch.0.join("calls");
         fs::create_dir_all(&calls).unwrap();
         let caller_env = caller_env.into_iter().collect::<Vec<_>>();
         let names: Vec<&str> = caller_env.iter().map(|(name, _)| name.as_str()).collect();
-        let sandbox = ProcessSandbox::new(
-            &calls,
-            caller_env.iter().cloned(),
-            &names,
-            Limits::default(),
-        )
-        .allow_unconfined(unconfined);
+        let sandbox = ProcessSandbox::new(&calls, caller_env.iter().cloned(), &names, limits)
+            .allow_unconfined(unconfined);
         let generator = WorkspaceGenerator::new(
             Arc::new(sandbox),
             repo.host.clone(),
@@ -665,11 +674,16 @@ fn a_task_whose_hidden_tests_miss_the_faults_seeded_beside_it_is_refused_with_a_
 const SPIN: &str = "def count(n):\n    i = 0\n    while i < n:\n        i += 1\n    return i\n";
 const TEST_SPIN: &str = "import unittest\n\nfrom shop.spin import count\n\n\nclass Spin(unittest.TestCase):\n    def test_count(self):\n        self.assertEqual(count(3), 3)\n";
 
+/// How long the sandbox lets one command run in the looping-mutant test.
+const SANDBOX_LIMIT: std::time::Duration = std::time::Duration::from_secs(300);
+
 #[test]
 fn a_mutant_that_loops_is_stopped_at_the_time_budget_and_not_at_the_sandbox_limit() {
-    // The sandbox lets a command run two minutes; the budget is two seconds.
-    // The rest of the run (a few dozen mutants) takes about a minute, so a
-    // looping mutant that ran to the sandbox's limit would show.
+    // The sandbox lets a command run five minutes; the budget is two
+    // seconds. A looping mutant that ran to the sandbox's limit would by
+    // itself take the whole of it, so a run shorter than the limit stopped
+    // every one at the budget. The rest of the run (a few dozen mutants) is
+    // bounded by the machine's load, which the limit leaves room for.
     let mut rig = Rig::with_mutants(
         "spin",
         &[("shop/spin.py", SPIN), ("tests/test_spin.py", TEST_SPIN)],
@@ -678,7 +692,7 @@ fn a_mutant_that_loops_is_stopped_at_the_time_budget_and_not_at_the_sandbox_limi
     let calls = rig.scratch.0.join("slow-calls");
     fs::create_dir_all(&calls).unwrap();
     let limits = Limits {
-        wall_time_ms: 120_000,
+        wall_time_ms: SANDBOX_LIMIT.as_millis() as u64,
         ..Limits::default()
     };
     rig.generator = WorkspaceGenerator::new(
@@ -702,7 +716,7 @@ fn a_mutant_that_loops_is_stopped_at_the_time_budget_and_not_at_the_sandbox_limi
         generation.refused
     );
     assert!(
-        began.elapsed() < std::time::Duration::from_secs(110),
+        began.elapsed() < SANDBOX_LIMIT,
         "took {:?}",
         began.elapsed()
     );
@@ -745,6 +759,21 @@ fn a_cargo_crate_is_read_per_test_and_a_seeded_fault_is_caught_by_exactly_the_na
         }
         assert!(baseline_fails(&rig, admitted));
         assert!(reverse_patch_passes(&rig, admitted));
+    }
+}
+
+/// What a cargo build and test run is allowed, as in production
+/// (`workspace_limits` of the orchestrator); the defaults suit a script. The linker of a cold build starts a thread per core,
+/// each reserving address space, so under the default 1 GiB per process a
+/// busy machine fails the link with `Resource temporarily unavailable` and
+/// the suite reports no tests: a broken build the fixture does not have.
+fn build_limits() -> Limits {
+    Limits {
+        wall_time_ms: 600_000,
+        cpu_seconds: 580,
+        memory_bytes: 32 * 1024 * 1024 * 1024,
+        file_size_bytes: 1024 * 1024 * 1024,
+        ..Limits::default()
     }
 }
 
