@@ -19,6 +19,7 @@
 //! documents, scale is `foreach`.
 
 use std::collections::{BTreeMap, VecDeque};
+use std::ops::Range;
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -351,6 +352,10 @@ fn generate(call: &Call<'_>, abort: &Abort) -> Result<Outcome, String> {
         // `max_requests` bounds, however many splits a refusal makes.
         let mut windows_asked = 0;
         while let Some(window) = pending.pop_front() {
+            // Windows are queued within `max_requests` (the document's own
+            // and every split of a refusal), so this stops nothing the
+            // queueing did not already bound; it keeps the limit, and the
+            // record of what it left, if a queued window ever outruns it.
             if p.max_requests.is_some_and(|most| windows_asked >= most) {
                 leave_unasked(
                     &document,
@@ -419,6 +424,20 @@ fn generate(call: &Call<'_>, abort: &Abort) -> Result<Outcome, String> {
                     let narrower = generator_for(smaller)
                         .shown_windows(&shown, &again, per_request, remaining, Some(smaller))
                         .map_err(|e| format!("{document}: {error}; over half the room: {e}"))?;
+                    // The limit samples the narrower windows as it samples a
+                    // document's: what they leave of the refused window is
+                    // recorded for each kind that was refused.
+                    for lost in unshown_parts(&shown, &narrower) {
+                        for kind in &again {
+                            rejected.push(json!({
+                                "document": document, "kind": kind.name, "reason": "Unasked",
+                                "detail": format!(
+                                    "bytes {}..{} of the document were not shown again: max_requests left no request for a narrower window over them",
+                                    lost.start, lost.end
+                                ),
+                            }));
+                        }
+                    }
                     for shown in narrower.into_iter().rev() {
                         pending.push_front(Window {
                             shown,
@@ -495,4 +514,38 @@ fn leave_unasked<'a>(
             }));
         }
     }
+}
+
+/// The byte ranges of `shown`'s sections that no section of `narrower` covers,
+/// white space between pieces of a cut section excepted: what the windows
+/// over a refused window never show.
+fn unshown_parts(shown: &SourceText, narrower: &[SourceText]) -> Vec<Range<usize>> {
+    let mut covered: Vec<Range<usize>> = narrower
+        .iter()
+        .flat_map(|window| window.sections().iter().map(|s| s.range.clone()))
+        .collect();
+    covered.sort_by_key(|r| r.start);
+    let mut lost = Vec::new();
+    for (position, section) in shown.sections().iter().enumerate() {
+        let text = shown.section_text(position).unwrap_or_default();
+        let mut gaps = Vec::new();
+        let mut cursor = section.range.start;
+        for range in covered
+            .iter()
+            .filter(|r| r.end > section.range.start && r.start < section.range.end)
+        {
+            if range.start > cursor {
+                gaps.push(cursor..range.start);
+            }
+            cursor = cursor.max(range.end);
+        }
+        if cursor < section.range.end {
+            gaps.push(cursor..section.range.end);
+        }
+        lost.extend(gaps.into_iter().filter(|gap| {
+            text.get(gap.start - section.range.start..gap.end - section.range.start)
+                .is_some_and(|part| !part.trim().is_empty())
+        }));
+    }
+    lost
 }

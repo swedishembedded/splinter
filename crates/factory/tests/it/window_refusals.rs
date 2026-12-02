@@ -232,3 +232,43 @@ fn a_window_the_request_limit_leaves_unasked_is_recorded_not_dropped() {
     let asked = room.attempts.lock().unwrap().len();
     assert!(asked <= 8, "{asked} requests under max_requests: 4");
 }
+
+/// A refused window shown again over narrower windows within what the limit
+/// leaves is sampled, as the windows of a document are: the parts of the
+/// refused window no narrower window shows are recorded for the kind that was
+/// refused, and only for it.
+#[test]
+fn the_parts_of_a_refused_window_the_request_limit_does_not_show_again_are_recorded() {
+    let room = Room::serving(pump_teacher(), "Any answer.", |teacher| {
+        teacher.context_tokens = Some(16_000);
+        teacher.refuses_over = Some(4500);
+        teacher.refuses_kind = Some("rating");
+    });
+    let repo = Repo::new();
+    repo.write("catalogues/plant.yaml", PLANT_TWO);
+    repo.write("documents/pumps.txt", &long_document());
+    let recipe = single(
+        "catalogues/plant.yaml",
+        ", sections_per_request: 3, max_requests: 5",
+    );
+    let dir = tempfile::tempdir().unwrap();
+    run_in(&repo, &recipe, &room, dir.path()).unwrap();
+    let rejected = std::fs::read_to_string(dir.path().join("generated/rejected.jsonl")).unwrap();
+    let records: Vec<serde_json::Value> = rejected
+        .lines()
+        .filter_map(|l| serde_json::from_str::<serde_json::Value>(l).ok())
+        .filter(|r| {
+            r["detail"]
+                .as_str()
+                .is_some_and(|d| d.contains("not shown again"))
+        })
+        .collect();
+    assert!(
+        !records.is_empty(),
+        "no part of the refused window was recorded as not shown again:\n{rejected}"
+    );
+    for record in &records {
+        assert_eq!(record["kind"], "rating", "{record}");
+        assert_eq!(record["reason"], "Unasked", "{record}");
+    }
+}
