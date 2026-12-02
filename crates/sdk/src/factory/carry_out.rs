@@ -58,6 +58,7 @@ pub fn carry_out(
                 splinter_factory::model_job::MODEL_FIT,
                 splinter_factory::model_job::MODEL_ASSESS,
                 splinter_factory::vision_ops::VISION_PACK,
+                splinter_factory::vision_ops::VISION_SCORE,
             ]
             .contains(&s.operation.as_str())
         });

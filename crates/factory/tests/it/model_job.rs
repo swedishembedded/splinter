@@ -198,3 +198,66 @@ outputs: { shard: $stages.shard.shard }
         "the product records its job"
     );
 }
+
+/// `vision.score` sends brain the truth shard and the evaluation's
+/// predictions by digest, with the split and IoU the stage names.
+#[test]
+fn predictions_are_scored_by_brain_against_the_truth_shard() {
+    let dir = tempfile::tempdir().unwrap();
+    let store = dir.path().join("artifacts");
+    std::fs::create_dir_all(&store).unwrap();
+    let mut script = JobScript::over(store.clone());
+    script.other_trainers = vec![("brain/train".into(), "vision_score".into())];
+    let service = ScriptedEndpoint::start(vec![])
+        .with_capabilities(serde_json::json!([{"model": "brain/train", "action": "vision_score",
+            "params": [{"name": "dataset_digest"}, {"name": "predictions_digest"}, {"name": "split"}, {"name": "iou"}]}]))
+        .with_training(script);
+    let endpoints = BrainEndpoints::new(vec![service.url()], SCRIPTED_KEY)
+        .unwrap()
+        .with_artifact_store(ArtifactStore::open(&store).unwrap())
+        .with_refused_wait(Duration::from_millis(10));
+    let trainer = BrainTrainer::new(endpoints, dir.path().join("models"));
+    let recipe = "schema: splinter.recipe/v2
+name: score
+inputs:
+  truth: { kind: files, path: truth }
+  read: { kind: evaluation, path: read }
+stages:
+  - id: scored
+    uses: vision.score
+    inputs: { truth: $inputs.truth, predictions: $inputs.read }
+    with: { split: val, iou: 0.7 }
+outputs: { score: $stages.scored.score }
+";
+    let repo = Repo::new();
+    repo.write("truth/truth.vshard", "VSHARD01 a packed dataset");
+    repo.write("read/predictions.jsonl", "{\"id\":\"a\",\"objects\":[]}\n");
+    let resolved = resolve(&repo.root, recipe, connections()).unwrap();
+    let backend = FakeBackend::with(Trial::Pass);
+    let services = Services {
+        backend: &backend,
+        trainer: Some(&trainer),
+        models: None,
+        variables: None,
+        online: None,
+        build: splinter_core::build::BuildInfo::this_executable(),
+    };
+    let mut factory = Factory::open(&resolved, &dir.path().join("run"), services, "test").unwrap();
+    factory.run().unwrap();
+    drop(factory);
+    let created = service.jobs().created();
+    assert_eq!(created.len(), 1, "{created:?}");
+    let job = &created[0];
+    assert_eq!(
+        (job["split"].as_str(), job["iou"].as_f64()),
+        (Some("val"), Some(0.7)),
+        "{job}"
+    );
+    for digest in ["dataset_digest", "predictions_digest"] {
+        assert_eq!(
+            job[digest].as_str().map(str::len),
+            Some(64),
+            "{digest} by digest: {job}"
+        );
+    }
+}

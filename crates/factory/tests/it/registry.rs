@@ -57,6 +57,7 @@ fn the_registry_holds_exactly_the_documented_operations() {
         "tasks.select",
         "train.online",
         "vision.pack",
+        "vision.score",
     ];
     assert_eq!(names, documented);
     let table = include_str!("../../src/ops.rs");

@@ -198,7 +198,7 @@ pub(crate) fn is_record(relative: &std::path::Path) -> bool {
 /// `path` when it is a file; when it is a product, its one content file (under
 /// `files/` for a captured input, else beside the controller's records);
 /// else what it holds.
-fn one_file(path: &std::path::Path) -> Result<PathBuf, String> {
+pub(crate) fn one_file(path: &std::path::Path) -> Result<PathBuf, String> {
     if path.is_file() {
         return Ok(path.to_path_buf());
     }
