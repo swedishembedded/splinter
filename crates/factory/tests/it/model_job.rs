@@ -23,10 +23,14 @@ fn recipe(model: &str) -> String {
     format!(
         "schema: splinter.recipe/v2
 name: fit
+inputs:
+  lines: {{ kind: files, path: lines }}
 stages:
   - id: rec
     uses: model.fit
-    with: {{ model: {model}, action: train, with: {{ save: \"{{out}}/rec.safetensors\", steps: 3, seed: 7 }} }}
+    inputs: {{ data: [$inputs.lines] }}
+    with: {{ model: {model}, action: train, with: {{ steps: 3 }},
+            artifacts: {{ dataset_digest: \"{{data}}\" }} }}
 outputs: {{ model: $stages.rec.model }}
 "
     )
@@ -39,7 +43,7 @@ fn trainer(dir: &std::path::Path) -> (ScriptedEndpoint, BrainTrainer) {
     script.other_trainers = vec![("brain/textrec".into(), "train".into())];
     let service = ScriptedEndpoint::start(vec![])
         .with_capabilities(serde_json::json!([
-            {"model": "brain/textrec", "action": "train", "params": [{"name": "save"}, {"name": "steps"}, {"name": "seed"}]}
+            {"model": "brain/textrec", "action": "train", "params": [{"name": "dataset_digest"}, {"name": "steps"}, {"name": "seed"}]}
         ]))
         .with_training(script);
     let endpoints = BrainEndpoints::new(vec![service.url()], SCRIPTED_KEY)
@@ -52,6 +56,7 @@ fn trainer(dir: &std::path::Path) -> (ScriptedEndpoint, BrainTrainer) {
 
 fn run(recipe: &str, dir: &std::path::Path, trainer: Option<&BrainTrainer>) -> Result<(), String> {
     let repo = Repo::new();
+    repo.write("lines/lines.vshard", "VSHARD01 a packed dataset");
     let resolved = resolve(&repo.root, recipe, connections()).map_err(|e| e.to_string())?;
     let backend = FakeBackend::with(Trial::Pass);
     let services = Services {
@@ -76,10 +81,11 @@ fn a_model_with_its_own_trainer_is_fit_as_a_stage_and_its_job_recorded() {
     run(&recipe("brain/textrec"), &run_dir, Some(&trainer)).unwrap();
     let created = service.jobs().created();
     assert_eq!(created.len(), 1, "one job");
-    let save = created[0]["save"].as_str().unwrap();
-    assert!(
-        save.ends_with("/rec.safetensors") && !save.contains("{out}"),
-        "{save}"
+    let published = created[0]["dataset_digest"].as_str().unwrap_or_default();
+    assert_eq!(
+        published.len(),
+        64,
+        "the shard is named by its digest, never by a path: {created:?}"
     );
     assert_eq!(created[0]["steps"], 3);
     let job = walk(&run_dir)

@@ -247,10 +247,12 @@ pub trait Trainer: Send + Sync {
         )))
     }
 
-    /// Run one action of a served model as a job (`brain/textrec`'s `train`,
-    /// `brain/yolov8`'s `eval`): its params as given, each step frame to
-    /// `on_frame`; returns the action's outputs. What a model with its own
-    /// trainer is trained and measured through.
+    /// Run one action of a served model as a job (`brain/train`'s
+    /// `recognizer_train`, a detector's `eval`): its params as given, each
+    /// `(param, file)` of `artifacts` published and the param set to the
+    /// file's digest, the files the job publishes (a checkpoint) fetched into
+    /// `out` by digest, each step frame to `on_frame`; returns the action's
+    /// outputs.
     ///
     /// # Errors
     /// The trainer runs no served jobs, or the job was refused or failed.
@@ -259,9 +261,11 @@ pub trait Trainer: Send + Sync {
         model: &str,
         action: &str,
         params: &serde_json::Map<String, Value>,
+        artifacts: &[(String, PathBuf)],
+        out: &Path,
         on_frame: &mut dyn FnMut(&Value),
     ) -> Result<Value, TrainError> {
-        let _ = (model, action, params, on_frame);
+        let _ = (model, action, params, artifacts, out, on_frame);
         Err(TrainError(format!(
             "{} runs no served jobs",
             self.identity()
@@ -487,14 +491,16 @@ impl Trainer for BrainTrainer {
         model: &str,
         action: &str,
         params: &serde_json::Map<String, Value>,
+        artifacts: &[(String, PathBuf)],
+        out: &Path,
         on_frame: &mut dyn FnMut(&Value),
     ) -> Result<Value, TrainError> {
         let job = splinter_model::served_train::ServedJob {
             model,
             action,
             params,
-            artifacts: &[],
-            out_dir: None,
+            artifacts,
+            out_dir: Some(out),
             cancel: None,
         };
         splinter_model::served_train::run_served_job(&self.endpoints, &job, on_frame)

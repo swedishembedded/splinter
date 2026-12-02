@@ -19,7 +19,10 @@
 //! product bound to that input port) and the product being written by
 //! `{out}`; any other `{name}` is an error, so a typo never reaches the
 //! engine. Those are paths on this machine, so a trainer whose servers are not
-//! all local is refused when the params name one. The product holds
+//! all local is refused when the params name one. A param the model takes as
+//! a digest of the servers' artifact store (`dataset_digest`) is named in
+//! `artifacts` by the product it publishes; what the job publishes back (a
+//! checkpoint) is fetched into the product by digest. The product holds
 //! `job.json` (the model, the action, the params as sent and the action's
 //! outputs) and whatever the action writes under `{out}`: `model.fit`'s is a
 //! `model` (a checkpoint), `model.assess`'s an `evaluation`.
@@ -57,16 +60,23 @@ pub struct ModelJobParams {
     /// inside a string name paths (see the module documentation).
     #[serde(default)]
     pub with: Map<String, Value>,
+    /// Params set to the digest of a file the stage publishes to the
+    /// servers' artifact store: `{param: "{port}"}` publishes the product
+    /// bound to `port` when it holds exactly one file, `{port}/name` a file
+    /// inside it.
+    #[serde(default)]
+    pub artifacts: BTreeMap<String, String>,
 }
 
 /// Which of the two operations.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ModelJob {
-    /// Trains: `data` (datasets, many, optional) and `start` (a model,
-    /// optional) in, a `model` out.
+    /// Trains: `data` (files, many, optional: a vision dataset shard is
+    /// files until ports carry a schema) and `start` (a model, optional) in,
+    /// a `model` out.
     Fit,
-    /// Measures: `candidate` (a model) and `data` (datasets, many,
-    /// optional) in, an `evaluation` out.
+    /// Measures: `candidate` (a model) and `data` (files, many, optional)
+    /// in, an `evaluation` out.
     Assess,
 }
 
@@ -140,6 +150,56 @@ pub fn resolve_paths(
     Ok((resolved, named))
 }
 
+/// The controller's own records in a product directory, beside its content.
+const PRODUCT_RECORDS: [&str; 3] = [
+    "manifest.json",
+    "stage.json",
+    splinter_core::factory::items::ITEMS_FILE,
+];
+
+/// `path` when it is a file; when it is a product, its one content file (under
+/// `files/` for a captured input, else beside the controller's records);
+/// else what it holds.
+fn one_file(path: &std::path::Path) -> Result<PathBuf, String> {
+    if path.is_file() {
+        return Ok(path.to_path_buf());
+    }
+    let content = if path.join("files").is_dir() {
+        path.join("files")
+    } else {
+        path.to_path_buf()
+    };
+    let mut found = Vec::new();
+    let mut dirs = vec![content.clone()];
+    while let Some(dir) = dirs.pop() {
+        let entries = std::fs::read_dir(&dir).map_err(|e| format!("{}: {e}", dir.display()))?;
+        for entry in entries.flatten() {
+            let p = entry.path();
+            let record = dir == content
+                && PRODUCT_RECORDS
+                    .iter()
+                    .any(|r| p.file_name().is_some_and(|n| n == *r));
+            if p.is_dir() {
+                dirs.push(p);
+            } else if p.is_file() && !record {
+                found.push(p);
+            }
+        }
+    }
+    match found.len() {
+        1 => Ok(found.remove(0)),
+        n => Err(format!(
+            "{n} files under {}{}",
+            path.display(),
+            found
+                .iter()
+                .take(4)
+                .map(|f| format!(", {}", f.strip_prefix(path).unwrap_or(f).display()))
+                .collect::<String>()
+        )),
+    }
+}
+
 impl OperationSpec for ModelJob {
     fn descriptor(&self) -> OperationDescriptor {
         let (name, summary, inputs, output) = match self {
@@ -147,7 +207,7 @@ impl OperationSpec for ModelJob {
                 MODEL_FIT,
                 "train a model through its own served trainer (a detector, a text recognizer, ...)",
                 vec![
-                    port("data", ArtifactKind::Dataset, true, true),
+                    port("data", ArtifactKind::Files, true, true),
                     port("start", ArtifactKind::Model, false, true),
                 ],
                 port("model", ArtifactKind::Model, false, false),
@@ -157,7 +217,7 @@ impl OperationSpec for ModelJob {
                 "measure a model through its own served evaluation action",
                 vec![
                     port("candidate", ArtifactKind::Model, false, false),
-                    port("data", ArtifactKind::Dataset, true, true),
+                    port("data", ArtifactKind::Files, true, true),
                 ],
                 port("evaluation", ArtifactKind::Evaluation, false, false),
             ),
@@ -204,6 +264,18 @@ impl Execute for ModelJob {
             .collect();
         paths.insert("out".into(), call.out.clone());
         let (with, names_paths) = resolve_paths(&p.with, &paths)?;
+        let mut artifacts = Vec::with_capacity(p.artifacts.len());
+        for (param, spec) in &p.artifacts {
+            let (resolved, _) = resolve_paths(
+                &Map::from_iter([(param.clone(), Value::String(spec.clone()))]),
+                &paths,
+            )?;
+            let named = PathBuf::from(resolved[param].as_str().unwrap_or_default());
+            match one_file(&named) {
+                Ok(file) => artifacts.push((param.clone(), file)),
+                Err(found) => return Ok(Outcome::Rejected(format!("artifact {param} = {spec} names no single file (a product that holds exactly one, or a file in it): {found}"))),
+            }
+        }
         if names_paths && !trainer.is_local() {
             return Ok(Outcome::Rejected(format!(
                 "{} {}'s params name paths on this machine, and the trainer's servers are not all on it",
@@ -211,7 +283,16 @@ impl Execute for ModelJob {
             )));
         }
         let result = call
-            .abortable(|_| trainer.run_job(&p.model, &p.action, &with, &mut |_| {}))
+            .abortable(|_| {
+                trainer.run_job(
+                    &p.model,
+                    &p.action,
+                    &with,
+                    &artifacts,
+                    &call.out,
+                    &mut |_| {},
+                )
+            })
             .map_err(|e| e.to_string())?;
         let record =
             json!({ "model": p.model, "action": p.action, "params": with, "result": result });
