@@ -126,8 +126,10 @@ const HOLD_AT: usize = 10;
 /// The retention tasks the assessment builds: the workflow's default count.
 const ANCHORS: usize = 24;
 
-/// The anchor tasks the base answers for the supervised stage to rehearse:
-/// the workflow's default count.
+/// The most anchor tasks the base is asked for the supervised stage to
+/// rehearse: the workflow draws as many as its share of the training draws
+/// needs over the supervised records, which a corpus of four documents keeps
+/// well below this, and the scripted base answers this many.
 const REPLAY_TASKS: usize = 48;
 
 /// The parameters that fit a corpus of four documents. Its exam is a few

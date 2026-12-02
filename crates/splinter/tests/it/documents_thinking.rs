@@ -37,3 +37,40 @@ fn every_model_call_carries_the_runs_thinking_setting() {
         );
     }
 }
+
+/// A thinking model's reasoning is paid for in the reply cap of the requests
+/// that generate tasks: the cap of each request of a `--thinking` run is the
+/// one of the run without the flag plus the reasoning allowance, so the reply
+/// is not cut off by the thought that precedes it.
+#[test]
+fn a_thinking_run_asks_generation_the_reasoning_allowance_more_than_one_that_does_not() {
+    let caps = |flag: Option<&str>, name: &str| -> Vec<u64> {
+        let world = World::new(&format!("reasoning-room-{name}"), None);
+        let mut args = world.learn(
+            &world.root.join("out"),
+            &["--param".into(), "train=false".into()],
+        );
+        args.extend(flag.map(str::to_owned));
+        let (code, text) = world.run(&args);
+        assert_eq!(code, 0, "{text}");
+        let mut caps: Vec<u64> = world
+            .endpoint
+            .seen()
+            .iter()
+            .filter(|r| r.model == "org/teacher" && !r.last_user.contains("Reference material:"))
+            .map(|r| {
+                r.max_tokens
+                    .expect("a generation request names its reply cap")
+            })
+            .collect();
+        caps.sort_unstable();
+        caps
+    };
+    let (off, on) = (caps(None, "off"), caps(Some("--thinking"), "on"));
+    assert!(!off.is_empty(), "the run generated tasks");
+    assert_eq!(off.len(), on.len(), "{off:?} against {on:?}");
+    // The stage states no allowance: the default one, which this context holds.
+    let allowance = splinter_knowledge::tasks::DEFAULT_REASONING_TOKENS;
+    let wanted: Vec<u64> = off.iter().map(|cap| cap + allowance).collect();
+    assert_eq!(on, wanted, "off {off:?}");
+}

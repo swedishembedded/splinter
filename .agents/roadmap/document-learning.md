@@ -1217,6 +1217,13 @@ A run of 34 steps with replay lost nothing; one of about 54 steps without it los
   `resolve::the_lock_names_a_change_of_the_thinking_setting_a_run_was_started_with`
   (`["the connections changed"]`).
 
+- **The thinking wiring had no test.** `documents_thinking::a_thinking_run_asks_generation_the_reasoning_allowance_more_than_one_that_does_not`
+  runs the binary twice against the scripted endpoint and holds the reply cap
+  of each generation request of the `--thinking` run to the off run's plus the
+  default reasoning allowance (4096). Seen failing with the `model.thinks()`
+  test removed from the generator's policy (the allowance asked of the run
+  that does not think, so the two runs' caps no longer differ by it).
+
 ## The two paths every change is held to
 
 - **GPU-free smoke (minutes, in `make test`).** The factory tests on scripted
