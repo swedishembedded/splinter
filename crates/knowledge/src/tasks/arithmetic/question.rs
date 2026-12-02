@@ -76,8 +76,8 @@ const INSTRUCTION_WHEN_ABOUT_THE_ANSWER: &[&str] =
     &["give", "state", "report", "express", "provide"];
 const ANSWER_WORDS: &[&str] = &["answer", "reply", "result", "it"];
 
-/// Abbreviations whose dot does not end a sentence (`typ.`, `max.`), besides
-/// any word with a dot inside (`e.g.`, `i.e.`) and a single letter.
+/// Abbreviations whose dot does not end a sentence (`typ.`, `max.`),
+/// besides any word with a dot inside (`e.g.`, `i.e.`) and an initial.
 const ABBREVIATIONS: &[&str] = &[
     "typ", "max", "min", "approx", "etc", "vs", "nom", "fig", "eq", "no", "cf", "incl", "excl",
     "avg", "ca", "resp", "ref", "sec",
@@ -169,7 +169,7 @@ struct Sentence<'a> {
 /// The sentences of `text`: a `?` or `!` ends one; a `.` or `;` only where
 /// whitespace or the end follows (so `1.5 A` is one number), the next word
 /// does not start in lower case or with a digit, and the word before it is
-/// no abbreviation (`typ.`, `max.`, `e.g.`) or single letter.
+/// no abbreviation (`typ.`, `max.`, `e.g.`) or initial (a single letter after no number).
 fn sentences(text: &str) -> Vec<Sentence<'_>> {
     let mut found = Vec::new();
     let mut start = 0;
@@ -205,16 +205,22 @@ fn sentences(text: &str) -> Vec<Sentence<'_>> {
 }
 
 /// Whether the last word of `before` (the text up to a dot) is an
-/// abbreviation: listed, with a dot inside, or one letter.
+/// abbreviation: listed, with a dot inside, or one letter that follows no
+/// number (an initial or a label; after a number it is a unit, `2 A.`).
 fn is_abbreviation(before: &str) -> bool {
-    let word = before
-        .rsplit(char::is_whitespace)
+    let mut words = before.rsplit(char::is_whitespace);
+    let word = words
         .next()
         .unwrap_or_default()
         .trim_matches(['(', '"', '\'']);
     let mut letters = word.chars();
     let single = letters.next().is_some_and(char::is_alphabetic) && letters.next().is_none();
-    single || word.contains('.') || ABBREVIATIONS.contains(&word.to_lowercase().as_str())
+    let after_number = words
+        .next()
+        .is_some_and(|previous| previous.ends_with(|c: char| c.is_ascii_digit()));
+    (single && !after_number)
+        || word.contains('.')
+        || ABBREVIATIONS.contains(&word.to_lowercase().as_str())
 }
 
 /// The words of `text`, lowercased; a `%` is a word of its own (`20%`).

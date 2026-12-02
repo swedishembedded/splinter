@@ -144,3 +144,22 @@ fn a_reference_written_with_an_exponent_or_a_scale_word_is_refused() {
         );
     }
 }
+
+#[test]
+fn a_single_letter_after_a_number_is_a_unit_and_its_dot_ends_the_sentence() {
+    let diff = "'900 mA' - '40 mA'";
+    // The scene's "total" is not the clause's operation.
+    let question = "The supply allows a total budget of 2 A. What is the difference between the \
+                    full-load and the idle draw?";
+    assert!(asked(diff, "860", question).is_ok(), "{question}");
+    // A single letter that follows no number is an initial or a label.
+    let question = "Dr. J. Smith measured a total of both draws. What is the difference between \
+                    the full-load and the idle draw?";
+    assert!(asked(diff, "860", question).is_ok(), "{question}");
+    let question = "What is the total of the idle draw and the full-load draw on pin A. Or the \
+                    difference?";
+    assert!(
+        asked(SUM, "940", question).is_ok(),
+        "an initial does not end the sentence"
+    );
+}
