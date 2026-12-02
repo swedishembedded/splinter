@@ -247,7 +247,7 @@ fn every_kind_graded_from_the_task_and_answer_alone_is_in_the_matrix() {
 /// An arithmetic task is a sum to work out, not a figure to look up: its
 /// brief asks for a number combined from stated quantities, forbids one the
 /// sections give outright, asks for the working that gives it, and states
-/// the rules of that working a proposal cannot otherwise know.
+/// every rule of that working; the factory sends no repair advice with it.
 #[test]
 fn the_arithmetic_brief_asks_for_a_computation_and_not_a_lookup() {
     let brief = Catalogue::builtin()
@@ -260,13 +260,16 @@ fn the_arithmetic_brief_asks_for_a_computation_and_not_a_lookup() {
         "never a figure they give outright",
         "`working`",
         "'40 mA'",
-        // The rules the working is admitted by that the proposal can only
-        // meet if the brief states them; the repair advice states the rest.
+        // The rules the working is admitted by.
         "names its operation",
         "two or more quotes",
         "one number each",
         "word for word",
+        // The rules the factory's teacher is never sent as advice.
+        "(one at least)",
+        "the same unit in a sum or difference",
         "a count your question names",
+        "the number of quotes",
         "100 for a percentage",
         "ending in the operation the question names",
     ] {

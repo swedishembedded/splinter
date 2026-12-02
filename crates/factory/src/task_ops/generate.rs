@@ -43,7 +43,7 @@ use splinter_knowledge::tasks::catalogue_file::parse;
 use splinter_knowledge::tasks::dedup::Seen;
 use splinter_knowledge::tasks::{
     CallOutcome, CallRecord, Catalogue, GenerateError, GenerationPolicy, ModelTaskGenerator,
-    SourceText, TaskKind, DEFAULT_REASONING_TOKENS, LEAST_WINDOW_BYTES,
+    Rejection, SourceText, TaskKind, DEFAULT_REASONING_TOKENS, LEAST_WINDOW_BYTES,
 };
 
 use super::window_queue::{record_unasked, unshown_parts, Pending, Window};
@@ -391,6 +391,9 @@ fn generate(call: &Call<'_>, abort: &Abort) -> Result<Outcome, String> {
             }),
         );
         record_unasked(&mut rejected, &document, &unasked);
+        // What each kind was refused for in the windows asked so far: the
+        // next window's request carries the advice for it.
+        let mut refused_before: BTreeMap<String, Vec<Rejection>> = BTreeMap::new();
         while let Some(window) = pending.next_window() {
             let Window {
                 shown,
@@ -403,7 +406,7 @@ fn generate(call: &Call<'_>, abort: &Abort) -> Result<Outcome, String> {
                 .block_on(abort.guard(asked.generate_avoiding(
                     &shown,
                     &asked_kinds,
-                    &BTreeMap::new(),
+                    &refused_before,
                     &written,
                 )))
                 .map_err(|_| STOPPED.to_owned())?
@@ -471,6 +474,12 @@ fn generate(call: &Call<'_>, abort: &Abort) -> Result<Outcome, String> {
                     }));
                     record_unasked(&mut rejected, &document, &unasked);
                 }
+            }
+            for rejection in &report.rejections {
+                refused_before
+                    .entry(rejection.kind.clone())
+                    .or_default()
+                    .push(rejection.reason);
             }
             calls.extend(report.calls.iter().map(|call| call_record(&document, call)));
             for rejection in &report.rejections {

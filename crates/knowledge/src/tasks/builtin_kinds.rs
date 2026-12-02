@@ -92,9 +92,11 @@ fn base_kinds() -> Vec<TaskKind> {
              operation (sum, difference, product, ratio, average, how many times, percent) and \
              ends: work it out, then end your reply with 'The answer is' and the number. The \
              reference is that number alone, no unit. `working` is the expression giving it: \
-             two or more quotes, one number each, word for word from the sections or your \
-             question, a count your question names, 100 for a percentage, + - * / and \
-             parentheses, ending in the operation the question names: ('40 mA' + '900 mA') / 2.",
+             two or more quotes, one number each, word for word from the sections (one at \
+             least) or your question, the same unit in a sum or difference, a count your \
+             question names (an average's: the number of quotes), 100 for a \
+             percentage, + - * / and parentheses, ending in the operation the question names: \
+             ('40 mA' + '900 mA') / 2.",
                 &[FinalNumber],
             )
         },

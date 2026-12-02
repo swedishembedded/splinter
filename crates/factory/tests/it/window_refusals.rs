@@ -10,7 +10,14 @@
 //! window the server refuses for its size is shown again over half the room,
 //! asking again only the kinds the server refused.
 
-use crate::catalogue::{ids, input_budget, logged, pump_teacher, run_in, single, Room, PLANT};
+use std::sync::Arc;
+
+use serde_json::json;
+use splinter_knowledge::tasks::Rejection;
+
+use crate::catalogue::{
+    fact, ids, input_budget, logged, pump_teacher, run_in, single, Proposer, Room, PLANT,
+};
 use crate::repo::Repo;
 
 /// A document of seven stations, each a section of about as many tokens as a
@@ -323,4 +330,34 @@ fn the_parts_of_a_refused_window_the_request_limit_does_not_show_again_are_recor
             "bytes {start}..{end} were shown again"
         );
     }
+}
+
+/// A kind refused in one window of a document is told why in the windows
+/// after it: the advice for the refusal is in the next requests' briefs, and
+/// not in the first's.
+#[test]
+fn a_window_is_sent_the_advice_for_what_its_kind_was_refused_in_an_earlier_window() {
+    let advice = Rejection::QuoteNotFound.advice().unwrap();
+    let paraphrasing: Arc<Proposer> = Arc::new(|shown| {
+        if !shown.contains(&fact(1)) {
+            return pump_teacher()(shown);
+        }
+        json!([{
+            "instruction": "At what speed does the pump at station 1 run under full load?",
+            "reference": "1050 rpm",
+            "subject": "pump at station 1",
+            "evidence": [{ "section": 0, "quote": "the first pump turns at 1050 rpm" }],
+        }])
+    });
+    let room = Room::serving(paraphrasing, "Any answer.", |_| {});
+    let document = (1..=7).map(fact).collect::<Vec<_>>().join("\n\n");
+    generated_from(&document, &room).unwrap();
+
+    let requests = room.requests.lock().unwrap();
+    assert_eq!(requests.len(), 3, "one per window");
+    let advised: Vec<bool> = requests
+        .iter()
+        .map(|shown| shown.contains(advice))
+        .collect();
+    assert_eq!(advised, [false, true, true], "{requests:?}");
 }
