@@ -334,21 +334,18 @@ impl Rejection {
         match self {
             Self::NotSelfContained => Some(
                 "An instruction must stand on its own: name the person, place or thing it is \
-                 about, and never say \"the letter\", \"the writer\", \"the author\", \"the \
-                 passage\" or \"the document\" - someone who has never seen the source must \
-                 understand it.",
+                 about, never \"the letter\", \"the writer\", \"the author\", \"the passage\" or \
+                 \"the document\".",
             ),
             Self::WrongForm => Some(
-                "Write each opening as a person speaking to the writer, in the first or \
-                 second person: their own situation, a decision, a question put to the writer \
-                 (\"I ... how do you ...\"). Never ask about the writer (\"What does he say \
-                 about ...\", \"What did Jefferson think of ...\").",
+                "Write each opening as a person speaking to the writer in the first or second \
+                 person (\"I ... how do you ...\"): their situation, a decision, a question. \
+                 Never ask about the writer (\"What does he say about ...\").",
             ),
             Self::NoSubject => Some(
-                "Name the subject in the instruction in the words the source uses for it, \
-                 letter for letter as it is written in `subject`: a specific person, place, \
-                 event, product or matter, never a generic word like \"letter\" or \"the \
-                 writer's view\".",
+                "Name the subject in the instruction in the source's words, exactly as written \
+                 in `subject`: a specific person, place, event, product or matter, never a \
+                 generic word like \"letter\" or \"the writer's view\".",
             ),
             Self::QuoteNotFound => Some(
                 "Copy each quote word for word from the section it cites: do not paraphrase, \
@@ -363,12 +360,10 @@ impl Rejection {
                  it or added to it.",
             ),
             Self::NotDerived => Some(
-                "The reference of an arithmetic task is a number the sections do not state: \
-                 ask for the sum, difference, product, quotient or percentage of quantities they \
-                 (or your question) state, name that operation in the question, give the \
-                 result alone, and state in `working` the expression that gives it: each quote copied \
-                 word for word and holding one number, the last operation the one the question \
-                 names.",
+                "An arithmetic reference is a number the sections do not state: name the \
+                 operation on quantities they (or your question) state, give the result alone, \
+                 and write in `working` the expression for it: quotes copied word for word, one \
+                 number each, the last operation the one the question names.",
             ),
             Self::Ungradable => Some(
                 "Where a kind's reference is a number, write the number alone (\"12\", never \

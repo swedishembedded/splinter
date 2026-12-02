@@ -634,13 +634,12 @@ pub(super) fn brief(
         .replace("{runtime}", runtime);
     let mut rules = vec![
         format!("Write at most {count} tasks."),
-        "Each instruction is everything the student sees: it must stand on its own. Never \
-         refer to the sections, a passage, a document, a letter, \"the author\", \"the writer\" \
-         or any text the student is not shown: name the people, places and matters themselves. \
-         Do not copy long runs of the sections into it."
+        "Each instruction is all the student sees and must stand on its own: never refer to \
+         the sections, a passage, a document, a letter, \"the author\", \"the writer\" or any \
+         text the student is not shown; name the people, places and matters themselves. Do \
+         not copy long runs of the sections."
             .to_string(),
-        "Cite the evidence for each task: the position of each section the answer comes from."
-            .to_string(),
+        "Cite the evidence: the position of each section the answer comes from.".to_string(),
     ];
     if let Some(author) = author {
         rules.push(format!(
@@ -650,14 +649,13 @@ pub(super) fn brief(
     }
     if kind.names_subject() {
         rules.push(
-            "Every instruction names its subject: the specific person, place, event, matter, \
-             product, document, tool, component or version it is about, by a proper name or a \
-             distinctive phrase the sections or the `source` use for it (its author's name \
-             included) - never a generic word \
-             such as \"letter\", \"text\", \"document\" or \"the writer\". Put that name in \
-             `subject`, written exactly as the instruction writes it. Someone who has never \
-             seen the source must get exactly one answer: a question whose answer would differ \
-             for another person, matter, product or version is wrong."
+            "Every instruction names its subject (the person, place, event, matter, product, \
+             document, tool, component or version it is about) by a proper name or distinctive \
+             phrase the sections or the `source` use for it, its author's name included; never \
+             a generic word such as \"letter\", \"text\", \"document\" or \"the writer\". Put it \
+             in `subject`, exactly as the instruction writes it. Someone who has never seen the \
+             source must get exactly one answer: a question whose answer differs for another \
+             subject is wrong."
                 .to_string(),
         );
     }
@@ -705,9 +703,8 @@ pub(super) fn brief(
     write_corrections(&mut out, refused);
     if !written.is_empty() {
         out.push_str(
-            "\nThese tasks were already written. Write different ones: a different program or \
-             question about other parts of the material, not the same task with renamed \
-             variables or reworded:\n",
+            "\nAlready written; write different ones about other parts of the material, not \
+             renamed or reworded copies:\n",
         );
         let first = written.len().saturating_sub(MAX_LISTED_INSTRUCTIONS);
         for instruction in &written[first..] {
