@@ -1499,8 +1499,9 @@ Each fix has a spec written first and seen failing on the code before it.
   one with is a mismatch. Red: `a_sum_or_difference_is_over_quotes_of_one_unit_scaled_to_the_first`.
 - **The brief's own example failed on its constant.** `('40 mA' + '900 mA') / 2`
   for an average: a divisor equal to the number of quotes of the dividend is
-  allowed where the question asks for an average, and the repair advice and
-  the brief say so. Red: `an_average_may_divide_by_the_number_of_quotes_it_sums`.
+  allowed where the question asks for an average, and the repair advice says
+  so (with the unit and the section rules; the brief is as it was, since every
+  kind's request has to fit a 4096-token context and it has no room left). Red: `an_average_may_divide_by_the_number_of_quotes_it_sums`.
 - **Operation words matched incidentally and their union was accepted.** "At
   all times ... per load" asked for a product, "more than 1 A ... average" for a
   difference. Words count only in the last sentence that asks (a sentence with
@@ -1534,7 +1535,9 @@ Each fix has a spec written first and seen failing on the code before it.
   deadline compared two absent keys; it asserts the parameters each stage
   states. The selection spec asserted the guard equal to the implementation's
   formula; it holds concrete cases only. The arithmetic brief spec holds the
-  brief to every rule admission enforces. Red (the brief): `task_kinds::the_arithmetic_brief_asks_for_a_computation_and_not_a_lookup`.
+  brief to the rules a proposal cannot otherwise know: the operation named, two
+  or more quotes of one number each word for word, a named count, 100 for a
+  percentage, the last operation the question's.
 - **`--thinking` was documented two ways.** The run flag is copied into every
   remote connection's `thinking`, so a hosted OpenAI-compatible server is sent
   the control when the connection states `thinking` or the run is given the
