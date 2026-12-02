@@ -328,7 +328,7 @@ fn a_weights_run_serves_each_version_under_its_own_id_and_ends_with_a_checkpoint
     let rig = rig();
     let service = ScriptedEndpoint::start(vec![]).with_training(JobScript::over(rig.store.clone()));
     let brain = endpoints(&service, &rig);
-    let id = "local/toy:splinter:online:w";
+    let id = "Qwen/Toy:splinter:online:w";
     let mut job = StreamJob::start(&brain, &weights_spec(id, "weights-run")).unwrap();
     assert_eq!(job.published_as(), id);
     job.offer(&group("g0")).unwrap();
@@ -379,7 +379,7 @@ fn a_weights_run_starts_from_a_version_the_server_serves_and_refuses_what_an_ada
     let rig = rig();
     let service = ScriptedEndpoint::start(vec![]).with_training(JobScript::over(rig.store.clone()));
     let brain = endpoints(&service, &rig);
-    let first = "local/toy:splinter:online:e0";
+    let first = "Qwen/Toy:splinter:online:e0";
     let mut job = StreamJob::start(&brain, &weights_spec(first, "run")).unwrap();
     job.offer(&group("g0")).unwrap();
     events_until(&mut job, |e| {
@@ -389,13 +389,13 @@ fn a_weights_run_starts_from_a_version_the_server_serves_and_refuses_what_an_ada
     drop(job);
 
     let started = |mutate: &dyn Fn(&mut StreamSpec)| {
-        let mut next = weights_spec("local/toy:splinter:online:e1", "run-e1");
+        let mut next = weights_spec("Qwen/Toy:splinter:online:e1", "run-e1");
         mutate(&mut next);
         StreamJob::start(&brain, &next).map(|job| job.published_as().to_string())
     };
     assert_eq!(
         started(&|s| s.stream.start_weights = Some(json!({"version": held}))).unwrap(),
-        "local/toy:splinter:online:e1",
+        "Qwen/Toy:splinter:online:e1",
         "a held version is a start"
     );
     for (why, mutate) in [
@@ -403,7 +403,7 @@ fn a_weights_run_starts_from_a_version_the_server_serves_and_refuses_what_an_ada
             "a version nobody serves",
             Box::new(|s: &mut StreamSpec| {
                 s.stream.start_weights =
-                    Some(json!({"version": "local/toy:splinter:online:nope-v9"}));
+                    Some(json!({"version": "Qwen/Toy:splinter:online:nope-v9"}));
             }) as Box<dyn Fn(&mut StreamSpec)>,
         ),
         (

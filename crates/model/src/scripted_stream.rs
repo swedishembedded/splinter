@@ -235,6 +235,15 @@ fn check_policy(
     if doc.get("start_adapter").is_some() {
         return invalid("a weights stream refuses start_adapter".into());
     }
+    // As brain: a weights version is served under the base it was trained from, so the published id names that base.
+    let base = params["base"].as_str().unwrap_or_default();
+    let base_repo = base.split(':').next().unwrap_or(base);
+    let publish = doc["publish_weights"].as_str().unwrap_or_default();
+    if publish.split(':').next() != Some(base_repo) {
+        return invalid(format!(
+            "this server serves no base that {publish} names as the policy"
+        ));
+    }
     for field in [
         "rank",
         "alpha",

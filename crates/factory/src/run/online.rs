@@ -505,7 +505,13 @@ pub(crate) fn produce(
     // One namespace per stage identity: a changed stage never resumes
     // another's groups.
     let tag = format!("{}-{}", stage.key, &hex[..12]);
-    let publish = format!("splinter/online:{}:{}:latest", stage.key, &hex[..12]);
+    // An adapter is published under Splinter's own name; whole weights are served as versions of the base they were
+    // trained from, so their id names that base (`<vendor>/<repo>:<owner>:<name>:<tag>`).
+    let publisher = match params.policy {
+        TrainedPolicy::Adapter => "splinter/online",
+        TrainedPolicy::Weights => base.model.split(':').next().unwrap_or(&base.model),
+    };
+    let publish = format!("{publisher}:{}:{}:latest", stage.key, &hex[..12]);
     let scratch = factory.work(&stage.key).join("rollouts");
     let groups_log = factory.work(&stage.key).join(GROUPS_FILE);
     std::fs::create_dir_all(&scratch).map_err(io(&scratch))?;
