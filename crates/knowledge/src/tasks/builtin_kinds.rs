@@ -88,13 +88,11 @@ fn base_kinds() -> Vec<TaskKind> {
             ..text(
                 "arithmetic",
                 "Write up to {count} questions, each needing a number worked out from quantities \
-             the sections state: a total, a difference, a product, a quotient or a percentage of \
-             up to three of them, never a figure they give outright. Each question states any \
-             quantity it adds to the sections' (a count, a rate), names the quantities it \
-             combines and the operation in its words (sum or total, difference, product or \
-             times, ratio or per, percent), and ends with: work it out, then end your reply \
-             with 'The answer is' and the number. The reference is that number alone, with no \
-             unit, to the precision the question asks.",
+             the sections state: a total, difference, product, quotient or percentage of up \
+             to three of them, never a figure they give outright. Each question gives any \
+             count it adds, names the operation (sum, difference, product, ratio, percent) \
+             and ends with: work it out, then end your reply with 'The answer is' and the \
+             number. The reference is that number alone, with no unit.",
                 &[FinalNumber],
             )
         },
