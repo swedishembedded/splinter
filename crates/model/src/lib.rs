@@ -70,6 +70,8 @@ pub mod scripted_jobs;
 #[cfg(feature = "scripted")]
 mod scripted_monitoring;
 #[cfg(feature = "scripted")]
+mod scripted_sse;
+#[cfg(feature = "scripted")]
 pub mod scripted_stream;
 pub mod seed;
 pub mod selection;

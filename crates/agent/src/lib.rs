@@ -93,6 +93,7 @@ pub mod object_proposer;
 pub mod policy_endpoint;
 pub mod prompts;
 pub mod proposer;
+pub mod reasoning;
 pub mod repair;
 pub mod replay;
 pub mod retry;

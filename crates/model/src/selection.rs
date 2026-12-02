@@ -96,6 +96,23 @@ impl RemoteModel {
         })
     }
 
+    /// Whether every request carries the thinking control
+    /// (`chat_template_kwargs.enable_thinking`): to a brain server and an
+    /// OpenAI-compatible server on this machine always, to another
+    /// OpenAI-compatible server only when the caller stated it, and never to
+    /// OpenAI's own API or a model of another protocol.
+    #[must_use]
+    pub fn sends_thinking_control(&self) -> bool {
+        let provider = self
+            .spec
+            .split_once('/')
+            .map_or("", |(provider, _)| provider);
+        provider == LOCAL_SERVER_PROVIDER
+            || (provider == OPENAI_PROVIDER
+                && !self.is_openai_service()
+                && (self.thinking_stated || self.is_loopback()))
+    }
+
     /// Whether the endpoint is on this machine: a loopback address or
     /// `localhost`.
     fn is_loopback(&self) -> bool {
@@ -146,11 +163,7 @@ impl RemoteModel {
         // hosted API may refuse a field it does not know; OpenAI's own API
         // refuses it always, and a model of another protocol has no such
         // control to send.
-        if provider == LOCAL_SERVER_PROVIDER
-            || (provider == OPENAI_PROVIDER
-                && !self.is_openai_service()
-                && (self.thinking_stated || self.is_loopback()))
-        {
+        if self.sends_thinking_control() {
             options.insert(
                 "chat_template_kwargs".into(),
                 serde_json::json!({ "enable_thinking": self.thinking }),

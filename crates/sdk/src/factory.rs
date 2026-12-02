@@ -14,6 +14,7 @@
 
 use std::path::Path;
 
+use splinter_agent::reasoning::ClosedReasoning;
 use splinter_agent::solve::Model;
 use splinter_core::factory::execution::{ModelBinding, Protocol, BRAIN_CONNECTION};
 use splinter_factory::backend::HarborWorker;
@@ -121,12 +122,21 @@ impl Models for HostModels {
             thinking_stated: thinking.stated,
             ..RemoteModel::default()
         };
+        let remote_closes_reasoning = !thinking.on && remote.sends_thinking_control();
         let loaded = ModelSelection::Remote(remote)
             .load_remote()
             .map_err(|e| e.to_string())?;
-        Ok(Model::new(loaded.provider(), loaded.identity())
+        let model = Model::new(loaded.provider(), loaded.identity())
             .with_slots(self.slots)
-            .with_thinking(thinking.on))
+            .with_thinking(thinking.on);
+        // A server that was sent the control to close reasoning and reasons
+        // anyway fails the call with that reason, not later with a reply the
+        // reasoning has eaten.
+        Ok(if remote_closes_reasoning {
+            model.map_provider(ClosedReasoning::wrap)
+        } else {
+            model
+        })
     }
 }
 

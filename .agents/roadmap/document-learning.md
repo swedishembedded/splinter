@@ -1224,6 +1224,18 @@ A run of 34 steps with replay lost nothing; one of about 54 steps without it los
   test removed from the generator's policy (the allowance asked of the run
   that does not think, so the two runs' caps no longer differ by it).
 
+- **A server that ignored the control reasoned anyway and ate the reply
+  cap.** A model the host asks not to think (the control was sent) is wrapped
+  so that the first reasoning delta of a reply fails the call with that cause
+  (`reasoning::ClosedReasoning`), as a failure the retry does not repeat. It is
+  read from the reasoning the server streams (`reasoning_content`, as sven's
+  OpenAI-compatible driver reads it), not from `usage.reasoning_tokens`: the
+  usage record of the pinned sven carries no reasoning count. Red:
+  `reasoning::tests::a_server_that_reasons_after_being_asked_not_to_fails_the_call_with_that_reason`
+  (three events passed on, one failure expected) and
+  `documents_thinking::a_server_that_reasons_though_asked_not_to_fails_the_call_with_that_reason`
+  (the run exited 0 against an endpoint that reasons despite the control).
+
 ## The two paths every change is held to
 
 - **GPU-free smoke (minutes, in `make test`).** The factory tests on scripted

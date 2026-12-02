@@ -31,6 +31,9 @@ use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
+pub use crate::scripted_sse::CHARS_PER_CAPPED_TOKEN;
+use crate::scripted_sse::{stream_over, usage_chunk};
+
 /// The key a scripted endpoint accepts.
 pub const SCRIPTED_KEY: &str = "sk-scripted";
 
@@ -106,6 +109,7 @@ struct Shared {
     delay: Mutex<Duration>,
     generation: Mutex<Duration>,
     cut_at_cap: AtomicBool,
+    reasons: AtomicBool,
     reply: Mutex<Arc<Reply>>,
     jobs: crate::scripted_jobs::Jobs,
     in_flight: AtomicUsize,
@@ -153,6 +157,7 @@ impl ScriptedEndpoint {
             delay: Mutex::new(Duration::ZERO),
             generation: Mutex::new(Duration::ZERO),
             cut_at_cap: AtomicBool::new(false),
+            reasons: AtomicBool::new(false),
             reply: Mutex::new(Arc::new(|_: &Seen| "an answer".to_string())),
             jobs: crate::scripted_jobs::Jobs::default(),
             in_flight: AtomicUsize::new(0),
@@ -239,6 +244,13 @@ impl ScriptedEndpoint {
     pub fn cutting_at_the_cap(self) -> Self {
         self.shared.cut_at_cap.store(true, Ordering::SeqCst);
         self
+    }
+
+    /// From now on streams a reasoning block (`reasoning_content`) before
+    /// every reply, whatever the request's thinking control says: a server
+    /// that ignores the control.
+    pub fn reason_despite_the_control(&self) {
+        self.shared.reasons.store(true, Ordering::SeqCst);
     }
 
     /// Answers each request with what `reply` makes of it.
@@ -592,11 +604,14 @@ fn chat(stream: &mut TcpStream, shared: &Shared, body: &[u8], bearer: String) ->
         let generation = *shared.generation.lock().unwrap();
         if request["stream"].as_bool().unwrap_or(false) {
             if generation.is_zero() {
-                let chunks = [
+                let mut chunks = vec![
                     serde_json::json!({"choices": [{"index": 0, "delta": {"role": "assistant", "content": text}, "finish_reason": null}]}),
                     serde_json::json!({"choices": [{"index": 0, "delta": {}, "finish_reason": "stop"}]}),
                     usage_chunk(&seen, &text),
                 ];
+                if shared.reasons.load(Ordering::SeqCst) {
+                    chunks.insert(0, serde_json::json!({"choices": [{"index": 0, "delta": {"role": "assistant", "reasoning_content": "Let me think about it first."}, "finish_reason": null}]}));
+                }
                 let mut sse = String::new();
                 for chunk in chunks {
                     sse.push_str(&format!("data: {chunk}\n\n"));
@@ -631,58 +646,6 @@ fn chat(stream: &mut TcpStream, shared: &Shared, body: &[u8], bearer: String) ->
     }
     shared.in_flight.fetch_sub(1, Ordering::SeqCst);
     keep && known
-}
-
-/// The characters a token of a capped reply stands for.
-pub const CHARS_PER_CAPPED_TOKEN: usize = 4;
-
-/// The bytes of a prompt that the usage a scripted endpoint reports counts as
-/// a token.
-const PROMPT_BYTES_PER_TOKEN: usize = 3;
-
-/// How many pieces a paced reply is generated in.
-const PACED_PIECES: usize = 4;
-
-/// Streams `text` as brain does while it generates: the headers at once, then
-/// the text in [`PACED_PIECES`] pieces spread over `generation`. The body ends
-/// with the connection.
-fn stream_over(stream: &mut TcpStream, text: &str, generation: Duration, usage: serde_json::Value) {
-    let _ = write!(
-        stream,
-        "HTTP/1.1 200 OK\r\ncontent-type: text/event-stream\r\nconnection: close\r\n\r\n"
-    );
-    let _ = stream.flush();
-    let chars: Vec<char> = text.chars().collect();
-    let size = chars.len().div_ceil(PACED_PIECES).max(1);
-    for piece in chars.chunks(size) {
-        std::thread::sleep(generation / u32::try_from(PACED_PIECES).unwrap_or(1));
-        let delta: String = piece.iter().collect();
-        let chunk = serde_json::json!({"choices": [{"index": 0, "delta": {"content": delta}, "finish_reason": null}]});
-        if write!(stream, "data: {chunk}\n\n").is_err() || stream.flush().is_err() {
-            return;
-        }
-    }
-    let stop = serde_json::json!({"choices": [{"index": 0, "delta": {}, "finish_reason": "stop"}]});
-    let _ = write!(stream, "data: {stop}\n\ndata: {usage}\n\ndata: [DONE]\n\n");
-    let _ = stream.flush();
-}
-
-/// The usage frame a streamed reply ends with, as brain sends it: the prompt
-/// at [`PROMPT_BYTES_PER_TOKEN`] bytes a token and the reply at
-/// [`CHARS_PER_CAPPED_TOKEN`] characters a token, so a reply cut at its cap
-/// reports exactly the cap.
-fn usage_chunk(seen: &Seen, reply: &str) -> serde_json::Value {
-    let prompt: usize = seen.messages.iter().map(|(_, text)| text.len()).sum();
-    let prompt = prompt.div_ceil(PROMPT_BYTES_PER_TOKEN);
-    let completion = reply.chars().count().div_ceil(CHARS_PER_CAPPED_TOKEN);
-    serde_json::json!({
-        "choices": [],
-        "usage": {
-            "prompt_tokens": prompt,
-            "completion_tokens": completion,
-            "total_tokens": prompt + completion,
-        },
-    })
 }
 
 /// A refusal as brain words it: `{"error": {"message"}}` under `status`.
