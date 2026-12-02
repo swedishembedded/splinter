@@ -16,12 +16,13 @@ use splinter_factory::graph;
 use splinter_factory::stdlib::workflow;
 
 /// Every workflow of the document path, with the roles it takes.
-const WORKFLOWS: [(&str, &[&str]); 6] = [
+const WORKFLOWS: [(&str, &[&str]); 7] = [
     ("corpus.prepare@1", &[]),
     ("knowledge.tasks@1", &["teacher"]),
     ("knowledge.experience@1", &["judge", "student", "teacher"]),
     ("knowledge.datasets@1", &["student"]),
     ("knowledge.assessment@1", &["judge", "student"]),
+    ("knowledge.assessment@2", &["judge", "student"]),
     ("learning.documents@1", &["judge", "student", "teacher"]),
 ];
 
@@ -85,20 +86,22 @@ fn the_release_states_how_much_an_evaluation_may_leave_undecided() {
 /// weights, so its arms are not.
 #[test]
 fn the_transfer_arms_read_the_documents_and_the_exam_arms_do_not() {
-    let assessment = graph::parse(workflow("knowledge.assessment@1").unwrap()).unwrap();
-    let open_book = |id: &str| {
-        assessment
-            .stages
-            .iter()
-            .find(|s| s.id == id)
-            .unwrap_or_else(|| panic!("{id}"))
-            .params
-            .get("open_book")
-            .and_then(serde_json::Value::as_bool)
-            .unwrap_or(false)
-    };
-    assert!(open_book("base_transfer") && open_book("candidate_transfer"));
-    assert!(!open_book("base_exam") && !open_book("candidate_exam"));
+    for name in ["knowledge.assessment@1", "knowledge.assessment@2"] {
+        let assessment = graph::parse(workflow(name).unwrap()).unwrap();
+        let open_book = |id: &str| {
+            assessment
+                .stages
+                .iter()
+                .find(|s| s.id == id)
+                .unwrap_or_else(|| panic!("{name}: {id}"))
+                .params
+                .get("open_book")
+                .and_then(serde_json::Value::as_bool)
+                .unwrap_or(false)
+        };
+        assert!(open_book("base_transfer") && open_book("candidate_transfer"));
+        assert!(!open_book("base_exam") && !open_book("candidate_exam"));
+    }
 }
 
 /// The significance level is shared among the comparisons that decide the
@@ -109,10 +112,12 @@ fn the_assessment_divides_alpha_among_the_comparisons_the_release_requires() {
     let all = graph::parse(workflow("learning.documents@1").unwrap()).unwrap();
     let release = all.stages.iter().find(|s| s.id == "release").unwrap();
     let required = release.params["requires"].as_array().unwrap().len();
-    let assessment = graph::parse(workflow("knowledge.assessment@1").unwrap()).unwrap();
-    for id in ["target", "transfer", "retention"] {
-        let stage = assessment.stages.iter().find(|s| s.id == id).unwrap();
-        assert_eq!(stage.params["comparisons"], required, "{id}");
+    for name in ["knowledge.assessment@1", "knowledge.assessment@2"] {
+        let assessment = graph::parse(workflow(name).unwrap()).unwrap();
+        for id in ["target", "transfer", "retention"] {
+            let stage = assessment.stages.iter().find(|s| s.id == id).unwrap();
+            assert_eq!(stage.params["comparisons"], required, "{name}: {id}");
+        }
     }
 }
 
@@ -275,4 +280,32 @@ fn the_window_a_request_shows_is_a_parameter_of_the_workflows_that_generate_task
             "{name}"
         );
     }
+}
+
+/// A recipe a user may name keeps its version's contract: `knowledge.assessment@1`
+/// still builds and answers the retention anchors itself (a seed and a count),
+/// and the version that takes them, with the base's answers to them, as inputs
+/// is `@2`, which `learning.documents@1` runs. The base's answers are asked
+/// as many times, in as long a deadline, as the candidate's.
+#[test]
+fn the_assessment_that_takes_the_base_answers_to_the_anchors_is_a_new_version() {
+    let first = graph::parse(workflow("knowledge.assessment@1").unwrap()).unwrap();
+    assert!(first.params.contains_key("seed") && first.params.contains_key("anchors"));
+    assert!(!first.inputs.contains_key("base_anchor"));
+    let second = graph::parse(workflow("knowledge.assessment@2").unwrap()).unwrap();
+    assert!(!second.params.contains_key("seed") && !second.params.contains_key("anchors"));
+    assert!(second.inputs.contains_key("anchors") && second.inputs.contains_key("base_anchor"));
+
+    let all = graph::parse(workflow("learning.documents@1").unwrap()).unwrap();
+    let stage = |id: &str| all.stages.iter().find(|s| s.id == id).unwrap();
+    let assessment = stage("assessment");
+    assert_eq!(assessment.params["recipe"], "std:knowledge.assessment@2");
+    let base = &stage("base_anchor").params;
+    let candidate = &assessment.params["params"];
+    assert_eq!(base["attempts"], candidate["attempts"], "attempts");
+    assert_eq!(
+        base.get("deadline_seconds"),
+        candidate.get("deadline_seconds"),
+        "deadline"
+    );
 }

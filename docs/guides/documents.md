@@ -144,13 +144,13 @@ new products.
 | `knowledge.tasks@1` | tasks proposed from each document in a stage of its own (a changed document regenerates alone), admitted only when the evidence they quote is in the document verbatim, and split into the practice a model learns from and the exam it is measured on |
 | `knowledge.experience@1` | the student's closed-book answers (graded by code), the teacher's answers to every task shown its evidence (graded by code), the judge's calibration against both, and the teacher's answers to the tasks only a judge can grade |
 | `knowledge.datasets@1` | the supervised dataset (the teacher's verified answers; the student is shown the instruction alone), the continued-pretraining dataset (the documents themselves, cut at section boundaries into records that fit `max_block`), with `practice` the preference and policy-gradient datasets of the student's own passes and fails, and portable exports of the first two |
-| `knowledge.assessment@1` | the unmodified student's and the candidate's answers to the same tasks, as three paired comparisons: `target` (exam tasks about the trained documents), `transfer` (open-book tasks about documents never trained on, each answered with its passage shown: a control of reading unseen documents that does not decide the release) and `retention` (arithmetic and formatting tasks built by code) |
+| `knowledge.assessment@2` | the unmodified student's and the candidate's answers to the same tasks, as three paired comparisons: `target` (exam tasks about the trained documents), `transfer` (open-book tasks about documents never trained on, each answered with its passage shown: a control of reading unseen documents that does not decide the release) and `retention` (arithmetic and formatting tasks built by code, which it takes as inputs with the base's answers to them, asked as many times and under the same deadline as the candidate's; `knowledge.assessment@1` builds and answers them itself, from a `seed` and a count of `anchors`) |
 
 With `train` (the default) the run trains the student's adapter on the teacher's
 verified answers (with `cpt=true`, on the documents first, and the supervised stage
 continues that adapter), rehearsing the student's own code-verified answers to
 anchor tasks the retention comparison never asks (`replay_share`), measures the candidate with
-`knowledge.assessment@1`, and `promotion` releases it only when it improved on
+`knowledge.assessment@2`, and `promotion` releases it only when it improved on
 the exam and did not regress on retention. The sign test over the tasks decides
 each comparison (one pair a task, however many attempts it has: five tasks the
 candidate answers better are the least that reach 0.05); a task is compared on the

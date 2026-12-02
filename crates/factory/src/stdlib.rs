@@ -44,6 +44,10 @@ pub const WORKFLOWS: &[(&str, &str)] = &[
         include_str!("../stdlib/knowledge.assessment@1.yaml"),
     ),
     (
+        "knowledge.assessment@2",
+        include_str!("../stdlib/knowledge.assessment@2.yaml"),
+    ),
+    (
         "knowledge.datasets@1",
         include_str!("../stdlib/knowledge.datasets@1.yaml"),
     ),

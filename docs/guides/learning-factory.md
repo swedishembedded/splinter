@@ -362,7 +362,7 @@ computes the same graph on every later build.
 | `std:knowledge.tasks@1` | closed-book tasks generated from each document in a stage of its own, flattened, and split into practice and exam |
 | `std:knowledge.experience@1` | the student's closed-book answers, the teacher's answers shown the evidence and graded by code, the judge's calibration against both, and the teacher's answers again where only the judge can grade |
 | `std:knowledge.datasets@1` | the supervised, continued-pretraining, preference and policy-gradient datasets and the portable exports |
-| `std:knowledge.assessment@1` | a candidate against its base on the exam, on unseen documents and on retention tasks, as three paired comparisons |
+| `std:knowledge.assessment@2` | a candidate against its base on the exam, on unseen documents and on retention tasks given as inputs with the base's answers to them, as three paired comparisons; `@1` builds and answers the retention tasks itself |
 | `std:assessment.retention@1` | measures a candidate against its baseline on tasks it must not have forgotten |
 | `std:assessment.independent@1` | has a candidate examined by the examiner a protected plan names: its sealed tasks are never the learner's, and its verdict counts only signed and about this candidate |
 
@@ -1125,7 +1125,7 @@ compared, which is what the retention margin is held against. The same
 numbers are stated for each kind of task (`by_kind`: its tasks, the unpaired
 ones, the attempts compared, both pass rates and their difference) and in the
 stage's `report.md`, so a loss on one kind is not averaged with another. An `evaluation.paired` stage
-that is given `max_unpaired_share` (the promotion's bound, which `knowledge.assessment@1` passes on) says
+that is given `max_unpaired_share` (the promotion's bound, which `knowledge.assessment@2` passes on) says
 in its report whether its unpaired shares are within it, since its own `Inconclusive` is what any unpaired
 task gives and not what the release decides. Five tasks the candidate answers better is
 the least that reaches `alpha` 0.05. The product is the

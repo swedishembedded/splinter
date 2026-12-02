@@ -155,7 +155,7 @@ stages:
               calibration: $stages.experience.calibration, anchors: $stages.anchor.tasks,
               base_anchor: $stages.base_anchor.answers }
     with:
-      recipe: std:knowledge.assessment@1
+      recipe: std:knowledge.assessment@2
       params: { attempts: $params.assessment_attempts,
                 alpha: $params.alpha, min_difference: $params.min_difference, min_precision: $params.min_precision,
                 max_unpaired_share: $params.max_unpaired_share }

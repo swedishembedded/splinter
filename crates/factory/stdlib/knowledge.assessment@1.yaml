@@ -17,7 +17,9 @@ schema: splinter.recipe/v2
 name: knowledge.assessment
 summary: a candidate against its base on the exam, on unseen documents and on retention tasks, by paired comparison
 params:
+  seed: { type: integer, description: "the draw of the retention tasks" }
   attempts: { type: integer, default: 8, description: "answers per task, from each side" }
+  anchors: { type: integer, default: 24, description: "how many retention tasks to build" }
   alpha: { type: number, default: 0.05, description: "the significance level, shared among the two comparisons the release is decided by (target and retention)" }
   min_difference: { type: number, default: 0.0 }
   min_precision: { type: number, default: 0.9 }
@@ -28,10 +30,11 @@ inputs:
   exam: { kind: files, description: "closed-book tasks about the trained documents" }
   transfer: { kind: files, description: "tasks about documents that were not trained on, answered with their passages shown" }
   calibration: { kind: files, description: "the judge's calibration" }
-  anchors: { kind: files, description: "the retention tasks, built by code" }
-  base_anchor: { kind: files, description: "the unmodified student's answers to the retention tasks, asked as many times as `attempts` says" }
 models: { student: ~, judge: ~ }
 stages:
+  - id: anchor
+    uses: task.anchor
+    with: { seed: $params.seed, count: $params.anchors }
   - id: gradable_exam
     uses: task.gradable
     inputs: { tasks: $inputs.exam, calibration: $inputs.calibration }
@@ -66,9 +69,14 @@ stages:
     with: { model: student, open_book: true, judge: judge, attempts: $params.attempts,
             min_precision: $params.min_precision,
             judge_both_outcomes: true, deadline_seconds: $params.deadline_seconds }
+  - id: base_anchor
+    uses: answer.collect
+    foreach: $stages.anchor.tasks
+    inputs: { task: $item }
+    with: { model: student, attempts: $params.attempts, deadline_seconds: $params.deadline_seconds }
   - id: candidate_anchor
     uses: answer.collect
-    foreach: $inputs.anchors
+    foreach: $stages.anchor.tasks
     inputs: { task: $item, candidate: $inputs.candidate }
     with: { model: student, attempts: $params.attempts, deadline_seconds: $params.deadline_seconds }
   - id: target
@@ -83,7 +91,7 @@ stages:
             max_unpaired_share: $params.max_unpaired_share }
   - id: retention
     uses: evaluation.paired
-    inputs: { candidate: $inputs.candidate, baseline: $inputs.base_anchor, answers: $stages.candidate_anchor.answers }
+    inputs: { candidate: $inputs.candidate, baseline: $stages.base_anchor.answers, answers: $stages.candidate_anchor.answers }
     with: { decision: { alpha: $params.alpha, min_difference: $params.min_difference }, comparisons: 2, purpose: retention,
             max_unpaired_share: $params.max_unpaired_share }
 outputs:

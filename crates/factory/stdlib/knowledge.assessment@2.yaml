@@ -1,0 +1,97 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright (c) 2026 Martin Schröder <info@swedishembedded.com>
+#
+# What a candidate learned, measured by the base's and the candidate's answers to the same tasks, three ways.
+# Target: the exam, closed-book tasks about the documents that were trained on. Transfer: open-book tasks about
+# documents that were never trained on (each answer is given the passage it rests on), which a run reports as a control
+# of reading unseen documents (what the candidate gained or lost beyond its documents) and which a release does not
+# wait for. Retention: tasks built by code that have nothing to do with the documents (arithmetic and
+# format), so a candidate that forgot what the base could do shows. Each is the paired sign test over the tasks (one pair a
+# task, whatever its attempts): a task only one side answered, or that no verdict decides, is unpaired, and leaves the
+# comparison inconclusive beyond what the release allows, rather than counting for or against the candidate. The judge grades
+# the kinds code cannot, and only where its calibration reaches `min_precision` on passes and on fails both: a judge that
+# stands on its fails alone leaves the long correct answers it cannot credit undecided, and what is decided then favours
+# the arm that answers tersely. A task whose kind only that judge grades is left out of the exam up front, from the
+# calibration and the kind, and listed as ungradable in the stage that makes the exam.
+#
+# Version 2 takes the retention tasks and the base's answers to them as inputs, where version 1 built and answered them
+# itself (a `seed` and a count of `anchors`): a run that draws a replay from the same base's answers asks the base once.
+# The base's answers are asked as many times (`attempts`) and under the same deadline as the candidate's, or the paired
+# comparison compares unequal samples.
+schema: splinter.recipe/v2
+name: knowledge.assessment
+summary: a candidate against its base on the exam, on unseen documents and on retention tasks, by paired comparison
+params:
+  attempts: { type: integer, default: 8, description: "answers per task, from each side" }
+  alpha: { type: number, default: 0.05, description: "the significance level, shared among the two comparisons the release is decided by (target and retention)" }
+  min_difference: { type: number, default: 0.0 }
+  min_precision: { type: number, default: 0.9 }
+  max_unpaired_share: { type: number, default: null, description: "the release's bound on the unpaired share of an evaluation, stated so that each evaluation's report says whether its unpaired shares are within it; it changes no decision of the evaluation" }
+  deadline_seconds: { type: integer, default: null }
+inputs:
+  candidate: { kind: model, description: "the trained candidate" }
+  exam: { kind: files, description: "closed-book tasks about the trained documents" }
+  transfer: { kind: files, description: "tasks about documents that were not trained on, answered with their passages shown" }
+  calibration: { kind: files, description: "the judge's calibration" }
+  anchors: { kind: files, description: "the retention tasks, built by code" }
+  base_anchor: { kind: files, description: "the unmodified student's answers to the retention tasks, asked as many times as `attempts` says" }
+models: { student: ~, judge: ~ }
+stages:
+  - id: gradable_exam
+    uses: task.gradable
+    inputs: { tasks: $inputs.exam, calibration: $inputs.calibration }
+    with: { min_precision: $params.min_precision }
+  - id: gradable_transfer
+    uses: task.gradable
+    inputs: { tasks: $inputs.transfer, calibration: $inputs.calibration }
+    with: { min_precision: $params.min_precision }
+  - id: base_exam
+    uses: answer.collect
+    foreach: $stages.gradable_exam.tasks
+    inputs: { task: $item, calibration: $inputs.calibration }
+    with: { model: student, judge: judge, attempts: $params.attempts, min_precision: $params.min_precision,
+            judge_both_outcomes: true, deadline_seconds: $params.deadline_seconds }
+  - id: candidate_exam
+    uses: answer.collect
+    foreach: $stages.gradable_exam.tasks
+    inputs: { task: $item, calibration: $inputs.calibration, candidate: $inputs.candidate }
+    with: { model: student, judge: judge, attempts: $params.attempts, min_precision: $params.min_precision,
+            judge_both_outcomes: true, deadline_seconds: $params.deadline_seconds }
+  - id: base_transfer
+    uses: answer.collect
+    foreach: $stages.gradable_transfer.tasks
+    inputs: { task: $item, calibration: $inputs.calibration }
+    with: { model: student, open_book: true, judge: judge, attempts: $params.attempts,
+            min_precision: $params.min_precision,
+            judge_both_outcomes: true, deadline_seconds: $params.deadline_seconds }
+  - id: candidate_transfer
+    uses: answer.collect
+    foreach: $stages.gradable_transfer.tasks
+    inputs: { task: $item, calibration: $inputs.calibration, candidate: $inputs.candidate }
+    with: { model: student, open_book: true, judge: judge, attempts: $params.attempts,
+            min_precision: $params.min_precision,
+            judge_both_outcomes: true, deadline_seconds: $params.deadline_seconds }
+  - id: candidate_anchor
+    uses: answer.collect
+    foreach: $inputs.anchors
+    inputs: { task: $item, candidate: $inputs.candidate }
+    with: { model: student, attempts: $params.attempts, deadline_seconds: $params.deadline_seconds }
+  - id: target
+    uses: evaluation.paired
+    inputs: { candidate: $inputs.candidate, baseline: $stages.base_exam.answers, answers: $stages.candidate_exam.answers }
+    with: { decision: { alpha: $params.alpha, min_difference: $params.min_difference }, comparisons: 2, purpose: target,
+            max_unpaired_share: $params.max_unpaired_share }
+  - id: transfer
+    uses: evaluation.paired
+    inputs: { candidate: $inputs.candidate, baseline: $stages.base_transfer.answers, answers: $stages.candidate_transfer.answers }
+    with: { decision: { alpha: $params.alpha, min_difference: $params.min_difference }, comparisons: 2, purpose: transfer,
+            max_unpaired_share: $params.max_unpaired_share }
+  - id: retention
+    uses: evaluation.paired
+    inputs: { candidate: $inputs.candidate, baseline: $inputs.base_anchor, answers: $stages.candidate_anchor.answers }
+    with: { decision: { alpha: $params.alpha, min_difference: $params.min_difference }, comparisons: 2, purpose: retention,
+            max_unpaired_share: $params.max_unpaired_share }
+outputs:
+  target: $stages.target.evaluation
+  transfer: $stages.transfer.evaluation
+  retention: $stages.retention.evaluation
