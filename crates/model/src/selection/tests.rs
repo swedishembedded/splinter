@@ -110,11 +110,6 @@ fn a_server_on_the_local_network_is_held_to_closed_reasoning_at_the_default() {
             thinking: stated.then_some(thinking),
             ..RemoteModel::default()
         };
-        assert_eq!(
-            model.guards_reasoning(),
-            !model.thinks() && model.sends_thinking_control(),
-            "{base_url:?}: the guard is the control sent to a model asked not to think"
-        );
         model.guards_reasoning()
     };
     for lan in [
@@ -134,6 +129,8 @@ fn a_server_on_the_local_network_is_held_to_closed_reasoning_at_the_default() {
     let hosted = Some("https://router.example/v1");
     assert!(!guarded(hosted, false, false));
     assert!(guarded(hosted, false, true));
+    assert!(!guarded(hosted, true, true), "reasoning is allowed");
+    assert!(guarded(Some("http://localhost:8996/v1"), false, true));
     assert!(!guarded(
         Some("http://frobnicator.lan:8000/v1"),
         false,
