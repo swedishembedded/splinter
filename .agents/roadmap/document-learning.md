@@ -1256,6 +1256,89 @@ A run of 34 steps with replay lost nothing; one of about 54 steps without it los
   reasons and report) and `document_template::the_run_report_has_a_release_section_that_lists_each_gate_with_its_reason`
   (no release section in the run's report).
 
+### Defects the fourth expert review found
+
+Each fix has a spec written first and seen failing on the code before it.
+
+- **A run with no validation records was refused by brain.** The supervised
+  stage zeroed `eval_every` for an empty validation file and still sent the
+  default `patience` 2; brain refuses that job ("selecting on the monitoring
+  loss needs eval_every > 0"). The trainer now asks for no patience then and
+  puts the reason in the stage report's `curve.monitoring_skipped`. The scripted
+  training service refuses the same job as brain does, and evaluates the last
+  step of a run that selects (brain does, so the final steps can be exported).
+  Below `MIN_VALIDATION_FOR_PATIENCE` (20) validation records the run is
+  evaluated and its curve kept but never stopped early, and says so in the
+  same field. Red: `brain_trainer::a_run_without_validation_records_asks_for_no_patience_and_says_it_skipped_monitoring`
+  (HTTP 400 from the scripted service once it refused as brain does),
+  `a_handful_of_validation_records_is_watched_but_never_stops_the_run`
+  (patience 2 sent over three records), `served_train_monitoring::{a_patience_without_evaluations_is_refused_as_brain_refuses_it,
+  a_selecting_fine_tune_evaluates_its_last_step_though_the_spacing_does_not_reach_it}`
+  (the job accepted; evaluations at 2, 4, 6 where 2, 4, 6, 7 were expected).
+- **Derived arithmetic was admitted wrongly both ways, and for the wrong kinds.**
+  "Derived" is now a field of the kind (`derived_number`, set for the standard
+  `arithmetic`; it needs the final-number verifier), so a user kind that grades
+  a stated number by the final number keeps the grounded admission of a text
+  answer. The search lives in `tasks/arithmetic.rs`: operands are the numbers of
+  the cited sections and of the question (thousands separators and decimals
+  read; a minus is a sign only where it does not follow a letter or a digit; a
+  number inside a name such as `UART-2` or `I2C` is none), expressions over up
+  to three distinct occurrences (by position) with + - * /, a percentage of two,
+  a final unit conversion (1000, 1,000,000, 60, 3600, 24), the reference
+  compared at the precision it states (`0.333` is a third), a trivial step
+  refused (`a - a`, `a / a`, a product with 1, a sum with 0), and the operation a
+  question names (sum or total, difference, product or times, ratio or per,
+  percent) required of the expression. The search is bounded by `MAX_OPERANDS`
+  (24, the question's numbers first). The arithmetic brief promises what the
+  check accepts. Red (the previous algorithm behind the new signature): six of
+  seven `arithmetic::tests` failed, among them 943 as a sum of three (found
+  unrelated), 80 from two pumps of 40 (found unrelated, the duplicate dropped),
+  2022 from `UART-2` (admitted), 940 for a question asking the difference
+  (admitted); `task_references::only_a_kind_that_asks_for_a_derived_number_refuses_a_stated_one`
+  failed with the user kind refused. `admit.rs` and `kind.rs` were split first
+  (`cited.rs`, `builtin_kinds.rs`).
+- **Reasoning was detected in whitespace.** `ClosedReasoning` failed a call on a
+  reasoning delta of `"\n\n"`; it now reads non-blank text. Red:
+  `reasoning::tests::a_server_that_answers_without_reasoning_is_not_touched`
+  (two events passed on of four).
+- **`calls.jsonl` counted the wait for the endpoint as the request's time.** A
+  request now records `queued_ms` (the wait for the endpoint's turn, which the
+  call's deadline does not count) beside `elapsed_ms` (from the moment the
+  endpoint had it). `TaskProposer::propose_queued` carries it; the sven proposer
+  measures the turn. Red: `generation_throughput::a_request_that_waited_for_the_endpoint_records_the_wait_apart_from_its_time`
+  (elapsed 633 ms for the request that waited behind a 300 ms one).
+- **Sentences were split at decimal points and tables had none.** A sentence
+  ends at `.`, `!` or `?` before white space or the end of the text, a
+  paragraph's lines are one run, and a list or table line is one thing to ask
+  about (`tasks/units.rs`). Red: `source_units::a_sentence_ends_at_a_full_stop_before_white_space_and_a_list_or_table_line_counts_alone`
+  (2 for `3.3 V` in one sentence).
+- **An oversized section was shown whole.** Sections are cut to `window_bytes`
+  as well as to the context room, offsets preserved. Red:
+  `source_units::a_section_longer_than_a_window_is_cut_to_the_window`. The
+  window-refusal specs, which relied on sections shown whole, state a window
+  as large as their sections.
+- **`window_bytes` is a parameter of `knowledge.tasks@1` and
+  `learning.documents@1`**, and the stale sentence of the documents guide is
+  corrected. Red: `document_workflows::the_window_a_request_shows_is_a_parameter_of_the_workflows_that_generate_tasks`.
+- **A non-loopback LAN server at the default had no reasoning guard.** The
+  guard no longer depends on the control being sent: an OpenAI-compatible server
+  on a private network is held to closed reasoning (`RemoteModel::guards_reasoning`).
+  Red: `selection::tests::a_server_on_the_local_network_is_held_to_closed_reasoning_at_the_default`.
+- **`grades_reference` accepted `NaN` and `inf`**; the reference must be finite.
+  Red: `form_verifiers::a_verifier_says_from_the_task_alone_whether_its_reference_can_be_graded`.
+- **Replay sizing counts tasks, not records: stated, not fixed.** The replay
+  keeps the anchor answers code verified, so a student that passes fewer than
+  every anchor task rehearses fewer records than the share names. Drawing more
+  tasks until a record target is met needs the student's answers before the
+  draw, which the stage graph orders the other way. The documents guide states
+  the limit, and a replay that yields no record says in the training report
+  that nothing rehearsed protects what the base could do.
+- **`thinking` "stated" still has two sources.** The factory's connections know
+  whether the setting was written (either value); the orchestrator's
+  configuration holds a plain switch and states it only by turning it on. Both
+  feed `RemoteModel::thinking_stated`; making the configuration say whether it
+  was written is open.
+
 ## The two paths every change is held to
 
 - **GPU-free smoke (minutes, in `make test`).** The factory tests on scripted
@@ -1285,6 +1368,10 @@ A run of 34 steps with replay lost nothing; one of about 54 steps without it los
 
 ## Open
 
+- Not verified on a real run: the fourth review's fixes were made against scripted
+  models. The next run's `calls.jsonl` shows whether `queued_ms` and `elapsed_ms`
+  now separate a slow request from one that waited, and its training report
+  whether `monitoring_skipped` is empty.
 - Not verified on a real run: the third run's defects were fixed against
   scripted models; the next local run answers whether the unpaired share falls,
   the arithmetic records stop being lookups and a document is generated in
