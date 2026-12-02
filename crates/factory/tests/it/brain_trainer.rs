@@ -20,12 +20,17 @@ use splinter_model::scripted_jobs::JobScript;
 use splinter_model::served_train::ArtifactStore;
 
 fn records(path: &std::path::Path) {
+    records_of(path, 2);
+}
+
+/// `count` chat records in `path`.
+fn records_of(path: &std::path::Path, count: usize) {
     let line = json!({"messages": [
         {"role": "system", "content": "You are Sven", "train": false},
         {"role": "user", "content": "edit", "train": false},
         {"role": "assistant", "content": "done", "train": true}
     ], "tools": []});
-    std::fs::write(path, format!("{line}\n{line}\n")).unwrap();
+    std::fs::write(path, format!("{line}\n").repeat(count)).unwrap();
 }
 
 #[test]
@@ -151,7 +156,10 @@ fn a_variant_is_a_resumable_brain_job_whose_adapter_is_served_before_it_counts()
     let monitored = json!({"rank": 4, "steps": 6, "eval_every": 2, "patience": 3});
     let out_monitored = dir.path().join("lora-r4-monitored");
     std::fs::create_dir_all(&out_monitored).unwrap();
-    std::fs::write(&validation, std::fs::read(&train).unwrap()).unwrap();
+    records_of(
+        &validation,
+        splinter_factory::training::MIN_VALIDATION_FOR_PATIENCE,
+    );
     trainer
         .train(&TrainRequest {
             params: &monitored,
@@ -348,4 +356,79 @@ fn a_step_consumes_grad_accum_records_on_every_rank() {
     assert!(trainer(TrainSpan::OneCard)
         .records_per_step("lora", &json!({"rank": 4, "grad_accum": 0}))
         .is_err());
+}
+
+/// How a supervised stage trained over `validation_records` (none: an empty
+/// file) was sent to brain, and what its report says of the monitoring.
+fn monitored_by(validation_records: usize) -> (serde_json::Value, serde_json::Value) {
+    let dir = tempfile::tempdir().unwrap();
+    let store = dir.path().join("artifacts");
+    std::fs::create_dir_all(&store).unwrap();
+    let service = ScriptedEndpoint::start(vec![Card::base("Qwen/Toy")])
+        .with_training(JobScript::over(store.clone()));
+    let endpoints = BrainEndpoints::new(vec![service.url()], SCRIPTED_KEY)
+        .unwrap()
+        .with_artifact_store(ArtifactStore::open(&store).unwrap());
+    let trainer = BrainTrainer::new(endpoints, dir.path().join("models"));
+    let base: ModelRef = "brain:Qwen/Toy".parse().unwrap();
+    let (train, validation) = (
+        dir.path().join("train.jsonl"),
+        dir.path().join("validation.jsonl"),
+    );
+    records(&train);
+    if validation_records == 0 {
+        std::fs::write(&validation, "").unwrap();
+    } else {
+        records_of(&validation, validation_records);
+    }
+    let out = dir.path().join("lora-r4-abc");
+    std::fs::create_dir_all(&out).unwrap();
+    let params = json!({"rank": 4, "steps": 4, "eval_every": 2, "patience": 2});
+    let trained = trainer
+        .train(&TrainRequest {
+            base: &base,
+            method: "lora",
+            params: &params,
+            objective: "sft",
+            train: &train,
+            validation: &validation,
+            replay: &[],
+            replay_share: None,
+            seed: std::process::id().into(),
+            thinking: false,
+            resume_key: "lora-r4-abc",
+            out: &out,
+            start: None,
+        })
+        .unwrap();
+    let job = service.jobs().created().last().unwrap().clone();
+    (job, trained.report)
+}
+
+/// Watching the validation records needs some: with none, brain refuses a job
+/// that names a patience, so the job asks for neither and the report says that
+/// the monitoring was skipped.
+#[test]
+fn a_run_without_validation_records_asks_for_no_patience_and_says_it_skipped_monitoring() {
+    let (job, report) = monitored_by(0);
+    assert_eq!(job["eval_every"].as_u64().unwrap_or(0), 0, "{job}");
+    assert_eq!(job["patience"].as_u64().unwrap_or(0), 0, "{job}");
+    let skipped = report["curve"]["monitoring_skipped"].as_str().unwrap();
+    assert!(skipped.contains("no validation records"), "{skipped}");
+}
+
+/// A loss over a handful of records moves by more than the improvement a
+/// patience waits for: below the validation size early stopping needs, the
+/// run still evaluates and keeps the curve, and does not stop on it.
+#[test]
+fn a_handful_of_validation_records_is_watched_but_never_stops_the_run() {
+    let (job, report) = monitored_by(3);
+    assert_eq!(job["eval_every"], 2, "{job}");
+    assert_eq!(job["patience"].as_u64().unwrap_or(0), 0, "{job}");
+    let skipped = report["curve"]["monitoring_skipped"].as_str().unwrap();
+    assert!(skipped.contains("early stopping"), "{skipped}");
+
+    let (job, report) = monitored_by(splinter_factory::training::MIN_VALIDATION_FOR_PATIENCE);
+    assert_eq!(job["patience"], 2, "{job}");
+    assert!(report["curve"]["monitoring_skipped"].is_null(), "{report}");
 }

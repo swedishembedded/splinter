@@ -49,7 +49,10 @@ A `model.train` stage names its `base` role, its `method` (`lora`), its `seed` a
   records: `eval_every` is resolved to `steps / evaluations` (at least 1) once the steps are known, so the
   evaluations keep their spacing as the dataset grows. It is refused beside `eval_every` or `steps`.
 - `patience` is the evaluations without improvement before the run stops. Its default 0 runs the whole
-  budget; the best evaluation is exported either way.
+  budget; the best evaluation is exported either way. A run with no validation records evaluates
+  nothing and sends no patience (the training stage's report says that monitoring was skipped), and a
+  run with fewer than 20 of them is evaluated but never stopped early, since a loss over so few records
+  moves by more than the improvement a patience waits for.
 - For preference datasets: `loss` (`dpo`, `ipo`, `simpo` or `orpo`; `dpo` when absent), `beta`,
   `nll_weight` (the weight of the chosen answer's likelihood beside the pair loss, 0 when absent) and
   `gamma` (SimPO's target margin).

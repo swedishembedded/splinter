@@ -38,6 +38,58 @@ use params::policy_gradient_options;
 /// read from a network disk) before it publishes the policy rollouts are drawn from.
 const POLICY_SERVED_WAIT: std::time::Duration = std::time::Duration::from_secs(900);
 
+/// The fewest validation records a run stops early on. A loss over fewer moves
+/// by more between evaluations than the improvement a patience waits for, so
+/// the run would stop on noise; below it the validation records are watched
+/// and the curve kept, and the run trains its whole budget.
+pub const MIN_VALIDATION_FOR_PATIENCE: usize = 20;
+
+/// What a supervised run watches of its validation records, as brain's job
+/// is asked for it.
+struct Monitoring {
+    /// Steps between evaluations; 0 with no validation records, which
+    /// brain evaluates nothing without.
+    eval_every: u32,
+    /// Evaluations without improvement before the run stops; 0 where there
+    /// is nothing to evaluate (brain refuses a patience then) or too little
+    /// to stop on ([`MIN_VALIDATION_FOR_PATIENCE`]).
+    patience: u32,
+    /// Why monitoring was asked for and not done in full.
+    skipped: Option<String>,
+}
+
+impl Monitoring {
+    fn of(params: &LoraParams, validation_records: usize) -> Self {
+        if validation_records == 0 {
+            return Self {
+                eval_every: 0,
+                patience: 0,
+                skipped: (params.eval_every > 0 || params.patience > 0).then(|| {
+                    "no validation records: nothing was evaluated during training and the \
+                     last step is exported"
+                        .to_owned()
+                }),
+            };
+        }
+        if params.patience > 0 && validation_records < MIN_VALIDATION_FOR_PATIENCE {
+            return Self {
+                eval_every: params.eval_every,
+                patience: 0,
+                skipped: Some(format!(
+                    "early stopping is off: {validation_records} validation records are fewer \
+                     than the {MIN_VALIDATION_FOR_PATIENCE} a patience stops on; the run \
+                     trains its whole budget and exports the last step"
+                )),
+            };
+        }
+        Self {
+            eval_every: params.eval_every,
+            patience: params.patience,
+            skipped: None,
+        }
+    }
+}
+
 /// Why a trainer refused or failed.
 #[derive(Debug, thiserror::Error)]
 #[error("{0}")]
@@ -525,14 +577,16 @@ impl Trainer for BrainTrainer {
                 )))
             }
         }
-        let validation_empty = std::fs::metadata(request.validation)
-            .map(|m| m.len() == 0)
-            .unwrap_or(true);
+        let validation_records = std::fs::read_to_string(request.validation)
+            .map(|text| text.lines().filter(|line| !line.trim().is_empty()).count())
+            .unwrap_or(0);
+        let validation_empty = validation_records == 0;
         let held_out = if validation_empty {
             request.train
         } else {
             request.validation
         };
+        let monitoring = Monitoring::of(&params, validation_records);
         let model_dir = self.base_dir(request.base);
         let tune = FineTune {
             model_dir: &model_dir,
@@ -542,12 +596,8 @@ impl Trainer for BrainTrainer {
             // The validation records are what the best step is chosen on
             // (and what the held-out scores are read over).
             monitor: (params.eval_every > 0 && !validation_empty).then_some(request.validation),
-            eval_every: if validation_empty {
-                0
-            } else {
-                params.eval_every
-            },
-            patience: params.patience,
+            eval_every: monitoring.eval_every,
+            patience: monitoring.patience,
             attempt_dir: request.out,
             steps: params.steps,
             rank: params.rank,
@@ -576,7 +626,8 @@ impl Trainer for BrainTrainer {
             keep_evaluations: None,
             resume_key: Some(request.resume_key),
         };
-        let trained = fine_tune_served(&self.endpoints, &tune).map_err(error)?;
+        let mut trained = fine_tune_served(&self.endpoints, &tune).map_err(error)?;
+        trained.curve.monitoring_skipped = monitoring.skipped;
         let report = serde_json::json!({
             "records": trained.records, "block": trained.block,
             "base_score": trained.base, "tuned_score": trained.tuned, "curve": trained.curve,
