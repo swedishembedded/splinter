@@ -653,9 +653,8 @@ pub(super) fn brief(
              document, tool, component or version it is about) by a proper name or distinctive \
              phrase the sections or the `source` use for it, its author's name included; never \
              a generic word such as \"letter\", \"text\", \"document\" or \"the writer\". Put it \
-             in `subject`, exactly as the instruction writes it. Someone who has never seen the \
-             source must get exactly one answer: a question whose answer differs for another \
-             subject is wrong."
+             in `subject`, exactly as the instruction writes it. Someone who has never seen \
+             the source must get exactly one answer to it."
                 .to_string(),
         );
     }

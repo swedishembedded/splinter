@@ -88,7 +88,7 @@ fn base_kinds() -> Vec<TaskKind> {
             ..text(
                 "arithmetic",
                 "Write up to {count} questions, each needing a number worked out from quantities \
-             the sections state, never one they give outright. Each question names its \
+             the sections state, never a figure they give outright. Each question names its \
              operation (sum, difference, product, ratio, average, how many times, percent) and \
              ends: work it out, then end your reply with 'The answer is' and the number. The \
              reference is that number alone, no unit. `working` is the expression giving it: \
