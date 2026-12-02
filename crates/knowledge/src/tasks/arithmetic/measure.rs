@@ -105,6 +105,14 @@ fn written_beside(text: &str, number: &Range<usize>) -> Option<String> {
         .map(|symbol| symbol.to_string())
 }
 
+/// The unit tokens `text` writes beside its numbers.
+pub(super) fn units_written_in(text: &str) -> Vec<String> {
+    written_numbers(text)
+        .iter()
+        .filter_map(|number| written_beside(text, &number.bytes))
+        .collect()
+}
+
 /// The bytes of the sentence of `text` that holds `at`: a line, cut at a
 /// `.`, `?`, `!` or `;` that whitespace or the end follows.
 fn sentence_around(text: &str, at: usize) -> Range<usize> {

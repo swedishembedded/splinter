@@ -10,6 +10,8 @@
 //! What an arithmetic question asks: its asking clause, the operation the
 //! clause names, and the unit it asks the answer in.
 
+use super::measure;
+
 const ADD: u8 = 1;
 const SUB: u8 = 2;
 const MUL: u8 = 4;
@@ -143,7 +145,8 @@ pub(super) struct Named {
     /// percentage): the working's result must then have no unit.
     pub(super) pure_number: bool,
     /// The units the question asks the answer in, as written: after "in" or
-    /// "as", or beside "how many", in its asking clause and what follows it.
+    /// "as", beside "how many" or alone in brackets, in its asking clause and
+    /// what follows it, where the word is a unit ([`is_unit`]).
     pub(super) asked: Vec<String>,
 }
 
@@ -343,36 +346,107 @@ fn operation_in(words: &[String]) -> Result<Named, String> {
 const PERCENTAGE_SHAPES: &str =
     "a percentage is asked only as \"a as a percent of b\" or \"percent change from a to b\"";
 
-/// Whether `token` can be a unit asked for: it starts like a unit and is
-/// none of the words that follow "in", "as" or "how many" without being one.
-/// The words are compared as written, so `A` (ampere) is not the article `a`.
-fn is_unit_like(token: &str) -> bool {
-    token
-        .chars()
-        .next()
-        .is_some_and(|c| c.is_alphabetic() || matches!(c, '%' | '\u{b0}'))
-        && !NOT_UNITS.contains(&token)
+/// Standard unit symbols, which name a unit asked for wherever the text
+/// writes them, beside a number or not (`in A`).
+const STANDARD_UNITS: &[&str] = &[
+    "A",
+    "mA",
+    "\u{b5}A",
+    "uA",
+    "V",
+    "mV",
+    "\u{b5}V",
+    "kV",
+    "W",
+    "mW",
+    "\u{b5}W",
+    "kW",
+    "MW",
+    "Hz",
+    "kHz",
+    "MHz",
+    "GHz",
+    "\u{3a9}",
+    "k\u{3a9}",
+    "M\u{3a9}",
+    "ohm",
+    "J",
+    "kJ",
+    "F",
+    "\u{b5}F",
+    "nF",
+    "pF",
+    "H",
+    "mH",
+    "\u{b5}H",
+    "s",
+    "ms",
+    "\u{b5}s",
+    "us",
+    "ns",
+    "m",
+    "cm",
+    "mm",
+    "km",
+    "kg",
+    "g",
+    "mg",
+    "\u{b0}C",
+    "\u{b0}F",
+    "K",
+    "dB",
+    "Ah",
+    "mAh",
+    "Wh",
+    "kWh",
+    "bps",
+    "baud",
+    "%",
+    "percent",
+    "percentage",
+];
+
+/// Whether `token` can be a unit asked for: it is a unit the text writes
+/// beside a number (`known`) or a standard symbol, and none of the words that
+/// follow "in", "as" or "how many" without being one. The words are compared
+/// as written, so `A` (ampere) is not the article `a`. Any other word is no
+/// unit: "in spring", "in idle", "in current", "in milliamps" ask for none.
+fn is_unit(token: &str, known: &[String]) -> bool {
+    !NOT_UNITS.contains(&token)
         && !COMPARATIVES.contains(&token)
+        && (STANDARD_UNITS.contains(&token) || known.iter().any(|unit| unit == token))
 }
 
-/// The units `text` asks the answer in, as written: the token after "in" or
-/// "as", or after "how many".
-fn asked_units(text: &str) -> Vec<String> {
-    let tokens: Vec<&str> = text
-        .split_whitespace()
-        .map(|t| t.trim_matches(|c: char| !(c.is_alphanumeric() || matches!(c, '%' | '\u{b0}'))))
-        .collect();
-    let mut asked = Vec::new();
+/// The units `text` asks the answer in, as written: the unit after "in" or
+/// "as", or after "how many", or a unit alone in brackets (`draw (A)?`).
+fn asked_units(text: &str, known: &[String]) -> Vec<String> {
+    let bare = |t: &str| {
+        t.trim_matches(|c: char| !(c.is_alphanumeric() || matches!(c, '%' | '\u{b0}')))
+            .to_string()
+    };
+    let raw: Vec<&str> = text.split_whitespace().collect();
+    let tokens: Vec<String> = raw.iter().map(|t| bare(t)).collect();
+    let mut asked: Vec<String> = Vec::new();
+    let mut ask = |unit: &str| {
+        if is_unit(unit, known) && !asked.iter().any(|a| a == unit) {
+            asked.push(unit.to_string());
+        }
+    };
     for (at, token) in tokens.iter().enumerate() {
         let lower = token.to_lowercase();
         let how_many = lower == "many" && at > 0 && tokens[at - 1].eq_ignore_ascii_case("how");
-        if !(how_many || lower == "in" || lower == "as") {
-            continue;
-        }
-        if let Some(next) = tokens.get(at + 1).filter(|t| is_unit_like(t)) {
-            if !asked.iter().any(|a| a == next) {
-                asked.push((*next).to_string());
+        if how_many || lower == "in" || lower == "as" {
+            if let Some(next) = tokens.get(at + 1) {
+                ask(next);
             }
+        }
+        let closed = raw[at].trim_end_matches(['?', '.', ',', ';', ':', '!']);
+        if let Some(inside) = closed
+            .strip_prefix('(')
+            .and_then(|t| t.strip_suffix(')'))
+            .or_else(|| closed.strip_prefix('[').and_then(|t| t.strip_suffix(']')))
+        {
+            ask(inside);
         }
     }
     asked
@@ -387,7 +461,7 @@ fn asked_units(text: &str) -> Vec<String> {
 /// # Errors
 /// That no sentence asks, or the clause names no operation or a percentage
 /// in no shape that is admitted.
-pub(super) fn named_operation(question: &str) -> Result<Named, String> {
+pub(super) fn named_operation(question: &str, sections: &[String]) -> Result<Named, String> {
     let sentences = sentences(question);
     let asked: Vec<(usize, Vec<String>)> = sentences
         .iter()
@@ -404,9 +478,15 @@ pub(super) fn named_operation(question: &str) -> Result<Named, String> {
         );
     };
     let mut named = operation_in(words)?;
+    let known: Vec<String> = sections
+        .iter()
+        .map(String::as_str)
+        .chain([question])
+        .flat_map(measure::units_written_in)
+        .collect();
     named.asked = sentences[*at..]
         .iter()
-        .flat_map(|s| asked_units(s.text))
+        .flat_map(|s| asked_units(s.text, &known))
         .fold(Vec::new(), |mut all, unit| {
             if !all.contains(&unit) {
                 all.push(unit);

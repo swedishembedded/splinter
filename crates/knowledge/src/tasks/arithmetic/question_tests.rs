@@ -163,3 +163,66 @@ fn a_single_letter_after_a_number_is_a_unit_and_its_dot_ends_the_sentence() {
         "an initial does not end the sentence"
     );
 }
+
+#[test]
+fn a_word_after_in_that_is_no_unit_the_text_writes_asks_for_none() {
+    for question in [
+        "What is the sum of the idle and full-load draw in spring and summer?",
+        "What is the difference in current between the full-load and the idle draw?",
+        "What is the sum of the idle and full-load draw, in milliamps?",
+        "How much current is drawn in idle and at full load, as a sum?",
+    ] {
+        let working = if question.contains("difference") {
+            "'900 mA' - '40 mA'"
+        } else {
+            SUM
+        };
+        let reference = if question.contains("difference") {
+            "860"
+        } else {
+            "940"
+        };
+        let found = asked(working, reference, question);
+        assert!(found.is_ok(), "{question}: {found:?}");
+    }
+}
+
+#[test]
+fn a_unit_the_text_writes_beside_a_number_is_asked_wherever_the_question_names_it() {
+    let sections = vec!["Idle takes 2 A. The full load takes 5 A. A cell holds 3 Ah.".to_string()];
+    let sum = "'2 A' + '5 A'";
+    let ask = |question: &str| check(Some(sum), "7", &sections, question);
+    assert!(ask("What is the sum of the idle and full-load draw, in A?").is_ok());
+    // Ah is written beside a number in the text, mA is a standard symbol.
+    for question in [
+        "What is the sum of the idle and full-load draw, in Ah?",
+        "What is the sum of the idle and full-load draw, in mA?",
+    ] {
+        let found = ask(question);
+        assert!(
+            found
+                .as_ref()
+                .is_err_and(|why| why.contains("names the unit")),
+            "{question}: {found:?}"
+        );
+    }
+}
+
+#[test]
+fn a_unit_alone_in_brackets_at_the_end_of_the_question_is_the_unit_asked() {
+    for question in [
+        "What is the sum of the idle and full-load draw (A)?",
+        "What is the sum of the idle and full-load draw [A]?",
+    ] {
+        let found = asked(SUM, "940", question);
+        assert!(
+            found.as_ref().is_err_and(|why| why.contains("\"A\"")),
+            "{question}: {found:?}"
+        );
+    }
+    let question = "What is the sum of the idle and full-load draw (mA)?";
+    assert!(asked(SUM, "940", question).is_ok());
+    // A bracketed word that is no unit asks for none.
+    let question = "What is the sum of the idle and full-load draw (in total)?";
+    assert!(asked(SUM, "940", question).is_ok());
+}
