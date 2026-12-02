@@ -150,6 +150,30 @@ fn blobs_are_stored_once_by_sha256_address() {
 }
 
 #[test]
+fn a_file_whose_blob_is_already_stored_is_not_synced_again() {
+    // Re-pinning content the store holds (a resumed run, a cell seeded from another) must not pay a sync per file:
+    // the copy is discarded, so syncing it buys nothing.
+    let dir = tempfile::tempdir().unwrap();
+    let store = store(dir.path());
+    let file = dir.path().join("f");
+    fs::write(&file, "hello").unwrap();
+    let first = store.put_file(&file).unwrap();
+    splinter_store::faults::injection::reset();
+    assert_eq!(store.put_file(&file).unwrap(), first);
+    assert!(
+        !splinter_store::faults::injection::seen().contains(&"blob: synced"),
+        "{:?}",
+        splinter_store::faults::injection::seen()
+    );
+    let incoming: Vec<_> = fs::read_dir(dir.path().join("blobs"))
+        .unwrap()
+        .filter_map(Result::ok)
+        .filter(|e| e.file_name().to_string_lossy().contains("incoming"))
+        .collect();
+    assert!(incoming.is_empty(), "the discarded copy is removed");
+}
+
+#[test]
 fn a_product_imported_into_another_run_is_the_same_product_and_is_listed() {
     let source_dir = tempfile::tempdir().unwrap();
     let target_dir = tempfile::tempdir().unwrap();

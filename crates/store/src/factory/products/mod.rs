@@ -309,14 +309,15 @@ impl ProductStore {
     }
 
     /// Syncs `file` and moves `incoming` to its address, read-only; when the
-    /// blob already exists the temporary copy is dropped.
+    /// blob already exists the temporary copy is dropped unsynced (the stored
+    /// blob was synced when it was sealed, and the copy is never read).
     fn seal_blob(&self, file: File, incoming: &Path, target: &Path) -> Result<(), ProductError> {
         let sealed = (|| {
-            file.sync_all()?;
-            crate::faults::boundary("blob: synced");
             if target.exists() {
                 return fs::remove_file(incoming);
             }
+            file.sync_all()?;
+            crate::faults::boundary("blob: synced");
             let mut perms = file.metadata()?.permissions();
             perms.set_readonly(true);
             fs::set_permissions(incoming, perms)?;
