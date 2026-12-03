@@ -17,12 +17,6 @@ views, `model.train` continuing from a `start` model with `task.anchor` and
 paired evaluation, the template and the sample. The full chain ran on local
 models; the third run showed the documents learned.
 
-## Finish for release
-
-- [ ] A role used only by a stage that a `when:` leaves out is still bound, so
-  the document workflows' `judge` must be given even when no task needs it.
-  Bind a role only when a stage that runs uses it.
-
 ## Needs a GPU run or hardware
 
 - DL-8, qualification on a real teacher, judge and brain student. The next

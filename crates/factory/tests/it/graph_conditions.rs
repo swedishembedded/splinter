@@ -110,3 +110,33 @@ stages:
         "{problems}"
     );
 }
+
+/// A model role needs a model only when a stage that runs uses it: a judge used only by a stage a false `when:`
+/// leaves out may stay unbound, and the same role used by a stage that runs is refused, naming the flag.
+#[test]
+fn a_role_only_a_left_out_stage_uses_needs_no_model() {
+    let recipe = |judged: bool| {
+        format!(
+            r#"
+schema: splinter.recipe/v2
+name: outer
+params: {{ judged: {{ type: boolean, default: {judged} }} }}
+models: {{ model: "brain:Qwen/Qwen3-4B", judge: ~ }}
+stages:
+  - {{ id: made, uses: source.make, with: {{ count: 1 }} }}
+  - {{ id: judged, uses: files.use, when: $params.judged, inputs: {{ files: $stages.made.files }}, with: {{ model: judge }} }}
+"#
+        )
+    };
+    let plan = compile(&recipe(false), &registry(), &no_files).unwrap();
+    assert!(!plan.stages.iter().any(|s| s.id == "judged"));
+    let problems = compile(&recipe(true), &registry(), &no_files)
+        .unwrap_err()
+        .0;
+    assert!(
+        problems.contains(
+            &"model role judge is not bound: give --model judge=CONNECTION:MODEL".to_owned()
+        ),
+        "{problems:?}"
+    );
+}

@@ -723,17 +723,11 @@ pub fn compile_partly(
             },
         );
     }
-    let mut models = BTreeMap::new();
-    for (role, model) in &recipe.models {
-        match model {
-            Some(model) => {
-                models.insert(role.clone(), model.clone());
-            }
-            None => problems.push(format!(
-                "model role {role} has no model: only a workflow's caller binds a role left `~`"
-            )),
-        }
-    }
+    let models: BTreeMap<String, ModelRef> = recipe
+        .models
+        .iter()
+        .filter_map(|(role, model)| Some((role.clone(), model.clone()?)))
+        .collect();
     let roles: BTreeMap<String, String> = recipe
         .models
         .keys()
@@ -781,6 +775,13 @@ pub fn compile_partly(
             Err(why) => compiler.problems.push(format!("output {name}: {why}")),
         }
     }
+    compiler.refuse_unbound_roles(
+        recipe
+            .models
+            .iter()
+            .filter(|(_, m)| m.is_none())
+            .map(|(r, _)| r),
+    );
     compiler.wait_for_champions(&models);
     compiler.refuse_unknown_dependencies();
     // Declaration order is an order in which each stage comes after what it

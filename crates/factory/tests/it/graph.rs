@@ -519,19 +519,21 @@ stages:
         problems.contains("no standard workflow no.such@1") && problems.contains("there are:"),
         "{problems}"
     );
-    // A role left to the caller is refused at the top, where no caller binds it.
+    // A role left to the caller is refused at the top, where no caller binds it, when a stage uses it.
     let unbound = r#"
 schema: splinter.recipe/v2
 name: outer
 models: { student: ~ }
-stages: []
+stages:
+  - { id: made, uses: source.make, with: { count: 1 } }
+  - { id: used, uses: files.use, inputs: { files: $stages.made.files }, with: { model: student } }
 "#;
     let problems = compile(unbound, &registry(), &no_files)
         .unwrap_err()
         .0
         .join("\n");
     assert!(
-        problems.contains("model role student has no model"),
+        problems.contains("model role student is not bound: give --model student=CONNECTION:MODEL"),
         "{problems}"
     );
 }

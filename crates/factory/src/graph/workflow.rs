@@ -126,6 +126,19 @@ pub(super) fn defaults(
 }
 
 impl Compiler<'_> {
+    /// Refuses each of `roles`, left `~` and bound by no caller, that a stage
+    /// that runs uses. A role needs a model only then: a stage a false
+    /// `when:` left out is no longer among the compiled stages.
+    pub(super) fn refuse_unbound_roles<'r>(&mut self, roles: impl Iterator<Item = &'r String>) {
+        for role in roles {
+            if self.stages.iter().any(|stage| stage.models.contains(role)) {
+                self.problems.push(format!(
+                    "model role {role} is not bound: give --model {role}=CONNECTION:MODEL"
+                ));
+            }
+        }
+    }
+
     /// `value` with every `$params.NAME` replaced by the parameter's value
     /// in `scope`; a parameter that is null leaves out the key or element.
     pub(super) fn substitute(&mut self, id: &str, value: &Value, scope: &Scope<'_>) -> Value {

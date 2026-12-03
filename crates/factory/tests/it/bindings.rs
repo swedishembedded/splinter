@@ -162,7 +162,6 @@ fn every_unknown_ill_typed_or_missing_binding_is_reported_at_once() {
             "the recipe has no model role ghost",
             "the recipe has no input pages",
             "input docs is not bound: give --input docs=PATH",
-            "model role judge is not bound: give --model judge=CONNECTION:MODEL",
         ]
     );
 
@@ -172,7 +171,6 @@ fn every_unknown_ill_typed_or_missing_binding_is_reported_at_once() {
         [
             "parameter passages has no value: give --param passages=VALUE",
             "input docs is not bound: give --input docs=PATH",
-            "model role judge is not bound: give --model judge=CONNECTION:MODEL",
         ]
     );
 

@@ -258,13 +258,7 @@ pub fn apply(recipe_text: &str, bindings: &Bindings) -> Result<String, RecipeErr
             ));
         }
     }
-    for (role, model) in &recipe.models {
-        if model.is_none() && !bindings.models.contains_key(role) {
-            problems.push(format!(
-                "model role {role} is not bound: give --model {role}=CONNECTION:MODEL"
-            ));
-        }
-    }
+    // An unbound role is refused by the compiler, and only when a stage that runs uses it.
     if !problems.is_empty() {
         return Err(RecipeError(problems));
     }
