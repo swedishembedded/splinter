@@ -22,13 +22,6 @@ the committed products; the recipe `knobs:` section
 |---|---|---|
 | `model.train` `params.epochs` | `training.epochs_at_selected` | 4B generation 2 retrained from 0.97 to 1.89 epochs at the selected step: the budget moved, capability did not follow (knowledge 246) |
 
-## Finish for release
-
-- [ ] Supervised tokens per record in `composition.json` (one `measure` call
-  per dataset through the trainer seam; records hold characters today).
-- [ ] A `--slice` option on `splinter probe` that narrows the forked recipe's
-  tasks and budget, so any run is probeable cheaply.
-
 ## Needs a GPU run or hardware
 
 - A probe on a real run; repeated probes with seeds and an interval before
@@ -36,6 +29,10 @@ the committed products; the recipe `knobs:` section
 
 ## Not started (outside this release)
 
+- A `--slice` option on `splinter probe` that narrows the forked recipe's
+  tasks and budget, so any run is probeable cheaply.
+- Supervised tokens per record in `composition.json` (one `measure` call
+  per dataset through the trainer seam; records hold characters today).
 - The four undecided failure classes and unverified successes need a tool
   effect contract in sven (which calls write and which read) and the final
   state against the agent's account; the repeat rule needs an error status per

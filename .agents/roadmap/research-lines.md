@@ -40,13 +40,6 @@ champion.
   (`a_retry_writes_its_own_plan_naming_the_same_job`, ETXTBSY from a spawn
   racing a just-written executable). Acceptance: 20 consecutive parallel
   workspace runs without either failing.
-- [ ] GL-P2 min-cost selection: rank a task's verified passes by total
-  completion tokens within the student's budget (today
-  `--max-passes-per-task` ranks by least reasoning per action).
-- [ ] GL-P4 per-action advantages `V(s_{t+1}) - V(s_t)` carried on the
-  policy-gradient view's records (it already writes one record per action).
-- [ ] CL-P1 the continual matrix: fill cells from exam reports and add the
-  base arm so forward transfer exists beyond the first suite.
 
 ## Needs a GPU run or hardware
 
@@ -55,6 +48,13 @@ champion.
 
 ## Not started (outside this release)
 
+- CL-P1 the continual matrix: fill cells from exam reports and add the
+  base arm so forward transfer exists beyond the first suite.
+- GL-P4 per-action advantages `V(s_{t+1}) - V(s_t)` carried on the
+  policy-gradient view's records (it already writes one record per action).
+- GL-P2 min-cost selection: rank a task's verified passes by total
+  completion tokens within the student's budget (today
+  `--max-passes-per-task` ranks by least reasoning per action).
 - GL-P1 the same-observation invariant as a typed record property; GL-P3
   branch values and decisive-step search; GL-P5/P8 start-state practice;
   GL-P6 the importance-ratio diagnostic.

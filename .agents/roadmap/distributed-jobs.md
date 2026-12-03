@@ -19,14 +19,11 @@ job metadata lives in the experience database and bulk files stay
 content-addressed files; a job is identified by its specification digest,
 never a scheduler id.
 
-## Finish for release
-
-- [ ] `--job-launcher slurm` registers a plan's ranks on the loopback: rank
-  0's node is not known at submission. Resolve it from the allocation when the
-  ranks start.
-
 ## Needs a GPU run or hardware
 
+- `--job-launcher slurm` registers a plan's ranks on the loopback: rank
+  0's node is not known at submission. Resolve it from the allocation when the
+  ranks start.
 - A run on a real Slurm cluster.
 
 ## Not started (outside this release)

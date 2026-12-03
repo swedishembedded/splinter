@@ -19,12 +19,6 @@ red-team and base-band gates) with a red team that catches every deliberately
 weak verifier in `crates/knowledge/tests/it/factory_admission.rs`; the
 divergence alarm (`factory::alarm`); the store and compiler.
 
-## Finish for release
-
-- [ ] The factory does not yet consume `compile`, the store or the
-  divergence alarm: wire them in as operations (the alarm fed one observation
-  per evaluation).
-
 ## Needs a GPU run or hardware
 
 - Base pass-rate bands on real weights: `env band` records a measurement made
@@ -33,6 +27,9 @@ divergence alarm (`factory::alarm`); the store and compiler.
 
 ## Not started (outside this release)
 
+- The factory does not yet consume `compile`, the store or the
+  divergence alarm: wire them in as operations (the alarm fed one observation
+  per evaluation).
 - An interactive-human plugin (rubric plus a calibrated judge with a human
   slice); such skills stay labelled `proxy`, `calibrated-judge` or
   `human-evidence`.

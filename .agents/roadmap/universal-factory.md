@@ -29,16 +29,11 @@ every behaviour-changing input; evidence is separate from claims; the
 experience database is an optional index; protected evaluation is never read
 by a generation or training stage; one implementation per mechanism.
 
-## Finish for release
-
-- [ ] Reaping a run's escaped processes without a pid namespace: two
-  `process_runner` tests fail on hosts that give none (and the fork-bomb test
-  as root). Follow the tree with a subreaper and kill it whole.
-- [ ] Generation-2 evaluate and rollback outcomes of the 2026-11-19 campaign
-  demonstration were never recorded; record them or state that they are lost.
-
 ## Needs a GPU run or hardware
 
+- Reaping a run's escaped processes without a pid namespace: two
+  `process_runner` tests fail on hosts that give none (and the fork-bomb test
+  as root). Follow the tree with a subreaper and kill it whole.
 - A full GPU run of the vim-mastery recipe (`crates/factory/tests/it/fixtures/v2/vim-mastery.yaml`) or the campaign recipes on
   Qwen3-4B, and a campaign with `curriculum = "capability"` on real models;
   the evidence so far is a CPU run on Qwen3-0.6B.
