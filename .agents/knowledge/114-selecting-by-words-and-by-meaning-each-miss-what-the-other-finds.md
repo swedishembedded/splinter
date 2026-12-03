@@ -13,4 +13,4 @@ in). Served Qwen3-Embedding-0.6B raised behaviour recall from 0.80 to 0.95 again
 the held-out score was unchanged at n=5.
 
 Rule: select by both signals fused, never by one, and judge a selector on a corpus of each kind (an
-invented-name form and a paraphrase form). Evidence: splinter e7c204c3b, ledger `acquisition.md`.
+invented-name form and a paraphrase form). Evidence: splinter e7c204c3b.

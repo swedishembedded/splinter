@@ -4,7 +4,7 @@
 of an earlier continuous-learning design: turning confirmed facts into a
 gated LoRA study and hot-swapping a promoted adapter. The agent-side half is
 `continuous-learning-agent-side.md`; Splinter's own plan is
-`.agents/roadmap/splinter.md`, which supersedes both where they differ.
+`.agents/roadmap/universal-factory.md`, which supersedes both where they differ.
 
 ## Goal, restated for this repo
 

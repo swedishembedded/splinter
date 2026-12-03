@@ -20,4 +20,4 @@ authority, then date, then version) is the load-bearing component.
 Rule: never hand a reader all the material and call it the baseline for "learning from data"; the
 fair control is everything with provenance. Rule out conflicts by code before the reader sees them.
 Limits: few corpora; no adapter trained on the 27B comparison yet. Evidence: splinter 40e190e53,
-2ccdf016d, 230c14039; table in `.agents/roadmap/acquisition.md`, evidence kept outside the repo.
+2ccdf016d, 230c14039; table in the acquisition ledger of that commit, evidence kept outside the repo.

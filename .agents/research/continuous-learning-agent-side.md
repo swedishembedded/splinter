@@ -4,7 +4,7 @@
 continuous-learning design: the fact ledger, provenance admission and the
 submission drain as they were planned inside sven. The engine-side half is
 `continuous-learning-engine-side.md`; Splinter's own plan is
-`.agents/roadmap/splinter.md`, which supersedes both where they differ.
+`.agents/roadmap/universal-factory.md`, which supersedes both where they differ.
 
 (This is sven's first `.agents/roadmap/` entry - the directory didn't exist
 before this file. Follow this file's format for future entries: what's the

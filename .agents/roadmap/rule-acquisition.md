@@ -81,6 +81,10 @@ experience quality from the learner's own head start:
 
 ## Pilots (in order, each with a kill rule)
 
+Material for pilot 1: the local branch `lane-d-param-lua` holds `deps/lua-param`, Lua 5.1.5 with
+eight run-time rule axes, a composable manual and an identity test against stock Lua. Land it with
+pilot 1, unified with `deps/lua-dialects` rather than as a second patch mechanism beside it.
+
 - [ ] 1 Discrimination rate (CPU): parametric generator + interpreter; per axis share of pool programs whose output changes and
   base stock-answer rate; axes under 10% discriminating need targeted generation or are dropped.
 - [ ] 2 Base learning curve (~3 GPU-h): K-shot curve on 3 dialects; sets K grid and threshold.

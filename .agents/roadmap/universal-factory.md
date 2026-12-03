@@ -3,7 +3,7 @@
 
 # Universal factory: one typed artifact graph for data, learning and evaluation
 
-Scope: generalise the learning factory (`learning-factory.md`, M0-M9 done) from a
+Scope: generalise the learning factory (its milestones M0-M9 are done) from a
 fixed six-stage recipe into a typed, composable artifact transformation graph that
 ingests sources, builds knowledge, tasks and environments, runs agents and harnesses,
 projects datasets, trains through Brain and evaluates - with `learn`, `practice`,
@@ -275,3 +275,54 @@ now and live on a GPU host later.
   (a sven SDK addition) would let it.
 - Process cleanup without a pid namespace (two `process_runner` tests fail on such
   hosts); the fork-bomb test as root.
+
+### Carried from the retired controller ledgers
+
+The learning factory's own ledger and those of the controllers it replaced
+(`learn`, `practice`, `generations`, campaigns, failure repair) are closed;
+what still applies to the factory is listed here.
+
+- **Full GPU run** of `recipes/vim-mastery.yaml` (or the campaign recipes) on
+  Qwen3-4B; the evidence so far is a CPU run on Qwen3-0.6B. No campaign has run
+  with `curriculum = "capability"` on real models.
+- **Repair modes not ported** from the retired drivers: fork corrections from a
+  student's last good step, knowledge-backed corrections, decomposition into
+  subgoals, and the hinted retry's sufficiency run and re-grading. A preference
+  pair from a decomposition would put guidance turns in the chosen side's
+  context; the preference view does not yet tell guided repairs apart.
+- **Failure diagnosis**: no producer asks a model for a `Hypothesis` yet;
+  gateway statuses per request are not read from the gateway's usage log; the
+  infrastructure failures of exam and eval runs never become fixtures.
+- **Examination**: bench's pre-registered exam plans (`bench verdict --plan FILE
+  --slice NAME`) are not yet named per generation; retention's
+  non-inferiority bound has no family minimum.
+- **Fork cost**: three fsyncs and a directory sync per product remain; batching
+  a fork's commit-point syncs would cut them (a crashed fork re-runs
+  idempotently). The cold-cache, four-forks-at-once figure was not re-measured.
+- **Attempt-stage throughput** (2026-11-26 vim transfer run on 16 GH200):
+  retries of infrastructure-decided attempts run as their own batch after the
+  whole batch ends (18.8 of 64.9 min nearly idle on the student stage); grade
+  attempts as the worker reports them and start retries while the batch runs.
+  `--concurrent-stages` (default 3) is measured on CPU only (2.7x on three 5 s
+  stages), not on a GPU run. The sven adapter's six sandbox commands before
+  the agent starts (3.7 s setup, 5.2 s to the first model call at the median)
+  should be re-measured on the fixed worker before merging them. A trial whose
+  model request stalled mid-run and then timed out is graded as a timeout;
+  telling it from an infrastructure stall needs request times in the attempt
+  report.
+- **`executor: in-process`** evaluation plans landed with specs on scripted
+  rollouts; not yet measured against a served model, and greedy decoding
+  through brain's server is unconfirmed.
+- **Hosted endpoint and Claude Code**: the endpoint rejects Claude Code's
+  `anthropic-beta` header, so a real Claude Code trial there is a model error.
+- `ReplayPolicy::{FailureTargeted, LearningProgress}` in `splinter-data` are
+  unreachable from the CLI since `generation run` went; kept so recorded
+  ledgers still read.
+- **Budgets**: a short `--budget` can leave the task stage nothing after a
+  cold load and planning; give it a share, or refuse with the budget the run
+  needs instead of "budget spent".
+- A persistent configuration file for the global flags.
+- **Repository tasks**: test selection for large suites (impact analysis),
+  model-written faults with issue text that states the symptom without the
+  fix, maintainer conventions as tasks, and non-code workspaces (documents,
+  configuration trees) as a second user of the workspace generator.

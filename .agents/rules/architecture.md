@@ -32,8 +32,7 @@ experience database is an optional index, never the factory's run state.
 (which runs agents and typed calls) and `splinter-model` (which hands sven
 a provider for a model brain serves). The vocabulary holds sven's
 trajectory format, `atif`, which `sven-sdk` re-exports. Needing any other sven
-crate is a gap in sven's SDK: fix it there and record it in
-`.agents/roadmap/splinter.md`, never reach further in.
+crate is a gap in sven's SDK: fix it there, never reach further in.
 
 **brain** is reached through its API: `splinter-model` is the only crate that
 speaks to it, and a local model is always requested from a `brain serve` (HTTP
