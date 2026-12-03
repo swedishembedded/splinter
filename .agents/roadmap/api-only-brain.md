@@ -28,10 +28,10 @@ brain crates, each a `[[brain.exception]]` of `architecture.toml`:
   model; a synthetic-population action; installing a released model directory
   as `local/<name>`; served `predict` with next-event curves and value
   forecasts, and `eval`/`calibrate` of ensembles (brain's ledger).
-- [ ] Retire `BrainDefaults` (`orchestrator::config::set_brain_defaults`).
 
 ## Not started (outside this release)
 
+- Retire `BrainDefaults` (`orchestrator::config::set_brain_defaults`).
 - `/v1/audio/speech` `seed` and reference voice (a speaker profile's voice);
   defaults of the `policy_gradient` params in `GET /v1/capabilities`; which
   stored chat model fits which card at which context (brain gaps).

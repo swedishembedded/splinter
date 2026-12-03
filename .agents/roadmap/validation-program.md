@@ -17,8 +17,6 @@ only through a calibrated judge on a live hosted model
 
 ## Finish for release
 
-- [ ] One external differential per remaining category: rewards (datasets:
-  the reference projector; graphs: NetworkX; retrieval: rank-bm25).
 - [ ] G-NEW-06: the learning-method smokes cannot run against the current
   brain (a cross-project contract); with it, repeated seeds, negative
   controls and stored baselines (G-EK-14).
@@ -29,3 +27,8 @@ only through a calibrated judge on a live hosted model
   campaigns; the learning runs, negative controls and update checks of
   12B-12E. G-NEW-03 (brain supervises the assistant header on plain
   conversations) is brain's.
+
+## Not started (outside this release)
+
+- One external differential per remaining category: rewards (datasets:
+  the reference projector; graphs: NetworkX; retrieval: rank-bm25).
