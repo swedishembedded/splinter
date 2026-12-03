@@ -17,8 +17,11 @@ only through a calibrated judge on a live hosted model
 
 ## Finish for release
 
-- [ ] G-NEW-06: the learning-method smokes cannot run against the current
-  brain (a cross-project contract); with it, repeated seeds, negative
+- [ ] G-NEW-06: the learning-method smokes run against the current brain
+  (`make test/methods`); 9 of 12 clear their bars. Continued pretraining
+  (0.00 to 0.38, bar +0.50), GRPO (0.34 to 0.42, bar +0.10) and
+  conversation self-play (0.34 to 0.02, bar +0.15) do not since the
+  smokes train through brain's API. With them, repeated seeds, negative
   controls and stored baselines (G-EK-14).
 
 ## Needs a GPU run or hardware
