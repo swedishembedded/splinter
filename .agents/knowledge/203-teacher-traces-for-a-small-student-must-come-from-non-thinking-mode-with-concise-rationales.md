@@ -32,5 +32,5 @@ The 2026-11-21 training-methods review recommends the model's native reasoning m
 by a token and turn budget in the task contract and by selecting the lowest-cost verified pass, instead of turning
 thinking off and instructing a short rationale. Thinking off cut the base's own support (train pass@1 0.263 to 0.197,
 tasks ever solved 95 to 62), and the instruction decayed under self-training (compliance 59% to 40%). This entry's rule
-stays in force until experiment E2 of `roadmap/generic-learning.md` is read; do not extend it. The evidence above is
+stays in force until experiment E2 of `research/generic-learning.md` is read; do not extend it. The evidence above is
 unchanged.
