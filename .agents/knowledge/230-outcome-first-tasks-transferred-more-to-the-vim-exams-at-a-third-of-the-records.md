@@ -3,7 +3,7 @@
 
 # 230. Outcome-first tasks transferred more to the Vim exams than section-by-section tasks, at a third of the records
 
-**Lesson:** in the source-to-transfer experiment (`.agents/roadmap/source-to-transfer.md`, 2026-11-27), Qwen3-4B adapters
+**Lesson:** in the source-to-transfer experiment (`.agents/research/source-to-transfer.md`, 2026-11-27), Qwen3-4B adapters
 trained on verified trajectories of tasks authored *outcome first* (arm G: the 27B author proposes start and end files of
 a multi-change job, the teacher must reach the end state with the vim tool, the request is written last) passed 42 of
 1200 attempts on the 100 held-out course exams and solved 25 exams at least once. The same selection rule on tasks

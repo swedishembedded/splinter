@@ -16,5 +16,5 @@ What to do: shape the reward (`r = 1` on a pass, else a capped partial credit ab
 `functional_correctness` through `--reward-metric` and `--fail-ceiling` until bench exports the floor), keep the gate on
 strict pass, and track over-listing and abstention drift. Count informative groups per batch as a standing metric.
 
-Found 2026-11-19, expert review; the ranked items are in `.agents/roadmap/experience-to-competence.md`, section
+Found 2026-11-19, expert review; the ranked items are in `.agents/research/experience-to-competence.md`, section
 "Learning signal per GPU-hour".

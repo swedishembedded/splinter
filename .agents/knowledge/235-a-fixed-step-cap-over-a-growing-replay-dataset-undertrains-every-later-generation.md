@@ -16,7 +16,7 @@ stopping, patience 4, every 40 steps):
 | Qwen3-8B generation 1 | 1082 | 520 | 1.92 | validation plateau |
 | Qwen3-8B generation 2 | 3299 | 800 | 0.97 | the cap |
 
-Generation 2 did not beat generation 1 at either size (`.agents/roadmap/source-to-transfer.md`); half the passes per record
+Generation 2 did not beat generation 1 at either size (`.agents/research/source-to-transfer.md`); half the passes per record
 is one of the measured differences.
 
 **Fix:** `model.train` takes `params.epochs` in place of `steps` (`docs/guides/training.md`, Parameters): the factory

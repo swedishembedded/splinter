@@ -42,6 +42,15 @@ measured numbers behind both. Status is written there and nowhere else:
 `AGENTS.md`, `.agents/rules/` and `docs/` point at a ledger rather than
 restating it.
 
+Every ledger has the same sections after its scope, each present only when it
+has content: `## Status` (what is built, pointing at `docs/`), `## Finish for
+release` (started work that needs no heavy GPU run, each item with its
+acceptance), `## Needs a GPU run or hardware`, `## Not started (outside this
+release)`, and `## Measured` (only the numbers an open item depends on).
+History stays in git. A research programme's design, registrations and
+results are a record in `.agents/research/`; `research-lines.md` holds where
+each line stands.
+
 Add a ledger as `.agents/roadmap/<name>.md` with its title as the first `# `
 heading and a `Scope: <one sentence>` line under it, then run
 `make agents/roadmap/index`. `make check` runs `check/gates/roadmap-index`,

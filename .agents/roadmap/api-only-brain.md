@@ -1,96 +1,37 @@
+<!-- SPDX-License-Identifier: CC-BY-4.0 -->
+<!-- Copyright (c) 2026 Martin Schröder <info@swedishembedded.com> -->
+
 # Brain through its API only
 
-Scope: retiring every in-process use of brain from Splinter, so that Splinter reaches brain only through brain's API (HTTP OpenAI-compatible endpoints with `policy_trace`, `/v1/jobs` training jobs, adapter serving, D-Bus), and the gate that keeps it so.
-
-Decision (user, 2026-11-13): brain's main job is serving many processes at once; the stack uses its API, and many concurrent API requests must be served efficiently. Brain itself stays an SDK with samples. Splinter has no in-process fallback. sven has the `check-no-brain-dependency` gate; bench has no brain dependency (it serves and grades through the HTTP provider only; checked 2026-11-13). Where concurrency needs exceed what `brain serve` does well, brain is fixed, never Splinter limited.
-
-## Inventory (2026-11-13, origin/main 5bf1ec810)
-
-Everything that touches brain lives in `splinter-model`, which links `brain` (features `text`, `study`, `timeline`, `audio`), `brain-gpu-core`, `brain-data` (in tests it linked `brain-catalog` and `brain-testutil` until 2026-11-17). `splinter-model` is the only crate allowed to by `architecture.toml` `[brain].allowed`.
-
-| Area | Where | In-process use | API replacement |
-|---|---|---|---|
-| Generation | `local/` (`LocalQwen`), `answer.rs` (`Answerer`), `exam.rs`, `selection.rs` `ModelSelection::load`, `residency/`, `orchestrator::context` | `brain::ChatPipeline` on resident bases; `LocalQwen::complete` cancels the previous generation when a second request arrives | `POST /v1/chat/completions` (exists; `selection/served.rs` already builds it) against a server Splinter starts or is pointed at |
-| Training | `train.rs` (`fine_tune`, `train_preference`, `score_chat`), `policy_gradient.rs`, `consolidate.rs` (`full_fine_tune`, `merge`), `timeline/training.rs` | `brain::ChatFineTune`, `PreferenceFineTune`, `ChatFullFineTune`, `merge_adapter` | `brain/train` job: `sft` and `policy_gradient` exist (`served_train/`); DPO, full-parameter tuning, adapter merge and timeline training have no job yet (brain gaps below) |
-| Held-out scoring | `train::score_chat`, `timeline/scoring` | `brain::score_chat` teacher-forced | job report carries base and tuned held-out scores for `sft`; standalone teacher-forced scoring has no endpoint (gap) |
-| Dataset checks | `capabilities.rs`, `train.rs::validate_*`, `measure.rs`, `tokens.rs`, `pictures.rs` | `brain-data` parsers, brain tokenizer | a job refuses a bad record by line at admission (400); `POST /v1/messages/count_tokens` counts; a dry-run validation endpoint is a gap |
-| Embeddings | `embed.rs` | `brain` embedding pipeline | `POST /v1/embeddings` |
-| Speech | `speech/` | `TranscribePipeline`, `TtsPipeline` | `POST /v1/audio/transcriptions`; synthesis endpoint to verify |
-| Timeline | `timeline/` | `brain::timeline` model, survival arithmetic | `/v1/jobs` timeline model class (gap); the survival arithmetic is pure statistics |
-| Statistics | `stats.rs`, `timeline/survival` | `brain::promote` sign test, bootstrap, survival metrics | pure arithmetic, no model: kept as a reviewed exception until brain serves it |
-| Hardware | `device.rs`, `store.rs` | `brain-gpu-core` inventory, `--device` grammar, store scan | `GET /v1/capabilities`, `GET /v1/models`; the `--device` text is passed to the server Splinter starts |
-| Campaign controller | `pipelines::campaign::brain` (`ChatCollector`, `ChatValidator`, `BrainTrainer`) | in-process `Answerer`, `train_policy_gradient` | the served collector and validator of `campaign::served`, and `served_train` |
-| Release gate | `pipelines::release::serve` (`compare.rs`, `meaning.rs`, `gating.rs`) | candidate answered in-process, then compared with the served run | served against served, or the comparison is dropped |
-| Surfaces | CLI `--brain-endpoint`, `--brain-key-file`, `--brain-artifact-store`, `--brain-adapter-manifest`, `--brain-bin`, `--device`, `--backend`, `--vram-budget`; samples (`campaign-lua`, `synthetic-author`, `goal-selection`, `tool-syntax`, `adams`, `jefferson`, health, lifecourse); docs `getting-started/configuration.md`, `concepts/*`, `reference/*` | all of the above | one configuration: a brain server given (`--brain-endpoint`) or started by Splinter (`--brain-bin`, `--models-dir`) |
-| Tests | `pipelines/tests/it/residency.rs`, `orchestrator/tests/it/sampled_seeds.rs`, `model/src/fixture.rs`, `residency/scripted.rs`, `model/tests/it/*` | scripted in-process loaders, toy checkpoints | `scripted_endpoint` / `scripted_jobs` (an HTTP double of the contract), `fake_brain` |
-
-## Plan (each a self-contained gated commit)
-
-1. This ledger.
-2. Generation: a `local:` model is always requested from a brain server; with no endpoint configured the runtime starts one (`brain serve --models-dir ... --serve-adapters DIR --training --artifact-store DIR`) and owns it. Delete `local/`, `residency/`, `Answerer`'s in-process path and `ModelSelection::load` for local weights; the in-process exam path goes with them.
-3. Training: always a `brain/train` job; delete the in-process trainers; the artifact store is the managed server's.
-4. Campaign: delete `ChatCollector`, `ChatValidator`, `BrainTrainer` once `campaign::served` has landed; release gate compares served against served.
-5. Brain gaps closed in brain (each with a regression test): DPO objective, full-parameter job and adapter merge, dataset dry-run validation, standalone teacher-forced scoring, timeline job.
-6. Manifests: drop `brain`, `brain-gpu-core`, `brain-data`, `brain-catalog`; `architecture.toml` lists the only brain crates the model adapter may keep (pure statistics) and `scripts/gates/check-no-brain-linkage.sh` refuses any other.
-7. Docs, samples, `architecture.md`, `AGENTS.md`, regenerated `docs/reference/cli.md`.
+Scope: retiring every in-process use of brain from Splinter, so that Splinter reaches brain only through its API (HTTP OpenAI-compatible endpoints with `policy_trace`, `/v1/jobs` training jobs, adapter serving, D-Bus), and the gate that keeps it so.
 
 ## Status
 
-- 2026-11-13: inventory and plan written.
-- 2026-11-13: generation is API-only (commit "generation"). Removed: `LocalQwen` (whose `complete` cancelled the previous generation when a second request arrived: the concurrency defect the RSI2 lane hit, gone with it), `Residency`, `Answerer`'s in-process loader, the in-process exam path, in-process embeddings, `release_bases`, the drawn-seed recorder (the store still reads old records), the in-process `BrainLoader` of the synthetic-author study. Added: `ManagedBrain` (a `brain serve` over the model store with `--serve-adapters`, `--training` and an artifact store, started on first use and stopped on drop), `AdapterOffer::Directory`, `Embeddings` over `/v1/embeddings`, `DeviceFlags` carrying `--brain-endpoint/--brain-key-file/--brain-bin` for every sample. The method smokes (`make test/methods`) now generate through a `brain` on `PATH` serving the toy checkpoint on the CPU backend.
-- Still in-process after this commit: training (`train`, `policy_gradient`, `consolidate`, `timeline`), dataset parsers and the tokenizer (`capabilities`, `measure`, `tokens`), speech, the timeline model, `device` inventory, statistics.
-- 2026-11-17: `splinter-model` no longer links `brain-catalog` or `brain-testutil`. brain moved the manifest follower into its serving internals; the manifest spec now holds a written manifest to `brain::AdapterManifest`, the public type the server parses it with, and leaves the digest and base checks to brain's own tests.
+Decision (2026-11-13): brain's main job is serving many processes at once;
+Splinter has no in-process fallback, and a concurrency gap is fixed in brain.
+Done: generation, training (`sft`, `policy_gradient`, `dpo`, `full_train`,
+`merge`), dataset checks (`check_dataset` with per-record counts), scoring
+(`/v1/run`), embeddings, speech (`/v1/audio/*`), the device inventory
+(`/v1/devices`) and toy checkpoints all go through a served brain, either
+given (`--brain-endpoint`) or started and owned by Splinter (`ManagedBrain`).
+Verified against a real server on 2026-11-18. `splinter-model` links two
+brain crates, each a `[[brain.exception]]` of `architecture.toml`:
+`brain-survival` (survival arithmetic, no model: stays) and `brain` with the
+`timeline` feature for the timeline model.
 
-## Open (what remains before `splinter-model` drops `brain`)
+## Finish for release
 
-- [ ] A refused training job reaches Splinter as "the model failed to
-      process the request" (2026-11-21): brain's served job surface
-      redacts every unclassified error (`capability::failure::ReplyError::
-      Failed`, logged for the operator only), and `ChatFineTune`'s
-      parameter refusals (`selecting on the monitoring loss needs
-      eval_every > 0`, `keeping the evaluations needs eval_every > 0`) are
-      not classified `[invalid-request]`, so the caller never learns which
-      parameter was wrong. Splinter now carries brain's message and status
-      verbatim (bounded, control characters removed), so the fix is brain's:
-      classify those refusals.
+- [ ] Move the timeline model onto `timeline_train` and the served horizon
+  model's actions once brain closes its gaps, then drop the `brain` exception:
+  `timeline_train` params `additive`, `lr`, `mask_rate`, `max_tokens`, the
+  forecast weight and the backbone choice; a calibration installed on a served
+  model; a synthetic-population action; installing a released model directory
+  as `local/<name>`; served `predict` with next-event curves and value
+  forecasts, and `eval`/`calibrate` of ensembles (brain's ledger).
+- [ ] Retire `BrainDefaults` (`orchestrator::config::set_brain_defaults`).
 
-`splinter-model` links two brain crates, each a `[[brain.exception]]` of `architecture.toml`: `brain-survival` (survival evaluation arithmetic, no dependency and no model: the exception that stays) and `brain` with the `timeline` feature alone, for the timeline model. Every other in-process use is gone (2026-11-17/18). The timeline moves onto `timeline_train` and the served horizon model's `predict`/`eval`/`calibrate` once brain offers (brain gaps, each to add in brain with a regression test):
+## Not started (outside this release)
 
-| Gap | Splinter's use |
-|---|---|
-| `timeline_train` params `additive`, `lr`, `mask_rate`, `max_tokens`, the forecast weight and the backbone choice (horizon's `TrainSpec` has them) | `TimelineTraining`; the health sample's `--additive`, lifecourse's baseline arms and recipes |
-| A calibration installed on a served model (`calibrate` with `install_as`, or calibration inputs on `timeline_train`) | calibrated risks for the pipeline's calibrated arm, its probe and the release's served check |
-| A synthetic population action (`n`, `seed`, shifts; a `timeline-v1` blob) | the timeline specs and the health sample's `synth` |
-| Installing a released model directory (bundle or manifest of digests) as `local/<name>` | the health sample's `predict` and the release check that plain brain serves the shipped file |
-| `predict` with next-event curves and value forecasts; `eval`/`calibrate` of ensembles | lifecourse's ensembles, next-event reports |
-| `/v1/audio/speech` `seed` and reference voice | a speaker profile's voice (today the server's fixed voice) |
-| Defaults of the `policy_gradient` params in `GET /v1/capabilities` | the CLI help and a plan state brain's defaults before a run (today the training record states them after) |
-| Which stored chat model fits which card at which context | choosing an assistant when none is named (retired) |
-
-Also open: `BrainDefaults` (`orchestrator::config::set_brain_defaults`), which samples that build a `Config` in several places use to state the brain flags once; it links nothing of brain.
-
-Brain landed: LoRA and full fine-tuning read raw-text records, `{"text"}`, and `check_dataset` takes `kind: text` (95f5e8945); `dataset.text` writes them, so the raw-text gap is closed. A brain without that commit refuses the first measurement of a continued-pretraining dataset and is named as one that reads no raw text. No type the pinned `brain` crate (timeline feature) shares changed, so the lock pin does not move.
-
-Brain landed: `/v1/embeddings` takes `instruction` and `max_tokens` (the client sends both; a brain without them drops the instruction silently, so Splinter needs a brain with ab4379f00).
-
-Verified: `make check`, and `make test` with `--skip timeline_` (the in-process timeline specs create a wgpu adapter and fail when the cards are busy: they passed alone, and leave with the timeline retirement). `sandbox::process_runner::nothing_outlives_a_supervisor_that_is_killed_mid_run` fails on the shared node with the sandbox crate untouched. Not verified: a real `brain serve` started by `ManagedBrain` (the scripted contract and a stand-in binary only; no brain binary was available and the cards were busy).
-
-## Plan for the served-only training family (brain now offers every API it needs)
-
-Brain origin/main has `brain/train` objectives `dpo`, `full_train`, `merge`, `timeline_train`, the `check_dataset` action, teacher-forced `score` through `/v1/run`, `GET /v1/devices`, `POST /v1/audio/speech` and `brain qwen3 toy`. The order that keeps every commit green:
-
-1. `served_train::job::run` takes the action; add `check_dataset` (typed report), `score`, and the request builders and delivery for `dpo`, `full_train` (a checkpoint leaves as a manifest of per-file digests) and `merge`; scripted-job doubles for each.
-2. Replace `train_checks`, `capabilities::overlong_records` and `pictures::validate_dataset_on` with the `check_dataset` report (row length is its `tokens.max`; overlong lines are `over_max_block_lines`; refused records are `invalid`); `BrainDatasetCheck` becomes `splinter_data::Unchecked` at write time, since job admission names a refused line.
-3. Pipelines always train through `Runtime::brain()`: delete `fine_tune`, `train_preference`, `train_policy_gradient`, `full_fine_tune`, `merge`, `score_chat` and `refuse_unserved`; `powered::voice` scores through `/v1/run`.
-4. Per-record token counts (`TokenCounter`, `RecordMeter`, used by `block.rs`, `datasets.rs`, `voice`, repo-replay) need a per-line count from `check_dataset` (brain gap: an option returning each example's tokens); until then they keep the `brain` dependency.
-5. Hardware inventory (`device`, `roles::discovered_assistant`, `doctor`) onto `/v1/devices`; speech recognition and synthesis onto `/v1/audio/*` (speech ingress, the TTS policy trainer and the listener have no route and need one or retirement); the timeline model onto `timeline_train` and its forecast action; toy checkpoints onto `brain qwen3 toy`.
-6. Paired statistics stay in splinter as pure arithmetic: the sign test and bootstrap are reimplemented here; `brain-survival` (no dependencies) is the one brain crate that may stay as a reviewed exception.
-7. Delete `campaign::brain::{ChatCollector, ChatValidator, BrainTrainer}` and `campaign-lua`'s `main` (the generic `lineage` driver supersedes it), then `BrainDefaults`; drop the exceptions one by one.
-- 2026-11-17 (step 1): `served_train` runs every action it needs: `check_dataset` (`check_dataset`, a typed `DatasetReport` with every record's `[line, tokens, prompt, trained, examples]`, paged), teacher-forced `score_chat` through `POST /v1/run` (the model is the id `locate` finds, an adapter offered first), `train_preference_served` (`dpo`, pairs checked and the row sized by the service), `full_fine_tune_served` and `merge_served` (installed as `local/<name>` in the model store; files fetched from the artifact store by the manifest when the server's store is not this machine's). The scripted job double answers each.
-- 2026-11-17 (steps 2-3 and the campaign half of 7): nothing trains, checks or counts in Splinter's process. Deleted: `fine_tune`, `train_preference`, `train_policy_gradient`, `full_fine_tune`, `merge`, `score_chat` (in-process), `validate_dataset*`, `check_train_precision`, `pictures`, `tokens::TokenCounter`, `BrainDatasetCheck` (datasets are written `Unchecked`; the trainer reads every one before a run), `refuse_unserved`, `campaign::brain::{ChatCollector, ChatValidator, BrainTrainer}` and `campaign-lua`'s controller binary (`lineage` is the sample's driver; `campaign::served` the controller's served path). `RecordMeter` measures many lines in one `check_dataset`; `dataset build --max-block` falls back to the character floor only when no service can be asked. Chunking (the voice view, the voice score) measures in characters: there is no per-text count short of a check job, and the row a run trains is sized by the trainer's count anyway. The policy-gradient settings a plan records are the ones named: brain's capabilities declare no defaults for the objective's params, so the defaults are stated by the run's training record (brain gap, minor). A training precision is no longer parsed up front: the `full_train` job refuses a bad one at admission.
-- 2026-11-17 (step 5, speech): recognition and synthesis are HTTP clients of `/v1/audio/transcriptions` and `/v1/audio/speech`; `Clip` is Splinter's own (WAV in and out), the word error rate plain arithmetic. Retired for want of a route: speech ingress and projector training, the speech-native listener, the TTS policy trainer, voice-loop's `ingress-train`, `listen-turns`, `speech-rl`, `takes`, `bundle`, and `splinter_core::speech_bundle`. Gap: `/v1/audio/speech` takes no `seed` and no reference voice, so a speaker profile's seed no longer chooses the voice.
-- 2026-11-18 (step 5, timeline, partial): the survival arithmetic comes from `brain-survival` (lib `survival`, no dependencies; a `[[brain.exception]]` row of its own), re-exported as `splinter_model::timeline::survival`; no `brain::survival` use remains. The timeline model stays in-process, blocked by brain gaps checked against brain 9d28ba56d: (1) `timeline_train` (= horizon `train_spec` minus `out`/`force`) has no `additive`, `lr`, `mask_rate`, `max_tokens` or forecast weight (fixed 0.5) param and selects no `Backbone::State`/`Attention` without a mixer stack, though `horizon::fit::TrainSpec` has each; `TimelineTraining` sends all of them, the health sample's `--additive` and lifecourse's baseline arms need `additive`, the specs set `max_tokens`; (2) the served model's `calibrate` returns `calibration.json` and installs nothing (no `install_as`, no calibration params on `timeline_train`), so a calibrated model is never served and calibrated risks (`cif_calibrated`) cannot be asked over the API; (3) no route generates the synthetic populations (`synthetic::population`, `population_shifted`, `Shift`, `CODES`) the timeline specs and the health sample's `synth` step use; (4) no route installs a released model directory (a bundle, or a manifest of digests) into the model store, so the health sample's `predict` and the release's served check cannot ask a released file; (5) no served `predict_next_events` or value `forecast` for subjects, and `eval`/`calibrate` refuse ensembles.
-- 2026-11-18 (step 6): the paired sign test is plain arithmetic in `splinter_model::stats` (`ExactSignTest`, the binomial tail summed in log space, checked against the direct sum); the bootstrap interval already was.
-- 2026-11-18 (step 5, the rest): the device inventory is `GET /v1/devices` (`device::devices`; `doctor` asks the run's server); the VRAM grant is Splinter's own value handed to the server it starts. Retired for want of a route: choosing an assistant from the model store (which stored model fits which card at which context is brain's arithmetic, `chat_footprint_bytes`, and no route answers it; with no `--assistant-model` the policy plays its roles) and `adams grpo` (brain's in-process reinforcement loop; a policy-gradient run is a job). The model store's default is resolved in the configuration (`XDG_DATA_HOME`, else `~/.local/share/brain/models`). A drawn seed comes from the standard library's per-process random keys. The release manifest is written as brain documents it (`adapter`, `digest`). Toy checkpoints come from `brain qwen3 toy` (step 2-3 commit).
-- 2026-11-18 (verified against a real server, brain 9d28ba56d on one GH200, Qwen/Qwen3-4B): `check_dataset` with `per_record` listed every valid line as `[line, tokens, prompt, trained, examples]` and named the refused line; an 8-step SFT job ran through `fine_tune_served` (held-out loss 6.54 to 1.21), the adapter came back by digest, was served by a `--serve-adapters` server and scored through `/v1/run` (6.91 base, 1.29 adapter). Found on the way: a server started with `--device gpu3` alone refuses `check_dataset` (host work, "exceeds every device's budget"; brain defect, `--device gpu3,cpu` works), and a managed brain over a multi-base store bound adapters to the wrong base (knowledge 168; fixed: `--checkpoint <policy base>`).
-- 2026-11-13: model calls of the typed calls and the solves are asked again, bounded, on a transient connection failure only (`splinter_agent::retry`, finding 149); the `lineage` binary's behaviour is otherwise unchanged and a running experiment keeps its pinned build.
+- `/v1/audio/speech` `seed` and reference voice (a speaker profile's voice);
+  defaults of the `policy_gradient` params in `GET /v1/capabilities`; which
+  stored chat model fits which card at which context (brain gaps).

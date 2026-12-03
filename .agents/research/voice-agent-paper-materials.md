@@ -31,9 +31,9 @@ Scope: the materials inventory and evidence gaps of the learning voice agent pap
 
 | Claim | Evidence | Reproducible? | Gap |
 |-------|----------|---------------|-----|
-| Cascade (recognize, answer in text, speak) is a baseline | .agents/roadmap/speech.md M0: "The reference loop is a cascade"; cascade command in voice-loop; tests in crates/model/src/speech/ | Yes, via voice-loop turns command | Measurement formalization: define cascade as LLM policy without speech-conditioned projection; state text loss baseline it is compared against |
-| Ingress projector bridges ASR features to language model | .agents/roadmap/speech.md M4: "A two-layer projector (2048 to 4096) was trained for 300 steps"; crates/model/src/speech/ingress.rs exists | Yes, via ingress-train command | Evaluation gap: M4 gate FAILED (projector learns register, not content); analysis why needed; redesign options are listed in the roadmap item for the ingress gate; none is trained |
-| Speech ingress preserves equivalence with text on held-out topics | .agents/roadmap/speech.md M4: "the native answers are fluent and in the persona's voice while often about the wrong topic"; cascade F1 0.489, native F1 0.299 | No | M4 result shows FAILURE on equivalence gate; gap: redesigned projector+loss not trained |
+| Cascade (recognize, answer in text, speak) is a baseline | .agents/research/speech.md M0: "The reference loop is a cascade"; cascade command in voice-loop; tests in crates/model/src/speech/ | Yes, via voice-loop turns command | Measurement formalization: define cascade as LLM policy without speech-conditioned projection; state text loss baseline it is compared against |
+| Ingress projector bridges ASR features to language model | .agents/research/speech.md M4: "A two-layer projector (2048 to 4096) was trained for 300 steps"; crates/model/src/speech/ingress.rs exists | Yes, via ingress-train command | Evaluation gap: M4 gate FAILED (projector learns register, not content); analysis why needed; redesign options are listed in the roadmap item for the ingress gate; none is trained |
+| Speech ingress preserves equivalence with text on held-out topics | .agents/research/speech.md M4: "the native answers are fluent and in the persona's voice while often about the wrong topic"; cascade F1 0.489, native F1 0.299 | No | M4 result shows FAILURE on equivalence gate; gap: redesigned projector+loss not trained |
 
 ## 2. Novelty Claims and Prior Work
 
@@ -135,7 +135,7 @@ Gap: GRPO trainer for TTS does not exist in brain; must implement or evaluate DP
 
 | Component | Specification | Available? | Location |
 |-----------|---------------|-----------|----------|
-| Language Model Base (Thinker) | Qwen3-8B | Yes | brain pull Qwen/Qwen3-8B; .agents/roadmap/speech.md M0 |
+| Language Model Base (Thinker) | Qwen3-8B | Yes | brain pull Qwen/Qwen3-8B; .agents/research/speech.md M0 |
 | Judge (secondary) | Qwen3-14B | Yes | brain pull Qwen/Qwen3-14B; used in persona-training paper |
 | ASR (Recognizer) | Qwen3-ASR-1.7B or Nemotron 3.5 0.6B | Yes | Manifest: ~/resources/speech/MANIFEST.tsv lines 1-28 |
 | TTS Base (Synthesizer) | Qwen3-TTS-12Hz-0.6B-Base | Yes | Manifest line 7-15; crates/model/src/speech/cascade.rs uses it |
@@ -170,7 +170,7 @@ Gap: GRPO trainer for TTS does not exist in brain; must implement or evaluate DP
 ### Confirmed Sources (paths in repo)
 
 - speech_lesson.rs, speech_reward.rs, speech.rs, speech_bundle.rs: crates/core/src/ and crates/eval/src/
-- Cascade, roundtrip, turn measurements: .agents/roadmap/speech.md M0 (WER, latency), M2 (431 recordings), M4 (ingress failure)
+- Cascade, roundtrip, turn measurements: .agents/research/speech.md M0 (WER, latency), M2 (431 recordings), M4 (ingress failure)
 - M0 baseline: 0.038 WER (Nemotron judge), 0.0049 WER (Qwen3-ASR), 30/30 keep rate, 25s synthesis latency, 2.2s answer, 0.37s recognize (speech.md section "M0 result")
 - Reward function tests: crates/eval/src/speech_reward.rs tests naturalness_cannot_buy_back_lost_words, a_take_is_measured_against_the_other_takes_of_its_own_sentence
 

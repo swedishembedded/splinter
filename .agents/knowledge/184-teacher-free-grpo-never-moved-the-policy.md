@@ -23,7 +23,7 @@ lr 1e-4, 3-4 epochs per batch), sample tasks by p(1-p) and drop zero-variance gr
 (pass@16 - pass@1 on fresh held-out tasks) before spending GPU time. A KL still near zero is a defect, not a result.
 
 Found 2026-11-19, expert review of the A2 and A6 arms. The ranked causes, the decisive experiment and how to read its
-outcome are in `.agents/roadmap/experience-to-competence.md`, section "Why teacher-free learning showed no gain".
+outcome are in `.agents/research/experience-to-competence.md`, section "Why teacher-free learning showed no gain".
 
 ## Update 2026-11-20: the paper's earlier policy-gradient runs had the same signature
 
