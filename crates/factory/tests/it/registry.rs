@@ -39,6 +39,7 @@ fn the_registry_holds_exactly_the_documented_operations() {
         "knowledge.query",
         "model.assess",
         "model.fit",
+        "model.select",
         "model.train",
         "practice.describe",
         "practice.final",

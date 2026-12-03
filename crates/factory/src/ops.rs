@@ -23,6 +23,7 @@
 //! | `model.fit` | `data` (files, many, optional), `start` (model, optional) | `model` ([`crate::model_job`]) |
 //! | `model.assess` | `candidate` (model), `companion` (model, optional), `data` (files, many, optional) | `evaluation` ([`crate::model_job`]) |
 //! | `vision.pack` | `dataset` (files) | `shard` ([`crate::vision_ops`]) |
+//! | `model.select` | `candidates` (model, many), `evaluations` (evaluation, many) | `model` ([`crate::select_op`]) |
 //! | `vision.merge` | `sources` (files, many) | `shard` ([`crate::vision_ops`]) |
 //! | `vision.score` | `truth` (files), `predictions` (evaluation) | `score` ([`crate::vision_ops`]) |
 //! | `evaluation` | `candidate` (model) | `evaluation` |
@@ -498,6 +499,7 @@ pub fn registry() -> Registry {
         .with(crate::vision_ops::Pack)
         .with(crate::vision_ops::Score)
         .with(crate::vision_ops::Merge)
+        .with(crate::select_op::Select)
         .with(crate::failures_op::Failures)
         .with(crate::curriculum_op::Select)
         .with(crate::practice_forward::Propose)

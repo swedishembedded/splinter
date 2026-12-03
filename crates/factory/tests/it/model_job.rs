@@ -324,3 +324,69 @@ outputs: { shard: $stages.mix.shard }
     );
     assert_eq!(created[0]["name"], "mix");
 }
+
+/// `model.select` keeps the candidate whose evaluation reports the best value
+/// at the metric, with its files and a record of every value.
+#[test]
+fn the_best_evaluated_candidate_is_selected() {
+    let recipe = "schema: splinter.recipe/v2
+name: select
+inputs:
+  first: { kind: model, path: first }
+  second: { kind: model, path: second }
+  first_dev: { kind: evaluation, path: first_dev }
+  second_dev: { kind: evaluation, path: second_dev }
+stages:
+  - id: best
+    uses: model.select
+    inputs: { candidates: [$inputs.first, $inputs.second], evaluations: [$inputs.first_dev, $inputs.second_dev] }
+    with: { metric: /result/score/accuracy }
+outputs: { model: $stages.best.model }
+";
+    let repo = Repo::new();
+    repo.write("first/model.safetensors", "first weights");
+    repo.write("second/model.safetensors", "second weights");
+    repo.write(
+        "first_dev/job.json",
+        "{\"result\": {\"score\": {\"accuracy\": 0.82}}}",
+    );
+    repo.write(
+        "second_dev/job.json",
+        "{\"result\": {\"score\": {\"accuracy\": 0.74}}}",
+    );
+    let resolved = resolve(&repo.root, recipe, connections()).unwrap();
+    let backend = FakeBackend::with(Trial::Pass);
+    let services = Services {
+        backend: &backend,
+        trainer: None,
+        models: None,
+        variables: None,
+        online: None,
+        build: splinter_core::build::BuildInfo::this_executable(),
+    };
+    let dir = tempfile::tempdir().unwrap();
+    let run_dir = dir.path().join("run");
+    let mut factory = Factory::open(&resolved, &run_dir, services, "test").unwrap();
+    factory.run().unwrap();
+    drop(factory);
+    let files = walk(&run_dir);
+    let weights = files
+        .iter()
+        .find(|p| p.ends_with("model.safetensors") && p.to_string_lossy().contains("best"))
+        .expect("the chosen weights are the product");
+    assert_eq!(
+        std::fs::read_to_string(weights).unwrap(),
+        "first weights",
+        "the later candidate measured worse"
+    );
+    let selection = files
+        .iter()
+        .find(|p| p.ends_with("selection.json"))
+        .expect("the choice is recorded");
+    let record: serde_json::Value =
+        serde_json::from_str(&std::fs::read_to_string(selection).unwrap()).unwrap();
+    assert_eq!(
+        (record["chosen"].as_u64(), record["values"][1].as_f64()),
+        (Some(0), Some(0.74))
+    );
+}
