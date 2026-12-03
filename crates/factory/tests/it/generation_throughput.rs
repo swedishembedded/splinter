@@ -117,6 +117,11 @@ const QUEUE_HOLD: Duration = Duration::from_millis(600);
 struct Pausing {
     /// How long each request is held before it is answered.
     hold: Duration,
+    /// Answer as soon as this many requests have been with the server at
+    /// once, `hold` being then only the ceiling of the wait: concurrency is
+    /// shown by the requests meeting, not by a timing window a loaded machine
+    /// can miss.
+    meet: Option<usize>,
     in_flight: AtomicUsize,
     peak: AtomicUsize,
 }
@@ -132,7 +137,15 @@ impl ModelProvider for Pausing {
     async fn complete(&self, _request: CompletionRequest) -> anyhow::Result<ResponseStream> {
         let now = self.in_flight.fetch_add(1, Ordering::SeqCst) + 1;
         self.peak.fetch_max(now, Ordering::SeqCst);
-        tokio::time::sleep(self.hold).await;
+        match self.meet {
+            None => tokio::time::sleep(self.hold).await,
+            Some(meet) => {
+                let began = tokio::time::Instant::now();
+                while self.peak.load(Ordering::SeqCst) < meet && began.elapsed() < self.hold {
+                    tokio::time::sleep(Duration::from_millis(5)).await;
+                }
+            }
+        }
         self.in_flight.fetch_sub(1, Ordering::SeqCst);
         Ok(Box::pin(futures::stream::iter(vec![
             Ok(ResponseEvent::TextDelta(r#"{"tasks": []}"#.into())),
@@ -172,7 +185,8 @@ stages:
     with: { model: teacher, catalogue: catalogues/plant.yaml }
 ";
     let server = Arc::new(Pausing {
-        hold: Duration::from_millis(300),
+        hold: Duration::from_secs(30),
+        meet: Some(2),
         in_flight: AtomicUsize::new(0),
         peak: AtomicUsize::new(0),
     });
@@ -243,6 +257,7 @@ stages:
 ";
     let server = Arc::new(Pausing {
         hold: QUEUE_HOLD,
+        meet: None,
         in_flight: AtomicUsize::new(0),
         peak: AtomicUsize::new(0),
     });
