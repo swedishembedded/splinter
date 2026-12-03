@@ -59,8 +59,11 @@ pub enum Reason {
         /// Why.
         rejection: Rejection,
     },
-    /// The dev split shows no gain: its interval reaches zero or below.
-    #[error("no dev gain shown: gain {gain:?}, 95% interval [{low:.4}, {high:.4}] reaches 0")]
+    /// The dev split shows no gain: its interval is not above zero.
+    #[error(
+        "no dev gain shown: gain {}, 95% interval [{low:.4}, {high:.4}] is not above 0",
+        gain.map_or_else(|| "unreported".to_string(), |g| g.to_string())
+    )]
     NoDevGain {
         /// The paired gain.
         gain: Option<f64>,

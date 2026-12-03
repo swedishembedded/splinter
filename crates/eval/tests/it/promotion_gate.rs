@@ -28,7 +28,7 @@
 use ed25519_dalek::{Signer as _, SigningKey};
 use serde_json::{json, Value};
 use splinter_eval::promotion::canonical::canonical_bytes;
-use splinter_eval::promotion::{verify, Outcome, Pair, PublicKey, Rejection, Role};
+use splinter_eval::promotion::{verify, Outcome, Pair, PublicKey, Reason, Rejection, Role};
 
 /// The level the verdicts were issued at: two-sided 95% intervals.
 const ALPHA: f64 = 0.05;
@@ -247,4 +247,23 @@ fn the_outcome_is_the_one_the_examiners_protocol_states() {
     assert_eq!(outcome(&rejected), Outcome::Reject);
     let undecided = edited(agentic(), |d| d["verdict"] = json!("Inconclusive"));
     assert_eq!(outcome(&undecided), Outcome::Inconclusive);
+}
+
+#[test]
+fn a_stored_no_gain_reason_reads_as_numbers_and_says_the_interval_is_not_above_zero() {
+    let below = Reason::NoDevGain {
+        gain: Some(-0.1875),
+        low: -0.31,
+        high: -0.06,
+    };
+    assert_eq!(
+        below.to_string(),
+        "no dev gain shown: gain -0.1875, 95% interval [-0.3100, -0.0600] is not above 0"
+    );
+    let unknown = Reason::NoDevGain {
+        gain: None,
+        low: -0.1,
+        high: 0.2,
+    };
+    assert!(unknown.to_string().contains("gain unreported"), "{unknown}");
 }
