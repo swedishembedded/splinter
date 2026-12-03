@@ -168,6 +168,7 @@ fn a_learner_trained_on_its_own_admitted_conversations_with_a_seat_answers_held_
             &records,
             200,
             3e-3,
+            AdvantageKind::Positive,
             Some(&adapter),
         );
     }

@@ -17,7 +17,7 @@ use serde_json::json;
 use splinter_core::annotation::{Annotation, AnnotationBody, Outcome, Producer, Strength};
 use splinter_core::clock::FixedClock;
 use splinter_core::experience::{Environment, Experience, Provenance, Task};
-use splinter_data::{write_dataset, Corpus, Projection, SftFinal, View};
+use splinter_data::{write_dataset, AdvantageKind, Corpus, Projection, SftFinal, View};
 use splinter_model::answer::{Answerer, Decoding};
 use splinter_model::fixture::{toy_chat_checkpoint, QWEN3_SAMPLE};
 use splinter_model::policy_gradient::{
@@ -228,13 +228,16 @@ impl Lab {
         .adapter
     }
 
-    /// Continues (or starts) a clipped policy-gradient run on rollout records carrying advantages.
+    /// Continues (or starts) a clipped policy-gradient run on rollout records carrying rewards and groups. Brain
+    /// computes their advantages, so it must be told the kind the dataset was built for: a positive-only dataset
+    /// trains nothing on the attempts below their group's baseline only when brain floors the advantages at zero.
     pub fn policy_gradient(
         &self,
         name: &str,
         train: &Path,
         steps: u32,
         learning_rate: f32,
+        advantage: AdvantageKind,
         from: Option<&Path>,
     ) -> PathBuf {
         // The rollouts were drawn from the adapter this run starts from, so its own log-probabilities are the sampler's.
@@ -244,6 +247,8 @@ impl Lab {
             reference: Some(Reference::StartOfRun),
             behaviour: Some(Behaviour::StartOfRun),
             temperature: Some(SAMPLING_TEMPERATURE),
+            advantage_norm: Some(advantage.norm()),
+            advantage_floor: Some(advantage.floor()),
             ..PolicyGradientOptions::default()
         };
         self.policy_gradient_with(
