@@ -12,14 +12,17 @@
 //! Each task is attempted once by each policy and graded pass or fail. Only
 //! discordant pairs (one passed, the other failed) carry evidence: under no
 //! difference the anchor wins a discordant pair with probability one half.
-//! Two test martingales run over the discordant pairs, each a likelihood
-//! ratio of a fixed alternative to its null, so by Ville's inequality each
-//! may be read after every pair and stopped whenever it crosses, with its
-//! error rate held:
+//! Two test martingales run over the discordant pairs, so by Ville's
+//! inequality each may be read after every pair and stopped whenever it
+//! crosses, with its error rate held:
 //!
 //! * **regression** - null: no difference (`q = 1/2`); alternative: the
-//!   anchor wins `q = 1/2 + delta` of discordant pairs. Crossing `1/alpha`
-//!   is evidence the candidate regressed: roll back.
+//!   anchor wins `q` of discordant pairs for some `q` from `1/2 + delta` up.
+//!   The martingale is the mean of the likelihood ratios of [`MIXTURE`]
+//!   alternatives spread evenly over that range (a mixture of test
+//!   martingales is one), so a collapse is evidence at the rate a collapse
+//!   gives, not at the rate a regression of exactly `delta` would. Crossing
+//!   `1/alpha` is evidence the candidate regressed: roll back.
 //! * **non-inferiority** - null: the candidate is worse by `delta`
 //!   (`q = 1/2 + delta`); alternative: no difference. Crossing `1/beta` is
 //!   evidence it is not worse: it may become the anchor.
@@ -33,6 +36,9 @@
 //! comparison's pair budget decides nothing: training continues.
 
 use serde::{Deserialize, Serialize};
+
+/// The alternatives the regression martingale averages over, spread evenly over `[1/2 + delta, 1)`.
+const MIXTURE: u32 = 64;
 
 /// What a comparison decided.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -152,13 +158,12 @@ impl Comparison {
         let q = 0.5 + self.settings.delta;
         if anchor {
             self.anchor_wins += 1;
-            self.regression_e *= q / 0.5;
             self.non_inferiority_e *= 0.5 / q;
         } else {
             self.candidate_wins += 1;
-            self.regression_e *= (1.0 - q) / 0.5;
             self.non_inferiority_e *= 0.5 / (1.0 - q);
         }
+        self.regression_e = self.regression_mixture();
         self.decision = if self.regression_e >= self.regression_threshold() {
             Decision::Regressed
         } else if self.non_inferiority_e >= self.non_inferiority_threshold() {
@@ -169,6 +174,22 @@ impl Comparison {
             Decision::Undecided
         };
         self.decision
+    }
+
+    /// The regression martingale at the pairs read: the mean over [`MIXTURE`] alternatives `q` evenly spread over
+    /// `[1/2 + delta, 1)` of `(2q)^anchor_wins (2(1 - q))^candidate_wins`, summed in logs so long runs neither overflow
+    /// nor underflow.
+    fn regression_mixture(&self) -> f64 {
+        let (a, c) = (f64::from(self.anchor_wins), f64::from(self.candidate_wins));
+        let (low, width) = (0.5 + self.settings.delta, 0.5 - self.settings.delta);
+        let logs: Vec<f64> = (0..MIXTURE)
+            .map(|j| {
+                let q = low + (f64::from(j) + 0.5) * width / f64::from(MIXTURE);
+                a * (2.0 * q).ln() + c * (2.0 * (1.0 - q)).ln()
+            })
+            .collect();
+        let top = logs.iter().copied().fold(f64::NEG_INFINITY, f64::max);
+        top.exp() * logs.iter().map(|l| (l - top).exp()).sum::<f64>() / f64::from(MIXTURE)
     }
 
     /// Ends a comparison whose pairs ran out: undecided becomes
@@ -241,6 +262,33 @@ mod tests {
         }
         assert_eq!(comparison.decision, Decision::Undecided);
         assert_eq!(comparison.regression_e, 1.0);
+    }
+
+    /// A collapse is ruled on within one look however late: the counts a full-weight run's watchdog read on its held-out
+    /// monitor tasks (0 candidate and 18 anchor wins at its eighth comparison, 1 and 21 at its seventh) are a rollback at
+    /// the registered delta of 0.2, where one fixed alternative at 0.7 reached about 430 against a bar of about 2,100.
+    #[test]
+    fn a_collapse_is_a_rollback_within_one_late_look() {
+        let at = |delta: f64, index: u32, candidate: u32, anchor: u32| {
+            let mut comparison = Comparison::new(
+                TestSettings {
+                    delta,
+                    ..settings()
+                },
+                index,
+            );
+            for _ in 0..anchor {
+                comparison.read(false, true);
+            }
+            for _ in 0..candidate {
+                comparison.read(true, false);
+            }
+            comparison.close()
+        };
+        assert_eq!(at(0.2, 7, 0, 18), Decision::Regressed);
+        assert_eq!(at(0.2, 6, 1, 21), Decision::Regressed);
+        // A small edge for the anchor is not a rollback.
+        assert_eq!(at(0.2, 7, 7, 12), Decision::Inconclusive);
     }
 
     #[test]
