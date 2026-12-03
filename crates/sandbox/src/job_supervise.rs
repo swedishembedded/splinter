@@ -65,7 +65,7 @@ pub fn supervise(mut args: impl Iterator<Item = OsString>) -> Option<i32> {
         return Some(2);
     };
     let rest: Vec<OsString> = args.collect();
-    let mut worker = match Command::new(&program).args(&rest).spawn() {
+    let mut worker = match spawn_when_not_busy(|| Command::new(&program).args(&rest).spawn()) {
         Ok(worker) => worker,
         Err(error) => {
             eprintln!(
@@ -86,6 +86,24 @@ pub fn supervise(mut args: impl Iterator<Item = OsString>) -> Option<i32> {
 /// worker shares its process group: the exit is recorded first, then the group
 /// is taken down, so nothing is orphaned and a launcher in another process
 /// still reads why the attempt ended.
+/// Spawns, retrying while the program is busy (`ETXTBSY`): a program written just
+/// before it runs can still be open for writing in a child another thread of the
+/// writing process forked before it closed the file, until that child execs. The
+/// retry is bounded (about two seconds); any other error is returned at once.
+fn spawn_when_not_busy(mut spawn: impl FnMut() -> io::Result<Child>) -> io::Result<Child> {
+    const ATTEMPTS: u32 = 40;
+    let mut attempt = 1;
+    loop {
+        match spawn() {
+            Err(e) if e.raw_os_error() == Some(libc::ETXTBSY) && attempt < ATTEMPTS => {
+                attempt += 1;
+                std::thread::sleep(Duration::from_millis(50));
+            }
+            other => return other,
+        }
+    }
+}
+
 fn wait_for_worker(worker: &mut Child, wall_clock: u64, dir: &Path, rank: u32) -> i32 {
     if wall_clock == 0 {
         return status_code(worker.wait());
@@ -152,5 +170,35 @@ fn record_exit(dir: &Path, rank: u32, code: i32) {
             "splinter: recording the exit of rank {rank} in {}: {error}",
             dir.display()
         );
+    }
+}
+
+#[cfg(test)]
+mod busy_tests {
+    use super::*;
+
+    /// A program busy for writing is spawned once it is free; one that stays busy, or any other error, is
+    /// reported, not retried forever.
+    #[test]
+    fn a_busy_program_is_retried_and_other_errors_are_returned() {
+        let mut busy = 2;
+        let child = spawn_when_not_busy(|| {
+            if busy > 0 {
+                busy -= 1;
+                Err(io::Error::from_raw_os_error(libc::ETXTBSY))
+            } else {
+                Command::new("true").spawn()
+            }
+        });
+        child.expect("spawned once free").wait().unwrap();
+        let mut calls = 0;
+        let missing = spawn_when_not_busy(|| {
+            calls += 1;
+            Err(io::Error::from(io::ErrorKind::NotFound))
+        });
+        assert!(missing.is_err());
+        assert_eq!(calls, 1, "a missing program is not retried");
+        let always = spawn_when_not_busy(|| Err(io::Error::from_raw_os_error(libc::ETXTBSY)));
+        assert_eq!(always.unwrap_err().raw_os_error(), Some(libc::ETXTBSY));
     }
 }
