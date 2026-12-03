@@ -21,13 +21,13 @@ brain crates, each a `[[brain.exception]]` of `architecture.toml`:
 
 ## Finish for release
 
-- [ ] Move the timeline model onto `timeline_train` and the served horizon
-  model's actions once brain closes its gaps, then drop the `brain` exception:
-  `timeline_train` params `additive`, `lr`, `mask_rate`, `max_tokens`, the
-  forecast weight and the backbone choice; a calibration installed on a served
-  model; a synthetic-population action; installing a released model directory
-  as `local/<name>`; served `predict` with next-event curves and value
-  forecasts, and `eval`/`calibrate` of ensembles (brain's ledger).
+- [ ] Move the timeline model onto brain's served actions and drop the `brain`
+  exception. brain serves everything the SDK path uses: `timeline_train` (every
+  `TrainSpec` choice), `timeline_synthesize` (the synthetic population, shifted
+  or not, by digest), `timeline_calibrate` (a calibrated copy installed as
+  `local/<name>`), `install_checkpoint` (a published model installed by
+  digest), and the served model's `predict` (with `next_events` and
+  `forecast`), `eval` and `calibrate`, ensembles included.
 
 ## Not started (outside this release)
 
