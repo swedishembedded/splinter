@@ -23,9 +23,9 @@ only through a calibrated judge on a live hosted model
   normalisation and floor its dataset was built for: brain's own default is
   mean-centred with no floor, which pushed every failed conversation down.
   GRPO now asks for the standardised advantage it is defined by and gains
-  0.00 to 0.08 over five rounds (bar +0.10) at 1e-3, 3e-4 and 1e-4 alike, with
-  token-sum aggregation or without the dual clip: the objective is steady
-  and short of the bar on this warm start (0.34; 0.39 when the bar was set).
+  between -0.02 and +0.09 over five rounds (bar +0.10) across learning rates
+  of 1e-4 to 1e-3, token-sum aggregation and no dual clip, and two rollout
+  seeds: short of the bar on this warm start (0.34; 0.39 when the bar was set).
   Continued pretraining on raw text (bar +0.50) scores 0.17 to 0.49 at 5e-3
   as the order of the document's paragraphs changes, 0.37 to 0.62 at 1e-2,
   and 0.00 to 0.08 below 2e-3: its score is set by the optimiser's path, not
