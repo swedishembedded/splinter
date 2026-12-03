@@ -376,6 +376,14 @@ pub struct Policy<'a> {
 }
 
 impl Policy<'_> {
+    /// A request the server did not answer fails the smoke with the server's last lines beside the client's error.
+    fn failed<T>(&self, error: impl std::fmt::Display) -> T {
+        panic!(
+            "{error}; the brain server's last lines: {}",
+            self.lab.brain.recent_output()
+        )
+    }
+
     /// One draw at `temperature` under `seed`: the same seed draws the same reply from the same weights.
     pub fn sample(&self, prompt: &str, temperature: f32, seed: u64) -> String {
         self.lab
@@ -394,7 +402,7 @@ impl Policy<'_> {
             .lab
             .runtime
             .block_on(self.answerer.ask_turns(decoding, turns, REPLY_TOKENS))
-            .unwrap();
+            .unwrap_or_else(|e| self.failed(e));
         first_line(&reply.text)
     }
 
@@ -409,7 +417,7 @@ impl Policy<'_> {
                 temperature,
                 seed: Some(seed),
             })
-            .unwrap()
+            .unwrap_or_else(|e| self.failed(e))
     }
 
     /// [`Policy::sample`] for a caller already running on the lab's runtime.
@@ -422,7 +430,7 @@ impl Policy<'_> {
             .answerer
             .ask_decoding(decoding, "", prompt, REPLY_TOKENS)
             .await
-            .unwrap();
+            .unwrap_or_else(|e| self.failed(e));
         first_line(&reply.text)
     }
 
@@ -432,7 +440,7 @@ impl Policy<'_> {
             .lab
             .runtime
             .block_on(self.answerer.ask("", prompt, REPLY_TOKENS))
-            .unwrap();
+            .unwrap_or_else(|e| self.failed(e));
         first_line(&reply.text)
     }
 }
