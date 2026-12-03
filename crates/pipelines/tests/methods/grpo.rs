@@ -14,7 +14,7 @@
 #![allow(clippy::unwrap_used)]
 
 use splinter_core::annotation::Strength;
-use splinter_data::{PolicyGradient, RewardShape};
+use splinter_data::{AdvantageKind, PolicyGradient, RewardShape};
 use splinter_model::policy_gradient::{Behaviour, PolicyGradientOptions, Reference};
 
 use crate::lab::{corpus, dataset, Lab, PolicyGradientRun, SAMPLING_TEMPERATURE};
@@ -37,7 +37,12 @@ fn group_relative_policy_gradient_on_verifier_rewards_improves_held_out_prompts(
     // (a wrong answer with two letters right earns more than one with none). Each round draws a group of answers per
     // prompt from the current model, on prompts it has not been trained on before: reusing prompts lets the negative
     // advantages memorise which tokens were wrong for those prompts, and the held-out score then falls.
+    // The dataset leaves the advantages to brain, whose own default is mean-centred, so the standardisation the
+    // method is defined by is named to it.
+    let advantage = AdvantageKind::Standardised;
     let options = PolicyGradientOptions {
+        advantage_norm: Some(advantage.norm()),
+        advantage_floor: Some(advantage.floor()),
         kl_beta: Some(0.0),
         clip_eps: Some(0.2),
         reference: Some(Reference::StartOfRun),
@@ -46,6 +51,7 @@ fn group_relative_policy_gradient_on_verifier_rewards_improves_held_out_prompts(
         ..PolicyGradientOptions::default()
     };
     let view = PolicyGradient::new(Strength::Executable)
+        .advantage(advantage)
         .rewards(RewardShape::shaped(0.9, vec![("letters".into(), 1.0)]).unwrap());
     let mut adapter = warm.clone();
     for round in 0..ROUNDS {
