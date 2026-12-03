@@ -1654,7 +1654,12 @@ compiles its collection evaluates on the same compiled tasks:
   It is for tasks answered in one reply, those whose `task.toml` names the file the reply is
   written to (`[agent] answer_file`), and for a run that has brain: the baseline arm asks the
   base model and the candidate arm asks the candidate as the trainer serves it, both at the
-  stage's `sampling.temperature` (greedy when it names none). The arms, their slot-by-slot
+  stage's `sampling.temperature` (greedy when it names none). An in-process plan's
+  `max_output_tokens: N` caps every reply of both arms at N tokens (a reply cut there
+  fails), so a reply that does not end is stopped at a length a run on any card reaches the
+  same way; without it an attempt is ended only by its deadline, and how far a reply gets
+  before that depends on the card's speed and load. The worker's agent keeps its own limits,
+  so a worker plan that names it is refused. The arms, their slot-by-slot
   pairing, the decision rule, the reruns, the products and their reuse are the worker's, so
   promotion, reports and `observe` read the same results. The executor is part of the
   plan, so it is part of what the evaluation and its arms are identified by: a result made in

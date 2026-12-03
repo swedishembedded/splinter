@@ -125,6 +125,11 @@ pub struct EvalPlan {
     /// Arms run at once.
     #[serde(default = "four")]
     pub concurrency: u32,
+    /// The most tokens one reply of an in-process arm may have; `None` caps none. With a cap, a reply that does not
+    /// end is cut at a length, which a run on any card reaches the same way, and not at whatever its served model
+    /// writes before the attempt's deadline.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub max_output_tokens: Option<u32>,
     /// The seed attempts draw from (the same for every arm).
     pub seed: u64,
     /// The rule.
@@ -168,6 +173,14 @@ impl EvalPlan {
                         .into(),
                 );
             }
+        }
+        match plan.max_output_tokens {
+            Some(0) => problems.push("max_output_tokens is at least 1".into()),
+            Some(_) if sandboxed => problems.push(
+                "max_output_tokens caps an in-process arm's replies; the execution worker's agent keeps its own limits"
+                    .into(),
+            ),
+            _ => {}
         }
         match (&plan.collection, &plan.authority) {
             (Some(_), Some(_)) => {

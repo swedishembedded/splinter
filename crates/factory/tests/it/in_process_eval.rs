@@ -155,6 +155,51 @@ fn the_plans_sampling_is_what_the_rollouts_ask() {
     assert!(rolled.iter().all(|r| (r.temperature - 0.7).abs() < 1e-6));
 }
 
+/// A plan's cap on a reply's tokens is what every rollout of its arms asks, so a reply that does not end is cut at
+/// a length, not at whatever the served card's speed lets it reach in the deadline; a plan with none asks none.
+#[test]
+fn the_plans_reply_cap_is_what_every_rollout_asks() {
+    let uncapped = repo();
+    let rollouts = candidate_wins();
+    let dir = tempfile::tempdir().unwrap();
+    run_with(
+        &resolved(&uncapped, RECIPE),
+        dir.path(),
+        &backend(),
+        Some(&rollouts),
+    )
+    .unwrap();
+    assert!(rollouts
+        .rolled
+        .lock()
+        .unwrap()
+        .iter()
+        .all(|r| r.max_output_tokens.is_none()));
+
+    let capped = repo();
+    // seed: the plan must state its seed; the scripted rollouts draw nothing from it.
+    capped.write(
+        "eval/dev.yaml",
+        "schema: splinter.evalplan/v1\ncollection: collections/vim.yaml\nsplit: eval\n\
+         executor: in-process\nattempts: 4\nseed: 5\nmax_output_tokens: 600\ndecision: { alpha: 0.05 }\n",
+    );
+    let rollouts = candidate_wins();
+    let dir = tempfile::tempdir().unwrap();
+    run_with(
+        &resolved(&capped, RECIPE),
+        dir.path(),
+        &backend(),
+        Some(&rollouts),
+    )
+    .unwrap();
+    let rolled = rollouts.rolled.lock().unwrap();
+    assert!(!rolled.is_empty());
+    assert!(
+        rolled.iter().all(|r| r.max_output_tokens == Some(600)),
+        "{rolled:?}"
+    );
+}
+
 #[test]
 fn a_baseline_is_run_once_for_every_candidate_and_a_resumed_run_recomputes_nothing() {
     let repo = repo();
@@ -261,6 +306,21 @@ fn what_the_in_process_executor_cannot_honour_is_refused_naming_it() {
         .join("\n")
     };
     assert!(plan("environment: environments/vim.yaml\n").contains("names no environment"));
+    assert!(plan("max_output_tokens: 0\n").contains("max_output_tokens"));
+    // The execution worker's agent keeps its own limits: a cap it would not honour is refused, not ignored.
+    // seed: the plan must state its seed; it is parsed here and never drawn from.
+    let worker = EvalPlan::parse(
+        "schema: splinter.evalplan/v1\ncollection: collections/vim.yaml\nenvironment: environments/vim.yaml\n\
+         attempts: 1\nseed: 5\nmax_output_tokens: 600\ndecision: { alpha: 0.05 }\n",
+    )
+    .map(|_| ())
+    .unwrap_err()
+    .0
+    .join("\n");
+    assert!(
+        worker.contains("max_output_tokens") && worker.contains("in-process"),
+        "{worker}"
+    );
     assert!(
         plan("authority: { command: [exam], public_key: keys/exam.pub }\n").contains("protected")
     );

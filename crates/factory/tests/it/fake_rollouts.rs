@@ -28,6 +28,8 @@ pub struct Rolled {
     pub index: u32,
     /// The temperature its run samples at.
     pub temperature: f32,
+    /// The cap on each reply's tokens its run asks.
+    pub max_output_tokens: Option<u64>,
 }
 
 /// What a rollout ends with: `reward(policy, task)`, or an infrastructure
@@ -89,6 +91,7 @@ struct Immediate<'a> {
     rollouts: &'a FakeRollouts,
     policy: String,
     temperature: f32,
+    max_output_tokens: Option<u64>,
     started: Vec<RolloutRequest>,
 }
 
@@ -100,6 +103,7 @@ impl RolloutExecutor for Immediate<'_> {
             group: request.group.to_string(),
             index: request.index,
             temperature: self.temperature,
+            max_output_tokens: self.max_output_tokens,
         });
         self.started.push(request);
         Ok(())
@@ -155,6 +159,7 @@ impl OnlineRollouts for FakeRollouts {
             rollouts: self,
             policy: request.policy.to_owned(),
             temperature: request.temperature,
+            max_output_tokens: request.max_output_tokens,
             started: Vec::new(),
         };
         body(&mut executor, &ids);

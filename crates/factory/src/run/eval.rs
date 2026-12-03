@@ -397,6 +397,7 @@ fn runner<'a>(
                 )
             })?,
             temperature: temperature.unwrap_or(0.0) as f32,
+            max_output_tokens: plan.max_output_tokens,
         })),
     }
 }

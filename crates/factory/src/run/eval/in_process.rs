@@ -50,6 +50,8 @@ pub(super) struct Answers<'a> {
     pub rollouts: &'a dyn OnlineRollouts,
     /// The sampling temperature; 0 is greedy decoding.
     pub temperature: f32,
+    /// The most tokens one reply may have (the plan's `max_output_tokens`); `None` caps none.
+    pub max_output_tokens: Option<u32>,
 }
 
 /// Commit one arm run in process and return its trials and product digest.
@@ -153,7 +155,7 @@ fn run_arm(
         policy: &model.model,
         temperature: answers.temperature,
         top_logprobs: None,
-        max_output_tokens: None,
+        max_output_tokens: answers.max_output_tokens.map(u64::from),
         seed: arm.pass.seed,
         scratch: &work,
         sessions: Sessions::PerCall,
