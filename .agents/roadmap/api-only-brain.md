@@ -22,12 +22,28 @@ brain crates, each a `[[brain.exception]]` of `architecture.toml`:
 ## Finish for release
 
 - [ ] Move the timeline model onto brain's served actions and drop the `brain`
-  exception. brain serves everything the SDK path uses: `timeline_train` (every
-  `TrainSpec` choice), `timeline_synthesize` (the synthetic population, shifted
-  or not, by digest), `timeline_calibrate` (a calibrated copy installed as
-  `local/<name>`), `install_checkpoint` (a published model installed by
-  digest), and the served model's `predict` (with `next_events` and
-  `forecast`), `eval` and `calibrate`, ensembles included.
+  exception. `timeline_train` (every `TrainSpec` choice), `timeline_synthesize`
+  (shifted or not, by digest), `timeline_calibrate` (a calibrated copy
+  installed as `local/<name>`), `install_checkpoint` and the served model's
+  `predict` (with `next_events` and `forecast`) and `eval` all exist. Two
+  brain gaps keep them from replacing the SDK path, both found against a real
+  server on the CPU:
+  - A checkpoint installed by `install_as` or `install_checkpoint` is served
+    only from the server's next start: `predict` and `eval` of a model trained
+    or installed in the same run answer 404 (`model 'local/<name>' not found`),
+    and nothing rescans the model store. `timeline_calibrate` is not affected
+    (it reads the store's directory). brain needs to serve a model as soon as
+    it is installed.
+  - `eval` answers the weighted mean event likelihood of the subjects it is
+    given, and no per-subject value, which the paired likelihood difference
+    between two models is taken over (`TimelineModel::event_nll_each`). A
+    cluster per call reproduces it exactly, but one `eval` costs about 0.19 s
+    on the CPU, so scoring 350 subjects takes about 68 s per arm and the
+    cohorts the specs use (thousands) are out of reach. brain needs a
+    per-subject (or per-group) likelihood in `eval`'s answer.
+  Once both exist: the managed server must also start without `--serve-adapters`
+  over a store that holds no chat model (`orchestrator::brain_service`), and
+  `eval` always runs its group bootstrap, which the scoring does not read.
 
 ## Not started (outside this release)
 
