@@ -42,6 +42,7 @@ pub fn start_brain(config: &Config, cancel: &CancelToken) -> Result<BrainConnect
                 .into(),
         )
     })?;
+    let adapter_base = Some(config.policy_base.clone()).filter(|base| base.exists());
     let service = ServiceSettings {
         binary,
         models: config.model_store.clone(),
@@ -49,8 +50,11 @@ pub fn start_brain(config: &Config, cancel: &CancelToken) -> Result<BrainConnect
         device: config.brain_device.clone(),
         backend: config.brain_backend.clone(),
         max_batch: config.brain_max_batch,
-        serve_adapters: true,
-        adapter_base: Some(config.policy_base.clone()).filter(|base| base.exists()),
+        // brain refuses to start serving adapters over a store with nothing to
+        // put them on, which would keep a run that needs no chat model (the
+        // timeline model, a detector) from having a server at all.
+        serve_adapters: adapter_base.is_some() || holds_a_model(&config.model_store),
+        adapter_base,
     };
     let usable = config
         .cluster
@@ -92,6 +96,30 @@ pub fn start_brain(config: &Config, cancel: &CancelToken) -> Result<BrainConnect
         work.join(splinter_model::service::ENDPOINTS_FILE).display()
     );
     Ok(BrainConnection::Owned(managed))
+}
+
+/// Whether the model store holds a model of its own: a `<vendor>/<repo>` directory
+/// other than the `local` ones brain installs trained checkpoints under, which
+/// an adapter can sit on.
+fn holds_a_model(models: &std::path::Path) -> bool {
+    let subdirectories = |dir: &std::path::Path| -> Vec<std::path::PathBuf> {
+        std::fs::read_dir(dir)
+            .into_iter()
+            .flatten()
+            .flatten()
+            .map(|entry| entry.path())
+            .filter(|path| path.is_dir())
+            .filter(|path| {
+                !path
+                    .file_name()
+                    .is_some_and(|name| name.to_string_lossy().starts_with('.'))
+            })
+            .collect()
+    };
+    subdirectories(models)
+        .into_iter()
+        .filter(|vendor| vendor.file_name().is_some_and(|name| name != "local"))
+        .any(|vendor| !subdirectories(&vendor).is_empty())
 }
 
 /// Where brain stages the model store on `nodes`, checked there: the
@@ -192,6 +220,21 @@ mod tests {
         config.cluster.stage_models = stage;
         config.cluster.announced_scratch = Some(("SNIC_TMP".into(), scratch.to_path_buf()));
         config
+    }
+
+    #[test]
+    fn a_store_with_only_installed_checkpoints_has_no_model_for_adapters_to_sit_on() {
+        let dir = tempfile::tempdir().unwrap();
+        assert!(!holds_a_model(&dir.path().join("absent")));
+        assert!(!holds_a_model(dir.path()), "an empty store");
+        std::fs::create_dir_all(dir.path().join("local/timeline-1")).unwrap();
+        std::fs::create_dir_all(dir.path().join(".cache/x")).unwrap();
+        assert!(
+            !holds_a_model(dir.path()),
+            "what brain installed is not a base"
+        );
+        std::fs::create_dir_all(dir.path().join("Qwen/Qwen3-0.6B")).unwrap();
+        assert!(holds_a_model(dir.path()));
     }
 
     #[test]
