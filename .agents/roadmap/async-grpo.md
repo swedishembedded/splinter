@@ -18,12 +18,6 @@ append-only segment, the history as sampled), checked on a real brain by
 `make test/contract/brain/session` (`samples/brain-session`: every behaviour
 log-probability reproduced within 1.2e-4).
 
-## Finish for release
-
-- [ ] Move the `Cargo.lock` pins of sven and brain to their published mains;
-  with sven's main, delete `system_dynamic_suffix` from
-  `crates/agent/src/system_prompt.rs`.
-
 ## Needs a GPU run or hardware
 
 - Synchronous against asynchronous at equal generated and trained tokens,
