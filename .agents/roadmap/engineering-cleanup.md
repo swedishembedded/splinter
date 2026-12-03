@@ -12,11 +12,6 @@ gone (the silent-flag defects of SC-1 went with them), and the campaign
 factory module is deleted. What is left is refactoring, scheduled after the
 release.
 
-## Finish for release
-
-- [ ] `crates/agent/src/policy_endpoint.rs` answers as `"minimind"`: a
-  library double named after one sample. Take the id from the caller.
-
 ## Not started (outside this release)
 
 - **SC-2 One intervention interface and one execution path (L).**

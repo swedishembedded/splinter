@@ -163,7 +163,7 @@ fn handle(mut stream: TcpStream, shared: &Shared) {
     }
     if request_line.starts_with("GET /v1/models") {
         let mut data =
-            vec![json!({ "id": shared.model, "object": "model", "owned_by": "minimind" })];
+            vec![json!({ "id": shared.model, "object": "model", "owned_by": "policy-endpoint" })];
         if let Some(listing) = shared
             .listing
             .lock()
@@ -184,14 +184,18 @@ fn handle(mut stream: TcpStream, shared: &Shared) {
 fn chat(stream: &mut TcpStream, shared: &Shared, body: &[u8]) {
     let request: Value = serde_json::from_slice(body).unwrap_or_default();
     let reply = (shared.policy)(&request).map_err(|e| format!("{e:#}"));
-    shared
-        .exchanges
-        .lock()
-        .unwrap_or_else(std::sync::PoisonError::into_inner)
-        .push(Exchange {
+    // The answer's id is the exchange's place in the endpoint's record, so each answer has its own.
+    let id = {
+        let mut exchanges = shared
+            .exchanges
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        exchanges.push(Exchange {
             request: request.clone(),
             reply: reply.clone(),
         });
+        format!("chatcmpl-{}", exchanges.len())
+    };
     let message = match reply {
         Ok(message) => message,
         Err(reason) => {
@@ -234,7 +238,7 @@ fn chat(stream: &mut TcpStream, shared: &Shared, body: &[u8]) {
                 call["index"] = json!(i);
             }
         }
-        let chunk = |choice: Value| json!({ "id": "minimind", "object": "chat.completion.chunk", "created": 0, "model": model, "choices": [choice] });
+        let chunk = |choice: Value| json!({ "id": id, "object": "chat.completion.chunk", "created": 0, "model": model, "choices": [choice] });
         let mut first = chunk(json!({ "index": 0, "delta": delta, "finish_reason": null }));
         if let Some(frame) = first.as_object_mut() {
             frame.extend(beside);
@@ -249,7 +253,7 @@ fn chat(stream: &mut TcpStream, shared: &Shared, body: &[u8]) {
         sse.push_str("data: [DONE]\n\n");
         let _ = respond(stream, "200 OK", "text/event-stream", &sse);
     } else {
-        let mut whole = json!({ "id": "minimind", "object": "chat.completion", "created": 0, "model": model,
+        let mut whole = json!({ "id": id, "object": "chat.completion", "created": 0, "model": model,
             "choices": [{ "index": 0, "message": message, "finish_reason": finish }] });
         if let Some(frame) = whole.as_object_mut() {
             frame.extend(beside);
@@ -377,5 +381,42 @@ mod tests {
         .unwrap_err();
         assert!(format!("{err:#}").contains("no idea"), "{err:#}");
         assert!(endpoint.exchanges()[0].reply.is_err());
+    }
+
+    /// A raw HTTP exchange with the endpoint, for what `forward` does not return (the reply's frame).
+    fn raw(url: &str, method: &str, path: &str, body: &str) -> Value {
+        use std::io::{Read as _, Write as _};
+        let addr = url
+            .trim_start_matches("http://")
+            .trim_end_matches('/')
+            .trim_end_matches("/v1");
+        let mut stream = TcpStream::connect(addr).unwrap();
+        write!(stream, "{method} {path} HTTP/1.1\r\nHost: x\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}", body.len()).unwrap();
+        let mut text = String::new();
+        stream.read_to_string(&mut text).unwrap();
+        serde_json::from_str(text.split("\r\n\r\n").nth(1).unwrap()).unwrap()
+    }
+
+    #[test]
+    fn the_endpoint_names_no_sample_and_each_answer_has_its_own_id() {
+        let policy = |_: &Value| -> anyhow::Result<Value> {
+            Ok(json!({ "role": "assistant", "content": "ok" }))
+        };
+        let endpoint = Endpoint::start("policy-model", Box::new(policy)).unwrap();
+        let models = raw(endpoint.url(), "GET", "/v1/models", "");
+        assert_eq!(models["data"][0]["id"], "policy-model");
+        assert_ne!(models["data"][0]["owned_by"], "minimind", "{models}");
+        let body = json!({ "model": "policy-model", "messages": [] }).to_string();
+        let first = raw(endpoint.url(), "POST", "/v1/chat/completions", &body);
+        let second = raw(endpoint.url(), "POST", "/v1/chat/completions", &body);
+        let (a, b) = (
+            first["id"].as_str().unwrap(),
+            second["id"].as_str().unwrap(),
+        );
+        assert!(
+            a.starts_with("chatcmpl-") && b.starts_with("chatcmpl-"),
+            "{a} {b}"
+        );
+        assert_ne!(a, b, "each answer has its own id");
     }
 }
