@@ -36,3 +36,14 @@ divergence alarm (`factory::alarm`); the store and compiler.
 - Firmware faults in interrupt-driven and peripheral code.
 - Admission cost: thousands of short processes per environment, dominated by
   namespace start.
+- Environments from recorded behaviour (owner's plan of 2026-12-04, phase 3):
+  plugins that turn an authorised reference into tasks a verifier checks by
+  end state, not by replaying the recorded steps. Three first, each through
+  the existing plugin seam and admission, never a second package format:
+  a stateful API service with a seeded database (tasks from observed
+  operations, verified on the final state); SVG editing through the desktop
+  application integrations (verified on the document's structure and its
+  rendering); recorded sessions from the reverse-engineering toolkit (the
+  `workstation-rea` image) on approved targets only. Each needs a no-op that
+  fails, a reset that reproduces the start state, and verifier data the
+  learner cannot read.
