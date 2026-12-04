@@ -68,6 +68,10 @@ pub const WORKFLOWS: &[(&str, &str)] = &[
         include_str!("../stdlib/learning.generation@1.yaml"),
     ),
     (
+        "learning.sessions@1",
+        include_str!("../stdlib/learning.sessions@1.yaml"),
+    ),
+    (
         "learning.sft@1",
         include_str!("../stdlib/learning.sft@1.yaml"),
     ),

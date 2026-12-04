@@ -1,0 +1,41 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright (c) 2026 Martin Schröder <info@swedishembedded.com>
+#
+# Learning from a developer's recorded sven sessions. The sessions are put on sides by project and date; the agent's
+# good actions in the training side's sessions are the dataset and the development side's are its validation records,
+# so the trainer reports the start model's and the candidate's loss on sessions it never learned from. The candidate
+# starts from the student (a base, or a base with an adapter, as brain names it): a fresh adapter on it by default, or,
+# with `start: champion`, the champion's adapter continued, which cannot take a withdrawn session back out.
+schema: splinter.recipe/v2
+name: learning.sessions
+summary: train an adapter on a developer's recorded sessions and measure it on later sessions it never saw
+params:
+  seed: { type: integer, description: "the seed of the project hash that puts a session on its side" }
+  development_percent: { type: integer, default: 0 }
+  exam_percent: { type: integer, default: 0 }
+  development_from: { type: string, default: null }
+  exam_from: { type: string, default: null }
+  max_block: { type: integer }
+  method: { type: string, default: lora }
+  start: { type: string, default: null, description: "a champion role whose adapter is continued; a fresh adapter when null" }
+  training: { type: object, description: "the trainer's parameters (rank, steps, learning_rate, ...)" }
+  train_seed: { type: integer }
+inputs:
+  sessions: { kind: files, description: "sven's session store, or a copy of it" }
+models: { student: ~, champion: ~ }
+stages:
+  - id: sessions
+    uses: dataset.sessions
+    inputs: { sessions: $inputs.sessions }
+    with: { target: student, side: train, validation: development, seed: $params.seed,
+            development_percent: $params.development_percent, exam_percent: $params.exam_percent,
+            development_from: $params.development_from, exam_from: $params.exam_from,
+            max_block: $params.max_block }
+  - id: train
+    uses: model.train
+    inputs: { dataset: $stages.sessions.dataset }
+    with: { base: student, start: $params.start, method: $params.method, seed: $params.train_seed,
+            params: $params.training }
+outputs:
+  dataset: $stages.sessions.dataset
+  model: $stages.train.model

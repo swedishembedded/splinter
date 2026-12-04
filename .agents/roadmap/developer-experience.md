@@ -12,7 +12,11 @@ it. Built: `experiences ingest-sessions` (intake of sven sessions as observed
 experiences, one set per side, `docs/guides/agent-sessions.md`), the
 `observed` environment kind with its rendering (every reply an action, the
 person's turns kept as the conversation), and step labels from failed tool
-calls and a person's corrections (`splinter_data::observed`). Decisions:
+calls and a person's corrections (`splinter_data::observed`), the
+`dataset.sessions` operator (one side's records, another side's as validation,
+windows within `max_block`) and `std:learning.sessions@1` (dataset, then
+`model.train` from the named student, a fresh adapter or with `start` the
+champion's continued). Decisions:
 
 - Splinter takes in **sven sessions only**. Other agents' logs are converted
   into sven's session store outside this repository (the converter for Claude
@@ -38,7 +42,12 @@ the promotion rule and bench's signed paired verdicts.
 
 - Census, 2026-12-04, one developer: 44 Claude Code sessions (39 with a
   conversation, 198 MB as ATIF), about 290 user messages written by the person
-  against 24,385 tool results. The sven-native logs on the same machine are test
+  against 24,385 tool results; 157 of the person's turns follow an agent turn.
+- Intake of those 39 sessions: 68 experiences (stretches between compactions),
+  23,730 agent steps labelled good and 371 bad (failed tool call), none
+  corrected; 26 of 39 sessions share one working directory, so the split is by
+  date (development from 2026-11-29, exam from 2026-12-01): 42 training, 9
+  development and 17 exam experiences. The sven-native logs on the same machine are test
   runs on mock models and carry no developer work.
 - Bench's sealed tier c resolves 0.117 on 54 families today; a 2-point margin
   needs on the order of thirty times the families, so the target measures below
@@ -46,23 +55,22 @@ the promotion rule and bench's signed paired verdicts.
 
 ## Finish for release
 
-- **DX-3 The projection, measured.** Build an `sft-step` dataset from the
-  training set of the converted sessions with the trainer's `max_block` (long
-  records split into windows) and record how many records, supervised tokens and
-  exclusions by reason it yields; brain accepts the file. Two recorder gaps
-  belong to sven: a native session records no working directory (every native
-  session is project `unknown` until it does), and a tool result's error flag
-  reaches the trajectory only through the request log.
-- **DX-4 The recipe.** `std:learning.sessions@1`: intake, split, projection,
-  `model.train` from the named start (base or base plus adapter) with the
-  retrain-or-continue parameter, and the evaluations of DX-5 and DX-6.
+- **DX-3 Corrections the person did not open with "No".** On the converted
+  sessions no step was labelled corrected: the person's later turns steer or
+  ask anew rather than refute in words the code recognises. A judge that
+  classifies a later turn (correction, new requirement, acceptance, unrelated),
+  measured on a hand-labelled sample before it labels anything. Two recorder
+  gaps belong to sven: a native session records no working directory (every
+  native session is project `unknown` until it does), and a tool result's error
+  flag reaches the trajectory only through the request log.
 
 ## Needs a GPU run or hardware
 
-- **DX-5 Signal probe.** Held-out-project next-action likelihood of base and
-  candidate through brain's scoring, three seeds, against a shuffled-target
-  control, plus `assessment.retention@1`. Kill criterion: no gain above the
-  shuffled control. Needs brain to score records that carry tool calls.
+- **DX-5 Signal probe.** `std:learning.sessions@1` on the converted sessions
+  with Qwen3-8B, three training seeds: the trainer's validation loss of the
+  base (`validation_loss_base`) against the candidate's on the development side,
+  beside a shuffled-target control and `assessment.retention@1`. Kill criterion:
+  no gain above the control.
 - **DX-6 Agentic verdict.** Bench examines base and candidate through sven on a
   time-split collection drawn from the developer's own repositories after the
   training cutoff, under a plan registered at a margin bench can resolve.
