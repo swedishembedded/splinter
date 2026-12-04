@@ -49,6 +49,13 @@ the promotion rule and bench's signed paired verdicts.
   date (development from 2026-11-29, exam from 2026-12-01): 42 training, 9
   development and 17 exam experiences. The sven-native logs on the same machine are test
   runs on mock models and carry no developer work.
+- Smoke run of `std:learning.sessions@1`, 2026-12-04, Qwen3-0.6B, LoRA rank 16,
+  20 steps, one seed, block 2048 counted by the target's tokenizer: 3988
+  training records (21 sessions) and 782 validation records (9 later
+  sessions, 208010 supervised tokens). Held-out loss 3.187 (base) to 2.772,
+  token accuracy 0.479 to 0.498. One seed and no control: it shows the chain
+  works, not that the sessions taught anything a generic agent transcript
+  would not (DX-5).
 - Bench's sealed tier c resolves 0.117 on 54 families today; a 2-point margin
   needs on the order of thirty times the families, so the target measures below
   start from development metrics and an honest margin.
@@ -67,7 +74,8 @@ the promotion rule and bench's signed paired verdicts.
 ## Needs a GPU run or hardware
 
 - **DX-5 Signal probe.** `std:learning.sessions@1` on the converted sessions
-  with Qwen3-8B, three training seeds: the trainer's validation loss of the
+  with Qwen3-8B, three training seeds (CUDA on a P40 needs NVRTC on the
+  library path the brain service starts with): the trainer's validation loss of the
   base (`validation_loss_base`) against the candidate's on the development side,
   beside a shuffled-target control and `assessment.retention@1`. Kill criterion:
   no gain above the control.
