@@ -9,9 +9,9 @@
 //! A training recipe: the horizon model's spec as `key=value` overrides of
 //! the arm's defaults, so a variant is named, recorded and repeatable.
 //!
-//! Only what brain's `TimelineSpec` exposes can be set. Weight decay is not
-//! exposed (brain fixes it), and asking for it is an error that says so
-//! rather than a silent no-op.
+//! Only what brain's `timeline_train` takes can be set. Weight decay is not
+//! one of its parameters (brain fixes it), and asking for it is an error that
+//! says so rather than a silent no-op.
 //!
 //! | Key | Meaning |
 //! |---|---|
@@ -29,7 +29,10 @@
 use std::collections::BTreeMap;
 
 use anyhow::{anyhow, bail, Context, Result};
-use splinter_sdk::model::timeline::{Subject, TimelineConfig, TimelineModel, TimelineSpec};
+use splinter_sdk::model::timeline::{
+    train_timeline, EncoderSize, NextEvents, ServedTimeline, Subject, TimelineTraining,
+};
+use splinter_sdk::model::BrainEndpoints;
 use splinter_sdk::vocabulary::digest::Digest;
 
 use crate::build::CODES;
@@ -62,7 +65,7 @@ impl Recipe {
                 .split_once('=')
                 .ok_or_else(|| anyhow!("{pair:?}: expected key=value"))?;
             if k == "weight_decay" {
-                bail!("weight_decay is not exposed by TimelineSpec (brain fixes it at its training default): a brain gap, not settable here");
+                bail!("weight_decay is not exposed by brain's timeline_train (brain fixes it at its training default): a brain gap, not settable here");
             }
             if overrides.insert(k.to_string(), v.to_string()).is_some() {
                 bail!("{k} is given twice");
@@ -71,7 +74,7 @@ impl Recipe {
         let recipe = Recipe { overrides };
         // Resolve once: every key and value is checked before any training.
         recipe.arm()?;
-        recipe.configured()?;
+        recipe.settings()?;
         recipe.train_share()?;
         recipe.bootstrap()?;
         Ok(recipe)
@@ -117,48 +120,17 @@ impl Recipe {
         Ok(self.get("bootstrap")?.unwrap_or(false))
     }
 
-    fn shaped(&self) -> Result<Option<TimelineConfig>> {
-        const SHAPE: [&str; 8] = [
-            "d_model",
-            "layers",
-            "heads",
-            "d_ff",
-            "rank",
-            "value_bins",
-            "time_bins",
-            "value_weight",
-        ];
-        if !SHAPE.iter().any(|k| self.overrides.contains_key(*k)) {
-            return Ok(None);
-        }
-        // The vocabulary size and code count are set from the fitted
-        // vocabulary when the spec builds its configuration.
-        let mut cfg = TimelineConfig::default_for(0, 0);
-        if let Some(v) = self.get("d_model")? {
-            cfg.d_model = v;
-        }
-        if let Some(v) = self.get("layers")? {
-            cfg.n_layers = v;
-        }
-        if let Some(v) = self.get("heads")? {
-            cfg.n_heads = v;
-        }
-        if let Some(v) = self.get("d_ff")? {
-            cfg.d_ff = v;
-        }
-        if let Some(v) = self.get("rank")? {
-            cfg.rank = v;
-        }
-        if let Some(v) = self.get("value_bins")? {
-            cfg.value_bins = v;
-        }
-        if let Some(v) = self.get("time_bins")? {
-            cfg.time_bins = v;
-        }
-        if let Some(v) = self.get("value_weight")? {
-            cfg.value_weight = v;
-        }
-        Ok(Some(cfg))
+    fn encoder(&self) -> Result<EncoderSize> {
+        Ok(EncoderSize {
+            d_model: self.get("d_model")?,
+            layers: self.get("layers")?,
+            heads: self.get("heads")?,
+            d_ff: self.get("d_ff")?,
+            rank: self.get("rank")?,
+            value_bins: self.get("value_bins")?,
+            time_bins: self.get("time_bins")?,
+            value_weight: self.get("value_weight")?,
+        })
     }
 
     fn knots(&self) -> Result<Vec<f32>> {
@@ -175,15 +147,37 @@ impl Recipe {
         Ok(knots)
     }
 
-    /// The spec this recipe trains under with `seed`; unset keys keep the
-    /// arm's defaults ([`crate::experiment::fit`]).
-    pub fn spec(&self, seed: u64) -> Result<TimelineSpec> {
-        Ok(self.configured()?.seed(seed))
+    /// What this recipe trains under with `seed`; unset keys keep the arm's
+    /// defaults ([`crate::experiment::fit`]).
+    pub fn training(&self, seed: u64) -> Result<TimelineTraining> {
+        let settings = self.settings()?;
+        let mut spec = TimelineTraining::new(CODES, CODES, seed);
+        spec.additive = settings.additive;
+        spec.knots = Some(settings.knots);
+        spec.max_tokens = Some(settings.max_tokens);
+        spec.batch = settings.batch;
+        spec.steps = settings.steps;
+        spec.encoder = settings.encoder;
+        spec.forecasts = settings.forecasts;
+        spec.next_events = settings.next_events;
+        if let Some(v) = settings.lr {
+            spec.lr = v;
+        }
+        if let Some(v) = settings.mask_rate {
+            spec.mask_rate = v;
+        }
+        if let Some(v) = settings.patience {
+            spec.patience = v;
+        }
+        if let Some(v) = settings.eval_interval {
+            spec.eval_interval = v;
+        }
+        Ok(spec)
     }
 
-    /// The spec every key and value of the recipe describes, before a seed is
-    /// chosen for it; an error names the key that is wrong.
-    fn configured(&self) -> Result<TimelineSpec> {
+    /// Every key and value of the recipe, checked and parsed, before a seed
+    /// is chosen for it; an error names the key that is wrong.
+    fn settings(&self) -> Result<Settings> {
         let known = [
             "arm",
             "d_model",
@@ -211,38 +205,49 @@ impl Recipe {
         if let Some(k) = self.overrides.keys().find(|k| !known.contains(&k.as_str())) {
             bail!("{k}: not a recipe key (known: {})", known.join(", "));
         }
-        let mut spec = TimelineSpec::new(CODES, CODES)
-            .additive(self.arm()? == Arm::Additive)
-            .knots(self.knots()?)
-            .max_tokens(self.get("max_tokens")?.unwrap_or(MAX_TOKENS))
-            .batch(self.get("batch")?.unwrap_or(BATCH))
-            .steps(self.get("steps")?.unwrap_or(STEPS));
-        if let Some(cfg) = self.shaped()? {
-            spec = spec.shape(cfg);
-        }
-        if let Some(v) = self.get("lr")? {
-            spec = spec.lr(v);
-        }
-        if let Some(v) = self.get("mask_rate")? {
-            spec = spec.mask_rate(v);
-        }
-        if let Some(v) = self.get("patience")? {
-            spec = spec.patience(v);
-        }
-        if let Some(v) = self.get("eval_interval")? {
-            spec = spec.eval_interval(v);
-        }
-        if let Some(text) = self.overrides.get("forecasts") {
-            let (n, w) = text
-                .split_once(':')
-                .ok_or_else(|| anyhow!("forecasts={text}: expected <per subject>:<weight>"))?;
-            spec = spec.forecasts(number("forecasts", n)?, number("forecasts", w)?);
-        }
-        if let Some(w) = self.get("next_events")? {
-            spec = spec.next_events(CODES, w);
-        }
-        Ok(spec)
+        let forecasts = match self.overrides.get("forecasts") {
+            Some(text) => {
+                let (n, w) = text
+                    .split_once(':')
+                    .ok_or_else(|| anyhow!("forecasts={text}: expected <per subject>:<weight>"))?;
+                Some((number("forecasts", n)?, number("forecasts", w)?))
+            }
+            None => None,
+        };
+        Ok(Settings {
+            additive: self.arm()? == Arm::Additive,
+            knots: self.knots()?,
+            max_tokens: self.get("max_tokens")?.unwrap_or(MAX_TOKENS),
+            batch: self.get("batch")?.unwrap_or(BATCH),
+            steps: self.get("steps")?.unwrap_or(STEPS),
+            encoder: self.encoder()?,
+            lr: self.get("lr")?,
+            mask_rate: self.get("mask_rate")?,
+            patience: self.get("patience")?,
+            eval_interval: self.get("eval_interval")?,
+            forecasts,
+            next_events: self.get("next_events")?.map(|weight| NextEvents {
+                codes: CODES.iter().map(|c| (*c).to_string()).collect(),
+                weight,
+            }),
+        })
     }
+}
+
+/// A recipe's keys, parsed: what is left to the arm's defaults is `None`.
+struct Settings {
+    additive: bool,
+    knots: Vec<f32>,
+    max_tokens: u32,
+    batch: u32,
+    steps: u32,
+    encoder: EncoderSize,
+    lr: Option<f32>,
+    mask_rate: Option<f64>,
+    patience: Option<u32>,
+    eval_interval: Option<u32>,
+    forecasts: Option<(u32, f32)>,
+    next_events: Option<NextEvents>,
 }
 
 /// The subjects of `ids` kept at `share`: each subject is in when a hash of
@@ -278,7 +283,12 @@ fn bootstrap(subjects: Vec<Subject>, seed: u64) -> Vec<Subject> {
 /// Train `recipe` on `subjects` with `seed`: a tenth of them (by the same
 /// rule as every arm) are held out for early stopping and never trained
 /// on; a bootstrap resamples only what remains for training.
-pub fn fit(recipe: &Recipe, subjects: &[&Subject], seed: u64) -> Result<(TimelineModel, RunInfo)> {
+pub fn fit(
+    brain: &BrainEndpoints,
+    recipe: &Recipe,
+    subjects: &[&Subject],
+    seed: u64,
+) -> Result<(ServedTimeline, RunInfo)> {
     let arm = recipe.arm()?;
     let (held, train): (Vec<Subject>, Vec<Subject>) = subjects
         .iter()
@@ -296,8 +306,9 @@ pub fn fit(recipe: &Recipe, subjects: &[&Subject], seed: u64) -> Result<(Timelin
     } else {
         train
     };
-    let (model, report) =
-        TimelineModel::train(&train, &held, &recipe.spec(seed)?).context("training the recipe")?;
+    let trained = train_timeline(brain, &train, &held, &recipe.training(seed)?)
+        .context("training the recipe")?;
+    let (model, report) = (trained.model, trained.report);
     let info = RunInfo {
         steps: report.steps,
         early_stopping_nll: report.held_out_event_nll,

@@ -11,66 +11,81 @@
 //! is saved to reproduces its predictions; a batched forecast equals a single
 //! one; units far outside the training support are counted as withheld; a
 //! different model served in place of the evaluated one is caught; and an
-//! unusable request is refused, not reported as zero. Trains small models:
-//! run under the device lock.
+//! unusable request is refused, not reported as zero. Trains small models on a
+//! brain server on the CPU.
 #![allow(clippy::unwrap_used)]
 
+use crate::common;
+
+use common::timeline::{context, synthetic};
 use splinter_model::timeline::serving::{measure_serving, ServingSpec};
 use splinter_model::timeline::{
-    calibrate_timeline, synthetic, train_timeline, CalibrationPlan, Subject, TimelineModel,
-    TimelineTraining,
+    calibrate_timeline, install_directory, train_timeline, CalibrationPlan, ServedTimeline, Shift,
+    Subject, TimelineTraining,
 };
+use splinter_orchestrator::Context;
 
 const CODES: [&str; 3] = ["death:a", "death:b", "onset"];
 
 struct Fixture {
-    model: TimelineModel,
-    other: TimelineModel,
-    served: TimelineModel,
+    ctx: Context,
+    model: ServedTimeline,
+    other: ServedTimeline,
+    served: ServedTimeline,
     test: Vec<Subject>,
 }
 
-fn train(seed: u64, steps: u32, train: &[Subject], early: &[Subject]) -> TimelineModel {
+fn train(
+    ctx: &Context,
+    seed: u64,
+    steps: u32,
+    train: &[Subject],
+    early: &[Subject],
+) -> ServedTimeline {
     let mut config = TimelineTraining::new(CODES, ["death:a", "death:b"], seed);
     config.steps = steps;
     config.batch = 64;
     config.max_tokens = Some(16);
     config.eval_interval = 25;
-    train_timeline(train, early, &config).unwrap().model
+    train_timeline(&ctx.brain().unwrap(), train, early, &config)
+        .unwrap()
+        .model
 }
 
-fn fixture() -> Fixture {
-    let (all, _) = synthetic::population(1500, 9);
+fn fixture(name: &str) -> (common::Scratch, Fixture) {
+    let (scratch, ctx) = context(name);
+    let all = synthetic(&ctx, 1500, 9, Shift::default());
     let (fit, rest) = all.split_at(800);
     let (early, rest) = rest.split_at(100);
     let (calibration, test) = rest.split_at(300);
-    let mut model = train(1, 150, fit, early);
+    let trained = train(&ctx, 1, 150, fit, early);
     let plan = CalibrationPlan {
         horizons: vec![3.0, 6.0],
         min_events: Some(5),
         kind: None,
     };
-    calibrate_timeline(&mut model, calibration, &plan).unwrap();
-    // Tests run in parallel: each fixture saves into a directory of its own.
-    static SEQ: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
-    let dir = std::env::temp_dir().join(format!(
-        "splinter-serving-{}-{}",
-        std::process::id(),
-        SEQ.fetch_add(1, std::sync::atomic::Ordering::Relaxed)
-    ));
-    let _ = std::fs::remove_dir_all(&dir);
-    model.save(&dir).unwrap();
-    Fixture {
-        served: TimelineModel::load(&dir).unwrap(),
-        other: train(2, 150, fit, early),
-        model,
-        test: test.to_vec(),
-    }
+    let (model, _) = calibrate_timeline(&trained, calibration, &plan).unwrap();
+    // The file the model is saved to, installed again as a consumer would.
+    let dir = scratch.0.join("saved");
+    model.fetch_files(&dir).unwrap();
+    let served = install_directory(&ctx.brain().unwrap(), &dir, model.shape().clone()).unwrap();
+    let other = train(&ctx, 2, 150, fit, early);
+    let test = test.to_vec();
+    (
+        scratch,
+        Fixture {
+            ctx,
+            model,
+            other,
+            served,
+            test,
+        },
+    )
 }
 
 #[test]
 fn a_saved_calibrated_model_serves_what_was_evaluated_and_nothing_is_withheld_in_distribution() {
-    let f = fixture();
+    let (_scratch, f) = fixture("timeline-serving-identity");
     let spec = ServingSpec::new(vec![3.0, 6.0]);
     let m = measure_serving(&f.model, &f.served, &f.test, &spec).unwrap();
     assert_eq!(m.units, f.test.len());
@@ -84,7 +99,7 @@ fn a_saved_calibrated_model_serves_what_was_evaluated_and_nothing_is_withheld_in
 
 #[test]
 fn another_model_served_in_its_place_is_caught_by_identity() {
-    let f = fixture();
+    let (_scratch, f) = fixture("timeline-serving-other");
     let spec = ServingSpec::new(vec![3.0, 6.0]);
     let m = measure_serving(&f.model, &f.other, &f.test, &spec).unwrap();
     // The other model has no calibration: a calibrated risk one load has and
@@ -94,9 +109,8 @@ fn another_model_served_in_its_place_is_caught_by_identity() {
 
 #[test]
 fn units_far_outside_the_support_are_counted_as_withheld() {
-    let f = fixture();
-    let (shifted, _) =
-        synthetic::population_shifted(200, 10, synthetic::Shift { age: 30.0, x1: 6.0 });
+    let (_scratch, f) = fixture("timeline-serving-ood");
+    let shifted = synthetic(&f.ctx, 200, 10, Shift { age: 30.0, x1: 6.0 });
     let spec = ServingSpec::new(vec![3.0, 6.0]);
     let m = measure_serving(&f.model, &f.served, &shifted, &spec).unwrap();
     assert!(m.abstention_rate.unwrap() > 0.5, "{m:?}");
@@ -108,7 +122,7 @@ fn units_far_outside_the_support_are_counted_as_withheld() {
 
 #[test]
 fn an_unusable_request_is_refused_not_reported_as_zero() {
-    let f = fixture();
+    let (_scratch, f) = fixture("timeline-serving-refused");
     let spec = ServingSpec::new(vec![3.0]);
     assert!(measure_serving(&f.model, &f.served, &[], &spec).is_err());
     let past_the_knots = ServingSpec::new(vec![1.0e6]);

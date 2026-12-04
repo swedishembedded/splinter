@@ -21,7 +21,10 @@ use std::collections::BTreeSet;
 
 use anyhow::{anyhow, Result};
 use serde::{Deserialize, Serialize};
-use splinter_sdk::model::timeline::{Backbone, Subject, TimelineModel, TimelineSpec};
+use splinter_sdk::model::timeline::{
+    train_timeline, Backbone, ServedTimeline, Subject, TimelineTraining,
+};
+use splinter_sdk::model::BrainEndpoints;
 
 use crate::build::CODES;
 use crate::concepts::{AGE_SEX, STANDARD_RISK_FACTORS};
@@ -122,13 +125,14 @@ pub struct RunInfo {
     pub subjects: (usize, usize),
 }
 
-/// Train `arm` on `subjects`; the subjects held out for early stopping
-/// (as `arm` sees them) come back with the model, never trained on.
+/// Train `arm` on `subjects` on `brain`; the subjects held out for early
+/// stopping (as `arm` sees them) come back with the model, never trained on.
 pub fn fit(
+    brain: &BrainEndpoints,
     arm: Arm,
     subjects: &[&Subject],
     training: &Training,
-) -> Result<(TimelineModel, RunInfo, Vec<Subject>)> {
+) -> Result<(ServedTimeline, RunInfo, Vec<Subject>)> {
     let views: Vec<Subject> = subjects.iter().map(|s| arm.view(s)).collect();
     let (held, train): (Vec<Subject>, Vec<Subject>) = views
         .into_iter()
@@ -140,19 +144,25 @@ pub fn fit(
             held.len()
         ));
     }
-    let spec = TimelineSpec::new(CODES, CODES)
-        .additive(matches!(arm, Arm::AgeSex | Arm::Standard | Arm::Additive))
-        .knots(KNOTS.to_vec())
-        .max_tokens(MAX_TOKENS)
-        .batch(BATCH)
-        .steps(training.steps)
-        .seed(training.seed);
-    let spec = match arm {
-        Arm::HorizonState => spec.visits(VISITS).backbone(Backbone::State),
-        Arm::HorizonAttention => spec.visits(VISITS).backbone(Backbone::Attention),
-        _ => spec,
-    };
-    let (model, report) = TimelineModel::train(&train, &held, &spec)?;
+    let mut spec = TimelineTraining::new(CODES, CODES, training.seed);
+    spec.additive = matches!(arm, Arm::AgeSex | Arm::Standard | Arm::Additive);
+    spec.knots = Some(KNOTS.to_vec());
+    spec.max_tokens = Some(MAX_TOKENS);
+    spec.batch = BATCH;
+    spec.steps = training.steps;
+    match arm {
+        Arm::HorizonState => {
+            spec.visits = Some(VISITS);
+            spec.backbone = Some(Backbone::State);
+        }
+        Arm::HorizonAttention => {
+            spec.visits = Some(VISITS);
+            spec.backbone = Some(Backbone::Attention);
+        }
+        _ => {}
+    }
+    let trained = train_timeline(brain, &train, &held, &spec)?;
+    let (model, report) = (trained.model, trained.report);
     let info = RunInfo {
         steps: report.steps,
         early_stopping_nll: report.held_out_event_nll,

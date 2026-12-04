@@ -409,7 +409,8 @@ fn run(cli: Cli) -> Result<ExitCode> {
     let run = Run::new(&cli.dir);
     match cli.command {
         Command::Synth { n, seed, usage } => {
-            let declaration = synth::write(&run.source_dir(), n, seed, &usage)?;
+            let ctx = run.context()?;
+            let declaration = synth::write(&ctx.brain()?, &run.source_dir(), n, seed, &usage)?;
             print(&serde_json::to_value(&declaration)?)?;
         }
         Command::Import { source, secret } => {

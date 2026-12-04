@@ -525,7 +525,9 @@ mod tests {
     /// A run directory with a synthetic cohort imported.
     fn imported_run(dir: &Path) -> Run {
         let run = Run::new(dir);
-        let declaration = synth::write(&run.source_dir(), 400, None, "redistributable").unwrap();
+        let (_ctx, brain) = crate::state::cpu_brain(dir);
+        let declaration =
+            synth::write(&brain, &run.source_dir(), 400, None, "redistributable").unwrap();
         let record = ImportRecord {
             dataset: declaration.dataset.clone(),
             supplies: declaration.supplies.clone(),

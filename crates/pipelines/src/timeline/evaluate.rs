@@ -15,8 +15,8 @@
 //! the part the split assigns, and a champion that was trained or
 //! early-stopped on any test unit: numbers over units a model has seen are not
 //! a held-out measurement. Both arms are loaded the way a consumer loads them
-//! (the packed file, unpacked, loaded by plain brain), so what is measured is
-//! the shipped model. The metrics are brain's (`TimelineModel::evaluate`) and
+//! (the packed file, unpacked, installed on a plain brain server), so what is
+//! measured is the shipped model. The metrics are brain's (the served model's `eval`) and
 //! survival arithmetic through the model adapter
 //! ([`splinter_model::timeline::scoring`]); this stage names the arms, hands
 //! the numbers on and keeps the evaluation as an immutable document. It also
@@ -40,8 +40,8 @@ use splinter_orchestrator::ids;
 
 use super::records::TimelineCandidate;
 use super::release::resolve_release;
-use super::serving::{check_serving, ServingCheck};
-use super::train::{lift, load_bundle, load_timeline_candidate, Scratch};
+use super::serving::{check_serving, ServingCheck, ServingRequest};
+use super::train::{lift, load_bundle, load_timeline_candidate, shape_of, Scratch};
 
 /// The `format` of an evaluation record.
 pub const EVALUATION_FORMAT: &str = "splinter-timeline-evaluation-v1";
@@ -140,7 +140,7 @@ pub struct TimelineEvaluated {
 
 fn subjects_of(ctx: &Context, id: &DatasetId) -> Result<Vec<Subject>, OrchestratorError> {
     let stored = ctx.timeline_datasets().get(id)?;
-    read_jsonl(&stored.path).map_err(|e| lift(e.into()))
+    read_jsonl(&stored.path).map_err(lift)
 }
 
 /// The models of an arm: the record that trained it and the packed file.
@@ -235,7 +235,7 @@ pub fn evaluate_timeline(
         )));
     }
     let split = store.split(&candidate.record.split)?;
-    let subjects = read_jsonl(&test.path).map_err(|e| lift(e.into()))?;
+    let subjects = read_jsonl(&test.path).map_err(lift)?;
     let assigned: HashSet<&str> = split.ids(Part::Test).iter().map(String::as_str).collect();
     if let Some(stray) = subjects
         .iter()
@@ -276,17 +276,31 @@ pub fn evaluate_timeline(
     }
 
     let scratch = Scratch::new(ctx, "evaluate")?;
-    let champion_model = load_bundle(&champion.file, &scratch.0, "champion")?;
-    let candidate_model = load_bundle(&candidate.file, &scratch.0, "candidate")?;
-    let serving = check_serving(
-        &candidate.record,
-        &candidate.file,
-        &scratch.0.join("served"),
-        &candidate_model,
-        &subjects,
-        &subjects_of(ctx, &candidate.record.held_out)?,
-        &request.scoring.horizons,
+    let brain = ctx.brain()?;
+    let champion_model = load_bundle(
+        &brain,
+        &champion.file,
+        &scratch.0,
+        "champion",
+        shape_of(&champion.record),
     )?;
+    let candidate_model = load_bundle(
+        &brain,
+        &candidate.file,
+        &scratch.0,
+        "candidate",
+        shape_of(&candidate.record),
+    )?;
+    let serving = check_serving(&ServingRequest {
+        brain: &brain,
+        record: &candidate.record,
+        bundle: &candidate.file,
+        dest: &scratch.0.join("served"),
+        scored: &candidate_model,
+        test: &subjects,
+        early_stopping: &subjects_of(ctx, &candidate.record.held_out)?,
+        horizons: &request.scoring.horizons,
+    })?;
     let champion_arm = predict_arm(&champion_model, &subjects, &request.scoring).map_err(lift)?;
     let candidate_arm = predict_arm(&candidate_model, &subjects, &request.scoring).map_err(lift)?;
     let comparison =

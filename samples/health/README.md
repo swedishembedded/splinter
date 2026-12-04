@@ -12,8 +12,11 @@ the same loop at a directory of `timeline-v1` files you hold.
 
 ## Run it
 
-Training runs on the device `--backend` and `--device` name; wrap every command that
-trains in the shared device lock if the device is shared.
+Every command that draws the cohort, trains or predicts asks a brain server:
+`--brain-endpoint` names a running one, and without it one is started from
+`--brain-bin` (default: the first `brain` on `PATH`). Training runs on the
+device `--backend` and `--device` name; wrap every command that trains in the
+shared device lock if the device is shared.
 
 ```bash
 cargo build --release -p splinter-health
@@ -31,7 +34,7 @@ $H train --as weak --steps 5 --max-tokens 16        # a deliberately bad candida
 $H eval --as e2 --candidate weak --champion release:health
 $H release --evaluation e2 --unrestricted           # rejected and recorded; the alias stays
 
-$H predict                                # the released file, loaded by plain brain: forecast a patient history, append a checkup, forecast again
+$H predict                                # the released file, served by plain brain: forecast a patient history, append a checkup, forecast again
 $H preregistration                        # the cohort, seeds and calibration rule fixed before the experiment
 $H lineage                                # release -> run -> datasets -> episodes -> source lines -> file digests
 ```
@@ -86,7 +89,7 @@ is listed with its reason in the training report and in the lineage.
 On the test part only, for the candidate and the champion on the same units
 (a different unit set, a test part of another split, or a model that was fitted
 or early-stopped on any test unit is refused before scoring), with brain's
-survival arithmetic (brain's own `TimelineModel::evaluate` for each outcome
+survival arithmetic (the served model's `eval` for each outcome
 code; the all-cause union and the paired differences are computed here):
 
 - per outcome code and for the all-cause union, per horizon: Uno's C,
@@ -101,8 +104,8 @@ code; the all-cause union and the paired differences are computed here):
   code and horizon and on the raw risk otherwise (a horizon the validation data
   could not support is left raw and judged raw), and the evaluation record says
   which for each horizon, with the test events it was judged on;
-- serving, from the shipped file unpacked by the system `tar` and loaded by
-  plain brain: its predictions against the model that was scored on every test
+- serving, from the shipped file unpacked by the system `tar` and installed
+  on a plain brain server: its predictions against the model that was scored on every test
   unit, and against the model as trained on probe units; brain's batched
   forecast of patient histories against one forecast per history; the share of
   test units whose support score is above the edge of the training support
@@ -175,13 +178,13 @@ working: the bands are not changed to make a run pass.
 
 Only certified horizons carry calibrated values. `predict` reads the release
 manifest's certified horizons and removes the calibrated risk elsewhere. A
-consumer that loads the file with plain brain (`brain serve`) is not held to
+consumer that serves the file with plain brain (`brain serve`) is not held to
 the manifest: brain answers a calibrated risk at every horizon its
 `calibration.json` holds, so such a consumer must read the certified horizons
 from the manifest itself.
 
-`predict` unpacks the released file with the system `tar`, loads it with brain
-alone and sends brain's patient-history format
+`predict` unpacks the released file with the system `tar`, installs it on a
+brain server and sends brain's patient-history format
 (`{"as_of", "calendar", "events": [{"time", "code", "value", "unit"}]}`: a record
 with a value is a measurement, one without is an event) for one test subject.
 Appending a checkup means sending the whole history again with one more record
@@ -214,7 +217,7 @@ bit-identical and the duplicate is reported among the warnings.
 | `src/source.rs` | declarations, digests, usage terms, the policy file |
 | `src/ontology.rs`, `ontology/` | the outcome ontology as data (read-only copy), the datasets listed for each outcome, the NHANES cause recode with golden tests |
 | `src/steps.rs` | import, split, train, eval, release as calls into the SDK |
-| `src/predict.rs` | plain brain on the released file: a patient history forecast before and after an appended checkup |
+| `src/predict.rs` | a plain brain server on the released file: a patient history forecast before and after an appended checkup |
 | `src/lineage.rs` | the lineage as text |
 | `src/real.rs` | the same loop on a directory of timeline-v1 files |
 

@@ -80,11 +80,6 @@ splinter-document-learning = "sample"
 
 [[brain.exception]]
 package = "splinter-model"
-crate = "brain"
-why = "the timeline (survival) model only: brain's API does not yet take its training settings (additive, lr, mask_rate, max_tokens, forecast weight, backbone), install a calibration, generate synthetic populations, install a released model or forecast next events (.agents/roadmap/api-only-brain.md, Open); temporary"
-
-[[brain.exception]]
-package = "splinter-model"
 crate = "brain-survival"
 why = "survival evaluation arithmetic (Uno's concordance, time-dependent AUC, IPCW Brier score, calibration at a horizon, clustered bootstrap): pure host arithmetic with no dependency and no model, the reviewed exception that stays"
 

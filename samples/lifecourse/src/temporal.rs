@@ -10,6 +10,8 @@ use std::path::Path;
 use anyhow::{bail, Context, Result};
 use splinter_sdk::model::timeline::Subject;
 
+use splinter_sdk::model::BrainEndpoints;
+
 use crate::commands::{frozen, nhanes_terms, require_training, run_one, write_run};
 use crate::experiment::Arm;
 
@@ -24,7 +26,13 @@ fn cycle_year(s: &Subject) -> Option<u16> {
 /// locked test is never read. Later cycles are followed for less time, so
 /// only the shorter horizons are scored; every metric is restricted to the
 /// cycles that support it, as everywhere else.
-pub fn temporal(data: &Path, arm: Arm, seed: u64, split: u16) -> Result<()> {
+pub fn temporal(
+    brain: &BrainEndpoints,
+    data: &Path,
+    arm: Arm,
+    seed: u64,
+    split: u16,
+) -> Result<()> {
     require_training(&nhanes_terms())?;
     let f = frozen(data)?;
     let locked: std::collections::HashSet<&str> =
@@ -58,7 +66,7 @@ pub fn temporal(data: &Path, arm: Arm, seed: u64, split: u16) -> Result<()> {
         );
     }
     let name = format!("{}-s{seed}-temporal-{split}.json", arm.name());
-    let run = run_one(&f, arm, seed, &train, &test, false)?.run;
+    let run = run_one(brain, &f, arm, seed, &train, &test, false)?.run;
     write_run(data, &name, &run)?;
     println!(
         "{name}: trained on {} subjects before {split}, scored {}: {}",

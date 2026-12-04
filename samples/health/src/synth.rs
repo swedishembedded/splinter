@@ -9,7 +9,8 @@
 
 //! `synth`: a small deterministic synthetic cohort as a source file.
 //!
-//! The people come from brain's synthetic population, whose hazards are known
+//! The people come from brain's synthetic population (drawn by a brain
+//! server), whose hazards are known
 //! (cardiovascular-like death depends on age and the first risk factor `x1`,
 //! cancer-like death on age, `x2` and a prior diagnosis; the groups differ in
 //! a third, unrelated outcome). The sample keeps the two competing causes,
@@ -22,7 +23,8 @@
 use std::path::Path;
 
 use anyhow::{Context, Result};
-use splinter_sdk::model::timeline::synthetic;
+use splinter_sdk::model::timeline::{synthesize, Shift};
+use splinter_sdk::model::BrainEndpoints;
 
 use crate::ontology::SYNTHETIC_DATASET;
 use crate::source::{digest_of, Declaration, SubgroupDeclaration, FORMAT};
@@ -41,9 +43,10 @@ pub const X1_UNIT: &str = "sd";
 /// The generator's outcome codes as the ontology names them.
 const RENAMED: [(&str, &str); 2] = [("death:a", "death:cvd"), ("death:b", "death:cancer")];
 
-/// The record lines of `n` synthetic participants, deterministic in `seed`.
-pub fn lines(n: usize, seed: u64) -> Result<Vec<String>> {
-    let (subjects, _) = synthetic::population(n, seed);
+/// The record lines of `n` synthetic participants drawn by `brain`,
+/// deterministic in `seed`.
+pub fn lines(brain: &BrainEndpoints, n: usize, seed: u64) -> Result<Vec<String>> {
+    let subjects = synthesize(brain, n, seed, Shift::default())?;
     subjects
         .iter()
         .enumerate()
@@ -82,11 +85,17 @@ pub fn lines(n: usize, seed: u64) -> Result<Vec<String>> {
 /// declaration. `usage` is the label of the terms the data is declared to
 /// have come under. The cohort is drawn from `seed` (a fresh, printed seed
 /// when `None`), which the declaration states.
-pub fn write(dir: &Path, n: usize, seed: Option<u64>, usage: &str) -> Result<Declaration> {
+pub fn write(
+    brain: &BrainEndpoints,
+    dir: &Path,
+    n: usize,
+    seed: Option<u64>,
+    usage: &str,
+) -> Result<Declaration> {
     let seed = splinter_sdk::seed::resolve("seed", seed);
     std::fs::create_dir_all(dir).with_context(|| format!("creating {}", dir.display()))?;
     let file = dir.join(FILE);
-    let text = lines(n, seed)?.join("\n") + "\n";
+    let text = lines(brain, n, seed)?.join("\n") + "\n";
     std::fs::write(&file, text).with_context(|| format!("writing {}", file.display()))?;
     let declaration = Declaration {
         format: FORMAT.into(),
@@ -118,12 +127,15 @@ pub fn write(dir: &Path, n: usize, seed: Option<u64>, usage: &str) -> Result<Dec
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::state::cpu_brain;
 
     #[test]
     fn the_cohort_is_deterministic_and_carries_only_ontology_outcomes() {
-        let a = lines(300, 5).unwrap();
-        assert_eq!(a, lines(300, 5).unwrap());
-        assert_ne!(a, lines(300, 6).unwrap());
+        let dir = tempfile::tempdir().unwrap();
+        let (_ctx, brain) = cpu_brain(dir.path());
+        let a = lines(&brain, 300, 5).unwrap();
+        assert_eq!(a, lines(&brain, 300, 5).unwrap());
+        assert_ne!(a, lines(&brain, 300, 6).unwrap());
         let mut causes = std::collections::BTreeSet::new();
         for line in &a {
             let v: serde_json::Value = serde_json::from_str(line).unwrap();
@@ -142,7 +154,9 @@ mod tests {
 
     #[test]
     fn the_first_risk_factor_states_its_unit_and_the_others_state_none() {
-        for line in lines(50, 5).unwrap() {
+        let dir = tempfile::tempdir().unwrap();
+        let (_ctx, brain) = cpu_brain(dir.path());
+        for line in lines(&brain, 50, 5).unwrap() {
             let v: serde_json::Value = serde_json::from_str(&line).unwrap();
             for o in v["observations"].as_array().unwrap() {
                 let unit = o.get("unit").and_then(|u| u.as_str());
@@ -153,8 +167,10 @@ mod tests {
 
     #[test]
     fn the_declaration_carries_the_digest_and_the_declared_terms() {
+        let run = tempfile::tempdir().unwrap();
+        let (_ctx, brain) = cpu_brain(run.path());
         let dir = tempfile::tempdir().unwrap();
-        let a = write(dir.path(), 200, Some(3), "research_only").unwrap();
+        let a = write(&brain, dir.path(), 200, Some(3), "research_only").unwrap();
         let read = crate::source::read(&dir.path().join(DECLARATION)).unwrap();
         assert_eq!(read, a);
         assert!(read
@@ -164,12 +180,12 @@ mod tests {
             .is_err());
         let again = tempfile::tempdir().unwrap();
         assert_eq!(
-            write(again.path(), 200, Some(3), "research_only")
+            write(&brain, again.path(), 200, Some(3), "research_only")
                 .unwrap()
                 .blake3,
             a.blake3,
             "same seed, same digest"
         );
-        assert!(write(again.path(), 10, Some(3), "public").is_err());
+        assert!(write(&brain, again.path(), 10, Some(3), "public").is_err());
     }
 }

@@ -22,15 +22,20 @@ use std::path::Path;
 
 use anyhow::{anyhow, bail, Result};
 use serde::Serialize;
-use splinter_sdk::model::timeline::{Prediction, Subject, TimelineModel};
+use splinter_sdk::model::timeline::{
+    install_directory, ModelShape, Prediction, ServedTimeline, Subject,
+};
+use splinter_sdk::model::BrainEndpoints;
 use splinter_sdk::vocabulary::rng::SplitMix64;
 
+use crate::build::CODES;
 use crate::commands::{frozen, locked_split, nhanes_terms, require_training, PREREGISTERED_SEED};
-use crate::experiment::{fit, Arm, Training, STEPS};
-use crate::metrics::{evaluate, Metrics};
+use crate::experiment::{fit, Arm, Training, KNOTS, STEPS};
+use crate::forecast::predict;
+use crate::metrics::{evaluate, Metrics, Outlook};
 
 /// The horizon the members' disagreement is reported at, in years.
-const SPREAD_HORIZON: f64 = 10.0;
+pub(crate) const SPREAD_HORIZON: f64 = 10.0;
 
 #[derive(Serialize)]
 struct EnsembleRun {
@@ -64,10 +69,27 @@ pub fn member_seeds(seed: u64, members: u64) -> Vec<u64> {
     seeds
 }
 
+/// The model a `final` run saved, installed on `brain`: the same files are
+/// the same model there, found again when it is already installed.
+fn load_saved(brain: &BrainEndpoints, saved: &Path) -> Result<ServedTimeline> {
+    let shape = ModelShape {
+        codes: CODES.iter().map(|c| (*c).to_string()).collect(),
+        knots: KNOTS.to_vec(),
+        calibrated: false,
+    };
+    Ok(install_directory(brain, saved, shape)?)
+}
+
 /// Score the locked test with `members` models of `arm`: the one `final`
 /// saved and the rest trained with seeds derived from `seed`. A member whose
 /// model was already saved is loaded rather than trained again.
-pub fn ensemble(data: &Path, arm: Arm, members: u64, seed: u64) -> Result<()> {
+pub fn ensemble(
+    brain: &BrainEndpoints,
+    data: &Path,
+    arm: Arm,
+    members: u64,
+    seed: u64,
+) -> Result<()> {
     if members < 2 {
         bail!("an ensemble needs at least two members, not {members}");
     }
@@ -92,10 +114,11 @@ pub fn ensemble(data: &Path, arm: Arm, members: u64, seed: u64) -> Result<()> {
             .join(format!("{}-s{member}-locked-model", arm.name()));
         let model = if saved.join("manifest.json").is_file() {
             println!("member seed {member}: the model final saved");
-            TimelineModel::load(&saved)?
+            load_saved(brain, &saved)?
         } else {
             println!("member seed {member}: training");
             fit(
+                brain,
                 arm,
                 &train,
                 &Training {
@@ -105,7 +128,7 @@ pub fn ensemble(data: &Path, arm: Arm, members: u64, seed: u64) -> Result<()> {
             )?
             .0
         };
-        by_member.push(model.predict(&test)?);
+        by_member.push(predict(&model, &test)?);
     }
     let preds: Vec<Prediction> = (0..test.len())
         .map(|i| {
@@ -114,13 +137,11 @@ pub fn ensemble(data: &Path, arm: Arm, members: u64, seed: u64) -> Result<()> {
                 .ok_or_else(|| anyhow!("members disagree on codes or horizon"))
         })
         .collect::<Result<_>>()?;
-    let mut spread: Vec<f64> = preds
-        .iter()
-        .map(|p| {
-            let risks: Vec<f64> = p
-                .members()
+    let mut spread: Vec<f64> = (0..test.len())
+        .map(|i| {
+            let risks: Vec<f64> = by_member
                 .iter()
-                .map(|m| 1.0 - m.survival(SPREAD_HORIZON))
+                .map(|m| 1.0 - Outlook::survival(&m[i], SPREAD_HORIZON))
                 .collect();
             risks.iter().copied().fold(f64::MIN, f64::max)
                 - risks.iter().copied().fold(f64::MAX, f64::min)

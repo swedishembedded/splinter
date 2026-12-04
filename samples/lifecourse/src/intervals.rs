@@ -25,7 +25,7 @@ use splinter_sdk::model::timeline::survival::Obs;
 use splinter_sdk::model::timeline::{observed, Prediction, Subject};
 
 use crate::build::CODES;
-use crate::metrics::{all_cause, subset, Calibration, Horizons};
+use crate::metrics::{all_cause, subset, Calibration, Horizons, Outlook};
 
 /// The horizon of the intervals, in years.
 pub const INTERVAL_HORIZON: f64 = 10.0;
@@ -104,7 +104,7 @@ fn risk_and_obs(subjects: &[Subject], preds: &[Prediction], h: &Horizons) -> (Ve
     let (subs, ps) = subset(subjects, preds, h, INTERVAL_HORIZON);
     let risk = ps
         .iter()
-        .map(|p| 1.0 - p.survival(INTERVAL_HORIZON))
+        .map(|p| 1.0 - Outlook::survival(*p, INTERVAL_HORIZON))
         .collect();
     (risk, all_cause(observed(&subs, &CODES)))
 }

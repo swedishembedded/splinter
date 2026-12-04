@@ -14,36 +14,18 @@ Done: generation, training (`sft`, `policy_gradient`, `dpo`, `full_train`,
 (`/v1/run`), embeddings, speech (`/v1/audio/*`), the device inventory
 (`/v1/devices`) and toy checkpoints all go through a served brain, either
 given (`--brain-endpoint`) or started and owned by Splinter (`ManagedBrain`).
-Verified against a real server on 2026-11-18. `splinter-model` links two
-brain crates, each a `[[brain.exception]]` of `architecture.toml`:
-`brain-survival` (survival arithmetic, no model: stays) and `brain` with the
-`timeline` feature for the timeline model.
+Verified against a real server on 2026-11-18. The timeline (survival)
+model follows the same rule: it is trained (`timeline_train`, every encoder
+size and training choice), calibrated (`timeline_calibrate`), installed
+(`install_checkpoint`) and asked (`predict`, `eval` with a per-subject
+likelihood and no bootstrap) as jobs and a served model of a brain server,
+and `splinter-model` no longer links the `brain` crate. The one brain crate it
+still links is `brain-survival` (survival arithmetic, no model), a
+`[[brain.exception]]` of `architecture.toml`.
 
 ## Finish for release
 
-- [ ] Move the timeline model onto brain's served actions and drop the `brain`
-  exception. `timeline_train` (every `TrainSpec` choice), `timeline_synthesize`
-  (shifted or not, by digest), `timeline_calibrate` (a calibrated copy
-  installed as `local/<name>`), `install_checkpoint` and the served model's
-  `predict` (with `next_events` and `forecast`) and `eval` all exist. Two
-  brain gaps keep them from replacing the SDK path, both found against a real
-  server on the CPU:
-  - A checkpoint installed by `install_as` or `install_checkpoint` is served
-    only from the server's next start: `predict` and `eval` of a model trained
-    or installed in the same run answer 404 (`model 'local/<name>' not found`),
-    and nothing rescans the model store. `timeline_calibrate` is not affected
-    (it reads the store's directory). brain needs to serve a model as soon as
-    it is installed.
-  - `eval` answers the weighted mean event likelihood of the subjects it is
-    given, and no per-subject value, which the paired likelihood difference
-    between two models is taken over (`TimelineModel::event_nll_each`). A
-    cluster per call reproduces it exactly, but one `eval` costs about 0.19 s
-    on the CPU, so scoring 350 subjects takes about 68 s per arm and the
-    cohorts the specs use (thousands) are out of reach. brain needs a
-    per-subject (or per-group) likelihood in `eval`'s answer.
-  Once both exist: the managed server must also start without `--serve-adapters`
-  over a store that holds no chat model (`orchestrator::brain_service`), and
-  `eval` always runs its group bootstrap, which the scoring does not read.
+Nothing is open for the release.
 
 ## Not started (outside this release)
 

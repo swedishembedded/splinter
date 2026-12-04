@@ -61,7 +61,7 @@ fn split(ctx: &splinter_orchestrator::Context, plan: SplitPlan) -> SplitReport {
 fn ingestion_is_deterministic_idempotent_and_keeps_every_participant() {
     let (scratch, a) = context("timeline-ingest-a");
     let (_other, b) = context("timeline-ingest-b");
-    let file = write_synthetic(&scratch.0, "cohort.jsonl", 400, 5);
+    let file = write_synthetic(&a, &scratch.0, "cohort.jsonl", 400, 5);
     let first = import(&a, &file);
     let second = import(&b, &file);
     assert_eq!(
@@ -125,7 +125,7 @@ fn part_units(
 #[test]
 fn every_split_accounts_for_every_participant_and_never_shares_a_group() {
     let (scratch, ctx) = context("timeline-split");
-    let file = write_synthetic(&scratch.0, "cohort.jsonl", 600, 6);
+    let file = write_synthetic(&ctx, &scratch.0, "cohort.jsonl", 600, 6);
     import(&ctx, &file);
     let plans = [
         SplitPlan::Participants {
@@ -191,7 +191,7 @@ fn every_split_accounts_for_every_participant_and_never_shares_a_group() {
 #[test]
 fn a_temporal_split_carries_nothing_of_the_future_into_training() {
     let (scratch, ctx) = context("timeline-temporal");
-    let file = write_synthetic(&scratch.0, "cohort.jsonl", 800, 7);
+    let file = write_synthetic(&ctx, &scratch.0, "cohort.jsonl", 800, 7);
     import(&ctx, &file);
     let cutoff = 2007.5;
     let report = split(

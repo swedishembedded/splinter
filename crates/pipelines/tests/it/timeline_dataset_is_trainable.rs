@@ -8,12 +8,16 @@
 // info@swedishembedded.com.
 
 //! Spec: the `timeline-v1` datasets projected from longitudinal episodes are
-//! what brain's own parser reads, at any prediction point. The writer's
-//! belief about the format is not evidence; brain's parser, on the other
-//! side of the repository boundary, is.
+//! what brain's own check reads, at any prediction point. The writer's belief
+//! about the format is not evidence; brain's parser, on the other side of the
+//! repository boundary, is: the training service reads every line of the file
+//! before a run and names a record it would refuse.
 
 #![allow(clippy::unwrap_used)]
 
+use crate::common;
+
+use common::timeline::context;
 use serde_json::json;
 use splinter_core::longitudinal::ParticipantKeying;
 use splinter_core::terms::UsagePolicy;
@@ -21,18 +25,17 @@ use splinter_data::timeline_dataset::{
     project, write_timeline_dataset, PredictionPoint, ProjectionSpec,
 };
 use splinter_data::Unchecked;
+use splinter_model::served_train::{check_dataset, CheckSpec, DatasetKind, MAX_BLOCK};
 use splinter_model::timeline::read_jsonl;
 use splinter_store::longitudinal::{ImportSpec, LongitudinalStore};
 use splinter_store::workspace::Workspace;
 use splinter_store::StateRoot;
 
 #[test]
-fn projected_records_are_read_whole_by_brains_parser() {
-    let root = StateRoot::new(std::env::temp_dir().join(format!(
-        "splinter-timeline-trainable-{}",
-        std::process::id()
-    )));
-    let _ = std::fs::remove_dir_all(root.path());
+fn projected_records_are_read_whole_by_brains_check() {
+    let (scratch, ctx) = context("timeline-trainable");
+    let brain = ctx.brain().unwrap();
+    let root = StateRoot::new(scratch.0.join("trainable"));
     std::fs::create_dir_all(root.path()).unwrap();
     let lines: Vec<String> = (0..30)
         .map(|i| {
@@ -76,13 +79,22 @@ fn projected_records_are_read_whole_by_brains_parser() {
         let projection = project(&store, &spec).unwrap();
         let out = root.path().join(format!("{name}.jsonl"));
         write_timeline_dataset(&out, &projection, &Unchecked).unwrap();
+        let checked = CheckSpec {
+            base: None,
+            kind: DatasetKind::Timeline,
+            thinking: false,
+            pack_answers: false,
+            max_block: MAX_BLOCK,
+            per_record: false,
+        };
+        let report = check_dataset(&brain, &out, &checked).unwrap();
+        assert_eq!(
+            (report.records, report.valid_records, report.invalid_total),
+            (projection.records.len(), projection.records.len(), 0),
+            "{name}: {:?}",
+            report.invalid
+        );
         let subjects = read_jsonl(&out).unwrap();
         assert_eq!(subjects.len(), projection.records.len(), "{name}");
-        assert!(
-            subjects
-                .iter()
-                .all(|s| s.known_observations().all(|o| o.t <= s.entry)),
-            "{name}"
-        );
     }
 }

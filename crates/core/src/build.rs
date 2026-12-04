@@ -97,7 +97,9 @@ impl BuildInfo {
             revisions: Revisions {
                 splinter: splinter.map(str::to_owned),
                 sven: built(local.sven, "sven-sdk"),
-                brain: built(local.brain, "brain"),
+                // The one brain crate the lock holds is `brain-survival`; every
+                // brain crate of a git source is locked at the one commit.
+                brain: built(local.brain, "brain-survival"),
             },
             dirty: flag(dirty),
             dependencies_dirty,
@@ -234,14 +236,14 @@ pub fn locked_revision<'a>(lock: &'a str, package: &str) -> Option<&'a str> {
 mod tests {
     use super::*;
 
-    const LOCK: &str = "[[package]]\nname = \"brain\"\nversion = \"2.0.0\"\n\
+    const LOCK: &str = "[[package]]\nname = \"brain-survival\"\nversion = \"2.0.0\"\n\
 source = \"git+https://example.org/brain#abc123\"\n\n\
 [[package]]\nname = \"local\"\nversion = \"1.0.0\"\n\n\
 [[package]]\nname = \"sven-sdk\"\nsource = \"git+https://example.org/sven#def456\"\n";
 
     #[test]
     fn a_git_package_names_its_commit_and_others_name_none() {
-        assert_eq!(locked_revision(LOCK, "brain"), Some("abc123"));
+        assert_eq!(locked_revision(LOCK, "brain-survival"), Some("abc123"));
         assert_eq!(locked_revision(LOCK, "sven-sdk"), Some("def456"));
         // No source, and not in the lock at all.
         assert_eq!(locked_revision(LOCK, "local"), None);

@@ -25,10 +25,11 @@ use common::timeline::{
 };
 use splinter_core::terms::{Distribution, UsagePolicy};
 use splinter_model::timeline::{
-    read_jsonl, AtRisk, Observation, Prediction, Subject, TimelineModel, Value,
+    read_jsonl, AtRisk, Observation, Prediction, ServedTimeline, Subject, Value,
 };
 use splinter_pipelines::timeline::evaluate::Champion;
 use splinter_pipelines::timeline::release::{release_timeline, TimelineReleaseRequest};
+use splinter_pipelines::timeline::train::{load_bundle, shape_of};
 
 /// The most two runs' metrics may differ by, absolutely. The data, the split,
 /// the configuration, the seed and the device are the same; what is left is
@@ -40,13 +41,18 @@ struct Run {
     candidate: splinter_pipelines::timeline::records::TimelineCandidate,
     evidence: splinter_eval::metric_gate::Evidence,
     manifest: splinter_orchestrator::releases::ReleaseManifest,
-    config: splinter_model::timeline::TimelineConfig,
 }
 
 fn run(test: &str) -> Run {
     let (scratch, ctx) = context(test);
-    let file =
-        write_synthetic_without(&scratch.0, "earlier.jsonl", CONVENTIONAL, 43, &["x1", "x2"]);
+    let file = write_synthetic_without(
+        &ctx,
+        &scratch.0,
+        "earlier.jsonl",
+        CONVENTIONAL,
+        43,
+        &["x1", "x2"],
+    );
     let split = prepare(&ctx, &file, "conventional", UsagePolicy::Redistributable, 3);
     let baseline = train(&ctx, &split, training(3, 1));
     let candidate = train(&ctx, &split, training(STEPS, 2));
@@ -76,18 +82,11 @@ fn run(test: &str) -> Run {
         .get(&released.release.unwrap())
         .unwrap()
         .manifest;
-    let unpacked = scratch.0.join("unpacked");
-    let model =
-        splinter_pipelines::timeline::train::load_bundle(&candidate.checkpoint, &unpacked, "m")
-            .unwrap()
-            .config()
-            .clone();
     Run {
         split,
         candidate: candidate.candidate,
         evidence: measured.evaluation.evidence,
         manifest,
-        config: model,
     }
 }
 
@@ -105,7 +104,6 @@ fn the_same_sources_split_configuration_and_seed_give_the_same_release() {
     // Architecture and configuration.
     assert_eq!(a.candidate.config, b.candidate.config);
     assert_eq!(a.candidate.config_digest, b.candidate.config_digest);
-    assert_eq!(a.config, b.config);
     // Release lineage.
     assert_eq!(a.manifest.datasets, b.manifest.datasets);
     assert_eq!(a.manifest.provenance, b.manifest.provenance);
@@ -201,6 +199,12 @@ fn after_checkup(s: &Subject, x1: f64) -> Subject {
     later
 }
 
+/// The times every prediction of the spec is asked at: half a unit apart up
+/// to ten, the five and ten of the specs among them.
+fn times() -> Vec<f64> {
+    (1..=20).map(|k| f64::from(k) * 0.5).collect()
+}
+
 fn risk(p: &[Prediction], code: &str, t: f64) -> Vec<f64> {
     p.iter().map(|p| p.cif(code, t).unwrap()).collect()
 }
@@ -214,30 +218,32 @@ fn mean(v: impl Iterator<Item = f64>) -> f64 {
 fn removed_observations_degrade_a_prediction_gracefully_and_updates_move_risk_as_the_generator_says(
 ) {
     let (scratch, ctx) = context("timeline-behaviour");
-    let file = write_synthetic(&scratch.0, "later.jsonl", FULL, 42);
+    let file = write_synthetic(&ctx, &scratch.0, "later.jsonl", FULL, 42);
     let split = prepare(&ctx, &file, "full", UsagePolicy::Redistributable, 3);
     let trained = train(&ctx, &split, training(STEPS, 2));
-    let model: TimelineModel = splinter_pipelines::timeline::train::load_bundle(
+    let model: ServedTimeline = load_bundle(
+        &ctx.brain().unwrap(),
         &trained.checkpoint,
         &scratch.0.join("m"),
         "model",
+        shape_of(&trained.candidate),
     )
     .unwrap();
+    let times = times();
     let test: Vec<Subject> = read_jsonl(&ctx.timeline_datasets().get(&split.test).unwrap().path)
         .unwrap()
         .into_iter()
         .take(400)
         .collect();
-    let base = model.predict(&test).unwrap();
+    let base = model.predict(&test, &times).unwrap();
     let codes = ["death:a", "death:b", "onset"];
-    let horizons: Vec<f64> = (1..=20).map(|k| f64::from(k) * 0.5).collect();
 
     // Missingness: no NaN, probabilities in [0, 1], curves that never fall, the
     // level of the predictions unmoved and discrimination kept.
     let obs = splinter_model::timeline::observed(&test, &["death:a", "death:b"]);
     let g = splinter_model::timeline::survival::estimate::censoring(&obs);
     let auc = |p: &[Prediction]| {
-        let all_cause: Vec<f64> = p.iter().map(|p| 1.0 - p.survival(10.0)).collect();
+        let all_cause: Vec<f64> = p.iter().map(|p| 1.0 - p.survival(10.0).unwrap()).collect();
         let any: Vec<splinter_model::timeline::survival::Obs> = obs
             .iter()
             .map(|o| splinter_model::timeline::survival::Obs {
@@ -250,11 +256,11 @@ fn removed_observations_degrade_a_prediction_gracefully_and_updates_move_risk_as
     let auc_base = auc(&base);
     for rate in [0.1, 0.3, 0.5] {
         let degraded = model
-            .predict(&without_observations(&test, rate, 17))
+            .predict(&without_observations(&test, rate, 17), &times)
             .unwrap();
         for p in &degraded {
             for code in codes {
-                let curve: Vec<f64> = horizons.iter().map(|t| p.cif(code, *t).unwrap()).collect();
+                let curve: Vec<f64> = times.iter().map(|t| p.cif(code, *t).unwrap()).collect();
                 assert!(
                     curve
                         .iter()
@@ -303,7 +309,7 @@ fn removed_observations_degrade_a_prediction_gracefully_and_updates_move_risk_as
                 ..s.clone()
             })
             .collect();
-        let moved = model.predict(&nudged).unwrap();
+        let moved = model.predict(&nudged, &times).unwrap();
         let worst = codes
             .iter()
             .flat_map(|c| {
@@ -330,7 +336,10 @@ fn removed_observations_degrade_a_prediction_gracefully_and_updates_move_risk_as
         .iter()
         .map(|s| after_checkup(s, -LARGE_CHANGE))
         .collect();
-    let (hi, lo) = (model.predict(&high).unwrap(), model.predict(&low).unwrap());
+    let (hi, lo) = (
+        model.predict(&high, &times).unwrap(),
+        model.predict(&low, &times).unwrap(),
+    );
     let effect = |code: &str| -> Vec<f64> {
         risk(&hi, code, 5.0)
             .into_iter()
@@ -366,7 +375,7 @@ fn removed_observations_degrade_a_prediction_gracefully_and_updates_move_risk_as
             s
         })
         .collect();
-    let again = model.predict(&repeated).unwrap();
+    let again = model.predict(&repeated, &times).unwrap();
     let noop: Vec<f64> = codes
         .iter()
         .flat_map(|c| {

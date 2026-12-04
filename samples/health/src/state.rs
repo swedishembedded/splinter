@@ -114,9 +114,12 @@ impl Run {
         self.dir.join("predict")
     }
 
-    /// A context over this run's state: no model is loaded, no network is
-    /// reachable, nothing is read from the environment.
+    /// A context over this run's state: no chat model is used and no network
+    /// is reachable. The risk model is trained and asked on a brain server,
+    /// the one the command line names (`--brain-endpoint`) or one this
+    /// context starts from `--brain-bin` or the first `brain` on `PATH`.
     pub fn context(&self) -> Result<Context> {
+        let brain = Config::from_env();
         let root = self.state_root();
         std::fs::create_dir_all(root.path())
             .with_context(|| format!("creating {}", root.path().display()))?;
@@ -131,17 +134,17 @@ impl Run {
             allow_remote: false,
             command_env: BTreeMap::new(),
             working_dir: self.dir.clone(),
-            brain_binary: None,
+            brain_binary: brain.brain_binary,
             front_door_model: None,
             assistant_model: None,
             judge_model: None,
             bf16_base: false,
             remote_concurrency: 1,
-            brain: None,
+            brain: brain.brain,
             brain_eval: None,
-            brain_device: None,
-            brain_backend: None,
-            brain_max_batch: None,
+            brain_device: brain.brain_device,
+            brain_backend: brain.brain_backend,
+            brain_max_batch: brain.brain_max_batch,
             solve_deadline: splinter_sdk::config::DEFAULT_SOLVE_DEADLINE,
             coding_prompt: Default::default(),
             min_calibration_controls: 1,
@@ -153,7 +156,7 @@ impl Run {
             served_seed: None,
             served_thinking_budget: None,
             build: Default::default(),
-            cluster: Default::default(),
+            cluster: brain.cluster,
         };
         Ok(Context::new(config, false)?)
     }
@@ -229,4 +232,20 @@ impl Run {
             .cloned()
             .unwrap_or_else(|| label.to_owned()))
     }
+}
+
+/// A brain server on the CPU for a test, started from the first `brain` on
+/// `PATH` and stopped with the returned context, over the run in `dir`.
+#[cfg(test)]
+pub(crate) fn cpu_brain(dir: &std::path::Path) -> (Context, splinter_sdk::model::BrainEndpoints) {
+    // The first statement of a process's brain settings stands: every test of
+    // this binary asks for the CPU.
+    let _ = splinter_sdk::set_brain_defaults(splinter_sdk::BrainDefaults {
+        device: Some("cpu".into()),
+        backend: Some("cpu".into()),
+        ..Default::default()
+    });
+    let ctx = Run::new(dir).context().unwrap();
+    let brain = ctx.brain().unwrap();
+    (ctx, brain)
 }

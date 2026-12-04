@@ -41,6 +41,7 @@ mod diet;
 mod ensemble;
 mod experiment;
 mod external;
+mod forecast;
 mod freeze_seed;
 mod intake;
 mod intervals;
@@ -492,7 +493,10 @@ enum RecipeCommand {
     },
 }
 
-fn recipe_command(command: RecipeCommand) -> Result<()> {
+fn recipe_command(
+    device: &splinter_sdk::device::DeviceFlags,
+    command: RecipeCommand,
+) -> Result<()> {
     match command {
         RecipeCommand::Run {
             data,
@@ -502,19 +506,20 @@ fn recipe_command(command: RecipeCommand) -> Result<()> {
             repeat,
             fold,
             no_predictions,
-        } => recipe_run::run(
-            &data,
-            &name,
-            &recipe::Recipe::parse(&set)?,
-            &if seed.is_empty() {
+        } => recipe_run::run(&recipe_run::RecipeRun {
+            brain: device.brain()?.endpoints(),
+            data: &data,
+            name: &name,
+            recipe: &recipe::Recipe::parse(&set)?,
+            seeds: &if seed.is_empty() {
                 vec![splinter_sdk::seed::resolve("seed", None)]
             } else {
                 seed
             },
-            &repeat,
-            &fold,
-            !no_predictions,
-        ),
+            repeats: &repeat,
+            folds: &fold,
+            write_predictions: !no_predictions,
+        }),
         RecipeCommand::Blend {
             data,
             name,
@@ -568,6 +573,7 @@ fn main() -> Result<()> {
             fold,
             permute,
         } => commands::cv(
+            cli.device.brain()?.endpoints(),
             &data,
             arm,
             splinter_sdk::seed::resolve("seed", seed),
@@ -581,6 +587,7 @@ fn main() -> Result<()> {
             seed,
             reason,
         } => commands::final_test(
+            cli.device.brain()?.endpoints(),
             &data,
             arm,
             splinter_sdk::seed::resolve("seed", seed),
@@ -677,6 +684,7 @@ fn main() -> Result<()> {
             members,
             seed,
         } => ensemble::ensemble(
+            cli.device.brain()?.endpoints(),
             &data,
             arm,
             members,
@@ -687,8 +695,14 @@ fn main() -> Result<()> {
             arm,
             seed,
             split,
-        } => temporal::temporal(&data, arm, splinter_sdk::seed::resolve("seed", seed), split),
-        Command::Recipe { command } => recipe_command(command),
+        } => temporal::temporal(
+            cli.device.brain()?.endpoints(),
+            &data,
+            arm,
+            splinter_sdk::seed::resolve("seed", seed),
+            split,
+        ),
+        Command::Recipe { command } => recipe_command(&cli.device, command),
         Command::Intake {
             nhanes,
             mortality,

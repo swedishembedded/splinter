@@ -136,6 +136,31 @@ impl ArtifactStore {
     }
 }
 
+impl ArtifactStore {
+    /// The bytes of the artifact `digest`, checked against it.
+    ///
+    /// # Errors
+    /// The artifact is missing, altered or not named by a BLAKE3 digest.
+    pub fn read(&self, digest: &Digest) -> Result<Vec<u8>, PolicyError> {
+        if !digest.as_str().starts_with("blake3:") {
+            return Err(PolicyError::Endpoint {
+                url: self.root.display().to_string(),
+                reason: format!("{digest} is not a blake3 digest, which names a file of the store"),
+            });
+        }
+        let source = self.root.join(digest.hex());
+        let bytes = std::fs::read(&source).map_err(Self::io(&source))?;
+        let actual = Digest::of(&bytes);
+        if &actual != digest {
+            return Err(PolicyError::Endpoint {
+                url: self.root.display().to_string(),
+                reason: format!("the artifact named {digest} hashes to {actual}"),
+            });
+        }
+        Ok(bytes)
+    }
+}
+
 /// One file of a checkpoint a job published, as brain lists it in its
 /// report's `files`: its path in the checkpoint and its digest in the store.
 #[derive(Clone, Debug, serde::Deserialize)]

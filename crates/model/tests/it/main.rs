@@ -10,9 +10,5 @@
 mod adapter_manifest_is_brains;
 mod external_statistics;
 mod statistics_conformance;
-mod timeline_dataset_is_trainable;
-mod timeline_scoring;
-mod timeline_serving;
-mod timeline_units;
 
 mod trainable_objectives;

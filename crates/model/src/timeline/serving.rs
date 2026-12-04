@@ -15,7 +15,7 @@
 //! asked about may lie outside anything it was trained on, or a curve may not
 //! be one. [`measure_serving`] puts numbers on each of those for two loads of
 //! the same model - the one that was scored (`reference`) and a fresh one
-//! (`served`) the caller unpacked and loaded with plain brain - and the
+//! (`served`) the caller unpacked and installed on a plain brain server - and the
 //! measurement crate's pre-registered requirements decide them. Nothing here
 //! decides; an unmeasured quantity is `None`, never zero, and a mismatch in
 //! shape is `None` too, never a small difference.
@@ -23,7 +23,7 @@
 //! * identity: every prediction of `reference` against `served`, raw and
 //!   calibrated, with the calibrated interval, on every unit;
 //! * batching: brain's batch forecast of the units' patient histories against
-//!   one forecast per history ([`history_of`] writes a unit as the history a
+//!   one forecast per history ([`history_json`] writes a unit as the history a
 //!   caller would send);
 //! * abstention: the share of the units whose support score is above the edge
 //!   of the training support, which `brain serve` would withhold;
@@ -33,9 +33,9 @@
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value as Json};
 
+use super::served::ServedTimeline;
 use super::training::TimelineError;
-use super::{PatientHistory, Subject, TimelineModel};
-use brain::timeline::ForecastRequest;
+use super::wire::{Prediction, Subject, Support};
 
 /// The units whose patient histories are forecast in a batch and one by one
 /// unless the caller asks for another number.
@@ -125,21 +125,6 @@ pub fn history_json(subject: &Subject) -> Json {
     })
 }
 
-/// [`history_json`] read back by brain's own parser, which refuses what the
-/// format does not allow.
-pub fn history_of(subject: &Subject) -> Result<PatientHistory, TimelineError> {
-    parse_history(&history_json(subject))
-}
-
-/// One patient history read by brain's parser: an error names the record and
-/// the field that is wrong.
-pub fn parse_history(history: &Json) -> Result<PatientHistory, TimelineError> {
-    PatientHistory::parse_all(&history.to_string())
-        .map_err(|e| TimelineError::Request(format!("patient history: {e}")))?
-        .pop()
-        .ok_or_else(|| TimelineError::Request("patient history: none was given".into()))
-}
-
 /// The largest absolute difference between two JSON documents of one shape:
 /// numbers differ by their distance, everything else must be equal. NaN for
 /// any difference in shape, so a mismatch is never read as agreement.
@@ -174,15 +159,9 @@ fn nan_max(a: f64, b: f64) -> f64 {
 
 /// The times the curves are read at: the model's knots, the horizons and an
 /// even grid up to the last knot, ascending.
-fn time_grid(model: &TimelineModel, horizons: &[f64]) -> Vec<f64> {
-    let last = model.config().knots.last().copied().map_or(0.0, f64::from);
-    let mut times: Vec<f64> = model
-        .config()
-        .knots
-        .iter()
-        .copied()
-        .map(f64::from)
-        .collect();
+fn time_grid(model: &ServedTimeline, horizons: &[f64]) -> Vec<f64> {
+    let last = model.last_knot();
+    let mut times: Vec<f64> = model.shape().knots.iter().copied().map(f64::from).collect();
     times.extend(horizons);
     times.extend((1..=GRID_POINTS).map(|k| last * k as f64 / GRID_POINTS as f64));
     times.sort_by(f64::total_cmp);
@@ -190,25 +169,25 @@ fn time_grid(model: &TimelineModel, horizons: &[f64]) -> Vec<f64> {
     times
 }
 
-/// Every number `model` serves for `subjects` as a list the same model loaded
+/// Every number `predictions` serve as a list the same model loaded
 /// elsewhere must reproduce: per unit, the survival and each code's raw
 /// cumulative incidence over `times`, then at each horizon the calibrated
 /// risk and its interval ends (`None` where the model has none).
 fn served_numbers(
-    model: &TimelineModel,
-    subjects: &[Subject],
+    codes: &[String],
+    predictions: &[Prediction],
     times: &[f64],
     horizons: &[f64],
-) -> Result<Vec<Option<f64>>, TimelineError> {
+) -> Vec<Option<f64>> {
     let mut out = Vec::new();
-    for p in model.predict(subjects)? {
+    for p in predictions {
         for t in times {
-            out.push(Some(p.survival(*t)));
-            for code in model.codes() {
+            out.push(p.survival(*t));
+            for code in codes {
                 out.push(p.cif(code, *t));
             }
         }
-        for code in model.codes() {
+        for code in codes {
             for h in horizons {
                 out.push(p.calibrated_cif(code, *h));
                 let interval = p.cif_interval(code, *h);
@@ -217,7 +196,7 @@ fn served_numbers(
             }
         }
     }
-    Ok(out)
+    out
 }
 
 /// The largest difference between two lists of served numbers; a value one
@@ -242,20 +221,24 @@ fn is_probability(x: f64) -> bool {
     x.is_finite() && (0.0..=1.0).contains(&x)
 }
 
-/// Validity of what `model` serves for `subjects`: the count of probabilities
-/// that are not probabilities, and of curves that are not monotone.
+/// Validity of what the model serves in `predictions`: the count of
+/// probabilities that are not probabilities, and of curves that are not
+/// monotone.
 fn validity(
-    model: &TimelineModel,
-    subjects: &[Subject],
+    codes: &[String],
+    predictions: &[Prediction],
     times: &[f64],
     horizons: &[f64],
-) -> Result<(usize, usize), TimelineError> {
+) -> (usize, usize) {
     let (mut invalid, mut non_monotone) = (0, 0);
-    for p in model.predict(subjects)? {
-        let survival: Vec<f64> = times.iter().map(|t| p.survival(*t)).collect();
+    for p in predictions {
+        let survival: Vec<f64> = times
+            .iter()
+            .map(|t| p.survival(*t).unwrap_or(f64::NAN))
+            .collect();
         invalid += survival.iter().filter(|x| !is_probability(**x)).count();
         non_monotone += usize::from(survival.windows(2).any(|w| w[1] > w[0] + MONOTONE_SLACK));
-        for code in model.codes() {
+        for code in codes {
             let cif: Vec<f64> = times
                 .iter()
                 .map(|t| p.cif(code, *t).unwrap_or(f64::NAN))
@@ -272,63 +255,54 @@ fn validity(
             }
         }
     }
-    Ok((invalid, non_monotone))
+    (invalid, non_monotone)
 }
 
 /// Batched against single forecasts of the first `spec.batch_sample` units'
 /// histories: `(histories, largest difference)`.
 fn batch_agreement(
-    served: &TimelineModel,
+    served: &ServedTimeline,
     subjects: &[Subject],
     spec: &ServingSpec,
 ) -> Result<(usize, f64), TimelineError> {
-    let histories: Vec<PatientHistory> = subjects
+    let histories: Vec<Json> = subjects
         .iter()
         .take(spec.batch_sample)
-        .map(history_of)
-        .collect::<Result<_, _>>()?;
-    let request = ForecastRequest::new(spec.horizons.iter().copied());
+        .map(history_json)
+        .collect();
     let batched = served
-        .forecast_histories(&histories, &request)
+        .forecast(&histories, &spec.horizons)
         .map_err(|e| failed("batched forecast", e))?;
     let mut worst = 0.0;
     for (history, together) in histories.iter().zip(&batched) {
         let alone = served
-            .forecast_history(history, &request)
+            .forecast(std::slice::from_ref(history), &spec.horizons)
             .map_err(|e| failed("single forecast", e))?;
-        let (a, b) = (
-            serde_json::to_value(together).map_err(|e| failed("forecast", e))?,
-            serde_json::to_value(&alone).map_err(|e| failed("forecast", e))?,
-        );
-        worst = nan_max(worst, json_max_abs_diff(&a, &b));
+        worst = nan_max(worst, json_max_abs_diff(together, &alone[0]));
     }
     Ok((histories.len(), worst))
 }
 
-/// The share of `subjects` whose support score is above the edge of the
-/// support, `None` when the model records no support or there are no units.
-fn abstention_rate(
-    model: &TimelineModel,
-    subjects: &[Subject],
-) -> Result<Option<f64>, TimelineError> {
-    let assessed = model.assess(subjects)?;
-    if assessed.is_empty() || assessed.iter().any(|a| a.supported.is_none()) {
-        return Ok(None);
+/// The share of `supports` above the edge of the support, `None` when the
+/// model records no support or there are no units.
+fn abstention_rate(supports: &[Support]) -> Option<f64> {
+    if supports.is_empty() || supports.iter().any(|s| s.supported.is_none()) {
+        return None;
     }
-    let withheld = assessed
+    let withheld = supports
         .iter()
-        .filter(|a| a.supported == Some(false))
+        .filter(|s| s.supported == Some(false))
         .count();
-    Ok(Some(withheld as f64 / assessed.len() as f64))
+    Some(withheld as f64 / supports.len() as f64)
 }
 
 /// Measures serving correctness on `subjects` (held-out units): `reference`
-/// is the model whose numbers were scored, `served` a fresh load of the same
-/// file by plain brain. Refused when there are no units or a horizon is not
-/// inside the model's knots.
+/// is the model whose numbers were scored, `served` a fresh install of the
+/// same file on a plain brain server. Refused when there are no units or a
+/// horizon is not inside the model's knots.
 pub fn measure_serving(
-    reference: &TimelineModel,
-    served: &TimelineModel,
+    reference: &ServedTimeline,
+    served: &ServedTimeline,
     subjects: &[Subject],
     spec: &ServingSpec,
 ) -> Result<ServingMeasured, TimelineError> {
@@ -338,19 +312,27 @@ pub fn measure_serving(
         ));
     }
     let times = time_grid(served, &spec.horizons);
+    let reference_answers = reference.predict(subjects, &times)?;
+    let served_answers = served.predict(subjects, &times)?;
     let identity = max_diff(
-        &served_numbers(reference, subjects, &times, &spec.horizons)?,
-        &served_numbers(served, subjects, &times, &spec.horizons)?,
+        &served_numbers(
+            reference.codes(),
+            &reference_answers,
+            &times,
+            &spec.horizons,
+        ),
+        &served_numbers(served.codes(), &served_answers, &times, &spec.horizons),
     );
     let (histories, batch_max_abs_diff) = batch_agreement(served, subjects, spec)?;
     let (invalid_probabilities, non_monotone_curves) =
-        validity(served, subjects, &times, &spec.horizons)?;
+        validity(served.codes(), &served_answers, &times, &spec.horizons);
+    let supports: Vec<Support> = served_answers.iter().map(|p| p.support.clone()).collect();
     Ok(ServingMeasured {
         units: subjects.len(),
         identity_max_abs_diff: (!identity.is_nan()).then_some(identity),
         histories,
         batch_max_abs_diff: (!batch_max_abs_diff.is_nan()).then_some(batch_max_abs_diff),
-        abstention_rate: abstention_rate(served, subjects)?,
+        abstention_rate: abstention_rate(&supports),
         invalid_probabilities,
         non_monotone_curves,
     })
@@ -387,12 +369,60 @@ mod tests {
 
     #[test]
     fn a_unit_is_written_as_the_history_a_caller_would_send() {
-        let (subjects, _) = super::super::synthetic::population(3, 1);
-        let s = &subjects[0];
-        let h = history_of(s).unwrap();
-        assert_eq!(h.id, s.subject_id);
-        assert!((h.as_of - s.entry).abs() < 1e-12);
-        assert!((h.calendar_at_as_of - s.calendar_at_entry).abs() < 1e-9);
-        assert!(h.warnings.is_empty(), "{:?}", h.warnings);
+        use crate::timeline::wire::{AtRisk, Event, Observation, Value};
+        let subject = Subject {
+            subject_id: "u".into(),
+            group_id: None,
+            weight: 1.0,
+            source: "s".into(),
+            entry: 50.0,
+            calendar_at_entry: 2001.5,
+            observations: vec![
+                Observation {
+                    t: 50.0,
+                    var: "sbp".into(),
+                    value: Value::Number(130.0),
+                    unit: Some("mmHg".into()),
+                },
+                Observation {
+                    t: 51.0,
+                    var: "sbp".into(),
+                    value: Value::Number(150.0),
+                    unit: None,
+                },
+            ],
+            events: vec![
+                Event {
+                    t: 49.0,
+                    code: "dx".into(),
+                },
+                Event {
+                    t: 52.0,
+                    code: "death".into(),
+                },
+            ],
+            at_risk: vec![AtRisk {
+                code: "*".into(),
+                from: 50.0,
+                to: 60.0,
+            }],
+        };
+        let h = history_json(&subject);
+        assert_eq!(
+            (
+                h["id"].as_str(),
+                h["as_of"].as_f64(),
+                h["calendar"].as_f64()
+            ),
+            (Some("u"), Some(50.0), Some(2001.5))
+        );
+        let records = h["events"].as_array().unwrap();
+        assert_eq!(
+            records.len(),
+            2,
+            "the later measurement and the outcome are not history: {h}"
+        );
+        assert_eq!(records[0]["unit"], "mmHg");
+        assert_eq!(records[1]["code"], "dx");
     }
 }

@@ -24,11 +24,13 @@ use std::time::Instant;
 use anyhow::{bail, Context, Result};
 use serde::{Deserialize, Serialize};
 use splinter_sdk::model::timeline::Subject;
+use splinter_sdk::model::BrainEndpoints;
 use splinter_sdk::vocabulary::digest::Digest;
 
 use crate::commands::{frozen, nhanes_terms, require_training, Frozen};
 use crate::compare::Comparand;
 use crate::external::{baseline_dir, parse, score_fold, ExternalPrediction};
+use crate::forecast::predict;
 use crate::metrics::Metrics;
 use crate::recipe::{fit, subsample, Recipe};
 
@@ -145,17 +147,39 @@ fn folds_asked(f: &Frozen, repeats: &[usize], folds: &[usize]) -> (Vec<usize>, V
     )
 }
 
-/// Train `recipe` with each of `seeds` on the folds asked for (all by
-/// default), keeping member `<name>-s<seed>`. A fold already kept is skipped.
-pub fn run(
-    data: &Path,
-    name: &str,
-    recipe: &Recipe,
-    seeds: &[u64],
-    repeats: &[usize],
-    folds: &[usize],
-    write_predictions: bool,
-) -> Result<()> {
+/// What [`run`] trains: `recipe` with each of `seeds` on the folds asked for
+/// (all by default), kept as member `<name>-s<seed>`.
+pub struct RecipeRun<'a> {
+    /// The brain server the models are trained and asked on.
+    pub brain: &'a BrainEndpoints,
+    /// The build's output directory.
+    pub data: &'a Path,
+    /// The recipe's name.
+    pub name: &'a str,
+    /// What is trained.
+    pub recipe: &'a Recipe,
+    /// One member per seed.
+    pub seeds: &'a [u64],
+    /// Only these repeats (all when empty).
+    pub repeats: &'a [usize],
+    /// Only these folds (all when empty).
+    pub folds: &'a [usize],
+    /// Whether the out-of-fold predictions are kept beside the scores.
+    pub write_predictions: bool,
+}
+
+/// Trains the recipe `request` names. A fold already kept is skipped.
+pub fn run(request: &RecipeRun<'_>) -> Result<()> {
+    let RecipeRun {
+        brain,
+        data,
+        name,
+        recipe,
+        seeds,
+        repeats,
+        folds,
+        write_predictions,
+    } = *request;
     require_training(&nhanes_terms())?;
     let f = frozen(data)?;
     let (rs, ks) = folds_asked(&f, repeats, folds);
@@ -180,12 +204,11 @@ pub fn run(
                     None => train,
                 };
                 let train: Vec<&Subject> = train.iter().map(|id| &f.subjects[*id]).collect();
-                let (model, info) = fit(recipe, &train, seed)?;
+                let (model, info) = fit(brain, recipe, &train, seed)?;
                 let arm = recipe.arm()?;
                 let views: Vec<Subject> =
                     test.iter().map(|id| arm.view(&f.subjects[*id])).collect();
-                let predictions = model
-                    .predict(&views)?
+                let predictions = predict(&model, &views)?
                     .iter()
                     .map(ExternalPrediction::from_outlook)
                     .collect::<Result<Vec<_>>>()?;

@@ -2,9 +2,10 @@
 // Copyright (c) 2026 Martin Schröder <info@swedishembedded.com>
 
 //! Fixtures the timeline specs share: a deterministic synthetic cohort of
-//! known hazards written as a record file (households of two, so groups
-//! matter), a context over a scratch state root, and the import and split
-//! stages run on it.
+//! known hazards (drawn by a real `brain serve` on the CPU, which also trains,
+//! calibrates and answers for every model the specs make) written as a record
+//! file (households of two, so groups matter), a context over a scratch state
+//! root, and the import and split stages run on it.
 
 use std::path::{Path, PathBuf};
 
@@ -14,8 +15,7 @@ use splinter_eval::timeline_metrics::{
     CalibrationBands, CodePlan, RequiredHorizon, TimelinePlan, DEFAULT_MIN_TEST_EVENTS,
 };
 use splinter_model::timeline::scoring::{ScoreSpec, Subgroup, SubgroupRule};
-use splinter_model::timeline::synthetic;
-use splinter_model::timeline::{CalibrationPlan, TimelineTraining};
+use splinter_model::timeline::{synthesize, CalibrationPlan, Shift, Subject, TimelineTraining};
 use splinter_orchestrator::Context;
 use splinter_pipelines::timeline::data::{
     import_records, split_timeline, ImportRequest, SplitPlan, SplitReport, SplitRequest,
@@ -34,31 +34,47 @@ pub const CODES: [&str; 3] = ["death:a", "death:b", "onset"];
 /// The absorbing ones.
 pub const ABSORBING: [&str; 2] = ["death:a", "death:b"];
 
-/// A context over a scratch state root, with no model.
+/// A context over a scratch state root whose brain is a `brain serve` (the
+/// first `brain` on `PATH`) started on the CPU backend when a spec first asks
+/// for it, and stopped with the context.
 pub fn context(test: &str) -> (Scratch, Context) {
     let scratch = Scratch::new(test);
-    let ctx = Context::new(config(&scratch), false).unwrap();
+    let mut config = config(&scratch);
+    let Some(binary) = splinter_orchestrator::Config::from_env().brain_binary else {
+        panic!("the timeline specs need a `brain` binary on PATH");
+    };
+    config.brain_binary = Some(binary);
+    config.brain_device = Some("cpu".into());
+    config.brain_backend = Some("cpu".into());
+    let ctx = Context::new(config, false).unwrap();
     (scratch, ctx)
+}
+
+/// `n` subjects of the synthetic population, shifted as `shift` says, drawn by
+/// the context's brain from `seed`.
+pub fn synthetic(ctx: &Context, n: usize, seed: u64, shift: Shift) -> Vec<Subject> {
+    synthesize(&ctx.brain().unwrap(), n, seed, shift).unwrap()
 }
 
 /// `n` synthetic subjects as a record file named `name` in `dir`: the
 /// generator's own history and outcomes, a household of two per group, and
 /// no interventions. Deterministic in `seed`.
-pub fn write_synthetic(dir: &Path, name: &str, n: usize, seed: u64) -> PathBuf {
-    write_synthetic_without(dir, name, n, seed, &[])
+pub fn write_synthetic(ctx: &Context, dir: &Path, name: &str, n: usize, seed: u64) -> PathBuf {
+    write_synthetic_without(ctx, dir, name, n, seed, &[])
 }
 
 /// [`write_synthetic`] with the variables `without` never measured: the
 /// conventional risk factors of a cohort that did not take the new
 /// measurements.
 pub fn write_synthetic_without(
+    ctx: &Context,
     dir: &Path,
     name: &str,
     n: usize,
     seed: u64,
     without: &[&str],
 ) -> PathBuf {
-    let (mut subjects, _) = synthetic::population(n, seed);
+    let mut subjects = synthetic(ctx, n, seed, Shift::default());
     for s in &mut subjects {
         s.observations
             .retain(|o| !without.contains(&o.var.as_str()));

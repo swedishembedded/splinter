@@ -11,8 +11,9 @@
 //! few units at a few horizons, taken as trained and compared with what the
 //! packed, unpacked and reloaded file predicts.
 
+use super::served::ServedTimeline;
 use super::training::TimelineError;
-use super::{Subject, TimelineModel};
+use super::wire::Subject;
 
 /// The largest absolute difference between two equal-length lists of
 /// predictions; NaN when they differ in length (a mismatch is never zero).
@@ -49,15 +50,15 @@ pub fn max_abs_difference_optional(a: &[Option<f64>], b: &[Option<f64>]) -> f64 
 /// order; `None` where the model has no calibrated risk at that code and
 /// horizon (never zero). Empty when the model has no calibration at all.
 pub fn probe_calibrated(
-    model: &TimelineModel,
+    model: &ServedTimeline,
     subjects: &[Subject],
     codes: &[String],
     horizons: &[f64],
 ) -> Result<Vec<Option<f64>>, TimelineError> {
-    if model.calibration().is_none() {
+    if !model.is_calibrated() {
         return Ok(Vec::new());
     }
-    let predictions = model.predict(subjects)?;
+    let predictions = model.predict(subjects, horizons)?;
     let mut values = Vec::with_capacity(subjects.len() * codes.len() * horizons.len());
     for p in &predictions {
         for code in codes {
@@ -73,12 +74,12 @@ pub fn probe_calibrated(
 /// `codes`' cumulative incidence at each horizon for `subjects`, flattened in
 /// subject, code, horizon order.
 pub fn probe_values(
-    model: &TimelineModel,
+    model: &ServedTimeline,
     subjects: &[Subject],
     codes: &[String],
     horizons: &[f64],
 ) -> Result<Vec<f64>, TimelineError> {
-    let predictions = model.predict(subjects)?;
+    let predictions = model.predict(subjects, horizons)?;
     let mut values = Vec::with_capacity(subjects.len() * codes.len() * horizons.len());
     for p in &predictions {
         for code in codes {

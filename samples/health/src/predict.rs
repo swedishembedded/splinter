@@ -7,13 +7,13 @@
 // audited prediction models, you can procure our services by sending an
 // email to info@swedishembedded.com.
 
-//! `predict`: the released artifact, loaded by plain brain.
+//! `predict`: the released artifact, served by plain brain.
 //!
 //! A release is one file, a plain ustar archive of the saved model's files.
-//! This step unpacks it with the system `tar`, loads the directory with
-//! brain's own `TimelineModel::load` and asks it for a structured forecast of
-//! a patient history: no Splinter store, gate or adapter is involved after
-//! the release is found. The history is brain's patient-history format (`as_of`,
+//! This step unpacks it with the system `tar`, installs the directory in a
+//! brain server's model store and asks the served model for a structured
+//! forecast of a patient history: no Splinter store, gate or adapter is
+//! involved after the release is found. The history is brain's patient-history format (`as_of`,
 //! optional `birth`, and `events` that are measurements when they carry a
 //! `value` and a `unit`, events otherwise). A new checkup is appended by
 //! sending the whole history again with one more record; nothing is kept
@@ -29,10 +29,11 @@ use std::path::Path;
 
 use anyhow::{Context as _, Result};
 use serde_json::{json, Value as Json};
-use splinter_sdk::model::timeline::serving::{history_json, parse_history};
-use splinter_sdk::model::timeline::{read_jsonl, ForecastRequest, Subject, TimelineModel};
+use splinter_sdk::model::timeline::serving::history_json;
+use splinter_sdk::model::timeline::{install_directory, read_jsonl, ServedTimeline, Subject};
 use splinter_sdk::releases::CertifiedHorizon;
 use splinter_sdk::timeline::release::resolve_release;
+use splinter_sdk::timeline::train::{load_timeline_candidate, shape_of};
 use splinter_sdk::vocabulary::dataset::DatasetId;
 use splinter_sdk::vocabulary::digest::Digest;
 
@@ -143,18 +144,20 @@ pub fn certify(forecast: &mut Json, certified: &Certified) {
 }
 
 /// The forecast of `history` as brain serves it, as JSON, restricted to what
-/// the release certified ([`certify`]).
+/// the release certified ([`certify`]). The server refuses a history the
+/// format does not allow, naming the field.
 pub fn forecast(
-    model: &TimelineModel,
+    model: &ServedTimeline,
     history: &Json,
     horizons: &[f64],
     certified: &Certified,
 ) -> Result<Json> {
-    let history = parse_history(history)?;
-    let forecast = model
-        .forecast_history(&history, &ForecastRequest::new(horizons.iter().copied()))
+    let mut forecasts = model
+        .forecast(std::slice::from_ref(history), horizons)
         .context("forecasting the patient history")?;
-    let mut forecast = serde_json::to_value(&forecast)?;
+    let mut forecast = forecasts
+        .pop()
+        .context("the server answered no forecast for the patient history")?;
     certify(&mut forecast, certified);
     Ok(forecast)
 }
@@ -164,7 +167,7 @@ pub fn forecast(
 /// forecast is the same bit for bit and the duplicate is reported among the
 /// input warnings.
 pub fn compare(
-    model: &TimelineModel,
+    model: &ServedTimeline,
     subject: &Subject,
     checkup: &Checkup,
     horizons: &[f64],
@@ -205,7 +208,8 @@ pub fn predict(
         unpack(&stored.artifact, &dir)?;
     }
     // From here on, brain alone.
-    let model = TimelineModel::load(&dir)?;
+    let (_, candidate) = load_timeline_candidate(&ctx, &stored.manifest.candidate)?;
+    let model = install_directory(&ctx.brain()?, &dir, shape_of(&candidate))?;
     let split = run.split()?;
     let test = ctx.timeline_datasets().get(&DatasetId(
         Digest::parse(&split.report.test).map_err(anyhow::Error::msg)?,
@@ -221,7 +225,7 @@ pub fn predict(
     let mut report = compare(&model, subject, checkup, horizons, certified)?;
     report["release"] = json!(id.to_string());
     report["certified_horizons"] = json!(certified);
-    report["loaded_by"] = json!("brain TimelineModel::load on the unpacked file");
+    report["loaded_by"] = json!("the unpacked file, installed on a brain server");
     report["horizons"] = json!(horizons);
     Ok(report)
 }
@@ -229,26 +233,22 @@ pub fn predict(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use splinter_sdk::model::timeline::{synthetic, train_timeline, TimelineTraining};
-
-    /// The one device a test of this binary may have live at a time. The
-    /// NVIDIA driver deadlocks (every thread in futex wait, one spinning)
-    /// when many wgpu devices are created and destroyed concurrently, and
-    /// each training here builds its own; libtest runs tests in parallel.
-    static DEVICE_TURN: std::sync::Mutex<()> = std::sync::Mutex::new(());
+    use splinter_sdk::model::timeline::{synthesize, train_timeline, Shift, TimelineTraining};
 
     /// A tiny model trained on a cohort that states `sd` as the unit of its
-    /// first risk factor, and a subject of that cohort. Holds the device
-    /// turn until it is dropped, model first.
+    /// first risk factor, served by a brain on the CPU that lives as long as
+    /// the fixture, and a subject of that cohort.
     struct Fixture {
-        model: TimelineModel,
+        model: ServedTimeline,
         subject: Subject,
-        _turn: std::sync::MutexGuard<'static, ()>,
+        _dir: tempfile::TempDir,
+        _ctx: splinter_sdk::Context,
     }
 
     fn fixture() -> Fixture {
-        let turn = DEVICE_TURN.lock().unwrap_or_else(|e| e.into_inner());
-        let (mut all, _) = synthetic::population(300, 5);
+        let dir = tempfile::tempdir().unwrap();
+        let (ctx, brain) = crate::state::cpu_brain(dir.path());
+        let mut all = synthesize(&brain, 300, 5, Shift::default()).unwrap();
         for s in &mut all {
             for o in s.observations.iter_mut().filter(|o| o.var == "x1") {
                 o.unit = Some("sd".into());
@@ -262,11 +262,12 @@ mod tests {
         config.batch = 32;
         config.max_tokens = Some(16);
         config.eval_interval = 10;
-        let model = train_timeline(fit, rest, &config).unwrap().model;
+        let model = train_timeline(&brain, fit, rest, &config).unwrap().model;
         Fixture {
             model,
             subject: rest[0].clone(),
-            _turn: turn,
+            _dir: dir,
+            _ctx: ctx,
         }
     }
 
@@ -368,8 +369,8 @@ mod tests {
                 &[2.0],
                 &Certified::new(),
             )
-            .unwrap_err()
-            .to_string();
+            .unwrap_err();
+            let why = format!("{why:#}");
             assert!(why.contains("unit"), "{malformed:?}: {why}");
         }
         // A well-formed unit the model was not trained on is refused, never converted.

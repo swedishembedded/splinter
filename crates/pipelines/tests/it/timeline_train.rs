@@ -21,9 +21,9 @@ use crate::common;
 use common::timeline::{context, prepare, write_synthetic, ABSORBING, CODES};
 use splinter_core::terms::UsagePolicy;
 use splinter_data::split::Part;
-use splinter_model::timeline::{read_jsonl, TimelineModel, TimelineTraining};
+use splinter_model::timeline::{install_directory, read_jsonl, TimelineTraining};
 use splinter_pipelines::timeline::train::{
-    load_bundle, load_timeline_candidate, train_timeline_candidate, TimelineTrainRequest,
+    load_bundle, load_timeline_candidate, shape_of, train_timeline_candidate, TimelineTrainRequest,
 };
 
 fn small(seed: u64) -> TimelineTraining {
@@ -38,7 +38,7 @@ fn small(seed: u64) -> TimelineTraining {
 #[test]
 fn a_candidate_is_trained_on_training_units_only_packed_and_recorded() {
     let (scratch, ctx) = context("timeline-train");
-    let file = write_synthetic(&scratch.0, "cohort.jsonl", 500, 11);
+    let file = write_synthetic(&ctx, &scratch.0, "cohort.jsonl", 500, 11);
     let split = prepare(&ctx, &file, "cohort", UsagePolicy::Redistributable, 3);
     let request = TimelineTrainRequest::new(
         &split.train.to_string(),
@@ -78,16 +78,20 @@ fn a_candidate_is_trained_on_training_units_only_packed_and_recorded() {
         .readonly());
     assert!(c.round_trip_max_abs_diff <= 1e-6);
     let unpack = scratch.0.join("plain");
-    let loaded = load_bundle(&trained.checkpoint, &unpack, "model").unwrap();
+    let brain = ctx.brain().unwrap();
+    let loaded = load_bundle(&brain, &trained.checkpoint, &unpack, "model", shape_of(c)).unwrap();
     assert_eq!(loaded.codes(), CODES);
     let held = read_jsonl(&store.get(&split.validation).unwrap().path).unwrap();
-    let again = TimelineModel::load(unpack.join("model")).unwrap();
+    // The same files are the same model on the server: installed again, found.
+    let again = install_directory(&brain, &unpack.join("model"), shape_of(c)).unwrap();
+    assert_eq!(again.id(), loaded.id());
+    let horizon = [loaded.last_knot() / 2.0];
     let (a, b) = (
-        loaded.predict(&held[..5]).unwrap(),
-        again.predict(&held[..5]).unwrap(),
+        loaded.predict(&held[..5], &horizon).unwrap(),
+        again.predict(&held[..5], &horizon).unwrap(),
     );
     for (x, y) in a.iter().zip(&b) {
-        assert_eq!(x.cif("death:a", 5.0), y.cif("death:a", 5.0));
+        assert_eq!(x.cif("death:a", horizon[0]), y.cif("death:a", horizon[0]));
     }
 
     // Its record is found again by id and never rewritten.
@@ -98,7 +102,7 @@ fn a_candidate_is_trained_on_training_units_only_packed_and_recorded() {
 #[test]
 fn what_cannot_be_trained_from_is_refused_before_anything_is_kept() {
     let (scratch, ctx) = context("timeline-train-refused");
-    let file = write_synthetic(&scratch.0, "cohort.jsonl", 300, 12);
+    let file = write_synthetic(&ctx, &scratch.0, "cohort.jsonl", 300, 12);
     let split = prepare(&ctx, &file, "cohort", UsagePolicy::Redistributable, 3);
     let (t, v, x) = (
         split.train.to_string(),
@@ -149,7 +153,7 @@ fn what_cannot_be_trained_from_is_refused_before_anything_is_kept() {
 #[test]
 fn terms_that_do_not_permit_training_refuse_it_and_other_splits_do_not_mix() {
     let (scratch, ctx) = context("timeline-train-terms");
-    let file = write_synthetic(&scratch.0, "cohort.jsonl", 300, 13);
+    let file = write_synthetic(&ctx, &scratch.0, "cohort.jsonl", 300, 13);
     let unknown = prepare(&ctx, &file, "cohort", UsagePolicy::Unknown, 3);
     let why = train_timeline_candidate(
         &ctx,
@@ -165,7 +169,7 @@ fn terms_that_do_not_permit_training_refuse_it_and_other_splits_do_not_mix() {
 
     // Another seed, another split: its parts do not pair with these.
     let (scratch2, ctx2) = context("timeline-train-splits");
-    let file2 = write_synthetic(&scratch2.0, "cohort.jsonl", 300, 13);
+    let file2 = write_synthetic(&ctx2, &scratch2.0, "cohort.jsonl", 300, 13);
     let a = prepare(&ctx2, &file2, "cohort", UsagePolicy::Redistributable, 3);
     let b = prepare(&ctx2, &file2, "cohort", UsagePolicy::Redistributable, 4);
     assert_ne!(a.split, b.split);

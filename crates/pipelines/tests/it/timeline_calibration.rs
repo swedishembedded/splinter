@@ -19,8 +19,8 @@
 use crate::common;
 
 use common::timeline::{
-    context, evaluate, plan_for, prepare, train, train_calibrated, training, write_synthetic,
-    HORIZONS,
+    context, evaluate, plan_for, prepare, synthetic, train, train_calibrated, training,
+    write_synthetic, CODES, HORIZONS,
 };
 use splinter_core::digest::Digest;
 use splinter_core::terms::UsagePolicy;
@@ -31,20 +31,20 @@ use splinter_eval::timeline_metrics::{
     SERVE_MAX_ABS_DIFF, SERVE_NON_MONOTONE_CURVES,
 };
 use splinter_model::timeline::scoring::CalibrationBasis;
-use splinter_model::timeline::{read_jsonl, synthetic, CalibrationPlan};
+use splinter_model::timeline::{install_directory, read_jsonl, CalibrationPlan, Shift};
 use splinter_pipelines::timeline::data::{
     import_records, split_timeline, ImportRequest, SplitPlan, SplitRequest,
 };
 use splinter_pipelines::timeline::evaluate::Champion;
 use splinter_pipelines::timeline::serving::unpack_with_tar;
 use splinter_pipelines::timeline::train::{
-    train_timeline_candidate, TimelineTrainRequest, CALIBRATION_FILE, SUPPORT_FILE,
+    shape_of, train_timeline_candidate, TimelineTrainRequest, CALIBRATION_FILE, SUPPORT_FILE,
 };
 
 #[test]
 fn the_calibration_is_packed_with_the_weights_and_round_trips() {
     let (scratch, ctx) = context("timeline-calibration-pack");
-    let file = write_synthetic(&scratch.0, "cohort.jsonl", 4000, 31);
+    let file = write_synthetic(&ctx, &scratch.0, "cohort.jsonl", 4000, 31);
     let split = prepare(&ctx, &file, "cohort", UsagePolicy::Redistributable, 3);
     let trained = train_calibrated(&ctx, &split, training(60, 1));
     let c = &trained.candidate;
@@ -63,17 +63,23 @@ fn the_calibration_is_packed_with_the_weights_and_round_trips() {
         Digest::sha256_of(&std::fs::read(dir.join(CALIBRATION_FILE)).unwrap())
     );
 
-    // Plain brain reads it back: calibrated where the candidate says it is.
-    let model = splinter_model::timeline::TimelineModel::load(&dir).unwrap();
-    let loaded = model
-        .calibration()
-        .expect("the calibration loads beside the weights");
-    assert_eq!(loaded.validation_subjects, calibration.outcome.units);
+    // Plain brain serves it: calibrated where the candidate says it is.
+    let model = install_directory(&ctx.brain().unwrap(), &dir, shape_of(c)).unwrap();
+    let fitted: serde_json::Value =
+        serde_json::from_slice(&std::fs::read(dir.join(CALIBRATION_FILE)).unwrap()).unwrap();
+    assert_eq!(fitted["validation_subjects"], calibration.outcome.units);
     assert!(
         !calibration.outcome.calibrated.is_empty(),
         "{calibration:#?}"
     );
     let held = read_jsonl(&ctx.timeline_datasets().get(&split.validation).unwrap().path).unwrap();
+    let answered = model.predict(&held[..5], &HORIZONS).unwrap();
+    assert!(
+        answered.iter().any(|p| CODES
+            .iter()
+            .any(|code| p.calibrated_cif(code, HORIZONS[0]).is_some())),
+        "the calibration is served beside the weights"
+    );
     assert_eq!(
         calibration.outcome.units + calibration.early_stopping_units,
         held.len(),
@@ -89,7 +95,7 @@ fn the_calibration_is_packed_with_the_weights_and_round_trips() {
 #[test]
 fn a_horizon_left_uncalibrated_is_judged_raw_and_the_record_says_so() {
     let (scratch, ctx) = context("timeline-calibration-gap");
-    let file = write_synthetic(&scratch.0, "cohort.jsonl", 3000, 32);
+    let file = write_synthetic(&ctx, &scratch.0, "cohort.jsonl", 3000, 32);
     let split = prepare(&ctx, &file, "cohort", UsagePolicy::Redistributable, 3);
     let mut request = TimelineTrainRequest::new(
         &split.train.to_string(),
@@ -134,13 +140,18 @@ fn a_horizon_left_uncalibrated_is_judged_raw_and_the_record_says_so() {
 /// A cohort whose source `cycle-b` is the same hazards on much older subjects
 /// with a very different risk factor: a model trained on `cycle-a` has never
 /// seen anything like it.
-fn write_shifted(dir: &std::path::Path, n: usize, seed: u64) -> std::path::PathBuf {
+fn write_shifted(
+    ctx: &splinter_orchestrator::Context,
+    dir: &std::path::Path,
+    n: usize,
+    seed: u64,
+) -> std::path::PathBuf {
     let mut lines = Vec::new();
     for (source, shift) in [
-        ("cycle-a", synthetic::Shift::default()),
-        ("cycle-b", synthetic::Shift { age: 30.0, x1: 6.0 }),
+        ("cycle-a", Shift::default()),
+        ("cycle-b", Shift { age: 30.0, x1: 6.0 }),
     ] {
-        let (subjects, _) = synthetic::population_shifted(n, seed, shift);
+        let subjects = synthetic(ctx, n, seed, shift);
         for (i, s) in subjects.iter().enumerate() {
             let mut line = serde_json::to_value(s).unwrap();
             line["subject_id"] = format!("{source}-{}", s.subject_id).into();
@@ -157,8 +168,8 @@ fn write_shifted(dir: &std::path::Path, n: usize, seed: u64) -> std::path::PathB
 
 #[test]
 fn a_model_whose_test_units_lie_outside_its_support_fails_serving_correctness() {
-    let (scratch, ctx) = context("timeline-serving-ood");
-    let file = write_shifted(&scratch.0, 1500, 33);
+    let (scratch, ctx) = context("timeline-calibration-ood");
+    let file = write_shifted(&ctx, &scratch.0, 1500, 33);
     import_records(
         &ctx,
         &ImportRequest {

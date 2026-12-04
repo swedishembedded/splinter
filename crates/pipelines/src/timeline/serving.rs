@@ -34,11 +34,12 @@ use splinter_model::timeline::probe::{
     max_abs_difference, max_abs_difference_optional, probe_calibrated, probe_values,
 };
 use splinter_model::timeline::serving::{measure_serving, ServingMeasured, ServingSpec};
-use splinter_model::timeline::{Subject, TimelineModel};
+use splinter_model::timeline::{install_directory, ServedTimeline, Subject};
+use splinter_model::BrainEndpoints;
 use splinter_orchestrator::error::OrchestratorError;
 
 use super::records::TimelineCandidate;
-use super::train::lift;
+use super::train::{lift, shape_of};
 
 /// What the serving check measured, kept in the evaluation record.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -92,7 +93,7 @@ pub fn unpack_with_tar(bundle: &Path, dest: &Path) -> Result<Vec<String>, Orches
 /// probe units are not among `early_stopping` or the two disagree in shape.
 fn probe_difference(
     record: &TimelineCandidate,
-    served: &TimelineModel,
+    served: &ServedTimeline,
     early_stopping: &[Subject],
 ) -> Result<Option<f64>, OrchestratorError> {
     let probe: Vec<Subject> = record
@@ -116,19 +117,41 @@ fn probe_difference(
     Ok((!raw.is_nan() && !calibrated.is_nan()).then(|| raw.max(calibrated)))
 }
 
-/// Measures the serving of `record`'s packed `bundle`: unpacked into a fresh
-/// `dest`, loaded by plain brain and held against `scored` (the model whose
-/// numbers the evaluation reports) on `test`, and against the model as
+/// What [`check_serving`] measures: `record`'s packed `bundle`, unpacked into
+/// a fresh `dest` and installed on `brain`, held against `scored` (the model
+/// whose numbers the evaluation reports) on `test`, and against the model as
 /// trained on the probe units among `early_stopping`.
-pub fn check_serving(
-    record: &TimelineCandidate,
-    bundle: &Path,
-    dest: &Path,
-    scored: &TimelineModel,
-    test: &[Subject],
-    early_stopping: &[Subject],
-    horizons: &[f64],
-) -> Result<ServingCheck, OrchestratorError> {
+pub struct ServingRequest<'a> {
+    /// The brain server the unpacked file is installed on.
+    pub brain: &'a BrainEndpoints,
+    /// The candidate whose file is checked.
+    pub record: &'a TimelineCandidate,
+    /// The packed file.
+    pub bundle: &'a Path,
+    /// A fresh directory the file is unpacked into.
+    pub dest: &'a Path,
+    /// The model the evaluation scored.
+    pub scored: &'a ServedTimeline,
+    /// The held-out units the two are compared on.
+    pub test: &'a [Subject],
+    /// The early-stopping units, among which the probe units are found.
+    pub early_stopping: &'a [Subject],
+    /// The horizons the curves are checked at.
+    pub horizons: &'a [f64],
+}
+
+/// Measures the serving of the packed file `request` names.
+pub fn check_serving(request: &ServingRequest<'_>) -> Result<ServingCheck, OrchestratorError> {
+    let ServingRequest {
+        brain,
+        record,
+        bundle,
+        dest,
+        scored,
+        test,
+        early_stopping,
+        horizons,
+    } = *request;
     let files = unpack_with_tar(bundle, dest)?;
     let mut packed = record.files.clone();
     packed.sort();
@@ -137,7 +160,7 @@ pub fn check_serving(
             "the unpacked file holds {files:?} but the candidate was packed with {packed:?}"
         )));
     }
-    let served = TimelineModel::load(dest).map_err(|e| lift(e.into()))?;
+    let served = install_directory(brain, dest, shape_of(record)).map_err(lift)?;
     Ok(ServingCheck {
         files,
         probe_max_abs_diff: probe_difference(record, &served, early_stopping)?,

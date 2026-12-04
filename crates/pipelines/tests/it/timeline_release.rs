@@ -26,7 +26,9 @@ use common::timeline::{
 use splinter_core::terms::{Distribution, UsagePolicy};
 use splinter_data::split::Part;
 use splinter_model::timeline::scoring::CalibrationBasis;
-use splinter_model::timeline::{read_jsonl, TimelineModel};
+use splinter_model::timeline::{
+    install_directory, read_jsonl, AtRisk, ModelShape, ServedTimeline, Subject,
+};
 use splinter_orchestrator::releases::ArtifactKind;
 use splinter_pipelines::release::rollback;
 use splinter_pipelines::timeline::evaluate::{
@@ -48,8 +50,13 @@ fn release_request(
     }
 }
 
-/// An unpacked release, loaded by plain brain: the file is a plain ustar.
-fn plain_load(file: &std::path::Path, into: &std::path::Path) -> TimelineModel {
+/// An unpacked release, installed on plain brain: the file is a plain ustar,
+/// and the server that serves it answers for a bare subject.
+fn plain_load(
+    brain: &splinter_model::BrainEndpoints,
+    file: &std::path::Path,
+    into: &std::path::Path,
+) -> ServedTimeline {
     std::fs::create_dir_all(into).unwrap();
     let status = std::process::Command::new("tar")
         .arg("-xf")
@@ -59,7 +66,29 @@ fn plain_load(file: &std::path::Path, into: &std::path::Path) -> TimelineModel {
         .status()
         .unwrap();
     assert!(status.success());
-    TimelineModel::load(into).unwrap()
+    let shape = ModelShape {
+        codes: ["death:a", "death:b", "onset"].map(String::from).to_vec(),
+        knots: vec![0.0, 10.0],
+        calibrated: false,
+    };
+    let model = install_directory(brain, into, shape).unwrap();
+    let bare = Subject {
+        subject_id: "bare".into(),
+        group_id: None,
+        weight: 1.0,
+        source: "test".into(),
+        entry: 50.0,
+        calendar_at_entry: 2000.0,
+        observations: Vec::new(),
+        events: Vec::new(),
+        at_risk: vec![AtRisk {
+            code: "*".into(),
+            from: 50.0,
+            to: 60.0,
+        }],
+    };
+    assert!(model.predict(&[bare], &[5.0]).is_ok());
+    model
 }
 
 #[test]
@@ -68,9 +97,15 @@ fn a_better_candidate_is_released_and_a_worse_one_is_rejected_and_recorded() {
         let (scratch, ctx) = context("timeline-release");
         // An earlier cohort that recorded the conventional factors only, and the
         // cohort that took the new measurements.
-        let earlier =
-            write_synthetic_without(&scratch.0, "earlier.jsonl", CONVENTIONAL, 43, &["x1", "x2"]);
-        let later = write_synthetic(&scratch.0, "later.jsonl", FULL, 42);
+        let earlier = write_synthetic_without(
+            &ctx,
+            &scratch.0,
+            "earlier.jsonl",
+            CONVENTIONAL,
+            43,
+            &["x1", "x2"],
+        );
+        let later = write_synthetic(&ctx, &scratch.0, "later.jsonl", FULL, 42);
         let on_earlier = prepare(
             &ctx,
             &earlier,
@@ -211,6 +246,7 @@ fn a_better_candidate_is_released_and_a_worse_one_is_rejected_and_recorded() {
         assert_eq!(rejections[0].champion, Some(second_id.clone()));
         assert!(ctx.releases().of_candidate(&bad.id).unwrap().is_none());
         plain_load(
+            &ctx.brain().unwrap(),
             &ctx.releases().get(&second_id).unwrap().artifact,
             &scratch.0.join("in-place"),
         );
@@ -247,6 +283,7 @@ fn a_better_candidate_is_released_and_a_worse_one_is_rejected_and_recorded() {
         rollback(&ctx, ALIAS).unwrap();
         assert_eq!(ctx.releases().alias(ALIAS).unwrap(), Some(first_id.clone()));
         plain_load(
+            &ctx.brain().unwrap(),
             &ctx.releases().get(&first_id).unwrap().artifact,
             &scratch.0.join("rolled-back"),
         );
@@ -282,7 +319,7 @@ fn a_better_candidate_is_released_and_a_worse_one_is_rejected_and_recorded() {
 fn the_released_file_loads_in_plain_brain_and_a_new_checkup_changes_the_risk() {
     bounded(DEADLINE, || {
         let (scratch, ctx) = context("timeline-plain");
-        let file = write_synthetic(&scratch.0, "cohort.jsonl", FULL, 22);
+        let file = write_synthetic(&ctx, &scratch.0, "cohort.jsonl", FULL, 22);
         let split = prepare(&ctx, &file, "cohort", UsagePolicy::Redistributable, 3);
         let baseline = train(&ctx, &split, training(3, 1));
         let candidate = train(&ctx, &split, training(STEPS, 1));
@@ -301,12 +338,12 @@ fn the_released_file_loads_in_plain_brain_and_a_new_checkup_changes_the_risk() {
         let artifact = released.artifact.clone().unwrap();
 
         // Plain brain, no Splinter: a ustar file, unpacked by tar, loaded by brain.
-        let model = plain_load(&artifact, &scratch.0.join("plain"));
+        let model = plain_load(&ctx.brain().unwrap(), &artifact, &scratch.0.join("plain"));
         let held =
             read_jsonl(&ctx.timeline_datasets().get(&split.validation).unwrap().path).unwrap();
         let history = held[0].clone();
         let before = model
-            .predict(std::slice::from_ref(&history))
+            .predict(std::slice::from_ref(&history), &[5.0])
             .unwrap()
             .remove(0);
 
@@ -329,7 +366,7 @@ fn the_released_file_loads_in_plain_brain_and_a_new_checkup_changes_the_risk() {
             to: checkup + 10.0,
         }];
         let after = model
-            .predict(std::slice::from_ref(&later))
+            .predict(std::slice::from_ref(&later), &[5.0])
             .unwrap()
             .remove(0);
         let changed = ["death:a", "death:b", "onset"]
@@ -346,7 +383,7 @@ fn the_released_file_loads_in_plain_brain_and_a_new_checkup_changes_the_risk() {
 fn data_whose_terms_forbid_it_is_not_released_unrestricted() {
     bounded(DEADLINE, || {
         let (scratch, ctx) = context("timeline-terms");
-        let file = write_synthetic(&scratch.0, "cohort.jsonl", CONVENTIONAL, 23);
+        let file = write_synthetic(&ctx, &scratch.0, "cohort.jsonl", CONVENTIONAL, 23);
         let split = prepare(&ctx, &file, "cohort", UsagePolicy::ResearchOnly, 3);
         let baseline = train(&ctx, &split, training(3, 1));
         let candidate = train(&ctx, &split, training(STEPS, 1));
@@ -390,8 +427,8 @@ fn data_whose_terms_forbid_it_is_not_released_unrestricted() {
 #[test]
 fn units_that_are_not_held_out_are_refused_before_scoring() {
     bounded(DEADLINE, || {
-        let (scratch, ctx) = context("timeline-units");
-        let file = write_synthetic(&scratch.0, "cohort.jsonl", 600, 24);
+        let (scratch, ctx) = context("timeline-release-units");
+        let file = write_synthetic(&ctx, &scratch.0, "cohort.jsonl", 600, 24);
         let a = prepare(&ctx, &file, "cohort", UsagePolicy::Redistributable, 3);
         let b = prepare(&ctx, &file, "cohort", UsagePolicy::Redistributable, 4);
         let on_a = train(&ctx, &a, training(20, 1));

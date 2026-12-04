@@ -17,14 +17,16 @@ use anyhow::{bail, Context, Result};
 use serde::{Deserialize, Serialize};
 use splinter_sdk::data::frozen::Ledger;
 use splinter_sdk::data::partition::{partition, units_from_json_lines, Partition, PartitionSpec};
-use splinter_sdk::model::timeline::{read_jsonl, Subject, TimelineModel};
+use splinter_sdk::model::timeline::{read_jsonl, ServedTimeline, Subject};
+use splinter_sdk::model::BrainEndpoints;
 use splinter_sdk::vocabulary::digest::Digest;
 use splinter_sdk::vocabulary::terms::{Terms, Use};
 
 use crate::build::{subject, CycleCounts, Design, CODES};
 use crate::experiment::{fit, Arm, RunInfo, Training, STEPS};
+use crate::forecast::predict;
 use crate::intervals::{ten_year, Intervals};
-use crate::metrics::{evaluate, ibs_terms, Horizons, Metrics};
+use crate::metrics::{evaluate, ibs_terms, Horizons, Metrics, Outlook};
 use crate::nhanes::{mortality, mortality_file, Cycle, CYCLES};
 
 const TIMELINES: &str = "timelines.jsonl";
@@ -128,7 +130,6 @@ pub fn build(nhanes: &Path, mortality_dir: &Path, out: &Path) -> Result<()> {
                     if input_after_entry(&s) {
                         bail!("{}: an input lies after the examination", s.subject_id);
                     }
-                    s.validate().map_err(anyhow::Error::msg)?;
                     counts.subjects += 1;
                     counts.with_diet += usize::from(!days.is_empty());
                     for e in s.events.iter().filter(|e| e.t > s.entry) {
@@ -407,10 +408,11 @@ pub(crate) struct Scored {
     pub(crate) run: Run,
     test: Vec<Subject>,
     preds: Vec<splinter_sdk::model::timeline::Prediction>,
-    model: TimelineModel,
+    model: ServedTimeline,
 }
 
 pub(crate) fn run_one(
+    brain: &BrainEndpoints,
     f: &Frozen,
     arm: Arm,
     seed: u64,
@@ -426,14 +428,14 @@ pub(crate) fn run_one(
         train
     };
     let refs: Vec<&Subject> = train.iter().collect();
-    let (model, info, held) = fit(arm, &refs, &Training { seed, steps: STEPS })?;
+    let (model, info, held) = fit(brain, arm, &refs, &Training { seed, steps: STEPS })?;
     let test: Vec<Subject> = test_ids
         .iter()
         .map(|id| arm.view(&f.subjects[*id]))
         .collect();
-    let preds = model.predict(&test)?;
+    let preds = predict(&model, &test)?;
     let metrics = evaluate(&test, &preds, &f.horizons);
-    let intervals_10 = ten_year(&held, &model.predict(&held)?, &test, &preds, &f.horizons);
+    let intervals_10 = ten_year(&held, &predict(&model, &held)?, &test, &preds, &f.horizons);
     let run = Run {
         arm,
         seed,
@@ -458,6 +460,7 @@ pub(crate) fn run_one(
 
 /// Train and score `arm` on the folds asked for (all by default).
 pub fn cv(
+    brain: &BrainEndpoints,
     data: &Path,
     arm: Arm,
     seed: u64,
@@ -489,7 +492,7 @@ pub fn cv(
                 continue;
             }
             let (train, test) = f.partition.fold(r, k);
-            let mut run = run_one(&f, arm, seed, &train, &test, permuted)?.run;
+            let mut run = run_one(brain, &f, arm, seed, &train, &test, permuted)?.run;
             run.fold = Some((r, k));
             let m = &run.metrics;
             println!(
@@ -532,7 +535,13 @@ pub fn locked_split(f: &Frozen) -> (Vec<&str>, Vec<&str>) {
 }
 
 /// Train on everything but the locked test and score the locked test.
-pub fn final_test(data: &Path, arm: Arm, seed: u64, reason: Option<&str>) -> Result<()> {
+pub fn final_test(
+    brain: &BrainEndpoints,
+    data: &Path,
+    arm: Arm,
+    seed: u64,
+    reason: Option<&str>,
+) -> Result<()> {
     let f = frozen(data)?;
     require_training(&nhanes_terms())?;
     let name = format!("{}-s{seed}-locked.json", arm.name());
@@ -545,14 +554,14 @@ pub fn final_test(data: &Path, arm: Arm, seed: u64, reason: Option<&str>) -> Res
         test: test_subjects,
         preds,
         model,
-    } = run_one(&f, arm, seed, &train, &test, false)?;
+    } = run_one(brain, &f, arm, seed, &train, &test, false)?;
     run.reason = reason.map(str::to_string);
     let detail = LockedDetail {
         ibs_terms: ibs_terms(&test_subjects, &preds, &f.horizons),
         risk_10: test_subjects
             .iter()
             .zip(&preds)
-            .map(|(s, p)| (s.subject_id.clone(), 1.0 - p.survival(10.0)))
+            .map(|(s, p)| (s.subject_id.clone(), 1.0 - Outlook::survival(p, 10.0)))
             .collect(),
     };
     let detail_path = data
@@ -579,16 +588,17 @@ struct ModelManifest<'a> {
     files: Vec<(String, String)>,
 }
 
-/// Save the final model of `run` (recorded as `run_name`) where a server
-/// reads it (`BRAIN_HORIZON_DIR`, `brain horizon predict --weights`), with
+/// Save the final model of `run` (recorded as `run_name`) as the directory
+/// of files a brain server installs (or `brain horizon predict --weights`
+/// reads), fetched from the server that trained it, with
 /// a manifest of its provenance and file digests. A model saved for the same
 /// run name is replaced only together with that run's record.
-fn save_model(data: &Path, run_name: &str, model: &TimelineModel, run: &Run) -> Result<()> {
+fn save_model(data: &Path, run_name: &str, model: &ServedTimeline, run: &Run) -> Result<()> {
     let dir = data.join("runs").join(run_name.replace(".json", "-model"));
     if dir.exists() {
         std::fs::remove_dir_all(&dir).with_context(|| format!("replacing {}", dir.display()))?;
     }
-    model.save(&dir)?;
+    model.fetch_files(&dir)?;
     let mut files = Vec::new();
     let mut entries: Vec<_> = std::fs::read_dir(&dir)?.collect::<std::io::Result<_>>()?;
     entries.sort_by_key(std::fs::DirEntry::file_name);

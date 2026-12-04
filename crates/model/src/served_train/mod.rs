@@ -283,6 +283,30 @@ fn job_error(error: job::JobError, attempt_dir: &Path) -> PolicyError {
     }
 }
 
+/// One synchronous action of a served model (`POST /v1/run`) with the call `body`, asked of the endpoint `pin`
+/// selects first, and its result (`outputs` and `blobs`); the reason on failure.
+///
+/// # Errors
+/// No endpoint answered, or the service refused or cancelled the call.
+pub(crate) fn call_action(
+    brain: &BrainEndpoints,
+    pin: &[u8],
+    body: &Value,
+) -> Result<Value, String> {
+    job::call(
+        brain.urls(),
+        brain.key(),
+        brain.refused_wait(),
+        brain.pin(pin),
+        body,
+    )
+    .map_err(|e| match e {
+        job::JobError::Transport(url, reason) => format!("{url}: {reason}"),
+        job::JobError::Failed(reason) => reason,
+        job::JobError::Cancelled(_) => "cancelled".into(),
+    })
+}
+
 /// Runs the job `target` (`brain/train`'s `train`, `init_model`, `pretrain`,
 /// `full_train`, ...) with `params` on the endpoints, calling `on_frame` with
 /// every step frame, and returns its report; how it ended maps to a
@@ -300,7 +324,33 @@ pub fn run_action(
     cancel: Option<&sven_sdk::CancelToken>,
     on_frame: &mut dyn FnMut(&Value),
 ) -> Result<Value, PolicyError> {
-    let first = brain.pin(&seed.to_le_bytes());
+    run_action_pinned(
+        brain,
+        attempt_dir,
+        &seed.to_le_bytes(),
+        target,
+        params,
+        cancel,
+        on_frame,
+    )
+}
+
+/// [`run_action`] for a job that draws nothing: `pin` (the model or the name
+/// the job is about) picks which endpoint is asked first, so every call about
+/// the same thing goes to the same one.
+///
+/// # Errors
+/// The job was cancelled, failed or refused, or no endpoint answered.
+pub fn run_action_pinned(
+    brain: &BrainEndpoints,
+    attempt_dir: &Path,
+    pin: &[u8],
+    target: JobTarget<'_>,
+    params: &Value,
+    cancel: Option<&sven_sdk::CancelToken>,
+    on_frame: &mut dyn FnMut(&Value),
+) -> Result<Value, PolicyError> {
+    let first = brain.pin(pin);
     job::run(
         brain.urls(),
         brain.key(),

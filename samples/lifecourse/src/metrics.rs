@@ -30,8 +30,10 @@ use crate::build::CODES;
 
 /// What the metrics ask of a model's prediction for one subject: the
 /// all-cause survival and the cumulative incidence of one cause, at any time
-/// since the examination. Brain's [`Prediction`] answers it, and so does a
-/// prediction file written by another program ([`crate::external`]).
+/// since the examination. A served model's [`Prediction`] answers it at the
+/// times [`crate::forecast::predict`] asked for (every time the scoring
+/// reads), and so does a prediction file written by another program
+/// ([`crate::external`]) at any time.
 pub trait Outlook {
     /// Probability of no death by `t` years.
     fn survival(&self, t: f64) -> f64;
@@ -43,9 +45,15 @@ pub trait Outlook {
 impl Outlook for Prediction {
     fn survival(&self, t: f64) -> f64 {
         Prediction::survival(self, t)
+            .unwrap_or_else(|| unreachable!("survival at {t} was not asked of the model"))
     }
     fn cause_cif(&self, code: &str, t: f64) -> Option<f64> {
-        self.cif(code, t)
+        // An unknown code is the model giving no cause-specific incidence; a
+        // time that was not asked is a bug in what was asked.
+        self.has_cause(code).then(|| {
+            self.cif(code, t)
+                .unwrap_or_else(|| unreachable!("incidence at {t} was not asked of the model"))
+        })
     }
 }
 

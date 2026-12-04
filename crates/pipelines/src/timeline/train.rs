@@ -29,12 +29,14 @@
 //! validation part, and terms that do not permit training; it certifies,
 //! with the split's own ledger, that what was fitted consumed training units
 //! only. The training algorithm is brain's: this stage hands brain the
-//! subjects and the configuration ([`splinter_model::timeline`]).
+//! subjects and the configuration to brain's training service
+//! ([`splinter_model::timeline`]).
 //!
-//! The trained directory is packed deterministically into one file
-//! ([`splinter_store::bundle`]) and the stage proves the round trip before it
-//! keeps anything: the file is unpacked, loaded by plain brain and must
-//! predict what the model as trained predicted. The file is kept as an
+//! The trained model's checkpoint comes back from the service as a directory of
+//! files, which is packed deterministically into one file
+//! ([`splinter_store::bundle`]); the stage proves the round trip before it
+//! keeps anything: the file is unpacked, installed on a plain brain server
+//! and must predict what the model as trained predicted. The file is kept as an
 //! immutable content-addressed artifact and its record - configuration,
 //! split, fit certificate, episodes, source files, seed, commits, the probe a
 //! release is later held to - as an immutable document. A candidate is never
@@ -53,9 +55,10 @@ use splinter_model::timeline::probe::{
     max_abs_difference, max_abs_difference_optional, probe_calibrated, probe_values,
 };
 use splinter_model::timeline::{
-    brain_revision, calibrate_timeline, read_jsonl, train_timeline, CalibrationPlan, Subject,
-    TimelineError, TimelineModel, TimelineTraining,
+    brain_revision, calibrate_timeline, install_directory, read_jsonl, train_timeline,
+    CalibrationPlan, ModelShape, ServedTimeline, Subject, TimelineError, TimelineTraining,
 };
+use splinter_model::BrainEndpoints;
 use splinter_orchestrator::context::Context;
 use splinter_orchestrator::error::OrchestratorError;
 use splinter_store::artifacts::ArtifactSpec;
@@ -66,7 +69,7 @@ use super::records::{
 };
 
 /// The file brain writes a calibration to, beside the weights.
-pub const CALIBRATION_FILE: &str = "calibration.json";
+pub use splinter_model::timeline::calibration::CALIBRATION_FILE;
 /// The file brain records the training support in, beside the weights.
 pub const SUPPORT_FILE: &str = "support.json";
 /// The fewest validation units a calibration is fitted on, when the
@@ -223,16 +226,31 @@ fn probe_horizons(config: &TimelineTraining, calibration: Option<&CalibrationPla
     horizons
 }
 
+/// What a candidate's record says of its model: what a server is told of it
+/// when its file is installed.
+#[must_use]
+pub fn shape_of(record: &TimelineCandidate) -> ModelShape {
+    ModelShape {
+        codes: record.config.codes.clone(),
+        knots: record.config.knots.clone().unwrap_or_default(),
+        calibrated: record.calibration.is_some(),
+    }
+}
+
 /// Loads the model packed in `bundle` the way a consumer does: unpacked into
-/// a new directory under `scratch`, then loaded by plain brain.
+/// a new directory under `scratch`, then installed on a plain brain server,
+/// which serves it. The same file is the same model there: loaded again, it is
+/// found.
 pub fn load_bundle(
+    brain: &BrainEndpoints,
     bundle: &Path,
     scratch: &Path,
     name: &str,
-) -> Result<TimelineModel, OrchestratorError> {
+    shape: ModelShape,
+) -> Result<ServedTimeline, OrchestratorError> {
     let dir = scratch.join(name);
     unpack_directory(bundle, &dir)?;
-    TimelineModel::load(&dir).map_err(|e| lift(e.into()))
+    install_directory(brain, &dir, shape).map_err(lift)
 }
 
 /// How many of `len` validation units the calibration takes: `wanted` when
@@ -335,8 +353,8 @@ pub fn train_timeline_candidate(
             "training is refused: {why}"
         )));
     }
-    let train = read_jsonl(&train_part.path).map_err(|e| lift(e.into()))?;
-    let held = read_jsonl(&held_part.path).map_err(|e| lift(e.into()))?;
+    let train = read_jsonl(&train_part.path).map_err(lift)?;
+    let held = read_jsonl(&held_part.path).map_err(lift)?;
     for (name, subjects, part) in [
         ("training", &train, Part::Train),
         ("validation", &held, Part::Validation),
@@ -371,15 +389,19 @@ pub fn train_timeline_candidate(
         Some(_) => divide_validation(&held, request.calibration_units)?,
         None => (held.clone(), Vec::new()),
     };
-    let mut trained = train_timeline(&train, &early, &request.config).map_err(lift)?;
-    let calibration_outcome = request
-        .calibration
-        .as_ref()
-        .map(|plan| calibrate_timeline(&mut trained.model, &calibration_units, plan).map_err(lift))
-        .transpose()?;
+    let brain = ctx.brain()?;
+    let trained = train_timeline(&brain, &train, &early, &request.config).map_err(lift)?;
+    let (model, calibration_outcome) = match &request.calibration {
+        Some(plan) => {
+            let (model, outcome) =
+                calibrate_timeline(&trained.model, &calibration_units, plan).map_err(lift)?;
+            (model, Some(outcome))
+        }
+        None => (trained.model.clone(), None),
+    };
     let scratch = Scratch::new(ctx, "train")?;
     let saved = scratch.0.join("saved");
-    trained.model.save(&saved).map_err(|e| lift(e.into()))?;
+    model.fetch_files(&saved).map_err(lift)?;
     let bundle = scratch.0.join("checkpoint.bundle");
     let packed = pack_directory(&saved, &bundle)?;
     let calibration = calibration_outcome
@@ -417,12 +439,17 @@ pub fn train_timeline_candidate(
         .collect();
     let horizons = probe_horizons(&trained.config, request.calibration.as_ref());
     let codes = &trained.config.codes;
-    let as_trained =
-        probe_values(&trained.model, &probe_subjects, codes, &horizons).map_err(lift)?;
-    let reloaded = load_bundle(&bundle, &scratch.0, "round-trip")?;
+    let as_trained = probe_values(&model, &probe_subjects, codes, &horizons).map_err(lift)?;
+    let reloaded = load_bundle(
+        &brain,
+        &bundle,
+        &scratch.0,
+        "round-trip",
+        model.shape().clone(),
+    )?;
     let from_file = probe_values(&reloaded, &probe_subjects, codes, &horizons).map_err(lift)?;
     let calibrated_as_trained =
-        probe_calibrated(&trained.model, &probe_subjects, codes, &horizons).map_err(lift)?;
+        probe_calibrated(&model, &probe_subjects, codes, &horizons).map_err(lift)?;
     let calibrated_from_file =
         probe_calibrated(&reloaded, &probe_subjects, codes, &horizons).map_err(lift)?;
     let raw_diff = max_abs_difference(&as_trained, &from_file);
@@ -482,7 +509,7 @@ pub fn train_timeline_candidate(
         },
         calibration,
         round_trip_max_abs_diff: round_trip,
-        brain_commit: brain_revision().map(str::to_owned),
+        brain_commit: brain_revision(&brain),
         splinter_commit: request.splinter_commit.clone(),
     };
     let id = candidate.id().map_err(|e| {
@@ -532,14 +559,21 @@ pub fn load_timeline_candidate(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use splinter_model::timeline::synthetic;
 
     fn grouped(n: usize) -> Vec<Subject> {
-        let mut subjects = synthetic::population(n, 4).0;
-        for (i, s) in subjects.iter_mut().enumerate() {
-            s.group_id = Some(format!("household-{}", i / 3));
-        }
-        subjects
+        (0..n)
+            .map(|i| Subject {
+                subject_id: format!("s{i}"),
+                group_id: Some(format!("household-{}", i / 3)),
+                weight: 1.0,
+                source: "test".into(),
+                entry: 50.0,
+                calendar_at_entry: 2000.0,
+                observations: Vec::new(),
+                events: Vec::new(),
+                at_risk: Vec::new(),
+            })
+            .collect()
     }
 
     fn ids(part: &[Subject]) -> std::collections::HashSet<String> {

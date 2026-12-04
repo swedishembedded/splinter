@@ -11,16 +11,21 @@
 //! brain's survival arithmetic; the candidate-minus-champion differences
 //! carry clustered bootstrap intervals; a horizon with too few events is
 //! absent, never zero; scoring is reproducible and refuses a mismatch of
-//! units. Trains small models: run under the device lock.
+//! units. Trains small models on a brain server on the CPU.
 #![allow(clippy::unwrap_used)]
 
+use crate::common;
+
+use common::timeline::{context, synthetic};
 use splinter_eval::timeline_metrics::{arm_events, arm_metric, diff_metric, Arm, NLL_DIFF};
 use splinter_model::timeline::scoring::{
     compare, predict_arm, CalibrationBasis, Comparison, ScoreSpec, Subgroup, SubgroupRule,
 };
 use splinter_model::timeline::{
-    calibrate_timeline, synthetic, train_timeline, CalibrationPlan, Subject, TimelineTraining,
+    calibrate_timeline, train_timeline, CalibrationKind, CalibrationPlan, ServedTimeline, Shift,
+    Subject, TimelineTraining,
 };
+use splinter_orchestrator::Context;
 
 const CODES: [&str; 3] = ["death:a", "death:b", "onset"];
 
@@ -43,24 +48,41 @@ fn spec(horizons: Vec<f64>) -> ScoreSpec {
 }
 
 struct Fixture {
+    /// Keeps the brain server the models live on running.
+    _ctx: Context,
     test: Vec<Subject>,
-    champion: splinter_model::timeline::TimelineModel,
-    candidate: splinter_model::timeline::TimelineModel,
+    champion: ServedTimeline,
+    candidate: ServedTimeline,
 }
 
-fn fixture() -> Fixture {
-    let (all, _) = synthetic::population(1200, 7);
+fn trained(
+    ctx: &Context,
+    train: &[Subject],
+    held: &[Subject],
+    steps: u32,
+    seed: u64,
+) -> ServedTimeline {
+    train_timeline(&ctx.brain().unwrap(), train, held, &training(steps, seed))
+        .unwrap()
+        .model
+}
+
+fn fixture(name: &str) -> (common::Scratch, Fixture) {
+    let (scratch, ctx) = context(name);
+    let all = synthetic(&ctx, 1200, 7, Shift::default());
     let (train, rest) = all.split_at(700);
     let (held, test) = rest.split_at(150);
-    let champion = train_timeline(train, held, &training(5, 1)).unwrap().model;
-    let candidate = train_timeline(train, held, &training(300, 1))
-        .unwrap()
-        .model;
-    Fixture {
-        test: test.to_vec(),
-        champion,
-        candidate,
-    }
+    let champion = trained(&ctx, train, held, 5, 1);
+    let candidate = trained(&ctx, train, held, 300, 1);
+    (
+        scratch,
+        Fixture {
+            _ctx: ctx,
+            test: test.to_vec(),
+            champion,
+            candidate,
+        },
+    )
 }
 
 fn run(f: &Fixture, spec: &ScoreSpec) -> Comparison {
@@ -71,7 +93,7 @@ fn run(f: &Fixture, spec: &ScoreSpec) -> Comparison {
 
 #[test]
 fn scoring_is_measured_paired_reproducible_and_absent_where_unmeasured() {
-    let f = fixture();
+    let (_scratch, f) = fixture("timeline-scoring-paired");
     let spec = spec(vec![3.0, 6.0]);
     let first = run(&f, &spec);
     let second = run(&f, &spec);
@@ -103,7 +125,7 @@ fn scoring_is_measured_paired_reproducible_and_absent_where_unmeasured() {
         let name = arm_metric(Arm::Candidate, "death:a", Some(6.0), metric);
         assert!(evidence.values[&name].is_finite(), "{name}");
     }
-    let whole = f64::from(f.candidate.event_nll(&f.test).unwrap());
+    let whole = f.candidate.event_nll(&f.test).unwrap();
     assert!(
         (first.candidate.event_nll - whole).abs() < 1e-3,
         "{} vs {whole}",
@@ -133,7 +155,7 @@ fn scoring_is_measured_paired_reproducible_and_absent_where_unmeasured() {
 
 #[test]
 fn the_same_model_has_a_zero_difference_and_a_mismatch_is_refused() {
-    let f = fixture();
+    let (_scratch, f) = fixture("timeline-scoring-same");
     let mut spec = spec(vec![4.0]);
     spec.subgroups = vec![Subgroup {
         name: "group_b".into(),
@@ -164,10 +186,11 @@ fn the_same_model_has_a_zero_difference_and_a_mismatch_is_refused() {
 #[test]
 fn brains_evaluation_of_a_code_is_what_the_union_view_computes_independently() {
     // With one absorbing code the union of absorbing codes is that code, so
-    // brain's own numbers for it (`TimelineModel::evaluate`, which scores the
+    // brain's own numbers for it (the served model's `eval`, which scores the
     // outcome codes) and this crate's independent computation (which scores
     // the union) must be the same numbers.
-    let (all, _) = synthetic::population(1200, 7);
+    let (_scratch, ctx) = context("timeline-scoring-union");
+    let all = synthetic(&ctx, 1200, 7, Shift::default());
     let (train, rest) = all.split_at(700);
     let (held, test) = rest.split_at(150);
     // seed: the brain-versus-own agreement is checked on one fixed model
@@ -176,7 +199,9 @@ fn brains_evaluation_of_a_code_is_what_the_union_view_computes_independently() {
     config.batch = 64;
     config.max_tokens = Some(16);
     config.eval_interval = 25;
-    let model = train_timeline(train, held, &config).unwrap().model;
+    let model = train_timeline(&ctx.brain().unwrap(), train, held, &config)
+        .unwrap()
+        .model;
     let mut spec = ScoreSpec::new(["death:a", "onset"], ["death:a"], vec![3.0, 6.0], 1);
     spec.all_cause = Some("union".into());
     spec.bootstrap_reps = 10;
@@ -213,7 +238,7 @@ fn brains_evaluation_of_a_code_is_what_the_union_view_computes_independently() {
 
 #[test]
 fn events_are_reported_at_every_horizon_even_where_nothing_else_is_measured() {
-    let f = fixture();
+    let (_scratch, f) = fixture("timeline-scoring-events");
     let mut spec = spec(vec![3.0, 6.0]);
     spec.min_events = 1_000_000;
     let comparison = run(&f, &spec);
@@ -237,16 +262,15 @@ fn events_are_reported_at_every_horizon_even_where_nothing_else_is_measured() {
 
 #[test]
 fn calibration_is_judged_on_the_risk_the_model_is_served_as_and_the_record_says_which() {
-    let (all, _) = synthetic::population(1600, 8);
+    let (_scratch, ctx) = context("timeline-scoring-basis");
+    let all = synthetic(&ctx, 1600, 8, Shift::default());
     let (train, rest) = all.split_at(800);
     let (early, rest) = rest.split_at(100);
     let (validation, test) = rest.split_at(400);
-    let mut model = train_timeline(train, early, &training(60, 1))
-        .unwrap()
-        .model;
+    let model = trained(&ctx, train, early, 60, 1);
     let mut spec = spec(vec![4.0, 8.0]);
     spec.min_events = 5;
-    let basis = |model: &splinter_model::timeline::TimelineModel| -> Vec<(CalibrationBasis, bool)> {
+    let basis = |model: &ServedTimeline| -> Vec<(CalibrationBasis, bool)> {
         let arm = predict_arm(model, test, &spec).unwrap();
         let scores = compare(&arm, &arm.clone(), test, &spec).unwrap().candidate;
         scores.views["death:a"]
@@ -267,15 +291,12 @@ fn calibration_is_judged_on_the_risk_the_model_is_served_as_and_the_record_says_
         min_events: Some(5),
         kind: None,
     };
-    let outcome = calibrate_timeline(&mut model, validation, &plan).unwrap();
+    let (calibrated, outcome) = calibrate_timeline(&model, validation, &plan).unwrap();
     assert!(outcome
         .calibrated
         .iter()
         .any(|(c, h)| c == "death:a" && *h == 4.0));
-    assert_eq!(
-        outcome.kind,
-        Some(splinter_model::timeline::CalibrationKind::Logistic)
-    );
+    assert_eq!(outcome.kind, Some(CalibrationKind::Logistic));
     let recorded = outcome
         .events
         .iter()
@@ -283,7 +304,7 @@ fn calibration_is_judged_on_the_risk_the_model_is_served_as_and_the_record_says_
         .expect("the validation events behind a calibrated pair are recorded");
     assert!(recorded.fitted && recorded.events >= 5);
     assert_eq!(
-        basis(&model),
+        basis(&calibrated),
         [
             (CalibrationBasis::Calibrated, true),
             (CalibrationBasis::Raw, true)
@@ -296,11 +317,11 @@ fn calibration_is_judged_on_the_risk_the_model_is_served_as_and_the_record_says_
         min_events: Some(1_000_000),
         kind: None,
     };
-    let outcome = calibrate_timeline(&mut model, validation, &plan).unwrap();
+    let (unfitted, outcome) = calibrate_timeline(&model, validation, &plan).unwrap();
     assert!(outcome.events.iter().all(|e| !e.fitted));
     assert_eq!(outcome.events.len(), outcome.uncalibrated.len());
     assert_eq!(
-        basis(&model),
+        basis(&unfitted),
         [(CalibrationBasis::Raw, true), (CalibrationBasis::Raw, true)]
     );
 }

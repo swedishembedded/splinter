@@ -183,7 +183,7 @@ Secondary, never one of the criteria and never scored on the locked test:
 or a ceiling of the data. A recipe is the horizon spec as `key=value`
 overrides of the arm's defaults (shape, learning rate, batch, masking rate,
 patience, steps, knots, a training subsample, a bootstrap resample; the keys
-are listed in `src/recipe.rs`). What brain's `TimelineSpec` does not expose
+are listed in `src/recipe.rs`). What brain's `timeline_train` does not take
 cannot be set, and asking for it is an error: weight decay is one such
 hyperparameter.
 
@@ -283,7 +283,10 @@ with a manifest of its data, partition and file digests: the directory
 
 `--nhanes` is a directory of `<cycle start year>/*.xpt` as CDC distributes
 them, `--mortality` the `NHANES_<y>_<y+1>_MORT_2019_PUBLIC.dat` files. Set
-`--backend` and `--device` to choose brain's device.
+`--backend` and `--device` to choose brain's device. The model is trained
+and asked on a brain server: `--brain-endpoint` names a running one, and
+without it one is started from `--brain-bin` (default: the first `brain` on
+`PATH`).
 
 ## Intake
 

@@ -24,7 +24,7 @@ use super::{
     Comparison, HorizonDifferences, Interval, ScoreSpec, SubgroupDifference, ViewDifferences,
 };
 use crate::timeline::training::TimelineError;
-use crate::timeline::Subject;
+use crate::timeline::wire::Subject;
 
 /// A rank statistic of brain's: risks, outcomes, cause, horizon, censoring.
 type RankStatistic = fn(&[f64], &[Obs], usize, f64, &Step) -> Option<f64>;

@@ -42,8 +42,9 @@ use splinter_eval::timeline_metrics::{
     arm_events, arm_metric, arm_nll, diff_metric, subgroup_diff, subgroup_events, Arm, NLL_DIFF,
 };
 
+use super::served::ServedTimeline;
 use super::training::TimelineError;
-use super::{Subject, TimelineModel};
+use super::wire::Subject;
 
 pub use arm::{predict_arm, Predicted, View, ViewKind, CALIBRATION_GROUPS, IBS_POINTS};
 pub use difference::compare;
@@ -101,7 +102,7 @@ impl Subgroup {
     /// Whether `subject` belongs: a subject without the variable does not.
     #[must_use]
     pub fn holds(&self, subject: &Subject) -> bool {
-        use super::Value;
+        use crate::timeline::wire::Value;
         let latest = |var: &str| {
             subject
                 .observations
@@ -180,7 +181,7 @@ impl ScoreSpec {
         self.horizons.last().copied().unwrap_or(0.0)
     }
 
-    pub(crate) fn check(&self, models: &[&TimelineModel]) -> Result<(), TimelineError> {
+    pub(crate) fn check(&self, models: &[&ServedTimeline]) -> Result<(), TimelineError> {
         let bad = |why: String| Err(TimelineError::Request(format!("scoring: {why}")));
         if self.codes.is_empty() || self.horizons.is_empty() {
             return bad("name at least one outcome code and one horizon".into());
@@ -209,7 +210,7 @@ impl ScoreSpec {
                     model.codes()
                 ));
             }
-            let last = model.config().knots.last().copied().map_or(0.0, f64::from);
+            let last = model.last_knot();
             if self.last_horizon() > last + 1e-9 {
                 return bad(format!(
                     "horizon {} is past the {arm}'s last knot {last}: it says nothing later",

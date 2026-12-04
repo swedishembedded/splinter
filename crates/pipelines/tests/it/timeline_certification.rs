@@ -57,7 +57,7 @@ fn judging_from(min: usize, required: &[f64]) -> TimelinePlan {
 #[test]
 fn a_release_certifies_exactly_the_horizons_the_test_part_could_judge() {
     let (scratch, ctx) = context("timeline-certification");
-    let file = write_synthetic(&scratch.0, "cohort.jsonl", FULL, 42);
+    let file = write_synthetic(&ctx, &scratch.0, "cohort.jsonl", FULL, 42);
     let split = prepare(&ctx, &file, "cohort", UsagePolicy::Redistributable, 3);
     let baseline = train(&ctx, &split, training(3, 1));
     let candidate = train_calibrated(&ctx, &split, training(STEPS, 2));

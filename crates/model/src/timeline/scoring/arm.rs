@@ -10,15 +10,14 @@
 //! One model's predictions on the scored subjects, and its metrics.
 //!
 //! Each outcome code's own numbers (Uno's C, AUC, IPCW Brier, integrated
-//! Brier, calibration, event likelihood) are brain's: they come from
-//! `TimelineModel::evaluate`. What stays here is what brain does not provide:
+//! Brier, calibration, event likelihood) are brain's: they come from the
+//! served model's `eval`. What stays here is what brain does not provide:
 //! the all-cause union view, the per-subject terms the paired differences are
 //! taken over, and the calibration of the CALIBRATED risk brain serves
-//! (`evaluate` judges the raw risk only).
+//! (`eval` judges the raw risk only).
 
 use std::collections::BTreeMap;
 
-use brain::timeline::{Evaluation, EvaluationSpec};
 use survival::auc;
 use survival::brier::{brier, brier_terms};
 use survival::calibration::at_horizon;
@@ -29,8 +28,9 @@ use survival::Obs;
 use super::{
     ArmScores, Calibration, CalibrationBasis, HorizonEvents, HorizonScores, ScoreSpec, ViewScores,
 };
+use crate::timeline::served::{Evaluation, ServedTimeline};
 use crate::timeline::training::TimelineError;
-use crate::timeline::{observed, Subject, TimelineModel};
+use crate::timeline::wire::{observed, Prediction, Subject};
 
 /// Risk groups of the calibration table: brain's own
 /// (`horizon::evaluation::CALIBRATION_GROUPS`), so the all-cause view and the
@@ -165,7 +165,7 @@ impl Basis {
 /// risk where brain serves one for every subject, the raw risk otherwise (no
 /// calibration, the horizon was not asked for, or the validation data could
 /// not support one: a model left raw at a horizon is judged raw there).
-fn basis_of(predictions: &[crate::timeline::Prediction], code: &str, horizon: f64) -> Basis {
+fn basis_of(predictions: &[Prediction], code: &str, horizon: f64) -> Basis {
     let calibrated: Option<Vec<f64>> = predictions
         .iter()
         .map(|p| p.calibrated_cif(code, horizon))
@@ -179,13 +179,13 @@ fn basis_of(predictions: &[crate::timeline::Prediction], code: &str, horizon: f6
 /// Predicts `subjects` with `model` for every view at every horizon and grid
 /// point of `spec`. Refused when a prediction is not a probability.
 pub fn predict_arm(
-    model: &TimelineModel,
+    model: &ServedTimeline,
     subjects: &[Subject],
     spec: &ScoreSpec,
 ) -> Result<Predicted, TimelineError> {
     spec.check(&[model, model])?;
     let times: Vec<f64> = spec.horizons.iter().copied().chain(grid(spec)).collect();
-    let predictions = model.predict(subjects)?;
+    let predictions = model.predict(subjects, &times)?;
     let mut cif = Vec::new();
     for view in views(spec) {
         let mut by_time = Vec::with_capacity(times.len());
@@ -196,7 +196,11 @@ pub fn predict_arm(
                     ViewKind::Cause(code) => p.cif(code, *t).ok_or_else(|| {
                         TimelineError::Request(format!("the model predicts no code {code:?}"))
                     })?,
-                    ViewKind::AllCause => 1.0 - p.survival(*t),
+                    ViewKind::AllCause => {
+                        1.0 - p.survival(*t).ok_or_else(|| {
+                            TimelineError::Brain(format!("no survival was answered at {t}"))
+                        })?
+                    }
                 };
                 if !(0.0..=1.0 + 1e-9).contains(&risk) {
                     return Err(TimelineError::Brain(format!(
@@ -210,17 +214,12 @@ pub fn predict_arm(
         }
         cif.push(by_time);
     }
-    let nll: Vec<f64> = model
-        .event_nll_each(subjects)?
-        .into_iter()
-        .map(f64::from)
+    let evaluation = model.evaluate(subjects, &spec.horizons, spec.min_events)?;
+    let nll = evaluation
+        .subjects_event_nll
+        .iter()
+        .map(|row| row.event_nll)
         .collect();
-    let evaluation = model.evaluate(
-        subjects,
-        &EvaluationSpec::new(spec.horizons.clone())
-            .min_events(spec.min_events)
-            .bootstrap(None),
-    )?;
     let basis = spec
         .codes
         .iter()
