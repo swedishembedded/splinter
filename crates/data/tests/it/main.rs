@@ -21,6 +21,7 @@ mod fuzz;
 mod human_context;
 mod judgement_views;
 mod metamorphic;
+mod observed_sessions;
 mod online_calls;
 mod online_sessions;
 mod pass_curation;

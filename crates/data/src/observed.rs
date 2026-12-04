@@ -1,0 +1,250 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright (c) 2026 Martin Schröder <info@swedishembedded.com>
+//
+// Swedish Embedded AB implements solutions for learning from the work
+// developers already do with coding agents, for its clients. If your team
+// needs expertise in turning recorded agent sessions into training data, you
+// can procure our services by sending an email to info@swedishembedded.com.
+
+//! A developer's recorded session as material to learn from: no task was set
+//! and nobody graded it, so what it teaches is read from the session itself.
+//!
+//! * **Segments.** A compaction (a system step whose context management
+//!   replaces or truncates the context) ends what the agent could see: after
+//!   it the agent was given a summary, not the turns before. [`segments`]
+//!   cuts a session there into conversations of their own, each renumbered
+//!   from step 1 and tagged `extra.segment` with its place, the marker itself
+//!   left out. An embedded subagent stays with the segment that refers to it.
+//! * **Step judgements.** [`judge_steps`] labels every agent step that acted
+//!   or answered: bad when one of its tool calls came back as an error
+//!   (`extra.is_error` on the result), bad when the next thing a person said
+//!   corrects it ([`splinter_core::correction::corrects`]; a harness notice,
+//!   `extra.sven.origin` `notice`, is nobody's correction), good otherwise.
+//!   These are heuristics of the weakest strength: they say what to leave out
+//!   of imitation, not that the rest was right.
+//! * **Sides.** [`side`] puts a session on the training, development or exam
+//!   side by its project alone (a seeded hash of the project, so one project
+//!   never straddles sides and an import never moves an earlier session), and
+//!   by time: work started at or after the policy's exam date is exam
+//!   material, as is work whose start is unknown.
+
+use atif::{StepOrigin, TraceStep, Trajectory};
+use serde_json::{json, Value};
+use sha2::{Digest as _, Sha256};
+use splinter_core::annotation::Label;
+use splinter_core::correction::corrects;
+
+use crate::markers::is_compaction;
+
+/// The conversations of `session`, one per stretch between compactions.
+#[must_use]
+pub fn segments(session: &Trajectory) -> Vec<Trajectory> {
+    let mut stretches: Vec<Vec<TraceStep>> = vec![Vec::new()];
+    for step in &session.steps {
+        if is_compaction(step) {
+            stretches.push(Vec::new());
+        } else if let Some(current) = stretches.last_mut() {
+            current.push(step.clone());
+        }
+    }
+    stretches
+        .into_iter()
+        .filter(|steps| !steps.is_empty())
+        .enumerate()
+        .map(|(index, steps)| segment(session, index, steps))
+        .collect()
+}
+
+fn segment(session: &Trajectory, index: usize, mut steps: Vec<TraceStep>) -> Trajectory {
+    for (position, step) in steps.iter_mut().enumerate() {
+        step.step_id = position as u64 + 1;
+    }
+    let referenced: Vec<&str> = steps
+        .iter()
+        .flat_map(|s| s.observation.iter().flat_map(|o| &o.results))
+        .flat_map(|r| r.subagent_trajectory_ref.iter().flatten())
+        .filter_map(|r| r.trajectory_id.as_deref())
+        .collect();
+    let mut part = session.clone();
+    part.subagent_trajectories = session.subagent_trajectories.as_ref().and_then(|children| {
+        let kept: Vec<Trajectory> = children
+            .iter()
+            .filter(|c| {
+                c.trajectory_id
+                    .as_deref()
+                    .is_some_and(|id| referenced.contains(&id))
+            })
+            .cloned()
+            .collect();
+        (!kept.is_empty()).then_some(kept)
+    });
+    part.final_metrics = None;
+    part.steps = steps;
+    let mut extra = match session.extra.clone() {
+        Some(Value::Object(map)) => map,
+        _ => serde_json::Map::new(),
+    };
+    extra.insert("segment".into(), json!(index));
+    part.extra = Some(Value::Object(extra));
+    part
+}
+
+/// Why a step was labelled as it was.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Reason {
+    /// Nothing in the session speaks against it.
+    Kept,
+    /// One of its tool calls came back as an error.
+    ToolFailed,
+    /// The next thing a person said corrects it.
+    Corrected,
+}
+
+/// The label of one agent step and why.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct StepJudgement {
+    /// The ATIF `step_id`.
+    pub step: u64,
+    /// Good to imitate, or not.
+    pub label: Label,
+    /// What decided it.
+    pub reason: Reason,
+}
+
+/// The label of every agent step of `session` that acted or answered.
+#[must_use]
+pub fn judge_steps(session: &Trajectory) -> Vec<StepJudgement> {
+    let steps = &session.steps;
+    let mut judged = Vec::new();
+    for (position, step) in steps.iter().enumerate() {
+        if step.source != StepOrigin::Agent || !acts(step) {
+            continue;
+        }
+        let (label, reason) = if tool_failed(step) {
+            (Label::Bad, Reason::ToolFailed)
+        } else if next_person_corrects(&steps[position + 1..]) {
+            (Label::Bad, Reason::Corrected)
+        } else {
+            (Label::Good, Reason::Kept)
+        };
+        judged.push(StepJudgement {
+            step: step.step_id,
+            label,
+            reason,
+        });
+    }
+    judged
+}
+
+fn acts(step: &TraceStep) -> bool {
+    step.tool_calls.as_ref().is_some_and(|c| !c.is_empty())
+        || step.message.as_text().is_some_and(|t| !t.trim().is_empty())
+}
+
+fn tool_failed(step: &TraceStep) -> bool {
+    step.observation.iter().flat_map(|o| &o.results).any(|r| {
+        r.extra
+            .as_ref()
+            .and_then(|e| e.get("is_error"))
+            .and_then(Value::as_bool)
+            .unwrap_or(false)
+    })
+}
+
+/// Whether the first user step after the agent's turn ends is a person
+/// correcting it. Only the step directly after the turn counts: an agent step
+/// in between means the agent carried on, and its later step is the one
+/// answered.
+fn next_person_corrects(after: &[TraceStep]) -> bool {
+    let Some(next) = after.iter().find(|s| s.source != StepOrigin::System) else {
+        return false;
+    };
+    next.source == StepOrigin::User
+        && origin(next) != Some("notice")
+        && next.message.as_text().is_some_and(corrects)
+}
+
+fn origin(step: &TraceStep) -> Option<&str> {
+    step.extra
+        .as_ref()
+        .and_then(|e| e.pointer("/sven/origin"))
+        .and_then(Value::as_str)
+}
+
+/// The side of the evaluation a session is on.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Side {
+    /// Learned from.
+    Train,
+    /// Measured during development; never learned from.
+    Development,
+    /// Examined only; never learned from or looked at during development.
+    Exam,
+}
+
+/// How sessions are put on sides. There is no default seed: the assignment
+/// is part of the evidence, so the caller chooses its seed and records it.
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub struct SidePolicy {
+    /// Seed of the project hash.
+    pub seed: u64,
+    /// Share of projects, in percent, on the development side.
+    pub development_percent: u8,
+    /// Share of projects, in percent, on the exam side.
+    pub exam_percent: u8,
+    /// Work started at or after this UTC time (RFC 3339) is exam material.
+    pub exam_from: Option<String>,
+}
+
+/// The side of a session of `project` that started at `started` (RFC 3339).
+#[must_use]
+pub fn side(project: &str, started: Option<&str>, policy: &SidePolicy) -> Side {
+    if let Some(from) = policy.exam_from.as_deref() {
+        let before = match (started.and_then(utc_key), utc_key(from)) {
+            (Some(start), Some(from)) => start < from,
+            _ => false,
+        };
+        if !before {
+            return Side::Exam;
+        }
+    }
+    let mut hash = Sha256::new();
+    hash.update(policy.seed.to_le_bytes());
+    hash.update(project.as_bytes());
+    let digest = hash.finalize();
+    let mut head = [0u8; 8];
+    head.copy_from_slice(&digest[..8]);
+    let bucket = u64::from_le_bytes(head) % 100;
+    let exam = u64::from(policy.exam_percent);
+    let development = u64::from(policy.development_percent);
+    if bucket < exam {
+        Side::Exam
+    } else if bucket < exam + development {
+        Side::Development
+    } else {
+        Side::Train
+    }
+}
+
+/// A UTC RFC 3339 time as a key that orders like the time: the seconds part
+/// and the fraction padded to nanoseconds. A time not in UTC, or not RFC 3339,
+/// has no key.
+fn utc_key(time: &str) -> Option<String> {
+    let body = time
+        .strip_suffix('Z')
+        .or_else(|| time.strip_suffix("+00:00"))?;
+    let (seconds, fraction) = body.split_once('.').unwrap_or((body, ""));
+    let shape_ok = seconds.len() == 19
+        && seconds.bytes().enumerate().all(|(i, b)| match i {
+            4 | 7 => b == b'-',
+            10 => b == b'T',
+            13 | 16 => b == b':',
+            _ => b.is_ascii_digit(),
+        });
+    if !shape_ok || fraction.len() > 9 || !fraction.bytes().all(|b| b.is_ascii_digit()) {
+        return None;
+    }
+    Some(format!("{seconds}.{fraction:0<9}"))
+}

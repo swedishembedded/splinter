@@ -84,6 +84,7 @@ pub mod holdout;
 pub mod images;
 pub mod load;
 mod markers;
+pub mod observed;
 pub mod overlap;
 pub mod partition;
 pub mod pii;
