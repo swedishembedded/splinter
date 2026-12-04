@@ -93,10 +93,7 @@ fn dropping_the_server_removes_its_scratch_directory_and_keys() {
     let binary = stand_in(dir.path());
     let brain =
         ManagedBrain::start(&settings(dir.path(), binary), &CancelToken::default()).unwrap();
-    let run = dir
-        .path()
-        .join("state")
-        .join(format!("run-{}", std::process::id()));
+    let run = brain.work_dir().to_path_buf();
     assert!(run.join("keys.json").is_file());
 
     drop(brain);
@@ -125,8 +122,30 @@ fn a_binary_that_cannot_start_is_refused_by_name() {
     assert!(!dir
         .path()
         .join("state")
-        .join(format!("run-{}", std::process::id()))
-        .exists());
+        .read_dir()
+        .map(|mut entries| entries.any(|e| e
+            .unwrap()
+            .file_name()
+            .to_string_lossy()
+            .starts_with("run-")))
+        .unwrap_or(false));
+}
+
+#[test]
+fn two_servers_of_one_process_over_one_state_directory_each_have_their_own_scratch() {
+    let dir = tempfile::tempdir().unwrap();
+    let binary = stand_in(dir.path());
+    let settings = settings(dir.path(), binary);
+    let first = ManagedBrain::start(&settings, &CancelToken::default()).unwrap();
+    let second = ManagedBrain::start(&settings, &CancelToken::default()).unwrap();
+    assert_ne!(first.work_dir(), second.work_dir());
+
+    let kept = second.work_dir().to_path_buf();
+    drop(first);
+    assert!(
+        kept.join("keys.json").is_file(),
+        "stopping one server leaves the other's keys"
+    );
 }
 
 mod fleet {
@@ -249,9 +268,7 @@ exec sleep 600
         assert_eq!(endpoints.attempt_concurrency(), 48, "24 slots on each node");
         assert!(endpoints.artifact_store().is_ok());
 
-        let work = dir
-            .path()
-            .join(format!("state/fleet-{}", std::process::id()));
+        let work = brain.work_dir().to_path_buf();
         let listed = std::fs::read_to_string(work.join("endpoints")).unwrap();
         assert_eq!(listed.lines().collect::<Vec<_>>(), endpoints.urls());
         assert_eq!(brain.work_dir(), work);
@@ -464,9 +481,6 @@ exec sleep 600
         // after the other node's server started.
         let mut failing = fleet(dir.path(), &["localhost", "127.0.0.1"]);
         failing.steps.exec_prefix = vec!["env".into(), "FAIL_ON=127.0.0.1".into()];
-        let work = dir
-            .path()
-            .join(format!("state/fleet-{}", std::process::id()));
         let refused = ManagedBrain::start_fleet(&failing, &CancelToken::default())
             .err()
             .expect("refused")
@@ -482,6 +496,17 @@ exec sleep 600
             let gone = unsafe { libc::kill(pid.parse().unwrap(), 0) } != 0;
             assert!(gone, "the server on the node that started is stopped too");
         }
-        assert!(!work.exists(), "a fleet that did not start leaves no key");
+        let left: Vec<_> = dir
+            .path()
+            .join("state")
+            .read_dir()
+            .unwrap()
+            .map(|e| e.unwrap().file_name().to_string_lossy().into_owned())
+            .filter(|name| name.starts_with("fleet-"))
+            .collect();
+        assert!(
+            left.is_empty(),
+            "a fleet that did not start leaves no key: {left:?}"
+        );
     }
 }

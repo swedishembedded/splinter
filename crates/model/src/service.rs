@@ -379,11 +379,18 @@ fn failure_reason(failure: Failure, what: &str) -> String {
     }
 }
 
+/// A scratch directory under `state` no other server of this process has.
+fn scratch_dir(state: &Path, kind: &str) -> PathBuf {
+    static STARTED: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+    let nth = STARTED.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+    state.join(format!("{kind}-{}-{nth}", std::process::id()))
+}
+
 impl ManagedBrain {
     /// Starts a server on this machine as `settings` say and waits until it
     /// is ready.
     pub fn start(settings: &ServiceSettings, cancel: &CancelToken) -> Result<Self, PolicyError> {
-        let work = settings.state.join(format!("run-{}", std::process::id()));
+        let work = scratch_dir(&settings.state, "run");
         let (adapters, artifacts) = prepare(&settings.state, &work)?;
         let launch = settings.launch(&work, &adapters, &artifacts, None);
         let started = spawn_service(&launch).and_then(|pending| pending.wait(cancel));
@@ -434,7 +441,7 @@ impl ManagedBrain {
             return Err(refused("fleet", "a fleet needs at least one node".into()));
         }
         settings.check_cards()?;
-        let work = service.state.join(format!("fleet-{}", std::process::id()));
+        let work = scratch_dir(&service.state, "fleet");
         let (adapters, artifacts) = prepare(&service.state, &work)?;
         let started = Self::start_steps(settings, &work, &adapters, &artifacts, cancel);
         let (fleet, train_job) = match started {
