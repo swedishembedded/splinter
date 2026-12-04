@@ -177,10 +177,15 @@ pub(crate) fn produce(
     let mut read = read_sessions(&stage.key, &root, &r.params).map_err(&fail)?;
     let corpus = std::mem::take(&mut read.corpus);
     let validation_corpus = std::mem::take(&mut read.validation);
+    // The target is trained without thinking, so it is shown no reasoning:
+    // taken out before anything is measured, since the trainer refuses a turn
+    // holding reasoning a no-think prompt cannot lead to.
+    let mut reasoning_removed = 0;
     let mut project = |corpus: &Corpus| -> Result<splinter_data::Projection, RunError> {
-        let projection = SftStep::new(Strength::Executable)
+        let mut projection = SftStep::new(Strength::Executable)
             .project(corpus)
             .map_err(|e| fail(e.to_string()))?;
+        reasoning_removed += remove_reasoning(projection.records.iter_mut());
         match r.params.max_block {
             Some(limit) => {
                 within_block(factory, &r.target, projection, limit, &stage.key, &mut read)
@@ -189,15 +194,8 @@ pub(crate) fn produce(
             None => Ok(projection),
         }
     };
-    let mut projection = project(&corpus)?;
-    let mut validation = project(&validation_corpus)?;
-    // The target is trained without thinking, so it is shown no reasoning.
-    let reasoning_removed = remove_reasoning(
-        projection
-            .records
-            .iter_mut()
-            .chain(validation.records.iter_mut()),
-    );
+    let projection = project(&corpus)?;
+    let validation = project(&validation_corpus)?;
     let block = r.params.max_block.map(|limit| BlockReport {
         max_block: limit,
         counted_by: counted_by(factory),

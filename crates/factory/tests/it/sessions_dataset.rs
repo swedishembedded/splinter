@@ -319,4 +319,12 @@ fn a_target_trained_without_thinking_is_never_shown_reasoning() {
     let train = std::fs::read_to_string(dir.path().join("train/train.jsonl")).unwrap();
     assert!(train.contains("Fixed."));
     assert!(!train.contains("The lock order differs."), "{train}");
+    // Nor is the trainer asked to count a turn that holds it.
+    let trainer = FakeTrainer::default();
+    run_with(&repo, &recipe(", max_block: 100000"), Some(&trainer));
+    let measured = trainer.measured.lock().unwrap();
+    assert!(!measured.is_empty());
+    assert!(measured
+        .iter()
+        .all(|l| !l.contains("The lock order differs.")));
 }
