@@ -372,6 +372,44 @@ impl Session {
                 })?;
                 emit(json, &ingested);
             }
+            Command::Experiences(ExperiencesCommand::IngestSessions {
+                paths,
+                seed,
+                development_percent,
+                exam_percent,
+                development_from,
+                exam_from,
+                max_bytes,
+            }) => {
+                if u16::from(development_percent) + u16::from(exam_percent) > 100 {
+                    return Err(Error::Refused(
+                        "--development-percent and --exam-percent add up to more than 100".into(),
+                    ));
+                }
+                // seed: drawn when not given, and reported, so the sides can be rebuilt.
+                let seed = seed.unwrap_or_else(|| {
+                    std::hash::BuildHasher::hash_one(&std::hash::RandomState::new(), 0_u8)
+                });
+                let intake = splinter_sdk::observed::ObservedIntake {
+                    sides: splinter_sdk::data::observed::SidePolicy {
+                        seed,
+                        development_percent,
+                        exam_percent,
+                        development_from,
+                        exam_from,
+                    },
+                    max_bytes,
+                };
+                let arguments =
+                    json!({ "paths": paths, "sides": intake.sides, "max_bytes": max_bytes });
+                let ingested = record(ctx, "experiences ingest-sessions", &arguments, |_| {
+                    splinter_sdk::observed::ingest_observed_sessions(ctx, &paths, &intake)
+                })?;
+                emit(json, &ingested);
+                if !ingested.report.refused.is_empty() {
+                    return Ok(Exit::Failed);
+                }
+            }
             Command::Experiences(ExperiencesCommand::IngestBench {
                 exports,
                 assume_set,

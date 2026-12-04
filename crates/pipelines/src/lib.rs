@@ -104,6 +104,7 @@ pub mod judge;
 pub mod judging;
 pub mod lineage;
 pub mod objects;
+pub mod observed;
 pub mod policy_used;
 pub mod powered;
 pub mod preflight;

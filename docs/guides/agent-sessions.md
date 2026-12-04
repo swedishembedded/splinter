@@ -305,3 +305,55 @@ night costs more. So it learns in generations.
   or `merge`. The default is a count at which retraining the adapter from the
   base each night has become the dearer step; the run reports the consolidation
   beside the release it follows.
+
+## Learning how you work: sessions as observed experience
+
+The claims path above learns what a person *said*. A coding session also
+shows what the agent *did* while working with that person: the tools it
+called, what came back, and which of its moves the person accepted or
+corrected. `experiences ingest-sessions` takes sven sessions in as experiences
+of that work, to be trained on like any other experience (`dataset build`
+with the `sft-step` view, or a recipe's `dataset.project` stage).
+
+```bash
+splinter experiences ingest-sessions ~/.local/share/sven/sessions \
+    --development-from 2026-11-25T00:00:00Z --exam-from 2026-12-01T00:00:00Z
+```
+
+Each session is read like `session add` reads one (validated, secrets
+removed) and then:
+
+- **cut at its compactions.** After a compaction the agent saw a summary,
+  not the turns before it, so each stretch between compactions is an
+  experience of its own. Its instruction is the stretch's first user turn: the
+  person's request, or the summary the agent was given.
+- **taken as an observed task.** The environment is `observed`, naming the
+  project the session worked in. The person's later turns are the
+  conversation each training record shows, so these experiences are not
+  withheld the way a run a person guided is, and every reply the agent gave is
+  an action, not only the last one.
+- **labelled step by step.** An agent step whose tool call came back as an
+  error, or that the person's next words correct (`No, ...`, `Actually, ...`;
+  a harness notice corrects nothing), is labelled bad; every other step that
+  acted or answered is labelled good. The `sft-step` view admits the good
+  steps of an unverified experience and leaves the bad ones as context. The
+  labels are heuristics: they keep mistakes out of imitation, they do not
+  prove the rest right.
+- **put on one side.** A seeded hash of the project puts it on the training,
+  development or exam side (`--development-percent`, `--exam-percent`), so a
+  project never straddles sides and a later intake never moves an earlier
+  session. The seed is drawn and printed when `--seed` does not give it, and
+  the report records the whole policy: the same policy over the same sessions
+  gives the same sides. Time holds out later work: a session started at or after
+  `--exam-from` is exam material, one started at or after
+  `--development-from` (and before the exam date) development material,
+  whatever its project, and one with no recorded start goes to the later
+  side. When most sessions share one working directory, time is the split
+  that separates them. Each side is one experience set; train only on the
+  training set.
+
+The project is the working directory the session records: an importer that
+converts another agent's logs into sven's session store writes it as
+`extra.import.working_directory`. A session that records none is in the
+project `unknown`. The same sessions taken in again change nothing, and a file
+that is not a session is listed in `refused` with the reason (exit 1).

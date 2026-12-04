@@ -47,6 +47,7 @@ mod lineage;
 mod live_model;
 mod model_refs;
 mod monitoring;
+mod observed_intake;
 mod online_episodes;
 mod online_factory;
 mod online_weights;

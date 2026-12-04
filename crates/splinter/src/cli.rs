@@ -429,6 +429,39 @@ pub enum ExperiencesCommand {
         #[arg(required = true, value_name = "TRIAL")]
         trials: Vec<PathBuf>,
     },
+    /// Take a developer's recorded sven sessions in as experiences to learn
+    /// from: each validated and redacted, cut at its compactions, its agent
+    /// steps labelled (a failed tool call or a step the person's next words
+    /// correct is bad, the rest good), and put on the training, development or
+    /// exam side by a seeded hash of its project and by the exam date. One
+    /// experience set per side; taking the same sessions in again changes
+    /// nothing.
+    IngestSessions {
+        /// Session files, or directories searched for *.json (sven's session
+        /// store holds one per session).
+        #[arg(required = true, value_name = "PATH")]
+        paths: Vec<PathBuf>,
+        /// The seed of the project hash; drawn and printed when not given.
+        #[arg(long)]
+        seed: Option<u64>,
+        /// Share of projects, in percent, on the development side.
+        #[arg(long, default_value_t = 10)]
+        development_percent: u8,
+        /// Share of projects, in percent, on the exam side.
+        #[arg(long, default_value_t = 10)]
+        exam_percent: u8,
+        /// Sessions started at or after this UTC time (RFC 3339), and before
+        /// --exam-from, are development material, whatever their project.
+        #[arg(long, value_name = "TIME")]
+        development_from: Option<String>,
+        /// Sessions started at or after this UTC time (RFC 3339) are exam
+        /// material, whatever their project.
+        #[arg(long, value_name = "TIME")]
+        exam_from: Option<String>,
+        /// The largest session file read, in bytes.
+        #[arg(long, value_name = "BYTES", default_value_t = 256 * 1024 * 1024)]
+        max_bytes: u64,
+    },
     /// Admit the trials of exports written by `bench export` as experiences:
     /// every file is checked against the digest in the trial's manifest and
     /// the manifest against the export's index, a tampered or partial trial is

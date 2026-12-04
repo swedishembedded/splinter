@@ -8,7 +8,11 @@ Scope: turning a developer's recorded sven sessions into training material, a ca
 ## Status
 
 Designed 2026-12-04 from a cross-repository plan and two independent reviews of
-it; nothing implemented in Splinter yet. Decisions:
+it. Built: `experiences ingest-sessions` (intake of sven sessions as observed
+experiences, one set per side, `docs/guides/agent-sessions.md`), the
+`observed` environment kind with its rendering (every reply an action, the
+person's turns kept as the conversation), and step labels from failed tool
+calls and a person's corrections (`splinter_data::observed`). Decisions:
 
 - Splinter takes in **sven sessions only**. Other agents' logs are converted
   into sven's session store outside this repository (the converter for Claude
@@ -42,20 +46,13 @@ the promotion rule and bench's signed paired verdicts.
 
 ## Finish for release
 
-- **DX-1 Session intake for agentic sessions.** `session add` takes sessions in
-  which a person speaks between tool calls (today refused) as experiences of a
-  new evidence kind, *observed*, never pass or fail. Each keeps its project (the
-  working directory sven records, or the converter's) and its time. Acceptance:
-  the 39 converted sessions are taken in, again with no change, and a grown
-  session is a new revision of the same session.
-- **DX-2 Split before reading.** Sessions are assigned to train, development and
-  exam sides by project and by time, by code, before any model reads them; a
-  project never straddles sides. Acceptance: a test over a synthetic store.
-- **DX-3 Session projection.** A dataset view supervising the agent steps of
-  observed sessions in the student's format: every earlier step is context,
-  steps with a failed tool result or followed by a person's correction are
-  context only, harness-injected user text is marked. Acceptance: records whose
-  `train` flags match a hand-labelled fixture; brain accepts the file.
+- **DX-3 The projection, measured.** Build an `sft-step` dataset from the
+  training set of the converted sessions with the trainer's `max_block` (long
+  records split into windows) and record how many records, supervised tokens and
+  exclusions by reason it yields; brain accepts the file. Two recorder gaps
+  belong to sven: a native session records no working directory (every native
+  session is project `unknown` until it does), and a tool result's error flag
+  reaches the trajectory only through the request log.
 - **DX-4 The recipe.** `std:learning.sessions@1`: intake, split, projection,
   `model.train` from the named start (base or base plus adapter) with the
   retrain-or-continue parameter, and the evaluations of DX-5 and DX-6.

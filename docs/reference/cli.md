@@ -173,6 +173,7 @@ Every command takes these.
   - [splinter experiences show](#splinter-experiences-show) - Show an experience set, or one experience with its annotations
   - [splinter experiences replay](#splinter-experiences-replay) - Run an experience's code calls again in the environment it records (or every experience of a set) and compare each result with the one it observed
   - [splinter experiences ingest-harbor](#splinter-experiences-ingest-harbor) - Read the trials Harbor left for imported tasks (each a trial directory with result.json and agent/trajectory.json in ATIF) as experiences carrying Harbor's own verdict
+  - [splinter experiences ingest-sessions](#splinter-experiences-ingest-sessions) - Take a developer's recorded sven sessions in as experiences to learn from
   - [splinter experiences ingest-bench](#splinter-experiences-ingest-bench) - Admit the trials of exports written by `bench export` as experiences
   - [splinter experiences diagnose](#splinter-experiences-diagnose) - Why each failed trial of bench exports failed
   - [splinter experiences capabilities](#splinter-experiences-capabilities) - A policy's competence per capability of the examiner's taxonomy, from bench exports or practice runs
@@ -1551,6 +1552,7 @@ Subcommands:
 - [`show`](#splinter-experiences-show) - Show an experience set, or one experience with its annotations
 - [`replay`](#splinter-experiences-replay) - Run an experience's code calls again in the environment it records (or every experience of a set) and compare each result with the one it observed
 - [`ingest-harbor`](#splinter-experiences-ingest-harbor) - Read the trials Harbor left for imported tasks (each a trial directory with result.json and agent/trajectory.json in ATIF) as experiences carrying Harbor's own verdict
+- [`ingest-sessions`](#splinter-experiences-ingest-sessions) - Take a developer's recorded sven sessions in as experiences to learn from
 - [`ingest-bench`](#splinter-experiences-ingest-bench) - Admit the trials of exports written by `bench export` as experiences
 - [`diagnose`](#splinter-experiences-diagnose) - Why each failed trial of bench exports failed
 - [`capabilities`](#splinter-experiences-capabilities) - A policy's competence per capability of the examiner's taxonomy, from bench exports or practice runs
@@ -1607,6 +1609,27 @@ Arguments:
 
 - `<TASKSET-ID>` (required): The task set the trials' tasks were imported into.
 - `<TRIAL>...` (required): The trial directories.
+
+#### splinter experiences ingest-sessions
+
+Take a developer's recorded sven sessions in as experiences to learn from: each validated and redacted, cut at its compactions, its agent steps labelled (a failed tool call or a step the person's next words correct is bad, the rest good), and put on the training, development or exam side by a seeded hash of its project and by the exam date. One experience set per side; taking the same sessions in again changes nothing
+
+```text
+splinter experiences ingest-sessions [OPTIONS] <PATH>...
+```
+
+Arguments:
+
+- `<PATH>...` (required): Session files, or directories searched for *.json (sven's session store holds one per session)
+
+Options:
+
+- `--seed <SEED>`: The seed of the project hash; drawn and printed when not given.
+- `--development-percent <DEVELOPMENT_PERCENT>`: Share of projects, in percent, on the development side. Default: `10`.
+- `--exam-percent <EXAM_PERCENT>`: Share of projects, in percent, on the exam side. Default: `10`.
+- `--development-from <TIME>`: Sessions started at or after this UTC time (RFC 3339), and before --exam-from, are development material, whatever their project.
+- `--exam-from <TIME>`: Sessions started at or after this UTC time (RFC 3339) are exam material, whatever their project.
+- `--max-bytes <BYTES>`: The largest session file read, in bytes. Default: `268435456`.
 
 #### splinter experiences ingest-bench
 

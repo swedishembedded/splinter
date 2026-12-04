@@ -92,6 +92,34 @@ impl Report for splinter_sdk::harbor::Ingested {
     }
 }
 
+impl Report for splinter_sdk::observed::IngestedObserved {
+    fn human(&self) -> String {
+        let mut out = format!(
+            "{} sessions, {} experiences ({} stretches without a user turn left out); sides by seed {}\n",
+            self.sessions, self.segments, self.without_instruction, self.policy.seed
+        );
+        for (side, set) in &self.sides {
+            let _ = writeln!(
+                out,
+                "{side}: experience set {} ({} experiences)",
+                set.set, set.experiences
+            );
+        }
+        for (label, count) in &self.labels {
+            let _ = writeln!(out, "  {label}: {count} steps");
+        }
+        for refused in &self.refused {
+            let _ = writeln!(
+                out,
+                "  refused {}: {}",
+                refused.file.display(),
+                refused.reason
+            );
+        }
+        out
+    }
+}
+
 impl Report for splinter_sdk::bench::BenchIngested {
     fn human(&self) -> String {
         let mut out = String::new();

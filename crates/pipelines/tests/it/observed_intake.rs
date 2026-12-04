@@ -1,0 +1,182 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright (c) 2026 Martin Schröder <info@swedishembedded.com>
+//
+// Swedish Embedded AB implements solutions for learning from the work
+// developers already do with coding agents, for its clients. If your team
+// needs expertise in turning recorded agent sessions into training data, you
+// can procure our services by sending an email to info@swedishembedded.com.
+
+//! Spec: a developer's recorded sven sessions become experiences to learn
+//! from as they were. Each session is validated and has its secrets removed;
+//! each stretch between compactions is an experience of an observed task (the
+//! person's first words in it, in the session's project) whose agent steps
+//! carry labels; every session lands on the side its project and time decide,
+//! one experience set per side; a file that is not a session is refused with
+//! the reason; and taking the same sessions in again changes nothing.
+
+#![allow(clippy::unwrap_used)]
+
+use crate::common;
+
+use std::fs;
+use std::path::Path;
+
+use common::{config, Scratch};
+use serde_json::{json, Value};
+use splinter_core::annotation::{AnnotationBody, Label};
+use splinter_core::clock::FixedClock;
+use splinter_core::experience::Environment;
+use splinter_data::observed::SidePolicy;
+use splinter_orchestrator::Context;
+use splinter_pipelines::observed::{ingest_observed_sessions, ObservedIntake};
+
+fn context(test: &str) -> (Scratch, Context) {
+    let scratch = Scratch::new(test);
+    let ctx = Context::new(config(&scratch), false)
+        .unwrap()
+        .with_clock(Box::new(FixedClock::new("2026-12-04T09:00:00.000Z")));
+    (scratch, ctx)
+}
+
+fn person(id: u64, text: &str) -> Value {
+    json!({"step_id": id, "source": "user", "message": text, "extra": {"sven": {"origin": "human"}}})
+}
+
+fn session(id: &str, project: &str, started: &str, steps: Vec<Value>) -> Value {
+    json!({
+        "schema_version": "ATIF-v1.7",
+        "session_id": id,
+        "agent": {"name": "sven", "version": "3", "model_name": "local/coder"},
+        "extra": {
+            "sven": {"title": id, "status": "completed", "created_at": started, "updated_at": started},
+            "import": {"working_directory": project}
+        },
+        "steps": steps
+    })
+}
+
+fn write(dir: &Path, name: &str, value: &Value) {
+    fs::create_dir_all(dir).unwrap();
+    fs::write(dir.join(name), serde_json::to_vec_pretty(value).unwrap()).unwrap();
+}
+
+fn sessions(dir: &Path) {
+    write(
+        dir,
+        "a.json",
+        &session(
+            "a",
+            "/work/scheduler",
+            "2026-11-01T10:00:00Z",
+            vec![
+                person(1, "Fix the scheduler deadlock"),
+                json!({"step_id": 2, "source": "agent", "message": "",
+                       "tool_calls": [{"tool_call_id": "c1", "function_name": "read", "arguments": {"path": "x.rs"}}],
+                       "observation": {"results": [{"source_call_id": "c1", "content": "no such file",
+                                                    "extra": {"is_error": true}}]}}),
+                json!({"step_id": 3, "source": "agent", "message": "The original patch is sufficient."}),
+                person(4, "No, the regression test still hangs."),
+                json!({"step_id": 5, "source": "agent", "message": "Lock order fixed."}),
+                json!({"step_id": 6, "source": "system", "message": "context_compaction",
+                       "extra": {"context_management": {"type": "compaction", "boundary": "replace"}}}),
+                json!({"step_id": 7, "source": "user", "message": "Summary: the deadlock is fixed.",
+                       "extra": {"sven": {"origin": "notice"}}}),
+                person(8, "Now add a regression test"),
+                json!({"step_id": 9, "source": "agent", "message": "Added."}),
+            ],
+        ),
+    );
+    write(
+        dir,
+        "b.json",
+        &session(
+            "b",
+            "/work/parser",
+            "2026-11-02T10:00:00Z",
+            vec![
+                person(
+                    1,
+                    "Connect with api_key=sk-abcdefghijklmnopqrstuvwxyz0123456789 please",
+                ),
+                json!({"step_id": 2, "source": "agent", "message": "Connected."}),
+            ],
+        ),
+    );
+    fs::write(dir.join("notes.json"), "{\"not\": \"a session\"}").unwrap();
+}
+
+fn intake(exam_from: Option<&str>) -> ObservedIntake {
+    ObservedIntake {
+        sides: SidePolicy {
+            // The shares are zero, so no seed changes a side: any will do.
+            seed: std::hash::BuildHasher::hash_one(&std::hash::RandomState::new(), 0_u8),
+            development_percent: 0,
+            exam_percent: 0,
+            development_from: None,
+            exam_from: exam_from.map(str::to_string),
+        },
+        max_bytes: 1 << 20,
+    }
+}
+
+#[test]
+fn sessions_become_labelled_experiences_on_their_sides() {
+    let (scratch, ctx) = context("observed-intake");
+    let dir = scratch.0.join("sessions");
+    sessions(&dir);
+
+    let report = ingest_observed_sessions(
+        &ctx,
+        std::slice::from_ref(&dir),
+        &intake(Some("2026-11-02T00:00:00Z")),
+    )
+    .unwrap();
+    assert_eq!((report.sessions, report.segments), (2, 3));
+    assert_eq!(report.refused.len(), 1);
+    assert!(report.refused[0].file.ends_with("notes.json"));
+    // Session a predates the exam date, b does not.
+    assert_eq!(report.sides.get("train").map(|s| s.experiences), Some(2));
+    assert_eq!(report.sides.get("exam").map(|s| s.experiences), Some(1));
+
+    let store = ctx.experiences();
+    let train = store.get_set(&report.sides["train"].set).unwrap();
+    let mut instructions = Vec::new();
+    for id in &train.members {
+        let experience = store.get(id).unwrap();
+        assert_eq!(experience.environment.kind, Environment::OBSERVED);
+        assert_eq!(experience.environment.spec["project"], "/work/scheduler");
+        instructions.push(experience.instruction.clone());
+        let labels: Vec<(u64, Label)> = store
+            .annotations(id)
+            .unwrap()
+            .annotations
+            .iter()
+            .filter_map(|note| match &note.body {
+                AnnotationBody::StepLabel { step, label, .. } => Some((*step, *label)),
+                _ => None,
+            })
+            .collect();
+        if experience.instruction == "Fix the scheduler deadlock" {
+            assert_eq!(labels, [(2, Label::Bad), (3, Label::Bad), (5, Label::Good)]);
+        }
+    }
+    instructions.sort();
+    assert_eq!(
+        instructions,
+        [
+            "Fix the scheduler deadlock",
+            "Summary: the deadlock is fixed."
+        ]
+    );
+
+    let exam = store.get_set(&report.sides["exam"].set).unwrap();
+    let secret = store.get(&exam.members[0]).unwrap();
+    let text = serde_json::to_string(&secret.trajectory).unwrap();
+    assert!(!text.contains("sk-abcdefghijklmnopqrstuvwxyz0123456789"));
+    assert!(text.contains("[REDACTED:"));
+
+    // The same sessions again: the same experiences, the same sets.
+    let again =
+        ingest_observed_sessions(&ctx, &[dir], &intake(Some("2026-11-02T00:00:00Z"))).unwrap();
+    assert_eq!(again.sides, report.sides);
+}
