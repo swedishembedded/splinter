@@ -261,8 +261,8 @@ dependencies = [
 
 [[package]]
 name = "atif"
-version = "6.1.0"
-source = "git+https://github.com/swedishembedded/sven#c83890a83bd770b1f52d62acfa12f3d49580c29f"
+version = "6.2.0"
+source = "git+https://github.com/swedishembedded/sven#b89973e04ad2d06b4d9cbfba046a4c51a30e2231"
 dependencies = [
  "serde",
  "serde_json",
@@ -378,7 +378,7 @@ checksum = "dc0b364ead1874514c8c2855ab558056ebfeb775653e7ae45ff72f28f8f3166c"
 [[package]]
 name = "brain-survival"
 version = "7.0.0"
-source = "git+https://github.com/swedishembedded/brain#37b1f2ab48c684ca37e0ce757d37e7ff80f8d341"
+source = "git+https://github.com/swedishembedded/brain#2a406165c55570da45319ab366829d45818c3e0a"
 
 [[package]]
 name = "brotli"
@@ -4470,7 +4470,7 @@ checksum = "13c2bddecc57b384dee18652358fb23172facb8a2c51ccc10d74c157bdea3292"
 [[package]]
 name = "sven-audio"
 version = "1.0.0"
-source = "git+https://github.com/swedishembedded/sven#c83890a83bd770b1f52d62acfa12f3d49580c29f"
+source = "git+https://github.com/swedishembedded/sven#b89973e04ad2d06b4d9cbfba046a4c51a30e2231"
 dependencies = [
  "base64 0.22.1",
  "thiserror 1.0.69",
@@ -4478,8 +4478,8 @@ dependencies = [
 
 [[package]]
 name = "sven-bootstrap"
-version = "6.1.0"
-source = "git+https://github.com/swedishembedded/sven#c83890a83bd770b1f52d62acfa12f3d49580c29f"
+version = "6.2.0"
+source = "git+https://github.com/swedishembedded/sven#b89973e04ad2d06b4d9cbfba046a4c51a30e2231"
 dependencies = [
  "agent-client-protocol",
  "anyhow",
@@ -4528,8 +4528,8 @@ dependencies = [
 
 [[package]]
 name = "sven-chain"
-version = "6.1.0"
-source = "git+https://github.com/swedishembedded/sven#c83890a83bd770b1f52d62acfa12f3d49580c29f"
+version = "6.2.0"
+source = "git+https://github.com/swedishembedded/sven#b89973e04ad2d06b4d9cbfba046a4c51a30e2231"
 dependencies = [
  "chrono",
  "serde",
@@ -4541,8 +4541,8 @@ dependencies = [
 
 [[package]]
 name = "sven-chunks"
-version = "6.1.0"
-source = "git+https://github.com/swedishembedded/sven#c83890a83bd770b1f52d62acfa12f3d49580c29f"
+version = "6.2.0"
+source = "git+https://github.com/swedishembedded/sven#b89973e04ad2d06b4d9cbfba046a4c51a30e2231"
 dependencies = [
  "anyhow",
  "hex",
@@ -4555,8 +4555,8 @@ dependencies = [
 
 [[package]]
 name = "sven-config"
-version = "6.1.0"
-source = "git+https://github.com/swedishembedded/sven#c83890a83bd770b1f52d62acfa12f3d49580c29f"
+version = "6.2.0"
+source = "git+https://github.com/swedishembedded/sven#b89973e04ad2d06b4d9cbfba046a4c51a30e2231"
 dependencies = [
  "anyhow",
  "serde",
@@ -4568,8 +4568,8 @@ dependencies = [
 
 [[package]]
 name = "sven-control"
-version = "6.1.0"
-source = "git+https://github.com/swedishembedded/sven#c83890a83bd770b1f52d62acfa12f3d49580c29f"
+version = "6.2.0"
+source = "git+https://github.com/swedishembedded/sven#b89973e04ad2d06b4d9cbfba046a4c51a30e2231"
 dependencies = [
  "serde",
  "serde_json",
@@ -4580,8 +4580,8 @@ dependencies = [
 
 [[package]]
 name = "sven-cost"
-version = "6.1.0"
-source = "git+https://github.com/swedishembedded/sven#c83890a83bd770b1f52d62acfa12f3d49580c29f"
+version = "6.2.0"
+source = "git+https://github.com/swedishembedded/sven#b89973e04ad2d06b4d9cbfba046a4c51a30e2231"
 dependencies = [
  "serde",
  "serde_json",
@@ -4591,8 +4591,8 @@ dependencies = [
 
 [[package]]
 name = "sven-decision"
-version = "6.1.0"
-source = "git+https://github.com/swedishembedded/sven#c83890a83bd770b1f52d62acfa12f3d49580c29f"
+version = "6.2.0"
+source = "git+https://github.com/swedishembedded/sven#b89973e04ad2d06b4d9cbfba046a4c51a30e2231"
 dependencies = [
  "async-trait",
  "hex",
@@ -4611,8 +4611,8 @@ dependencies = [
 
 [[package]]
 name = "sven-document"
-version = "6.1.0"
-source = "git+https://github.com/swedishembedded/sven#c83890a83bd770b1f52d62acfa12f3d49580c29f"
+version = "6.2.0"
+source = "git+https://github.com/swedishembedded/sven#b89973e04ad2d06b4d9cbfba046a4c51a30e2231"
 dependencies = [
  "anyhow",
  "base64 0.22.1",
@@ -4634,8 +4634,8 @@ dependencies = [
 
 [[package]]
 name = "sven-executors"
-version = "6.1.0"
-source = "git+https://github.com/swedishembedded/sven#c83890a83bd770b1f52d62acfa12f3d49580c29f"
+version = "6.2.0"
+source = "git+https://github.com/swedishembedded/sven#b89973e04ad2d06b4d9cbfba046a4c51a30e2231"
 dependencies = [
  "anyhow",
  "async-trait",
@@ -4669,8 +4669,8 @@ dependencies = [
 
 [[package]]
 name = "sven-harness-runtime"
-version = "6.1.0"
-source = "git+https://github.com/swedishembedded/sven#c83890a83bd770b1f52d62acfa12f3d49580c29f"
+version = "6.2.0"
+source = "git+https://github.com/swedishembedded/sven#b89973e04ad2d06b4d9cbfba046a4c51a30e2231"
 dependencies = [
  "serde",
  "serde_json",
@@ -4684,8 +4684,8 @@ dependencies = [
 
 [[package]]
 name = "sven-harness-spec"
-version = "6.1.0"
-source = "git+https://github.com/swedishembedded/sven#c83890a83bd770b1f52d62acfa12f3d49580c29f"
+version = "6.2.0"
+source = "git+https://github.com/swedishembedded/sven#b89973e04ad2d06b4d9cbfba046a4c51a30e2231"
 dependencies = [
  "base64 0.22.1",
  "serde",
@@ -4697,8 +4697,8 @@ dependencies = [
 
 [[package]]
 name = "sven-hsm"
-version = "6.1.0"
-source = "git+https://github.com/swedishembedded/sven#c83890a83bd770b1f52d62acfa12f3d49580c29f"
+version = "6.2.0"
+source = "git+https://github.com/swedishembedded/sven#b89973e04ad2d06b4d9cbfba046a4c51a30e2231"
 dependencies = [
  "serde",
  "serde_json",
@@ -4711,8 +4711,8 @@ dependencies = [
 
 [[package]]
 name = "sven-http"
-version = "6.1.0"
-source = "git+https://github.com/swedishembedded/sven#c83890a83bd770b1f52d62acfa12f3d49580c29f"
+version = "6.2.0"
+source = "git+https://github.com/swedishembedded/sven#b89973e04ad2d06b4d9cbfba046a4c51a30e2231"
 dependencies = [
  "reqwest",
  "rustls",
@@ -4722,8 +4722,8 @@ dependencies = [
 
 [[package]]
 name = "sven-image"
-version = "6.1.0"
-source = "git+https://github.com/swedishembedded/sven#c83890a83bd770b1f52d62acfa12f3d49580c29f"
+version = "6.2.0"
+source = "git+https://github.com/swedishembedded/sven#b89973e04ad2d06b4d9cbfba046a4c51a30e2231"
 dependencies = [
  "base64 0.22.1",
  "image",
@@ -4734,8 +4734,8 @@ dependencies = [
 
 [[package]]
 name = "sven-kernel"
-version = "6.1.0"
-source = "git+https://github.com/swedishembedded/sven#c83890a83bd770b1f52d62acfa12f3d49580c29f"
+version = "6.2.0"
+source = "git+https://github.com/swedishembedded/sven#b89973e04ad2d06b4d9cbfba046a4c51a30e2231"
 dependencies = [
  "async-trait",
  "serde_json",
@@ -4748,8 +4748,8 @@ dependencies = [
 
 [[package]]
 name = "sven-machines"
-version = "6.1.0"
-source = "git+https://github.com/swedishembedded/sven#c83890a83bd770b1f52d62acfa12f3d49580c29f"
+version = "6.2.0"
+source = "git+https://github.com/swedishembedded/sven#b89973e04ad2d06b4d9cbfba046a4c51a30e2231"
 dependencies = [
  "serde",
  "serde_json",
@@ -4760,8 +4760,8 @@ dependencies = [
 
 [[package]]
 name = "sven-mcp-client"
-version = "6.1.0"
-source = "git+https://github.com/swedishembedded/sven#c83890a83bd770b1f52d62acfa12f3d49580c29f"
+version = "6.2.0"
+source = "git+https://github.com/swedishembedded/sven#b89973e04ad2d06b4d9cbfba046a4c51a30e2231"
 dependencies = [
  "anyhow",
  "async-trait",
@@ -4787,8 +4787,8 @@ dependencies = [
 
 [[package]]
 name = "sven-memory"
-version = "6.1.0"
-source = "git+https://github.com/swedishembedded/sven#c83890a83bd770b1f52d62acfa12f3d49580c29f"
+version = "6.2.0"
+source = "git+https://github.com/swedishembedded/sven#b89973e04ad2d06b4d9cbfba046a4c51a30e2231"
 dependencies = [
  "async-trait",
  "atif",
@@ -4800,8 +4800,8 @@ dependencies = [
 
 [[package]]
 name = "sven-memory-api"
-version = "6.1.0"
-source = "git+https://github.com/swedishembedded/sven#c83890a83bd770b1f52d62acfa12f3d49580c29f"
+version = "6.2.0"
+source = "git+https://github.com/swedishembedded/sven#b89973e04ad2d06b4d9cbfba046a4c51a30e2231"
 dependencies = [
  "async-trait",
  "hex",
@@ -4813,8 +4813,8 @@ dependencies = [
 
 [[package]]
 name = "sven-memory-sqlite"
-version = "6.1.0"
-source = "git+https://github.com/swedishembedded/sven#c83890a83bd770b1f52d62acfa12f3d49580c29f"
+version = "6.2.0"
+source = "git+https://github.com/swedishembedded/sven#b89973e04ad2d06b4d9cbfba046a4c51a30e2231"
 dependencies = [
  "async-trait",
  "rusqlite",
@@ -4828,8 +4828,8 @@ dependencies = [
 
 [[package]]
 name = "sven-model"
-version = "6.1.0"
-source = "git+https://github.com/swedishembedded/sven#c83890a83bd770b1f52d62acfa12f3d49580c29f"
+version = "6.2.0"
+source = "git+https://github.com/swedishembedded/sven#b89973e04ad2d06b4d9cbfba046a4c51a30e2231"
 dependencies = [
  "anyhow",
  "async-trait",
@@ -4845,8 +4845,8 @@ dependencies = [
 
 [[package]]
 name = "sven-model-catalog"
-version = "6.1.0"
-source = "git+https://github.com/swedishembedded/sven#c83890a83bd770b1f52d62acfa12f3d49580c29f"
+version = "6.2.0"
+source = "git+https://github.com/swedishembedded/sven#b89973e04ad2d06b4d9cbfba046a4c51a30e2231"
 dependencies = [
  "anyhow",
  "serde",
@@ -4857,8 +4857,8 @@ dependencies = [
 
 [[package]]
 name = "sven-model-drivers"
-version = "6.1.0"
-source = "git+https://github.com/swedishembedded/sven#c83890a83bd770b1f52d62acfa12f3d49580c29f"
+version = "6.2.0"
+source = "git+https://github.com/swedishembedded/sven#b89973e04ad2d06b4d9cbfba046a4c51a30e2231"
 dependencies = [
  "anyhow",
  "async-trait",
@@ -4891,8 +4891,8 @@ dependencies = [
 
 [[package]]
 name = "sven-model-mock"
-version = "6.1.0"
-source = "git+https://github.com/swedishembedded/sven#c83890a83bd770b1f52d62acfa12f3d49580c29f"
+version = "6.2.0"
+source = "git+https://github.com/swedishembedded/sven#b89973e04ad2d06b4d9cbfba046a4c51a30e2231"
 dependencies = [
  "anyhow",
  "async-trait",
@@ -4909,16 +4909,16 @@ dependencies = [
 
 [[package]]
 name = "sven-roots"
-version = "6.1.0"
-source = "git+https://github.com/swedishembedded/sven#c83890a83bd770b1f52d62acfa12f3d49580c29f"
+version = "6.2.0"
+source = "git+https://github.com/swedishembedded/sven#b89973e04ad2d06b4d9cbfba046a4c51a30e2231"
 dependencies = [
  "dirs 5.0.1",
 ]
 
 [[package]]
 name = "sven-rt"
-version = "6.1.0"
-source = "git+https://github.com/swedishembedded/sven#c83890a83bd770b1f52d62acfa12f3d49580c29f"
+version = "6.2.0"
+source = "git+https://github.com/swedishembedded/sven#b89973e04ad2d06b4d9cbfba046a4c51a30e2231"
 dependencies = [
  "futures",
  "gloo-timers",
@@ -4929,8 +4929,8 @@ dependencies = [
 
 [[package]]
 name = "sven-sdk"
-version = "6.1.0"
-source = "git+https://github.com/swedishembedded/sven#c83890a83bd770b1f52d62acfa12f3d49580c29f"
+version = "6.2.0"
+source = "git+https://github.com/swedishembedded/sven#b89973e04ad2d06b4d9cbfba046a4c51a30e2231"
 dependencies = [
  "anyhow",
  "async-trait",
@@ -4975,8 +4975,8 @@ dependencies = [
 
 [[package]]
 name = "sven-sdk-macros"
-version = "6.1.0"
-source = "git+https://github.com/swedishembedded/sven#c83890a83bd770b1f52d62acfa12f3d49580c29f"
+version = "6.2.0"
+source = "git+https://github.com/swedishembedded/sven#b89973e04ad2d06b4d9cbfba046a4c51a30e2231"
 dependencies = [
  "proc-macro2",
  "quote",
@@ -4985,8 +4985,8 @@ dependencies = [
 
 [[package]]
 name = "sven-session-model"
-version = "6.1.0"
-source = "git+https://github.com/swedishembedded/sven#c83890a83bd770b1f52d62acfa12f3d49580c29f"
+version = "6.2.0"
+source = "git+https://github.com/swedishembedded/sven#b89973e04ad2d06b4d9cbfba046a4c51a30e2231"
 dependencies = [
  "serde",
  "serde_json",
@@ -4999,8 +4999,8 @@ dependencies = [
 
 [[package]]
 name = "sven-session-store"
-version = "6.1.0"
-source = "git+https://github.com/swedishembedded/sven#c83890a83bd770b1f52d62acfa12f3d49580c29f"
+version = "6.2.0"
+source = "git+https://github.com/swedishembedded/sven#b89973e04ad2d06b4d9cbfba046a4c51a30e2231"
 dependencies = [
  "anyhow",
  "atif",
@@ -5025,16 +5025,16 @@ dependencies = [
 
 [[package]]
 name = "sven-sources"
-version = "6.1.0"
-source = "git+https://github.com/swedishembedded/sven#c83890a83bd770b1f52d62acfa12f3d49580c29f"
+version = "6.2.0"
+source = "git+https://github.com/swedishembedded/sven#b89973e04ad2d06b4d9cbfba046a4c51a30e2231"
 dependencies = [
  "sven-memory-api",
 ]
 
 [[package]]
 name = "sven-tool-api"
-version = "6.1.0"
-source = "git+https://github.com/swedishembedded/sven#c83890a83bd770b1f52d62acfa12f3d49580c29f"
+version = "6.2.0"
+source = "git+https://github.com/swedishembedded/sven#b89973e04ad2d06b4d9cbfba046a4c51a30e2231"
 dependencies = [
  "async-trait",
  "atif",
@@ -5049,8 +5049,8 @@ dependencies = [
 
 [[package]]
 name = "sven-tool-registry"
-version = "6.1.0"
-source = "git+https://github.com/swedishembedded/sven#c83890a83bd770b1f52d62acfa12f3d49580c29f"
+version = "6.2.0"
+source = "git+https://github.com/swedishembedded/sven#b89973e04ad2d06b4d9cbfba046a4c51a30e2231"
 dependencies = [
  "async-trait",
  "regex",
@@ -5064,8 +5064,8 @@ dependencies = [
 
 [[package]]
 name = "sven-tools-agent"
-version = "6.1.0"
-source = "git+https://github.com/swedishembedded/sven#c83890a83bd770b1f52d62acfa12f3d49580c29f"
+version = "6.2.0"
+source = "git+https://github.com/swedishembedded/sven#b89973e04ad2d06b4d9cbfba046a4c51a30e2231"
 dependencies = [
  "anyhow",
  "async-trait",
@@ -5086,8 +5086,8 @@ dependencies = [
 
 [[package]]
 name = "sven-tools-android"
-version = "6.1.0"
-source = "git+https://github.com/swedishembedded/sven#c83890a83bd770b1f52d62acfa12f3d49580c29f"
+version = "6.2.0"
+source = "git+https://github.com/swedishembedded/sven#b89973e04ad2d06b4d9cbfba046a4c51a30e2231"
 dependencies = [
  "async-trait",
  "hex",
@@ -5105,8 +5105,8 @@ dependencies = [
 
 [[package]]
 name = "sven-tools-ctx"
-version = "6.1.0"
-source = "git+https://github.com/swedishembedded/sven#c83890a83bd770b1f52d62acfa12f3d49580c29f"
+version = "6.2.0"
+source = "git+https://github.com/swedishembedded/sven#b89973e04ad2d06b4d9cbfba046a4c51a30e2231"
 dependencies = [
  "anyhow",
  "async-trait",
@@ -5127,8 +5127,8 @@ dependencies = [
 
 [[package]]
 name = "sven-tools-document"
-version = "6.1.0"
-source = "git+https://github.com/swedishembedded/sven#c83890a83bd770b1f52d62acfa12f3d49580c29f"
+version = "6.2.0"
+source = "git+https://github.com/swedishembedded/sven#b89973e04ad2d06b4d9cbfba046a4c51a30e2231"
 dependencies = [
  "async-trait",
  "serde_json",
@@ -5145,8 +5145,8 @@ dependencies = [
 
 [[package]]
 name = "sven-tools-exec"
-version = "6.1.0"
-source = "git+https://github.com/swedishembedded/sven#c83890a83bd770b1f52d62acfa12f3d49580c29f"
+version = "6.2.0"
+source = "git+https://github.com/swedishembedded/sven#b89973e04ad2d06b4d9cbfba046a4c51a30e2231"
 dependencies = [
  "anyhow",
  "async-trait",
@@ -5165,8 +5165,8 @@ dependencies = [
 
 [[package]]
 name = "sven-tools-fs"
-version = "6.1.0"
-source = "git+https://github.com/swedishembedded/sven#c83890a83bd770b1f52d62acfa12f3d49580c29f"
+version = "6.2.0"
+source = "git+https://github.com/swedishembedded/sven#b89973e04ad2d06b4d9cbfba046a4c51a30e2231"
 dependencies = [
  "anyhow",
  "async-trait",
@@ -5193,8 +5193,8 @@ dependencies = [
 
 [[package]]
 name = "sven-tools-gdb"
-version = "6.1.0"
-source = "git+https://github.com/swedishembedded/sven#c83890a83bd770b1f52d62acfa12f3d49580c29f"
+version = "6.2.0"
+source = "git+https://github.com/swedishembedded/sven#b89973e04ad2d06b4d9cbfba046a4c51a30e2231"
 dependencies = [
  "anyhow",
  "regex",
@@ -5206,8 +5206,8 @@ dependencies = [
 
 [[package]]
 name = "sven-tools-media"
-version = "6.1.0"
-source = "git+https://github.com/swedishembedded/sven#c83890a83bd770b1f52d62acfa12f3d49580c29f"
+version = "6.2.0"
+source = "git+https://github.com/swedishembedded/sven#b89973e04ad2d06b4d9cbfba046a4c51a30e2231"
 dependencies = [
  "anyhow",
  "async-trait",
@@ -5225,8 +5225,8 @@ dependencies = [
 
 [[package]]
 name = "sven-tools-web"
-version = "6.1.0"
-source = "git+https://github.com/swedishembedded/sven#c83890a83bd770b1f52d62acfa12f3d49580c29f"
+version = "6.2.0"
+source = "git+https://github.com/swedishembedded/sven#b89973e04ad2d06b4d9cbfba046a4c51a30e2231"
 dependencies = [
  "anyhow",
  "async-trait",
@@ -5247,8 +5247,8 @@ dependencies = [
 
 [[package]]
 name = "sven-turn"
-version = "6.1.0"
-source = "git+https://github.com/swedishembedded/sven#c83890a83bd770b1f52d62acfa12f3d49580c29f"
+version = "6.2.0"
+source = "git+https://github.com/swedishembedded/sven#b89973e04ad2d06b4d9cbfba046a4c51a30e2231"
 dependencies = [
  "anyhow",
  "async-trait",
@@ -5270,8 +5270,8 @@ dependencies = [
 
 [[package]]
 name = "sven-vocab"
-version = "6.1.0"
-source = "git+https://github.com/swedishembedded/sven#c83890a83bd770b1f52d62acfa12f3d49580c29f"
+version = "6.2.0"
+source = "git+https://github.com/swedishembedded/sven#b89973e04ad2d06b4d9cbfba046a4c51a30e2231"
 dependencies = [
  "clap",
  "hex",
@@ -5282,8 +5282,8 @@ dependencies = [
 
 [[package]]
 name = "sven-workspace"
-version = "6.1.0"
-source = "git+https://github.com/swedishembedded/sven#c83890a83bd770b1f52d62acfa12f3d49580c29f"
+version = "6.2.0"
+source = "git+https://github.com/swedishembedded/sven#b89973e04ad2d06b4d9cbfba046a4c51a30e2231"
 dependencies = [
  "anyhow",
  "chrono",
