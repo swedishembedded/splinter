@@ -25,8 +25,9 @@
 //! With `max_block`, a record longer than the block is cut into windows that
 //! each keep the instruction ([`splinter_data::Projection::split_over_block`]).
 //! The cut needs a length per window, which the trainer gives per line, so it
-//! is calibrated: the trainer measures every record once, the highest tokens a
-//! byte of any record takes is the rate, and the block keeps
+//! is calibrated: the trainer measures a bounded sample of the records
+//! ([`CALIBRATION_RECORDS`] of those within [`CALIBRATION_BLOCKS`] blocks), the
+//! highest tokens a byte of them takes is the rate, and the block keeps
 //! [`HEADROOM_PERCENT`] of the room back. The windows are measured again and
 //! one still over the block is left out and listed. Without a trainer a token
 //! is taken to be [`ESTIMATED_BYTES_PER_TOKEN`] bytes, and the dataset says so.
@@ -66,6 +67,13 @@ const HEADROOM_PERCENT: u64 = 5;
 /// How many bytes of a record's line a token is at most, when no tokenizer
 /// counts them.
 const ESTIMATED_BYTES_PER_TOKEN: u64 = 2;
+
+/// How many records the token rate is calibrated on.
+const CALIBRATION_RECORDS: usize = 32;
+
+/// How many blocks long, at the estimated rate, a record may be to be in the
+/// calibration sample.
+const CALIBRATION_BLOCKS: u64 = 4;
 
 struct Resolved {
     params: SessionsDatasetParams,
@@ -426,16 +434,34 @@ fn within_block(
                 .collect()),
         }
     };
-    let lengths = measure(&projection.records)?;
-    let byte_lengths: Vec<u64> = lines(&projection.records)?
+    // The rate is calibrated on a bounded sample: a record is a whole
+    // conversation up to its action, so measuring them all would send the
+    // trainer the square of a long session. The records no longer than a few
+    // blocks, the first CALIBRATION_RECORDS of them, are measured; the
+    // highest tokens a byte of them takes is the rate. With nothing measured
+    // the estimate is the rate.
+    let sample: Vec<Record> = projection
+        .records
         .iter()
-        .map(|l| l.len() as u64)
+        .filter(|r| {
+            dataset_line(Objective::Sft, r).is_ok_and(|l| {
+                (l.len() as u64) <= CALIBRATION_BLOCKS * limit * ESTIMATED_BYTES_PER_TOKEN
+            })
+        })
+        .take(CALIBRATION_RECORDS)
+        .cloned()
         .collect();
-    let per_byte = lengths
-        .iter()
-        .zip(&byte_lengths)
-        .map(|(&tokens, &bytes)| tokens as f64 / bytes.max(1) as f64)
-        .fold(1.0 / ESTIMATED_BYTES_PER_TOKEN as f64, f64::max);
+    let estimated = 1.0 / ESTIMATED_BYTES_PER_TOKEN as f64;
+    let per_byte = if factory.services.trainer.is_some() && !sample.is_empty() {
+        let lengths = measure(&sample)?;
+        lines(&sample)?
+            .iter()
+            .zip(&lengths)
+            .map(|(line, &tokens)| tokens as f64 / (line.len().max(1)) as f64)
+            .fold(0.0, f64::max)
+    } else {
+        estimated
+    };
     let room = (limit * (100 - HEADROOM_PERCENT) / 100) as usize;
     let size = |record: &Record| -> usize {
         dataset_line(Objective::Sft, record)

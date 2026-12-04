@@ -177,7 +177,7 @@ candidate's loss on the agent's actions in sessions it never learned from. Param
   every stage of a recipe the same values, so that its sides are one partition.
 - `max_block`: the longest record in the target's tokens. A longer conversation is cut into windows that each keep
   the instruction and end on a whole turn, a call kept with the results that answer it. With a trainer the target's
-  tokenizer counts every record once, the highest tokens a byte of any record takes sizes the cut with 5% of the room
+  tokenizer counts a sample (the first 32 records within four blocks), the highest tokens a byte of them takes sizes the cut with 5% of the room
   kept back, and a window still over the block is left out as `longer_than_max_block`; with none a token is taken to be
   two bytes of the record's line. `dataset.json` states which in `block.counted_by`.
 

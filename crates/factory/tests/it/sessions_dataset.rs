@@ -20,7 +20,7 @@ use serde_json::{json, Value};
 use splinter_factory::resolve::resolve;
 use splinter_factory::run::{Factory, Services};
 
-use crate::fakes::{FakeBackend, Outcome};
+use crate::fakes::{FakeBackend, FakeTrainer, Outcome};
 use crate::repo::{connections, Repo};
 
 fn jsonl(path: &std::path::Path) -> Vec<Value> {
@@ -109,22 +109,38 @@ fn repo() -> Repo {
 }
 
 fn run(repo: &Repo, recipe: &str) -> tempfile::TempDir {
+    run_with(repo, recipe, None)
+}
+
+fn run_with(repo: &Repo, recipe: &str, trainer: Option<&FakeTrainer>) -> tempfile::TempDir {
+    let (dir, ran) = attempt(repo, recipe, trainer);
+    ran.unwrap();
+    dir
+}
+
+/// A run of `recipe`, and whether it finished.
+fn attempt(
+    repo: &Repo,
+    recipe: &str,
+    trainer: Option<&FakeTrainer>,
+) -> (tempfile::TempDir, Result<(), String>) {
     let resolved = resolve(&repo.root, recipe, connections()).unwrap();
     let backend = FakeBackend::with(Outcome::Pass);
     let services = Services {
         backend: &backend,
-        trainer: None,
+        trainer: trainer.map(|t| t as &dyn splinter_factory::training::Trainer),
         models: None,
         variables: None,
         online: None,
         build: splinter_core::build::BuildInfo::this_executable(),
     };
     let dir = tempfile::tempdir().unwrap();
-    Factory::open(&resolved, dir.path(), services, "test")
+    let ran = Factory::open(&resolved, dir.path(), services, "test")
         .unwrap()
         .run()
-        .unwrap();
-    dir
+        .map(|_| ())
+        .map_err(|e| e.to_string());
+    (dir, ran)
 }
 
 fn supervised(line: &Value) -> Vec<String> {
@@ -236,5 +252,48 @@ stages:
     assert_eq!(
         validation.iter().map(supervised).collect::<Vec<_>>(),
         [vec!["Renamed.".to_string()]]
+    );
+}
+
+#[test]
+fn a_rate_the_trainer_measured_is_not_floored_at_the_estimate() {
+    let repo = repo();
+    let whole = jsonl(&run(&repo, &recipe("")).path().join("train/train.jsonl"));
+    // The fake trainer counts four bytes a token, so a block of a third of the
+    // longest record's bytes holds it whole; the two-byte estimate would cut it.
+    let longest = whole.iter().map(|l| l.to_string().len()).max().unwrap();
+    let limit = longest.div_ceil(3);
+    let trainer = FakeTrainer::default();
+    let dir = run_with(
+        &repo,
+        &recipe(&format!(", max_block: {limit}")),
+        Some(&trainer),
+    );
+    let train = jsonl(&dir.path().join("train/train.jsonl"));
+    assert_eq!(train, whole, "every record whole, none cut by the estimate");
+}
+
+#[test]
+fn the_trainer_is_never_asked_to_count_more_than_a_few_blocks() {
+    let repo = repo();
+    let whole = jsonl(&run(&repo, &recipe("")).path().join("train/train.jsonl"));
+    let longest = whole.iter().map(|l| l.to_string().len()).max().unwrap();
+    // A block a tenth of the longest record: that record is more than four
+    // blocks long, so it is never sent to be counted.
+    let limit = longest / 10;
+    let trainer = FakeTrainer::default();
+    // Whether anything fits so small a block does not matter here.
+    let _ = attempt(
+        &repo,
+        &recipe(&format!(", max_block: {limit}")),
+        Some(&trainer),
+    );
+    let measured = trainer.measured.lock().unwrap();
+    assert!(!measured.is_empty());
+    let bound = 4 * limit * 2;
+    assert!(
+        measured.iter().all(|l| l.len() <= bound),
+        "longest sent: {} bytes, bound {bound}",
+        measured.iter().map(String::len).max().unwrap()
     );
 }
