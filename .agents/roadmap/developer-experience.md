@@ -56,6 +56,14 @@ the promotion rule and bench's signed paired verdicts.
   token accuracy 0.479 to 0.498. One seed and no control: it shows the chain
   works, not that the sessions taught anything a generic agent transcript
   would not (DX-5).
+- Controlled probe, 2026-12-04, Qwen3-0.6B, LoRA rank 16, 40 steps, block
+  2048, three training seeds, the same 782 validation records (9 later
+  sessions): base loss 3.187; real sessions 2.676, 2.661, 2.694 (mean 2.677);
+  shuffled-targets control 2.668, 2.698, 2.746 (mean 2.704). The control
+  recovers about 95% of the gain over the base, and real minus control per seed
+  is +0.008, -0.037, -0.052: at this scale the sessions teach the form of the
+  actions, and what their conversations add is small and not established
+  (DX-5's kill criterion holds at 0.6B; the 8B probe decides).
 - Bench's sealed tier c resolves 0.117 on 54 families today; a 2-point margin
   needs on the order of thirty times the families, so the target measures below
   start from development metrics and an honest margin.
