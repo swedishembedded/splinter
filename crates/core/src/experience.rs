@@ -179,6 +179,12 @@ impl Environment {
     /// digest of its archive, where a solver edits files and runs commands.
     pub const WORKSPACE: &'static str = "workspace";
 
+    /// The kind of an environment that is a developer's own session with an
+    /// agent, recorded as it happened: nobody set a task or graded it, and the
+    /// person's turns are the conversation, not help with a task. Its spec
+    /// names the project the session worked in. It cannot be rebuilt.
+    pub const OBSERVED: &'static str = "observed";
+
     /// An environment of `kind` whose behaviour `spec` determines, with its
     /// snapshot computed.
     #[must_use]

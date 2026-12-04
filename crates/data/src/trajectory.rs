@@ -89,6 +89,11 @@ enum Setting {
     /// A workspace: later user steps are feedback on the work so far, and
     /// the harness's own system prompt is the one the agent was served under.
     Workspace,
+    /// A developer's own session ([`Environment::OBSERVED`]): read like a
+    /// workspace, but the person's later turns are the conversation, so every
+    /// reply the agent gave is an action (whether it is learned is its
+    /// label's to say), not only the last one.
+    Observed,
 }
 
 /// One action of a trajectory: the assistant message at `index`.
@@ -223,7 +228,8 @@ impl Conversation {
 
 /// The conversation `experience`'s trajectory is, with `student_turn` as
 /// its user turn; the reason it cannot be one otherwise. A workspace
-/// experience renders as [`Setting::Workspace`] says, any other as one
+/// experience renders as [`Setting::Workspace`] says, an observed session as
+/// [`Setting::Observed`] says, any other as one
 /// instruction with its actions.
 pub(crate) fn conversation(
     experience: &Experience,
@@ -240,13 +246,10 @@ pub(crate) fn conversation_serialised(
     student_turn: &str,
     serialise_calls: bool,
 ) -> Result<Conversation, Exclusion> {
-    let setting = if matches!(
-        experience.environment.kind.as_str(),
-        Environment::WORKSPACE | Environment::BENCH
-    ) {
-        Setting::Workspace
-    } else {
-        Setting::Closed
+    let setting = match experience.environment.kind.as_str() {
+        Environment::WORKSPACE | Environment::BENCH => Setting::Workspace,
+        Environment::OBSERVED => Setting::Observed,
+        _ => Setting::Closed,
     };
     Ok(try_conversation(
         &experience.trajectory,
@@ -296,7 +299,7 @@ fn try_conversation(
             }
             StepOrigin::System => {
                 let leads = messages.len() == 1;
-                if setting == Setting::Workspace && leads && is_harness_prompt(step) {
+                if setting != Setting::Closed && leads && is_harness_prompt(step) {
                     let prompt = text_of(&step.message)
                         .ok_or(Unprojectable::Image { step: step.step_id })?;
                     messages.insert(0, message("system", &prompt, false));
@@ -349,7 +352,9 @@ fn try_conversation(
                 let answered = trajectory.steps[position..]
                     .iter()
                     .any(|s| s.source == StepOrigin::User);
-                let is_action = !calls.is_empty() || (Some(position) == last_agent && !answered);
+                let is_action = !calls.is_empty()
+                    || (setting == Setting::Observed && !text.is_empty())
+                    || (Some(position) == last_agent && !answered);
                 let ids: Vec<String> = calls.iter().filter_map(|c| c.id.clone()).collect();
                 let mut assistant = message("assistant", &scrub.text(&text), false);
                 assistant.reasoning_content = reasoning_of(step, &scrub)?;
@@ -390,7 +395,7 @@ fn try_conversation(
             }
         }
     }
-    if setting == Setting::Workspace && messages.first().is_none_or(|m| m.role != "system") {
+    if setting != Setting::Closed && messages.first().is_none_or(|m| m.role != "system") {
         // The solve did not pin its prompt as a step: the profile it recorded
         // says which one the agent was served under.
         match recorded_prompt(trajectory.agent.extra.as_ref()) {

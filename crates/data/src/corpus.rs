@@ -13,7 +13,7 @@
 use std::collections::HashMap;
 
 use splinter_core::annotation::{Annotation, AnnotationBody, Label, RelationKind};
-use splinter_core::experience::{Experience, ExperienceId, Task};
+use splinter_core::experience::{Environment, Experience, ExperienceId, Task};
 use splinter_core::source::SourceId;
 use splinter_store::decision::{decide, Decision};
 use splinter_store::experiences::ExperienceStore;
@@ -114,11 +114,16 @@ impl Corpus {
     /// Takes out every experience a person guided (a user step of its
     /// trajectory typed by a person, [`crate::has_human_turn`]): no view may
     /// train on tokens the model produced with such a message in context.
+    /// An observed session ([`Environment::OBSERVED`]) is kept: there the
+    /// person's turns are the conversation every record shows the student,
+    /// not help with a task the student is given alone.
     /// How many it took out ([`crate::Exclusion::HumanContext`]).
     pub fn withhold_human_context(&mut self) -> usize {
         let before = self.entries.len();
-        self.entries
-            .retain(|entry| !crate::has_human_turn(&entry.experience.trajectory));
+        self.entries.retain(|entry| {
+            entry.experience.environment.kind == Environment::OBSERVED
+                || !crate::has_human_turn(&entry.experience.trajectory)
+        });
         self.index = self
             .entries
             .iter()

@@ -14,12 +14,16 @@
 //! decided by its project and its time alone, so a project never straddles
 //! training and examination and a later import never moves an earlier one.
 
+#![allow(clippy::unwrap_used)]
+
 use atif::{ContextManagement, StepOrigin, TraceStep};
 use serde_json::json;
-use splinter_core::annotation::Label;
+use splinter_core::annotation::{Label, Strength};
+use splinter_core::experience::{Environment, Task};
 use splinter_data::observed::{judge_steps, segments, side, Reason, Side, SidePolicy};
+use splinter_data::{Corpus, RecordBody, SftStep, View};
 
-use crate::common::{any_seed, call, say, trajectory, user};
+use crate::common::{any_seed, call, experience, label, say, trajectory, user};
 
 fn compaction(step: u64) -> TraceStep {
     let mut s = TraceStep::new(step, StepOrigin::System, "context_compaction");
@@ -179,4 +183,68 @@ fn work_after_the_exam_date_is_exam_material() {
     );
     // A session with no time cannot be shown to predate the exam.
     assert_eq!(side("/work/a", None, &policy), Side::Exam);
+}
+
+#[test]
+fn an_observed_session_teaches_its_good_actions_in_the_conversation_the_person_had() {
+    let task = Task::new(
+        "session",
+        vec![],
+        Environment::new(Environment::OBSERVED, json!({"project": "/work/scheduler"})),
+        "Fix the scheduler",
+        vec![],
+    )
+    .unwrap();
+    let session = trajectory(vec![
+        person(1, "Fix the scheduler"),
+        call(2, "c1", "read", json!({"path": "s.rs"}), "fn cancel() {}"),
+        say(3, "The original patch is sufficient."),
+        person(4, "No, the regression test still hangs."),
+        say(5, "Lock order differs between cancel and complete; fixed."),
+        person(6, "Thanks. Why does the order matter?"),
+        say(
+            7,
+            "Two paths taking the same locks in opposite order can each hold one.",
+        ),
+    ]);
+    let observed = experience(&task, session, None, "2026-12-01T00:00:00Z");
+    let notes = judge_steps(&observed.trajectory)
+        .iter()
+        .map(|j| label(&observed, j.step, j.label))
+        .collect();
+    let mut corpus = Corpus::new();
+    corpus.insert(observed, notes).unwrap();
+    // The person is the task here, not help with it: nothing is withheld.
+    assert_eq!(corpus.withhold_human_context(), 0);
+
+    let projection = SftStep::new(Strength::Executable).project(&corpus).unwrap();
+    let mut supervised = Vec::new();
+    for record in &projection.records {
+        let RecordBody::Chat { messages, .. } = &record.body else {
+            panic!("a chat record, got {:?}", record.body);
+        };
+        let trained: Vec<&str> = messages
+            .iter()
+            .filter(|m| m.train)
+            .map(|m| m.content.as_str())
+            .collect();
+        assert_eq!(trained.len(), 1, "one action per record");
+        // Every turn the person typed before the action is in its context.
+        let said = messages.iter().filter(|m| m.role == "user").count();
+        supervised.push((trained[0].to_string(), said));
+    }
+    assert_eq!(
+        supervised,
+        [
+            (String::new(), 1),
+            (
+                "Lock order differs between cancel and complete; fixed.".into(),
+                2
+            ),
+            (
+                "Two paths taking the same locks in opposite order can each hold one.".into(),
+                3
+            ),
+        ]
+    );
 }
