@@ -80,8 +80,8 @@ mod dataset;
 mod evaluation;
 pub use dataset::{
     Control, DocumentSplit, ExtendDatasetParams, ImportDatasetParams, MinStrength, Prefer,
-    PreferenceOptions, ProjectParams, RewardOptions, SessionSide, Sessions, SessionsDatasetParams,
-    Supervise, TextDatasetParams, ValidationSplit, OBJECTIVES,
+    PreferenceOptions, ProjectParams, RewardOptions, SessionControl, SessionSide, Sessions,
+    SessionsDatasetParams, Supervise, TextDatasetParams, ValidationSplit, OBJECTIVES,
 };
 
 pub use evaluation::{

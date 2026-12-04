@@ -366,3 +366,35 @@ fn a_record_the_trainer_refuses_is_left_out_and_named() {
         .unwrap()
         .contains("unrenderable"));
 }
+
+#[test]
+fn the_shuffled_control_learns_the_same_actions_in_the_wrong_conversations() {
+    let repo = repo();
+    let real = jsonl(&run(&repo, &recipe("")).path().join("train/train.jsonl"));
+    let control = jsonl(
+        &run(&repo, &recipe(", control: shuffled_targets"))
+            .path()
+            .join("train/train.jsonl"),
+    );
+    // The same actions are learned, each exactly once.
+    let mut real_targets: Vec<Vec<String>> = real.iter().map(supervised).collect();
+    let mut control_targets: Vec<Vec<String>> = control.iter().map(supervised).collect();
+    real_targets.sort();
+    control_targets.sort();
+    assert_eq!(real_targets, control_targets);
+    // But none in the conversation it was given in.
+    for (r, c) in real.iter().zip(&control) {
+        // The conversation before the target.
+        let context = |line: &Value| -> Vec<Value> {
+            line["messages"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .take_while(|m| m["train"] != true)
+                .cloned()
+                .collect()
+        };
+        assert_eq!(context(r), context(c), "the contexts stay in order");
+        assert_ne!(supervised(r), supervised(c), "every target moved");
+    }
+}

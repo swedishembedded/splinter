@@ -107,6 +107,16 @@ pub enum SessionSide {
     Exam,
 }
 
+/// A negative control a `dataset.sessions` stage makes in place of the real
+/// training records.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum SessionControl {
+    /// Every supervised action moved into another record's conversation:
+    /// the same actions learned, none where it was taken.
+    ShuffledTargets,
+}
+
 /// `dataset.sessions`: a developer's recorded sven sessions as a supervised
 /// dataset of the agent's actions ([`crate::run::dataset_sessions`]).
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
@@ -139,6 +149,10 @@ pub struct SessionsDatasetParams {
     /// conversation is cut into windows that each keep its instruction.
     #[serde(default)]
     pub max_block: Option<u64>,
+    /// A negative control in place of the real training records; the
+    /// validation records stay real.
+    #[serde(default)]
+    pub control: Option<SessionControl>,
 }
 
 fn sft() -> String {

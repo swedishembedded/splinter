@@ -48,7 +48,7 @@ use splinter_core::factory::identity::StageIdentity;
 use splinter_core::factory::items::ITEMS_FILE;
 use splinter_core::factory::product::{BlockReport, DatasetProduct, WaterfallStep, DATASET_SCHEMA};
 use splinter_data::observed::{experiences, project, side, started, Side, SidePolicy};
-use splinter_data::{dataset_line, Corpus, Objective, Record, SftStep, View};
+use splinter_data::{dataset_line, Corpus, Objective, Record, RecordBody, SftStep, View};
 use splinter_knowledge::capture::redact_session;
 use splinter_store::factory::products::Staging;
 
@@ -56,7 +56,7 @@ use super::compute::product_of;
 use super::dataset::{file_ref, remove_reasoning, Accepted, Excluded, DATASET_FILE};
 use super::{io, stage_error, write_json, write_lines, Factory, RunError};
 use crate::graph::Source;
-use crate::ops::{SessionSide, SessionsDatasetParams};
+use crate::ops::{SessionControl, SessionSide, SessionsDatasetParams};
 use crate::plan::PlannedStage;
 use crate::recipe::ModelRef;
 
@@ -130,6 +130,7 @@ pub(crate) fn identity(
         "sessions": digest, "target": r.target, "side": p.side,
         "development_percent": p.development_percent, "exam_percent": p.exam_percent,
         "development_from": p.development_from, "exam_from": p.exam_from, "validation": p.validation,
+        "control": p.control,
     });
     if let Some(limit) = p.max_block {
         parameters["max_block"] = json!(limit);
@@ -194,8 +195,11 @@ pub(crate) fn produce(
             None => Ok(projection),
         }
     };
-    let projection = project(&corpus)?;
+    let mut projection = project(&corpus)?;
     let validation = project(&validation_corpus)?;
+    if r.params.control == Some(SessionControl::ShuffledTargets) {
+        shuffle_targets(&mut projection.records, r.params.seed);
+    }
     let block = r.params.max_block.map(|limit| BlockReport {
         max_block: limit,
         counted_by: counted_by(factory),
@@ -564,4 +568,49 @@ fn collect(dir: &Path, files: &mut Vec<PathBuf>) -> std::io::Result<()> {
         }
     }
     Ok(())
+}
+
+/// The shuffled-targets control: every record's supervised turn moved into
+/// another record (a cyclic permutation drawn by `seed`, so none stays where
+/// it was taken), the turns after it dropped, since they answer the calls of
+/// the turn that was there. The same actions are learned, each once, none in
+/// its own conversation: what training on the real records adds beyond it is
+/// what the conversations taught.
+fn shuffle_targets(records: &mut [Record], seed: u64) {
+    use splinter_core::rng::SplitMix64;
+    let target = |record: &Record| match &record.body {
+        RecordBody::Chat { messages, .. } => messages.iter().rposition(|m| m.train),
+        _ => None,
+    };
+    let at: Vec<usize> = (0..records.len())
+        .filter(|&i| target(&records[i]).is_some())
+        .collect();
+    if at.len() < 2 {
+        return;
+    }
+    // Sattolo's algorithm: a single cycle, so no record keeps its own turn.
+    let mut order: Vec<usize> = (0..at.len()).collect();
+    let mut rng = SplitMix64::new(seed);
+    for i in (1..order.len()).rev() {
+        let j = rng.below(i);
+        order.swap(i, j);
+    }
+    let turns: Vec<_> = at
+        .iter()
+        .map(|&i| match &records[i].body {
+            RecordBody::Chat { messages, .. } => target(&records[i]).map(|t| messages[t].clone()),
+            _ => None,
+        })
+        .collect();
+    for (k, &i) in at.iter().enumerate() {
+        let Some(turn) = turns[order[k]].clone() else {
+            continue;
+        };
+        if let (Some(t), RecordBody::Chat { messages, .. }) =
+            (target(&records[i]), &mut records[i].body)
+        {
+            messages.truncate(t);
+            messages.push(turn);
+        }
+    }
 }

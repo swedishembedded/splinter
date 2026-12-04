@@ -173,6 +173,10 @@ candidate's loss on the agent's actions in sessions it never learned from. Param
 
 - `target`, `side` (`train`, `development` or `exam`) and `seed` (the seed of the project hash) are required.
 - `validation`: the side whose records are `validation.jsonl` (another side than `side`); none when unset.
+- `control: shuffled_targets`: the negative control. Every training record's supervised turn is moved into another
+  record (a cycle drawn by `seed`, so none stays in its own conversation) and the turns after it are dropped; the
+  validation records stay real. The same actions are learned, none where it was taken, so what training on the real
+  records gains over the control on the validation records is what the conversations taught, not the actions' form.
 - `development_percent`, `exam_percent`, `development_from` and `exam_from` place the sessions on their sides; give
   every stage of a recipe the same values, so that its sides are one partition.
 - `max_block`: the longest record in the target's tokens. A longer conversation is cut into windows that each keep
