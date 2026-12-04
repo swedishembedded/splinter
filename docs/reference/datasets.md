@@ -173,6 +173,8 @@ candidate's loss on the agent's actions in sessions it never learned from. Param
 
 - `target`, `side` (`train`, `development` or `exam`) and `seed` (the seed of the project hash) are required.
 - `validation`: the side whose records are `validation.jsonl` (another side than `side`); none when unset.
+- `validation_records`: the most validation records kept, a sample drawn by `seed` in their original order; every one
+  when unset. Scoring a long development window costs a training run its base and candidate evaluations.
 - `control: shuffled_targets`: the negative control. Every training record's supervised turn is moved into another
   record (a cycle drawn by `seed`, so none stays in its own conversation) and the turns after it are dropped; the
   validation records stay real. The same actions are learned, none where it was taken, so what training on the real

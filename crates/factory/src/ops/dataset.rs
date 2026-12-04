@@ -129,6 +129,10 @@ pub struct SessionsDatasetParams {
     /// Which side's sessions are its validation records, when any.
     #[serde(default)]
     pub validation: Option<SessionSide>,
+    /// The most validation records kept, a sample drawn by `seed`: scoring
+    /// every record of a long development window costs a training run hours.
+    #[serde(default)]
+    pub validation_records: Option<usize>,
     /// The seed of the project hash that puts a session on its side.
     pub seed: u64,
     /// Share of projects, in percent, on the development side.

@@ -131,6 +131,7 @@ pub(crate) fn identity(
         "development_percent": p.development_percent, "exam_percent": p.exam_percent,
         "development_from": p.development_from, "exam_from": p.exam_from, "validation": p.validation,
         "control": p.control,
+        "validation_records": p.validation_records,
     });
     if let Some(limit) = p.max_block {
         parameters["max_block"] = json!(limit);
@@ -196,7 +197,10 @@ pub(crate) fn produce(
         }
     };
     let mut projection = project(&corpus)?;
-    let validation = project(&validation_corpus)?;
+    let mut validation = project(&validation_corpus)?;
+    if let Some(cap) = r.params.validation_records {
+        sample(&mut validation.records, cap, r.params.seed);
+    }
     if r.params.control == Some(SessionControl::ShuffledTargets) {
         shuffle_targets(&mut projection.records, r.params.seed);
     }
@@ -613,4 +617,26 @@ fn shuffle_targets(records: &mut [Record], seed: u64) {
             messages.push(turn);
         }
     }
+}
+
+/// Keeps `cap` of `records`, drawn by `seed` (a partial shuffle), in their
+/// original order: the same records and seed keep the same sample.
+fn sample(records: &mut Vec<Record>, cap: usize, seed: u64) {
+    use splinter_core::rng::SplitMix64;
+    if records.len() <= cap {
+        return;
+    }
+    let mut order: Vec<usize> = (0..records.len()).collect();
+    let mut rng = SplitMix64::new(seed ^ 0x5eed_7a11_da7a_0001);
+    for i in 0..cap {
+        let j = i + rng.below(order.len() - i);
+        order.swap(i, j);
+    }
+    let mut keep: Vec<usize> = order[..cap].to_vec();
+    keep.sort_unstable();
+    let mut taken = std::mem::take(records)
+        .into_iter()
+        .map(Some)
+        .collect::<Vec<_>>();
+    *records = keep.into_iter().filter_map(|i| taken[i].take()).collect();
 }

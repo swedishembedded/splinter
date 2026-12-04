@@ -398,3 +398,60 @@ fn the_shuffled_control_learns_the_same_actions_in_the_wrong_conversations() {
         assert_ne!(supervised(r), supervised(c), "every target moved");
     }
 }
+
+#[test]
+fn the_validation_records_can_be_capped_to_a_seeded_sample() {
+    let repo = repo();
+    repo.write(
+        "sessions/d.json",
+        &session(
+            "d",
+            "2026-12-03T10:00:00Z",
+            vec![
+                person(1, "Rename the scheduler"),
+                say(2, "Renamed."),
+                person(3, "Now the queue"),
+                say(4, "Done too."),
+            ],
+        ),
+    );
+    let recipe = |cap: &str| {
+        format!(
+            "schema: splinter.recipe/v2
+name: capped
+inputs:
+  sessions: {{ kind: files, path: sessions }}
+models:
+  student: \"brain:org/student\"
+stages:
+  - id: train
+    uses: dataset.sessions
+    inputs: {{ sessions: $inputs.sessions }}
+    # seed: no project share is set, so the hash decides no side; the cap's draw is checked against itself.
+    with: {{ target: student, side: train, validation: exam, seed: 1, exam_from: \"2026-12-01T00:00:00Z\"{cap} }}
+"
+        )
+    };
+    let all = jsonl(
+        &run(&repo, &recipe(""))
+            .path()
+            .join("train/validation.jsonl"),
+    );
+    assert_eq!(all.len(), 3);
+    let capped = jsonl(
+        &run(&repo, &recipe(", validation_records: 2"))
+            .path()
+            .join("train/validation.jsonl"),
+    );
+    assert_eq!(capped.len(), 2);
+    assert!(
+        capped.iter().all(|r| all.contains(r)),
+        "a sample of the same records"
+    );
+    let again = jsonl(
+        &run(&repo, &recipe(", validation_records: 2"))
+            .path()
+            .join("train/validation.jsonl"),
+    );
+    assert_eq!(capped, again, "the same seed draws the same sample");
+}
