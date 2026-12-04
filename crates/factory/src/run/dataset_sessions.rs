@@ -442,7 +442,19 @@ fn within_block(
             .map(|l| (l.len() as f64 * per_byte).ceil() as usize)
             .unwrap_or(usize::MAX)
     };
+    // A record is one action in the conversation before it, so every window
+    // but its last is unsupervised: what counts is the actions lost, not the
+    // windows and turns the cut set aside on the way.
+    let actions = projection.records.len();
     let mut cut = projection.split_over_block(room, &size);
+    cut.excluded.remove(&splinter_data::Exclusion::OverBlock);
+    cut.excluded
+        .remove(&splinter_data::Exclusion::NothingSupervised);
+    let lost = actions.saturating_sub(cut.records.len());
+    if lost > 0 {
+        cut.excluded
+            .insert(splinter_data::Exclusion::OverBlock, lost);
+    }
     let lengths = measure(&cut.records)?;
     let mut kept = Vec::with_capacity(cut.records.len());
     for (record, tokens) in std::mem::take(&mut cut.records).into_iter().zip(lengths) {

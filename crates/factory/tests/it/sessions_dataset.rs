@@ -200,6 +200,17 @@ fn no_record_is_longer_than_the_block() {
         targets,
         whole.iter().flat_map(supervised).collect::<Vec<_>>()
     );
+    // The windows set aside on the way are not actions lost: none was.
+    let product: Value = serde_json::from_str(
+        &std::fs::read_to_string(dir.path().join("train/dataset.json")).unwrap(),
+    )
+    .unwrap();
+    assert_eq!(product["exclusions"].get("over_block"), None, "{product:#}");
+    assert_eq!(
+        product["exclusions"].get("nothing_supervised"),
+        None,
+        "{product:#}"
+    );
 }
 
 #[test]
