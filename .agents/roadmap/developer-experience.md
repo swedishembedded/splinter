@@ -107,9 +107,10 @@ the promotion rule and bench's signed paired verdicts.
   needs NVRTC on the library path the brain service starts with).
 - **DX-6 Agentic verdict.** The protocol runs (first verdict above, at 0.6B);
   left: the same at 8B on a candidate that passes DX-5, a collection large
-  enough for a margin bench can resolve, and the candidate's training records
-  handed to the overlap audit (the first verdict carries
-  `no_training_material_to_audit`).
+  enough for a margin bench can resolve, and a contamination audit that reads
+  session records: bench's overlap audit compares programs, a conversation
+  holds none, so the first verdict carries `no_training_material_to_audit` and
+  rests on the date split alone.
 - **DX-7 First release** of a Qwen3-8B candidate that passes DX-5 and DX-6.
 - **DX-8 The same on one A100** with Qwen3.8-27B, from the same datasets.
 
