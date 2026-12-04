@@ -328,3 +328,41 @@ fn a_target_trained_without_thinking_is_never_shown_reasoning() {
         .iter()
         .all(|l| !l.contains("The lock order differs.")));
 }
+
+#[test]
+fn a_record_the_trainer_refuses_is_left_out_and_named() {
+    let repo = repo();
+    repo.write(
+        "sessions/c.json",
+        &session(
+            "c",
+            "2026-11-03T10:00:00Z",
+            vec![
+                person(1, "Explain the template"),
+                say(2, "UNRENDERABLE turn."),
+            ],
+        ),
+    );
+    let trainer = FakeTrainer {
+        refuses_lines_containing: Some("UNRENDERABLE".into()),
+        ..FakeTrainer::default()
+    };
+    let dir = run_with(&repo, &recipe(", max_block: 100000"), Some(&trainer));
+    let train = std::fs::read_to_string(dir.path().join("train/train.jsonl")).unwrap();
+    assert!(!train.contains("UNRENDERABLE"));
+    assert!(
+        train.contains("Lock order differs"),
+        "the other records are kept"
+    );
+    let excluded = jsonl(&dir.path().join("train/excluded.jsonl"));
+    let refused: Vec<&Value> = excluded
+        .iter()
+        .filter(|e| e["reason"] == "trainer_refused")
+        .collect();
+    assert_eq!(refused.len(), 1, "{excluded:?}");
+    assert!(refused[0]["task"].as_str().unwrap().ends_with("c.json"));
+    assert!(refused[0]["detail"]
+        .as_str()
+        .unwrap()
+        .contains("unrenderable"));
+}

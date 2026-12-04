@@ -562,6 +562,9 @@ pub struct FakeTrainer {
     /// Refuse to measure records, in these words (brain's own, for a
     /// target whose chat template refuses what it is shown).
     pub refuses_to_measure: Option<String>,
+    /// Refuse a batch holding a line that contains this text, naming the
+    /// line, as brain refuses a record its chat template cannot render.
+    pub refuses_lines_containing: Option<String>,
     /// Every line it was asked the length of, in order.
     pub measured: Mutex<Vec<String>>,
 }
@@ -599,6 +602,13 @@ impl Trainer for FakeTrainer {
         self.measured.lock().unwrap().extend(lines.iter().cloned());
         if let Some(why) = &self.refuses_to_measure {
             return Err(TrainError(why.clone()));
+        }
+        if let Some(marker) = &self.refuses_lines_containing {
+            if let Some(at) = lines.iter().position(|l| l.contains(marker.as_str())) {
+                return Err(TrainError(format!(
+                    "brain refused record {at}: unrenderable"
+                )));
+            }
         }
         Ok(lines.iter().map(|l| l.len() as u64 / 4).collect())
     }

@@ -432,7 +432,7 @@ fn within_block(
             .map(|r| dataset_line(Objective::Sft, r).map_err(|e| e.to_string()))
             .collect()
     };
-    let measure = |records: &[Record]| -> Result<Vec<u64>, String> {
+    let measure = |records: &[Record]| -> Counted {
         let text = lines(records)?;
         match factory.services.trainer {
             Some(trainer) => trainer.measure(target, &text).map_err(|e| e.to_string()),
@@ -461,11 +461,16 @@ fn within_block(
         .collect();
     let estimated = 1.0 / ESTIMATED_BYTES_PER_TOKEN as f64;
     let per_byte = if factory.services.trainer.is_some() && !sample.is_empty() {
-        let lengths = measure(&sample)?;
+        let lengths = measure_each(&measure, &sample)?;
         lines(&sample)?
             .iter()
             .zip(&lengths)
-            .map(|(line, &tokens)| tokens as f64 / (line.len().max(1)) as f64)
+            .filter_map(|(line, tokens)| {
+                tokens
+                    .as_ref()
+                    .ok()
+                    .map(|&t| t as f64 / (line.len().max(1)) as f64)
+            })
             .fold(0.0, f64::max)
     } else {
         estimated
@@ -489,13 +494,20 @@ fn within_block(
         cut.excluded
             .insert(splinter_data::Exclusion::OverBlock, lost);
     }
-    let lengths = measure(&cut.records)?;
+    let lengths = measure_each(&measure, &cut.records)?;
     let mut kept = Vec::with_capacity(cut.records.len());
     for (record, tokens) in std::mem::take(&mut cut.records).into_iter().zip(lengths) {
-        if tokens <= limit {
-            kept.push(record);
-            continue;
-        }
+        let (reason, detail) = match tokens {
+            Ok(tokens) if tokens <= limit => {
+                kept.push(record);
+                continue;
+            }
+            Ok(tokens) => (
+                "longer_than_max_block",
+                format!("{tokens} tokens of {target} where max_block is {limit}"),
+            ),
+            Err(why) => ("trainer_refused", why),
+        };
         let session = record
             .metadata
             .experiences
@@ -507,12 +519,39 @@ fn within_block(
             pass: key.to_owned(),
             slot: String::new(),
             task: session,
-            reason: "longer_than_max_block".into(),
-            detail: format!("{tokens} tokens of {target} where max_block is {limit}"),
+            reason: reason.into(),
+            detail,
         });
     }
     cut.records = kept;
     Ok(cut)
+}
+
+/// What counting a batch gives: each record's tokens, or why the trainer
+/// refused the batch.
+type Counted = Result<Vec<u64>, String>;
+
+/// The length of each of `records` as `measure` counts it, or why the trainer
+/// refused it: a batch the trainer refuses is halved until each record it
+/// refuses stands alone, so one record a chat template cannot render is left
+/// out and named instead of failing the dataset.
+fn measure_each(
+    measure: &dyn Fn(&[Record]) -> Counted,
+    records: &[Record],
+) -> Result<Vec<Result<u64, String>>, String> {
+    if records.is_empty() {
+        return Ok(Vec::new());
+    }
+    match measure(records) {
+        Ok(lengths) => Ok(lengths.into_iter().map(Ok).collect()),
+        Err(why) if records.len() == 1 => Ok(vec![Err(why)]),
+        Err(_) => {
+            let (left, right) = records.split_at(records.len() / 2);
+            let mut lengths = measure_each(measure, left)?;
+            lengths.extend(measure_each(measure, right)?);
+            Ok(lengths)
+        }
+    }
 }
 
 fn collect(dir: &Path, files: &mut Vec<PathBuf>) -> std::io::Result<()> {

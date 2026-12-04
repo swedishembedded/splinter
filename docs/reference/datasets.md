@@ -178,7 +178,8 @@ candidate's loss on the agent's actions in sessions it never learned from. Param
 - `max_block`: the longest record in the target's tokens. A longer conversation is cut into windows that each keep
   the instruction and end on a whole turn, a call kept with the results that answer it. With a trainer the target's
   tokenizer counts a sample (the first 32 records within four blocks), the highest tokens a byte of them takes sizes the cut with 5% of the room
-  kept back, and a window still over the block is left out as `longer_than_max_block`; with none a token is taken to be
+  kept back, a window still over the block is left out as `longer_than_max_block`, and one the trainer refuses (a turn
+  its chat template cannot render) as `trainer_refused` with the trainer's reason; with none a token is taken to be
   two bytes of the record's line. `dataset.json` states which in `block.counted_by`.
 
 ### dataset.export
