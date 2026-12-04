@@ -17,6 +17,7 @@
 //! | `dataset.project` | `attempts`, `answers` (many, optional), `tasks` (optional) | `dataset` |
 //! | `dataset.extend` | `base`, `candidates` (datasets) | `dataset` |
 //! | `dataset.text` | `documents` (files) | `dataset` |
+//! | `dataset.sessions` | `sessions` (files) | `dataset` |
 //! | `harness.search` | `tasks` | `harness` |
 //! | `task.mutate` | (a repository and revision) | `tasks` |
 //! | `model.train` | `dataset`, `replay` (many, optional), `start` (model, optional) | `model` |
@@ -79,8 +80,8 @@ mod dataset;
 mod evaluation;
 pub use dataset::{
     Control, DocumentSplit, ExtendDatasetParams, ImportDatasetParams, MinStrength, Prefer,
-    PreferenceOptions, ProjectParams, RewardOptions, Sessions, Supervise, TextDatasetParams,
-    ValidationSplit, OBJECTIVES,
+    PreferenceOptions, ProjectParams, RewardOptions, SessionSide, Sessions, SessionsDatasetParams,
+    Supervise, TextDatasetParams, ValidationSplit, OBJECTIVES,
 };
 
 pub use evaluation::{
@@ -407,6 +408,8 @@ pub mod names {
     pub const IMPORT_DATASET: &str = "dataset.import";
     /// `dataset.text`.
     pub const TEXT_DATASET: &str = "dataset.text";
+    /// `dataset.sessions`.
+    pub const SESSIONS_DATASET: &str = "dataset.sessions";
     /// `dataset.project`.
     pub const PROJECT: &str = "dataset.project";
     /// `dataset.extend`.
@@ -642,6 +645,18 @@ pub fn registry() -> Registry {
             summary:
                 "documents as a continued-pretraining dataset, each text once, cut to fit a block",
             inputs: vec![port("documents", ArtifactKind::Files)],
+            output: port("dataset", ArtifactKind::Dataset),
+            reproducibility: Reproducibility::Seeded,
+            isolation: Isolation::Any,
+            roles: |p| vec![p.target.clone()],
+        })
+        .with(Builtin::<SessionsDatasetParams> {
+            name: names::SESSIONS_DATASET,
+            may_halt: false,
+            revision: 1,
+            summary: "a developer's recorded sven sessions as supervised records of the agent's \
+                      good actions, one side of them",
+            inputs: vec![port("sessions", ArtifactKind::Files)],
             output: port("dataset", ArtifactKind::Dataset),
             reproducibility: Reproducibility::Seeded,
             isolation: Isolation::Any,

@@ -117,6 +117,19 @@ pub(crate) fn work(
                 )
             },
         ),
+        names::SESSIONS_DATASET => stage
+            .params::<crate::ops::SessionsDatasetParams>()
+            .map_or_else(
+                |_| String::new(),
+                |p| {
+                    let from = located(compiled, stage.input("sessions"));
+                    format!(
+                        "the agent's good actions in the {:?} side of the sessions of {from}, for {}",
+                        p.side,
+                        model(&p.target)
+                    )
+                },
+            ),
         names::IMPORT_DATASET => stage.params::<ImportDatasetParams>().map_or_else(
             |_| String::new(),
             |p| {

@@ -31,6 +31,7 @@ pub mod corpus;
 pub mod dataset;
 pub mod dataset_extend;
 pub mod dataset_import;
+pub mod dataset_sessions;
 pub mod dataset_text;
 mod directory;
 pub mod eval;
@@ -644,6 +645,7 @@ impl<'a> Factory<'a> {
             | names::IMPORT_DATASET
             | names::EXTEND_DATASET
             | names::TEXT_DATASET
+            | names::SESSIONS_DATASET
             | names::HARNESS_SEARCH
             | names::MUTATE
             | names::PROJECT
@@ -681,6 +683,7 @@ impl<'a> Factory<'a> {
             names::IMPORT_DATASET => dataset_import::identity(self, stage)?,
             names::EXTEND_DATASET => dataset_extend::identity(self, stage)?,
             names::TEXT_DATASET => dataset_text::identity(self, stage)?,
+            names::SESSIONS_DATASET => dataset_sessions::identity(self, stage)?,
             names::HARNESS_SEARCH => harness_search::identity(self, stage)?,
             names::MUTATE => task_mutate::identity(self, stage)?,
             names::PROJECT => dataset::identity(self, stage)?,
@@ -696,6 +699,7 @@ impl<'a> Factory<'a> {
             names::IMPORT_DATASET => dataset_import::produce(factory, stage, staging),
             names::EXTEND_DATASET => dataset_extend::produce(factory, stage, staging),
             names::TEXT_DATASET => dataset_text::produce(factory, stage, staging),
+            names::SESSIONS_DATASET => dataset_sessions::produce(factory, stage, staging),
             names::HARNESS_SEARCH => harness_search::produce(factory, stage, staging),
             names::MUTATE => task_mutate::produce(factory, stage, staging),
             names::PROJECT => dataset::produce(factory, stage, staging),

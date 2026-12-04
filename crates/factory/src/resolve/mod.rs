@@ -618,6 +618,26 @@ fn check(
                 }
             }
         }
+        names::SESSIONS_DATASET => {
+            if stage.inputs.get("sessions").is_none_or(Vec::is_empty) {
+                problem(
+                    reader,
+                    "reads no sessions: bind `sessions` to a recipe input (a directory of sven sessions)",
+                );
+            }
+            pin_inputs(stage, compiled, reader);
+            if let Ok(params) = stage.params::<ops::SessionsDatasetParams>() {
+                if params.validation == Some(params.side) {
+                    problem(reader, "validates on the side it trains on");
+                }
+                if u16::from(params.development_percent) + u16::from(params.exam_percent) > 100 {
+                    problem(
+                        reader,
+                        "puts more than every project on the development and exam sides",
+                    );
+                }
+            }
+        }
         names::IMPORT_DATASET => {
             if stage.input("records").is_none() {
                 problem(

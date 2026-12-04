@@ -1,0 +1,229 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright (c) 2026 Martin Schröder <info@swedishembedded.com>
+//
+// Swedish Embedded AB implements solutions for learning from the work
+// developers already do with coding agents, for its clients. If your team
+// needs expertise in turning recorded agent sessions into training data, you
+// can procure our services by sending an email to info@swedishembedded.com.
+
+//! Spec: `dataset.sessions` turns a directory of a developer's sven sessions
+//! into one side's supervised dataset. Each record supervises one good action
+//! of the agent in the conversation the person had up to it; an action the
+//! person corrected is context, never a target; a session of another side is
+//! not read and a file that is not a session is listed; and with `max_block`
+//! no record is longer than the block, a long conversation cut into windows
+//! that keep its instruction.
+
+#![allow(clippy::unwrap_used)]
+
+use serde_json::{json, Value};
+use splinter_factory::resolve::resolve;
+use splinter_factory::run::{Factory, Services};
+
+use crate::fakes::{FakeBackend, Outcome};
+use crate::repo::{connections, Repo};
+
+fn jsonl(path: &std::path::Path) -> Vec<Value> {
+    std::fs::read_to_string(path)
+        .unwrap()
+        .lines()
+        .map(|l| serde_json::from_str(l).unwrap())
+        .collect()
+}
+
+fn person(id: u64, text: &str) -> Value {
+    json!({"step_id": id, "source": "user", "message": text, "extra": {"sven": {"origin": "human"}}})
+}
+
+fn say(id: u64, text: &str) -> Value {
+    json!({"step_id": id, "source": "agent", "message": text})
+}
+
+fn session(id: &str, started: &str, steps: Vec<Value>) -> String {
+    serde_json::to_string_pretty(&json!({
+        "schema_version": "ATIF-v1.7",
+        "session_id": id,
+        "agent": {"name": "sven", "version": "3", "model_name": "local/coder"},
+        "extra": {
+            "sven": {"title": id, "status": "completed", "created_at": started, "updated_at": started},
+            "import": {"working_directory": "/work/scheduler"}
+        },
+        "steps": steps
+    }))
+    .unwrap()
+}
+
+fn recipe(max_block: &str) -> String {
+    format!(
+        "schema: splinter.recipe/v2
+name: sessions
+inputs:
+  sessions: {{ kind: files, path: sessions }}
+models:
+  student: \"brain:org/student\"
+stages:
+  - id: train
+    uses: dataset.sessions
+    inputs: {{ sessions: $inputs.sessions }}
+    # seed: no project share is set, so the hash decides no side.
+    with: {{ target: student, side: train, seed: 1, exam_from: \"2026-12-01T00:00:00Z\"{max_block} }}
+  - id: exam
+    uses: dataset.sessions
+    inputs: {{ sessions: $inputs.sessions }}
+    # seed: as above.
+    with: {{ target: student, side: exam, seed: 1, exam_from: \"2026-12-01T00:00:00Z\"{max_block} }}
+"
+    )
+}
+
+fn repo() -> Repo {
+    let repo = Repo::new();
+    repo.write(
+        "sessions/a.json",
+        &session(
+            "a",
+            "2026-11-01T10:00:00Z",
+            vec![
+                person(1, "Fix the scheduler deadlock"),
+                say(2, "The original patch is sufficient."),
+                person(3, "No, the regression test still hangs."),
+                say(4, "Lock order differs between cancel and complete; fixed."),
+                person(5, "Why does the order matter?"),
+                say(
+                    6,
+                    "Two paths taking the same locks in opposite order can each hold one.",
+                ),
+            ],
+        ),
+    );
+    repo.write(
+        "sessions/b.json",
+        &session(
+            "b",
+            "2026-12-02T10:00:00Z",
+            vec![person(1, "Rename the queue"), say(2, "Renamed.")],
+        ),
+    );
+    repo.write("sessions/notes.json", "{\"not\": \"a session\"}");
+    repo
+}
+
+fn run(repo: &Repo, recipe: &str) -> tempfile::TempDir {
+    let resolved = resolve(&repo.root, recipe, connections()).unwrap();
+    let backend = FakeBackend::with(Outcome::Pass);
+    let services = Services {
+        backend: &backend,
+        trainer: None,
+        models: None,
+        variables: None,
+        online: None,
+        build: splinter_core::build::BuildInfo::this_executable(),
+    };
+    let dir = tempfile::tempdir().unwrap();
+    Factory::open(&resolved, dir.path(), services, "test")
+        .unwrap()
+        .run()
+        .unwrap();
+    dir
+}
+
+fn supervised(line: &Value) -> Vec<String> {
+    line["messages"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|m| m["train"] == true)
+        .map(|m| m["content"].as_str().unwrap().to_string())
+        .collect()
+}
+
+#[test]
+fn each_side_learns_the_good_actions_of_its_own_sessions() {
+    let repo = repo();
+    let dir = run(&repo, &recipe(""));
+
+    let train = jsonl(&dir.path().join("train/train.jsonl"));
+    let targets: Vec<Vec<String>> = train.iter().map(supervised).collect();
+    assert_eq!(
+        targets,
+        [
+            vec!["Lock order differs between cancel and complete; fixed.".to_string()],
+            vec![
+                "Two paths taking the same locks in opposite order can each hold one.".to_string()
+            ],
+        ]
+    );
+    // The corrected reply is in the context of what followed it.
+    let last = train[1]["messages"].to_string();
+    assert!(last.contains("The original patch is sufficient."));
+
+    let product: Value = serde_json::from_str(
+        &std::fs::read_to_string(dir.path().join("train/dataset.json")).unwrap(),
+    )
+    .unwrap();
+    assert_eq!(product["admission"], "observed");
+    assert_eq!(product["projection"], "sft-step");
+    assert_eq!(product["exclusions"]["not_a_session"], 1);
+    assert_eq!(product["exclusions"]["other_side"], 1);
+
+    let exam = jsonl(&dir.path().join("exam/train.jsonl"));
+    assert_eq!(
+        exam.iter().map(supervised).collect::<Vec<_>>(),
+        [vec!["Renamed.".to_string()]]
+    );
+}
+
+#[test]
+fn no_record_is_longer_than_the_block() {
+    let repo = repo();
+    // No trainer counts tokens here: a token is taken to be two bytes of the
+    // line. The block lies between the shortest and the longest record, so the
+    // longest conversation has to be cut.
+    let whole = jsonl(&run(&repo, &recipe("")).path().join("train/train.jsonl"));
+    let tokens = |line: &Value| line.to_string().len().div_ceil(2);
+    let shortest = whole.iter().map(tokens).min().unwrap();
+    let longest = whole.iter().map(tokens).max().unwrap();
+    let limit = (shortest + longest) / 2;
+    assert!(longest > limit);
+
+    let dir = run(&repo, &recipe(&format!(", max_block: {limit}")));
+    let train = jsonl(&dir.path().join("train/train.jsonl"));
+    let mut targets = Vec::new();
+    for line in &train {
+        assert!(tokens(line) <= limit, "{} > {limit}: {line}", tokens(line));
+        // Every window keeps the instruction.
+        assert!(line.to_string().contains("Fix the scheduler deadlock"));
+        targets.extend(supervised(line));
+    }
+    // Every action is still learned, each in a window that fits.
+    assert_eq!(
+        targets,
+        whole.iter().flat_map(supervised).collect::<Vec<_>>()
+    );
+}
+
+#[test]
+fn another_side_can_be_the_validation_records() {
+    let repo = repo();
+    let recipe = "schema: splinter.recipe/v2
+name: sessions-validated
+inputs:
+  sessions: { kind: files, path: sessions }
+models:
+  student: \"brain:org/student\"
+stages:
+  - id: train
+    uses: dataset.sessions
+    inputs: { sessions: $inputs.sessions }
+    # seed: no project share is set, so the hash decides no side.
+    with: { target: student, side: train, validation: exam, seed: 1, exam_from: \"2026-12-01T00:00:00Z\" }
+";
+    let dir = run(&repo, recipe);
+    let train = jsonl(&dir.path().join("train/train.jsonl"));
+    let validation = jsonl(&dir.path().join("train/validation.jsonl"));
+    assert_eq!(train.len(), 2);
+    assert_eq!(
+        validation.iter().map(supervised).collect::<Vec<_>>(),
+        [vec!["Renamed.".to_string()]]
+    );
+}

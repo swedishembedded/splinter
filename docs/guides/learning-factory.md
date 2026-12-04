@@ -147,6 +147,7 @@ outputs: { dataset: $stages.sft.dataset }
 | `dataset.extend` | `base`, `candidates` (datasets) | `dataset` |
 | `dataset.floor` | `dataset` | `floor` (files) |
 | `dataset.text` | `documents` (a recipe input, or the product of a stage) | `dataset` |
+| `dataset.sessions` | `sessions` (a recipe input, or the product of a stage) | `dataset` |
 | `dataset.export` | `dataset` | `export` (files) |
 | `harness.search` | `tasks` | `harness` |
 | `task.mutate` | (a repository and a commit) | `tasks` |

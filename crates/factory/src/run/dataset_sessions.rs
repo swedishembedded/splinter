@@ -1,0 +1,482 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright (c) 2026 Martin Schröder <info@swedishembedded.com>
+//
+// Swedish Embedded AB implements solutions for learning from the work
+// developers already do with coding agents, for its clients. If your team
+// needs expertise in turning recorded agent sessions into training data, you
+// can procure our services by sending an email to info@swedishembedded.com.
+
+//! `dataset.sessions`: a developer's recorded sven sessions as a supervised
+//! dataset of the agent's actions, one side of them.
+//!
+//! Every `*.json` under the stage's input (a recipe input bound to sven's
+//! session store or a copy of it, or another stage's product) is read as a
+//! session: validated and redacted by the one reader of sessions
+//! ([`splinter_knowledge::capture::redact_session`]); a file that is not a
+//! session is left out and listed. A session is put on its side by its
+//! project and start ([`splinter_data::observed::side`]); only the stage's
+//! side is read further. Each stretch between compactions
+//! ([`splinter_data::observed::segments`]) is an experience of an observed
+//! task whose instruction is its first user turn, its agent steps labelled
+//! ([`splinter_data::observed::judge_steps`]), and the `sft-step` view makes
+//! one record per action it admits: a good action supervised, in the
+//! conversation the person had up to it, a bad one left as context.
+//!
+//! With `max_block`, a record longer than the block is cut into windows that
+//! each keep the instruction ([`splinter_data::Projection::split_over_block`]).
+//! The cut needs a length per window, which the trainer gives per line, so it
+//! is calibrated: the trainer measures every record once, the highest tokens a
+//! byte of any record takes is the rate, and the block keeps
+//! [`HEADROOM_PERCENT`] of the room back. The windows are measured again and
+//! one still over the block is left out and listed. Without a trainer a token
+//! is taken to be [`ESTIMATED_BYTES_PER_TOKEN`] bytes, and the dataset says so.
+//!
+//! The product is the dataset product of [`super::dataset`]: objective `sft`,
+//! projection `sft-step`, admission `observed`. A side is held out by choosing
+//! the side, not by a share of it: the stage's side is `train.jsonl`, and the
+//! side `validation` names, when it names one, is `validation.jsonl`, so the
+//! trainer reports the base's and the candidate's loss on sessions it never
+//! learned from.
+
+use std::collections::BTreeMap;
+use std::path::{Path, PathBuf};
+
+use serde_json::json;
+use splinter_core::annotation::Strength;
+use splinter_core::factory::identity::StageIdentity;
+use splinter_core::factory::items::ITEMS_FILE;
+use splinter_core::factory::product::{BlockReport, DatasetProduct, WaterfallStep, DATASET_SCHEMA};
+use splinter_data::observed::{experiences, project, side, started, Side, SidePolicy};
+use splinter_data::{dataset_line, Corpus, Objective, Record, SftStep, View};
+use splinter_knowledge::capture::redact_session;
+use splinter_store::factory::products::Staging;
+
+use super::compute::product_of;
+use super::dataset::{file_ref, Accepted, Excluded, DATASET_FILE};
+use super::{io, stage_error, write_json, write_lines, Factory, RunError};
+use crate::graph::Source;
+use crate::ops::{SessionSide, SessionsDatasetParams};
+use crate::plan::PlannedStage;
+use crate::recipe::ModelRef;
+
+/// The share of the room a cut leaves unused, in percent, for the error of a
+/// rate calibrated on other records.
+const HEADROOM_PERCENT: u64 = 5;
+
+/// How many bytes of a record's line a token is at most, when no tokenizer
+/// counts them.
+const ESTIMATED_BYTES_PER_TOKEN: u64 = 2;
+
+struct Resolved {
+    params: SessionsDatasetParams,
+    target: ModelRef,
+    sessions: Source,
+}
+
+fn resolved(factory: &Factory<'_>, stage: &PlannedStage) -> Result<Resolved, RunError> {
+    let params: SessionsDatasetParams = stage.params().map_err(|e| stage_error(&stage.key, e))?;
+    let target = factory
+        .resolved
+        .model(&params.target)
+        .cloned()
+        .ok_or_else(|| {
+            stage_error(
+                &stage.key,
+                format!("model role {} is not bound", params.target),
+            )
+        })?;
+    let sessions = stage
+        .inputs
+        .get("sessions")
+        .and_then(|sources| sources.first())
+        .cloned()
+        .ok_or_else(|| stage_error(&stage.key, "reads no sessions"))?;
+    Ok(Resolved {
+        params,
+        target,
+        sessions,
+    })
+}
+
+fn counted_by(factory: &Factory<'_>) -> String {
+    match factory.services.trainer {
+        Some(trainer) => format!(
+            "the target's tokenizer, through trainer {}; cuts keep {HEADROOM_PERCENT}% of the room back",
+            trainer.identity()
+        ),
+        None => format!(
+            "an estimate of {ESTIMATED_BYTES_PER_TOKEN} bytes a token, no tokenizer being at hand; \
+             cuts keep {HEADROOM_PERCENT}% of the room back"
+        ),
+    }
+}
+
+pub(crate) fn identity(
+    factory: &Factory<'_>,
+    stage: &PlannedStage,
+) -> Result<StageIdentity, RunError> {
+    let r = resolved(factory, stage)?;
+    let (_, digest) = product_of(factory, &r.sessions)?;
+    let p = &r.params;
+    let mut parameters = json!({
+        "sessions": digest, "target": r.target, "side": p.side,
+        "development_percent": p.development_percent, "exam_percent": p.exam_percent,
+        "development_from": p.development_from, "exam_from": p.exam_from, "validation": p.validation,
+    });
+    if let Some(limit) = p.max_block {
+        parameters["max_block"] = json!(limit);
+        parameters["counted_by"] = json!(counted_by(factory));
+    }
+    Ok(factory.identity_of(
+        &stage.versioned_operation(),
+        &stage.key,
+        parameters,
+        Vec::new(),
+        "",
+        Some(p.seed),
+    ))
+}
+
+/// The session an experience came from, for the report and the record lists.
+struct Member {
+    file: String,
+    segment: usize,
+}
+
+/// What reading the sessions left behind.
+#[derive(Default)]
+struct Read {
+    corpus: Corpus,
+    /// The experiences of the validation side, when the stage names one.
+    validation: Corpus,
+    members: BTreeMap<String, Member>,
+    files: u64,
+    sessions_on_side: u64,
+    validation_sessions: u64,
+    excluded: Vec<Excluded>,
+    other_side: u64,
+    without_instruction: u64,
+}
+
+pub(crate) fn produce(
+    factory: &Factory<'_>,
+    stage: &PlannedStage,
+    staging: &Staging,
+) -> Result<(), RunError> {
+    let fail = |why: String| stage_error(&stage.key, why);
+    let r = resolved(factory, stage)?;
+    let (root, _) = product_of(factory, &r.sessions)?;
+    let mut read = read_sessions(&stage.key, &root, &r.params).map_err(&fail)?;
+    let corpus = std::mem::take(&mut read.corpus);
+    let validation_corpus = std::mem::take(&mut read.validation);
+    let mut project = |corpus: &Corpus| -> Result<splinter_data::Projection, RunError> {
+        let projection = SftStep::new(Strength::Executable)
+            .project(corpus)
+            .map_err(|e| fail(e.to_string()))?;
+        match r.params.max_block {
+            Some(limit) => {
+                within_block(factory, &r.target, projection, limit, &stage.key, &mut read)
+                    .map_err(&fail)
+            }
+            None => Ok(projection),
+        }
+    };
+    let projection = project(&corpus)?;
+    let validation = project(&validation_corpus)?;
+    let block = r.params.max_block.map(|limit| BlockReport {
+        max_block: limit,
+        counted_by: counted_by(factory),
+    });
+    if projection.records.is_empty() {
+        return Err(fail(format!(
+            "no action to learn from on the {:?} side of {} files ({} sessions on it); left out {:?}",
+            r.params.side, read.files, read.sessions_on_side, projection.excluded
+        )));
+    }
+    let (mut lines, mut accepted, mut supervision) =
+        (BTreeMap::<&str, Vec<String>>::new(), Vec::new(), Vec::new());
+    for (split, records) in [
+        ("train", &projection.records),
+        ("validation", &validation.records),
+    ] {
+        let out = lines.entry(split).or_default();
+        for record in records {
+            let member = record
+                .metadata
+                .experiences
+                .first()
+                .and_then(|id| read.members.get(&id.to_string()));
+            let (file, segment) =
+                member.map_or((String::new(), 0), |m| (m.file.clone(), m.segment));
+            supervision.push(json!({
+                "split": split, "line": out.len(), "session": file, "segment": segment,
+            }));
+            out.push(dataset_line(Objective::Sft, record).map_err(|e| fail(e.to_string()))?);
+            accepted.push(Accepted {
+                pass: stage.key.clone(),
+                slot: segment.to_string(),
+                task: file,
+                agent: String::new(),
+                model: None,
+                actions: 1,
+                split: split.into(),
+                guided: true,
+            });
+        }
+    }
+    write_text(staging, "train.jsonl", &lines["train"])?;
+    write_text(staging, "validation.jsonl", &lines["validation"])?;
+    write_lines(&staging.path().join("accepted.jsonl"), &accepted)?;
+    write_lines(&staging.path().join("excluded.jsonl"), &read.excluded)?;
+    write_lines(&staging.path().join("supervision.jsonl"), &supervision)?;
+    let mut exclusions: BTreeMap<String, u64> = BTreeMap::new();
+    for (reason, count) in projection.excluded.iter().chain(&validation.excluded) {
+        let name = serde_json::to_value(reason)
+            .ok()
+            .and_then(|v| v.as_str().map(str::to_owned))
+            .unwrap_or_else(|| format!("{reason:?}"));
+        *exclusions.entry(name).or_default() += *count as u64;
+    }
+    for item in &read.excluded {
+        *exclusions.entry(item.reason.clone()).or_default() += 1;
+    }
+    if read.other_side > 0 {
+        exclusions.insert("other_side".into(), read.other_side);
+    }
+    if read.without_instruction > 0 {
+        exclusions.insert("no_user_turn".into(), read.without_instruction);
+    }
+    let waterfall = vec![
+        step("files", read.files),
+        step("sessions_on_side", read.sessions_on_side),
+        step("experiences", read.members.len() as u64),
+        step("records", projection.records.len() as u64),
+        step("validation_sessions", read.validation_sessions),
+        step("validation_records", validation.records.len() as u64),
+    ];
+    let product = DatasetProduct {
+        schema: DATASET_SCHEMA.into(),
+        name: stage.key.clone(),
+        objective: "sft".into(),
+        projection: "sft-step".into(),
+        admission: "observed".into(),
+        target: r.target.to_string(),
+        sources: Vec::new(),
+        train: file_ref(staging, "train.jsonl")?,
+        validation: file_ref(staging, "validation.jsonl")?,
+        accepted: file_ref(staging, "accepted.jsonl")?,
+        excluded: file_ref(staging, "excluded.jsonl")?,
+        supervision: file_ref(staging, "supervision.jsonl")?,
+        waterfall,
+        exclusions: exclusions.clone(),
+        thinking: false,
+        control: None,
+        composition: None,
+        sessions: BTreeMap::new(),
+        terms: None,
+        block,
+        record_kind: None,
+    };
+    write_json(&staging.path().join(DATASET_FILE), &product)?;
+    let mut report = format!(
+        "# {}\n\n{} records from {} sessions on the {:?} side and {} validation records from {} sessions, of {} files.\n\n",
+        stage.key,
+        projection.records.len(),
+        read.sessions_on_side,
+        r.params.side,
+        validation.records.len(),
+        read.validation_sessions,
+        read.files
+    );
+    report.push_str("| Left out | Count |\n|---|---|\n");
+    for (reason, count) in &exclusions {
+        report.push_str(&format!("| {reason} | {count} |\n"));
+    }
+    std::fs::write(staging.path().join("report.md"), report).map_err(io(staging.path()))
+}
+
+fn step(name: &str, remaining: u64) -> WaterfallStep {
+    WaterfallStep {
+        step: name.into(),
+        remaining,
+    }
+}
+
+fn write_text(staging: &Staging, name: &str, lines: &[String]) -> Result<(), RunError> {
+    let path = staging.path().join(name);
+    let mut text = lines.join("\n");
+    if !text.is_empty() {
+        text.push('\n');
+    }
+    std::fs::write(&path, text).map_err(io(&path))
+}
+
+fn wanted(side: SessionSide) -> Side {
+    match side {
+        SessionSide::Train => Side::Train,
+        SessionSide::Development => Side::Development,
+        SessionSide::Exam => Side::Exam,
+    }
+}
+
+/// Every session file under `root` on the stage's side, as experiences with
+/// their step labels.
+fn read_sessions(key: &str, root: &Path, params: &SessionsDatasetParams) -> Result<Read, String> {
+    let policy = SidePolicy {
+        seed: params.seed,
+        development_percent: params.development_percent,
+        exam_percent: params.exam_percent,
+        development_from: params.development_from.clone(),
+        exam_from: params.exam_from.clone(),
+    };
+    // A pinned input keeps the files it was bound to under `files/`, beside
+    // its own item index.
+    let root = if root.join(ITEMS_FILE).is_file() && root.join("files").is_dir() {
+        root.join("files")
+    } else {
+        root.to_path_buf()
+    };
+    let root = root.as_path();
+    let mut files = Vec::new();
+    collect(root, &mut files).map_err(|e| format!("{}: {e}", root.display()))?;
+    files.sort();
+    let mut read = Read::default();
+    for file in files {
+        read.files += 1;
+        let name = file
+            .strip_prefix(root)
+            .unwrap_or(&file)
+            .display()
+            .to_string();
+        let bytes = std::fs::read(&file).map_err(|e| format!("{name}: {e}"))?;
+        let session = match redact_session(&bytes) {
+            Ok(session) => session.trajectory,
+            Err(refusal) => {
+                read.excluded.push(Excluded {
+                    pass: key.to_owned(),
+                    slot: String::new(),
+                    task: name,
+                    reason: "not_a_session".into(),
+                    detail: refusal.to_string(),
+                });
+                continue;
+            }
+        };
+        let on = side(&project(&session), started(&session).as_deref(), &policy);
+        let validating = params.validation.map(wanted) == Some(on);
+        if validating {
+            read.validation_sessions += 1;
+        } else if on == wanted(params.side) {
+            read.sessions_on_side += 1;
+        } else {
+            read.other_side += 1;
+            continue;
+        }
+        let (found, without_instruction) =
+            experiences(&session).map_err(|e| format!("{name}: {e}"))?;
+        read.without_instruction += without_instruction as u64;
+        for observed in found {
+            let id = observed.experience.id().map_err(|e| e.to_string())?;
+            read.members.insert(
+                id.to_string(),
+                Member {
+                    file: name.clone(),
+                    segment: observed.segment,
+                },
+            );
+            // The same stretch read twice (a session copied) is one experience.
+            let corpus = if validating {
+                &mut read.validation
+            } else {
+                &mut read.corpus
+            };
+            if corpus.get(&id).is_none() {
+                corpus
+                    .insert(observed.experience, observed.labels)
+                    .map_err(|e| e.to_string())?;
+            }
+        }
+    }
+    Ok(read)
+}
+
+/// The records of `projection` cut to `limit` tokens of `target`; windows
+/// still over it are left out and listed in `read`.
+fn within_block(
+    factory: &Factory<'_>,
+    target: &ModelRef,
+    projection: splinter_data::Projection,
+    limit: u64,
+    key: &str,
+    read: &mut Read,
+) -> Result<splinter_data::Projection, String> {
+    let lines = |records: &[Record]| -> Result<Vec<String>, String> {
+        records
+            .iter()
+            .map(|r| dataset_line(Objective::Sft, r).map_err(|e| e.to_string()))
+            .collect()
+    };
+    let measure = |records: &[Record]| -> Result<Vec<u64>, String> {
+        let text = lines(records)?;
+        match factory.services.trainer {
+            Some(trainer) => trainer.measure(target, &text).map_err(|e| e.to_string()),
+            None => Ok(text
+                .iter()
+                .map(|l| (l.len() as u64).div_ceil(ESTIMATED_BYTES_PER_TOKEN))
+                .collect()),
+        }
+    };
+    let lengths = measure(&projection.records)?;
+    let byte_lengths: Vec<u64> = lines(&projection.records)?
+        .iter()
+        .map(|l| l.len() as u64)
+        .collect();
+    let per_byte = lengths
+        .iter()
+        .zip(&byte_lengths)
+        .map(|(&tokens, &bytes)| tokens as f64 / bytes.max(1) as f64)
+        .fold(1.0 / ESTIMATED_BYTES_PER_TOKEN as f64, f64::max);
+    let room = (limit * (100 - HEADROOM_PERCENT) / 100) as usize;
+    let size = |record: &Record| -> usize {
+        dataset_line(Objective::Sft, record)
+            .map(|l| (l.len() as f64 * per_byte).ceil() as usize)
+            .unwrap_or(usize::MAX)
+    };
+    let mut cut = projection.split_over_block(room, &size);
+    let lengths = measure(&cut.records)?;
+    let mut kept = Vec::with_capacity(cut.records.len());
+    for (record, tokens) in std::mem::take(&mut cut.records).into_iter().zip(lengths) {
+        if tokens <= limit {
+            kept.push(record);
+            continue;
+        }
+        let session = record
+            .metadata
+            .experiences
+            .first()
+            .and_then(|id| read.members.get(&id.to_string()))
+            .map(|m| m.file.clone())
+            .unwrap_or_default();
+        read.excluded.push(Excluded {
+            pass: key.to_owned(),
+            slot: String::new(),
+            task: session,
+            reason: "longer_than_max_block".into(),
+            detail: format!("{tokens} tokens of {target} where max_block is {limit}"),
+        });
+    }
+    cut.records = kept;
+    Ok(cut)
+}
+
+fn collect(dir: &Path, files: &mut Vec<PathBuf>) -> std::io::Result<()> {
+    for entry in std::fs::read_dir(dir)? {
+        let path = entry?.path();
+        if path.is_dir() {
+            collect(&path, files)?;
+        } else if path.extension().is_some_and(|e| e == "json") {
+            files.push(path);
+        }
+    }
+    Ok(())
+}

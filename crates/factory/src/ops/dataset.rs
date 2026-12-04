@@ -95,6 +95,52 @@ pub struct TextDatasetParams {
     pub seed: u64,
 }
 
+/// Which side of a developer's sessions a `dataset.sessions` stage projects.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum SessionSide {
+    /// The sessions learned from.
+    Train,
+    /// The sessions measured during development.
+    Development,
+    /// The sessions held for examination.
+    Exam,
+}
+
+/// `dataset.sessions`: a developer's recorded sven sessions as a supervised
+/// dataset of the agent's actions ([`crate::run::dataset_sessions`]).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct SessionsDatasetParams {
+    /// The model role the records are for.
+    pub target: String,
+    /// Which side's sessions the dataset holds.
+    pub side: SessionSide,
+    /// Which side's sessions are its validation records, when any.
+    #[serde(default)]
+    pub validation: Option<SessionSide>,
+    /// The seed of the project hash that puts a session on its side.
+    pub seed: u64,
+    /// Share of projects, in percent, on the development side.
+    #[serde(default)]
+    pub development_percent: u8,
+    /// Share of projects, in percent, on the exam side.
+    #[serde(default)]
+    pub exam_percent: u8,
+    /// Sessions started at or after this UTC time (RFC 3339), and before
+    /// `exam_from`, are on the development side.
+    #[serde(default)]
+    pub development_from: Option<String>,
+    /// Sessions started at or after this UTC time (RFC 3339) are on the exam
+    /// side.
+    #[serde(default)]
+    pub exam_from: Option<String>,
+    /// The longest record, in the target's tokens, when bounded: a longer
+    /// conversation is cut into windows that each keep its instruction.
+    #[serde(default)]
+    pub max_block: Option<u64>,
+}
+
 fn sft() -> String {
     "sft".into()
 }

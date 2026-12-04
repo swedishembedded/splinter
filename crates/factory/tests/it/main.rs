@@ -73,6 +73,7 @@ mod resolve;
 mod reuse;
 mod revisions;
 mod sampling;
+mod sessions_dataset;
 mod sft_arms;
 mod slow_server;
 mod stage_concurrency;

@@ -14,6 +14,7 @@ using them is [Build datasets and train a candidate](../guides/training.md); the
 |---|---|
 | `dataset.project` | Training records projected from the `attempts` of an attempt stage, for one objective. |
 | `dataset.text` | A continued-pretraining dataset from the documents of an input or of a stage's product, each text cut to fit a block. |
+| `dataset.sessions` | A supervised dataset of the agent's good actions in a developer's recorded sven sessions, one side of them. |
 | `dataset.export` | A dataset as `messages-jsonl`, `alpaca`, `sharegpt` and `text-jsonl` files with a manifest and a card. It makes files, not a dataset. |
 | `dataset.import` | A dataset from training records made elsewhere. |
 | `dataset.extend` | A dataset that admits new records of an existing one only as new solutions of their task. |
@@ -155,6 +156,30 @@ trains under `model.train`'s `lora` method, by the supervised regime; it is not 
 every weight. A brain that predates raw-text records refuses the dataset when it is first measured, saying that it
 does not read them (its `check_dataset` offers no `text` kind in `GET /v1/capabilities`); `splinter dataset check`
 shows what the trainer reads before a device is claimed.
+
+### dataset.sessions
+
+`dataset.sessions` reads every `*.json` of its `sessions` input (sven's session store, or a copy of it, bound with
+`--input sessions=DIR`) as a recorded session, validated and redacted as `session add` reads one; a file that is not a
+session is left out and counted as `not_a_session`. A session is put on a side by its project and start, exactly as
+`experiences ingest-sessions` puts it (see Learn from your own agent sessions), and only the stage's `side` is read:
+the others are counted as `other_side`. Each stretch between compactions is an experience of an observed task whose
+instruction is its first user turn; its agent steps are labelled (a failed tool call, or a step the person's next
+words correct, is bad), and the `sft-step` view makes one record per good action: the conversation the person had up
+to it, that action alone supervised, a bad action left as context. The objective is `sft` and the admission
+`observed`. A side is held out by choosing the side, not by a share of it: the stage's side is `train.jsonl`, and the
+side `validation` names is `validation.jsonl`, so a `model.train` on the dataset reports the base's and the
+candidate's loss on the agent's actions in sessions it never learned from. Parameters:
+
+- `target`, `side` (`train`, `development` or `exam`) and `seed` (the seed of the project hash) are required.
+- `validation`: the side whose records are `validation.jsonl` (another side than `side`); none when unset.
+- `development_percent`, `exam_percent`, `development_from` and `exam_from` place the sessions on their sides; give
+  every stage of a recipe the same values, so that its sides are one partition.
+- `max_block`: the longest record in the target's tokens. A longer conversation is cut into windows that each keep
+  the instruction and end on a whole turn, a call kept with the results that answer it. With a trainer the target's
+  tokenizer counts every record once, the highest tokens a byte of any record takes sizes the cut with 5% of the room
+  kept back, and a window still over the block is left out as `longer_than_max_block`; with none a token is taken to be
+  two bytes of the record's line. `dataset.json` states which in `block.counted_by`.
 
 ### dataset.export
 
