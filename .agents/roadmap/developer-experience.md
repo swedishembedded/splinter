@@ -81,12 +81,14 @@ the promotion rule and bench's signed paired verdicts.
 
 ## Needs a GPU run or hardware
 
-- **DX-5 Signal probe.** `std:learning.sessions@1` on the converted sessions
-  with Qwen3-8B, three training seeds (CUDA on a P40 needs NVRTC on the
-  library path the brain service starts with): the trainer's validation loss of the
-  base (`validation_loss_base`) against the candidate's on the development side,
-  beside a shuffled-target control and `assessment.retention@1`. Kill criterion:
-  no gain above the control.
+- **DX-5 Signal probe, at 8B.** The 0.6B probe is measured (below); the same
+  real-versus-shuffled-targets probe on Qwen3-8B decides it: three training
+  seeds per arm, LoRA rank 16, 60 steps, `base_precision: int8`, block 1024
+  (an int8 base with a 2048-token block ran out of memory on a 24 GiB card)
+  and `validation_records: 100` (scoring all 782 development records cost the
+  base alone hours). CUDA on a P40 needs NVRTC on the library path the brain
+  service starts with. Kill criterion: real minus control not below zero over
+  the seeds.
 - **DX-6 Agentic verdict.** Bench examines base and candidate through sven on a
   time-split collection drawn from the developer's own repositories after the
   training cutoff, under a plan registered at a margin bench can resolve.
