@@ -26,7 +26,9 @@
 //!   side by its project alone (a seeded hash of the project, so one project
 //!   never straddles sides and an import never moves an earlier session), and
 //!   by time: work started at or after the policy's exam date is exam
-//!   material, as is work whose start is unknown.
+//!   material, work started at or after its development date (and before the
+//!   exam date) development material, and work whose start is unknown is held
+//!   out on the later side.
 
 use atif::{StepOrigin, TraceStep, Trajectory};
 use serde_json::{json, Value};
@@ -194,6 +196,9 @@ pub struct SidePolicy {
     pub development_percent: u8,
     /// Share of projects, in percent, on the exam side.
     pub exam_percent: u8,
+    /// Work started at or after this UTC time (RFC 3339), and before
+    /// [`SidePolicy::exam_from`], is development material.
+    pub development_from: Option<String>,
     /// Work started at or after this UTC time (RFC 3339) is exam material.
     pub exam_from: Option<String>,
 }
@@ -201,14 +206,11 @@ pub struct SidePolicy {
 /// The side of a session of `project` that started at `started` (RFC 3339).
 #[must_use]
 pub fn side(project: &str, started: Option<&str>, policy: &SidePolicy) -> Side {
-    if let Some(from) = policy.exam_from.as_deref() {
-        let before = match (started.and_then(utc_key), utc_key(from)) {
-            (Some(start), Some(from)) => start < from,
-            _ => false,
-        };
-        if !before {
-            return Side::Exam;
-        }
+    if !starts_before(started, policy.exam_from.as_deref()) {
+        return Side::Exam;
+    }
+    if !starts_before(started, policy.development_from.as_deref()) {
+        return Side::Development;
     }
     let mut hash = Sha256::new();
     hash.update(policy.seed.to_le_bytes());
@@ -225,6 +227,19 @@ pub fn side(project: &str, started: Option<&str>, policy: &SidePolicy) -> Side {
         Side::Development
     } else {
         Side::Train
+    }
+}
+
+/// Whether work that started at `started` started before `from`: always when
+/// there is no `from`, never when either time cannot be read (work that cannot
+/// be shown to come first is held out).
+fn starts_before(started: Option<&str>, from: Option<&str>) -> bool {
+    let Some(from) = from else {
+        return true;
+    };
+    match (started.and_then(utc_key), utc_key(from)) {
+        (Some(start), Some(from)) => start < from,
+        _ => false,
     }
 }
 

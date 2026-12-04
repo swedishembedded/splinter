@@ -143,6 +143,7 @@ fn a_project_lands_on_one_side_whatever_else_is_imported() {
         seed: any_seed(),
         development_percent: 20,
         exam_percent: 20,
+        development_from: None,
         exam_from: None,
     };
     let projects: Vec<String> = (0..400).map(|i| format!("/work/project-{i}")).collect();
@@ -171,6 +172,7 @@ fn work_after_the_exam_date_is_exam_material() {
         seed: any_seed(),
         development_percent: 0,
         exam_percent: 0,
+        development_from: None,
         exam_from: Some("2026-12-01T00:00:00Z".into()),
     };
     assert_eq!(
@@ -246,5 +248,28 @@ fn an_observed_session_teaches_its_good_actions_in_the_conversation_the_person_h
                 3
             ),
         ]
+    );
+}
+
+#[test]
+fn later_work_is_held_out_development_first_then_exam() {
+    let policy = SidePolicy {
+        seed: any_seed(),
+        development_percent: 0,
+        exam_percent: 0,
+        development_from: Some("2026-11-20T00:00:00Z".into()),
+        exam_from: Some("2026-12-01T00:00:00Z".into()),
+    };
+    assert_eq!(
+        side("/w", Some("2026-11-19T23:00:00Z"), &policy),
+        Side::Train
+    );
+    assert_eq!(
+        side("/w", Some("2026-11-20T00:00:00.5Z"), &policy),
+        Side::Development
+    );
+    assert_eq!(
+        side("/w", Some("2026-12-02T00:00:00Z"), &policy),
+        Side::Exam
     );
 }
