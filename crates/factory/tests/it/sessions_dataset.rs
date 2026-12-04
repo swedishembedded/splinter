@@ -297,3 +297,26 @@ fn the_trainer_is_never_asked_to_count_more_than_a_few_blocks() {
         measured.iter().map(String::len).max().unwrap()
     );
 }
+
+#[test]
+fn a_target_trained_without_thinking_is_never_shown_reasoning() {
+    let repo = Repo::new();
+    let mut step = say(2, "Fixed.");
+    step["reasoning_content"] = json!("The lock order differs.");
+    repo.write(
+        "sessions/a.json",
+        &session("a", "2026-11-01T10:00:00Z", vec![person(1, "Fix it"), step]),
+    );
+    repo.write(
+        "sessions/b.json",
+        &session(
+            "b",
+            "2026-12-02T10:00:00Z",
+            vec![person(1, "Rename the queue"), say(2, "Renamed.")],
+        ),
+    );
+    let dir = run(&repo, &recipe(""));
+    let train = std::fs::read_to_string(dir.path().join("train/train.jsonl")).unwrap();
+    assert!(train.contains("Fixed."));
+    assert!(!train.contains("The lock order differs."), "{train}");
+}

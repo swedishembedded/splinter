@@ -53,7 +53,7 @@ use splinter_knowledge::capture::redact_session;
 use splinter_store::factory::products::Staging;
 
 use super::compute::product_of;
-use super::dataset::{file_ref, Accepted, Excluded, DATASET_FILE};
+use super::dataset::{file_ref, remove_reasoning, Accepted, Excluded, DATASET_FILE};
 use super::{io, stage_error, write_json, write_lines, Factory, RunError};
 use crate::graph::Source;
 use crate::ops::{SessionSide, SessionsDatasetParams};
@@ -189,8 +189,15 @@ pub(crate) fn produce(
             None => Ok(projection),
         }
     };
-    let projection = project(&corpus)?;
-    let validation = project(&validation_corpus)?;
+    let mut projection = project(&corpus)?;
+    let mut validation = project(&validation_corpus)?;
+    // The target is trained without thinking, so it is shown no reasoning.
+    let reasoning_removed = remove_reasoning(
+        projection
+            .records
+            .iter_mut()
+            .chain(validation.records.iter_mut()),
+    );
     let block = r.params.max_block.map(|limit| BlockReport {
         max_block: limit,
         counted_by: counted_by(factory),
@@ -296,6 +303,9 @@ pub(crate) fn produce(
         read.validation_sessions,
         read.files
     );
+    report.push_str(&format!(
+        "Reasoning taken out of {reasoning_removed} turns: the target is trained without thinking.\n\n"
+    ));
     report.push_str("| Left out | Count |\n|---|---|\n");
     for (reason, count) in &exclusions {
         report.push_str(&format!("| {reason} | {count} |\n"));

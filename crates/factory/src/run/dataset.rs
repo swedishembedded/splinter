@@ -508,20 +508,9 @@ pub(crate) fn produce(
         }
     }
     let eligible = projected.len() as u64;
-    // A target trained for no-think mode is never shown a turn's reasoning:
-    // its prompt opens no thinking block, and a supervised turn holding one
-    // would teach it to emit reasoning it is never asked for.
     let mut reasoning_removed = 0u64;
     if !dataset.thinking {
-        for admitted in &mut projected {
-            if let RecordBody::Chat { messages, .. } = &mut admitted.record.body {
-                for message in messages.iter_mut() {
-                    if message.reasoning_content.take().is_some() {
-                        reasoning_removed += 1;
-                    }
-                }
-            }
-        }
+        reasoning_removed = remove_reasoning(projected.iter_mut().map(|a| &mut a.record));
     }
     if let (Some(limit), Some(trainer)) = (dataset.max_block, factory.services.trainer) {
         let lines: Vec<String> = projected
@@ -789,4 +778,23 @@ pub(crate) fn produce(
 /// Its description cannot be read.
 pub fn dataset_of(view: &Path) -> Result<DatasetProduct, RunError> {
     super::read_json(&view.join(DATASET_FILE))
+}
+
+/// Takes the reasoning out of every turn of `records`, and says how many
+/// turns held some. A target trained for no-think mode is never shown a
+/// turn's reasoning: its prompt opens no thinking block, and a supervised
+/// turn holding one would teach it to emit reasoning it is never asked for
+/// (and its chat template renders such a turn as no prompt can lead to).
+pub(crate) fn remove_reasoning<'a>(records: impl Iterator<Item = &'a mut Record>) -> u64 {
+    let mut removed = 0;
+    for record in records {
+        if let RecordBody::Chat { messages, .. } = &mut record.body {
+            for message in messages.iter_mut() {
+                if message.reasoning_content.take().is_some() {
+                    removed += 1;
+                }
+            }
+        }
+    }
+    removed
 }
