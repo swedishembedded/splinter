@@ -100,9 +100,25 @@ pub fn capture_session_file(
     })
 }
 
-/// Captures the ATIF trajectory `bytes` as a session source; see the module
-/// documentation.
-pub fn capture_session(bytes: &[u8], clock: &dyn Clock) -> Result<CapturedSource, SessionRefusal> {
+/// A session's trajectory with its secrets removed: what [`redact_session`]
+/// reads from the bytes of one.
+#[derive(Debug)]
+pub struct RedactedSession {
+    /// The trajectory, every string of it redacted.
+    pub trajectory: Trajectory,
+    /// Which step each removal was in, and of what kind.
+    pub redactions: Vec<Redaction>,
+    /// The SHA-256 of the bytes as read.
+    pub source_sha256: Digest,
+}
+
+/// Reads the ATIF trajectory `bytes` as a session: parsed, refused for a
+/// structural key ATIF does not define, validated, holding a user step, and
+/// every string redacted. Everything [`capture_session`] does except asking
+/// whether the training projection can render it, so a caller that renders a
+/// session its own way removes secrets exactly as a captured one has them
+/// removed.
+pub fn redact_session(bytes: &[u8]) -> Result<RedactedSession, SessionRefusal> {
     let document: Value =
         serde_json::from_slice(bytes).map_err(|e| SessionRefusal::NotATrajectory(e.to_string()))?;
     if let Some(path) = unknown_key(&document) {
@@ -113,18 +129,32 @@ pub fn capture_session(bytes: &[u8], clock: &dyn Clock) -> Result<CapturedSource
     validate_trajectory(&raw).map_err(|errors| {
         SessionRefusal::Invalid(errors.iter().map(ToString::to_string).collect())
     })?;
-    if let Some(refusal) = projection_refusal(&raw) {
-        return Err(SessionRefusal::Unprojectable(refusal));
-    }
     if !raw.steps.iter().any(|s| s.source == StepOrigin::User) {
         return Err(SessionRefusal::NoUserStep);
     }
-
     let mut value = serde_json::to_value(&raw).map_err(SessionRefusal::Write)?;
     let mut found = Found::default();
     redact_trajectory(&mut value, &mut found);
     let trajectory: Trajectory = serde_json::from_value(value)
         .map_err(|e| SessionRefusal::NotATrajectory(format!("after redaction: {e}")))?;
+    Ok(RedactedSession {
+        trajectory,
+        redactions: found.into_redactions(),
+        source_sha256: Digest::sha256_of(bytes),
+    })
+}
+
+/// Captures the ATIF trajectory `bytes` as a session source; see the module
+/// documentation.
+pub fn capture_session(bytes: &[u8], clock: &dyn Clock) -> Result<CapturedSource, SessionRefusal> {
+    let RedactedSession {
+        trajectory,
+        redactions,
+        source_sha256,
+    } = redact_session(bytes)?;
+    if let Some(refusal) = projection_refusal(&trajectory) {
+        return Err(SessionRefusal::Unprojectable(refusal));
+    }
 
     let mut parts = vec![PartContent {
         name: TRAJECTORY_PART.into(),
@@ -137,8 +167,8 @@ pub fn capture_session(bytes: &[u8], clock: &dyn Clock) -> Result<CapturedSource
     let origin = Origin::Session {
         session_id: trajectory.session_id.clone(),
         agent: format!("{} {}", trajectory.agent.name, trajectory.agent.version),
-        redactions: found.into_redactions(),
-        source_sha256: Some(Digest::sha256_of(bytes)),
+        redactions,
+        source_sha256: Some(source_sha256),
         dropped_images: dropped_images(&trajectory),
         extra_records: extra_records(&trajectory, &PASS_THROUGH_RECORDS)
             .map_err(SessionRefusal::Write)?,
