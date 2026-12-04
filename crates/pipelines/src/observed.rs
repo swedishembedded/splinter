@@ -21,7 +21,8 @@
 //!   stretch's first user turn: the person's request, or the summary the agent
 //!   was given after a compaction;
 //! * its agent steps are labelled ([`splinter_data::observed::judge_steps`])
-//!   by the producer [`PRODUCER`], the reason in each label's evidence;
+//!   by [`splinter_data::observed::LABEL_PRODUCER`], the reason in each
+//!   label's evidence;
 //! * the session's project (the working directory its recorder or importer
 //!   wrote, `unknown` when neither did) and start put it on a side
 //!   ([`splinter_data::observed::side`]); the experiences of each side are one
@@ -35,21 +36,13 @@ use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
 use serde::Serialize;
-use serde_json::{json, Value};
-use splinter_core::annotation::{Annotation, AnnotationBody, Producer};
-use splinter_core::clock::FixedClock;
-use splinter_core::experience::{Environment, Experience, Provenance, Task};
-use splinter_data::observed::{judge_steps, segments, side, Side, SidePolicy};
+
+use splinter_core::annotation::AnnotationBody;
+use splinter_data::observed::{experiences, project, side, started, Side, SidePolicy};
 use splinter_knowledge::capture::redact_session;
 use splinter_orchestrator::context::Context;
 use splinter_orchestrator::error::OrchestratorError;
 use splinter_store::experiences::{ExperienceSet, SetId};
-
-/// The producer of the step labels intake writes.
-pub const PRODUCER: &str = "observed-session";
-
-/// The task kind of an observed session's experiences.
-pub const TASK_KIND: &str = "observed-session";
 
 /// How sessions are taken in.
 #[derive(Clone, Debug)]
@@ -139,21 +132,34 @@ pub fn ingest_observed_sessions(
             }
         };
         report.sessions += 1;
-        let project = project_of(&session.extra);
-        let started = started_of(&session);
-        let side_name = side_name(side(&project, started.as_deref(), &intake.sides));
-        for part in segments(&session) {
-            let Some(instruction) = first_user_text(&part) else {
-                report.without_instruction += 1;
-                continue;
-            };
-            let at = part
-                .steps
-                .iter()
-                .find_map(|s| s.timestamp.clone())
-                .or_else(|| started.clone())
-                .unwrap_or_default();
-            let id = store_segment(ctx, &project, &instruction, part, &at, &mut report.labels)?;
+        let side_name = side_name(side(
+            &project(&session),
+            started(&session).as_deref(),
+            &intake.sides,
+        ));
+        let (found, without_instruction) = experiences(&session)?;
+        report.without_instruction += without_instruction;
+        let store = ctx.experiences();
+        for observed in found {
+            ctx.tasks().put(&observed.task)?;
+            let id = store.put(&observed.experience)?;
+            for label in &observed.labels {
+                if let AnnotationBody::StepLabel {
+                    label, evidence, ..
+                } = &label.body
+                {
+                    let key = format!(
+                        "{}:{}",
+                        serde_json::to_value(label)
+                            .ok()
+                            .and_then(|v| v.as_str().map(str::to_string))
+                            .unwrap_or_default(),
+                        evidence["reason"].as_str().unwrap_or_default()
+                    );
+                    *report.labels.entry(key).or_default() += 1;
+                }
+                store.annotate(label)?;
+            }
             report.segments += 1;
             let list = members.entry(side_name.to_string()).or_default();
             if !list.contains(&id) {
@@ -171,58 +177,6 @@ pub fn ingest_observed_sessions(
         report.sides.insert(name, SideSet { set, experiences });
     }
     Ok(report)
-}
-
-fn store_segment(
-    ctx: &Context,
-    project: &str,
-    instruction: &str,
-    part: atif::Trajectory,
-    at: &str,
-    labels: &mut BTreeMap<String, usize>,
-) -> Result<splinter_core::experience::ExperienceId, OrchestratorError> {
-    let environment = Environment::new(Environment::OBSERVED, json!({ "project": project }));
-    let task = Task::new(TASK_KIND, Vec::new(), environment, instruction, Vec::new())?;
-    ctx.tasks().put(&task)?;
-    let solver = part
-        .agent
-        .model_name
-        .clone()
-        .unwrap_or_else(|| part.agent.name.clone());
-    let judged = judge_steps(&part);
-    let experience = Experience::new(
-        task,
-        part,
-        None,
-        Provenance::new(solver, &FixedClock::new(at)),
-    )?;
-    let store = ctx.experiences();
-    let id = store.put(&experience)?;
-    for judgement in judged {
-        let reason = serde_json::to_value(judgement.reason).unwrap_or(Value::Null);
-        let key = format!(
-            "{}:{}",
-            serde_json::to_value(judgement.label)
-                .ok()
-                .and_then(|v| v.as_str().map(str::to_string))
-                .unwrap_or_default(),
-            reason.as_str().unwrap_or_default()
-        );
-        *labels.entry(key).or_default() += 1;
-        store.annotate(&Annotation {
-            experience: id.clone(),
-            producer: Producer {
-                name: PRODUCER.into(),
-                version: "1".into(),
-            },
-            body: AnnotationBody::StepLabel {
-                step: judgement.step,
-                label: judgement.label,
-                evidence: json!({ "reason": reason }),
-            },
-        })?;
-    }
-    Ok(id)
 }
 
 /// The files under `paths`: a file as given, a directory's `*.json` files
@@ -268,42 +222,6 @@ fn read_capped(path: &Path, max_bytes: u64) -> Result<Vec<u8>, String> {
         return Err(format!("{size} bytes, more than the {max_bytes} taken"));
     }
     std::fs::read(path).map_err(|e| e.to_string())
-}
-
-/// The project a session worked in: the working directory its recorder or
-/// importer wrote, or `unknown`, one group for every session that names none.
-fn project_of(extra: &Option<Value>) -> String {
-    let extra = extra.as_ref();
-    ["/import/working_directory", "/sven/working_directory"]
-        .iter()
-        .find_map(|pointer| {
-            extra
-                .and_then(|e| e.pointer(pointer))
-                .and_then(Value::as_str)
-        })
-        .filter(|p| !p.is_empty())
-        .unwrap_or("unknown")
-        .to_string()
-}
-
-fn started_of(session: &atif::Trajectory) -> Option<String> {
-    session
-        .extra
-        .as_ref()
-        .and_then(|e| e.pointer("/sven/created_at"))
-        .and_then(Value::as_str)
-        .map(str::to_string)
-        .or_else(|| session.steps.iter().find_map(|s| s.timestamp.clone()))
-}
-
-fn first_user_text(part: &atif::Trajectory) -> Option<String> {
-    part.steps
-        .iter()
-        .find(|s| s.source == atif::StepOrigin::User)
-        .and_then(|s| s.message.as_text())
-        .map(str::trim)
-        .filter(|t| !t.is_empty())
-        .map(str::to_string)
 }
 
 fn side_name(side: Side) -> &'static str {

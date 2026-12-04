@@ -263,3 +263,135 @@ fn utc_key(time: &str) -> Option<String> {
     }
     Some(format!("{seconds}.{fraction:0<9}"))
 }
+
+/// The task kind of an observed session's experiences.
+pub const TASK_KIND: &str = "observed-session";
+
+/// The producer of the step labels an observed experience carries.
+pub const LABEL_PRODUCER: &str = "observed-session";
+
+/// The project a session worked in: the working directory its recorder
+/// (`extra.sven.working_directory`) or an importer
+/// (`extra.import.working_directory`) wrote, or `unknown`, one group for every
+/// session that names none.
+#[must_use]
+pub fn project(session: &Trajectory) -> String {
+    let extra = session.extra.as_ref();
+    ["/import/working_directory", "/sven/working_directory"]
+        .iter()
+        .find_map(|pointer| {
+            extra
+                .and_then(|e| e.pointer(pointer))
+                .and_then(Value::as_str)
+        })
+        .filter(|p| !p.is_empty())
+        .unwrap_or("unknown")
+        .to_string()
+}
+
+/// When a session started: `extra.sven.created_at`, else its first step's time.
+#[must_use]
+pub fn started(session: &Trajectory) -> Option<String> {
+    session
+        .extra
+        .as_ref()
+        .and_then(|e| e.pointer("/sven/created_at"))
+        .and_then(Value::as_str)
+        .map(str::to_string)
+        .or_else(|| session.steps.iter().find_map(|s| s.timestamp.clone()))
+}
+
+/// One stretch of a session as an experience, with its step labels.
+#[derive(Clone, Debug)]
+pub struct ObservedExperience {
+    /// The stretch's place among the session's stretches.
+    pub segment: usize,
+    /// The observed task.
+    pub task: splinter_core::experience::Task,
+    /// The experience of the observed task.
+    pub experience: splinter_core::experience::Experience,
+    /// Its step labels, by [`LABEL_PRODUCER`].
+    pub labels: Vec<splinter_core::annotation::Annotation>,
+}
+
+/// The experiences of `session`: one per stretch between compactions, of an
+/// observed task in the session's [`project`] whose instruction is the
+/// stretch's first user turn, stamped with the stretch's own start so the
+/// same session always gives the same experiences. A stretch with no user
+/// turn has no instruction and is left out; how many were is the second value.
+///
+/// # Errors
+///
+/// [`splinter_core::experience::ExperienceError`] when a stretch is not a
+/// valid experience.
+pub fn experiences(
+    session: &Trajectory,
+) -> Result<(Vec<ObservedExperience>, usize), splinter_core::experience::ExperienceError> {
+    use splinter_core::annotation::{Annotation, AnnotationBody, Producer};
+    use splinter_core::clock::FixedClock;
+    use splinter_core::experience::{Environment, Experience, Provenance, Task};
+
+    let project = project(session);
+    let started = started(session);
+    let mut found = Vec::new();
+    let mut without_instruction = 0;
+    for (segment, part) in segments(session).into_iter().enumerate() {
+        let Some(instruction) = first_user_text(&part) else {
+            without_instruction += 1;
+            continue;
+        };
+        let at = part
+            .steps
+            .iter()
+            .find_map(|s| s.timestamp.clone())
+            .or_else(|| started.clone())
+            .unwrap_or_default();
+        let environment = Environment::new(Environment::OBSERVED, json!({ "project": project }));
+        let task = Task::new(TASK_KIND, Vec::new(), environment, instruction, Vec::new())?;
+        let solver = part
+            .agent
+            .model_name
+            .clone()
+            .unwrap_or_else(|| part.agent.name.clone());
+        let judged = judge_steps(&part);
+        let experience = Experience::new(
+            task.clone(),
+            part,
+            None,
+            Provenance::new(solver, &FixedClock::new(at)),
+        )?;
+        let id = experience.id()?;
+        let labels = judged
+            .into_iter()
+            .map(|j| Annotation {
+                experience: id.clone(),
+                producer: Producer {
+                    name: LABEL_PRODUCER.into(),
+                    version: "1".into(),
+                },
+                body: AnnotationBody::StepLabel {
+                    step: j.step,
+                    label: j.label,
+                    evidence: json!({ "reason": j.reason }),
+                },
+            })
+            .collect();
+        found.push(ObservedExperience {
+            segment,
+            task,
+            experience,
+            labels,
+        });
+    }
+    Ok((found, without_instruction))
+}
+
+fn first_user_text(part: &Trajectory) -> Option<String> {
+    part.steps
+        .iter()
+        .find(|s| s.source == StepOrigin::User)
+        .and_then(|s| s.message.as_text())
+        .map(str::trim)
+        .filter(|t| !t.is_empty())
+        .map(str::to_string)
+}
