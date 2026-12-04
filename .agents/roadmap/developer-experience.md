@@ -64,6 +64,23 @@ the promotion rule and bench's signed paired verdicts.
   is +0.008, -0.037, -0.052: at this scale the sessions teach the form of the
   actions, and what their conversations add is small and not established
   (DX-5's kill criterion holds at 0.6B; the 8B probe decides).
+- Controlled probe, 2026-12-04, Qwen3-8B with an int8 base, LoRA rank 16, 60
+  steps, block 1024, three training seeds, 100 seeded validation records from
+  the same later sessions (20699 supervised tokens): base loss 3.944, token
+  accuracy 0.476; real sessions 2.304, 2.323, 2.306 (mean 2.311, accuracy
+  0.544); shuffled-targets control 2.309, 2.318, 2.289 (mean 2.305, accuracy
+  0.549). Control minus real per seed is +0.004, -0.005, -0.018: the control
+  recovers all of the gain, so DX-5's kill criterion holds at 8B as well. What
+  next-step training on these sessions teaches is the form of an agent's
+  actions; which action fits the conversation is not learned from them at
+  this scale and volume.
+- First agentic verdict, 2026-12-04 (bench, `--confinement landlock`, Sven
+  6.2.0): Qwen3-0.6B base against a 0.6B adapter trained on the real sessions,
+  59 sealed `workspace-tools` tasks from the developer's repositories. Valid and
+  signed: base 1 right, candidate 3 right, 3 wins and 1 loss, p 0.31; the step
+  does not hold. The candidate lost 11 tasks to Sven's run limit (tolerated at
+  0.25, they leave the comparison on both sides). The chain from sessions to a
+  signed verdict runs end to end; the verdict says no improvement is shown.
 - Bench's sealed tier c resolves 0.117 on 54 families today; a 2-point margin
   needs on the order of thirty times the families, so the target measures below
   start from development metrics and an honest margin.
@@ -81,17 +98,18 @@ the promotion rule and bench's signed paired verdicts.
 
 ## Needs a GPU run or hardware
 
-- **DX-5 Signal probe, at 8B.** The 0.6B probe is measured (below); the same
-  real-versus-shuffled-targets probe on Qwen3-8B decides it: three training
-  seeds per arm, LoRA rank 16, 60 steps, `base_precision: int8`, block 1024
-  (an int8 base with a 2048-token block ran out of memory on a 24 GiB card)
-  and `validation_records: 100` (scoring all 782 development records cost the
-  base alone hours). CUDA on a P40 needs NVRTC on the library path the brain
-  service starts with. Kill criterion: real minus control not below zero over
-  the seeds.
-- **DX-6 Agentic verdict.** Bench examines base and candidate through sven on a
-  time-split collection drawn from the developer's own repositories after the
-  training cutoff, under a plan registered at a margin bench can resolve.
+- **DX-5 Signal probe: measured, kill criterion met** at 0.6B and 8B (above).
+  Before more sessions are trained on, the learning signal must change: train
+  on the corrected or failed-then-fixed stretches only (DX-3), or on preference
+  pairs (DX-9), and rerun the same real-versus-control probe, whose recipe and
+  settings stay as they are (three seeds per arm, LoRA rank 16, 60 steps,
+  `base_precision: int8`, block 1024, `validation_records: 100`; CUDA on a P40
+  needs NVRTC on the library path the brain service starts with).
+- **DX-6 Agentic verdict.** The protocol runs (first verdict above, at 0.6B);
+  left: the same at 8B on a candidate that passes DX-5, a collection large
+  enough for a margin bench can resolve, and the candidate's training records
+  handed to the overlap audit (the first verdict carries
+  `no_training_material_to_audit`).
 - **DX-7 First release** of a Qwen3-8B candidate that passes DX-5 and DX-6.
 - **DX-8 The same on one A100** with Qwen3.8-27B, from the same datasets.
 
