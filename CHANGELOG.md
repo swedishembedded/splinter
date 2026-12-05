@@ -12,6 +12,8 @@ What is versioned: the `splinter` command line and its machine configuration fil
 
 ## [Unreleased]
 
+## [0.4.0] - 2026-12-05
+
 ### Added (a full-weight online stage)
 - `train.online` takes `policy: weights` (the default is `adapter`): the learner trains every weight of the base and publishes weights versions under the same `<id>-v<N>` names as adapter versions, a watchdog rollback restarts the next epoch from the weights of the held anchor version, and the stage's candidate is a full model built from the checkpoint the ended job leaves. A weights stage refuses a `start` input, adapter settings, a nonzero `params.kl_beta` and a watchdog whose evaluations run on evaluation servers (which serve adapters), the last two before any stage of the run starts.
 
