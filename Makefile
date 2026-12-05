@@ -583,6 +583,8 @@ _release/preflight:
 		{ echo "error: uncommitted changes (see git status); a release commit holds only the bump"; exit 1; }
 	@grep -q '^## \[Unreleased\]$$' CHANGELOG.md || \
 		{ echo "error: CHANGELOG.md has no '## [Unreleased]' section to release"; exit 1; }
+	@awk '/^## \[Unreleased\]$$/ { on = 1; next } /^## \[/ { on = 0 } on && /^- / { found = 1 } END { exit !found }' CHANGELOG.md || \
+		{ echo "error: CHANGELOG.md's '## [Unreleased]' section has no entries; there is nothing to release"; exit 1; }
 
 ## release/patch - bump the patch version, date the CHANGELOG section, commit and tag v<version> (local only; release/publish pushes)
 release/patch: _release/preflight
