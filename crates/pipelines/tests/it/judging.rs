@@ -18,51 +18,11 @@
 
 use crate::common;
 
+use common::prose::{span_of, words};
 use common::{scratch_context, Scripted};
 use splinter_core::annotation::Outcome;
 use splinter_core::experience::{Environment, Privileged, PrivilegedKind, Span, Task};
 use splinter_pipelines::judging::{controls, hard_controls};
-use splinter_pipelines::sources::{self, SourceTarget};
-
-/// `i` spelled in letters, so a word carries no digit and the text is prose.
-fn letters(mut i: usize) -> String {
-    let mut out = String::new();
-    loop {
-        out.push(char::from(b'a' + u8::try_from(i % 26).unwrap()));
-        i /= 26;
-        if i == 0 {
-            return out;
-        }
-    }
-}
-
-fn words(seed: &str, n: usize) -> String {
-    (0..n)
-        .map(|i| format!("{seed}x{}", letters(i)))
-        .collect::<Vec<_>>()
-        .join(" ")
-}
-
-fn span_of(
-    ctx: &splinter_orchestrator::Context,
-    dir: &std::path::Path,
-    name: &str,
-    text: &str,
-) -> Span {
-    let path = dir.join(name);
-    std::fs::write(&path, text).unwrap();
-    let id = sources::add(
-        ctx,
-        &SourceTarget::from_learn_arg(&path.display().to_string()).unwrap(),
-    )
-    .unwrap()
-    .source
-    .id;
-    let content = ctx.sources().get_source(&id).unwrap().parts[0]
-        .content
-        .clone();
-    Span::new(content, 0, text.len() as u64).unwrap()
-}
 
 fn task(span: &Span, question: &str, reference: &str) -> Task {
     Task::new(

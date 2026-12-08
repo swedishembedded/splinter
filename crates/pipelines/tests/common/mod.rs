@@ -17,6 +17,7 @@ pub mod gate;
 pub mod hub;
 pub mod manual;
 pub mod policy_gradient;
+pub mod prose;
 pub mod repo;
 pub mod timeline;
 pub mod workspace_tasks;

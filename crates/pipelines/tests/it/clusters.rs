@@ -16,51 +16,10 @@
 
 use crate::common;
 
+use common::prose::{span_of, words};
 use common::{scratch_context, Scripted};
 use splinter_core::experience::{Environment, Span, Task};
 use splinter_pipelines::grouping::task_clusters;
-use splinter_pipelines::sources::{self, SourceTarget};
-
-/// `i` spelled in letters, so a word carries no digit and the text is prose.
-fn letters(mut i: usize) -> String {
-    let mut out = String::new();
-    loop {
-        out.push(char::from(b'a' + u8::try_from(i % 26).unwrap()));
-        i /= 26;
-        if i == 0 {
-            return out;
-        }
-    }
-}
-
-/// `n` lower-case words that no other seed shares.
-fn words(seed: &str, n: usize) -> String {
-    (0..n)
-        .map(|i| format!("{seed}x{}", letters(i)))
-        .collect::<Vec<_>>()
-        .join(" ")
-}
-
-fn span_of(
-    ctx: &splinter_orchestrator::Context,
-    text: &str,
-    dir: &std::path::Path,
-    name: &str,
-) -> Span {
-    let path = dir.join(name);
-    std::fs::write(&path, text).unwrap();
-    let id = sources::add(
-        ctx,
-        &SourceTarget::from_learn_arg(&path.display().to_string()).unwrap(),
-    )
-    .unwrap()
-    .source
-    .id;
-    let content = ctx.sources().get_source(&id).unwrap().parts[0]
-        .content
-        .clone();
-    Span::new(content, 0, text.len() as u64).unwrap()
-}
 
 fn task(span: Option<&Span>, question: &str) -> Task {
     Task::new(
@@ -80,9 +39,9 @@ fn tasks_cluster_by_the_family_of_text_they_are_grounded_in() {
     // A second print of the letter: the same words with a few changed.
     let reprint = format!("{} {}", letter, words("coda", 6));
     let other = words("omega", 120);
-    let first = span_of(&ctx, &letter, &scratch.0, "first.txt");
-    let second = span_of(&ctx, &reprint, &scratch.0, "second.txt");
-    let third = span_of(&ctx, &other, &scratch.0, "third.txt");
+    let first = span_of(&ctx, &scratch.0, "first.txt", &letter);
+    let second = span_of(&ctx, &scratch.0, "second.txt", &reprint);
+    let third = span_of(&ctx, &scratch.0, "third.txt", &other);
     let tasks = [
         task(Some(&first), "What was said in the first print?"),
         task(Some(&second), "What was said in the second print?"),

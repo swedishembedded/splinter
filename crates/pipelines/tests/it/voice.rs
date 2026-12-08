@@ -24,6 +24,7 @@ use crate::common;
 
 use std::collections::BTreeSet;
 
+use common::prose::letters;
 use common::{scratch_context, Scratch, Scripted};
 use splinter_agent::CancelToken;
 use splinter_core::annotation::{Annotation, AnnotationBody, Outcome, Producer, Strength};
@@ -40,18 +41,6 @@ use splinter_pipelines::datasets::{
 use splinter_pipelines::describe::DescribeRequest;
 use splinter_pipelines::sources::{self, SourceTarget};
 use splinter_store::experiences::ExperienceSet;
-
-/// `i` spelled in letters, so a word carries no digit and the text is prose.
-fn letters(mut i: usize) -> String {
-    let mut out = String::new();
-    loop {
-        out.push(char::from(b'a' + u8::try_from(i % 26).unwrap()));
-        i /= 26;
-        if i == 0 {
-            return out;
-        }
-    }
-}
 
 /// A letter of `n` words no other seed shares, under an address line.
 fn letter(seed: &str, n: usize) -> String {
