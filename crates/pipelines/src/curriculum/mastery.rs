@@ -29,7 +29,7 @@ use serde::Serialize;
 use splinter_core::experience::PrivilegedKind;
 use splinter_knowledge::concepts::{Concept, ConceptResolver};
 
-use crate::curriculum::release_of_label;
+use crate::policy_used::release_of_label;
 use crate::policy_used::PolicyUsed;
 use splinter_core::model_ref::POLICY_DEFAULT;
 use splinter_core::release::ReleaseId;

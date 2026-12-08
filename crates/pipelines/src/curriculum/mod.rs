@@ -35,29 +35,3 @@ pub mod corrections;
 pub mod frontier;
 pub mod mastery;
 pub mod teacher;
-
-use splinter_core::digest::Digest;
-
-use splinter_core::release::ReleaseId;
-
-/// What an experience's provenance records as its policy when the base
-/// solved it through a policy alias that pointed at no release.
-pub const BASE_POLICY: &str = "base";
-
-/// What an experience's provenance records as its policy when a policy
-/// alias solved it: the release the alias pointed at, or [`BASE_POLICY`].
-#[must_use]
-pub fn policy_label(release: Option<&ReleaseId>) -> String {
-    release.map_or_else(|| BASE_POLICY.to_string(), ToString::to_string)
-}
-
-/// The release a [`policy_label`] names: `Some(None)` for the base,
-/// `Some(Some(id))` for a release, `None` for anything else (an experience
-/// a policy alias did not solve).
-#[must_use]
-pub fn release_of_label(label: &str) -> Option<Option<ReleaseId>> {
-    if label == BASE_POLICY {
-        return Some(None);
-    }
-    Digest::parse(label).ok().map(|d| Some(ReleaseId(d)))
-}

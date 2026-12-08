@@ -43,7 +43,9 @@ workflow tier, 1.5k lines); `splinter_sdk` keeps their paths. The crate is
 45.3k source lines in 74 modules (was 48.6k in 76). Its largest module
 cycle is 4 modules, 8.3k lines (was 17, 21.4k): dataset_ref, datasets,
 release, train. Verify no longer reaches the release: what a model answered
-and how it was graded (`Probe`) is `graded`'s.
+and how it was graded (`Probe`) is `graded`'s, and solving no longer reaches
+the curriculum: the label a provenance records its policy under is
+`policy_used`'s.
 
 ## Not started (outside this release)
 
