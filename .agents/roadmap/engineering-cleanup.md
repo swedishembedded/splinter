@@ -28,6 +28,14 @@ gate three times. `crates/pipelines/tests/it/dataset_views.rs` holds the
 golden records of all sixteen views under 33 option combinations, unchanged
 by the refactor.
 
+The factory's dataset stage (`factory/src/run/dataset/views.rs`) stays a
+front-end of its own, by design: it maps the recipe schema's options onto
+the same splinter-data views the SDK build uses, so the projection is one
+implementation with two option vocabularies. It cannot use the SDK's
+`BuildRequest`: `splinter-factory` is an application-tier crate and
+`splinter-pipelines` a workflow-tier one above it. It also has what the SDK
+build lacks (reward penalties, merged agent sessions cut at the block).
+
 ## Not started (outside this release)
 
 - **SC-2 One intervention interface and one execution path (L).**
