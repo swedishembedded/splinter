@@ -224,11 +224,12 @@ fn settings(work: &Path, sampling: OnlineSampling) -> OnlineSettings {
 }
 
 /// Starts `count` rollouts of the run's one task in group `online:0` and
-/// waits for every end.
+/// waits for every end ([`ends`]).
 fn rollouts(
     executor: &mut OnlineEpisodes<'_, '_>,
     task: &PracticeTask,
     count: u32,
+    work: &Path,
 ) -> Vec<RolloutEnd> {
     for index in 0..count {
         executor
@@ -240,15 +241,56 @@ fn rollouts(
             })
             .unwrap();
     }
-    let mut ended = Vec::new();
-    while ended.len() < count as usize {
-        let until = SystemRunClock.now_ms() + 60_000;
-        let got = executor.wait(until).unwrap();
-        assert!(!got.is_empty(), "a rollout ends within a minute");
-        ended.extend(got);
-    }
+    let mut ended = ends(executor, count as usize, work);
     ended.sort_by_key(|e| e.index);
     ended
+}
+
+/// How long the rollouts may show no sign of work before the spec fails: no
+/// end, and no file written or grown under the run's scratch directory, where
+/// every rollout's session, workspace and verifier write as they go.
+const STALLED_AFTER: Duration = Duration::from_secs(120);
+
+/// Waits for `count` ends of the started rollouts, however long they take
+/// while they work. A rollout that never ends fails the spec once nothing
+/// has moved for [`STALLED_AFTER`], so the bound is on a stall, never on how
+/// fast a loaded host runs them.
+fn ends(executor: &mut OnlineEpisodes<'_, '_>, count: usize, work: &Path) -> Vec<RolloutEnd> {
+    let mut ended = Vec::new();
+    let mut seen = activity(work);
+    let mut since = std::time::Instant::now();
+    while ended.len() < count {
+        let got = executor.wait(SystemRunClock.now_ms() + 1_000).unwrap();
+        let now = activity(work);
+        if !got.is_empty() || now != seen {
+            (seen, since) = (now, std::time::Instant::now());
+        }
+        assert!(
+            since.elapsed() < STALLED_AFTER,
+            "{} of {count} rollouts ended, then nothing moved for {STALLED_AFTER:?}",
+            ended.len()
+        );
+        ended.extend(got);
+    }
+    ended
+}
+
+/// The entries under `dir` and the bytes their files hold: what changes while
+/// any rollout works.
+fn activity(dir: &Path) -> (u64, u64) {
+    let (mut entries, mut bytes) = (0, 0);
+    let mut stack = vec![dir.to_path_buf()];
+    while let Some(dir) = stack.pop() {
+        for entry in std::fs::read_dir(&dir).into_iter().flatten().flatten() {
+            entries += 1;
+            match entry.metadata() {
+                Ok(meta) if meta.is_dir() => stack.push(entry.path()),
+                Ok(meta) => bytes += meta.len(),
+                Err(_) => {}
+            }
+        }
+    }
+    (entries, bytes)
 }
 
 fn records(end: &RolloutEnd) -> Vec<CallRecord> {
@@ -268,7 +310,7 @@ fn concurrent_rollouts_are_rewarded_by_the_verifier_and_carry_one_exact_record_p
         &OnlinePolicy::Reference(ModelRef::policy_default()),
         settings(&s.work, OnlineSampling::untruncated(0.8)),
         &SystemRunClock,
-        |executor| rollouts(executor, &s.tasks[0], 3),
+        |executor| rollouts(executor, &s.tasks[0], 3, &s.work),
     )
     .unwrap();
     assert_eq!(ends.len(), 3);
@@ -333,7 +375,7 @@ fn a_publication_between_two_calls_gives_the_span_of_both_versions() {
         &OnlinePolicy::Reference(ModelRef::policy_default()),
         settings(&s.work, OnlineSampling::untruncated(0.8)),
         &SystemRunClock,
-        |executor| rollouts(executor, &s.tasks[0], 1),
+        |executor| rollouts(executor, &s.tasks[0], 1, &s.work),
     )
     .unwrap();
     let done = ends[0].result.as_ref().unwrap();
@@ -362,7 +404,7 @@ fn a_call_without_its_trace_makes_an_inexact_rollout_and_a_failed_verifier_is_an
         &OnlinePolicy::Reference(ModelRef::policy_default()),
         settings(&s.work, OnlineSampling::untruncated(0.8)),
         &SystemRunClock,
-        |executor| rollouts(executor, &s.tasks[0], 1),
+        |executor| rollouts(executor, &s.tasks[0], 1, &s.work),
     )
     .unwrap();
     let done = ends[0].result.as_ref().unwrap();
@@ -384,7 +426,7 @@ fn a_call_without_its_trace_makes_an_inexact_rollout_and_a_failed_verifier_is_an
         &OnlinePolicy::Reference(ModelRef::policy_default()),
         settings(&s.work, OnlineSampling::untruncated(0.8)),
         &SystemRunClock,
-        |executor| rollouts(executor, &s.tasks[0], 1),
+        |executor| rollouts(executor, &s.tasks[0], 1, &s.work),
     )
     .unwrap();
     let why = ends[0].result.as_ref().unwrap_err();
@@ -478,7 +520,7 @@ fn a_conversation_that_outgrew_the_context_is_a_scored_failure_never_retried() {
         &OnlinePolicy::Reference(ModelRef::policy_default()),
         settings(&s.work, OnlineSampling::untruncated(1.0)),
         &SystemRunClock,
-        |executor| rollouts(executor, &s.tasks[0], 1),
+        |executor| rollouts(executor, &s.tasks[0], 1, &s.work),
     )
     .unwrap();
     let done = ends[0]
@@ -534,11 +576,7 @@ fn a_rollout_pinned_to_a_version_asks_it_for_every_call_of_its_episode() {
                     policy: Some("policy-1-v3".into()),
                 })
                 .unwrap();
-            let mut ended = Vec::new();
-            while ended.is_empty() {
-                ended = executor.wait(SystemRunClock.now_ms() + 60_000).unwrap();
-            }
-            ended
+            ends(executor, 1, &s.work)
         },
     )
     .unwrap();
@@ -582,7 +620,7 @@ fn a_merged_run_writes_one_record_per_append_only_segment() {
             &OnlinePolicy::Reference(ModelRef::policy_default()),
             settings,
             &SystemRunClock,
-            |executor| rollouts(executor, &s.tasks[0], 1),
+            |executor| rollouts(executor, &s.tasks[0], 1, &s.work),
         )
         .unwrap();
         let done = ends[0].result.as_ref().unwrap();
@@ -626,7 +664,7 @@ fn a_graded_only_run_samples_greedily_and_keeps_no_records() {
         &policy,
         graded,
         &SystemRunClock,
-        |executor| rollouts(executor, &s.tasks[0], 1),
+        |executor| rollouts(executor, &s.tasks[0], 1, &s.work),
     )
     .unwrap();
     let done = ends[0].result.as_ref().unwrap();
