@@ -6,67 +6,53 @@
 // reproducible machine-learning data factories, you can procure our services
 // by sending an email to info@swedishembedded.com.
 
-//! The built-in registry and its documentation agree, operation by operation.
-/// The built-in registry is exactly these operations: adding or removing
-/// one is a decision this list, the module table above and the guide
-/// record together, never a side effect.
+//! The built-in registry and the user's guide agree, operation by operation.
+
+// doc-reference: the guide's table of operations is held to the registry.
+const GUIDE: &str = include_str!("../../../../docs/guides/learning-factory.md");
+
+/// The rows of the guide's table of operations, as `(name, output)`.
+fn documented() -> Vec<(String, String)> {
+    let mut lines = GUIDE
+        .lines()
+        .skip_while(|l| *l != "| operation | inputs | output |");
+    assert!(
+        lines.next().is_some(),
+        "the guide has a table of operations"
+    );
+    lines
+        .skip(1)
+        .take_while(|l| l.starts_with('|'))
+        .map(|row| {
+            let cells: Vec<&str> = row.split('|').map(str::trim).collect();
+            let unquoted = |cell: &str| {
+                cell.split('`')
+                    .nth(1)
+                    .unwrap_or_else(|| panic!("a quoted name in {row}"))
+                    .to_owned()
+            };
+            (unquoted(cells[1]), unquoted(cells[3]))
+        })
+        .collect()
+}
+
+/// The built-in registry is exactly the operations the guide's table lists,
+/// each with the output it names: adding or removing one is a decision the
+/// guide records, never a side effect.
 #[test]
 fn the_registry_holds_exactly_the_documented_operations() {
     let registry = splinter_factory::ops::registry();
-    let names = registry.names();
-    let documented = [
-        "agent",
-        "answer.collect",
-        "attempt.collect",
-        "attempt.import",
-        "attempts.failures",
-        "collection.flatten",
-        "dataset.export",
-        "dataset.extend",
-        "dataset.floor",
-        "dataset.import",
-        "dataset.project",
-        "dataset.rlvr",
-        "dataset.text",
-        "environment.build",
-        "environment.qualify",
-        "evaluation",
-        "evaluation.paired",
-        "harness",
-        "harness.search",
-        "judge.calibrate",
-        "knowledge.admit",
-        "knowledge.query",
-        "model.assess",
-        "model.fit",
-        "model.select",
-        "model.train",
-        "practice.describe",
-        "practice.final",
-        "practice.propose",
-        "practice.reproduce",
-        "promotion",
-        "source.ingest",
-        "source.prepare",
-        "source.split",
-        "task.anchor",
-        "task.generate",
-        "task.gradable",
-        "task.mutate",
-        "task.split",
-        "tasks.pin",
-        "tasks.select",
-        "train.online",
-        "vision.merge",
-        "vision.pack",
-        "vision.score",
-    ];
-    assert_eq!(names, documented);
-    let table = include_str!("../../src/ops.rs");
-    for name in documented {
-        assert!(
-            table.contains(&format!("//! | `{name}` |")),
-            "{name} is in the module's table"
-        );
-    }
+    let mut documented = documented();
+    documented.sort();
+    let registered: Vec<(String, String)> = registry
+        .names()
+        .into_iter()
+        .map(|name| {
+            let output = registry.get(name).unwrap().descriptor().outputs[0]
+                .name
+                .clone();
+            (name.to_owned(), output)
+        })
+        .collect();
+    assert_eq!(registered, documented);
 }

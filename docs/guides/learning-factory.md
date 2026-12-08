@@ -152,6 +152,12 @@ outputs: { dataset: $stages.sft.dataset }
 | `harness.search` | `tasks` | `harness` |
 | `task.mutate` | (a repository and a commit) | `tasks` |
 | `model.train` | `dataset`, `replay` (optional), `start` (a model, optional) | `model` |
+| `model.fit` | `data` (files, any number), `start` (a model, optional) | `model` |
+| `model.assess` | `candidate` (a model), `companion` (a model, optional), `data` (files, any number) | `evaluation` |
+| `model.select` | `candidates` (models, one or more), `evaluations` (one or more) | `model` |
+| `vision.pack` | `dataset` (files) | `shard` |
+| `vision.merge` | `sources` (files, one or more) | `shard` |
+| `vision.score` | `truth` (files), `predictions` (an evaluation) | `score` |
 | `evaluation` | `candidate` (a model), `tasks` (optional) | `evaluation` |
 | `evaluation.paired` | `candidate` (a model), `baseline`, `answers` (answers of `answer.collect`) | `evaluation` |
 | `promotion` | `evaluations` (one or more) | `release` |

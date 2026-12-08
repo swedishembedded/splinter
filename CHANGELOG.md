@@ -12,6 +12,9 @@ What is versioned: the `splinter` command line and its machine configuration fil
 
 ## [Unreleased]
 
+### Fixed (documentation: the operations a recipe may use)
+- The learning factory guide's table of operations lists `model.fit`, `model.assess`, `model.select`, `vision.pack`, `vision.merge` and `vision.score`, which a recipe could already use. A spec now holds the table to the registry, name and output, so an operation added without its row fails the build.
+
 ### Changed (BREAKING, SDK: an operation's contract is stated one way)
 - `splinter_sdk::factory::ops::params` is `splinter_sdk::factory::registry::params`, beside the new `registry::Contract` (an operation's name, revision, summary, ports, reproducibility and isolation, made into its descriptor with the parameter schema generated from the parameters' type) and `registry::no_params`. `splinter_core::factory::operation::Port` gains `Port::new(name, kind)`, `.many()` and `.optional()`. Every built-in operation states its contract through them; no descriptor changes. **Migration**: import `params` from `registry`.
 

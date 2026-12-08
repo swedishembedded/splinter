@@ -59,7 +59,17 @@ parameters' type; `registry::params` is the one parse); the 26
 hand-built descriptors, 11 port helpers and 13 parameter parses are
 gone. `crates/factory/tests/it/plan_golden.rs` pins every template
 recipe's plan and every operation's descriptor. The controller's 14
-built-in stages are one table (`run::built_in`), not three lists.
+built-in stages are one table (`run::built_in`), not three lists. The
+guide's table of operations is the one documented list, held to the
+registry by its spec. Adding a computed operation now touches its
+module, `lib.rs`, one `.with` in `ops::registry` and one guide row (it
+was six places); a built-in stage adds its run module, a `names`
+constant, a `Builtin` entry, one `run::built_in` row, its resolve and
+describe arms and a guide row (it was eleven). Left: the resolve check
+and `splinter plan` wording of a built-in stage still live in central
+matches (`resolve::check`, `describe::work`), and the crate is one
+module cycle of 43 modules (ops names every operation module, which
+reach `run`, which reaches `ops`).
 
 ## Not started (outside this release)
 

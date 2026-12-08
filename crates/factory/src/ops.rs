@@ -8,54 +8,11 @@
 
 //! The factory's built-in operations: their contracts and typed parameters.
 //!
-//! | operation | inputs | output |
-//! |---|---|---|
-//! | `tasks.pin` | `collection` (files) | `tasks` |
-//! | `attempt.collect` | `tasks`, `unsolved_by`, `solved_by` (attempts, optional, many), `briefs` (optional) | `attempts` |
-//! | `attempt.import` | `tasks`, `jobs` (files, many) | `attempts` |
-//! | `dataset.import` | `records` (files) | `dataset` |
-//! | `dataset.project` | `attempts`, `answers` (many, optional), `tasks` (optional) | `dataset` |
-//! | `dataset.extend` | `base`, `candidates` (datasets) | `dataset` |
-//! | `dataset.text` | `documents` (files) | `dataset` |
-//! | `dataset.sessions` | `sessions` (files) | `dataset` |
-//! | `harness.search` | `tasks` | `harness` |
-//! | `task.mutate` | (a repository and revision) | `tasks` |
-//! | `model.train` | `dataset`, `replay` (many, optional), `start` (model, optional) | `model` |
-//! | `model.fit` | `data` (files, many, optional), `start` (model, optional) | `model` ([`crate::model_job`]) |
-//! | `model.assess` | `candidate` (model), `companion` (model, optional), `data` (files, many, optional) | `evaluation` ([`crate::model_job`]) |
-//! | `vision.pack` | `dataset` (files) | `shard` ([`crate::vision_ops`]) |
-//! | `model.select` | `candidates` (model, many), `evaluations` (evaluation, many) | `model` ([`crate::select_op`]) |
-//! | `vision.merge` | `sources` (files, many) | `shard` ([`crate::vision_ops`]) |
-//! | `vision.score` | `truth` (files), `predictions` (evaluation) | `score` ([`crate::vision_ops`]) |
-//! | `evaluation` | `candidate` (model) | `evaluation` |
-//! | `evaluation.paired` | `candidate` (model), `baseline`, `answers` (files) | `evaluation` ([`crate::run::eval_answers`]) |
-//! | `promotion` | `evaluations` (many) | `release` |
-//! | `agent` | `input` (files, many) | `output` ([`crate::agent_op`]) |
-//! | `dataset.floor` | `dataset` | `floor` ([`crate::floor_op`]) |
-//! | `attempts.failures` | `tasks`, `attempts` (many) | `failures` ([`crate::failures_op`]) |
-//! | `harness` | `input` (files, many, optional) | `output` ([`crate::harness_op`]) |
-//! | `dataset.rlvr` | `tasks`, `attempts` (many) | `tasks` ([`crate::rlvr_op`]) |
-//! | `train.online` | `tasks`, `start` (model, optional) | `model` ([`crate::run::online`]) |
-//! | `source.prepare` | `documents` (files, many) | `corpus` ([`crate::source_ops`]) |
-//! | `source.split` | `corpus` | `corpus` ([`crate::source_ops`]) |
-//! | `collection.flatten` | `collections` (files) | `collection` ([`crate::collection_ops`]) |
-//! | `task.split` | `tasks` (files) | `tasks` ([`crate::collection_ops`]) |
-//! | `task.anchor` | (none) | `tasks` ([`crate::collection_ops`]) |
-//! | `source.ingest` | `documents` (files) | `sections` ([`crate::knowledge_ops`]) |
-//! | `knowledge.admit` | `sections`, `proposals` | `knowledge` ([`crate::knowledge_ops`]) |
-//! | `knowledge.query` | `sections` | `passages` ([`crate::knowledge_ops`]) |
-//! | `task.generate` | `documents` (files, many) | `tasks` ([`crate::task_ops`]) |
-//! | `answer.collect` | `task`, `calibration` (optional), `candidate` (model, optional), `completes` (optional) | `answers` ([`crate::task_ops`]) |
-//! | `task.gradable` | `tasks`, `calibration` (optional) | `tasks` ([`crate::task_ops`]) |
-//! | `judge.calibrate` | `answers` (files, many) | `calibration` ([`crate::judge_ops`]) |
-//! | `dataset.export` | `dataset` | `export` (files; [`crate::export_op`]) |
-//! | `environment.build` | `documents` (files, optional) | `environments` ([`crate::env_ops`]) |
-//! | `environment.qualify` | `environments`, `attempts` | `environments` ([`crate::env_ops`]) |
-//! | `tasks.select` | `tasks`, `attempts` (many) | `selected` ([`crate::curriculum_op`]) |
-//! | `practice.propose` | `proposals` (files, many) | `tasks` ([`crate::practice_forward`]) |
-//! | `practice.reproduce` | `proposals` (files, many) | `tasks` ([`crate::practice_ops`]) |
-//! | `practice.describe` | `reproduce`, `attempts` (many) | `items` ([`crate::practice_ops`]) |
-//! | `practice.final` | `items`, `descriptions` | `tasks` ([`crate::practice_ops`]) |
+//! [`registry`] is the one list of the operations a recipe may use: those
+//! the controller runs itself, whose parameters are below, and those each
+//! computed by its own module's [`crate::execute::Execute`] (`agent_op`,
+//! `knowledge_ops`, `task_ops`, ...). An operation's descriptor states its
+//! ports; the user's guide lists them, and a spec holds the two to agree.
 //!
 //! Each operation's parameters are one struct that refuses unknown fields;
 //! the descriptor's parameter schema is generated from that struct, so the
