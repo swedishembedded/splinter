@@ -27,9 +27,9 @@ use common::{scratch_context, Scratch};
 use splinter_agent::CancelToken;
 use splinter_core::model_ref::ModelRef;
 use splinter_core::rng::Seed;
-use splinter_data::Strip;
+use splinter_data::{Fraction, Strip};
 use splinter_orchestrator::Context;
-use splinter_pipelines::datasets::{build, parse_strip, BuildRequest, GradedOptions, ViewOptions};
+use splinter_pipelines::datasets::{build, BuildRequest, GradedOptions, ViewOptions};
 use splinter_pipelines::solving::harness_protocol;
 use splinter_pipelines::sources::{self, SourceTarget};
 use splinter_pipelines::tasks::{generate, Generation, TasksGenerated};
@@ -120,10 +120,10 @@ fn a_mixed_dataset_records_the_seed_that_picked_its_subjects_and_rebuilds_from_i
     )
     .unwrap();
     let built = |seed: Seed| {
-        let strip = parse_strip("mix:0.5")
-            .unwrap()
-            .with_seed::<()>(|| Ok(seed))
-            .unwrap();
+        let strip = Strip::Mix {
+            keep_fraction: Fraction::new(0.5).unwrap(),
+            seed: seed.value(),
+        };
         let built = build(
             &ctx,
             &BuildRequest::new(

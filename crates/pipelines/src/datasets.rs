@@ -59,10 +59,7 @@ use splinter_orchestrator::error::{io, OrchestratorError};
 use splinter_orchestrator::ids;
 use splinter_orchestrator::runs::to_json;
 
-pub use crate::dataset_views::{
-    parse_advantage, parse_reward_metric, parse_strength, parse_strip, StripPolicy, ViewName,
-    DEFAULT_MIN_STRENGTH,
-};
+pub use crate::dataset_views::{parse_advantage, ViewName, DEFAULT_MIN_STRENGTH};
 pub use crate::rl_build::{
     RewardOptions, RewardPreset, DEFAULT_FAIL_CEILING, DEFAULT_PAIRS_PER_GROUP, PARTIAL_METRIC,
 };
