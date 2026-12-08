@@ -20,10 +20,11 @@ use splinter_orchestrator::context::Context;
 use splinter_orchestrator::error::OrchestratorError;
 use std::path::PathBuf;
 
-use super::records::{carries_reasoning, combine};
+use super::records::combine;
 use super::{
     default_alpha, monitoring, trainer_error, TrainPlan, DEFAULT_WEIGHT_DECAY, EVALUATIONS_DIR,
 };
+use crate::block::carries_reasoning;
 
 /// Trains the supervised adapter `plan` describes into `plan.dir`.
 pub(super) fn train(

@@ -8,14 +8,18 @@
 
 //! A dataset's records read by the trainer they are built for (a build's
 //! `OutputOptions::base`), and bounded to its training block
-//! (`OutputOptions::block`).
+//! (`OutputOptions::block`); the weights a run trains, and whether its
+//! records train for thinking mode, which `train` and a dataset build both
+//! read the same way.
 
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
+use splinter_core::model_ref::ModelRef;
 use splinter_data::{BlockMeasure, Exclusion, Projection};
 use splinter_model::measure::RecordMeter;
+use splinter_model::{LocalWeights, ModelSelection};
 use splinter_orchestrator::context::Context;
-use splinter_orchestrator::error::OrchestratorError;
+use splinter_orchestrator::error::{io, OrchestratorError};
 
 /// `projection` read by the trainer of `base`, the model a run on it starts
 /// from: the records that trainer refuses left out, and with `max_block` the
@@ -169,4 +173,71 @@ fn trainer_measure<'b>(
         thinking,
         projection.packed,
     ))
+}
+
+/// The local weights a run `--from` `from` trains: the one resolution `train`
+/// and a dataset build bound to the training block both read the base by.
+pub(crate) fn trained_weights(
+    ctx: &Context,
+    from: &ModelRef,
+) -> Result<LocalWeights, OrchestratorError> {
+    match ctx.selection(from)? {
+        ModelSelection::Local(weights) => Ok(weights),
+        ModelSelection::Remote(_) => Err(OrchestratorError::Refused(format!(
+            "{from} is reached over the network and cannot be trained here"
+        ))),
+    }
+}
+
+/// The checkpoint directory a run `--from` `from` trains.
+pub(crate) fn trained_base(ctx: &Context, from: &ModelRef) -> Result<PathBuf, OrchestratorError> {
+    Ok(trained_weights(ctx, from)?.base)
+}
+
+/// Whether any message of the JSON Lines chat records at `path` carries the
+/// reasoning of its step (`reasoning_content`).
+pub(crate) fn carries_reasoning(path: &Path) -> Result<bool, OrchestratorError> {
+    use std::io::BufRead;
+    let file = std::fs::File::open(path).map_err(io(path))?;
+    for line in std::io::BufReader::new(file).lines() {
+        if splinter_model::measure::carries_reasoning(&line.map_err(io(path))?) {
+            return Ok(true);
+        }
+    }
+    Ok(false)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn dataset(name: &str, lines: &[&str]) -> PathBuf {
+        let path = std::env::temp_dir().join(format!("{name}-{}.jsonl", std::process::id()));
+        std::fs::write(&path, lines.join("\n")).unwrap();
+        path
+    }
+
+    /// An agent's records carry the reasoning of their steps and train the
+    /// model to reason; bare answers (and an empty reasoning field) do not.
+    #[test]
+    fn records_with_step_reasoning_train_for_thinking_mode() {
+        let bare = dataset(
+            "bare",
+            &[
+                r#"{"messages":[{"role":"user","content":"q"},{"role":"assistant","content":"a","train":true}]}"#,
+                r#"{"messages":[{"role":"assistant","content":"a","reasoning_content":"  "}]}"#,
+            ],
+        );
+        let reasoning = dataset(
+            "reasoning",
+            &[
+                r#"{"messages":[{"role":"user","content":"q"},{"role":"assistant","content":"a"}]}"#,
+                r#"{"messages":[{"role":"assistant","content":"","reasoning_content":"look at main.c first"}]}"#,
+            ],
+        );
+        assert!(!carries_reasoning(&bare).unwrap());
+        assert!(carries_reasoning(&reasoning).unwrap());
+        std::fs::remove_file(bare).unwrap();
+        std::fs::remove_file(reasoning).unwrap();
+    }
 }

@@ -41,13 +41,16 @@ their own crates: `splinter-served` (rollouts over a served policy,
 application tier, 1.7k lines) and `splinter-goal` (the goal-directed loop,
 workflow tier, 1.5k lines); `splinter_sdk` keeps their paths. The crate is
 45.3k source lines in 74 modules (was 48.6k in 76). Its largest module
-cycle is 2 modules, 6.6k lines (absorb and claims; was 17, 21.4k). Verify no
+cycle is 2 modules, 6.6k lines (was 17, 21.4k). Verify no
 longer reaches the release (what a model answered and how it was graded,
 `Probe`, is `graded`'s), solving no longer reaches the curriculum (the
 policy label a provenance records is `policy_used`'s), and training no longer
 reaches the release gate (a base with an adapter as a reference is
 `splinter_orchestrator::model_ref`'s, the records a run trains on and holds
-out are `train`'s). Datasets and train still name each other.
+out are `train`'s), and a dataset build no longer reaches training (the
+weights a run trains and whether records train for thinking mode are
+`block`'s). The cycles left are two modules each: absorb and claims,
+exam_set and powered, bench and rl_build.
 
 ## Not started (outside this release)
 

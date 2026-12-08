@@ -99,9 +99,9 @@ pub fn check(
     max_block: Option<u32>,
 ) -> Result<DatasetCheck, OrchestratorError> {
     let stored = resolve_dataset(ctx, id)?;
-    let base = crate::train::trained_base(ctx, from.unwrap_or(&ModelRef::policy_default()))?;
+    let base = crate::block::trained_base(ctx, from.unwrap_or(&ModelRef::policy_default()))?;
     let base = splinter_model::selection::local_model_name(&base);
-    let thinking = crate::train::carries_reasoning(&stored.path)?;
+    let thinking = crate::block::carries_reasoning(&stored.path)?;
     let pack_answers = stored.manifest.packed;
     let mut spec = CheckSpec::chat(&base, thinking, pack_answers);
     spec.kind = match stored.manifest.format {

@@ -387,7 +387,7 @@ fn project_unsealed(
             .map_err(|e| OrchestratorError::Refused(e.to_string()))?;
     }
     if output.block.is_some() || output.base.is_some() {
-        let base = crate::train::trained_base(
+        let base = crate::block::trained_base(
             ctx,
             output.base.as_ref().unwrap_or(&ModelRef::policy_default()),
         )?;

@@ -7,9 +7,7 @@
 // an email to info@swedishembedded.com.
 
 //! The dataset files a training run reads: the run's datasets concatenated
-//! into one record file, their records split as training splits them, and
-//! whether its records carry step reasoning (which trains the model for
-//! thinking mode).
+//! into one record file, and their records split as training splits them.
 
 use std::path::{Path, PathBuf};
 
@@ -19,19 +17,6 @@ use splinter_orchestrator::context::Context;
 use splinter_orchestrator::error::{io, OrchestratorError};
 
 use super::TrainPlan;
-
-/// Whether any message of the JSON Lines chat records at `path` carries the
-/// reasoning of its step (`reasoning_content`).
-pub(crate) fn carries_reasoning(path: &Path) -> Result<bool, OrchestratorError> {
-    use std::io::BufRead;
-    let file = std::fs::File::open(path).map_err(io(path))?;
-    for line in std::io::BufReader::new(file).lines() {
-        if splinter_model::measure::carries_reasoning(&line.map_err(io(path))?) {
-            return Ok(true);
-        }
-    }
-    Ok(false)
-}
 
 /// The records of `datasets`, concatenated in order, split as training
 /// splits them: `(trained on, held out)`. A record is a non-blank line.
@@ -81,39 +66,4 @@ pub(super) fn concatenate(files: &[&Path], into: &Path) -> Result<PathBuf, Orche
     }
     std::fs::write(into, &text).map_err(io(into))?;
     Ok(into.to_path_buf())
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    fn dataset(name: &str, lines: &[&str]) -> PathBuf {
-        let path = std::env::temp_dir().join(format!("{name}-{}.jsonl", std::process::id()));
-        std::fs::write(&path, lines.join("\n")).unwrap();
-        path
-    }
-
-    /// An agent's records carry the reasoning of their steps and train the
-    /// model to reason; bare answers (and an empty reasoning field) do not.
-    #[test]
-    fn records_with_step_reasoning_train_for_thinking_mode() {
-        let bare = dataset(
-            "bare",
-            &[
-                r#"{"messages":[{"role":"user","content":"q"},{"role":"assistant","content":"a","train":true}]}"#,
-                r#"{"messages":[{"role":"assistant","content":"a","reasoning_content":"  "}]}"#,
-            ],
-        );
-        let reasoning = dataset(
-            "reasoning",
-            &[
-                r#"{"messages":[{"role":"user","content":"q"},{"role":"assistant","content":"a"}]}"#,
-                r#"{"messages":[{"role":"assistant","content":"","reasoning_content":"look at main.c first"}]}"#,
-            ],
-        );
-        assert!(!carries_reasoning(&bare).unwrap());
-        assert!(carries_reasoning(&reasoning).unwrap());
-        std::fs::remove_file(bare).unwrap();
-        std::fs::remove_file(reasoning).unwrap();
-    }
 }

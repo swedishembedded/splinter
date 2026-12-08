@@ -22,9 +22,10 @@ use splinter_model::served_train::train_policy_gradient_served;
 use splinter_orchestrator::context::Context;
 use splinter_orchestrator::error::OrchestratorError;
 
-use super::records::{carries_reasoning, combine};
+use super::records::combine;
 use super::trainer_error;
 use super::{default_alpha, TrainPlan, Tuning, DEFAULT_WEIGHT_DECAY};
+use crate::block::carries_reasoning;
 
 /// Trains the policy-gradient adapter `plan` describes into `plan.dir`.
 pub(super) fn train(

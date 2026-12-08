@@ -79,7 +79,7 @@ pub use identified::train_identified;
 use keep::{keep_candidate, Finished, Outcome};
 pub use pairs::feedback_weights;
 pub use recipe::{Reached, Recipe, RecipeReading};
-pub(crate) use records::{carries_reasoning, split_records};
+pub(crate) use records::split_records;
 use records::{combine, concatenate};
 use rehearsal::{prepare_rehearsal, RehearsalSplit};
 pub use rehearsal::{RehearsalPlan, Rehearse, REHEARSAL_FILE};
@@ -101,8 +101,9 @@ use splinter_core::training::{Regime, ReplaySample, ReplaySource};
 use splinter_data::{select_replay, Format, Fraction, Objective, ReplayPolicy, StoredDataset};
 use splinter_model::policy_gradient::TrainedPolicyGradient;
 use splinter_model::train::{Trained, TrainedFeedback, TrainedPreference};
-use splinter_model::{LocalWeights, ModelSelection, PolicyError};
+use splinter_model::PolicyError;
 
+use crate::block::trained_weights;
 use crate::datasets::{examples_in, record_dataset_lineage, resolve_dataset};
 use splinter_core::model_ref::ModelRef;
 use splinter_core::release::ReleaseId;
@@ -336,22 +337,6 @@ pub trait Trainer {
             "this trainer trains adapters only: it cannot merge one into a base".into(),
         ))
     }
-}
-
-/// The local weights a run `--from` `from` trains: the one resolution `train`
-/// and a dataset build bound to the training block both read the base by.
-fn trained_weights(ctx: &Context, from: &ModelRef) -> Result<LocalWeights, OrchestratorError> {
-    match ctx.selection(from)? {
-        ModelSelection::Local(weights) => Ok(weights),
-        ModelSelection::Remote(_) => Err(OrchestratorError::Refused(format!(
-            "{from} is reached over the network and cannot be trained here"
-        ))),
-    }
-}
-
-/// The checkpoint directory a run `--from` `from` trains.
-pub(crate) fn trained_base(ctx: &Context, from: &ModelRef) -> Result<PathBuf, OrchestratorError> {
-    Ok(trained_weights(ctx, from)?.base)
 }
 
 /// Trains with brain's LoRA fine-tunes: chat fine-tuning for the
