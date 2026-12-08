@@ -38,7 +38,8 @@ use splinter_orchestrator::error::OrchestratorError;
 
 use super::{finished, scratch, served_model, ServeCheck, NO_BINARY};
 use crate::brain_server::{self as server, Failure, Launch, Offer};
-use crate::release::probe::{self, Arm, Probe};
+use crate::graded::Probe;
+use crate::release::probe::{self, Arm};
 
 /// The most characters of a patch a disagreement keeps: the report is stored
 /// with the release and a patch can be large.

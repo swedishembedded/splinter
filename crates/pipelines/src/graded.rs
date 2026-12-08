@@ -7,7 +7,8 @@
 // the model again, you can procure our services by sending an email to
 // info@swedishembedded.com.
 
-//! The graded items of a run report.
+//! What a model answered to one task and how it was graded ([`Probe`]),
+//! and the graded items of a run report.
 //!
 //! A report keeps every item a run graded, whatever its verdict: the task,
 //! the model's answer, the verdict and the grader's reason. A run that kept
@@ -24,10 +25,47 @@ use serde::{Deserialize, Serialize};
 use splinter_core::annotation::{Annotation, AnnotationBody};
 use splinter_core::digest::Digest;
 use splinter_core::experience::Task;
+use splinter_eval::gate::Withheld;
 
-use crate::release::probe::Probe;
 use splinter_orchestrator::context::Context;
 use splinter_orchestrator::error::OrchestratorError;
+
+/// What a model answered to one task of a suite, and how that was graded.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Probe {
+    /// Its final answer; `None` when its run ended without one.
+    pub answer: Option<String>,
+    /// The verdict: `Some(true)` right, `Some(false)` wrong, `None` when
+    /// no verifier decided.
+    pub verdict: Option<bool>,
+    /// Why the grader decided so, when it said; `None` when it did not.
+    pub reason: Option<String>,
+    /// The attempts at a task that works in a workspace which were set aside
+    /// instead of graded; nothing for any other task.
+    pub withheld: Withheld,
+}
+
+impl Probe {
+    /// An answer graded `verdict`, with no attempt set aside.
+    #[must_use]
+    pub fn graded(answer: Option<String>, verdict: Option<bool>) -> Self {
+        Self {
+            answer,
+            verdict,
+            reason: None,
+            withheld: Withheld::default(),
+        }
+    }
+
+    /// This probe, the grader's reason for its verdict given.
+    #[must_use]
+    pub fn with_reason(self, reason: impl Into<String>) -> Self {
+        Self {
+            reason: Some(reason.into()),
+            ..self
+        }
+    }
+}
 
 /// The class of the stored full text of an answer a report cut.
 const ANSWER_CLASS: &str = "graded_answer";

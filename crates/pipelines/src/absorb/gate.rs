@@ -32,7 +32,8 @@ use splinter_orchestrator::releases::{ReleaseGate, StoredRelease};
 
 use super::kit::{ClaimKit, Live};
 use super::stance::{self, Held};
-use crate::release::probe::{Probe, Suite};
+use crate::graded::Probe;
+use crate::release::probe::Suite;
 use crate::release::serve::{self, ServeCheck};
 use crate::release::{anchor, arm_on, grade_arm, leakage, manifest, release_terms, Asked, Graded};
 use crate::train::Candidate;

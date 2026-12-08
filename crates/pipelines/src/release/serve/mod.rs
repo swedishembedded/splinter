@@ -69,7 +69,8 @@ use splinter_agent::CancelToken;
 use splinter_model::local::GREEDY_SAMPLING;
 
 use crate::brain_server::{self, recent_output, Failure, Launch, Offer, Running, Started};
-use crate::release::probe::{answer_all, judge_all, Probe, Suite};
+use crate::graded::Probe;
+use crate::release::probe::{answer_all, judge_all, Suite};
 use compare::{agreements, unanswered};
 use splinter_eval::gate::{self, Agreement, Check, Disagreement, Serve};
 use splinter_orchestrator::context::Context;

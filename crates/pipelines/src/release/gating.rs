@@ -14,7 +14,8 @@ use splinter_core::model_ref::ModelRef;
 use splinter_orchestrator::context::Context;
 use splinter_orchestrator::error::OrchestratorError;
 
-use super::probe::{self, Arm, Probe, Suite};
+use super::probe::{self, Arm, Suite};
+use crate::graded::Probe;
 
 /// One model's answer and outcome on each task of a suite.
 pub(crate) type Outcomes = Vec<Probe>;

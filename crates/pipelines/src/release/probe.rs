@@ -54,7 +54,7 @@ use splinter_core::dataset::DatasetId;
 use splinter_core::digest::Digest;
 use splinter_core::experience::{Environment, Experience, ExperienceId, Provenance, Task};
 use splinter_data::holdout::holdout_split_records;
-use splinter_eval::gate::{AgenticConfig, SuiteSummary, Withheld};
+use splinter_eval::gate::{AgenticConfig, SuiteSummary};
 use splinter_eval::paired::PairedOutcome;
 use splinter_eval::verifiers::Strongest;
 use splinter_model::local::GREEDY_SAMPLING;
@@ -62,6 +62,7 @@ use splinter_model::Sampling;
 use splinter_sandbox::ResolvedEnvironment;
 use splinter_store::decision::decide;
 
+use crate::graded::Probe;
 use crate::release::agentic;
 use crate::variants::stored_variants;
 use crate::verify::{verifiers_for, Judge, Use};
@@ -317,43 +318,6 @@ pub fn greedy(ctx: &Context, reference: &ModelRef) -> Result<Model, Orchestrator
     match ctx.resampled(reference, greedy)? {
         Some(model) => Ok(model),
         None => ctx.model(reference),
-    }
-}
-
-/// What a model answered to one task of a suite, and how that was graded.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct Probe {
-    /// Its final answer; `None` when its run ended without one.
-    pub answer: Option<String>,
-    /// The verdict: `Some(true)` right, `Some(false)` wrong, `None` when
-    /// no verifier decided.
-    pub verdict: Option<bool>,
-    /// Why the grader decided so, when it said; `None` when it did not.
-    pub reason: Option<String>,
-    /// The attempts at a task that works in a workspace which were set aside
-    /// instead of graded; nothing for any other task.
-    pub withheld: Withheld,
-}
-
-impl Probe {
-    /// An answer graded `verdict`, with no attempt set aside.
-    #[must_use]
-    pub fn graded(answer: Option<String>, verdict: Option<bool>) -> Self {
-        Self {
-            answer,
-            verdict,
-            reason: None,
-            withheld: Withheld::default(),
-        }
-    }
-
-    /// This probe, the grader's reason for its verdict given.
-    #[must_use]
-    pub fn with_reason(self, reason: impl Into<String>) -> Self {
-        Self {
-            reason: Some(reason.into()),
-            ..self
-        }
     }
 }
 

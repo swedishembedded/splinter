@@ -23,10 +23,10 @@ use crate::common;
 
 use common::{scratch_context, Scripted};
 use splinter_core::experience::Task;
+use splinter_pipelines::graded::Probe;
 use splinter_pipelines::graded::{
     stored_answer, GradedItem, Verdict, ANSWER_INLINE_BYTES, REASON_BYTES,
 };
-use splinter_pipelines::release::probe::Probe;
 
 fn task() -> Task {
     Task::new(

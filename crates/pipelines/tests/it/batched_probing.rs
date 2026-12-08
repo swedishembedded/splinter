@@ -25,7 +25,8 @@ use splinter_agent::solve::Model;
 use splinter_agent::CancelToken;
 use splinter_core::digest::Digest;
 use splinter_pipelines::brain_server::DEFAULT_SERVE_SLOTS;
-use splinter_pipelines::release::probe::{grade, Probe, Suite};
+use splinter_pipelines::graded::Probe;
+use splinter_pipelines::release::probe::{grade, Suite};
 use splinter_pipelines::release::serve::{check, ServeCheck};
 
 const TASKS: usize = 10;

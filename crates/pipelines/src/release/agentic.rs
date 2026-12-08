@@ -51,7 +51,8 @@ use splinter_model::Sampling;
 use splinter_sandbox::ResolvedEnvironment;
 use splinter_store::decision::decide;
 
-use crate::release::probe::{Arm, Probe};
+use crate::graded::Probe;
+use crate::release::probe::Arm;
 use crate::verify::{exposure_failure, verifiers_for};
 use crate::workspace_solve::{attempt_seed, solve_attempt, WorkspaceInputs};
 use splinter_orchestrator::context::Context;

@@ -10,8 +10,8 @@
 //! (text, or what it says) for a task answered in one reply, by verdict for a
 //! task an agent worked on.
 
+use crate::graded::Probe;
 use crate::release::meaning;
-use crate::release::probe::Probe;
 use splinter_orchestrator::context::Context;
 
 /// Why the served answers cannot be compared, when the server gave no
