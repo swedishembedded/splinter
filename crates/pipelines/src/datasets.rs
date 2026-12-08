@@ -167,19 +167,17 @@ fn project_sealed(
     request: &BuildRequest,
     facts: &PracticeFacts,
 ) -> Result<(Projection, Option<Described>), OrchestratorError> {
-    let (projection, described, corpus) = project_without(ctx, request, &BTreeSet::new(), facts)?;
+    let (projection, described, corpus) = project_unsealed(ctx, request, facts)?;
     crate::sealed::admit_corpus(ctx, &corpus)?;
     exam_seal::seal(ctx, &corpus)?;
     Ok((projection, described))
 }
 
-/// [`project_with`] without the experiences in `left_out` and without the
-/// exam seal: the projection and the corpus it was made from; `facts` are
-/// the request's practice material's.
-fn project_without(
+/// [`project_with`] without the exam seal: the projection and the corpus it
+/// was made from; `facts` are the request's practice material's.
+fn project_unsealed(
     ctx: &Context,
     request: &BuildRequest,
-    left_out: &BTreeSet<ExperienceId>,
     facts: &PracticeFacts,
 ) -> Result<(Projection, Option<Described>, Corpus), OrchestratorError> {
     let output = &request.output;
@@ -194,7 +192,7 @@ fn project_without(
     let mut ids: Vec<ExperienceId> = Vec::new();
     for set in &request.sets {
         for member in store.get_set(set)?.members {
-            if !ids.contains(&member) && !left_out.contains(&member) {
+            if !ids.contains(&member) {
                 ids.push(member);
             }
         }
