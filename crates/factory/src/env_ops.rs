@@ -35,13 +35,11 @@
 
 use std::collections::BTreeMap;
 
-use schemars::{schema_for, JsonSchema};
+use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use splinter_core::factory::execution::Isolation;
-use splinter_core::factory::operation::{
-    ArtifactKind, OperationDescriptor, Port, Reproducibility, OPERATION_SCHEMA,
-};
+use splinter_core::factory::operation::{ArtifactKind, OperationDescriptor, Port, Reproducibility};
 use splinter_core::verifiability::Split;
 use splinter_knowledge::factory::admission::{AdmissionPolicy, AdmissionReport, Status};
 use splinter_knowledge::factory::band::BandMeasurement;
@@ -53,7 +51,7 @@ use splinter_knowledge::factory::store::EnvironmentStore;
 use splinter_sandbox::host::DEFAULT_SEARCH_PATH;
 
 use crate::execute::{Call, Execute, Outcome};
-use crate::registry::OperationSpec;
+use crate::registry::{params, Contract, OperationSpec};
 use crate::run::rollout::trials_of;
 use crate::tree::link_tree;
 
@@ -64,15 +62,6 @@ pub const QUALIFY: &str = "environment.qualify";
 
 /// Each environment's admission report, in a build's product.
 const ADMISSION_DIR: &str = "admission";
-
-fn files_port(name: &str, optional: bool) -> Port {
-    Port {
-        name: name.into(),
-        kind: ArtifactKind::Files,
-        many: false,
-        optional,
-    }
-}
 
 fn one() -> usize {
     1
@@ -103,27 +92,22 @@ pub struct BuildParams {
 /// The `environment.build` operation.
 pub struct Build;
 
-fn params(value: &Value) -> Result<BuildParams, String> {
-    serde_json::from_value(value.clone()).map_err(|e| e.to_string())
-}
-
 impl OperationSpec for Build {
     fn descriptor(&self) -> OperationDescriptor {
-        OperationDescriptor {
-            schema: OPERATION_SCHEMA.into(),
-            name: BUILD.into(),
+        Contract {
+            name: BUILD,
             revision: 1,
-            summary: "an objective compiled into admitted, executable training environments".into(),
-            inputs: vec![files_port("documents", true)],
-            outputs: vec![files_port("environments", false)],
-            parameters: serde_json::to_value(schema_for!(BuildParams)).unwrap_or(Value::Null),
+            summary: "an objective compiled into admitted, executable training environments",
+            inputs: vec![Port::new("documents", ArtifactKind::Files).optional()],
+            output: Port::new("environments", ArtifactKind::Files),
             reproducibility: Reproducibility::Seeded,
             isolation: Isolation::Any,
         }
+        .describe::<BuildParams>()
     }
 
     fn check(&self, value: &Value) -> Result<(), String> {
-        let p = params(value)?;
+        let p = params::<BuildParams>(value)?;
         if p.environments == 0 || p.instances == 0 {
             return Err("environments and instances are at least 1".into());
         }
@@ -131,11 +115,13 @@ impl OperationSpec for Build {
     }
 
     fn files(&self, value: &Value) -> Vec<String> {
-        params(value).map(|p| vec![p.objective]).unwrap_or_default()
+        params::<BuildParams>(value)
+            .map(|p| vec![p.objective])
+            .unwrap_or_default()
     }
 
     fn check_files(&self, value: &Value, files: &BTreeMap<String, String>) -> Vec<String> {
-        let Ok(p) = params(value) else {
+        let Ok(p) = params::<BuildParams>(value) else {
             return Vec::new();
         };
         match files.get(&p.objective) {
@@ -155,7 +141,7 @@ impl Execute for Build {
     }
 
     fn execute(&self, call: &Call<'_>) -> Result<Outcome, String> {
-        let p = params(call.params)?;
+        let p = params::<BuildParams>(call.params)?;
         let text = call
             .files
             .get(&p.objective)
@@ -234,14 +220,12 @@ pub struct Qualify;
 
 impl OperationSpec for Qualify {
     fn descriptor(&self) -> OperationDescriptor {
-        OperationDescriptor {
-            schema: OPERATION_SCHEMA.into(),
-            name: QUALIFY.into(),
+        Contract {
+            name: QUALIFY,
             revision: 1,
-            summary: "built environments admitted once a base model's pass rate is in their band"
-                .into(),
+            summary: "built environments admitted once a base model's pass rate is in their band",
             inputs: vec![
-                files_port("environments", false),
+                Port::new("environments", ArtifactKind::Files),
                 Port {
                     name: "attempts".into(),
                     kind: ArtifactKind::Attempts,
@@ -249,11 +233,11 @@ impl OperationSpec for Qualify {
                     optional: false,
                 },
             ],
-            outputs: vec![files_port("environments", false)],
-            parameters: serde_json::json!({ "type": "object", "additionalProperties": false }),
+            output: Port::new("environments", ArtifactKind::Files),
             reproducibility: Reproducibility::Deterministic,
             isolation: Isolation::Any,
         }
+        .without_parameters()
     }
 
     fn check(&self, value: &Value) -> Result<(), String> {

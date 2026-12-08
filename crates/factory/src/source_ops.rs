@@ -32,7 +32,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 
-use schemars::{schema_for, JsonSchema};
+use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use splinter_core::digest::Digest;
@@ -40,15 +40,16 @@ use splinter_core::factory::corpus::{
     CorpusReport, DocumentRecord, RejectedDocument, RejectionReason, CORPUS_FILE, CORPUS_SCHEMA,
     DOCUMENT_FILE, DOCUMENT_SCHEMA,
 };
+use splinter_core::factory::execution::Isolation;
 use splinter_core::factory::items::{item_id, Item};
-use splinter_core::factory::operation::{ArtifactKind, OperationDescriptor};
+use splinter_core::factory::operation::{ArtifactKind, OperationDescriptor, Port, Reproducibility};
 use splinter_core::terms::{Permission, UsagePolicy};
 use splinter_knowledge::corpus::{families, read, scrub, Document, TEXT_FIELD};
 
 use crate::execute::{Call, Execute, Outcome};
 use crate::holdout::held_out_by_id;
-use crate::knowledge_ops::{descriptor, index, port, write};
-use crate::registry::OperationSpec;
+use crate::knowledge_ops::{index, write};
+use crate::registry::{params, Contract, OperationSpec};
 
 /// `source.prepare`.
 pub const PREPARE: &str = "source.prepare";
@@ -139,24 +140,25 @@ impl SplitParams {
     }
 }
 
-fn params<P: for<'de> Deserialize<'de>>(value: &Value) -> Result<P, String> {
-    serde_json::from_value(value.clone()).map_err(|e| e.to_string())
-}
-
 /// The `source.prepare` operation.
 pub struct Prepare;
 
 impl OperationSpec for Prepare {
     fn descriptor(&self) -> OperationDescriptor {
-        let mut documents = port("documents", ArtifactKind::Files);
+        let mut documents = Port::new("documents", ArtifactKind::Files);
         documents.many = true;
-        descriptor(
-            PREPARE,
-            "documents scrubbed, counted once, grouped into families and labelled with their terms",
-            vec![documents],
-            port("corpus", ArtifactKind::Files),
-            serde_json::to_value(schema_for!(PrepareParams)).unwrap_or(Value::Null),
-        )
+        Contract {
+            name: PREPARE,
+            revision: 1,
+            summary:
+                "documents scrubbed, counted once, grouped into families and labelled with their \
+                terms",
+            inputs: vec![documents],
+            output: Port::new("corpus", ArtifactKind::Files),
+            reproducibility: Reproducibility::Deterministic,
+            isolation: Isolation::Any,
+        }
+        .describe::<PrepareParams>()
     }
     fn check(&self, value: &Value) -> Result<(), String> {
         params::<PrepareParams>(value).map(|_| ())
@@ -171,13 +173,18 @@ pub struct Split;
 
 impl OperationSpec for Split {
     fn descriptor(&self) -> OperationDescriptor {
-        descriptor(
-            SPLIT,
-            "the documents of one side of a partition of a prepared corpus, whole families at a time",
-            vec![port("corpus", ArtifactKind::Files)],
-            port("corpus", ArtifactKind::Files),
-            serde_json::to_value(schema_for!(SplitParams)).unwrap_or(Value::Null),
-        )
+        Contract {
+            name: SPLIT,
+            revision: 1,
+            summary:
+                "the documents of one side of a partition of a prepared corpus, whole families at \
+                a time",
+            inputs: vec![Port::new("corpus", ArtifactKind::Files)],
+            output: Port::new("corpus", ArtifactKind::Files),
+            reproducibility: Reproducibility::Deterministic,
+            isolation: Isolation::Any,
+        }
+        .describe::<SplitParams>()
     }
     fn check(&self, value: &Value) -> Result<(), String> {
         let p: SplitParams = params(value)?;

@@ -23,16 +23,14 @@
 
 use std::collections::BTreeMap;
 
-use schemars::{schema_for, JsonSchema};
+use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use splinter_core::factory::execution::Isolation;
-use splinter_core::factory::operation::{
-    ArtifactKind, OperationDescriptor, Port, Reproducibility, OPERATION_SCHEMA,
-};
+use splinter_core::factory::operation::{ArtifactKind, OperationDescriptor, Port, Reproducibility};
 
 use crate::execute::{Call, Execute, Outcome};
-use crate::registry::OperationSpec;
+use crate::registry::{params, Contract, OperationSpec};
 use crate::run::rollout::trials_of;
 use crate::run::tasks::tasks_of;
 use crate::tree::link_tree;
@@ -59,10 +57,6 @@ pub struct RlvrParams {
     pub max_pass_rate: Option<f64>,
 }
 
-fn params(value: &Value) -> Result<RlvrParams, String> {
-    serde_json::from_value(value.clone()).map_err(|e| e.to_string())
-}
-
 /// What the attempts measured of one task.
 #[derive(Serialize)]
 struct Measured {
@@ -83,35 +77,25 @@ impl RlvrParams {
 /// The `dataset.rlvr` operation.
 pub struct Rlvr;
 
-fn port(name: &str, kind: ArtifactKind, many: bool) -> Port {
-    Port {
-        name: name.into(),
-        kind,
-        many,
-        optional: false,
-    }
-}
-
 impl OperationSpec for Rlvr {
     fn descriptor(&self) -> OperationDescriptor {
-        OperationDescriptor {
-            schema: OPERATION_SCHEMA.into(),
-            name: RLVR.into(),
+        Contract {
+            name: RLVR,
             revision: 1,
-            summary: "the tasks attempts solve only sometimes, as an executable collection".into(),
+            summary: "the tasks attempts solve only sometimes, as an executable collection",
             inputs: vec![
-                port("tasks", ArtifactKind::Tasks, false),
-                port("attempts", ArtifactKind::Attempts, true),
+                Port::new("tasks", ArtifactKind::Tasks),
+                Port::new("attempts", ArtifactKind::Attempts).many(),
             ],
-            outputs: vec![port("tasks", ArtifactKind::Files, false)],
-            parameters: serde_json::to_value(schema_for!(RlvrParams)).unwrap_or(Value::Null),
+            output: Port::new("tasks", ArtifactKind::Files),
             reproducibility: Reproducibility::Deterministic,
             isolation: Isolation::Any,
         }
+        .describe::<RlvrParams>()
     }
 
     fn check(&self, value: &Value) -> Result<(), String> {
-        let p = params(value)?;
+        let p = params::<RlvrParams>(value)?;
         let rate = |r: Option<f64>| r.is_none_or(|r| (0.0..=1.0).contains(&r));
         if p.min_attempts < 2 {
             return Err("a pass rate a learner can use rests on at least 2 attempts".into());
@@ -138,7 +122,7 @@ impl Execute for Rlvr {
     }
 
     fn execute(&self, call: &Call<'_>) -> Result<Outcome, String> {
-        let p = params(call.params)?;
+        let p = params::<RlvrParams>(call.params)?;
         let tasks = call.inputs["tasks"].first().ok_or("no tasks are bound")?;
         let collection = tasks_of(tasks).map_err(|e| e.to_string())?;
         let mut counts: BTreeMap<String, (u32, u32)> = BTreeMap::new();

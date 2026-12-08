@@ -23,7 +23,7 @@ use std::collections::BTreeMap;
 use std::sync::Arc;
 use std::time::Duration;
 
-use schemars::{schema_for, JsonSchema};
+use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use splinter_agent::abort::Abort;
@@ -33,9 +33,7 @@ use splinter_agent::solve::Model;
 use splinter_core::clock::SystemClock;
 use splinter_core::factory::execution::Isolation;
 use splinter_core::factory::items::{item_id, Item, ItemIndex, ITEMS_FILE};
-use splinter_core::factory::operation::{
-    ArtifactKind, OperationDescriptor, Reproducibility, OPERATION_SCHEMA,
-};
+use splinter_core::factory::operation::{ArtifactKind, OperationDescriptor, Port, Reproducibility};
 use splinter_core::source::{CapturedSource, Origin, PartContent};
 use splinter_core::terms::UsagePolicy;
 use splinter_knowledge::corpus::{read, ItemTerms, TERMS_FILE, TEXT_FIELD};
@@ -47,10 +45,10 @@ use splinter_knowledge::tasks::{
 };
 
 use super::window_queue::{record_unasked, unshown_parts, Pending, Window};
-use super::{port, runtimes, source_store, write, KIND_FILE, SOURCES_DIR, TASK_FILE};
+use super::{runtimes, source_store, write, KIND_FILE, SOURCES_DIR, TASK_FILE};
 use crate::execute::{Call, Execute, Outcome};
 use crate::judge_ops::STOPPED;
-use crate::registry::OperationSpec;
+use crate::registry::{params, Contract, OperationSpec};
 
 /// `task.generate`.
 pub const GENERATE: &str = "task.generate";
@@ -127,10 +125,6 @@ pub struct GenerateParams {
 /// The `task.generate` operation.
 pub struct Generate;
 
-fn generate_params(value: &Value) -> Result<GenerateParams, String> {
-    serde_json::from_value(value.clone()).map_err(|e| e.to_string())
-}
-
 /// The kinds `p` asks of `catalogue`, in the order named (the catalogue's
 /// order when none is named); why one cannot be.
 fn chosen<'c>(p: &GenerateParams, catalogue: &'c Catalogue) -> Result<Vec<&'c TaskKind>, String> {
@@ -166,22 +160,20 @@ fn chosen<'c>(p: &GenerateParams, catalogue: &'c Catalogue) -> Result<Vec<&'c Ta
 
 impl OperationSpec for Generate {
     fn descriptor(&self) -> OperationDescriptor {
-        OperationDescriptor {
-            schema: OPERATION_SCHEMA.into(),
-            name: GENERATE.into(),
+        Contract {
+            name: GENERATE,
             revision: 3,
-            summary: "closed-book tasks a generator proposes from documents, admitted by code"
-                .into(),
-            inputs: vec![port("documents", ArtifactKind::Files, true)],
-            outputs: vec![port("tasks", ArtifactKind::Files, false)],
-            parameters: serde_json::to_value(schema_for!(GenerateParams)).unwrap_or(Value::Null),
+            summary: "closed-book tasks a generator proposes from documents, admitted by code",
+            inputs: vec![Port::new("documents", ArtifactKind::Files).many()],
+            output: Port::new("tasks", ArtifactKind::Files),
             reproducibility: Reproducibility::Nondeterministic,
             isolation: Isolation::Any,
         }
+        .describe::<GenerateParams>()
     }
 
     fn check(&self, value: &Value) -> Result<(), String> {
-        let p = generate_params(value)?;
+        let p = params::<GenerateParams>(value)?;
         let nonzero = [
             ("sections_per_request", p.sections_per_request),
             ("max_requests", p.max_requests),
@@ -201,13 +193,13 @@ impl OperationSpec for Generate {
     }
 
     fn files(&self, value: &Value) -> Vec<String> {
-        generate_params(value)
+        params::<GenerateParams>(value)
             .map(|p| vec![p.catalogue])
             .unwrap_or_default()
     }
 
     fn check_files(&self, value: &Value, files: &BTreeMap<String, String>) -> Vec<String> {
-        let Ok(p) = generate_params(value) else {
+        let Ok(p) = params::<GenerateParams>(value) else {
             return Vec::new();
         };
         let Some(text) = files.get(&p.catalogue) else {
@@ -225,7 +217,7 @@ impl OperationSpec for Generate {
     }
 
     fn model_roles(&self, value: &Value) -> Vec<String> {
-        generate_params(value)
+        params::<GenerateParams>(value)
             .map(|p| vec![p.model])
             .unwrap_or_default()
     }
@@ -301,7 +293,7 @@ impl Execute for Generate {
 /// The tasks of each document, asked of the model; its requests are dropped
 /// where they wait once `abort` is set.
 fn generate(call: &Call<'_>, abort: &Abort) -> Result<Outcome, String> {
-    let p = generate_params(call.params)?;
+    let p = params::<GenerateParams>(call.params)?;
     let model = call
         .models
         .get(&p.model)

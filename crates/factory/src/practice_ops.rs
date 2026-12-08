@@ -35,18 +35,16 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::fmt::Write as _;
 use std::path::Path;
 
-use schemars::{schema_for, JsonSchema};
+use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use splinter_core::digest::Digest;
 use splinter_core::factory::execution::Isolation;
 use splinter_core::factory::items::{Item, ItemIndex, Rejection, ITEMS_FILE};
-use splinter_core::factory::operation::{
-    ArtifactKind, OperationDescriptor, Port, Reproducibility, OPERATION_SCHEMA,
-};
+use splinter_core::factory::operation::{ArtifactKind, OperationDescriptor, Port, Reproducibility};
 
 use crate::execute::{Call, Execute, Outcome};
-use crate::registry::OperationSpec;
+use crate::registry::{params, Contract, OperationSpec};
 use crate::run::rollout::trials_of;
 
 /// The operation that makes reproduce tasks of proposed outcomes.
@@ -150,39 +148,6 @@ pub(crate) struct ProposedOutcome {
     /// The proposal it came from (`ITEM/N`), filled in when kept.
     #[serde(default)]
     pub(crate) source: String,
-}
-
-pub(crate) fn port(name: &str, kind: ArtifactKind, many: bool) -> Port {
-    Port {
-        name: name.into(),
-        kind,
-        many,
-        optional: false,
-    }
-}
-
-pub(crate) fn descriptor(
-    name: &str,
-    summary: &str,
-    inputs: Vec<Port>,
-    output: &str,
-    parameters: Value,
-) -> OperationDescriptor {
-    OperationDescriptor {
-        schema: OPERATION_SCHEMA.into(),
-        name: name.into(),
-        revision: 1,
-        summary: summary.into(),
-        inputs,
-        outputs: vec![port(output, ArtifactKind::Files, false)],
-        parameters,
-        reproducibility: Reproducibility::Deterministic,
-        isolation: Isolation::Any,
-    }
-}
-
-pub(crate) fn parse<T: for<'de> Deserialize<'de>>(value: &Value) -> Result<T, String> {
-    serde_json::from_value(value.clone()).map_err(|e| e.to_string())
 }
 
 pub(crate) fn read_index(view: &Path) -> Result<ItemIndex, String> {
@@ -308,17 +273,22 @@ pub struct Reproduce;
 
 impl OperationSpec for Reproduce {
     fn descriptor(&self) -> OperationDescriptor {
-        descriptor(
-            REPRODUCE,
-            "reproduce tasks of the outcomes a model proposed: make the files exactly the target shown",
-            vec![port("proposals", ArtifactKind::Files, true)],
-            "tasks",
-            serde_json::to_value(schema_for!(ReproduceParams)).unwrap_or(Value::Null),
-        )
+        Contract {
+            name: REPRODUCE,
+            revision: 1,
+            summary:
+                "reproduce tasks of the outcomes a model proposed: make the files exactly the \
+                target shown",
+            inputs: vec![Port::new("proposals", ArtifactKind::Files).many()],
+            output: Port::new("tasks", ArtifactKind::Files),
+            reproducibility: Reproducibility::Deterministic,
+            isolation: Isolation::Any,
+        }
+        .describe::<ReproduceParams>()
     }
 
     fn check(&self, value: &Value) -> Result<(), String> {
-        parse::<ReproduceParams>(value).map(|_| ())
+        params::<ReproduceParams>(value).map(|_| ())
     }
 
     fn executor(&self) -> Option<&dyn Execute> {
@@ -332,14 +302,14 @@ impl Execute for Reproduce {
     }
 
     fn execute(&self, call: &Call<'_>) -> Result<Outcome, String> {
-        let p: ReproduceParams = parse(call.params)?;
+        let p: ReproduceParams = params(call.params)?;
         let (mut kept, mut refused) = (BTreeSet::new(), Vec::new());
         for view in &call.inputs["proposals"] {
             for (item, answer) in answers(view)? {
                 let listed = answer.get("outcomes").and_then(Value::as_array);
                 for (n, raw) in listed.into_iter().flatten().enumerate() {
                     let source = format!("{item}/{n}");
-                    let mut outcome: ProposedOutcome = match parse(raw) {
+                    let mut outcome: ProposedOutcome = match params(raw) {
                         Ok(outcome) => outcome,
                         Err(why) => {
                             refused.push((source, format!("not an outcome: {why}")));
@@ -395,20 +365,23 @@ pub struct Describe;
 
 impl OperationSpec for Describe {
     fn descriptor(&self) -> OperationDescriptor {
-        descriptor(
-            DESCRIBE,
-            "the outcomes an attempt reached, as the items a request writer is shown",
-            vec![
-                port("reproduce", ArtifactKind::Files, false),
-                port("attempts", ArtifactKind::Attempts, true),
+        Contract {
+            name: DESCRIBE,
+            revision: 1,
+            summary: "the outcomes an attempt reached, as the items a request writer is shown",
+            inputs: vec![
+                Port::new("reproduce", ArtifactKind::Files),
+                Port::new("attempts", ArtifactKind::Attempts).many(),
             ],
-            "items",
-            serde_json::to_value(schema_for!(DescribeParams)).unwrap_or(Value::Null),
-        )
+            output: Port::new("items", ArtifactKind::Files),
+            reproducibility: Reproducibility::Deterministic,
+            isolation: Isolation::Any,
+        }
+        .describe::<DescribeParams>()
     }
 
     fn check(&self, value: &Value) -> Result<(), String> {
-        parse::<DescribeParams>(value).map(|_| ())
+        params::<DescribeParams>(value).map(|_| ())
     }
 
     fn executor(&self) -> Option<&dyn Execute> {
@@ -478,20 +451,25 @@ pub struct Final;
 
 impl OperationSpec for Final {
     fn descriptor(&self) -> OperationDescriptor {
-        descriptor(
-            FINAL,
-            "practice tasks of the requests written for reached outcomes, graded against the target",
-            vec![
-                port("items", ArtifactKind::Files, false),
-                port("descriptions", ArtifactKind::Files, false),
+        Contract {
+            name: FINAL,
+            revision: 1,
+            summary:
+                "practice tasks of the requests written for reached outcomes, graded against the \
+                target",
+            inputs: vec![
+                Port::new("items", ArtifactKind::Files),
+                Port::new("descriptions", ArtifactKind::Files),
             ],
-            "tasks",
-            serde_json::to_value(schema_for!(FinalParams)).unwrap_or(Value::Null),
-        )
+            output: Port::new("tasks", ArtifactKind::Files),
+            reproducibility: Reproducibility::Deterministic,
+            isolation: Isolation::Any,
+        }
+        .describe::<FinalParams>()
     }
 
     fn check(&self, value: &Value) -> Result<(), String> {
-        parse::<FinalParams>(value).map(|_| ())
+        params::<FinalParams>(value).map(|_| ())
     }
 
     fn executor(&self) -> Option<&dyn Execute> {
@@ -536,7 +514,7 @@ impl Execute for Final {
     }
 
     fn execute(&self, call: &Call<'_>) -> Result<Outcome, String> {
-        let p: FinalParams = parse(call.params)?;
+        let p: FinalParams = params(call.params)?;
         let items = call.inputs["items"].first().ok_or("items is not bound")?;
         let descriptions = call.inputs["descriptions"]
             .first()

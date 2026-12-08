@@ -27,7 +27,7 @@
 use std::path::PathBuf;
 use std::time::Duration;
 
-use schemars::{schema_for, JsonSchema};
+use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use splinter_agent::abort::Abort;
@@ -35,25 +35,21 @@ use splinter_agent::solve::{open_book_prompt, solve_prompted, Solution, SolveOpt
 use splinter_core::clock::{Clock, SystemClock};
 use splinter_core::experience::{Provenance, Task};
 use splinter_core::factory::execution::Isolation;
-use splinter_core::factory::operation::{
-    ArtifactKind, OperationDescriptor, Port, Reproducibility, OPERATION_SCHEMA,
-};
+use splinter_core::factory::operation::{ArtifactKind, OperationDescriptor, Port, Reproducibility};
 use splinter_eval::verifiers::calibration::{CalibratedJudge, DEFAULT_MIN_PRECISION};
 use splinter_eval::verifiers::Verifier;
 use splinter_knowledge::corpus::TERMS_FILE;
 use splinter_knowledge::material::teacher_material;
 
 use super::grading::{grading, item_kind, Grading};
-use super::{
-    attempt_file, port, read_attempts, source_store, write, Attempt, SOURCES_DIR, TASK_FILE,
-};
+use super::{attempt_file, read_attempts, source_store, write, Attempt, SOURCES_DIR, TASK_FILE};
 use crate::execute::ModelRuntime;
 use crate::execute::{Call, Execute, Outcome};
 use crate::judge_ops::{
     read_calibration, CALIBRATION_FILE, DEADLINE_SECONDS, STOPPED, UNCALIBRATED_FILE,
 };
 use crate::knowledge_ops::read_index;
-use crate::registry::OperationSpec;
+use crate::registry::{params, Contract, OperationSpec};
 
 /// `answer.collect`.
 pub const ANSWER: &str = "answer.collect";
@@ -123,37 +119,29 @@ pub struct AnswerParams {
 /// The `answer.collect` operation.
 pub struct Answer;
 
-fn answer_params(value: &Value) -> Result<AnswerParams, String> {
-    serde_json::from_value(value.clone()).map_err(|e| e.to_string())
-}
-
 impl OperationSpec for Answer {
     fn descriptor(&self) -> OperationDescriptor {
-        let optional = |name: &str, kind| Port {
-            optional: true,
-            ..port(name, kind, false)
-        };
-        OperationDescriptor {
-            schema: OPERATION_SCHEMA.into(),
-            name: ANSWER.into(),
+        Contract {
+            name: ANSWER,
             revision: 2,
-            summary: "a task answered in process by a student or a teacher and graded by its kind's verifiers, a calibrated judge among them"
-                .into(),
+            summary:
+                "a task answered in process by a student or a teacher and graded by its kind's \
+                verifiers, a calibrated judge among them",
             inputs: vec![
-                port("task", ArtifactKind::Files, false),
-                optional("calibration", ArtifactKind::Files),
-                optional("candidate", ArtifactKind::Model),
-                optional("completes", ArtifactKind::Files),
+                Port::new("task", ArtifactKind::Files),
+                Port::new("calibration", ArtifactKind::Files).optional(),
+                Port::new("candidate", ArtifactKind::Model).optional(),
+                Port::new("completes", ArtifactKind::Files).optional(),
             ],
-            outputs: vec![port("answers", ArtifactKind::Files, false)],
-            parameters: serde_json::to_value(schema_for!(AnswerParams)).unwrap_or(Value::Null),
+            output: Port::new("answers", ArtifactKind::Files),
             reproducibility: Reproducibility::Nondeterministic,
             isolation: Isolation::Any,
         }
+        .describe::<AnswerParams>()
     }
 
     fn check(&self, value: &Value) -> Result<(), String> {
-        let p = answer_params(value)?;
+        let p = params::<AnswerParams>(value)?;
         if p.attempts == 0 || p.deadline_seconds == 0 {
             return Err("needs at least one attempt and a deadline of 1 second".into());
         }
@@ -171,13 +159,13 @@ impl OperationSpec for Answer {
     }
 
     fn model_roles(&self, value: &Value) -> Vec<String> {
-        answer_params(value)
+        params::<AnswerParams>(value)
             .map(|p| std::iter::once(p.model).chain(p.judge).collect())
             .unwrap_or_default()
     }
 
     fn candidate_role(&self, value: &Value) -> Option<String> {
-        answer_params(value).ok().map(|p| p.model)
+        params::<AnswerParams>(value).ok().map(|p| p.model)
     }
 
     fn executor(&self) -> Option<&dyn Execute> {
@@ -297,7 +285,7 @@ impl Execute for Answer {
 /// One task answered, graded and written; the model's answers and the judge's
 /// are dropped where they wait once `abort` is set.
 fn answer(call: &Call<'_>, abort: &Abort) -> Result<Outcome, String> {
-    let p = answer_params(call.params)?;
+    let p = params::<AnswerParams>(call.params)?;
     let earlier = earlier_answers(call)?;
     if let Some(earlier) = earlier.as_ref().filter(|e| e.decided()) {
         crate::tree::link_tree(&earlier.dir, &call.out).map_err(|e| e.to_string())?;

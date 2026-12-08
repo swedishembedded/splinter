@@ -17,17 +17,18 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use schemars::{schema_for, JsonSchema};
+use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
-use splinter_core::factory::operation::{ArtifactKind, OperationDescriptor};
+use splinter_core::factory::execution::Isolation;
+use splinter_core::factory::operation::{ArtifactKind, OperationDescriptor, Port, Reproducibility};
 
 use crate::execute::{Call, Execute, Outcome};
 use crate::practice_ops::{
-    answers, descriptor, name_of, parse, port, request_problem, shape_problem, write_json,
-    write_refused, writes_target, FinalParams, ProposedOutcome, ReproduceParams, SIDE, TASK_SCHEMA,
+    answers, name_of, request_problem, shape_problem, write_json, write_refused, writes_target,
+    FinalParams, ProposedOutcome, ReproduceParams, SIDE, TASK_SCHEMA,
 };
-use crate::registry::OperationSpec;
+use crate::registry::{params, Contract, OperationSpec};
 
 /// The operation's name.
 pub const PROPOSE: &str = "practice.propose";
@@ -62,17 +63,22 @@ pub struct Propose;
 
 impl OperationSpec for Propose {
     fn descriptor(&self) -> OperationDescriptor {
-        descriptor(
-            PROPOSE,
-            "task manifests of the tasks a model proposed whole, their requests not quoting their answers",
-            vec![port("proposals", ArtifactKind::Files, true)],
-            "tasks",
-            serde_json::to_value(schema_for!(ProposeParams)).unwrap_or(Value::Null),
-        )
+        Contract {
+            name: PROPOSE,
+            revision: 1,
+            summary:
+                "task manifests of the tasks a model proposed whole, their requests not quoting \
+                their answers",
+            inputs: vec![Port::new("proposals", ArtifactKind::Files).many()],
+            output: Port::new("tasks", ArtifactKind::Files),
+            reproducibility: Reproducibility::Deterministic,
+            isolation: Isolation::Any,
+        }
+        .describe::<ProposeParams>()
     }
 
     fn check(&self, value: &Value) -> Result<(), String> {
-        parse::<ProposeParams>(value).map(|_| ())
+        params::<ProposeParams>(value).map(|_| ())
     }
 
     fn executor(&self) -> Option<&dyn Execute> {
@@ -86,17 +92,17 @@ impl Execute for Propose {
     }
 
     fn execute(&self, call: &Call<'_>) -> Result<Outcome, String> {
-        let p: ProposeParams = parse(call.params)?;
+        let p: ProposeParams = params(call.params)?;
         // The bounds and the request checks outcome-first practice holds its tasks to.
-        let shape: ReproduceParams = parse(&json!({ "environment": p.environment }))?;
-        let request: FinalParams = parse(&json!({ "environment": p.environment }))?;
+        let shape: ReproduceParams = params(&json!({ "environment": p.environment }))?;
+        let request: FinalParams = params(&json!({ "environment": p.environment }))?;
         let (mut kept, mut refused) = (BTreeSet::new(), Vec::new());
         for view in &call.inputs["proposals"] {
             for (item, answer) in answers(view)? {
                 let listed = answer.get("tasks").and_then(Value::as_array);
                 for (n, raw) in listed.into_iter().flatten().enumerate() {
                     let source = format!("{item}/{n}");
-                    let task: ProposedTask = match parse(raw) {
+                    let task: ProposedTask = match params(raw) {
                         Ok(task) => task,
                         Err(why) => {
                             refused.push((source, format!("not a task: {why}")));

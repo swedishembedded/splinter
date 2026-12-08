@@ -75,6 +75,34 @@ pub struct Port {
     pub optional: bool,
 }
 
+impl Port {
+    /// One product of `kind`, required.
+    #[must_use]
+    pub fn new(name: &str, kind: ArtifactKind) -> Self {
+        Self {
+            name: name.into(),
+            kind,
+            many: false,
+            optional: false,
+        }
+    }
+
+    /// The port bound to a list of products.
+    #[must_use]
+    pub fn many(self) -> Self {
+        Self { many: true, ..self }
+    }
+
+    /// The port a stage may leave unbound.
+    #[must_use]
+    pub fn optional(self) -> Self {
+        Self {
+            optional: true,
+            ..self
+        }
+    }
+}
+
 /// Whether an operation gives the same output for the same identity.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]

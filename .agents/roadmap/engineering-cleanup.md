@@ -52,6 +52,14 @@ weights a run trains and whether records train for thinking mode are
 `block`'s). The cycles left are two modules each: absorb and claims,
 exam_set and powered, bench and rl_build.
 
+**SC-10 started: one way to add a factory operation.** An operation
+states its contract as a `registry::Contract` in its own module (made
+into its descriptor with the parameter schema generated from its
+parameters' type; `registry::params` is the one parse); the 26
+hand-built descriptors, 11 port helpers and 13 parameter parses are
+gone. `crates/factory/tests/it/plan_golden.rs` pins every template
+recipe's plan and every operation's descriptor.
+
 ## Not started (outside this release)
 
 - **SC-2 One intervention interface and one execution path (L).**

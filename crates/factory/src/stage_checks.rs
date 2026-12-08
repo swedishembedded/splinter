@@ -260,7 +260,7 @@ pub(crate) fn calibration_problems(
         .filter_map(|source| compiled.stages.iter().find(|s| s.id == source))
         .filter(|upstream| upstream.operation == crate::task_ops::ANSWER)
         .filter_map(|upstream| {
-            ops::params::<crate::task_ops::AnswerParams>(&upstream.params)
+            crate::registry::params::<crate::task_ops::AnswerParams>(&upstream.params)
                 .ok()
                 .map(|answers| (upstream, answers))
         })
@@ -331,7 +331,7 @@ pub(crate) fn projection_problems(
     if params.objective != "sft" {
         // The views pair and weigh attempts as they were made: a
         // hinted or continued one would teach what the hint showed.
-        let defaults = ops::params::<ProjectParams>(&serde_json::json!({
+        let defaults = crate::registry::params::<ProjectParams>(&serde_json::json!({
             "target": params.target, "seed": params.seed
         }))
         .ok();
@@ -351,7 +351,7 @@ pub(crate) fn projection_problems(
                 .find(|s| s.id == source && s.operation == names::ATTEMPTS);
             let shown = attempts.is_some_and(|s| {
                 s.inputs.contains_key("continue_from")
-                    || ops::params::<AttemptParams>(&s.params)
+                    || crate::registry::params::<AttemptParams>(&s.params)
                         .is_ok_and(|p| p.hint.is_some() || p.harness.is_some())
             });
             if shown {
@@ -366,7 +366,7 @@ pub(crate) fn projection_problems(
                 .stages
                 .iter()
                 .find(|s| s.id == source && s.operation == names::ATTEMPTS)
-                .and_then(|s| ops::params::<AttemptParams>(&s.params).ok())
+                .and_then(|s| crate::registry::params::<AttemptParams>(&s.params).ok())
                 .is_some_and(|p| p.harness.is_some());
             if harnessed {
                 out.push(format!("{source} runs a harness, which records no model requests to project natively; use projection: portable-sft"),
@@ -434,7 +434,7 @@ pub(crate) fn trained_objective_problems(
     compiled: &CompiledPlan,
 ) -> Vec<String> {
     let mut out = Vec::new();
-    if let Ok(params) = ops::params::<crate::ops::TrainParams>(&stage.params) {
+    if let Ok(params) = crate::registry::params::<crate::ops::TrainParams>(&stage.params) {
         out.extend(continued_problems(stage, &params, compiled));
         // `start` names a champion served from the base the candidate trains on.
         if let Some(role) = &params.start {
@@ -455,7 +455,7 @@ pub(crate) fn trained_objective_problems(
             .stages
             .iter()
             .find(|s| s.id == source && s.operation == names::PROJECT)
-            .and_then(|s| ops::params::<ProjectParams>(&s.params).ok())
+            .and_then(|s| crate::registry::params::<ProjectParams>(&s.params).ok())
             .is_some_and(|p| p.objective == "retrieval");
         if retrieval {
             out.push(format!(
@@ -484,7 +484,7 @@ fn continued_problems(
     let Some(earlier) = compiled.stages.iter().find(|s| s.id == source) else {
         return Vec::new();
     };
-    let Ok(earlier) = ops::params::<ops::TrainParams>(&earlier.params) else {
+    let Ok(earlier) = crate::registry::params::<ops::TrainParams>(&earlier.params) else {
         return Vec::new();
     };
     let mut out = Vec::new();
@@ -692,7 +692,7 @@ pub(crate) fn mutate_problems(
 /// What is wrong with a `model.train` stage's budget before any record is
 /// counted: `epochs` beside `steps`, or epochs that are not positive.
 pub(crate) fn budget_problems(stage: &PlannedStage) -> Vec<String> {
-    ops::params::<ops::TrainParams>(&stage.params)
+    crate::registry::params::<ops::TrainParams>(&stage.params)
         .map(|p| crate::budget::problems(&p.params))
         .unwrap_or_default()
 }
@@ -703,7 +703,7 @@ pub(crate) fn budget_problems(stage: &PlannedStage) -> Vec<String> {
 pub(crate) fn replay_problems(stage: &PlannedStage, compiled: &CompiledPlan) -> Vec<String> {
     let mut out = Vec::new();
     let replayed = stage.sources("replay");
-    let share = ops::params::<ops::TrainParams>(&stage.params)
+    let share = crate::registry::params::<ops::TrainParams>(&stage.params)
         .ok()
         .and_then(|p| p.replay_share);
     if let Some(share) = share {
@@ -721,7 +721,7 @@ pub(crate) fn replay_problems(stage: &PlannedStage, compiled: &CompiledPlan) -> 
             .stages
             .iter()
             .find(|s| s.id == source && s.operation == names::PROJECT)
-            .and_then(|s| ops::params::<ProjectParams>(&s.params).ok())
+            .and_then(|s| crate::registry::params::<ProjectParams>(&s.params).ok())
             .map(|p| p.objective)
             .filter(|o| o != "sft")
     };

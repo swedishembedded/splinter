@@ -102,7 +102,7 @@ impl PlannedStage {
     /// # Errors
     /// They do not fit it (refused when compiled; kept as an error here).
     pub fn params<P: DeserializeOwned>(&self) -> Result<P, String> {
-        crate::ops::params(&self.params).map_err(|e| format!("stage {}: {e}", self.key))
+        crate::registry::params(&self.params).map_err(|e| format!("stage {}: {e}", self.key))
     }
 
     /// The operation with its revision, as an identity names it.

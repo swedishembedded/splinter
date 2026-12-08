@@ -26,17 +26,15 @@
 //! a truth shard by brain's `vision_score`; the report (`score.json`) is the
 //! product, an evaluation.
 
-use schemars::{schema_for, JsonSchema};
+use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Map, Value};
 use splinter_core::factory::execution::Isolation;
-use splinter_core::factory::operation::{
-    ArtifactKind, OperationDescriptor, Port, Reproducibility, OPERATION_SCHEMA,
-};
+use splinter_core::factory::operation::{ArtifactKind, OperationDescriptor, Port, Reproducibility};
 
 use crate::execute::{Call, Execute, Outcome};
 use crate::model_job::{content_dir, is_record, one_file, JOB_FILE};
-use crate::registry::OperationSpec;
+use crate::registry::{params, Contract, OperationSpec};
 
 /// `vision.pack`.
 pub const VISION_PACK: &str = "vision.pack";
@@ -51,15 +49,6 @@ const SCORE_ACTION: &str = "vision_score";
 const MERGE_ACTION: &str = "vision_merge";
 /// The predictions file a reading pipeline's evaluation holds.
 const PREDICTIONS_FILE: &str = "predictions.jsonl";
-
-fn port(name: &str, kind: ArtifactKind) -> Port {
-    Port {
-        name: name.into(),
-        kind,
-        many: false,
-        optional: false,
-    }
-}
 
 /// The first product bound to `name`.
 fn input<'a>(call: &'a Call<'_>, op: &str, name: &str) -> Result<&'a std::path::PathBuf, String> {
@@ -99,17 +88,19 @@ pub struct Pack;
 
 impl OperationSpec for Pack {
     fn descriptor(&self) -> OperationDescriptor {
-        OperationDescriptor {
-            schema: OPERATION_SCHEMA.into(),
-            name: VISION_PACK.into(),
+        Contract {
+            name: VISION_PACK,
             revision: 1,
-            summary: "check a vision.dataset/v1 directory and pack it into the one vision.shard/v1 file vision training and evaluation read (by the trainer's own reader of the format)".into(),
-            inputs: vec![port("dataset", ArtifactKind::Files)],
-            outputs: vec![port("shard", ArtifactKind::Files)],
-            parameters: serde_json::to_value(schema_for!(PackParams)).unwrap_or(Value::Null),
+            summary:
+                "check a vision.dataset/v1 directory and pack it into the one vision.shard/v1 \
+                file vision training and evaluation read (by the trainer's own reader of the \
+                format)",
+            inputs: vec![Port::new("dataset", ArtifactKind::Files)],
+            output: Port::new("shard", ArtifactKind::Files),
             reproducibility: Reproducibility::Deterministic,
             isolation: Isolation::Any,
         }
+        .describe::<PackParams>()
     }
 
     fn check(&self, value: &Value) -> Result<(), String> {
@@ -171,7 +162,7 @@ fn default_iou() -> f64 {
 }
 
 fn score_params(value: &Value) -> Result<ScoreParams, String> {
-    let p: ScoreParams = serde_json::from_value(value.clone()).map_err(|e| e.to_string())?;
+    let p: ScoreParams = params(value)?;
     if !["train", "val", "test"].contains(&p.split.as_str()) || !(p.iou > 0.0 && p.iou <= 1.0) {
         return Err(format!(
             "split {:?} must be train, val or test, and iou {} in (0, 1]",
@@ -186,20 +177,22 @@ pub struct Score;
 
 impl OperationSpec for Score {
     fn descriptor(&self) -> OperationDescriptor {
-        OperationDescriptor {
-            schema: OPERATION_SCHEMA.into(),
-            name: VISION_SCORE.into(),
+        Contract {
+            name: VISION_SCORE,
             revision: 1,
-            summary: "score a reading pipeline's predictions against a split of a truth vision shard: detection, end-to-end text, character error, per-region and timing metrics with every miss and misread".into(),
+            summary:
+                "score a reading pipeline's predictions against a split of a truth vision shard: \
+                detection, end-to-end text, character error, per-region and timing metrics with \
+                every miss and misread",
             inputs: vec![
-                port("truth", ArtifactKind::Files),
-                port("predictions", ArtifactKind::Evaluation),
+                Port::new("truth", ArtifactKind::Files),
+                Port::new("predictions", ArtifactKind::Evaluation),
             ],
-            outputs: vec![port("score", ArtifactKind::Evaluation)],
-            parameters: serde_json::to_value(schema_for!(ScoreParams)).unwrap_or(Value::Null),
+            output: Port::new("score", ArtifactKind::Evaluation),
             reproducibility: Reproducibility::Deterministic,
             isolation: Isolation::Any,
         }
+        .describe::<ScoreParams>()
     }
 
     fn check(&self, value: &Value) -> Result<(), String> {
@@ -272,7 +265,7 @@ pub struct MergeParams {
 }
 
 fn merge_params(value: &Value) -> Result<MergeParams, String> {
-    let p: MergeParams = serde_json::from_value(value.clone()).map_err(|e| e.to_string())?;
+    let p: MergeParams = params(value)?;
     if p.name.trim().is_empty() {
         return Err("name names the merged dataset".into());
     }
@@ -299,17 +292,19 @@ pub struct Merge;
 
 impl OperationSpec for Merge {
     fn descriptor(&self) -> OperationDescriptor {
-        OperationDescriptor {
-            schema: OPERATION_SCHEMA.into(),
-            name: VISION_MERGE.into(),
+        Contract {
+            name: VISION_MERGE,
             revision: 1,
-            summary: "merge vision dataset shards into one, each source contributing the splits it names and its train records as many times as asked (by the trainer's own reader of the format)".into(),
-            inputs: vec![Port { many: true, ..port("sources", ArtifactKind::Files) }],
-            outputs: vec![port("shard", ArtifactKind::Files)],
-            parameters: serde_json::to_value(schema_for!(MergeParams)).unwrap_or(Value::Null),
+            summary:
+                "merge vision dataset shards into one, each source contributing the splits it \
+                names and its train records as many times as asked (by the trainer's own reader \
+                of the format)",
+            inputs: vec![Port::new("sources", ArtifactKind::Files).many()],
+            output: Port::new("shard", ArtifactKind::Files),
             reproducibility: Reproducibility::Deterministic,
             isolation: Isolation::Any,
         }
+        .describe::<MergeParams>()
     }
 
     fn check(&self, value: &Value) -> Result<(), String> {

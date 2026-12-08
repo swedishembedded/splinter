@@ -20,17 +20,15 @@
 //! was chosen. A missing or non-numeric metric is an error, never a silent
 //! pass.
 
-use schemars::{schema_for, JsonSchema};
+use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use splinter_core::factory::execution::Isolation;
-use splinter_core::factory::operation::{
-    ArtifactKind, OperationDescriptor, Port, Reproducibility, OPERATION_SCHEMA,
-};
+use splinter_core::factory::operation::{ArtifactKind, OperationDescriptor, Port, Reproducibility};
 
 use crate::execute::{Call, Execute, Outcome};
 use crate::model_job::{content_dir, is_record, JOB_FILE};
-use crate::registry::OperationSpec;
+use crate::registry::{params, Contract, OperationSpec};
 
 /// `model.select`.
 pub const MODEL_SELECT: &str = "model.select";
@@ -52,8 +50,8 @@ fn default_maximize() -> bool {
     true
 }
 
-fn params(value: &Value) -> Result<SelectParams, String> {
-    let p: SelectParams = serde_json::from_value(value.clone()).map_err(|e| e.to_string())?;
+fn select_params(value: &Value) -> Result<SelectParams, String> {
+    let p: SelectParams = params(value)?;
     if !p.metric.starts_with('/') {
         return Err(format!(
             "metric {:?} is a JSON pointer, starting with /",
@@ -78,32 +76,27 @@ pub fn best(values: &[f64], maximize: bool) -> Option<usize> {
 /// `model.select`.
 pub struct Select;
 
-fn port(name: &str, kind: ArtifactKind, many: bool) -> Port {
-    Port {
-        name: name.into(),
-        kind,
-        many,
-        optional: false,
-    }
-}
-
 impl OperationSpec for Select {
     fn descriptor(&self) -> OperationDescriptor {
-        OperationDescriptor {
-            schema: OPERATION_SCHEMA.into(),
-            name: MODEL_SELECT.into(),
+        Contract {
+            name: MODEL_SELECT,
             revision: 1,
-            summary: "keep the best of several candidate models by a metric their evaluations report (ties keep the earlier candidate)".into(),
-            inputs: vec![port("candidates", ArtifactKind::Model, true), port("evaluations", ArtifactKind::Evaluation, true)],
-            outputs: vec![port("model", ArtifactKind::Model, false)],
-            parameters: serde_json::to_value(schema_for!(SelectParams)).unwrap_or(Value::Null),
+            summary:
+                "keep the best of several candidate models by a metric their evaluations report \
+                (ties keep the earlier candidate)",
+            inputs: vec![
+                Port::new("candidates", ArtifactKind::Model).many(),
+                Port::new("evaluations", ArtifactKind::Evaluation).many(),
+            ],
+            output: Port::new("model", ArtifactKind::Model),
             reproducibility: Reproducibility::Deterministic,
             isolation: Isolation::Any,
         }
+        .describe::<SelectParams>()
     }
 
     fn check(&self, value: &Value) -> Result<(), String> {
-        params(value).map(drop)
+        select_params(value).map(drop)
     }
 
     fn executor(&self) -> Option<&dyn Execute> {
@@ -142,7 +135,7 @@ impl Execute for Select {
     }
 
     fn execute(&self, call: &Call<'_>) -> Result<Outcome, String> {
-        let p = params(call.params)?;
+        let p = select_params(call.params)?;
         let candidates = call.inputs.get("candidates").cloned().unwrap_or_default();
         let evaluations = call.inputs.get("evaluations").cloned().unwrap_or_default();
         if candidates.is_empty() || candidates.len() != evaluations.len() {
@@ -196,7 +189,7 @@ mod tests {
         assert_eq!(best(&[0.3, 0.1, 0.1], false), Some(1));
         assert_eq!(best(&[], true), None);
         assert!(
-            params(&json!({"metric": "result/score"})).is_err(),
+            select_params(&json!({"metric": "result/score"})).is_err(),
             "a metric is a JSON pointer"
         );
     }

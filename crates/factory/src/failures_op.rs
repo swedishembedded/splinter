@@ -22,19 +22,17 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 
-use schemars::{schema_for, JsonSchema};
+use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use splinter_core::factory::execution::Isolation;
 use splinter_core::factory::items::{Item, ItemIndex, ITEMS_FILE};
-use splinter_core::factory::operation::{
-    ArtifactKind, OperationDescriptor, Port, Reproducibility, OPERATION_SCHEMA,
-};
+use splinter_core::factory::operation::{ArtifactKind, OperationDescriptor, Port, Reproducibility};
 use splinter_core::factory::product::TrialResult;
 
 use crate::execute::{Call, Execute, Outcome};
 use crate::hint::{brief_item, INSTRUCTION};
-use crate::registry::OperationSpec;
+use crate::registry::{params, Contract, OperationSpec};
 use crate::run::rollout::trials_of;
 use crate::run::tasks::tasks_of;
 
@@ -64,39 +62,25 @@ pub struct FailuresParams {
 /// The `attempts.failures` operation.
 pub struct Failures;
 
-fn params(value: &Value) -> Result<FailuresParams, String> {
-    serde_json::from_value(value.clone()).map_err(|e| e.to_string())
-}
-
-fn port(name: &str, kind: ArtifactKind, many: bool) -> Port {
-    Port {
-        name: name.into(),
-        kind,
-        many,
-        optional: false,
-    }
-}
-
 impl OperationSpec for Failures {
     fn descriptor(&self) -> OperationDescriptor {
-        OperationDescriptor {
-            schema: OPERATION_SCHEMA.into(),
-            name: FAILURES.into(),
+        Contract {
+            name: FAILURES,
             revision: 1,
-            summary: "the tasks attempt stages left unsolved, with the last failed attempt".into(),
+            summary: "the tasks attempt stages left unsolved, with the last failed attempt",
             inputs: vec![
-                port("tasks", ArtifactKind::Tasks, false),
-                port("attempts", ArtifactKind::Attempts, true),
+                Port::new("tasks", ArtifactKind::Tasks),
+                Port::new("attempts", ArtifactKind::Attempts).many(),
             ],
-            outputs: vec![port("failures", ArtifactKind::Files, false)],
-            parameters: serde_json::to_value(schema_for!(FailuresParams)).unwrap_or(Value::Null),
+            output: Port::new("failures", ArtifactKind::Files),
             reproducibility: Reproducibility::Deterministic,
             isolation: Isolation::Any,
         }
+        .describe::<FailuresParams>()
     }
 
     fn check(&self, value: &Value) -> Result<(), String> {
-        let p = params(value)?;
+        let p = params::<FailuresParams>(value)?;
         if p.transcript_bytes == 0 {
             return Err("transcript_bytes is at least 1".into());
         }
@@ -114,7 +98,7 @@ impl Execute for Failures {
     }
 
     fn execute(&self, call: &Call<'_>) -> Result<Outcome, String> {
-        let p = params(call.params)?;
+        let p = params::<FailuresParams>(call.params)?;
         let tasks = call.inputs["tasks"].first().ok_or("no tasks are bound")?;
         let collection = tasks_of(tasks).map_err(|e| e.to_string())?;
         let mut solved = BTreeSet::new();

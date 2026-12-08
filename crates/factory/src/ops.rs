@@ -64,17 +64,15 @@
 
 use std::collections::BTreeMap;
 
-use schemars::{schema_for, JsonSchema};
+use schemars::JsonSchema;
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use splinter_core::factory::execution::Isolation;
-use splinter_core::factory::operation::{
-    ArtifactKind, OperationDescriptor, Port, Reproducibility, OPERATION_SCHEMA,
-};
+use splinter_core::factory::operation::{ArtifactKind, OperationDescriptor, Port, Reproducibility};
 use splinter_core::factory::trial::{RunBudget, TimeoutPolicy};
 
-use crate::registry::{OperationSpec, Registry};
+use crate::registry::{params, Contract, OperationSpec, Registry};
 
 mod dataset;
 mod evaluation;
@@ -426,38 +424,13 @@ pub mod names {
     pub const MUTATE: &str = "task.mutate";
 }
 
-/// `params` as `P`, or why not.
-///
-/// # Errors
-/// An unknown, missing or ill-typed parameter.
-pub fn params<P: DeserializeOwned>(params: &Value) -> Result<P, String> {
-    serde_json::from_value(params.clone()).map_err(|e| e.to_string())
-}
-
-fn port(name: &str, kind: ArtifactKind) -> Port {
-    Port {
-        name: name.into(),
-        kind,
-        many: false,
-        optional: false,
-    }
-}
-
 /// A built-in operation: its contract, and its parameters' type.
 struct Builtin<P> {
-    name: &'static str,
-    /// Raised whenever what the operation decides or writes changes, so a
-    /// product an earlier revision computed is never reused as this one's.
-    revision: u32,
+    contract: fn() -> Contract,
     /// Whether the product may say that it ended the run where it stood
     /// (a `halted.json` file): a trainer below its record floor commits no
     /// candidate and says so.
     may_halt: bool,
-    summary: &'static str,
-    inputs: Vec<Port>,
-    output: Port,
-    reproducibility: Reproducibility,
-    isolation: Isolation,
     roles: fn(&P) -> Vec<String>,
 }
 
@@ -467,17 +440,7 @@ impl<P: JsonSchema + DeserializeOwned + Send + Sync> OperationSpec for Builtin<P
     }
 
     fn descriptor(&self) -> OperationDescriptor {
-        OperationDescriptor {
-            schema: OPERATION_SCHEMA.into(),
-            name: self.name.into(),
-            revision: self.revision,
-            summary: self.summary.into(),
-            inputs: self.inputs.clone(),
-            outputs: vec![self.output.clone()],
-            parameters: serde_json::to_value(schema_for!(P)).unwrap_or(Value::Null),
-            reproducibility: self.reproducibility,
-            isolation: self.isolation,
-        }
+        (self.contract)().describe::<P>()
     }
 
     fn check(&self, value: &Value) -> Result<(), String> {
@@ -529,185 +492,183 @@ pub fn registry() -> Registry {
         .with(crate::env_ops::Build)
         .with(crate::env_ops::Qualify)
         .with(Builtin::<PinParams> {
-            name: names::PIN,
+            contract: || Contract {
+                name: names::PIN,
+                revision: 1,
+                summary: "pin a collection's tasks (one split) into the run",
+                inputs: vec![Port::new("collection", ArtifactKind::Files)],
+                output: Port::new("tasks", ArtifactKind::Tasks),
+                reproducibility: Reproducibility::Deterministic,
+                isolation: Isolation::Any,
+            },
             may_halt: false,
-            revision: 1,
-            summary: "pin a collection's tasks (one split) into the run",
-            inputs: vec![port("collection", ArtifactKind::Files)],
-            output: port("tasks", ArtifactKind::Tasks),
-            reproducibility: Reproducibility::Deterministic,
-            isolation: Isolation::Any,
             roles: |_| Vec::new(),
         })
         .with(Builtin::<AttemptParams> {
-            name: names::ATTEMPTS,
+            contract: || Contract {
+                name: names::ATTEMPTS,
+                revision: 1,
+                summary: "agents attempt tasks; every attempt graded by the one classifier",
+                inputs: vec![
+                    Port::new("tasks", ArtifactKind::Tasks),
+                    Port::new("unsolved_by", ArtifactKind::Attempts)
+                        .many()
+                        .optional(),
+                    Port::new("solved_by", ArtifactKind::Attempts)
+                        .many()
+                        .optional(),
+                    Port::new("briefs", ArtifactKind::Files).optional(),
+                    Port::new("continue_from", ArtifactKind::Attempts).optional(),
+                ],
+                output: Port::new("attempts", ArtifactKind::Attempts),
+                reproducibility: Reproducibility::Nondeterministic,
+                isolation: Isolation::Any,
+            },
             may_halt: false,
-            revision: 1,
-            summary: "agents attempt tasks; every attempt graded by the one classifier",
-            inputs: vec![
-                port("tasks", ArtifactKind::Tasks),
-                Port {
-                    many: true,
-                    optional: true,
-                    ..port("unsolved_by", ArtifactKind::Attempts)
-                },
-                Port {
-                    many: true,
-                    optional: true,
-                    ..port("solved_by", ArtifactKind::Attempts)
-                },
-                Port {
-                    optional: true,
-                    ..port("briefs", ArtifactKind::Files)
-                },
-                Port {
-                    optional: true,
-                    ..port("continue_from", ArtifactKind::Attempts)
-                },
-            ],
-            output: port("attempts", ArtifactKind::Attempts),
-            reproducibility: Reproducibility::Nondeterministic,
-            isolation: Isolation::Any,
             roles: |p| p.model.iter().cloned().collect(),
         })
         .with(Builtin::<ImportParams> {
-            name: names::IMPORT,
+            contract: || Contract {
+                name: names::IMPORT,
+                revision: 1,
+                summary:
+                    "the trials of Harbor jobs run elsewhere, matched to the pinned tasks and \
+                    graded by the one classifier; runs nothing",
+                inputs: vec![
+                    Port::new("tasks", ArtifactKind::Tasks),
+                    Port::new("jobs", ArtifactKind::Files).many(),
+                ],
+                output: Port::new("attempts", ArtifactKind::Attempts),
+                reproducibility: Reproducibility::Deterministic,
+                isolation: Isolation::Any,
+            },
             may_halt: false,
-            revision: 1,
-            summary: "the trials of Harbor jobs run elsewhere, matched to the pinned tasks and \
-                      graded by the one classifier; runs nothing",
-            inputs: vec![
-                port("tasks", ArtifactKind::Tasks),
-                Port {
-                    many: true,
-                    ..port("jobs", ArtifactKind::Files)
-                },
-            ],
-            output: port("attempts", ArtifactKind::Attempts),
-            reproducibility: Reproducibility::Deterministic,
-            isolation: Isolation::Any,
             roles: |_| Vec::new(),
         })
         .with(Builtin::<ImportDatasetParams> {
-            name: names::IMPORT_DATASET,
+            contract: || Contract {
+                name: names::IMPORT_DATASET,
+                revision: 1,
+                summary: "training records made elsewhere (a directory of train.jsonl and \
+                    validation.jsonl), carried over unchanged as a dataset",
+                inputs: vec![Port::new("records", ArtifactKind::Files)],
+                output: Port::new("dataset", ArtifactKind::Dataset),
+                reproducibility: Reproducibility::Deterministic,
+                isolation: Isolation::Any,
+            },
             may_halt: false,
-            revision: 1,
-            summary: "training records made elsewhere (a directory of train.jsonl and \
-                      validation.jsonl), carried over unchanged as a dataset",
-            inputs: vec![port("records", ArtifactKind::Files)],
-            output: port("dataset", ArtifactKind::Dataset),
-            reproducibility: Reproducibility::Deterministic,
-            isolation: Isolation::Any,
             roles: |p| vec![p.target.clone()],
         })
         .with(Builtin::<ExtendDatasetParams> {
-            name: names::EXTEND_DATASET,
+            contract: || Contract {
+                name: names::EXTEND_DATASET,
+                revision: 1,
+                summary:
+                    "new verified records added to an existing dataset only when they are a new \
+                    solution of their task, a task's side never changing",
+                inputs: vec![
+                    Port::new("base", ArtifactKind::Dataset),
+                    Port::new("candidates", ArtifactKind::Dataset),
+                ],
+                output: Port::new("dataset", ArtifactKind::Dataset),
+                reproducibility: Reproducibility::Deterministic,
+                isolation: Isolation::Any,
+            },
             may_halt: false,
-            revision: 1,
-            summary: "new verified records added to an existing dataset only when they are a \
-                      new solution of their task, a task's side never changing",
-            inputs: vec![
-                port("base", ArtifactKind::Dataset),
-                port("candidates", ArtifactKind::Dataset),
-            ],
-            output: port("dataset", ArtifactKind::Dataset),
-            reproducibility: Reproducibility::Deterministic,
-            isolation: Isolation::Any,
             roles: |p| vec![p.target.clone()],
         })
         .with(Builtin::<MutateParams> {
-            name: names::MUTATE,
+            contract: || Contract {
+                name: names::MUTATE,
+                revision: 1,
+                summary: "a revision of a repository made into Harbor tasks by its own tests",
+                inputs: Vec::new(),
+                output: Port::new("tasks", ArtifactKind::Files),
+                reproducibility: Reproducibility::Deterministic,
+                isolation: Isolation::Any,
+            },
             may_halt: false,
-            revision: 1,
-            summary: "a revision of a repository made into Harbor tasks by its own tests",
-            inputs: Vec::new(),
-            output: port("tasks", ArtifactKind::Files),
-            reproducibility: Reproducibility::Deterministic,
-            isolation: Isolation::Any,
             roles: |_| Vec::new(),
         })
         .with(Builtin::<HarnessSearchParams> {
-            name: names::HARNESS_SEARCH,
+            contract: || Contract {
+                name: names::HARNESS_SEARCH,
+                revision: 2,
+                summary:
+                    "candidates from a harness's mutation space, each run on the tasks; the one \
+                    that verifiably beats the baseline",
+                inputs: vec![Port::new("tasks", ArtifactKind::Tasks)],
+                output: Port::new("harness", ArtifactKind::Harness),
+                reproducibility: Reproducibility::Seeded,
+                isolation: Isolation::Any,
+            },
             may_halt: false,
-            revision: 2,
-            summary: "candidates from a harness's mutation space, each run on the tasks; the \
-                      one that verifiably beats the baseline",
-            inputs: vec![port("tasks", ArtifactKind::Tasks)],
-            output: port("harness", ArtifactKind::Harness),
-            reproducibility: Reproducibility::Seeded,
-            isolation: Isolation::Any,
             roles: |p| vec![p.model.clone()],
         })
         .with(Builtin::<TextDatasetParams> {
-            name: names::TEXT_DATASET,
+            contract: || Contract {
+                name: names::TEXT_DATASET,
+                revision: 3,
+                summary:
+                    "documents as a continued-pretraining dataset, each text once, cut to fit a \
+                    block",
+                inputs: vec![Port::new("documents", ArtifactKind::Files)],
+                output: Port::new("dataset", ArtifactKind::Dataset),
+                reproducibility: Reproducibility::Seeded,
+                isolation: Isolation::Any,
+            },
             may_halt: false,
-            revision: 3,
-            summary:
-                "documents as a continued-pretraining dataset, each text once, cut to fit a block",
-            inputs: vec![port("documents", ArtifactKind::Files)],
-            output: port("dataset", ArtifactKind::Dataset),
-            reproducibility: Reproducibility::Seeded,
-            isolation: Isolation::Any,
             roles: |p| vec![p.target.clone()],
         })
         .with(Builtin::<SessionsDatasetParams> {
-            name: names::SESSIONS_DATASET,
+            contract: || Contract {
+                name: names::SESSIONS_DATASET,
+                revision: 1,
+                summary:
+                    "a developer's recorded sven sessions as supervised records of the agent's \
+                    good actions, one side of them",
+                inputs: vec![Port::new("sessions", ArtifactKind::Files)],
+                output: Port::new("dataset", ArtifactKind::Dataset),
+                reproducibility: Reproducibility::Seeded,
+                isolation: Isolation::Any,
+            },
             may_halt: false,
-            revision: 1,
-            summary: "a developer's recorded sven sessions as supervised records of the agent's \
-                      good actions, one side of them",
-            inputs: vec![port("sessions", ArtifactKind::Files)],
-            output: port("dataset", ArtifactKind::Dataset),
-            reproducibility: Reproducibility::Seeded,
-            isolation: Isolation::Any,
             roles: |p| vec![p.target.clone()],
         })
         .with(Builtin::<ProjectParams> {
-            name: names::PROJECT,
+            contract: || Contract {
+                name: names::PROJECT,
+                revision: 1,
+                summary: "project attempts, or answers made in process, into training records",
+                inputs: vec![
+                    Port::new("attempts", ArtifactKind::Attempts)
+                        .many()
+                        .optional(),
+                    Port::new("answers", ArtifactKind::Files).many().optional(),
+                    Port::new("tasks", ArtifactKind::Tasks).optional(),
+                ],
+                output: Port::new("dataset", ArtifactKind::Dataset),
+                reproducibility: Reproducibility::Seeded,
+                isolation: Isolation::Any,
+            },
             may_halt: false,
-            revision: 1,
-            summary: "project attempts, or answers made in process, into training records",
-            inputs: vec![
-                Port {
-                    many: true,
-                    optional: true,
-                    ..port("attempts", ArtifactKind::Attempts)
-                },
-                Port {
-                    many: true,
-                    optional: true,
-                    ..port("answers", ArtifactKind::Files)
-                },
-                Port {
-                    optional: true,
-                    ..port("tasks", ArtifactKind::Tasks)
-                },
-            ],
-            output: port("dataset", ArtifactKind::Dataset),
-            reproducibility: Reproducibility::Seeded,
-            isolation: Isolation::Any,
             roles: |p| vec![p.target.clone()],
         })
         .with(Builtin::<TrainParams> {
-            name: names::TRAIN,
+            contract: || Contract {
+                name: names::TRAIN,
+                revision: 1,
+                summary: "train one candidate from a base through the training engine",
+                inputs: vec![
+                    Port::new("dataset", ArtifactKind::Dataset),
+                    Port::new("replay", ArtifactKind::Dataset).many().optional(),
+                    Port::new("start", ArtifactKind::Model).optional(),
+                ],
+                output: Port::new("model", ArtifactKind::Model),
+                reproducibility: Reproducibility::Seeded,
+                isolation: Isolation::Any,
+            },
             may_halt: true,
-            revision: 1,
-            summary: "train one candidate from a base through the training engine",
-            inputs: vec![
-                port("dataset", ArtifactKind::Dataset),
-                Port {
-                    many: true,
-                    optional: true,
-                    ..port("replay", ArtifactKind::Dataset)
-                },
-                Port {
-                    optional: true,
-                    ..port("start", ArtifactKind::Model)
-                },
-            ],
-            output: port("model", ArtifactKind::Model),
-            reproducibility: Reproducibility::Seeded,
-            isolation: Isolation::Any,
             roles: |p| {
                 std::iter::once(p.base.clone())
                     .chain(p.start.clone())
@@ -715,34 +676,32 @@ pub fn registry() -> Registry {
             },
         })
         .with(Builtin::<EvaluationParams> {
-            name: names::EVALUATION,
+            contract: || Contract {
+                name: names::EVALUATION,
+                revision: 1,
+                summary: "evaluate a candidate against a baseline under an evaluation plan",
+                inputs: vec![
+                    Port::new("candidate", ArtifactKind::Model),
+                    Port::new("tasks", ArtifactKind::Tasks).optional(),
+                ],
+                output: Port::new("evaluation", ArtifactKind::Evaluation),
+                reproducibility: Reproducibility::Nondeterministic,
+                isolation: Isolation::Any,
+            },
             may_halt: false,
-            revision: 1,
-            summary: "evaluate a candidate against a baseline under an evaluation plan",
-            inputs: vec![
-                port("candidate", ArtifactKind::Model),
-                Port {
-                    optional: true,
-                    ..port("tasks", ArtifactKind::Tasks)
-                },
-            ],
-            output: port("evaluation", ArtifactKind::Evaluation),
-            reproducibility: Reproducibility::Nondeterministic,
-            isolation: Isolation::Any,
             roles: |p| vec![p.baseline.clone()],
         })
         .with(Builtin::<PromotionParams> {
-            name: names::PROMOTION,
+            contract: || Contract {
+                name: names::PROMOTION,
+                revision: 3,
+                summary: "record every decision and promote the best improved candidate",
+                inputs: vec![Port::new("evaluations", ArtifactKind::Evaluation).many()],
+                output: Port::new("release", ArtifactKind::Release),
+                reproducibility: Reproducibility::Deterministic,
+                isolation: Isolation::Any,
+            },
             may_halt: false,
-            revision: 3,
-            summary: "record every decision and promote the best improved candidate",
-            inputs: vec![Port {
-                many: true,
-                ..port("evaluations", ArtifactKind::Evaluation)
-            }],
-            output: port("release", ArtifactKind::Release),
-            reproducibility: Reproducibility::Deterministic,
-            isolation: Isolation::Any,
             roles: |_| Vec::new(),
         })
 }

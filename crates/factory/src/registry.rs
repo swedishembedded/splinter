@@ -13,10 +13,85 @@
 
 use std::collections::BTreeMap;
 
-use serde_json::Value;
-use splinter_core::factory::operation::OperationDescriptor;
+use schemars::{schema_for, JsonSchema};
+use serde::de::DeserializeOwned;
+use serde_json::{json, Value};
+use splinter_core::factory::execution::Isolation;
+use splinter_core::factory::operation::{
+    OperationDescriptor, Port, Reproducibility, OPERATION_SCHEMA,
+};
 
 use crate::execute::Execute;
+
+/// What an operation states about itself beside its parameters, written
+/// once in its own module; [`Contract::describe`] makes it the descriptor,
+/// with the parameter schema generated from the parameters' type, so the
+/// contract and the check ([`params`]) never disagree.
+pub struct Contract {
+    /// The name a recipe's `uses:` names.
+    pub name: &'static str,
+    /// Raised whenever what the operation decides or writes changes, so a
+    /// product an earlier revision computed is never reused as this one's.
+    pub revision: u32,
+    /// What it does, for a person.
+    pub summary: &'static str,
+    /// Its inputs.
+    pub inputs: Vec<Port>,
+    /// Its one output.
+    pub output: Port,
+    /// Whether it reproduces its output.
+    pub reproducibility: Reproducibility,
+    /// The least sandbox isolation its execution needs.
+    pub isolation: Isolation,
+}
+
+impl Contract {
+    /// The descriptor of an operation whose parameters are `P`.
+    #[must_use]
+    pub fn describe<P: JsonSchema>(self) -> OperationDescriptor {
+        self.with_schema(serde_json::to_value(schema_for!(P)).unwrap_or(Value::Null))
+    }
+
+    /// The descriptor of an operation that takes no parameters
+    /// ([`no_params`]).
+    #[must_use]
+    pub fn without_parameters(self) -> OperationDescriptor {
+        self.with_schema(json!({ "type": "object", "additionalProperties": false }))
+    }
+
+    fn with_schema(self, parameters: Value) -> OperationDescriptor {
+        OperationDescriptor {
+            schema: OPERATION_SCHEMA.into(),
+            name: self.name.into(),
+            revision: self.revision,
+            summary: self.summary.into(),
+            inputs: self.inputs,
+            outputs: vec![self.output],
+            parameters,
+            reproducibility: self.reproducibility,
+            isolation: self.isolation,
+        }
+    }
+}
+
+/// A stage's parameters as the operation's typed parameters `P`, or why not.
+///
+/// # Errors
+/// An unknown, missing or ill-typed parameter.
+pub fn params<P: DeserializeOwned>(value: &Value) -> Result<P, String> {
+    serde_json::from_value(value.clone()).map_err(|e| e.to_string())
+}
+
+/// Nothing, when `value` states no parameter.
+///
+/// # Errors
+/// It states one.
+pub fn no_params(value: &Value) -> Result<(), String> {
+    match value.as_object() {
+        Some(map) if map.is_empty() => Ok(()),
+        _ => Err("takes no parameters".into()),
+    }
+}
 
 /// An operation as the compiler sees it: its contract, and how to check a
 /// stage's parameters.

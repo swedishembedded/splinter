@@ -38,15 +38,13 @@
 
 use std::path::Path;
 
-use schemars::{schema_for, JsonSchema};
+use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
-use serde_json::{json, Value};
+use serde_json::Value;
 use splinter_core::digest::Digest;
 use splinter_core::factory::execution::Isolation;
 use splinter_core::factory::items::{item_id, Item, ItemIndex, ITEMS_FILE};
-use splinter_core::factory::operation::{
-    ArtifactKind, OperationDescriptor, Port, Reproducibility, OPERATION_SCHEMA,
-};
+use splinter_core::factory::operation::{ArtifactKind, OperationDescriptor, Port, Reproducibility};
 use splinter_core::terms::UsagePolicy;
 use splinter_knowledge::corpus::{read, ItemTerms, TERMS_FILE, TEXT_FIELD};
 use splinter_knowledge::objects::{admit, Document, ProposedObject};
@@ -54,7 +52,7 @@ use splinter_knowledge::retrieve::{Bm25, Passage};
 use splinter_knowledge::sections::{sections, title};
 
 use crate::execute::{Call, Execute, Outcome};
-use crate::registry::OperationSpec;
+use crate::registry::{no_params, params, Contract, OperationSpec};
 
 /// `source.ingest`.
 pub const INGEST: &str = "source.ingest";
@@ -67,46 +65,6 @@ pub const QUERY: &str = "knowledge.query";
 const TEXT: &str = "text.md";
 /// A section's provenance in its item.
 const SOURCE: &str = "source.json";
-
-pub(crate) fn port(name: &str, kind: ArtifactKind) -> Port {
-    Port {
-        name: name.into(),
-        kind,
-        many: false,
-        optional: false,
-    }
-}
-
-pub(crate) fn no_params(value: &Value) -> Result<(), String> {
-    match value.as_object() {
-        Some(map) if map.is_empty() => Ok(()),
-        _ => Err("takes no parameters".into()),
-    }
-}
-
-pub(crate) fn descriptor(
-    name: &str,
-    summary: &str,
-    inputs: Vec<Port>,
-    output: Port,
-    parameters: Value,
-) -> OperationDescriptor {
-    OperationDescriptor {
-        schema: OPERATION_SCHEMA.into(),
-        name: name.into(),
-        revision: 1,
-        summary: summary.into(),
-        inputs,
-        outputs: vec![output],
-        parameters,
-        reproducibility: Reproducibility::Deterministic,
-        isolation: Isolation::Any,
-    }
-}
-
-pub(crate) fn empty_schema() -> Value {
-    json!({ "type": "object", "additionalProperties": false })
-}
 
 pub(crate) fn write(path: &Path, value: &impl Serialize) -> Result<(), String> {
     let text = serde_json::to_string_pretty(value).map_err(|e| e.to_string())?;
@@ -139,13 +97,16 @@ pub struct Ingest;
 
 impl OperationSpec for Ingest {
     fn descriptor(&self) -> OperationDescriptor {
-        descriptor(
-            INGEST,
-            "documents split into sections, each an item naming where it came from",
-            vec![port("documents", ArtifactKind::Files)],
-            port("sections", ArtifactKind::Files),
-            empty_schema(),
-        )
+        Contract {
+            name: INGEST,
+            revision: 1,
+            summary: "documents split into sections, each an item naming where it came from",
+            inputs: vec![Port::new("documents", ArtifactKind::Files)],
+            output: Port::new("sections", ArtifactKind::Files),
+            reproducibility: Reproducibility::Deterministic,
+            isolation: Isolation::Any,
+        }
+        .without_parameters()
     }
     fn check(&self, params: &Value) -> Result<(), String> {
         no_params(params)
@@ -239,16 +200,20 @@ pub struct Admit;
 
 impl OperationSpec for Admit {
     fn descriptor(&self) -> OperationDescriptor {
-        descriptor(
-            ADMIT,
-            "proposed knowledge held to the sections it quotes: only what they support stands",
-            vec![
-                port("sections", ArtifactKind::Files),
-                port("proposals", ArtifactKind::Files),
+        Contract {
+            name: ADMIT,
+            revision: 1,
+            summary:
+                "proposed knowledge held to the sections it quotes: only what they support stands",
+            inputs: vec![
+                Port::new("sections", ArtifactKind::Files),
+                Port::new("proposals", ArtifactKind::Files),
             ],
-            port("knowledge", ArtifactKind::Knowledge),
-            serde_json::to_value(schema_for!(AdmitParams)).unwrap_or(Value::Null),
-        )
+            output: Port::new("knowledge", ArtifactKind::Knowledge),
+            reproducibility: Reproducibility::Deterministic,
+            isolation: Isolation::Any,
+        }
+        .describe::<AdmitParams>()
     }
     fn check(&self, params: &Value) -> Result<(), String> {
         serde_json::from_value::<AdmitParams>(params.clone())
@@ -343,10 +308,6 @@ pub struct QueryParams {
     pub passages: usize,
 }
 
-fn query_params(value: &Value) -> Result<QueryParams, String> {
-    serde_json::from_value(value.clone()).map_err(|e| e.to_string())
-}
-
 fn questions(text: &str) -> Result<Vec<String>, String> {
     let questions: Vec<String> = serde_yaml::from_str(text).map_err(|e| e.to_string())?;
     if questions.iter().any(|q| q.trim().is_empty()) || questions.is_empty() {
@@ -372,23 +333,26 @@ pub struct Query;
 
 impl OperationSpec for Query {
     fn descriptor(&self) -> OperationDescriptor {
-        descriptor(
-            QUERY,
-            "each question given the sections that bear on it, best first",
-            vec![port("sections", ArtifactKind::Files)],
-            port("passages", ArtifactKind::Files),
-            serde_json::to_value(schema_for!(QueryParams)).unwrap_or(Value::Null),
-        )
+        Contract {
+            name: QUERY,
+            revision: 1,
+            summary: "each question given the sections that bear on it, best first",
+            inputs: vec![Port::new("sections", ArtifactKind::Files)],
+            output: Port::new("passages", ArtifactKind::Files),
+            reproducibility: Reproducibility::Deterministic,
+            isolation: Isolation::Any,
+        }
+        .describe::<QueryParams>()
     }
     fn check(&self, params: &Value) -> Result<(), String> {
-        let p = query_params(params)?;
+        let p = crate::registry::params::<QueryParams>(params)?;
         if p.passages == 0 {
             return Err("passages is at least 1".into());
         }
         Ok(())
     }
     fn files(&self, params: &Value) -> Vec<String> {
-        query_params(params)
+        crate::registry::params::<QueryParams>(params)
             .map(|p| vec![p.questions])
             .unwrap_or_default()
     }
@@ -397,7 +361,7 @@ impl OperationSpec for Query {
         params: &Value,
         files: &std::collections::BTreeMap<String, String>,
     ) -> Vec<String> {
-        let Ok(p) = query_params(params) else {
+        let Ok(p) = crate::registry::params::<QueryParams>(params) else {
             return Vec::new();
         };
         match files.get(&p.questions).map(|text| questions(text)) {
@@ -416,7 +380,7 @@ impl Execute for Query {
     }
 
     fn execute(&self, call: &Call<'_>) -> Result<Outcome, String> {
-        let p = query_params(call.params)?;
+        let p = params::<QueryParams>(call.params)?;
         let asked = questions(
             call.files
                 .get(&p.questions)

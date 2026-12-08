@@ -47,14 +47,11 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 
-use schemars::schema_for;
 use serde::Serialize;
 use serde_json::{json, Value};
 use splinter_core::digest::digest_of;
 use splinter_core::factory::execution::Isolation;
-use splinter_core::factory::operation::{
-    ArtifactKind, OperationDescriptor, Port, Reproducibility, OPERATION_SCHEMA,
-};
+use splinter_core::factory::operation::{ArtifactKind, OperationDescriptor, Port, Reproducibility};
 use splinter_core::factory::product::{ArmResult, EvalResult, EVAL_SCHEMA};
 use splinter_store::decision::reward;
 
@@ -62,8 +59,8 @@ use super::eval::{decide_slots, report};
 use super::training::candidate_of;
 use crate::execute::{Call, Execute, Outcome};
 use crate::knowledge_ops::{read_index, write};
-use crate::ops::{params, PairedParams};
-use crate::registry::OperationSpec;
+use crate::ops::PairedParams;
+use crate::registry::{params, Contract, OperationSpec};
 use crate::task_ops::read_attempts;
 
 /// `evaluation.paired`.
@@ -78,34 +75,24 @@ const SLOTS_FILE: &str = "slots.jsonl";
 /// The `evaluation.paired` operation.
 pub struct Paired;
 
-fn port(name: &str, kind: ArtifactKind) -> Port {
-    Port {
-        name: name.into(),
-        kind,
-        many: false,
-        optional: false,
-    }
-}
-
 impl OperationSpec for Paired {
     fn descriptor(&self) -> OperationDescriptor {
-        OperationDescriptor {
-            schema: OPERATION_SCHEMA.into(),
-            name: PAIRED.into(),
+        Contract {
+            name: PAIRED,
             revision: 5,
-            summary: "a candidate's answers against the base's answers to the same tasks, \
-                      decided by the paired sign test"
-                .into(),
+            summary:
+                "a candidate's answers against the base's answers to the same tasks, decided by \
+                the paired sign test",
             inputs: vec![
-                port("candidate", ArtifactKind::Model),
-                port("baseline", ArtifactKind::Files),
-                port("answers", ArtifactKind::Files),
+                Port::new("candidate", ArtifactKind::Model),
+                Port::new("baseline", ArtifactKind::Files),
+                Port::new("answers", ArtifactKind::Files),
             ],
-            outputs: vec![port("evaluation", ArtifactKind::Evaluation)],
-            parameters: serde_json::to_value(schema_for!(PairedParams)).unwrap_or(Value::Null),
+            output: Port::new("evaluation", ArtifactKind::Evaluation),
             reproducibility: Reproducibility::Deterministic,
             isolation: Isolation::Any,
         }
+        .describe::<PairedParams>()
     }
 
     fn check(&self, value: &Value) -> Result<(), String> {

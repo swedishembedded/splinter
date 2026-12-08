@@ -21,17 +21,15 @@ use std::collections::BTreeMap;
 use std::path::Path;
 use std::time::Duration;
 
-use schemars::{schema_for, JsonSchema};
+use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use splinter_agent::schema_call::{check_schema, SchemaCall, SchemaReply};
 use splinter_core::factory::execution::Isolation;
-use splinter_core::factory::operation::{
-    ArtifactKind, OperationDescriptor, Port, Reproducibility, OPERATION_SCHEMA,
-};
+use splinter_core::factory::operation::{ArtifactKind, OperationDescriptor, Port, Reproducibility};
 
 use crate::execute::{Call, Execute, Outcome};
-use crate::registry::OperationSpec;
+use crate::registry::{params, Contract, OperationSpec};
 
 /// The operation's name.
 pub const AGENT: &str = "agent";
@@ -80,37 +78,32 @@ pub struct AgentParams {
 /// The `agent` operation.
 pub struct Agent;
 
-fn params(value: &Value) -> Result<AgentParams, String> {
-    serde_json::from_value(value.clone()).map_err(|e| e.to_string())
-}
-
 impl OperationSpec for Agent {
     fn descriptor(&self) -> OperationDescriptor {
-        OperationDescriptor {
-            schema: OPERATION_SCHEMA.into(),
-            name: AGENT.into(),
+        Contract {
+            name: AGENT,
             revision: 1,
-            summary: "one bounded model call for a value of the stage's JSON Schema".into(),
+            summary: "one bounded model call for a value of the stage's JSON Schema",
             inputs: vec![Port {
                 name: "input".into(),
                 kind: ArtifactKind::Files,
                 many: true,
                 optional: false,
             }],
-            outputs: vec![Port {
+            output: Port {
                 name: "output".into(),
                 kind: ArtifactKind::Files,
                 many: false,
                 optional: false,
-            }],
-            parameters: serde_json::to_value(schema_for!(AgentParams)).unwrap_or(Value::Null),
+            },
             reproducibility: Reproducibility::Nondeterministic,
             isolation: Isolation::Any,
         }
+        .describe::<AgentParams>()
     }
 
     fn check(&self, value: &Value) -> Result<(), String> {
-        let p = params(value)?;
+        let p = params::<AgentParams>(value)?;
         if p.deadline_seconds == 0 {
             return Err("deadline_seconds is at least 1".into());
         }
@@ -122,17 +115,19 @@ impl OperationSpec for Agent {
     }
 
     fn model_roles(&self, value: &Value) -> Vec<String> {
-        params(value).map(|p| vec![p.model]).unwrap_or_default()
+        params::<AgentParams>(value)
+            .map(|p| vec![p.model])
+            .unwrap_or_default()
     }
 
     fn files(&self, value: &Value) -> Vec<String> {
-        params(value)
+        params::<AgentParams>(value)
             .map(|p| vec![p.instruction, p.output_schema])
             .unwrap_or_default()
     }
 
     fn check_files(&self, value: &Value, files: &BTreeMap<String, String>) -> Vec<String> {
-        let Ok(p) = params(value) else {
+        let Ok(p) = params::<AgentParams>(value) else {
             return Vec::new();
         };
         let Some(text) = files.get(&p.output_schema) else {
@@ -158,7 +153,7 @@ impl Execute for Agent {
     }
 
     fn execute(&self, call: &Call<'_>) -> Result<Outcome, String> {
-        let p = params(call.params)?;
+        let p = params::<AgentParams>(call.params)?;
         let model = call
             .models
             .get(&p.model)

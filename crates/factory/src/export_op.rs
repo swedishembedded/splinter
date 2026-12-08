@@ -32,20 +32,18 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::fmt::Write as _;
 use std::path::Path;
 
-use schemars::{schema_for, JsonSchema};
+use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use splinter_core::digest::Digest;
-use splinter_core::factory::operation::{
-    ArtifactKind, OperationDescriptor, Port, Reproducibility, OPERATION_SCHEMA,
-};
+use splinter_core::factory::operation::{ArtifactKind, OperationDescriptor, Port, Reproducibility};
 use splinter_core::factory::product::DatasetProduct;
 use splinter_core::terms::{Permission, Terms};
 use splinter_data::export::{export_dataset_line, ExportFormat};
 
 use crate::execute::{Call, Execute, Outcome};
 use crate::knowledge_ops::write;
-use crate::registry::OperationSpec;
+use crate::registry::{params, Contract, OperationSpec};
 use splinter_core::factory::execution::Isolation;
 
 /// `dataset.export`.
@@ -103,41 +101,38 @@ impl ExportParams {
     }
 }
 
-fn params_of(value: &Value) -> Result<ExportParams, String> {
-    serde_json::from_value(value.clone()).map_err(|e| e.to_string())
-}
-
 /// The `dataset.export` operation.
 pub struct Export;
 
 impl OperationSpec for Export {
     fn descriptor(&self) -> OperationDescriptor {
-        OperationDescriptor {
-            schema: OPERATION_SCHEMA.into(),
-            name: EXPORT.into(),
+        Contract {
+            name: EXPORT,
             revision: 2,
-            summary: "a dataset as messages-jsonl, alpaca, sharegpt and text-jsonl files with a manifest and a card; never a training input"
-                .into(),
+            summary: "a dataset as messages-jsonl, alpaca, sharegpt and text-jsonl files with a \
+                manifest and a card; never a training input",
             inputs: vec![Port {
                 name: "dataset".into(),
                 kind: ArtifactKind::Dataset,
                 many: false,
                 optional: false,
             }],
-            outputs: vec![Port {
+            output: Port {
                 name: "export".into(),
                 kind: ArtifactKind::Files,
                 many: false,
                 optional: false,
-            }],
-            parameters: serde_json::to_value(schema_for!(ExportParams)).unwrap_or(Value::Null),
+            },
             reproducibility: Reproducibility::Deterministic,
             isolation: Isolation::Any,
         }
+        .describe::<ExportParams>()
     }
 
     fn check(&self, params: &Value) -> Result<(), String> {
-        params_of(params)?.formats().map(|_| ())
+        crate::registry::params::<ExportParams>(params)?
+            .formats()
+            .map(|_| ())
     }
 
     fn executor(&self) -> Option<&dyn Execute> {
@@ -213,7 +208,7 @@ impl Execute for Export {
     }
 
     fn execute(&self, call: &Call<'_>) -> Result<Outcome, String> {
-        let formats = params_of(call.params)?.formats()?;
+        let formats = params::<ExportParams>(call.params)?.formats()?;
         let view = call
             .inputs
             .get("dataset")

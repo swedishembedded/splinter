@@ -17,16 +17,14 @@
 //! that names this stage in its `after` does not run once this stage has
 //! halted the run, and the product says so as a training stage's does.
 
-use schemars::{schema_for, JsonSchema};
+use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use splinter_core::factory::execution::Isolation;
-use splinter_core::factory::operation::{
-    ArtifactKind, OperationDescriptor, Port, Reproducibility, OPERATION_SCHEMA,
-};
+use splinter_core::factory::operation::{ArtifactKind, OperationDescriptor, Port, Reproducibility};
 
 use crate::execute::{Call, Execute, Outcome};
-use crate::registry::OperationSpec;
+use crate::registry::{params, Contract, OperationSpec};
 use crate::run::dataset::dataset_of;
 use crate::run::training::{floor_for, records_in, write_halt};
 
@@ -48,41 +46,27 @@ pub struct FloorParams {
 /// The `dataset.floor` operation.
 pub struct Floor;
 
-fn params(value: &Value) -> Result<FloorParams, String> {
-    serde_json::from_value(value.clone()).map_err(|e| e.to_string())
-}
-
 impl OperationSpec for Floor {
     fn may_halt(&self) -> bool {
         true
     }
     fn descriptor(&self) -> OperationDescriptor {
-        OperationDescriptor {
-            schema: OPERATION_SCHEMA.into(),
-            name: DATASET_FLOOR.into(),
+        Contract {
+            name: DATASET_FLOOR,
             revision: 1,
-            summary: "ends the run at its datasets when a dataset holds fewer training records than a floor"
-                .into(),
-            inputs: vec![Port {
-                name: "dataset".into(),
-                kind: ArtifactKind::Dataset,
-                many: false,
-                optional: false,
-            }],
-            outputs: vec![Port {
-                name: "floor".into(),
-                kind: ArtifactKind::Files,
-                many: false,
-                optional: false,
-            }],
-            parameters: serde_json::to_value(schema_for!(FloorParams)).unwrap_or(Value::Null),
+            summary:
+                "ends the run at its datasets when a dataset holds fewer training records than a \
+                floor",
+            inputs: vec![Port::new("dataset", ArtifactKind::Dataset)],
+            output: Port::new("floor", ArtifactKind::Files),
             reproducibility: Reproducibility::Deterministic,
             isolation: Isolation::Any,
         }
+        .describe::<FloorParams>()
     }
 
     fn check(&self, value: &Value) -> Result<(), String> {
-        params(value).map(|_| ())
+        params::<FloorParams>(value).map(|_| ())
     }
 
     fn executor(&self) -> Option<&dyn Execute> {
@@ -96,7 +80,7 @@ impl Execute for Floor {
     }
 
     fn execute(&self, call: &Call<'_>) -> Result<Outcome, String> {
-        let p = params(call.params)?;
+        let p = params::<FloorParams>(call.params)?;
         let view = call.inputs["dataset"]
             .first()
             .ok_or("no dataset is bound")?;

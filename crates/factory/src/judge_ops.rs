@@ -31,16 +31,14 @@
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
-use schemars::{schema_for, JsonSchema};
+use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use splinter_core::annotation::{Outcome, Strength};
 use splinter_core::digest::Digest;
 use splinter_core::experience::{Experience, Task};
 use splinter_core::factory::execution::Isolation;
-use splinter_core::factory::operation::{
-    ArtifactKind, OperationDescriptor, Port, Reproducibility, OPERATION_SCHEMA,
-};
+use splinter_core::factory::operation::{ArtifactKind, OperationDescriptor, Port, Reproducibility};
 use splinter_core::terms::UsagePolicy;
 use splinter_eval::verifiers::calibration::{measure_tolerating, Calibration};
 use splinter_knowledge::corpus::{item_terms, ItemTerms, TERMS_FILE};
@@ -48,7 +46,7 @@ use splinter_store::decision::decide;
 
 use crate::execute::{Call, Execute, Outcome as Computed};
 use crate::knowledge_ops::{read_index, write};
-use crate::registry::OperationSpec;
+use crate::registry::{params, Contract, OperationSpec};
 use crate::task_ops::read_attempts;
 
 /// `judge.calibrate`.
@@ -108,37 +106,25 @@ pub struct CalibrateParams {
     pub min_fails: usize,
 }
 
-fn params_of(value: &Value) -> Result<CalibrateParams, String> {
-    serde_json::from_value(value.clone()).map_err(|e| e.to_string())
-}
-
 /// The `judge.calibrate` operation.
 pub struct Calibrate;
 
 impl OperationSpec for Calibrate {
     fn descriptor(&self) -> OperationDescriptor {
-        let port = |name: &str, many: bool| Port {
-            name: name.into(),
-            kind: ArtifactKind::Files,
-            many,
-            optional: false,
-        };
-        OperationDescriptor {
-            schema: OPERATION_SCHEMA.into(),
-            name: CALIBRATE.into(),
+        Contract {
+            name: CALIBRATE,
             revision: 1,
-            summary: "a judge's precision on passes and on fails, measured on answers code graded"
-                .into(),
-            inputs: vec![port("answers", true)],
-            outputs: vec![port("calibration", false)],
-            parameters: serde_json::to_value(schema_for!(CalibrateParams)).unwrap_or(Value::Null),
+            summary: "a judge's precision on passes and on fails, measured on answers code graded",
+            inputs: vec![Port::new("answers", ArtifactKind::Files).many()],
+            output: Port::new("calibration", ArtifactKind::Files),
             reproducibility: Reproducibility::Nondeterministic,
             isolation: Isolation::Any,
         }
+        .describe::<CalibrateParams>()
     }
 
     fn check(&self, value: &Value) -> Result<(), String> {
-        let p = params_of(value)?;
+        let p = params::<CalibrateParams>(value)?;
         if p.deadline_seconds == 0 || p.sample == Some(0) {
             return Err("needs a deadline of 1 second and a sample of at least one".into());
         }
@@ -150,7 +136,9 @@ impl OperationSpec for Calibrate {
     }
 
     fn model_roles(&self, value: &Value) -> Vec<String> {
-        params_of(value).map(|p| vec![p.judge]).unwrap_or_default()
+        params::<CalibrateParams>(value)
+            .map(|p| vec![p.judge])
+            .unwrap_or_default()
     }
 
     fn executor(&self) -> Option<&dyn Execute> {
@@ -332,7 +320,7 @@ impl Execute for Calibrate {
     }
 
     fn execute(&self, call: &Call<'_>) -> Result<Computed, String> {
-        let p = params_of(call.params)?;
+        let p = params::<CalibrateParams>(call.params)?;
         let model = call
             .models
             .get(&p.judge)

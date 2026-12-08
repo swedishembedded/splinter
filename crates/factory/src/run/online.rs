@@ -37,15 +37,13 @@
 
 use std::time::Instant;
 
-use schemars::{schema_for, JsonSchema};
+use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Map, Value};
 use splinter_core::factory::execution::Isolation;
 use splinter_core::factory::group::GroupState;
 use splinter_core::factory::identity::StageIdentity;
-use splinter_core::factory::operation::{
-    ArtifactKind, OperationDescriptor, Port, Reproducibility, OPERATION_SCHEMA,
-};
+use splinter_core::factory::operation::{ArtifactKind, OperationDescriptor, Port, Reproducibility};
 use splinter_core::revision::REVISIONS_FILE;
 use splinter_store::factory::products::Staging;
 
@@ -64,7 +62,7 @@ use crate::online::seams::OnlineRollouts;
 use crate::online::watchdog::WatchdogSettings;
 use crate::online::Settings;
 use crate::plan::PlannedStage;
-use crate::registry::OperationSpec;
+use crate::registry::{params, Contract, OperationSpec};
 
 /// The operation's name.
 pub const ONLINE: &str = "train.online";
@@ -221,18 +219,9 @@ fn one_u64() -> u64 {
 /// The `train.online` operation.
 pub struct Online;
 
-fn port(name: &str, kind: ArtifactKind) -> Port {
-    Port {
-        name: name.into(),
-        kind,
-        many: false,
-        optional: false,
-    }
-}
-
 impl OnlineParams {
     pub(super) fn of(value: &Value) -> Result<Self, String> {
-        let p: Self = serde_json::from_value(value.clone()).map_err(|e| e.to_string())?;
+        let p: Self = params(value)?;
         p.settings("check").validate().map_err(|e| e.to_string())?;
         if p.queue_tokens < p.step_tokens {
             return Err(
@@ -347,35 +336,24 @@ impl OnlineParams {
 
 impl OperationSpec for Online {
     fn descriptor(&self) -> OperationDescriptor {
-        OperationDescriptor {
-            schema: OPERATION_SCHEMA.into(),
-            name: ONLINE.into(),
+        Contract {
+            name: ONLINE,
             revision: 1,
-            summary: "a candidate trained online on its own rollouts of an executable collection"
-                .into(),
+            summary: "a candidate trained online on its own rollouts of an executable collection",
             inputs: vec![
-                port("tasks", ArtifactKind::Tasks),
-                Port {
-                    optional: true,
-                    ..port("start", ArtifactKind::Model)
-                },
+                Port::new("tasks", ArtifactKind::Tasks),
+                Port::new("start", ArtifactKind::Model).optional(),
                 // The watchdog's held-out tasks: the monitor pool its
                 // evaluations draw from, the confirm set read before a
                 // promotion.
-                Port {
-                    optional: true,
-                    ..port("monitor", ArtifactKind::Tasks)
-                },
-                Port {
-                    optional: true,
-                    ..port("confirm", ArtifactKind::Tasks)
-                },
+                Port::new("monitor", ArtifactKind::Tasks).optional(),
+                Port::new("confirm", ArtifactKind::Tasks).optional(),
             ],
-            outputs: vec![port("model", ArtifactKind::Model)],
-            parameters: serde_json::to_value(schema_for!(OnlineParams)).unwrap_or(Value::Null),
+            output: Port::new("model", ArtifactKind::Model),
             reproducibility: Reproducibility::Nondeterministic,
             isolation: Isolation::Any,
         }
+        .describe::<OnlineParams>()
     }
 
     fn check(&self, params: &Value) -> Result<(), String> {

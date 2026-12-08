@@ -30,16 +30,14 @@
 use std::collections::BTreeMap;
 use std::path::PathBuf;
 
-use schemars::{schema_for, JsonSchema};
+use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Map, Value};
 use splinter_core::factory::execution::Isolation;
-use splinter_core::factory::operation::{
-    ArtifactKind, OperationDescriptor, Port, Reproducibility, OPERATION_SCHEMA,
-};
+use splinter_core::factory::operation::{ArtifactKind, OperationDescriptor, Port, Reproducibility};
 
 use crate::execute::{Call, Execute, Outcome};
-use crate::registry::OperationSpec;
+use crate::registry::{params, Contract, OperationSpec};
 
 /// `model.fit`.
 pub const MODEL_FIT: &str = "model.fit";
@@ -81,17 +79,8 @@ pub enum ModelJob {
     Assess,
 }
 
-fn port(name: &str, kind: ArtifactKind, many: bool, optional: bool) -> Port {
-    Port {
-        name: name.into(),
-        kind,
-        many,
-        optional,
-    }
-}
-
-fn params(value: &Value) -> Result<ModelJobParams, String> {
-    let p: ModelJobParams = serde_json::from_value(value.clone()).map_err(|e| e.to_string())?;
+fn job_params(value: &Value) -> Result<ModelJobParams, String> {
+    let p: ModelJobParams = params(value)?;
     if p.model.trim().is_empty() || p.action.trim().is_empty() {
         return Err("model and action name a served model's action".into());
     }
@@ -241,37 +230,36 @@ impl OperationSpec for ModelJob {
                 MODEL_FIT,
                 "train a model through its own served trainer (a detector, a text recognizer, ...)",
                 vec![
-                    port("data", ArtifactKind::Files, true, true),
-                    port("start", ArtifactKind::Model, false, true),
+                    Port::new("data", ArtifactKind::Files).many().optional(),
+                    Port::new("start", ArtifactKind::Model).optional(),
                 ],
-                port("model", ArtifactKind::Model, false, false),
+                Port::new("model", ArtifactKind::Model),
             ),
             ModelJob::Assess => (
                 MODEL_ASSESS,
                 "measure a model through its own served evaluation action",
                 vec![
-                    port("candidate", ArtifactKind::Model, false, false),
-                    port("companion", ArtifactKind::Model, false, true),
-                    port("data", ArtifactKind::Files, true, true),
+                    Port::new("candidate", ArtifactKind::Model),
+                    Port::new("companion", ArtifactKind::Model).optional(),
+                    Port::new("data", ArtifactKind::Files).many().optional(),
                 ],
-                port("evaluation", ArtifactKind::Evaluation, false, false),
+                Port::new("evaluation", ArtifactKind::Evaluation),
             ),
         };
-        OperationDescriptor {
-            schema: OPERATION_SCHEMA.into(),
-            name: name.into(),
+        Contract {
+            name,
             revision: 1,
-            summary: summary.into(),
+            summary,
             inputs,
-            outputs: vec![output],
-            parameters: serde_json::to_value(schema_for!(ModelJobParams)).unwrap_or(Value::Null),
+            output,
             reproducibility: Reproducibility::Seeded,
             isolation: Isolation::Any,
         }
+        .describe::<ModelJobParams>()
     }
 
     fn check(&self, value: &Value) -> Result<(), String> {
-        params(value).map(|_| ())
+        job_params(value).map(|_| ())
     }
 
     fn executor(&self) -> Option<&dyn Execute> {
@@ -285,7 +273,7 @@ impl Execute for ModelJob {
     }
 
     fn execute(&self, call: &Call<'_>) -> Result<Outcome, String> {
-        let p = params(call.params)?;
+        let p = job_params(call.params)?;
         let trainer = call.trainer.ok_or_else(|| {
             format!(
                 "{} runs a served model's job, and this run has no training engine",
@@ -401,11 +389,11 @@ mod tests {
 
     #[test]
     fn the_params_name_a_model_and_an_action_and_nothing_else() {
-        assert!(params(
+        assert!(job_params(
             &json!({"model": "brain/textrec", "action": "train", "with": {"steps": 3}})
         )
         .is_ok());
-        assert!(params(&json!({"model": "", "action": "train"})).is_err());
-        assert!(params(&json!({"model": "m", "action": "a", "extra": 1})).is_err());
+        assert!(job_params(&json!({"model": "", "action": "train"})).is_err());
+        assert!(job_params(&json!({"model": "m", "action": "a", "extra": 1})).is_err());
     }
 }

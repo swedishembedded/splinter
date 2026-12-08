@@ -34,21 +34,23 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 
-use schemars::{schema_for, JsonSchema};
+use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use splinter_core::experience::Task;
 use splinter_core::factory::items::{item_id, Item, ItemIndex, Rejection, ITEMS_FILE};
-use splinter_core::factory::operation::{ArtifactKind, OperationDescriptor, Port};
+use splinter_core::factory::operation::{ArtifactKind, OperationDescriptor, Port, Reproducibility};
 use splinter_knowledge::rehearsal::{form_tasks, salted_seed};
 use splinter_knowledge::tasks::catalogue_file::parse;
 use splinter_knowledge::tasks::dedup::{Repeat, Seen};
 use splinter_knowledge::tasks::GenerationPolicy;
 
+use splinter_core::factory::execution::Isolation;
+
 use crate::execute::{Call, Execute, Outcome};
 use crate::holdout::held_out_by_id;
-use crate::knowledge_ops::{descriptor, empty_schema, no_params, port, read_index, write};
-use crate::registry::OperationSpec;
+use crate::knowledge_ops::{read_index, write};
+use crate::registry::{no_params, params, Contract, OperationSpec};
 use crate::run::dataset::dataset_of;
 use crate::run::training::records_in;
 use crate::task_ops::{KIND_FILE, TASK_FILE};
@@ -81,13 +83,16 @@ pub struct Flatten;
 
 impl OperationSpec for Flatten {
     fn descriptor(&self) -> OperationDescriptor {
-        descriptor(
-            FLATTEN,
-            "a collection of collections as one collection, each item named for both",
-            vec![port("collections", ArtifactKind::Files)],
-            port("collection", ArtifactKind::Files),
-            empty_schema(),
-        )
+        Contract {
+            name: FLATTEN,
+            revision: 1,
+            summary: "a collection of collections as one collection, each item named for both",
+            inputs: vec![Port::new("collections", ArtifactKind::Files)],
+            output: Port::new("collection", ArtifactKind::Files),
+            reproducibility: Reproducibility::Deterministic,
+            isolation: Isolation::Any,
+        }
+        .without_parameters()
     }
     fn check(&self, params: &Value) -> Result<(), String> {
         no_params(params)
@@ -169,25 +174,25 @@ pub struct SplitParams {
     pub side: TaskSide,
 }
 
-fn split_params(value: &Value) -> Result<SplitParams, String> {
-    serde_json::from_value(value.clone()).map_err(|e| e.to_string())
-}
-
 /// The `task.split` operation.
 pub struct Split;
 
 impl OperationSpec for Split {
     fn descriptor(&self) -> OperationDescriptor {
-        descriptor(
-            SPLIT,
-            "one side of a split of tasks, a held-out task that repeats a trained one dropped",
-            vec![port("tasks", ArtifactKind::Files)],
-            port("tasks", ArtifactKind::Files),
-            serde_json::to_value(schema_for!(SplitParams)).unwrap_or(Value::Null),
-        )
+        Contract {
+            name: SPLIT,
+            revision: 1,
+            summary:
+                "one side of a split of tasks, a held-out task that repeats a trained one dropped",
+            inputs: vec![Port::new("tasks", ArtifactKind::Files)],
+            output: Port::new("tasks", ArtifactKind::Files),
+            reproducibility: Reproducibility::Deterministic,
+            isolation: Isolation::Any,
+        }
+        .describe::<SplitParams>()
     }
     fn check(&self, params: &Value) -> Result<(), String> {
-        let p = split_params(params)?;
+        let p = crate::registry::params::<SplitParams>(params)?;
         if !(1..=99).contains(&p.percent) {
             return Err("percent is between 1 and 99".into());
         }
@@ -204,7 +209,7 @@ impl Execute for Split {
     }
 
     fn execute(&self, call: &Call<'_>) -> Result<Outcome, String> {
-        let p = split_params(call.params)?;
+        let p = params::<SplitParams>(call.params)?;
         let view = call
             .inputs
             .get("tasks")
@@ -318,10 +323,6 @@ pub struct AnchorDraw {
     pub count: usize,
 }
 
-fn anchor_params(value: &Value) -> Result<AnchorParams, String> {
-    serde_json::from_value(value.clone()).map_err(|e| e.to_string())
-}
-
 /// The item an anchor task is: named by its content.
 fn anchor_id(task: &Task) -> String {
     format!("anchor--{}", &task.task.id.hex()[..16])
@@ -380,26 +381,24 @@ pub struct Anchor;
 
 impl OperationSpec for Anchor {
     fn descriptor(&self) -> OperationDescriptor {
-        descriptor(
-            ANCHOR,
-            "retention tasks built by code, arithmetic and format with computed references",
-            vec![
-                Port {
-                    optional: true,
-                    ..port("dataset", ArtifactKind::Dataset)
-                },
-                Port {
-                    optional: true,
-                    ..port("baseline", ArtifactKind::Files)
-                },
+        Contract {
+            name: ANCHOR,
+            revision: 1,
+            summary:
+                "retention tasks built by code, arithmetic and format with computed references",
+            inputs: vec![
+                Port::new("dataset", ArtifactKind::Dataset).optional(),
+                Port::new("baseline", ArtifactKind::Files).optional(),
             ],
-            port("tasks", ArtifactKind::Files),
-            serde_json::to_value(schema_for!(AnchorParams)).unwrap_or(Value::Null),
-        )
+            output: Port::new("tasks", ArtifactKind::Files),
+            reproducibility: Reproducibility::Deterministic,
+            isolation: Isolation::Any,
+        }
+        .describe::<AnchorParams>()
     }
 
     fn check(&self, params: &Value) -> Result<(), String> {
-        let p = anchor_params(params)?;
+        let p = crate::registry::params::<AnchorParams>(params)?;
         match (p.count, p.replay_share) {
             (Some(0), None) => return Err("count is at least 1".into()),
             (Some(_), Some(_)) => {
@@ -456,13 +455,13 @@ impl OperationSpec for Anchor {
     }
 
     fn files(&self, params: &Value) -> Vec<String> {
-        anchor_params(params)
+        crate::registry::params::<AnchorParams>(params)
             .map(|p| vec![p.catalogue])
             .unwrap_or_default()
     }
 
     fn check_files(&self, params: &Value, files: &BTreeMap<String, String>) -> Vec<String> {
-        let Ok(p) = anchor_params(params) else {
+        let Ok(p) = crate::registry::params::<AnchorParams>(params) else {
             return Vec::new();
         };
         let Some(text) = files.get(&p.catalogue) else {
@@ -494,7 +493,7 @@ impl Execute for Anchor {
     }
 
     fn execute(&self, call: &Call<'_>) -> Result<Outcome, String> {
-        let p = anchor_params(call.params)?;
+        let p = params::<AnchorParams>(call.params)?;
         let text = call
             .files
             .get(&p.catalogue)

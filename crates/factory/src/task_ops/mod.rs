@@ -55,7 +55,6 @@ use std::sync::Arc;
 use serde::Serialize;
 use splinter_core::annotation::Annotation;
 use splinter_core::experience::Experience;
-use splinter_core::factory::operation::{ArtifactKind, Port};
 use splinter_sandbox::runtime::RuntimeRegistry;
 use splinter_sandbox::{Limits, ProcessSandbox, RuntimeEnvironment, Sandbox};
 use splinter_store::sources::SourceStore;
@@ -140,15 +139,6 @@ pub(crate) fn read_attempts(dir: &Path) -> Result<Vec<Attempt>, String> {
         });
     }
     Ok(attempts)
-}
-
-fn port(name: &str, kind: ArtifactKind, many: bool) -> Port {
-    Port {
-        name: name.into(),
-        kind,
-        many,
-        optional: false,
-    }
 }
 
 fn write(path: &Path, value: &impl Serialize) -> Result<(), String> {

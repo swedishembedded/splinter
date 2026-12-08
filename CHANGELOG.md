@@ -12,6 +12,9 @@ What is versioned: the `splinter` command line and its machine configuration fil
 
 ## [Unreleased]
 
+### Changed (BREAKING, SDK: an operation's contract is stated one way)
+- `splinter_sdk::factory::ops::params` is `splinter_sdk::factory::registry::params`, beside the new `registry::Contract` (an operation's name, revision, summary, ports, reproducibility and isolation, made into its descriptor with the parameter schema generated from the parameters' type) and `registry::no_params`. `splinter_core::factory::operation::Port` gains `Port::new(name, kind)`, `.many()` and `.optional()`. Every built-in operation states its contract through them; no descriptor changes. **Migration**: import `params` from `registry`.
+
 ### Removed (BREAKING, SDK: the dataset build flag parsers)
 - `splinter_sdk::datasets::{parse_strip, StripPolicy, parse_strength, parse_reward_metric}` parsed the text of retired `dataset build` flags and had no caller (decision 0001 in `.agents/decisions/`). **Migration**: state the value directly: `Strip::All`, `Strip::Keep(kinds)`, `Strip::Mix { keep_fraction: Fraction::new(f)?, seed }`, a `Strength` variant, a `(name, weight)` pair in `RewardOptions::reward_metrics`. `parse_advantage` stays.
 

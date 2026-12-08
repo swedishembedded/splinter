@@ -22,12 +22,13 @@
 //! among the rejected items and left out up front, decided from the
 //! calibration and the task's kind and never from an outcome.
 
-use schemars::{schema_for, JsonSchema};
+use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use splinter_core::experience::Task;
+use splinter_core::factory::execution::Isolation;
 use splinter_core::factory::items::{Item, ItemIndex, Rejection, ITEMS_FILE};
-use splinter_core::factory::operation::{ArtifactKind, OperationDescriptor, Port};
+use splinter_core::factory::operation::{ArtifactKind, OperationDescriptor, Port, Reproducibility};
 use splinter_eval::verifiers::calibration::DEFAULT_MIN_PRECISION;
 use splinter_knowledge::tasks::VerifierKind;
 
@@ -36,8 +37,8 @@ use super::TASK_FILE;
 use crate::collection_ops::link;
 use crate::execute::{Call, Execute, Outcome};
 use crate::judge_ops::{read_calibration, CALIBRATION_FILE, UNCALIBRATED_FILE};
-use crate::knowledge_ops::{descriptor, port, read_index, write};
-use crate::registry::OperationSpec;
+use crate::knowledge_ops::{read_index, write};
+use crate::registry::{params, Contract, OperationSpec};
 
 /// `task.gradable`.
 pub const GRADABLE: &str = "task.gradable";
@@ -56,32 +57,30 @@ pub struct GradableParams {
     pub min_precision: f64,
 }
 
-fn gradable_params(value: &Value) -> Result<GradableParams, String> {
-    serde_json::from_value(value.clone()).map_err(|e| e.to_string())
-}
-
 /// The `task.gradable` operation.
 pub struct Gradable;
 
 impl OperationSpec for Gradable {
     fn descriptor(&self) -> OperationDescriptor {
-        descriptor(
-            GRADABLE,
-            "the tasks an exam can grade: those code decides, and those a judge decides where it is precise on passes and on fails",
-            vec![
-                port("tasks", ArtifactKind::Files),
-                Port {
-                    optional: true,
-                    ..port("calibration", ArtifactKind::Files)
-                },
+        Contract {
+            name: GRADABLE,
+            revision: 1,
+            summary:
+                "the tasks an exam can grade: those code decides, and those a judge decides where \
+                it is precise on passes and on fails",
+            inputs: vec![
+                Port::new("tasks", ArtifactKind::Files),
+                Port::new("calibration", ArtifactKind::Files).optional(),
             ],
-            port("tasks", ArtifactKind::Files),
-            serde_json::to_value(schema_for!(GradableParams)).unwrap_or(Value::Null),
-        )
+            output: Port::new("tasks", ArtifactKind::Files),
+            reproducibility: Reproducibility::Deterministic,
+            isolation: Isolation::Any,
+        }
+        .describe::<GradableParams>()
     }
 
     fn check(&self, value: &Value) -> Result<(), String> {
-        let p = gradable_params(value)?;
+        let p = params::<GradableParams>(value)?;
         if !(0.0..=1.0).contains(&p.min_precision) {
             return Err(format!(
                 "min_precision {} is not in [0, 1]",
@@ -147,7 +146,7 @@ impl Execute for Gradable {
     }
 
     fn execute(&self, call: &Call<'_>) -> Result<Outcome, String> {
-        let p = gradable_params(call.params)?;
+        let p = params::<GradableParams>(call.params)?;
         let view = call
             .inputs
             .get("tasks")

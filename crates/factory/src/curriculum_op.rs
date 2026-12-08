@@ -18,17 +18,15 @@
 
 use std::collections::BTreeMap;
 
-use schemars::{schema_for, JsonSchema};
+use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use splinter_core::factory::execution::Isolation;
-use splinter_core::factory::operation::{
-    ArtifactKind, OperationDescriptor, Port, Reproducibility, OPERATION_SCHEMA,
-};
+use splinter_core::factory::operation::{ArtifactKind, OperationDescriptor, Port, Reproducibility};
 
 use crate::execute::{Call, Execute, Outcome};
 use crate::online::frontier::Posterior;
-use crate::registry::OperationSpec;
+use crate::registry::{params, Contract, OperationSpec};
 use crate::run::rollout::trials_of;
 use crate::run::tasks::tasks_of;
 
@@ -73,41 +71,26 @@ pub struct SelectParams {
 /// `tasks.select`.
 pub struct Select;
 
-fn port(name: &str, kind: ArtifactKind, many: bool) -> Port {
-    Port {
-        name: name.into(),
-        kind,
-        many,
-        optional: false,
-    }
-}
-
-fn params(value: &Value) -> Result<SelectParams, String> {
-    serde_json::from_value(value.clone()).map_err(|e| e.to_string())
-}
-
 impl OperationSpec for Select {
     fn descriptor(&self) -> OperationDescriptor {
-        OperationDescriptor {
-            schema: OPERATION_SCHEMA.into(),
-            name: SELECT.into(),
+        Contract {
+            name: SELECT,
             revision: 1,
             summary:
-                "the tasks attempts show a model can just learn, strongest learning signal first"
-                    .into(),
+                "the tasks attempts show a model can just learn, strongest learning signal first",
             inputs: vec![
-                port("tasks", ArtifactKind::Tasks, false),
-                port("attempts", ArtifactKind::Attempts, true),
+                Port::new("tasks", ArtifactKind::Tasks),
+                Port::new("attempts", ArtifactKind::Attempts).many(),
             ],
-            outputs: vec![port("selected", ArtifactKind::Files, false)],
-            parameters: serde_json::to_value(schema_for!(SelectParams)).unwrap_or(Value::Null),
+            output: Port::new("selected", ArtifactKind::Files),
             reproducibility: Reproducibility::Deterministic,
             isolation: Isolation::Any,
         }
+        .describe::<SelectParams>()
     }
 
     fn check(&self, value: &Value) -> Result<(), String> {
-        let p = params(value)?;
+        let p = params::<SelectParams>(value)?;
         if !(0.0..=1.0).contains(&p.above) || !(0.0..=1.0).contains(&p.below) || p.above >= p.below
         {
             return Err(format!(
@@ -132,7 +115,7 @@ impl Execute for Select {
     }
 
     fn execute(&self, call: &Call<'_>) -> Result<Outcome, String> {
-        let p = params(call.params)?;
+        let p = params::<SelectParams>(call.params)?;
         let tasks = call.inputs["tasks"].first().ok_or("tasks is not bound")?;
         let collection = tasks_of(tasks).map_err(|e| e.to_string())?;
         let mut evidence: BTreeMap<String, Posterior> = BTreeMap::new();

@@ -22,18 +22,16 @@
 use std::collections::BTreeMap;
 use std::time::Duration;
 
-use schemars::{schema_for, JsonSchema};
+use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use splinter_agent::harness_call::{check, HarnessCall, HarnessReply};
 use splinter_core::factory::execution::Isolation;
-use splinter_core::factory::operation::{
-    ArtifactKind, OperationDescriptor, Port, Reproducibility, OPERATION_SCHEMA,
-};
+use splinter_core::factory::operation::{ArtifactKind, OperationDescriptor, Port, Reproducibility};
 
 use crate::agent_op::input_of;
 use crate::execute::{Call, Execute, Outcome};
-use crate::registry::OperationSpec;
+use crate::registry::{params, Contract, OperationSpec};
 
 /// The operation's name.
 pub const HARNESS: &str = "harness";
@@ -70,37 +68,32 @@ pub struct HarnessParams {
 /// The `harness` operation.
 pub struct HarnessOp;
 
-fn params(value: &Value) -> Result<HarnessParams, String> {
-    serde_json::from_value(value.clone()).map_err(|e| e.to_string())
-}
-
 impl OperationSpec for HarnessOp {
     fn descriptor(&self) -> OperationDescriptor {
-        OperationDescriptor {
-            schema: OPERATION_SCHEMA.into(),
-            name: HARNESS.into(),
+        Contract {
+            name: HARNESS,
             revision: 1,
-            summary: "a sven harness run over the stage's files, for its returned value".into(),
+            summary: "a sven harness run over the stage's files, for its returned value",
             inputs: vec![Port {
                 name: "input".into(),
                 kind: ArtifactKind::Files,
                 many: true,
                 optional: true,
             }],
-            outputs: vec![Port {
+            output: Port {
                 name: "output".into(),
                 kind: ArtifactKind::Files,
                 many: false,
                 optional: false,
-            }],
-            parameters: serde_json::to_value(schema_for!(HarnessParams)).unwrap_or(Value::Null),
+            },
             reproducibility: Reproducibility::Nondeterministic,
             isolation: Isolation::Any,
         }
+        .describe::<HarnessParams>()
     }
 
     fn check(&self, value: &Value) -> Result<(), String> {
-        let p = params(value)?;
+        let p = params::<HarnessParams>(value)?;
         if !p.inputs.is_object() {
             return Err("inputs is an object of the harness's inputs".into());
         }
@@ -117,15 +110,19 @@ impl OperationSpec for HarnessOp {
     }
 
     fn model_roles(&self, value: &Value) -> Vec<String> {
-        params(value).map(|p| vec![p.model]).unwrap_or_default()
+        params::<HarnessParams>(value)
+            .map(|p| vec![p.model])
+            .unwrap_or_default()
     }
 
     fn files(&self, value: &Value) -> Vec<String> {
-        params(value).map(|p| vec![p.harness]).unwrap_or_default()
+        params::<HarnessParams>(value)
+            .map(|p| vec![p.harness])
+            .unwrap_or_default()
     }
 
     fn check_files(&self, value: &Value, files: &BTreeMap<String, String>) -> Vec<String> {
-        let Ok(p) = params(value) else {
+        let Ok(p) = params::<HarnessParams>(value) else {
             return Vec::new();
         };
         match files.get(&p.harness).map(|yaml| check(yaml)) {
@@ -145,7 +142,7 @@ impl Execute for HarnessOp {
     }
 
     fn execute(&self, call: &Call<'_>) -> Result<Outcome, String> {
-        let p = params(call.params)?;
+        let p = params::<HarnessParams>(call.params)?;
         let model = call
             .models
             .get(&p.model)
