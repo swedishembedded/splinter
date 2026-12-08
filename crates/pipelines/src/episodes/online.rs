@@ -37,8 +37,6 @@
 //! with, until the trainer replays the sampler's support.
 
 use std::path::PathBuf;
-use std::sync::mpsc;
-use std::time::Duration;
 
 use splinter_agent::CancelToken;
 use splinter_core::digest::Digest;
@@ -52,6 +50,7 @@ use splinter_factory::online::seams::{
     ExecutorError, FinishedRollout, OnlineRollouts, RolloutEnd, RolloutExecutor, RolloutRequest,
     RolloutsRequest, RunClock, SystemRunClock,
 };
+use splinter_factory::online::threads::RolloutThreads;
 use splinter_orchestrator::context::Context;
 
 use super::attempt::{self, Capture, Done, Planned};
@@ -319,15 +318,11 @@ impl Shared<'_> {
     }
 }
 
-/// The online run's executor: rollouts on threads of `scope`, their ends on
-/// one channel.
+/// The online run's executor: practice episodes on the threads of a
+/// [`RolloutThreads`].
 pub struct OnlineEpisodes<'s, 'c> {
-    scope: &'s std::thread::Scope<'s, 'c>,
+    threads: RolloutThreads<'s, 'c>,
     shared: &'c Shared<'c>,
-    clock: &'c dyn RunClock,
-    sender: mpsc::Sender<RolloutEnd>,
-    ends: mpsc::Receiver<RolloutEnd>,
-    running: usize,
 }
 
 impl RolloutExecutor for OnlineEpisodes<'_, '_> {
@@ -346,34 +341,12 @@ impl RolloutExecutor for OnlineEpisodes<'_, '_> {
                     request.task
                 ))
             })?;
-        let sender = self.sender.clone();
-        self.running += 1;
-        self.scope.spawn(move || {
-            if let Some(end) = shared.rollout(&request, task) {
-                // The receiver outlives every rollout of the scope.
-                let _ = sender.send(end);
-            }
-        });
+        self.threads.spawn(move || shared.rollout(&request, task));
         Ok(())
     }
 
     fn wait(&mut self, until_ms: u64) -> Result<Vec<RolloutEnd>, ExecutorError> {
-        let left = Duration::from_millis(until_ms.saturating_sub(self.clock.now_ms()));
-        let mut ended = Vec::new();
-        if self.running == 0 {
-            std::thread::sleep(left);
-            return Ok(ended);
-        }
-        match self.ends.recv_timeout(left) {
-            Ok(end) => ended.push(end),
-            Err(mpsc::RecvTimeoutError::Timeout) => return Ok(ended),
-            Err(mpsc::RecvTimeoutError::Disconnected) => {
-                return Err(ExecutorError("the rollouts' channel closed".into()))
-            }
-        }
-        ended.extend(self.ends.try_iter());
-        self.running -= ended.len();
-        Ok(ended)
+        self.threads.wait(until_ms)
     }
 
     fn cancel(&mut self) {
@@ -465,14 +438,9 @@ pub fn run_online_resolving<R>(
     };
     let shared = &shared;
     Ok(std::thread::scope(|scope| {
-        let (sender, ends) = mpsc::channel();
         let mut executor = OnlineEpisodes {
-            scope,
+            threads: RolloutThreads::new(scope, clock),
             shared,
-            clock,
-            sender,
-            ends,
-            running: 0,
         };
         let out = body(&mut executor);
         executor.cancel();

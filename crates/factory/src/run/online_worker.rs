@@ -37,8 +37,6 @@
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::mpsc;
-use std::time::Duration;
 
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
@@ -59,8 +57,9 @@ use crate::backend::{Batch, ExecutionBackend};
 use crate::online::rollout::{rollout_of, Sessions};
 use crate::online::seams::{
     ExecutorError, FinishedRollout, OnlineRollouts, RolloutEnd, RolloutExecutor, RolloutRequest,
-    RolloutsRequest, RunClock, SystemRunClock,
+    RolloutsRequest, SystemRunClock,
 };
+use crate::online::threads::RolloutThreads;
 use crate::plan::PlannedStage;
 use crate::recipe::ModelRef;
 
@@ -453,15 +452,11 @@ fn attempts(dir: &Path) -> Vec<(u32, PathBuf)> {
     found
 }
 
-/// The executor of one `run`: rollouts on threads of `scope`, their ends on
-/// one channel.
+/// The executor of one `run`: rollouts on the threads of a
+/// [`RolloutThreads`].
 struct WorkerExecutor<'s, 'c, 'w, 'a, 'r> {
-    scope: &'s std::thread::Scope<'s, 'c>,
+    threads: RolloutThreads<'s, 'c>,
     shared: &'c Shared<'w, 'a, 'r>,
-    clock: &'c dyn RunClock,
-    sender: mpsc::Sender<RolloutEnd>,
-    ends: mpsc::Receiver<RolloutEnd>,
-    running: usize,
 }
 
 impl RolloutExecutor for WorkerExecutor<'_, '_, '_, '_, '_> {
@@ -484,34 +479,12 @@ impl RolloutExecutor for WorkerExecutor<'_, '_, '_, '_, '_> {
             )));
         }
         let shared = self.shared;
-        let sender = self.sender.clone();
-        self.running += 1;
-        self.scope.spawn(move || {
-            if let Some(end) = shared.rollout(&request) {
-                // The receiver outlives every rollout of the scope.
-                let _ = sender.send(end);
-            }
-        });
+        self.threads.spawn(move || shared.rollout(&request));
         Ok(())
     }
 
     fn wait(&mut self, until_ms: u64) -> Result<Vec<RolloutEnd>, ExecutorError> {
-        let left = Duration::from_millis(until_ms.saturating_sub(self.clock.now_ms()));
-        let mut ended = Vec::new();
-        if self.running == 0 {
-            std::thread::sleep(left);
-            return Ok(ended);
-        }
-        match self.ends.recv_timeout(left) {
-            Ok(end) => ended.push(end),
-            Err(mpsc::RecvTimeoutError::Timeout) => return Ok(ended),
-            Err(mpsc::RecvTimeoutError::Disconnected) => {
-                return Err(ExecutorError("the rollouts' channel closed".into()))
-            }
-        }
-        ended.extend(self.ends.try_iter());
-        self.running -= ended.len();
-        Ok(ended)
+        self.threads.wait(until_ms)
     }
 
     fn cancel(&mut self) {
@@ -565,14 +538,9 @@ impl OnlineRollouts for WorkerRollouts<'_, '_> {
             .collect();
         let shared = &shared;
         std::thread::scope(|scope| {
-            let (sender, ends) = mpsc::channel();
             let mut executor = WorkerExecutor {
-                scope,
+                threads: RolloutThreads::new(scope, &SystemRunClock),
                 shared,
-                clock: &SystemRunClock,
-                sender,
-                ends,
-                running: 0,
             };
             body(&mut executor, &ids);
             executor.cancel();
