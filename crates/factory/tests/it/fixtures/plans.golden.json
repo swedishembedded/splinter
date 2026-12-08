@@ -1,0 +1,5507 @@
+{
+  "operations": {
+    "agent": {
+      "descriptor": {
+        "inputs": [
+          {
+            "kind": "files",
+            "many": true,
+            "name": "input"
+          }
+        ],
+        "isolation": "any",
+        "name": "agent",
+        "outputs": [
+          {
+            "kind": "files",
+            "name": "output"
+          }
+        ],
+        "parameters": {
+          "$schema": "https://json-schema.org/draft/2020-12/schema",
+          "additionalProperties": false,
+          "description": "`agent`'s parameters.",
+          "properties": {
+            "deadline_seconds": {
+              "default": 300,
+              "description": "How long one call may take, every correction included, in seconds.",
+              "format": "uint64",
+              "minimum": 0,
+              "type": "integer"
+            },
+            "instruction": {
+              "description": "The instruction file (Markdown), relative to the task repository.",
+              "type": "string"
+            },
+            "max_output_tokens": {
+              "default": null,
+              "description": "Output tokens one call may generate.",
+              "format": "uint64",
+              "minimum": 0,
+              "type": [
+                "integer",
+                "null"
+              ]
+            },
+            "model": {
+              "description": "The model role.",
+              "type": "string"
+            },
+            "output_schema": {
+              "description": "The JSON Schema file the reply must satisfy.",
+              "type": "string"
+            },
+            "repairs": {
+              "default": 2,
+              "description": "Replies outside the schema sent back for correction.",
+              "format": "uint32",
+              "minimum": 0,
+              "type": "integer"
+            },
+            "role": {
+              "default": "You do exactly the task you are given, from the input you are given.",
+              "description": "Who the model is told it is.",
+              "type": "string"
+            }
+          },
+          "required": [
+            "instruction",
+            "output_schema",
+            "model"
+          ],
+          "title": "AgentParams",
+          "type": "object"
+        },
+        "reproducibility": "nondeterministic",
+        "revision": 1,
+        "schema": "splinter.operation/1",
+        "summary": "one bounded model call for a value of the stage's JSON Schema"
+      },
+      "traits": {
+        "computes": "agent 1",
+        "may_halt": false,
+        "sends_document_text": true
+      }
+    },
+    "answer.collect": {
+      "descriptor": {
+        "inputs": [
+          {
+            "kind": "files",
+            "name": "task"
+          },
+          {
+            "kind": "files",
+            "name": "calibration",
+            "optional": true
+          },
+          {
+            "kind": "model",
+            "name": "candidate",
+            "optional": true
+          },
+          {
+            "kind": "files",
+            "name": "completes",
+            "optional": true
+          }
+        ],
+        "isolation": "any",
+        "name": "answer.collect",
+        "outputs": [
+          {
+            "kind": "files",
+            "name": "answers"
+          }
+        ],
+        "parameters": {
+          "$defs": {
+            "Role": {
+              "description": "Who the answering model is.",
+              "oneOf": [
+                {
+                  "const": "student",
+                  "description": "The student: asked the instruction alone, closed-book.",
+                  "type": "string"
+                },
+                {
+                  "const": "teacher",
+                  "description": "The teacher: shown the evidence the task rests on beside the\ninstruction. Its verified answers are training data for a student; they\nsay nothing of what a student knows.",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "$schema": "https://json-schema.org/draft/2020-12/schema",
+          "additionalProperties": false,
+          "description": "`answer.collect`'s parameters.",
+          "properties": {
+            "attempts": {
+              "default": 1,
+              "description": "Answers per task.",
+              "format": "uint32",
+              "minimum": 0,
+              "type": "integer"
+            },
+            "deadline_seconds": {
+              "default": 300,
+              "description": "How long one answer may take, in seconds.",
+              "format": "uint64",
+              "minimum": 0,
+              "type": "integer"
+            },
+            "judge": {
+              "default": null,
+              "description": "The role of the model that grades what code cannot. It is another\nmodel than `model`, and the stage binds the `calibration` it was\nmeasured by.",
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "judge_both_outcomes": {
+              "default": false,
+              "description": "Whether the judge stands only when it reaches `min_precision` on\npasses and on fails both, abstaining on everything otherwise. An\nassessment sets it: a judge that stands on its fails alone leaves\nthe long correct answers it cannot credit undecided, and what is\ndecided then favours the arm that answers tersely.",
+              "type": "boolean"
+            },
+            "min_precision": {
+              "default": 0.9,
+              "description": "The precision, on its passes and on its fails, a judge's verdict\nneeds to stand; below it the judge abstains.",
+              "format": "double",
+              "type": "number"
+            },
+            "model": {
+              "description": "The answering model's role.",
+              "type": "string"
+            },
+            "open_book": {
+              "default": false,
+              "description": "Whether the model is shown the evidence the task rests on beside the\ninstruction (reading the document, not remembering it). A teacher is\nalways shown it; a student that is shown it is still a student, so its\nanswers are not a teacher's and a candidate may be asked this way.",
+              "type": "boolean"
+            },
+            "role": {
+              "$ref": "#/$defs/Role",
+              "default": "student",
+              "description": "Who the answering model is: `student` (the default) or `teacher`."
+            }
+          },
+          "required": [
+            "model"
+          ],
+          "title": "AnswerParams",
+          "type": "object"
+        },
+        "reproducibility": "nondeterministic",
+        "revision": 2,
+        "schema": "splinter.operation/1",
+        "summary": "a task answered in process by a student or a teacher and graded by its kind's verifiers, a calibrated judge among them"
+      },
+      "traits": {
+        "computes": "answer.collect 5",
+        "may_halt": false,
+        "sends_document_text": true
+      }
+    },
+    "attempt.collect": {
+      "descriptor": {
+        "inputs": [
+          {
+            "kind": "tasks",
+            "name": "tasks"
+          },
+          {
+            "kind": "attempts",
+            "many": true,
+            "name": "unsolved_by",
+            "optional": true
+          },
+          {
+            "kind": "attempts",
+            "many": true,
+            "name": "solved_by",
+            "optional": true
+          },
+          {
+            "kind": "files",
+            "name": "briefs",
+            "optional": true
+          },
+          {
+            "kind": "attempts",
+            "name": "continue_from",
+            "optional": true
+          }
+        ],
+        "isolation": "any",
+        "name": "attempt.collect",
+        "outputs": [
+          {
+            "kind": "attempts",
+            "name": "attempts"
+          }
+        ],
+        "parameters": {
+          "$defs": {
+            "Hint": {
+              "description": "What a hinted pass shows the model beside the task.",
+              "oneOf": [
+                {
+                  "const": "solution",
+                  "description": "The task's reference solution (`solution/solve.sh`).",
+                  "type": "string"
+                },
+                {
+                  "const": "brief",
+                  "description": "The task's brief in the stage's `briefs` input: knowledge, a plan of\nsubgoals, a teacher's notes ([`crate::hint`]).",
+                  "type": "string"
+                }
+              ]
+            },
+            "RunBudget": {
+              "description": "The bounds a budgeted run gives each trial.",
+              "properties": {
+                "completion_tokens": {
+                  "description": "Completion tokens a trial may spend.",
+                  "format": "uint64",
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                "turns": {
+                  "description": "Agent turns a trial may take.",
+                  "format": "uint64",
+                  "minimum": 0,
+                  "type": "integer"
+                }
+              },
+              "required": [
+                "completion_tokens",
+                "turns"
+              ],
+              "type": "object"
+            },
+            "Sampling": {
+              "additionalProperties": false,
+              "description": "How every request of an agent's run samples.",
+              "properties": {
+                "temperature": {
+                  "description": "The temperature, 0 to 2.",
+                  "format": "double",
+                  "type": [
+                    "number",
+                    "null"
+                  ]
+                },
+                "top_k": {
+                  "description": "The most probable tokens kept, at least 1.",
+                  "format": "uint32",
+                  "minimum": 0,
+                  "type": [
+                    "integer",
+                    "null"
+                  ]
+                },
+                "top_p": {
+                  "description": "The nucleus mass, above 0, at most 1.",
+                  "format": "double",
+                  "type": [
+                    "number",
+                    "null"
+                  ]
+                }
+              },
+              "type": "object"
+            },
+            "TimeoutPolicy": {
+              "description": "Whether a trial a time limit ended is graded on what the agent left, or\nexcluded from pass rates.",
+              "oneOf": [
+                {
+                  "const": "graded",
+                  "description": "Graded as it stands.",
+                  "type": "string"
+                },
+                {
+                  "const": "excluded",
+                  "description": "Left out of the denominators.",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "$schema": "https://json-schema.org/draft/2020-12/schema",
+          "additionalProperties": false,
+          "description": "`attempt.collect`: agents attempt tasks, every attempt graded.",
+          "properties": {
+            "agent": {
+              "description": "The agent adapter.",
+              "type": "string"
+            },
+            "args": {
+              "default": [],
+              "description": "The agent's own arguments, passed as they are.",
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            "attempts": {
+              "default": 1,
+              "description": "Attempts per task.",
+              "format": "uint32",
+              "minimum": 0,
+              "type": "integer"
+            },
+            "budget": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/RunBudget"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "description": "The per-trial budget."
+            },
+            "concurrency": {
+              "default": 1,
+              "description": "Attempts run at once.",
+              "format": "uint32",
+              "minimum": 0,
+              "type": "integer"
+            },
+            "environment": {
+              "description": "The environment file.",
+              "type": "string"
+            },
+            "environment_variables": {
+              "additionalProperties": {
+                "type": "string"
+              },
+              "default": {},
+              "description": "Environment variables for the agent: a literal, or `env:NAME`.",
+              "type": "object"
+            },
+            "files": {
+              "default": [],
+              "description": "Files the arguments refer to, pinned into the run.",
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            "harness": {
+              "default": null,
+              "description": "A sven harness every attempt runs in place of the agent's own\nconversation, given the task's instruction as its `task` input.",
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "hint": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/Hint"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "description": "A hinted pass ([`crate::hint`])."
+            },
+            "interactive": {
+              "default": false,
+              "description": "Played by people (`splinter play`), never run unattended.",
+              "type": "boolean"
+            },
+            "model": {
+              "default": null,
+              "description": "The model role, unless the agent brings its own model.",
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "retries": {
+              "default": 2,
+              "description": "Extra physical attempts a slot may take when the infrastructure\ndecided its attempt.",
+              "format": "uint32",
+              "minimum": 0,
+              "type": "integer"
+            },
+            "sampling": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/Sampling"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "description": "How the agent samples, translated to its flags after `args`."
+            },
+            "seed": {
+              "description": "The seed attempt seeds are drawn from.",
+              "format": "uint64",
+              "minimum": 0,
+              "type": "integer"
+            },
+            "system_prompt": {
+              "default": null,
+              "description": "A system prompt file appended to the agent's own.",
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "tasks": {
+              "default": [],
+              "description": "Only these task ids.",
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            "thinking": {
+              "default": null,
+              "description": "Whether the model reasons before it answers, made into the agent's\nconfiguration (`agent_config`).",
+              "type": [
+                "boolean",
+                "null"
+              ]
+            },
+            "timeout_policy": {
+              "$ref": "#/$defs/TimeoutPolicy",
+              "default": "graded",
+              "description": "The timeout policy of its tasks."
+            }
+          },
+          "required": [
+            "agent",
+            "environment",
+            "seed"
+          ],
+          "title": "AttemptParams",
+          "type": "object"
+        },
+        "reproducibility": "nondeterministic",
+        "revision": 1,
+        "schema": "splinter.operation/1",
+        "summary": "agents attempt tasks; every attempt graded by the one classifier"
+      },
+      "traits": {
+        "computes": null,
+        "may_halt": false,
+        "sends_document_text": false
+      }
+    },
+    "attempt.import": {
+      "descriptor": {
+        "inputs": [
+          {
+            "kind": "tasks",
+            "name": "tasks"
+          },
+          {
+            "kind": "files",
+            "many": true,
+            "name": "jobs"
+          }
+        ],
+        "isolation": "any",
+        "name": "attempt.import",
+        "outputs": [
+          {
+            "kind": "attempts",
+            "name": "attempts"
+          }
+        ],
+        "parameters": {
+          "$schema": "https://json-schema.org/draft/2020-12/schema",
+          "additionalProperties": false,
+          "description": "`attempt.import`: the trials of Harbor jobs run elsewhere, as attempts\nof the pinned tasks, running nothing ([`crate::run::import`]).",
+          "properties": {
+            "model_label": {
+              "default": null,
+              "description": "The model the jobs' trials ran on, recorded on each trial as given.\nNot a role: nothing is served, and Harbor records only the agent's\nown model name, which may be a gateway's alias. Without it, Harbor's\n`provider/name`.",
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "tasks": {
+              "default": [],
+              "description": "Only these task ids.",
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            }
+          },
+          "title": "ImportParams",
+          "type": "object"
+        },
+        "reproducibility": "deterministic",
+        "revision": 1,
+        "schema": "splinter.operation/1",
+        "summary": "the trials of Harbor jobs run elsewhere, matched to the pinned tasks and graded by the one classifier; runs nothing"
+      },
+      "traits": {
+        "computes": null,
+        "may_halt": false,
+        "sends_document_text": false
+      }
+    },
+    "attempts.failures": {
+      "descriptor": {
+        "inputs": [
+          {
+            "kind": "tasks",
+            "name": "tasks"
+          },
+          {
+            "kind": "attempts",
+            "many": true,
+            "name": "attempts"
+          }
+        ],
+        "isolation": "any",
+        "name": "attempts.failures",
+        "outputs": [
+          {
+            "kind": "files",
+            "name": "failures"
+          }
+        ],
+        "parameters": {
+          "$schema": "https://json-schema.org/draft/2020-12/schema",
+          "additionalProperties": false,
+          "description": "`attempts.failures`' parameters.",
+          "properties": {
+            "include_solved": {
+              "default": false,
+              "description": "Also the tasks another attempt solved: a task with a failed attempt is a failure, so a policy\nthat solves a task one time in two is continued from its other failures as well.",
+              "type": "boolean"
+            },
+            "transcript_bytes": {
+              "default": 24576,
+              "description": "The longest condensed attempt, in bytes.",
+              "format": "uint",
+              "minimum": 0,
+              "type": "integer"
+            }
+          },
+          "title": "FailuresParams",
+          "type": "object"
+        },
+        "reproducibility": "deterministic",
+        "revision": 1,
+        "schema": "splinter.operation/1",
+        "summary": "the tasks attempt stages left unsolved, with the last failed attempt"
+      },
+      "traits": {
+        "computes": "attempts.failures 1",
+        "may_halt": false,
+        "sends_document_text": false
+      }
+    },
+    "collection.flatten": {
+      "descriptor": {
+        "inputs": [
+          {
+            "kind": "files",
+            "name": "collections"
+          }
+        ],
+        "isolation": "any",
+        "name": "collection.flatten",
+        "outputs": [
+          {
+            "kind": "files",
+            "name": "collection"
+          }
+        ],
+        "parameters": {
+          "additionalProperties": false,
+          "type": "object"
+        },
+        "reproducibility": "deterministic",
+        "revision": 1,
+        "schema": "splinter.operation/1",
+        "summary": "a collection of collections as one collection, each item named for both"
+      },
+      "traits": {
+        "computes": "collection.flatten 1",
+        "may_halt": false,
+        "sends_document_text": false
+      }
+    },
+    "dataset.export": {
+      "descriptor": {
+        "inputs": [
+          {
+            "kind": "dataset",
+            "name": "dataset"
+          }
+        ],
+        "isolation": "any",
+        "name": "dataset.export",
+        "outputs": [
+          {
+            "kind": "files",
+            "name": "export"
+          }
+        ],
+        "parameters": {
+          "$schema": "https://json-schema.org/draft/2020-12/schema",
+          "additionalProperties": false,
+          "description": "`dataset.export`'s parameters.",
+          "properties": {
+            "formats": {
+              "default": [
+                "messages-jsonl",
+                "alpaca",
+                "sharegpt",
+                "text-jsonl"
+              ],
+              "description": "The formats to write: `messages-jsonl` (OpenAI chat messages),\n`alpaca` (instruction, input, output), `sharegpt` (conversations\nof from and value) and `text-jsonl` (lines of `text`, the one format\na continued-pretraining dataset is held by). Every one when unset.",
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            }
+          },
+          "title": "ExportParams",
+          "type": "object"
+        },
+        "reproducibility": "deterministic",
+        "revision": 2,
+        "schema": "splinter.operation/1",
+        "summary": "a dataset as messages-jsonl, alpaca, sharegpt and text-jsonl files with a manifest and a card; never a training input"
+      },
+      "traits": {
+        "computes": "dataset.export 1",
+        "may_halt": false,
+        "sends_document_text": false
+      }
+    },
+    "dataset.extend": {
+      "descriptor": {
+        "inputs": [
+          {
+            "kind": "dataset",
+            "name": "base"
+          },
+          {
+            "kind": "dataset",
+            "name": "candidates"
+          }
+        ],
+        "isolation": "any",
+        "name": "dataset.extend",
+        "outputs": [
+          {
+            "kind": "dataset",
+            "name": "dataset"
+          }
+        ],
+        "parameters": {
+          "$schema": "https://json-schema.org/draft/2020-12/schema",
+          "additionalProperties": false,
+          "description": "`dataset.extend`: new records admitted into an existing dataset only as\nnew solutions of their task ([`crate::run::dataset_extend`]).",
+          "properties": {
+            "holdout_percent": {
+              "default": 10,
+              "description": "The share, in percent, of the tasks new to the base that are held out\n(as whole tasks). A task the base already has stays on its side.",
+              "format": "uint8",
+              "maximum": 255,
+              "minimum": 0,
+              "type": "integer"
+            },
+            "holdout_seed": {
+              "description": "The seed the held-out draw of a new task is made by; keep the base's.",
+              "format": "uint64",
+              "minimum": 0,
+              "type": "integer"
+            },
+            "ignore_call_arguments": {
+              "default": [],
+              "description": "Argument names left out when two solutions' tool calls are compared:\nthe free text a call carries beside what it does (a stated intent).",
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            "per_task": {
+              "default": 4,
+              "description": "The most records a task has in the result, the base's included.",
+              "format": "uint",
+              "minimum": 0,
+              "type": "integer"
+            },
+            "target": {
+              "description": "The model role the dataset is for.",
+              "type": "string"
+            },
+            "task_prefixes": {
+              "default": [],
+              "description": "Prefixes taken off a record's task id (its `metadata.task`, or its `metadata.group` when it has no task)\nto make the key two datasets compare tasks by: records written from a benchmark and records projected from a\nrun name one task in different ways (`swedishembedded/vim-001-x`, `train/001-x`). A prefix is taken off\nrepeatedly, in the order given, until none applies.",
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            }
+          },
+          "required": [
+            "target",
+            "holdout_seed"
+          ],
+          "title": "ExtendDatasetParams",
+          "type": "object"
+        },
+        "reproducibility": "deterministic",
+        "revision": 1,
+        "schema": "splinter.operation/1",
+        "summary": "new verified records added to an existing dataset only when they are a new solution of their task, a task's side never changing"
+      },
+      "traits": {
+        "computes": null,
+        "may_halt": false,
+        "sends_document_text": false
+      }
+    },
+    "dataset.floor": {
+      "descriptor": {
+        "inputs": [
+          {
+            "kind": "dataset",
+            "name": "dataset"
+          }
+        ],
+        "isolation": "any",
+        "name": "dataset.floor",
+        "outputs": [
+          {
+            "kind": "files",
+            "name": "floor"
+          }
+        ],
+        "parameters": {
+          "$schema": "https://json-schema.org/draft/2020-12/schema",
+          "additionalProperties": false,
+          "description": "`dataset.floor`'s parameters.",
+          "properties": {
+            "min_records": {
+              "description": "The fewest supervised training records the dataset may hold, as a\ntraining stage's `min_records` states it.",
+              "format": "uint64",
+              "minimum": 0,
+              "type": "integer"
+            }
+          },
+          "required": [
+            "min_records"
+          ],
+          "title": "FloorParams",
+          "type": "object"
+        },
+        "reproducibility": "deterministic",
+        "revision": 1,
+        "schema": "splinter.operation/1",
+        "summary": "ends the run at its datasets when a dataset holds fewer training records than a floor"
+      },
+      "traits": {
+        "computes": "dataset.floor 1",
+        "may_halt": true,
+        "sends_document_text": false
+      }
+    },
+    "dataset.import": {
+      "descriptor": {
+        "inputs": [
+          {
+            "kind": "files",
+            "name": "records"
+          }
+        ],
+        "isolation": "any",
+        "name": "dataset.import",
+        "outputs": [
+          {
+            "kind": "dataset",
+            "name": "dataset"
+          }
+        ],
+        "parameters": {
+          "$schema": "https://json-schema.org/draft/2020-12/schema",
+          "additionalProperties": false,
+          "description": "`dataset.import`: training records made elsewhere, as a dataset\n([`crate::run::dataset_import`]).",
+          "properties": {
+            "max_block": {
+              "default": null,
+              "description": "The longest record, in the target's tokens, when bounded: a longer\none is excluded and listed.",
+              "format": "uint64",
+              "minimum": 0,
+              "type": [
+                "integer",
+                "null"
+              ]
+            },
+            "target": {
+              "description": "The model role the records are for.",
+              "type": "string"
+            },
+            "thinking": {
+              "default": false,
+              "description": "The records keep the target's reasoning (it is trained to reason\nbefore it answers); off: no-think mode, and a record that carries\nreasoning is refused.",
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "target"
+          ],
+          "title": "ImportDatasetParams",
+          "type": "object"
+        },
+        "reproducibility": "deterministic",
+        "revision": 1,
+        "schema": "splinter.operation/1",
+        "summary": "training records made elsewhere (a directory of train.jsonl and validation.jsonl), carried over unchanged as a dataset"
+      },
+      "traits": {
+        "computes": null,
+        "may_halt": false,
+        "sends_document_text": false
+      }
+    },
+    "dataset.project": {
+      "descriptor": {
+        "inputs": [
+          {
+            "kind": "attempts",
+            "many": true,
+            "name": "attempts",
+            "optional": true
+          },
+          {
+            "kind": "files",
+            "many": true,
+            "name": "answers",
+            "optional": true
+          },
+          {
+            "kind": "tasks",
+            "name": "tasks",
+            "optional": true
+          }
+        ],
+        "isolation": "any",
+        "name": "dataset.project",
+        "outputs": [
+          {
+            "kind": "dataset",
+            "name": "dataset"
+          }
+        ],
+        "parameters": {
+          "$defs": {
+            "Control": {
+              "description": "A negative control an SFT dataset is built as.",
+              "oneOf": [
+                {
+                  "const": "shuffled-requests",
+                  "description": "Each record's task request (its first user message) is the request of\nanother admitted task, by a derangement of the tasks drawn by the\nstage's seed; everything else is the record's own.",
+                  "type": "string"
+                }
+              ]
+            },
+            "MinStrength": {
+              "description": "The weakest verdict a projection of answers admits.",
+              "oneOf": [
+                {
+                  "const": "formal",
+                  "description": "What code decided: a formal comparison, an executed check. Never a\njudge's opinion.",
+                  "type": "string"
+                },
+                {
+                  "const": "judged",
+                  "description": "Also a calibrated judge's pass: an opinion measured precise enough\nto stand, whose record names the calibration.",
+                  "type": "string"
+                }
+              ]
+            },
+            "Prefer": {
+              "description": "Which admitted trials of a task an SFT dataset keeps when it keeps only\n`per_task` of them.",
+              "oneOf": [
+                {
+                  "const": "fewest-actions",
+                  "description": "The trials with the fewest actions, ties drawn by the stage's seed.",
+                  "type": "string"
+                },
+                {
+                  "const": "random",
+                  "description": "Trials drawn by the stage's seed.",
+                  "type": "string"
+                }
+              ]
+            },
+            "PreferenceOptions": {
+              "additionalProperties": false,
+              "description": "How a preference dataset pairs attempts.",
+              "properties": {
+                "pairs_per_task": {
+                  "default": null,
+                  "description": "The most pairs one task (by one policy) gives, drawn by the stage's\nseed when it has more; every pair when unset.",
+                  "format": "uint",
+                  "minimum": 0,
+                  "type": [
+                    "integer",
+                    "null"
+                  ]
+                }
+              },
+              "type": "object"
+            },
+            "RewardOptions": {
+              "additionalProperties": false,
+              "description": "How a policy-gradient dataset rewards an attempt beyond its grade.",
+              "properties": {
+                "penalties_percent": {
+                  "additionalProperties": {
+                    "format": "uint32",
+                    "minimum": 0,
+                    "type": "integer"
+                  },
+                  "default": {},
+                  "description": "Behaviour metrics of an attempt (`loop`: a loop watchdog ended it; `repeat_after_error`: the share of the\ncalls after a failed call that repeated it) and, for each, the percent of a pass's reward it costs the\nattempt at 1, whatever the attempt's outcome.",
+                  "type": "object"
+                }
+              },
+              "type": "object"
+            },
+            "Sessions": {
+              "description": "How a policy-gradient dataset writes an attempt's agent session.",
+              "oneOf": [
+                {
+                  "const": "per-call",
+                  "description": "One record per action (per model call), each in the context its call\nwas sent.",
+                  "type": "string"
+                },
+                {
+                  "const": "merged",
+                  "description": "One record per session when it is append-only and every action\ncarries its exact sampled tokens (every later prompt the earlier\nprompt, its sampled answer and the turns between): the shared context\nis forwarded once and, trained with `pack_answers`, the gradient is\nthe per-call records' under `loss_agg: token-sum` (`seq-mean` weighs\nsessions alike). A session that is not, or whose merged sequence is\nlonger than `max_block`, is written one record per action and counted\nunder why.",
+                  "type": "string"
+                }
+              ]
+            },
+            "Supervise": {
+              "description": "Which assistant actions of an SFT record are supervised.",
+              "oneOf": [
+                {
+                  "const": "all",
+                  "description": "Every action of the agent.",
+                  "type": "string"
+                },
+                {
+                  "const": "productive",
+                  "description": "Every action but one whose tool calls were all answered with an error:\nthat one stays in the context, unsupervised. The action that recovers\nand the final answer stay supervised.",
+                  "type": "string"
+                }
+              ]
+            },
+            "ValidationSplit": {
+              "additionalProperties": false,
+              "description": "How validation records are held out.",
+              "properties": {
+                "group_by": {
+                  "default": "task",
+                  "description": "Group records by this before splitting (`task`, `task_family`).",
+                  "type": "string"
+                },
+                "percent": {
+                  "description": "The fraction of groups held out, in percent.",
+                  "format": "uint32",
+                  "minimum": 0,
+                  "type": "integer"
+                }
+              },
+              "required": [
+                "percent"
+              ],
+              "type": "object"
+            }
+          },
+          "$schema": "https://json-schema.org/draft/2020-12/schema",
+          "additionalProperties": false,
+          "description": "`dataset.project`: training records projected from attempts.",
+          "properties": {
+            "admission": {
+              "default": "verified-success",
+              "description": "The admission rule of an SFT dataset.",
+              "type": "string"
+            },
+            "allow_empty": {
+              "default": false,
+              "description": "A dataset that projects no record is a valid, empty product instead of\na failure: for a dataset whose records may legitimately not exist,\nsuch as the base's own passes a trainer rehearses.",
+              "type": "boolean"
+            },
+            "control": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/Control"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "description": "Build the SFT dataset as a negative control (`shuffled-requests`)."
+            },
+            "max_block": {
+              "default": null,
+              "description": "The longest record, in the target's tokens, when bounded.",
+              "format": "uint64",
+              "minimum": 0,
+              "type": [
+                "integer",
+                "null"
+              ]
+            },
+            "min_strength": {
+              "$ref": "#/$defs/MinStrength",
+              "default": "formal",
+              "description": "The weakest verdict of answers a record may rest on (`formal`, the\ndefault, or `judged`)."
+            },
+            "objective": {
+              "default": "sft",
+              "description": "The objective (`sft`, `preference`, `feedback`, `policy-gradient`,\n`distill`, `retrieval`).",
+              "type": "string"
+            },
+            "per_task": {
+              "default": null,
+              "description": "The most admitted trials an SFT dataset keeps of one task; every one\nwhen unset. The others are excluded as `per_task_limit`.",
+              "format": "uint",
+              "minimum": 0,
+              "type": [
+                "integer",
+                "null"
+              ]
+            },
+            "prefer": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/Prefer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "description": "Which trials `per_task` keeps: `fewest-actions` (the default) or\n`random`."
+            },
+            "preference": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/PreferenceOptions"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "description": "How a preference dataset pairs attempts."
+            },
+            "projection": {
+              "default": "native-sft",
+              "description": "The projection of an SFT dataset.",
+              "type": "string"
+            },
+            "reward": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/RewardOptions"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "description": "How a policy-gradient dataset rewards an attempt beyond its grade."
+            },
+            "seed": {
+              "description": "The seed of the split and of every draw the projection makes.",
+              "format": "uint64",
+              "minimum": 0,
+              "type": "integer"
+            },
+            "sessions": {
+              "$ref": "#/$defs/Sessions",
+              "default": "per-call",
+              "description": "How a policy-gradient dataset writes an attempt's session:\n`per-call` (the default) or `merged`."
+            },
+            "supervise": {
+              "$ref": "#/$defs/Supervise",
+              "default": "all",
+              "description": "Which actions of an SFT record are supervised (`all`, `productive`)."
+            },
+            "target": {
+              "description": "The model role the records are for.",
+              "type": "string"
+            },
+            "thinking": {
+              "default": false,
+              "description": "Train the target to reason before it answers (off: no-think mode).",
+              "type": "boolean"
+            },
+            "validation": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/ValidationSplit"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "description": "How validation records are held out."
+            }
+          },
+          "required": [
+            "target",
+            "seed"
+          ],
+          "title": "ProjectParams",
+          "type": "object"
+        },
+        "reproducibility": "seeded",
+        "revision": 1,
+        "schema": "splinter.operation/1",
+        "summary": "project attempts, or answers made in process, into training records"
+      },
+      "traits": {
+        "computes": null,
+        "may_halt": false,
+        "sends_document_text": false
+      }
+    },
+    "dataset.rlvr": {
+      "descriptor": {
+        "inputs": [
+          {
+            "kind": "tasks",
+            "name": "tasks"
+          },
+          {
+            "kind": "attempts",
+            "many": true,
+            "name": "attempts"
+          }
+        ],
+        "isolation": "any",
+        "name": "dataset.rlvr",
+        "outputs": [
+          {
+            "kind": "files",
+            "name": "tasks"
+          }
+        ],
+        "parameters": {
+          "$schema": "https://json-schema.org/draft/2020-12/schema",
+          "additionalProperties": false,
+          "description": "`dataset.rlvr`'s parameters.",
+          "properties": {
+            "max_pass_rate": {
+              "default": null,
+              "description": "The highest pass rate kept; below 1 when unset.",
+              "format": "double",
+              "type": [
+                "number",
+                "null"
+              ]
+            },
+            "min_attempts": {
+              "default": 2,
+              "description": "The fewest counted attempts a task's pass rate may rest on.",
+              "format": "uint32",
+              "minimum": 0,
+              "type": "integer"
+            },
+            "min_pass_rate": {
+              "default": null,
+              "description": "The lowest pass rate kept; above 0 when unset.",
+              "format": "double",
+              "type": [
+                "number",
+                "null"
+              ]
+            }
+          },
+          "title": "RlvrParams",
+          "type": "object"
+        },
+        "reproducibility": "deterministic",
+        "revision": 1,
+        "schema": "splinter.operation/1",
+        "summary": "the tasks attempts solve only sometimes, as an executable collection"
+      },
+      "traits": {
+        "computes": "dataset.rlvr 1",
+        "may_halt": false,
+        "sends_document_text": false
+      }
+    },
+    "dataset.sessions": {
+      "descriptor": {
+        "inputs": [
+          {
+            "kind": "files",
+            "name": "sessions"
+          }
+        ],
+        "isolation": "any",
+        "name": "dataset.sessions",
+        "outputs": [
+          {
+            "kind": "dataset",
+            "name": "dataset"
+          }
+        ],
+        "parameters": {
+          "$defs": {
+            "SessionControl": {
+              "description": "A negative control a `dataset.sessions` stage makes in place of the real\ntraining records.",
+              "oneOf": [
+                {
+                  "const": "shuffled_targets",
+                  "description": "Every supervised action moved into another record's conversation:\nthe same actions learned, none where it was taken.",
+                  "type": "string"
+                }
+              ]
+            },
+            "SessionSide": {
+              "description": "Which side of a developer's sessions a `dataset.sessions` stage projects.",
+              "oneOf": [
+                {
+                  "const": "train",
+                  "description": "The sessions learned from.",
+                  "type": "string"
+                },
+                {
+                  "const": "development",
+                  "description": "The sessions measured during development.",
+                  "type": "string"
+                },
+                {
+                  "const": "exam",
+                  "description": "The sessions held for examination.",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "$schema": "https://json-schema.org/draft/2020-12/schema",
+          "additionalProperties": false,
+          "description": "`dataset.sessions`: a developer's recorded sven sessions as a supervised\ndataset of the agent's actions ([`crate::run::dataset_sessions`]).",
+          "properties": {
+            "control": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/SessionControl"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "description": "A negative control in place of the real training records; the\nvalidation records stay real."
+            },
+            "development_from": {
+              "default": null,
+              "description": "Sessions started at or after this UTC time (RFC 3339), and before\n`exam_from`, are on the development side.",
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "development_percent": {
+              "default": 0,
+              "description": "Share of projects, in percent, on the development side.",
+              "format": "uint8",
+              "maximum": 255,
+              "minimum": 0,
+              "type": "integer"
+            },
+            "exam_from": {
+              "default": null,
+              "description": "Sessions started at or after this UTC time (RFC 3339) are on the exam\nside.",
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "exam_percent": {
+              "default": 0,
+              "description": "Share of projects, in percent, on the exam side.",
+              "format": "uint8",
+              "maximum": 255,
+              "minimum": 0,
+              "type": "integer"
+            },
+            "max_block": {
+              "default": null,
+              "description": "The longest record, in the target's tokens, when bounded: a longer\nconversation is cut into windows that each keep its instruction.",
+              "format": "uint64",
+              "minimum": 0,
+              "type": [
+                "integer",
+                "null"
+              ]
+            },
+            "seed": {
+              "description": "The seed of the project hash that puts a session on its side.",
+              "format": "uint64",
+              "minimum": 0,
+              "type": "integer"
+            },
+            "side": {
+              "$ref": "#/$defs/SessionSide",
+              "description": "Which side's sessions the dataset holds."
+            },
+            "target": {
+              "description": "The model role the records are for.",
+              "type": "string"
+            },
+            "validation": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/SessionSide"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "description": "Which side's sessions are its validation records, when any."
+            },
+            "validation_records": {
+              "default": null,
+              "description": "The most validation records kept, a sample drawn by `seed`: scoring\nevery record of a long development window costs a training run hours.",
+              "format": "uint",
+              "minimum": 0,
+              "type": [
+                "integer",
+                "null"
+              ]
+            }
+          },
+          "required": [
+            "target",
+            "side",
+            "seed"
+          ],
+          "title": "SessionsDatasetParams",
+          "type": "object"
+        },
+        "reproducibility": "seeded",
+        "revision": 1,
+        "schema": "splinter.operation/1",
+        "summary": "a developer's recorded sven sessions as supervised records of the agent's good actions, one side of them"
+      },
+      "traits": {
+        "computes": null,
+        "may_halt": false,
+        "sends_document_text": false
+      }
+    },
+    "dataset.text": {
+      "descriptor": {
+        "inputs": [
+          {
+            "kind": "files",
+            "name": "documents"
+          }
+        ],
+        "isolation": "any",
+        "name": "dataset.text",
+        "outputs": [
+          {
+            "kind": "dataset",
+            "name": "dataset"
+          }
+        ],
+        "parameters": {
+          "$defs": {
+            "DocumentSplit": {
+              "additionalProperties": false,
+              "description": "How a text dataset holds documents out for validation.",
+              "properties": {
+                "percent": {
+                  "description": "The share of documents held out, in percent.",
+                  "format": "uint32",
+                  "minimum": 0,
+                  "type": "integer"
+                }
+              },
+              "required": [
+                "percent"
+              ],
+              "type": "object"
+            }
+          },
+          "$schema": "https://json-schema.org/draft/2020-12/schema",
+          "additionalProperties": false,
+          "description": "`dataset.text`: documents as a continued-pretraining dataset\n([`crate::run::dataset_text`]).",
+          "properties": {
+            "max_block": {
+              "default": null,
+              "description": "The longest record, in the target's tokens, when bounded: a document\nlonger than that is several records, cut at section, paragraph,\nsentence and last character boundaries, each within the bound and\ntogether the whole document.",
+              "format": "uint64",
+              "minimum": 0,
+              "type": [
+                "integer",
+                "null"
+              ]
+            },
+            "seed": {
+              "description": "The seed the held-out documents are drawn by.",
+              "format": "uint64",
+              "minimum": 0,
+              "type": "integer"
+            },
+            "target": {
+              "description": "The model role the records are for.",
+              "type": "string"
+            },
+            "validation": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/DocumentSplit"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "description": "How documents are held out for validation; none when unset. A\ndocument of a prepared corpus is held out with the family of its\neditions."
+            }
+          },
+          "required": [
+            "target",
+            "seed"
+          ],
+          "title": "TextDatasetParams",
+          "type": "object"
+        },
+        "reproducibility": "seeded",
+        "revision": 3,
+        "schema": "splinter.operation/1",
+        "summary": "documents as a continued-pretraining dataset, each text once, cut to fit a block"
+      },
+      "traits": {
+        "computes": null,
+        "may_halt": false,
+        "sends_document_text": false
+      }
+    },
+    "environment.build": {
+      "descriptor": {
+        "inputs": [
+          {
+            "kind": "files",
+            "name": "documents",
+            "optional": true
+          }
+        ],
+        "isolation": "any",
+        "name": "environment.build",
+        "outputs": [
+          {
+            "kind": "files",
+            "name": "environments"
+          }
+        ],
+        "parameters": {
+          "$schema": "https://json-schema.org/draft/2020-12/schema",
+          "additionalProperties": false,
+          "description": "`environment.build`'s parameters.",
+          "properties": {
+            "constraints": {
+              "default": [],
+              "description": "What every environment must respect.",
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            "environments": {
+              "default": 1,
+              "description": "The most environments to build.",
+              "format": "uint",
+              "minimum": 0,
+              "type": "integer"
+            },
+            "instances": {
+              "default": 1,
+              "description": "Instances of each split per environment.",
+              "format": "uint",
+              "minimum": 0,
+              "type": "integer"
+            },
+            "objective": {
+              "description": "The objective file (its text is the objective).",
+              "type": "string"
+            },
+            "seed": {
+              "description": "The seed every generator draws from.",
+              "format": "uint64",
+              "minimum": 0,
+              "type": "integer"
+            },
+            "sources": {
+              "default": [],
+              "description": "What the objective is drawn from, named for the record.",
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            }
+          },
+          "required": [
+            "objective",
+            "seed"
+          ],
+          "title": "BuildParams",
+          "type": "object"
+        },
+        "reproducibility": "seeded",
+        "revision": 1,
+        "schema": "splinter.operation/1",
+        "summary": "an objective compiled into admitted, executable training environments"
+      },
+      "traits": {
+        "computes": "environment.build 1",
+        "may_halt": false,
+        "sends_document_text": false
+      }
+    },
+    "environment.qualify": {
+      "descriptor": {
+        "inputs": [
+          {
+            "kind": "files",
+            "name": "environments"
+          },
+          {
+            "kind": "attempts",
+            "name": "attempts"
+          }
+        ],
+        "isolation": "any",
+        "name": "environment.qualify",
+        "outputs": [
+          {
+            "kind": "files",
+            "name": "environments"
+          }
+        ],
+        "parameters": {
+          "additionalProperties": false,
+          "type": "object"
+        },
+        "reproducibility": "deterministic",
+        "revision": 1,
+        "schema": "splinter.operation/1",
+        "summary": "built environments admitted once a base model's pass rate is in their band"
+      },
+      "traits": {
+        "computes": "environment.qualify 1",
+        "may_halt": false,
+        "sends_document_text": false
+      }
+    },
+    "evaluation": {
+      "descriptor": {
+        "inputs": [
+          {
+            "kind": "model",
+            "name": "candidate"
+          },
+          {
+            "kind": "tasks",
+            "name": "tasks",
+            "optional": true
+          }
+        ],
+        "isolation": "any",
+        "name": "evaluation",
+        "outputs": [
+          {
+            "kind": "evaluation",
+            "name": "evaluation"
+          }
+        ],
+        "parameters": {
+          "$defs": {
+            "Purpose": {
+              "description": "What an evaluation measures a candidate for, which a promotion requires.",
+              "oneOf": [
+                {
+                  "const": "target",
+                  "description": "What it was trained for: it must improve.",
+                  "type": "string"
+                },
+                {
+                  "const": "transfer",
+                  "description": "Tasks it was not trained on: the improvement must carry to them.",
+                  "type": "string"
+                },
+                {
+                  "const": "retention",
+                  "description": "What the baseline could already do: it must not be lost.",
+                  "type": "string"
+                }
+              ]
+            },
+            "RunBudget": {
+              "description": "The bounds a budgeted run gives each trial.",
+              "properties": {
+                "completion_tokens": {
+                  "description": "Completion tokens a trial may spend.",
+                  "format": "uint64",
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                "turns": {
+                  "description": "Agent turns a trial may take.",
+                  "format": "uint64",
+                  "minimum": 0,
+                  "type": "integer"
+                }
+              },
+              "required": [
+                "completion_tokens",
+                "turns"
+              ],
+              "type": "object"
+            },
+            "Sampling": {
+              "additionalProperties": false,
+              "description": "How every request of an agent's run samples.",
+              "properties": {
+                "temperature": {
+                  "description": "The temperature, 0 to 2.",
+                  "format": "double",
+                  "type": [
+                    "number",
+                    "null"
+                  ]
+                },
+                "top_k": {
+                  "description": "The most probable tokens kept, at least 1.",
+                  "format": "uint32",
+                  "minimum": 0,
+                  "type": [
+                    "integer",
+                    "null"
+                  ]
+                },
+                "top_p": {
+                  "description": "The nucleus mass, above 0, at most 1.",
+                  "format": "double",
+                  "type": [
+                    "number",
+                    "null"
+                  ]
+                }
+              },
+              "type": "object"
+            }
+          },
+          "$schema": "https://json-schema.org/draft/2020-12/schema",
+          "additionalProperties": false,
+          "description": "`evaluation`: a candidate against a baseline under an evaluation plan.",
+          "properties": {
+            "agent": {
+              "description": "The agent every arm runs with.",
+              "type": "string"
+            },
+            "args": {
+              "default": [],
+              "description": "The agent's arguments, identical for every arm.",
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            "baseline": {
+              "description": "The baseline model's role.",
+              "type": "string"
+            },
+            "budget": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/RunBudget"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "description": "The per-trial budget of every arm."
+            },
+            "comparisons": {
+              "default": null,
+              "description": "The comparisons the plan's significance level is divided among (the\ncandidates of one experiment); the plan's own setting, else one.",
+              "format": "uint32",
+              "minimum": 0,
+              "type": [
+                "integer",
+                "null"
+              ]
+            },
+            "files": {
+              "default": [],
+              "description": "Files the arguments refer to, pinned into the run and given to every\narm's agent as an attempt stage's are.",
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            "plan": {
+              "description": "The evaluation plan file.",
+              "type": "string"
+            },
+            "purpose": {
+              "$ref": "#/$defs/Purpose",
+              "default": "target",
+              "description": "What the evaluation measures the candidate for."
+            },
+            "sampling": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/Sampling"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "description": "How the agent samples in every arm, translated to its flags after\n`args`."
+            },
+            "system_prompt": {
+              "default": null,
+              "description": "A system prompt file appended to the agent's own, the same for every\narm: a candidate trained on records that carry it is served with it.",
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "thinking": {
+              "default": null,
+              "description": "Whether the model reasons in every arm, made into the agent's\nconfiguration (`agent_config`).",
+              "type": [
+                "boolean",
+                "null"
+              ]
+            }
+          },
+          "required": [
+            "plan",
+            "agent",
+            "baseline"
+          ],
+          "title": "EvaluationParams",
+          "type": "object"
+        },
+        "reproducibility": "nondeterministic",
+        "revision": 1,
+        "schema": "splinter.operation/1",
+        "summary": "evaluate a candidate against a baseline under an evaluation plan"
+      },
+      "traits": {
+        "computes": null,
+        "may_halt": false,
+        "sends_document_text": false
+      }
+    },
+    "evaluation.paired": {
+      "descriptor": {
+        "inputs": [
+          {
+            "kind": "model",
+            "name": "candidate"
+          },
+          {
+            "kind": "files",
+            "name": "baseline"
+          },
+          {
+            "kind": "files",
+            "name": "answers"
+          }
+        ],
+        "isolation": "any",
+        "name": "evaluation.paired",
+        "outputs": [
+          {
+            "kind": "evaluation",
+            "name": "evaluation"
+          }
+        ],
+        "parameters": {
+          "$defs": {
+            "PairedDecision": {
+              "additionalProperties": false,
+              "description": "The rule a paired comparison of answers decides by: the exact one-sided\npaired sign test, as an evaluation plan's `decision` states it.",
+              "properties": {
+                "alpha": {
+                  "description": "The one-sided significance level of the improvement test, in (0, 0.5).",
+                  "format": "double",
+                  "type": "number"
+                },
+                "min_difference": {
+                  "default": 0.0,
+                  "description": "The smallest pass-rate improvement that counts.",
+                  "format": "double",
+                  "type": "number"
+                }
+              },
+              "required": [
+                "alpha"
+              ],
+              "type": "object"
+            },
+            "Purpose": {
+              "description": "What an evaluation measures a candidate for, which a promotion requires.",
+              "oneOf": [
+                {
+                  "const": "target",
+                  "description": "What it was trained for: it must improve.",
+                  "type": "string"
+                },
+                {
+                  "const": "transfer",
+                  "description": "Tasks it was not trained on: the improvement must carry to them.",
+                  "type": "string"
+                },
+                {
+                  "const": "retention",
+                  "description": "What the baseline could already do: it must not be lost.",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "$schema": "https://json-schema.org/draft/2020-12/schema",
+          "additionalProperties": false,
+          "description": "`evaluation.paired`: a candidate's answers to a collection of tasks\nagainst the base's answers to the same tasks.",
+          "properties": {
+            "comparisons": {
+              "default": null,
+              "description": "The comparisons `alpha` is divided among (the candidates of one\nexperiment); one when unset.",
+              "format": "uint32",
+              "minimum": 0,
+              "type": [
+                "integer",
+                "null"
+              ]
+            },
+            "decision": {
+              "$ref": "#/$defs/PairedDecision",
+              "description": "The rule that decides."
+            },
+            "max_unpaired_share": {
+              "description": "The largest share of the comparison that may be left unpaired for the\nrelease to still decide on it (the promotion's `max_unpaired_share`),\nstated so that the evaluation's report says whether its unpaired\nshares are within it. It changes no decision of the evaluation.",
+              "format": "double",
+              "type": [
+                "number",
+                "null"
+              ]
+            },
+            "purpose": {
+              "$ref": "#/$defs/Purpose",
+              "default": "target",
+              "description": "What the comparison measures the candidate for."
+            }
+          },
+          "required": [
+            "decision"
+          ],
+          "title": "PairedParams",
+          "type": "object"
+        },
+        "reproducibility": "deterministic",
+        "revision": 5,
+        "schema": "splinter.operation/1",
+        "summary": "a candidate's answers against the base's answers to the same tasks, decided by the paired sign test"
+      },
+      "traits": {
+        "computes": "evaluation.paired 6",
+        "may_halt": false,
+        "sends_document_text": false
+      }
+    },
+    "harness": {
+      "descriptor": {
+        "inputs": [
+          {
+            "kind": "files",
+            "many": true,
+            "name": "input",
+            "optional": true
+          }
+        ],
+        "isolation": "any",
+        "name": "harness",
+        "outputs": [
+          {
+            "kind": "files",
+            "name": "output"
+          }
+        ],
+        "parameters": {
+          "$schema": "https://json-schema.org/draft/2020-12/schema",
+          "additionalProperties": false,
+          "description": "`harness`' parameters.",
+          "properties": {
+            "deadline_seconds": {
+              "default": 600,
+              "description": "How long one run may take, in seconds.",
+              "format": "uint64",
+              "minimum": 0,
+              "type": "integer"
+            },
+            "files_input": {
+              "default": "files",
+              "description": "The harness input the stage's files are given as.",
+              "type": "string"
+            },
+            "harness": {
+              "description": "The harness file, relative to the task repository.",
+              "type": "string"
+            },
+            "inputs": {
+              "default": {},
+              "description": "The harness's other inputs, as literal values."
+            },
+            "model": {
+              "description": "The model role its agent runs on.",
+              "type": "string"
+            }
+          },
+          "required": [
+            "harness",
+            "model"
+          ],
+          "title": "HarnessParams",
+          "type": "object"
+        },
+        "reproducibility": "nondeterministic",
+        "revision": 1,
+        "schema": "splinter.operation/1",
+        "summary": "a sven harness run over the stage's files, for its returned value"
+      },
+      "traits": {
+        "computes": "harness 1",
+        "may_halt": false,
+        "sends_document_text": false
+      }
+    },
+    "harness.search": {
+      "descriptor": {
+        "inputs": [
+          {
+            "kind": "tasks",
+            "name": "tasks"
+          }
+        ],
+        "isolation": "any",
+        "name": "harness.search",
+        "outputs": [
+          {
+            "kind": "harness",
+            "name": "harness"
+          }
+        ],
+        "parameters": {
+          "$defs": {
+            "SearchStrategy": {
+              "description": "How `harness.search` draws its candidates.",
+              "oneOf": [
+                {
+                  "const": "best-of-n",
+                  "description": "Every candidate is one mutation of the baseline.",
+                  "type": "string"
+                },
+                {
+                  "const": "hill-climb",
+                  "description": "Each candidate is one mutation of the best harness found so far.",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "$schema": "https://json-schema.org/draft/2020-12/schema",
+          "additionalProperties": false,
+          "description": "`harness.search`: a baseline harness and candidates drawn from its\nmutation space, each run on the tasks and compared with the baseline\n([`crate::run::harness_search`]).",
+          "properties": {
+            "agent": {
+              "description": "The agent every arm runs with (`sven`: a harness is sven's).",
+              "type": "string"
+            },
+            "alpha": {
+              "default": 0.05,
+              "description": "The family-wise level of the search: the chance that any candidate\nis chosen when none beats the baseline. Each candidate is tested at\n`alpha / candidates` (Bonferroni).",
+              "format": "double",
+              "type": "number"
+            },
+            "args": {
+              "default": [],
+              "description": "The agent's arguments, identical for every arm.",
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            "attempts": {
+              "description": "Attempts per task in every arm.",
+              "format": "uint32",
+              "minimum": 0,
+              "type": "integer"
+            },
+            "candidates": {
+              "description": "Candidates to draw and run.",
+              "format": "uint32",
+              "minimum": 0,
+              "type": "integer"
+            },
+            "concurrency": {
+              "default": 1,
+              "description": "Attempts run at once.",
+              "format": "uint32",
+              "minimum": 0,
+              "type": "integer"
+            },
+            "environment": {
+              "description": "The environment file every attempt runs in.",
+              "type": "string"
+            },
+            "files": {
+              "default": [],
+              "description": "Files the arguments refer to, pinned into the run.",
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            "harness": {
+              "description": "The baseline harness file.",
+              "type": "string"
+            },
+            "model": {
+              "description": "The model role every arm's harness is told.",
+              "type": "string"
+            },
+            "seed": {
+              "description": "The seed candidates and attempt seeds are drawn from.",
+              "format": "uint64",
+              "minimum": 0,
+              "type": "integer"
+            },
+            "space": {
+              "description": "The mutation space file: the knobs a candidate may change.",
+              "type": "string"
+            },
+            "strategy": {
+              "$ref": "#/$defs/SearchStrategy",
+              "default": "best-of-n",
+              "description": "How candidates are drawn."
+            }
+          },
+          "required": [
+            "agent",
+            "model",
+            "environment",
+            "harness",
+            "space",
+            "candidates",
+            "attempts",
+            "seed"
+          ],
+          "title": "HarnessSearchParams",
+          "type": "object"
+        },
+        "reproducibility": "seeded",
+        "revision": 2,
+        "schema": "splinter.operation/1",
+        "summary": "candidates from a harness's mutation space, each run on the tasks; the one that verifiably beats the baseline"
+      },
+      "traits": {
+        "computes": null,
+        "may_halt": false,
+        "sends_document_text": false
+      }
+    },
+    "judge.calibrate": {
+      "descriptor": {
+        "inputs": [
+          {
+            "kind": "files",
+            "many": true,
+            "name": "answers"
+          }
+        ],
+        "isolation": "any",
+        "name": "judge.calibrate",
+        "outputs": [
+          {
+            "kind": "files",
+            "name": "calibration"
+          }
+        ],
+        "parameters": {
+          "$schema": "https://json-schema.org/draft/2020-12/schema",
+          "additionalProperties": false,
+          "description": "`judge.calibrate`'s parameters.",
+          "properties": {
+            "deadline_seconds": {
+              "default": 300,
+              "description": "How long one verdict may take, in seconds.",
+              "format": "uint64",
+              "minimum": 0,
+              "type": "integer"
+            },
+            "judge": {
+              "description": "The judge model's role.",
+              "type": "string"
+            },
+            "min_fails": {
+              "default": 10,
+              "description": "The fewest labelled fails the measurement is made on.",
+              "format": "uint",
+              "minimum": 0,
+              "type": "integer"
+            },
+            "min_passes": {
+              "default": 10,
+              "description": "The fewest labelled passes the measurement is made on.",
+              "format": "uint",
+              "minimum": 0,
+              "type": "integer"
+            },
+            "sample": {
+              "default": null,
+              "description": "The most labelled answers the judge is measured on, drawn by `seed`;\n[`DEFAULT_SAMPLE`] when unset.",
+              "format": "uint",
+              "minimum": 0,
+              "type": [
+                "integer",
+                "null"
+              ]
+            },
+            "seed": {
+              "description": "The seed of the draw.",
+              "format": "uint64",
+              "minimum": 0,
+              "type": "integer"
+            }
+          },
+          "required": [
+            "judge",
+            "seed"
+          ],
+          "title": "CalibrateParams",
+          "type": "object"
+        },
+        "reproducibility": "nondeterministic",
+        "revision": 1,
+        "schema": "splinter.operation/1",
+        "summary": "a judge's precision on passes and on fails, measured on answers code graded"
+      },
+      "traits": {
+        "computes": "judge.calibrate 4",
+        "may_halt": false,
+        "sends_document_text": true
+      }
+    },
+    "knowledge.admit": {
+      "descriptor": {
+        "inputs": [
+          {
+            "kind": "files",
+            "name": "sections"
+          },
+          {
+            "kind": "files",
+            "name": "proposals"
+          }
+        ],
+        "isolation": "any",
+        "name": "knowledge.admit",
+        "outputs": [
+          {
+            "kind": "knowledge",
+            "name": "knowledge"
+          }
+        ],
+        "parameters": {
+          "$schema": "https://json-schema.org/draft/2020-12/schema",
+          "additionalProperties": false,
+          "description": "`knowledge.admit`'s parameters.",
+          "properties": {
+            "pack": {
+              "description": "The pack's name.",
+              "type": "string"
+            }
+          },
+          "required": [
+            "pack"
+          ],
+          "title": "AdmitParams",
+          "type": "object"
+        },
+        "reproducibility": "deterministic",
+        "revision": 1,
+        "schema": "splinter.operation/1",
+        "summary": "proposed knowledge held to the sections it quotes: only what they support stands"
+      },
+      "traits": {
+        "computes": "knowledge.admit 1",
+        "may_halt": false,
+        "sends_document_text": false
+      }
+    },
+    "knowledge.query": {
+      "descriptor": {
+        "inputs": [
+          {
+            "kind": "files",
+            "name": "sections"
+          }
+        ],
+        "isolation": "any",
+        "name": "knowledge.query",
+        "outputs": [
+          {
+            "kind": "files",
+            "name": "passages"
+          }
+        ],
+        "parameters": {
+          "$schema": "https://json-schema.org/draft/2020-12/schema",
+          "additionalProperties": false,
+          "description": "`knowledge.query`'s parameters.",
+          "properties": {
+            "passages": {
+              "default": 3,
+              "description": "The most passages each question is given.",
+              "format": "uint",
+              "minimum": 0,
+              "type": "integer"
+            },
+            "questions": {
+              "description": "The questions: a YAML list of strings, a file of the task repository.",
+              "type": "string"
+            }
+          },
+          "required": [
+            "questions"
+          ],
+          "title": "QueryParams",
+          "type": "object"
+        },
+        "reproducibility": "deterministic",
+        "revision": 1,
+        "schema": "splinter.operation/1",
+        "summary": "each question given the sections that bear on it, best first"
+      },
+      "traits": {
+        "computes": "knowledge.query 1",
+        "may_halt": false,
+        "sends_document_text": false
+      }
+    },
+    "model.assess": {
+      "descriptor": {
+        "inputs": [
+          {
+            "kind": "model",
+            "name": "candidate"
+          },
+          {
+            "kind": "model",
+            "name": "companion",
+            "optional": true
+          },
+          {
+            "kind": "files",
+            "many": true,
+            "name": "data",
+            "optional": true
+          }
+        ],
+        "isolation": "any",
+        "name": "model.assess",
+        "outputs": [
+          {
+            "kind": "evaluation",
+            "name": "evaluation"
+          }
+        ],
+        "parameters": {
+          "$schema": "https://json-schema.org/draft/2020-12/schema",
+          "additionalProperties": false,
+          "description": "A served model's action and its params.",
+          "properties": {
+            "action": {
+              "description": "The action (`train`, `finetune`, `eval`).",
+              "type": "string"
+            },
+            "artifacts": {
+              "additionalProperties": {
+                "type": "string"
+              },
+              "default": {},
+              "description": "Params set to the digest of a file the stage publishes to the\nservers' artifact store: `{param: \"{port}\"}` publishes the product\nbound to `port` when it holds exactly one file, `{port}/name` a file\ninside it.",
+              "type": "object"
+            },
+            "model": {
+              "description": "The served model whose action runs (`brain/textrec`, `brain/yolov8`).",
+              "type": "string"
+            },
+            "with": {
+              "additionalProperties": true,
+              "default": {},
+              "description": "The action's params as the model declares them; `{port}` and `{out}`\ninside a string name paths (see the module documentation).",
+              "type": "object"
+            }
+          },
+          "required": [
+            "model",
+            "action"
+          ],
+          "title": "ModelJobParams",
+          "type": "object"
+        },
+        "reproducibility": "seeded",
+        "revision": 1,
+        "schema": "splinter.operation/1",
+        "summary": "measure a model through its own served evaluation action"
+      },
+      "traits": {
+        "computes": "model.assess 1",
+        "may_halt": false,
+        "sends_document_text": false
+      }
+    },
+    "model.fit": {
+      "descriptor": {
+        "inputs": [
+          {
+            "kind": "files",
+            "many": true,
+            "name": "data",
+            "optional": true
+          },
+          {
+            "kind": "model",
+            "name": "start",
+            "optional": true
+          }
+        ],
+        "isolation": "any",
+        "name": "model.fit",
+        "outputs": [
+          {
+            "kind": "model",
+            "name": "model"
+          }
+        ],
+        "parameters": {
+          "$schema": "https://json-schema.org/draft/2020-12/schema",
+          "additionalProperties": false,
+          "description": "A served model's action and its params.",
+          "properties": {
+            "action": {
+              "description": "The action (`train`, `finetune`, `eval`).",
+              "type": "string"
+            },
+            "artifacts": {
+              "additionalProperties": {
+                "type": "string"
+              },
+              "default": {},
+              "description": "Params set to the digest of a file the stage publishes to the\nservers' artifact store: `{param: \"{port}\"}` publishes the product\nbound to `port` when it holds exactly one file, `{port}/name` a file\ninside it.",
+              "type": "object"
+            },
+            "model": {
+              "description": "The served model whose action runs (`brain/textrec`, `brain/yolov8`).",
+              "type": "string"
+            },
+            "with": {
+              "additionalProperties": true,
+              "default": {},
+              "description": "The action's params as the model declares them; `{port}` and `{out}`\ninside a string name paths (see the module documentation).",
+              "type": "object"
+            }
+          },
+          "required": [
+            "model",
+            "action"
+          ],
+          "title": "ModelJobParams",
+          "type": "object"
+        },
+        "reproducibility": "seeded",
+        "revision": 1,
+        "schema": "splinter.operation/1",
+        "summary": "train a model through its own served trainer (a detector, a text recognizer, ...)"
+      },
+      "traits": {
+        "computes": "model.fit 1",
+        "may_halt": false,
+        "sends_document_text": false
+      }
+    },
+    "model.select": {
+      "descriptor": {
+        "inputs": [
+          {
+            "kind": "model",
+            "many": true,
+            "name": "candidates"
+          },
+          {
+            "kind": "evaluation",
+            "many": true,
+            "name": "evaluations"
+          }
+        ],
+        "isolation": "any",
+        "name": "model.select",
+        "outputs": [
+          {
+            "kind": "model",
+            "name": "model"
+          }
+        ],
+        "parameters": {
+          "$schema": "https://json-schema.org/draft/2020-12/schema",
+          "additionalProperties": false,
+          "description": "`model.select`'s params.",
+          "properties": {
+            "maximize": {
+              "default": true,
+              "description": "Whether a larger value is better (true, the default) or a smaller one.",
+              "type": "boolean"
+            },
+            "metric": {
+              "description": "A JSON pointer into each evaluation's `job.json` naming the number compared (`/result/score/accuracy`).",
+              "type": "string"
+            }
+          },
+          "required": [
+            "metric"
+          ],
+          "title": "SelectParams",
+          "type": "object"
+        },
+        "reproducibility": "deterministic",
+        "revision": 1,
+        "schema": "splinter.operation/1",
+        "summary": "keep the best of several candidate models by a metric their evaluations report (ties keep the earlier candidate)"
+      },
+      "traits": {
+        "computes": "model.select 1",
+        "may_halt": false,
+        "sends_document_text": false
+      }
+    },
+    "model.train": {
+      "descriptor": {
+        "inputs": [
+          {
+            "kind": "dataset",
+            "name": "dataset"
+          },
+          {
+            "kind": "dataset",
+            "many": true,
+            "name": "replay",
+            "optional": true
+          },
+          {
+            "kind": "model",
+            "name": "start",
+            "optional": true
+          }
+        ],
+        "isolation": "any",
+        "name": "model.train",
+        "outputs": [
+          {
+            "kind": "model",
+            "name": "model"
+          }
+        ],
+        "parameters": {
+          "$schema": "https://json-schema.org/draft/2020-12/schema",
+          "additionalProperties": false,
+          "description": "`model.train`: one candidate trained from a base.",
+          "properties": {
+            "base": {
+              "description": "The base model's role.",
+              "type": "string"
+            },
+            "engine": {
+              "default": "brain",
+              "description": "The training engine.",
+              "type": "string"
+            },
+            "method": {
+              "description": "The method (`lora`, `full`).",
+              "type": "string"
+            },
+            "min_records": {
+              "description": "The fewest training records the dataset may hold for the stage to\ntrain. A dataset below it is not trained on: the stage ends the run\nthere, as a run that asked not to train does, saying how many records\nit got and the floor, and no stage that depends on it runs.",
+              "format": "uint64",
+              "minimum": 0,
+              "type": [
+                "integer",
+                "null"
+              ]
+            },
+            "params": {
+              "default": null,
+              "description": "The trainer's own parameters, validated by the trainer; a budget of\n`epochs` in place of `steps` is resolved by the factory into steps\nover the records the stage draws from."
+            },
+            "replay_share": {
+              "default": null,
+              "description": "The share of the training draws that come from the `replay`\ndatasets' records; the plain union when unset.",
+              "format": "double",
+              "type": [
+                "number",
+                "null"
+              ]
+            },
+            "seed": {
+              "description": "The training seed.",
+              "format": "uint64",
+              "minimum": 0,
+              "type": "integer"
+            },
+            "start": {
+              "description": "A champion role whose adapter the candidate continues instead of\nstarting a fresh one on the base: a preference run polishes the policy\nthat made its pairs. The champion must be served from the same base.\nA candidate of the run is continued through the `start` input\ninstead; a stage names one of the two.",
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          },
+          "required": [
+            "base",
+            "method",
+            "seed"
+          ],
+          "title": "TrainParams",
+          "type": "object"
+        },
+        "reproducibility": "seeded",
+        "revision": 1,
+        "schema": "splinter.operation/1",
+        "summary": "train one candidate from a base through the training engine"
+      },
+      "traits": {
+        "computes": null,
+        "may_halt": true,
+        "sends_document_text": false
+      }
+    },
+    "practice.describe": {
+      "descriptor": {
+        "inputs": [
+          {
+            "kind": "files",
+            "name": "reproduce"
+          },
+          {
+            "kind": "attempts",
+            "many": true,
+            "name": "attempts"
+          }
+        ],
+        "isolation": "any",
+        "name": "practice.describe",
+        "outputs": [
+          {
+            "kind": "files",
+            "name": "items"
+          }
+        ],
+        "parameters": {
+          "$schema": "https://json-schema.org/draft/2020-12/schema",
+          "additionalProperties": false,
+          "description": "The parameters of `practice.describe`.",
+          "title": "DescribeParams",
+          "type": "object"
+        },
+        "reproducibility": "deterministic",
+        "revision": 1,
+        "schema": "splinter.operation/1",
+        "summary": "the outcomes an attempt reached, as the items a request writer is shown"
+      },
+      "traits": {
+        "computes": "practice.describe 1",
+        "may_halt": false,
+        "sends_document_text": false
+      }
+    },
+    "practice.final": {
+      "descriptor": {
+        "inputs": [
+          {
+            "kind": "files",
+            "name": "items"
+          },
+          {
+            "kind": "files",
+            "name": "descriptions"
+          }
+        ],
+        "isolation": "any",
+        "name": "practice.final",
+        "outputs": [
+          {
+            "kind": "files",
+            "name": "tasks"
+          }
+        ],
+        "parameters": {
+          "$schema": "https://json-schema.org/draft/2020-12/schema",
+          "additionalProperties": false,
+          "description": "The parameters of `practice.final`.",
+          "properties": {
+            "environment": {
+              "description": "The environment file every task runs in, relative to the repository.",
+              "type": "string"
+            },
+            "family": {
+              "default": "outcome-first",
+              "description": "The family of the tasks.",
+              "type": "string"
+            },
+            "max_quoted_chars": {
+              "default": 24,
+              "description": "The longest run of a target file's text a request may quote.",
+              "format": "uint",
+              "minimum": 0,
+              "type": "integer"
+            },
+            "min_request_chars": {
+              "default": 40,
+              "description": "The shortest request, in characters.",
+              "format": "uint",
+              "minimum": 0,
+              "type": "integer"
+            },
+            "show_files": {
+              "default": true,
+              "description": "Whether the instruction shows the start files after the request.",
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "environment"
+          ],
+          "title": "FinalParams",
+          "type": "object"
+        },
+        "reproducibility": "deterministic",
+        "revision": 1,
+        "schema": "splinter.operation/1",
+        "summary": "practice tasks of the requests written for reached outcomes, graded against the target"
+      },
+      "traits": {
+        "computes": "practice.final 1",
+        "may_halt": false,
+        "sends_document_text": false
+      }
+    },
+    "practice.propose": {
+      "descriptor": {
+        "inputs": [
+          {
+            "kind": "files",
+            "many": true,
+            "name": "proposals"
+          }
+        ],
+        "isolation": "any",
+        "name": "practice.propose",
+        "outputs": [
+          {
+            "kind": "files",
+            "name": "tasks"
+          }
+        ],
+        "parameters": {
+          "$schema": "https://json-schema.org/draft/2020-12/schema",
+          "additionalProperties": false,
+          "description": "The parameters of `practice.propose`.",
+          "properties": {
+            "environment": {
+              "description": "The environment file every task runs in, relative to the repository.",
+              "type": "string"
+            },
+            "family": {
+              "default": "forward",
+              "description": "The family of the tasks.",
+              "type": "string"
+            }
+          },
+          "required": [
+            "environment"
+          ],
+          "title": "ProposeParams",
+          "type": "object"
+        },
+        "reproducibility": "deterministic",
+        "revision": 1,
+        "schema": "splinter.operation/1",
+        "summary": "task manifests of the tasks a model proposed whole, their requests not quoting their answers"
+      },
+      "traits": {
+        "computes": "practice.propose 1",
+        "may_halt": false,
+        "sends_document_text": false
+      }
+    },
+    "practice.reproduce": {
+      "descriptor": {
+        "inputs": [
+          {
+            "kind": "files",
+            "many": true,
+            "name": "proposals"
+          }
+        ],
+        "isolation": "any",
+        "name": "practice.reproduce",
+        "outputs": [
+          {
+            "kind": "files",
+            "name": "tasks"
+          }
+        ],
+        "parameters": {
+          "$schema": "https://json-schema.org/draft/2020-12/schema",
+          "additionalProperties": false,
+          "description": "The parameters of `practice.reproduce`.",
+          "properties": {
+            "environment": {
+              "description": "The environment file every task runs in, relative to the repository.",
+              "type": "string"
+            },
+            "family": {
+              "default": "reproduce",
+              "description": "The family of the reproduce tasks.",
+              "type": "string"
+            },
+            "max_file_bytes": {
+              "default": 8192,
+              "description": "The longest file, in bytes.",
+              "format": "uint",
+              "minimum": 0,
+              "type": "integer"
+            },
+            "max_files": {
+              "default": 8,
+              "description": "The most files an outcome may have, at the start or at the end.",
+              "format": "uint",
+              "minimum": 0,
+              "type": "integer"
+            }
+          },
+          "required": [
+            "environment"
+          ],
+          "title": "ReproduceParams",
+          "type": "object"
+        },
+        "reproducibility": "deterministic",
+        "revision": 1,
+        "schema": "splinter.operation/1",
+        "summary": "reproduce tasks of the outcomes a model proposed: make the files exactly the target shown"
+      },
+      "traits": {
+        "computes": "practice.reproduce 1",
+        "may_halt": false,
+        "sends_document_text": false
+      }
+    },
+    "promotion": {
+      "descriptor": {
+        "inputs": [
+          {
+            "kind": "evaluation",
+            "many": true,
+            "name": "evaluations"
+          }
+        ],
+        "isolation": "any",
+        "name": "promotion",
+        "outputs": [
+          {
+            "kind": "release",
+            "name": "release"
+          }
+        ],
+        "parameters": {
+          "$defs": {
+            "Purpose": {
+              "description": "What an evaluation measures a candidate for, which a promotion requires.",
+              "oneOf": [
+                {
+                  "const": "target",
+                  "description": "What it was trained for: it must improve.",
+                  "type": "string"
+                },
+                {
+                  "const": "transfer",
+                  "description": "Tasks it was not trained on: the improvement must carry to them.",
+                  "type": "string"
+                },
+                {
+                  "const": "retention",
+                  "description": "What the baseline could already do: it must not be lost.",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "$schema": "https://json-schema.org/draft/2020-12/schema",
+          "additionalProperties": false,
+          "description": "`promotion`: what the run decides about its candidates.",
+          "properties": {
+            "divergence_window": {
+              "default": 3,
+              "description": "The generations the divergence alarm reads a trend over: a candidate\nwhose target pass rate rises across them while its transfer pass\nrate stays flat is not promoted.",
+              "format": "uint",
+              "minimum": 0,
+              "type": "integer"
+            },
+            "max_unpaired_share": {
+              "description": "The largest share of an evaluation's slots that the infrastructure may\nhave left uncounted for its paired test to still decide a promotion.\nUnset, any uncounted slot leaves the evaluation inconclusive (the\nsign test's own rule); set (a run's registered infrastructure bound,\nsuch as 0.02), an evaluation within it is judged on the slots both\narms counted.",
+              "format": "double",
+              "type": [
+                "number",
+                "null"
+              ]
+            },
+            "promote": {
+              "default": false,
+              "description": "Promote the best candidate that meets every requirement.",
+              "type": "boolean"
+            },
+            "requires": {
+              "default": null,
+              "description": "The purposes a promoted candidate must have been evaluated for and\nmet; all three when unset.",
+              "items": {
+                "$ref": "#/$defs/Purpose"
+              },
+              "type": [
+                "array",
+                "null"
+              ]
+            },
+            "retention_margin": {
+              "default": 0.05,
+              "description": "How far below the baseline a retention evaluation's pass rate may\nfall before the candidate counts as having lost it, beside a loss the\nplan's sign test finds significant.",
+              "format": "double",
+              "type": "number"
+            }
+          },
+          "title": "PromotionParams",
+          "type": "object"
+        },
+        "reproducibility": "deterministic",
+        "revision": 3,
+        "schema": "splinter.operation/1",
+        "summary": "record every decision and promote the best improved candidate"
+      },
+      "traits": {
+        "computes": null,
+        "may_halt": false,
+        "sends_document_text": false
+      }
+    },
+    "source.ingest": {
+      "descriptor": {
+        "inputs": [
+          {
+            "kind": "files",
+            "name": "documents"
+          }
+        ],
+        "isolation": "any",
+        "name": "source.ingest",
+        "outputs": [
+          {
+            "kind": "files",
+            "name": "sections"
+          }
+        ],
+        "parameters": {
+          "additionalProperties": false,
+          "type": "object"
+        },
+        "reproducibility": "deterministic",
+        "revision": 1,
+        "schema": "splinter.operation/1",
+        "summary": "documents split into sections, each an item naming where it came from"
+      },
+      "traits": {
+        "computes": "source.ingest 1",
+        "may_halt": false,
+        "sends_document_text": false
+      }
+    },
+    "source.prepare": {
+      "descriptor": {
+        "inputs": [
+          {
+            "kind": "files",
+            "many": true,
+            "name": "documents"
+          }
+        ],
+        "isolation": "any",
+        "name": "source.prepare",
+        "outputs": [
+          {
+            "kind": "files",
+            "name": "corpus"
+          }
+        ],
+        "parameters": {
+          "$defs": {
+            "UsagePolicy": {
+              "description": "The usage-policy classification a source's data is under: the label a\nperson states, mapped by [`UsagePolicy::terms`] onto the three axes of\n[`Terms`]. The mapping is a decision recorded here, not inferred:\n\n| label | training | commercial use | redistribution |\n|---|---|---|---|\n| `redistributable` | allowed | allowed | allowed |\n| `research_only` | allowed | forbidden | forbidden |\n| `noncommercial` | allowed | forbidden | allowed |\n| `restricted_DUA` | allowed | forbidden | forbidden, plus the condition that the data use agreement governs every use |\n| `unknown` | unknown | unknown | unknown |\n\n`unknown` fails closed: no axis is allowed, so no release made from it is\ndistributable. A label allows training only where the data holder permits\nit; a source whose licence forbids training has no label here and is\nstated as explicit [`Terms`] instead.",
+              "oneOf": [
+                {
+                  "const": "redistributable",
+                  "description": "Free to use, release and pass on.",
+                  "type": "string"
+                },
+                {
+                  "const": "research_only",
+                  "description": "Research use only: no commercial use, no redistribution.",
+                  "type": "string"
+                },
+                {
+                  "const": "noncommercial",
+                  "description": "Any non-commercial use; may be passed on.",
+                  "type": "string"
+                },
+                {
+                  "const": "restricted_DUA",
+                  "description": "Held under a data use agreement that restricts every use.",
+                  "type": "string"
+                },
+                {
+                  "const": "unknown",
+                  "description": "Not stated or not read.",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "$schema": "https://json-schema.org/draft/2020-12/schema",
+          "additionalProperties": false,
+          "description": "`source.prepare`'s parameters.",
+          "properties": {
+            "min_chars": {
+              "default": 1,
+              "description": "The fewest characters (after scrubbing, blanks at both ends not\ncounted) a document may have.",
+              "format": "uint",
+              "minimum": 0,
+              "type": "integer"
+            },
+            "text_field": {
+              "default": "text",
+              "description": "The field of a JSON or JSON Lines record that holds its text.",
+              "type": "string"
+            },
+            "usage_policy": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/UsagePolicy"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "description": "The usage policy of a document that states none (`unknown` when\nthis is not given)."
+            }
+          },
+          "title": "PrepareParams",
+          "type": "object"
+        },
+        "reproducibility": "deterministic",
+        "revision": 1,
+        "schema": "splinter.operation/1",
+        "summary": "documents scrubbed, counted once, grouped into families and labelled with their terms"
+      },
+      "traits": {
+        "computes": "source.prepare 1",
+        "may_halt": false,
+        "sends_document_text": false
+      }
+    },
+    "source.split": {
+      "descriptor": {
+        "inputs": [
+          {
+            "kind": "files",
+            "name": "corpus"
+          }
+        ],
+        "isolation": "any",
+        "name": "source.split",
+        "outputs": [
+          {
+            "kind": "files",
+            "name": "corpus"
+          }
+        ],
+        "parameters": {
+          "$defs": {
+            "Side": {
+              "description": "A side of a partition.",
+              "oneOf": [
+                {
+                  "const": "train",
+                  "description": "What is trained on.",
+                  "type": "string"
+                },
+                {
+                  "const": "validation",
+                  "description": "What a training run's validation is drawn from.",
+                  "type": "string"
+                },
+                {
+                  "const": "transfer",
+                  "description": "What tests that the learning transfers to documents it was not\ntrained on.",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "$schema": "https://json-schema.org/draft/2020-12/schema",
+          "additionalProperties": false,
+          "description": "`source.split`'s parameters.",
+          "properties": {
+            "seed": {
+              "description": "The draw: the same seed and shares give every family the same side\nwhatever else is in the corpus.",
+              "format": "uint64",
+              "minimum": 0,
+              "type": "integer"
+            },
+            "side": {
+              "$ref": "#/$defs/Side",
+              "description": "The side this stage takes."
+            },
+            "transfer_percent": {
+              "default": 0,
+              "description": "The share of families, in percent, that are transfer.",
+              "format": "uint32",
+              "minimum": 0,
+              "type": "integer"
+            },
+            "validation_percent": {
+              "default": 0,
+              "description": "The share of families, in percent, that are validation.",
+              "format": "uint32",
+              "minimum": 0,
+              "type": "integer"
+            }
+          },
+          "required": [
+            "seed",
+            "side"
+          ],
+          "title": "SplitParams",
+          "type": "object"
+        },
+        "reproducibility": "deterministic",
+        "revision": 1,
+        "schema": "splinter.operation/1",
+        "summary": "the documents of one side of a partition of a prepared corpus, whole families at a time"
+      },
+      "traits": {
+        "computes": "source.split 1",
+        "may_halt": false,
+        "sends_document_text": false
+      }
+    },
+    "task.anchor": {
+      "descriptor": {
+        "inputs": [
+          {
+            "kind": "dataset",
+            "name": "dataset",
+            "optional": true
+          },
+          {
+            "kind": "files",
+            "name": "baseline",
+            "optional": true
+          }
+        ],
+        "isolation": "any",
+        "name": "task.anchor",
+        "outputs": [
+          {
+            "kind": "files",
+            "name": "tasks"
+          }
+        ],
+        "parameters": {
+          "$defs": {
+            "AnchorDraw": {
+              "additionalProperties": false,
+              "description": "A draw of anchor tasks, named by what makes it.",
+              "properties": {
+                "count": {
+                  "description": "How many tasks it makes.",
+                  "format": "uint",
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                "seed": {
+                  "description": "The draw's seed.",
+                  "format": "uint64",
+                  "minimum": 0,
+                  "type": "integer"
+                }
+              },
+              "required": [
+                "seed",
+                "count"
+              ],
+              "type": "object"
+            }
+          },
+          "$schema": "https://json-schema.org/draft/2020-12/schema",
+          "additionalProperties": false,
+          "description": "`task.anchor`'s parameters.",
+          "properties": {
+            "catalogue": {
+              "default": "std:catalogues/knowledge@1.yaml",
+              "description": "The catalogue file (`splinter.task-catalogue/v1`) that defines the\n`arithmetic` and `format` kinds: a repository file, or a standard\none (`std:PATH`).",
+              "type": "string"
+            },
+            "count": {
+              "description": "How many tasks to build (at least 1), arithmetic and format turn\nabout. Left out when `replay_share` sizes the draw.",
+              "format": "uint",
+              "minimum": 0,
+              "type": [
+                "integer",
+                "null"
+              ]
+            },
+            "exclude": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/AnchorDraw"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "A draw whose tasks this one leaves out, so that two draws of one run\nnever share a task: the retention anchors a candidate is measured on\nare not what it rehearses."
+            },
+            "kinds": {
+              "description": "The kinds this draw makes, among `arithmetic` and `format`; both when\nunset. `count` is then the tasks of these kinds: a run that rehearses\none kind leaves the other to the retention it is measured on.",
+              "items": {
+                "type": "string"
+              },
+              "type": [
+                "array",
+                "null"
+              ]
+            },
+            "replay_share": {
+              "description": "The share, between 0 and 1, of a training stage's draws these tasks'\nanswers are to make up beside the `dataset` input's training records:\nthe records wanted are `ceil(share / (1 - share) * records)`, so that\neach replayed record comes up no more often than each of the dataset's,\nand only the base's verified answers are records. The draw is that many\nover the base's pass rate on the kinds drawn, read from the `baseline`\ninput (its answers to the retention anchors) and bounded by\n[`MAX_REPLAY_TASKS`]. Given instead of `count`.",
+              "format": "double",
+              "type": [
+                "number",
+                "null"
+              ]
+            },
+            "salt": {
+              "description": "A name that makes the draw one of its own from `seed`: the same seed\nunder another salt gives other tasks. Unsalted, the draw is `seed`'s.",
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "seed": {
+              "description": "The seed the tasks are built from: the same seed and count give the\nsame tasks.",
+              "format": "uint64",
+              "minimum": 0,
+              "type": "integer"
+            }
+          },
+          "required": [
+            "seed"
+          ],
+          "title": "AnchorParams",
+          "type": "object"
+        },
+        "reproducibility": "deterministic",
+        "revision": 1,
+        "schema": "splinter.operation/1",
+        "summary": "retention tasks built by code, arithmetic and format with computed references"
+      },
+      "traits": {
+        "computes": "task.anchor 3",
+        "may_halt": false,
+        "sends_document_text": false
+      }
+    },
+    "task.generate": {
+      "descriptor": {
+        "inputs": [
+          {
+            "kind": "files",
+            "many": true,
+            "name": "documents"
+          }
+        ],
+        "isolation": "any",
+        "name": "task.generate",
+        "outputs": [
+          {
+            "kind": "files",
+            "name": "tasks"
+          }
+        ],
+        "parameters": {
+          "$schema": "https://json-schema.org/draft/2020-12/schema",
+          "additionalProperties": false,
+          "description": "`task.generate`'s parameters.",
+          "properties": {
+            "catalogue": {
+              "default": "std:catalogues/knowledge@1.yaml",
+              "description": "The catalogue file (`splinter.task-catalogue/v1`) the kinds are\nthose of: a repository file, or a standard one (`std:PATH`).",
+              "type": "string"
+            },
+            "deadline_seconds": {
+              "default": null,
+              "description": "How long one request may take, in seconds (the generator's default\notherwise).",
+              "format": "uint64",
+              "minimum": 0,
+              "type": [
+                "integer",
+                "null"
+              ]
+            },
+            "kinds": {
+              "default": null,
+              "description": "The task kinds asked for, by name in the catalogue; every kind of it\na model can propose when this is not given.",
+              "items": {
+                "type": "string"
+              },
+              "type": [
+                "array",
+                "null"
+              ]
+            },
+            "max_output_tokens": {
+              "default": null,
+              "description": "Output tokens one request may generate (otherwise what the tasks it\nasks for need, `tasks_per_request` times\n[`splinter_knowledge::tasks::REPLY_TOKENS_PER_TASK`], and no more than\nthe context leaves); the reasoning of a model that thinks is allowed\nbeside it ([`Self::reasoning_tokens`]).",
+              "format": "uint64",
+              "minimum": 0,
+              "type": [
+                "integer",
+                "null"
+              ]
+            },
+            "max_requests": {
+              "default": null,
+              "description": "The most windows asked of one document, each a request per kind; a\ndocument with more windows is sampled from its first to its last.\nEvery window otherwise.",
+              "format": "uint",
+              "minimum": 0,
+              "type": [
+                "integer",
+                "null"
+              ]
+            },
+            "model": {
+              "description": "The generator model's role.",
+              "type": "string"
+            },
+            "reasoning_tokens": {
+              "default": null,
+              "description": "Output tokens one request may spend reasoning, beside the answer's,\nwhen the generator's connection lets its model think (`--thinking`, or\nthe connection's `thinking`); a model that does not think is given\nnone. [`splinter_knowledge::tasks::DEFAULT_REASONING_TOKENS`]\notherwise, and no more than the context leaves.",
+              "format": "uint64",
+              "minimum": 0,
+              "type": [
+                "integer",
+                "null"
+              ]
+            },
+            "requests_in_flight": {
+              "default": null,
+              "description": "How many of a window's requests (one per kind) may be with the model\nat once (the generator's default otherwise).",
+              "format": "uint",
+              "minimum": 0,
+              "type": [
+                "integer",
+                "null"
+              ]
+            },
+            "sections_per_request": {
+              "default": null,
+              "description": "The most sections of a document one request shows; as many as fit\nthe window's bytes otherwise. A longer document is shown window by\nwindow, and a window with fewer sections when the generator model's\ncontext holds no more.",
+              "format": "uint",
+              "minimum": 0,
+              "type": [
+                "integer",
+                "null"
+              ]
+            },
+            "tasks_per_request": {
+              "default": null,
+              "description": "The most tasks one request asks for (the generator's default\notherwise).",
+              "format": "uint",
+              "minimum": 0,
+              "type": [
+                "integer",
+                "null"
+              ]
+            },
+            "window_bytes": {
+              "default": null,
+              "description": "The most bytes of sections one request shows\n([`splinter_knowledge::tasks::DEFAULT_WINDOW_BYTES`] otherwise): a\nshort document is one window, whatever its sections.",
+              "format": "uint",
+              "minimum": 0,
+              "type": [
+                "integer",
+                "null"
+              ]
+            }
+          },
+          "required": [
+            "model"
+          ],
+          "title": "GenerateParams",
+          "type": "object"
+        },
+        "reproducibility": "nondeterministic",
+        "revision": 3,
+        "schema": "splinter.operation/1",
+        "summary": "closed-book tasks a generator proposes from documents, admitted by code"
+      },
+      "traits": {
+        "computes": "task.generate 5",
+        "may_halt": false,
+        "sends_document_text": true
+      }
+    },
+    "task.gradable": {
+      "descriptor": {
+        "inputs": [
+          {
+            "kind": "files",
+            "name": "tasks"
+          },
+          {
+            "kind": "files",
+            "name": "calibration",
+            "optional": true
+          }
+        ],
+        "isolation": "any",
+        "name": "task.gradable",
+        "outputs": [
+          {
+            "kind": "files",
+            "name": "tasks"
+          }
+        ],
+        "parameters": {
+          "$schema": "https://json-schema.org/draft/2020-12/schema",
+          "additionalProperties": false,
+          "description": "`task.gradable`'s parameters.",
+          "properties": {
+            "min_precision": {
+              "default": 0.9,
+              "description": "The precision a judge needs on its passes and on its fails to be a\nverifier that decides.",
+              "format": "double",
+              "type": "number"
+            }
+          },
+          "title": "GradableParams",
+          "type": "object"
+        },
+        "reproducibility": "deterministic",
+        "revision": 1,
+        "schema": "splinter.operation/1",
+        "summary": "the tasks an exam can grade: those code decides, and those a judge decides where it is precise on passes and on fails"
+      },
+      "traits": {
+        "computes": "task.gradable 3",
+        "may_halt": false,
+        "sends_document_text": false
+      }
+    },
+    "task.mutate": {
+      "descriptor": {
+        "inputs": [],
+        "isolation": "any",
+        "name": "task.mutate",
+        "outputs": [
+          {
+            "kind": "files",
+            "name": "tasks"
+          }
+        ],
+        "parameters": {
+          "$schema": "https://json-schema.org/draft/2020-12/schema",
+          "additionalProperties": false,
+          "description": "`task.mutate`: a revision of a repository made into Harbor tasks by its\nown tests ([`crate::run::task_mutate`]).",
+          "properties": {
+            "eval_percent": {
+              "default": 20,
+              "description": "The share of families (a family is the file a fault is in) held out\nfor evaluation, in percent.",
+              "format": "uint32",
+              "minimum": 0,
+              "type": "integer"
+            },
+            "files": {
+              "default": [],
+              "description": "The files faults are seeded into; detected by rule when empty.",
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            "image": {
+              "default": "python:3.12-slim",
+              "description": "The image a task's Dockerfile builds on.",
+              "type": "string"
+            },
+            "max_tasks": {
+              "default": null,
+              "description": "The most tasks to admit; the generator's bound when unset.",
+              "format": "uint",
+              "minimum": 0,
+              "type": [
+                "integer",
+                "null"
+              ]
+            },
+            "mutants_per_file": {
+              "default": null,
+              "description": "The most faults of one file to try; the generator's bound when unset.",
+              "format": "uint",
+              "minimum": 0,
+              "type": [
+                "integer",
+                "null"
+              ]
+            },
+            "repository": {
+              "description": "The git repository, relative to the task repository or absolute.",
+              "type": "string"
+            },
+            "revision": {
+              "description": "The revision, by its full commit hash.",
+              "type": "string"
+            },
+            "seed": {
+              "description": "The seed the held-out families are drawn by.",
+              "format": "uint64",
+              "minimum": 0,
+              "type": "integer"
+            },
+            "test_command": {
+              "default": [],
+              "description": "How the tests are run; detected by rule when empty.",
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            }
+          },
+          "required": [
+            "repository",
+            "revision",
+            "seed"
+          ],
+          "title": "MutateParams",
+          "type": "object"
+        },
+        "reproducibility": "deterministic",
+        "revision": 1,
+        "schema": "splinter.operation/1",
+        "summary": "a revision of a repository made into Harbor tasks by its own tests"
+      },
+      "traits": {
+        "computes": null,
+        "may_halt": false,
+        "sends_document_text": false
+      }
+    },
+    "task.split": {
+      "descriptor": {
+        "inputs": [
+          {
+            "kind": "files",
+            "name": "tasks"
+          }
+        ],
+        "isolation": "any",
+        "name": "task.split",
+        "outputs": [
+          {
+            "kind": "files",
+            "name": "tasks"
+          }
+        ],
+        "parameters": {
+          "$defs": {
+            "TaskSide": {
+              "description": "A side of a split of tasks.",
+              "oneOf": [
+                {
+                  "const": "train",
+                  "description": "What is trained on.",
+                  "type": "string"
+                },
+                {
+                  "const": "held_out",
+                  "description": "What is held out of training, minus what repeats a task trained on.",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "$schema": "https://json-schema.org/draft/2020-12/schema",
+          "additionalProperties": false,
+          "description": "`task.split`'s parameters.",
+          "properties": {
+            "percent": {
+              "description": "The share of tasks, in percent (1 to 99), that are held out.",
+              "format": "uint32",
+              "minimum": 0,
+              "type": "integer"
+            },
+            "seed": {
+              "description": "The draw: the same seed and share put every task on the same side\nwhatever else is in the collection.",
+              "format": "uint64",
+              "minimum": 0,
+              "type": "integer"
+            },
+            "side": {
+              "$ref": "#/$defs/TaskSide",
+              "description": "The side this stage takes."
+            }
+          },
+          "required": [
+            "seed",
+            "percent",
+            "side"
+          ],
+          "title": "SplitParams",
+          "type": "object"
+        },
+        "reproducibility": "deterministic",
+        "revision": 1,
+        "schema": "splinter.operation/1",
+        "summary": "one side of a split of tasks, a held-out task that repeats a trained one dropped"
+      },
+      "traits": {
+        "computes": "task.split 1",
+        "may_halt": false,
+        "sends_document_text": false
+      }
+    },
+    "tasks.pin": {
+      "descriptor": {
+        "inputs": [
+          {
+            "kind": "files",
+            "name": "collection"
+          }
+        ],
+        "isolation": "any",
+        "name": "tasks.pin",
+        "outputs": [
+          {
+            "kind": "tasks",
+            "name": "tasks"
+          }
+        ],
+        "parameters": {
+          "$defs": {
+            "HoldoutSide": {
+              "description": "The side of a holdout a pin takes.",
+              "oneOf": [
+                {
+                  "const": "kept",
+                  "description": "The tasks not held out.",
+                  "type": "string"
+                },
+                {
+                  "const": "held",
+                  "description": "The tasks held out.",
+                  "type": "string"
+                }
+              ]
+            },
+            "PinHoldout": {
+              "additionalProperties": false,
+              "description": "A split of a collection's tasks by id. Each task's side is a hash of the\nseed and its id, so a pin of the `kept` side and a pin of the `held` side\nwith the same seed and percent take complementary sets, and adding a task\nmoves no other.",
+              "properties": {
+                "percent": {
+                  "description": "The share of tasks held out, in percent (1 to 99).",
+                  "format": "uint32",
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                "seed": {
+                  "description": "The seed of the draw.",
+                  "format": "uint64",
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                "side": {
+                  "$ref": "#/$defs/HoldoutSide",
+                  "description": "The side the pin takes."
+                }
+              },
+              "required": [
+                "percent",
+                "seed",
+                "side"
+              ],
+              "type": "object"
+            }
+          },
+          "$schema": "https://json-schema.org/draft/2020-12/schema",
+          "additionalProperties": false,
+          "description": "`tasks.pin`: the tasks of a collection, pinned into the run.",
+          "properties": {
+            "holdout": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/PinHoldout"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "description": "Only one side of a split of the tasks by id: whole tasks held out, for\nan evaluation on tasks no training stage sees."
+            },
+            "split": {
+              "default": null,
+              "description": "Only the tasks of this split.",
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          },
+          "title": "PinParams",
+          "type": "object"
+        },
+        "reproducibility": "deterministic",
+        "revision": 1,
+        "schema": "splinter.operation/1",
+        "summary": "pin a collection's tasks (one split) into the run"
+      },
+      "traits": {
+        "computes": null,
+        "may_halt": false,
+        "sends_document_text": false
+      }
+    },
+    "tasks.select": {
+      "descriptor": {
+        "inputs": [
+          {
+            "kind": "tasks",
+            "name": "tasks"
+          },
+          {
+            "kind": "attempts",
+            "many": true,
+            "name": "attempts"
+          }
+        ],
+        "isolation": "any",
+        "name": "tasks.select",
+        "outputs": [
+          {
+            "kind": "files",
+            "name": "selected"
+          }
+        ],
+        "parameters": {
+          "$schema": "https://json-schema.org/draft/2020-12/schema",
+          "additionalProperties": false,
+          "description": "The parameters of `tasks.select`.",
+          "properties": {
+            "above": {
+              "default": 0.0,
+              "description": "A task is kept when its pass rate is above this (0: passed at least once).",
+              "format": "double",
+              "type": "number"
+            },
+            "below": {
+              "default": 1.0,
+              "description": "A task is kept when its pass rate is below this (1: failed at least once).",
+              "format": "double",
+              "type": "number"
+            },
+            "keep_mastered": {
+              "default": false,
+              "description": "Whether a task every attempt solved is kept too: what admission\nasks (solved at least once), where a curriculum asks the band.",
+              "type": "boolean"
+            },
+            "keep_unattempted": {
+              "default": false,
+              "description": "Whether a task no attempt was made at is kept (with the signal of no evidence).",
+              "type": "boolean"
+            },
+            "limit": {
+              "default": null,
+              "description": "The most tasks kept in all, the strongest signals first.",
+              "format": "uint",
+              "minimum": 0,
+              "type": [
+                "integer",
+                "null"
+              ]
+            },
+            "per_family": {
+              "default": null,
+              "description": "The most tasks of one family kept, the strongest signals first.",
+              "format": "uint",
+              "minimum": 0,
+              "type": [
+                "integer",
+                "null"
+              ]
+            }
+          },
+          "title": "SelectParams",
+          "type": "object"
+        },
+        "reproducibility": "deterministic",
+        "revision": 1,
+        "schema": "splinter.operation/1",
+        "summary": "the tasks attempts show a model can just learn, strongest learning signal first"
+      },
+      "traits": {
+        "computes": "tasks.select 1",
+        "may_halt": false,
+        "sends_document_text": false
+      }
+    },
+    "train.online": {
+      "descriptor": {
+        "inputs": [
+          {
+            "kind": "tasks",
+            "name": "tasks"
+          },
+          {
+            "kind": "model",
+            "name": "start",
+            "optional": true
+          },
+          {
+            "kind": "tasks",
+            "name": "monitor",
+            "optional": true
+          },
+          {
+            "kind": "tasks",
+            "name": "confirm",
+            "optional": true
+          }
+        ],
+        "isolation": "any",
+        "name": "train.online",
+        "outputs": [
+          {
+            "kind": "model",
+            "name": "model"
+          }
+        ],
+        "parameters": {
+          "$defs": {
+            "Bounds": {
+              "additionalProperties": false,
+              "description": "The registered bounds of the invariants.",
+              "properties": {
+                "guard_skip_rate": {
+                  "description": "The largest share of the last `window` steps the trainer's guard may\nskip.",
+                  "format": "double",
+                  "type": "number"
+                },
+                "infra_failure_rate": {
+                  "description": "The largest share of a version's rollout attempts the infrastructure\nmay fail.",
+                  "format": "double",
+                  "type": "number"
+                },
+                "min_rollouts": {
+                  "description": "Rollouts a version needs before its rates are read.",
+                  "format": "uint32",
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                "ratio_max": {
+                  "description": "The largest importance ratio a step may report.",
+                  "format": "double",
+                  "type": "number"
+                },
+                "truncation_rate": {
+                  "description": "The largest share of a version's rollouts a limit may end.",
+                  "format": "double",
+                  "type": "number"
+                },
+                "window": {
+                  "description": "Steps the guard-skip rate is taken over.",
+                  "format": "uint32",
+                  "minimum": 0,
+                  "type": "integer"
+                }
+              },
+              "required": [
+                "guard_skip_rate",
+                "ratio_max",
+                "truncation_rate",
+                "infra_failure_rate",
+                "window",
+                "min_rollouts"
+              ],
+              "type": "object"
+            },
+            "DriftSettings": {
+              "additionalProperties": false,
+              "description": "The registered parameters of the drift detectors.",
+              "properties": {
+                "reference_window": {
+                  "description": "Promoted versions the reference is the mean of.",
+                  "format": "uint32",
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                "slack": {
+                  "description": "The change per version, in the signal's own unit, that a detector\nabsorbs (its slack).",
+                  "format": "double",
+                  "type": "number"
+                },
+                "threshold": {
+                  "description": "The accumulated change past the slack that raises an alarm.",
+                  "format": "double",
+                  "type": "number"
+                }
+              },
+              "required": [
+                "slack",
+                "threshold",
+                "reference_window"
+              ],
+              "type": "object"
+            },
+            "OnlineAgent": {
+              "additionalProperties": false,
+              "description": "How `train.online`'s rollouts run on the execution worker, in their\ntasks' own environment: the agent and environment as an `attempt.collect`\nstage names them.",
+              "properties": {
+                "agent": {
+                  "description": "The agent adapter: `sven`, the one that records the policy trace.",
+                  "type": "string"
+                },
+                "args": {
+                  "default": [],
+                  "description": "The agent's own arguments, besides the sampling the run sets.",
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                "budget": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/$defs/RunBudget"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "default": null,
+                  "description": "The per-rollout budget."
+                },
+                "environment": {
+                  "description": "The environment file every rollout runs in (its sandbox, network and\nresources).",
+                  "type": "string"
+                },
+                "environment_variables": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "default": {},
+                  "description": "Environment variables for the agent (`env:NAME` passes the worker's\nown).",
+                  "type": "object"
+                },
+                "files": {
+                  "default": [],
+                  "description": "Files the arguments refer to.",
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                "system_prompt": {
+                  "default": null,
+                  "description": "A system prompt file appended to the agent's own.",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "timeout_policy": {
+                  "$ref": "#/$defs/TimeoutPolicy",
+                  "default": "graded",
+                  "description": "The tasks' timeout policy."
+                }
+              },
+              "required": [
+                "agent",
+                "environment"
+              ],
+              "type": "object"
+            },
+            "RunBudget": {
+              "description": "The bounds a budgeted run gives each trial.",
+              "properties": {
+                "completion_tokens": {
+                  "description": "Completion tokens a trial may spend.",
+                  "format": "uint64",
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                "turns": {
+                  "description": "Agent turns a trial may take.",
+                  "format": "uint64",
+                  "minimum": 0,
+                  "type": "integer"
+                }
+              },
+              "required": [
+                "completion_tokens",
+                "turns"
+              ],
+              "type": "object"
+            },
+            "SelectorKind": {
+              "description": "Which selector draws an online run's tasks.",
+              "oneOf": [
+                {
+                  "const": "round_robin",
+                  "description": "The tasks in turn.",
+                  "type": "string"
+                },
+                {
+                  "const": "frontier",
+                  "description": "Where a group can teach ([`Frontier`]).",
+                  "type": "string"
+                }
+              ]
+            },
+            "SessionsMode": {
+              "description": "How an online run's sessions become records.",
+              "oneOf": [
+                {
+                  "const": "per_call",
+                  "description": "One record per model call.",
+                  "type": "string"
+                },
+                {
+                  "const": "merged",
+                  "description": "Each append-only segment of an exact session as one record.",
+                  "type": "string"
+                }
+              ]
+            },
+            "TestSettings": {
+              "additionalProperties": false,
+              "description": "The registered parameters of the comparisons.",
+              "properties": {
+                "alpha": {
+                  "description": "The run's bound on the chance of a false rollback.",
+                  "format": "double",
+                  "type": "number"
+                },
+                "beta": {
+                  "description": "The run's bound on the chance of a false promotion.",
+                  "format": "double",
+                  "type": "number"
+                },
+                "delta": {
+                  "description": "The least regression worth acting on, as the excess of the anchor's\nshare of discordant pairs over one half (in `(0, 1/2)`).",
+                  "format": "double",
+                  "type": "number"
+                },
+                "max_discordant": {
+                  "description": "Discordant pairs a comparison may read before it is inconclusive.",
+                  "format": "uint32",
+                  "minimum": 0,
+                  "type": "integer"
+                }
+              },
+              "required": [
+                "delta",
+                "alpha",
+                "beta",
+                "max_discordant"
+              ],
+              "type": "object"
+            },
+            "TimeoutPolicy": {
+              "description": "Whether a trial a time limit ended is graded on what the agent left, or\nexcluded from pass rates.",
+              "oneOf": [
+                {
+                  "const": "graded",
+                  "description": "Graded as it stands.",
+                  "type": "string"
+                },
+                {
+                  "const": "excluded",
+                  "description": "Left out of the denominators.",
+                  "type": "string"
+                }
+              ]
+            },
+            "TrainedPolicy": {
+              "description": "What an online run trains.",
+              "oneOf": [
+                {
+                  "const": "adapter",
+                  "description": "An adapter over the base.",
+                  "type": "string"
+                },
+                {
+                  "const": "weights",
+                  "description": "Every weight of the base.",
+                  "type": "string"
+                }
+              ]
+            },
+            "WatchdogSettings": {
+              "additionalProperties": false,
+              "description": "The watchdog's registered settings (`train.online`'s `watchdog`).",
+              "properties": {
+                "bounds": {
+                  "$ref": "#/$defs/Bounds",
+                  "description": "The invariants' bounds."
+                },
+                "cooldown": {
+                  "description": "The factor a rollback multiplies the learner's learning rate by\n(`params.lr`), in `(0, 1]`.",
+                  "format": "double",
+                  "type": "number"
+                },
+                "drift": {
+                  "$ref": "#/$defs/DriftSettings",
+                  "description": "The drift detectors' parameters."
+                },
+                "evaluate_every": {
+                  "description": "Published versions between two scheduled evaluations.",
+                  "format": "uint32",
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                "max_rollbacks": {
+                  "description": "Rollbacks after which the run halts.",
+                  "format": "uint32",
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                "max_uses": {
+                  "description": "Looks a monitor task may be drawn in per epoch.",
+                  "format": "uint32",
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                "monitor_size": {
+                  "description": "Monitor tasks a look draws.",
+                  "format": "uint32",
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                "test": {
+                  "$ref": "#/$defs/TestSettings",
+                  "description": "The paired test's parameters."
+                }
+              },
+              "required": [
+                "bounds",
+                "drift",
+                "test",
+                "evaluate_every",
+                "monitor_size",
+                "max_uses",
+                "max_rollbacks",
+                "cooldown"
+              ],
+              "type": "object"
+            }
+          },
+          "$schema": "https://json-schema.org/draft/2020-12/schema",
+          "additionalProperties": false,
+          "description": "`train.online`'s parameters.",
+          "properties": {
+            "agent": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/OnlineAgent"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Run each rollout on the execution worker, in its task's own\nenvironment, with this agent: the tools, configuration and sandbox\nthe task declares, exactly as an attempt pass runs it. Unset, each\nrollout is a session in this process in a copy of its task's tree\n(a task that gives its agent tools is refused there)."
+            },
+            "base": {
+              "description": "The model role of the base the policy is trained from.",
+              "type": "string"
+            },
+            "checkpoint_every": {
+              "default": null,
+              "description": "Steps between the learner's durable checkpoints.",
+              "format": "uint32",
+              "minimum": 0,
+              "type": [
+                "integer",
+                "null"
+              ]
+            },
+            "estimator": {
+              "default": "clipped",
+              "description": "The estimator: `clipped` (the clipped surrogate) or `score-centred`\n(centred over the sampler's top-K, `top_logprobs` of them).",
+              "type": "string"
+            },
+            "group_size": {
+              "default": 8,
+              "description": "Rollouts per group.",
+              "format": "uint32",
+              "minimum": 0,
+              "type": "integer"
+            },
+            "groups": {
+              "description": "Groups the run produces in all, its tasks in turn.",
+              "format": "uint64",
+              "minimum": 0,
+              "type": "integer"
+            },
+            "max_concurrent_attempts": {
+              "default": 8,
+              "description": "Rollouts in flight at once at most.",
+              "format": "uint32",
+              "minimum": 0,
+              "type": "integer"
+            },
+            "max_failures": {
+              "default": 2,
+              "description": "Infrastructure failures a rollout is retried after.",
+              "format": "uint32",
+              "minimum": 0,
+              "type": "integer"
+            },
+            "max_output_tokens": {
+              "description": "The most tokens a rollout's reply may sample: one that reaches it ends truncated (counted, never trained)\ninstead of running on to the end of the served context. Unset, a reply may fill the context.",
+              "format": "uint64",
+              "minimum": 0,
+              "type": [
+                "integer",
+                "null"
+              ]
+            },
+            "max_staleness": {
+              "default": 1,
+              "description": "Versions a group's oldest request may lag the published policy.",
+              "format": "uint64",
+              "minimum": 0,
+              "type": "integer"
+            },
+            "max_updates": {
+              "default": null,
+              "description": "Optimiser steps after which the learner stops.",
+              "format": "uint32",
+              "minimum": 0,
+              "type": [
+                "integer",
+                "null"
+              ]
+            },
+            "params": {
+              "additionalProperties": true,
+              "default": {},
+              "description": "The learner's other policy-gradient settings, as brain names them (not `thinking`: the rollouts are drawn\nwith thinking off, and the learner always trains that mode).",
+              "type": "object"
+            },
+            "pin_episodes": {
+              "description": "Run every request of an episode on the version it started on: the\nlearner serves its newest versions under ids of their own and each\nrollout asks the one that was newest when it started, so its span is\none version (needs a brain that retains versions).",
+              "type": "boolean"
+            },
+            "pin_versions": {
+              "description": "Train only rollouts that one policy version decoded from their first\nrequest to their last; a rollout that straddles a publication is\nscored and counted (`rollouts.version_mixed`), never trained. Size\n`publish_every` so a version outlives a rollout, or most rollouts\nstraddle one.",
+              "type": "boolean"
+            },
+            "policy": {
+              "$ref": "#/$defs/TrainedPolicy",
+              "description": "What the run trains: an `adapter` over the base (the default), or\nevery weight of it (`weights`). A weights run publishes weights\nversions, rolls back to the weights of a held anchor version, and\nends with a full model; it cannot continue a `start` candidate or run\nits watchdog's evaluations on evaluation servers, and refuses the\nadapter settings (`params.rank`, `alpha`, ...)."
+            },
+            "publish_every": {
+              "default": 1,
+              "description": "Steps between two published versions.",
+              "format": "uint32",
+              "minimum": 0,
+              "type": "integer"
+            },
+            "queue_tokens": {
+              "description": "Policy tokens the learner's queue holds at most (at least a step).",
+              "format": "uint64",
+              "minimum": 0,
+              "type": "integer"
+            },
+            "rollout_tokens": {
+              "description": "Policy tokens a rollout is assumed to sample until one has finished.",
+              "format": "uint64",
+              "minimum": 0,
+              "type": "integer"
+            },
+            "seed": {
+              "description": "The seed every rollout's draws derive from.",
+              "format": "uint64",
+              "minimum": 0,
+              "type": "integer"
+            },
+            "selector": {
+              "$ref": "#/$defs/SelectorKind",
+              "description": "How each group's task is drawn: `round_robin` (the tasks in turn) or\n`frontier` (in proportion to each task's learning signal under a\nposterior on its pass rate; a task the policy passes reliably\nretires, and the run ends early when every task has)."
+            },
+            "sessions": {
+              "$ref": "#/$defs/SessionsMode",
+              "description": "How each rollout's session becomes the learner's records:\n`per_call` (one record per model call) or `merged` (each append-only\nsegment of an exact session as one record, its answers packed, cut\nbefore a call that would pass `params.max_block` ids; a session with\nan untraced call stays one record per call and is counted in\n`rollouts.sessions` by why). `params.loss_agg` weighs them:\n`token-sum` trains exactly what the per-call records train,\n`seq-mean` weighs every episode alike."
+            },
+            "step_tokens": {
+              "description": "Policy tokens an optimiser step trains.",
+              "format": "uint64",
+              "minimum": 0,
+              "type": "integer"
+            },
+            "temperature": {
+              "default": 1.0,
+              "description": "The sampling temperature; the whole distribution is sampled.",
+              "format": "float",
+              "type": "number"
+            },
+            "top_logprobs": {
+              "default": null,
+              "description": "The sampler's top-K asked of every request.",
+              "format": "uint32",
+              "minimum": 0,
+              "type": [
+                "integer",
+                "null"
+              ]
+            },
+            "watchdog": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/WatchdogSettings"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Watch the training and roll it back when it moves the policy the\nwrong way: invariants pause intake, drift asks for an evaluation,\nand a paired evaluation of the newest version against the anchor on\nthe held-out `monitor` tasks (the `confirm` tasks before a promotion)\ndecides. Unset, nothing watches."
+            }
+          },
+          "required": [
+            "base",
+            "groups",
+            "rollout_tokens",
+            "step_tokens",
+            "queue_tokens",
+            "seed"
+          ],
+          "title": "OnlineParams",
+          "type": "object"
+        },
+        "reproducibility": "nondeterministic",
+        "revision": 1,
+        "schema": "splinter.operation/1",
+        "summary": "a candidate trained online on its own rollouts of an executable collection"
+      },
+      "traits": {
+        "computes": null,
+        "may_halt": false,
+        "sends_document_text": false
+      }
+    },
+    "vision.merge": {
+      "descriptor": {
+        "inputs": [
+          {
+            "kind": "files",
+            "many": true,
+            "name": "sources"
+          }
+        ],
+        "isolation": "any",
+        "name": "vision.merge",
+        "outputs": [
+          {
+            "kind": "files",
+            "name": "shard"
+          }
+        ],
+        "parameters": {
+          "$defs": {
+            "Take": {
+              "additionalProperties": false,
+              "description": "What `vision.merge` takes of one source.",
+              "properties": {
+                "repeat": {
+                  "default": null,
+                  "description": "How many times each train record is taken; 1 when absent.",
+                  "format": "uint32",
+                  "minimum": 0,
+                  "type": [
+                    "integer",
+                    "null"
+                  ]
+                },
+                "splits": {
+                  "default": null,
+                  "description": "The splits taken (`train`, `val`, `test`); every split when absent.",
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": [
+                    "array",
+                    "null"
+                  ]
+                }
+              },
+              "type": "object"
+            }
+          },
+          "$schema": "https://json-schema.org/draft/2020-12/schema",
+          "additionalProperties": false,
+          "description": "`vision.merge`'s params.",
+          "properties": {
+            "name": {
+              "description": "The merged dataset's name.",
+              "type": "string"
+            },
+            "take": {
+              "default": [],
+              "description": "What is taken of each source, in the order the sources are bound;\na source without an entry gives every split once.",
+              "items": {
+                "$ref": "#/$defs/Take"
+              },
+              "type": "array"
+            }
+          },
+          "required": [
+            "name"
+          ],
+          "title": "MergeParams",
+          "type": "object"
+        },
+        "reproducibility": "deterministic",
+        "revision": 1,
+        "schema": "splinter.operation/1",
+        "summary": "merge vision dataset shards into one, each source contributing the splits it names and its train records as many times as asked (by the trainer's own reader of the format)"
+      },
+      "traits": {
+        "computes": "vision.merge 1",
+        "may_halt": false,
+        "sends_document_text": false
+      }
+    },
+    "vision.pack": {
+      "descriptor": {
+        "inputs": [
+          {
+            "kind": "files",
+            "name": "dataset"
+          }
+        ],
+        "isolation": "any",
+        "name": "vision.pack",
+        "outputs": [
+          {
+            "kind": "files",
+            "name": "shard"
+          }
+        ],
+        "parameters": {
+          "$schema": "https://json-schema.org/draft/2020-12/schema",
+          "additionalProperties": false,
+          "description": "`vision.pack` takes no params.",
+          "title": "PackParams",
+          "type": "object"
+        },
+        "reproducibility": "deterministic",
+        "revision": 1,
+        "schema": "splinter.operation/1",
+        "summary": "check a vision.dataset/v1 directory and pack it into the one vision.shard/v1 file vision training and evaluation read (by the trainer's own reader of the format)"
+      },
+      "traits": {
+        "computes": "vision.pack 1",
+        "may_halt": false,
+        "sends_document_text": false
+      }
+    },
+    "vision.score": {
+      "descriptor": {
+        "inputs": [
+          {
+            "kind": "files",
+            "name": "truth"
+          },
+          {
+            "kind": "evaluation",
+            "name": "predictions"
+          }
+        ],
+        "isolation": "any",
+        "name": "vision.score",
+        "outputs": [
+          {
+            "kind": "evaluation",
+            "name": "score"
+          }
+        ],
+        "parameters": {
+          "$schema": "https://json-schema.org/draft/2020-12/schema",
+          "additionalProperties": false,
+          "description": "`vision.score`'s params: the split scored and the IoU a match needs.",
+          "properties": {
+            "iou": {
+              "default": 0.5,
+              "description": "The IoU a detection needs to match a truth object, in (0, 1]; 0.5 by default.",
+              "format": "double",
+              "type": "number"
+            },
+            "split": {
+              "default": "test",
+              "description": "The split scored: `train`, `val` or `test` (the default).",
+              "type": "string"
+            }
+          },
+          "title": "ScoreParams",
+          "type": "object"
+        },
+        "reproducibility": "deterministic",
+        "revision": 1,
+        "schema": "splinter.operation/1",
+        "summary": "score a reading pipeline's predictions against a split of a truth vision shard: detection, end-to-end text, character error, per-region and timing metrics with every miss and misread"
+      },
+      "traits": {
+        "computes": "vision.score 1",
+        "may_halt": false,
+        "sends_document_text": false
+      }
+    }
+  },
+  "plans": {
+    "agent-sft/agent-sft.yaml": {
+      "stages": [
+        {
+          "depends_on": [],
+          "key": "train-tasks",
+          "operation": "tasks.pin",
+          "revision": 1,
+          "work": "pin 1 tasks of collections/tasks.yaml"
+        },
+        {
+          "depends_on": [],
+          "key": "held-tasks",
+          "operation": "tasks.pin",
+          "revision": 1,
+          "work": "pin 1 tasks of collections/tasks.yaml"
+        },
+        {
+          "depends_on": [
+            "train-tasks"
+          ],
+          "key": "attempts",
+          "operation": "attempt.collect",
+          "revision": 1,
+          "work": "its tasks x 4 attempts of sven on brain:Qwen/Qwen3-4B, 1 at a time"
+        },
+        {
+          "depends_on": [
+            "attempts"
+          ],
+          "key": "sft",
+          "operation": "dataset.project",
+          "revision": 1,
+          "work": "native-sft sft records of verified-success attempts for brain:Qwen/Qwen3-4B"
+        },
+        {
+          "depends_on": [
+            "sft"
+          ],
+          "key": "lora",
+          "operation": "model.train",
+          "revision": 1,
+          "work": "brain lora of brain:Qwen/Qwen3-4B with {\"rank\":16,\"steps\":200}"
+        },
+        {
+          "depends_on": [
+            "held-tasks",
+            "lora"
+          ],
+          "key": "eval",
+          "operation": "evaluation",
+          "revision": 1,
+          "work": "lora against brain:Qwen/Qwen3-4B under eval/held.yaml (target)"
+        },
+        {
+          "depends_on": [
+            "eval"
+          ],
+          "key": "release",
+          "operation": "promotion",
+          "revision": 3,
+          "work": "record the candidates without promoting any"
+        }
+      ]
+    },
+    "document-learning/document-learning.yaml": {
+      "stages": [
+        {
+          "depends_on": [],
+          "key": "learn.corpus.prepared",
+          "operation": "source.prepare",
+          "revision": 1,
+          "work": "source.prepare once"
+        },
+        {
+          "depends_on": [
+            "learn.corpus.prepared"
+          ],
+          "key": "learn.corpus.train",
+          "operation": "source.split",
+          "revision": 1,
+          "work": "source.split once"
+        },
+        {
+          "depends_on": [
+            "learn.corpus.prepared"
+          ],
+          "key": "learn.corpus.validation",
+          "operation": "source.split",
+          "revision": 1,
+          "work": "source.split once"
+        },
+        {
+          "depends_on": [
+            "learn.corpus.prepared"
+          ],
+          "key": "learn.corpus.transfer",
+          "operation": "source.split",
+          "revision": 1,
+          "work": "source.split once"
+        },
+        {
+          "depends_on": [
+            "learn.corpus.train"
+          ],
+          "foreach": {
+            "stage": {
+              "port": "corpus",
+              "stage": "learn.corpus.train"
+            }
+          },
+          "key": "learn.tasks.generated",
+          "operation": "task.generate",
+          "revision": 3,
+          "work": "task.generate once per item of $stages.learn.corpus.train.corpus, 16 at a time"
+        },
+        {
+          "depends_on": [
+            "learn.tasks.generated"
+          ],
+          "key": "learn.tasks.flat",
+          "operation": "collection.flatten",
+          "revision": 1,
+          "work": "collection.flatten once"
+        },
+        {
+          "depends_on": [
+            "learn.tasks.flat"
+          ],
+          "key": "learn.tasks.practice",
+          "operation": "task.split",
+          "revision": 1,
+          "work": "task.split once"
+        },
+        {
+          "depends_on": [
+            "learn.tasks.flat"
+          ],
+          "key": "learn.tasks.exam",
+          "operation": "task.split",
+          "revision": 1,
+          "work": "task.split once"
+        },
+        {
+          "depends_on": [
+            "learn.corpus.transfer"
+          ],
+          "foreach": {
+            "stage": {
+              "port": "corpus",
+              "stage": "learn.corpus.transfer"
+            }
+          },
+          "key": "learn.unseen.generated",
+          "operation": "task.generate",
+          "revision": 3,
+          "work": "task.generate once per item of $stages.learn.corpus.transfer.corpus, 16 at a time"
+        },
+        {
+          "depends_on": [
+            "learn.unseen.generated"
+          ],
+          "key": "learn.unseen.flat",
+          "operation": "collection.flatten",
+          "revision": 1,
+          "work": "collection.flatten once"
+        },
+        {
+          "depends_on": [
+            "learn.tasks.practice"
+          ],
+          "foreach": {
+            "stage": {
+              "port": "tasks",
+              "stage": "learn.tasks.practice"
+            }
+          },
+          "key": "learn.experience.student",
+          "operation": "answer.collect",
+          "revision": 2,
+          "work": "answer.collect once per item of $stages.learn.tasks.practice.tasks, 16 at a time"
+        },
+        {
+          "depends_on": [
+            "learn.tasks.practice"
+          ],
+          "foreach": {
+            "stage": {
+              "port": "tasks",
+              "stage": "learn.tasks.practice"
+            }
+          },
+          "key": "learn.experience.teacher_code",
+          "operation": "answer.collect",
+          "revision": 2,
+          "work": "answer.collect once per item of $stages.learn.tasks.practice.tasks, 16 at a time"
+        },
+        {
+          "depends_on": [
+            "learn.experience.student",
+            "learn.experience.teacher_code"
+          ],
+          "key": "learn.experience.calibrated",
+          "operation": "judge.calibrate",
+          "revision": 1,
+          "work": "judge.calibrate once"
+        },
+        {
+          "depends_on": [
+            "learn.experience.calibrated",
+            "learn.experience.teacher_code",
+            "learn.tasks.practice"
+          ],
+          "foreach": {
+            "stage": {
+              "port": "tasks",
+              "stage": "learn.tasks.practice"
+            }
+          },
+          "key": "learn.experience.teacher",
+          "operation": "answer.collect",
+          "revision": 2,
+          "work": "answer.collect once per item of $stages.learn.tasks.practice.tasks, 16 at a time"
+        },
+        {
+          "depends_on": [
+            "learn.experience.teacher"
+          ],
+          "key": "learn.datasets.sft",
+          "operation": "dataset.project",
+          "revision": 1,
+          "work": "native-sft sft records of verified-success attempts for brain:Qwen/Qwen3-4B"
+        },
+        {
+          "depends_on": [
+            "learn.experience.student"
+          ],
+          "key": "learn.datasets.preference",
+          "operation": "dataset.project",
+          "revision": 1,
+          "work": "preference records of verified attempts for brain:Qwen/Qwen3-4B"
+        },
+        {
+          "depends_on": [
+            "learn.experience.student"
+          ],
+          "key": "learn.datasets.policy",
+          "operation": "dataset.project",
+          "revision": 1,
+          "work": "policy-gradient records of verified attempts for brain:Qwen/Qwen3-4B"
+        },
+        {
+          "depends_on": [
+            "learn.datasets.sft"
+          ],
+          "key": "learn.datasets.sft_export",
+          "operation": "dataset.export",
+          "revision": 2,
+          "work": "dataset.export once"
+        },
+        {
+          "depends_on": [
+            "learn.datasets.sft"
+          ],
+          "key": "learn.sft_floor",
+          "operation": "dataset.floor",
+          "revision": 1,
+          "work": "dataset.floor once"
+        },
+        {
+          "depends_on": [],
+          "key": "learn.anchor",
+          "operation": "task.anchor",
+          "revision": 1,
+          "work": "task.anchor once"
+        },
+        {
+          "depends_on": [
+            "learn.anchor",
+            "learn.sft_floor"
+          ],
+          "foreach": {
+            "stage": {
+              "port": "tasks",
+              "stage": "learn.anchor"
+            }
+          },
+          "key": "learn.base_anchor",
+          "operation": "answer.collect",
+          "revision": 2,
+          "work": "answer.collect once per item of $stages.learn.anchor.tasks, 16 at a time"
+        },
+        {
+          "depends_on": [
+            "learn.base_anchor",
+            "learn.datasets.sft",
+            "learn.sft_floor"
+          ],
+          "key": "learn.replay_tasks",
+          "operation": "task.anchor",
+          "revision": 1,
+          "work": "task.anchor once"
+        },
+        {
+          "depends_on": [
+            "learn.replay_tasks",
+            "learn.sft_floor"
+          ],
+          "foreach": {
+            "stage": {
+              "port": "tasks",
+              "stage": "learn.replay_tasks"
+            }
+          },
+          "key": "learn.replay_answers",
+          "operation": "answer.collect",
+          "revision": 2,
+          "work": "answer.collect once per item of $stages.learn.replay_tasks.tasks, 16 at a time"
+        },
+        {
+          "depends_on": [
+            "learn.replay_answers"
+          ],
+          "key": "learn.replay",
+          "operation": "dataset.project",
+          "revision": 1,
+          "work": "native-sft sft records of verified-success attempts for brain:Qwen/Qwen3-4B"
+        },
+        {
+          "depends_on": [
+            "learn.datasets.sft",
+            "learn.replay"
+          ],
+          "key": "learn.sft_train",
+          "operation": "model.train",
+          "revision": 1,
+          "work": "brain lora of brain:Qwen/Qwen3-4B with {\"epochs\":1,\"evaluations\":8,\"learning_rate\":0.0001,\"patience\":2,\"rank\":16}"
+        },
+        {
+          "depends_on": [
+            "learn.experience.calibrated",
+            "learn.tasks.exam"
+          ],
+          "key": "learn.assessment.gradable_exam",
+          "operation": "task.gradable",
+          "revision": 1,
+          "work": "task.gradable once"
+        },
+        {
+          "depends_on": [
+            "learn.experience.calibrated",
+            "learn.unseen.flat"
+          ],
+          "key": "learn.assessment.gradable_transfer",
+          "operation": "task.gradable",
+          "revision": 1,
+          "work": "task.gradable once"
+        },
+        {
+          "depends_on": [
+            "learn.assessment.gradable_exam",
+            "learn.experience.calibrated"
+          ],
+          "foreach": {
+            "stage": {
+              "port": "tasks",
+              "stage": "learn.assessment.gradable_exam"
+            }
+          },
+          "key": "learn.assessment.base_exam",
+          "operation": "answer.collect",
+          "revision": 2,
+          "work": "answer.collect once per item of $stages.learn.assessment.gradable_exam.tasks, 16 at a time"
+        },
+        {
+          "depends_on": [
+            "learn.assessment.gradable_exam",
+            "learn.experience.calibrated",
+            "learn.sft_train"
+          ],
+          "foreach": {
+            "stage": {
+              "port": "tasks",
+              "stage": "learn.assessment.gradable_exam"
+            }
+          },
+          "key": "learn.assessment.candidate_exam",
+          "operation": "answer.collect",
+          "revision": 2,
+          "work": "answer.collect once per item of $stages.learn.assessment.gradable_exam.tasks, 16 at a time"
+        },
+        {
+          "depends_on": [
+            "learn.assessment.gradable_transfer",
+            "learn.experience.calibrated"
+          ],
+          "foreach": {
+            "stage": {
+              "port": "tasks",
+              "stage": "learn.assessment.gradable_transfer"
+            }
+          },
+          "key": "learn.assessment.base_transfer",
+          "operation": "answer.collect",
+          "revision": 2,
+          "work": "answer.collect once per item of $stages.learn.assessment.gradable_transfer.tasks, 16 at a time"
+        },
+        {
+          "depends_on": [
+            "learn.assessment.gradable_transfer",
+            "learn.experience.calibrated",
+            "learn.sft_train"
+          ],
+          "foreach": {
+            "stage": {
+              "port": "tasks",
+              "stage": "learn.assessment.gradable_transfer"
+            }
+          },
+          "key": "learn.assessment.candidate_transfer",
+          "operation": "answer.collect",
+          "revision": 2,
+          "work": "answer.collect once per item of $stages.learn.assessment.gradable_transfer.tasks, 16 at a time"
+        },
+        {
+          "depends_on": [
+            "learn.anchor",
+            "learn.sft_train"
+          ],
+          "foreach": {
+            "stage": {
+              "port": "tasks",
+              "stage": "learn.anchor"
+            }
+          },
+          "key": "learn.assessment.candidate_anchor",
+          "operation": "answer.collect",
+          "revision": 2,
+          "work": "answer.collect once per item of $stages.learn.anchor.tasks, 16 at a time"
+        },
+        {
+          "depends_on": [
+            "learn.assessment.base_exam",
+            "learn.assessment.candidate_exam",
+            "learn.sft_train"
+          ],
+          "key": "learn.assessment.target",
+          "operation": "evaluation.paired",
+          "revision": 5,
+          "work": "evaluation.paired once"
+        },
+        {
+          "depends_on": [
+            "learn.assessment.base_transfer",
+            "learn.assessment.candidate_transfer",
+            "learn.sft_train"
+          ],
+          "key": "learn.assessment.transfer",
+          "operation": "evaluation.paired",
+          "revision": 5,
+          "work": "evaluation.paired once"
+        },
+        {
+          "depends_on": [
+            "learn.assessment.candidate_anchor",
+            "learn.base_anchor",
+            "learn.sft_train"
+          ],
+          "key": "learn.assessment.retention",
+          "operation": "evaluation.paired",
+          "revision": 5,
+          "work": "evaluation.paired once"
+        },
+        {
+          "depends_on": [
+            "learn.assessment.retention",
+            "learn.assessment.target"
+          ],
+          "key": "learn.release",
+          "operation": "promotion",
+          "revision": 3,
+          "work": "promote the best candidate that meets its target, retention evaluations"
+        }
+      ]
+    },
+    "generations/generation.yaml": {
+      "stages": [
+        {
+          "depends_on": [],
+          "key": "train-tasks",
+          "operation": "tasks.pin",
+          "revision": 1,
+          "work": "pin 1 tasks of collections/tasks.yaml"
+        },
+        {
+          "depends_on": [],
+          "key": "target-tasks",
+          "operation": "tasks.pin",
+          "revision": 1,
+          "work": "pin 1 tasks of collections/tasks.yaml"
+        },
+        {
+          "depends_on": [],
+          "key": "transfer-tasks",
+          "operation": "tasks.pin",
+          "revision": 1,
+          "work": "pin 1 tasks of collections/tasks.yaml"
+        },
+        {
+          "depends_on": [],
+          "key": "retention-tasks",
+          "operation": "tasks.pin",
+          "revision": 1,
+          "work": "pin 1 tasks of collections/tasks.yaml"
+        },
+        {
+          "depends_on": [
+            "train-tasks"
+          ],
+          "key": "own",
+          "operation": "attempt.collect",
+          "revision": 1,
+          "work": "its tasks x 4 attempts of sven on brain:Qwen/Qwen3-4B, 1 at a time"
+        },
+        {
+          "depends_on": [
+            "own",
+            "train-tasks"
+          ],
+          "key": "taught",
+          "operation": "attempt.collect",
+          "revision": 1,
+          "work": "the tasks unsolved by own x 4 attempts of sven on hosted:deepseek/deepseek-v4.1-flash, 1 at a time"
+        },
+        {
+          "depends_on": [
+            "own",
+            "taught"
+          ],
+          "key": "sft",
+          "operation": "dataset.project",
+          "revision": 1,
+          "work": "native-sft sft records of verified-success attempts for brain:Qwen/Qwen3-4B"
+        },
+        {
+          "depends_on": [
+            "sft"
+          ],
+          "key": "lora",
+          "operation": "model.train",
+          "revision": 1,
+          "work": "brain lora of brain:Qwen/Qwen3-4B with {\"rank\":16,\"steps\":200}"
+        },
+        {
+          "depends_on": [
+            "lora",
+            "target-tasks"
+          ],
+          "key": "eval-target",
+          "operation": "evaluation",
+          "revision": 1,
+          "work": "lora against brain:Qwen/Qwen3-4B under eval/held.yaml (target)"
+        },
+        {
+          "depends_on": [
+            "lora",
+            "transfer-tasks"
+          ],
+          "key": "eval-transfer",
+          "operation": "evaluation",
+          "revision": 1,
+          "work": "lora against brain:Qwen/Qwen3-4B under eval/held.yaml (transfer)"
+        },
+        {
+          "depends_on": [
+            "lora",
+            "retention-tasks"
+          ],
+          "key": "eval-retention",
+          "operation": "evaluation",
+          "revision": 1,
+          "work": "lora against brain:Qwen/Qwen3-4B under eval/held.yaml (retention)"
+        },
+        {
+          "depends_on": [
+            "eval-retention",
+            "eval-target",
+            "eval-transfer"
+          ],
+          "key": "release",
+          "operation": "promotion",
+          "revision": 3,
+          "work": "promote the best candidate that meets its target, transfer, retention evaluations"
+        }
+      ]
+    },
+    "harness-search/harness-search.yaml": {
+      "stages": [
+        {
+          "depends_on": [],
+          "key": "train-tasks",
+          "operation": "tasks.pin",
+          "revision": 1,
+          "work": "pin 1 tasks of collections/tasks.yaml"
+        },
+        {
+          "depends_on": [
+            "train-tasks"
+          ],
+          "key": "search",
+          "operation": "harness.search",
+          "revision": 2,
+          "work": "harness.search once"
+        }
+      ]
+    },
+    "learning/learn.yaml": {
+      "stages": [
+        {
+          "depends_on": [],
+          "key": "sections",
+          "operation": "source.ingest",
+          "revision": 1,
+          "work": "source.ingest once"
+        },
+        {
+          "depends_on": [],
+          "key": "exams",
+          "operation": "tasks.pin",
+          "revision": 1,
+          "work": "pin 3 tasks of collections/exams.yaml"
+        },
+        {
+          "depends_on": [
+            "sections"
+          ],
+          "foreach": {
+            "stage": {
+              "port": "sections",
+              "stage": "sections"
+            }
+          },
+          "key": "practice.proposed",
+          "operation": "agent",
+          "revision": 1,
+          "work": "agent once per item of $stages.sections.sections, 16 at a time"
+        },
+        {
+          "depends_on": [
+            "practice.proposed"
+          ],
+          "key": "practice.reproduce",
+          "operation": "practice.reproduce",
+          "revision": 1,
+          "work": "practice.reproduce once"
+        },
+        {
+          "depends_on": [
+            "practice.reproduce"
+          ],
+          "key": "practice.reproduce-tasks",
+          "operation": "tasks.pin",
+          "revision": 1,
+          "work": "pin the tasks of split train that stage practice.reproduce makes"
+        },
+        {
+          "depends_on": [
+            "practice.reproduce-tasks"
+          ],
+          "key": "practice.reached",
+          "operation": "attempt.collect",
+          "revision": 1,
+          "work": "its tasks x 4 attempts of sven on brain:Qwen/Qwen3-8B, 1 at a time"
+        },
+        {
+          "depends_on": [
+            "practice.reached",
+            "practice.reproduce"
+          ],
+          "key": "practice.outcomes",
+          "operation": "practice.describe",
+          "revision": 1,
+          "work": "practice.describe once"
+        },
+        {
+          "depends_on": [
+            "practice.outcomes"
+          ],
+          "foreach": {
+            "stage": {
+              "port": "items",
+              "stage": "practice.outcomes"
+            }
+          },
+          "key": "practice.requested",
+          "operation": "agent",
+          "revision": 1,
+          "work": "agent once per item of $stages.practice.outcomes.items, 16 at a time"
+        },
+        {
+          "depends_on": [
+            "practice.outcomes",
+            "practice.requested"
+          ],
+          "key": "practice.made",
+          "operation": "practice.final",
+          "revision": 1,
+          "work": "practice.final once"
+        },
+        {
+          "depends_on": [
+            "practice.made"
+          ],
+          "key": "experience.tasks",
+          "operation": "tasks.pin",
+          "revision": 1,
+          "work": "pin the tasks of split train that stage practice.made makes"
+        },
+        {
+          "depends_on": [
+            "experience.tasks"
+          ],
+          "key": "experience.oracle",
+          "operation": "attempt.collect",
+          "revision": 1,
+          "work": "its tasks x 1 attempts of oracle on its own model, 1 at a time"
+        },
+        {
+          "depends_on": [
+            "experience.oracle",
+            "experience.tasks"
+          ],
+          "key": "experience.student",
+          "operation": "attempt.collect",
+          "revision": 1,
+          "work": "its tasks that experience.oracle solved x 4 attempts of sven on brain:Qwen/Qwen3-4B, 1 at a time"
+        },
+        {
+          "depends_on": [
+            "experience.oracle",
+            "experience.tasks"
+          ],
+          "key": "experience.teacher",
+          "operation": "attempt.collect",
+          "revision": 1,
+          "work": "its tasks that experience.oracle solved x 2 attempts of sven on brain:Qwen/Qwen3-8B, 1 at a time"
+        },
+        {
+          "depends_on": [
+            "practice.made"
+          ],
+          "key": "learn.practice",
+          "operation": "tasks.pin",
+          "revision": 1,
+          "work": "pin the tasks of split train, kept side of a 25% holdout (seed 5) that stage practice.made makes"
+        },
+        {
+          "depends_on": [
+            "practice.made"
+          ],
+          "key": "learn.unseen",
+          "operation": "tasks.pin",
+          "revision": 1,
+          "work": "pin the tasks of split train, held side of a 25% holdout (seed 5) that stage practice.made makes"
+        },
+        {
+          "depends_on": [
+            "experience.student",
+            "experience.teacher",
+            "learn.practice"
+          ],
+          "key": "learn.sft",
+          "operation": "dataset.project",
+          "revision": 1,
+          "work": "native-sft sft records of verified-success attempts for brain:Qwen/Qwen3-4B"
+        },
+        {
+          "depends_on": [
+            "learn.sft"
+          ],
+          "key": "learn.train",
+          "operation": "model.train",
+          "revision": 1,
+          "work": "brain lora of brain:Qwen/Qwen3-4B with {\"rank\":16,\"steps\":200}"
+        },
+        {
+          "depends_on": [
+            "exams",
+            "learn.train"
+          ],
+          "key": "learn.exam",
+          "operation": "evaluation",
+          "revision": 1,
+          "work": "learn.train against brain:Qwen/Qwen3-4B under eval/exam.yaml (target)"
+        },
+        {
+          "depends_on": [
+            "learn.train",
+            "learn.unseen"
+          ],
+          "key": "learn.transfer",
+          "operation": "evaluation",
+          "revision": 1,
+          "work": "learn.train against brain:Qwen/Qwen3-4B under eval/exam.yaml (target)"
+        },
+        {
+          "depends_on": [
+            "learn.exam"
+          ],
+          "key": "release",
+          "operation": "promotion",
+          "revision": 3,
+          "work": "record the candidates without promoting any"
+        }
+      ]
+    },
+    "reference": {
+      "stages": [
+        {
+          "depends_on": [],
+          "key": "tasks",
+          "operation": "tasks.pin",
+          "revision": 1,
+          "work": "pin 2 tasks of collections/vim.yaml"
+        },
+        {
+          "depends_on": [
+            "tasks"
+          ],
+          "key": "local",
+          "operation": "attempt.collect",
+          "revision": 1,
+          "work": "its tasks x 2 attempts of sven on brain:Qwen/Qwen3-4B, 1 at a time"
+        },
+        {
+          "depends_on": [
+            "local",
+            "tasks"
+          ],
+          "key": "remote",
+          "operation": "attempt.collect",
+          "revision": 1,
+          "work": "the tasks unsolved by local x 2 attempts of sven on hosted:deepseek/deepseek-v4.1-flash, 1 at a time"
+        },
+        {
+          "depends_on": [
+            "local",
+            "remote"
+          ],
+          "key": "sft",
+          "operation": "dataset.project",
+          "revision": 1,
+          "work": "native-sft sft records of verified-success attempts for brain:Qwen/Qwen3-4B"
+        },
+        {
+          "depends_on": [
+            "sft"
+          ],
+          "key": "lora-r8",
+          "operation": "model.train",
+          "revision": 1,
+          "work": "brain lora of brain:Qwen/Qwen3-4B with {\"rank\":8}"
+        },
+        {
+          "depends_on": [
+            "sft"
+          ],
+          "key": "lora-r16",
+          "operation": "model.train",
+          "revision": 1,
+          "work": "brain lora of brain:Qwen/Qwen3-4B with {\"rank\":16}"
+        },
+        {
+          "depends_on": [
+            "lora-r8"
+          ],
+          "key": "eval-lora-r8",
+          "operation": "evaluation",
+          "revision": 1,
+          "work": "lora-r8 against brain:Qwen/Qwen3-4B under eval/dev.yaml (target)"
+        },
+        {
+          "depends_on": [
+            "lora-r16"
+          ],
+          "key": "eval-lora-r16",
+          "operation": "evaluation",
+          "revision": 1,
+          "work": "lora-r16 against brain:Qwen/Qwen3-4B under eval/dev.yaml (target)"
+        },
+        {
+          "depends_on": [
+            "eval-lora-r16",
+            "eval-lora-r8"
+          ],
+          "key": "release",
+          "operation": "promotion",
+          "revision": 3,
+          "work": "record the candidates without promoting any"
+        }
+      ]
+    },
+    "repository-practice/repository-practice.yaml": {
+      "stages": [
+        {
+          "depends_on": [],
+          "key": "practised",
+          "operation": "task.mutate",
+          "revision": 1,
+          "work": "task.mutate once"
+        },
+        {
+          "depends_on": [
+            "practised"
+          ],
+          "key": "train-tasks",
+          "operation": "tasks.pin",
+          "revision": 1,
+          "work": "pin the tasks of split train that stage practised makes"
+        },
+        {
+          "depends_on": [
+            "practised"
+          ],
+          "key": "held-tasks",
+          "operation": "tasks.pin",
+          "revision": 1,
+          "work": "pin the tasks of split eval that stage practised makes"
+        },
+        {
+          "depends_on": [
+            "train-tasks"
+          ],
+          "key": "attempts",
+          "operation": "attempt.collect",
+          "revision": 1,
+          "work": "its tasks x 4 attempts of sven on brain:Qwen/Qwen3-4B, 1 at a time"
+        },
+        {
+          "depends_on": [
+            "attempts"
+          ],
+          "key": "sft",
+          "operation": "dataset.project",
+          "revision": 1,
+          "work": "native-sft sft records of verified-success attempts for brain:Qwen/Qwen3-4B"
+        },
+        {
+          "depends_on": [
+            "sft"
+          ],
+          "key": "lora",
+          "operation": "model.train",
+          "revision": 1,
+          "work": "brain lora of brain:Qwen/Qwen3-4B with {\"rank\":16,\"steps\":200}"
+        },
+        {
+          "depends_on": [
+            "held-tasks",
+            "lora"
+          ],
+          "key": "eval",
+          "operation": "evaluation",
+          "revision": 1,
+          "work": "lora against brain:Qwen/Qwen3-4B under eval/held.yaml (target)"
+        },
+        {
+          "depends_on": [
+            "eval"
+          ],
+          "key": "release",
+          "operation": "promotion",
+          "revision": 3,
+          "work": "record the candidates without promoting any"
+        }
+      ]
+    }
+  }
+}

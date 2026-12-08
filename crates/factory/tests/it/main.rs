@@ -62,6 +62,7 @@ mod online;
 mod open_book;
 mod operator_security;
 mod outcome_first;
+mod plan_golden;
 mod practice;
 mod projections;
 mod promotion;
