@@ -55,7 +55,8 @@ exceptions the repository's `architecture.toml` lists. A gate enforces it.
 sample, surface   splinter (CLI) and samples/*: depend on the SDK and nothing else
 sdk               splinter-sdk: the one way to embed Splinter
 workflow          splinter-pipelines: stages and the pipelines that order them
-application       splinter-orchestrator: what a run is carried out with
+application       splinter-orchestrator: what a run is carried out with;
+                  splinter-served: rollouts over a served policy
 adapters          splinter-agent (sven) and splinter-model (brain)
 domain            splinter-knowledge: intake and task construction
 measurement       splinter-eval, splinter-data: what is measured, what is trained on

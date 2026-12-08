@@ -26,8 +26,8 @@ use splinter_core::digest::Digest;
 use splinter_model::served_train::ArtifactStore;
 use splinter_model::BrainEndpoints;
 use splinter_pipelines::brain_server::{self, Failure, Launch, Offer, Started};
-use splinter_pipelines::served::PolicyModels;
-use splinter_pipelines::served::{PolicyRef, ServedError};
+use splinter_served::PolicyModels;
+use splinter_served::{PolicyRef, ServedError};
 use splinter_store::StateRoot;
 
 use crate::{Config, Context, Splinter};

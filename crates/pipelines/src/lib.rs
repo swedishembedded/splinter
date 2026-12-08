@@ -117,7 +117,6 @@ pub mod retrieval;
 mod rl_build;
 pub mod router;
 pub mod sealed;
-pub mod served;
 pub mod served_job;
 pub mod serving;
 pub mod sessions;

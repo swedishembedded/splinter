@@ -14,8 +14,12 @@
 //! ([`brain`]), the episode executor seam ([`endpoint`]) and the environment
 //! factory as a source of tasks ([`factory`]).
 //!
-//! Samples and the episode executors are built on them. Which server holds
-//! which policy is the host's business; nothing here starts one.
+//! Samples and the pipelines' episode executors are built on them. Which
+//! server holds which policy is the host's business; nothing here starts one,
+//! and nothing here knows a stage, a run or the state root: the crate composes
+//! the agent and model adapters, the task factory and the measurements alone.
+
+#![warn(missing_docs)]
 
 pub mod brain;
 mod collector;

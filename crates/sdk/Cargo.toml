@@ -20,6 +20,7 @@ splinter-model = { workspace = true }
 splinter-orchestrator = { workspace = true }
 splinter-pipelines = { workspace = true }
 splinter-sandbox = { workspace = true }
+splinter-served = { workspace = true }
 splinter-store = { workspace = true }
 
 clap = { workspace = true }

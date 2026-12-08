@@ -65,6 +65,7 @@ splinter-model = { path = "crates/model" }
 splinter-agent = { path = "crates/agent" }
 splinter-knowledge = { path = "crates/knowledge" }
 splinter-pipelines = { path = "crates/pipelines" }
+splinter-served = { path = "crates/served" }
 splinter-orchestrator = { path = "crates/orchestrator" }
 splinter-sdk = { path = "crates/sdk" }
 splinter-factory = { path = "crates/factory" }

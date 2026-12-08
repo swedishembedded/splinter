@@ -42,8 +42,8 @@ use splinter_pipelines::episodes::{
     load_collection, run_episodes, EpisodeError, EpisodeOutcome, EpisodeReport, EpisodeRequest,
     EpisodeSettings, PracticeTask, SvenEpisodes,
 };
-use splinter_pipelines::served::endpoint::EpisodeCollector;
-use splinter_pipelines::served::{CollectRequest, PolicyRef, RolloutCollector};
+use splinter_served::endpoint::EpisodeCollector;
+use splinter_served::{CollectRequest, PolicyRef, RolloutCollector};
 use sven_sdk::model::{
     CompletionRequest, ModelProvider, ResponseEvent, ResponseStream, SamplingParams,
 };

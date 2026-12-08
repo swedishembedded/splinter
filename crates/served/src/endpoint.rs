@@ -24,7 +24,7 @@
 //! endpoint returned them. [`EpisodeCollector`] turns those episodes into
 //! rollout groups; an episode whose chain of calls the executor cannot prove is
 //! returned marked unprovable and is dropped from training, never repaired by
-//! re-tokenizing. [`crate::episodes::SvenEpisodes`] implements it over practice
+//! re-tokenizing. The pipelines' `SvenEpisodes` implements it over practice
 //! task folders run through sven: an attempt the task's verifier graded is an
 //! [`Episode`] with its reward, one whose verifier or infrastructure failed
 //! has none, and one whose calls do not all carry their token ids and
@@ -151,7 +151,7 @@ impl<E: EpisodeExecutor> RolloutCollector for EpisodeCollector<E> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::served::types::TraceSequence;
+    use crate::types::TraceSequence;
 
     struct Scripted {
         episodes: Vec<Episode>,

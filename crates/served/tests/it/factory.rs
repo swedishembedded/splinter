@@ -20,10 +20,10 @@ use splinter_knowledge::factory::host::Host;
 use splinter_knowledge::factory::objective::{Budget, ObjectiveSpec};
 use splinter_knowledge::factory::plugins::builtin;
 use splinter_knowledge::factory::store::EnvironmentStore;
-use splinter_pipelines::served::brain::TaskFamily;
-use splinter_pipelines::served::factory::{select, FactoryFamily};
-use splinter_pipelines::served::EnvironmentLabels;
 use splinter_sandbox::host::DEFAULT_SEARCH_PATH;
+use splinter_served::brain::TaskFamily;
+use splinter_served::factory::{select, FactoryFamily};
+use splinter_served::EnvironmentLabels;
 
 fn compiled_store(dir: &std::path::Path) -> EnvironmentStore {
     let store = EnvironmentStore::new(dir.join("envs"));

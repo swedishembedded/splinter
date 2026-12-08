@@ -20,8 +20,8 @@ use splinter_orchestrator::context::Context;
 
 use super::grade::rollout_trace;
 use super::{run_with_adapter, EpisodeOutcome, EpisodeRequest, EpisodeSettings, PracticeTask};
-use crate::served::endpoint::{Episode, EpisodeExecutor};
-use crate::served::{PolicyRef, ServedError};
+use splinter_served::endpoint::{Episode, EpisodeExecutor};
+use splinter_served::{PolicyRef, ServedError};
 
 /// Practice tasks run through sven for a campaign.
 pub struct SvenEpisodes<'c> {

@@ -36,10 +36,18 @@ implementation with two option vocabularies. It cannot use the SDK's
 `splinter-pipelines` a workflow-tier one above it. It also has what the SDK
 build lacks (reward penalties, merged agent sessions cut at the block).
 
+**SC-4 started.** Clusters with no edge back into `splinter-pipelines` are
+their own crates: `splinter-served` (rollouts over a served policy,
+application tier, 1.7k lines); `splinter_sdk` keeps their paths.
+
 ## Not started (outside this release)
 
 - **SC-2 One intervention interface and one execution path (L).**
-- **SC-4** Split `splinter-pipelines` (M/L).
+- **SC-4** Split `splinter-pipelines` (M/L), the rest. `timeline` and `hub`
+  reach the crate's largest module cycle (timeline through
+  `release::predictive` and the dataset lineage of `dataset_ref`); each is a
+  crate once what it reaches is below it. `sealed` and `experiment` move
+  with SC-8.
 - **SC-6** The training-records contract copied by hand: a fixture sync check
   against brain's training-records fixtures and an ATIF fixture corpus from
   sven.

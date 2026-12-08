@@ -4239,6 +4239,7 @@ dependencies = [
  "splinter-model",
  "splinter-orchestrator",
  "splinter-sandbox",
+ "splinter-served",
  "splinter-store",
  "sven-sdk",
  "tempfile",
@@ -4294,9 +4295,32 @@ dependencies = [
  "splinter-orchestrator",
  "splinter-pipelines",
  "splinter-sandbox",
+ "splinter-served",
  "splinter-store",
  "tempfile",
  "thiserror 2.0.21",
+]
+
+[[package]]
+name = "splinter-served"
+version = "0.4.0"
+dependencies = [
+ "anyhow",
+ "async-trait",
+ "futures",
+ "serde",
+ "serde_json",
+ "splinter-agent",
+ "splinter-core",
+ "splinter-data",
+ "splinter-eval",
+ "splinter-knowledge",
+ "splinter-model",
+ "splinter-sandbox",
+ "sven-sdk",
+ "tempfile",
+ "thiserror 2.0.21",
+ "tokio",
 ]
 
 [[package]]

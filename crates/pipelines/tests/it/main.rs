@@ -64,8 +64,6 @@ mod router;
 mod runtime;
 mod sample_anchor;
 mod sealed_everywhere;
-mod served;
-mod served_factory;
 mod set_import;
 mod solve_concurrency;
 mod state_layout;

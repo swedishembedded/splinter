@@ -19,6 +19,7 @@ splinter-factory = { workspace = true }
 splinter-hub = { workspace = true }
 splinter-model = { workspace = true }
 splinter-sandbox = { workspace = true }
+splinter-served = { workspace = true }
 splinter-store = { workspace = true }
 splinter-data = { workspace = true }
 

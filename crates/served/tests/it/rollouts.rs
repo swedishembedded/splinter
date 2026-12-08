@@ -13,11 +13,9 @@ use std::sync::{Arc, Mutex};
 
 use serde_json::{json, Value};
 use splinter_agent::solve::Model;
-use splinter_pipelines::served::brain::{Graded, ModelSettings, TaskFamily};
-use splinter_pipelines::served::{CallFailure, PolicyModels, ServedCollector, ServedValidator};
-use splinter_pipelines::served::{
-    CollectRequest, PolicyRef, RolloutCollector, ServedError, Validator,
-};
+use splinter_served::brain::{Graded, ModelSettings, TaskFamily};
+use splinter_served::{CallFailure, PolicyModels, ServedCollector, ServedValidator};
+use splinter_served::{CollectRequest, PolicyRef, RolloutCollector, ServedError, Validator};
 use sven_sdk::model::{CompletionRequest, ModelProvider, ResponseEvent, ResponseStream};
 
 struct Says {

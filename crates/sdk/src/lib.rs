@@ -84,8 +84,8 @@ pub use splinter_pipelines::{
     describe, dialogue, doctor, episodes, eval, exam, exam_set, experiences, experiment,
     factory_index, goal, graded, harbor, history, hub, improve, judge, lineage, objects, observed,
     policy_used, powered, preflight, raft, rehearsal, release, rerank, reserve, retrieval, router,
-    sealed, served, served_job, serving, sessions, set_import, solving, sources, state, status,
-    tasks, timeline, train, variants, verify,
+    sealed, served_job, serving, sessions, set_import, solving, sources, state, status, tasks,
+    timeline, train, variants, verify,
 };
 
 // The layers, each under one name.
@@ -96,4 +96,5 @@ pub use splinter_eval as measure;
 pub use splinter_knowledge as knowledge;
 pub use splinter_model as model;
 pub use splinter_sandbox as sandbox;
+pub use splinter_served as served;
 pub use splinter_store as store;

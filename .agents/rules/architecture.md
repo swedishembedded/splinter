@@ -64,7 +64,8 @@ same-tier pairs `architecture.toml` lists with their reasons.
 sample, surface   splinter (CLI) and samples/*: depend on the SDK and nothing else
 sdk               splinter-sdk: the one way to embed Splinter
 workflow          splinter-pipelines: stages and the pipelines that order them
-application       splinter-orchestrator: what a run is carried out with
+application       splinter-orchestrator: what a run is carried out with;
+                  splinter-served: rollouts over a served policy
 adapters          splinter-agent (sven) and splinter-model (brain and sven's provider)
 domain            splinter-knowledge: intake and task construction
 measurement       splinter-eval and splinter-data: what is measured, what is trained on
@@ -87,6 +88,7 @@ foundation        splinter-core (the vocabulary) and splinter-expdb (the databas
 | Another agent runtime behind the agent-runner contract (prepare, run, cancel, collect); its episodes have the one record shape, and no stage branches on the runtime | `splinter-agent` (`runner`) |
 | Anything that touches brain: inference, training, residency, what a trainer can read | `splinter-model` |
 | A setting, a model role, a service a process shares, run recording | `splinter-orchestrator` |
+| Collecting, validating or training on rollouts of a policy a model server serves, or a task family plugged into them | `splinter-served` |
 | A stage, a pipeline, the order stages run in | `splinter-pipelines` |
 | A public type or entry point for callers | `splinter-sdk` |
 | Command-line grammar or output | `splinter` |
