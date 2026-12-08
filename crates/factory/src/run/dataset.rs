@@ -381,14 +381,14 @@ pub(crate) fn file_ref(staging: &Staging, name: &str) -> Result<FileRef, RunErro
 pub(crate) fn produce(
     factory: &Factory<'_>,
     stage: &PlannedStage,
+    _identity: &StageIdentity,
     staging: &Staging,
 ) -> Result<(), RunError> {
     let dataset = section(factory, stage)?;
     if dataset.objective != "sft" || !dataset.answers.is_empty() {
         return views::produce(factory, stage, staging, &dataset);
     }
-    let mut raw = 0u64;
-    let mut successes = 0u64;
+    let (mut raw, mut successes) = (0u64, 0u64);
     let mut projected: Vec<Admitted> = Vec::new();
     let mut failed_masked = 0u64;
     let mut excluded: Vec<Excluded> = Vec::new();

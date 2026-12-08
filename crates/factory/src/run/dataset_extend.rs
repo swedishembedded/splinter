@@ -308,6 +308,7 @@ fn lines_of(
 pub(crate) fn produce(
     factory: &Factory<'_>,
     stage: &PlannedStage,
+    _identity: &StageIdentity,
     staging: &Staging,
 ) -> Result<(), RunError> {
     let extend = resolved(factory, stage)?;

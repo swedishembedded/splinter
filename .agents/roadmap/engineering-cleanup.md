@@ -58,7 +58,8 @@ into its descriptor with the parameter schema generated from its
 parameters' type; `registry::params` is the one parse); the 26
 hand-built descriptors, 11 port helpers and 13 parameter parses are
 gone. `crates/factory/tests/it/plan_golden.rs` pins every template
-recipe's plan and every operation's descriptor.
+recipe's plan and every operation's descriptor. The controller's 14
+built-in stages are one table (`run::built_in`), not three lists.
 
 ## Not started (outside this release)
 

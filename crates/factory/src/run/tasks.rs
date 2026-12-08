@@ -123,6 +123,7 @@ fn bound_root(
 pub(crate) fn produce(
     factory: &Factory<'_>,
     stage: &PlannedStage,
+    _identity: &StageIdentity,
     staging: &Staging,
 ) -> Result<(), RunError> {
     let loaded = collection(factory, stage)?;

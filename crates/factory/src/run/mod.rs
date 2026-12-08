@@ -638,22 +638,9 @@ impl<'a> Factory<'a> {
                 let _ = cell.set(produced);
             }
         }
-        let (identity, (manifest, computed)) = match stage.operation.as_str() {
-            names::PIN
-            | names::ATTEMPTS
-            | names::IMPORT
-            | names::IMPORT_DATASET
-            | names::EXTEND_DATASET
-            | names::TEXT_DATASET
-            | names::SESSIONS_DATASET
-            | names::HARNESS_SEARCH
-            | names::MUTATE
-            | names::PROJECT
-            | names::TRAIN
-            | names::EVALUATION
-            | names::PROMOTION
-            | online::ONLINE => self.built_in(stage)?,
-            _ => compute::stage(self, stage)?,
+        let (identity, (manifest, computed)) = match built_in(&stage.operation) {
+            Some(built_in) => self.built_in(stage, &built_in)?,
+            None => compute::stage(self, stage)?,
         };
         let id = identity.digest();
         let product = manifest.digest();
@@ -675,49 +662,15 @@ impl<'a> Factory<'a> {
     fn built_in(
         &self,
         stage: &PlannedStage,
+        built_in: &BuiltIn,
     ) -> Result<(StageIdentity, (ProductManifest, bool)), RunError> {
-        let identity = match stage.operation.as_str() {
-            names::PIN => tasks::identity(self, stage)?,
-            names::ATTEMPTS => rollout::identity(self, stage)?,
-            names::IMPORT => import::identity(self, stage)?,
-            names::IMPORT_DATASET => dataset_import::identity(self, stage)?,
-            names::EXTEND_DATASET => dataset_extend::identity(self, stage)?,
-            names::TEXT_DATASET => dataset_text::identity(self, stage)?,
-            names::SESSIONS_DATASET => dataset_sessions::identity(self, stage)?,
-            names::HARNESS_SEARCH => harness_search::identity(self, stage)?,
-            names::MUTATE => task_mutate::identity(self, stage)?,
-            names::PROJECT => dataset::identity(self, stage)?,
-            names::TRAIN => training::identity(self, stage)?,
-            names::EVALUATION => eval::identity(self, stage)?,
-            online::ONLINE => online::identity(self, stage)?,
-            _ => release::identity(self, stage)?,
-        };
-        let produce = |factory: &Self, staging: &Staging| match stage.operation.as_str() {
-            names::PIN => tasks::produce(factory, stage, staging),
-            names::ATTEMPTS => rollout::produce(factory, stage, &identity, staging),
-            names::IMPORT => import::produce(factory, stage, staging),
-            names::IMPORT_DATASET => dataset_import::produce(factory, stage, staging),
-            names::EXTEND_DATASET => dataset_extend::produce(factory, stage, staging),
-            names::TEXT_DATASET => dataset_text::produce(factory, stage, staging),
-            names::SESSIONS_DATASET => dataset_sessions::produce(factory, stage, staging),
-            names::HARNESS_SEARCH => harness_search::produce(factory, stage, staging),
-            names::MUTATE => task_mutate::produce(factory, stage, staging),
-            names::PROJECT => dataset::produce(factory, stage, staging),
-            names::TRAIN => training::produce(factory, stage, &identity, staging),
-            names::EVALUATION => eval::produce(factory, stage, &identity, staging),
-            online::ONLINE => online::produce(factory, stage, &identity, staging),
-            _ => release::produce(factory, stage, staging),
-        };
+        let identity = (built_in.identity)(self, stage)?;
         // A stage that trains or evaluates names the code, server, data and
         // configuration it ran with (its own produce may name models too).
-        let records_revisions = matches!(
-            stage.operation.as_str(),
-            names::TRAIN | names::EVALUATION | online::ONLINE
-        );
         let produce_named = |factory: &Self, staging: &Staging| {
-            produce(factory, staging)?;
+            (built_in.produce)(factory, stage, &identity, staging)?;
             let path = staging.path().join(REVISIONS_FILE);
-            if records_revisions && !path.exists() {
+            if built_in.records_revisions && !path.exists() {
                 write_json(&path, &factory.stage_revisions(&identity, Vec::new()))?;
             }
             Ok(())
@@ -774,6 +727,50 @@ impl Drop for Factory<'_> {
         drop(self.heartbeat.take());
         let _ = self.state.release(&self.fence, unix_now());
     }
+}
+
+/// How the controller carries out a built-in operation's stage in process:
+/// the stage's identity, how its product is made, and whether it names the
+/// code, server, data and configuration it ran with. Every other operation
+/// is computed by its own [`crate::execute::Execute`].
+struct BuiltIn {
+    identity: Identify,
+    produce: Produce,
+    records_revisions: bool,
+}
+
+/// A built-in stage's identity, from the products it consumes.
+type Identify = fn(&Factory<'_>, &PlannedStage) -> Result<StageIdentity, RunError>;
+
+/// A built-in stage's work: its product written into the staging directory.
+type Produce = fn(&Factory<'_>, &PlannedStage, &StageIdentity, &Staging) -> Result<(), RunError>;
+
+/// The built-in operation `operation`'s stage, or none for an operation the
+/// controller computes through its implementation. This is the one list of
+/// the built-in operations the controller runs.
+fn built_in(operation: &str) -> Option<BuiltIn> {
+    let (identity, produce, records_revisions): (Identify, Produce, bool) = match operation {
+        names::PIN => (tasks::identity, tasks::produce, false),
+        names::ATTEMPTS => (rollout::identity, rollout::produce, false),
+        names::IMPORT => (import::identity, import::produce, false),
+        names::IMPORT_DATASET => (dataset_import::identity, dataset_import::produce, false),
+        names::EXTEND_DATASET => (dataset_extend::identity, dataset_extend::produce, false),
+        names::TEXT_DATASET => (dataset_text::identity, dataset_text::produce, false),
+        names::SESSIONS_DATASET => (dataset_sessions::identity, dataset_sessions::produce, false),
+        names::HARNESS_SEARCH => (harness_search::identity, harness_search::produce, false),
+        names::MUTATE => (task_mutate::identity, task_mutate::produce, false),
+        names::PROJECT => (dataset::identity, dataset::produce, false),
+        names::PROMOTION => (release::identity, release::produce, false),
+        names::TRAIN => (training::identity, training::produce, true),
+        names::EVALUATION => (eval::identity, eval::produce, true),
+        online::ONLINE => (online::identity, online::produce, true),
+        _ => return None,
+    };
+    Some(BuiltIn {
+        identity,
+        produce,
+        records_revisions,
+    })
 }
 
 /// A cell for the collection of every `tasks.pin` stage of the plan, set

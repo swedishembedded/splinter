@@ -160,6 +160,7 @@ fn read_lines(path: &Path, thinking: bool) -> Result<Vec<Line>, String> {
 pub(crate) fn produce(
     factory: &Factory<'_>,
     stage: &PlannedStage,
+    _identity: &StageIdentity,
     staging: &Staging,
 ) -> Result<(), RunError> {
     let import = resolved(factory, stage)?;

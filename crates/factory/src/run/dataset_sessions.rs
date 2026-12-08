@@ -171,6 +171,7 @@ struct Read {
 pub(crate) fn produce(
     factory: &Factory<'_>,
     stage: &PlannedStage,
+    _identity: &StageIdentity,
     staging: &Staging,
 ) -> Result<(), RunError> {
     let fail = |why: String| stage_error(&stage.key, why);
