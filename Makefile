@@ -284,7 +284,7 @@ GATE_TARGETS := $(addprefix check/gates/,$(GATE_NAMES))
 
 ## check/gates - default: every text gate below (hygiene, headers, paths, file sizes,
 ##   citations, manifests, lock sources, repo scope, environment reads, seed literals,
-##   crate layering, history, make target naming, roadmap index, AGENTS.md budget and paths)
+##   crate layering, unused dependencies, history, make target naming, roadmap index, AGENTS.md budget and paths)
 check/gates: check/gates/text-hygiene check/gates/spdx check/gates/lock-pushed $(GATE_TARGETS)
 
 ## check/gates/text-hygiene - ASCII punctuation, whitespace, line endings, parseable files

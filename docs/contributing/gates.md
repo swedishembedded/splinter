@@ -29,6 +29,7 @@ enforces and why.
 | `scripts` | Every script works and is used |
 | `seed-literals` | Random choices take a seed the run states |
 | `test-skips` | No test skips itself silently |
+| `unused-deps` | No workspace crate declares a normal dependency it never names (by lib name); a reasoned `scripts/gates/unused-deps.allow` entry covers one the scan cannot see, and a stale entry fails |
 
 Clippy runs with warnings denied, including warnings the change did not cause. Never disable a check, weaken an
 assertion or delete a failing test to make a change pass; fix the cause. A gate that lied is recorded with the number that

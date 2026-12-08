@@ -64,6 +64,13 @@ repos:
         files: (^|/)Cargo\.(toml|lock)$
         pass_filenames: false
 
+      - id: unused-deps
+        name: no workspace crate declares a dependency it never names
+        entry: bash scripts/gates/check-unused-deps.sh
+        language: system
+        files: (^|/)Cargo\.toml$|\.rs$|(^|/)unused-deps\.(py|allow)$
+        pass_filenames: false
+
       - id: env-reads
         name: only the orchestrator config and the worker's process_environment read the environment
         entry: bash scripts/gates/check-env-reads.sh
