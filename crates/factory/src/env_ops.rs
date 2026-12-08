@@ -50,7 +50,7 @@ use splinter_knowledge::factory::plugins::{builtin_with, Locations};
 use splinter_knowledge::factory::store::EnvironmentStore;
 use splinter_sandbox::host::DEFAULT_SEARCH_PATH;
 
-use crate::execute::{Call, Execute, Outcome};
+use crate::execute::{write_json, Call, Execute, Outcome};
 use crate::registry::{params, Contract, OperationSpec};
 use crate::run::rollout::trials_of;
 use crate::tree::link_tree;
@@ -208,11 +208,6 @@ impl Execute for Build {
         }
         Ok(Outcome::Produced)
     }
-}
-
-fn write_json(path: &std::path::Path, value: &impl Serialize) -> Result<(), String> {
-    let text = serde_json::to_string_pretty(value).map_err(|e| e.to_string())?;
-    std::fs::write(path, text + "\n").map_err(|e| format!("{}: {e}", path.display()))
 }
 
 /// The `environment.qualify` operation.

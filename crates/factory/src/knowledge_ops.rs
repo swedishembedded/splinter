@@ -51,7 +51,7 @@ use splinter_knowledge::objects::{admit, Document, ProposedObject};
 use splinter_knowledge::retrieve::{Bm25, Passage};
 use splinter_knowledge::sections::{sections, title};
 
-use crate::execute::{Call, Execute, Outcome};
+use crate::execute::{write_json, Call, Execute, Outcome};
 use crate::registry::{no_params, params, Contract, OperationSpec};
 
 /// `source.ingest`.
@@ -66,14 +66,9 @@ const TEXT: &str = "text.md";
 /// A section's provenance in its item.
 const SOURCE: &str = "source.json";
 
-pub(crate) fn write(path: &Path, value: &impl Serialize) -> Result<(), String> {
-    let text = serde_json::to_string_pretty(value).map_err(|e| e.to_string())?;
-    std::fs::write(path, text + "\n").map_err(|e| format!("{}: {e}", path.display()))
-}
-
 pub(crate) fn index(out: &Path, items: Vec<Item>) -> Result<(), String> {
     let index = ItemIndex::new(items, Vec::new()).map_err(|e| e.to_string())?;
-    write(&out.join(ITEMS_FILE), &index)
+    write_json(&out.join(ITEMS_FILE), &index)
 }
 
 /// Where a section came from.
@@ -154,7 +149,7 @@ impl Execute for Ingest {
                 let dir = call.out.join(&id);
                 std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
                 std::fs::write(dir.join(TEXT), body).map_err(|e| e.to_string())?;
-                write(
+                write_json(
                     &dir.join(TERMS_FILE),
                     &ItemTerms {
                         usage_policy: document
@@ -163,7 +158,7 @@ impl Execute for Ingest {
                             .unwrap_or(UsagePolicy::Unknown),
                     },
                 )?;
-                write(
+                write_json(
                     &dir.join(SOURCE),
                     &SectionSource {
                         document: relative.clone(),
@@ -288,7 +283,7 @@ impl Execute for Admit {
             }
         }
         let pack = admit(&params.pack, &documents, &proposals);
-        write(&call.out.join("pack.json"), &pack)?;
+        write_json(&call.out.join("pack.json"), &pack)?;
         Ok(Outcome::Produced)
     }
 }
@@ -425,7 +420,7 @@ impl Execute for Query {
             std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
             std::fs::write(dir.join("question.md"), format!("{}\n", question.trim()))
                 .map_err(|e| e.to_string())?;
-            write(&dir.join("passages.json"), &found)?;
+            write_json(&dir.join("passages.json"), &found)?;
             items.push(Item {
                 path: id.clone(),
                 id,

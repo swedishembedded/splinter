@@ -57,8 +57,8 @@ use splinter_store::decision::reward;
 
 use super::eval::{decide_slots, report};
 use super::training::candidate_of;
-use crate::execute::{Call, Execute, Outcome};
-use crate::knowledge_ops::{read_index, write};
+use crate::execute::{write_json, Call, Execute, Outcome};
+use crate::knowledge_ops::read_index;
 use crate::ops::PairedParams;
 use crate::registry::{params, Contract, OperationSpec};
 use crate::task_ops::read_attempts;
@@ -401,7 +401,7 @@ impl Execute for Paired {
             statistics,
             signature: None,
         };
-        write(&call.out.join(RESULT_FILE), &result)?;
+        write_json(&call.out.join(RESULT_FILE), &result)?;
         std::fs::write(call.out.join("report.md"), report::report(&result))
             .map_err(|e| format!("report.md: {e}"))?;
         let lines: Vec<String> = slots

@@ -52,7 +52,6 @@ mod window_queue;
 use std::path::Path;
 use std::sync::Arc;
 
-use serde::Serialize;
 use splinter_core::annotation::Annotation;
 use splinter_core::experience::Experience;
 use splinter_sandbox::runtime::RuntimeRegistry;
@@ -139,9 +138,4 @@ pub(crate) fn read_attempts(dir: &Path) -> Result<Vec<Attempt>, String> {
         });
     }
     Ok(attempts)
-}
-
-fn write(path: &Path, value: &impl Serialize) -> Result<(), String> {
-    let text = serde_json::to_string_pretty(value).map_err(|e| e.to_string())?;
-    std::fs::write(path, text + "\n").map_err(|e| format!("{}: {e}", path.display()))
 }

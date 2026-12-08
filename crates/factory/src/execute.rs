@@ -64,6 +64,19 @@ pub struct Call<'a> {
     pub cancelled: &'a (dyn Fn() -> bool + Send + Sync),
 }
 
+/// Write `value` as pretty JSON to `path`, its directory made first: how an
+/// implementation writes a JSON file of its product. An error names the file.
+pub(crate) fn write_json(
+    path: &std::path::Path,
+    value: &impl serde::Serialize,
+) -> Result<(), String> {
+    if let Some(parent) = path.parent() {
+        std::fs::create_dir_all(parent).map_err(|e| format!("{}: {e}", parent.display()))?;
+    }
+    let text = serde_json::to_string_pretty(value).map_err(|e| e.to_string())?;
+    std::fs::write(path, text + "\n").map_err(|e| format!("{}: {e}", path.display()))
+}
+
 /// A scratch directory under `parent`, a stage's staging directory: where a
 /// computation keeps working copies of the documents it reads, so that they are
 /// removed with the staging directory when the run stops or is killed and

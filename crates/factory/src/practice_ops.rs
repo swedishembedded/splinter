@@ -43,7 +43,7 @@ use splinter_core::factory::execution::Isolation;
 use splinter_core::factory::items::{Item, ItemIndex, Rejection, ITEMS_FILE};
 use splinter_core::factory::operation::{ArtifactKind, OperationDescriptor, Port, Reproducibility};
 
-use crate::execute::{Call, Execute, Outcome};
+use crate::execute::{write_json, Call, Execute, Outcome};
 use crate::registry::{params, Contract, OperationSpec};
 use crate::run::rollout::trials_of;
 
@@ -174,11 +174,6 @@ pub(crate) fn write(path: &Path, text: &str) -> Result<(), String> {
         std::fs::create_dir_all(parent).map_err(|e| format!("{}: {e}", parent.display()))?;
     }
     std::fs::write(path, text).map_err(|e| format!("{}: {e}", path.display()))
-}
-
-pub(crate) fn write_json(path: &Path, value: &impl Serialize) -> Result<(), String> {
-    let text = serde_json::to_string_pretty(value).map_err(|e| e.to_string())?;
-    write(path, &(text + "\n"))
 }
 
 pub(crate) fn write_refused(out: &Path, refused: &[(String, String)]) -> Result<(), String> {

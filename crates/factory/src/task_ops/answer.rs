@@ -42,9 +42,9 @@ use splinter_knowledge::corpus::TERMS_FILE;
 use splinter_knowledge::material::teacher_material;
 
 use super::grading::{grading, item_kind, Grading};
-use super::{attempt_file, read_attempts, source_store, write, Attempt, SOURCES_DIR, TASK_FILE};
+use super::{attempt_file, read_attempts, source_store, Attempt, SOURCES_DIR, TASK_FILE};
 use crate::execute::ModelRuntime;
-use crate::execute::{Call, Execute, Outcome};
+use crate::execute::{write_json, Call, Execute, Outcome};
 use crate::judge_ops::{
     read_calibration, CALIBRATION_FILE, DEADLINE_SECONDS, STOPPED, UNCALIBRATED_FILE,
 };
@@ -374,7 +374,7 @@ fn answer(call: &Call<'_>, abort: &Abort) -> Result<Outcome, String> {
                     )))
                     .map_err(|_| STOPPED.to_owned())?
                     .map_err(|e| e.to_string())?;
-                write(
+                write_json(
                     &call.out.join(attempt_file("usage", attempt)),
                     &usage_of(&solution),
                 )?;
@@ -402,11 +402,11 @@ fn answer(call: &Call<'_>, abort: &Abort) -> Result<Outcome, String> {
                 producer.name
             ));
         }
-        write(
+        write_json(
             &call.out.join(attempt_file("experience", attempt)),
             &experience,
         )?;
-        write(
+        write_json(
             &call.out.join(attempt_file("verdicts", attempt)),
             &report.annotations,
         )?;

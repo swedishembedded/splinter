@@ -23,10 +23,10 @@ use serde_json::{json, Value};
 use splinter_core::factory::execution::Isolation;
 use splinter_core::factory::operation::{ArtifactKind, OperationDescriptor, Port, Reproducibility};
 
-use crate::execute::{Call, Execute, Outcome};
+use crate::execute::{write_json, Call, Execute, Outcome};
 use crate::practice_ops::{
-    answers, name_of, request_problem, shape_problem, write_json, write_refused, writes_target,
-    FinalParams, ProposedOutcome, ReproduceParams, SIDE, TASK_SCHEMA,
+    answers, name_of, request_problem, shape_problem, write_refused, writes_target, FinalParams,
+    ProposedOutcome, ReproduceParams, SIDE, TASK_SCHEMA,
 };
 use crate::registry::{params, Contract, OperationSpec};
 

@@ -44,8 +44,8 @@ use splinter_eval::verifiers::calibration::{measure_tolerating, Calibration};
 use splinter_knowledge::corpus::{item_terms, ItemTerms, TERMS_FILE};
 use splinter_store::decision::decide;
 
-use crate::execute::{Call, Execute, Outcome as Computed};
-use crate::knowledge_ops::{read_index, write};
+use crate::execute::{write_json, Call, Execute, Outcome as Computed};
+use crate::knowledge_ops::read_index;
 use crate::registry::{params, Contract, OperationSpec};
 use crate::task_ops::read_attempts;
 
@@ -299,7 +299,7 @@ fn uncalibrated(call: &Call<'_>, short: &Shortfall) -> Result<Computed, String> 
          it abstains on both outcomes and is not asked",
         short.cause, short.needed_passes, short.needed_fails
     );
-    write(
+    write_json(
         &call.out.join(UNCALIBRATED_FILE),
         &json!({
             "reason": reason, "n": short.n, "passes": short.passes, "fails": short.fails,
@@ -410,7 +410,7 @@ impl Execute for Calibrate {
                 p.min_fails
             ));
         }
-        write(&call.out.join(CALIBRATION_FILE), &calibration)?;
+        write_json(&call.out.join(CALIBRATION_FILE), &calibration)?;
         let lines: Vec<String> = ids
             .iter()
             .zip(&controls)
@@ -425,7 +425,7 @@ impl Execute for Calibrate {
         std::fs::write(&path, lines.join("\n") + "\n")
             .map_err(|e| format!("{}: {e}", path.display()))?;
         if restricted {
-            write(
+            write_json(
                 &call.out.join(TERMS_FILE),
                 &ItemTerms {
                     usage_policy: UsagePolicy::RestrictedDua,

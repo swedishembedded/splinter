@@ -47,9 +47,9 @@ use splinter_knowledge::tasks::GenerationPolicy;
 
 use splinter_core::factory::execution::Isolation;
 
-use crate::execute::{Call, Execute, Outcome};
+use crate::execute::{write_json, Call, Execute, Outcome};
 use crate::holdout::held_out_by_id;
-use crate::knowledge_ops::{read_index, write};
+use crate::knowledge_ops::read_index;
 use crate::registry::{no_params, params, Contract, OperationSpec};
 use crate::run::dataset::dataset_of;
 use crate::run::training::records_in;
@@ -146,7 +146,7 @@ impl Execute for Flatten {
             }));
         }
         let index = ItemIndex::new(items, rejected).map_err(|e| e.to_string())?;
-        write(&call.out.join(ITEMS_FILE), &index)?;
+        write_json(&call.out.join(ITEMS_FILE), &index)?;
         Ok(Outcome::Produced)
     }
 }
@@ -262,7 +262,7 @@ impl Execute for Split {
             })
             .collect();
         let index = ItemIndex::new(items, rejected).map_err(|e| e.to_string())?;
-        write(&call.out.join(ITEMS_FILE), &index)?;
+        write_json(&call.out.join(ITEMS_FILE), &index)?;
         Ok(Outcome::Produced)
     }
 }
@@ -523,15 +523,15 @@ impl Execute for Anchor {
             }
             let dir = call.out.join(&id);
             std::fs::create_dir_all(&dir).map_err(|e| format!("{}: {e}", dir.display()))?;
-            write(&dir.join(TASK_FILE), &task)?;
-            write(&dir.join(KIND_FILE), kind)?;
+            write_json(&dir.join(TASK_FILE), &task)?;
+            write_json(&dir.join(KIND_FILE), kind)?;
             items.push(Item {
                 path: id.clone(),
                 id,
             });
         }
         let index = ItemIndex::new(items, Vec::new()).map_err(|e| e.to_string())?;
-        write(&call.out.join(ITEMS_FILE), &index)?;
+        write_json(&call.out.join(ITEMS_FILE), &index)?;
         if let Some(report) = sizing {
             std::fs::write(call.out.join("report.md"), report)
                 .map_err(|e| format!("report.md: {e}"))?;

@@ -30,7 +30,7 @@ use splinter_core::factory::execution::Isolation;
 use splinter_core::factory::operation::{ArtifactKind, OperationDescriptor, Port, Reproducibility};
 
 use crate::agent_op::input_of;
-use crate::execute::{Call, Execute, Outcome};
+use crate::execute::{write_json, Call, Execute, Outcome};
 use crate::registry::{params, Contract, OperationSpec};
 
 /// The operation's name.
@@ -175,15 +175,10 @@ impl Execute for HarnessOp {
             HarnessReply::Returned { output, trajectory } => (output, trajectory),
             HarnessReply::Failed(why) => return Ok(Outcome::Rejected(why)),
         };
-        write(&call.out.join("output.json"), &output)?;
+        write_json(&call.out.join("output.json"), &output)?;
         if let Some(trajectory) = trajectory {
-            write(&call.out.join("trajectory.json"), &trajectory)?;
+            write_json(&call.out.join("trajectory.json"), &trajectory)?;
         }
         Ok(Outcome::Produced)
     }
-}
-
-fn write(path: &std::path::Path, value: &Value) -> Result<(), String> {
-    let text = serde_json::to_string_pretty(value).map_err(|e| e.to_string())?;
-    std::fs::write(path, text + "\n").map_err(|e| format!("{}: {e}", path.display()))
 }

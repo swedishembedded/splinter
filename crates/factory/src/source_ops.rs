@@ -46,9 +46,9 @@ use splinter_core::factory::operation::{ArtifactKind, OperationDescriptor, Port,
 use splinter_core::terms::{Permission, UsagePolicy};
 use splinter_knowledge::corpus::{families, read, scrub, Document, TEXT_FIELD};
 
-use crate::execute::{Call, Execute, Outcome};
+use crate::execute::{write_json, Call, Execute, Outcome};
 use crate::holdout::held_out_by_id;
-use crate::knowledge_ops::{index, write};
+use crate::knowledge_ops::index;
 use crate::registry::{params, Contract, OperationSpec};
 
 /// `source.prepare`.
@@ -404,7 +404,7 @@ fn write_corpus(
         std::fs::create_dir_all(&dir).map_err(|e| format!("{}: {e}", dir.display()))?;
         let file = dir.join(text_file(&record.media_type));
         std::fs::write(&file, text).map_err(|e| format!("{}: {e}", file.display()))?;
-        write(&dir.join(DOCUMENT_FILE), record)?;
+        write_json(&dir.join(DOCUMENT_FILE), record)?;
         items.push(Item {
             id: record.id.clone(),
             path: record.id.clone(),
@@ -419,7 +419,7 @@ fn write_corpus(
     }
     let mut ids: Vec<String> = documents.iter().map(|(r, _)| r.id.clone()).collect();
     ids.sort();
-    write(
+    write_json(
         &out.join(CORPUS_FILE),
         &CorpusReport {
             schema: CORPUS_SCHEMA.into(),

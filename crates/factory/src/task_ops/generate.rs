@@ -45,8 +45,8 @@ use splinter_knowledge::tasks::{
 };
 
 use super::window_queue::{record_unasked, unshown_parts, Pending, Window};
-use super::{runtimes, source_store, write, KIND_FILE, SOURCES_DIR, TASK_FILE};
-use crate::execute::{Call, Execute, Outcome};
+use super::{runtimes, source_store, KIND_FILE, SOURCES_DIR, TASK_FILE};
+use crate::execute::{write_json, Call, Execute, Outcome};
 use crate::judge_ops::STOPPED;
 use crate::registry::{params, Contract, OperationSpec};
 
@@ -504,9 +504,9 @@ fn generate(call: &Call<'_>, abort: &Abort) -> Result<Outcome, String> {
                     .ok_or_else(|| format!("{document}: no kind {}", generated.task.task.kind))?;
                 let dir = call.out.join(&id);
                 std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
-                write(&dir.join(TASK_FILE), &generated.task)?;
-                write(&dir.join(KIND_FILE), kind)?;
-                write(&dir.join(TERMS_FILE), &terms)?;
+                write_json(&dir.join(TASK_FILE), &generated.task)?;
+                write_json(&dir.join(KIND_FILE), kind)?;
+                write_json(&dir.join(TERMS_FILE), &terms)?;
                 source_store(&dir.join(SOURCES_DIR))
                     .put_source(&captured)
                     .map_err(|e| e.to_string())?;
@@ -522,6 +522,6 @@ fn generate(call: &Call<'_>, abort: &Abort) -> Result<Outcome, String> {
         std::fs::write(call.out.join(file), lines.join("\n") + "\n").map_err(|e| e.to_string())?;
     }
     let index = ItemIndex::new(items, Vec::new()).map_err(|e| e.to_string())?;
-    write(&call.out.join(ITEMS_FILE), &index)?;
+    write_json(&call.out.join(ITEMS_FILE), &index)?;
     Ok(Outcome::Produced)
 }

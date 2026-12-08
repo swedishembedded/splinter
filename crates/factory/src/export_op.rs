@@ -41,8 +41,7 @@ use splinter_core::factory::product::DatasetProduct;
 use splinter_core::terms::{Permission, Terms};
 use splinter_data::export::{export_dataset_line, ExportFormat};
 
-use crate::execute::{Call, Execute, Outcome};
-use crate::knowledge_ops::write;
+use crate::execute::{write_json, Call, Execute, Outcome};
 use crate::registry::{params, Contract, OperationSpec};
 use splinter_core::factory::execution::Isolation;
 
@@ -299,7 +298,7 @@ impl Execute for Export {
             strengths: strengths(&product.admission, &supervision)?,
             terms: product.terms.clone(),
         };
-        write(&call.out.join(MANIFEST_FILE), &manifest)?;
+        write_json(&call.out.join(MANIFEST_FILE), &manifest)?;
         std::fs::write(call.out.join(CARD_FILE), card(&manifest, &product))
             .map_err(|e| format!("{CARD_FILE}: {e}"))?;
         Ok(Outcome::Produced)
