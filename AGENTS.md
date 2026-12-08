@@ -139,4 +139,5 @@ One line each; the linked file holds the detail and the gate enforces it.
 | Research and design notes | `.agents/research/` |
 | A verified finding | the paper whose scope it falls in (`.agents/rules/papers.md`) |
 | A change to a public contract (command, flag, setting, output) | `docs/`, with `README.md` as the overview |
+| A decision to remove a capability or a public API | `.agents/decisions/<NNNN>-<slug>.md`, committed before the removal |
 | A new convention that needs a home | a file under `.agents/rules/`, with one line and a row above |
