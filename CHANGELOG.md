@@ -20,6 +20,9 @@ What is versioned: the `splinter` command line and its machine configuration fil
 - `RlBuild` becomes `RewardOptions` (the rewards of `policy-gradient` and `self-distill`, now also holding `practice`); `cliff_distill` moves to `PolicyGradientOptions` (self-distill distils every attempt), `sampled_only` stays in `RewardOptions`, `pairs_per_group` and `pair_seed` to `PreferenceOptions`. `TransitionBuild` and `VoiceBuild` are replaced by `TransitionOptions` (whose `loss_weight` is a checked `LossWeight`, and whose negative control is `shuffle_seed`) and `VoiceOptions`; `max_block` and `split_over_block` become `OutputOptions::block`, a `BlockBound`. `only_actions` and `roles` are lists, empty for none.
 - **Migration**: `BuildRequest::new(sets, ViewOptions::default_of(name))` builds through a view with its defaults; set the options of that view's type, and the shared ones on `output`.
 
+### Changed (BREAKING, SDK: served rollouts and Harbor results)
+- `splinter_sdk::served::ServedError` has no `Orchestrator` variant: nothing ever produced it. **Migration**: drop a match arm that names it.
+
 ## [0.4.0] - 2026-12-05
 
 ### Added (a full-weight online stage)

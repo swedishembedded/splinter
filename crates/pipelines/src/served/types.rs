@@ -42,9 +42,6 @@ pub enum ServedError {
     /// on the server.
     #[error("cancelled")]
     Cancelled,
-    /// A stage that runs Splinter's own pipelines failed.
-    #[error(transparent)]
-    Orchestrator(Box<splinter_orchestrator::error::OrchestratorError>),
 }
 
 /// The policy rollouts are drawn from: the base model and, after the first
