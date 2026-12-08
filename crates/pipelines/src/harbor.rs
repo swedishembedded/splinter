@@ -381,6 +381,16 @@ pub struct Ingested {
     pub refused: Vec<TrialRefused>,
 }
 
+/// Whether a Harbor trial's `result.json` is of a human-guided trial: bench's
+/// play mode runs the agent with `human_guided` set, and a person typed into it.
+#[must_use]
+pub fn is_human_guided(result: &Value) -> bool {
+    result
+        .pointer("/config/agent/kwargs/human_guided")
+        .and_then(Value::as_bool)
+        .unwrap_or(false)
+}
+
 fn text<'a>(value: &'a Value, path: &[&str]) -> Option<&'a str> {
     path.iter()
         .try_fold(value, |at, key| at.get(key))
@@ -540,7 +550,7 @@ pub fn ingest_harbor_trials(
                     "exception": result.get("exception_info").filter(|e| !e.is_null()),
                     // A person typed into the trial (bench's play mode): its
                     // trajectory marks their turns, and no dataset trains on it.
-                    "human_guided": crate::arm_compare::is_human_guided(&result),
+                    "human_guided": is_human_guided(&result),
                 }),
             },
         })?;

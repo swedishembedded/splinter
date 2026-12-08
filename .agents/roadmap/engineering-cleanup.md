@@ -40,7 +40,10 @@ build lacks (reward penalties, merged agent sessions cut at the block).
 their own crates: `splinter-served` (rollouts over a served policy,
 application tier, 1.7k lines) and `splinter-goal` (the goal-directed loop,
 workflow tier, 1.5k lines); `splinter_sdk` keeps their paths. The crate is
-45.3k source lines in 74 modules (was 48.6k in 76).
+45.3k source lines in 74 modules (was 48.6k in 76). Its largest module
+cycle is 12 modules, 16.1k lines (was 17, 21.4k): bench, curriculum,
+dataset_ref, datasets, episodes, exam_seal, graded, release, rl_build,
+solving, train, verify.
 
 ## Not started (outside this release)
 
@@ -48,8 +51,9 @@ workflow tier, 1.5k lines); `splinter_sdk` keeps their paths. The crate is
 - **SC-4** Split `splinter-pipelines` (M/L), the rest. `timeline` and `hub`
   reach the crate's largest module cycle (timeline through
   `release::predictive` and the dataset lineage of `dataset_ref`); each is a
-  crate once what it reaches is below it. `sealed` and `experiment` move
-  with SC-8.
+  crate once what it reaches is below it. The next single cuts that shrink
+  the cycle: `curriculum -> verify`, `bench -> episodes`, `solving ->
+  curriculum`. `sealed` and `experiment` move with SC-8.
 - **SC-6** The training-records contract copied by hand: a fixture sync check
   against brain's training-records fixtures and an ATIF fixture corpus from
   sven.

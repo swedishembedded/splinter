@@ -47,6 +47,7 @@ use splinter_core::rng::Seed;
 use splinter_model::stats::{bootstrap_interval, holm, one_sided_p, pass_at_k, two_sided_p};
 use splinter_orchestrator::error::OrchestratorError;
 
+use crate::harbor::is_human_guided;
 use crate::powered::analysis::Resampled;
 
 /// The format tag of an [`ArmComparison`].
@@ -238,16 +239,6 @@ pub fn read_harbor_job(arm: &str, job: &Path) -> Result<Vec<Trial>, Orchestrator
         )));
     }
     Ok(trials)
-}
-
-/// Whether a Harbor trial's `result.json` is of a human-guided trial: bench's
-/// play mode runs the agent with `human_guided` set, and a person typed into it.
-#[must_use]
-pub fn is_human_guided(result: &Value) -> bool {
-    result
-        .pointer("/config/agent/kwargs/human_guided")
-        .and_then(Value::as_bool)
-        .unwrap_or(false)
 }
 
 /// What a comparison is asked.

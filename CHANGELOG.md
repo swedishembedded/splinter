@@ -22,6 +22,7 @@ What is versioned: the `splinter` command line and its machine configuration fil
 
 ### Changed (BREAKING, SDK: served rollouts and Harbor results)
 - `splinter_sdk::served::ServedError` has no `Orchestrator` variant: nothing ever produced it. **Migration**: drop a match arm that names it.
+- `is_human_guided`, which reads a Harbor trial's `result.json`, is `splinter_sdk::harbor::is_human_guided` (it was `splinter_sdk::arm_compare::is_human_guided`).
 
 ## [0.4.0] - 2026-12-05
 
