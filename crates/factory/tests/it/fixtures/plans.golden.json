@@ -5503,5 +5503,44 @@
         }
       ]
     }
+  },
+  "refusals": {
+    "contradictions": [
+      "stage tasks: a holdout of 0 percent keeps every task on one side; name 1 to 99",
+      "stage none: collections/vim.yaml has no task of split nowhere",
+      "stage zero: API_TOKEN looks like a credential; write env:API_TOKEN to pass the worker's own variable",
+      "stage zero: needs at least one attempt and a concurrency of 1",
+      "stage zero: names no agent",
+      "stage zero: names task no-such-task, which its tasks do not hold",
+      "stage guided: a hinted pass is never interactive; a person guiding the agent is the hint",
+      "stage guided: gives both task ids and unsolved_by",
+      "stage guided: names task a, which its tasks do not hold",
+      "stage briefed: hint: brief shows each task its brief, and the stage is given none: bind `briefs`",
+      "stage text: holds out every document for validation",
+      "stage sessions: validates on the side it trains on",
+      "stage sessions: puts more than every project on the development and exam sides",
+      "stage kept: promotes only on an evaluation, and it is given none"
+    ],
+    "missing-files": [
+      "environments/none.yaml: No such file or directory (os error 2)",
+      "presets/none.yaml: No such file or directory (os error 2)",
+      "prompts/none.md: No such file or directory (os error 2)",
+      "stage local: runs a harness, which carries its own instructions: it takes no system_prompt",
+      "harness/none.yaml: No such file or directory (os error 2)",
+      "jobs/earlier is not a Harbor job directory",
+      "input docs: REPO/docs: No such file or directory (os error 2)",
+      "input sessions: REPO/sessions: No such file or directory (os error 2)",
+      "input records: REPO/records: No such file or directory (os error 2)",
+      "stage sft: local runs a harness, which records no model requests to project natively; use projection: portable-sft",
+      "eval/none.yaml: No such file or directory (os error 2)",
+      "stage kept: no transfer evaluation: a promoted candidate must have one; add it, or narrow `requires`",
+      "stage kept: no retention evaluation: a promoted candidate must have one; add it, or narrow `requires`",
+      "stage mutated: revision \"main\": name the revision by its commit, so the run is the tree's",
+      "stage mutated: REPO/project is not a git repository",
+      "environments/none.yaml: No such file or directory (os error 2)",
+      "harness/none.yaml: No such file or directory (os error 2)",
+      "harness/space.yaml: No such file or directory (os error 2)",
+      "environments/none.yaml: No such file or directory (os error 2)"
+    ]
   }
 }
