@@ -1,0 +1,27 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright (c) 2026 Martin Schröder <info@swedishembedded.com>
+
+[package]
+name = "splinter-goal"
+description = "Goal-directed learning: probe a participant, find its gaps, choose the sections expected to close them under a word budget with a reason for each, learn them and probe again; the comparison against reading everything, nothing or the same words at random; seat specifications from chosen material and the scrubbed intake of live behaviour."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+splinter-agent = { workspace = true }
+splinter-core = { workspace = true }
+splinter-data = { workspace = true }
+splinter-knowledge = { workspace = true }
+splinter-model = { workspace = true }
+splinter-orchestrator = { workspace = true }
+
+serde = { workspace = true }
+serde_json = { workspace = true }
+
+[dev-dependencies]
+tempfile = { workspace = true }
+
+[lints]
+workspace = true

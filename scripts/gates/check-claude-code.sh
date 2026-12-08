@@ -94,7 +94,7 @@ for f in "${files[@]}"; do
     while IFS= read -r hit; do
         report "$f:$hit: ANTHROPIC_BASE_URL defaults to a hosted API"
     done < <(grep -nE "$HOSTED" "$f" | cut -d: -f1)
-    case "$f" in *crates/pipelines/*|*crates/served/*|*crates/orchestrator/*|*crates/core/*|*crates/store/*|*crates/expdb/*)
+    case "$f" in *crates/pipelines/*|*crates/goal/*|*crates/served/*|*crates/orchestrator/*|*crates/core/*|*crates/store/*|*crates/expdb/*)
         while IFS= read -r hit; do
             report "$f:$hit: a stage names the agent runtime; episodes are interpreted the same whichever runtime produced them"
         done < <(grep -nE "$BRANCHING" "$f" | cut -d: -f1) ;;

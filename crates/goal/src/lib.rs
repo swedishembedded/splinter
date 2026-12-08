@@ -18,6 +18,11 @@
 //! calls relevant. [`behaviour`] turns the material chosen for a counterpart
 //! role into a seat specification and measures how well it predicts held-out
 //! behaviour. [`intake`] lets live behaviour data in only after the scrub.
+//!
+//! The loop is a pipeline of its own: it runs on what it is handed (a corpus,
+//! a participant, an embedder) and shares no stage with the other pipelines.
+
+#![warn(missing_docs)]
 
 pub mod behaviour;
 pub mod compare;

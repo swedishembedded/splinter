@@ -51,6 +51,7 @@ It names no other project: describe an orchestrator or host generically.
 | `crates/splinter` | the `splinter` binary: `clap` grammar and output, nothing else |
 | `crates/sdk` | `splinter-sdk`, the one way to embed Splinter; the CLI and every sample use only it |
 | `crates/pipelines` | the stages and the pipelines that order them (`absorb`, the release gate, the curriculum and the stages they share) |
+| `crates/goal` | the goal-directed learning loop: probe, find gaps, choose material under a budget, learn, probe again |
 | `crates/served` | rollouts over a policy a model server serves: the collector, trainer and validator the episode executors and samples build on |
 | `crates/orchestrator` | configuration (the only reader of the environment), model roles, the stage engine and the release store |
 | `crates/agent`, `crates/model` | the adapters: the only code that runs sven, and the only code that reaches brain (through its API) |

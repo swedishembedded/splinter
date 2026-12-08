@@ -29,11 +29,6 @@
 //!   [`judge`] - a judge's calibration.
 //! * [`curriculum`] - budget spent where learning happens: pass@k frontier
 //!   selection and concept mastery across releases.
-//! * [`goal`] - goal-directed learning: probe the participant, find its
-//!   gaps, choose the raw material expected to close them under a budget
-//!   with a reason for every section, learn it, probe again; and the
-//!   comparison against reading everything, nothing or the same words at
-//!   random.
 //! * [`improve`] - which way of improving an agent on a target capability
 //!   (more samples, another harness, a trained candidate, no change) is
 //!   worth its cost, decided from what each was measured to do.
@@ -92,7 +87,6 @@ pub mod experiences;
 pub mod experiment;
 pub mod factory_index;
 pub mod family;
-pub mod goal;
 pub mod graded;
 pub mod grouping;
 pub mod harbor;

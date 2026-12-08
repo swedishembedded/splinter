@@ -38,7 +38,9 @@ build lacks (reward penalties, merged agent sessions cut at the block).
 
 **SC-4 started.** Clusters with no edge back into `splinter-pipelines` are
 their own crates: `splinter-served` (rollouts over a served policy,
-application tier, 1.7k lines); `splinter_sdk` keeps their paths.
+application tier, 1.7k lines) and `splinter-goal` (the goal-directed loop,
+workflow tier, 1.5k lines); `splinter_sdk` keeps their paths. The crate is
+45.3k source lines in 74 modules (was 48.6k in 76).
 
 ## Not started (outside this release)
 

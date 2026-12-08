@@ -4034,6 +4034,21 @@ dependencies = [
 ]
 
 [[package]]
+name = "splinter-goal"
+version = "0.4.0"
+dependencies = [
+ "serde",
+ "serde_json",
+ "splinter-agent",
+ "splinter-core",
+ "splinter-data",
+ "splinter-knowledge",
+ "splinter-model",
+ "splinter-orchestrator",
+ "tempfile",
+]
+
+[[package]]
 name = "splinter-goal-selection"
 version = "0.4.0"
 dependencies = [
@@ -4234,6 +4249,7 @@ dependencies = [
  "splinter-eval",
  "splinter-expdb",
  "splinter-factory",
+ "splinter-goal",
  "splinter-hub",
  "splinter-knowledge",
  "splinter-model",
@@ -4290,6 +4306,7 @@ dependencies = [
  "splinter-data",
  "splinter-eval",
  "splinter-factory",
+ "splinter-goal",
  "splinter-knowledge",
  "splinter-model",
  "splinter-orchestrator",

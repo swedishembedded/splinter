@@ -3526,13 +3526,13 @@ capabilities:
   risk: high
   tier: cpu
 - id: PIPE-019
-  crate: splinter-pipelines
-  entry: splinter_pipelines::goal::{compare,report,participant,behaviour} and goal selection loop
-  source: crates/pipelines/src/goal/*.rs
+  crate: splinter-goal
+  entry: splinter_goal::{compare,report,participant,behaviour} and goal selection loop
+  source: crates/goal/src/*.rs
   contract: Probes a participant, clusters failures into gaps, chooses sections under a word budget, learns them and reports
     metrics over corpora with bootstrap intervals; every section of every round carries a reason.
   tests:
-  - pipelines/it/goal_selection (9)
+  - goal/it/selection (10)
   - tests/methods/selection.rs
   oracle: toy-world ground truth with planted relevant sections
   missing:
@@ -3818,7 +3818,7 @@ capabilities:
     or semantic stand-out, then budget in words; failures cluster into gaps by skill else TF-IDF cosine single link.'
   tests:
   - goal unit tests (select 4, gaps 2, align 2, facts 2, corpus 2)
-  - pipelines/it/goal_selection
+  - goal/it/selection
   - tests/methods/selection
   oracle: scikit-learn TfidfVectorizer + scipy.cluster.hierarchy single linkage for gaps
   missing:

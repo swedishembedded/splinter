@@ -37,7 +37,6 @@ mod exam;
 mod exam_set;
 mod experience_path;
 mod generation_trace;
-mod goal_selection;
 mod graded_items;
 mod guided_tasks;
 mod harbor_interop;

@@ -26,16 +26,16 @@
 // Helpers outside a #[test] fn unwrap too: a panic is the failure report.
 #![allow(clippy::unwrap_used)]
 
+use splinter_goal::compare::{compare, Arm, Inputs};
+use splinter_goal::report::{summarise, Summary};
+use splinter_goal::{
+    learn_goal, Checks, Evidence, InContext, Participant, Plan, ScriptedReader, Stop,
+};
 use splinter_knowledge::goal::corpus::candidates;
 use splinter_knowledge::goal::facts::Form;
 use splinter_knowledge::goal::select::{Signal, Verdict};
 use splinter_knowledge::goal::source::PackSource;
 use splinter_knowledge::goal::synthetic::{generate, Corpus, Spec};
-use splinter_pipelines::goal::compare::{compare, Arm, Inputs};
-use splinter_pipelines::goal::report::{summarise, Summary};
-use splinter_pipelines::goal::{
-    learn_goal, Checks, Evidence, InContext, Participant, Plan, ScriptedReader, Stop,
-};
 
 const PLAN: Plan = Plan {
     checks: Checks::ALL,
@@ -183,8 +183,8 @@ fn a_goal_with_no_probes_is_neither_met_nor_scored() {
 
 #[test]
 fn a_counterpart_persona_from_selected_behaviour_predicts_held_out_behaviour_of_its_type() {
+    use splinter_goal::behaviour::{behaviour_of, learned_fidelity, persona, seat_spec};
     use splinter_knowledge::goal::corpus::Candidate;
-    use splinter_pipelines::goal::behaviour::{behaviour_of, learned_fidelity, persona, seat_spec};
 
     // One client type is the goal; seven others describe the same situations.
     let mut spec = Spec::new(3, Form::Behaviour); // seed: any corpus
@@ -247,9 +247,9 @@ fn a_counterpart_persona_from_selected_behaviour_predicts_held_out_behaviour_of_
 }
 
 fn hard_run(seed: u64, form: Form, signal: Signal) -> Vec<Arm> {
+    use splinter_goal::{LexiconEmbedder, Retrieval};
     use splinter_knowledge::goal::hard::Hardness;
     use splinter_knowledge::goal::semantic::Semantic;
-    use splinter_pipelines::goal::{LexiconEmbedder, Retrieval};
     use std::rc::Rc;
     let mut spec = Spec::new(seed, form);
     spec.hard = Hardness::ALL;
@@ -454,9 +454,9 @@ fn every_stale_or_wrong_section_of_a_plain_corpus_is_ruled_out_by_the_headers() 
 
 #[test]
 fn keys_are_aligned_through_identified_things_only() {
+    use splinter_goal::LexiconEmbedder;
     use splinter_knowledge::goal::align::align_keys;
     use splinter_knowledge::goal::hard::Hardness;
-    use splinter_pipelines::goal::LexiconEmbedder;
     for (form, any) in [(Form::Property, true), (Form::Behaviour, false)] {
         let mut spec = Spec::new(7000, form); // seed: any corpus
         spec.hard = Hardness::ALL;

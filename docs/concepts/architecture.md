@@ -54,7 +54,8 @@ exceptions the repository's `architecture.toml` lists. A gate enforces it.
 ```text
 sample, surface   splinter (CLI) and samples/*: depend on the SDK and nothing else
 sdk               splinter-sdk: the one way to embed Splinter
-workflow          splinter-pipelines: stages and the pipelines that order them
+workflow          splinter-pipelines: stages and the pipelines that order them;
+                  splinter-goal: the goal-directed learning loop
 application       splinter-orchestrator: what a run is carried out with;
                   splinter-served: rollouts over a served policy
 adapters          splinter-agent (sven) and splinter-model (brain)

@@ -15,6 +15,7 @@ splinter-core = { workspace = true }
 splinter-data = { workspace = true }
 splinter-eval = { workspace = true }
 splinter-factory = { workspace = true }
+splinter-goal = { workspace = true }
 splinter-knowledge = { workspace = true }
 splinter-model = { workspace = true }
 splinter-orchestrator = { workspace = true }

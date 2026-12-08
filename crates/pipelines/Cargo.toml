@@ -47,6 +47,8 @@ regex = { workspace = true }
 base64 = { workspace = true }
 # The specs play the examiner: they sign its verdicts with a test key.
 ed25519-dalek = { workspace = true }
+# The methods smoke of goal-directed selection runs the loop on the shared world.
+splinter-goal = { workspace = true }
 # The layout spec makes a state in the former loose layout to compare with.
 splinter-expdb = { workspace = true }
 

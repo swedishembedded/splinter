@@ -63,7 +63,8 @@ same-tier pairs `architecture.toml` lists with their reasons.
 ```text
 sample, surface   splinter (CLI) and samples/*: depend on the SDK and nothing else
 sdk               splinter-sdk: the one way to embed Splinter
-workflow          splinter-pipelines: stages and the pipelines that order them
+workflow          splinter-pipelines: stages and the pipelines that order them;
+                  splinter-goal: the goal-directed learning loop
 application       splinter-orchestrator: what a run is carried out with;
                   splinter-served: rollouts over a served policy
 adapters          splinter-agent (sven) and splinter-model (brain and sven's provider)
@@ -89,7 +90,7 @@ foundation        splinter-core (the vocabulary) and splinter-expdb (the databas
 | Anything that touches brain: inference, training, residency, what a trainer can read | `splinter-model` |
 | A setting, a model role, a service a process shares, run recording | `splinter-orchestrator` |
 | Collecting, validating or training on rollouts of a policy a model server serves, or a task family plugged into them | `splinter-served` |
-| A stage, a pipeline, the order stages run in | `splinter-pipelines` |
+| A stage, a pipeline, the order stages run in | `splinter-pipelines` (a pipeline that shares no stage with the others, like the goal-directed loop of `splinter-goal`, is its own crate) |
 | A public type or entry point for callers | `splinter-sdk` |
 | Command-line grammar or output | `splinter` |
 | A controlled learning sample | `samples/<name>`, on the SDK alone |

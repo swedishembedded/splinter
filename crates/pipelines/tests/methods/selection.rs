@@ -23,6 +23,8 @@ use std::rc::Rc;
 
 use splinter_core::annotation::Strength;
 use splinter_data::SftFinal;
+use splinter_goal::compare::{compare, Arm, Inputs};
+use splinter_goal::{Checks, Participant, Plan};
 use splinter_knowledge::goal::corpus::{candidates, Candidate, Document, Provenance, SectionId};
 use splinter_knowledge::goal::facts::{FactExtractor, PatternFacts};
 use splinter_knowledge::goal::gaps::{Goal, Probe};
@@ -30,8 +32,6 @@ use splinter_knowledge::goal::select::{Examinee, Signal};
 use splinter_knowledge::goal::source::PackSource;
 use splinter_knowledge::goal::synthetic::{Corpus, Label};
 use splinter_model::answer::Decoding;
-use splinter_pipelines::goal::compare::{compare, Arm, Inputs};
-use splinter_pipelines::goal::{Checks, Participant, Plan};
 
 use crate::lab::{dataset, worked_examples, Lab};
 use crate::world::{cipher, split};
