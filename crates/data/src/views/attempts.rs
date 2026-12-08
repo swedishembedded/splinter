@@ -289,16 +289,6 @@ pub(crate) fn context(
         .collect()
 }
 
-/// Whether an assistant turn of `turns` calls a tool that reads the
-/// repository's history or git's storage ([`crate::curation`]).
-pub(crate) fn reads_history(turns: &[splinter_core::chat::WireMessage]) -> bool {
-    turns
-        .iter()
-        .filter(|m| m.role == "assistant")
-        .flat_map(|m| &m.tool_calls)
-        .any(|call| crate::curation::reads_repository_history(&call.function.arguments))
-}
-
 /// The one tool list `conversation` was held under (empty for none), or
 /// [`Exclusion::Unrepresentable`] when it was held under several: a pair or
 /// completion line carries one.

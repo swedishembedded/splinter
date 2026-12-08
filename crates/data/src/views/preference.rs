@@ -72,11 +72,10 @@ use serde::{Deserialize, Serialize};
 use splinter_core::annotation::{RelationKind, Strength};
 use splinter_core::digest::digest_of;
 use splinter_core::experience::ExperienceId;
-use splinter_core::harness::HarnessConversation;
 
 use super::attempts::{
-    context, continuation, last_action_from, one_tool_set, own_start, reads_history,
-    tokenizer_digest, verified, Attempt,
+    context, continuation, last_action_from, one_tool_set, own_start, tokenizer_digest, verified,
+    Attempt,
 };
 use super::rendering::Rendering;
 use crate::curation::HistoryCuration;
@@ -238,10 +237,7 @@ impl Preference {
 
     /// `entry` placed for pairing, or why it cannot be a candidate.
     fn place<'c>(&self, entry: &'c Entry) -> Result<Placed<'c>, Exclusion> {
-        let harness = HarnessConversation::of(&entry.experience.trajectory);
-        if !self.rendering.wants_role(harness.as_ref()) {
-            return Err(Exclusion::RoleNotWanted);
-        }
+        let harness = self.rendering.wanted_conversation(entry)?;
         let attempt = verified(entry, self.min_strength)?;
         let conversation = self.rendering.conversation_of(entry, harness.as_ref())?;
         let own_start = own_start(&conversation).ok_or(Exclusion::NoAction)?;
@@ -330,9 +326,7 @@ impl Preference {
         {
             return Err(Exclusion::IdenticalOutputs);
         }
-        if self.rendering.history != HistoryCuration::Keep
-            && (reads_history(&better) || reads_history(&worse))
-        {
+        if self.rendering.curates_history(&better) || self.rendering.curates_history(&worse) {
             return Err(Exclusion::RepositoryHistory);
         }
         let tokenizer = match (&chosen.tokenizer, &rejected.tokenizer) {

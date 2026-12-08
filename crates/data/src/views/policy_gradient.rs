@@ -589,11 +589,13 @@ impl View for PolicyGradient {
         let mut groups: BTreeMap<GroupKey, BTreeMap<String, TrialSeen>> = BTreeMap::new();
         let mut digests: BTreeMap<GroupKey, String> = BTreeMap::new();
         for entry in corpus.entries() {
-            let harness = HarnessConversation::of(&entry.experience.trajectory);
-            if !self.rendering.wants_role(harness.as_ref()) {
-                projection.exclude(Exclusion::RoleNotWanted);
-                continue;
-            }
+            let harness = match self.rendering.wanted_conversation(entry) {
+                Ok(harness) => harness,
+                Err(reason) => {
+                    projection.exclude(reason);
+                    continue;
+                }
+            };
             let rollout = match self.rollout(entry)? {
                 Ok(rollout) => rollout,
                 Err(reason) => {

@@ -62,7 +62,6 @@
 
 use splinter_core::annotation::{AnnotationBody, Label, Strength};
 use splinter_core::chat::WireMessage;
-use splinter_core::harness::HarnessConversation;
 use splinter_core::rng::SplitMix64;
 
 use super::rendering::{Judgement, Rendering};
@@ -215,10 +214,10 @@ impl SftStep {
 
     fn project_entry(&self, entry: &Entry, projection: &mut Projection) {
         // Which experiences are wanted at all comes before how they did.
-        let conversation = HarnessConversation::of(&entry.experience.trajectory);
-        if !self.rendering.wants_role(conversation.as_ref()) {
-            return projection.exclude(Exclusion::RoleNotWanted);
-        }
+        let conversation = match self.rendering.wanted_conversation(entry) {
+            Ok(conversation) => conversation,
+            Err(reason) => return projection.exclude(reason),
+        };
         let outcome_verified = self.control == Control::OutcomeVerified;
         let passed = match self.control {
             Control::Unverified => admit_unverified(entry),

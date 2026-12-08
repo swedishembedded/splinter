@@ -11,7 +11,7 @@
 //! actions can be records at all, and how they are packed is the same for
 //! both and lives here once.
 
-use splinter_core::chat::WireMessage;
+use splinter_core::chat::{WireMessage, WireToolCall};
 use splinter_core::harness::{HarnessConversation, ModelCall, RecordedCalls};
 
 use crate::curation::{reads_repository_history, HistoryCuration};
@@ -47,14 +47,53 @@ pub(crate) struct Rendering {
 }
 
 impl Rendering {
-    /// Whether the roles asked for (if any) include the model role that
-    /// answered `conversation`; an unknown role matches none.
-    pub(crate) fn wants_role(&self, conversation: Option<&HarnessConversation>) -> bool {
-        self.only_roles.as_ref().is_none_or(|wanted| {
+    // The curation filters: which conversations, actions and history reads
+    // a view keeps. Each is decided here once, for every view that asks.
+
+    /// The harness conversation `entry` is (`None` for an experience that is
+    /// not one), when the roles asked for (if any) include the model role
+    /// that answered it; an unknown role matches none
+    /// ([`Exclusion::RoleNotWanted`]).
+    pub(crate) fn wanted_conversation(
+        &self,
+        entry: &Entry,
+    ) -> Result<Option<HarnessConversation>, Exclusion> {
+        let conversation = HarnessConversation::of(&entry.experience.trajectory);
+        let wanted = self.only_roles.as_ref().is_none_or(|wanted| {
             conversation
+                .as_ref()
                 .and_then(|c| c.role.as_deref())
                 .is_some_and(|role| wanted.iter().any(|w| w == role))
+        });
+        if wanted {
+            Ok(conversation)
+        } else {
+            Err(Exclusion::RoleNotWanted)
+        }
+    }
+
+    /// Whether an action that makes `calls` is wanted: one that calls no
+    /// tool always is; otherwise, when actions are asked for by name, every
+    /// call must be named ([`Exclusion::ActionNotWanted`] for the rest).
+    pub(crate) fn wants_action(&self, calls: &[WireToolCall]) -> bool {
+        self.only_actions.as_ref().is_none_or(|names| {
+            calls
+                .iter()
+                .all(|c| names.iter().any(|n| n == &c.function.name))
         })
+    }
+
+    /// Whether the history curation takes `turns` out of what is supervised:
+    /// it curates ([`HistoryCuration::Keep`] does not), and an assistant turn
+    /// among them calls a tool that reads the repository's history or git's
+    /// storage ([`reads_repository_history`]).
+    pub(crate) fn curates_history(&self, turns: &[WireMessage]) -> bool {
+        self.history != HistoryCuration::Keep
+            && turns
+                .iter()
+                .filter(|m| m.role == "assistant")
+                .flat_map(|m| &m.tool_calls)
+                .any(|call| reads_repository_history(&call.function.arguments))
     }
 
     /// The conversation `entry` is, read whole: from the requests its model
@@ -191,22 +230,10 @@ impl Rendering {
         truncated: &mut bool,
     ) -> Vec<(RecordBody, Vec<Action>)> {
         let images_before = images_before_each_message(conversation);
-        let wanted = |action: &Action| match &self.only_actions {
-            None => true,
-            Some(names) => {
-                let calls = &conversation.messages[action.index].tool_calls;
-                calls.is_empty()
-                    || calls
-                        .iter()
-                        .all(|c| names.iter().any(|n| n == &c.function.name))
-            }
-        };
+        let wanted =
+            |action: &Action| self.wants_action(&conversation.messages[action.index].tool_calls);
         let reads_history = |action: &Action| {
-            self.history != HistoryCuration::Keep
-                && conversation.messages[action.index]
-                    .tool_calls
-                    .iter()
-                    .any(|call| reads_repository_history(&call.function.arguments))
+            self.curates_history(std::slice::from_ref(&conversation.messages[action.index]))
         };
         let mut admitted = Vec::new();
         for action in conversation.actions.iter().filter(|a| !a.copied) {

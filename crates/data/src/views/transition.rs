@@ -45,7 +45,6 @@
 use std::collections::BTreeMap;
 
 use splinter_core::chat::{LossWeight, WireMessage};
-use splinter_core::harness::HarnessConversation;
 use splinter_core::rng::SplitMix64;
 
 use super::rendering::Rendering;
@@ -143,10 +142,10 @@ impl Transition {
         seen: &mut BTreeMap<(String, String, splinter_core::digest::Digest), usize>,
         projection: &mut Projection,
     ) {
-        let conversation = HarnessConversation::of(&entry.experience.trajectory);
-        if !self.rendering.wants_role(conversation.as_ref()) {
-            return projection.exclude(Exclusion::RoleNotWanted);
-        }
+        let conversation = match self.rendering.wanted_conversation(entry) {
+            Ok(conversation) => conversation,
+            Err(reason) => return projection.exclude(reason),
+        };
         if entry.experience.provenance.shown_material() {
             return projection.exclude(Exclusion::OpenBook);
         }
@@ -170,12 +169,7 @@ impl Transition {
                 projection.exclude(Exclusion::RepeatedAction);
                 continue;
             }
-            let wanted = self.rendering.only_actions.as_ref().is_none_or(|names| {
-                calls
-                    .iter()
-                    .all(|c| names.iter().any(|n| n == &c.function.name))
-            });
-            if !wanted {
+            if !self.rendering.wants_action(calls) {
                 projection.exclude(Exclusion::ActionNotWanted);
                 continue;
             }

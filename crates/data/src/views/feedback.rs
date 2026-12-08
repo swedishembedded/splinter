@@ -33,11 +33,9 @@
 
 use serde::{Deserialize, Serialize};
 use splinter_core::annotation::Strength;
-use splinter_core::harness::HarnessConversation;
 
 use super::attempts::{
-    context, continuation, last_action_from, one_tool_set, own_start, reads_history,
-    tokenizer_digest, verified,
+    context, continuation, last_action_from, one_tool_set, own_start, tokenizer_digest, verified,
 };
 use super::rendering::Rendering;
 use crate::curation::HistoryCuration;
@@ -137,10 +135,7 @@ impl Feedback {
 
     /// The judged completion `entry` is, and the tokenizer that encoded it.
     fn example(&self, entry: &Entry) -> Result<(RecordBody, Option<String>), Exclusion> {
-        let harness = HarnessConversation::of(&entry.experience.trajectory);
-        if !self.rendering.wants_role(harness.as_ref()) {
-            return Err(Exclusion::RoleNotWanted);
-        }
+        let harness = self.rendering.wanted_conversation(entry)?;
         let attempt = verified(entry, self.min_strength)?;
         let conversation = self.rendering.conversation_of(entry, harness.as_ref())?;
         let start = own_start(&conversation).ok_or(Exclusion::NoAction)?;
@@ -148,7 +143,7 @@ impl Feedback {
         let tools = one_tool_set(&conversation)?;
         let tokenizer = tokenizer_digest(entry)?;
         let completion = continuation(&conversation, start, end);
-        if self.rendering.history != HistoryCuration::Keep && reads_history(&completion) {
+        if self.rendering.curates_history(&completion) {
             return Err(Exclusion::RepositoryHistory);
         }
         Ok((
