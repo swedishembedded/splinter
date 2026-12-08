@@ -20,7 +20,6 @@ splinter-model = { workspace = true }
 splinter-sandbox = { workspace = true }
 splinter-store = { workspace = true }
 
-futures = { workspace = true }
 serde = { workspace = true }
 serde_json = { workspace = true }
 thiserror = { workspace = true }

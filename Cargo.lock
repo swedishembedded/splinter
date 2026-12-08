@@ -3852,12 +3852,10 @@ dependencies = [
  "atif",
  "futures",
  "jsonschema",
- "libc",
  "schemars",
  "serde",
  "serde_json",
  "serde_yaml",
- "sha2 0.10.9",
  "splinter-core",
  "splinter-data",
  "splinter-eval",
@@ -4043,7 +4041,6 @@ dependencies = [
  "clap",
  "reqwest",
  "rustls",
- "serde",
  "serde_json",
  "splinter-sdk",
 ]
@@ -4083,7 +4080,6 @@ version = "0.4.0"
 dependencies = [
  "anyhow",
  "blake3",
- "futures",
  "regex",
  "serde",
  "serde_json",
@@ -4151,7 +4147,6 @@ name = "splinter-model"
 version = "0.4.0"
 dependencies = [
  "anyhow",
- "async-trait",
  "base64 0.22.1",
  "brain-survival",
  "futures",
@@ -4187,7 +4182,6 @@ dependencies = [
 name = "splinter-orchestrator"
 version = "0.4.0"
 dependencies = [
- "futures",
  "serde",
  "serde_json",
  "splinter-agent",
