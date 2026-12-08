@@ -36,8 +36,11 @@ use splinter_core::factory::product::{DatasetProduct, WaterfallStep, DATASET_SCH
 use splinter_data::load::{read_records, ChatRecord, Record};
 use splinter_store::factory::products::Staging;
 
-use super::dataset::{file_ref, Accepted, Excluded, DATASET_FILE};
-use super::{io, stage_error, write_json, write_lines, Factory, RunError};
+use super::dataset::{
+    write_records, write_rows, Accepted, Excluded, RecordFiles, DATASET_FILE, TRAIN_FILE,
+    VALIDATION_FILE,
+};
+use super::{io, stage_error, write_json, Factory, RunError};
 use crate::ops::ImportDatasetParams;
 use crate::plan::PlannedStage;
 use crate::recipe::ModelRef;
@@ -47,10 +50,6 @@ pub const PROJECTION: &str = "imported";
 /// The admission an imported dataset records: what its records were
 /// admitted by is not known here.
 pub const ADMISSION: &str = "supplied";
-/// The training records, in the input directory and the product.
-const TRAIN_FILE: &str = "train.jsonl";
-/// The held-out records, in the input directory and the product.
-const VALIDATION_FILE: &str = "validation.jsonl";
 
 /// An `dataset.import` stage resolved.
 struct Resolved {
@@ -251,20 +250,9 @@ pub(crate) fn produce(
             .iter()
             .find(|(s, _)| *s == split)
             .map_or(&[][..], |(_, lines)| lines);
-        let mut text = lines
-            .iter()
-            .map(|l| l.text.as_str())
-            .collect::<Vec<_>>()
-            .join("\n");
-        if !text.is_empty() {
-            text.push('\n');
-        }
-        let path = staging.path().join(name);
-        std::fs::write(&path, text).map_err(io(&path))?;
+        write_records(staging, name, lines.iter().map(|l| l.text.as_str()))?;
     }
-    write_lines(&staging.path().join("accepted.jsonl"), &accepted)?;
-    write_lines(&staging.path().join("excluded.jsonl"), &excluded)?;
-    write_lines(&staging.path().join("supervision.jsonl"), &supervision)?;
+    write_rows(staging, &accepted, &excluded, &supervision)?;
     let digest = factory
         .resolved
         .lock
@@ -286,6 +274,7 @@ pub(crate) fn produce(
             remaining: accepted.len() as u64,
         },
     ];
+    let files = RecordFiles::pinned(staging)?;
     let product = DatasetProduct {
         schema: DATASET_SCHEMA.into(),
         name: stage.key.clone(),
@@ -294,11 +283,11 @@ pub(crate) fn produce(
         admission: ADMISSION.into(),
         target: import.target.to_string(),
         sources: vec![digest],
-        train: file_ref(staging, TRAIN_FILE)?,
-        validation: file_ref(staging, VALIDATION_FILE)?,
-        accepted: file_ref(staging, "accepted.jsonl")?,
-        excluded: file_ref(staging, "excluded.jsonl")?,
-        supervision: file_ref(staging, "supervision.jsonl")?,
+        train: files.train,
+        validation: files.validation,
+        accepted: files.accepted,
+        excluded: files.excluded,
+        supervision: files.supervision,
         waterfall,
         exclusions,
         thinking: import.params.thinking,

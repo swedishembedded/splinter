@@ -61,7 +61,10 @@ gone. `crates/factory/tests/it/plan_golden.rs` pins every template
 recipe's plan and every operation's descriptor. The controller's 14
 built-in stages are one table (`run::built_in`), not three lists. The
 guide's table of operations is the one documented list, held to the
-registry by its spec. Adding a computed operation now touches its
+registry by its spec. An operation writes a JSON file of its product
+with `execute::write_json`, and every dataset stage writes its five
+record files through `run/dataset/records.rs` (the SFT projection is
+`run/dataset/sft.rs`, beside the views). Adding a computed operation now touches its
 module, `lib.rs`, one `.with` in `ops::registry` and one guide row (it
 was six places); a built-in stage adds its run module, a `names`
 constant, a `Builtin` entry, one `run::built_in` row, its resolve and

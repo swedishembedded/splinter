@@ -46,9 +46,12 @@ use splinter_store::workspace::Workspace;
 use splinter_store::StateRoot;
 
 use super::compute::product_of;
-use super::dataset::{file_ref, held_out, Accepted, Excluded, DATASET_FILE};
+use super::dataset::{
+    held_out, reason_name, write_records, write_rows, Accepted, Excluded, RecordFiles,
+    DATASET_FILE, TRAIN_FILE, VALIDATION_FILE,
+};
 use super::transmission::permit_trainer;
-use super::{io, stage_error, write_json, write_lines, Factory, RunError};
+use super::{io, stage_error, write_json, Factory, RunError};
 use crate::graph::Source;
 use crate::ops::TextDatasetParams;
 use crate::plan::PlannedStage;
@@ -317,27 +320,14 @@ pub(crate) fn produce(
             guided: false,
         });
     }
-    let write_text = |name: &str, lines: &[String]| -> Result<(), RunError> {
-        let path = staging.path().join(name);
-        let mut text = lines.join("\n");
-        if !text.is_empty() {
-            text.push('\n');
-        }
-        std::fs::write(&path, text).map_err(io(&path))
-    };
-    write_text("train.jsonl", &train)?;
-    write_text("validation.jsonl", &validation)?;
-    write_lines(&staging.path().join("accepted.jsonl"), &accepted)?;
-    write_lines(&staging.path().join("excluded.jsonl"), &over_block)?;
-    write_lines(&staging.path().join("supervision.jsonl"), &supervision)?;
+    write_records(staging, TRAIN_FILE, &train)?;
+    write_records(staging, VALIDATION_FILE, &validation)?;
+    write_rows(staging, &accepted, &over_block, &supervision)?;
     let mut exclusions: BTreeMap<String, u64> = projection
         .excluded
         .iter()
         .map(|(reason, count)| {
-            let name = serde_json::to_value(reason)
-                .ok()
-                .and_then(|v| v.as_str().map(str::to_owned))
-                .unwrap_or_else(|| format!("{reason:?}"));
+            let name = reason_name(reason);
             (name, *count as u64)
         })
         .collect();
@@ -367,6 +357,7 @@ pub(crate) fn produce(
             .iter()
             .map(|r| member_of(r).and_then(|m| m.policy)),
     );
+    let record_files = RecordFiles::pinned(staging)?;
     let product = DatasetProduct {
         schema: DATASET_SCHEMA.into(),
         name: stage.key.clone(),
@@ -375,11 +366,11 @@ pub(crate) fn produce(
         admission: "supplied".into(),
         target: text.target.to_string(),
         sources: Vec::new(),
-        train: file_ref(staging, "train.jsonl")?,
-        validation: file_ref(staging, "validation.jsonl")?,
-        accepted: file_ref(staging, "accepted.jsonl")?,
-        excluded: file_ref(staging, "excluded.jsonl")?,
-        supervision: file_ref(staging, "supervision.jsonl")?,
+        train: record_files.train,
+        validation: record_files.validation,
+        accepted: record_files.accepted,
+        excluded: record_files.excluded,
+        supervision: record_files.supervision,
         waterfall,
         exclusions: exclusions.clone(),
         thinking: false,

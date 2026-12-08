@@ -47,8 +47,11 @@ use splinter_core::factory::product::{DatasetProduct, WaterfallStep, DATASET_SCH
 use splinter_data::load::{read_records, ChatRecord, Record};
 use splinter_store::factory::products::Staging;
 
-use super::dataset::{dataset_of, file_ref, Accepted, Excluded, DATASET_FILE};
-use super::{io, stage_error, write_json, write_lines, Factory, RunError};
+use super::dataset::{
+    dataset_of, write_records, write_rows, Accepted, Excluded, RecordFiles, DATASET_FILE,
+    TRAIN_FILE, VALIDATION_FILE,
+};
+use super::{io, stage_error, write_json, Factory, RunError};
 use crate::holdout::held_out_by_id;
 use crate::ops::ExtendDatasetParams;
 use crate::plan::PlannedStage;
@@ -385,29 +388,20 @@ pub(crate) fn produce(
     let splits: [(&str, &str, Vec<&Line>, usize); 2] = [
         (
             "train",
-            "train.jsonl",
+            TRAIN_FILE,
             base_train.iter().chain(&added_train).collect(),
             base_train.len(),
         ),
         (
             "validation",
-            "validation.jsonl",
+            VALIDATION_FILE,
             base_validation.iter().chain(&added_validation).collect(),
             base_validation.len(),
         ),
     ];
     let (mut accepted, mut supervision) = (Vec::new(), Vec::new());
     for (split, name, lines, from_base) in &splits {
-        let mut text = lines
-            .iter()
-            .map(|l| l.text.as_str())
-            .collect::<Vec<_>>()
-            .join("\n");
-        if !text.is_empty() {
-            text.push('\n');
-        }
-        let path = staging.path().join(name);
-        std::fs::write(&path, text).map_err(io(&path))?;
+        write_records(staging, name, lines.iter().map(|l| l.text.as_str()))?;
         for (index, line) in lines.iter().enumerate() {
             accepted.push(Accepted {
                 pass: if index < *from_base {
@@ -428,9 +422,7 @@ pub(crate) fn produce(
             }));
         }
     }
-    write_lines(&staging.path().join("accepted.jsonl"), &accepted)?;
-    write_lines(&staging.path().join("excluded.jsonl"), &excluded)?;
-    write_lines(&staging.path().join("supervision.jsonl"), &supervision)?;
+    write_rows(staging, &accepted, &excluded, &supervision)?;
     let mut exclusions = BTreeMap::new();
     for e in &excluded {
         *exclusions.entry(e.reason.clone()).or_insert(0u64) += 1;
@@ -454,6 +446,7 @@ pub(crate) fn produce(
             remaining: accepted.len() as u64,
         },
     ];
+    let files = RecordFiles::pinned(staging)?;
     let product = DatasetProduct {
         schema: DATASET_SCHEMA.into(),
         name: stage.key.clone(),
@@ -462,11 +455,11 @@ pub(crate) fn produce(
         admission: ADMISSION.into(),
         target: extend.target.to_string(),
         sources: parents.clone(),
-        train: file_ref(staging, "train.jsonl")?,
-        validation: file_ref(staging, "validation.jsonl")?,
-        accepted: file_ref(staging, "accepted.jsonl")?,
-        excluded: file_ref(staging, "excluded.jsonl")?,
-        supervision: file_ref(staging, "supervision.jsonl")?,
+        train: files.train,
+        validation: files.validation,
+        accepted: files.accepted,
+        excluded: files.excluded,
+        supervision: files.supervision,
         waterfall,
         exclusions: exclusions.clone(),
         thinking: base.thinking,

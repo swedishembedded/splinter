@@ -53,8 +53,11 @@ use splinter_knowledge::capture::redact_session;
 use splinter_store::factory::products::Staging;
 
 use super::compute::product_of;
-use super::dataset::{file_ref, remove_reasoning, Accepted, Excluded, DATASET_FILE};
-use super::{io, stage_error, write_json, write_lines, Factory, RunError};
+use super::dataset::{
+    reason_name, remove_reasoning, write_records, write_rows, Accepted, Excluded, RecordFiles,
+    DATASET_FILE, TRAIN_FILE, VALIDATION_FILE,
+};
+use super::{io, stage_error, write_json, Factory, RunError};
 use crate::graph::Source;
 use crate::ops::{SessionControl, SessionSide, SessionsDatasetParams};
 use crate::plan::PlannedStage;
@@ -246,17 +249,12 @@ pub(crate) fn produce(
             });
         }
     }
-    write_text(staging, "train.jsonl", &lines["train"])?;
-    write_text(staging, "validation.jsonl", &lines["validation"])?;
-    write_lines(&staging.path().join("accepted.jsonl"), &accepted)?;
-    write_lines(&staging.path().join("excluded.jsonl"), &read.excluded)?;
-    write_lines(&staging.path().join("supervision.jsonl"), &supervision)?;
+    write_records(staging, TRAIN_FILE, &lines["train"])?;
+    write_records(staging, VALIDATION_FILE, &lines["validation"])?;
+    write_rows(staging, &accepted, &read.excluded, &supervision)?;
     let mut exclusions: BTreeMap<String, u64> = BTreeMap::new();
     for (reason, count) in projection.excluded.iter().chain(&validation.excluded) {
-        let name = serde_json::to_value(reason)
-            .ok()
-            .and_then(|v| v.as_str().map(str::to_owned))
-            .unwrap_or_else(|| format!("{reason:?}"));
+        let name = reason_name(reason);
         *exclusions.entry(name).or_default() += *count as u64;
     }
     for item in &read.excluded {
@@ -276,6 +274,7 @@ pub(crate) fn produce(
         step("validation_sessions", read.validation_sessions),
         step("validation_records", validation.records.len() as u64),
     ];
+    let files = RecordFiles::pinned(staging)?;
     let product = DatasetProduct {
         schema: DATASET_SCHEMA.into(),
         name: stage.key.clone(),
@@ -284,11 +283,11 @@ pub(crate) fn produce(
         admission: "observed".into(),
         target: r.target.to_string(),
         sources: Vec::new(),
-        train: file_ref(staging, "train.jsonl")?,
-        validation: file_ref(staging, "validation.jsonl")?,
-        accepted: file_ref(staging, "accepted.jsonl")?,
-        excluded: file_ref(staging, "excluded.jsonl")?,
-        supervision: file_ref(staging, "supervision.jsonl")?,
+        train: files.train,
+        validation: files.validation,
+        accepted: files.accepted,
+        excluded: files.excluded,
+        supervision: files.supervision,
         waterfall,
         exclusions: exclusions.clone(),
         thinking: false,
@@ -325,15 +324,6 @@ fn step(name: &str, remaining: u64) -> WaterfallStep {
         step: name.into(),
         remaining,
     }
-}
-
-fn write_text(staging: &Staging, name: &str, lines: &[String]) -> Result<(), RunError> {
-    let path = staging.path().join(name);
-    let mut text = lines.join("\n");
-    if !text.is_empty() {
-        text.push('\n');
-    }
-    std::fs::write(&path, text).map_err(io(&path))
 }
 
 fn wanted(side: SessionSide) -> Side {

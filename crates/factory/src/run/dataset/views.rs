@@ -73,9 +73,12 @@ use splinter_store::StateRoot;
 use super::super::corpus::{corpus_of, Source};
 use super::super::rollout::trials_of;
 use super::super::transmission::permit_trainer;
-use super::super::{io, stage_error, write_json, write_lines, Factory, RunError};
+use super::super::{io, stage_error, write_json, Factory, RunError};
 use super::answers::{add_answers, Member};
-use super::{file_ref, group_of, held_out, Accepted, Dataset, Excluded, DATASET_FILE};
+use super::records::{
+    reason_name, write_records, write_rows, RecordFiles, TRAIN_FILE, VALIDATION_FILE,
+};
+use super::{group_of, held_out, Accepted, Dataset, Excluded, DATASET_FILE};
 use crate::ops::MinStrength;
 use crate::plan::PlannedStage;
 
@@ -487,28 +490,15 @@ pub(super) fn produce(
     if !leaked.is_empty() {
         return Err(fail(format!("groups in both splits: {leaked:?}")));
     }
-    let write_text = |name: &str, lines: &[String]| -> Result<(), RunError> {
-        let path = staging.path().join(name);
-        let mut text = lines.join("\n");
-        if !text.is_empty() {
-            text.push('\n');
-        }
-        std::fs::write(&path, text).map_err(io(&path))
-    };
-    write_text("train.jsonl", &train)?;
-    write_text("validation.jsonl", &validation)?;
-    write_lines(&staging.path().join("accepted.jsonl"), &accepted)?;
-    write_lines(&staging.path().join("excluded.jsonl"), &excluded)?;
-    write_lines(&staging.path().join("supervision.jsonl"), &supervision)?;
+    write_records(staging, TRAIN_FILE, &train)?;
+    write_records(staging, VALIDATION_FILE, &validation)?;
+    write_rows(staging, &accepted, &excluded, &supervision)?;
     let mut exclusions: BTreeMap<String, u64> = BTreeMap::new();
     for e in &excluded {
         *exclusions.entry(e.reason.clone()).or_default() += 1;
     }
     for (reason, count) in &projection.excluded {
-        let name = serde_json::to_value(reason)
-            .ok()
-            .and_then(|v| v.as_str().map(str::to_owned))
-            .unwrap_or_else(|| format!("{reason:?}"));
+        let name = reason_name(reason);
         *exclusions.entry(name).or_default() += *count as u64;
     }
     let waterfall = vec![
@@ -525,6 +515,7 @@ pub(super) fn produce(
             remaining: projection.records.len() as u64,
         },
     ];
+    let files = RecordFiles::pinned(staging)?;
     let product = DatasetProduct {
         schema: DATASET_SCHEMA.into(),
         name: dataset.name.clone(),
@@ -533,11 +524,11 @@ pub(super) fn produce(
         admission: "verified".into(),
         target: dataset.target.to_string(),
         sources,
-        train: file_ref(staging, "train.jsonl")?,
-        validation: file_ref(staging, "validation.jsonl")?,
-        accepted: file_ref(staging, "accepted.jsonl")?,
-        excluded: file_ref(staging, "excluded.jsonl")?,
-        supervision: file_ref(staging, "supervision.jsonl")?,
+        train: files.train,
+        validation: files.validation,
+        accepted: files.accepted,
+        excluded: files.excluded,
+        supervision: files.supervision,
         waterfall: waterfall.clone(),
         exclusions: exclusions.clone(),
         thinking: dataset.thinking,
