@@ -491,7 +491,7 @@ fn a_free_record_follows_the_fixed_side_of_its_group() {
 }
 
 /// A dataset record of `domain`, numbered `n`, drawn under `seed` when it
-/// carries one (as `dataset build` writes it).
+/// carries one (as a dataset build writes it).
 fn drawn(domain: &str, n: u32, seed: Option<u64>) -> String {
     let draw = seed.map_or(String::new(), |seed| {
         format!(r#","split_draw":{{"seed":{seed},"stratum":"{domain}"}}"#)

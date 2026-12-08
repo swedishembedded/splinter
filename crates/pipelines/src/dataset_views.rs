@@ -6,7 +6,7 @@
 // your team needs expertise in dataset curation for fine-tuning, you can
 // procure our services by sending an email to info@swedishembedded.com.
 
-//! The names a `dataset build` is asked in: its views, strip policies and
+//! The names a dataset build is asked in: its views, strip policies and
 //! minimum strengths, and how they are parsed from the command line.
 
 use std::str::FromStr;

@@ -112,8 +112,8 @@ pub struct FineTune<'a> {
     /// unaffected.
     pub thinking: bool,
     /// Train a record that supervises several turns as one sequence, not
-    /// one example per turn. Set for datasets built packed
-    /// (`dataset build --pack`); any other dataset keeps a turn per example.
+    /// one example per turn. Set for datasets built packed (a packed sft-step
+    /// or policy-gradient view); any other dataset keeps a turn per example.
     pub pack_answers: bool,
     /// Told after every optimizer step, so a long run can be watched.
     pub on_step: Option<StepHook<'a>>,

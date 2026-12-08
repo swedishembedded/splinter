@@ -312,8 +312,9 @@ The claims path above learns what a person *said*. A coding session also
 shows what the agent *did* while working with that person: the tools it
 called, what came back, and which of its moves the person accepted or
 corrected. `experiences ingest-sessions` takes sven sessions in as experiences
-of that work, to be trained on like any other experience (`dataset build`
-with the `sft-step` view, or a recipe's `dataset.project` stage).
+of that work, to be trained on like any other experience (a recipe's
+`dataset.project` stage, or the SDK's `datasets::build` with the `sft-step`
+view).
 
 ```bash
 splinter experiences ingest-sessions ~/.local/share/sven/sessions \

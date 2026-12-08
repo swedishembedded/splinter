@@ -6,7 +6,7 @@
 // your team needs expertise in dataset curation for fine-tuning, you can
 // procure our services by sending an email to info@swedishembedded.com.
 
-//! What one `dataset build` asks for: the experience sets, the view with
+//! What one dataset build asks for: the experience sets, the view with
 //! exactly the options it reads ([`ViewOptions`]), and what is done with the
 //! records any view writes ([`OutputOptions`]). An option a view would not
 //! read cannot be stated for it.
@@ -23,7 +23,7 @@ use splinter_store::experiences::SetId;
 use super::{RewardOptions, ViewName, DEFAULT_MIN_STRENGTH};
 use crate::describe::DescribeRequest;
 
-/// One `dataset build`.
+/// One dataset build.
 #[derive(Clone, Debug)]
 pub struct BuildRequest {
     /// The experience sets, by id.

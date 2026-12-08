@@ -535,7 +535,7 @@ fn a_view_refuses_the_combinations_of_its_options_it_cannot_honour() {
                 fail_ceiling: Some(0.5),
                 ..RewardOptions::default()
             },
-            "--fail-ceiling",
+            "fail_ceiling",
         ),
         (
             RewardOptions {
@@ -543,14 +543,14 @@ fn a_view_refuses_the_combinations_of_its_options_it_cannot_honour() {
                 reward_metrics: vec![("build_success".into(), 1.0)],
                 ..RewardOptions::default()
             },
-            "--reward-metric",
+            "reward_metrics",
         ),
         (
             RewardOptions {
                 overlong_buffer: Some(8),
                 ..RewardOptions::default()
             },
-            "--overlong-max-tokens",
+            "overlong_max_tokens",
         ),
     ] {
         let refused = refusal(rewarded(rewards));

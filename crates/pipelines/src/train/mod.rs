@@ -340,7 +340,7 @@ pub trait Trainer {
 }
 
 /// The local weights a run `--from` `from` trains: the one resolution `train`
-/// and a `dataset build` bound to the training block both read the base by.
+/// and a dataset build bound to the training block both read the base by.
 fn trained_weights(ctx: &Context, from: &ModelRef) -> Result<LocalWeights, OrchestratorError> {
     match ctx.selection(from)? {
         ModelSelection::Local(weights) => Ok(weights),

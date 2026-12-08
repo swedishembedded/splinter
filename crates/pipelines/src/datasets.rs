@@ -67,7 +67,7 @@ pub use crate::rl_build::{
     RewardOptions, RewardPreset, DEFAULT_FAIL_CEILING, DEFAULT_PAIRS_PER_GROUP, PARTIAL_METRIC,
 };
 
-/// What `dataset build` reports.
+/// What a dataset build reports.
 #[derive(Clone, Debug, Serialize)]
 pub struct Built {
     /// The dataset (`train <dataset>`, `dataset export <dataset>`).
@@ -91,12 +91,14 @@ pub struct Built {
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub groups: Vec<GroupReport>,
     /// What the groups can teach per token: the learning signal per task and
-    /// per family (lineage, from the `--practice` material), and the
+    /// per family (lineage, from the practice material of
+    /// [`RewardOptions::practice`]), and the
     /// informative share and reward variance per completion token, uniform
     /// and under the variance-per-cost draw; `None` without groups.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub signal: Option<SignalReport>,
-    /// What `--max-block` measured records by, when it was given: the
+    /// What a block bound ([`OutputOptions::block`]) measured records by, when
+    /// one was given: the
     /// trainer's own count, or the floor that stands in where that is
     /// unavailable, with the reason. Not stored with the dataset.
     #[serde(skip_serializing_if = "Option::is_none")]

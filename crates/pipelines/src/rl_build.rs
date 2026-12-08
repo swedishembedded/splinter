@@ -119,7 +119,7 @@ impl RewardOptions {
         match (self.overlong_max_tokens, self.overlong_buffer) {
             (None, None) => Ok(shape),
             (None, Some(_)) => Err(OrchestratorError::Refused(
-                "--overlong-buffer is the stretch before the --overlong-max-tokens budget over \
+                "overlong_buffer is the stretch before the overlong_max_tokens budget over \
                  which the over-length penalty grows; name the budget"
                     .into(),
             )),
@@ -139,8 +139,8 @@ impl RewardOptions {
         if self.reward == RewardPreset::ShapedPartial {
             if !self.reward_metrics.is_empty() {
                 return Err(OrchestratorError::Refused(format!(
-                    "--reward shaped-partial credits {PARTIAL_METRIC} alone; it takes no \
-                     --reward-metric"
+                    "reward shaped-partial credits {PARTIAL_METRIC} alone; it takes no \
+                     reward_metrics"
                 )));
             }
             return RewardShape::partial(
@@ -154,7 +154,7 @@ impl RewardOptions {
         match (self.reward_metrics.is_empty(), self.fail_ceiling) {
             (true, None) => Ok(RewardShape::unshaped()),
             (true, Some(_)) => Err(OrchestratorError::Refused(
-                "--fail-ceiling bounds what the --reward-metric terms (or --reward \
+                "fail_ceiling bounds what the reward_metrics terms (or reward \
                  shaped-partial) earn a failed attempt; name at least one metric"
                     .into(),
             )),

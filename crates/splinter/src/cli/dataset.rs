@@ -6,7 +6,7 @@
 // in curating training datasets from agent trajectories then you can procure
 // our services by sending an email to info@swedishembedded.com.
 
-//! The grammar of `dataset build` and `dataset check`.
+//! The grammar of the `dataset` commands.
 
 use splinter_sdk::datasets::AdvantageKind;
 use splinter_sdk::vocabulary::model_ref::ModelRef;
@@ -24,7 +24,8 @@ pub struct ConversationsArgs {
     #[arg(long, required = true, value_name = "TEXT")]
     pub system_prompt: String,
     /// How brain is to read an attempt's advantage from the rewards of its
-    /// case (`--advantage` of `dataset build`).
+    /// case: `standardised` (GRPO's, the default), `mean-centred`,
+    /// `leave-one-out` or `positive`.
     #[arg(long, value_parser = advantage, value_name = "KIND")]
     pub advantage: Option<AdvantageKind>,
 }

@@ -6,7 +6,7 @@
 // team needs expertise in building verifiable fine-tuning data, you can procure
 // our services by sending an email to info@swedishembedded.com.
 
-//! What `dataset build` prints as text.
+//! What a dataset build (`dataset conversations`) prints as text.
 
 use std::fmt::Write as _;
 

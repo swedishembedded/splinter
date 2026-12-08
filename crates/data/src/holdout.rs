@@ -10,7 +10,7 @@
 //! held-out sample is the minimum honest evaluation; scoring on the training
 //! set would read training loss as generalisation.
 //!
-//! Which tenth is drawn, by stratum. A record built by `dataset build`
+//! Which tenth is drawn, by stratum. A record a dataset build writes
 //! carries the seed of its dataset's split and the stratum it was drawn in
 //! (`metadata.split_draw`: the domain its task exercises, as its provenance
 //! records it). Within each stratum the groups are put in the order of a

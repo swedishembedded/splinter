@@ -40,10 +40,10 @@ pub const DEFAULT_REPAIR_DEADLINE: Duration = Duration::from_secs(900);
 #[derive(Clone, Debug, Serialize)]
 pub struct Critiqued {
     /// Everything the stage made: the critiques and the revisions
-    /// (`dataset build <experience_set> ... --view critic`).
+    /// (a dataset build of it through the critic view).
     pub experience_set: SetId,
     /// The revisions alone: the retried answers, without the critics' own
-    /// experiences (`dataset build <revisions> ... --view sft-final`).
+    /// experiences (a dataset build of it through the sft-final view).
     pub revisions: SetId,
     /// Failed experiences critiqued.
     pub critiqued: usize,

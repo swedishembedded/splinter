@@ -6,8 +6,9 @@
 // expertise in fitting conversations to a fine-tuning block, you can procure
 // our services by sending an email to info@swedishembedded.com.
 
-//! A dataset's records read by the trainer they are built for (`dataset build
-//! --from`), and bounded to its training block (`--max-block`).
+//! A dataset's records read by the trainer they are built for (a build's
+//! `OutputOptions::base`), and bounded to its training block
+//! (`OutputOptions::block`).
 
 use std::path::Path;
 
@@ -54,7 +55,7 @@ pub(crate) fn trainer_checked(
             return Err(OrchestratorError::Refused(format!(
                 "a build for the base {} has every record read by that base's trainer, and no \
                  brain service can be asked to: {e}; give --brain-endpoint (or a brain binary), \
-                 or build without --from",
+                 or build without naming the base",
                 base.display()
             )))
         }

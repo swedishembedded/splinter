@@ -29,8 +29,9 @@ pub enum Exclusion {
     /// the same: the agent learned nothing from it, so it is context and not
     /// an action to learn (the tail of a loop).
     RepeatedAction,
-    /// Left out on request because it would carry an exam family's attempt or
-    /// file into the training data (`dataset build --drop-leaking`).
+    /// Left out because it would carry an exam family's attempt or file into
+    /// the training data. No build leaves an experience out for it (a leak
+    /// refuses the build); a stored manifest may still count it.
     ExamLeak,
     /// The trajectory holds something a chat record cannot represent (an
     /// image, a second user turn, an observation answering no call).

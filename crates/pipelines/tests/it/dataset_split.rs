@@ -7,16 +7,16 @@
 // into trainable windows then you can procure our services by sending an
 // email to info@swedishembedded.com.
 
-//! Spec: `dataset build` splits a record over the training block only when
+//! Spec: a dataset build splits a record over the training block only when
 //! it is asked to, and the unasked build keeps leaving it out.
 //!
-//! * With `split_over_block` false, a record longer than `--max-block` is
+//! * With `split_over_block` false, a record longer than the block bound is
 //!   still left out and counted as `OverBlock`.
 //! * With it true, the same record is split into windows that each fit, and
 //!   nothing is counted as `OverBlock`.
 //! * When the policy base has a chat tokenizer, "fits" is the trainer's own
 //!   count: every record the build writes passes the trainer's length check
-//!   at the same `--max-block`, including a record whose JSON text fits a
+//!   at the same bound, including a record whose JSON text fits a
 //!   bound its rendered request does not. Without one, the build says it fell
 //!   back to the floor.
 //! * A build that names the base it is for has every record read by that
@@ -206,7 +206,7 @@ fn a_build_splits_an_over_block_record_only_when_asked() {
     }
 }
 
-/// The dataset file of `projection`, as `dataset build` writes it.
+/// The dataset file of `projection`, as a dataset build writes it.
 fn written(scratch: &std::path::Path, projection: &Projection) -> std::path::PathBuf {
     let path = scratch.join("built.jsonl");
     let lines: Vec<String> = projection

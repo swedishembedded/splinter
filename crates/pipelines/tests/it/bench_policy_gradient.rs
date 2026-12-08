@@ -197,7 +197,7 @@ fn a_fail_ceiling_without_a_metric_to_bound_is_refused() {
     let error = build(&ctx, &request(train, ceiling_alone))
         .unwrap_err()
         .to_string();
-    assert!(error.contains("--fail-ceiling"), "{error}");
+    assert!(error.contains("fail_ceiling"), "{error}");
 }
 
 const WHY: &str = "a check failed: python3 -m unittest tests.hidden (exit 1)";

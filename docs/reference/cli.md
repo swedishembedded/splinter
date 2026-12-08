@@ -1779,7 +1779,7 @@ Arguments:
 Options:
 
 - `--system-prompt <TEXT>` (required): The role prompt the learner played under, which opens every record.
-- `--advantage <KIND>`: How brain is to read an attempt's advantage from the rewards of its case (`--advantage` of `dataset build`)
+- `--advantage <KIND>`: How brain is to read an attempt's advantage from the rewards of its case: `standardised` (GRPO's, the default), `mean-centred`, `leave-one-out` or `positive`.
 
 #### splinter dataset decision-fixtures
 

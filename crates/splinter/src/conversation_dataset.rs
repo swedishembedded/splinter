@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright (c) 2026 Martin Schröder <info@swedishembedded.com>
 
-//! The dataset commands besides `dataset build`: the datasets made from
-//! files rather than from experience sets (`dataset conversations`, graded
-//! conversations with a counterpart as a policy-gradient dataset, and
-//! `dataset decision-fixtures`), `dataset check` and `dataset export`.
+//! The dataset commands: the datasets made from files (`dataset
+//! conversations`, graded conversations with a counterpart as a
+//! policy-gradient dataset, and `dataset decision-fixtures`), `dataset check`
+//! and `dataset export`.
 
 use std::path::Path;
 
