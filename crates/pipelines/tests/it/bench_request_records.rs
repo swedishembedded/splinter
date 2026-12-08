@@ -22,12 +22,12 @@ use crate::common;
 use std::fs;
 use std::path::{Path, PathBuf};
 
-use common::bench::{context, sft_request, NO_OPTIONS};
+use common::bench::{context, sft_options, sft_request, sft_request_with, NO_OPTIONS};
 use serde_json::{json, Value};
 use splinter_data::Exclusion;
 use splinter_pipelines::bench::artifact::sha256_hex;
 use splinter_pipelines::bench::ingest_bench_trials;
-use splinter_pipelines::datasets::build;
+use splinter_pipelines::datasets::{build, SftStepOptions};
 
 const PNG: &str = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAoAAAAHgCAIAAAAAAAAAAAAAAAAA";
 
@@ -206,12 +206,17 @@ fn the_pictures_a_model_was_shown_are_built_into_the_records_of_a_base_that_read
     let set = done.train_set.unwrap();
 
     // A picture a tool returned is a picture the model was shown, too.
-    let mut request = sft_request(set);
-    let text_only = build(&ctx, &request).unwrap();
+    let text_only = build(&ctx, &sft_request(set.clone())).unwrap();
     assert_eq!(text_only.records, 2, "only the specifier's two actions");
     assert_eq!(text_only.excluded.get(&Exclusion::ShownImages), Some(&2));
 
-    request.images = true;
+    let request = sft_request_with(
+        set,
+        SftStepOptions {
+            images: true,
+            ..sft_options()
+        },
+    );
     let built = build(&ctx, &request).unwrap();
     assert_eq!(built.records, 6, "two actions of each of three roles");
     assert!(!built.excluded.contains_key(&Exclusion::ShownImages));

@@ -12,6 +12,11 @@ What is versioned: the `splinter` command line and its machine configuration fil
 
 ## [Unreleased]
 
+### Changed (BREAKING, SDK: a dataset build states only the options its view reads)
+- `splinter_sdk::datasets::BuildRequest` is the experience sets, the view with its own options (`ViewOptions`: one variant per view, carrying `SftStepOptions`, `PreferenceOptions`, `FeedbackOptions`, `PolicyGradientOptions`, `AttemptOptions` (self-distill's, and what policy-gradient reads of the attempts), `TransitionOptions`, `VoiceOptions`, the strip and weakest verdict of `GradedOptions`, a `Strip` for `denoise`, nothing for `cpt` and `rehearsal`) and what is done with any view's records (`OutputOptions`: system prompt, export-only, limit, block bound, split seed, base). An option a view would not read can no longer be stated. Before, five such options were accepted and silently did nothing: `strip` for `rehearsal` and `transition`, the voice options for every other view, `pass_curation` for every view but `sft-step`, `only_actions` and `roles` for views that render no agent run, and `split_over_block` without `max_block`. Every other combination builds the same records as before.
+- `RlBuild` becomes `RewardOptions` (the rewards of `policy-gradient` and `self-distill`, now also holding `practice`); `cliff_distill` moves to `PolicyGradientOptions` (self-distill distils every attempt), `sampled_only` stays in `RewardOptions`, `pairs_per_group` and `pair_seed` to `PreferenceOptions`. `TransitionBuild` and `VoiceBuild` are replaced by `TransitionOptions` (whose `loss_weight` is a checked `LossWeight`, and whose negative control is `shuffle_seed`) and `VoiceOptions`; `max_block` and `split_over_block` become `OutputOptions::block`, a `BlockBound`. `only_actions` and `roles` are lists, empty for none.
+- **Migration**: `BuildRequest::new(sets, ViewOptions::default_of(name))` builds through a view with its defaults; set the options of that view's type, and the shared ones on `output`.
+
 ## [0.4.0] - 2026-12-05
 
 ### Added (a full-weight online stage)

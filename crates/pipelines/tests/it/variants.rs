@@ -33,7 +33,7 @@ use splinter_agent::CancelToken;
 use splinter_core::model_ref::ModelRef;
 use splinter_core::rng::Seed;
 use splinter_orchestrator::Context;
-use splinter_pipelines::datasets::{build, BuildRequest, ViewName, VoiceBuild};
+use splinter_pipelines::datasets::{build, BuildRequest, GradedOptions, ViewOptions};
 use splinter_pipelines::solving::harness_protocol;
 use splinter_pipelines::sources::{self, SourceTarget};
 use splinter_pipelines::tasks::{generate, Generation};
@@ -247,31 +247,10 @@ fn a_variant_never_enters_a_training_dataset() {
     .unwrap();
     let refused = build(
         &ctx,
-        &BuildRequest {
-            sets: vec![solved.experience_set],
-            view: ViewName::SftFinal,
-            strip: None,
-            min_strength: None,
-            system_prompt: None,
-            export_only: false,
-            limit: None,
-            voice: VoiceBuild::default(),
-            max_block: None,
-            pack: false,
-            split_over_block: false,
-            control: Default::default(),
-            serialise_calls: false,
-            only_actions: None,
-            roles: None,
-            images: false,
-            rl: Default::default(),
-            transition: Default::default(),
-            practice: Vec::new(),
-            split_seed: None,
-            history: Default::default(),
-            pass_curation: Default::default(),
-            base: None,
-        },
+        &BuildRequest::new(
+            vec![solved.experience_set],
+            ViewOptions::SftFinal(GradedOptions::default()),
+        ),
     )
     .unwrap_err();
     assert!(refused.is_refusal(), "{refused}");
@@ -337,31 +316,10 @@ fn a_task_listed_as_an_original_is_trained_on_though_recorded_as_a_variant() {
     .unwrap();
     let built = build(
         &ctx,
-        &BuildRequest {
-            sets: vec![solved.experience_set],
-            view: ViewName::SftFinal,
-            strip: None,
-            min_strength: None,
-            system_prompt: None,
-            export_only: false,
-            limit: None,
-            voice: VoiceBuild::default(),
-            max_block: None,
-            pack: false,
-            split_over_block: false,
-            control: Default::default(),
-            serialise_calls: false,
-            only_actions: None,
-            roles: None,
-            images: false,
-            rl: Default::default(),
-            transition: Default::default(),
-            practice: Vec::new(),
-            split_seed: None,
-            history: Default::default(),
-            pass_curation: Default::default(),
-            base: None,
-        },
+        &BuildRequest::new(
+            vec![solved.experience_set],
+            ViewOptions::SftFinal(GradedOptions::default()),
+        ),
     )
     .unwrap();
     assert_eq!(built.records, 2);

@@ -34,7 +34,9 @@ use splinter_core::source::PartRef;
 use splinter_data::holdout::holdout_split_records;
 use splinter_data::Exclusion;
 use splinter_orchestrator::Context;
-use splinter_pipelines::datasets::{build, BuildRequest, ViewName, VoiceBuild};
+use splinter_pipelines::datasets::{
+    build, BuildRequest, GradedOptions, OutputOptions, ViewOptions, VoiceOptions,
+};
 use splinter_pipelines::describe::DescribeRequest;
 use splinter_pipelines::sources::{self, SourceTarget};
 use splinter_store::experiences::ExperienceSet;
@@ -148,28 +150,14 @@ fn the_writers_text_is_held_out_with_the_family_of_the_letter_it_prints() {
         &ctx,
         &BuildRequest {
             sets: vec![set.clone()],
-            view: ViewName::SftFinal,
-            strip: None,
-            min_strength: Some(Strength::Judged),
-            system_prompt: Some(prompt.clone()),
-            export_only: false,
-            limit: None,
-            voice: VoiceBuild::default(),
-            max_block: None,
-            pack: false,
-            split_over_block: false,
-            control: Default::default(),
-            serialise_calls: false,
-            only_actions: None,
-            roles: None,
-            images: false,
-            rl: Default::default(),
-            transition: Default::default(),
-            practice: Vec::new(),
-            split_seed: None,
-            history: Default::default(),
-            pass_curation: Default::default(),
-            base: None,
+            view: ViewOptions::SftFinal(GradedOptions {
+                min_strength: Strength::Judged,
+                ..GradedOptions::default()
+            }),
+            output: OutputOptions {
+                system_prompt: Some(prompt.clone()),
+                ..OutputOptions::default()
+            },
         },
     )
     .unwrap();
@@ -177,28 +165,11 @@ fn the_writers_text_is_held_out_with_the_family_of_the_letter_it_prints() {
         &ctx,
         &BuildRequest {
             sets: vec![set],
-            view: ViewName::Voice,
-            strip: None,
-            min_strength: None,
-            system_prompt: Some(prompt.clone()),
-            export_only: false,
-            limit: None,
-            voice: VoiceBuild::default(),
-            max_block: None,
-            pack: false,
-            split_over_block: false,
-            control: Default::default(),
-            serialise_calls: false,
-            only_actions: None,
-            roles: None,
-            images: false,
-            rl: Default::default(),
-            transition: Default::default(),
-            practice: Vec::new(),
-            split_seed: None,
-            history: Default::default(),
-            pass_curation: Default::default(),
-            base: None,
+            view: ViewOptions::Voice(VoiceOptions::default()),
+            output: OutputOptions {
+                system_prompt: Some(prompt.clone()),
+                ..OutputOptions::default()
+            },
         },
     )
     .unwrap();
@@ -314,28 +285,11 @@ fn the_voice_dataset_is_limited_to_a_spread_of_the_corpus() {
         &ctx,
         &BuildRequest {
             sets: vec![set],
-            view: ViewName::Voice,
-            strip: None,
-            min_strength: None,
-            system_prompt: None,
-            export_only: false,
-            limit: Some(5),
-            voice: VoiceBuild::default(),
-            max_block: None,
-            pack: false,
-            split_over_block: false,
-            control: Default::default(),
-            serialise_calls: false,
-            only_actions: None,
-            roles: None,
-            images: false,
-            rl: Default::default(),
-            transition: Default::default(),
-            practice: Vec::new(),
-            split_seed: None,
-            history: Default::default(),
-            pass_curation: Default::default(),
-            base: None,
+            view: ViewOptions::Voice(VoiceOptions::default()),
+            output: OutputOptions {
+                limit: Some(5),
+                ..OutputOptions::default()
+            },
         },
     )
     .unwrap();
@@ -356,32 +310,15 @@ fn a_known_writer_is_asked_as_under_two_system_turns_within_a_token_budget() {
         .unwrap();
     let request = |writer: Option<&str>, system_prompt: Option<String>, budget| BuildRequest {
         sets: vec![set.clone()],
-        view: ViewName::Voice,
-        strip: None,
-        min_strength: None,
-        system_prompt,
-        export_only: false,
-        limit: None,
-        voice: VoiceBuild {
+        view: ViewOptions::Voice(VoiceOptions {
             writer: writer.map(String::from),
             token_budget: budget,
-            ..VoiceBuild::default()
+            ..VoiceOptions::default()
+        }),
+        output: OutputOptions {
+            system_prompt,
+            ..OutputOptions::default()
         },
-        max_block: None,
-        pack: false,
-        split_over_block: false,
-        control: Default::default(),
-        serialise_calls: false,
-        only_actions: None,
-        roles: None,
-        images: false,
-        rl: Default::default(),
-        transition: Default::default(),
-        practice: Vec::new(),
-        split_seed: None,
-        history: Default::default(),
-        pass_curation: Default::default(),
-        base: None,
     };
     let refused = build(&ctx, &request(Some("The Writer"), Some("p".into()), None));
     assert!(
@@ -446,37 +383,18 @@ fn a_passage_is_asked_by_its_description_unless_the_description_copies_it() {
             members: vec![conversation(&ctx, &source, "letter-0.txt", 0)],
         })
         .unwrap();
-    let request = |describe: bool| BuildRequest {
-        sets: vec![set.clone()],
-        view: ViewName::Voice,
-        strip: None,
-        min_strength: None,
-        system_prompt: None,
-        export_only: false,
-        limit: None,
-        voice: VoiceBuild {
-            describe: describe.then(|| DescribeRequest {
-                generator: ModelRef::policy_default(),
-                deadline: None,
-                cancel: CancelToken::new(),
+    let request = |describe: bool| {
+        BuildRequest::new(
+            vec![set.clone()],
+            ViewOptions::Voice(VoiceOptions {
+                describe: describe.then(|| DescribeRequest {
+                    generator: ModelRef::policy_default(),
+                    deadline: None,
+                    cancel: CancelToken::new(),
+                }),
+                ..VoiceOptions::default()
             }),
-            ..VoiceBuild::default()
-        },
-        max_block: None,
-        pack: false,
-        split_over_block: false,
-        control: Default::default(),
-        serialise_calls: false,
-        only_actions: None,
-        roles: None,
-        images: false,
-        rl: Default::default(),
-        transition: Default::default(),
-        practice: Vec::new(),
-        split_seed: None,
-        history: Default::default(),
-        pass_curation: Default::default(),
-        base: None,
+        )
     };
     let asks = |built: &splinter_pipelines::datasets::Built| -> Vec<String> {
         std::fs::read_to_string(&built.path)

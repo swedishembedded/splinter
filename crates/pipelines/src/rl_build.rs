@@ -8,7 +8,9 @@
 
 //! How a dataset build rewards an attempt and reads its advantage (the
 //! policy-gradient and self-distill views), and how many pairs of attempts
-//! it makes (the preference view).
+//! the preference view makes when none is named.
+
+use std::path::PathBuf;
 
 use serde::{Deserialize, Serialize};
 use splinter_data::{AdvantageKind, Overlong, RewardShape};
@@ -59,10 +61,10 @@ impl std::str::FromStr for RewardPreset {
 /// measure it.
 pub const PARTIAL_METRIC: &str = "functional_correctness";
 
-/// How the policy-gradient view rewards an attempt and reads its advantage;
-/// the other views ignore it.
-#[derive(Clone, Debug, Default, Serialize)]
-pub struct RlBuild {
+/// How the policy-gradient and self-distill views reward an attempt and
+/// read its advantage.
+#[derive(Clone, Debug, Default)]
+pub struct RewardOptions {
     /// The named reward.
     pub reward: RewardPreset,
     /// The metrics a failed attempt's reward is made of, with their weights
@@ -75,13 +77,8 @@ pub struct RlBuild {
     pub fail_ceiling: Option<f64>,
     /// How the advantage is read from the rewards of a group.
     pub advantage: AdvantageKind,
-    /// For the policy-gradient view: distil the groups whose attempts all
-    /// failed alike (the cliff, where GRPO's advantage is zero) with a
-    /// teacher context, and keep the scalar advantage for the other groups.
-    /// The self-distill view distils every attempt and needs no flag.
-    pub cliff_distill: bool,
-    /// For the policy-gradient view: train only the tokens the policy
-    /// sampled; a record with a proxy action is left out and counted
+    /// Train only the tokens the policy sampled; a record with a proxy
+    /// action is left out and counted
     /// (`splinter_data::PolicyGradient::sampled_only`).
     pub sampled_only: bool,
     /// DAPO's soft over-length penalty: the completion tokens at and past
@@ -92,14 +89,12 @@ pub struct RlBuild {
     /// from nothing to a whole reward (`B`); needs `overlong_max_tokens`.
     /// `None` is a quarter of the budget, DAPO's ratio.
     pub overlong_buffer: Option<u64>,
-    /// For the preference view: the most pairs of one group of attempts (one
-    /// task version by one policy) or one repaired task; `None` is
-    /// [`DEFAULT_PAIRS_PER_GROUP`].
-    pub pairs_per_group: Option<usize>,
-    /// For the preference view: the seed the pairs of a group are chosen by;
-    /// `None` derives it from the experiences, so building again from them
-    /// pairs the same.
-    pub pair_seed: Option<u64>,
+    /// The examiner's practice directories (each holding `practice.json`)
+    /// the attempts' tasks were staged from: their naive floors, for
+    /// `shaped-partial`, and their lineages, which the learning-signal
+    /// report counts families by. Matched to a trial by its task's content
+    /// digest.
+    pub practice: Vec<PathBuf>,
 }
 
 /// The most pairs the preference view makes of one group of attempts when
@@ -115,7 +110,7 @@ pub const DEFAULT_OVERLONG_BUFFER_DIVISOR: u64 = 4;
 /// ceiling is named: half of a pass's.
 pub const DEFAULT_FAIL_CEILING: f64 = 0.5;
 
-impl RlBuild {
+impl RewardOptions {
     /// The reward shape this asks for; `facts` holds the naive floors a
     /// `shaped-partial` reward measures from.
     pub(crate) fn shape(&self, facts: &PracticeFacts) -> Result<RewardShape, OrchestratorError> {
@@ -169,22 +164,5 @@ impl RlBuild {
             )
             .map_err(refused),
         }
-    }
-
-    /// Whether no pairing setting was named.
-    pub(crate) fn pairing_is_default(&self) -> bool {
-        self.pairs_per_group.is_none() && self.pair_seed.is_none()
-    }
-
-    /// Whether no reward or advantage setting was named.
-    pub(crate) fn rewards_are_default(&self) -> bool {
-        self.reward == RewardPreset::Verdict
-            && self.reward_metrics.is_empty()
-            && self.fail_ceiling.is_none()
-            && self.advantage == AdvantageKind::default()
-            && !self.cliff_distill
-            && !self.sampled_only
-            && self.overlong_max_tokens.is_none()
-            && self.overlong_buffer.is_none()
     }
 }

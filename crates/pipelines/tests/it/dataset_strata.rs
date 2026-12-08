@@ -28,10 +28,12 @@ use std::collections::BTreeMap;
 use std::fs;
 use std::path::Path;
 
-use common::bench::{context, export, sft_request, Trial, NO_OPTIONS};
+use common::bench::{context, export, sft_options, sft_request_with, Trial, NO_OPTIONS};
 use splinter_data::holdout::{monitor_split_file, split_dataset_file};
 use splinter_pipelines::bench::ingest_bench_trials;
-use splinter_pipelines::datasets::{build, resolve_dataset, BuildRequest};
+use splinter_pipelines::datasets::{
+    build, resolve_dataset, BuildRequest, OutputOptions, SftStepOptions,
+};
 
 const DOMAINS: [&str; 4] = ["support", "compiled", "legal", "accounting"];
 
@@ -80,10 +82,13 @@ fn trials_ingested_one_domain_after_another_are_held_out_and_monitored_across_ev
         .unwrap()
         .train_set
         .unwrap();
-    let request = BuildRequest {
-        pack: true,
-        ..sft_request(train.clone())
-    };
+    let request = sft_request_with(
+        train.clone(),
+        SftStepOptions {
+            pack: true,
+            ..sft_options()
+        },
+    );
     let built = build(&ctx, &request).unwrap();
     assert_eq!(built.records, 44);
     let split = built.split.clone().unwrap();
@@ -120,7 +125,10 @@ fn trials_ingested_one_domain_after_another_are_held_out_and_monitored_across_ev
     // A rebuild splits the same; another seed draws another split.
     assert_eq!(build(&ctx, &request).unwrap().split, built.split);
     let other_seed = BuildRequest {
-        split_seed: Some(split.seed.wrapping_add(1)),
+        output: OutputOptions {
+            split_seed: Some(split.seed.wrapping_add(1)),
+            ..OutputOptions::default()
+        },
         ..request
     };
     let other = build(&ctx, &other_seed).unwrap();

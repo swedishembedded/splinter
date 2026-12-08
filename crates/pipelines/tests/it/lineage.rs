@@ -58,8 +58,8 @@ use splinter_orchestrator::runs::record;
 use splinter_orchestrator::{Context, OrchestratorError};
 use splinter_pipelines::ask::ask;
 use splinter_pipelines::critique::{critique_set, CritiqueRequest, DEFAULT_RETRIES};
-use splinter_pipelines::datasets::BuildRequest;
-use splinter_pipelines::datasets::{build, ViewName, DEFAULT_MIN_STRENGTH};
+use splinter_pipelines::datasets::build;
+use splinter_pipelines::datasets::{BuildRequest, GradedOptions, ViewOptions};
 use splinter_pipelines::lineage::{
     lineage, Direction, Lineage, LineageRequest, NodeKind, Relation,
 };
@@ -145,12 +145,10 @@ fn learned(test: &str) -> (Scratch, Context, Fixture) {
     .unwrap();
     let dataset = build(
         &ctx,
-        &BuildRequest {
-            sets: vec![solved.experience_set.clone(), critiqued.revisions],
-            view: ViewName::SftFinal,
-            min_strength: Some(DEFAULT_MIN_STRENGTH),
-            ..common::bench::sft_request(solved.experience_set.clone())
-        },
+        &BuildRequest::new(
+            vec![solved.experience_set.clone(), critiqued.revisions],
+            ViewOptions::SftFinal(GradedOptions::default()),
+        ),
     )
     .unwrap()
     .dataset;

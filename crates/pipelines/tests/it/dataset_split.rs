@@ -49,7 +49,10 @@ use splinter_model::scripted_jobs::JobScript;
 use splinter_model::served_train::ArtifactStore;
 use splinter_model::BrainEndpoints;
 use splinter_orchestrator::Context;
-use splinter_pipelines::datasets::{project_with, BuildRequest, ViewName, VoiceBuild};
+use splinter_pipelines::datasets::{
+    project_with, BlockBound, BuildRequest, GradedOptions, OutputOptions, SftStepOptions,
+    ViewOptions,
+};
 use splinter_store::experiences::{ExperienceSet, SetId};
 
 const INSTRUCTION: &str = "Make the failing test pass.";
@@ -124,29 +127,25 @@ fn set_of(ctx: &Context, experience: &Experience) -> SetId {
 fn request(set: SetId, max_block: Option<usize>, split_over_block: bool) -> BuildRequest {
     BuildRequest {
         sets: vec![set],
-        view: ViewName::SftStep,
-        strip: None,
-        min_strength: Some(Strength::Executable),
-        system_prompt: None,
-        export_only: false,
-        limit: None,
-        voice: VoiceBuild::default(),
-        max_block,
-        pack: true,
-        control: Default::default(),
-        serialise_calls: false,
-        only_actions: None,
-        roles: None,
-        images: false,
-        rl: Default::default(),
-        transition: Default::default(),
-        practice: Vec::new(),
-        split_seed: None,
-        history: Default::default(),
-        pass_curation: Default::default(),
-        base: None,
-        split_over_block,
+        view: ViewOptions::SftStep(SftStepOptions {
+            graded: GradedOptions::at_least(Strength::Executable),
+            pack: true,
+            ..SftStepOptions::default()
+        }),
+        output: OutputOptions {
+            block: max_block.map(|max_tokens| BlockBound {
+                max_tokens,
+                split: split_over_block,
+            }),
+            ..OutputOptions::default()
+        },
     }
+}
+
+/// `request` with the training's base named.
+fn based_on(mut request: BuildRequest, base: ModelRef) -> BuildRequest {
+    request.output.base = Some(base);
+    request
 }
 
 /// The bound the build measures a record by when no service can count it:
@@ -284,14 +283,14 @@ fn a_build_counts_records_for_the_base_the_training_starts_from() {
     let trained = scratch.0.join("models/Org/Trained");
     let experience = attempt(&ctx);
     let set = set_of(&ctx, &experience);
-    let for_trained = BuildRequest {
-        base: Some(ModelRef::Local {
+    let for_trained = based_on(
+        request(set, Some(1_000_000), false),
+        ModelRef::Local {
             checkpoint: trained.display().to_string(),
             adapter: None,
             context_tokens: None,
-        }),
-        ..request(set, Some(1_000_000), false)
-    };
+        },
+    );
     let (kept, _) = project_with(&ctx, &for_trained).unwrap();
     assert_eq!(kept.records.len(), 1);
     assert_eq!(
@@ -322,8 +321,13 @@ fn a_stored_dataset_is_read_by_the_trainer_in_the_mode_a_run_reads_it_every_reco
     let ingested =
         splinter_pipelines::bench::ingest_bench_trials(&ctx, &[dir], common::bench::NO_OPTIONS)
             .unwrap();
-    let mut request = common::bench::sft_request(ingested.train_set.unwrap());
-    request.pack = true;
+    let request = common::bench::sft_request_with(
+        ingested.train_set.unwrap(),
+        SftStepOptions {
+            pack: true,
+            ..common::bench::sft_options()
+        },
+    );
     let built = splinter_pipelines::datasets::build(&ctx, &request).unwrap();
 
     let checked =
@@ -363,10 +367,7 @@ fn a_record_the_trainer_refuses_is_left_out_at_build_under_its_own_reason() {
     let set = set_of(&ctx, &experience);
     // No bound asked: naming the base is enough for its trainer to read
     // every record.
-    let named = BuildRequest {
-        base: Some(named_base(&scratch)),
-        ..request(set, None, false)
-    };
+    let named = based_on(request(set, None, false), named_base(&scratch));
     let (built, _) = project_with(&ctx, &named).unwrap();
     assert!(
         built.records.is_empty(),
@@ -394,10 +395,7 @@ fn a_build_that_names_its_base_is_refused_without_a_trainer_to_check_it() {
         scratch_context("dataset-unchecked", Scripted::new(|_| String::new()), false);
     let experience = attempt(&ctx);
     let set = set_of(&ctx, &experience);
-    let named = BuildRequest {
-        base: Some(named_base(&scratch)),
-        ..request(set, Some(1_000_000), false)
-    };
+    let named = based_on(request(set, Some(1_000_000), false), named_base(&scratch));
     let refused = project_with(&ctx, &named).unwrap_err().to_string();
     assert!(refused.contains("trainer"), "{refused}");
     std::mem::forget(scratch);
@@ -416,10 +414,7 @@ fn a_build_that_names_its_base_is_refused_when_the_trainer_cannot_read_its_recor
     let ctx = Context::new(settings, false).unwrap();
     let experience = attempt(&ctx);
     let set = set_of(&ctx, &experience);
-    let named = BuildRequest {
-        base: Some(named_base(&scratch)),
-        ..request(set, Some(1_000_000), false)
-    };
+    let named = based_on(request(set, Some(1_000_000), false), named_base(&scratch));
     let refused = project_with(&ctx, &named).unwrap_err().to_string();
     assert!(refused.contains("trainer"), "{refused}");
 }

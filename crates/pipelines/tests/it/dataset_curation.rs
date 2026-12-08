@@ -13,19 +13,18 @@
 //! * An sft-step build drops, by default, an action that reads the history;
 //!   the report and the manifest count it and name the policy.
 //! * `truncate` ends the demonstration there; `keep` learns it.
-//! * A view that imitates no demonstration refuses the option.
 
 // Helpers outside a #[test] fn unwrap too: a panic is the failure report.
 #![allow(clippy::unwrap_used)]
 
 use crate::common;
 
-use common::bench::{context, export, sft_request, Trial, NO_OPTIONS};
+use common::bench::{
+    context, export, sft_options, sft_request, sft_request_with, Trial, NO_OPTIONS,
+};
 use splinter_data::Exclusion;
 use splinter_pipelines::bench::ingest_bench_trials;
-use splinter_pipelines::datasets::{
-    build, resolve_dataset, BuildRequest, HistoryCuration, ViewName,
-};
+use splinter_pipelines::datasets::{build, resolve_dataset, HistoryCuration, SftStepOptions};
 
 #[test]
 fn a_history_read_in_a_trial_is_not_learned_and_the_dataset_says_so() {
@@ -58,9 +57,14 @@ fn a_history_read_in_a_trial_is_not_learned_and_the_dataset_says_so() {
         .unwrap()
         .contains("\"train\":true,\"tool_calls\":[{\"id\":\"s2-c0\",\"type\":\"function\",\"function\":{\"name\":\"shell\",\"arguments\":\"{\\\"command\\\":\\\"git log"));
 
-    let with = |history| BuildRequest {
-        history,
-        ..sft_request(train.clone())
+    let with = |history| {
+        sft_request_with(
+            train.clone(),
+            SftStepOptions {
+                history,
+                ..sft_options()
+            },
+        )
     };
     let truncated = build(&ctx, &with(HistoryCuration::Truncate)).unwrap();
     assert_eq!(truncated.records, 2);
@@ -70,15 +74,4 @@ fn a_history_read_in_a_trial_is_not_learned_and_the_dataset_says_so() {
     );
     let kept = build(&ctx, &with(HistoryCuration::Keep)).unwrap();
     assert_eq!((kept.records, kept.curation), (4, None));
-
-    let refused = build(
-        &ctx,
-        &BuildRequest {
-            view: ViewName::PolicyGradient,
-            ..with(HistoryCuration::Keep)
-        },
-    )
-    .unwrap_err()
-    .to_string();
-    assert!(refused.contains("--repository-history"), "{refused}");
 }

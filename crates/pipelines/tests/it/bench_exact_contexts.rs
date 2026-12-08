@@ -18,11 +18,13 @@
 
 use crate::common;
 
-use common::bench::{context, export, sft_request, Trial, NO_OPTIONS, TIME_LINE};
+use common::bench::{context, export, sft_options, Trial, NO_OPTIONS, TIME_LINE};
 use serde_json::Value;
 use splinter_data::ProxyReason;
 use splinter_pipelines::bench::ingest_bench_trials;
-use splinter_pipelines::datasets::{build, BuildRequest, RlBuild, ViewName};
+use splinter_pipelines::datasets::{
+    build, AttemptOptions, BuildRequest, PolicyGradientOptions, ViewOptions,
+};
 
 fn policy_gradient(
     ctx: &splinter_orchestrator::Context,
@@ -31,11 +33,16 @@ fn policy_gradient(
 ) -> splinter_pipelines::datasets::Built {
     let done = ingest_bench_trials(ctx, &[export(dir, trials)], NO_OPTIONS).unwrap();
     assert!(done.refused.is_empty(), "{:?}", done.refused);
-    let request = BuildRequest {
-        view: ViewName::PolicyGradient,
-        rl: RlBuild::default(),
-        ..sft_request(done.train_set.unwrap())
-    };
+    let request = BuildRequest::new(
+        vec![done.train_set.unwrap()],
+        ViewOptions::PolicyGradient(PolicyGradientOptions {
+            attempts: AttemptOptions {
+                graded: sft_options().graded,
+                ..AttemptOptions::default()
+            },
+            ..PolicyGradientOptions::default()
+        }),
+    );
     build(ctx, &request).unwrap()
 }
 

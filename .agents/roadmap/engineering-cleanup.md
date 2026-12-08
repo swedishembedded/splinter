@@ -12,11 +12,25 @@ gone (the silent-flag defects of SC-1 went with them), and the campaign
 factory module is deleted. What is left is refactoring, scheduled after the
 release.
 
+**SC-3 done.** A dataset build states the experience sets, the view with
+exactly the options it reads (`ViewOptions`, one variant per view, in
+`pipelines/src/datasets/request.rs`) and what is done with any view's records
+(`OutputOptions`); the omnibus request (23 fields, plus 16 more in its
+reward, transition and voice parts, every one stated for every view) and its
+128-line applicability check are gone. Five options a view accepted and never
+read (strip on rehearsal and transition, the voice options, pass curation off
+sft-step, action and role filters on views that render no run, a block split
+without a bound) can no longer be stated; no committed caller stated them.
+The curation filters of the action views (role, action, repository history)
+are each decided once, by splinter-data's `Rendering`, where the role filter
+was asked by five views, the action filter implemented twice and the history
+gate three times. `crates/pipelines/tests/it/dataset_views.rs` holds the
+golden records of all sixteen views under 33 option combinations, unchanged
+by the refactor.
+
 ## Not started (outside this release)
 
 - **SC-2 One intervention interface and one execution path (L).**
-- **SC-3** Per-view option types and composable curation filters for dataset
-  projection (M).
 - **SC-4** Split `splinter-pipelines` (M/L).
 - **SC-6** The training-records contract copied by hand: a fixture sync check
   against brain's training-records fixtures and an ATIF fixture corpus from

@@ -21,7 +21,10 @@
 use std::path::Path;
 
 use anyhow::{bail, Context as _, Result};
-use splinter_sdk::datasets::{build, BuildRequest, Built, ViewName};
+use splinter_sdk::datasets::{
+    build, BlockBound, BuildRequest, Built, GradedOptions, OutputOptions, SftStepOptions,
+    ViewOptions,
+};
 use splinter_sdk::store::experiences::{ExperienceSet, SetId};
 use splinter_sdk::vocabulary::annotation::Strength;
 use splinter_sdk::vocabulary::digest::Digest;
@@ -161,28 +164,16 @@ pub fn build_dataset(ctx: &Context, sets: &[String], settings: &DatasetSettings)
         .collect::<Result<Vec<_>>>()?;
     let request = BuildRequest {
         sets: ids,
-        view: ViewName::SftStep,
-        strip: None,
-        min_strength: Some(Strength::Executable),
-        system_prompt: Some(settings.serving_prompt.clone()),
-        export_only: false,
-        limit: None,
-        voice: Default::default(),
-        max_block: settings.max_block,
-        split_over_block: false,
-        pack: true,
-        control: Default::default(),
-        pass_curation: Default::default(),
-        serialise_calls: false,
-        only_actions: None,
-        roles: None,
-        images: false,
-        rl: Default::default(),
-        transition: Default::default(),
-        practice: Vec::new(),
-        split_seed: None,
-        history: Default::default(),
-        base: None,
+        view: ViewOptions::SftStep(SftStepOptions {
+            graded: GradedOptions::at_least(Strength::Executable),
+            pack: true,
+            ..SftStepOptions::default()
+        }),
+        output: OutputOptions {
+            system_prompt: Some(settings.serving_prompt.clone()),
+            block: settings.max_block.map(BlockBound::leaving_out),
+            ..OutputOptions::default()
+        },
     };
     Ok(build(ctx, &request)?)
 }

@@ -29,7 +29,7 @@ use splinter_core::model_ref::ModelRef;
 use splinter_core::rng::Seed;
 use splinter_data::Strip;
 use splinter_orchestrator::Context;
-use splinter_pipelines::datasets::{build, parse_strip, BuildRequest, ViewName, VoiceBuild};
+use splinter_pipelines::datasets::{build, parse_strip, BuildRequest, GradedOptions, ViewOptions};
 use splinter_pipelines::solving::harness_protocol;
 use splinter_pipelines::sources::{self, SourceTarget};
 use splinter_pipelines::tasks::{generate, Generation, TasksGenerated};
@@ -126,31 +126,13 @@ fn a_mixed_dataset_records_the_seed_that_picked_its_subjects_and_rebuilds_from_i
             .unwrap();
         let built = build(
             &ctx,
-            &BuildRequest {
-                sets: vec![solved.experience_set.clone()],
-                view: ViewName::SftFinal,
-                strip: Some(strip),
-                min_strength: None,
-                system_prompt: None,
-                export_only: false,
-                limit: None,
-                voice: VoiceBuild::default(),
-                max_block: None,
-                pack: false,
-                split_over_block: false,
-                control: Default::default(),
-                serialise_calls: false,
-                only_actions: None,
-                roles: None,
-                images: false,
-                rl: Default::default(),
-                transition: Default::default(),
-                practice: Vec::new(),
-                split_seed: None,
-                history: Default::default(),
-                pass_curation: Default::default(),
-                base: None,
-            },
+            &BuildRequest::new(
+                vec![solved.experience_set.clone()],
+                ViewOptions::SftFinal(GradedOptions {
+                    strip,
+                    ..GradedOptions::default()
+                }),
+            ),
         )
         .unwrap();
         let manifest = ctx.datasets().get(&built.dataset).unwrap().manifest;

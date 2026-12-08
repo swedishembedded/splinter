@@ -484,7 +484,8 @@ fn a_confidential_trial_and_an_export_of_sealed_material_are_refused() {
 
 #[test]
 fn a_failed_train_trial_yields_a_transition_record_whose_observation_carries_the_loss_weight() {
-    use splinter_pipelines::datasets::{TransitionBuild, ViewName};
+    use splinter_core::chat::LossWeight;
+    use splinter_pipelines::datasets::{BuildRequest, TransitionOptions, ViewOptions};
     let (scratch, ctx) = context("bench-transition");
     let dir = export(
         &scratch.0.join("export"),
@@ -494,14 +495,14 @@ fn a_failed_train_trial_yields_a_transition_record_whose_observation_carries_the
         .unwrap()
         .train_set
         .unwrap();
-    let mut request = sft_request(train);
-    request.view = ViewName::Transition;
     // It reads no verdict: every attempt is a source.
-    request.min_strength = None;
-    request.transition = TransitionBuild {
-        loss_weight: Some(0.3),
-        per_transition_cap: None,
-    };
+    let request = BuildRequest::new(
+        vec![train],
+        ViewOptions::Transition(TransitionOptions {
+            loss_weight: LossWeight::new(0.3),
+            ..TransitionOptions::default()
+        }),
+    );
     let built = build(&ctx, &request).unwrap();
     assert_eq!(built.records, 1, "the failed trial is a source");
     let record: Value = serde_json::from_str(
@@ -527,9 +528,4 @@ fn a_failed_train_trial_yields_a_transition_record_whose_observation_carries_the
             "{message}"
         );
     }
-
-    // Another view refuses the transition options instead of ignoring them.
-    request.view = ViewName::SftStep;
-    let refused = build(&ctx, &request).unwrap_err().to_string();
-    assert!(refused.contains("--loss-weight"), "{refused}");
 }

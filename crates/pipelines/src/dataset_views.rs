@@ -115,17 +115,6 @@ impl ViewName {
             Self::Transition => "transition",
         }
     }
-
-    pub(crate) fn takes_strip(self) -> bool {
-        !matches!(self, Self::Cpt | Self::Voice)
-    }
-
-    pub(crate) fn takes_min_strength(self) -> bool {
-        !matches!(
-            self,
-            Self::Cpt | Self::Denoise | Self::Voice | Self::Rehearsal | Self::Transition
-        )
-    }
 }
 
 impl FromStr for ViewName {

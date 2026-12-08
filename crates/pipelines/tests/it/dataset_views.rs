@@ -15,8 +15,9 @@
 //!   same report (records, exclusions, curation, split, groups) as the
 //!   golden files under `tests/fixtures/dataset_views/` hold. A view that
 //!   cannot be built from the trials refuses the build with the same reason.
-//! * Which options each view accepts is pinned: an option a view does not
-//!   take is refused, naming it.
+//! * A view is asked only for the options it reads, each view's options a
+//!   type of their own; a combination of them it cannot honour is refused,
+//!   naming what conflicts.
 
 // Helpers outside a #[test] fn unwrap too: a panic is the failure report.
 #![allow(clippy::unwrap_used)]
@@ -28,16 +29,17 @@ use crate::common;
 use common::bench::{context, export, Trial, NO_OPTIONS};
 use serde_json::json;
 use splinter_core::annotation::{Annotation, AnnotationBody, Outcome, Producer, Strength};
-use splinter_core::experience::{
-    Environment, Experience, ExperienceId, PrivilegedKind, Provenance, Span, Task,
-};
+use splinter_core::chat::LossWeight;
+use splinter_core::experience::{Environment, Experience, ExperienceId, Provenance, Span, Task};
 use splinter_core::source::{CapturedSource, Origin, PartContent, PartRef, SourceId};
 use splinter_data::curation::PassCuration;
 use splinter_orchestrator::Context;
 use splinter_pipelines::bench::ingest_bench_trials;
 use splinter_pipelines::datasets::{
-    build, AdvantageKind, BuildRequest, Control, HistoryCuration, RewardPreset, RlBuild, Strip,
-    TransitionBuild, ViewName, VoiceBuild,
+    build, AdvantageKind, AttemptOptions, BuildRequest, Control, FeedbackOptions, GradedOptions,
+    HistoryCuration, OutputOptions, PolicyGradientOptions, PreferenceOptions, RewardOptions,
+    RewardPreset, RunFilters, SftStepOptions, TransitionOptions, ViewName, ViewOptions,
+    VoiceOptions,
 };
 use splinter_store::experiences::{ExperienceSet, SetId};
 
@@ -199,181 +201,169 @@ fn fixture(test: &str) -> (common::Scratch, Context, Sets) {
     (scratch, ctx, sets)
 }
 
-/// A build of the fixture through `view` with every other option at its
-/// default.
-fn request(sets: &Sets, view: ViewName) -> BuildRequest {
-    BuildRequest {
-        sets: sets.of(view),
-        view,
-        strip: None,
-        min_strength: None,
-        system_prompt: None,
-        export_only: false,
-        limit: None,
-        voice: VoiceBuild::default(),
-        max_block: None,
-        split_over_block: false,
-        pack: false,
-        control: Control::Verified,
-        serialise_calls: false,
-        only_actions: None,
-        roles: None,
-        images: false,
-        rl: RlBuild::default(),
-        transition: TransitionBuild::default(),
-        practice: Vec::new(),
-        history: HistoryCuration::default(),
-        pass_curation: PassCuration::default(),
-        split_seed: None,
-        base: None,
-    }
+/// A build of the fixture through `view`, its records written as projected.
+fn request(sets: &Sets, view: ViewOptions) -> BuildRequest {
+    BuildRequest::new(sets.of(view.name()), view)
 }
 
 /// The golden cases: a name and the request it builds.
 fn cases(sets: &Sets) -> Vec<(&'static str, BuildRequest)> {
-    let r = |view| request(sets, view);
+    let r = |view: ViewName| request(sets, ViewOptions::default_of(view));
+    let sft_step = |options: SftStepOptions| request(sets, ViewOptions::SftStep(options));
+    let exported = |view: ViewName| BuildRequest {
+        output: OutputOptions {
+            export_only: true,
+            ..OutputOptions::default()
+        },
+        ..r(view)
+    };
     vec![
         ("sft-final", r(ViewName::SftFinal)),
         ("sft-step", r(ViewName::SftStep)),
         (
             "sft-step-packed",
-            BuildRequest {
+            sft_step(SftStepOptions {
                 pack: true,
-                ..r(ViewName::SftStep)
-            },
+                ..SftStepOptions::default()
+            }),
         ),
         (
             "sft-step-history-keep",
-            BuildRequest {
+            sft_step(SftStepOptions {
                 history: HistoryCuration::Keep,
-                ..r(ViewName::SftStep)
-            },
+                ..SftStepOptions::default()
+            }),
         ),
         (
             "sft-step-history-truncate",
-            BuildRequest {
+            sft_step(SftStepOptions {
                 history: HistoryCuration::Truncate,
-                ..r(ViewName::SftStep)
-            },
+                ..SftStepOptions::default()
+            }),
         ),
         (
             "sft-step-only-actions",
-            BuildRequest {
-                only_actions: Some(vec!["shell".into()]),
-                ..r(ViewName::SftStep)
-            },
+            sft_step(SftStepOptions {
+                filters: RunFilters {
+                    only_actions: vec!["shell".into()],
+                    ..RunFilters::default()
+                },
+                ..SftStepOptions::default()
+            }),
         ),
         (
             "sft-step-roles",
-            BuildRequest {
-                roles: Some(vec!["main".into()]),
-                ..r(ViewName::SftStep)
-            },
+            sft_step(SftStepOptions {
+                filters: RunFilters {
+                    roles: vec!["main".into()],
+                    ..RunFilters::default()
+                },
+                ..SftStepOptions::default()
+            }),
         ),
         (
             "sft-step-serialised",
-            BuildRequest {
+            sft_step(SftStepOptions {
                 serialise_calls: true,
-                ..r(ViewName::SftStep)
-            },
+                ..SftStepOptions::default()
+            }),
         ),
         (
             "sft-step-unverified",
-            BuildRequest {
+            sft_step(SftStepOptions {
                 control: Control::Unverified,
-                ..r(ViewName::SftStep)
-            },
+                ..SftStepOptions::default()
+            }),
         ),
         (
             "sft-step-shuffled",
-            BuildRequest {
+            sft_step(SftStepOptions {
                 // seed: a golden holds the records this seed draws
                 control: Control::ShuffledInstructions { seed: 7 },
-                ..r(ViewName::SftStep)
-            },
+                ..SftStepOptions::default()
+            }),
         ),
         (
             "sft-step-curated",
-            BuildRequest {
+            sft_step(SftStepOptions {
                 pass_curation: PassCuration {
                     final_answer: true,
                     distinct_calls: true,
                     per_task: Some(1),
                     ignore_call_arguments: Vec::new(),
                 },
-                ..r(ViewName::SftStep)
-            },
+                ..SftStepOptions::default()
+            }),
         ),
         (
             "sft-step-shaped-output",
             BuildRequest {
-                limit: Some(2),
-                system_prompt: Some("You are the student.".into()),
-                // seed: a golden holds the records this seed draws
-                split_seed: Some(11),
-                min_strength: Some(Strength::Executable),
-                ..r(ViewName::SftStep)
+                output: OutputOptions {
+                    limit: Some(2),
+                    system_prompt: Some("You are the student.".into()),
+                    // seed: a golden holds the records this seed draws
+                    split_seed: Some(11),
+                    ..OutputOptions::default()
+                },
+                ..sft_step(SftStepOptions {
+                    graded: GradedOptions::at_least(Strength::Executable),
+                    ..SftStepOptions::default()
+                })
             },
         ),
         ("critic", r(ViewName::Critic)),
         ("preference", r(ViewName::Preference)),
         (
             "preference-one-pair",
-            BuildRequest {
-                rl: RlBuild {
+            request(
+                sets,
+                ViewOptions::Preference(PreferenceOptions {
                     pairs_per_group: Some(1),
                     // seed: a golden holds the records this seed draws
                     pair_seed: Some(3),
-                    ..RlBuild::default()
-                },
-                history: HistoryCuration::Keep,
-                ..r(ViewName::Preference)
-            },
+                    history: HistoryCuration::Keep,
+                    ..PreferenceOptions::default()
+                }),
+            ),
         ),
         ("feedback", r(ViewName::Feedback)),
         (
             "feedback-history-keep",
-            BuildRequest {
-                history: HistoryCuration::Keep,
-                serialise_calls: true,
-                ..r(ViewName::Feedback)
-            },
+            request(
+                sets,
+                ViewOptions::Feedback(FeedbackOptions {
+                    history: HistoryCuration::Keep,
+                    serialise_calls: true,
+                    ..FeedbackOptions::default()
+                }),
+            ),
         ),
         ("verifier", r(ViewName::Verifier)),
         ("decision", r(ViewName::Decision)),
-        (
-            "retrieval",
-            BuildRequest {
-                export_only: true,
-                ..r(ViewName::Retrieval)
-            },
-        ),
-        (
-            "outcome",
-            BuildRequest {
-                export_only: true,
-                ..r(ViewName::Outcome)
-            },
-        ),
+        ("retrieval", exported(ViewName::Retrieval)),
+        ("outcome", exported(ViewName::Outcome)),
         ("denoise", r(ViewName::Denoise)),
         ("cpt", r(ViewName::Cpt)),
         ("voice", r(ViewName::Voice)),
         (
             "voice-writer",
-            BuildRequest {
-                voice: VoiceBuild {
+            request(
+                sets,
+                ViewOptions::Voice(VoiceOptions {
                     writer: Some("The Writer".into()),
                     token_budget: Some(40),
                     max_family_share: Some(1.0),
                     describe: None,
-                },
-                ..r(ViewName::Voice)
-            },
+                }),
+            ),
         ),
         (
             "cpt-limited",
             BuildRequest {
-                limit: Some(2),
+                output: OutputOptions {
+                    limit: Some(2),
+                    ..OutputOptions::default()
+                },
                 ..r(ViewName::Cpt)
             },
         ),
@@ -381,50 +371,71 @@ fn cases(sets: &Sets) -> Vec<(&'static str, BuildRequest)> {
         ("policy-gradient", r(ViewName::PolicyGradient)),
         (
             "policy-gradient-shaped-packed",
-            BuildRequest {
-                pack: true,
-                rl: RlBuild {
-                    reward_metrics: vec![("build_success".into(), 1.0)],
-                    fail_ceiling: Some(0.25),
-                    advantage: AdvantageKind::MeanCentred,
-                    ..RlBuild::default()
-                },
-                ..r(ViewName::PolicyGradient)
-            },
+            request(
+                sets,
+                ViewOptions::PolicyGradient(PolicyGradientOptions {
+                    pack: true,
+                    attempts: rewarded(RewardOptions {
+                        reward_metrics: vec![("build_success".into(), 1.0)],
+                        fail_ceiling: Some(0.25),
+                        advantage: AdvantageKind::MeanCentred,
+                        ..RewardOptions::default()
+                    }),
+                    ..PolicyGradientOptions::default()
+                }),
+            ),
         ),
         (
             "policy-gradient-cliff",
-            BuildRequest {
-                rl: RlBuild {
+            request(
+                sets,
+                ViewOptions::PolicyGradient(PolicyGradientOptions {
                     cliff_distill: true,
-                    sampled_only: true,
-                    ..RlBuild::default()
-                },
-                ..r(ViewName::PolicyGradient)
-            },
+                    attempts: rewarded(RewardOptions {
+                        sampled_only: true,
+                        ..RewardOptions::default()
+                    }),
+                    ..PolicyGradientOptions::default()
+                }),
+            ),
         ),
         ("self-distill", r(ViewName::SelfDistill)),
         ("transition", r(ViewName::Transition)),
         (
             "transition-weighted",
-            BuildRequest {
-                transition: TransitionBuild {
-                    loss_weight: Some(0.5),
+            request(
+                sets,
+                ViewOptions::Transition(TransitionOptions {
+                    loss_weight: LossWeight::new(0.5),
                     per_transition_cap: Some(1),
-                },
-                only_actions: Some(vec!["shell".into()]),
-                ..r(ViewName::Transition)
-            },
+                    filters: RunFilters {
+                        only_actions: vec!["shell".into()],
+                        ..RunFilters::default()
+                    },
+                    ..TransitionOptions::default()
+                }),
+            ),
         ),
         (
             "transition-shuffled",
-            BuildRequest {
-                // seed: a golden holds the records this seed draws
-                control: Control::ShuffledInstructions { seed: 5 },
-                ..r(ViewName::Transition)
-            },
+            request(
+                sets,
+                ViewOptions::Transition(TransitionOptions {
+                    // seed: a golden holds the records this seed draws
+                    shuffle_seed: Some(5),
+                    ..TransitionOptions::default()
+                }),
+            ),
         ),
     ]
+}
+
+/// The attempts of the views that weigh them, rewarded by `rewards`.
+fn rewarded(rewards: RewardOptions) -> AttemptOptions {
+    AttemptOptions {
+        rewards,
+        ..AttemptOptions::default()
+    }
 }
 
 /// Where the golden files are.
@@ -491,111 +502,58 @@ fn every_view_writes_the_golden_records_of_the_fixture_trials() {
     }
 }
 
-/// An option set to something other than its default, by the name a build
-/// refuses it under.
-type Setting = (&'static str, fn(&mut BuildRequest));
-
-fn settings() -> Vec<Setting> {
-    vec![
-        ("--strip", |r| {
-            r.strip = Some(Strip::Keep(vec![PrivilegedKind::Hint]))
-        }),
-        ("--min-strength", |r| {
-            r.min_strength = Some(Strength::Judged)
-        }),
-        ("--pack", |r| r.pack = true),
-        ("--control unverified", |r| r.control = Control::Unverified),
-        ("--control shuffled", |r| {
-            // seed: only whether the option is refused is compared; any value
-            r.control = Control::ShuffledInstructions { seed: 1 }
-        }),
-        ("--serialise-calls", |r| r.serialise_calls = true),
-        ("--only-actions", |r| {
-            r.only_actions = Some(vec!["shell".into()])
-        }),
-        ("--roles", |r| r.roles = Some(vec!["main".into()])),
-        ("--images", |r| r.images = true),
-        ("--repository-history", |r| {
-            r.history = HistoryCuration::Keep
-        }),
-        ("--distinct-calls", |r| {
-            r.pass_curation.distinct_calls = true
-        }),
-        ("--reward", |r| r.rl.reward = RewardPreset::ShapedPartial),
-        ("--advantage", |r| {
-            r.rl.advantage = AdvantageKind::MeanCentred
-        }),
-        ("--cliff-distill", |r| r.rl.cliff_distill = true),
-        ("--sampled-only", |r| r.rl.sampled_only = true),
-        ("--pairs-per-group", |r| r.rl.pairs_per_group = Some(1)),
-        ("--loss-weight", |r| r.transition.loss_weight = Some(0.5)),
-        ("--per-transition-cap", |r| {
-            r.transition.per_transition_cap = Some(1)
-        }),
-        ("--writer", |r| r.voice.writer = Some("W".into())),
-        ("--token-budget", |r| r.voice.token_budget = Some(10)),
-        ("--max-family-share", |r| {
-            r.voice.max_family_share = Some(0.5)
-        }),
-        ("--split-over-block", |r| r.split_over_block = true),
-        ("--system-prompt", |r| r.system_prompt = Some("S".into())),
-        ("--limit", |r| r.limit = Some(1)),
-        // seed: only whether the option is refused is compared; any value
-        ("--split-seed", |r| r.split_seed = Some(1)),
-    ]
-}
-
-/// For each view, each option's fate: `R` refused naming the option, `.`
-/// accepted (built, or refused for a reason of the trials').
-const ACCEPTED: &str = "\
-view             strip min pack ctlU ctlS ser only role img hist cur rwd adv clif smp pair lw cap wri tok fam spl sys lim seed
-sft-final        .     .   R    R    R    R   .    .    R   R    .   R   R   R    R   R    R  R   .   .   .   .   .   .   .
-sft-step         .     .   .    .    .    .   .    .    .   .    .   R   R   R    R   R    R  R   .   .   .   .   .   .   .
-critic           .     .   R    R    R    R   .    .    R   R    .   R   R   R    R   R    R  R   .   .   .   .   .   .   .
-preference       .     .   R    R    R    .   .    .    R   .    .   R   R   R    R   .    R  R   .   .   .   .   .   .   .
-feedback         .     .   R    R    R    .   .    .    R   .    .   R   R   R    R   R    R  R   .   .   .   .   .   .   .
-verifier         .     .   R    R    R    R   .    .    R   R    .   R   R   R    R   R    R  R   .   .   .   .   .   .   .
-decision         .     .   R    R    R    R   .    .    R   R    .   R   R   R    R   R    R  R   .   .   .   .   .   .   .
-retrieval        .     .   R    R    R    R   .    .    R   R    .   R   R   R    R   R    R  R   .   .   .   .   .   .   .
-outcome          .     .   R    R    R    R   .    .    R   R    .   R   R   R    R   R    R  R   .   .   .   .   .   .   .
-denoise          .     R   R    R    R    R   .    .    R   R    .   R   R   R    R   R    R  R   .   .   .   .   .   .   .
-cpt              R     R   R    R    R    R   .    .    R   R    .   R   R   R    R   R    R  R   .   .   .   .   .   .   .
-voice            R     R   R    R    R    R   .    .    R   R    .   R   R   R    R   R    R  R   .   .   .   .   .   .   .
-rehearsal        .     R   R    R    R    R   .    .    R   R    .   R   R   R    R   R    R  R   .   .   .   .   .   .   .
-policy-gradient  .     .   .    R    R    .   .    .    .   R    .   .   .   .    .   R    R  R   .   .   .   .   .   .   .
-self-distill     .     .   R    R    R    .   .    .    .   R    .   .   .   R    .   R    R  R   .   .   .   .   .   .   .
-transition       .     R   R    R    .    .   .    .    R   R    .   R   R   R    R   R    .  .   .   .   .   .   .   .   .
-";
-
+/// A view cannot be asked for an option it would not read: each view's
+/// options are a type of their own ([`ViewOptions`]). What is left to refuse
+/// is a combination of options a view does read and cannot honour together,
+/// and each is refused naming what conflicts.
 #[test]
-fn each_view_refuses_the_options_it_does_not_take() {
+fn a_view_refuses_the_combinations_of_its_options_it_cannot_honour() {
     let (_scratch, ctx, sets) = fixture("dataset-views-options");
-    let mut table = String::from(ACCEPTED.lines().next().unwrap());
-    table.push('\n');
-    for view in ViewName::ALL {
-        let mut row = format!("{:<17}", view.as_str());
-        for (flag, set_option) in settings() {
-            let mut asked = request(&sets, view);
-            set_option(&mut asked);
-            let option = flag.split(' ').next().unwrap();
-            let cell = match build(&ctx, &asked) {
-                Err(e) if e.to_string().contains(option) => "R",
-                _ => ".",
-            };
-            row.push_str(cell);
-            row.push(' ');
-        }
-        table.push_str(row.trim_end());
-        table.push('\n');
-    }
-    let normalised = |t: &str| -> Vec<Vec<String>> {
-        t.lines()
-            .map(|l| l.split_whitespace().map(str::to_string).collect())
-            .collect()
+    let refusal = |request: BuildRequest| build(&ctx, &request).unwrap_err().to_string();
+    let voice = |options: VoiceOptions, output: OutputOptions| BuildRequest {
+        output,
+        ..request(&sets, ViewOptions::Voice(options))
     };
-    assert_eq!(
-        normalised(&table),
-        normalised(ACCEPTED),
-        "the options each view takes changed:\n{table}"
-    );
+    let writer = VoiceOptions {
+        writer: Some("W".into()),
+        ..VoiceOptions::default()
+    };
+    let prompted = OutputOptions {
+        system_prompt: Some("S".into()),
+        ..OutputOptions::default()
+    };
+    assert!(refusal(voice(writer, prompted)).contains("system prompt"));
+    let unbounded_share = VoiceOptions {
+        max_family_share: Some(0.0),
+        ..VoiceOptions::default()
+    };
+    assert!(refusal(voice(unbounded_share, OutputOptions::default())).contains("family share"));
+    let rewarded = |rewards| request(&sets, ViewOptions::SelfDistill(rewarded(rewards)));
+    for (rewards, named) in [
+        (
+            RewardOptions {
+                fail_ceiling: Some(0.5),
+                ..RewardOptions::default()
+            },
+            "--fail-ceiling",
+        ),
+        (
+            RewardOptions {
+                reward: RewardPreset::ShapedPartial,
+                reward_metrics: vec![("build_success".into(), 1.0)],
+                ..RewardOptions::default()
+            },
+            "--reward-metric",
+        ),
+        (
+            RewardOptions {
+                overlong_buffer: Some(8),
+                ..RewardOptions::default()
+            },
+            "--overlong-max-tokens",
+        ),
+    ] {
+        let refused = refusal(rewarded(rewards));
+        assert!(refused.contains(named), "{named}: {refused}");
+    }
 }

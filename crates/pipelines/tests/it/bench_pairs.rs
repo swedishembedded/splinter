@@ -21,7 +21,7 @@
 
 use crate::common;
 
-use common::bench::{export, sft_request, Trial, NO_OPTIONS};
+use common::bench::{export, sft_options, Trial, NO_OPTIONS};
 use common::gate::{gate_context, policy, Brain, FakeTrainer, ANCHOR};
 use serde_json::{json, Value};
 use splinter_agent::CancelToken;
@@ -30,7 +30,7 @@ use splinter_data::Exclusion;
 use splinter_model::train::PairLoss;
 use splinter_pipelines::bench::ingest_bench_trials;
 use splinter_pipelines::datasets::{
-    build, BuildRequest, RlBuild, ViewName, DEFAULT_PAIRS_PER_GROUP,
+    build, BuildRequest, FeedbackOptions, PreferenceOptions, ViewOptions, DEFAULT_PAIRS_PER_GROUP,
 };
 use splinter_pipelines::train::{
     train, PairSettings, TrainRequest, Tuning, DEFAULT_REPLAY_FRACTION,
@@ -64,12 +64,20 @@ fn practice(dir: &std::path::Path) -> std::path::PathBuf {
     )
 }
 
-fn request(set: SetId, view: ViewName) -> BuildRequest {
-    BuildRequest {
-        view,
-        rl: RlBuild::default(),
-        ..sft_request(set)
-    }
+fn preference(set: SetId) -> BuildRequest {
+    let options = PreferenceOptions {
+        graded: sft_options().graded,
+        ..PreferenceOptions::default()
+    };
+    BuildRequest::new(vec![set], ViewOptions::Preference(options))
+}
+
+fn feedback(set: SetId) -> BuildRequest {
+    let options = FeedbackOptions {
+        graded: sft_options().graded,
+        ..FeedbackOptions::default()
+    };
+    BuildRequest::new(vec![set], ViewOptions::Feedback(options))
 }
 
 fn lines(path: &std::path::Path) -> Vec<Value> {
@@ -105,7 +113,7 @@ fn practice_attempts_become_preference_and_feedback_datasets_that_train_by_their
     assert!(done.refused.is_empty(), "{:?}", done.refused);
     let set = done.train_set.unwrap();
 
-    let pairs = build(&ctx, &request(set.clone(), ViewName::Preference)).unwrap();
+    let pairs = build(&ctx, &preference(set.clone())).unwrap();
     assert_eq!(pairs.view, "preference");
     assert_eq!(pairs.records, 2, "{:?}", pairs.excluded);
     assert_eq!(
@@ -127,13 +135,13 @@ fn practice_attempts_become_preference_and_feedback_datasets_that_train_by_their
         (2, Some(DEFAULT_PAIRS_PER_GROUP))
     );
     assert!(pairing.seed.is_some(), "the seed the pairs were chosen by");
-    let again = build(&ctx, &request(set.clone(), ViewName::Preference)).unwrap();
+    let again = build(&ctx, &preference(set.clone())).unwrap();
     assert_eq!(
         again.dataset, pairs.dataset,
         "the seed is derived from the experiences"
     );
 
-    let judged = build(&ctx, &request(set.clone(), ViewName::Feedback)).unwrap();
+    let judged = build(&ctx, &feedback(set.clone())).unwrap();
     assert_eq!(judged.records, 3, "{:?}", judged.excluded);
     assert_eq!(
         judged.excluded.get(&Exclusion::InfrastructureFailure),
@@ -153,19 +161,6 @@ fn practice_attempts_become_preference_and_feedback_datasets_that_train_by_their
         .unwrap();
     assert_eq!((balance.desirable, balance.undesirable), (1, 2));
     assert!((balance.desirable_weight - 2.0).abs() < 1e-12);
-
-    // Pairing settings belong to the preference view.
-    let wrong = BuildRequest {
-        rl: RlBuild {
-            pairs_per_group: Some(1),
-            ..RlBuild::default()
-        },
-        ..request(set, ViewName::Feedback)
-    };
-    assert!(build(&ctx, &wrong)
-        .unwrap_err()
-        .to_string()
-        .contains("--pairs-per-group"));
 
     // Each trains by its own objective.
     let trainer = FakeTrainer::knowing(&[ANCHOR]);

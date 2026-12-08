@@ -34,13 +34,16 @@ use splinter_model::TrainingCapabilities;
 use splinter_store::error::StoreError;
 use splinter_store::lineage::DatasetLineage;
 
-mod applicable;
 mod check;
 mod request;
 mod speech;
 
 pub use check::{check, DatasetCheck};
-pub use request::{BuildRequest, TransitionBuild, VoiceBuild};
+pub use request::{
+    AttemptOptions, BlockBound, BuildRequest, FeedbackOptions, GradedOptions, OutputOptions,
+    PolicyGradientOptions, PreferenceOptions, RunFilters, SftStepOptions, TransitionOptions,
+    ViewOptions, VoiceOptions,
+};
 pub use speech::{verify_speech, HeardRow, SpeechCheck, SpeechVerification};
 
 use crate::bench::practice_material::PracticeFacts;
@@ -61,7 +64,7 @@ pub use crate::dataset_views::{
     DEFAULT_MIN_STRENGTH,
 };
 pub use crate::rl_build::{
-    RewardPreset, RlBuild, DEFAULT_FAIL_CEILING, DEFAULT_PAIRS_PER_GROUP, PARTIAL_METRIC,
+    RewardOptions, RewardPreset, DEFAULT_FAIL_CEILING, DEFAULT_PAIRS_PER_GROUP, PARTIAL_METRIC,
 };
 
 /// What `dataset build` reports.
@@ -137,7 +140,7 @@ impl From<StoredDataset> for Built {
 pub fn build(ctx: &Context, request: &BuildRequest) -> Result<Built, OrchestratorError> {
     let facts = practice_facts(request)?;
     let (projection, described) = project_sealed(ctx, request, &facts)?;
-    let stored = store_dataset(ctx, &projection, request.export_only)?;
+    let stored = store_dataset(ctx, &projection, request.output.export_only)?;
     Ok(Built {
         described,
         block_measure: projection.block_measure.clone(),
@@ -177,11 +180,13 @@ fn project_without(
     left_out: &BTreeSet<ExperienceId>,
     facts: &PracticeFacts,
 ) -> Result<(Projection, Option<Described>, Corpus), OrchestratorError> {
-    let view = request.view;
-    let transition_weight = applicable::refuse_inapplicable(request)?;
+    let output = &request.output;
     let trains_actions = matches!(
-        view,
-        ViewName::SftStep | ViewName::PolicyGradient | ViewName::SelfDistill | ViewName::Transition
+        request.view,
+        ViewOptions::SftStep(_)
+            | ViewOptions::PolicyGradient(_)
+            | ViewOptions::SelfDistill(_)
+            | ViewOptions::Transition(_)
     );
     let store = ctx.experiences();
     let mut ids: Vec<ExperienceId> = Vec::new();
@@ -209,91 +214,83 @@ fn project_without(
     for source in sources {
         corpus.add_source(source);
     }
-    let strength = request.min_strength.unwrap_or(DEFAULT_MIN_STRENGTH);
-    let strip = request.strip.clone().unwrap_or_default();
     let source_store = ctx.sources();
     let mut described = None;
-    let mut projection = match view {
-        ViewName::SftFinal => SftFinal::new(strength).with_strip(strip).project(&corpus),
-        ViewName::SftStep => SftStep::new(strength)
-            .with_strip(strip)
-            .packed(request.pack)
-            .control(request.control)
-            .serialise_calls(request.serialise_calls)
-            .only_actions(request.only_actions.clone().unwrap_or_default())
-            .only_roles(request.roles.clone().unwrap_or_default())
-            .images(request.images)
-            .history(request.history)
-            .pass_curation(request.pass_curation.clone())
+    let mut projection = match &request.view {
+        ViewOptions::SftFinal(graded) => SftFinal::new(graded.min_strength)
+            .with_strip(graded.strip.clone())
             .project(&corpus),
-        ViewName::PolicyGradient | ViewName::SelfDistill => PolicyGradient::new(strength)
-            .distilling(match (view, request.rl.cliff_distill) {
-                (ViewName::SelfDistill, _) => Distill::Every,
-                (_, true) => Distill::Cliff,
-                (_, false) => Distill::Off,
+        ViewOptions::SftStep(options) => SftStep::new(options.graded.min_strength)
+            .with_strip(options.graded.strip.clone())
+            .packed(options.pack)
+            .control(options.control)
+            .serialise_calls(options.serialise_calls)
+            .only_actions(options.filters.only_actions.clone())
+            .only_roles(options.filters.roles.clone())
+            .images(options.images)
+            .history(options.history)
+            .pass_curation(options.pass_curation.clone())
+            .project(&corpus),
+        ViewOptions::PolicyGradient(options) => attempts_view(&options.attempts, facts)?
+            .distilling(if options.cliff_distill {
+                Distill::Cliff
+            } else {
+                Distill::Off
             })
-            .with_strip(strip)
-            .rewards(request.rl.shape(facts)?)
-            .advantage(request.rl.advantage)
-            .sampled_only(request.rl.sampled_only)
-            .packed(request.pack)
-            .serialise_calls(request.serialise_calls)
-            .only_actions(request.only_actions.clone().unwrap_or_default())
-            .only_roles(request.roles.clone().unwrap_or_default())
-            .images(request.images)
+            .packed(options.pack)
             .project(&corpus),
-        ViewName::Transition => Transition::new()
-            .loss_weight(transition_weight)
+        ViewOptions::SelfDistill(attempts) => attempts_view(attempts, facts)?
+            .distilling(Distill::Every)
+            .project(&corpus),
+        ViewOptions::Transition(options) => Transition::new()
+            .loss_weight(options.loss_weight)
             .per_transition_cap(
-                request
-                    .transition
+                options
                     .per_transition_cap
                     .unwrap_or(DEFAULT_PER_TRANSITION_CAP),
             )
-            .shuffle_observations(match request.control {
-                Control::ShuffledInstructions { seed } => Some(seed),
-                _ => None,
-            })
-            .serialise_calls(request.serialise_calls)
-            .only_actions(request.only_actions.clone().unwrap_or_default())
-            .only_roles(request.roles.clone().unwrap_or_default())
+            .shuffle_observations(options.shuffle_seed)
+            .serialise_calls(options.serialise_calls)
+            .only_actions(options.filters.only_actions.clone())
+            .only_roles(options.filters.roles.clone())
             .project(&corpus),
-        ViewName::Critic => Critic::new(strength).with_strip(strip).project(&corpus),
-        ViewName::Preference => Preference::new(strength)
-            .with_strip(strip)
-            .history(request.history)
-            .only_roles(request.roles.clone().unwrap_or_default())
-            .serialise_calls(request.serialise_calls)
+        ViewOptions::Critic(graded) => Critic::new(graded.min_strength)
+            .with_strip(graded.strip.clone())
+            .project(&corpus),
+        ViewOptions::Preference(options) => Preference::new(options.graded.min_strength)
+            .with_strip(options.graded.strip.clone())
+            .history(options.history)
+            .only_roles(options.roles.clone())
+            .serialise_calls(options.serialise_calls)
             .pairs_per_group(
-                request
-                    .rl
-                    .pairs_per_group
-                    .unwrap_or(DEFAULT_PAIRS_PER_GROUP),
-                request.rl.pair_seed.unwrap_or_else(|| corpus_seed(&corpus)),
+                options.pairs_per_group.unwrap_or(DEFAULT_PAIRS_PER_GROUP),
+                options.pair_seed.unwrap_or_else(|| corpus_seed(&corpus)),
             )
             .project(&corpus),
-        ViewName::Feedback => Feedback::new(strength)
-            .with_strip(strip)
-            .history(request.history)
-            .only_roles(request.roles.clone().unwrap_or_default())
-            .serialise_calls(request.serialise_calls)
+        ViewOptions::Feedback(options) => Feedback::new(options.graded.min_strength)
+            .with_strip(options.graded.strip.clone())
+            .history(options.history)
+            .only_roles(options.roles.clone())
+            .serialise_calls(options.serialise_calls)
             .project(&corpus),
-        ViewName::Verifier => VerifierView::new(strength)
-            .with_strip(strip)
+        ViewOptions::Verifier(graded) => VerifierView::new(graded.min_strength)
+            .with_strip(graded.strip.clone())
             .project(&corpus),
-        ViewName::Decision => DecisionView::new(strength)
-            .with_strip(strip)
+        ViewOptions::Decision(graded) => DecisionView::new(graded.min_strength)
+            .with_strip(graded.strip.clone())
             .project(&corpus),
-        ViewName::Retrieval => Retrieval::new(strength, &source_store)
-            .with_strip(strip)
+        ViewOptions::Retrieval(graded) => Retrieval::new(graded.min_strength, &source_store)
+            .with_strip(graded.strip.clone())
             .project(&corpus),
-        ViewName::Outcome => OutcomeView::new(strength)
-            .with_strip(strip)
+        ViewOptions::Outcome(graded) => OutcomeView::new(graded.min_strength)
+            .with_strip(graded.strip.clone())
             .project(&corpus),
-        ViewName::Denoise => DenoiseView::new().with_strip(strip).project(&corpus),
-        ViewName::Rehearsal => Rehearsal::new().project(&corpus),
-        ViewName::Cpt => Cpt::new(&source_store).project(&corpus),
-        ViewName::Voice => {
+        ViewOptions::Denoise(strip) => DenoiseView::new()
+            .with_strip(strip.clone())
+            .project(&corpus),
+        ViewOptions::Rehearsal => Rehearsal::new().project(&corpus),
+        ViewOptions::Cpt => Cpt::new(&source_store).project(&corpus),
+        ViewOptions::Voice(options) => {
             // The stretches are measured in characters at a ratio that holds
             // for text that tokenizes badly: no tokenizer runs here, and the
             // row a run trains is sized by the trainer's own count when the
@@ -308,10 +305,7 @@ fn project_without(
             // Prints of one text are one family: one of them is projected.
             let families = part_families(ctx, corpus.sources())?;
             let family_of = |content: &Digest| families.get(content).cloned();
-            let share = request
-                .voice
-                .max_family_share
-                .unwrap_or(DEFAULT_MAX_FAMILY_SHARE);
+            let share = options.max_family_share.unwrap_or(DEFAULT_MAX_FAMILY_SHARE);
             if !(share > 0.0 && share <= 1.0) {
                 return Err(OrchestratorError::Refused(format!(
                     "the family share {share} is not a share in (0, 1]"
@@ -322,8 +316,8 @@ fn project_without(
                 .sectioned_by(&sectioner)
                 .keeping_one_print_of(&family_of)
                 .bounding_families_to(share);
-            let voice = match request.voice.writer.as_deref() {
-                Some(_) if request.system_prompt.is_some() => {
+            let voice = match options.writer.as_deref() {
+                Some(_) if output.system_prompt.is_some() => {
                     return Err(OrchestratorError::Refused(
                         "the voice view writes its own system turns when it is told the \
                          writer, so no system prompt applies as well"
@@ -341,12 +335,12 @@ fn project_without(
                     .sum(),
                 _ => 0,
             };
-            let thinned = |projection: Projection| match request.voice.token_budget {
+            let thinned = |projection: Projection| match options.token_budget {
                 Some(budget) => projection.thinned_to_tokens(budget, &answer_tokens),
                 None => projection,
             };
             let projection = thinned(voice.project(&corpus)?);
-            match &request.voice.describe {
+            match &options.describe {
                 None => Ok(projection),
                 // The passages the dataset keeps are the ones described;
                 // the projection is made again with their descriptions.
@@ -375,10 +369,10 @@ fn project_without(
     }?;
     projection = projection.with_excluded(Exclusion::HumanContext, human_guided);
     projection.terms = terms;
-    if let Some(limit) = request.limit {
+    if let Some(limit) = output.limit {
         projection = projection.thinned_to(limit);
     }
-    if let Some(prompt) = &request.system_prompt {
+    if let Some(prompt) = &output.system_prompt {
         projection = projection.with_system_prompt(prompt);
     }
     // A benchmark trial keeps the system prompt its agent was served, which
@@ -395,23 +389,41 @@ fn project_without(
             .settled_system_prompt()
             .map_err(|e| OrchestratorError::Refused(e.to_string()))?;
     }
-    if request.max_block.is_some() || request.base.is_some() {
+    if output.block.is_some() || output.base.is_some() {
         let base = crate::train::trained_base(
             ctx,
-            request.base.as_ref().unwrap_or(&ModelRef::policy_default()),
+            output.base.as_ref().unwrap_or(&ModelRef::policy_default()),
         )?;
         projection = crate::block::trainer_checked(
             ctx,
             &base,
             projection,
-            request.max_block,
-            request.split_over_block,
-            request.base.is_some(),
+            output.block.map(|block| block.max_tokens),
+            output.block.is_some_and(|block| block.split),
+            output.base.is_some(),
         )?;
     }
     assign_groups(ctx, &corpus, &mut projection)?;
-    let projection = assign_draws(&corpus, projection, request.split_seed);
+    let projection = assign_draws(&corpus, projection, output.split_seed);
     Ok((projection, described, corpus))
+}
+
+/// The view that weighs every graded attempt, reading them as `options`
+/// says; `facts` hold the naive floors a `shaped-partial` reward measures
+/// from. What it distils and whether it packs are the caller's.
+fn attempts_view(
+    options: &AttemptOptions,
+    facts: &PracticeFacts,
+) -> Result<PolicyGradient, OrchestratorError> {
+    Ok(PolicyGradient::new(options.graded.min_strength)
+        .with_strip(options.graded.strip.clone())
+        .rewards(options.rewards.shape(facts)?)
+        .advantage(options.rewards.advantage)
+        .sampled_only(options.rewards.sampled_only)
+        .serialise_calls(options.serialise_calls)
+        .only_actions(options.filters.only_actions.clone())
+        .only_roles(options.filters.roles.clone())
+        .images(options.images))
 }
 
 /// The learning signal of `groups` ([`SignalReport`]), each group a task's
@@ -445,7 +457,8 @@ fn group_signal(groups: &[GroupReport], facts: &PracticeFacts) -> Option<SignalR
 /// The facts of the practice material `request` names: none when it names
 /// none.
 fn practice_facts(request: &BuildRequest) -> Result<PracticeFacts, OrchestratorError> {
-    PracticeFacts::read(&request.practice).map_err(|e| OrchestratorError::Refused(e.to_string()))
+    PracticeFacts::read(request.view.practice())
+        .map_err(|e| OrchestratorError::Refused(e.to_string()))
 }
 
 /// A seed that is a function of the experiences of `corpus`, in no particular

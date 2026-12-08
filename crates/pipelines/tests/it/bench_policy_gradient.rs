@@ -18,30 +18,43 @@
 
 use crate::common;
 
-use common::bench::{context, export, sft_request, Trial, NO_OPTIONS};
+use common::bench::{context, export, sft_options, Trial, NO_OPTIONS};
 use serde_json::{json, Value};
 use splinter_data::Exclusion;
 use splinter_orchestrator::Context;
 use splinter_pipelines::bench::ingest_bench_trials;
 use splinter_pipelines::datasets::{
-    build, AdvantageKind, BuildRequest, RewardPreset, RlBuild, ViewName,
+    build, AdvantageKind, AttemptOptions, BuildRequest, PolicyGradientOptions, RewardOptions,
+    RewardPreset, ViewOptions,
 };
 use splinter_store::experiences::{ExperienceSet, SetId};
 
-fn request(set: SetId, rl: RlBuild) -> BuildRequest {
-    BuildRequest {
-        view: ViewName::PolicyGradient,
-        rl,
-        ..sft_request(set)
+/// The policy-gradient options the specs build with, rewarding by `rewards`.
+fn options(rewards: RewardOptions) -> PolicyGradientOptions {
+    PolicyGradientOptions {
+        attempts: AttemptOptions {
+            graded: sft_options().graded,
+            rewards,
+            ..AttemptOptions::default()
+        },
+        ..PolicyGradientOptions::default()
     }
 }
 
-fn shaped() -> RlBuild {
-    RlBuild {
+fn policy_gradient(set: SetId, options: PolicyGradientOptions) -> BuildRequest {
+    BuildRequest::new(vec![set], ViewOptions::PolicyGradient(options))
+}
+
+fn request(set: SetId, rewards: RewardOptions) -> BuildRequest {
+    policy_gradient(set, options(rewards))
+}
+
+fn shaped() -> RewardOptions {
+    RewardOptions {
         reward_metrics: vec![("iou".into(), 0.75), ("feature_match".into(), 0.25)],
         fail_ceiling: Some(0.5),
         advantage: AdvantageKind::Standardised,
-        ..RlBuild::default()
+        ..RewardOptions::default()
     }
 }
 
@@ -115,10 +128,13 @@ fn packed_every_attempt_is_one_record_with_its_reward_group_and_rollout() {
     let (train, _) = ingest_attempts(&ctx, &scratch.0.join("export"));
     let built = build(
         &ctx,
-        &BuildRequest {
-            pack: true,
-            ..request(train, shaped())
-        },
+        &policy_gradient(
+            train,
+            PolicyGradientOptions {
+                pack: true,
+                ..options(shaped())
+            },
+        ),
     )
     .unwrap();
     // Three attempts, one record each, both actions of each supervised.
@@ -159,7 +175,7 @@ fn a_held_out_trial_is_refused_never_trained_on() {
 fn a_failed_attempt_without_a_configured_metric_stops_the_build_naming_it() {
     let (scratch, ctx) = context("pg-missing-metric");
     let (train, _) = ingest_attempts(&ctx, &scratch.0.join("export"));
-    let rl = RlBuild {
+    let rl = RewardOptions {
         reward_metrics: vec![("chamfer".into(), 1.0)],
         ..shaped()
     };
@@ -171,41 +187,17 @@ fn a_failed_attempt_without_a_configured_metric_stops_the_build_naming_it() {
 }
 
 #[test]
-fn reward_options_belong_to_the_policy_gradient_view_alone() {
+fn a_fail_ceiling_without_a_metric_to_bound_is_refused() {
     let (scratch, ctx) = context("pg-options");
     let (train, _) = ingest_attempts(&ctx, &scratch.0.join("export"));
-    let wrong_view = BuildRequest {
-        rl: shaped(),
-        split_seed: None,
-        history: Default::default(),
-        pass_curation: Default::default(),
-        base: None,
-        ..sft_request(train.clone())
-    };
-    let error = build(&ctx, &wrong_view).unwrap_err().to_string();
-    assert!(error.contains("--reward-metric"), "{error}");
-    let ceiling_alone = RlBuild {
+    let ceiling_alone = RewardOptions {
         fail_ceiling: Some(0.5),
-        ..RlBuild::default()
+        ..RewardOptions::default()
     };
-    let error = build(&ctx, &request(train.clone(), ceiling_alone))
+    let error = build(&ctx, &request(train, ceiling_alone))
         .unwrap_err()
         .to_string();
     assert!(error.contains("--fail-ceiling"), "{error}");
-    // Training only sampled tokens is a policy-gradient setting too.
-    let sampled_elsewhere = BuildRequest {
-        rl: RlBuild {
-            sampled_only: true,
-            ..RlBuild::default()
-        },
-        split_seed: None,
-        history: Default::default(),
-        pass_curation: Default::default(),
-        base: None,
-        ..sft_request(train)
-    };
-    let error = build(&ctx, &sampled_elsewhere).unwrap_err().to_string();
-    assert!(error.contains("--sampled-only"), "{error}");
 }
 
 const WHY: &str = "a check failed: python3 -m unittest tests.hidden (exit 1)";
@@ -247,11 +239,17 @@ fn the_cliff_group_is_distilled_with_the_verifiers_reason_and_the_graded_group_k
 {
     let (scratch, ctx) = context("pg-cliff");
     let (train, _) = ingest_cliff(&ctx, &scratch.0.join("export"));
-    let rl = RlBuild {
-        cliff_distill: true,
-        ..RlBuild::default()
-    };
-    let built = build(&ctx, &request(train, rl)).unwrap();
+    let built = build(
+        &ctx,
+        &policy_gradient(
+            train,
+            PolicyGradientOptions {
+                cliff_distill: true,
+                ..options(RewardOptions::default())
+            },
+        ),
+    )
+    .unwrap();
     assert_eq!(built.view, "policy-gradient");
     let kinds: Vec<(String, &str, bool)> = built
         .groups
@@ -291,9 +289,14 @@ fn the_self_distill_view_takes_every_attempt_and_keeps_the_exam_sealed() {
     let (scratch, ctx) = context("pg-self-distill");
     let (train, mixed) = ingest_cliff(&ctx, &scratch.0.join("export"));
     // The passed attempt carries no reason and no reference: it has nothing to show a teacher.
-    let request = |set| BuildRequest {
-        view: ViewName::SelfDistill,
-        ..request(set, RlBuild::default())
+    let request = |set| {
+        BuildRequest::new(
+            vec![set],
+            ViewOptions::SelfDistill(AttemptOptions {
+                graded: sft_options().graded,
+                ..AttemptOptions::default()
+            }),
+        )
     };
     let built = build(&ctx, &request(train)).unwrap();
     assert_eq!(built.view, "self-distill");
@@ -311,32 +314,6 @@ fn the_self_distill_view_takes_every_attempt_and_keeps_the_exam_sealed() {
 
     let refused = build(&ctx, &request(mixed)).unwrap_err();
     assert!(refused.to_string().contains("leakage"), "{refused}");
-}
-
-#[test]
-fn cliff_distillation_belongs_to_the_policy_gradient_view_alone() {
-    let (scratch, ctx) = context("pg-cliff-refused");
-    let (train, _) = ingest_cliff(&ctx, &scratch.0.join("export"));
-    let rl = RlBuild {
-        cliff_distill: true,
-        ..RlBuild::default()
-    };
-    let wrong = BuildRequest {
-        view: ViewName::SelfDistill,
-        ..request(train.clone(), rl.clone())
-    };
-    assert!(build(&ctx, &wrong)
-        .unwrap_err()
-        .to_string()
-        .contains("--cliff-distill"));
-    let sft = BuildRequest {
-        view: ViewName::SftStep,
-        ..request(train, rl)
-    };
-    assert!(build(&ctx, &sft)
-        .unwrap_err()
-        .to_string()
-        .contains("--cliff-distill"));
 }
 
 /// Practice material staging the fixture's task (content digest `d1`, as
@@ -380,14 +357,17 @@ fn shaped_partial_credits_a_failure_above_its_tasks_naive_floor() {
     )
     .unwrap();
     let train = done.train_set.unwrap();
-    let rl = RlBuild {
+    let rl = RewardOptions {
         reward: RewardPreset::ShapedPartial,
-        ..RlBuild::default()
+        ..RewardOptions::default()
     };
-    let floored = BuildRequest {
-        practice: vec![practice_with_floor(&scratch.0.join("practice"), 0.5)],
-        ..request(train.clone(), rl.clone())
-    };
+    let floored = request(
+        train.clone(),
+        RewardOptions {
+            practice: vec![practice_with_floor(&scratch.0.join("practice"), 0.5)],
+            ..rl.clone()
+        },
+    );
     let built = build(&ctx, &floored).unwrap();
     let group = &built.groups[0];
     let reward = |name: &str| {
@@ -438,10 +418,10 @@ fn shaped_partial_credits_a_failure_above_its_tasks_naive_floor() {
     assert!(credit.sources.is_empty());
     assert_eq!(credit.groups_without_floor, 1);
 
-    let mixed = RlBuild {
+    let mixed = RewardOptions {
         reward: RewardPreset::ShapedPartial,
         reward_metrics: vec![("iou".into(), 1.0)],
-        ..RlBuild::default()
+        ..RewardOptions::default()
     };
     let error = build(&ctx, &request(train, mixed)).unwrap_err().to_string();
     assert!(error.contains("shaped-partial"), "{error}");

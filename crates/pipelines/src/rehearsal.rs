@@ -51,7 +51,7 @@ use splinter_knowledge::tasks::{DEFAULT_REPAIRS, DEFAULT_REQUEST_DEADLINE};
 use splinter_model::local::GREEDY_SAMPLING;
 use splinter_store::tasks::{TaskEntry, TaskSet, TaskSetId};
 
-use crate::datasets::{build, BuildRequest, Built, ViewName, VoiceBuild};
+use crate::datasets::{build, BuildRequest, Built, ViewOptions};
 use crate::release::{anchor, arm};
 use crate::solving::{solve_tasks, SamplingChoice, SolveRequest, Solved};
 use crate::tasks::remaining;
@@ -305,31 +305,7 @@ pub fn rehearse_on(
     )?;
     let dataset = build(
         ctx,
-        &BuildRequest {
-            sets: vec![solved.experience_set.clone()],
-            view: ViewName::Rehearsal,
-            strip: None,
-            min_strength: None,
-            system_prompt: None,
-            export_only: false,
-            limit: None,
-            voice: VoiceBuild::default(),
-            max_block: None,
-            pack: false,
-            split_over_block: false,
-            control: Default::default(),
-            serialise_calls: false,
-            only_actions: None,
-            roles: None,
-            images: false,
-            rl: Default::default(),
-            transition: Default::default(),
-            practice: Vec::new(),
-            split_seed: None,
-            history: Default::default(),
-            pass_curation: Default::default(),
-            base: None,
-        },
+        &BuildRequest::new(vec![solved.experience_set.clone()], ViewOptions::Rehearsal),
     )?;
     Ok(Rehearsed {
         seed: request.seed,

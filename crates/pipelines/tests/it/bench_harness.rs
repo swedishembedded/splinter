@@ -21,13 +21,14 @@ use crate::common;
 use std::fs;
 use std::path::{Path, PathBuf};
 
-use common::bench::{context, sft_request, NO_OPTIONS};
+use common::bench::{context, sft_options, sft_request, sft_request_with, NO_OPTIONS};
 use serde_json::{json, Value};
 use splinter_data::Exclusion;
 use splinter_orchestrator::Context;
 use splinter_pipelines::bench::artifact::sha256_hex;
 use splinter_pipelines::bench::ingest_bench_trials;
-use splinter_pipelines::datasets::build;
+use splinter_pipelines::datasets::{build, BuildRequest};
+use splinter_store::experiences::SetId;
 
 /// One conversation of a harness trial.
 struct Conv {
@@ -429,9 +430,7 @@ fn a_dataset_can_be_built_from_the_conversations_of_chosen_roles_and_image_conve
     assert_eq!(all.records, 4);
     assert_eq!(all.excluded.get(&Exclusion::ShownImages), Some(&1));
 
-    let mut request = sft_request(set.clone());
-    request.roles = Some(vec!["specifier".into()]);
-    let only = build(&ctx, &request).unwrap();
+    let only = build(&ctx, &with_roles(set.clone(), "specifier")).unwrap();
     assert_eq!(only.records, 2);
     assert_eq!(only.excluded.get(&Exclusion::RoleNotWanted), Some(&2));
     let text = fs::read_to_string(&only.path).unwrap();
@@ -442,8 +441,9 @@ fn a_dataset_can_be_built_from_the_conversations_of_chosen_roles_and_image_conve
 
     // Asking for the image role gets nothing: the reason is counted, never
     // silently dropped.
-    request.roles = Some(vec!["visual".into()]);
-    let visual = build(&ctx, &request).unwrap_err().to_string();
+    let visual = build(&ctx, &with_roles(set, "visual"))
+        .unwrap_err()
+        .to_string();
     assert!(visual.contains("ShownImages: 1"), "{visual}");
 }
 
@@ -484,8 +484,16 @@ fn a_role_filter_never_selects_a_conversation_whose_role_is_unknown() {
         .unwrap()
         .train_set
         .unwrap();
-    let mut request = sft_request(set);
-    request.roles = Some(vec!["specifier".into()]);
-    let refused = build(&ctx, &request).unwrap_err().to_string();
+    let refused = build(&ctx, &with_roles(set, "specifier"))
+        .unwrap_err()
+        .to_string();
     assert!(refused.contains("RoleNotWanted: 2"), "{refused}");
+}
+
+/// The sft-step build of `set` that keeps only the conversations `role`
+/// answered.
+fn with_roles(set: SetId, role: &str) -> BuildRequest {
+    let mut options = sft_options();
+    options.filters.roles = vec![role.into()];
+    sft_request_with(set, options)
 }

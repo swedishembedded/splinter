@@ -63,7 +63,7 @@ pub struct Tuning {
     /// measured; `None` sizes the row to the longest record. Set, a record
     /// longer than it is named before any device is claimed and the run does
     /// not start. A dataset built for the run leaves such records out when
-    /// it is built with the same bound ([`crate::datasets::BuildRequest::max_block`]).
+    /// it is built with the same bound ([`crate::datasets::OutputOptions::block`]).
     pub max_block: Option<u32>,
     /// Passes over the records the step budget is sized to when the steps
     /// are not named; `None` is [`super::MAX_PASSES`].

@@ -48,7 +48,7 @@ use splinter_knowledge::session::{SessionView, Speaker};
 use splinter_store::tasks::{TaskEntry, TaskSet};
 
 use crate::curriculum::teacher::{teach, TeachRequest};
-use crate::datasets::{project_with, BuildRequest, ViewName, VoiceBuild};
+use crate::datasets::{project_with, BuildRequest, GradedOptions, OutputOptions, ViewOptions};
 use crate::variants::{generate_variants, VariantsRequest};
 use splinter_orchestrator::context::Context;
 use splinter_orchestrator::error::OrchestratorError;
@@ -480,28 +480,11 @@ fn teach_records(
         ctx,
         &BuildRequest {
             sets: vec![taught.solve.experience_set],
-            view: ViewName::SftFinal,
-            strip: None,
-            min_strength: Some(request.min_strength),
-            system_prompt: request.system.map(str::to_string),
-            export_only: false,
-            limit: None,
-            voice: VoiceBuild::default(),
-            max_block: None,
-            pack: false,
-            split_over_block: false,
-            control: Default::default(),
-            serialise_calls: false,
-            only_actions: None,
-            roles: None,
-            images: false,
-            rl: Default::default(),
-            transition: Default::default(),
-            practice: Vec::new(),
-            split_seed: None,
-            history: Default::default(),
-            pass_curation: Default::default(),
-            base: None,
+            view: ViewOptions::SftFinal(GradedOptions::at_least(request.min_strength)),
+            output: OutputOptions {
+                system_prompt: request.system.map(str::to_string),
+                ..OutputOptions::default()
+            },
         },
     )?;
     let mut records: HashMap<ClaimId, Vec<Record>> = HashMap::new();

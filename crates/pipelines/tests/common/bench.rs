@@ -22,7 +22,7 @@ use splinter_core::model_ref::ModelRef;
 use splinter_orchestrator::Context;
 use splinter_pipelines::bench::artifact::sha256_hex;
 use splinter_pipelines::bench::IngestOptions;
-use splinter_pipelines::datasets::{BuildRequest, ViewName, VoiceBuild};
+use splinter_pipelines::datasets::{BuildRequest, GradedOptions, SftStepOptions, ViewOptions};
 use splinter_store::experiences::SetId;
 
 use super::{config, Scratch};
@@ -35,32 +35,23 @@ pub fn context(test: &str) -> (Scratch, Context) {
     (scratch, ctx)
 }
 
-pub fn sft_request(set: SetId) -> BuildRequest {
-    BuildRequest {
-        sets: vec![set],
-        view: ViewName::SftStep,
-        strip: None,
-        min_strength: Some(Strength::Executable),
-        system_prompt: None,
-        export_only: false,
-        limit: None,
-        voice: VoiceBuild::default(),
-        max_block: None,
-        pack: false,
-        split_over_block: false,
-        control: Default::default(),
-        serialise_calls: false,
-        only_actions: None,
-        roles: None,
-        images: false,
-        rl: Default::default(),
-        transition: Default::default(),
-        practice: Vec::new(),
-        split_seed: None,
-        history: Default::default(),
-        pass_curation: Default::default(),
-        base: None,
+/// The sft-step options the benchmark specs build with: decisions an
+/// executed check made, every other option at its default.
+pub fn sft_options() -> SftStepOptions {
+    SftStepOptions {
+        graded: GradedOptions::at_least(Strength::Executable),
+        ..SftStepOptions::default()
     }
+}
+
+/// A build of `set` through the sft-step view with `options`.
+pub fn sft_request_with(set: SetId, options: SftStepOptions) -> BuildRequest {
+    BuildRequest::new(vec![set], ViewOptions::SftStep(options))
+}
+
+/// A build of `set` through the sft-step view with [`sft_options`].
+pub fn sft_request(set: SetId) -> BuildRequest {
+    sft_request_with(set, sft_options())
 }
 
 pub const NO_OPTIONS: IngestOptions = IngestOptions { assume_set: None };
