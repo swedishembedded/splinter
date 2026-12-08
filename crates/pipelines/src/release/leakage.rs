@@ -27,7 +27,8 @@ use splinter_core::digest::Digest;
 use splinter_knowledge::tasks::dedup::Seen;
 use splinter_knowledge::tasks::{DEFAULT_MAX_OVERLAP, DEFAULT_SHINGLE_WORDS};
 
-use crate::release::probe::{split_records, Suite};
+use crate::release::probe::Suite;
+use crate::train::split_records;
 use crate::train::Candidate;
 use splinter_orchestrator::context::Context;
 use splinter_orchestrator::error::{io, OrchestratorError};

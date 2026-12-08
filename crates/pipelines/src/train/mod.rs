@@ -79,7 +79,7 @@ pub use identified::train_identified;
 use keep::{keep_candidate, Finished, Outcome};
 pub use pairs::feedback_weights;
 pub use recipe::{Reached, Recipe, RecipeReading};
-pub(crate) use records::carries_reasoning;
+pub(crate) use records::{carries_reasoning, split_records};
 use records::{combine, concatenate};
 use rehearsal::{prepare_rehearsal, RehearsalSplit};
 pub use rehearsal::{RehearsalPlan, Rehearse, REHEARSAL_FILE};
@@ -104,7 +104,6 @@ use splinter_model::train::{Trained, TrainedFeedback, TrainedPreference};
 use splinter_model::{LocalWeights, ModelSelection, PolicyError};
 
 use crate::datasets::{examples_in, record_dataset_lineage, resolve_dataset};
-use crate::release::probe::split_records;
 use splinter_core::model_ref::ModelRef;
 use splinter_core::release::ReleaseId;
 use splinter_orchestrator::context::{Context, PolicyPin};

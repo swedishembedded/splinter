@@ -7,11 +7,15 @@
 // an email to info@swedishembedded.com.
 
 //! The dataset files a training run reads: the run's datasets concatenated
-//! into one record file, and whether its records carry step reasoning (which
-//! trains the model for thinking mode).
+//! into one record file, their records split as training splits them, and
+//! whether its records carry step reasoning (which trains the model for
+//! thinking mode).
 
 use std::path::{Path, PathBuf};
 
+use splinter_core::dataset::DatasetId;
+use splinter_data::holdout::holdout_split_records;
+use splinter_orchestrator::context::Context;
 use splinter_orchestrator::error::{io, OrchestratorError};
 
 use super::TrainPlan;
@@ -27,6 +31,32 @@ pub(crate) fn carries_reasoning(path: &Path) -> Result<bool, OrchestratorError> 
         }
     }
     Ok(false)
+}
+
+/// The records of `datasets`, concatenated in order, split as training
+/// splits them: `(trained on, held out)`. A record is a non-blank line.
+pub(crate) fn split_records(
+    ctx: &Context,
+    datasets: &[DatasetId],
+) -> Result<(Vec<String>, Vec<String>), OrchestratorError> {
+    let mut records = Vec::new();
+    for id in datasets {
+        let stored = ctx.datasets().get(id)?;
+        let text = std::fs::read_to_string(&stored.path).map_err(io(&stored.path))?;
+        records.extend(
+            text.lines()
+                .map(str::trim)
+                .filter(|line| !line.is_empty())
+                .map(str::to_string),
+        );
+    }
+    Ok(match holdout_split_records(&records)? {
+        Some((train, held_out)) => (
+            train.into_iter().cloned().collect(),
+            held_out.into_iter().cloned().collect(),
+        ),
+        None => (records, Vec::new()),
+    })
 }
 
 /// `plan`'s datasets concatenated in order into one file in its directory.

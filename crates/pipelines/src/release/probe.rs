@@ -53,7 +53,6 @@ use splinter_core::concurrency::{fan_out, fan_out_blocking};
 use splinter_core::dataset::DatasetId;
 use splinter_core::digest::Digest;
 use splinter_core::experience::{Environment, Experience, ExperienceId, Provenance, Task};
-use splinter_data::holdout::holdout_split_records;
 use splinter_eval::gate::{AgenticConfig, SuiteSummary};
 use splinter_eval::paired::PairedOutcome;
 use splinter_eval::verifiers::Strongest;
@@ -64,11 +63,12 @@ use splinter_store::decision::decide;
 
 use crate::graded::Probe;
 use crate::release::agentic;
+use crate::train::split_records;
 use crate::variants::stored_variants;
 use crate::verify::{verifiers_for, Judge, Use};
 use splinter_core::model_ref::ModelRef;
 use splinter_orchestrator::context::Context;
-use splinter_orchestrator::error::{io, OrchestratorError};
+use splinter_orchestrator::error::OrchestratorError;
 
 /// Why a task was left out of a suite: it is not solved closed-book.
 pub const NOT_CLOSED_BOOK: &str = "not_closed_book";
@@ -175,32 +175,6 @@ impl Suite {
             self.tasks.push(task);
         }
     }
-}
-
-/// The records of `datasets`, concatenated in order, split as training
-/// splits them: `(trained on, held out)`. A record is a non-blank line.
-pub(crate) fn split_records(
-    ctx: &Context,
-    datasets: &[DatasetId],
-) -> Result<(Vec<String>, Vec<String>), OrchestratorError> {
-    let mut records = Vec::new();
-    for id in datasets {
-        let stored = ctx.datasets().get(id)?;
-        let text = std::fs::read_to_string(&stored.path).map_err(io(&stored.path))?;
-        records.extend(
-            text.lines()
-                .map(str::trim)
-                .filter(|line| !line.is_empty())
-                .map(str::to_string),
-        );
-    }
-    Ok(match holdout_split_records(&records)? {
-        Some((train, held_out)) => (
-            train.into_iter().cloned().collect(),
-            held_out.into_iter().cloned().collect(),
-        ),
-        None => (records, Vec::new()),
-    })
 }
 
 /// The held-out suite of `datasets`, named `name`.
