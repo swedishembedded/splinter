@@ -397,7 +397,7 @@ impl ServedHost {
         let running = self.running()?;
         self.adopt(&running, policy)?;
         let ctx = handle(&running).context();
-        let reference = splinter_pipelines::release::arm_on(
+        let reference = splinter_orchestrator::model_ref::arm_on(
             ctx.config(),
             &self.settings.base,
             policy.adapter.as_deref(),

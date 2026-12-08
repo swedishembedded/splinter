@@ -52,12 +52,13 @@ use splinter_model::local::GREEDY_SAMPLING;
 use splinter_store::tasks::{TaskEntry, TaskSet, TaskSetId};
 
 use crate::datasets::{build, BuildRequest, Built, ViewOptions};
-use crate::release::{anchor, arm};
+use crate::release::anchor;
 use crate::solving::{solve_tasks, SamplingChoice, SolveRequest, Solved};
 use crate::tasks::remaining;
 use crate::verify::{verify_set, Grading, Verified};
 use splinter_orchestrator::context::Context;
 use splinter_orchestrator::error::OrchestratorError;
+use splinter_orchestrator::model_ref::arm;
 
 /// The share of a supervised run's training draws the rehearsed records
 /// take when a run with a persona names none: a quarter, as the replay of

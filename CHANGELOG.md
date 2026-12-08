@@ -25,6 +25,7 @@ What is versioned: the `splinter` command line and its machine configuration fil
 - `is_human_guided`, which reads a Harbor trial's `result.json`, is `splinter_sdk::harbor::is_human_guided` (it was `splinter_sdk::arm_compare::is_human_guided`).
 - `Probe`, what a model answered to one task and how it was graded, is `splinter_sdk::graded::Probe` (it was `splinter_sdk::release::probe::Probe`).
 - `policy_label`, `release_of_label` and `BASE_POLICY`, the label an experience's provenance records its policy under, are in `splinter_sdk::policy_used` (they were in `splinter_sdk::curriculum`).
+- `arm` and `arm_on`, the reference of a base with an adapter at the policy's context, are in `splinter_sdk::model_ref` (they were in `splinter_sdk::release`).
 
 ## [0.4.0] - 2026-12-05
 

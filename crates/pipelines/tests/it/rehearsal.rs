@@ -40,10 +40,11 @@ use splinter_core::rng::Seed;
 use splinter_knowledge::rehearsal::{form_tasks, GENERAL_BRIEF};
 use splinter_knowledge::tasks::dedup::Seen;
 use splinter_knowledge::tasks::{DEFAULT_MAX_OVERLAP, DEFAULT_SHINGLE_WORDS};
+use splinter_orchestrator::model_ref::arm;
 use splinter_orchestrator::runs::record;
 use splinter_orchestrator::{Context, OrchestratorError};
 use splinter_pipelines::rehearsal::{rehearse, RehearseRequest, FORM_SHARE};
-use splinter_pipelines::release::{anchor, arm};
+use splinter_pipelines::release::anchor;
 use splinter_pipelines::train::{
     train_recorded, Candidate, Rehearse, TrainRequest, Trainer, Tuning, DEFAULT_REPLAY_FRACTION,
 };

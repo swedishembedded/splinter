@@ -314,7 +314,7 @@ fn the_arms_of_an_exam_have_the_policys_context() {
     let mut limited = config();
     limited.policy_context_tokens = Some(8192);
     let context_of = |config: &Config, adapter: Option<&std::path::Path>| match resolve(
-        &splinter_pipelines::release::arm(config, adapter),
+        &splinter_orchestrator::model_ref::arm(config, adapter),
         config,
         false,
         None,

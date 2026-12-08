@@ -35,11 +35,12 @@ use super::stance::{self, Held};
 use crate::graded::Probe;
 use crate::release::probe::Suite;
 use crate::release::serve::{self, ServeCheck};
-use crate::release::{anchor, arm_on, grade_arm, leakage, manifest, release_terms, Asked, Graded};
+use crate::release::{anchor, grade_arm, leakage, manifest, release_terms, Asked, Graded};
 use crate::train::Candidate;
 use splinter_model::local::{load_source, resolve_base};
 use splinter_orchestrator::context::Context;
 use splinter_orchestrator::error::OrchestratorError;
+use splinter_orchestrator::model_ref::arm_on;
 use std::time::Duration;
 
 /// Passes out of measured among the answers of one suite; none when the

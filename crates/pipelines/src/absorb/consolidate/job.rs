@@ -48,11 +48,11 @@ use crate::absorb::kit::{ClaimKit, Live};
 use crate::absorb::sealed::SealedProbes;
 use crate::rehearsal::records_at_share;
 use crate::rehearsal::{rehearse_on, RehearseRequest, Rehearsed};
-use crate::release::arm_on;
 use crate::train::{
     auto_records_per_step, plan_training, ModelCheckpoint, Rehearse, TrainRequest, Trainer, Tuning,
     DEFAULT_FULL_LEARNING_RATE, DEFAULT_LORA_RANK,
 };
+use splinter_orchestrator::model_ref::arm_on;
 
 /// How a consolidation is carried out, whichever command asks for it.
 #[derive(Clone, Debug, Serialize)]

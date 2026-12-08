@@ -22,6 +22,28 @@ use splinter_model::{LocalWeights, ModelSelection, RemoteModel};
 
 use crate::config::Config;
 
+/// The reference of the configured base with `adapter`, as the release gate
+/// and every stage that asks a candidate name it: an absolute `local:`
+/// checkpoint, so a caller holding a model for it (a test's scripted one) can
+/// hand it in under the same reference.
+#[must_use]
+pub fn arm(config: &Config, adapter: Option<&Path>) -> ModelRef {
+    arm_on(config, &config.policy_base, adapter)
+}
+
+/// [`arm`] on `base`, the base of the generation a policy is in: the
+/// configured base in generation 0, a consolidated checkpoint after.
+#[must_use]
+pub fn arm_on(config: &Config, base: &Path, adapter: Option<&Path>) -> ModelRef {
+    let base = std::path::absolute(base).unwrap_or_else(|_| base.to_path_buf());
+    ModelRef::Local {
+        checkpoint: base.display().to_string(),
+        adapter: adapter.map(|a| a.display().to_string()),
+        // An arm is the policy's base, so it is asked at the policy's context.
+        context_tokens: config.policy_context_tokens,
+    }
+}
+
 /// What a policy alias was resolved to: the base its release's generation
 /// sits on (`None` is the configured base) and the adapter of the release
 /// (`None` before any release, and for a consolidation, which is the base

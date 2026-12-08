@@ -37,7 +37,8 @@ use crate::absorb::gate::{claim_suites, served_sample, tallies};
 use crate::absorb::kit::{ClaimKit, Live};
 use crate::release::probe::Suite;
 use crate::release::serve::{self, ServeCheck};
-use crate::release::{anchor, arm_on, grade_arm, leakage, Asked, Graded};
+use crate::release::{anchor, grade_arm, leakage, Asked, Graded};
+use splinter_orchestrator::model_ref::arm_on;
 
 /// What the checkpoint is decided on.
 pub(super) struct Decision<'a> {

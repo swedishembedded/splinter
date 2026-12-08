@@ -27,7 +27,7 @@ use super::{
     combine, plan_training, record_seed, trainable, trainer_error, TrainPlan, TrainRequest,
     Trainer, Tuning, DEFAULT_LORA_RANK, DEFAULT_REPLAY_SHARE, REPLAY_FILE,
 };
-use crate::release::arm_on;
+use splinter_orchestrator::model_ref::arm_on;
 
 /// The peak learning rate a full fine-tune trains every weight at when none
 /// is given: a tenth of a LoRA's, two orders below what moves an adapter,

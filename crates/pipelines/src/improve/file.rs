@@ -56,10 +56,10 @@ use splinter_store::tasks::TaskSetId;
 
 use super::{training_seconds, Evaluation, ImprovementExperiment, InterventionSpec, ProtocolSpec};
 use crate::curriculum::frontier::PassAtK;
-use crate::release::arm;
 use crate::train::load_candidate;
 use splinter_orchestrator::context::Context;
 use splinter_orchestrator::error::OrchestratorError;
+use splinter_orchestrator::model_ref::arm;
 
 /// The fewest units an arm must be measured on, when the file names none.
 pub const DEFAULT_MIN_UNITS: usize = 4;

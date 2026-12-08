@@ -7,8 +7,8 @@
 
 use splinter_agent::solve::Model;
 use splinter_core::release::ReleaseId;
+use splinter_orchestrator::model_ref::arm;
 use splinter_orchestrator::Context;
-use splinter_pipelines::release::arm;
 use splinter_pipelines::train::Candidate;
 
 use super::super::repo::Mender;

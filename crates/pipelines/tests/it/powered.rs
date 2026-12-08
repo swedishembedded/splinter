@@ -30,13 +30,13 @@ use splinter_core::digest::Digest;
 use splinter_core::model_ref::ModelRef;
 use splinter_core::rng::Seed;
 use splinter_core::training::{CurvePoint, Selection, TrainingCurve};
+use splinter_orchestrator::model_ref::arm;
 use splinter_orchestrator::Context;
 use splinter_pipelines::checkpoints::{select, SelectRequest};
 use splinter_pipelines::exam_set::{create, ExamSet, ExamSetRequest, Role};
 use splinter_pipelines::powered::{
     run, ArmChoice, Powered, PoweredRequest, BASE, CANDIDATE, PERSONA, PROMPTED,
 };
-use splinter_pipelines::release::arm;
 use splinter_pipelines::reserve::{reserve, ReserveRequest};
 use splinter_pipelines::sources::{add, SourceTarget};
 use splinter_pipelines::train::{

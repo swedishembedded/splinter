@@ -40,13 +40,13 @@ use crate::datasets::DEFAULT_MIN_STRENGTH;
 use crate::policy_used::PolicyUsed;
 use crate::rehearsal::records_at_share;
 use crate::rehearsal::{rehearse_on, RehearseRequest};
-use crate::release::arm_on;
 use crate::train::{
     auto_records_per_step, load_candidate, train_recorded, train_recorded_as, Candidate, Rehearse,
     TrainRequest, Trainer, Tuning,
 };
 use crate::verify::adopt_judge;
 use splinter_knowledge::claims::coverage::Subject;
+use splinter_orchestrator::model_ref::arm_on;
 
 mod generations;
 

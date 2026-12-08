@@ -263,7 +263,7 @@ impl Proposer {
             steering.accuracy,
             budget.max_calls,
         );
-        let policy = splinter_sdk::release::arm_on(ctx.config(), &self.base, adapter);
+        let policy = splinter_sdk::model_ref::arm_on(ctx.config(), &self.base, adapter);
         let mut seen = Seen::new(DEFAULT_SHINGLE_WORDS, DEFAULT_MAX_OVERLAP);
         // The instructions held, with the section each came from.
         let mut shown: Vec<(Option<String>, String)> = Vec::new();

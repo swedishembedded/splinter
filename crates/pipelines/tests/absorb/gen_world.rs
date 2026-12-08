@@ -27,8 +27,8 @@ use splinter_core::digest::Digest;
 use splinter_core::release::ReleaseId;
 use splinter_core::training::Regime;
 use splinter_model::train::{Trained, TrainedPreference};
+use splinter_orchestrator::model_ref::arm_on;
 use splinter_orchestrator::{Context, OrchestratorError};
-use splinter_pipelines::release::arm_on;
 use splinter_pipelines::train::{ModelCheckpoint, TrainPlan, Trainer};
 
 use crate::common::gate::{unscored, BASE_BYTES};

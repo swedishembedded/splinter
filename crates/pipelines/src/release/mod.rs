@@ -38,8 +38,6 @@ pub mod serve;
 pub(crate) use gating::{grade_arm, Asked, Graded};
 pub use listing::{list, rollback, ReleaseLine, ReleaseList, RolledBack};
 
-use std::path::Path;
-
 use splinter_core::digest::Digest;
 use splinter_core::terms::{combine_stated, Distribution, Terms};
 use splinter_model::selection::local_model_name;
@@ -48,32 +46,9 @@ use splinter_orchestrator::releases::{
 };
 
 use crate::train::Candidate;
-use splinter_core::model_ref::ModelRef;
 use splinter_core::training::TrainingSummary;
-use splinter_orchestrator::config::Config;
 use splinter_orchestrator::context::Context;
 use splinter_orchestrator::error::OrchestratorError;
-
-/// The reference the gate grades the configured base with `adapter`
-/// through: an absolute `local:` checkpoint, so a caller holding a model for
-/// it (a test's scripted one) can hand it in under the same reference.
-#[must_use]
-pub fn arm(config: &Config, adapter: Option<&Path>) -> ModelRef {
-    arm_on(config, &config.policy_base, adapter)
-}
-
-/// [`arm`] on `base`, the base of the generation a policy is in: the
-/// configured base in generation 0, a consolidated checkpoint after.
-#[must_use]
-pub fn arm_on(config: &Config, base: &Path, adapter: Option<&Path>) -> ModelRef {
-    let base = std::path::absolute(base).unwrap_or_else(|_| base.to_path_buf());
-    ModelRef::Local {
-        checkpoint: base.display().to_string(),
-        adapter: adapter.map(|a| a.display().to_string()),
-        // An arm is the policy's base, so it is asked at the policy's context.
-        context_tokens: config.policy_context_tokens,
-    }
-}
 
 /// The name the gate's interval seed is recorded under in a run.
 pub const GATE_INTERVAL_SEED: &str = "gate-interval";

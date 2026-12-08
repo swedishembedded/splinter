@@ -11,13 +11,13 @@ use std::sync::Arc;
 use serde_json::json;
 use splinter_agent::solve::Model;
 use splinter_core::model_ref::ModelRef;
+use splinter_orchestrator::model_ref::arm;
 use splinter_pipelines::absorb::stance::{
     StanceRequest, ACCEPT_INSTRUCTION, FACTS_BRIEF, HOLD_INSTRUCTION, UNKNOWABLE_BRIEF,
     YIELD_INSTRUCTION,
 };
 use splinter_pipelines::absorb::AbsorbRequest;
 use splinter_pipelines::abstain::UNKNOWABLE_TASK;
-use splinter_pipelines::release::arm;
 use std::path::PathBuf;
 
 use crate::behave::{self, turns, Behaviour};

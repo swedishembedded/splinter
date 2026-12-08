@@ -56,7 +56,6 @@ use crate::exam::{calibrate_judge, JudgeTrust};
 use crate::exam_set::{ExamSet, ExamTask};
 use crate::grouping::groups_of;
 use crate::judging::{hard_controls, reference};
-use crate::release::arm as arm_ref;
 use crate::release::probe::{answer_many, greedy};
 use crate::reserve::touched_blobs;
 use crate::train::{load_candidate, Candidate};
@@ -67,6 +66,7 @@ use splinter_core::rng::Seed;
 use splinter_core::role::{Role, RoleOverrides};
 use splinter_orchestrator::context::Context;
 use splinter_orchestrator::error::OrchestratorError;
+use splinter_orchestrator::model_ref::arm as arm_ref;
 use splinter_orchestrator::roles::assignments;
 use splinter_store::artifacts::ArtifactSpec;
 

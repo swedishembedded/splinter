@@ -17,10 +17,10 @@ use splinter_core::digest::Digest;
 use splinter_core::model_ref::ModelRef;
 use splinter_core::release::ReleaseId;
 use splinter_model::train::{Trained, TrainedPreference};
+use splinter_orchestrator::model_ref::arm;
 use splinter_orchestrator::{Context, OrchestratorError};
 use splinter_pipelines::absorb::stance::StanceRequest;
 use splinter_pipelines::absorb::AbsorbRequest;
-use splinter_pipelines::release::arm;
 use splinter_pipelines::train::{TrainPlan, Trainer};
 
 use crate::behave::{self, Behaviour};

@@ -45,7 +45,6 @@ use splinter_model::stats::{bootstrap_interval, sign_test, Interval};
 
 use crate::grouping::task_clusters;
 use crate::judging::{controls, reference, spaced};
-use crate::release::arm_on;
 use crate::release::probe::{answer_many, greedy, held_out, trained_tasks};
 use crate::retrieval::Retrieval;
 use crate::train::load_candidate;
@@ -55,6 +54,7 @@ use splinter_core::rng::Seed;
 use splinter_core::role::{Role, RoleOverrides};
 use splinter_orchestrator::context::Context;
 use splinter_orchestrator::error::OrchestratorError;
+use splinter_orchestrator::model_ref::arm_on;
 use splinter_orchestrator::releases::StoredRelease;
 use splinter_orchestrator::roles::assignments;
 

@@ -42,9 +42,9 @@ use splinter_eval::gate::GateConfig;
 use splinter_model::policy_gradient::TrainedPolicyGradient;
 use splinter_model::train::Trained;
 use splinter_model::train::TrainedPreference;
+use splinter_orchestrator::model_ref::arm;
 use splinter_orchestrator::{Context, OrchestratorError};
 use splinter_pipelines::datasets::store_dataset;
-use splinter_pipelines::release::arm;
 use splinter_pipelines::train::{
     train, Candidate, TrainPlan, TrainRequest, Trainer, Tuning, DEFAULT_REPLAY_FRACTION,
 };
