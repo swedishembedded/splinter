@@ -1,0 +1,26 @@
+{
+  "curation": {
+    "mode": "drop-step",
+    "policy": "no-repository-history"
+  },
+  "dataset": "blake3:785baddf2cba28eef5ed31baabf9090d8b6ed57d5d72aeb2cad174f5d0001ff0",
+  "excluded": {
+    "repository_history": 1
+  },
+  "format": "generic-feedback-v1",
+  "groups": [],
+  "objective": "feedback",
+  "records": 5,
+  "split": {
+    "rule": "seeded-stratified",
+    "seed": 10955458190676854849,
+    "strata": {
+      "firmware": 5
+    }
+  },
+  "tokens": {
+    "exact": 0,
+    "proxy": {}
+  },
+  "view": "feedback"
+}

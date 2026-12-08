@@ -1,0 +1,24 @@
+{
+  "curation": null,
+  "dataset": "blake3:8287156c1c05b0084f707e94b2d2947e1d72748a578b260d34f4a1c17d771336",
+  "excluded": {
+    "different_prompt": 1,
+    "over_limit": 3
+  },
+  "format": "generic-preference-v1",
+  "groups": [],
+  "objective": "preference",
+  "records": 1,
+  "split": {
+    "rule": "seeded-stratified",
+    "seed": 1687863239253032213,
+    "strata": {
+      "firmware": 1
+    }
+  },
+  "tokens": {
+    "exact": 0,
+    "proxy": {}
+  },
+  "view": "preference"
+}

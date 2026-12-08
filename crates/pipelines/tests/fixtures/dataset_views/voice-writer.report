@@ -1,0 +1,23 @@
+{
+  "curation": null,
+  "dataset": "blake3:f6e1ae6afb3a4f3e4981ae240cfd38336b4bbadc2e73c3163b95fa4d2e5f8355",
+  "excluded": {
+    "over_limit": 2
+  },
+  "format": "generic-messages-v2",
+  "groups": [],
+  "objective": "sft",
+  "records": 1,
+  "split": {
+    "rule": "seeded-stratified",
+    "seed": 12615508044239446438,
+    "strata": {
+      "unknown": 1
+    }
+  },
+  "tokens": {
+    "exact": 0,
+    "proxy": {}
+  },
+  "view": "voice"
+}

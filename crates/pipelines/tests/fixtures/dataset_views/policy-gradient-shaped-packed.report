@@ -1,0 +1,94 @@
+{
+  "curation": null,
+  "dataset": "blake3:597d5313987f9362d54adba64ae9e59b7064c7f3e93f0a5199668134ad8ca3dd",
+  "excluded": {},
+  "format": "generic-messages-v2",
+  "groups": [
+    {
+      "digest": "d1",
+      "distilled": false,
+      "kind": "graded",
+      "policy": "qwen-27b",
+      "signal": true,
+      "task": "org/books",
+      "trials": [
+        {
+          "completion_tokens": 5,
+          "conversations": 1,
+          "cost": 15,
+          "reward": 0.25,
+          "trial": "f1",
+          "written": true
+        },
+        {
+          "completion_tokens": 5,
+          "conversations": 1,
+          "cost": 15,
+          "reward": 0.25,
+          "trial": "f2",
+          "written": true
+        },
+        {
+          "completion_tokens": 5,
+          "conversations": 1,
+          "cost": 15,
+          "reward": 1.0,
+          "trial": "h1",
+          "written": true
+        },
+        {
+          "completion_tokens": 5,
+          "conversations": 1,
+          "cost": 15,
+          "reward": 1.0,
+          "trial": "p1",
+          "written": true
+        }
+      ],
+      "version": "2"
+    },
+    {
+      "digest": "d1",
+      "distilled": false,
+      "kind": "graded",
+      "policy": "qwen-27b",
+      "signal": true,
+      "task": "org/tools",
+      "trials": [
+        {
+          "completion_tokens": 5,
+          "conversations": 1,
+          "cost": 15,
+          "reward": 0.25,
+          "trial": "f3",
+          "written": true
+        },
+        {
+          "completion_tokens": 5,
+          "conversations": 1,
+          "cost": 15,
+          "reward": 1.0,
+          "trial": "p2",
+          "written": true
+        }
+      ],
+      "version": "2"
+    }
+  ],
+  "objective": "policy_gradient",
+  "records": 6,
+  "split": {
+    "rule": "seeded-stratified",
+    "seed": 14813855368153310323,
+    "strata": {
+      "firmware": 6
+    }
+  },
+  "tokens": {
+    "exact": 2,
+    "proxy": {
+      "context_reconstructed": 10
+    }
+  },
+  "view": "policy-gradient"
+}

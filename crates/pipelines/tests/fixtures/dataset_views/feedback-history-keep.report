@@ -1,0 +1,21 @@
+{
+  "curation": null,
+  "dataset": "blake3:8703792359884510ecd4685a6d93231b51bc80e8bcae86fb15a44803237d8eec",
+  "excluded": {},
+  "format": "generic-feedback-v1",
+  "groups": [],
+  "objective": "feedback",
+  "records": 6,
+  "split": {
+    "rule": "seeded-stratified",
+    "seed": 14813855368153310323,
+    "strata": {
+      "firmware": 6
+    }
+  },
+  "tokens": {
+    "exact": 0,
+    "proxy": {}
+  },
+  "view": "feedback"
+}

@@ -1,0 +1,21 @@
+{
+  "curation": null,
+  "dataset": "blake3:9be222c774a533d4a8378cad10a7c4658fd637b8987f4d71df70ff4652ed9928",
+  "excluded": {},
+  "format": "generic-messages-v2",
+  "groups": [],
+  "objective": "sft",
+  "records": 6,
+  "split": {
+    "rule": "seeded-stratified",
+    "seed": 14813855368153310323,
+    "strata": {
+      "firmware": 6
+    }
+  },
+  "tokens": {
+    "exact": 0,
+    "proxy": {}
+  },
+  "view": "transition"
+}

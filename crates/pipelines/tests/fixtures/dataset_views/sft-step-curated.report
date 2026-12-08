@@ -1,0 +1,28 @@
+{
+  "curation": {
+    "mode": "drop-step",
+    "policy": "no-repository-history"
+  },
+  "dataset": "blake3:f02d1c4b5a5cbc8e8e9e825e18fb19722203192a8bb96e811ec0d2311fa35562",
+  "excluded": {
+    "failed": 3,
+    "over_task_cap": 1,
+    "repository_history": 1
+  },
+  "format": "generic-messages-v2",
+  "groups": [],
+  "objective": "sft",
+  "records": 3,
+  "split": {
+    "rule": "seeded-stratified",
+    "seed": 3305787524010658303,
+    "strata": {
+      "firmware": 3
+    }
+  },
+  "tokens": {
+    "exact": 0,
+    "proxy": {}
+  },
+  "view": "sft-step"
+}

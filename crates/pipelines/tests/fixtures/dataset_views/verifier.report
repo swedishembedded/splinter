@@ -1,0 +1,23 @@
+{
+  "curation": null,
+  "dataset": "blake3:e8f321d7a610233593ab1d9fd8729cc4a0ee25e8c1b110fb8623a4ba1d88e5b7",
+  "excluded": {
+    "no_final_output": 6
+  },
+  "format": "generic-messages-v2",
+  "groups": [],
+  "objective": "classification",
+  "records": 3,
+  "split": {
+    "rule": "seeded-stratified",
+    "seed": 2215739819076275362,
+    "strata": {
+      "converse": 3
+    }
+  },
+  "tokens": {
+    "exact": 0,
+    "proxy": {}
+  },
+  "view": "verifier"
+}

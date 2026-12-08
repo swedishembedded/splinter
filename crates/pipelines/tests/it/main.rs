@@ -31,6 +31,7 @@ mod curriculum;
 mod dataset_curation;
 mod dataset_split;
 mod dataset_strata;
+mod dataset_views;
 mod doctor;
 mod exam;
 mod exam_set;

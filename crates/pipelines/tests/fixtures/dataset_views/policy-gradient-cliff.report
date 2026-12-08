@@ -1,0 +1,101 @@
+{
+  "curation": null,
+  "dataset": "blake3:522b33d641a28e5d881d3297c650d3f3f3db2d059b3130fa8cf92116b67a8bd3",
+  "excluded": {
+    "proxy_tokens": 10
+  },
+  "format": "generic-messages-v2",
+  "groups": [
+    {
+      "digest": "d1",
+      "distilled": false,
+      "kind": "graded",
+      "policy": "qwen-27b",
+      "signal": true,
+      "task": "org/books",
+      "trials": [
+        {
+          "baseline_only": true,
+          "completion_tokens": 5,
+          "conversations": 1,
+          "cost": 15,
+          "reward": 0.0,
+          "trial": "f1",
+          "written": true
+        },
+        {
+          "baseline_only": true,
+          "completion_tokens": 5,
+          "conversations": 1,
+          "cost": 15,
+          "reward": 0.0,
+          "trial": "f2",
+          "written": true
+        },
+        {
+          "baseline_only": true,
+          "completion_tokens": 5,
+          "conversations": 1,
+          "cost": 15,
+          "reward": 1.0,
+          "trial": "h1",
+          "written": true
+        },
+        {
+          "baseline_only": true,
+          "completion_tokens": 5,
+          "conversations": 1,
+          "cost": 15,
+          "reward": 1.0,
+          "trial": "p1",
+          "written": true
+        }
+      ],
+      "version": "2"
+    },
+    {
+      "digest": "d1",
+      "distilled": false,
+      "kind": "graded",
+      "policy": "qwen-27b",
+      "signal": true,
+      "task": "org/tools",
+      "trials": [
+        {
+          "baseline_only": true,
+          "completion_tokens": 5,
+          "conversations": 1,
+          "cost": 15,
+          "reward": 0.0,
+          "trial": "f3",
+          "written": true
+        },
+        {
+          "completion_tokens": 5,
+          "conversations": 1,
+          "cost": 15,
+          "reward": 1.0,
+          "trial": "p2",
+          "written": true
+        }
+      ],
+      "version": "2"
+    }
+  ],
+  "objective": "policy_gradient",
+  "records": 7,
+  "split": {
+    "rule": "seeded-stratified",
+    "seed": 14813855368153310323,
+    "strata": {
+      "firmware": 7
+    }
+  },
+  "tokens": {
+    "exact": 2,
+    "proxy": {
+      "context_reconstructed": 10
+    }
+  },
+  "view": "policy-gradient"
+}

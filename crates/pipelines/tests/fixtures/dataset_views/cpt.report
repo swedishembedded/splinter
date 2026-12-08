@@ -1,0 +1,21 @@
+{
+  "curation": null,
+  "dataset": "blake3:e75b0f8324b4d617d3a143ef9276a29f730982bb2ac2783fa5b2b76f690bc98e",
+  "excluded": {},
+  "format": "text-v1",
+  "groups": [],
+  "objective": "cpt",
+  "records": 3,
+  "split": {
+    "rule": "seeded-stratified",
+    "seed": 12615508044239446438,
+    "strata": {
+      "unknown": 3
+    }
+  },
+  "tokens": {
+    "exact": 0,
+    "proxy": {}
+  },
+  "view": "cpt"
+}

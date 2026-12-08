@@ -1,0 +1,23 @@
+{
+  "curation": null,
+  "dataset": "blake3:b062c80727880d8f3973e79964b3bd0a21e66963b8da74fdf71c3701e7a266c9",
+  "excluded": {
+    "no_action": 3
+  },
+  "format": "splinter-export-v1",
+  "groups": [],
+  "objective": "reward",
+  "records": 6,
+  "split": {
+    "rule": "seeded-stratified",
+    "seed": 14813855368153310323,
+    "strata": {
+      "firmware": 6
+    }
+  },
+  "tokens": {
+    "exact": 0,
+    "proxy": {}
+  },
+  "view": "outcome"
+}
