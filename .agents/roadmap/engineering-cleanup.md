@@ -56,11 +56,14 @@ exam_set and powered, bench and rl_build.
 
 - **SC-2 One intervention interface and one execution path (L).**
 - **SC-4** Split `splinter-pipelines` (M/L), the rest. `timeline` and `hub`
-  reach the crate's largest module cycle (timeline through
-  `release::predictive` and the dataset lineage of `dataset_ref`); each is a
-  crate once what it reaches is below it. The next single cuts that shrink
-  the cycle: `curriculum -> verify`, `bench -> episodes`, `solving ->
-  curriculum`. `sealed` and `experiment` move with SC-8.
+  reach no cycle but bench and rl_build's, yet read the crate's core (timeline the
+  predictive release and dataset lineage; hub bench, datasets, sealed,
+  set_import and train): as crates they would depend on
+  `splinter-pipelines`, a same-tier exception, and removing either would
+  touch as many files as it does now, so they stay modules. Left: the
+  two-module cycles absorb and claims (`absorb::generation`), exam_set and
+  powered, bench and rl_build (practice material read by both); `sealed`
+  and `experiment` move with SC-8.
 - **SC-6** The training-records contract copied by hand: a fixture sync check
   against brain's training-records fixtures and an ATIF fixture corpus from
   sven.
