@@ -35,7 +35,7 @@ use splinter_knowledge::tasks::VerifierKind;
 use super::grading::{item_kind, ungradable, JUDGE_ALONE};
 use super::TASK_FILE;
 use crate::execute::{write_json, Call, Execute, Outcome};
-use crate::judge_ops::{read_calibration, CALIBRATION_FILE, UNCALIBRATED_FILE};
+use crate::judge_ops::calibration_of;
 use crate::knowledge_ops::read_index;
 use crate::registry::{params, Contract, OperationSpec};
 use crate::tree::link;
@@ -102,10 +102,7 @@ fn judge_decides(view: Option<&std::path::Path>, min: f64) -> Result<(), String>
     let Some(view) = view else {
         return Err("no calibration is bound".into());
     };
-    if view.join(UNCALIBRATED_FILE).is_file() && !view.join(CALIBRATION_FILE).is_file() {
-        return Err("the judge was not calibrated".into());
-    }
-    let calibration = read_calibration(view)?;
+    let calibration = calibration_of(view)?.ok_or("the judge was not calibrated")?;
     let measured =
         |precision: Option<f64>| precision.map_or("unmeasured".to_owned(), |p| format!("{p:.2}"));
     let precise = |precision: Option<f64>| precision.is_some_and(|p| p >= min);

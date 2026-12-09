@@ -654,7 +654,7 @@ why = "the recipe compiler: the graph compiles each stage against the registry's
 [[allow.module_cycle]]
 crate = "splinter-factory"
 modules = ["judge_ops", "task_ops"]
-why = "the judge is measured by asking task_ops' answer operation (ANSWER, AnswerParams) and reading its attempts, and task_ops' answers and gradable tasks read the judge's calibration (CALIBRATION_FILE, read_calibration) and stop signal"
+why = "each operation reads the other's product: judge.calibrate is measured on answer.collect's attempts and refuses a judge that is the answering model (read_attempts, ANSWER, AnswerParams), while answer.collect and the gradable check hold their judge to judge.calibrate's calibration and the judge's own rules (calibration_of, same_model, DEADLINE_SECONDS)"
 
 [[allow.module_cycle]]
 crate = "splinter-factory"

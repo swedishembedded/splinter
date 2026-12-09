@@ -56,7 +56,7 @@ pub const CALIBRATE: &str = "judge.calibrate";
 
 /// The file a calibration is kept in: the product of `judge.calibrate`, and
 /// what a person's calibration is read from.
-pub(crate) const CALIBRATION_FILE: &str = "calibration.json";
+const CALIBRATION_FILE: &str = "calibration.json";
 
 /// What a stage whose labels fell short says instead of a calibration: the
 /// labels it had and the labels it needed. A judge with no calibration but
@@ -158,7 +158,7 @@ impl OperationSpec for Calibrate {
 /// `files/`, alone or in the directory bound. A view that holds more than one
 /// is refused: which of them a stage is held to is not for the order of a
 /// directory to say.
-pub(crate) fn read_calibration(view: &Path) -> Result<Calibration, String> {
+fn read_calibration(view: &Path) -> Result<Calibration, String> {
     let mut found: Vec<PathBuf> = [
         view.join(CALIBRATION_FILE),
         view.join("files").join(CALIBRATION_FILE),
@@ -465,6 +465,19 @@ fn calibration_problems(
             )
         })
         .collect()
+}
+
+/// The calibration a grader holds the judge at `view` to: `None` when the
+/// run could not calibrate it (its stage wrote [`UNCALIBRATED_FILE`] and no
+/// calibration), which abstains on both outcomes.
+///
+/// # Errors
+/// As [`read_calibration`].
+pub(crate) fn calibration_of(view: &Path) -> Result<Option<Calibration>, String> {
+    if view.join(UNCALIBRATED_FILE).is_file() && !view.join(CALIBRATION_FILE).is_file() {
+        return Ok(None);
+    }
+    read_calibration(view).map(Some)
 }
 
 /// Whether the roles `a` and `b` of `compiled` name one model: the same

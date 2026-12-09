@@ -46,7 +46,7 @@ use super::{attempt_file, read_attempts, source_store, Attempt, SOURCES_DIR, TAS
 use crate::execute::ModelRuntime;
 use crate::execute::{write_json, Call, Execute, Outcome, STOPPED};
 use crate::graph::CompiledPlan;
-use crate::judge_ops::{read_calibration, CALIBRATION_FILE, DEADLINE_SECONDS, UNCALIBRATED_FILE};
+use crate::judge_ops::{calibration_of, DEADLINE_SECONDS};
 use crate::knowledge_ops::read_index;
 use crate::plan::PlannedStage;
 use crate::registry::{params, Contract, OperationSpec};
@@ -207,10 +207,9 @@ fn calibrated_judge(
         .ok_or_else(|| format!("judge role {role} has no calibration bound: a judge's verdict stands only above the precision it was measured at"))?;
     // A judge the run could not calibrate abstains on both outcomes: none of
     // its verdicts stands, and none is asked of it.
-    if view.join(UNCALIBRATED_FILE).is_file() && !view.join(CALIBRATION_FILE).is_file() {
+    let Some(calibration) = calibration_of(view)? else {
         return Ok(None);
-    }
-    let calibration = read_calibration(view)?;
+    };
     let gated = CalibratedJudge::new(
         runtime.verifier(judge, p.deadline_seconds, abort)?,
         calibration,
