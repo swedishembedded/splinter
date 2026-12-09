@@ -659,12 +659,12 @@ why = "each operation reads the other's product: judge.calibrate is measured on 
 [[allow.module_cycle]]
 crate = "splinter-factory"
 modules = ["builtins", "champion", "describe", "resolve", "run"]
-why = "the controller: run executes what resolve pins and describe words, resolve reads the built-in registry and the champion, and builtins, champion and describe name run's operations and records (run::online, run::eval_answers, RunOrigin)"
+why = "the controller: run carries out the plan resolve pins and describe words, while the operations the controller runs itself live in run and are what resolve checks and describe words (run::built_in), what builtins registers (run::online::Online, run::eval_answers::Paired), and champion reads a finished run's recipe and origin as run records them (RECIPE_FILE, ORIGIN_FILE, RunOrigin)"
 
 [[allow.module_cycle]]
 crate = "splinter-pipelines"
 modules = ["absorb", "claims"]
-why = "absorb runs the extract and gate stages, and the claims ledger report says which absorb generation the default policy is in (absorb::generation::Generation, which needs absorb's claim kits and replay)"
+why = "absorb runs the extract and gate stages (claims::extract, gate), and the ledger report states each live claim against the generation the default policy is in: which base holds it (absorb::generation::Generation, the record of absorb's consolidations, read by status too)"
 
 [[allow.module_cycle]]
 crate = "splinter-lifecourse"
