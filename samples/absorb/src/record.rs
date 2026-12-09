@@ -36,6 +36,7 @@ use crate::session::{
     annotate, assess, converse, save, user_turns, Assessment, Recorded, Simulator, Style, Subject,
     NOISE_TOPICS,
 };
+use crate::subjects::subject_id;
 
 /// The record of the sessions made, beside the day directories.
 const INDEX: &str = "sessions/index.jsonl";
@@ -151,16 +152,6 @@ impl Chosen {
     /// statement is another and so is described by other terms).
     fn subject_id(&self, canary: bool) -> String {
         subject_id(&self.id, canary)
-    }
-}
-
-/// The subject a session of `fact` is annotated with.
-#[must_use]
-pub fn subject_id(fact: &str, canary: bool) -> String {
-    if canary {
-        format!("{fact}#canary")
-    } else {
-        fact.to_string()
     }
 }
 

@@ -19,7 +19,6 @@ use anyhow::Context as _;
 use serde::Serialize;
 
 use crate::facts::Manifest;
-use crate::record::subject_id;
 use crate::session::Recorded;
 
 /// The file's name under the output directory.
@@ -27,6 +26,16 @@ pub const FILE: &str = "subjects.jsonl";
 
 /// The index of recorded sessions, relative to the output directory.
 pub const INDEX: &str = "sessions/index.jsonl";
+
+/// The subject a session of `fact` is annotated with.
+#[must_use]
+pub fn subject_id(fact: &str, canary: bool) -> String {
+    if canary {
+        format!("{fact}#canary")
+    } else {
+        fact.to_string()
+    }
+}
 
 #[derive(Serialize)]
 struct Subject {
