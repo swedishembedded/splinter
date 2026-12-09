@@ -282,6 +282,128 @@ store = "datasets"
 timeline_dataset = "datasets"
 timeline_store = "datasets"
 
+[module_tiers.splinter-sandbox]
+order = [
+    "confinement", # what the kernel is asked to forbid a process
+    "processes",   # one bounded run of a program, its limits, runtimes and scratch
+    "seam",        # the sandbox seam: a code call, a command, their results
+    "sandboxes",   # the host, container and workspace sandboxes behind the seam
+    "environments",# an environment resolved to exactly what a solver works in
+]
+
+[module_tiers.splinter-sandbox.modules]
+landlock = "confinement"
+namespace = "confinement"
+seccomp = "confinement"
+job = "processes"
+limits = "processes"
+process = "processes"
+runtime = "processes"
+scratch = "processes"
+step = "processes"
+backend = "seam"
+container = "sandboxes"
+host = "sandboxes"
+workspace = "sandboxes"
+environment = "environments"
+
+[module_tiers.splinter-agent]
+order = [
+    "seams",        # what a model call is held to: limits, retries, budgets, tools, prompts
+    "solve",        # one task solved through sven, a typed call, a confined coding agent
+    "calls",        # the questions and agents built on them
+    "compositions", # what composes those: harness runs, forks of recorded attempts
+]
+
+[module_tiers.splinter-agent.modules]
+abort = "seams"
+budget = "seams"
+context = "seams"
+knowledge = "seams"
+limit = "seams"
+mcp_stdio = "seams"
+retry = "seams"
+run_code = "seams"
+system_prompt = "seams"
+teach = "seams"
+workspace_shell = "seams"
+solve = "solve"
+typed = "solve"
+work = "solve"
+blocking = "calls"
+chat = "calls"
+claim_judge = "calls"
+claims = "calls"
+converse = "calls"
+correction = "calls"
+critic = "calls"
+demonstration = "calls"
+forms = "calls"
+harness_edit = "calls"
+harness_work = "calls"
+judge = "calls"
+mapper = "calls"
+object_proposer = "calls"
+policy_endpoint = "calls"
+prompts = "calls"
+proposer = "calls"
+reasoning = "calls"
+repair = "calls"
+replay = "calls"
+schema_call = "calls"
+skill_planner = "calls"
+timed = "calls"
+tool_turn = "calls"
+voice = "calls"
+workspace_episode = "calls"
+attempt_harness = "compositions"
+fork_at = "compositions"
+harness_call = "compositions"
+harness_space = "compositions"
+
+[module_tiers.splinter-model]
+order = [
+    "terms",     # errors, references, request and result types, statistics
+    "endpoints", # the brain endpoints and what they report
+    "requests",  # what is asked of brain: training, answers, exams, measures
+    "servers",   # brain servers started, launched as a fleet, or used as the run's service
+]
+
+[module_tiers.splinter-model.modules]
+artifacts = "terms"
+distributed = "terms"
+error = "terms"
+fleet_tls = "terms"
+local = "terms"
+manifest = "terms"
+policy_gradient = "terms"
+precision = "terms"
+progress = "terms"
+seed = "terms"
+stats = "terms"
+train = "terms"
+device = "endpoints"
+embed = "endpoints"
+endpoint = "endpoints"
+revision = "endpoints"
+selection = "endpoints"
+speech = "endpoints"
+answer = "requests"
+capabilities = "requests"
+consolidate = "requests"
+exam = "requests"
+measure = "requests"
+report = "requests"
+scripted = "requests"
+served_train = "requests"
+timeline = "requests"
+fixture = "servers"
+fleet_launch = "servers"
+scratch = "servers"
+server = "servers"
+service = "servers"
+service_launch = "servers"
+
 [module_tiers.splinter-knowledge]
 order = [
     "text",      # sources as addressable text, and the rules text is held to
