@@ -20,14 +20,14 @@ use serde_json::{Map, Value};
 use splinter_core::training::FeedbackSummary;
 
 use super::check::{check_dataset, CheckSpec, DatasetKind, MAX_BLOCK};
+use super::checks::MIN_BLOCK;
 use super::preference::prepared;
 use super::request::{adapter_shape, set, source};
+use crate::endpoint::local_model_name;
 use crate::endpoint::BrainEndpoints;
 use crate::error::PolicyError;
 use crate::local::opens_think_block;
-use crate::selection::local_model_name;
 use crate::train::{candidate_adapter_id, FeedbackTune, TrainedFeedback};
-use crate::train_checks::MIN_BLOCK;
 
 /// Fine-tunes a LoRA by KTO on `request.train`'s judged completions as a job
 /// of the service.

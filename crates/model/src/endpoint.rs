@@ -40,10 +40,32 @@ use std::time::{Duration, Instant};
 use serde_json::Value;
 use splinter_core::digest::Digest;
 
+use crate::artifacts::ArtifactStore;
 use crate::error::PolicyError;
 use crate::local::LocalWeights;
-use crate::selection::local_model_name;
-use crate::served_train::ArtifactStore;
+
+/// How long every endpoint is left alone after all of them refused a run for
+/// want of room.
+pub const REFUSED_WAIT: Duration = Duration::from_secs(30);
+
+/// The name a local model reports: its checkpoint directory as an
+/// `org/model` pair (`.../models/Qwen/Qwen3-0.6B` is `Qwen/Qwen3-0.6B`),
+/// which is how brain's model store names what it holds.
+#[must_use]
+pub fn local_model_name(base: &Path) -> String {
+    let model = base
+        .file_name()
+        .map(|n| n.to_string_lossy().into_owned())
+        .unwrap_or_default();
+    let org = base
+        .parent()
+        .and_then(Path::file_name)
+        .map(|n| n.to_string_lossy().into_owned());
+    match org {
+        Some(org) if !model.is_empty() => format!("{org}/{model}"),
+        _ => model,
+    }
+}
 
 /// How many attempts are asked of each endpoint at once when the command
 /// line names no width: the `--max-batch` plain `brain serve` decodes
@@ -177,7 +199,7 @@ impl BrainEndpoints {
             adapter_offer: None,
             attempt_concurrency: None,
             artifact_store: None,
-            refused_wait: crate::served_train::REFUSED_WAIT,
+            refused_wait: REFUSED_WAIT,
         })
     }
 
@@ -226,7 +248,7 @@ impl BrainEndpoints {
 
     /// These endpoints, leaving a training run alone for `wait` after every one
     /// of them refused it for want of room (the default is
-    /// [`crate::served_train::REFUSED_WAIT`]).
+    /// [`REFUSED_WAIT`]).
     #[must_use]
     pub fn with_refused_wait(mut self, wait: Duration) -> Self {
         self.refused_wait = wait;

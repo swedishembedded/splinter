@@ -32,9 +32,9 @@
 //! example. A model is scored teacher-forced on records through the action
 //! its server takes for it ([`score_chat`]).
 
-mod artifacts;
 mod check;
 mod checkpoint;
+mod checks;
 mod feedback;
 mod job;
 mod parallel;
@@ -46,15 +46,16 @@ mod served_job;
 mod stream;
 mod target;
 
-pub use artifacts::{ArtifactStore, Fetched, ListedFile};
+pub use crate::artifacts::{ArtifactStore, Fetched, ListedFile};
+pub use crate::endpoint::REFUSED_WAIT;
+pub use crate::train::DEFAULT_DPO_BETA;
 pub use check::{
     check_dataset, check_published, CheckSpec, DatasetKind, DatasetReport, Distribution,
     RecordLength, Refusal, MAX_BLOCK,
 };
 pub use checkpoint::{full_fine_tune_served, merge_served, Install};
 pub use feedback::train_feedback_served;
-pub use job::REFUSED_WAIT;
-pub use preference::{train_preference_served, DEFAULT_DPO_BETA};
+pub use preference::train_preference_served;
 pub use score::{score_chat, score_tokens};
 pub use served_adapter::{serve_adapter, withdraw_adapter};
 pub(crate) use served_job::action_params;
@@ -79,7 +80,7 @@ use crate::error::PolicyError;
 use crate::policy_gradient::{PolicyGradientTune, TrainedPolicyGradient};
 use crate::progress::StepClock;
 use crate::train::{FineTune, StepReport, Trained};
-use crate::train_checks::check_request;
+use checks::check_request;
 
 /// The adapter file as the in-process trainer names it in the attempt's directory.
 const ADAPTER_FILE: &str = "adapter.safetensors";

@@ -25,14 +25,14 @@ use std::path::{Path, PathBuf};
 
 use serde_json::{Map, Value};
 
-use super::artifacts::ListedFile;
 use super::check::{check_dataset, CheckSpec};
+use super::checks::MIN_BLOCK;
 use super::request::{set, source};
+use crate::artifacts::ListedFile;
 use crate::consolidate::{Checkpoint, FullTune};
+use crate::endpoint::local_model_name;
 use crate::endpoint::BrainEndpoints;
 use crate::error::PolicyError;
-use crate::selection::local_model_name;
-use crate::train_checks::MIN_BLOCK;
 
 /// Where a job installs the checkpoint it makes.
 #[derive(Clone, Debug)]

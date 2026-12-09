@@ -20,9 +20,9 @@ use std::path::{Path, PathBuf};
 
 use splinter_data::{Format, Objective};
 
+use crate::endpoint::local_model_name;
 use crate::endpoint::BrainEndpoints;
 use crate::error::PolicyError;
-use crate::selection::local_model_name;
 use crate::served_train::{check_dataset, CheckSpec};
 
 /// The dataset formats a backend trains from a file.

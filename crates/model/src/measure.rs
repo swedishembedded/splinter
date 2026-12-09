@@ -22,8 +22,8 @@ use std::cell::RefCell;
 use std::collections::HashMap;
 use std::path::Path;
 
+use crate::endpoint::local_model_name;
 use crate::endpoint::BrainEndpoints;
-use crate::selection::local_model_name;
 use crate::served_train::{check_published, CheckSpec};
 use crate::PolicyError;
 

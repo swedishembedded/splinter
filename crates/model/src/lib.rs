@@ -42,6 +42,7 @@
 #![warn(missing_docs)]
 
 pub mod answer;
+mod artifacts;
 pub mod capabilities;
 pub mod consolidate;
 pub mod device;
@@ -75,7 +76,6 @@ pub mod speech;
 pub mod stats;
 pub mod timeline;
 pub mod train;
-mod train_checks;
 
 pub use capabilities::TrainingCapabilities;
 pub use endpoint::BrainEndpoints;

@@ -14,10 +14,10 @@
 
 use std::path::{Path, PathBuf};
 
+use super::{check_dataset, CheckSpec};
+use crate::endpoint::local_model_name;
 use crate::endpoint::BrainEndpoints;
 use crate::error::PolicyError;
-use crate::selection::local_model_name;
-use crate::served_train::{check_dataset, CheckSpec};
 use crate::train::FineTune;
 
 /// brain refuses a training row shorter than this.

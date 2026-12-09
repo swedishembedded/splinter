@@ -21,6 +21,8 @@ use crate::local::{LocalWeights, Sampling};
 mod served;
 use served::Served;
 
+pub use crate::endpoint::local_model_name;
+
 /// A model reached over an API, named `provider/model` the way sven's
 /// configuration names it.
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -534,25 +536,6 @@ impl std::fmt::Debug for LoadedModel {
         f.debug_struct("LoadedModel")
             .field("identity", &self.identity)
             .finish_non_exhaustive()
-    }
-}
-
-/// The name a local model reports: its checkpoint directory as an
-/// `org/model` pair (`.../models/Qwen/Qwen3-0.6B` is `Qwen/Qwen3-0.6B`),
-/// which is how brain's model store names what it holds.
-#[must_use]
-pub fn local_model_name(base: &Path) -> String {
-    let model = base
-        .file_name()
-        .map(|n| n.to_string_lossy().into_owned())
-        .unwrap_or_default();
-    let org = base
-        .parent()
-        .and_then(Path::file_name)
-        .map(|n| n.to_string_lossy().into_owned());
-    match org {
-        Some(org) if !model.is_empty() => format!("{org}/{model}"),
-        _ => model,
     }
 }
 

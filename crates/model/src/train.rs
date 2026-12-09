@@ -29,8 +29,8 @@ use splinter_core::training::{HeldOutScore, PreferenceScore, TrainingCurve};
 use crate::error::PolicyError;
 
 /// The DPO temperature `beta` a preference fine-tune uses when its caller
-/// names none.
-pub use crate::served_train::DEFAULT_DPO_BETA;
+/// names none: brain's default for the objective.
+pub const DEFAULT_DPO_BETA: f32 = 0.1;
 
 pub use crate::precision::BasePrecision;
 

@@ -14,14 +14,14 @@ use std::path::Path;
 
 use serde_json::{json, Map, Value};
 
+use super::checks::check_chat_datasets;
+use crate::endpoint::local_model_name;
 use crate::endpoint::BrainEndpoints;
 use crate::error::PolicyError;
 use crate::policy_gradient::{
     Behaviour, LossAggregation, PolicyGradientOptions, PolicyGradientTune, Reference,
 };
-use crate::selection::local_model_name;
 use crate::train::{candidate_adapter_id, FineTune};
-use crate::train_checks::check_chat_datasets;
 
 /// A dataset published to the store, as the job's `data` document names it.
 pub(super) fn source(brain: &BrainEndpoints, file: &Path) -> Result<Value, PolicyError> {

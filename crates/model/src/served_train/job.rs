@@ -13,7 +13,8 @@
 //! * **Refusal is a wait.** brain places a training run on the cards serving
 //!   shares and refuses it (HTTP 429) when every card that could hold it is
 //!   busy; the run is then asked of the next endpoint, and of all of them
-//!   again after [`REFUSED_WAIT`], until it is placed or the caller cancels.
+//!   again after [`REFUSED_WAIT`](crate::endpoint::REFUSED_WAIT), until it
+//!   is placed or the caller cancels.
 //!   Any other refusal (a request that could never run) ends the job with
 //!   brain's reason.
 //! * **The stream is resumed, not trusted.** When the connection ends before
@@ -39,10 +40,6 @@ use super::target::JobTarget;
 
 /// How often the caller's cancel token is read.
 const POLL: Duration = Duration::from_millis(250);
-
-/// How long every endpoint is left alone after all of them refused a run for
-/// want of room.
-pub const REFUSED_WAIT: Duration = Duration::from_secs(30);
 
 /// How many times in a row every endpoint may refuse a run for want of room
 /// (each refusal followed by the refused wait: an hour at the default) before

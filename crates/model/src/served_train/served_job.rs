@@ -38,7 +38,7 @@ use serde::Serialize;
 use serde_json::{Map, Value};
 use splinter_core::training::ParallelRecord;
 
-use super::artifacts::{Fetched, ListedFile};
+use crate::artifacts::{Fetched, ListedFile};
 use crate::endpoint::{BrainEndpoints, TrainSpan};
 use crate::error::PolicyError;
 

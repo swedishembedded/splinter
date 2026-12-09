@@ -24,17 +24,13 @@ use serde_json::{Map, Value};
 use splinter_core::training::PreferenceScore;
 
 use super::check::{check_dataset, CheckSpec, DatasetKind, MAX_BLOCK};
+use super::checks::MIN_BLOCK;
 use super::request::{adapter_shape, set, source};
+use crate::endpoint::local_model_name;
 use crate::endpoint::BrainEndpoints;
 use crate::error::PolicyError;
 use crate::local::{closed_think_pairs, opens_think_block};
-use crate::selection::local_model_name;
 use crate::train::{candidate_adapter_id, PreferenceTune, TrainedPreference};
-use crate::train_checks::MIN_BLOCK;
-
-/// The DPO temperature `beta` a preference fine-tune uses when its caller
-/// names none: brain's default for the objective.
-pub const DEFAULT_DPO_BETA: f32 = 0.1;
 
 /// Fine-tunes a LoRA by the pair loss `request.loss` on `request.train`'s
 /// pairs as a job of the service, and scores it against its reference on the

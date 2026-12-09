@@ -7,8 +7,9 @@
 
 use serde_json::json;
 
-use super::job::{call, REFUSED_WAIT};
+use super::job::call;
 use crate::endpoint::BrainEndpoints;
+use crate::endpoint::REFUSED_WAIT;
 
 /// The training service's model, which takes both actions.
 const SERVICE: &str = "brain/train";
