@@ -26,7 +26,7 @@ use std::path::Path;
 use std::process::Command;
 use std::sync::Arc;
 
-use common::{git, write, Repo, Scratch, AT, CHANGED_LINES};
+use common::{git, write, LimitWatch, Repo, Scratch, AT, CHANGED_LINES};
 use splinter_core::annotation::Outcome;
 use splinter_core::clock::FixedClock;
 use splinter_core::digest::Digest;
@@ -682,10 +682,10 @@ const SANDBOX_LIMIT: std::time::Duration = std::time::Duration::from_secs(300);
 #[test]
 fn a_mutant_that_loops_is_stopped_at_the_time_budget_and_not_at_the_sandbox_limit() {
     // The sandbox lets a command run five minutes; the budget is two
-    // seconds. A looping mutant that ran to the sandbox's limit would by
-    // itself take the whole of it, so a run shorter than the limit stopped
-    // every one at the budget. The rest of the run (a few dozen mutants) is
-    // bounded by the machine's load, which the limit leaves room for.
+    // seconds. A looping mutant is refused over the budget, and no command
+    // runs until the sandbox stops it: the sandbox says which it stopped at
+    // its limit, so how long the whole run takes on a loaded machine decides
+    // nothing.
     let mut rig = Rig::with_mutants(
         "spin",
         &[("shop/spin.py", SPIN), ("tests/test_spin.py", TEST_SPIN)],
@@ -700,8 +700,12 @@ fn a_mutant_that_loops_is_stopped_at_the_time_budget_and_not_at_the_sandbox_limi
         cpu_seconds: SANDBOX_LIMIT.as_secs(),
         ..process_workspace_limits(WORKSPACE_OUTPUT_CAP_BYTES, None, None)
     };
+    let watch = Arc::new(LimitWatch {
+        inner: ProcessSandbox::new(&calls, BTreeMap::new(), &[], limits),
+        at_limit: std::sync::atomic::AtomicUsize::new(0),
+    });
     rig.generator = WorkspaceGenerator::new(
-        Arc::new(ProcessSandbox::new(&calls, BTreeMap::new(), &[], limits)),
+        watch.clone(),
         rig.host.clone(),
         rig.store.clone(),
         rig.scratch.0.join("slow-work"),
@@ -713,17 +717,16 @@ fn a_mutant_that_loops_is_stopped_at_the_time_budget_and_not_at_the_sandbox_limi
     })
     .unwrap();
     let tree = rig.capture("HEAD");
-    let began = std::time::Instant::now();
     let generation = rig.generate(&tree, &Held::none());
     assert!(
         generation.count(Reason::OverTimeBudget) >= 1,
         "refused {:?}",
         generation.refused
     );
-    assert!(
-        began.elapsed() < SANDBOX_LIMIT,
-        "took {:?}",
-        began.elapsed()
+    assert_eq!(
+        watch.at_limit.load(std::sync::atomic::Ordering::SeqCst),
+        0,
+        "commands ran until the sandbox stopped them"
     );
 }
 

@@ -27,7 +27,10 @@ use splinter_knowledge::tasks::workspace::{
 };
 use splinter_sandbox::host::DEFAULT_SEARCH_PATH;
 use splinter_sandbox::WorkspaceHost;
-use splinter_sandbox::{Limits, ProcessSandbox};
+use splinter_sandbox::{
+    CodeCall, CodeResult, CommandCall, Isolation, Limits, ProcessSandbox, ResolvedRuntime,
+    RuntimeSpec, Sandbox, SandboxError, SandboxSpec,
+};
 use splinter_store::artifacts::ArtifactStore;
 use splinter_store::workspace::Workspace;
 use splinter_store::StateRoot;
@@ -292,5 +295,60 @@ impl Repo {
             .environment(&task.snapshot)
             .materialize(&generator.archive_of(&task.snapshot).unwrap(), dir)
             .unwrap();
+    }
+}
+
+/// A sandbox that counts the commands its inner sandbox stopped itself (at
+/// its time limit, or by a signal at its CPU or memory limit), so a spec can
+/// tell a command stopped by the generator's time budget, which ends with an
+/// exit code, from one that ran until the sandbox killed it, however loaded
+/// the machine is.
+#[derive(Debug)]
+pub struct LimitWatch {
+    pub inner: ProcessSandbox,
+    pub at_limit: std::sync::atomic::AtomicUsize,
+}
+
+impl LimitWatch {
+    fn seen(&self, result: Result<CodeResult, SandboxError>) -> Result<CodeResult, SandboxError> {
+        if result
+            .as_ref()
+            .is_ok_and(|r| r.timed_out || r.exit_code.is_none())
+        {
+            self.at_limit
+                .fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+        }
+        result
+    }
+}
+
+impl Sandbox for LimitWatch {
+    fn isolation(&self) -> Isolation {
+        self.inner.isolation()
+    }
+
+    fn spec(&self) -> SandboxSpec {
+        self.inner.spec()
+    }
+
+    fn resolve(&self, runtime: &RuntimeSpec) -> Result<ResolvedRuntime, SandboxError> {
+        self.inner.resolve(runtime)
+    }
+
+    fn run(&self, runtime: &ResolvedRuntime, call: &CodeCall) -> Result<CodeResult, SandboxError> {
+        self.seen(self.inner.run(runtime, call))
+    }
+
+    fn run_command(&self, dir: &Path, call: &CommandCall) -> Result<CodeResult, SandboxError> {
+        self.seen(self.inner.run_command(dir, call))
+    }
+
+    fn run_command_with_scratch(
+        &self,
+        dir: &Path,
+        call: &CommandCall,
+        scratch: &Path,
+    ) -> Result<CodeResult, SandboxError> {
+        self.seen(self.inner.run_command_with_scratch(dir, call, scratch))
     }
 }
