@@ -24,9 +24,14 @@ use std::path::PathBuf;
 
 use splinter_store::decision::reward;
 
-use crate::collection_ops::MAX_REPLAY_TASKS;
 use crate::knowledge_ops::read_index;
 use crate::task_ops::read_attempts;
+
+/// The most tasks a replay draw asks for, however few of the base's answers
+/// pass: the draw that makes up for a low pass rate is bounded, and a base that
+/// passes none of the drawn kinds is asked this many and may leave the replay
+/// empty.
+pub const MAX_REPLAY_TASKS: usize = 2048;
 
 /// What the base made of the anchors of each kind: attempts decided, passed.
 type Tally = BTreeMap<String, (u64, u64)>;

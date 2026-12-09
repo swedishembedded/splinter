@@ -506,8 +506,8 @@ why = "the recipe compiler: the graph compiles stages against the registry's ope
 
 [[allow.module_cycle]]
 crate = "splinter-factory"
-modules = ["anchor_sizing", "collection_ops", "judge_ops", "task_ops"]
-why = "the in-process task operations share files and helpers both ways: task_ops links collections and reads the judge's calibration, collection_ops sizes anchors and names task files, judge_ops reads task attempts"
+modules = ["judge_ops", "task_ops"]
+why = "the judge is measured by asking task_ops' answer operation (ANSWER, AnswerParams) and reading its attempts, and task_ops' answers and gradable tasks read the judge's calibration (CALIBRATION_FILE, read_calibration) and stop signal"
 
 [[allow.module_cycle]]
 crate = "splinter-factory"

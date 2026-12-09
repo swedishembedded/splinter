@@ -255,6 +255,16 @@ pub fn link_tree(src: &Path, dst: &Path) -> Result<(), TreeError> {
     Ok(())
 }
 
+/// Links `from` (a tree, or one file) to `to`.
+pub(crate) fn link(from: &Path, to: &Path) -> Result<(), String> {
+    if from.is_dir() {
+        return link_tree(from, to).map_err(|e| e.to_string());
+    }
+    std::fs::hard_link(from, to)
+        .or_else(|_| std::fs::copy(from, to).map(|_| ()))
+        .map_err(|e| format!("{}: {e}", to.display()))
+}
+
 #[cfg(test)]
 mod tests {
     use super::{copy_input, entry_digest};

@@ -32,7 +32,6 @@
 //!   document, so they carry no terms and rest on no sources.
 
 use std::collections::{BTreeMap, BTreeSet};
-use std::path::Path;
 
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
@@ -52,7 +51,9 @@ use crate::holdout::held_out_by_id;
 use crate::knowledge_ops::read_index;
 use crate::registry::{no_params, params, Contract, OperationSpec};
 use crate::task_ops::{KIND_FILE, TASK_FILE};
-use crate::tree::link_tree;
+use crate::tree::link;
+
+pub use crate::anchor_sizing::MAX_REPLAY_TASKS;
 use crate::view::dataset_of;
 use crate::view::records_in;
 
@@ -62,12 +63,6 @@ pub const FLATTEN: &str = "collection.flatten";
 pub const SPLIT: &str = "task.split";
 /// `task.anchor`.
 pub const ANCHOR: &str = "task.anchor";
-
-/// The most tasks a replay draw asks for, however few of the base's answers
-/// pass: the draw that makes up for a low pass rate is bounded, and a base that
-/// passes none of the drawn kinds is asked this many and may leave the replay
-/// empty.
-pub const MAX_REPLAY_TASKS: usize = 2048;
 
 /// The catalogue the anchor tasks' kinds are read from unless stated.
 const STANDARD_CATALOGUE: &str = "std:catalogues/knowledge@1.yaml";
@@ -100,16 +95,6 @@ impl OperationSpec for Flatten {
     fn executor(&self) -> Option<&dyn Execute> {
         Some(self)
     }
-}
-
-/// Links `from` (a tree, or one file) to `to`.
-pub(crate) fn link(from: &Path, to: &Path) -> Result<(), String> {
-    if from.is_dir() {
-        return link_tree(from, to).map_err(|e| e.to_string());
-    }
-    std::fs::hard_link(from, to)
-        .or_else(|_| std::fs::copy(from, to).map(|_| ()))
-        .map_err(|e| format!("{}: {e}", to.display()))
 }
 
 impl Execute for Flatten {

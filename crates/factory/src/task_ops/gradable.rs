@@ -34,11 +34,11 @@ use splinter_knowledge::tasks::VerifierKind;
 
 use super::grading::{item_kind, ungradable, JUDGE_ALONE};
 use super::TASK_FILE;
-use crate::collection_ops::link;
 use crate::execute::{write_json, Call, Execute, Outcome};
 use crate::judge_ops::{read_calibration, CALIBRATION_FILE, UNCALIBRATED_FILE};
 use crate::knowledge_ops::read_index;
 use crate::registry::{params, Contract, OperationSpec};
+use crate::tree::link;
 
 /// `task.gradable`.
 pub const GRADABLE: &str = "task.gradable";
