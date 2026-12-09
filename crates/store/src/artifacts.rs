@@ -152,7 +152,7 @@ impl ArtifactStore {
     /// Whether the artifact was written off as lost.
     fn written_off(&self, digest: &Digest) -> Result<bool, StoreError> {
         self.workspace
-            .signalled(&crate::recovery::loss_name("artifact", digest.hex()))
+            .signalled(&crate::workspace::loss_name("artifact", digest.hex()))
     }
 
     fn temporary(&self) -> PathBuf {

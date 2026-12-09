@@ -25,8 +25,8 @@ use std::path::{Path, PathBuf};
 use serde::Serialize;
 use splinter_expdb::backend::{repack, Layout};
 
+use super::Workspace;
 use crate::error::StoreError;
-use crate::workspace::Workspace;
 use crate::StateRoot;
 
 /// What `state pack` reports.

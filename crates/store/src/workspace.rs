@@ -33,6 +33,10 @@ use crate::error::StoreError;
 use crate::StateRoot;
 use splinter_core::digest::Digest;
 
+mod relayout;
+
+pub use relayout::StatePacked;
+
 /// Writes a batch groups into one commit.
 pub const GROUP_COMMIT_WRITES: usize = 256;
 /// The longest a batch holds a write before committing it.
@@ -212,7 +216,7 @@ impl Workspace {
         if let Some(db) = slot.as_ref() {
             return Ok(db.clone());
         }
-        crate::recovery::settle(&self.shared.root)?;
+        relayout::settle(&self.shared.root)?;
         let db = Database::open(self.shared.root.expdb(), Config::default())?;
         *slot = Some(db.clone());
         Ok(db)
@@ -235,7 +239,7 @@ impl Workspace {
                 .join("refs")
                 .join("format")
                 .exists()
-            || crate::recovery::interrupted(&self.shared.root)
+            || relayout::interrupted(&self.shared.root)
     }
 
     /// Raises the signal `name` with `note`; whether this call raised it.
@@ -436,4 +440,9 @@ impl Workspace {
         group.writes = if out.1 { 0 } else { group.writes + 1 };
         Ok(out.0)
     }
+}
+
+/// The name of the signal that records a loss.
+pub(crate) fn loss_name(kind: &str, id: &str) -> String {
+    format!("lost/{kind}/{id}")
 }

@@ -19,9 +19,10 @@ use splinter_expdb::manifest::{Problem, ProblemKind, VerifyReport};
 use splinter_expdb::Database;
 
 use super::archive::{place_artifact, read_member, scan};
-use super::{loss_name, Loss};
+use super::Loss;
 use crate::artifacts::{Artifact, ArtifactState, ArtifactStore};
 use crate::error::StoreError;
+use crate::workspace::loss_name;
 use crate::workspace::Workspace;
 use crate::StateRoot;
 use splinter_core::digest::Digest;

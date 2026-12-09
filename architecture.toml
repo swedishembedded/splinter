@@ -482,8 +482,8 @@ why = "the database's layers reach each other both ways: a manifest snapshot hol
 
 [[allow.module_cycle]]
 crate = "splinter-store"
-modules = ["artifacts", "error", "experiences", "projection", "recovery", "tasks", "workspace"]
-why = "every store fails with the one StoreError, whose variants name the experience and task set ids, and the workspace settles interrupted writes through recovery, which restores artifacts"
+modules = ["error", "experiences", "projection", "tasks", "workspace"]
+why = "every store fails with the one StoreError, whose UnknownSet and UnknownTaskSet variants name the experience and task stores' own set ids (SetId, TaskSetId)"
 
 [[allow.module_cycle]]
 crate = "splinter-sandbox"

@@ -25,7 +25,6 @@
 //!   first; [`Workspace::repair`] fixes what can be fixed.
 
 mod archive;
-mod relayout;
 mod repair;
 pub(crate) mod tar;
 
@@ -35,15 +34,9 @@ pub use splinter_expdb::manifest::VerifyReport;
 use crate::error::StoreError;
 use crate::workspace::Workspace;
 
+pub use crate::workspace::StatePacked;
 pub use archive::{ArchiveOptions, Archived, Restored};
-pub use relayout::StatePacked;
-pub(crate) use relayout::{interrupted, settle};
 pub use repair::{ArtifactFault, ArtifactProblem, RepairOptions, Repaired, StateVerify};
-
-/// The name of the signal that records a loss.
-pub(crate) fn loss_name(kind: &str, id: &str) -> String {
-    format!("lost/{kind}/{id}")
-}
 
 /// Something that was lost for good and written off.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
