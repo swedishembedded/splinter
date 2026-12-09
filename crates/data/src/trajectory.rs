@@ -214,6 +214,35 @@ impl Conversation {
         })
     }
 
+    /// The packed record of every action the agent made itself (none copied
+    /// from another trajectory); `failed_calls` are those whose result erred.
+    pub(crate) fn native_record(
+        &self,
+        failed_calls: std::collections::BTreeSet<String>,
+    ) -> Result<crate::NativeRecord, Unprojectable> {
+        let supervised: Vec<&Action> = self.actions.iter().filter(|a| !a.copied).collect();
+        let record = self
+            .packed_record(&supervised)
+            .ok_or(Unprojectable::NoAction)?;
+        let tools = supervised
+            .iter()
+            .flat_map(|a| {
+                self.messages[a.index]
+                    .tool_calls
+                    .iter()
+                    .map(|c| c.function.name.clone())
+            })
+            .collect();
+        Ok(crate::NativeRecord {
+            record,
+            actions: supervised.len(),
+            copied: self.actions.len() - supervised.len(),
+            scrubbed: self.scrubbed,
+            tools,
+            failed_calls,
+        })
+    }
+
     /// The chat record of `action`: the conversation up to it with only it
     /// supervised, under the tools the agent was offered.
     pub(crate) fn record(&self, action: &Action) -> RecordBody {
@@ -729,29 +758,8 @@ pub fn portable_record(trajectory: &Trajectory) -> Result<crate::NativeRecord, U
         .and_then(|s| text_of(&s.message))
         .ok_or(Unprojectable::NoAction)?;
     let conversation = try_conversation(trajectory, &instruction, Setting::Workspace, false)?;
-    let supervised: Vec<&Action> = conversation.actions.iter().filter(|a| !a.copied).collect();
-    let copied = conversation.actions.len() - supervised.len();
-    let record = conversation
-        .packed_record(&supervised)
-        .ok_or(Unprojectable::NoAction)?;
-    let tools = supervised
-        .iter()
-        .flat_map(|a| {
-            conversation.messages[a.index]
-                .tool_calls
-                .iter()
-                .map(|c| c.function.name.clone())
-        })
-        .collect();
-    Ok(crate::NativeRecord {
-        record,
-        actions: supervised.len(),
-        copied,
-        scrubbed: conversation.scrubbed,
-        tools,
-        // A trajectory keeps no result's error status.
-        failed_calls: Default::default(),
-    })
+    // A trajectory keeps no result's error status.
+    conversation.native_record(Default::default())
 }
 
 #[cfg(test)]

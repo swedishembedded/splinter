@@ -285,32 +285,10 @@ pub fn native_record(
     calls: &[ModelCall],
 ) -> Result<NativeRecord, Unprojectable> {
     let conversation = build(trajectory, calls)?;
-    let supervised: Vec<&crate::trajectory::Action> =
-        conversation.actions.iter().filter(|a| !a.copied).collect();
-    let copied = conversation.actions.len() - supervised.len();
-    let record = conversation
-        .packed_record(&supervised)
-        .ok_or(Unprojectable::NoAction)?;
-    let tools = supervised
-        .iter()
-        .flat_map(|a| {
-            conversation.messages[a.index]
-                .tool_calls
-                .iter()
-                .map(|c| c.function.name.clone())
-        })
-        .collect();
     let failed_calls = calls.last().map_or_else(Default::default, |last| {
         crate::tool_errors::failed_calls(trajectory, &last.messages, &conversation.messages)
     });
-    Ok(NativeRecord {
-        record,
-        actions: supervised.len(),
-        copied,
-        scrubbed: conversation.scrubbed,
-        tools,
-        failed_calls,
-    })
+    conversation.native_record(failed_calls)
 }
 
 /// The agent steps that answered a request: a step that says and calls
