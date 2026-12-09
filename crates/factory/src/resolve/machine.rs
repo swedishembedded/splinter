@@ -64,7 +64,7 @@ pub fn resolve_bound(
     machine: &crate::machine_config::MachineConfig,
     bound: &BoundInputs,
 ) -> Result<Resolved, RecipeError> {
-    let grants = crate::grants::Grants::from_config(machine);
+    let grants = crate::grants::Grants::new(machine.operators.clone());
     let registry =
         crate::external_op::with_operators(crate::builtins::registry(), repository, &grants)
             .map_err(RecipeError)?;

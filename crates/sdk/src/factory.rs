@@ -166,15 +166,18 @@ pub enum SetupError {
 
 /// The connections a run of the task repository at `repository` uses: the
 /// repository's `connections.yaml`, each connection overridden by this
-/// machine's configuration of the same name ([`Connections::layered`]), and
+/// machine's configuration of the same name
+/// ([`MachineConfig::layered_connections`]), and
 /// each stating whether its models reason: its own `thinking`, else the
 /// run's (`--thinking`).
 ///
 /// # Errors
 /// A file exists and is invalid.
 pub fn connections_of(config: &Config, repository: &Path) -> Result<Connections, SetupError> {
-    Ok(Connections::layered(repository, &config.factory.config)?
-        .with_default_thinking(config.thinking))
+    Ok(
+        MachineConfig::layered_connections(repository, &config.factory.config)?
+            .with_default_thinking(config.thinking),
+    )
 }
 
 /// This machine's settings: what it grants the task repository's operators
@@ -204,7 +207,7 @@ pub fn machine_of(config: &Config) -> Result<MachineConfig, SetupError> {
 /// `operators.yaml` it replaces.
 pub fn grants_of(config: &Config) -> Result<Grants, SetupError> {
     MachineConfig::load(&config.factory.config)
-        .map(|machine| Grants::from_config(&machine))
+        .map(|machine| Grants::new(machine.operators))
         .map_err(|e| SetupError::Read {
             path: config.factory.config.display().to_string(),
             message: e.to_string(),

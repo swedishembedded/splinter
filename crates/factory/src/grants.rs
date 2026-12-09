@@ -36,8 +36,6 @@ use std::path::PathBuf;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
-use crate::machine_config::MachineConfig;
-
 /// The schema of the older, separate grants file.
 pub const GRANTS_SCHEMA: &str = "splinter.operator-grants/v1";
 
@@ -124,12 +122,11 @@ impl Grants {
         Ok(())
     }
 
-    /// The grants of a machine configuration's `operators:` section.
+    /// These grants, by operator name: a machine configuration's
+    /// `operators:` section.
     #[must_use]
-    pub fn from_config(config: &MachineConfig) -> Self {
-        Self {
-            grants: config.operators.clone(),
-        }
+    pub fn new(grants: BTreeMap<String, Grant>) -> Self {
+        Self { grants }
     }
 
     /// Every grant by operator name.

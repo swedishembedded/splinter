@@ -352,12 +352,12 @@ fn an_environment_states_requirements_and_the_worker_picks_the_sandbox() {
 
 #[test]
 fn a_task_repository_ships_its_connections_and_this_machine_overrides_them() {
-    use splinter_factory::connections::Connections;
+    use splinter_factory::machine_config::MachineConfig;
     let dir = tempfile::tempdir().unwrap();
     let (repository, machine) = (dir.path().join("repo"), dir.path().join("config.yaml"));
     std::fs::create_dir_all(&repository).unwrap();
     // Neither file: an unknown connection says where it was looked for.
-    let none = Connections::layered(&repository, &machine).unwrap();
+    let none = MachineConfig::layered_connections(&repository, &machine).unwrap();
     let unknown = none
         .bind(&"hosted:m".parse().unwrap())
         .unwrap_err()
@@ -377,7 +377,7 @@ fn a_task_repository_ships_its_connections_and_this_machine_overrides_them() {
         "connections:\n  hosted: { protocol: openai, url: \"https://mine.invalid/v1\", token: \"file:/run/keys/mine\" }\n",
     )
     .unwrap();
-    let layered = Connections::layered(&repository, &machine).unwrap();
+    let layered = MachineConfig::layered_connections(&repository, &machine).unwrap();
     let hosted = layered.bind(&"hosted:m".parse().unwrap()).unwrap();
     assert_eq!(
         (hosted.url.as_deref(), hosted.token_file.as_deref()),
@@ -393,12 +393,12 @@ fn a_task_repository_ships_its_connections_and_this_machine_overrides_them() {
         "connections:\n  hosted: { protocol: openai, token: sk-123 }\n",
     )
     .unwrap();
-    assert!(Connections::layered(&repository, &machine).is_err());
+    assert!(MachineConfig::layered_connections(&repository, &machine).is_err());
     // A credential is the machine's to give: a connection whose token only
     // the task repository names (any file, sent to any URL it chose) is
     // refused when a model is bound to it, naming the machine's file.
     std::fs::write(&machine, "connections: {}\n").unwrap();
-    let repository_only = Connections::layered(&repository, &machine).unwrap();
+    let repository_only = MachineConfig::layered_connections(&repository, &machine).unwrap();
     let refused = repository_only
         .bind(&"hosted:m".parse().unwrap())
         .unwrap_err()

@@ -8,7 +8,8 @@
 
 //! How this installation reaches model providers: the `connections:` section
 //! of the machine's `config.yaml` ([`crate::machine_config`]), layered over a
-//! task repository's `connections.yaml`.
+//! task repository's `connections.yaml`
+//! ([`MachineConfig::layered_connections`](crate::machine_config::MachineConfig::layered_connections)).
 //!
 //! ```yaml
 //! connections:
@@ -34,13 +35,11 @@
 //! the controller can read to an endpoint of its choosing.
 
 use std::collections::BTreeMap;
-use std::path::Path;
 
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use splinter_core::factory::execution::{ModelBinding, Protocol, FORWARDED_HEADERS};
 
-use crate::machine_config::MachineConfig;
 use crate::recipe::ModelRef;
 
 /// One connection: how a model provider is reached.
@@ -289,55 +288,6 @@ impl Connections {
             }
         }
         Ok(())
-    }
-
-    /// The connections for a run of the task repository at `repository` on
-    /// this machine: the repository's [`REPOSITORY_FILE`], each connection
-    /// overridden by the one of the same name in the `connections:` section
-    /// of `machine` (this machine's `config.yaml`). Either may be missing.
-    ///
-    /// # Errors
-    /// A file exists but cannot be read, or is refused; the machine's file is
-    /// absent while the older `connections.yaml` or `operators.yaml` beside
-    /// it exist.
-    pub fn layered(repository: &Path, machine: &Path) -> Result<Self, ConnectionError> {
-        let in_file = |path: &Path, e: &dyn std::fmt::Display| {
-            ConnectionError::Parse(format!("{}: {e}", path.display()))
-        };
-        let repository_file = repository.join(REPOSITORY_FILE);
-        let mut layered = Self::default();
-        let mut layers = Vec::new();
-        match std::fs::read_to_string(&repository_file) {
-            Ok(text) => {
-                let found = Self::parse(&text).map_err(|e| in_file(&repository_file, &e))?;
-                layers.push((repository_file, Some(found.connections), false));
-            }
-            Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
-                layers.push((repository_file, None, false));
-            }
-            Err(e) => return Err(in_file(&repository_file, &e)),
-        }
-        let config =
-            MachineConfig::read(machine).map_err(|e| ConnectionError::Parse(e.to_string()))?;
-        layers.push((machine.to_path_buf(), config.map(|c| c.connections), true));
-        for (path, found, by_machine) in layers {
-            let Some(found) = found else {
-                layered.looked_in.push(format!("no {}", path.display()));
-                continue;
-            };
-            for (name, connection) in &found {
-                if by_machine {
-                    layered.unvouched.remove(name);
-                } else if connection.token.is_some() {
-                    layered
-                        .unvouched
-                        .insert(name.clone(), machine.display().to_string());
-                }
-            }
-            layered.connections.extend(found);
-            layered.looked_in.push(format!("read {}", path.display()));
-        }
-        Ok(layered)
     }
 
     /// These connections with the run's own setting made each one's: a

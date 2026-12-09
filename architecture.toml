@@ -644,11 +644,6 @@ why = "a manifest snapshot caches what every layer derives from it (index::Snaps
 
 [[allow.module_cycle]]
 crate = "splinter-factory"
-modules = ["connections", "grants", "machine_config"]
-why = "MachineConfig parses and validates its connections and operators sections with their own types (Connections, Grants), while Connections::layered reads the machine's config.yaml (MachineConfig::read) to overlay a repository's file and Grants::from_config builds grants from it"
-
-[[allow.module_cycle]]
-crate = "splinter-factory"
 modules = ["fan_out", "graph", "knobs", "plan", "registry"]
 why = "the recipe compiler: the graph compiles stages against the registry's operations, the knobs and the fan-out bounds, and registry, plan, knobs and fan_out work on the compiled graph's types (CompiledPlan, StageSpec, Source)"
 

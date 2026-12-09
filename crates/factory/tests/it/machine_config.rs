@@ -190,7 +190,7 @@ fn connections_come_from_the_machine_file_and_a_repository_only_credential_is_un
     )
     .unwrap();
     config::set(&path, "connections.brain", BRAIN).unwrap();
-    let layered = Connections::layered(&repository, &path).unwrap();
+    let layered = MachineConfig::layered_connections(&repository, &path).unwrap();
     assert!(layered.bind(&"brain:m".parse().unwrap()).is_ok());
     let unvouched = layered
         .bind(&"hosted:m".parse().unwrap())
@@ -203,13 +203,13 @@ fn connections_come_from_the_machine_file_and_a_repository_only_credential_is_un
         r#"{protocol: openai, token: "file:/run/keys/mine"}"#,
     )
     .unwrap();
-    let vouched = Connections::layered(&repository, &path).unwrap();
+    let vouched = MachineConfig::layered_connections(&repository, &path).unwrap();
     assert!(vouched.bind(&"hosted:m".parse().unwrap()).is_ok());
 
     // The older file beside an absent config is refused, not read.
     let (other, absent) = machine();
     legacy(other.path(), OLD_CONNECTIONS, OLD_OPERATORS);
-    let refused = Connections::layered(&repository, &absent)
+    let refused = MachineConfig::layered_connections(&repository, &absent)
         .unwrap_err()
         .to_string();
     assert!(refused.contains("splinter config import"), "{refused}");

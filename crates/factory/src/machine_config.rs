@@ -43,7 +43,7 @@ use schemars::{json_schema, JsonSchema, Schema, SchemaGenerator};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
-use crate::connections::{Connection, Connections};
+use crate::connections::{Connection, ConnectionError, Connections, REPOSITORY_FILE};
 use crate::grants::{Grant, Grants};
 
 /// The schema name of the machine file.
@@ -218,6 +218,57 @@ impl MachineConfig {
                 )),
             },
         }
+    }
+
+    /// The connections for a run of the task repository at `repository` on
+    /// this machine: the repository's [`REPOSITORY_FILE`], each connection
+    /// overridden by the one of the same name in the `connections:` section
+    /// of `machine` (this machine's `config.yaml`). Either may be missing.
+    ///
+    /// # Errors
+    /// A file exists but cannot be read, or is refused; the machine's file is
+    /// absent while the older `connections.yaml` or `operators.yaml` beside
+    /// it exist.
+    pub fn layered_connections(
+        repository: &Path,
+        machine: &Path,
+    ) -> Result<Connections, ConnectionError> {
+        let in_file = |path: &Path, e: &dyn std::fmt::Display| {
+            ConnectionError::Parse(format!("{}: {e}", path.display()))
+        };
+        let repository_file = repository.join(REPOSITORY_FILE);
+        let mut layered = Connections::default();
+        let mut layers = Vec::new();
+        match std::fs::read_to_string(&repository_file) {
+            Ok(text) => {
+                let found = Connections::parse(&text).map_err(|e| in_file(&repository_file, &e))?;
+                layers.push((repository_file, Some(found.connections), false));
+            }
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
+                layers.push((repository_file, None, false));
+            }
+            Err(e) => return Err(in_file(&repository_file, &e)),
+        }
+        let config = Self::read(machine).map_err(|e| ConnectionError::Parse(e.to_string()))?;
+        layers.push((machine.to_path_buf(), config.map(|c| c.connections), true));
+        for (path, found, by_machine) in layers {
+            let Some(found) = found else {
+                layered.looked_in.push(format!("no {}", path.display()));
+                continue;
+            };
+            for (name, connection) in &found {
+                if by_machine {
+                    layered.unvouched.remove(name);
+                } else if connection.token.is_some() {
+                    layered
+                        .unvouched
+                        .insert(name.clone(), machine.display().to_string());
+                }
+            }
+            layered.connections.extend(found);
+            layered.looked_in.push(format!("read {}", path.display()));
+        }
+        Ok(layered)
     }
 
     /// The configuration in the file at `path`; the empty default when there
