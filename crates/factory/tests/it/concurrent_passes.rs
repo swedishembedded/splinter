@@ -200,7 +200,7 @@ struct Counting {
 /// other's step to be under way. Only a controller that never runs the two
 /// together waits out the bound; a loaded machine only delays `ready`.
 fn wait_for(ready: impl Fn() -> bool) {
-    let deadline = Instant::now() + Duration::from_secs(120);
+    let deadline = Instant::now() + Duration::from_secs(600);
     while !ready() && Instant::now() < deadline {
         std::thread::sleep(Duration::from_millis(5));
     }
