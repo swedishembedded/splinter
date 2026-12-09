@@ -74,6 +74,15 @@ storage           splinter-store, splinter-sandbox and splinter-hub: state on di
 foundation        splinter-core (the vocabulary) and splinter-expdb (the database)
 ```
 
+The same rule holds inside a crate, between its top-level modules: no module
+cycle, except one `architecture.toml` lists as `[[allow.module_cycle]]` with
+its reason, and a crate with `[module_tiers.<crate>]` puts every module in a
+tier that uses only its own tier and those below. The list of cycles only
+shrinks, so a cycle is cured, never grown: move what one side needs to the
+module that owns it, or put a new module where its tier says. The gate reads
+the module graph from the sources (`scripts/gates/module_graph.py`), so a
+dependency in test code does not count.
+
 ## Where a change goes
 
 | If you are adding... | It belongs in... |

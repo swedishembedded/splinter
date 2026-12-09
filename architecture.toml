@@ -20,6 +20,14 @@
 #     no longer exists) is itself a failure: delete it when the underlying
 #     issue is fixed.
 #   - A declared internal dependency must be named by the crate's sources.
+#   - Inside a crate the same holds for its top-level modules, read from the
+#     sources (scripts/gates/module_graph.py: `crate::`, `super::` and
+#     re-exported paths; test code excluded): no module cycle, unless an
+#     [[allow.module_cycle]] lists exactly its modules with a why. The list
+#     only shrinks: a cycle that grows, shrinks or disappears fails until the
+#     entry is tightened or deleted. A crate with [module_tiers.<crate>] lists
+#     every module in a tier, and a module uses only modules of its own or a
+#     lower tier.
 #   - Splinter reaches brain through its API (HTTP endpoints, training jobs,
 #     adapter serving), never by linking it. A crate depends on a brain crate
 #     only where a [[brain.exception]] names the pair with its why; each is
@@ -221,3 +229,344 @@ why = "Measurement reads a trajectory (atif) and knows nothing of an agent runti
 from = "splinter-data"
 to = "sven-sdk"
 why = "Training data is projected from a trajectory (atif) and knows nothing of an agent runtime."
+
+# Module tiers: a crate's internal layers, ordered low -> high. A module may
+# use modules of its own tier or below; a cycle inside a tier is still a
+# module cycle.
+
+[module_tiers.splinter-knowledge]
+order = [
+    "text",      # sources as addressable text, and the rules text is held to
+    "reading",   # what is read out of the text: concepts, advice, material
+    "tasks",     # tasks and claims made and graded from what was read
+    "selection", # goal-directed selection and the environment factory
+]
+
+[module_tiers.splinter-knowledge.modules]
+capture = "text"
+codebook = "text"
+corpus = "text"
+gates = "text"
+redact = "text"
+sections = "text"
+session = "text"
+source_text = "text"
+tabular = "text"
+advice = "reading"
+concepts = "reading"
+harmonize = "reading"
+material = "reading"
+skills = "reading"
+survey = "reading"
+claims = "tasks"
+denoise = "tasks"
+objects = "tasks"
+rehearsal = "tasks"
+retrieve = "tasks"
+stance = "tasks"
+tasks = "tasks"
+factory = "selection"
+goal = "selection"
+
+[module_tiers.splinter-factory]
+order = [
+    "vocabulary", # what a recipe, a task repository and this machine say
+    "seams",      # how an operation computes, trains and reaches the worker
+    "compiler",   # a recipe compiled into a plan of registered operations
+    "operations", # the operations a stage runs
+    "controller", # resolving, describing and running a plan
+    "entry",      # what is read or run over many runs: lineages, observations, studies
+]
+
+[module_tiers.splinter-factory.modules]
+agent_config = "vocabulary"
+budget = "vocabulary"
+collection = "vocabulary"
+connections = "vocabulary"
+environment = "vocabulary"
+external_input = "vocabulary"
+grants = "vocabulary"
+holdout = "vocabulary"
+machine_config = "vocabulary"
+recipe = "vocabulary"
+sampling = "vocabulary"
+stdlib = "vocabulary"
+task_manifest = "vocabulary"
+templates = "vocabulary"
+tree = "vocabulary"
+view = "vocabulary"
+backend = "seams"
+credentials = "seams"
+execute = "seams"
+online = "seams"
+training = "seams"
+bindings = "compiler"
+fan_out = "compiler"
+graph = "compiler"
+knobs = "compiler"
+ops = "compiler"
+plan = "compiler"
+registry = "compiler"
+agent_op = "operations"
+anchor_sizing = "operations"
+collection_ops = "operations"
+curriculum_op = "operations"
+env_ops = "operations"
+eval_plan = "operations"
+export_op = "operations"
+external_op = "operations"
+failures_op = "operations"
+floor_op = "operations"
+harness_op = "operations"
+hint = "operations"
+judge_ops = "operations"
+knowledge_ops = "operations"
+model_job = "operations"
+practice_forward = "operations"
+practice_ops = "operations"
+rlvr_op = "operations"
+select_op = "operations"
+source_ops = "operations"
+task_ops = "operations"
+vision_ops = "operations"
+builtins = "controller"
+champion = "controller"
+describe = "controller"
+resolve = "controller"
+run = "controller"
+lineage = "entry"
+observe = "entry"
+study = "entry"
+
+[module_tiers.splinter-pipelines]
+order = [
+    "material", # what the stages share: stores, sealed material, sources, harbor
+    "stages",   # the stages that make tasks, attempts and verdicts
+    "datasets", # datasets built from them, and training
+    "release",  # exams, rehearsal and the releases they gate
+    "pipelines",# the pipelines that order the stages
+    "commands", # commands that read or drive the rest
+]
+
+[module_tiers.splinter-pipelines.modules]
+attempt_store = "material"
+block = "material"
+budget = "material"
+claim_quality = "material"
+conversation_admission = "material"
+dataset_views = "material"
+dialogue = "material"
+experiment = "material"
+factory_index = "material"
+family = "material"
+graded = "material"
+grouping = "material"
+harbor = "material"
+history = "material"
+index = "material"
+judging = "material"
+policy_used = "material"
+raft = "material"
+rerank = "material"
+reserve = "material"
+retrieval = "material"
+sealed = "material"
+sessions = "material"
+sources = "material"
+state = "material"
+workspace_held = "material"
+workspace_solve = "material"
+workspace_verify = "material"
+abstain = "stages"
+critique = "stages"
+curriculum = "stages"
+describe = "stages"
+episodes = "stages"
+observed = "stages"
+skill_library = "stages"
+solving = "stages"
+tasks = "stages"
+variants = "stages"
+verify = "stages"
+bench = "datasets"
+conversation_policy_gradient = "datasets"
+dataset_ref = "datasets"
+datasets = "datasets"
+decision_fixtures = "datasets"
+exam_seal = "datasets"
+rl_build = "datasets"
+set_import = "datasets"
+train = "datasets"
+checkpoints = "release"
+exam = "release"
+exam_set = "release"
+hub = "release"
+powered = "release"
+rehearsal = "release"
+release = "release"
+absorb = "pipelines"
+claims = "pipelines"
+improve = "pipelines"
+timeline = "pipelines"
+arm_compare = "commands"
+ask = "commands"
+compare = "commands"
+doctor = "commands"
+eval = "commands"
+experiences = "commands"
+judge = "commands"
+lineage = "commands"
+objects = "commands"
+preflight = "commands"
+router = "commands"
+served_job = "commands"
+serving = "commands"
+status = "commands"
+
+# Module cycles: each a reviewed, shrink-only exception. The cure is to move
+# what one side needs to the module that owns it.
+
+[[allow.module_cycle]]
+crate = "splinter-core"
+modules = ["annotation", "outcome"]
+why = "an annotation can carry an attempt report (AttemptReport), and the report records the strength of the verdict that graded it (annotation::Strength)"
+
+[[allow.module_cycle]]
+crate = "splinter-expdb"
+modules = ["analyze", "blob", "database", "format", "index", "manifest", "model", "timeline"]
+why = "the database's layers reach each other both ways: a manifest snapshot holds the index's cache and the blob store, the index reads segments, blobs, analyses and timelines, and the record model names blobs (BlobRef, BlobStore)"
+
+[[allow.module_cycle]]
+crate = "splinter-store"
+modules = ["artifacts", "error", "experiences", "projection", "recovery", "tasks", "workspace"]
+why = "every store fails with the one StoreError, whose variants name the experience and task set ids, and the workspace settles interrupted writes through recovery, which restores artifacts"
+
+[[allow.module_cycle]]
+crate = "splinter-sandbox"
+modules = ["backend", "container", "host", "limits", "process", "runtime", "tagged"]
+why = "the Backend seam names its implementations' types (ImageRef, Limits, ProcessOutput, RuntimeSpec) while the host and container backends implement it, and the process runner kills strays through tagged, whose search path is the host's"
+
+[[allow.module_cycle]]
+crate = "splinter-sandbox"
+modules = ["workspace", "workspace_host"]
+why = "the workspace names its host implementation (WorkspaceHost), which works on the workspace's Baseline, Patch and TreeSnapshot"
+
+[[allow.module_cycle]]
+crate = "splinter-data"
+modules = ["calls", "record", "requests", "tool_errors", "trajectory"]
+why = "a record names the sampler of a call (calls::Sampler), while calls, requests, tool errors and trajectories each build records and read one another's steps"
+
+[[allow.module_cycle]]
+crate = "splinter-data"
+modules = ["overlap", "split"]
+why = "a split refuses the leakage overlap measures, and overlap reports in the split's terms (DataSplit, Part, LeakageError)"
+
+[[allow.module_cycle]]
+crate = "splinter-data"
+modules = ["projection", "views"]
+why = "each view implements projection's Projection, and projection takes the views' Objective and options and fails with their ViewError"
+
+[[allow.module_cycle]]
+crate = "splinter-knowledge"
+modules = ["claims", "tasks"]
+why = "tasks register the claims' Terms verifier (ClaimTermsVerifier) among the verifiers, while claim extraction uses the task generator's request defaults, grounding and deduplication"
+
+[[allow.module_cycle]]
+crate = "splinter-agent"
+modules = ["critic", "repair"]
+why = "the repair asks the critic, and the critic fails with the repair's error (RepairError)"
+
+[[allow.module_cycle]]
+crate = "splinter-model"
+modules = ["consolidate", "endpoint", "selection", "served_train", "train", "train_checks"]
+why = "training on brain's job API is split across modules that call each other both ways: served_train runs train's requests and reports in its types, checks them with train_checks and names consolidate's Checkpoint and FullTune, and endpoint hands out served_train's artifact store while served_train and selection name endpoints"
+
+[[allow.module_cycle]]
+crate = "splinter-model"
+modules = ["scripted_check", "scripted_endpoint", "scripted_jobs", "scripted_monitoring", "scripted_sse", "scripted_stream"]
+why = "the scripted brain server is one fake server split by size: its endpoint, jobs, streams, monitoring, dataset check and SSE framing route to one another"
+
+[[allow.module_cycle]]
+crate = "splinter-factory"
+modules = ["backend", "credentials"]
+why = "the backend writes a batch's brain key with credentials' helpers (with_brain_key, Secret), and credentials fails with the backend's error (BackendError)"
+
+[[allow.module_cycle]]
+crate = "splinter-factory"
+modules = ["connections", "grants", "machine_config"]
+why = "the machine configuration file holds the connections and grants sections, and each section is read from the MachineConfig it belongs to"
+
+[[allow.module_cycle]]
+crate = "splinter-factory"
+modules = ["fan_out", "graph", "knobs", "plan", "registry"]
+why = "the recipe compiler: the graph compiles stages against the registry's operations, the knobs and the fan-out bounds, and registry, plan, knobs and fan_out work on the compiled graph's types (CompiledPlan, StageSpec, Source)"
+
+[[allow.module_cycle]]
+crate = "splinter-factory"
+modules = ["anchor_sizing", "collection_ops", "judge_ops", "task_ops"]
+why = "the in-process task operations share files and helpers both ways: task_ops links collections and reads the judge's calibration, collection_ops sizes anchors and names task files, judge_ops reads task attempts"
+
+[[allow.module_cycle]]
+crate = "splinter-factory"
+modules = ["builtins", "champion", "describe", "resolve", "run"]
+why = "the controller: run executes what resolve pins and describe words, resolve reads the built-in registry and the champion, and builtins, champion and describe name run's operations and records (run::online, run::eval_answers, RunOrigin)"
+
+[[allow.module_cycle]]
+crate = "splinter-pipelines"
+modules = ["absorb", "claims"]
+why = "the extract and gate stages run inside absorb, and claims names the absorb generation whose ledger they write (absorb::generation::Generation)"
+
+[[allow.module_cycle]]
+crate = "splinter-pipelines"
+modules = ["bench", "rl_build"]
+why = "the capability report scores a policy signal with the reward shaping's metric and fail ceiling, and reward shaping reads a task's naive floor from bench's practice material (PracticeFacts)"
+
+[[allow.module_cycle]]
+crate = "splinter-pipelines"
+modules = ["exam_set", "powered"]
+why = "the powered exam is built on the exam set's tasks, and the exam set names the powered arms (PERSONA, PROMPTED) and the data they trained on"
+
+[[allow.module_cycle]]
+crate = "splinter"
+modules = ["factory_session", "lineage_session", "plan_session", "study_session"]
+why = "factory_session dispatches the loop, study and plan commands to their sessions, which run and bind their recipes with factory_session's execute, bound and report_fork"
+
+[[allow.module_cycle]]
+crate = "splinter-adams"
+modules = ["domains", "scenario"]
+why = "a domain lists its jobs as scenario cases, and a drafted scenario is held to its domain"
+
+[[allow.module_cycle]]
+crate = "splinter-adams"
+modules = ["judge", "reconstruct"]
+why = "the judge scores how much of a reconstruction's briefing a reply covers, and reconstruct reports that coverage with the judge's share and calibration"
+
+[[allow.module_cycle]]
+crate = "splinter-campaign-lua"
+modules = ["plan", "reasoning"]
+why = "a plan step carries the policy's reasoning, and reasoning records its examples under the plan's TrainOn"
+
+[[allow.module_cycle]]
+crate = "splinter-campaign-lua"
+modules = ["frontier_round", "lineage", "records"]
+why = "the frontier round runs inside a lineage, the lineage writes the round records, and a round record carries the frontier round's outcome"
+
+[[allow.module_cycle]]
+crate = "splinter-jefferson"
+modules = ["application", "writer"]
+why = "the application reads the writer's scenarios, and the writer keeps a scenario only when the application's judge verdict accepts it"
+
+[[allow.module_cycle]]
+crate = "splinter-lifecourse"
+modules = ["commands", "compare", "external", "freeze_seed", "recipe_run", "report", "seed_spread"]
+why = "the commands and the reports and comparisons they print share the preregistered seeds, frozen runs and partitions both ways"
+
+[[allow.module_cycle]]
+crate = "splinter-minimind"
+modules = ["admission", "collect", "expert", "naming", "pack", "phrasing", "report", "sequence", "skills", "stages", "tasks", "teacher", "world"]
+why = "the sample's stages, world, teacher, tasks and collection call one another's helpers; it is one program split by size"
+
+[[allow.module_cycle]]
+crate = "splinter-synthetic-author"
+modules = ["arms", "binding"]
+why = "an arm's outcome is recorded under its item's digest from binding, and binding verifies the outcomes the arms wrote (arms::Outcome)"

@@ -23,6 +23,7 @@ import unittest
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import architecture  # noqa: E402
+import module_graph  # noqa: E402
 
 TIERS = ["foundation", "storage", "domain", "adapters", "sdk", "sample"]
 
@@ -59,8 +60,19 @@ def pkg(name, *deps, dev=()):
     }
 
 
-def run(arch, packages, files, mentions=lambda *_: True):
-    return architecture.check(arch, packages, files, mentions)
+def run(arch, packages, files, mentions=lambda *_: True, graphs=None):
+    return architecture.check(arch, packages, files, mentions, graphs or {})
+
+
+def graph(edges, extra=()):
+    """A crate's module graph from `{"a": ["b"]}` adjacency."""
+    names = set(edges) | {b for bs in edges.values() for b in bs} | set(extra)
+    return {"modules": sorted(names), "edges": {a: {b: f"src/{a}.rs:1" for b in bs} for a, bs in edges.items()}, "errors": []}
+
+
+def parse(tree):
+    """The module graph of a synthetic crate given as `{path: source}`."""
+    return module_graph.graph("src/lib.rs", tree.get)
 
 
 class Gate(unittest.TestCase):
@@ -217,6 +229,103 @@ class Gate(unittest.TestCase):
             ratcheted(a, p, f)
             f["crates/eval/src/big.rs"] = 90
         self.assertIn("is back under the limit; delete its allow.large_file entry", self.failures(stale))
+
+
+class ModuleGraph(unittest.TestCase):
+    """How a crate's sources become its module graph."""
+
+    def test_crate_paths_groups_and_root_reexports_are_edges(self):
+        g = parse({
+            "src/lib.rs": "mod a;\nmod b;\nmod c;\npub use c::Thing;\n",
+            "src/a.rs": "use crate::{b::{self, Bee}, Thing};\n// crate::nothing in a comment\nconst S: &str = \"crate::nope\";\n",
+            "src/b.rs": "pub struct Bee;\n",
+            "src/c.rs": "pub struct Thing;\n",
+        })
+        self.assertEqual(g["errors"], [])
+        self.assertEqual(sorted(g["edges"]["a"]), ["b", "c"])
+        self.assertEqual(g["edges"]["a"]["b"], "src/a.rs:1")
+
+    def test_super_resolves_against_the_module_it_is_written_in(self):
+        g = parse({
+            "src/lib.rs": "mod a;\nmod b;\n",
+            "src/a.rs": "mod inner;\npub struct Ay;\n",
+            "src/a/inner.rs": "use super::Ay;\nuse super::super::b::Bee;\n",
+            "src/b/mod.rs": "mod deep;\npub struct Bee;\n",
+            "src/b/deep.rs": "pub fn f() -> super::super::a::Ay { todo!() }\n",
+        })
+        self.assertEqual(g["errors"], [])
+        self.assertEqual(g["edges"], {"a": {"b": "src/a/inner.rs:2"}, "b": {"a": "src/b/deep.rs:1"}})
+
+    def test_test_only_code_is_not_an_edge(self):
+        g = parse({
+            "src/lib.rs": "mod a;\nmod b;\n#[cfg(test)]\nmod tests;\n",
+            "src/a.rs": "pub fn f() {}\n",
+            "src/b.rs": (
+                "#[cfg(test)]\nuse crate::a::f;\n"
+                "#[cfg(test)]\nmod tests {\n    use crate::a;\n    fn g() { let _ = '{'; }\n}\n"
+                "#[test]\nfn t() { crate::a::f(); }\n"
+                "pub fn kept() {}\n"
+            ),
+        })
+        self.assertEqual(g["errors"], [])
+        self.assertEqual(g["edges"], {})
+        self.assertEqual(g["modules"], ["a", "b"])
+
+    def test_an_unresolvable_crate_path_is_reported_not_dropped(self):
+        g = parse({"src/lib.rs": "mod a;\n", "src/a.rs": "fn f() { crate::ghost::g(); }\n"})
+        self.assertIn("crate::ghost", "\n".join(g["errors"]))
+
+
+class ModuleRules(unittest.TestCase):
+    """Cycles and module tiers inside one crate."""
+
+    def failures(self, arch_extra, graphs):
+        arch, packages, files = workspace()
+        arch.update(copy.deepcopy(arch_extra))
+        return "\n".join(run(arch, packages, files, graphs=graphs))
+
+    def test_a_module_cycle_fails_unless_listed(self):
+        cyclic = {"eval": graph({"a": ["b"], "b": ["a"], "c": ["a"]})}
+        out = self.failures({}, cyclic)
+        self.assertIn("eval: module cycle [a, b]", out)
+        self.assertIn("a -> b (src/a.rs:1) -> a (src/b.rs:1)", out)
+        listed = {"allow": {"module_cycle": [{"crate": "eval", "modules": ["a", "b"], "why": "x"}]}}
+        self.assertEqual(self.failures(listed, cyclic), "")
+
+    def test_a_listed_cycle_needs_a_why(self):
+        cyclic = {"eval": graph({"a": ["b"], "b": ["a"]})}
+        listed = {"allow": {"module_cycle": [{"crate": "eval", "modules": ["a", "b"], "why": ""}]}}
+        self.assertIn("needs a why", self.failures(listed, cyclic))
+
+    def test_a_stale_or_loose_cycle_listing_fails(self):
+        listed = {"allow": {"module_cycle": [{"crate": "eval", "modules": ["a", "b", "c"], "why": "x"}]}}
+        out = self.failures(listed, {"eval": graph({"a": ["b"], "b": ["c"]})})
+        self.assertIn("no longer exists; delete the entry", out)
+        out = self.failures(listed, {"eval": graph({"a": ["b"], "b": ["a"], "c": ["a"]})})
+        self.assertIn("shrank to [a, b]; tighten the entry", out)
+
+    def test_a_cycle_that_grows_past_its_listing_fails(self):
+        listed = {"allow": {"module_cycle": [{"crate": "eval", "modules": ["a", "b"], "why": "x"}]}}
+        out = self.failures(listed, {"eval": graph({"a": ["b"], "b": ["c"], "c": ["a"]})})
+        self.assertIn("eval: module cycle [a, b, c] grew past its listed [a, b]", out)
+
+    def test_module_tiers_point_down(self):
+        tiers = {"module_tiers": {"eval": {"order": ["base", "top"], "modules": {"a": "base", "b": "base", "c": "top"}}}}
+        self.assertEqual(self.failures(tiers, {"eval": graph({"c": ["a"], "a": ["b"]})}), "")
+        out = self.failures(tiers, {"eval": graph({"a": ["c"]})})
+        self.assertIn("eval: a -> c (src/a.rs:1): module a (base) uses a higher tier (top)", out)
+
+    def test_every_module_of_a_tiered_crate_is_listed(self):
+        tiers = {"module_tiers": {"eval": {"order": ["base"], "modules": {"a": "base", "gone": "base", "b": "attic"}}}}
+        out = self.failures(tiers, {"eval": graph({"a": []}, extra=["b", "new"])})
+        self.assertIn("eval: module new is not listed in [module_tiers.eval.modules]", out)
+        self.assertIn("eval: module gone is listed in [module_tiers.eval.modules] but does not exist", out)
+        self.assertIn("eval: module b has unknown tier 'attic'", out)
+
+    def test_parse_errors_fail_the_gate(self):
+        g = graph({"a": []})
+        g["errors"] = ["src/a.rs:3: cannot resolve crate::ghost"]
+        self.assertIn("eval: src/a.rs:3: cannot resolve crate::ghost", self.failures({}, {"eval": g}))
 
 
 if __name__ == "__main__":

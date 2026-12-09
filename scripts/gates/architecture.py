@@ -32,9 +32,15 @@
   7. No tracked .rs file exceeds `max_file_lines`, except a file recorded in
      `[[allow.large_file]]`, whose recorded size may only shrink; an entry
      for a file back under the limit is itself a failure.
+  8. Inside a crate, its top-level modules form no cycle, except one an
+     `[[allow.module_cycle]]` lists by exactly its modules; a cycle that grew
+     past its entry, or an entry the cycle shrank from or left, fails. Where
+     `[module_tiers.<crate>]` is set, every module has a tier and uses only
+     modules of its own tier or below. The module graph is read from the
+     sources (module_graph.py), so a crate needs no build to be checked.
 
 Every exception carries a `why`, and an exception that no longer applies is
-a failure, so the list cannot rot. The graph comes from `cargo metadata
+a failure, so the list cannot rot. The crate graph comes from `cargo metadata
 --no-deps`, the manifests cargo itself resolves, not from a text scan that a
 renamed dependency would slip past.
 
@@ -47,15 +53,18 @@ import subprocess
 import sys
 import tomllib
 
+import module_graph
+
 NORMAL = (None, "build")
 
 
-def check(arch, packages, file_lines, mentions):
+def check(arch, packages, file_lines, mentions, graphs):
     """Return the list of violations; empty when the workspace obeys the rules.
 
     `packages` is `[{"name", "deps": [{"name", "kind"}]}]`, `file_lines` maps
-    each source file to its line count, and `mentions(package, dependency,
-    kind)` says whether the package's sources name the dependency.
+    each source file to its line count, `mentions(package, dependency,
+    kind)` says whether the package's sources name the dependency, and
+    `graphs` maps a crate to its module graph (module_graph.graph).
     """
     failures = []
     crates = arch.get("crates", {})
@@ -82,6 +91,8 @@ def check(arch, packages, file_lines, mentions):
     failures += _unused(packages, members, mentions)
     failures += _surface(arch, crates, internal)
     failures += _large_files(arch, file_lines)
+    failures += _module_cycles(arch, graphs, members)
+    failures += _module_tiers(arch, graphs)
     return failures
 
 
@@ -234,15 +245,138 @@ def _large_files(arch, file_lines):
     return failures
 
 
+def _components(edges):
+    """Strongly connected components of more than one node (Tarjan, iterative)."""
+    index, low, stack, on, found = {}, {}, [], set(), []
+    nodes = sorted(set(edges) | {b for bs in edges.values() for b in bs})
+    for start in nodes:
+        if start in index:
+            continue
+        work = [(start, iter(sorted(edges.get(start, ()))))]
+        index[start] = low[start] = len(index)
+        stack.append(start)
+        on.add(start)
+        while work:
+            node, it = work[-1]
+            nxt = next(it, None)
+            if nxt is not None:
+                if nxt not in index:
+                    index[nxt] = low[nxt] = len(index)
+                    stack.append(nxt)
+                    on.add(nxt)
+                    work.append((nxt, iter(sorted(edges.get(nxt, ())))))
+                elif nxt in on:
+                    low[node] = min(low[node], index[nxt])
+                continue
+            work.pop()
+            if work:
+                low[work[-1][0]] = min(low[work[-1][0]], low[node])
+            if low[node] == index[node]:
+                component = set()
+                while True:
+                    top = stack.pop()
+                    on.discard(top)
+                    component.add(top)
+                    if top == node:
+                        break
+                if len(component) > 1:
+                    found.append(component)
+    return found
+
+
+def _cycle_path(edges, component):
+    """One shortest cycle through the component's first module, with evidence."""
+    start = min(component)
+    previous = {start: None}
+    queue = [start]
+    while queue:
+        node = queue.pop(0)
+        for nxt in sorted(edges.get(node, ())):
+            if nxt == start:
+                hops = [(node, nxt)]
+                while previous[hops[0][0]] is not None:
+                    hops.insert(0, (previous[hops[0][0]], hops[0][0]))
+                return start + "".join(f" -> {b} ({edges[a][b]})" for a, b in hops)
+            if nxt in component and nxt not in previous:
+                previous[nxt] = node
+                queue.append(nxt)
+    return start
+
+
+def _names(modules):
+    return "[" + ", ".join(sorted(modules)) + "]"
+
+
+def _module_cycles(arch, graphs, members):
+    failures = []
+    entries = arch.get("allow", {}).get("module_cycle", [])
+    for crate in sorted(graphs):
+        g = graphs[crate]
+        failures += [f"{crate}: {e}" for e in g["errors"]]
+        listed = [e for e in entries if e["crate"] == crate]
+        for component in _components(g["edges"]):
+            matches = [e for e in listed if component & set(e["modules"])]
+            if not matches:
+                failures.append(f"{crate}: module cycle {_names(component)}: {_cycle_path(g['edges'], component)}; "
+                                "move what one side needs to the module that owns it")
+            elif len(matches) > 1 or not component <= set(matches[0]["modules"]):
+                failures.append(f"{crate}: module cycle {_names(component)} grew past its listed "
+                                f"{' + '.join(_names(e['modules']) for e in matches)}: {_cycle_path(g['edges'], component)}")
+    for e in entries:
+        label = f"module_cycle {e['crate']} {_names(e['modules'])}"
+        if not e.get("why"):
+            failures.append(f"{label}: an exception needs a why")
+        if e["crate"] not in members:
+            failures.append(f"{label}: {e['crate']} is not a workspace package")
+            continue
+        components = _components(graphs.get(e["crate"], {}).get("edges", {}))
+        inside = [c for c in components if c & set(e["modules"])]
+        if not inside:
+            failures.append(f"{label}: the cycle no longer exists; delete the entry")
+        elif len(inside) == 1 and inside[0] < set(e["modules"]):
+            failures.append(f"{label}: the cycle shrank to {_names(inside[0])}; tighten the entry")
+        elif len(inside) > 1:
+            failures.append(f"{label}: the cycle split into {' and '.join(_names(c) for c in inside)}; list each")
+    return failures
+
+
+def _module_tiers(arch, graphs):
+    failures = []
+    for crate, rule in sorted(arch.get("module_tiers", {}).items()):
+        g = graphs.get(crate)
+        if g is None:
+            failures.append(f"module_tiers.{crate}: not a workspace crate with modules")
+            continue
+        rank = {tier: i for i, tier in enumerate(rule["order"])}
+        tier_of = rule.get("modules", {})
+        table = f"[module_tiers.{crate}.modules]"
+        for module in g["modules"]:
+            if module not in tier_of:
+                failures.append(f"{crate}: module {module} is not listed in {table}")
+        for module, tier in sorted(tier_of.items()):
+            if module not in g["modules"]:
+                failures.append(f"{crate}: module {module} is listed in {table} but does not exist")
+            if tier not in rank:
+                failures.append(f"{crate}: module {module} has unknown tier '{tier}'")
+        for a, targets in sorted(g["edges"].items()):
+            for b, where in sorted(targets.items()):
+                ta, tb = tier_of.get(a), tier_of.get(b)
+                if ta in rank and tb in rank and rank[tb] > rank[ta]:
+                    failures.append(f"{crate}: {a} -> {b} ({where}): module {a} ({ta}) uses a higher tier ({tb})")
+    return failures
+
+
 def _workspace():
     """The real workspace: packages from cargo, source facts from the tree."""
     out = subprocess.run(["cargo", "metadata", "--no-deps", "--offline", "--format-version", "1"],
                          capture_output=True, text=True, check=True).stdout
     meta = json.loads(out)
-    packages, dirs = [], {}
+    packages, dirs, graphs = [], {}, {}
+    root = os.getcwd()
     for p in meta["packages"]:
         packages.append({"name": p["name"], "deps": [{"name": d["name"], "kind": d["kind"], "source": d.get("source")} for d in p["dependencies"]]})
         dirs[p["name"]] = os.path.dirname(p["manifest_path"])
+        graphs.update(_module_graphs(p, root))
 
     cache = {}
 
@@ -270,20 +404,43 @@ def _workspace():
         if os.path.isfile(path):
             with open(path, encoding="utf-8") as fh:
                 file_lines[path] = sum(1 for _ in fh)
-    return packages, file_lines, mentions
+    return packages, file_lines, mentions, graphs
+
+
+def _read(path):
+    try:
+        with open(path, encoding="utf-8") as fh:
+            return fh.read()
+    except FileNotFoundError:
+        return None
+
+
+def _module_graphs(package, root):
+    """The module graph of the package's library, or of each binary when it has
+    none, keyed by the package (`package/binary` when it has several)."""
+    targets = [t for t in package["targets"] if "lib" in t["kind"]]
+    targets = targets or [t for t in package["targets"] if "bin" in t["kind"]]
+    graphs = {}
+    for t in targets:
+        g = module_graph.graph(os.path.relpath(t["src_path"], root), _read)
+        if g["modules"]:
+            graphs[t["name"]] = g
+    if len(graphs) == 1:
+        return {package["name"]: next(iter(graphs.values()))}
+    return {f"{package['name']}/{name}": g for name, g in graphs.items()}
 
 
 def main():
     os.chdir(subprocess.run(["git", "rev-parse", "--show-toplevel"], capture_output=True, text=True, check=True).stdout.strip())
     with open("architecture.toml", "rb") as fh:
         arch = tomllib.load(fh)
-    packages, file_lines, mentions = _workspace()
-    failures = check(arch, packages, file_lines, mentions)
+    packages, file_lines, mentions, graphs = _workspace()
+    failures = check(arch, packages, file_lines, mentions, graphs)
     if failures:
         print("check-architecture: FAILED")
         print("\n".join("  " + f for f in failures))
         return 1
-    print("check-architecture: OK (%d packages)" % len(packages))
+    print("check-architecture: OK (%d packages, %d module graphs)" % (len(packages), len(graphs)))
     return 0
 
 
