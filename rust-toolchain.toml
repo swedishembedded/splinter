@@ -1,0 +1,9 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright (c) 2026 Martin Schröder <info@swedishembedded.com>
+#
+# The one compiler every Splinter build uses (the Makefile's rustfmt and clippy
+# gates included). It moves only on purpose; see docs/contributing/ for how.
+[toolchain]
+channel = "1.100.0"
+profile = "minimal"
+components = ["clippy", "rustfmt"]
