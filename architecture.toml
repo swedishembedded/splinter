@@ -404,6 +404,45 @@ server = "servers"
 service = "servers"
 service_launch = "servers"
 
+[module_tiers.splinter-eval]
+order = [
+    "statistics", # the arithmetic a decision rests on: tests, power, pairing
+    "checks",     # verifiers, audits and the measurements they make
+    "gates",      # release gates over those checks and statistics
+]
+
+[module_tiers.splinter-eval.modules]
+arms = "statistics"
+overlap = "statistics"
+paired = "statistics"
+pilot = "statistics"
+power = "statistics"
+significance = "statistics"
+student = "statistics"
+campaign = "checks"
+canary = "checks"
+competence = "checks"
+continual = "checks"
+denoise = "checks"
+diagnosis = "checks"
+exposure = "checks"
+exposure_paths = "checks"
+frontier = "checks"
+intervention = "checks"
+memorisation = "checks"
+promotion = "checks"
+speech_features = "checks"
+speech_judge = "checks"
+speech_reward = "checks"
+strata = "checks"
+teaching_check = "checks"
+verifiers = "checks"
+claim_gate = "gates"
+gate = "gates"
+metric_gate = "gates"
+predictive_gate = "gates"
+timeline_metrics = "gates"
+
 [module_tiers.splinter-knowledge]
 order = [
     "text",      # sources as addressable text, and the rules text is held to
