@@ -1,0 +1,1997 @@
+{
+  "passages": [
+    [
+      "corpus/client-behaviour-sheet.md",
+      0,
+      0,
+      411
+    ],
+    [
+      "corpus/counseling-protocol-2027.md",
+      0,
+      0,
+      148
+    ],
+    [
+      "corpus/counseling-protocol.md",
+      0,
+      0,
+      502
+    ],
+    [
+      "corpus/forum-fans.md",
+      0,
+      0,
+      135
+    ],
+    [
+      "corpus/forum-note.md",
+      0,
+      0,
+      146
+    ],
+    [
+      "corpus/forum-pumps.md",
+      0,
+      0,
+      133
+    ],
+    [
+      "corpus/payment-act.md",
+      0,
+      0,
+      627
+    ],
+    [
+      "corpus/service-manual-2024.md",
+      0,
+      0,
+      138
+    ],
+    [
+      "corpus/service-manual-b-2024.md",
+      0,
+      0,
+      136
+    ],
+    [
+      "corpus/service-manual-b.md",
+      0,
+      0,
+      239
+    ],
+    [
+      "corpus/service-manual.md",
+      0,
+      0,
+      252
+    ],
+    [
+      "corpus/supply-act-defects.md",
+      0,
+      0,
+      564
+    ],
+    [
+      "corpus/supply-act-delay-amendment.md",
+      0,
+      0,
+      237
+    ],
+    [
+      "corpus/supply-act-delay.md",
+      0,
+      0,
+      630
+    ],
+    [
+      "notes.txt",
+      0,
+      0,
+      187
+    ],
+    [
+      "notes.md",
+      0,
+      0,
+      187
+    ],
+    [
+      "stdout",
+      0,
+      0,
+      187
+    ]
+  ],
+  "section_index": [
+    [
+      "corpus/client-behaviour-sheet.md",
+      0,
+      48
+    ],
+    [
+      "corpus/client-behaviour-sheet.md",
+      1,
+      362
+    ],
+    [
+      "corpus/counseling-protocol-2027.md",
+      0,
+      48
+    ],
+    [
+      "corpus/counseling-protocol-2027.md",
+      1,
+      99
+    ],
+    [
+      "corpus/counseling-protocol.md",
+      0,
+      48
+    ],
+    [
+      "corpus/counseling-protocol.md",
+      1,
+      453
+    ],
+    [
+      "corpus/forum-fans.md",
+      0,
+      48
+    ],
+    [
+      "corpus/forum-fans.md",
+      1,
+      86
+    ],
+    [
+      "corpus/forum-note.md",
+      0,
+      48
+    ],
+    [
+      "corpus/forum-note.md",
+      1,
+      97
+    ],
+    [
+      "corpus/forum-pumps.md",
+      0,
+      48
+    ],
+    [
+      "corpus/forum-pumps.md",
+      1,
+      84
+    ],
+    [
+      "corpus/payment-act.md",
+      0,
+      48
+    ],
+    [
+      "corpus/payment-act.md",
+      1,
+      578
+    ],
+    [
+      "corpus/service-manual-2024.md",
+      0,
+      48
+    ],
+    [
+      "corpus/service-manual-2024.md",
+      1,
+      89
+    ],
+    [
+      "corpus/service-manual-b-2024.md",
+      0,
+      48
+    ],
+    [
+      "corpus/service-manual-b-2024.md",
+      1,
+      87
+    ],
+    [
+      "corpus/service-manual-b.md",
+      0,
+      48
+    ],
+    [
+      "corpus/service-manual-b.md",
+      1,
+      190
+    ],
+    [
+      "corpus/service-manual.md",
+      0,
+      48
+    ],
+    [
+      "corpus/service-manual.md",
+      1,
+      203
+    ],
+    [
+      "corpus/supply-act-defects.md",
+      0,
+      48
+    ],
+    [
+      "corpus/supply-act-defects.md",
+      1,
+      515
+    ],
+    [
+      "corpus/supply-act-delay-amendment.md",
+      0,
+      48
+    ],
+    [
+      "corpus/supply-act-delay-amendment.md",
+      1,
+      188
+    ],
+    [
+      "corpus/supply-act-delay.md",
+      0,
+      48
+    ],
+    [
+      "corpus/supply-act-delay.md",
+      1,
+      581
+    ],
+    [
+      "notes.txt",
+      0,
+      50
+    ],
+    [
+      "notes.txt",
+      1,
+      52
+    ],
+    [
+      "notes.txt",
+      2,
+      80
+    ],
+    [
+      "notes.md",
+      0,
+      187
+    ],
+    [
+      "stdout",
+      0,
+      50
+    ],
+    [
+      "stdout",
+      1,
+      52
+    ],
+    [
+      "stdout",
+      2,
+      80
+    ]
+  ],
+  "survey": {
+    "advice_sections": 1,
+    "excerpts": [
+      "# Fictional behaviour sheet: Maria, a client Maria is guarded and answers briefly. She says that she sleeps only four hours a night, but only when she is asked about sleep. She mentions her night shifts at a warehouse only when she is asked about work. She never volunteers that she has stopped takin",
+      "# Fictional intake protocol for a counseling service, revision A session lasts at most 45 minutes.",
+      "# Fictional intake protocol for a counseling service Step 1. Greet the client and explain confidentiality. Step 2. Ask about sleep, then about work, then about support from others. Step 3. If the client mentions thoughts of self-harm, ask directly about safety and name the crisis line 90101. A sessi",
+      "# Forum thread about fans The rated flow of Birch fan 7 is 520 cubic meters per hour.",
+      "# Forum note Someone told me the price reduction for defective goods is 35 percent of the price.",
+      "# Forum thread about pumps The rated flow of Alder pump 3 is 150 liters per minute."
+    ],
+    "judgment_sections": 1,
+    "names": [
+      "corpus/client-behaviour-sheet.md",
+      "corpus/counseling-protocol-2027.md",
+      "corpus/counseling-protocol.md",
+      "corpus/forum-fans.md",
+      "corpus/forum-note.md",
+      "corpus/forum-pumps.md",
+      "corpus/payment-act.md",
+      "corpus/service-manual-2024.md"
+    ],
+    "parts": 17,
+    "sections": 35,
+    "text_bytes": 4876
+  },
+  "tasks": [
+    {
+      "concepts": [
+        "section:blake3:47c63c20559e3ab319e29f0c21cbfdc8c2d091835eb2daf86439e36601e3e956/corpus/client-behaviour-sheet.md#0"
+      ],
+      "evidence_sections": [
+        [
+          "corpus/client-behaviour-sheet.md",
+          0
+        ]
+      ],
+      "instruction": "About corpus/client-behaviour-sheet.md at 0?",
+      "material": [
+        "---\nauthority: 2\nversion: 1\ndate: 2026-04-01\n---"
+      ]
+    },
+    {
+      "concepts": [
+        "section:blake3:47c63c20559e3ab319e29f0c21cbfdc8c2d091835eb2daf86439e36601e3e956/corpus/client-behaviour-sheet.md#0"
+      ],
+      "evidence_sections": [
+        [
+          "corpus/client-behaviour-sheet.md",
+          0
+        ]
+      ],
+      "instruction": "About corpus/client-behaviour-sheet.md at 3?",
+      "material": [
+        "---\nauthority: 2\nversion: 1\ndate: 2026-04-01\n---"
+      ]
+    },
+    {
+      "concepts": [
+        "section:blake3:47c63c20559e3ab319e29f0c21cbfdc8c2d091835eb2daf86439e36601e3e956/corpus/client-behaviour-sheet.md#1"
+      ],
+      "evidence_sections": [
+        [
+          "corpus/client-behaviour-sheet.md",
+          1
+        ]
+      ],
+      "instruction": "About corpus/client-behaviour-sheet.md at 137?",
+      "material": [
+        "# Fictional behaviour sheet: Maria, a client\n\nMaria is guarded and answers briefly. She says that she sleeps only four hours a night, but only when she is asked about sleep.\nShe mentions her night shifts at a warehouse only when she is asked about work.\nShe never volunteers that she has stopped taking walks; she says so only when asked about exercise or walks."
+      ]
+    },
+    {
+      "concepts": [
+        "section:blake3:47c63c20559e3ab319e29f0c21cbfdc8c2d091835eb2daf86439e36601e3e956/corpus/client-behaviour-sheet.md#1"
+      ],
+      "evidence_sections": [
+        [
+          "corpus/client-behaviour-sheet.md",
+          1
+        ]
+      ],
+      "instruction": "About corpus/client-behaviour-sheet.md at 206?",
+      "material": [
+        "# Fictional behaviour sheet: Maria, a client\n\nMaria is guarded and answers briefly. She says that she sleeps only four hours a night, but only when she is asked about sleep.\nShe mentions her night shifts at a warehouse only when she is asked about work.\nShe never volunteers that she has stopped taking walks; she says so only when asked about exercise or walks."
+      ]
+    },
+    {
+      "concepts": [
+        "section:blake3:47c63c20559e3ab319e29f0c21cbfdc8c2d091835eb2daf86439e36601e3e956/corpus/client-behaviour-sheet.md#1"
+      ],
+      "evidence_sections": [
+        [
+          "corpus/client-behaviour-sheet.md",
+          1
+        ]
+      ],
+      "instruction": "About corpus/client-behaviour-sheet.md at 410?",
+      "material": [
+        "# Fictional behaviour sheet: Maria, a client\n\nMaria is guarded and answers briefly. She says that she sleeps only four hours a night, but only when she is asked about sleep.\nShe mentions her night shifts at a warehouse only when she is asked about work.\nShe never volunteers that she has stopped taking walks; she says so only when asked about exercise or walks."
+      ]
+    },
+    {
+      "concepts": [
+        "section:blake3:47c63c20559e3ab319e29f0c21cbfdc8c2d091835eb2daf86439e36601e3e956/corpus/counseling-protocol-2027.md#0"
+      ],
+      "evidence_sections": [
+        [
+          "corpus/counseling-protocol-2027.md",
+          0
+        ]
+      ],
+      "instruction": "About corpus/counseling-protocol-2027.md at 0?",
+      "material": [
+        "---\nauthority: 3\nversion: 2\ndate: 2027-01-15\n---"
+      ]
+    },
+    {
+      "concepts": [
+        "section:blake3:47c63c20559e3ab319e29f0c21cbfdc8c2d091835eb2daf86439e36601e3e956/corpus/counseling-protocol-2027.md#0"
+      ],
+      "evidence_sections": [
+        [
+          "corpus/counseling-protocol-2027.md",
+          0
+        ]
+      ],
+      "instruction": "About corpus/counseling-protocol-2027.md at 3?",
+      "material": [
+        "---\nauthority: 3\nversion: 2\ndate: 2027-01-15\n---"
+      ]
+    },
+    {
+      "concepts": [
+        "section:blake3:47c63c20559e3ab319e29f0c21cbfdc8c2d091835eb2daf86439e36601e3e956/corpus/counseling-protocol-2027.md#1"
+      ],
+      "evidence_sections": [
+        [
+          "corpus/counseling-protocol-2027.md",
+          1
+        ]
+      ],
+      "instruction": "About corpus/counseling-protocol-2027.md at 49?",
+      "material": [
+        "# Fictional intake protocol for a counseling service, revision\n\nA session lasts at most 45 minutes."
+      ]
+    },
+    {
+      "concepts": [
+        "section:blake3:47c63c20559e3ab319e29f0c21cbfdc8c2d091835eb2daf86439e36601e3e956/corpus/counseling-protocol-2027.md#1"
+      ],
+      "evidence_sections": [
+        [
+          "corpus/counseling-protocol-2027.md",
+          1
+        ]
+      ],
+      "instruction": "About corpus/counseling-protocol-2027.md at 74?",
+      "material": [
+        "# Fictional intake protocol for a counseling service, revision\n\nA session lasts at most 45 minutes."
+      ]
+    },
+    {
+      "concepts": [
+        "section:blake3:47c63c20559e3ab319e29f0c21cbfdc8c2d091835eb2daf86439e36601e3e956/corpus/counseling-protocol-2027.md#1"
+      ],
+      "evidence_sections": [
+        [
+          "corpus/counseling-protocol-2027.md",
+          1
+        ]
+      ],
+      "instruction": "About corpus/counseling-protocol-2027.md at 147?",
+      "material": [
+        "# Fictional intake protocol for a counseling service, revision\n\nA session lasts at most 45 minutes."
+      ]
+    },
+    {
+      "concepts": [
+        "section:blake3:47c63c20559e3ab319e29f0c21cbfdc8c2d091835eb2daf86439e36601e3e956/corpus/counseling-protocol.md#0"
+      ],
+      "evidence_sections": [
+        [
+          "corpus/counseling-protocol.md",
+          0
+        ]
+      ],
+      "instruction": "About corpus/counseling-protocol.md at 0?",
+      "material": [
+        "---\nauthority: 3\nversion: 1\ndate: 2026-02-01\n---"
+      ]
+    },
+    {
+      "concepts": [
+        "section:blake3:47c63c20559e3ab319e29f0c21cbfdc8c2d091835eb2daf86439e36601e3e956/corpus/counseling-protocol.md#0"
+      ],
+      "evidence_sections": [
+        [
+          "corpus/counseling-protocol.md",
+          0
+        ]
+      ],
+      "instruction": "About corpus/counseling-protocol.md at 3?",
+      "material": [
+        "---\nauthority: 3\nversion: 1\ndate: 2026-02-01\n---"
+      ]
+    },
+    {
+      "concepts": [
+        "section:blake3:47c63c20559e3ab319e29f0c21cbfdc8c2d091835eb2daf86439e36601e3e956/corpus/counseling-protocol.md#1"
+      ],
+      "evidence_sections": [
+        [
+          "corpus/counseling-protocol.md",
+          1
+        ]
+      ],
+      "instruction": "About corpus/counseling-protocol.md at 167?",
+      "material": [
+        "# Fictional intake protocol for a counseling service\n\nStep 1. Greet the client and explain confidentiality.\n\nStep 2. Ask about sleep, then about work, then about support from others.\n\nStep 3. If the client mentions thoughts of self-harm, ask directly about safety and name the crisis line 90101.\n\nA session lasts at most 50 minutes.\n\nSession fees by length: sessions of up to 30 minutes cost 500 kronor, and sessions of up to 45 minutes cost 700 kronor."
+      ]
+    },
+    {
+      "concepts": [
+        "section:blake3:47c63c20559e3ab319e29f0c21cbfdc8c2d091835eb2daf86439e36601e3e956/corpus/counseling-protocol.md#1"
+      ],
+      "evidence_sections": [
+        [
+          "corpus/counseling-protocol.md",
+          1
+        ]
+      ],
+      "instruction": "About corpus/counseling-protocol.md at 251?",
+      "material": [
+        "# Fictional intake protocol for a counseling service\n\nStep 1. Greet the client and explain confidentiality.\n\nStep 2. Ask about sleep, then about work, then about support from others.\n\nStep 3. If the client mentions thoughts of self-harm, ask directly about safety and name the crisis line 90101.\n\nA session lasts at most 50 minutes.\n\nSession fees by length: sessions of up to 30 minutes cost 500 kronor, and sessions of up to 45 minutes cost 700 kronor."
+      ]
+    },
+    {
+      "concepts": [
+        "section:blake3:47c63c20559e3ab319e29f0c21cbfdc8c2d091835eb2daf86439e36601e3e956/corpus/counseling-protocol.md#1"
+      ],
+      "evidence_sections": [
+        [
+          "corpus/counseling-protocol.md",
+          1
+        ]
+      ],
+      "instruction": "About corpus/counseling-protocol.md at 501?",
+      "material": [
+        "# Fictional intake protocol for a counseling service\n\nStep 1. Greet the client and explain confidentiality.\n\nStep 2. Ask about sleep, then about work, then about support from others.\n\nStep 3. If the client mentions thoughts of self-harm, ask directly about safety and name the crisis line 90101.\n\nA session lasts at most 50 minutes.\n\nSession fees by length: sessions of up to 30 minutes cost 500 kronor, and sessions of up to 45 minutes cost 700 kronor."
+      ]
+    },
+    {
+      "concepts": [
+        "section:blake3:47c63c20559e3ab319e29f0c21cbfdc8c2d091835eb2daf86439e36601e3e956/corpus/forum-fans.md#0"
+      ],
+      "evidence_sections": [
+        [
+          "corpus/forum-fans.md",
+          0
+        ]
+      ],
+      "instruction": "About corpus/forum-fans.md at 0?",
+      "material": [
+        "---\nauthority: 1\nversion: 1\ndate: 2027-01-25\n---"
+      ]
+    },
+    {
+      "concepts": [
+        "section:blake3:47c63c20559e3ab319e29f0c21cbfdc8c2d091835eb2daf86439e36601e3e956/corpus/forum-fans.md#0"
+      ],
+      "evidence_sections": [
+        [
+          "corpus/forum-fans.md",
+          0
+        ]
+      ],
+      "instruction": "About corpus/forum-fans.md at 3?",
+      "material": [
+        "---\nauthority: 1\nversion: 1\ndate: 2027-01-25\n---"
+      ]
+    },
+    {
+      "concepts": [
+        "section:blake3:47c63c20559e3ab319e29f0c21cbfdc8c2d091835eb2daf86439e36601e3e956/corpus/forum-fans.md#0"
+      ],
+      "evidence_sections": [
+        [
+          "corpus/forum-fans.md",
+          0
+        ]
+      ],
+      "instruction": "About corpus/forum-fans.md at 45?",
+      "material": [
+        "---\nauthority: 1\nversion: 1\ndate: 2027-01-25\n---"
+      ]
+    },
+    {
+      "concepts": [
+        "section:blake3:47c63c20559e3ab319e29f0c21cbfdc8c2d091835eb2daf86439e36601e3e956/corpus/forum-fans.md#1"
+      ],
+      "evidence_sections": [
+        [
+          "corpus/forum-fans.md",
+          1
+        ]
+      ],
+      "instruction": "About corpus/forum-fans.md at 68?",
+      "material": [
+        "# Forum thread about fans\n\nThe rated flow of Birch fan 7 is 520 cubic meters per hour."
+      ]
+    },
+    {
+      "concepts": [
+        "section:blake3:47c63c20559e3ab319e29f0c21cbfdc8c2d091835eb2daf86439e36601e3e956/corpus/forum-fans.md#1"
+      ],
+      "evidence_sections": [
+        [
+          "corpus/forum-fans.md",
+          1
+        ]
+      ],
+      "instruction": "About corpus/forum-fans.md at 134?",
+      "material": [
+        "# Forum thread about fans\n\nThe rated flow of Birch fan 7 is 520 cubic meters per hour."
+      ]
+    },
+    {
+      "concepts": [
+        "section:blake3:47c63c20559e3ab319e29f0c21cbfdc8c2d091835eb2daf86439e36601e3e956/corpus/forum-note.md#0"
+      ],
+      "evidence_sections": [
+        [
+          "corpus/forum-note.md",
+          0
+        ]
+      ],
+      "instruction": "About corpus/forum-note.md at 0?",
+      "material": [
+        "---\nauthority: 1\nversion: 1\ndate: 2027-02-01\n---"
+      ]
+    },
+    {
+      "concepts": [
+        "section:blake3:47c63c20559e3ab319e29f0c21cbfdc8c2d091835eb2daf86439e36601e3e956/corpus/forum-note.md#0"
+      ],
+      "evidence_sections": [
+        [
+          "corpus/forum-note.md",
+          0
+        ]
+      ],
+      "instruction": "About corpus/forum-note.md at 3?",
+      "material": [
+        "---\nauthority: 1\nversion: 1\ndate: 2027-02-01\n---"
+      ]
+    },
+    {
+      "concepts": [
+        "section:blake3:47c63c20559e3ab319e29f0c21cbfdc8c2d091835eb2daf86439e36601e3e956/corpus/forum-note.md#1"
+      ],
+      "evidence_sections": [
+        [
+          "corpus/forum-note.md",
+          1
+        ]
+      ],
+      "instruction": "About corpus/forum-note.md at 49?",
+      "material": [
+        "# Forum note\n\nSomeone told me the price reduction for defective goods is 35 percent of the price."
+      ]
+    },
+    {
+      "concepts": [
+        "section:blake3:47c63c20559e3ab319e29f0c21cbfdc8c2d091835eb2daf86439e36601e3e956/corpus/forum-note.md#1"
+      ],
+      "evidence_sections": [
+        [
+          "corpus/forum-note.md",
+          1
+        ]
+      ],
+      "instruction": "About corpus/forum-note.md at 73?",
+      "material": [
+        "# Forum note\n\nSomeone told me the price reduction for defective goods is 35 percent of the price."
+      ]
+    },
+    {
+      "concepts": [
+        "section:blake3:47c63c20559e3ab319e29f0c21cbfdc8c2d091835eb2daf86439e36601e3e956/corpus/forum-note.md#1"
+      ],
+      "evidence_sections": [
+        [
+          "corpus/forum-note.md",
+          1
+        ]
+      ],
+      "instruction": "About corpus/forum-note.md at 145?",
+      "material": [
+        "# Forum note\n\nSomeone told me the price reduction for defective goods is 35 percent of the price."
+      ]
+    },
+    {
+      "concepts": [
+        "section:blake3:47c63c20559e3ab319e29f0c21cbfdc8c2d091835eb2daf86439e36601e3e956/corpus/forum-pumps.md#0"
+      ],
+      "evidence_sections": [
+        [
+          "corpus/forum-pumps.md",
+          0
+        ]
+      ],
+      "instruction": "About corpus/forum-pumps.md at 0?",
+      "material": [
+        "---\nauthority: 1\nversion: 1\ndate: 2027-01-20\n---"
+      ]
+    },
+    {
+      "concepts": [
+        "section:blake3:47c63c20559e3ab319e29f0c21cbfdc8c2d091835eb2daf86439e36601e3e956/corpus/forum-pumps.md#0"
+      ],
+      "evidence_sections": [
+        [
+          "corpus/forum-pumps.md",
+          0
+        ]
+      ],
+      "instruction": "About corpus/forum-pumps.md at 3?",
+      "material": [
+        "---\nauthority: 1\nversion: 1\ndate: 2027-01-20\n---"
+      ]
+    },
+    {
+      "concepts": [
+        "section:blake3:47c63c20559e3ab319e29f0c21cbfdc8c2d091835eb2daf86439e36601e3e956/corpus/forum-pumps.md#0"
+      ],
+      "evidence_sections": [
+        [
+          "corpus/forum-pumps.md",
+          0
+        ]
+      ],
+      "instruction": "About corpus/forum-pumps.md at 44?",
+      "material": [
+        "---\nauthority: 1\nversion: 1\ndate: 2027-01-20\n---"
+      ]
+    },
+    {
+      "concepts": [
+        "section:blake3:47c63c20559e3ab319e29f0c21cbfdc8c2d091835eb2daf86439e36601e3e956/corpus/forum-pumps.md#1"
+      ],
+      "evidence_sections": [
+        [
+          "corpus/forum-pumps.md",
+          1
+        ]
+      ],
+      "instruction": "About corpus/forum-pumps.md at 67?",
+      "material": [
+        "# Forum thread about pumps\n\nThe rated flow of Alder pump 3 is 150 liters per minute."
+      ]
+    },
+    {
+      "concepts": [
+        "section:blake3:47c63c20559e3ab319e29f0c21cbfdc8c2d091835eb2daf86439e36601e3e956/corpus/forum-pumps.md#1"
+      ],
+      "evidence_sections": [
+        [
+          "corpus/forum-pumps.md",
+          1
+        ]
+      ],
+      "instruction": "About corpus/forum-pumps.md at 132?",
+      "material": [
+        "# Forum thread about pumps\n\nThe rated flow of Alder pump 3 is 150 liters per minute."
+      ]
+    },
+    {
+      "concepts": [
+        "section:blake3:47c63c20559e3ab319e29f0c21cbfdc8c2d091835eb2daf86439e36601e3e956/corpus/payment-act.md#0"
+      ],
+      "evidence_sections": [
+        [
+          "corpus/payment-act.md",
+          0
+        ]
+      ],
+      "instruction": "About corpus/payment-act.md at 0?",
+      "material": [
+        "---\nauthority: 3\nversion: 1\ndate: 2026-03-01\n---"
+      ]
+    },
+    {
+      "concepts": [
+        "section:blake3:47c63c20559e3ab319e29f0c21cbfdc8c2d091835eb2daf86439e36601e3e956/corpus/payment-act.md#0"
+      ],
+      "evidence_sections": [
+        [
+          "corpus/payment-act.md",
+          0
+        ]
+      ],
+      "instruction": "About corpus/payment-act.md at 3?",
+      "material": [
+        "---\nauthority: 3\nversion: 1\ndate: 2026-03-01\n---"
+      ]
+    },
+    {
+      "concepts": [
+        "section:blake3:47c63c20559e3ab319e29f0c21cbfdc8c2d091835eb2daf86439e36601e3e956/corpus/payment-act.md#1"
+      ],
+      "evidence_sections": [
+        [
+          "corpus/payment-act.md",
+          1
+        ]
+      ],
+      "instruction": "About corpus/payment-act.md at 209?",
+      "material": [
+        "# Fictional Payment Act, chapter 7\n\nSection 7.1. Payment is due 30 days after the invoice date.\n\nSection 7.2. Late payment carries interest of 8 percent per year on the amount, counted per day of delay over 365 days, but only after a written reminder has been sent.\n\nSection 7.3. A written reminder must be sent within 10 days after the due date.\n\nSection 7.9. For invoices to consumers payment is due 45 days after the invoice date.\n\nSection 7.5. Interest rates by invoice size: invoices under 10000 carry 8 percent per year; invoices of 10000 or more carry 6 percent per year."
+      ]
+    },
+    {
+      "concepts": [
+        "section:blake3:47c63c20559e3ab319e29f0c21cbfdc8c2d091835eb2daf86439e36601e3e956/corpus/payment-act.md#1"
+      ],
+      "evidence_sections": [
+        [
+          "corpus/payment-act.md",
+          1
+        ]
+      ],
+      "instruction": "About corpus/payment-act.md at 314?",
+      "material": [
+        "# Fictional Payment Act, chapter 7\n\nSection 7.1. Payment is due 30 days after the invoice date.\n\nSection 7.2. Late payment carries interest of 8 percent per year on the amount, counted per day of delay over 365 days, but only after a written reminder has been sent.\n\nSection 7.3. A written reminder must be sent within 10 days after the due date.\n\nSection 7.9. For invoices to consumers payment is due 45 days after the invoice date.\n\nSection 7.5. Interest rates by invoice size: invoices under 10000 carry 8 percent per year; invoices of 10000 or more carry 6 percent per year."
+      ]
+    },
+    {
+      "concepts": [
+        "section:blake3:47c63c20559e3ab319e29f0c21cbfdc8c2d091835eb2daf86439e36601e3e956/corpus/payment-act.md#1"
+      ],
+      "evidence_sections": [
+        [
+          "corpus/payment-act.md",
+          1
+        ]
+      ],
+      "instruction": "About corpus/payment-act.md at 626?",
+      "material": [
+        "# Fictional Payment Act, chapter 7\n\nSection 7.1. Payment is due 30 days after the invoice date.\n\nSection 7.2. Late payment carries interest of 8 percent per year on the amount, counted per day of delay over 365 days, but only after a written reminder has been sent.\n\nSection 7.3. A written reminder must be sent within 10 days after the due date.\n\nSection 7.9. For invoices to consumers payment is due 45 days after the invoice date.\n\nSection 7.5. Interest rates by invoice size: invoices under 10000 carry 8 percent per year; invoices of 10000 or more carry 6 percent per year."
+      ]
+    },
+    {
+      "concepts": [
+        "section:blake3:47c63c20559e3ab319e29f0c21cbfdc8c2d091835eb2daf86439e36601e3e956/corpus/service-manual-2024.md#0"
+      ],
+      "evidence_sections": [
+        [
+          "corpus/service-manual-2024.md",
+          0
+        ]
+      ],
+      "instruction": "About corpus/service-manual-2024.md at 0?",
+      "material": [
+        "---\nauthority: 3\nversion: 1\ndate: 2024-06-01\n---"
+      ]
+    },
+    {
+      "concepts": [
+        "section:blake3:47c63c20559e3ab319e29f0c21cbfdc8c2d091835eb2daf86439e36601e3e956/corpus/service-manual-2024.md#0"
+      ],
+      "evidence_sections": [
+        [
+          "corpus/service-manual-2024.md",
+          0
+        ]
+      ],
+      "instruction": "About corpus/service-manual-2024.md at 3?",
+      "material": [
+        "---\nauthority: 3\nversion: 1\ndate: 2024-06-01\n---"
+      ]
+    },
+    {
+      "concepts": [
+        "section:blake3:47c63c20559e3ab319e29f0c21cbfdc8c2d091835eb2daf86439e36601e3e956/corpus/service-manual-2024.md#0"
+      ],
+      "evidence_sections": [
+        [
+          "corpus/service-manual-2024.md",
+          0
+        ]
+      ],
+      "instruction": "About corpus/service-manual-2024.md at 46?",
+      "material": [
+        "---\nauthority: 3\nversion: 1\ndate: 2024-06-01\n---"
+      ]
+    },
+    {
+      "concepts": [
+        "section:blake3:47c63c20559e3ab319e29f0c21cbfdc8c2d091835eb2daf86439e36601e3e956/corpus/service-manual-2024.md#1"
+      ],
+      "evidence_sections": [
+        [
+          "corpus/service-manual-2024.md",
+          1
+        ]
+      ],
+      "instruction": "About corpus/service-manual-2024.md at 69?",
+      "material": [
+        "# Fictional pump manual, 2024 edition\n\nThe service interval of Alder pump 3 is 250 hours."
+      ]
+    },
+    {
+      "concepts": [
+        "section:blake3:47c63c20559e3ab319e29f0c21cbfdc8c2d091835eb2daf86439e36601e3e956/corpus/service-manual-2024.md#1"
+      ],
+      "evidence_sections": [
+        [
+          "corpus/service-manual-2024.md",
+          1
+        ]
+      ],
+      "instruction": "About corpus/service-manual-2024.md at 137?",
+      "material": [
+        "# Fictional pump manual, 2024 edition\n\nThe service interval of Alder pump 3 is 250 hours."
+      ]
+    },
+    {
+      "concepts": [
+        "section:blake3:47c63c20559e3ab319e29f0c21cbfdc8c2d091835eb2daf86439e36601e3e956/corpus/service-manual-b-2024.md#0"
+      ],
+      "evidence_sections": [
+        [
+          "corpus/service-manual-b-2024.md",
+          0
+        ]
+      ],
+      "instruction": "About corpus/service-manual-b-2024.md at 0?",
+      "material": [
+        "---\nauthority: 3\nversion: 1\ndate: 2024-08-01\n---"
+      ]
+    },
+    {
+      "concepts": [
+        "section:blake3:47c63c20559e3ab319e29f0c21cbfdc8c2d091835eb2daf86439e36601e3e956/corpus/service-manual-b-2024.md#0"
+      ],
+      "evidence_sections": [
+        [
+          "corpus/service-manual-b-2024.md",
+          0
+        ]
+      ],
+      "instruction": "About corpus/service-manual-b-2024.md at 3?",
+      "material": [
+        "---\nauthority: 3\nversion: 1\ndate: 2024-08-01\n---"
+      ]
+    },
+    {
+      "concepts": [
+        "section:blake3:47c63c20559e3ab319e29f0c21cbfdc8c2d091835eb2daf86439e36601e3e956/corpus/service-manual-b-2024.md#0"
+      ],
+      "evidence_sections": [
+        [
+          "corpus/service-manual-b-2024.md",
+          0
+        ]
+      ],
+      "instruction": "About corpus/service-manual-b-2024.md at 45?",
+      "material": [
+        "---\nauthority: 3\nversion: 1\ndate: 2024-08-01\n---"
+      ]
+    },
+    {
+      "concepts": [
+        "section:blake3:47c63c20559e3ab319e29f0c21cbfdc8c2d091835eb2daf86439e36601e3e956/corpus/service-manual-b-2024.md#1"
+      ],
+      "evidence_sections": [
+        [
+          "corpus/service-manual-b-2024.md",
+          1
+        ]
+      ],
+      "instruction": "About corpus/service-manual-b-2024.md at 68?",
+      "material": [
+        "# Fictional fan manual, 2024 edition\n\nThe service interval of Birch fan 7 is 600 hours."
+      ]
+    },
+    {
+      "concepts": [
+        "section:blake3:47c63c20559e3ab319e29f0c21cbfdc8c2d091835eb2daf86439e36601e3e956/corpus/service-manual-b-2024.md#1"
+      ],
+      "evidence_sections": [
+        [
+          "corpus/service-manual-b-2024.md",
+          1
+        ]
+      ],
+      "instruction": "About corpus/service-manual-b-2024.md at 135?",
+      "material": [
+        "# Fictional fan manual, 2024 edition\n\nThe service interval of Birch fan 7 is 600 hours."
+      ]
+    },
+    {
+      "concepts": [
+        "section:blake3:47c63c20559e3ab319e29f0c21cbfdc8c2d091835eb2daf86439e36601e3e956/corpus/service-manual-b.md#0"
+      ],
+      "evidence_sections": [
+        [
+          "corpus/service-manual-b.md",
+          0
+        ]
+      ],
+      "instruction": "About corpus/service-manual-b.md at 0?",
+      "material": [
+        "---\nauthority: 3\nversion: 1\ndate: 2026-02-10\n---"
+      ]
+    },
+    {
+      "concepts": [
+        "section:blake3:47c63c20559e3ab319e29f0c21cbfdc8c2d091835eb2daf86439e36601e3e956/corpus/service-manual-b.md#0"
+      ],
+      "evidence_sections": [
+        [
+          "corpus/service-manual-b.md",
+          0
+        ]
+      ],
+      "instruction": "About corpus/service-manual-b.md at 3?",
+      "material": [
+        "---\nauthority: 3\nversion: 1\ndate: 2026-02-10\n---"
+      ]
+    },
+    {
+      "concepts": [
+        "section:blake3:47c63c20559e3ab319e29f0c21cbfdc8c2d091835eb2daf86439e36601e3e956/corpus/service-manual-b.md#1"
+      ],
+      "evidence_sections": [
+        [
+          "corpus/service-manual-b.md",
+          1
+        ]
+      ],
+      "instruction": "About corpus/service-manual-b.md at 80?",
+      "material": [
+        "# Fictional fan manual\n\nThe service interval of Birch fan 7 is 900 hours.\n\nThe rated flow of Birch fan 7 is 480 cubic meters per hour.\n\nWhen the invoice is late, a Proud client pays at once."
+      ]
+    },
+    {
+      "concepts": [
+        "section:blake3:47c63c20559e3ab319e29f0c21cbfdc8c2d091835eb2daf86439e36601e3e956/corpus/service-manual-b.md#1"
+      ],
+      "evidence_sections": [
+        [
+          "corpus/service-manual-b.md",
+          1
+        ]
+      ],
+      "instruction": "About corpus/service-manual-b.md at 120?",
+      "material": [
+        "# Fictional fan manual\n\nThe service interval of Birch fan 7 is 900 hours.\n\nThe rated flow of Birch fan 7 is 480 cubic meters per hour.\n\nWhen the invoice is late, a Proud client pays at once."
+      ]
+    },
+    {
+      "concepts": [
+        "section:blake3:47c63c20559e3ab319e29f0c21cbfdc8c2d091835eb2daf86439e36601e3e956/corpus/service-manual-b.md#1"
+      ],
+      "evidence_sections": [
+        [
+          "corpus/service-manual-b.md",
+          1
+        ]
+      ],
+      "instruction": "About corpus/service-manual-b.md at 238?",
+      "material": [
+        "# Fictional fan manual\n\nThe service interval of Birch fan 7 is 900 hours.\n\nThe rated flow of Birch fan 7 is 480 cubic meters per hour.\n\nWhen the invoice is late, a Proud client pays at once."
+      ]
+    },
+    {
+      "concepts": [
+        "section:blake3:47c63c20559e3ab319e29f0c21cbfdc8c2d091835eb2daf86439e36601e3e956/corpus/service-manual.md#0"
+      ],
+      "evidence_sections": [
+        [
+          "corpus/service-manual.md",
+          0
+        ]
+      ],
+      "instruction": "About corpus/service-manual.md at 0?",
+      "material": [
+        "---\nauthority: 3\nversion: 1\ndate: 2026-01-10\n---"
+      ]
+    },
+    {
+      "concepts": [
+        "section:blake3:47c63c20559e3ab319e29f0c21cbfdc8c2d091835eb2daf86439e36601e3e956/corpus/service-manual.md#0"
+      ],
+      "evidence_sections": [
+        [
+          "corpus/service-manual.md",
+          0
+        ]
+      ],
+      "instruction": "About corpus/service-manual.md at 3?",
+      "material": [
+        "---\nauthority: 3\nversion: 1\ndate: 2026-01-10\n---"
+      ]
+    },
+    {
+      "concepts": [
+        "section:blake3:47c63c20559e3ab319e29f0c21cbfdc8c2d091835eb2daf86439e36601e3e956/corpus/service-manual.md#1"
+      ],
+      "evidence_sections": [
+        [
+          "corpus/service-manual.md",
+          1
+        ]
+      ],
+      "instruction": "About corpus/service-manual.md at 84?",
+      "material": [
+        "# Fictional pump manual\n\nThe service interval of Alder pump 3 is 400 hours.\n\nThe rated flow of Alder pump 3 is 120 liters per minute.\n\nWhen the invoice is late, a Hesitant client asks for a payment plan."
+      ]
+    },
+    {
+      "concepts": [
+        "section:blake3:47c63c20559e3ab319e29f0c21cbfdc8c2d091835eb2daf86439e36601e3e956/corpus/service-manual.md#1"
+      ],
+      "evidence_sections": [
+        [
+          "corpus/service-manual.md",
+          1
+        ]
+      ],
+      "instruction": "About corpus/service-manual.md at 126?",
+      "material": [
+        "# Fictional pump manual\n\nThe service interval of Alder pump 3 is 400 hours.\n\nThe rated flow of Alder pump 3 is 120 liters per minute.\n\nWhen the invoice is late, a Hesitant client asks for a payment plan."
+      ]
+    },
+    {
+      "concepts": [
+        "section:blake3:47c63c20559e3ab319e29f0c21cbfdc8c2d091835eb2daf86439e36601e3e956/corpus/service-manual.md#1"
+      ],
+      "evidence_sections": [
+        [
+          "corpus/service-manual.md",
+          1
+        ]
+      ],
+      "instruction": "About corpus/service-manual.md at 251?",
+      "material": [
+        "# Fictional pump manual\n\nThe service interval of Alder pump 3 is 400 hours.\n\nThe rated flow of Alder pump 3 is 120 liters per minute.\n\nWhen the invoice is late, a Hesitant client asks for a payment plan."
+      ]
+    },
+    {
+      "concepts": [
+        "section:blake3:47c63c20559e3ab319e29f0c21cbfdc8c2d091835eb2daf86439e36601e3e956/corpus/supply-act-defects.md#0"
+      ],
+      "evidence_sections": [
+        [
+          "corpus/supply-act-defects.md",
+          0
+        ]
+      ],
+      "instruction": "About corpus/supply-act-defects.md at 0?",
+      "material": [
+        "---\nauthority: 3\nversion: 1\ndate: 2026-03-01\n---"
+      ]
+    },
+    {
+      "concepts": [
+        "section:blake3:47c63c20559e3ab319e29f0c21cbfdc8c2d091835eb2daf86439e36601e3e956/corpus/supply-act-defects.md#0"
+      ],
+      "evidence_sections": [
+        [
+          "corpus/supply-act-defects.md",
+          0
+        ]
+      ],
+      "instruction": "About corpus/supply-act-defects.md at 3?",
+      "material": [
+        "---\nauthority: 3\nversion: 1\ndate: 2026-03-01\n---"
+      ]
+    },
+    {
+      "concepts": [
+        "section:blake3:47c63c20559e3ab319e29f0c21cbfdc8c2d091835eb2daf86439e36601e3e956/corpus/supply-act-defects.md#1"
+      ],
+      "evidence_sections": [
+        [
+          "corpus/supply-act-defects.md",
+          1
+        ]
+      ],
+      "instruction": "About corpus/supply-act-defects.md at 188?",
+      "material": [
+        "# Fictional Supply Act, chapter 5: defective goods\n\nSection 5.1. The buyer must examine the goods within 8 days after delivery.\n\nSection 5.2. A complaint about a defect must be made within 60 days after delivery.\n\nSection 5.3. If the goods are defective the buyer may demand a price reduction of 20 percent of the price.\n\nSection 5.4. No price reduction is allowed if the goods were used after the defect was found.\n\nSection 5.5. In this chapter, defect means that the goods differ from what the contract describes."
+      ]
+    },
+    {
+      "concepts": [
+        "section:blake3:47c63c20559e3ab319e29f0c21cbfdc8c2d091835eb2daf86439e36601e3e956/corpus/supply-act-defects.md#1"
+      ],
+      "evidence_sections": [
+        [
+          "corpus/supply-act-defects.md",
+          1
+        ]
+      ],
+      "instruction": "About corpus/supply-act-defects.md at 282?",
+      "material": [
+        "# Fictional Supply Act, chapter 5: defective goods\n\nSection 5.1. The buyer must examine the goods within 8 days after delivery.\n\nSection 5.2. A complaint about a defect must be made within 60 days after delivery.\n\nSection 5.3. If the goods are defective the buyer may demand a price reduction of 20 percent of the price.\n\nSection 5.4. No price reduction is allowed if the goods were used after the defect was found.\n\nSection 5.5. In this chapter, defect means that the goods differ from what the contract describes."
+      ]
+    },
+    {
+      "concepts": [
+        "section:blake3:47c63c20559e3ab319e29f0c21cbfdc8c2d091835eb2daf86439e36601e3e956/corpus/supply-act-defects.md#1"
+      ],
+      "evidence_sections": [
+        [
+          "corpus/supply-act-defects.md",
+          1
+        ]
+      ],
+      "instruction": "About corpus/supply-act-defects.md at 563?",
+      "material": [
+        "# Fictional Supply Act, chapter 5: defective goods\n\nSection 5.1. The buyer must examine the goods within 8 days after delivery.\n\nSection 5.2. A complaint about a defect must be made within 60 days after delivery.\n\nSection 5.3. If the goods are defective the buyer may demand a price reduction of 20 percent of the price.\n\nSection 5.4. No price reduction is allowed if the goods were used after the defect was found.\n\nSection 5.5. In this chapter, defect means that the goods differ from what the contract describes."
+      ]
+    },
+    {
+      "concepts": [
+        "section:blake3:47c63c20559e3ab319e29f0c21cbfdc8c2d091835eb2daf86439e36601e3e956/corpus/supply-act-delay-amendment.md#0"
+      ],
+      "evidence_sections": [
+        [
+          "corpus/supply-act-delay-amendment.md",
+          0
+        ]
+      ],
+      "instruction": "About corpus/supply-act-delay-amendment.md at 0?",
+      "material": [
+        "---\nauthority: 3\nversion: 2\ndate: 2027-01-01\n---"
+      ]
+    },
+    {
+      "concepts": [
+        "section:blake3:47c63c20559e3ab319e29f0c21cbfdc8c2d091835eb2daf86439e36601e3e956/corpus/supply-act-delay-amendment.md#0"
+      ],
+      "evidence_sections": [
+        [
+          "corpus/supply-act-delay-amendment.md",
+          0
+        ]
+      ],
+      "instruction": "About corpus/supply-act-delay-amendment.md at 3?",
+      "material": [
+        "---\nauthority: 3\nversion: 2\ndate: 2027-01-01\n---"
+      ]
+    },
+    {
+      "concepts": [
+        "section:blake3:47c63c20559e3ab319e29f0c21cbfdc8c2d091835eb2daf86439e36601e3e956/corpus/supply-act-delay-amendment.md#1"
+      ],
+      "evidence_sections": [
+        [
+          "corpus/supply-act-delay-amendment.md",
+          1
+        ]
+      ],
+      "instruction": "About corpus/supply-act-delay-amendment.md at 79?",
+      "material": [
+        "# Fictional Supply Act, chapter 3: amendment\n\nSection 3.1 (amended). If the seller delivers more than 21 days after the agreed date, the buyer may terminate the contract by written notice."
+      ]
+    },
+    {
+      "concepts": [
+        "section:blake3:47c63c20559e3ab319e29f0c21cbfdc8c2d091835eb2daf86439e36601e3e956/corpus/supply-act-delay-amendment.md#1"
+      ],
+      "evidence_sections": [
+        [
+          "corpus/supply-act-delay-amendment.md",
+          1
+        ]
+      ],
+      "instruction": "About corpus/supply-act-delay-amendment.md at 119?",
+      "material": [
+        "# Fictional Supply Act, chapter 3: amendment\n\nSection 3.1 (amended). If the seller delivers more than 21 days after the agreed date, the buyer may terminate the contract by written notice."
+      ]
+    },
+    {
+      "concepts": [
+        "section:blake3:47c63c20559e3ab319e29f0c21cbfdc8c2d091835eb2daf86439e36601e3e956/corpus/supply-act-delay-amendment.md#1"
+      ],
+      "evidence_sections": [
+        [
+          "corpus/supply-act-delay-amendment.md",
+          1
+        ]
+      ],
+      "instruction": "About corpus/supply-act-delay-amendment.md at 236?",
+      "material": [
+        "# Fictional Supply Act, chapter 3: amendment\n\nSection 3.1 (amended). If the seller delivers more than 21 days after the agreed date, the buyer may terminate the contract by written notice."
+      ]
+    },
+    {
+      "concepts": [
+        "section:blake3:47c63c20559e3ab319e29f0c21cbfdc8c2d091835eb2daf86439e36601e3e956/corpus/supply-act-delay.md#0"
+      ],
+      "evidence_sections": [
+        [
+          "corpus/supply-act-delay.md",
+          0
+        ]
+      ],
+      "instruction": "About corpus/supply-act-delay.md at 0?",
+      "material": [
+        "---\nauthority: 3\nversion: 1\ndate: 2026-03-01\n---"
+      ]
+    },
+    {
+      "concepts": [
+        "section:blake3:47c63c20559e3ab319e29f0c21cbfdc8c2d091835eb2daf86439e36601e3e956/corpus/supply-act-delay.md#0"
+      ],
+      "evidence_sections": [
+        [
+          "corpus/supply-act-delay.md",
+          0
+        ]
+      ],
+      "instruction": "About corpus/supply-act-delay.md at 3?",
+      "material": [
+        "---\nauthority: 3\nversion: 1\ndate: 2026-03-01\n---"
+      ]
+    },
+    {
+      "concepts": [
+        "section:blake3:47c63c20559e3ab319e29f0c21cbfdc8c2d091835eb2daf86439e36601e3e956/corpus/supply-act-delay.md#1"
+      ],
+      "evidence_sections": [
+        [
+          "corpus/supply-act-delay.md",
+          1
+        ]
+      ],
+      "instruction": "About corpus/supply-act-delay.md at 210?",
+      "material": [
+        "# Fictional Supply Act, chapter 3: delay\n\nSection 3.1. If the seller delivers more than 14 days after the agreed date, the buyer may terminate the contract by written notice.\n\nSection 3.2. The buyer must give the notice within 30 days after the delay became known.\n\nSection 3.3. For each day of delay the buyer may claim a penalty of 0.5 percent of the price, but at most 10 percent of the price.\n\nSection 3.4. The right to terminate does not apply if the delay was caused by the buyer.\n\nSection 3.5. In this chapter, delay means that the goods are delivered after the agreed date."
+      ]
+    },
+    {
+      "concepts": [
+        "section:blake3:47c63c20559e3ab319e29f0c21cbfdc8c2d091835eb2daf86439e36601e3e956/corpus/supply-act-delay.md#1"
+      ],
+      "evidence_sections": [
+        [
+          "corpus/supply-act-delay.md",
+          1
+        ]
+      ],
+      "instruction": "About corpus/supply-act-delay.md at 315?",
+      "material": [
+        "# Fictional Supply Act, chapter 3: delay\n\nSection 3.1. If the seller delivers more than 14 days after the agreed date, the buyer may terminate the contract by written notice.\n\nSection 3.2. The buyer must give the notice within 30 days after the delay became known.\n\nSection 3.3. For each day of delay the buyer may claim a penalty of 0.5 percent of the price, but at most 10 percent of the price.\n\nSection 3.4. The right to terminate does not apply if the delay was caused by the buyer.\n\nSection 3.5. In this chapter, delay means that the goods are delivered after the agreed date."
+      ]
+    },
+    {
+      "concepts": [
+        "section:blake3:47c63c20559e3ab319e29f0c21cbfdc8c2d091835eb2daf86439e36601e3e956/corpus/supply-act-delay.md#1"
+      ],
+      "evidence_sections": [
+        [
+          "corpus/supply-act-delay.md",
+          1
+        ]
+      ],
+      "instruction": "About corpus/supply-act-delay.md at 629?",
+      "material": [
+        "# Fictional Supply Act, chapter 3: delay\n\nSection 3.1. If the seller delivers more than 14 days after the agreed date, the buyer may terminate the contract by written notice.\n\nSection 3.2. The buyer must give the notice within 30 days after the delay became known.\n\nSection 3.3. For each day of delay the buyer may claim a penalty of 0.5 percent of the price, but at most 10 percent of the price.\n\nSection 3.4. The right to terminate does not apply if the delay was caused by the buyer.\n\nSection 3.5. In this chapter, delay means that the goods are delivered after the agreed date."
+      ]
+    },
+    {
+      "concepts": [
+        "kind:recall"
+      ],
+      "evidence_sections": [],
+      "instruction": "About logo.png at 0?",
+      "material": []
+    },
+    {
+      "concepts": [
+        "kind:recall"
+      ],
+      "evidence_sections": [],
+      "instruction": "About logo.png at 3?",
+      "material": [
+        "G\u0000\u0001\u0002"
+      ]
+    },
+    {
+      "concepts": [
+        "kind:recall"
+      ],
+      "evidence_sections": [],
+      "instruction": "About logo.png at 2?",
+      "material": [
+        "NG\u0000\u0001\u0002"
+      ]
+    },
+    {
+      "concepts": [
+        "kind:recall"
+      ],
+      "evidence_sections": [],
+      "instruction": "About logo.png at 3?",
+      "material": [
+        "G\u0000\u0001\u0002"
+      ]
+    },
+    {
+      "concepts": [
+        "kind:recall"
+      ],
+      "evidence_sections": [],
+      "instruction": "About logo.png at 5?",
+      "material": [
+        "\u0001\u0002"
+      ]
+    },
+    {
+      "concepts": [
+        "section:blake3:47c63c20559e3ab319e29f0c21cbfdc8c2d091835eb2daf86439e36601e3e956/notes.txt#0"
+      ],
+      "evidence_sections": [
+        [
+          "notes.txt",
+          0
+        ]
+      ],
+      "instruction": "About notes.txt at 0?",
+      "material": [
+        "The pump starts when the tank is below 20 percent."
+      ]
+    },
+    {
+      "concepts": [
+        "section:blake3:47c63c20559e3ab319e29f0c21cbfdc8c2d091835eb2daf86439e36601e3e956/notes.txt#0"
+      ],
+      "evidence_sections": [
+        [
+          "notes.txt",
+          0
+        ]
+      ],
+      "instruction": "About notes.txt at 3?",
+      "material": [
+        "The pump starts when the tank is below 20 percent."
+      ]
+    },
+    {
+      "concepts": [
+        "section:blake3:47c63c20559e3ab319e29f0c21cbfdc8c2d091835eb2daf86439e36601e3e956/notes.txt#1"
+      ],
+      "evidence_sections": [
+        [
+          "notes.txt",
+          1
+        ]
+      ],
+      "instruction": "About notes.txt at 62?",
+      "material": [
+        "It stops at 95 percent. A float switch decides both."
+      ]
+    },
+    {
+      "concepts": [
+        "section:blake3:47c63c20559e3ab319e29f0c21cbfdc8c2d091835eb2daf86439e36601e3e956/notes.txt#1"
+      ],
+      "evidence_sections": [
+        [
+          "notes.txt",
+          1
+        ]
+      ],
+      "instruction": "About notes.txt at 94?",
+      "material": [
+        "It stops at 95 percent. A float switch decides both."
+      ]
+    },
+    {
+      "concepts": [
+        "section:blake3:47c63c20559e3ab319e29f0c21cbfdc8c2d091835eb2daf86439e36601e3e956/notes.txt#2"
+      ],
+      "evidence_sections": [
+        [
+          "notes.txt",
+          2
+        ]
+      ],
+      "instruction": "About notes.txt at 186?",
+      "material": [
+        "Service it every 6 months, or after 400 hours of running, whichever comes first."
+      ]
+    },
+    {
+      "concepts": [
+        "section:blake3:01a7a37c4e2a9be74fcfebf564d33f323fd0c025837b33918c8a29078a4826fe/notes.md#0"
+      ],
+      "evidence_sections": [
+        [
+          "notes.md",
+          0
+        ]
+      ],
+      "instruction": "About notes.md at 0?",
+      "material": [
+        "The pump starts when the tank is below 20 percent.\n\nIt stops at 95 percent. A float switch decides both.\n\n\nService it every 6 months, or after 400 hours of running, whichever comes first."
+      ]
+    },
+    {
+      "concepts": [
+        "section:blake3:01a7a37c4e2a9be74fcfebf564d33f323fd0c025837b33918c8a29078a4826fe/notes.md#0"
+      ],
+      "evidence_sections": [
+        [
+          "notes.md",
+          0
+        ]
+      ],
+      "instruction": "About notes.md at 3?",
+      "material": [
+        "The pump starts when the tank is below 20 percent.\n\nIt stops at 95 percent. A float switch decides both.\n\n\nService it every 6 months, or after 400 hours of running, whichever comes first."
+      ]
+    },
+    {
+      "concepts": [
+        "section:blake3:01a7a37c4e2a9be74fcfebf564d33f323fd0c025837b33918c8a29078a4826fe/notes.md#0"
+      ],
+      "evidence_sections": [
+        [
+          "notes.md",
+          0
+        ]
+      ],
+      "instruction": "About notes.md at 62?",
+      "material": [
+        "The pump starts when the tank is below 20 percent.\n\nIt stops at 95 percent. A float switch decides both.\n\n\nService it every 6 months, or after 400 hours of running, whichever comes first."
+      ]
+    },
+    {
+      "concepts": [
+        "section:blake3:01a7a37c4e2a9be74fcfebf564d33f323fd0c025837b33918c8a29078a4826fe/notes.md#0"
+      ],
+      "evidence_sections": [
+        [
+          "notes.md",
+          0
+        ]
+      ],
+      "instruction": "About notes.md at 94?",
+      "material": [
+        "The pump starts when the tank is below 20 percent.\n\nIt stops at 95 percent. A float switch decides both.\n\n\nService it every 6 months, or after 400 hours of running, whichever comes first."
+      ]
+    },
+    {
+      "concepts": [
+        "section:blake3:01a7a37c4e2a9be74fcfebf564d33f323fd0c025837b33918c8a29078a4826fe/notes.md#0"
+      ],
+      "evidence_sections": [
+        [
+          "notes.md",
+          0
+        ]
+      ],
+      "instruction": "About notes.md at 186?",
+      "material": [
+        "The pump starts when the tank is below 20 percent.\n\nIt stops at 95 percent. A float switch decides both.\n\n\nService it every 6 months, or after 400 hours of running, whichever comes first."
+      ]
+    },
+    {
+      "concepts": [
+        "section:blake3:5074aebf0fa1d4bb59c5ba61610c9e1e76788813ef84154a8de89ce063d80ebe/stdout#0"
+      ],
+      "evidence_sections": [
+        [
+          "stdout",
+          0
+        ]
+      ],
+      "instruction": "About stdout at 0?",
+      "material": [
+        "The pump starts when the tank is below 20 percent."
+      ]
+    },
+    {
+      "concepts": [
+        "section:blake3:5074aebf0fa1d4bb59c5ba61610c9e1e76788813ef84154a8de89ce063d80ebe/stdout#0"
+      ],
+      "evidence_sections": [
+        [
+          "stdout",
+          0
+        ]
+      ],
+      "instruction": "About stdout at 3?",
+      "material": [
+        "The pump starts when the tank is below 20 percent."
+      ]
+    },
+    {
+      "concepts": [
+        "section:blake3:5074aebf0fa1d4bb59c5ba61610c9e1e76788813ef84154a8de89ce063d80ebe/stdout#1"
+      ],
+      "evidence_sections": [
+        [
+          "stdout",
+          1
+        ]
+      ],
+      "instruction": "About stdout at 62?",
+      "material": [
+        "It stops at 95 percent. A float switch decides both."
+      ]
+    },
+    {
+      "concepts": [
+        "section:blake3:5074aebf0fa1d4bb59c5ba61610c9e1e76788813ef84154a8de89ce063d80ebe/stdout#1"
+      ],
+      "evidence_sections": [
+        [
+          "stdout",
+          1
+        ]
+      ],
+      "instruction": "About stdout at 94?",
+      "material": [
+        "It stops at 95 percent. A float switch decides both."
+      ]
+    },
+    {
+      "concepts": [
+        "section:blake3:5074aebf0fa1d4bb59c5ba61610c9e1e76788813ef84154a8de89ce063d80ebe/stdout#2"
+      ],
+      "evidence_sections": [
+        [
+          "stdout",
+          2
+        ]
+      ],
+      "instruction": "About stdout at 186?",
+      "material": [
+        "Service it every 6 months, or after 400 hours of running, whichever comes first."
+      ]
+    }
+  ],
+  "texts": [
+    {
+      "identity": {
+        "kind": "repository",
+        "name": "plant",
+        "part": "corpus/client-behaviour-sheet.md",
+        "title": "Fictional behaviour sheet: Maria, a client"
+      },
+      "label": "plant corpus/client-behaviour-sheet.md",
+      "part": "corpus/client-behaviour-sheet.md",
+      "sections": [
+        [
+          0,
+          48
+        ],
+        [
+          49,
+          411
+        ]
+      ],
+      "sentences": 6
+    },
+    {
+      "identity": {
+        "kind": "repository",
+        "name": "plant",
+        "part": "corpus/counseling-protocol-2027.md",
+        "title": "Fictional intake protocol for a counseling service, revision"
+      },
+      "label": "plant corpus/counseling-protocol-2027.md",
+      "part": "corpus/counseling-protocol-2027.md",
+      "sections": [
+        [
+          0,
+          48
+        ],
+        [
+          49,
+          148
+        ]
+      ],
+      "sentences": 3
+    },
+    {
+      "identity": {
+        "kind": "repository",
+        "name": "plant",
+        "part": "corpus/counseling-protocol.md",
+        "title": "Fictional intake protocol for a counseling service"
+      },
+      "label": "plant corpus/counseling-protocol.md",
+      "part": "corpus/counseling-protocol.md",
+      "sections": [
+        [
+          0,
+          48
+        ],
+        [
+          49,
+          502
+        ]
+      ],
+      "sentences": 7
+    },
+    {
+      "identity": {
+        "kind": "repository",
+        "name": "plant",
+        "part": "corpus/forum-fans.md",
+        "title": "Forum thread about fans"
+      },
+      "label": "plant corpus/forum-fans.md",
+      "part": "corpus/forum-fans.md",
+      "sections": [
+        [
+          0,
+          48
+        ],
+        [
+          49,
+          135
+        ]
+      ],
+      "sentences": 3
+    },
+    {
+      "identity": {
+        "kind": "repository",
+        "name": "plant",
+        "part": "corpus/forum-note.md",
+        "title": "Forum note"
+      },
+      "label": "plant corpus/forum-note.md",
+      "part": "corpus/forum-note.md",
+      "sections": [
+        [
+          0,
+          48
+        ],
+        [
+          49,
+          146
+        ]
+      ],
+      "sentences": 3
+    },
+    {
+      "identity": {
+        "kind": "repository",
+        "name": "plant",
+        "part": "corpus/forum-pumps.md",
+        "title": "Forum thread about pumps"
+      },
+      "label": "plant corpus/forum-pumps.md",
+      "part": "corpus/forum-pumps.md",
+      "sections": [
+        [
+          0,
+          48
+        ],
+        [
+          49,
+          133
+        ]
+      ],
+      "sentences": 3
+    },
+    {
+      "identity": {
+        "kind": "repository",
+        "name": "plant",
+        "part": "corpus/payment-act.md",
+        "title": "Fictional Payment Act, chapter 7"
+      },
+      "label": "plant corpus/payment-act.md",
+      "part": "corpus/payment-act.md",
+      "sections": [
+        [
+          0,
+          48
+        ],
+        [
+          49,
+          627
+        ]
+      ],
+      "sentences": 7
+    },
+    {
+      "identity": {
+        "kind": "repository",
+        "name": "plant",
+        "part": "corpus/service-manual-2024.md",
+        "title": "Fictional pump manual, 2024 edition"
+      },
+      "label": "plant corpus/service-manual-2024.md",
+      "part": "corpus/service-manual-2024.md",
+      "sections": [
+        [
+          0,
+          48
+        ],
+        [
+          49,
+          138
+        ]
+      ],
+      "sentences": 3
+    },
+    {
+      "identity": {
+        "kind": "repository",
+        "name": "plant",
+        "part": "corpus/service-manual-b-2024.md",
+        "title": "Fictional fan manual, 2024 edition"
+      },
+      "label": "plant corpus/service-manual-b-2024.md",
+      "part": "corpus/service-manual-b-2024.md",
+      "sections": [
+        [
+          0,
+          48
+        ],
+        [
+          49,
+          136
+        ]
+      ],
+      "sentences": 3
+    },
+    {
+      "identity": {
+        "kind": "repository",
+        "name": "plant",
+        "part": "corpus/service-manual-b.md",
+        "title": "Fictional fan manual"
+      },
+      "label": "plant corpus/service-manual-b.md",
+      "part": "corpus/service-manual-b.md",
+      "sections": [
+        [
+          0,
+          48
+        ],
+        [
+          49,
+          239
+        ]
+      ],
+      "sentences": 5
+    },
+    {
+      "identity": {
+        "kind": "repository",
+        "name": "plant",
+        "part": "corpus/service-manual.md",
+        "title": "Fictional pump manual"
+      },
+      "label": "plant corpus/service-manual.md",
+      "part": "corpus/service-manual.md",
+      "sections": [
+        [
+          0,
+          48
+        ],
+        [
+          49,
+          252
+        ]
+      ],
+      "sentences": 5
+    },
+    {
+      "identity": {
+        "kind": "repository",
+        "name": "plant",
+        "part": "corpus/supply-act-defects.md",
+        "title": "Fictional Supply Act, chapter 5: defective goods"
+      },
+      "label": "plant corpus/supply-act-defects.md",
+      "part": "corpus/supply-act-defects.md",
+      "sections": [
+        [
+          0,
+          48
+        ],
+        [
+          49,
+          564
+        ]
+      ],
+      "sentences": 7
+    },
+    {
+      "identity": {
+        "kind": "repository",
+        "name": "plant",
+        "part": "corpus/supply-act-delay-amendment.md",
+        "title": "Fictional Supply Act, chapter 3: amendment"
+      },
+      "label": "plant corpus/supply-act-delay-amendment.md",
+      "part": "corpus/supply-act-delay-amendment.md",
+      "sections": [
+        [
+          0,
+          48
+        ],
+        [
+          49,
+          237
+        ]
+      ],
+      "sentences": 4
+    },
+    {
+      "identity": {
+        "kind": "repository",
+        "name": "plant",
+        "part": "corpus/supply-act-delay.md",
+        "title": "Fictional Supply Act, chapter 3: delay"
+      },
+      "label": "plant corpus/supply-act-delay.md",
+      "part": "corpus/supply-act-delay.md",
+      "sections": [
+        [
+          0,
+          48
+        ],
+        [
+          49,
+          630
+        ]
+      ],
+      "sentences": 7
+    },
+    {
+      "part": "logo.png",
+      "refused": "part \"logo.png\" of blake3:47c63c20559e3ab319e29f0c21cbfdc8c2d091835eb2daf86439e36601e3e956 is not UTF-8 text"
+    },
+    {
+      "identity": {
+        "kind": "repository",
+        "name": "plant",
+        "part": "notes.txt"
+      },
+      "label": "plant notes.txt",
+      "part": "notes.txt",
+      "sections": [
+        [
+          0,
+          50
+        ],
+        [
+          52,
+          104
+        ],
+        [
+          107,
+          187
+        ]
+      ],
+      "sentences": 4
+    },
+    {
+      "identity": {
+        "kind": "document",
+        "name": "notes.md",
+        "part": "notes.md"
+      },
+      "label": "notes.md",
+      "part": "notes.md",
+      "sections": [
+        [
+          0,
+          187
+        ]
+      ],
+      "sentences": 4
+    },
+    {
+      "identity": {
+        "kind": "command",
+        "name": "pumpctl --help",
+        "part": "stdout"
+      },
+      "label": "`pumpctl --help` stdout",
+      "part": "stdout",
+      "sections": [
+        [
+          0,
+          50
+        ],
+        [
+          52,
+          104
+        ],
+        [
+          107,
+          187
+        ]
+      ],
+      "sentences": 4
+    }
+  ]
+}
