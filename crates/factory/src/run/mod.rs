@@ -23,6 +23,7 @@
 //! made.
 
 pub mod behaviour;
+mod built_in;
 mod commit;
 mod compute;
 pub use item_retry::ItemRetry;
@@ -78,15 +79,14 @@ use splinter_store::factory::products::{ProductError, ProductManifest, ProductSt
 use splinter_store::factory::runstate::{Fence, RunState, RunStateError};
 
 use crate::backend::{BackendError, ExecutionBackend};
-use crate::describe::Describing;
 use crate::external_input::{self, BoundInputs};
 use crate::ops::names;
 use crate::plan::PlannedStage;
-use crate::resolve::StageCheck;
 use crate::resolve::{Lock, Resolved};
 use crate::training::Trainer;
 use crate::tree::TreeError;
 
+pub(crate) use built_in::{built_in, BuiltIn};
 pub(crate) use commit::Begun;
 use commit::Producing;
 pub use schedule::DEFAULT_CONCURRENT_STAGES;
@@ -729,51 +729,6 @@ impl Drop for Factory<'_> {
         drop(self.heartbeat.take());
         let _ = self.state.release(&self.fence, unix_now());
     }
-}
-
-/// A built-in operation's stage, stated once in the operation's own module:
-/// how resolving checks it, what `splinter plan` says it will do, its
-/// identity, how the controller makes its product in process, and whether
-/// it names the code, server, data and configuration it ran with. Every
-/// other operation is computed by its own [`crate::execute::Execute`].
-pub(crate) struct BuiltIn {
-    /// Resolving's checks of the stage once its files can be read.
-    pub(crate) check: Option<fn(&mut StageCheck<'_, '_>)>,
-    /// What the stage will do, for a person; none for the wording every
-    /// operation has.
-    pub(crate) describe: Option<fn(&PlannedStage, &Describing<'_>) -> String>,
-    identity: Identify,
-    produce: Produce,
-    records_revisions: bool,
-}
-
-/// A built-in stage's identity, from the products it consumes.
-type Identify = fn(&Factory<'_>, &PlannedStage) -> Result<StageIdentity, RunError>;
-
-/// A built-in stage's work: its product written into the staging directory.
-type Produce = fn(&Factory<'_>, &PlannedStage, &StageIdentity, &Staging) -> Result<(), RunError>;
-
-/// The built-in operation `operation`'s stage, or none for an operation the
-/// controller computes through its implementation: the one list of the
-/// built-in operations.
-pub(crate) fn built_in(operation: &str) -> Option<&'static BuiltIn> {
-    Some(match operation {
-        names::PIN => &tasks::STAGE,
-        names::ATTEMPTS => &rollout::STAGE,
-        names::IMPORT => &import::STAGE,
-        names::IMPORT_DATASET => &dataset_import::STAGE,
-        names::EXTEND_DATASET => &dataset_extend::STAGE,
-        names::TEXT_DATASET => &dataset_text::STAGE,
-        names::SESSIONS_DATASET => &dataset_sessions::STAGE,
-        names::HARNESS_SEARCH => &harness_search::STAGE,
-        names::MUTATE => &task_mutate::STAGE,
-        names::PROJECT => &dataset::STAGE,
-        names::PROMOTION => &release::STAGE,
-        names::TRAIN => &training::STAGE,
-        names::EVALUATION => &eval::STAGE,
-        online::ONLINE => &online::STAGE,
-        _ => return None,
-    })
 }
 
 /// A cell for the collection of every `tasks.pin` stage of the plan, set
