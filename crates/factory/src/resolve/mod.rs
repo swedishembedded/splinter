@@ -330,7 +330,7 @@ pub(super) fn resolve_scheduled(
     }
     reader
         .problems
-        .extend(crate::stage_checks::evaluation_problems(
+        .extend(crate::run::eval::plan::evaluation_problems(
             &plan,
             &found.eval_plans,
             &found.collections,
@@ -342,7 +342,7 @@ pub(super) fn resolve_scheduled(
     for stage in plan.of_operation(names::PROJECT) {
         reader
             .problems
-            .extend(crate::stage_checks::examination_material(
+            .extend(crate::run::dataset::plan::examination_material(
                 &plan,
                 stage,
                 &found.collections,
@@ -417,7 +417,7 @@ fn check(
             let Ok(params) = stage.params::<crate::task_ops::AnswerParams>() else {
                 return;
             };
-            for text in crate::stage_checks::answer_problems(stage, &params, compiled) {
+            for text in crate::task_ops::answer_problems(stage, &params, compiled) {
                 problem(reader, &text);
             }
         }
@@ -425,7 +425,7 @@ fn check(
             let Ok(params) = stage.params::<crate::judge_ops::CalibrateParams>() else {
                 return;
             };
-            for text in crate::stage_checks::calibration_problems(stage, &params, compiled) {
+            for text in crate::judge_ops::calibration_problems(stage, &params, compiled) {
                 problem(reader, &text);
             }
         }

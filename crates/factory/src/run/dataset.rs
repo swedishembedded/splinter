@@ -44,7 +44,7 @@
 mod answers;
 mod composition;
 mod control;
-mod plan;
+pub(crate) mod plan;
 mod provenance;
 mod records;
 mod report;

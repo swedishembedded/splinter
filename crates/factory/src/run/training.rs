@@ -19,6 +19,8 @@
 //! The product holds the trained files, `candidate.json` (the
 //! [`ModelCandidate`]) and `report.json` (the trainer's report).
 
+mod plan;
+
 use serde_json::json;
 use splinter_core::factory::execution::FileRef;
 use splinter_core::factory::identity::StageIdentity;
@@ -28,12 +30,10 @@ use splinter_store::factory::products::Staging;
 use super::transmission::permit_trainer_terms;
 use super::{io, stage_error, write_json, Factory, RunError};
 use crate::budget::{Draws, EpochBudget};
-use crate::describe::Describing;
 use crate::floor_op::{floor_for, write_halt};
 use crate::ops::TrainParams;
 use crate::plan::PlannedStage;
 use crate::recipe::ModelRef;
-use crate::resolve::StageCheck;
 use crate::training::{sha256, TrainRequest, Trainer};
 use crate::view::{dataset_of, records_in};
 
@@ -191,8 +191,8 @@ fn record_budget(record: &std::path::Path, budget: &EpochBudget) -> Result<(), R
 
 /// The operation's stage, as the controller and resolving carry it out.
 pub(crate) const STAGE: super::BuiltIn = super::BuiltIn {
-    check: Some(check),
-    describe: Some(describe),
+    check: Some(plan::check),
+    describe: Some(plan::describe),
     identity,
     produce,
     records_revisions: true,
@@ -477,43 +477,4 @@ fn device_seconds(account: &serde_json::Value) -> f64 {
         .as_f64()
         .unwrap_or(0.0);
     devices * (wall - waiting).max(0.0)
-}
-
-/// Resolving's checks of the stage: a base model that is no champion, an
-/// objective its dataset holds, its replay and its budget.
-pub(crate) fn check(c: &mut StageCheck<'_, '_>) {
-    let (stage, compiled) = (c.stage, c.compiled);
-    let Ok(params) = stage.params::<TrainParams>() else {
-        return;
-    };
-    if compiled
-        .models
-        .get(&params.base)
-        .is_some_and(ModelRef::is_champion)
-    {
-        c.problem("a champion is served, never trained from: a variant trains from a base model");
-    }
-    let problems = crate::stage_checks::trained_objective_problems(stage, compiled)
-        .into_iter()
-        .chain(crate::stage_checks::replay_problems(stage, compiled))
-        .chain(crate::stage_checks::budget_problems(stage));
-    for text in problems {
-        c.problem(&text);
-    }
-}
-
-/// Which engine trains which base how.
-pub(crate) fn describe(stage: &PlannedStage, d: &Describing<'_>) -> String {
-    stage.params::<TrainParams>().map_or_else(
-        |_| String::new(),
-        |p| {
-            format!(
-                "{} {} of {} with {}",
-                p.engine,
-                p.method,
-                d.model(&p.base),
-                p.params
-            )
-        },
-    )
 }

@@ -74,12 +74,12 @@ pub(crate) fn check(c: &mut StageCheck<'_, '_>) {
         _ => {}
     }
     if forks.is_some() {
-        for refusal in crate::stage_checks::fork_refusals(&params) {
+        for refusal in fork_refusals(&params) {
             c.problem(refusal);
         }
     }
     if let Some(harness) = &params.harness {
-        for refusal in crate::stage_checks::harness_refusals(&params) {
+        for refusal in harness_refusals(&params) {
             c.problem(refusal);
         }
         if let Some(text) = c.read(harness) {
@@ -147,4 +147,43 @@ pub(crate) fn describe(stage: &PlannedStage, d: &Describing<'_>) -> String {
             p.attempts, p.agent, p.concurrency
         )
     }
+}
+
+/// Why an attempt stage cannot continue failed attempts: only sven
+/// continues a conversation, unhinted (the instruction is the conversation's
+/// first turn) and unplayed, as its own agent and not a harness.
+pub(crate) fn fork_refusals(params: &AttemptParams) -> Vec<&'static str> {
+    let mut out = Vec::new();
+    if params.agent != "sven" {
+        out.push("continues failed attempts, which only the sven agent does");
+    }
+    if params.hint.is_some() {
+        out.push("continues failed attempts, whose instruction is already given: it takes no hint");
+    }
+    if params.harness.is_some() {
+        out.push("continues failed attempts as the agent's own conversation, never a harness's");
+    }
+    if params.interactive {
+        out.push("continues failed attempts, which is never interactive");
+    }
+    out
+}
+
+/// Why an attempt stage cannot run its harness: only sven runs one, told
+/// its model; a harness is never played and carries its own instructions.
+pub(crate) fn harness_refusals(params: &AttemptParams) -> Vec<&'static str> {
+    let mut out = Vec::new();
+    if params.agent != "sven" {
+        out.push("runs a harness, which only the sven agent runs");
+    }
+    if params.model.is_none() {
+        out.push("runs a harness, which is told its model: name a model role");
+    }
+    if params.interactive {
+        out.push("runs a harness, which is never interactive");
+    }
+    if params.system_prompt.is_some() {
+        out.push("runs a harness, which carries its own instructions: it takes no system_prompt");
+    }
+    out
 }

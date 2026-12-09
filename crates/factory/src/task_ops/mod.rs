@@ -60,6 +60,7 @@ use splinter_store::sources::SourceStore;
 use splinter_store::workspace::Workspace;
 use splinter_store::StateRoot;
 
+pub(crate) use answer::answer_problems;
 pub use answer::{Answer, AnswerParams, Role, ANSWER};
 pub use generate::{Generate, GenerateParams, GENERATE};
 pub use gradable::{Gradable, GradableParams, GRADABLE};

@@ -45,10 +45,12 @@ use super::grading::{grading, item_kind, Grading};
 use super::{attempt_file, read_attempts, source_store, Attempt, SOURCES_DIR, TASK_FILE};
 use crate::execute::ModelRuntime;
 use crate::execute::{write_json, Call, Execute, Outcome};
+use crate::graph::CompiledPlan;
 use crate::judge_ops::{
     read_calibration, CALIBRATION_FILE, DEADLINE_SECONDS, STOPPED, UNCALIBRATED_FILE,
 };
 use crate::knowledge_ops::read_index;
+use crate::plan::PlannedStage;
 use crate::registry::{params, Contract, OperationSpec};
 
 /// `answer.collect`.
@@ -412,4 +414,45 @@ fn answer(call: &Call<'_>, abort: &Abort) -> Result<Outcome, String> {
         )?;
     }
     Ok(Outcome::Produced)
+}
+
+/// What is wrong with an `answer.collect` stage's judge, calibration and
+/// candidate: a judge stands only on a calibration, it is never the model
+/// that answers (whatever role names it), and a model is answered by one
+/// candidate in one role.
+pub(crate) fn answer_problems(
+    stage: &PlannedStage,
+    params: &crate::task_ops::AnswerParams,
+    compiled: &CompiledPlan,
+) -> Vec<String> {
+    let mut out = Vec::new();
+    let calibrated = stage.inputs.contains_key("calibration");
+    match (&params.judge, calibrated) {
+        (Some(_), false) => out.push(
+            "names a judge and binds no calibration: its verdict stands only above the precision it was measured at"
+                .to_owned(),
+        ),
+        (None, true) => out.push("binds a calibration and names no judge".to_owned()),
+        _ => {}
+    }
+    if params
+        .judge
+        .as_deref()
+        .is_some_and(|judge| crate::judge_ops::same_model(compiled, judge, &params.model))
+    {
+        out.push(
+            "its judge is the model that answers: a model does not grade its own answers"
+                .to_owned(),
+        );
+    }
+    if stage.inputs.contains_key("completes") && stage.foreach.is_none() {
+        out.push(
+            "binds the answers it completes and runs once: they are carried over task by task, so run it once per task"
+                .to_owned(),
+        );
+    }
+    if params.role == crate::task_ops::Role::Teacher && stage.inputs.contains_key("candidate") {
+        out.push("serves a candidate as its teacher: a teacher is shown the evidence, a candidate is examined without it".to_owned());
+    }
+    out
 }

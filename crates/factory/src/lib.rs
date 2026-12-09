@@ -87,7 +87,6 @@ pub mod run;
 pub mod sampling;
 pub mod select_op;
 pub mod source_ops;
-mod stage_checks;
 pub mod stdlib;
 pub mod study;
 pub mod task_manifest;

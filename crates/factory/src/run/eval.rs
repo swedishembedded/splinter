@@ -62,7 +62,7 @@ use crate::tree::link_tree;
 use crate::view::trials_of;
 
 mod in_process;
-mod plan;
+pub(crate) mod plan;
 pub(super) mod report;
 mod reruns;
 

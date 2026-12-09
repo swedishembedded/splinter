@@ -45,7 +45,9 @@ use splinter_knowledge::corpus::{item_terms, ItemTerms, TERMS_FILE};
 use splinter_store::decision::decide;
 
 use crate::execute::{write_json, Call, Execute, Outcome as Computed};
+use crate::graph::CompiledPlan;
 use crate::knowledge_ops::read_index;
+use crate::plan::PlannedStage;
 use crate::registry::{params, Contract, OperationSpec};
 use crate::task_ops::read_attempts;
 
@@ -434,6 +436,45 @@ impl Execute for Calibrate {
         }
         Ok(Computed::Produced)
     }
+}
+
+/// What is wrong with a `judge.calibrate` stage: its judge is the model of
+/// the answers it is measured on, which would grade its own answers.
+pub(crate) fn calibration_problems(
+    stage: &PlannedStage,
+    params: &crate::judge_ops::CalibrateParams,
+    compiled: &CompiledPlan,
+) -> Vec<String> {
+    stage
+        .sources("answers")
+        .into_iter()
+        .filter_map(|source| compiled.stages.iter().find(|s| s.id == source))
+        .filter(|upstream| upstream.operation == crate::task_ops::ANSWER)
+        .filter_map(|upstream| {
+            crate::registry::params::<crate::task_ops::AnswerParams>(&upstream.params)
+                .ok()
+                .map(|answers| (upstream, answers))
+        })
+        .filter(|(_, answers)| same_model(compiled, &params.judge, &answers.model))
+        .map(|(upstream, _)| {
+            format!(
+                "its judge is the model of the answers it is measured on ({}): a model does not grade its own answers",
+                upstream.id
+            )
+        })
+        .collect()
+}
+
+/// Whether the roles `a` and `b` of `compiled` name one model: the same
+/// role, or two bound to the same model. A judge is never the model it
+/// grades, whatever role names it.
+pub(crate) fn same_model(compiled: &CompiledPlan, a: &str, b: &str) -> bool {
+    a == b
+        || compiled
+            .models
+            .get(a)
+            .zip(compiled.models.get(b))
+            .is_some_and(|(a, b)| a == b)
 }
 
 #[cfg(test)]

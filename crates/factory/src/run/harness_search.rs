@@ -276,7 +276,28 @@ pub(crate) fn check(c: &mut StageCheck<'_, '_>) {
             c.problem(&format!("{}: {why}", params.space));
         }
     }
-    for text in crate::stage_checks::search_problems(stage, &params) {
+    for text in search_problems(stage, &params) {
         c.problem(&text);
     }
+}
+
+/// What is wrong with a `harness.search` stage's parameters.
+pub(crate) fn search_problems(
+    stage: &PlannedStage,
+    params: &crate::ops::HarnessSearchParams,
+) -> Vec<String> {
+    let mut out = Vec::new();
+    if stage.source("tasks").is_none() {
+        out.push("searches on no tasks: bind `tasks` to a tasks.pin stage".to_owned());
+    }
+    if params.agent != "sven" {
+        out.push("searches harnesses, which only the sven agent runs".to_owned());
+    }
+    if params.candidates == 0 || params.attempts == 0 || params.concurrency == 0 {
+        out.push("needs at least one candidate, one attempt and a concurrency of 1".to_owned());
+    }
+    if !(params.alpha > 0.0 && params.alpha < 1.0) {
+        out.push("alpha is a level between 0 and 1".to_owned());
+    }
+    out
 }

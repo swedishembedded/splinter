@@ -68,7 +68,8 @@ record files through `run/dataset/records.rs` (the SFT projection is
 `run::BuiltIn` in its own module: its resolve check (through
 `resolve::StageCheck`), its `splinter plan` wording (through
 `describe::Describing`), identity and produce; `resolve::check` and
-`describe::work` dispatch through `run::built_in`. Adding a computed
+`describe::work` dispatch through `run::built_in`. The rules a check applies
+(`stage_checks.rs` before) live with the operation they check. Adding a computed
 operation touches its module, `lib.rs`, one `.with` in
 `builtins::registry` and one guide row (it was six places); a built-in
 stage adds its run module, a `names` constant, a `Builtin` entry, its
