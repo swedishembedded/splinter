@@ -21,8 +21,8 @@ use splinter_sdk::vocabulary::digest::Digest;
 
 use crate::frontier_round::FrontierOutcome;
 use crate::journal::Journal;
-use crate::plan::{TrainFrom, TrainOn};
-use crate::reasoning::Reasoning;
+use crate::plan::TrainFrom;
+use crate::reasoning::{Reasoning, TrainOn};
 use crate::semantic::{OutputRule, Thresholds};
 
 /// What a round trained: the adapter and what brain reported of the run.

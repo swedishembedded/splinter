@@ -536,11 +536,6 @@ why = "the judge scores how much of a reconstruction's briefing a reply covers, 
 
 [[allow.module_cycle]]
 crate = "splinter-campaign-lua"
-modules = ["plan", "reasoning"]
-why = "a plan step carries the policy's reasoning, and reasoning records its examples under the plan's TrainOn"
-
-[[allow.module_cycle]]
-crate = "splinter-campaign-lua"
 modules = ["frontier_round", "lineage", "records"]
 why = "the frontier round runs inside a lineage, the lineage writes the round records, and a round record carries the frontier round's outcome"
 

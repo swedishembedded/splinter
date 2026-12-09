@@ -32,8 +32,42 @@ use splinter_sdk::served::Answered;
 use splinter_sdk::served_host::{ExamDecoding, ReasoningHost};
 
 use crate::frontier::{Frontier, Measured};
-use crate::plan::TrainOn;
 use crate::sft::Example;
+
+/// What a round's training records are made of.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize, ValueEnum)]
+#[serde(rename_all = "kebab-case")]
+pub enum TrainOn {
+    /// The interpreter's output, in one fenced block (the registered
+    /// lineages).
+    #[default]
+    Answers,
+    /// A program with at least one verified reasoning trace contributes one
+    /// record: its prompt, the shortest verified trace as the reasoning, and
+    /// the interpreter's output as the answer. A program with none
+    /// contributes nothing.
+    VerifiedTraces,
+    /// As [`Self::VerifiedTraces`], and a program with no verified trace
+    /// contributes the answer-only record with an empty reasoning, so it is
+    /// trained in thinking mode too.
+    #[value(name = "verified-traces+labels")]
+    #[serde(rename = "verified-traces+labels")]
+    VerifiedTracesLabels,
+}
+
+impl TrainOn {
+    /// Whether the records are trained as a model that reasons answers them.
+    #[must_use]
+    pub fn uses_traces(self) -> bool {
+        self != Self::Answers
+    }
+
+    /// Whether this is the default (journals leave the default out).
+    #[must_use]
+    pub fn is_default(&self) -> bool {
+        *self == Self::Answers
+    }
+}
 
 /// `--reasoning`.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, ValueEnum)]

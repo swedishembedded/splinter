@@ -59,9 +59,10 @@ use crate::family::{proposal_id_in, Part, ProposalFamily};
 use crate::frontier::Frontier;
 use crate::language::LUA51;
 use crate::plan::training_ids;
-pub use crate::plan::{Acceptance, Plan, TrainFrom, TrainOn};
+pub use crate::plan::{Acceptance, Plan, TrainFrom};
 use crate::proposer::{as_proposals, Budget, Origin, Proposed, Proposer, Steering};
 use crate::reasoning::TraceBook;
+pub use crate::reasoning::TrainOn;
 pub use crate::records::{
     champion_of, trained_up_to, FamilyDev, FamilyRound, Files, OutputAdmission, RoundRecord,
     Trained,
