@@ -131,6 +131,14 @@ with a stand-in, `compile.rs`.
   two-module cycles absorb and claims (`absorb::generation`), exam_set and
   powered, bench and rl_build (practice material read by both); `sealed`
   and `experiment` move with SC-8.
+- **SC-3** (rest) `ViewName` and `ViewOptions` mirror each other: a view
+  is a `ViewName` variant, its `ALL` entry and `as_str` arm, a `ViewOptions`
+  variant, its `name()` and `default_of` arms. Neither map can be derived
+  from the other without giving up the exhaustive match that makes a missing
+  arm a compile error (deriving `name()` from `default_of` by discriminant
+  turns it into a runtime lookup), or generating both enums by a macro.
+  Folding `ViewName` into `ViewOptions` removes a public SDK type: it needs a
+  decision record in `.agents/decisions/` first.
 - **SC-6** The training-records contract copied by hand: a fixture sync check
   against brain's training-records fixtures and an ATIF fixture corpus from
   sven.
