@@ -213,6 +213,18 @@ pub fn select_replay<T: AsRef<str>>(
 mod tests {
     use super::*;
 
+    /// The records a seed replays are pinned: a replay drawn again names
+    /// the same earlier records, in every build.
+    #[test]
+    fn the_records_a_seed_replays_are_pinned() {
+        let records: Vec<String> = (0..12).map(|i| format!("record {i}")).collect();
+        // seed: the pinned records are this seed's
+        assert_eq!(replay_sample(&records, fraction(0.25), 11), PINNED_REPLAY);
+    }
+
+    /// What seed 11 replays of twelve records at a quarter.
+    const PINNED_REPLAY: [usize; 3] = [4, 10, 11];
+
     fn fraction(value: f64) -> Fraction {
         Fraction::new(value).unwrap_or_else(|e| panic!("{e}"))
     }

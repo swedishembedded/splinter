@@ -148,12 +148,7 @@ impl Strip {
 /// A uniform draw in `[0, 1)` determined by `domain`, `seed` and `subject`
 /// alone; `domain` keeps two uses of one seed independent.
 pub(crate) fn draw(domain: &str, seed: u64, subject: &Digest) -> f64 {
-    let hashed = Digest::of(format!("{domain}\n{seed}\n{subject}").as_bytes());
-    // A digest's hex is 64 validated lowercase hex digits, so every one
-    // converts; the first 16 are 64 uniform bits.
-    let bits = hashed.hex().chars().take(16).fold(0u64, |acc, c| {
-        (acc << 4) | u64::from(c.to_digit(16).unwrap_or(0))
-    });
+    let bits = Digest::of(format!("{domain}\n{seed}\n{subject}").as_bytes()).leading_u64();
     // The top 53 bits, the precision of an f64 in [0, 1).
     (bits >> 11) as f64 / (1u64 << 53) as f64
 }

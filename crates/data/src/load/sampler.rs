@@ -13,6 +13,8 @@
 //! processes that name the same seed walk a dataset in the same order and a
 //! resumed run continues the order it was in.
 
+use splinter_core::rng::SplitMix64;
+
 use super::{Dataset, Record};
 
 /// An order over the records of a dataset, one per epoch.
@@ -45,25 +47,10 @@ impl RandomSampler {
     }
 }
 
-/// The next value of a SplitMix64 stream.
-fn splitmix(state: &mut u64) -> u64 {
-    *state = state.wrapping_add(0x9E37_79B9_7F4A_7C15);
-    let mut z = *state;
-    z = (z ^ (z >> 30)).wrapping_mul(0xBF58_476D_1CE4_E5B9);
-    z = (z ^ (z >> 27)).wrapping_mul(0x94D0_49BB_1331_11EB);
-    z ^ (z >> 31)
-}
-
 impl Sampler for RandomSampler {
     fn indices(&self, len: usize, epoch: u64) -> Vec<usize> {
         let mut order: Vec<usize> = (0..len).collect();
-        let mut state = self.seed ^ epoch.wrapping_mul(0xD1B5_4A32_D192_ED03);
-        for i in (1..len).rev() {
-            // A draw in 0..=i, without modulo bias worth the name for a
-            // dataset's length: the 64-bit draw is far larger than `i`.
-            let j = (splitmix(&mut state) % (i as u64 + 1)) as usize;
-            order.swap(i, j);
-        }
+        SplitMix64::new(self.seed ^ epoch.wrapping_mul(0xD1B5_4A32_D192_ED03)).shuffle(&mut order);
         order
     }
 }
@@ -204,7 +191,14 @@ mod tests {
             "another seed, another order"
         );
         assert_ne!(first, (0..50).collect::<Vec<_>>(), "not the stored order");
+        // A resumed run walks the order it was in: the order of a seed and
+        // an epoch is pinned, not only repeatable within one build.
+        // seed: the pinned order is this seed's
+        assert_eq!(RandomSampler::new(7).indices(10, 3), PINNED_ORDER);
     }
+
+    /// The order of seed 7, epoch 3, over ten records.
+    const PINNED_ORDER: [usize; 10] = [0, 6, 1, 7, 8, 5, 4, 2, 3, 9];
 
     #[test]
     fn batches_cover_the_dataset_once_and_the_last_may_be_dropped() {
