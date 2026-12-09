@@ -150,6 +150,52 @@ fn blobs_are_stored_once_by_sha256_address() {
 }
 
 #[test]
+fn a_publish_syncs_the_blob_directory_once_however_many_files_it_holds() {
+    // Each sync waits for the disk: a stage of many small files must not pay a
+    // directory sync per file, which on a busy disk is most of a run's time.
+    // One sync before the intent makes every blob's name durable before the
+    // product that names it can commit.
+    let dir = tempfile::tempdir().unwrap();
+    let store = store(dir.path());
+    let files: Vec<(String, String)> = (0..8)
+        .map(|i| (format!("out/{i}.json"), format!("{{\"item\": {i}}}")))
+        .collect();
+    let named: Vec<(&str, &str)> = files
+        .iter()
+        .map(|(p, b)| (p.as_str(), b.as_str()))
+        .collect();
+    let staging = stage_output(&store, &named);
+    splinter_store::faults::injection::reset();
+    store
+        .publish(&stage("many"), "many", staging, &dir.path().join("view"))
+        .unwrap();
+    let seen = splinter_store::faults::injection::seen();
+    let count = |name: &str| seen.iter().filter(|b| **b == name).count();
+    assert_eq!(
+        count("blob: synced"),
+        8,
+        "every blob's content is synced: {seen:?}"
+    );
+    assert_eq!(
+        count("blob: directory synced"),
+        1,
+        "the blob directory is synced once per publish: {seen:?}"
+    );
+    let intent = seen
+        .iter()
+        .position(|b| *b == "atomic write: renamed")
+        .unwrap();
+    let synced = seen
+        .iter()
+        .position(|b| *b == "blob: directory synced")
+        .unwrap();
+    assert!(
+        synced < intent,
+        "the blobs' names are durable before the intent: {seen:?}"
+    );
+}
+
+#[test]
 fn a_file_whose_blob_is_already_stored_is_not_synced_again() {
     // Re-pinning content the store holds (a resumed run, a cell seeded from another) must not pay a sync per file:
     // the copy is discarded, so syncing it buys nothing.

@@ -12,7 +12,8 @@
 //! turns that tree into a *product*:
 //!
 //! 1. every regular file is hashed into `blobs/sha256/<hex>` (temporary file,
-//!    fsync, rename), so identical content is stored once;
+//!    fsync, rename), so identical content is stored once, and the blob
+//!    directory is synced once for all of them;
 //! 2. a [`ProductManifest`] lists the files by path, digest and size;
 //! 3. an intent record is written to `pending/`, then the readable *view*
 //!    directory is built next to its final place from hard links (copies
@@ -49,6 +50,7 @@ pub const MANIFEST_SCHEMA: &str = "splinter.product/1";
 pub const VIEW_MANIFEST: &str = "manifest.json";
 
 const BLOB_DIR: &str = "blobs/sha256";
+
 const PRODUCT_DIR: &str = "products";
 const STAGING_DIR: &str = "staging";
 const PENDING_DIR: &str = "pending";
@@ -204,21 +206,6 @@ struct PendingPublish {
     view: String,
 }
 
-/// A reader that copies what it yields into a writer, so a file is hashed and
-/// stored in one pass over its bytes.
-struct Tee<R, W> {
-    inner: R,
-    out: W,
-}
-
-impl<R: Read, W: Write> Read for Tee<R, W> {
-    fn read(&mut self, buf: &mut [u8]) -> io::Result<usize> {
-        let n = self.inner.read(buf)?;
-        self.out.write_all(&buf[..n])?;
-        Ok(n)
-    }
-}
-
 /// The immutable product store of one run directory.
 pub struct ProductStore {
     root: PathBuf,
@@ -258,81 +245,6 @@ impl ProductStore {
         self.root
             .join(PENDING_DIR)
             .join(format!("{}.json", stage.hex()))
-    }
-
-    /// Stores `bytes` as a blob and returns its address; storing the same
-    /// bytes again is a no-op.
-    pub fn put_bytes(&self, bytes: &[u8]) -> Result<Digest, ProductError> {
-        let digest = Digest::sha256_of(bytes);
-        let target = self.blob_path(&digest)?;
-        if target.exists() {
-            return Ok(digest);
-        }
-        let incoming = self.new_incoming()?;
-        let mut file = create_new(&incoming)?;
-        file.write_all(bytes)
-            .map_err(io_error(format!("write {}", incoming.display())))?;
-        self.seal_blob(file, &incoming, &target)?;
-        Ok(digest)
-    }
-
-    /// Stores the contents of the file at `path` as a blob, hashing while it
-    /// copies, and returns its address.
-    pub fn put_file(&self, path: &Path) -> Result<Digest, ProductError> {
-        let source = File::open(path).map_err(io_error(format!("open {}", path.display())))?;
-        let incoming = self.new_incoming()?;
-        let out = create_new(&incoming)?;
-        let tee = Tee {
-            inner: source,
-            out: &out,
-        };
-        let hashed = Digest::sha256_of_reader(tee);
-        let digest = match hashed {
-            Ok(digest) => digest,
-            Err(error) => {
-                let _ = fs::remove_file(&incoming);
-                return Err(ProductError::Io {
-                    context: format!("copy {} into the blob store", path.display()),
-                    source: error,
-                });
-            }
-        };
-        let target = self.blob_path(&digest)?;
-        self.seal_blob(out, &incoming, &target)?;
-        Ok(digest)
-    }
-
-    fn new_incoming(&self) -> Result<PathBuf, ProductError> {
-        let dir = self.root.join(BLOB_DIR);
-        fs::create_dir_all(&dir).map_err(io_error(format!("create {}", dir.display())))?;
-        Ok(temp_sibling(&dir.join("incoming")))
-    }
-
-    /// Syncs `file` and moves `incoming` to its address, read-only; when the
-    /// blob already exists the temporary copy is dropped unsynced (the stored
-    /// blob was synced when it was sealed, and the copy is never read).
-    fn seal_blob(&self, file: File, incoming: &Path, target: &Path) -> Result<(), ProductError> {
-        let sealed = (|| {
-            if target.exists() {
-                return fs::remove_file(incoming);
-            }
-            file.sync_all()?;
-            crate::faults::boundary("blob: synced");
-            let mut perms = file.metadata()?.permissions();
-            perms.set_readonly(true);
-            fs::set_permissions(incoming, perms)?;
-            fs::rename(incoming, target)?;
-            crate::faults::boundary("blob: renamed");
-            sync_dir(target.parent().unwrap_or(&self.root))
-        })();
-        if let Err(source) = sealed {
-            let _ = fs::remove_file(incoming);
-            return Err(ProductError::Io {
-                context: format!("store blob {}", target.display()),
-                source,
-            });
-        }
-        Ok(())
     }
 
     /// Opens the blob stored under `digest`.
@@ -430,6 +342,14 @@ impl ProductStore {
         let mut files = Vec::new();
         self.collect_files(&staging.dir, Path::new(""), &mut files)?;
         files.sort_by(|a, b| a.path.cmp(&b.path));
+        // One sync makes every blob's name durable before anything can name
+        // it (the intent, the view, the commit), however many files the stage
+        // wrote; it runs even when every blob was already stored, since a
+        // crashed publish may have left a name renamed but never synced.
+        self.sync_blob_dir().map_err(io_error(format!(
+            "sync {}",
+            self.root.join(BLOB_DIR).display()
+        )))?;
 
         if let Some(existing) = self.committed(stage_id)? {
             if existing.name == name && existing.files == files {
@@ -506,7 +426,7 @@ impl ProductStore {
                     .ok_or_else(|| ProductError::UnsupportedEntry(full.clone()))?
                     .replace(std::path::MAIN_SEPARATOR, "/");
                 let executable = is_executable(&full)?;
-                let digest = self.put_file(&full)?;
+                let digest = self.store_file(&full, blobs::DirectorySync::Deferred)?;
                 let size = fs::metadata(self.blob_path(&digest)?)
                     .map_err(io_error(format!("stat blob {digest}")))?
                     .len();
@@ -795,6 +715,7 @@ fn view_belongs_to_other_product(view: &Path, stage_hex: Option<&str>) -> bool {
         .is_ok_and(|m| Some(m.stage.hex()) != stage_hex)
 }
 
+mod blobs;
 mod commit;
 #[cfg(test)]
 mod tests;

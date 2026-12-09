@@ -12,6 +12,9 @@ What is versioned: the `splinter` command line and its machine configuration fil
 
 ## [Unreleased]
 
+### Fixed (a stage of many small files waited on the disk once per file)
+- Publishing a stage's product synced the blob directory after every file it stored, so a stage that wrote many small files paid two disk syncs per file; on a busy disk a small run spent most of its time waiting on them (a document-learning run issued about 6000 syncs, 1800 of them these). The blob directory is now synced once per publish, before the intent that first names the blobs; each blob's content is still synced before it is renamed into place, and a product still commits only after its blobs are durable.
+
 ### Changed (BREAKING, SDK: a session record is a call record of the whole session)
 - `splinter_sdk::data::session::SessionRecord` holds the session as one `CallRecord` in `sequence` (flattened, so its serialized lines and the training lines it makes are byte for byte as before, and a field neither holds is still refused) beside `per_call_tokens`; its `record` is the call record's, written as the `online-sessions` view. **Migration**: `session.messages` is `session.sequence.messages`, and so on for `tools`, `sampled`, `policy_version`, `sampler` and `truncated`.
 
