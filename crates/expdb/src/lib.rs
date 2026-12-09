@@ -39,6 +39,7 @@ pub mod overlay;
 pub mod query;
 mod session;
 mod signal;
+pub mod snapshot;
 pub mod timeline;
 pub mod view;
 

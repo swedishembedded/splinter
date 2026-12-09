@@ -12,8 +12,8 @@ use std::collections::{BTreeMap, HashMap};
 
 use crate::error::{Error, Result};
 use crate::id::{ContentId, RecordId};
-use crate::manifest::Snapshot;
 use crate::model::{family_key, Body, Outcome, PolicyRef, RecordKind};
+use crate::snapshot::Snapshot;
 
 /// One attempt of a family and how it ended.
 #[derive(Debug, Clone, PartialEq)]

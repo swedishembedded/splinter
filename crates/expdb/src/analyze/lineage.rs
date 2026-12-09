@@ -10,8 +10,8 @@
 
 use crate::error::Result;
 use crate::id::RecordId;
-use crate::manifest::Snapshot;
 use crate::model::{Body, CreditAssignment, Derivation, RecordKind, Rel};
+use crate::snapshot::Snapshot;
 
 impl Snapshot {
     /// The derivation that produced a record, if it was derived.

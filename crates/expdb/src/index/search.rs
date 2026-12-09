@@ -21,7 +21,8 @@ use crate::database::Database;
 use crate::error::{Error, Result};
 use crate::format::frame::{frame, unframe};
 use crate::id::{ContentId, RecordId};
-use crate::manifest::{ObjectKind, ObjectRef, Snapshot};
+use crate::manifest::{ObjectKind, ObjectRef};
+use crate::snapshot::Snapshot;
 
 const VECTOR_MAGIC: &[u8; 8] = b"EXPVEC01";
 const TEXT_MAGIC: &[u8; 8] = b"EXPTXT01";

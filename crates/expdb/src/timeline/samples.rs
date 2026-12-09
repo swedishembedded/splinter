@@ -10,8 +10,8 @@
 
 use crate::error::{Error, Result};
 use crate::id::RecordId;
-use crate::manifest::Snapshot;
 use crate::model::TimeRange;
+use crate::snapshot::Snapshot;
 
 /// Samples cut from a stream.
 #[derive(Debug, Clone, PartialEq)]

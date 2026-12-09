@@ -50,7 +50,7 @@ impl Scratch {
         ExperienceStore::new(&Workspace::at(&StateRoot::new(&self.0)))
     }
 
-    fn snapshot(&self) -> splinter_expdb::manifest::Snapshot {
+    fn snapshot(&self) -> splinter_expdb::snapshot::Snapshot {
         Database::open(StateRoot::new(&self.0).expdb(), Config::default())
             .unwrap()
             .snapshot()
@@ -130,7 +130,7 @@ fn grade(id: &ExperienceId, outcome: Outcome, strength: Strength) -> Annotation 
     }
 }
 
-fn count(snapshot: &splinter_expdb::manifest::Snapshot, kind: RecordKind) -> usize {
+fn count(snapshot: &splinter_expdb::snapshot::Snapshot, kind: RecordKind) -> usize {
     snapshot
         .query(&Query::all().kind(kind))
         .unwrap()

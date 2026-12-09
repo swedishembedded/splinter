@@ -13,10 +13,10 @@ use std::sync::Arc;
 
 use crate::error::Result;
 use crate::id::RecordId;
-use crate::manifest::Snapshot;
 use crate::model::{
     Body, Epistemic, Evaluation, EvaluatorRef, RecordKind, Ruling, Target, Verdict,
 };
+use crate::snapshot::Snapshot;
 
 /// The criterion that decides an attempt's reward.
 pub const TASK_COMPLETION: &str = "task_completion";

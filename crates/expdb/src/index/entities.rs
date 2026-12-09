@@ -13,8 +13,8 @@
 use crate::error::Result;
 use crate::format::class_hash;
 use crate::id::{ContentId, RecordId};
-use crate::manifest::Snapshot;
 use crate::model::{Body, Entity};
+use crate::snapshot::Snapshot;
 
 /// An application entity as stored: where, and what.
 #[derive(Debug, Clone, PartialEq)]

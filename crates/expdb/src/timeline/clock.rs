@@ -12,7 +12,7 @@ use std::collections::{HashMap, VecDeque};
 
 use crate::error::Result;
 use crate::id::ContentId;
-use crate::manifest::Snapshot;
+use crate::snapshot::Snapshot;
 
 /// A conversion between two clocks, as one straight line with an
 /// uncertainty: `destination = dst_ref + slope * (source - src_ref)`.

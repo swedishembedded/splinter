@@ -639,8 +639,13 @@ status = "commands"
 
 [[allow.module_cycle]]
 crate = "splinter-expdb"
-modules = ["analyze", "blob", "database", "format", "index", "manifest", "model", "timeline"]
-why = "a manifest snapshot caches what every layer derives from it (index::SnapshotCache holds the index, segments, blocks, the analyses' EvalSet, the blob store and timelines), so manifest reaches index, which reaches analyze and timeline, which read snapshots; and the record model names blobs (BlobRef, BlobStore), whose store opens through the database that reads manifests"
+modules = ["database", "manifest"]
+why = "the database handle remembers the manifests it has read (Manifest), and the manifest layer (resolve, refs, collect, verify) is the handle's own methods, reading and writing through it"
+
+[[allow.module_cycle]]
+crate = "splinter-expdb"
+modules = ["analyze", "index", "snapshot", "timeline"]
+why = "a snapshot memoizes what is derived from it (index::SnapshotCache holds the parsed index, segments and blocks, the analyses' EvalSet and the timelines), and the index, the analyses and the timelines read through the snapshot"
 
 [[allow.module_cycle]]
 crate = "splinter-factory"

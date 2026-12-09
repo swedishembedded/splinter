@@ -15,8 +15,8 @@ use super::views::{ActionView, ChunkView, CorrespondenceView, EventView};
 use crate::error::Result;
 use crate::id::{ContentId, RecordId};
 use crate::index::locked;
-use crate::manifest::Snapshot;
 use crate::model::{Body, ClockMapping, Episode, ModalitySchema, RecordKind, Stream};
+use crate::snapshot::Snapshot;
 
 /// The episode-level records of a snapshot.
 #[derive(Default)]

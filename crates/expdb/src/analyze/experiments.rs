@@ -10,8 +10,8 @@
 
 use crate::error::Result;
 use crate::id::RecordId;
-use crate::manifest::Snapshot;
 use crate::model::{Body, Conclusion, Experiment, ExperimentResult, RecordKind, Rel};
+use crate::snapshot::Snapshot;
 
 /// An experiment, what it found and what it produced.
 #[derive(Debug, Clone, PartialEq)]

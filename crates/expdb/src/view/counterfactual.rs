@@ -12,8 +12,8 @@ use std::collections::BTreeMap;
 
 use crate::error::Result;
 use crate::id::{ContentId, RecordId};
-use crate::manifest::Snapshot;
 use crate::model::{Body, RecordKind, Rel};
+use crate::snapshot::Snapshot;
 
 /// Every alternative recorded at one decision, however many forks made them.
 #[derive(Debug, Clone, PartialEq, Eq)]

@@ -10,12 +10,12 @@
 
 use std::collections::HashSet;
 
-use super::model::{ObjectKind, ObjectRef};
 use crate::backend::{Key, Kind};
 use crate::database::Database;
 use crate::error::{Error, Result};
 use crate::format::Segment;
 use crate::id::{ContentId, RecordId};
+use crate::manifest::{ObjectKind, ObjectRef};
 use crate::model::{Edge, Record};
 
 /// A fixed set of files. Whatever is published or compacted afterwards, a

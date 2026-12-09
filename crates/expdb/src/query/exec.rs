@@ -15,8 +15,8 @@ use crate::error::Result;
 use crate::format::Block;
 use crate::id::RecordId;
 use crate::index::SnapshotCache;
-use crate::manifest::Snapshot;
 use crate::model::Record;
+use crate::snapshot::Snapshot;
 
 impl Query {
     fn kind_mask(&self) -> u64 {

@@ -11,8 +11,8 @@
 use super::views::{ActionView, ChunkView};
 use crate::error::{Error, Result};
 use crate::id::RecordId;
-use crate::manifest::Snapshot;
 use crate::model::{EpisodeKind, ModalitySchema, Stream, TimeRange};
+use crate::snapshot::Snapshot;
 
 /// Which streams of an episode are wanted.
 #[derive(Debug, Clone, Default)]

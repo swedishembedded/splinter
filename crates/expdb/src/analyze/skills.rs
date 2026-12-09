@@ -13,8 +13,8 @@ use std::collections::BTreeMap;
 
 use crate::error::Result;
 use crate::id::RecordId;
-use crate::manifest::Snapshot;
 use crate::model::{Body, RecordKind, Skill, SkillEvidence, Stance};
+use crate::snapshot::Snapshot;
 
 /// How far a skill has got.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]

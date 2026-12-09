@@ -26,8 +26,8 @@ use crate::error::{Error, Result};
 use crate::id::{ContentId, RecordId, WriterIdentity};
 use crate::index::StoredEntity;
 use crate::ingest::Collector;
-use crate::manifest::Snapshot;
 use crate::model::{Body, Entity, Evaluation, EvaluatorRef, Rel};
+use crate::snapshot::Snapshot;
 
 /// How many records a session writes before it refreshes its snapshot.
 const DEFAULT_REFRESH_EVERY: usize = 4096;

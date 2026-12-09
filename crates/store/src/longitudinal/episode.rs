@@ -34,11 +34,11 @@ use splinter_core::longitudinal::{
 };
 use splinter_core::terms::Terms;
 use splinter_expdb::ingest::Collector;
-use splinter_expdb::manifest::Snapshot;
 use splinter_expdb::model::{
     ActionKind, ActionSegment, ClockDomain, ClockMapping, Content, EpisodeKind, Event,
     ModalitySchema, StreamSpec, TimeRange, TimeSemantics,
 };
+use splinter_expdb::snapshot::Snapshot;
 use splinter_expdb::{Error, RecordId, Result};
 
 const RECORD_EVENT: &str = "record";

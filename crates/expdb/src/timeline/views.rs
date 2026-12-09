@@ -10,11 +10,11 @@
 
 use crate::error::{Error, Result};
 use crate::id::RecordId;
-use crate::manifest::Snapshot;
 use crate::model::{
     ActionSegment, Correspondence, Episode, EpisodeKind, Event, ModalitySchema, Stream,
     StreamChunk, TimeRange,
 };
+use crate::snapshot::Snapshot;
 
 /// A chunk and the record that holds it.
 #[derive(Debug, Clone, PartialEq)]

@@ -317,7 +317,7 @@ impl Workspace {
     fn pack(
         &self,
         db: &Database,
-        snapshot: &splinter_expdb::manifest::Snapshot,
+        snapshot: &splinter_expdb::snapshot::Snapshot,
         out: &Path,
         options: &ArchiveOptions,
     ) -> Result<Archived, StoreError> {

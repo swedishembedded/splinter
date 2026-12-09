@@ -18,8 +18,9 @@ use super::run::Run;
 use crate::error::{Error, Result};
 use crate::format::{Block, Segment};
 use crate::id::{ContentId, RecordId};
-use crate::manifest::{ObjectKind, ObjectRef, Snapshot};
+use crate::manifest::{ObjectKind, ObjectRef};
 use crate::model::Record;
+use crate::snapshot::Snapshot;
 
 /// What reading a snapshot has cost, so tests and operators can see whether
 /// an index or a zone map saved a scan.
