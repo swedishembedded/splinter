@@ -57,14 +57,14 @@ pub mod runtime;
 pub mod scratch;
 pub mod seccomp;
 pub mod step;
-pub mod tagged;
 pub mod workspace;
 pub mod workspace_host;
 
 pub use backend::{
     Backend, CodeCall, CodeResult, CommandCall, Isolation, Sandbox, SandboxError, SandboxSpec,
 };
-pub use container::{ContainerSandbox, ImageRef, ImageRefError};
+pub use backend::{ImageRef, ImageRefError};
+pub use container::ContainerSandbox;
 pub use environment::{ResolvedEnvironment, RuntimeEnvironment};
 pub use host::ProcessSandbox;
 pub use limits::Limits;

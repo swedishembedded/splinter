@@ -37,6 +37,19 @@ use std::time::{Duration, Instant};
 use crate::landlock::Confinement;
 use crate::namespace::{enter_private_proc, Need};
 
+pub mod tagged;
+
+/// The `PATH` of a call unless the caller passes its own through the
+/// allowlist; also where runtimes are looked up.
+pub const DEFAULT_SEARCH_PATH: &str = "/usr/local/bin:/usr/bin:/bin";
+
+/// The `LANG` of a call unless the caller passes its own.
+pub const DEFAULT_LANG: &str = "C.UTF-8";
+
+/// The `TERM` of a call unless the caller passes its own: no colour, no
+/// cursor control, so output is plain text.
+pub const DEFAULT_TERM: &str = "dumb";
+
 /// How long a killed run's output may take to close before the run gives
 /// up on it.
 const KILL_GRACE: Duration = Duration::from_secs(2);
@@ -567,10 +580,10 @@ pub fn run(spec: &ProcessSpec) -> Result<ProcessOutput, ProcessError> {
         .stderr(Stdio::piped())
         .process_group(0);
     // Without a pid namespace of its own, a process that leaves the group
-    // and is orphaned is found again by the run's tag (`crate::tagged`).
-    let tag = (!crate::namespace::available()).then(crate::tagged::token);
+    // and is orphaned is found again by the run's tag (`tagged`).
+    let tag = (!crate::namespace::available()).then(tagged::token);
     if let Some(token) = &tag {
-        command.env(crate::tagged::TOKEN_VAR, token);
+        command.env(tagged::TOKEN_VAR, token);
     }
     if let Some(mut resources) = spec.resources {
         resources.max_processes = resources
@@ -616,7 +629,7 @@ pub fn run(spec: &ProcessSpec) -> Result<ProcessOutput, ProcessError> {
     }
 
     let started = Instant::now();
-    let watchdog = tag.as_deref().and_then(crate::tagged::Watchdog::start);
+    let watchdog = tag.as_deref().and_then(tagged::Watchdog::start);
     let mut child = command.spawn().map_err(|source| ProcessError::Spawn {
         program: program.clone(),
         source,
@@ -675,7 +688,7 @@ pub fn run(spec: &ProcessSpec) -> Result<ProcessOutput, ProcessError> {
     kill_group(&child);
     let status = child.wait().map_err(failed)?;
     if let Some(token) = &tag {
-        crate::tagged::kill_tagged(token);
+        tagged::kill_tagged(token);
     }
     if let Some(watchdog) = watchdog {
         watchdog.stop();

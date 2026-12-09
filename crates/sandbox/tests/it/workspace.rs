@@ -26,7 +26,7 @@ use std::process::Command;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
-use splinter_sandbox::host::DEFAULT_SEARCH_PATH;
+use splinter_sandbox::process::DEFAULT_SEARCH_PATH;
 use splinter_sandbox::workspace::DEFAULT_EXCLUDED;
 use splinter_sandbox::{
     CommandCall, ContainerSandbox, ImageRef, Limits, ProcessSandbox, ResolvedEnvironment, Sandbox,
@@ -402,7 +402,7 @@ fn a_command_runs_in_the_tree_with_only_the_sandboxs_environment() {
             ["PATH", "LANG", "TERM", "HOME", "TMPDIR", "PWD", "SHLVL", "_", "OLDPWD"]
                 .contains(name)
                 // The run's tag, where no pid namespace holds its processes.
-                || *name == splinter_sandbox::tagged::TOKEN_VAR,
+                || *name == splinter_sandbox::process::tagged::TOKEN_VAR,
             "unexpected variable {name}"
         );
     }

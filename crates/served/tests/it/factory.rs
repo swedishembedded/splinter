@@ -20,7 +20,7 @@ use splinter_knowledge::factory::host::Host;
 use splinter_knowledge::factory::objective::{Budget, ObjectiveSpec};
 use splinter_knowledge::factory::plugins::builtin;
 use splinter_knowledge::factory::store::EnvironmentStore;
-use splinter_sandbox::host::DEFAULT_SEARCH_PATH;
+use splinter_sandbox::process::DEFAULT_SEARCH_PATH;
 use splinter_served::brain::TaskFamily;
 use splinter_served::factory::{select, FactoryFamily};
 use splinter_served::EnvironmentLabels;

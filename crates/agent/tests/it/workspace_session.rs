@@ -28,7 +28,7 @@ use std::time::Duration;
 use splinter_agent::solve::SolveOptions;
 use splinter_agent::work::{solve_in_workspace, WorkOptions, WorkProtocol};
 use splinter_core::experience::Task;
-use splinter_sandbox::host::DEFAULT_SEARCH_PATH;
+use splinter_sandbox::process::DEFAULT_SEARCH_PATH;
 use splinter_sandbox::{
     Limits, ProcessSandbox, ResolvedEnvironment, WorkspaceEnvironment, WorkspaceHost,
 };

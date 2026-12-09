@@ -28,7 +28,7 @@ use splinter_eval::verifiers::workspace::{
     ArchiveSource, Phase, WorkspaceCheck, WorkspaceVerifier,
 };
 use splinter_eval::verifiers::VerifyError;
-use splinter_sandbox::host::DEFAULT_SEARCH_PATH;
+use splinter_sandbox::process::DEFAULT_SEARCH_PATH;
 use splinter_sandbox::{
     CommandCall, Limits, ProcessSandbox, ResolvedEnvironment, WorkspaceEnvironment, WorkspaceHost,
 };

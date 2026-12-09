@@ -909,7 +909,7 @@ gaps:
     refuses a state root that is not absolute
 - id: G-AS-04
   source_id: F4
-  where: crates/sandbox/src/tagged.rs:33-60 (tagged() matches SPLINTER_RUN=<token> in /proc/<pid>/environ), process.rs:569-572
+  where: crates/sandbox/src/process/tagged.rs:33-60 (tagged() matches SPLINTER_RUN=<token> in /proc/<pid>/environ), process.rs:569-572
   what: Tagged orphan cleanup is defeated by a descendant that clears its environment Only used when no pid namespace is
     available; any process the command starts with env -i / execve with an empty envp, or one that was already running,
     loses the tag and survives the run. Also scans every /proc/*/environ (pid reuse window). Tests (process_runner.rs) run

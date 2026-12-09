@@ -28,7 +28,7 @@ use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use splinter_core::digest::Digest;
-use splinter_sandbox::host::DEFAULT_SEARCH_PATH;
+use splinter_sandbox::process::DEFAULT_SEARCH_PATH;
 use splinter_sandbox::process::{run, ProcessError, ProcessOutput, ProcessSpec, ResourceLimits};
 
 use super::artifact::{Instance, ENVIRONMENT_DIR, RESET_SCRIPT, SOLVE_SCRIPT, TEST_SCRIPT};

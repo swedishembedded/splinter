@@ -28,8 +28,8 @@ use std::sync::{Arc, Mutex};
 use serde::Deserialize;
 use splinter_core::digest::Digest;
 use splinter_core::experience::Environment;
-use splinter_sandbox::host::DEFAULT_SEARCH_PATH;
 use splinter_sandbox::limits::{process_workspace_limits, workspace_limits};
+use splinter_sandbox::process::DEFAULT_SEARCH_PATH;
 use splinter_sandbox::{
     ContainerSandbox, ImageRef, Limits, ProcessSandbox, ResolvedEnvironment, RuntimeEnvironment,
     RuntimeRegistry, Sandbox, SandboxError, TreeSnapshot, WorkspaceEnvironment, WorkspaceHost,

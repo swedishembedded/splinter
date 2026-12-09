@@ -5092,7 +5092,7 @@ capabilities:
 - id: SBX-TAGGED-CLEANUP
   crate: sandbox
   entry: tagged::kill_tagged, Watchdog (fallback when no pid namespace)
-  source: crates/sandbox/src/tagged.rs:kill_tagged, Watchdog::start; process.rs:run (tag env SPLINTER_RUN)
+  source: crates/sandbox/src/process/tagged.rs:kill_tagged, Watchdog::start; process.rs:run (tag env SPLINTER_RUN)
   contract: When user namespaces are unavailable every child carries SPLINTER_RUN=<token> in its environment and after the
     run all processes found in /proc whose environ holds that token are killed, with a watchdog shell doing the same if
     the supervisor dies.
@@ -5203,7 +5203,7 @@ capabilities:
 - id: SBX-CONTAINER
   crate: sandbox
   entry: ContainerSandbox (docker run --rm, digest-pinned image, no network, read-only root)
-  source: crates/sandbox/src/container.rs:ContainerSandbox, ImageRef::parse
+  source: crates/sandbox/src/container.rs:ContainerSandbox; backend.rs:ImageRef::parse
   contract: A call runs in a fresh container of an image pinned by sha256 digest (never a tag) with no network, a read-only
     root, a tmpfs work directory and the wall limit covering docker start; the daemon's reachability is probed first.
   tests:

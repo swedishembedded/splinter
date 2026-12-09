@@ -33,16 +33,14 @@ use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
-use serde::{Deserialize, Serialize};
-use splinter_core::digest::Digest;
-
 use crate::backend::{
-    io, Backend, CallDir, CodeCall, CodeResult, CommandCall, Isolation, Sandbox, SandboxError,
-    SandboxSpec, CODE_FILE_STEM,
+    io, Backend, CallDir, CodeCall, CodeResult, CommandCall, ImageRef, Isolation, Sandbox,
+    SandboxError, SandboxSpec, CODE_FILE_STEM,
 };
-use crate::host::{DEFAULT_LANG, DEFAULT_SEARCH_PATH, DEFAULT_TERM};
 use crate::limits::Limits;
-use crate::process::{run, ProcessOutput, ProcessSpec};
+use crate::process::{
+    run, ProcessOutput, ProcessSpec, DEFAULT_LANG, DEFAULT_SEARCH_PATH, DEFAULT_TERM,
+};
 use crate::runtime::{version_from, ResolvedRuntime, RuntimeError, RuntimeSpec};
 
 /// The default CPU share of a call's container, in thousandths of a CPU.
@@ -75,63 +73,6 @@ const DOCKER_FAILED: i32 = 125;
 /// The exit status `docker run` reports when the command is not found in
 /// the image.
 const COMMAND_NOT_FOUND: i32 = 127;
-
-/// A container image pinned by digest: `repository@sha256:<hex>`.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(try_from = "String", into = "String")]
-pub struct ImageRef {
-    /// The repository, with its registry when it has one.
-    pub repository: String,
-    /// The image's content digest.
-    pub digest: Digest,
-}
-
-/// Why a string is not a digest-pinned image reference.
-#[derive(Clone, Debug, PartialEq, Eq, thiserror::Error)]
-#[error("{value:?} is not an image pinned by digest (repository@sha256:<64 hex>, no tag)")]
-pub struct ImageRefError {
-    /// The rejected text.
-    pub value: String,
-}
-
-impl ImageRef {
-    /// Parses `repository@sha256:<hex>`, refusing a reference with no
-    /// digest, and one with a tag (which a digest makes meaningless and a
-    /// reader could mistake for what ran).
-    pub fn parse(text: &str) -> Result<Self, ImageRefError> {
-        let refused = || ImageRefError {
-            value: text.to_string(),
-        };
-        let (repository, digest) = text.rsplit_once('@').ok_or_else(refused)?;
-        let last_component = repository.rsplit('/').next().unwrap_or(repository);
-        if repository.is_empty() || last_component.is_empty() || last_component.contains(':') {
-            return Err(refused());
-        }
-        Ok(Self {
-            repository: repository.to_string(),
-            digest: Digest::parse(digest).map_err(|_| refused())?,
-        })
-    }
-}
-
-impl std::fmt::Display for ImageRef {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        write!(f, "{}@{}", self.repository, self.digest)
-    }
-}
-
-impl TryFrom<String> for ImageRef {
-    type Error = ImageRefError;
-    fn try_from(value: String) -> Result<Self, Self::Error> {
-        Self::parse(&value)
-    }
-}
-
-impl From<ImageRef> for String {
-    fn from(image: ImageRef) -> Self {
-        image.to_string()
-    }
-}
 
 /// Runs each call in a fresh container of a pinned image.
 #[derive(Clone, Debug)]

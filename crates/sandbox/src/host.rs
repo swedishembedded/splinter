@@ -45,19 +45,10 @@ use crate::backend::{
 };
 use crate::landlock::Confinement;
 use crate::limits::Limits;
-use crate::process::{environment_from, run, ProcessSpec};
+use crate::process::{
+    environment_from, run, ProcessSpec, DEFAULT_LANG, DEFAULT_SEARCH_PATH, DEFAULT_TERM,
+};
 use crate::runtime::{resolve_on_host, ResolvedRuntime, RuntimeSpec};
-
-/// The `PATH` of a call unless the caller passes its own through the
-/// allowlist; also where runtimes are looked up.
-pub const DEFAULT_SEARCH_PATH: &str = "/usr/local/bin:/usr/bin:/bin";
-
-/// The `LANG` of a call unless the caller passes its own.
-pub const DEFAULT_LANG: &str = "C.UTF-8";
-
-/// The `TERM` of a call unless the caller passes its own: no colour, no
-/// cursor control, so output is plain text.
-pub const DEFAULT_TERM: &str = "dumb";
 
 /// What every command may read and run: the system's own directories.
 const SYSTEM_ROOTS: [&str; 9] = [
@@ -417,7 +408,7 @@ impl Sandbox for ProcessSandbox {
     }
 
     fn resolve(&self, runtime: &RuntimeSpec) -> Result<ResolvedRuntime, SandboxError> {
-        resolve_on_host(runtime, self.search_path(), &self.env)
+        Ok(resolve_on_host(runtime, self.search_path(), &self.env)?)
     }
 
     fn run(&self, runtime: &ResolvedRuntime, call: &CodeCall) -> Result<CodeResult, SandboxError> {

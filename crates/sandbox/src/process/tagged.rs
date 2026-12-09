@@ -130,7 +130,7 @@ impl Watchdog {
         let mut child = Command::new("/bin/sh")
             .args(["-c", WATCH])
             .env_clear()
-            .env("PATH", crate::host::DEFAULT_SEARCH_PATH)
+            .env("PATH", super::DEFAULT_SEARCH_PATH)
             .env("WATCHED", format!("{TOKEN_VAR}={token}"))
             .stdin(Stdio::piped())
             .stdout(Stdio::null())

@@ -37,8 +37,8 @@ use splinter_knowledge::capture::{capture_tree, DirtyPolicy, TreeRequest};
 use splinter_knowledge::tasks::workspace::{
     Held, RepositoryProfile, WorkspaceError, WorkspaceGenerator, WorkspacePlan,
 };
-use splinter_sandbox::host::DEFAULT_SEARCH_PATH;
 use splinter_sandbox::limits::{process_workspace_limits, WORKSPACE_OUTPUT_CAP_BYTES};
+use splinter_sandbox::process::DEFAULT_SEARCH_PATH;
 use splinter_sandbox::workspace_host::WorkspaceHost;
 use splinter_sandbox::ProcessSandbox;
 use splinter_store::artifacts::ArtifactStore;

@@ -61,8 +61,8 @@ use splinter_core::annotation::{Producer, Strength};
 use splinter_core::digest::{canonical_json, Digest};
 use splinter_core::experience::{Environment, Experience, Privileged, PrivilegedKind, Task};
 use splinter_core::kinds::WORKSPACE_CHECK;
-use splinter_sandbox::host::{DEFAULT_LANG, DEFAULT_SEARCH_PATH};
 use splinter_sandbox::process::{run, ProcessSpec};
+use splinter_sandbox::process::{DEFAULT_LANG, DEFAULT_SEARCH_PATH};
 use splinter_sandbox::{
     CodeResult, CommandCall, Patch, ResolvedEnvironment, SandboxError, WorkspaceEnvironment,
 };

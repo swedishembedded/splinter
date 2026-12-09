@@ -40,8 +40,8 @@ use splinter_knowledge::tasks::workspace::{
     WorkspaceGenerator, WorkspacePlan, WorkspaceTask, MIN_HIDDEN_KILL_RATE,
 };
 use splinter_knowledge::tasks::{Catalogue, SolverEnvironment, VerifierKind};
-use splinter_sandbox::host::DEFAULT_SEARCH_PATH;
 use splinter_sandbox::limits::{process_workspace_limits, WORKSPACE_OUTPUT_CAP_BYTES};
+use splinter_sandbox::process::DEFAULT_SEARCH_PATH;
 use splinter_sandbox::{CommandCall, Limits, ProcessSandbox};
 
 /// A project and the generator that makes tasks from its snapshots.

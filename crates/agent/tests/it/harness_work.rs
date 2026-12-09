@@ -26,7 +26,7 @@ use splinter_agent::harness_work::{confined, run_harness_in_tree, solve_harness_
 use splinter_agent::solve::{SolveError, SolveOptions};
 use splinter_agent::work::{WorkOptions, WorkspaceSolution};
 use splinter_core::experience::Task;
-use splinter_sandbox::host::DEFAULT_SEARCH_PATH;
+use splinter_sandbox::process::DEFAULT_SEARCH_PATH;
 use splinter_sandbox::{
     Limits, ProcessSandbox, ResolvedEnvironment, Sandbox, WorkspaceEnvironment, WorkspaceHost,
 };

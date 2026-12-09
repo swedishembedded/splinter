@@ -31,7 +31,6 @@ use std::time::Duration;
 use serde::{Deserialize, Serialize};
 use splinter_core::digest::Digest;
 
-use crate::backend::SandboxError;
 use crate::process::{run, ProcessError, ProcessOutput, ProcessSpec};
 
 /// The placeholder in an argv template for the runtime's executable.
@@ -440,7 +439,7 @@ pub(crate) fn resolve_on_host(
     spec: &RuntimeSpec,
     search_path: &str,
     env: &BTreeMap<String, String>,
-) -> Result<ResolvedRuntime, SandboxError> {
+) -> Result<ResolvedRuntime, RuntimeError> {
     let not_found = || RuntimeError::ExecutableNotFound {
         runtime: spec.name.clone(),
         program: spec.program.clone(),
@@ -459,7 +458,7 @@ pub(crate) fn resolve_on_host(
     let file = std::fs::File::open(&executable).map_err(unreadable(&executable))?;
     let digest = Digest::of_reader(file).map_err(unreadable(&executable))?;
     let Some(executable) = executable.to_str().map(str::to_string) else {
-        return Err(not_found().into());
+        return Err(not_found());
     };
     let version = match spec.version_argv_for(&executable) {
         None => None,
@@ -476,8 +475,7 @@ pub(crate) fn resolve_on_host(
                         runtime: spec.name.clone(),
                         required: required.clone(),
                         found: version,
-                    }
-                    .into());
+                    });
                 }
             }
             Some(version)

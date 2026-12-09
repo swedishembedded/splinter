@@ -487,11 +487,6 @@ why = "every store fails with the one StoreError, whose UnknownSet and UnknownTa
 
 [[allow.module_cycle]]
 crate = "splinter-sandbox"
-modules = ["backend", "container", "host", "limits", "process", "runtime", "tagged"]
-why = "the Backend seam names its implementations' types (ImageRef, Limits, ProcessOutput, RuntimeSpec) while the host and container backends implement it, and the process runner kills strays through tagged, whose search path is the host's"
-
-[[allow.module_cycle]]
-crate = "splinter-sandbox"
 modules = ["workspace", "workspace_host"]
 why = "the workspace names its host implementation (WorkspaceHost), which works on the workspace's Baseline, Patch and TreeSnapshot"
 

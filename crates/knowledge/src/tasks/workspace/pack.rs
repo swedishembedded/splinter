@@ -19,8 +19,8 @@ use std::collections::BTreeMap;
 use std::path::Path;
 use std::time::Duration;
 
-use splinter_sandbox::host::{DEFAULT_LANG, DEFAULT_SEARCH_PATH};
 use splinter_sandbox::process::{run, ProcessSpec};
+use splinter_sandbox::process::{DEFAULT_LANG, DEFAULT_SEARCH_PATH};
 
 use super::WorkspaceError;
 

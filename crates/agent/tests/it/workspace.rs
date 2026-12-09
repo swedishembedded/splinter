@@ -38,7 +38,7 @@ use splinter_agent::work::{
 };
 use splinter_core::digest::Digest;
 use splinter_core::experience::Task;
-use splinter_sandbox::host::DEFAULT_SEARCH_PATH;
+use splinter_sandbox::process::DEFAULT_SEARCH_PATH;
 use splinter_sandbox::workspace::DEFAULT_EXCLUDED;
 use splinter_sandbox::{
     Backend, CodeCall, CodeResult, CommandCall, Isolation, Limits, ProcessSandbox,

@@ -25,7 +25,7 @@ use splinter_knowledge::capture::{capture_tree, CapturedTree, DirtyPolicy, TreeR
 use splinter_knowledge::tasks::workspace::{
     Held, RepositoryProfile, WorkspaceGeneration, WorkspaceGenerator, WorkspacePlan,
 };
-use splinter_sandbox::host::DEFAULT_SEARCH_PATH;
+use splinter_sandbox::process::DEFAULT_SEARCH_PATH;
 use splinter_sandbox::WorkspaceHost;
 use splinter_sandbox::{
     CodeCall, CodeResult, CommandCall, Isolation, Limits, ProcessSandbox, ResolvedRuntime,

@@ -22,7 +22,7 @@ use splinter_sdk::knowledge::factory::objective::{
 };
 use splinter_sdk::knowledge::factory::plugins::{builtin, builtin_with, Locations};
 use splinter_sdk::knowledge::factory::store::EnvironmentStore;
-use splinter_sdk::sandbox::host::DEFAULT_SEARCH_PATH;
+use splinter_sdk::sandbox::process::DEFAULT_SEARCH_PATH;
 use splinter_sdk::vocabulary::verifiability::Split;
 use splinter_sdk::Error;
 
