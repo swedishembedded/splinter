@@ -22,8 +22,7 @@
 use std::collections::{BTreeMap, HashSet};
 
 use serde_json::{json, Value};
-use splinter_sdk::model::exam::Graded;
-use splinter_sdk::model::report::SAMPLE_SEPARATOR;
+use splinter_sdk::model::exam::{Graded, SAMPLE_SEPARATOR};
 
 use crate::datasets::{sft_record, shape, TransferTask};
 use crate::persona::Framing;

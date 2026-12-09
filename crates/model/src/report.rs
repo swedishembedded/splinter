@@ -15,7 +15,7 @@
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::fmt::Write;
 
-use crate::exam::Graded;
+use crate::exam::{Graded, SAMPLE_SEPARATOR};
 use crate::stats::{bootstrap_interval, sign_test, Interval};
 
 /// The graded pairs of one (split, kind-position, kind) group, the base's
@@ -198,9 +198,6 @@ pub fn check_rows(
 /// Resamples and level of the interval the report prints.
 const BOOTSTRAP_ITERATIONS: usize = 2000;
 const CONFIDENCE: f64 = 0.95;
-
-/// The separator between a question's id and which sample of it an answer is.
-pub const SAMPLE_SEPARATOR: char = '@';
 
 /// For each question, the share of its answers that were right. A question
 /// asked once is 0 or 1; one sampled several times (ids `question@0`,

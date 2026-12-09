@@ -79,8 +79,11 @@ impl<Q: Question> Question for Sample<'_, Q> {
     }
 }
 
+/// The separator between a question's id and which sample of it an answer is.
+pub const SAMPLE_SEPARATOR: char = '@';
+
 /// Every question `times` over, each under the id `question@n`
-/// ([`crate::report::SAMPLE_SEPARATOR`]); a run that stops resumes at the
+/// ([`SAMPLE_SEPARATOR`]); a run that stops resumes at the
 /// sample it reached.
 #[must_use]
 pub fn samples<Q: Question>(questions: &[Q], times: usize) -> Vec<Sample<'_, Q>> {
@@ -89,7 +92,7 @@ pub fn samples<Q: Question>(questions: &[Q], times: usize) -> Vec<Sample<'_, Q>>
         .flat_map(|q| {
             (0..times.max(1)).map(move |n| Sample {
                 inner: q,
-                id: format!("{}{}{n}", q.id(), crate::report::SAMPLE_SEPARATOR),
+                id: format!("{}{SAMPLE_SEPARATOR}{n}", q.id()),
             })
         })
         .collect()
