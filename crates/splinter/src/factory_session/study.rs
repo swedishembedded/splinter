@@ -20,9 +20,9 @@ use splinter_sdk::factory::run;
 use splinter_sdk::factory::study::{Cell, Study};
 use splinter_sdk::{Config, Error};
 
+use super::{bound, execute, report_fork};
 use crate::cli::StudyCommand;
 use crate::exit::Exit;
-use crate::factory_session::{bound, execute, report_fork};
 use crate::output::{emit, Report};
 
 fn refused(e: impl ToString) -> Error {
@@ -166,7 +166,7 @@ fn plan_cell(
         .ok_or_else(|| refused(no_cell(name, &cells)))?;
     let resolved =
         resolve_cell(config, cell, bindings).map_err(|e| refused(format!("cell {name}: {e}")))?;
-    crate::plan_session::emit_expanded(json, &resolved);
+    super::plan::emit_expanded(json, &resolved);
     Ok(Exit::Ok)
 }
 

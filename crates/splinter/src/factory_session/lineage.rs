@@ -17,9 +17,9 @@ use splinter_sdk::factory::lineage::{generation_device_seconds, Lineage, Spent};
 use splinter_sdk::factory::{resolve_text, run};
 use splinter_sdk::{Config, Error};
 
+use super::{execute, report_fork};
 use crate::cli::LoopCommand;
 use crate::exit::Exit;
-use crate::factory_session::{execute, report_fork};
 
 fn refused(e: impl ToString) -> Error {
     Error::Refused(e.to_string())

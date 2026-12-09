@@ -9,6 +9,10 @@
 //! The learning factory's commands: argument handling and output only; the
 //! work is `splinter_sdk::factory`'s.
 
+mod lineage;
+mod plan;
+mod study;
+
 use std::path::{Path, PathBuf};
 use std::process::Command as Process;
 
@@ -28,7 +32,6 @@ use crate::cli::{
 };
 use crate::exit::Exit;
 use crate::output::{emit, Report};
-use crate::plan_session;
 
 fn refused(e: impl ToString) -> Error {
     Error::Refused(e.to_string())
@@ -48,15 +51,15 @@ pub fn route(
             emit(json, &Templates(templates::TEMPLATES));
             Ok(Exit::Ok)
         }
-        Command::Loop(command) => crate::lineage_session::run(config, json, command),
-        Command::Study(command) => crate::study_session::study(config, json, command),
-        Command::OperatorSdk(args) => plan_session::operator_sdk(args.out.as_deref()),
-        Command::Workflows(args) => plan_session::workflows(json, args.name.as_deref()),
-        Command::Validate(args) => plan_session::plan(config, json, &args, false),
+        Command::Loop(command) => lineage::run(config, json, command),
+        Command::Study(command) => study::study(config, json, command),
+        Command::OperatorSdk(args) => plan::operator_sdk(args.out.as_deref()),
+        Command::Workflows(args) => plan::workflows(json, args.name.as_deref()),
+        Command::Validate(args) => plan::plan(config, json, &args, false),
         Command::Plan(PlanArgs { recipe, expanded }) if expanded => {
-            plan_session::plan_expanded(config, json, &recipe)
+            plan::plan_expanded(config, json, &recipe)
         }
-        Command::Plan(args) => plan_session::plan(config, json, &args.recipe, true),
+        Command::Plan(args) => plan::plan(config, json, &args.recipe, true),
         Command::Generate(args) => generate(config, &args.collection),
         Command::Run(args) => run_recipe(config, json, &args),
         Command::Resume(args) => resume(config, json, &args.run),

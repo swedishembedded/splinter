@@ -61,7 +61,7 @@ impl Report for PlanReport<'_> {
 
 /// The recipe of `args`, bound and resolved.
 fn resolved_recipe(config: &Config, args: &RecipeArgs) -> Result<Resolved, Error> {
-    let bindings = crate::factory_session::bound(config, &args.bindings)?;
+    let bindings = super::bound(config, &args.bindings)?;
     let resolution = resolve_recipe(config, &args.recipe, &bindings).map_err(refused)?;
     // Nothing runs here, so the draw is only what let the recipe resolve.
     for (name, _) in &resolution.drawn_seeds {

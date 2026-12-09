@@ -520,11 +520,6 @@ modules = ["absorb", "claims"]
 why = "the extract and gate stages run inside absorb, and claims names the absorb generation whose ledger they write (absorb::generation::Generation)"
 
 [[allow.module_cycle]]
-crate = "splinter"
-modules = ["factory_session", "lineage_session", "plan_session", "study_session"]
-why = "factory_session dispatches the loop, study and plan commands to their sessions, which run and bind their recipes with factory_session's execute, bound and report_fork"
-
-[[allow.module_cycle]]
 crate = "splinter-adams"
 modules = ["domains", "scenario"]
 why = "a domain lists its jobs as scenario cases, and a drafted scenario is held to its domain"
