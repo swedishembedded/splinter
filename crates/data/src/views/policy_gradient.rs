@@ -94,8 +94,8 @@ use splinter_store::decision::decide;
 use super::attempts::identify;
 use super::privileged::teacher_context;
 use super::rendering::{Judgement, Rendering};
-use super::rewards::{AdvantageKind, GroupKind, GroupReport, RewardShape, TrialReport};
 use crate::curation::HistoryCuration;
+use crate::rewards::{AdvantageKind, GroupKind, GroupReport, RewardShape, TrialReport};
 use crate::sampled::{
     agreeing, trace_of, turns_of, ProxyReason, SampledTurn, SampledTurns, TokenReport,
 };
@@ -637,7 +637,7 @@ impl View for PolicyGradient {
         let mut treatment_of: BTreeMap<(&GroupKey, &str), Treatment> = BTreeMap::new();
         for (key, trials) in &groups {
             let rewards: Vec<f64> = trials.values().map(|t| t.reward).collect();
-            let signal = super::rewards::signals(&rewards);
+            let signal = crate::rewards::signals(&rewards);
             let kind = GroupKind::of(signal, trials.values().map(|t| t.passed));
             let distilled = match self.distill {
                 Distill::Off => false,

@@ -95,6 +95,7 @@ mod render;
 mod replay;
 pub mod request_log;
 mod requests;
+mod rewards;
 mod sampled;
 mod scrub;
 pub mod session;
@@ -125,13 +126,17 @@ pub use dataset::{
 pub use exclusion::Exclusion;
 pub use markers::{has_human_turn, is_human_turn};
 use projection::Provenance;
-pub use projection::{BlockMeasure, Projection, ProjectionReport};
+pub use projection::{BlockMeasure, FeedbackBalance, PairingPolicy, Projection, ProjectionReport};
 pub use record::{
     PairSource, Record, RecordBody, RecordMetadata, RolloutIdentity, RolloutOutcome, Sampler, Side,
     SplitDraw, TeacherMessage, TrialSource,
 };
 pub use replay::{replay_sample, select_replay, ReplayPolicy};
 pub use requests::native_record;
+pub use rewards::{
+    signals, AdvantageFloor, AdvantageKind, AdvantageNorm, GroupKind, GroupReport, Overlong,
+    PartialCredit, RewardShape, TrialReport,
+};
 pub use sampled::{decode_ids, ProxyReason, SampledTurn, SampledTurns, TokenReport};
 pub use store::{DatasetStore, StoredDataset};
 pub use strip::{Fraction, Strip};
@@ -140,11 +145,9 @@ pub use trajectory::{portable_record, NativeRecord};
 pub use trajectory::{projection_refusal, session_dialogue};
 pub use unprojectable::Unprojectable;
 pub use views::{
-    chars_as_tokens, cut_text, description, signals, AdvantageFloor, AdvantageKind, AdvantageNorm,
-    Control, Cpt, Critic, DecisionView, DenoiseView, DescriptionOf, Distill, Feedback,
-    FeedbackBalance, GroupKind, GroupReport, Measure, OutcomeView, Overlong, PairingPolicy,
-    PartialCredit, PolicyGradient, Preference, Rehearsal, Retrieval, RewardShape, Sectioner,
-    SftFinal, SftStep, TextBlock, Transition, TrialReport, VerifierView, Voice,
+    chars_as_tokens, cut_text, description, Control, Cpt, Critic, DecisionView, DenoiseView,
+    DescriptionOf, Distill, Feedback, Measure, OutcomeView, PolicyGradient, Preference, Rehearsal,
+    Retrieval, Sectioner, SftFinal, SftStep, TextBlock, Transition, VerifierView, Voice,
     DEFAULT_MAX_FAMILY_SHARE, DEFAULT_PER_TRANSITION_CAP, PAIRING_RULE,
 };
 

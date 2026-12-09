@@ -18,7 +18,6 @@ mod privileged;
 mod rehearsal;
 mod rendering;
 mod retrieval;
-mod rewards;
 mod sentences;
 mod sft_final;
 mod sft_step;
@@ -30,17 +29,12 @@ pub use cpt::{cut_text, Cpt, TextBlock};
 pub use critic::Critic;
 pub use decision::DecisionView;
 pub use denoise::DenoiseView;
-pub use feedback::{Feedback, FeedbackBalance};
+pub use feedback::Feedback;
 pub use outcome::OutcomeView;
 pub use policy_gradient::{Distill, PolicyGradient};
-pub use preference::{PairingPolicy, Preference, PAIRING_RULE};
+pub use preference::{Preference, PAIRING_RULE};
 pub use rehearsal::Rehearsal;
 pub use retrieval::Retrieval;
-pub use rewards::signals;
-pub use rewards::{
-    AdvantageFloor, AdvantageKind, AdvantageNorm, GroupKind, GroupReport, Overlong, PartialCredit,
-    RewardShape, TrialReport,
-};
 pub use sft_final::SftFinal;
 pub use sft_step::{Control, SftStep};
 pub use transition::{Transition, DEFAULT_PER_TRANSITION_CAP};

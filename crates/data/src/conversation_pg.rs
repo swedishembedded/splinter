@@ -26,7 +26,7 @@ use splinter_core::chat::WireMessage;
 
 use crate::record::{Record, RecordBody, RecordMetadata, RolloutOutcome};
 use crate::render::message;
-use crate::views::{AdvantageKind, GroupKind, GroupReport, TrialReport};
+use crate::rewards::{AdvantageKind, GroupKind, GroupReport, TrialReport};
 use crate::{Exclusion, Objective, Projection};
 
 /// The name every record of this view carries.
@@ -87,7 +87,7 @@ pub fn project(
     }
     for ((case, policy), members) in groups {
         let rewards: Vec<f64> = members.iter().map(|a| a.reward).collect();
-        let signal = crate::views::signals(&rewards);
+        let signal = crate::rewards::signals(&rewards);
         // A grade passes when it is full marks.
         let kind = GroupKind::of(signal, rewards.iter().map(|r| *r >= 1.0));
         projection.report.groups.push(GroupReport {

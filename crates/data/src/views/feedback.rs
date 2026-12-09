@@ -31,7 +31,6 @@
 //! whose records name two tokenizers is refused
 //! ([`ViewError::MixedTokenizerDigest`]).
 
-use serde::{Deserialize, Serialize};
 use splinter_core::annotation::Strength;
 
 use super::attempts::{
@@ -40,44 +39,9 @@ use super::attempts::{
 use super::rendering::Rendering;
 use crate::curation::HistoryCuration;
 use crate::{
-    Corpus, Entry, Exclusion, Objective, Projection, Provenance, RecordBody, RolloutIdentity,
-    Strip, View, ViewError,
+    Corpus, Entry, Exclusion, FeedbackBalance, Objective, Projection, Provenance, RecordBody,
+    RolloutIdentity, Strip, View, ViewError,
 };
-
-/// The two classes of a feedback dataset and the weight of each, as its
-/// manifest records them.
-#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
-pub struct FeedbackBalance {
-    /// Desirable examples: verified passes.
-    pub desirable: usize,
-    /// Undesirable examples: verified fails.
-    pub undesirable: usize,
-    /// The weight of a desirable example's term.
-    pub desirable_weight: f64,
-    /// The weight of an undesirable example's term.
-    pub undesirable_weight: f64,
-}
-
-impl FeedbackBalance {
-    /// `desirable` and `undesirable` examples, the smaller class weighed up
-    /// so both weigh the same in all; one when a class is empty.
-    #[must_use]
-    pub fn of(desirable: usize, undesirable: usize) -> Self {
-        let ratio = |more: usize, fewer: usize| {
-            if fewer == 0 || more <= fewer {
-                1.0
-            } else {
-                more as f64 / fewer as f64
-            }
-        };
-        Self {
-            desirable,
-            undesirable,
-            desirable_weight: ratio(undesirable, desirable),
-            undesirable_weight: ratio(desirable, undesirable),
-        }
-    }
-}
 
 /// Judged completions of verified attempts.
 #[derive(Clone, Debug)]

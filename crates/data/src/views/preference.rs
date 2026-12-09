@@ -68,7 +68,6 @@
 
 use std::collections::{BTreeMap, HashSet};
 
-use serde::{Deserialize, Serialize};
 use splinter_core::annotation::{RelationKind, Strength};
 use splinter_core::digest::digest_of;
 use splinter_core::experience::ExperienceId;
@@ -82,32 +81,12 @@ use crate::curation::HistoryCuration;
 use crate::render::{message, student_turn};
 use crate::trajectory::{final_calls, same_message, Conversation};
 use crate::{
-    Corpus, Entry, Exclusion, Objective, PairSource, Projection, Provenance, RecordBody,
-    RolloutIdentity, Strip, View, ViewError,
+    Corpus, Entry, Exclusion, Objective, PairSource, PairingPolicy, Projection, Provenance,
+    RecordBody, RolloutIdentity, Strip, View, ViewError,
 };
 
 /// The rule pairs from attempts are made by, as a manifest records it.
 pub const PAIRING_RULE: &str = "verified-pass-over-verified-fail/shared-prefix";
-
-/// How a preference dataset's pairs were chosen, as its manifest records it.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-pub struct PairingPolicy {
-    /// The rule: [`PAIRING_RULE`].
-    pub rule: String,
-    /// The most pairs of one group (or one repaired task); `None` for every
-    /// pair.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub per_group: Option<usize>,
-    /// The seed the pairs of a bounded group are chosen by.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub seed: Option<u64>,
-    /// Pairs from recorded preferences.
-    pub recorded: usize,
-    /// Pairs from grouped attempts.
-    pub attempts: usize,
-    /// Pairs from repairs.
-    pub repairs: usize,
-}
 
 /// Preference pairs over continuations of one prompt.
 #[derive(Clone, Debug)]

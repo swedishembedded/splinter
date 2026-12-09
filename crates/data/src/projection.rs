@@ -14,9 +14,9 @@ use splinter_core::digest::Digest;
 use splinter_core::experience::ExperienceId;
 use splinter_core::prompt::SYSTEM_PROMPT;
 
+use crate::rewards::{AdvantageKind, GroupReport, Overlong, PartialCredit};
 use crate::{
-    curation, holdout, render, session, spread, system_turn, AdvantageKind, Exclusion,
-    FeedbackBalance, GroupReport, Objective, Overlong, PairingPolicy, PartialCredit, Record,
+    curation, holdout, render, session, spread, system_turn, Exclusion, Objective, Record,
     RecordBody, RecordMetadata, SplitDraw, Strip, TokenReport, ViewError,
 };
 
@@ -123,6 +123,61 @@ pub struct ProjectionReport {
     /// ([`FeedbackBalance`]); `None` for any other view.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub feedback: Option<FeedbackBalance>,
+}
+
+/// How a preference dataset's pairs were chosen, as its manifest records it.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct PairingPolicy {
+    /// The rule: [`PAIRING_RULE`](crate::PAIRING_RULE).
+    pub rule: String,
+    /// The most pairs of one group (or one repaired task); `None` for every
+    /// pair.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub per_group: Option<usize>,
+    /// The seed the pairs of a bounded group are chosen by.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub seed: Option<u64>,
+    /// Pairs from recorded preferences.
+    pub recorded: usize,
+    /// Pairs from grouped attempts.
+    pub attempts: usize,
+    /// Pairs from repairs.
+    pub repairs: usize,
+}
+
+/// The two classes of a feedback dataset and the weight of each, as its
+/// manifest records them.
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+pub struct FeedbackBalance {
+    /// Desirable examples: verified passes.
+    pub desirable: usize,
+    /// Undesirable examples: verified fails.
+    pub undesirable: usize,
+    /// The weight of a desirable example's term.
+    pub desirable_weight: f64,
+    /// The weight of an undesirable example's term.
+    pub undesirable_weight: f64,
+}
+
+impl FeedbackBalance {
+    /// `desirable` and `undesirable` examples, the smaller class weighed up
+    /// so both weigh the same in all; one when a class is empty.
+    #[must_use]
+    pub fn of(desirable: usize, undesirable: usize) -> Self {
+        let ratio = |more: usize, fewer: usize| {
+            if fewer == 0 || more <= fewer {
+                1.0
+            } else {
+                more as f64 / fewer as f64
+            }
+        };
+        Self {
+            desirable,
+            undesirable,
+            desirable_weight: ratio(undesirable, desirable),
+            undesirable_weight: ratio(desirable, undesirable),
+        }
+    }
 }
 
 /// What a record's size was counted by when a projection was bounded to a
