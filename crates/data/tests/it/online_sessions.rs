@@ -442,3 +442,64 @@ fn a_call_trains_the_ids_its_sampled_record_names() {
         Some(&1)
     );
 }
+
+/// A call record and a session record are each a format of their own,
+/// byte for byte: what each serializes to and the training line each makes
+/// are pinned, and each refuses a field it does not hold, so a line of one
+/// is never read as the other (the learner tells them apart that way).
+#[test]
+fn call_and_session_records_keep_their_formats_and_refuse_each_other() {
+    let prompts = append_only(&[1, 2], &[vec![7], vec![5]], &[vec![9]]);
+    let mut calls = session(&prompts, &[vec![7], vec![5]]);
+    for call in &mut calls {
+        call.tools = vec![json!({"type": "function", "function": {"name": "shell"}})];
+        call.truncated = true;
+    }
+    let merged = SessionRecord::of_calls(&calls).unwrap();
+    let call = &calls[1];
+    let pinned = |what: &str, actual: String, golden: &str| {
+        assert_eq!(actual, golden, "{what}");
+    };
+    pinned(
+        "call record",
+        serde_json::to_string(call).unwrap(),
+        CALL_JSON,
+    );
+    pinned(
+        "session record",
+        serde_json::to_string(&merged).unwrap(),
+        SESSION_JSON,
+    );
+    let line = |record| dataset_line(Objective::PolicyGradient, &record).unwrap();
+    pinned("call line", line(call.record(0.5, "g", "r")), CALL_LINE);
+    pinned(
+        "session line",
+        line(merged.record(0.5, "g", "r")),
+        SESSION_LINE,
+    );
+    assert!(
+        serde_json::from_str::<CallRecord>(SESSION_JSON).is_err(),
+        "a session line is no call record"
+    );
+    assert!(
+        serde_json::from_str::<SessionRecord>(CALL_JSON).is_err(),
+        "a call line is no session record"
+    );
+    let mut extra: Value = serde_json::from_str(SESSION_JSON).unwrap();
+    extra["unknown"] = json!(1);
+    assert!(serde_json::from_value::<SessionRecord>(extra).is_err());
+    assert_eq!(
+        serde_json::from_str::<CallRecord>(CALL_JSON).unwrap(),
+        *call
+    );
+    assert_eq!(
+        serde_json::from_str::<SessionRecord>(SESSION_JSON).unwrap(),
+        merged
+    );
+}
+
+/// The pinned call record, session record, and the training line of each.
+const CALL_JSON: &str = r#"{"messages":[{"role":"user","content":"go","train":false},{"role":"assistant","content":"answer 0","train":false},{"role":"user","content":"observation 0","train":false},{"role":"assistant","content":"answer 1","train":true}],"tools":[{"function":{"name":"shell"},"type":"function"}],"sampled":{"tokenizer_digest":"sha256:c7ae3118aa233013ee286be9c64eed92aeb1d113ebd470a1a3e646b3d78192a3","turns":[{"prompt_token_ids":[1,2,7,9],"token_ids":[5],"behavior_logprobs":[-0.25]}]},"policy_version":9,"sampler":{"temperature":0.8},"truncated":true}"#;
+const SESSION_JSON: &str = r#"{"messages":[{"role":"user","content":"go","train":false},{"role":"assistant","content":"answer 0","train":true},{"role":"user","content":"observation 0","train":false},{"role":"assistant","content":"answer 1","train":true}],"tools":[{"function":{"name":"shell"},"type":"function"}],"sampled":{"tokenizer_digest":"sha256:c7ae3118aa233013ee286be9c64eed92aeb1d113ebd470a1a3e646b3d78192a3","turns":[{"prompt_token_ids":[1,2],"token_ids":[7],"behavior_logprobs":[-0.25]},{"prompt_token_ids":[1,2,7,9],"token_ids":[5],"behavior_logprobs":[-0.25]}]},"policy_version":9,"sampler":{"temperature":0.8},"truncated":true,"per_call_tokens":8}"#;
+const CALL_LINE: &str = r#"{"messages":[{"role":"user","content":"go","train":false},{"role":"assistant","content":"answer 0","train":false},{"role":"user","content":"observation 0","train":false},{"role":"assistant","content":"answer 1","train":true,"prompt_token_ids":[1,2,7,9],"token_ids":[5],"behavior_logprobs":[-0.25]}],"tools":[{"function":{"name":"shell"},"type":"function"}],"reward":0.5,"group":"g","rollout":"r","tokenizer_digest":"sha256:c7ae3118aa233013ee286be9c64eed92aeb1d113ebd470a1a3e646b3d78192a3","policy_version":9,"sampler":{"temperature":0.8},"truncated":true,"metadata":{"view":"online-calls","objective":"policy_gradient"}}"#;
+const SESSION_LINE: &str = r#"{"messages":[{"role":"user","content":"go","train":false},{"role":"assistant","content":"answer 0","train":true,"prompt_token_ids":[1,2],"token_ids":[7],"behavior_logprobs":[-0.25]},{"role":"user","content":"observation 0","train":false},{"role":"assistant","content":"answer 1","train":true,"prompt_token_ids":[1,2,7,9],"token_ids":[5],"behavior_logprobs":[-0.25]}],"tools":[{"function":{"name":"shell"},"type":"function"}],"reward":0.5,"group":"g","rollout":"r","tokenizer_digest":"sha256:c7ae3118aa233013ee286be9c64eed92aeb1d113ebd470a1a3e646b3d78192a3","policy_version":9,"sampler":{"temperature":0.8},"truncated":true,"metadata":{"view":"online-sessions","objective":"policy_gradient"}}"#;
