@@ -368,7 +368,7 @@ def _module_tiers(arch, graphs):
 
 def _workspace():
     """The real workspace: packages from cargo, source facts from the tree."""
-    out = subprocess.run(["cargo", "metadata", "--no-deps", "--offline", "--format-version", "1"],
+    out = subprocess.run(["cargo", "metadata", "--locked", "--no-deps", "--offline", "--format-version", "1"],
                          capture_output=True, text=True, check=True).stdout
     meta = json.loads(out)
     packages, dirs, graphs = [], {}, {}

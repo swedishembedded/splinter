@@ -78,7 +78,7 @@ def main():
             md = json.load(f)
     else:
         md = json.loads(subprocess.check_output(
-            ["cargo", "metadata", "--format-version", "1", "--offline"],
+            ["cargo", "metadata", "--locked", "--format-version", "1", "--offline"],
             cwd=ROOT))
     lib_name = {
         p["name"]: t["name"]

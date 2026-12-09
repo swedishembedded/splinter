@@ -49,7 +49,7 @@ def load(path):
 def cargo_test(cargo, row):
     target = row["target"]
     selector = {"lib": ["--lib"], "all": []}.get(target, ["--test", target])
-    command = [cargo, "test", "--release", "--offline", "-p", row["package"], *selector,
+    command = [cargo, "test", "--locked", "--release", "--offline", "-p", row["package"], *selector,
                "--", "--test-threads=16"]
     if row["filter"]:
         command.insert(command.index("--") + 1, row["filter"])

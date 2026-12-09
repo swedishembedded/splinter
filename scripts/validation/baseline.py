@@ -55,7 +55,7 @@ def packages() -> list[str]:
 
 def targets(brain: str | None) -> list[dict]:
     """Every target of the baseline: (name, command, timeout in seconds, prerequisite check)."""
-    cargo = ["cargo", "test", "--release"]
+    cargo = ["cargo", "test", "--locked", "--release"]
     out = [{"name": "check", "cmd": ["make", "check"], "timeout": 1800}]
     for package in packages():
         out.append({
@@ -158,7 +158,7 @@ def main() -> int:
             flaky = []
             if failed and "cargo" in target:
                 again = subprocess.run(
-                    ["cargo", "test", "--release", "-p", target["cargo"], "--", "--exact", *failed],
+                    ["cargo", "test", "--locked", "--release", "-p", target["cargo"], "--", "--exact", *failed],
                     cwd=ROOT, capture_output=True, text=True, timeout=target["timeout"], check=False)
                 still = set(FAILED.findall(again.stdout + again.stderr))
                 flaky = [name for name in failed if name not in still]

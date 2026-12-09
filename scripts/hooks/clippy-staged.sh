@@ -17,7 +17,7 @@ cd "$(git rev-parse --show-toplevel)"
 [ "$#" -eq 0 ] && exit 0
 
 mapfile -t packages < <(
-    cargo metadata --no-deps --offline --format-version 1 | python3 -c '
+    cargo metadata --locked --no-deps --offline --format-version 1 | python3 -c '
 import json, os, sys
 meta = json.load(sys.stdin)
 root = meta["workspace_root"]
@@ -38,4 +38,4 @@ print("\n".join(sorted(owners)))
 
 args=()
 for p in "${packages[@]}"; do args+=(-p "$p"); done
-exec cargo clippy --release --no-deps --all-targets "${args[@]}" -- -D warnings
+exec cargo clippy --locked --release --no-deps --all-targets "${args[@]}" -- -D warnings

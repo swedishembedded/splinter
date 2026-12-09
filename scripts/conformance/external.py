@@ -219,7 +219,7 @@ def cmd_differential(repo: Repo, args) -> None:
         if written.get("differential") is not True or written["fixture"] != args.name:
             raise Refused(f"oracle {entry['oracle']} did not draw {args.name} (a draw says `differential`)")
         selector = ["--lib"] if target == "lib" else ["--test", target]
-        ran = subprocess.run([args.cargo, "test", "--release", "-q", "-p", package, *selector, "--", test_filter],
+        ran = subprocess.run([args.cargo, "test", "--locked", "--release", "-q", "-p", package, *selector, "--", test_filter],
                              cwd=repo.root, env={**os.environ, OVERRIDE_VAR: tmp}, check=False)
         if ran.returncode != 0:
             raise Refused(f"differential {args.name} (seed {args.seed}): Splinter disagrees with the reference; "

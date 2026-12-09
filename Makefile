@@ -81,7 +81,7 @@ CRATE_PACKAGES := $(shell sed -sn '/^\[package\]/,/^name *=/s/^name *= *"\(.*\)"
 
 ## build - default: build every package (release profile)
 build:
-	$(CARGO) build $(PROFILE) --workspace
+	$(CARGO) build --locked $(PROFILE) --workspace
 
 ## build/crate - lists the per-package build targets; builds nothing
 build/crate:
@@ -90,11 +90,11 @@ build/crate:
 ## build/crate/<package> - build one workspace package (not part of `make build`)
 BUILD_CRATE_TARGETS := $(addprefix build/crate/,$(CRATE_PACKAGES))
 $(BUILD_CRATE_TARGETS): build/crate/%:
-	$(CARGO) build $(PROFILE) -p $*
+	$(CARGO) build --locked $(PROFILE) -p $*
 
 ## test - default: run every test (no model, no GPU needed)
 test: deps/lua-dialects
-	$(CPU_ONLY) $(CARGO) test $(PROFILE) --workspace -- --test-threads=$(TEST_THREADS)
+	$(CPU_ONLY) $(CARGO) test --locked $(PROFILE) --workspace -- --test-threads=$(TEST_THREADS)
 	python3 samples/adams/test_fetch.py
 	python3 scripts/qualify/test_qualify.py
 	python3 -I scripts/cluster/test_rank_env.py
@@ -107,7 +107,7 @@ test/crate:
 TEST_CRATE_TARGETS := $(addprefix test/crate/,$(CRATE_PACKAGES))
 test/crate/splinter-campaign-lua: deps/lua-dialects
 $(TEST_CRATE_TARGETS): test/crate/%:
-	$(CPU_ONLY) $(CARGO) test $(PROFILE) -p $*
+	$(CPU_ONLY) $(CARGO) test --locked $(PROFILE) -p $*
 
 ## test/package - the specs of the install and release publishing scripts against scratch directories, a fake make and a fake gh (bats; no build, seconds)
 test/package:
@@ -116,7 +116,7 @@ test/package:
 ## test/worker - the Harbor worker's own tests: Harbor jobs in the proot sandbox against stub models, no network, and every trajectory splinter-agent composes held to Harbor's ATIF validator (needs `make worker/install` and sven on PATH)
 test/worker:
 	cd workers/harbor && .venv/bin/python -m pytest
-	$(CARGO) test $(PROFILE) -p splinter-agent --test it -- atif_composed --ignored
+	$(CARGO) test --locked $(PROFILE) -p splinter-agent --test it -- atif_composed --ignored
 
 ## worker - lists the execution worker targets; does nothing
 worker:
@@ -139,7 +139,7 @@ test/methods:
 
 ## test/online - train.online end to end on the real stack on the CPU (a toy qwen3 base, brain serve with training, sven rollouts), the controller and brain each killed and resumed mid-run, the products checked (needs BRAIN_BIN, QWEN3_BIN; ONLINE_WORK, ONLINE_PORT; ESTIMATOR clipped or score-centred; minutes)
 test/online:
-	$(CARGO) build $(PROFILE) -p splinter
+	$(CARGO) build --locked $(PROFILE) -p splinter
 	bash scripts/online/cpu-stack.sh "$(or $(CARGO_TARGET_DIR),target)/release/splinter" "$(BRAIN_BIN)" "$(QWEN3_BIN)" "$(ONLINE_WORK)" "$(ONLINE_PORT)" "$(ESTIMATOR)"
 
 ## test/online/watchdog - the online watchdog on the CPU stack, both runs: a poisoned grader must be rolled back and recovered from, a clean run never rolled back (needs BRAIN_BIN, QWEN3_BIN; ONLINE_WORK, ONLINE_PORT; minutes)
@@ -147,27 +147,27 @@ test/online/watchdog: test/online/watchdog/fault test/online/watchdog/clean
 
 ## test/online/watchdog/fault - train.online with a watchdog whose training grader flips its reward for a window after a warm-up: alarm, evaluation, rollback to the anchor, recovery in a later epoch, the audit and its numbers printed
 test/online/watchdog/fault:
-	$(CARGO) build $(PROFILE) -p splinter
+	$(CARGO) build --locked $(PROFILE) -p splinter
 	bash scripts/online/cpu-watchdog.sh "$(or $(CARGO_TARGET_DIR),target)/release/splinter" "$(BRAIN_BIN)" "$(QWEN3_BIN)" "$(ONLINE_WORK)/watchdog-fault" "$(ONLINE_PORT)" fault
 
 ## test/online/watchdog/clean - the same run with an honest grader: evaluated, never rolled back
 test/online/watchdog/clean:
-	$(CARGO) build $(PROFILE) -p splinter
+	$(CARGO) build --locked $(PROFILE) -p splinter
 	bash scripts/online/cpu-watchdog.sh "$(or $(CARGO_TARGET_DIR),target)/release/splinter" "$(BRAIN_BIN)" "$(QWEN3_BIN)" "$(ONLINE_WORK)/watchdog-clean" "$(ONLINE_PORT)" clean
 
 ## test/online/pinned - train.online with every episode pinned to the version it started on, under publish_every 1: every rollout's span one version, every version served under its own id
 test/online/pinned:
-	$(CARGO) build $(PROFILE) -p splinter
+	$(CARGO) build --locked $(PROFILE) -p splinter
 	bash scripts/online/cpu-watchdog.sh "$(or $(CARGO_TARGET_DIR),target)/release/splinter" "$(BRAIN_BIN)" "$(QWEN3_BIN)" "$(ONLINE_WORK)/pinned" "$(ONLINE_PORT)" pinned
 
 ## test/online/merged - train.online with every exact, append-only session merged into one record: a merged session trained, the sessions that stayed one record per call counted by why
 test/online/merged:
-	$(CARGO) build $(PROFILE) -p splinter
+	$(CARGO) build --locked $(PROFILE) -p splinter
 	bash scripts/online/cpu-watchdog.sh "$(or $(CARGO_TARGET_DIR),target)/release/splinter" "$(BRAIN_BIN)" "$(QWEN3_BIN)" "$(ONLINE_WORK)/merged" "$(ONLINE_PORT)" merged
 
 ## test/online/bench - GPU run: train.online over a small subset of a bench environment's training task set (BENCH_TASKS: its training task folders, never exams; BENCH_ENVIRONMENT: its environment file; BENCH_BASE: the base's model id) on a served brain (BRAIN_ENDPOINT, BRAIN_KEY_FILE, BRAIN_ARTIFACTS, BRAIN_ADAPTERS), with the declared tools, the frontier selector, pinned episodes and the watchdog; prints its groups, versions, health and watchdog
 test/online/bench:
-	$(CARGO) build $(PROFILE) -p splinter
+	$(CARGO) build --locked $(PROFILE) -p splinter
 	bash scripts/online/bench-task-set.sh "$(abspath $(or $(CARGO_TARGET_DIR),target)/release/splinter)" "$(BENCH_TASKS)" "$(BENCH_ENVIRONMENT)" "$(BENCH_BASE)" "$(ONLINE_WORK)/bench" "$(BRAIN_ENDPOINT)" "$(BRAIN_KEY_FILE)" "$(BRAIN_ARTIFACTS)" "$(BRAIN_ADAPTERS)"
 
 ## test/online/bench/prepare - the same run's repository, task subsets and recipe written, its command printed, nothing run
@@ -176,18 +176,18 @@ test/online/bench/prepare:
 
 ## test/online/eval-servers - train.online with agent: sven on the Harbor worker and the watchdog on an evaluation server of its own (two CPU brain servers, ONLINE_PORT and the next port): every compared version served there and withdrawn afterwards, the evaluations' worker rollouts bound to it alone, the training's to the learner
 test/online/eval-servers:
-	$(CARGO) build $(PROFILE) -p splinter
+	$(CARGO) build --locked $(PROFILE) -p splinter
 	PATH="$(CURDIR)/workers/harbor/.venv/bin:$$PATH" bash scripts/online/cpu-eval-servers.sh "$(or $(CARGO_TARGET_DIR),target)/release/splinter" "$(BRAIN_BIN)" "$(QWEN3_BIN)" "$(ONLINE_WORK)/eval-servers" "$(ONLINE_PORT)"
 
 ## test/online/tools - train.online's rollouts on the execution worker in their tasks' own environment: an agent offered exactly the MCP tool its task's image declares, graded by the task's verifier, against a scripted policy and learner (needs `make worker/install`, sven on PATH and the network to build the task image; minutes)
 test/online/tools:
-	PATH="$(CURDIR)/workers/harbor/.venv/bin:$$PATH" $(CARGO) test $(PROFILE) -p splinter-factory --test it -- online::worker --ignored
+	PATH="$(CURDIR)/workers/harbor/.venv/bin:$$PATH" $(CARGO) test --locked $(PROFILE) -p splinter-factory --test it -- online::worker --ignored
 
 ## test/online/tools/tasks - the same on any task set that declares tools (TASKS: a directory of task folders, a handful; the first is rolled out by a policy that calls the first tool it is offered): every offered tool is one a task declares, every call answers, every rollout is graded by its task's verifier
 test/online/tools/tasks:
 	@test -n "$(TASKS)" || { echo "TASKS=<directory of task folders> is required" >&2; exit 2; }
 	rm -rf target/online-tools/tasks && mkdir -p target/online-tools/tasks && cp -r "$(TASKS)"/. target/online-tools/tasks/
-	PATH="$(CURDIR)/workers/harbor/.venv/bin:$$PATH" $(CARGO) test $(PROFILE) -p splinter-factory --test it -- online::worker::any_task --ignored
+	PATH="$(CURDIR)/workers/harbor/.venv/bin:$$PATH" $(CARGO) test --locked $(PROFILE) -p splinter-factory --test it -- online::worker::any_task --ignored
 
 ## test/contract - lists the cross-project contract targets; runs nothing
 test/contract:
@@ -199,7 +199,7 @@ test/contract/brain:
 
 ## test/contract/brain/session - a sven tool session served by a real brain on the CPU (a small Qwen3, BRAIN_SESSION_MODEL, f32 KV, a port in 8910-8919): every call's history append-only, each rollout merged into one record per segment, the group accepted by brain's check_dataset and every behaviour log-probability reproduced by brain's score (BRAIN_BIN; refused, never skipped, without a brain binary or the checkpoint; tens of minutes)
 test/contract/brain/session:
-	$(CARGO) build $(PROFILE) -p splinter-brain-session
+	$(CARGO) build --locked $(PROFILE) -p splinter-brain-session
 	"$(or $(CARGO_TARGET_DIR),target)/release/brain-session" --brain "$(BRAIN_BIN)" --model "$(BRAIN_SESSION_MODEL)" \
 		--port "$(BRAIN_SESSION_PORT)" --work "$(BRAIN_SESSION_WORK)"
 
@@ -220,7 +220,7 @@ test/conformance/tla:
 test/conformance/live:
 	test -n "$(SPLINTER_LIVE_REMOTE)" -a -n "$(SPLINTER_LIVE_MODEL)" || { echo "test/conformance/live: give SPLINTER_LIVE_REMOTE=<remote.yaml> and SPLINTER_LIVE_MODEL=<model id>"; exit 2; }
 	mkdir -p target && printf 'remote: "%s"\nmodel: "%s"\n' "$(SPLINTER_LIVE_REMOTE)" "$(SPLINTER_LIVE_MODEL)" > target/live-model.yaml
-	$(CARGO) test -p splinter-pipelines --test it live_model -- --ignored --test-threads=1
+	$(CARGO) test --locked -p splinter-pipelines --test it live_model -- --ignored --test-threads=1
 
 ## test/conformance/external - the frozen independent-reference fixtures regenerated by their pinned references (scipy, statsmodels, networkx, rank-bm25, the reference projector) and compared byte for byte; builds target/validation/venv from validation/references.lock.yaml first when it is missing (network for the first build; seconds after)
 test/conformance/external:
@@ -234,7 +234,7 @@ test/storage:
 
 ## test/storage/faults - the product store killed at every durability boundary and recovered, and the run state against a reference model of two controllers (no model, no GPU, seconds)
 test/storage/faults:
-	$(CARGO) test $(PROFILE) -p splinter-store --test it -- crash:: runstate_model:: factory_products::
+	$(CARGO) test --locked $(PROFILE) -p splinter-store --test it -- crash:: runstate_model:: factory_products::
 
 ## test/factory - lists the factory targets; runs nothing
 test/factory:
@@ -242,7 +242,7 @@ test/factory:
 
 ## test/factory/faults - the controller interrupted, taken over and resumed, a panicking or stalled operation, and each input changed alone recomputing exactly what depends on it (fake backends, no model, no GPU, minutes)
 test/factory/faults:
-	$(CARGO) test $(PROFILE) -p splinter-factory --test it -- factory_run:: foreach:: recompute:: reuse::
+	$(CARGO) test --locked $(PROFILE) -p splinter-factory --test it -- factory_run:: foreach:: recompute:: reuse::
 
 ## test/environments - lists the environment plugin targets that need tools beyond the build; runs nothing
 test/environments:
@@ -250,7 +250,7 @@ test/environments:
 
 ## test/environments/firmware - the firmware-emulator plugin's specs: Cortex-M33 programs built by clang and run in vemu, admission and grading (VEMU, default `vemu` on PATH; clang; no GPU, minutes)
 test/environments/firmware:
-	VEMU="$(VEMU)" $(CARGO) test $(PROFILE) -p splinter-knowledge --test it -- factory_firmware --ignored
+	VEMU="$(VEMU)" $(CARGO) test --locked $(PROFILE) -p splinter-knowledge --test it -- factory_firmware --ignored
 
 ## test/e2e - lists the end-to-end targets, which need built brain and sven binaries; runs nothing
 test/e2e:
@@ -266,8 +266,8 @@ schemas: schemas/generate
 
 ## schemas/generate - regenerate schemas/factory/*.schema.json, the learning factory contracts' JSON Schemas, from their Rust types (a test fails when the committed files differ)
 schemas/generate:
-	cargo run -q --release -p splinter-core --example factory-schemas -- schemas/factory
-	cargo run -q --release -p splinter-knowledge --example catalogue-schema -- schemas/factory
+	cargo run --locked -q --release -p splinter-core --example factory-schemas -- schemas/factory
+	cargo run --locked -q --release -p splinter-knowledge --example catalogue-schema -- schemas/factory
 
 ##@ Checks
 ## Every gate over the whole tree: what the hooks check per commit.
@@ -317,7 +317,7 @@ check/fmt:
 ##   which carry no file:line prefix, so the log is checked by scripts/gates/cargo-warnings.sh)
 CLIPPY_LOG = $(or $(CARGO_TARGET_DIR),target)/clippy-warnings.log
 check/clippy:
-	@$(CARGO) clippy $(PROFILE) --workspace --all-targets --message-format=short -- -D warnings >$(CLIPPY_LOG) 2>&1; st=$$?; \
+	@$(CARGO) clippy --locked $(PROFILE) --workspace --all-targets --message-format=short -- -D warnings >$(CLIPPY_LOG) 2>&1; st=$$?; \
 	cat $(CLIPPY_LOG); [ $$st -eq 0 ] || exit $$st; \
 	w=$$(scripts/gates/cargo-warnings.sh $(CLIPPY_LOG)); \
 	if [ -n "$$w" ]; then echo "cargo warnings:" >&2; echo "$$w" >&2; exit 1; fi
@@ -382,15 +382,15 @@ samples/document-learning:
 
 ## samples/document-learning/smoke - the one workflow on the sample's corpus, run through the SDK against scripted services, no training: every dataset and export is made (no model, no GPU, no network)
 samples/document-learning/smoke:
-	$(CARGO) run $(PROFILE) -q -p splinter-document-learning -- smoke
+	$(CARGO) run --locked $(PROFILE) -q -p splinter-document-learning -- smoke
 
 ## samples/document-learning/learn - the one workflow on the sample's corpus against real services; exits 3 with nothing claimed when one is missing (STUDENT=, TEACHER=, JUDGE= as CONNECTION:NAME; OUT=<run directory>; ARGS=<the program's flags, such as --brain-endpoint, --brain-key-file, --brain-artifact-store, --brain-adapter-dir, --seed, --param>)
 samples/document-learning/learn:
-	$(CARGO) run $(PROFILE) -q -p splinter-document-learning -- learn --student "$(STUDENT)" --teacher "$(TEACHER)" --judge "$(JUDGE)" --out "$(or $(OUT),target/samples/document-learning)" $(ARGS)
+	$(CARGO) run --locked $(PROFILE) -q -p splinter-document-learning -- learn --student "$(STUDENT)" --teacher "$(TEACHER)" --judge "$(JUDGE)" --out "$(or $(OUT),target/samples/document-learning)" $(ARGS)
 
 ## samples/document-learning/corpus - write a corpus of invented documents to OUT/corpus and their facts to OUT/facts.json (the answer key stays out of the documents) (DOCUMENTS=<count>; OUT=<new or empty directory>; ARGS=<more flags, such as --seed>); generated, never committed
 samples/document-learning/corpus:
-	$(CARGO) run $(PROFILE) -q -p splinter-document-learning -- corpus $(if $(DOCUMENTS),--documents "$(DOCUMENTS)") --out "$(or $(OUT),target/samples/document-learning/generated)" $(ARGS)
+	$(CARGO) run --locked $(PROFILE) -q -p splinter-document-learning -- corpus $(if $(DOCUMENTS),--documents "$(DOCUMENTS)") --out "$(or $(OUT),target/samples/document-learning/generated)" $(ARGS)
 
 ## samples/tool-syntax - lists the tool-syntax sample's targets; runs nothing
 samples/tool-syntax:
@@ -398,7 +398,7 @@ samples/tool-syntax:
 
 ## samples/tool-syntax/audit - the task catalog checks itself (no model, no GPU, no network)
 samples/tool-syntax/audit:
-	$(CARGO) run $(PROFILE) -p splinter-tool-syntax -- audit
+	$(CARGO) run --locked $(PROFILE) -p splinter-tool-syntax -- audit
 
 ## samples/repo-replay - lists the repo-replay sample's targets; runs nothing
 samples/repo-replay:
@@ -406,7 +406,7 @@ samples/repo-replay:
 
 ## samples/repo-replay/audit - the gate checks itself on a fixture history with scripted models (no model, no GPU, no network)
 samples/repo-replay/audit:
-	$(CARGO) run $(PROFILE) -p splinter-repo-replay -- audit
+	$(CARGO) run --locked $(PROFILE) -p splinter-repo-replay -- audit
 
 ## samples/model-check - lists the model-check sample's targets; runs nothing
 samples/model-check:
@@ -415,12 +415,12 @@ samples/model-check:
 ## samples/model-check/audit - every TLA+ specification, Lua reference implementation and mutation checks itself; no model, no GPU, no network (LUA=<Lua 5.1 interpreter>, TLAPLUS_DIR=<make deps/tlaplus directory>)
 samples/model-check/audit:
 	test -n "$(LUA)" -a -n "$(TLAPLUS_DIR)" || { echo "samples/model-check/audit: give LUA=<interpreter> and TLAPLUS_DIR=<directory>"; exit 2; }
-	$(CARGO) run $(PROFILE) -p splinter-model-check -- audit --lua "$(LUA)" --tlaplus-dir "$(TLAPLUS_DIR)"
+	$(CARGO) run --locked $(PROFILE) -p splinter-model-check -- audit --lua "$(LUA)" --tlaplus-dir "$(TLAPLUS_DIR)"
 
 ## samples/model-check/report - the mutation-detection table of every family: what the explorer and what TLC find in each mutant; no model, no GPU, no network (LUA=, TLAPLUS_DIR= as for the audit)
 samples/model-check/report:
 	test -n "$(LUA)" -a -n "$(TLAPLUS_DIR)" || { echo "samples/model-check/report: give LUA=<interpreter> and TLAPLUS_DIR=<directory>"; exit 2; }
-	$(CARGO) run $(PROFILE) -p splinter-model-check -- report --lua "$(LUA)" --tlaplus-dir "$(TLAPLUS_DIR)"
+	$(CARGO) run --locked $(PROFILE) -p splinter-model-check -- report --lua "$(LUA)" --tlaplus-dir "$(TLAPLUS_DIR)"
 
 # ---------------------------------------------------------------------------
 ##@ Documentation

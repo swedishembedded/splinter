@@ -88,7 +88,7 @@ def build(cargo, packages):
     """Builds the tests of `packages` in one cargo invocation (one feature
     resolution, so no unit is compiled twice) and returns their executables
     by package, as (target kind, target name, path, package directory)."""
-    command = [cargo, "test", "--release", "--offline", "--no-run", "--message-format=json"]
+    command = [cargo, "test", "--locked", "--release", "--offline", "--no-run", "--message-format=json"]
     for package in sorted(packages):
         command += ["-p", package]
     done = subprocess.run(command, cwd=ROOT, capture_output=True, text=True)
