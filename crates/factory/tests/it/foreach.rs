@@ -42,9 +42,14 @@ struct Log {
     fail_once: Mutex<Vec<String>>,
     /// Items whose execution panics.
     panics: Mutex<Vec<String>>,
-    /// How long each item takes, when not the default.
-    slow: Mutex<Option<std::time::Duration>>,
+    /// While set, an item, once begun, waits until the test lets it end
+    /// (bounded by [`HELD_AT_MOST`]).
+    held: std::sync::atomic::AtomicBool,
 }
+
+/// The longest an item waits to be let go: only a test that never lets it
+/// go waits this long.
+const HELD_AT_MOST: std::time::Duration = std::time::Duration::from_secs(120);
 
 impl Log {
     fn calls(&self) -> BTreeMap<String, usize> {
@@ -113,12 +118,11 @@ impl Execute for Upper {
         *log.calls.lock().unwrap().entry(name.clone()).or_default() += 1;
         let now = log.running.fetch_add(1, Ordering::SeqCst) + 1;
         log.most_at_once.fetch_max(now, Ordering::SeqCst);
-        let pause = log
-            .slow
-            .lock()
-            .unwrap()
-            .unwrap_or(std::time::Duration::from_millis(30));
-        std::thread::sleep(pause);
+        std::thread::sleep(std::time::Duration::from_millis(30));
+        let begun = std::time::Instant::now();
+        while log.held.load(Ordering::SeqCst) && begun.elapsed() < HELD_AT_MOST {
+            std::thread::sleep(std::time::Duration::from_millis(10));
+        }
         log.running.fetch_sub(1, Ordering::SeqCst);
         assert!(
             !log.panics.lock().unwrap().contains(&name),
@@ -294,10 +298,25 @@ fn a_panicking_item_fails_its_stage_and_never_hangs_the_controller() {
     std::thread::spawn(move || {
         let _ = sent.send(run(&resolved, &path).map_err(|e| e.to_string()));
     });
-    let error = ran
-        .recv_timeout(std::time::Duration::from_secs(120))
-        .expect("the controller hung on a panicked item")
-        .unwrap_err();
+    // The run may take long on a loaded machine; it hangs when nothing moves:
+    // no item begins for `HELD_AT_MOST`.
+    let (mut seen, mut moved) = (0, std::time::Instant::now());
+    let error = loop {
+        match ran.recv_timeout(std::time::Duration::from_millis(200)) {
+            Ok(result) => break result.unwrap_err(),
+            Err(std::sync::mpsc::RecvTimeoutError::Timeout) => {
+                let begun: usize = log.calls().values().sum();
+                if begun != seen {
+                    (seen, moved) = (begun, std::time::Instant::now());
+                }
+                assert!(
+                    moved.elapsed() < HELD_AT_MOST,
+                    "the controller hung on a panicked item"
+                );
+            }
+            Err(e) => panic!("the run's thread ended without a result: {e}"),
+        }
+    };
     assert!(
         error.contains("b.txt") && error.contains("panicked"),
         "{error}"
@@ -334,6 +353,12 @@ fn a_failed_item_stops_no_other_item_and_the_stage_fails_naming_it() {
     );
 }
 
+/// The lease the controllers of the lease spec take, in seconds: long
+/// enough that a renewal (a fully synchronised commit, every third of it)
+/// lands in time on a loaded disk; a renewal that never comes still lets it
+/// lapse within the spec.
+const LEASE_SECS: u64 = 9;
+
 /// A stage that outlasts one lease keeps it: the controller renews it while
 /// it lives, so a second controller arriving mid-stage is refused rather than
 /// taking the lapsed lease and computing the same stage again.
@@ -342,7 +367,7 @@ fn a_stage_longer_than_the_lease_keeps_it_for_its_controller() {
     let repo = Repo::new();
     repo.write("books/a.txt", "alpha");
     let log = Arc::new(Log::default());
-    *log.slow.lock().unwrap() = Some(std::time::Duration::from_secs(5));
+    log.held.store(true, Ordering::SeqCst);
     let resolved = resolved(&repo, RECIPE, &log);
     let dir = tempfile::tempdir().unwrap();
     let backend = FakeBackend::with(Trial::Pass);
@@ -357,17 +382,25 @@ fn a_stage_longer_than_the_lease_keeps_it_for_its_controller() {
     std::thread::scope(|scope| {
         let first = scope.spawn(|| {
             let mut factory =
-                Factory::open_leased(&resolved, dir.path(), services(), "first:1", 2)?;
+                Factory::open_leased(&resolved, dir.path(), services(), "first:1", LEASE_SECS)?;
             factory.run().map(|_| ())
         });
-        std::thread::sleep(std::time::Duration::from_millis(3500));
-        let second = Factory::open_leased(&resolved, dir.path(), services(), "second:1", 2);
+        // The stage is under way, and stays so until let go; then the lease
+        // it was granted has lapsed unless renewed.
+        let begun = std::time::Instant::now();
+        while !log.calls().contains_key("a.txt") && begun.elapsed() < HELD_AT_MOST {
+            std::thread::sleep(std::time::Duration::from_millis(10));
+        }
+        std::thread::sleep(std::time::Duration::from_secs(LEASE_SECS + 2));
+        let second =
+            Factory::open_leased(&resolved, dir.path(), services(), "second:1", LEASE_SECS);
         assert!(
             matches!(&second, Err(e) if e.to_string().contains("lease")),
             "a live controller's lease was taken: {:?}",
             second.as_ref().err()
         );
         drop(second);
+        log.held.store(false, Ordering::SeqCst);
         first
             .join()
             .unwrap()

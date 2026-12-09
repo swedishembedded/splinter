@@ -48,7 +48,16 @@ struct Log {
     millis: Mutex<BTreeMap<String, u64>>,
     /// The stages that fail instead of producing.
     failing: Mutex<BTreeSet<String>>,
+    /// When set, the number of stages a stage waits to have seen running
+    /// together before it works: whether the controller runs that many at
+    /// once is then decided by its scheduling alone, not by how fast a
+    /// loaded machine starts a thread.
+    together: AtomicUsize,
 }
+
+/// How long a stage waits for the stages it should run beside: only a
+/// controller that does not start them ever waits this long.
+const STALL: Duration = Duration::from_secs(120);
 
 impl Log {
     fn starts(&self) -> Vec<String> {
@@ -117,6 +126,11 @@ fn named(params: &Value) -> Result<(), String> {
 fn timed<T>(log: &Log, name: &str, body: impl FnOnce() -> T) -> T {
     let now = log.running.fetch_add(1, Ordering::SeqCst) + 1;
     log.most_at_once.fetch_max(now, Ordering::SeqCst);
+    let together = log.together.load(Ordering::SeqCst);
+    let waiting = Instant::now();
+    while log.most_at_once.load(Ordering::SeqCst) < together && waiting.elapsed() < STALL {
+        std::thread::sleep(Duration::from_millis(5));
+    }
     let start = Instant::now();
     let pause = log.millis.lock().unwrap().get(name).copied().unwrap_or(300);
     std::thread::sleep(Duration::from_millis(pause));
@@ -287,6 +301,7 @@ fn run_fan(resolved: &Resolved, dir: &Path, at_once: usize) -> Result<RunManifes
 fn independent_stages_run_together_up_to_the_bound_and_a_dependency_waits_for_its_inputs() {
     for at_once in [2, 3] {
         let log = Arc::new(Log::default());
+        log.together.store(at_once, Ordering::SeqCst);
         let (_repo, resolved) = fan(&log);
         let dir = tempfile::tempdir().unwrap();
         let manifest = run_fan(&resolved, dir.path(), at_once).unwrap();
@@ -340,6 +355,7 @@ fn a_bound_of_one_runs_every_stage_alone_in_plan_order() {
 fn the_default_bound_runs_independent_stages_together() {
     assert!(DEFAULT_CONCURRENT_STAGES.get() >= 3);
     let log = Arc::new(Log::default());
+    log.together.store(3, Ordering::SeqCst);
     let (_repo, resolved) = fan(&log);
     let dir = tempfile::tempdir().unwrap();
     let backend = FakeBackend::with(Trial::Pass);

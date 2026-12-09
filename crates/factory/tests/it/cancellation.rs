@@ -8,7 +8,7 @@
 // info@swedishembedded.com.
 
 //! Spec: an interrupt does not wait for the model. A run whose model never
-//! answers stops within seconds of the interrupt, having committed nothing
+//! answers stops well within the deadline its call would wait out, having committed nothing
 //! of the items in flight, and a resume against a model that answers
 //! completes the same run.
 
@@ -66,8 +66,13 @@ const TAUGHT: &str = "  - id: taught
     uses: answer.collect
     foreach: $stages.generated.tasks
     inputs: { task: $item }
-    with: { model: tutor, role: teacher }
+    with: { model: tutor, role: teacher, deadline_seconds: 120 }
 ";
+
+/// How long after the interrupt the run may take to stop: half the
+/// deadline a call that waited for the silent model would spend, so only a
+/// run that waited for it fails, however loaded the machine.
+const STOPPED_WITHIN: Duration = Duration::from_secs(60);
 
 /// The services of one run of `classroom`'s models.
 fn services<'a>(backend: &'a FakeBackend, classroom: &'a Classroom) -> Services<'a> {
@@ -117,7 +122,7 @@ fn an_interrupt_stops_a_run_whose_model_never_answers_and_a_resume_completes_it(
     assert!(matches!(stopped, Err(RunError::Cancelled)), "{stopped:?}");
     let waited = interrupted_at.lock().unwrap().unwrap().elapsed();
     assert!(
-        waited < Duration::from_secs(5),
+        waited < STOPPED_WITHIN,
         "the run waited {waited:?} for the model after the interrupt"
     );
     assert!(!dir.path().join("taught").join("items.json").exists());

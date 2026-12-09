@@ -109,8 +109,10 @@ fn every_request_is_timed_in_the_item() {
     }
 }
 
-/// How long the queued-request spec holds the one slot.
-const QUEUE_HOLD: Duration = Duration::from_millis(600);
+/// How long the queued-request spec's first request holds the one slot.
+const QUEUE_HOLD: Duration = Duration::from_millis(2000);
+/// How long its later request takes once it has the slot.
+const QUEUE_THEN: Duration = Duration::from_millis(300);
 
 /// A server that answers every request with no tasks after a pause, and
 /// remembers the most requests it was ever asked together.
@@ -122,6 +124,9 @@ struct Pausing {
     /// shown by the requests meeting, not by a timing window a loaded machine
     /// can miss.
     meet: Option<usize>,
+    /// How long every request after the first is held; `None`: `hold`.
+    then: Option<Duration>,
+    asked: AtomicUsize,
     in_flight: AtomicUsize,
     peak: AtomicUsize,
 }
@@ -137,8 +142,14 @@ impl ModelProvider for Pausing {
     async fn complete(&self, _request: CompletionRequest) -> anyhow::Result<ResponseStream> {
         let now = self.in_flight.fetch_add(1, Ordering::SeqCst) + 1;
         self.peak.fetch_max(now, Ordering::SeqCst);
+        let first = self.asked.fetch_add(1, Ordering::SeqCst) == 0;
+        let hold = if first {
+            self.hold
+        } else {
+            self.then.unwrap_or(self.hold)
+        };
         match self.meet {
-            None => tokio::time::sleep(self.hold).await,
+            None => tokio::time::sleep(hold).await,
             Some(meet) => {
                 let began = tokio::time::Instant::now();
                 while self.peak.load(Ordering::SeqCst) < meet && began.elapsed() < self.hold {
@@ -187,6 +198,8 @@ stages:
     let server = Arc::new(Pausing {
         hold: Duration::from_secs(30),
         meet: Some(2),
+        then: None,
+        asked: AtomicUsize::new(0),
         in_flight: AtomicUsize::new(0),
         peak: AtomicUsize::new(0),
     });
@@ -219,12 +232,10 @@ stages:
 /// the moment the request had the endpoint, so a slow request is told from one
 /// that waited.
 ///
-/// Every request is held at least `QUEUE_HOLD`, so the waiter's wait is at
-/// least about half of it and a request's own time is at least the hold,
-/// while merging the two would put the waiter's time at twice it. The upper
-/// bound on a request's own time is 1.9 times the hold, so the spec holds a
-/// stall margin of 540 ms: a request delayed by that much or more by the
-/// machine fails it.
+/// The first request holds the slot `QUEUE_HOLD`, the waiter then takes
+/// `QUEUE_THEN`. The waiter's own time is under its wait plus `QUEUE_THEN`,
+/// which a time merged with the wait never is, whatever the machine's load:
+/// a load that delays the requests lengthens the wait it is compared with.
 #[test]
 fn a_request_that_waited_for_the_endpoint_records_the_wait_apart_from_its_time() {
     const TWO_KINDS: &str = "schema: splinter.task-catalogue/v1
@@ -258,6 +269,8 @@ stages:
     let server = Arc::new(Pausing {
         hold: QUEUE_HOLD,
         meet: None,
+        then: Some(QUEUE_THEN),
+        asked: AtomicUsize::new(0),
         in_flight: AtomicUsize::new(0),
         peak: AtomicUsize::new(0),
     });
@@ -299,27 +312,32 @@ stages:
         .map(|line| serde_json::from_str(line).unwrap())
         .collect();
     assert_eq!(calls.len(), 2, "{text}");
-    let queued: Vec<u64> = calls
+    let field = |call: &serde_json::Value, name: &str| call[name].as_u64().unwrap_or(u64::MAX);
+    let (hold, then) = (QUEUE_HOLD.as_millis() as u64, QUEUE_THEN.as_millis() as u64);
+    let waiter = calls
         .iter()
-        .map(|call| call["queued_ms"].as_u64().unwrap_or(u64::MAX))
-        .collect();
-    let hold = QUEUE_HOLD.as_millis() as u64;
-    let waited = queued.iter().copied().max().unwrap();
+        .max_by_key(|call| field(call, "queued_ms"))
+        .unwrap();
+    let other = calls
+        .iter()
+        .find(|call| !std::ptr::eq(*call, waiter))
+        .unwrap();
     assert!(
-        waited >= hold / 2,
+        field(waiter, "queued_ms") >= hold / 2,
         "one request waited for the other: {text}"
     );
     assert!(
-        queued.iter().copied().min().unwrap() < hold / 2,
+        field(other, "queued_ms") < field(waiter, "queued_ms"),
         "the other did not wait: {text}"
     );
-    for call in &calls {
-        let elapsed = call["elapsed_ms"].as_u64().unwrap();
-        assert!(
-            (hold..2 * hold - hold / 10).contains(&elapsed),
-            "a request's time is its own, not its wait's: {text}"
-        );
-    }
+    assert!(
+        field(other, "elapsed_ms") >= hold && field(waiter, "elapsed_ms") >= then,
+        "a request's time holds its own work: {text}"
+    );
+    assert!(
+        field(waiter, "elapsed_ms") < field(waiter, "queued_ms") + then,
+        "a request's time is its own, not its wait's: {text}"
+    );
 }
 
 /// The files under `root`, as paths.

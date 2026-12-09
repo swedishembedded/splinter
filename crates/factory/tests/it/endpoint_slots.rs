@@ -39,7 +39,16 @@ struct Server {
     asked: AtomicUsize,
     /// What it says.
     reply: &'static str,
+    /// When set, the number of requests a request waits to have seen in
+    /// flight together before it is answered: whether the host asks the
+    /// server that many at once is then decided by its scheduling alone,
+    /// not by how fast a loaded machine sends them.
+    meet: Option<usize>,
 }
+
+/// How long a request waits for the requests it should be asked beside:
+/// only a host that never sends them together waits this long.
+const STALL: Duration = Duration::from_secs(60);
 
 #[async_trait::async_trait]
 impl ModelProvider for Server {
@@ -53,6 +62,12 @@ impl ModelProvider for Server {
         self.asked.fetch_add(1, Ordering::SeqCst);
         let now = self.in_flight.fetch_add(1, Ordering::SeqCst) + 1;
         self.peak.fetch_max(now, Ordering::SeqCst);
+        if let Some(meet) = self.meet {
+            let waiting = std::time::Instant::now();
+            while self.peak.load(Ordering::SeqCst) < meet && waiting.elapsed() < STALL {
+                tokio::time::sleep(Duration::from_millis(5)).await;
+            }
+        }
         tokio::time::sleep(self.pause).await;
         self.in_flight.fetch_sub(1, Ordering::SeqCst);
         Ok(Box::pin(futures::stream::iter(vec![
@@ -112,6 +127,7 @@ fn stages_asking_one_endpoint_together_never_exceed_its_slots() {
         pause: Duration::from_millis(150),
         asked: AtomicUsize::new(0),
         reply: "Nobody can say.",
+        meet: Some(2),
     });
     let models = Classroom {
         others: Roles::new([("org/author", author())]),
@@ -158,6 +174,7 @@ fn server_pausing(pause: Duration, reply: &'static str) -> Arc<Server> {
         pause,
         asked: AtomicUsize::new(0),
         reply,
+        meet: None,
     })
 }
 
@@ -281,6 +298,7 @@ fn a_connection_that_states_its_slots_is_never_asked_more_at_once() {
         pause: Duration::from_millis(150),
         asked: AtomicUsize::new(0),
         reply: "Nobody can say.",
+        meet: Some(2),
     });
     let models = Classroom {
         others: Roles::new([("org/author", author())]),
@@ -384,6 +402,7 @@ fn a_server_that_does_not_answer_a_sent_request_in_the_first_byte_limit_fails_th
         pause: Duration::from_millis(1500),
         asked: AtomicUsize::new(0),
         reply: "Nobody can say.",
+        meet: None,
     });
     let models = Classroom {
         others: Roles::new([("org/author", author())]),
