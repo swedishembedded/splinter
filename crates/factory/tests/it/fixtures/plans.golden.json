@@ -5505,6 +5505,13 @@
     }
   },
   "refusals": {
+    "answers-and-judges": [
+      "stage unjudged: names a judge and binds no calibration: its verdict stands only above the precision it was measured at",
+      "stage uncalibrated: binds a calibration and names no judge",
+      "stage own: its judge is the model that answers: a model does not grade its own answers",
+      "stage completing: binds the answers it completes and runs once: they are carried over task by task, so run it once per task",
+      "stage measured: its judge is the model of the answers it is measured on (unjudged): a model does not grade its own answers"
+    ],
     "contradictions": [
       "stage tasks: a holdout of 0 percent keeps every task on one side; name 1 to 99",
       "stage none: collections/vim.yaml has no task of split nowhere",

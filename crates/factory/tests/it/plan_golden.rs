@@ -161,6 +161,26 @@ stages:
   - { id: kept, uses: promotion, inputs: { evaluations: [] }, with: { promote: true } }
 "#,
     ),
+    (
+        "answers-and-judges",
+        r#"
+schema: splinter.recipe/v2
+name: answers
+inputs:
+  task: { kind: files, path: collections }
+  calibration: { kind: files, path: collections }
+models:
+  student: "brain:Qwen/Qwen3-4B"
+  same: "brain:Qwen/Qwen3-4B"
+  teacher: "hosted:deepseek/deepseek-v4.1-flash"
+stages:
+  - { id: unjudged, uses: answer.collect, inputs: { task: $inputs.task }, with: { model: student, judge: teacher } }
+  - { id: uncalibrated, uses: answer.collect, inputs: { task: $inputs.task, calibration: $inputs.calibration }, with: { model: student } }
+  - { id: own, uses: answer.collect, inputs: { task: $inputs.task, calibration: $inputs.calibration }, with: { model: student, judge: same } }
+  - { id: completing, uses: answer.collect, inputs: { task: $inputs.task, completes: $inputs.task }, with: { model: student } }
+  - { id: measured, uses: judge.calibrate, inputs: { answers: [$stages.unjudged.answers] }, with: { judge: same, seed: 1 } }
+"#,
+    ),
 ];
 
 /// Every committed recipe plans, and every operation is described, as the
