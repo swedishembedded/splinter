@@ -76,7 +76,8 @@ pub const DEFAULT_MAX_FAMILY_SHARE: f64 = 0.1;
 /// badly.
 pub const CHARS_PER_TOKEN: usize = 3;
 
-/// How a text's length is measured against [`MAX_CHUNK_TOKENS`].
+/// How a text's length is measured against the bound on a [`Voice`] chunk
+/// (`MAX_CHUNK_TOKENS`).
 pub type Measure<'m> = &'m (dyn Fn(&str) -> usize + 'm);
 
 /// How a text of a media type is divided into sections, as byte ranges in
