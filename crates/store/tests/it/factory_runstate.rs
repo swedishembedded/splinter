@@ -13,7 +13,7 @@
 
 use splinter_core::digest::Digest;
 use splinter_store::factory::runstate::{
-    AttemptState, RunState, RunStateError, SlotKey, SlotState, StageOutcome, StageState,
+    AttemptState, RunState, RunStateError, SlotKey, SlotState, StageOutcome, StageState, DB_FILE,
 };
 
 fn digest(label: &str) -> Digest {
@@ -42,6 +42,24 @@ fn a_second_controller_cannot_take_a_live_lease_and_the_first_is_fenced_off_afte
     second
         .upsert_pending(&fence2, &digest("s"), "s", "train", 201)
         .unwrap();
+}
+
+/// Another connection's write lock held for seconds (a commit waiting on a
+/// loaded disk's fsync) is waited for: the controller's next write takes
+/// effect once the lock is released, instead of failing the stage with
+/// "database is locked".
+#[test]
+fn a_write_lock_held_for_seconds_is_waited_for() {
+    let dir = tempfile::tempdir().unwrap();
+    let state = RunState::open(dir.path()).unwrap();
+    let holder = rusqlite::Connection::open(dir.path().join(DB_FILE)).unwrap();
+    holder.execute_batch("BEGIN IMMEDIATE").unwrap();
+    let released = std::thread::spawn(move || {
+        std::thread::sleep(std::time::Duration::from_secs(6));
+        holder.execute_batch("COMMIT").unwrap();
+    });
+    state.acquire("alpha", 10, 100).unwrap();
+    released.join().unwrap();
 }
 
 #[test]

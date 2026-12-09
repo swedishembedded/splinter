@@ -57,8 +57,11 @@ pub const EVENTS_FILE: &str = "state/events.jsonl";
 /// The schema version this code reads and writes (`PRAGMA user_version`).
 const SCHEMA_VERSION: i64 = 1;
 
-/// How long a statement waits for another connection's write lock.
-const BUSY_TIMEOUT_MS: u64 = 5_000;
+/// How long a statement waits for another connection's write lock. A
+/// commit is fully synchronised, so on a loaded disk one holds the lock for
+/// seconds; a stage whose write waited less would fail with "database is
+/// locked" though nothing is wrong. A minute bounds a lock never released.
+const BUSY_TIMEOUT_MS: u64 = 60_000;
 
 const SCHEMA: &str = "
 CREATE TABLE IF NOT EXISTS lease (
