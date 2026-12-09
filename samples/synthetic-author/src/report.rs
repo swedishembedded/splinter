@@ -11,7 +11,7 @@ use std::fmt::Write as _;
 use splinter_sdk::model::stats::sign_test;
 
 use crate::arms::Outcome;
-use crate::binding::item_digest;
+use crate::exam::item_digest;
 use crate::exam::Item;
 use crate::persona::Persona;
 use crate::scenario::Archetype;

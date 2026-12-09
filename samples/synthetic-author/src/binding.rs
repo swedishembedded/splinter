@@ -28,34 +28,10 @@ use splinter_sdk::vocabulary::digest::{canonical_json, Digest};
 
 use crate::arm::{Over, Retrieval};
 use crate::arms::Outcome;
-use crate::exam::{Item, Version};
-use crate::prompts::render;
+use crate::exam::{item_digest, Item, Version};
 
 /// The file in the examination directory that holds the arm records.
 pub const MANIFEST: &str = "manifest.json";
-
-/// The digest of one item: its id, the prompt as the model reads it, the
-/// tool definition it is offered, the label that is right and, when the
-/// examination says it, whether the corpus trained on its combination.
-#[must_use]
-pub fn item_digest(item: &Item) -> Digest {
-    let position = item
-        .options
-        .iter()
-        .position(|&o| o == item.expected)
-        .unwrap_or(0);
-    let mut shown = serde_json::json!({
-        "id": item.id,
-        "prompt": render(&item.briefing, &item.options, &item.schema),
-        "tool": item.schema.definition(&item.options),
-        "expected": item.schema.label(item.expected, position),
-    });
-    // Only the second examination says it, so the first keeps its digests.
-    if let Some(trained) = item.combo_trained {
-        shown["combination_trained"] = trained.into();
-    }
-    digest_of(&shown)
-}
 
 /// The digest of an examination's items, in order.
 #[must_use]

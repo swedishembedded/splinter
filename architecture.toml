@@ -553,8 +553,3 @@ why = "the commands and the reports and comparisons they print share the preregi
 crate = "splinter-minimind"
 modules = ["admission", "collect", "expert", "naming", "pack", "phrasing", "report", "sequence", "skills", "stages", "tasks", "teacher", "world"]
 why = "the sample's stages, world, teacher, tasks and collection call one another's helpers; it is one program split by size"
-
-[[allow.module_cycle]]
-crate = "splinter-synthetic-author"
-modules = ["arms", "binding"]
-why = "an arm's outcome is recorded under its item's digest from binding, and binding verifies the outcomes the arms wrote (arms::Outcome)"

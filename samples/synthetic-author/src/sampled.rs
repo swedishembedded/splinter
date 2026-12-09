@@ -28,8 +28,9 @@ use splinter_sdk::vocabulary::rng::SplitMix64;
 
 use crate::arm::Arm;
 use crate::arms::answer;
-use crate::binding::{bind, item_digest, recorded, verify_items, ArmRecord};
+use crate::binding::{bind, recorded, verify_items, ArmRecord};
 use crate::cache::Cache;
+use crate::exam::item_digest;
 use crate::exam::Item;
 use crate::lab::{arm_record, system_of, ExamRun};
 use crate::persona::Persona;

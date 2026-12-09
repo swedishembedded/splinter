@@ -16,7 +16,7 @@ use splinter_sdk::agent::sven::model::{Message, ModelProvider, ToolSchema};
 use splinter_sdk::agent::tool_turn::tool_turn;
 use splinter_sdk::store::jsonl;
 
-use crate::binding::item_digest;
+use crate::exam::item_digest;
 use crate::exam::{grade, Item};
 use crate::prompts::render;
 
