@@ -366,22 +366,38 @@ mod tests {
         let (endpoints, urls, _keep) = servers(vec![hang("a"), hang("b")]);
         let (frames, _received) = channel();
         let flag = Arc::new(AtomicBool::new(false));
-        let setter = Arc::clone(&flag);
-        std::thread::spawn(move || {
-            std::thread::sleep(Duration::from_millis(800));
-            setter.store(true, Ordering::SeqCst);
-        });
         let params = json!({"objective": "sft", "seed": 7});
-        let error = drive(
-            &urls,
-            SCRIPTED_KEY,
-            Duration::from_millis(10),
-            &job(),
-            (JobTarget::train("train"), &params),
-            Some(&Flag(flag)),
-            &frames,
-        )
-        .unwrap_err();
+        let error = std::thread::scope(|scope| {
+            // The cancel fires once every server holds a hanging run, so it
+            // is the cancel that must stop them all, however slowly they
+            // started; a run that never starts fails the spec after a bound
+            // no healthy start comes near.
+            let setter = Arc::clone(&flag);
+            let endpoints = &endpoints;
+            scope.spawn(move || {
+                let started = std::time::Instant::now();
+                while !endpoints.iter().all(|e| !e.jobs().created().is_empty())
+                    && started.elapsed() < Duration::from_secs(120)
+                {
+                    std::thread::sleep(Duration::from_millis(10));
+                }
+                setter.store(true, Ordering::SeqCst);
+            });
+            drive(
+                &urls,
+                SCRIPTED_KEY,
+                Duration::from_millis(10),
+                &job(),
+                (JobTarget::train("train"), &params),
+                Some(&Flag(Arc::clone(&flag))),
+                &frames,
+            )
+            .unwrap_err()
+        });
+        assert!(
+            endpoints.iter().all(|e| e.jobs().created().len() == 1),
+            "every server ran the job before the cancel"
+        );
         assert!(matches!(error, JobError::Cancelled(Some(_))), "{error:?}");
         assert!(
             endpoints.iter().all(|e| e.jobs().was_cancelled()),

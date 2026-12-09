@@ -20,7 +20,6 @@
 
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::Arc;
 
 use serde_json::{json, Map, Value};
 use splinter_core::digest::Digest;
@@ -257,32 +256,48 @@ fn a_cancel_stops_every_servers_run() {
     });
     let artifacts = fleet.artifacts();
     let cancel = sven_sdk::CancelToken::new();
-    let firing = cancel.clone();
-    let fired = Arc::new(AtomicBool::new(false));
-    let seen = Arc::clone(&fired);
-    std::thread::spawn(move || {
-        std::thread::sleep(std::time::Duration::from_millis(800));
-        seen.store(true, Ordering::SeqCst);
-        firing.cancel();
+    let fired = AtomicBool::new(false);
+    let error = std::thread::scope(|scope| {
+        // The cancel comes once every server holds a run that hangs, so it is
+        // the cancel that must stop them all, however slowly they started.
+        scope.spawn(|| {
+            let started = std::time::Instant::now();
+            while !fleet.servers.iter().all(|s| !s.jobs().created().is_empty())
+                && started.elapsed() < RUNS_START_WITHIN
+            {
+                std::thread::sleep(std::time::Duration::from_millis(10));
+            }
+            fired.store(true, Ordering::SeqCst);
+            cancel.cancel();
+        });
+        run_served_job(
+            &fleet.brain(),
+            &ServedJob {
+                model: splinter_model::served_train::TRAIN_MODEL,
+                action: "speech_sft",
+                params: &params(),
+                artifacts: &artifacts,
+                out_dir: None,
+                cancel: Some(&cancel),
+            },
+            &mut |_| {},
+        )
+        .unwrap_err()
+        .to_string()
     });
-    let error = run_served_job(
-        &fleet.brain(),
-        &ServedJob {
-            model: splinter_model::served_train::TRAIN_MODEL,
-            action: "speech_sft",
-            params: &params(),
-            artifacts: &artifacts,
-            out_dir: None,
-            cancel: Some(&cancel),
-        },
-        &mut |_| {},
-    )
-    .unwrap_err()
-    .to_string();
     assert!(fired.load(Ordering::SeqCst));
+    assert!(
+        fleet.servers.iter().all(|s| s.jobs().created().len() == 1),
+        "every server ran the job before the cancel"
+    );
     assert!(error.contains("cancel"), "{error}");
     assert!(fleet.servers.iter().all(|s| s.jobs().was_cancelled()));
 }
+
+/// How long the servers' runs may take to start before the cancel fires
+/// anyway (and the spec fails on a server that never ran): far longer than
+/// starting takes on any machine, so only a run that never starts reaches it.
+const RUNS_START_WITHIN: std::time::Duration = std::time::Duration::from_secs(120);
 
 #[test]
 fn a_request_brain_could_not_run_as_asked_is_refused_before_any_job() {
