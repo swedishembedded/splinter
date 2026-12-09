@@ -122,7 +122,7 @@ fn a_served_session_projects_exactly_and_merges_into_one_record() {
         .unwrap()
         .try_into()
         .unwrap();
-    let turns: Vec<_> = merged.sampled.turns.iter().flatten().collect();
+    let turns: Vec<_> = merged.sequence.sampled.turns.iter().flatten().collect();
     assert_eq!(turns.len(), 2, "both answers supervised in the one record");
     assert!(merged.tokens() < merged.per_call_tokens);
 

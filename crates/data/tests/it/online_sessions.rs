@@ -114,15 +114,15 @@ proptest! {
     fn a_merged_session_holds_exactly_its_calls_answers((first, answers, between) in sessions()) {
         let calls = session(&append_only(&first, &answers, &between), &answers);
         let merged = SessionRecord::of_calls(&calls).unwrap();
-        let supervised: Vec<usize> = merged.messages.iter().enumerate().filter(|(_, m)| m.train).map(|(i, _)| i).collect();
+        let supervised: Vec<usize> = merged.sequence.messages.iter().enumerate().filter(|(_, m)| m.train).map(|(i, _)| i).collect();
         let answered: Vec<usize> = calls.iter().map(|c| c.messages.len() - 1).collect();
         prop_assert_eq!(supervised, answered);
-        for (call, turn) in calls.iter().zip(&merged.sampled.turns) {
+        for (call, turn) in calls.iter().zip(&merged.sequence.sampled.turns) {
             prop_assert_eq!(&call.sampled.turns[0], turn);
             let at = call.messages.len() - 1;
-            prop_assert_eq!(&call.messages[at], &merged.messages[at]);
+            prop_assert_eq!(&call.messages[at], &merged.sequence.messages[at]);
         }
-        prop_assert_eq!(merged.policy_version, 10 - (calls.len() as u64 - 1));
+        prop_assert_eq!(merged.sequence.policy_version, 10 - (calls.len() as u64 - 1));
         let per_call: u64 = calls.iter().map(|c| {
             let t = c.sampled.turns[0].as_ref().unwrap();
             (t.prompt_token_ids.len() + t.token_ids.len()) as u64
@@ -338,7 +338,7 @@ fn a_compacted_session_yields_one_merged_record_per_segment_with_one_reward() {
     assert_eq!(
         segments
             .iter()
-            .map(|s| s.sampled.turns.len())
+            .map(|s| s.sequence.sampled.turns.len())
             .collect::<Vec<_>>(),
         [2, 2]
     );
@@ -357,7 +357,7 @@ fn a_compacted_session_yields_one_merged_record_per_segment_with_one_reward() {
         small.len() > 2
             && small
                 .iter()
-                .all(|s| s.tokens() <= 6 || s.sampled.turns.len() == 1)
+                .all(|s| s.tokens() <= 6 || s.sequence.sampled.turns.len() == 1)
     );
 }
 
@@ -485,9 +485,12 @@ fn call_and_session_records_keep_their_formats_and_refuse_each_other() {
         serde_json::from_str::<SessionRecord>(CALL_JSON).is_err(),
         "a call line is no session record"
     );
-    let mut extra: Value = serde_json::from_str(SESSION_JSON).unwrap();
-    extra["unknown"] = json!(1);
-    assert!(serde_json::from_value::<SessionRecord>(extra).is_err());
+    for golden in [CALL_JSON, SESSION_JSON] {
+        let mut extra: Value = serde_json::from_str(golden).unwrap();
+        extra["unknown"] = json!(1);
+        assert!(serde_json::from_value::<CallRecord>(extra.clone()).is_err());
+        assert!(serde_json::from_value::<SessionRecord>(extra).is_err());
+    }
     assert_eq!(
         serde_json::from_str::<CallRecord>(CALL_JSON).unwrap(),
         *call

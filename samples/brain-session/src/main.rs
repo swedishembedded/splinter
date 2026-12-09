@@ -397,7 +397,7 @@ fn merged(ends: &[RolloutEnd], work: &Path) -> Result<Dataset> {
             end.index,
             sessions.len()
         );
-        let answers = sessions[0].sampled.turns.iter().flatten().count();
+        let answers = sessions[0].sequence.sampled.turns.iter().flatten().count();
         ensure!(
             answers >= 2,
             "rollout {}: {answers} answer(s); the session needs a tool call and an answer",

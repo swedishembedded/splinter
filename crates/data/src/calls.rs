@@ -136,6 +136,12 @@ impl CallRecord {
     /// contract (version 2) through [`crate::dataset_line`].
     #[must_use]
     pub fn record(&self, reward: f64, group: &str, rollout: &str) -> Record {
+        self.record_as(CALL_VIEW, reward, group, rollout)
+    }
+
+    /// [`Self::record`], as a record of the view `view`: a merged session
+    /// is written as its own view.
+    pub(crate) fn record_as(&self, view: &str, reward: f64, group: &str, rollout: &str) -> Record {
         // The online run's group and rollout keys are what the learner
         // deduplicates by, so they are the record's own, not digests.
         let outcome = RolloutOutcome {
@@ -156,7 +162,7 @@ impl CallRecord {
                 teacher_context: Vec::new(),
             }
             .with_outcome(outcome),
-            metadata: RecordMetadata::of(CALL_VIEW, Objective::PolicyGradient),
+            metadata: RecordMetadata::of(view, Objective::PolicyGradient),
         }
     }
 }

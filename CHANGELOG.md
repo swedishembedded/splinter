@@ -12,6 +12,9 @@ What is versioned: the `splinter` command line and its machine configuration fil
 
 ## [Unreleased]
 
+### Changed (BREAKING, SDK: a session record is a call record of the whole session)
+- `splinter_sdk::data::session::SessionRecord` holds the session as one `CallRecord` in `sequence` (flattened, so its serialized lines and the training lines it makes are byte for byte as before, and a field neither holds is still refused) beside `per_call_tokens`; its `record` is the call record's, written as the `online-sessions` view. **Migration**: `session.messages` is `session.sequence.messages`, and so on for `tools`, `sampled`, `policy_version`, `sampler` and `truncated`.
+
 ### Added (SDK: a view states its name and objective once)
 - Every view of `splinter_sdk::data` has its record name as `NAME` (`SftFinal::NAME` is `sft-final`; `PolicyGradient::SELF_DISTILL` is `self-distill`), which `datasets::ViewName::as_str` returns, and `View::projection` makes the empty projection of a view's own name and objective. No view's name or records change.
 

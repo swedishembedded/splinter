@@ -631,7 +631,7 @@ fn a_merged_run_writes_one_record_per_append_only_segment() {
         for line in lines {
             let session: splinter_data::session::SessionRecord =
                 serde_json::from_str(line).unwrap();
-            assert_eq!(session.policy_version, 3);
+            assert_eq!(session.sequence.policy_version, 3);
         }
     }
 }

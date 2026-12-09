@@ -41,13 +41,11 @@
 use std::collections::BTreeMap;
 
 use serde::{Deserialize, Serialize};
-use serde_json::Value;
 use splinter_core::chat::WireMessage;
 
-use crate::calls::{CallRecord, Sampler};
-use crate::record::{Record, RecordBody, RecordMetadata, RolloutOutcome};
+use crate::calls::CallRecord;
+use crate::record::Record;
 use crate::sampled::{SampledTurn, SampledTurns};
-use crate::Objective;
 
 /// The view name session records carry in their metadata.
 pub const SESSION_VIEW: &str = "online-sessions";
@@ -258,24 +256,20 @@ fn sequence_of(call: &CallRecord) -> u64 {
 
 /// One agent session as one training record: the last request and its
 /// answer, every answer the session sampled supervised with its call's ids.
+/// It is a call record of the whole session (its fields, under the same
+/// names) and the ids its per-call records would forward; a field neither
+/// holds is refused (`deny_unknown_fields` here, as on [`CallRecord`]), so a
+/// session line is never read as a call line or the other way round.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct SessionRecord {
-    /// The last call's request, then its answer; the answer of every call
-    /// supervised where it stands.
-    pub messages: Vec<WireMessage>,
-    /// The tools every call offered.
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub tools: Vec<Value>,
-    /// Each call's sampled answer, in call order: one per supervised message.
-    pub sampled: SampledTurns,
-    /// The oldest policy version that decoded a call of the session.
-    pub policy_version: u64,
-    /// The controls every call was drawn under.
-    pub sampler: Sampler,
-    /// The session stopped at a length limit.
-    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
-    pub truncated: bool,
+    /// The session as one call: the last call's request then its answer,
+    /// the answer of every call supervised where it stands; each call's
+    /// sampled answer in call order; the tools and sampler every call had;
+    /// the oldest policy version that decoded a call; whether the session
+    /// stopped at a length limit.
+    #[serde(flatten)]
+    pub sequence: CallRecord,
     /// The ids the per-call records would forward, summed over the calls.
     pub per_call_tokens: u64,
 }
@@ -323,15 +317,17 @@ impl SessionRecord {
             messages[at].train = true;
         }
         Ok(Self {
-            messages,
-            tools: last.tools.clone(),
-            sampled: SampledTurns {
-                tokenizer_digest: first.sampled.tokenizer_digest.clone(),
-                turns: turns.iter().map(|(_, t)| Some((*t).clone())).collect(),
+            sequence: CallRecord {
+                messages,
+                tools: last.tools.clone(),
+                sampled: SampledTurns {
+                    tokenizer_digest: first.sampled.tokenizer_digest.clone(),
+                    turns: turns.iter().map(|(_, t)| Some((*t).clone())).collect(),
+                },
+                policy_version: calls.iter().map(|c| c.policy_version).min().unwrap_or(0),
+                sampler: first.sampler,
+                truncated: calls.iter().any(|c| c.truncated),
             },
-            policy_version: calls.iter().map(|c| c.policy_version).min().unwrap_or(0),
-            sampler: first.sampler,
-            truncated: calls.iter().any(|c| c.truncated),
             per_call_tokens: turns.iter().map(|(_, t)| sequence(t)).sum(),
         })
     }
@@ -385,7 +381,8 @@ impl SessionRecord {
     /// its generated ids.
     #[must_use]
     pub fn tokens(&self) -> u64 {
-        self.sampled
+        self.sequence
+            .sampled
             .turns
             .last()
             .and_then(Option::as_ref)
@@ -398,26 +395,8 @@ impl SessionRecord {
     /// answers packed and a block holding [`Self::tokens`].
     #[must_use]
     pub fn record(&self, reward: f64, group: &str, rollout: &str) -> Record {
-        let outcome = RolloutOutcome {
-            reward,
-            group: group.to_string(),
-            rollout: Some(rollout.to_string()),
-            baseline_only: false,
-            sampled: Some(self.sampled.clone()),
-            policy_version: Some(self.policy_version),
-            sampler: Some(self.sampler),
-            truncated: self.truncated,
-        };
-        Record {
-            body: RecordBody::Chat {
-                messages: self.messages.clone(),
-                tools: self.tools.clone(),
-                outcome: None,
-                teacher_context: Vec::new(),
-            }
-            .with_outcome(outcome),
-            metadata: RecordMetadata::of(SESSION_VIEW, Objective::PolicyGradient),
-        }
+        self.sequence
+            .record_as(SESSION_VIEW, reward, group, rollout)
     }
 }
 
