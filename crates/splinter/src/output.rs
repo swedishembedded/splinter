@@ -5,6 +5,8 @@
 //! `--json` - as the report itself, one JSON document on stdout whose field
 //! names are the report's documented fields.
 
+mod continual;
+
 use std::fmt::Write as _;
 
 use serde::Serialize;
@@ -680,7 +682,7 @@ impl Report for Status {
             );
         }
         out.push_str(&self.concepts.human());
-        out.push_str(&crate::continual_output::human(&self.continual));
+        out.push_str(&continual::human(&self.continual));
         out
     }
 }

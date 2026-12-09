@@ -13,7 +13,7 @@ use std::fmt::Write as _;
 use splinter_sdk::measure::continual::{ContinualMetrics, Measure, ResultsMatrix};
 use splinter_sdk::release::continual::{ContinualStatus, MatrixReport};
 
-use crate::output::Report;
+use super::Report;
 
 /// One metric on one line: the value, what it rests on and its interval, or
 /// that it was not measured and why.
