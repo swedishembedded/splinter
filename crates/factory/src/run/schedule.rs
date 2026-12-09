@@ -219,7 +219,7 @@ impl Factory<'_> {
                             .get(&stages[index].operation)
                             .is_some_and(|operation| operation.may_halt());
                         if let Some(reason) = may_halt
-                            .then(|| super::training::halted(&self.view(&entry.key)))
+                            .then(|| crate::view::halted(&self.view(&entry.key)))
                             .flatten()
                         {
                             ledger.halted.push(Halted {

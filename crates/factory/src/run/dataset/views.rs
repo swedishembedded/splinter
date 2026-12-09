@@ -71,16 +71,16 @@ use splinter_store::workspace::Workspace;
 use splinter_store::StateRoot;
 
 use super::super::corpus::{corpus_of, Source};
-use super::super::rollout::trials_of;
 use super::super::transmission::permit_trainer;
 use super::super::{io, stage_error, write_json, Factory, RunError};
 use super::answers::{add_answers, Member};
 use super::records::{
     reason_name, write_records, write_rows, RecordFiles, TRAIN_FILE, VALIDATION_FILE,
 };
-use super::{group_of, held_out, Accepted, Dataset, Excluded, DATASET_FILE};
+use super::{group_of, held_out, Accepted, Dataset, Excluded};
 use crate::ops::MinStrength;
 use crate::plan::PlannedStage;
+use crate::view::{trials_of, DATASET_FILE};
 
 /// The view `dataset`'s objective is projected by, reading evidence in
 /// `sources`.

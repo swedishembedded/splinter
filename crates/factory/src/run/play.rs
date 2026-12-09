@@ -29,14 +29,13 @@ use splinter_core::factory::identity::StageIdentity;
 use splinter_core::factory::product::TrialResult;
 use splinter_store::factory::products::Staging;
 
-use super::rollout::{
-    arm, pin_files, Arm, AttemptEntry, Running, ATTEMPTS_FILE, SELECTED_FILE, TRIALS_FILE,
-};
+use super::rollout::{arm, pin_files, Arm, AttemptEntry, Running, ATTEMPTS_FILE, SELECTED_FILE};
 use super::rollout_report::report;
 use super::{io, stage_error, write_lines, Factory, RunError};
 use crate::backend::{read_reports, Batch};
 use crate::plan::PlannedStage;
 use crate::tree::link_tree;
+use crate::view::TRIALS_FILE;
 
 /// Where an interactive pass's sessions are kept in a run.
 fn sessions(factory: &Factory<'_>, pass: &str) -> PathBuf {

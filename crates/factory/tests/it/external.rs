@@ -467,7 +467,7 @@ fn an_examiner_operator_examines_a_candidate_and_its_verdict_is_verified() {
 
 #[test]
 fn an_objective_compiled_into_environments_is_pinned_as_tasks() {
-    use splinter_factory::run::tasks::tasks_of;
+    use splinter_factory::view::tasks_of;
     let repo = Repo::new();
     repo.write(
         "objectives/python.md",

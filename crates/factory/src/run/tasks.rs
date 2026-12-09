@@ -14,7 +14,6 @@
 use serde_json::json;
 use splinter_core::digest::digest_of;
 use splinter_core::factory::identity::StageIdentity;
-use splinter_core::factory::task::TaskCollection;
 use splinter_store::factory::products::Staging;
 
 use super::{stage_error, write_json, Factory, RunError};
@@ -25,9 +24,7 @@ use crate::ops::PinParams;
 use crate::plan::PlannedStage;
 use crate::resolve::StageCheck;
 use crate::tree::link_tree;
-
-/// The collection file in the tasks product.
-pub const COLLECTION_FILE: &str = "collection.json";
+use crate::view::COLLECTION_FILE;
 
 /// The operation's stage, as the controller and resolving carry it out.
 pub(crate) const STAGE: super::BuiltIn = super::BuiltIn {
@@ -143,14 +140,6 @@ pub(crate) fn produce(
         link_tree(&loaded.dir(&task.id), &staging.path().join(&task.id))?;
     }
     write_json(&staging.path().join(COLLECTION_FILE), &loaded.collection)
-}
-
-/// The tasks a committed `tasks.pin` view holds.
-///
-/// # Errors
-/// Its collection file cannot be read.
-pub fn tasks_of(view: &std::path::Path) -> Result<TaskCollection, RunError> {
-    super::read_json(&view.join(COLLECTION_FILE))
 }
 
 /// Resolving's checks of the stage: a holdout that leaves tasks on both

@@ -337,7 +337,7 @@ fn the_tasks_attempts_solve_only_sometimes_are_an_rlvr_collection() {
     // SFT, preference, policy-gradient and RLVR products of one set of
     // attempts, made once.
     assert_eq!(backend.executed().len(), 4);
-    let online = splinter_factory::run::tasks::tasks_of(&dir.path().join("online")).unwrap();
+    let online = splinter_factory::view::tasks_of(&dir.path().join("online")).unwrap();
     let ids: Vec<&str> = online.tasks.iter().map(|t| t.id.as_str()).collect();
     assert_eq!(ids, ["train/001-first"]);
     assert!(dir
@@ -407,7 +407,7 @@ fn run_trained(
 
 /// The training records of a committed dataset view.
 fn train_records(view: &std::path::Path) -> u64 {
-    let dataset = splinter_factory::run::dataset::dataset_of(view).unwrap();
+    let dataset = splinter_factory::view::dataset_of(view).unwrap();
     lines(&view.join(dataset.train.path)).len() as u64
 }
 

@@ -10,8 +10,8 @@
 
 use serde_json::Value;
 use splinter_factory::resolve::resolve;
-use splinter_factory::run::dataset::dataset_of;
-use splinter_factory::run::rollout::trials_of;
+use splinter_factory::view::dataset_of;
+use splinter_factory::view::trials_of;
 
 use crate::factory_run::{resolved, run};
 use crate::fakes::{harbor_trial, unfinished_harbor_trial, FakeBackend, FakeTrainer, Outcome};

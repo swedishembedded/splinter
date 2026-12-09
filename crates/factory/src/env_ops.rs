@@ -52,8 +52,8 @@ use splinter_sandbox::host::DEFAULT_SEARCH_PATH;
 
 use crate::execute::{write_json, Call, Execute, Outcome};
 use crate::registry::{params, Contract, OperationSpec};
-use crate::run::rollout::trials_of;
 use crate::tree::link_tree;
+use crate::view::trials_of;
 
 /// The operation's name.
 pub const BUILD: &str = "environment.build";

@@ -76,9 +76,11 @@ stage adds its run module, a `names` constant, a `Builtin` entry, its
 the built-in operations' names, contracts and parameters and
 `builtins::registry` the one list of operations; a recipe's vocabulary
 (`recipe`, with `ModelRef::is_champion`) and graph no longer reach
-either, so the crate's largest module cycle is 17 modules (24.9k lines;
-was 43, 41.1k): the controller, resolving, and the operation modules
-that read products through `run`'s readers.
+either; an operation reads a committed product through `view` (trials,
+tasks, dataset, records, halt) and the record floor is `floor_op`'s, and
+a champion's run is compiled against the resolving registry, so the
+crate's largest module cycle is 5 modules (19.5k lines; was 43, 41.1k):
+the controller, resolving, wording, champions and the operation list.
 
 ## Not started (outside this release)
 

@@ -7,7 +7,7 @@
 //! run under the agent files and system prompt the records were made with.
 
 use serde_json::json;
-use splinter_factory::run::dataset::dataset_of;
+use splinter_factory::view::dataset_of;
 
 use crate::factory_run::{resolved, run};
 use crate::fakes::{FakeBackend, FakeTrainer, Outcome};

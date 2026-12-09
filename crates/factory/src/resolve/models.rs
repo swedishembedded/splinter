@@ -25,6 +25,7 @@ pub(super) fn bind_models(
     compiled: &CompiledPlan,
     connections: &Connections,
     repository: &Path,
+    registry: &crate::registry::Registry,
     reader: &mut Reader<'_>,
 ) -> BTreeMap<String, Champion> {
     let mut champions = BTreeMap::new();
@@ -34,7 +35,7 @@ pub(super) fn bind_models(
             continue;
         }
         if ModelRef::is_champion(model) {
-            match champion::load(repository, model) {
+            match champion::load(repository, model, registry) {
                 Ok(found) => {
                     if let Err(e) = connections.bind(&found.record.base) {
                         reader.problems.push(format!("model {role} ({model}): {e}"));

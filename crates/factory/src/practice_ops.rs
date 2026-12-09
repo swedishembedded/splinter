@@ -45,7 +45,7 @@ use splinter_core::factory::operation::{ArtifactKind, OperationDescriptor, Port,
 
 use crate::execute::{write_json, Call, Execute, Outcome};
 use crate::registry::{params, Contract, OperationSpec};
-use crate::run::rollout::trials_of;
+use crate::view::trials_of;
 
 /// The operation that makes reproduce tasks of proposed outcomes.
 pub const REPRODUCE: &str = "practice.reproduce";

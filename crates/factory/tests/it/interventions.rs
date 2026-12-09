@@ -22,8 +22,8 @@ use splinter_core::factory::execution::ModelBinding;
 use splinter_core::factory::items::{ItemIndex, ITEMS_FILE};
 use splinter_factory::execute::{Models, Thinking};
 use splinter_factory::resolve::{resolve, Resolved};
-use splinter_factory::run::dataset::dataset_of;
 use splinter_factory::run::{Factory, RunError, Services};
+use splinter_factory::view::dataset_of;
 use sven_sdk::model::{CompletionRequest, ModelProvider, ResponseEvent, ResponseStream};
 
 use crate::fakes::{FakeBackend, FakeTrainer, Outcome};

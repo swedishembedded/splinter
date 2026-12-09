@@ -281,6 +281,15 @@ pub fn require_run(dir: &Path) -> Result<(), RunError> {
     }
 }
 
+impl From<crate::view::ReadError> for RunError {
+    fn from(e: crate::view::ReadError) -> Self {
+        Self::Io {
+            path: e.path,
+            message: e.message,
+        }
+    }
+}
+
 pub(crate) fn io(path: &Path) -> impl Fn(std::io::Error) -> RunError + '_ {
     move |e| RunError::Io {
         path: path.to_path_buf(),

@@ -14,10 +14,10 @@ use std::path::Path;
 use splinter_core::factory::product::{Decision, TrialResult};
 use splinter_core::factory::trial::TrialStatus;
 use splinter_factory::resolve::{resolve, Resolved};
-use splinter_factory::run::dataset::dataset_of;
 use splinter_factory::run::eval::result_of;
-use splinter_factory::run::rollout::trials_of;
 use splinter_factory::run::{fork, status, verify, Factory, RunError, Services};
+use splinter_factory::view::dataset_of;
+use splinter_factory::view::trials_of;
 use splinter_store::factory::runstate::RunStateError;
 
 use crate::fakes::{FakeBackend, FakeTrainer, Outcome};

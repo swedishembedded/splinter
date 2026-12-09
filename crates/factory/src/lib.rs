@@ -34,6 +34,7 @@
 //! * [`hint`] - hinted passes: tasks worked with their reference solution
 //!   shown, learned without it.
 //! * [`tree`] - the digest of a directory tree.
+//! * [`view`] - reading a committed stage's view: its trials, tasks, dataset.
 
 #![warn(missing_docs)]
 
@@ -94,4 +95,5 @@ pub mod task_ops;
 pub mod templates;
 pub mod training;
 pub mod tree;
+pub mod view;
 pub mod vision_ops;

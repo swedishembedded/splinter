@@ -31,9 +31,9 @@ use splinter_core::factory::operation::{ArtifactKind, OperationDescriptor, Port,
 
 use crate::execute::{Call, Execute, Outcome};
 use crate::registry::{params, Contract, OperationSpec};
-use crate::run::rollout::trials_of;
-use crate::run::tasks::tasks_of;
 use crate::tree::link_tree;
+use crate::view::tasks_of;
+use crate::view::trials_of;
 
 /// The operation's name.
 pub const RLVR: &str = "dataset.rlvr";

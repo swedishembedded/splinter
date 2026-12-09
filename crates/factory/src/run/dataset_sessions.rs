@@ -55,7 +55,7 @@ use splinter_store::factory::products::Staging;
 use super::compute::product_of;
 use super::dataset::{
     reason_name, remove_reasoning, write_records, write_rows, Accepted, Excluded, RecordFiles,
-    DATASET_FILE, TRAIN_FILE, VALIDATION_FILE,
+    TRAIN_FILE, VALIDATION_FILE,
 };
 use super::{io, stage_error, write_json, Factory, RunError};
 use crate::describe::Describing;
@@ -64,6 +64,7 @@ use crate::ops::{SessionControl, SessionSide, SessionsDatasetParams};
 use crate::plan::PlannedStage;
 use crate::recipe::ModelRef;
 use crate::resolve::StageCheck;
+use crate::view::DATASET_FILE;
 
 /// The share of the room a cut leaves unused, in percent, for the error of a
 /// rate calibrated on other records.

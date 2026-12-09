@@ -65,7 +65,11 @@ fn recipe(run: &Path, outputs: &str) {
 }
 
 fn load(repository: &Path, reference: &str) -> Result<champion::Champion, String> {
-    champion::load(repository, &reference.parse::<ModelRef>().unwrap())
+    champion::load(
+        repository,
+        &reference.parse::<ModelRef>().unwrap(),
+        &splinter_factory::builtins::registry(),
+    )
 }
 
 #[test]

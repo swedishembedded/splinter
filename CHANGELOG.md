@@ -18,6 +18,9 @@ What is versioned: the `splinter` command line and its machine configuration fil
 ### Fixed (a run on a loaded disk failed a stage with "database is locked")
 - The run state waited 5 s for another connection's write lock; a fully synchronised commit on a loaded disk holds it longer, and the stage that wrote next failed though nothing was wrong. It now waits up to a minute.
 
+### Changed (BREAKING, SDK: a committed stage's view is read through `view`)
+- `splinter_sdk::factory::view` holds the readers of a committed stage's view: `trials_of` (was `run::rollout::trials_of`), `tasks_of` (was `run::tasks::tasks_of`), `dataset_of` (was `run::dataset::dataset_of`), `records_in`, `halted`, and the file names `TRIALS_FILE`, `COLLECTION_FILE`, `DATASET_FILE` and `HALTED_FILE` (was `run::training::HALTED_FILE`). Their errors are `view::ReadError`, which converts into `RunError`. **Migration**: import them from `view`.
+
 ### Changed (BREAKING, SDK: the factory's modules depend downward)
 - `splinter_sdk::factory::ops::registry` is `splinter_sdk::factory::builtins::registry` (every operation, registered); `ops` keeps the names, contracts and parameters of the operations the controller runs itself. `splinter_sdk::factory::recipe::with_eval_plan` is `splinter_sdk::factory::eval_plan::with_eval_plan`, and `splinter_sdk::factory::run::eval_answers::PAIRED` is `splinter_sdk::factory::ops::names::PAIRED`. No behaviour changes. **Migration**: import them from their new modules.
 

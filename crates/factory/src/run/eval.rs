@@ -51,7 +51,7 @@ use splinter_model::stats::one_sided_p;
 use splinter_store::factory::products::Staging;
 
 use super::pass::{RolloutPass, TaskSelector};
-use super::rollout::{run_arm, sandbox_of, trials_of, Arm};
+use super::rollout::{run_arm, sandbox_of, Arm};
 use super::training::{adapter_of, candidate_of};
 use super::{io, read_json, stage_error, write_json, Factory, RunError};
 use crate::eval_plan::{EvalPlan, Executor};
@@ -59,6 +59,7 @@ use crate::ops::{names, EvaluationParams, TrainParams};
 use crate::plan::PlannedStage;
 use crate::recipe::ModelRef;
 use crate::tree::link_tree;
+use crate::view::trials_of;
 
 mod in_process;
 mod plan;

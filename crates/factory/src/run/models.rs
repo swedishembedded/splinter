@@ -40,7 +40,8 @@ impl Factory<'_> {
         if let Some(found) = own.get(&model.to_string()) {
             return Ok(Some(found.clone()));
         }
-        let found = crate::champion::load(&self.run, model).map_err(|e| stage_error(key, e))?;
+        let found = crate::champion::load(&self.run, model, &self.resolved.registry)
+            .map_err(|e| stage_error(key, e))?;
         own.insert(model.to_string(), found.clone());
         Ok(Some(found))
     }

@@ -25,16 +25,17 @@ use splinter_core::factory::identity::StageIdentity;
 use splinter_core::factory::product::{CandidateKind, ModelCandidate, CANDIDATE_SCHEMA};
 use splinter_store::factory::products::Staging;
 
-use super::dataset::dataset_of;
 use super::transmission::permit_trainer_terms;
 use super::{io, stage_error, write_json, Factory, RunError};
 use crate::budget::{Draws, EpochBudget};
 use crate::describe::Describing;
+use crate::floor_op::{floor_for, write_halt};
 use crate::ops::TrainParams;
 use crate::plan::PlannedStage;
 use crate::recipe::ModelRef;
 use crate::resolve::StageCheck;
 use crate::training::{sha256, TrainRequest, Trainer};
+use crate::view::{dataset_of, records_in};
 
 /// The candidate's description in a training product.
 pub const CANDIDATE_FILE: &str = "candidate.json";
@@ -122,12 +123,6 @@ fn dataset_key(stage: &PlannedStage) -> Result<String, RunError> {
         .source("dataset")
         .map(str::to_owned)
         .ok_or_else(|| stage_error(&stage.key, "trains on no dataset"))
-}
-
-/// The training records of a dataset file: its non-blank lines.
-pub(crate) fn records_in(path: &std::path::Path) -> Result<u64, RunError> {
-    let text = std::fs::read_to_string(path).map_err(io(path))?;
-    Ok(text.lines().filter(|l| !l.trim().is_empty()).count() as u64)
 }
 
 /// The variant's parameters with an epoch budget resolved into steps over
@@ -421,23 +416,6 @@ pub(crate) fn produce(
     write_json(&staging.path().join(CANDIDATE_FILE), &candidate)
 }
 
-/// The file of a training stage that trained nothing because its dataset was
-/// below the stage's floor: the run ends at it, and stages that depend on it
-/// do not run.
-pub const HALTED_FILE: &str = "halted.json";
-
-/// The records a dataset of `objective` needs to be trained on, given the
-/// floor `min_records` states for supervised records. Continued pretraining
-/// reads text in blocks, a corpus of a few long ones is a corpus, and what
-/// that stage needs is a block.
-pub(crate) fn floor_for(objective: &str, min_records: u64) -> u64 {
-    if objective == "cpt" {
-        1
-    } else {
-        min_records
-    }
-}
-
 /// Commits a product that says the stage did not train, and why, in place of
 /// a candidate.
 fn halt(stage: &PlannedStage, staging: &Staging, records: u64, floor: u64) -> Result<(), RunError> {
@@ -446,30 +424,7 @@ fn halt(stage: &PlannedStage, staging: &Staging, records: u64, floor: u64) -> Re
          the run ends at its datasets and exports, and nothing that depends on a trained candidate ran",
         stage.key
     );
-    write_halt(staging.path(), records, floor, &reason)
-}
-
-/// Writes into `dir` the product of a stage that ended the run where it
-/// stood: [`HALTED_FILE`] and a report saying `reason`.
-pub(crate) fn write_halt(
-    dir: &std::path::Path,
-    records: u64,
-    floor: u64,
-    reason: &str,
-) -> Result<(), RunError> {
-    write_json(
-        &dir.join(HALTED_FILE),
-        &json!({ "records": records, "floor": floor, "reason": reason }),
-    )?;
-    let report = dir.join("report.md");
-    std::fs::write(&report, format!("# Training stopped\n\n{reason}\n")).map_err(io(&report))
-}
-
-/// Why the training stage committed at `view` trained nothing, when it did
-/// not.
-pub(crate) fn halted(view: &std::path::Path) -> Option<String> {
-    let value: serde_json::Value = super::read_json(&view.join(HALTED_FILE)).ok()?;
-    value["reason"].as_str().map(str::to_owned)
+    write_halt(staging.path(), records, floor, &reason).map_err(|e| stage_error(&stage.key, e))
 }
 
 /// The candidate of a committed training view.

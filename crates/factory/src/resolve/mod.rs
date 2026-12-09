@@ -275,7 +275,7 @@ pub(super) fn resolve_scheduled(
         external: BTreeMap::new(),
         problems,
     };
-    let champions = bind_models(&compiled, &connections, repository, &mut reader);
+    let champions = bind_models(&compiled, &connections, repository, &registry, &mut reader);
     // The slots a role's connection states: a champion is asked through its
     // base's.
     let slots_of = |role: &str| {

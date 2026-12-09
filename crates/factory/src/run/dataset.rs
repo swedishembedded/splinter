@@ -55,12 +55,9 @@ mod views;
 
 pub(crate) use crate::holdout::held_out;
 
-use std::path::Path;
-
 use serde::{Deserialize, Serialize};
 use serde_json::json;
 use splinter_core::factory::identity::StageIdentity;
-use splinter_core::factory::product::DatasetProduct;
 use splinter_data::{Record, RecordBody};
 use splinter_store::factory::products::Staging;
 
@@ -78,8 +75,6 @@ use crate::ops::{
 use crate::plan::PlannedStage;
 use crate::recipe::ModelRef;
 
-/// The dataset product's own description.
-pub const DATASET_FILE: &str = "dataset.json";
 /// The projections the stage implements.
 pub const PROJECTIONS: &[&str] = &["native-sft", "portable-sft"];
 /// The admission rules the stage implements.
@@ -323,14 +318,6 @@ pub(crate) fn produce(
         return views::produce(factory, stage, staging, &dataset);
     }
     sft::produce(factory, stage, staging, &dataset)
-}
-
-/// The dataset product of a committed dataset view.
-///
-/// # Errors
-/// Its description cannot be read.
-pub fn dataset_of(view: &Path) -> Result<DatasetProduct, RunError> {
-    super::read_json(&view.join(DATASET_FILE))
 }
 
 /// Takes the reasoning out of every turn of `records`, and says how many

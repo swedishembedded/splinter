@@ -22,17 +22,17 @@ use splinter_data::{
 use splinter_store::factory::products::Staging;
 
 use super::super::corpus::{policy_calls, CALL_LOG};
-use super::super::rollout::trials_of;
 use super::super::{io, stage_error, write_json, Factory, RunError};
 use super::records::{
     file_ref, write_records, write_rows, RecordFiles, TRAIN_FILE, VALIDATION_FILE,
 };
 use super::{
     composition, control, group_of, held_out, provenance, remove_reasoning, report, selection,
-    supervision, Accepted, Dataset, Excluded, COMPOSITION_FILE, DATASET_FILE, TRAJECTORY,
+    supervision, Accepted, Dataset, Excluded, COMPOSITION_FILE, TRAJECTORY,
 };
 use crate::ops::{Control, Supervise};
 use crate::plan::PlannedStage;
+use crate::view::{trials_of, DATASET_FILE};
 
 /// A trial's record, the actions it supervises, their tools and the calls
 /// answered with an error.
@@ -114,7 +114,7 @@ pub(super) fn produce(
     let mut sources = Vec::new();
     let admitted_tasks: Option<BTreeSet<String>> = match &dataset.tasks {
         Some(pin) => Some(
-            super::super::tasks::tasks_of(&factory.view(pin))?
+            crate::view::tasks_of(&factory.view(pin))?
                 .tasks
                 .into_iter()
                 .map(|t| t.id)

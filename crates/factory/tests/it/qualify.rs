@@ -14,8 +14,8 @@
 
 use serde_json::Value;
 use splinter_factory::resolve::resolve;
-use splinter_factory::run::tasks::tasks_of;
 use splinter_factory::run::{Factory, Services};
+use splinter_factory::view::tasks_of;
 
 use crate::fakes::{FakeBackend, Outcome};
 use crate::repo::{connections, Repo};

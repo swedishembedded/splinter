@@ -22,9 +22,9 @@ use splinter_agent::solve::Model;
 use splinter_core::factory::execution::ModelBinding;
 use splinter_factory::execute::{Models, Thinking};
 use splinter_factory::resolve::resolve;
-use splinter_factory::run::dataset::dataset_of;
 use splinter_factory::run::training::candidate_of;
 use splinter_factory::run::{verify, Factory, RunManifest, Services};
+use splinter_factory::view::dataset_of;
 
 use crate::fakes::{FakeBackend, Outcome};
 use crate::repo::connections;

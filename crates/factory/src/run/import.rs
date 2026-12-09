@@ -38,7 +38,7 @@ use splinter_core::factory::trial::{grade, GradingPolicy};
 use splinter_store::factory::products::Staging;
 
 use super::pass::pin;
-use super::rollout::{guided, pin_file, AttemptEntry, ATTEMPTS_FILE, SELECTED_FILE, TRIALS_FILE};
+use super::rollout::{guided, pin_file, AttemptEntry, ATTEMPTS_FILE, SELECTED_FILE};
 use super::rollout_report::report;
 use super::{io, stage_error, write_lines, Factory, RunError};
 use crate::backend::{Import, ImportRefusal};
@@ -47,6 +47,7 @@ use crate::ops::ImportParams;
 use crate::plan::PlannedStage;
 use crate::resolve::StageCheck;
 use crate::tree::link_tree;
+use crate::view::TRIALS_FILE;
 
 /// The trials an import refused, one line each.
 pub const REFUSED_FILE: &str = "refused.jsonl";

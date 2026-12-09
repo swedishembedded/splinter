@@ -48,8 +48,7 @@ use splinter_data::load::{read_records, ChatRecord, Record};
 use splinter_store::factory::products::Staging;
 
 use super::dataset::{
-    dataset_of, write_records, write_rows, Accepted, Excluded, RecordFiles, DATASET_FILE,
-    TRAIN_FILE, VALIDATION_FILE,
+    write_records, write_rows, Accepted, Excluded, RecordFiles, TRAIN_FILE, VALIDATION_FILE,
 };
 use super::{io, stage_error, write_json, Factory, RunError};
 use crate::describe::Describing;
@@ -57,6 +56,7 @@ use crate::holdout::held_out_by_id;
 use crate::ops::ExtendDatasetParams;
 use crate::plan::PlannedStage;
 use crate::recipe::ModelRef;
+use crate::view::{dataset_of, DATASET_FILE};
 
 /// The projection an extended dataset records.
 pub const PROJECTION: &str = "extended";

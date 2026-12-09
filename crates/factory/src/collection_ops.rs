@@ -51,10 +51,10 @@ use crate::execute::{write_json, Call, Execute, Outcome};
 use crate::holdout::held_out_by_id;
 use crate::knowledge_ops::read_index;
 use crate::registry::{no_params, params, Contract, OperationSpec};
-use crate::run::dataset::dataset_of;
-use crate::run::training::records_in;
 use crate::task_ops::{KIND_FILE, TASK_FILE};
 use crate::tree::link_tree;
+use crate::view::dataset_of;
+use crate::view::records_in;
 
 /// `collection.flatten`.
 pub const FLATTEN: &str = "collection.flatten";

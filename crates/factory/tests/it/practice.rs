@@ -14,7 +14,7 @@
 
 use std::process::Command;
 
-use splinter_factory::run::tasks::tasks_of;
+use splinter_factory::view::tasks_of;
 
 use crate::factory_run::{resolved, run};
 use crate::fakes::{FakeBackend, FakeTrainer, Outcome};

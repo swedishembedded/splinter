@@ -23,10 +23,9 @@ use serde_json::{json, Value};
 use splinter_core::factory::execution::Isolation;
 use splinter_core::factory::operation::{ArtifactKind, OperationDescriptor, Port, Reproducibility};
 
-use crate::execute::{Call, Execute, Outcome};
+use crate::execute::{write_json, Call, Execute, Outcome};
 use crate::registry::{params, Contract, OperationSpec};
-use crate::run::dataset::dataset_of;
-use crate::run::training::{floor_for, records_in, write_halt};
+use crate::view::{dataset_of, records_in, HALTED_FILE};
 
 /// The operation's name.
 pub const DATASET_FLOOR: &str = "dataset.floor";
@@ -45,6 +44,38 @@ pub struct FloorParams {
 
 /// The `dataset.floor` operation.
 pub struct Floor;
+
+/// The records a dataset of `objective` needs to be trained on, given the
+/// floor `min_records` states for supervised records. Continued pretraining
+/// reads text in blocks, a corpus of a few long ones is a corpus, and what
+/// that stage needs is a block.
+pub(crate) fn floor_for(objective: &str, min_records: u64) -> u64 {
+    if objective == "cpt" {
+        1
+    } else {
+        min_records
+    }
+}
+
+/// Writes into `dir` the product of a stage that ended the run where it
+/// stood: [`HALTED_FILE`] and a report saying `reason`.
+///
+/// # Errors
+/// A file cannot be written.
+pub(crate) fn write_halt(
+    dir: &std::path::Path,
+    records: u64,
+    floor: u64,
+    reason: &str,
+) -> Result<(), String> {
+    write_json(
+        &dir.join(HALTED_FILE),
+        &json!({ "records": records, "floor": floor, "reason": reason }),
+    )?;
+    let report = dir.join("report.md");
+    std::fs::write(&report, format!("# Training stopped\n\n{reason}\n"))
+        .map_err(|e| format!("{}: {e}", report.display()))
+}
 
 impl OperationSpec for Floor {
     fn may_halt(&self) -> bool {
@@ -94,7 +125,7 @@ impl Execute for Floor {
                  candidate would rehearse nor the candidate were made",
                 dataset.name
             );
-            write_halt(&call.out, records, floor, &reason).map_err(|e| e.to_string())?;
+            write_halt(&call.out, records, floor, &reason)?;
         } else {
             let text = serde_json::to_string_pretty(&json!({ "records": records, "floor": floor }))
                 .map_err(|e| e.to_string())?;

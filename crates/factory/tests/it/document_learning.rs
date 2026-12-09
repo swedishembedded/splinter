@@ -521,6 +521,7 @@ fn a_candidate_is_released_only_when_it_improved_and_retained() {
     let served = champion::load(
         &repo.root,
         &"champion:runs/learned".parse::<ModelRef>().unwrap(),
+        &splinter_factory::builtins::registry(),
     )
     .unwrap();
     assert_eq!(

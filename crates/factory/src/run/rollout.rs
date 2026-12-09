@@ -71,9 +71,8 @@ use crate::backend::{BackendError, Batch};
 use crate::champion::Champion;
 use crate::plan::PlannedStage;
 use crate::tree::{link_tree, tree_digest};
+use crate::view::TRIALS_FILE;
 
-/// The trials of a rollout product.
-pub const TRIALS_FILE: &str = "trials.jsonl";
 /// Every physical attempt of a rollout product.
 pub const ATTEMPTS_FILE: &str = "attempts.jsonl";
 /// The tasks a pass selected.
@@ -88,14 +87,6 @@ pub struct AttemptEntry {
     pub finished_slot: bool,
     /// The graded trial (paths relative to the rollout product).
     pub trial: TrialResult,
-}
-
-/// The trials of a committed rollout product.
-///
-/// # Errors
-/// The product's trials cannot be read.
-pub fn trials_of(view: &Path) -> Result<Vec<TrialResult>, RunError> {
-    read_lines(&view.join(TRIALS_FILE))
 }
 
 /// One set of tasks attempted by one agent on one model in one environment:

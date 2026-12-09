@@ -24,7 +24,7 @@ use std::path::Path;
 use serde::Serialize;
 use splinter_core::clock::SystemClock;
 use splinter_factory::run::corpus::{experience_of, outcome, verdict_of};
-use splinter_factory::run::rollout::trials_of;
+use splinter_factory::view::trials_of;
 use splinter_orchestrator::context::Context;
 use splinter_orchestrator::error::OrchestratorError;
 use splinter_store::experiences::{ExperienceSet, SetId};

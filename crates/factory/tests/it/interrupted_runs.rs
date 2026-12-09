@@ -8,8 +8,8 @@
 //! A run stopped while a batch of attempts is in flight, and run again.
 
 use splinter_core::factory::product::TrialResult;
-use splinter_factory::run::rollout::trials_of;
 use splinter_factory::run::RunError;
+use splinter_factory::view::trials_of;
 
 use crate::factory_run::{resolved, run};
 use crate::fakes::{FakeBackend, FakeTrainer, Outcome};

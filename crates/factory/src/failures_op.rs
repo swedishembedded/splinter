@@ -33,8 +33,8 @@ use splinter_core::factory::product::TrialResult;
 use crate::execute::{Call, Execute, Outcome};
 use crate::hint::{brief_item, INSTRUCTION};
 use crate::registry::{params, Contract, OperationSpec};
-use crate::run::rollout::trials_of;
-use crate::run::tasks::tasks_of;
+use crate::view::tasks_of;
+use crate::view::trials_of;
 
 /// The operation's name.
 pub const FAILURES: &str = "attempts.failures";

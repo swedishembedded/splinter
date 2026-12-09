@@ -47,8 +47,8 @@ use splinter_store::StateRoot;
 
 use super::compute::product_of;
 use super::dataset::{
-    held_out, reason_name, write_records, write_rows, Accepted, Excluded, RecordFiles,
-    DATASET_FILE, TRAIN_FILE, VALIDATION_FILE,
+    held_out, reason_name, write_records, write_rows, Accepted, Excluded, RecordFiles, TRAIN_FILE,
+    VALIDATION_FILE,
 };
 use super::transmission::permit_trainer;
 use super::{io, stage_error, write_json, Factory, RunError};
@@ -58,6 +58,7 @@ use crate::ops::TextDatasetParams;
 use crate::plan::PlannedStage;
 use crate::recipe::ModelRef;
 use crate::resolve::StageCheck;
+use crate::view::DATASET_FILE;
 
 mod blocks;
 use blocks::Counting;

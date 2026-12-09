@@ -8,8 +8,8 @@
 //! pinned here; they may change with the recipe language.
 
 use serde_json::{json, Value};
-use splinter_factory::run::dataset::dataset_of;
 use splinter_factory::run::eval::result_of;
+use splinter_factory::view::dataset_of;
 
 use crate::factory_run::{decisive, resolved, run};
 use crate::fakes::{FakeBackend, FakeTrainer, Outcome};

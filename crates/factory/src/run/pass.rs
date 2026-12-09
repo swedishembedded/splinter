@@ -12,11 +12,11 @@ use serde::Serialize;
 use splinter_core::factory::task::TaskRef;
 use splinter_core::factory::trial::{RunBudget, TimeoutPolicy};
 
-use super::rollout::trials_of;
 use super::{stage_error, Factory, RunError};
 use crate::ops::{AttemptParams, Hint};
 use crate::plan::PlannedStage;
 use crate::recipe::ModelRef;
+use crate::view::trials_of;
 
 /// Which tasks a pass takes.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize)]

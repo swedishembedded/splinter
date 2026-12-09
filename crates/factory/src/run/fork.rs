@@ -31,9 +31,9 @@ use splinter_core::factory::execution::{Continuation, FileRef};
 use splinter_core::factory::task::TaskRef;
 use splinter_data::RecordBody;
 
-use super::rollout::trials_of;
 use super::{io, stage_error, RunError};
 use crate::hint::brief_item;
+use crate::view::trials_of;
 
 /// Where a stage keeps the kept conversations it continues, below its
 /// pinned files.

@@ -21,12 +21,12 @@ use splinter_agent::solve::Model;
 use splinter_core::factory::execution::ModelBinding;
 use splinter_factory::execute::{Models, Thinking};
 use splinter_factory::resolve::resolve;
-use splinter_factory::run::dataset::dataset_of;
 use splinter_factory::run::eval::result_of;
-use splinter_factory::run::tasks::tasks_of;
 use splinter_factory::run::training::candidate_of;
 use splinter_factory::run::{fork, status, verify, Factory, RunManifest, Services};
 use splinter_factory::templates::init;
+use splinter_factory::view::dataset_of;
+use splinter_factory::view::tasks_of;
 use sven_sdk::model::{CompletionRequest, ModelProvider, ResponseEvent, ResponseStream};
 
 use crate::fakes::{FakeBackend, FakeTrainer, Outcome};

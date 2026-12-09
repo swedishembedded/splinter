@@ -35,11 +35,10 @@ use crate::online::rollout::Sessions;
 use crate::online::seams::{OnlineRollouts, RolloutRequest, RolloutsRequest};
 use crate::online::window::drive;
 use crate::run::models::serve;
-use crate::run::rollout::{
-    trials_of, Arm, AttemptEntry, ATTEMPTS_FILE, SELECTED_FILE, TRIALS_FILE,
-};
+use crate::run::rollout::{Arm, AttemptEntry, ATTEMPTS_FILE, SELECTED_FILE};
 use crate::run::rollout_report::report;
 use crate::run::{io, stage_error, write_lines, Factory, RunError};
+use crate::view::{trials_of, TRIALS_FILE};
 
 /// The operation of an arm carried out in process.
 pub(super) const ANSWER_ARM: &str = "attempt.answer@1";

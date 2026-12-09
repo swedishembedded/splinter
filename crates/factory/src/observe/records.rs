@@ -108,7 +108,7 @@ impl Product {
 
     /// The final trial of every slot of an attempt product.
     pub(super) fn trials(&self) -> Vec<TrialResult> {
-        self.lines(crate::run::rollout::TRIALS_FILE)
+        self.lines(crate::view::TRIALS_FILE)
     }
 }
 

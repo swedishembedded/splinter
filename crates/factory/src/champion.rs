@@ -36,6 +36,7 @@ use serde::{Deserialize, Serialize};
 use splinter_core::digest::Digest;
 
 use crate::recipe::ModelRef;
+use crate::registry::Registry;
 
 /// Where in a release product its champion is recorded.
 pub const RELEASE_FILE: &str = "release.json";
@@ -75,14 +76,19 @@ pub struct Champion {
     pub release: PathBuf,
 }
 
-/// The champion `reference` names, read from its run under `repository`.
+/// The champion `reference` names, read from its run under `repository`;
+/// the run's recipe is compiled against `registry` to find its release.
 ///
 /// # Errors
 /// The run has no release that names one (see the module documentation),
 /// the record has no champion, or its adapter is missing or does not match
 /// its digest.
-pub fn load(repository: &Path, reference: &ModelRef) -> Result<Champion, String> {
-    let release = release_of(repository, reference)?;
+pub fn load(
+    repository: &Path,
+    reference: &ModelRef,
+    registry: &Registry,
+) -> Result<Champion, String> {
+    let release = release_of(repository, reference, registry)?;
     let path = release.join(RELEASE_FILE);
     let bytes = std::fs::read(&path).map_err(|e| {
         format!(
@@ -141,7 +147,11 @@ pub fn load(repository: &Path, reference: &ModelRef) -> Result<Champion, String>
 /// The release product `reference` names: `RUN#STAGE`'s stage, else the
 /// release the run's recipe declares as `outputs.release`, else its only
 /// release, else its newest release that promoted a candidate.
-fn release_of(repository: &Path, reference: &ModelRef) -> Result<PathBuf, String> {
+fn release_of(
+    repository: &Path,
+    reference: &ModelRef,
+    registry: &Registry,
+) -> Result<PathBuf, String> {
     let (run, stage) = match reference.model.split_once('#') {
         Some((run, stage)) => (run, Some(stage)),
         None => (reference.model.as_str(), None),
@@ -153,7 +163,9 @@ fn release_of(repository: &Path, reference: &ModelRef) -> Result<PathBuf, String
         }
         return Ok(run.join(stage));
     }
-    if let Some(declared) = declared_release(&run).map_err(|e| format!("{reference}: {e}"))? {
+    if let Some(declared) =
+        declared_release(&run, registry).map_err(|e| format!("{reference}: {e}"))?
+    {
         return Ok(run.join(declared));
     }
     let releases = releases_in(&run);
@@ -184,7 +196,7 @@ fn release_of(repository: &Path, reference: &ModelRef) -> Result<PathBuf, String
 }
 
 /// The stage the run's recipe declares as `outputs.release`, if it declares one.
-fn declared_release(run: &Path) -> Result<Option<String>, String> {
+fn declared_release(run: &Path, registry: &Registry) -> Result<Option<String>, String> {
     let Ok(text) = std::fs::read_to_string(run.join(crate::run::RECIPE_FILE)) else {
         return Ok(None);
     };
@@ -192,9 +204,10 @@ fn declared_release(run: &Path) -> Result<Option<String>, String> {
     let Some(output) = recipe.outputs.get("release") else {
         return Ok(None);
     };
-    // A subrecipe's stages are named only once compiled; the operations the
-    // run's recipe used beyond the built-in ones do not change how an output
-    // that is a release resolves.
+    // A subrecipe's stages are named only once compiled, against the
+    // operations of the recipe that names the champion: the run's own
+    // operations beyond those do not change how an output that is a release
+    // resolves.
     let repository = std::fs::read(run.join(crate::run::ORIGIN_FILE))
         .ok()
         .and_then(|b| serde_json::from_slice::<crate::run::RunOrigin>(&b).ok())
@@ -205,7 +218,7 @@ fn declared_release(run: &Path) -> Result<Option<String>, String> {
             .ok_or("the run records no repository")?;
         std::fs::read_to_string(root.join(path)).map_err(|e| e.to_string())
     };
-    let (compiled, _) = crate::graph::compile_partly(&text, &crate::builtins::registry(), &load)
+    let (compiled, _) = crate::graph::compile_partly(&text, registry, &load)
         .map_err(|e| format!("{}: {e}", run.display()))?;
     match compiled.outputs.get("release") {
         Some(crate::graph::Source::Stage { stage, .. }) => Ok(Some(stage.clone())),

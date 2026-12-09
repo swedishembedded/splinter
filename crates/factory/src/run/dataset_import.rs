@@ -37,8 +37,7 @@ use splinter_data::load::{read_records, ChatRecord, Record};
 use splinter_store::factory::products::Staging;
 
 use super::dataset::{
-    write_records, write_rows, Accepted, Excluded, RecordFiles, DATASET_FILE, TRAIN_FILE,
-    VALIDATION_FILE,
+    write_records, write_rows, Accepted, Excluded, RecordFiles, TRAIN_FILE, VALIDATION_FILE,
 };
 use super::{io, stage_error, write_json, Factory, RunError};
 use crate::describe::Describing;
@@ -46,6 +45,7 @@ use crate::ops::ImportDatasetParams;
 use crate::plan::PlannedStage;
 use crate::recipe::ModelRef;
 use crate::resolve::StageCheck;
+use crate::view::DATASET_FILE;
 
 /// The projection an imported dataset records.
 pub const PROJECTION: &str = "imported";
