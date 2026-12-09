@@ -38,7 +38,9 @@ use splinter_eval::verifiers::consistency::AgreementVerifier;
 use splinter_eval::verifiers::grounding::GroundingVerifier;
 use splinter_eval::verifiers::normalise::Normalisation;
 use splinter_eval::verifiers::{verify_and_annotate, Strongest, Verifier};
-use splinter_knowledge::tasks::verifiers::{evidence_verifier, plain_verifier, runtime_verifier};
+use splinter_knowledge::tasks::verifiers::{
+    evidence_verifier, plain_verifier, runtime_verifier, Needs,
+};
 use splinter_knowledge::tasks::{Catalogue, VerifierKind};
 use splinter_model::local::GREEDY_SAMPLING;
 use splinter_model::Sampling;
@@ -388,37 +390,27 @@ pub(crate) fn verifiers_for(
         ctx.environments().available(names)
     };
     let mut verifiers: Vec<Box<dyn Verifier>> = Vec::new();
-    for verifier in &spec.verifiers {
-        if let Some(plain) = plain_verifier(*verifier) {
-            verifiers.push(plain);
-            continue;
-        }
-        match verifier {
-            // Made above, the same wherever an answer is graded.
-            VerifierKind::Formal
-            | VerifierKind::Stated
-            | VerifierKind::Terms
-            | VerifierKind::Speech
-            | VerifierKind::FinalNumber
-            | VerifierKind::LineCount => {}
-            VerifierKind::Executable | VerifierKind::MutationValidated => {
-                verifiers.extend(runtime_verifier(*verifier, runtimes()));
-            }
-            VerifierKind::Workspace => {
-                verifiers.extend(crate::workspace_verify::verifiers(ctx, task)?);
-            }
-            VerifierKind::Consistency => verifiers.push(Box::new(AgreementVerifier::new(
-                pool.to_vec(),
-                Normalisation::LENIENT,
-            ))),
-            VerifierKind::Quotation | VerifierKind::Grounding => {
-                verifiers.extend(evidence_verifier(*verifier, &ctx.sources()));
-            }
-            VerifierKind::Judged => {
+    for &verifier in &spec.verifiers {
+        match verifier.needs() {
+            Needs::Nothing => verifiers.extend(plain_verifier(verifier)),
+            Needs::Runtime => verifiers.extend(runtime_verifier(verifier, runtimes())),
+            Needs::Evidence => verifiers.extend(evidence_verifier(verifier, &ctx.sources())),
+            Needs::Judge => {
                 if let Some(judge) = judge {
                     verifiers.push(judge.verifier(ctx)?);
                 }
             }
+            // What only a run has is made here, from the run.
+            Needs::Run => match verifier {
+                VerifierKind::Workspace => {
+                    verifiers.extend(crate::workspace_verify::verifiers(ctx, task)?);
+                }
+                VerifierKind::Consistency => verifiers.push(Box::new(AgreementVerifier::new(
+                    pool.to_vec(),
+                    Normalisation::LENIENT,
+                ))),
+                _ => unreachable!("{verifier:?} needs a run, and only these two do"),
+            },
         }
     }
     Ok(Strongest::new(verifiers))

@@ -12,6 +12,9 @@ What is versioned: the `splinter` command line and its machine configuration fil
 
 ## [Unreleased]
 
+### Changed (BREAKING, SDK: what a verifier kind needs is stated once)
+- `splinter_sdk::knowledge::tasks::VerifierKind::needs` returns `tasks::verifiers::Needs` (nothing, the evidence's sources, a runtime, a judge, or what only a run has), and every stage that grades provides what it names: the release and solve path no longer lists the verifiers by name, and the factory's grading takes its "which needs ..." wording from `Needs::what`. `tasks::verifiers::needs_a_run(kind)` is `kind.needs() == Needs::Run`. No verdict or refusal changes. **Migration**: call `needs()`.
+
 ### Changed (BREAKING, SDK: a stored part's text is read by `source_text`)
 - `splinter_sdk::knowledge::tasks::{SourceText, SourceIdentity}` are `splinter_sdk::knowledge::source_text::{SourceText, SourceIdentity}`, the one reader of a stored part's text, which the concept resolver, the teacher's material, the skill section index and the survey now use as well. `SourceText::load` fails with `source_text::TextError`; `GenerateError::NotText` is `GenerateError::Text`. New: `SourceText::find` and `SourceText::read` (`None` for a part that is not UTF-8), `SourceText::section_at` and `sections::section_at`, the one rule for which section a span falls in. No reading changes, except that the survey passes over a text part that is not UTF-8, which no capture produces, instead of reading it lossily. **Migration**: import them from `source_text`.
 

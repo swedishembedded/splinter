@@ -14,7 +14,7 @@ use std::path::Path;
 use splinter_core::experience::Task;
 use splinter_eval::verifiers::{Strongest, Verifier};
 use splinter_knowledge::tasks::verifiers::{
-    evidence_verifier, needs_a_run, plain_verifier, runtime_verifier,
+    evidence_verifier, plain_verifier, runtime_verifier, Needs,
 };
 use splinter_knowledge::tasks::{SolverEnvironment, TaskKind, VerifierKind};
 use splinter_sandbox::environment::{ResolvedEnvironment, RUNTIME_KIND_PREFIX};
@@ -66,7 +66,7 @@ pub(super) fn grading(
     let mut out = Vec::new();
     let mut judge = judge;
     for verifier in &kind.verifiers {
-        if *verifier == VerifierKind::Judged {
+        if verifier.needs() == Needs::Judge {
             out.extend(judge.take());
         } else {
             out.push(verifier_of(kind, *verifier, sources, &found)?);
@@ -101,14 +101,10 @@ fn verifier_of(
                 .flatten()
         });
     made.ok_or_else(|| {
-        let missing = match verifier {
-            VerifierKind::Quotation | VerifierKind::Grounding => "the sources of its evidence",
-            VerifierKind::Executable | VerifierKind::MutationValidated => "its runtime",
-            _ => "what only a run has",
-        };
         format!(
-            "its kind {} is graded by {verifier:?}, which needs {missing}",
-            kind.name
+            "its kind {} is graded by {verifier:?}, which needs {}",
+            kind.name,
+            verifier.needs().what()
         )
     })
 }
@@ -118,10 +114,11 @@ fn verifier_of(
 /// run has, or reads no reference of the task's that it could decide.
 pub(super) fn ungradable(kind: &TaskKind, task: &Task) -> Option<String> {
     kind.verifiers.iter().find_map(|verifier| {
-        if needs_a_run(*verifier) {
+        if verifier.needs() == Needs::Run {
             return Some(format!(
-                "its kind {} is graded by {verifier:?}, which needs what only a run has",
-                kind.name
+                "its kind {} is graded by {verifier:?}, which needs {}",
+                kind.name,
+                Needs::Run.what()
             ));
         }
         plain_verifier(*verifier)?

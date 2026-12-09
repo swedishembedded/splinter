@@ -86,6 +86,23 @@ a champion's run is compiled against the resolving registry, so the
 crate's largest module cycle is 5 modules (20.2k lines; was 43, 41.1k):
 the controller, resolving, wording, champions and the operation list.
 
+**SC-11 started: one reader per knowledge concept.** A stored source
+part's text is read through `splinter_knowledge::source_text::SourceText`
+(the generator, retrieval, the concept resolver, the teacher's material,
+the skill section index, the survey); which parts are text and the order
+a partial pass covers them in are `Part::is_text` and
+`Source::text_parts{,_spread}` in core; which section a span falls in is
+`sections::section_at`. What a verifier kind is made from is
+`VerifierKind::needs`, which pipelines' verify and the factory's grading
+dispatch on. `crates/knowledge/tests/it/source_text_golden.rs` pins what
+every reader makes of the same sources. Left: `pipelines/src/{ask,
+exam_set,reserve}.rs` and splinter-data's cpt and voice views still read
+a part's bytes themselves (data sits below knowledge); the media type of
+a file by its name is decided twice (`capture`, case-insensitive, and
+`corpus`, case-sensitive: one rule would re-section `.MD` corpus
+documents); a factory plugin's routing words live in `objective.rs`, not
+with the plugin.
+
 ## Not started (outside this release)
 
 - **SC-2 One intervention interface and one execution path (L).**

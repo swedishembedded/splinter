@@ -6,18 +6,20 @@
 // expertise in rigorous answer verification, you can procure our services by
 // sending an email to info@swedishembedded.com.
 
-//! The verifiers of a task kind that need nothing of a run's environment.
+//! The verifiers of a task kind, and what each is made from.
 //!
 //! A task kind lists the verifiers its answers are held to
-//! ([`VerifierKind`]). Some of them read only the task and the answer: an
-//! exact match under a normalisation, a stated reference, the claim gate's
-//! terms, a speech's form, a final number, a line count. [`plain_verifier`]
-//! makes those, the same wherever an answer is graded, by the producer names
-//! and versions every verdict they write carries. The others need what a
-//! run has (a runtime, the source store, a judge model, a workspace) and are
-//! made from what they need: [`evidence_verifier`] from the source store
-//! the task's evidence is in, [`runtime_verifier`] from the runtimes its
-//! code runs in. A judge and a workspace are a run's own.
+//! ([`VerifierKind`]); [`VerifierKind::needs`] is the one place that says
+//! what each needs besides the task and the answer ([`Needs`]), so a stage
+//! that grades provides what its kinds need and makes nothing by name. Some
+//! read only the task and the answer: an exact match under a normalisation,
+//! a stated reference, the claim gate's terms, a speech's form, a final
+//! number, a line count. [`plain_verifier`] makes those, the same wherever an
+//! answer is graded, by the producer names and versions every verdict they
+//! write carries. The others are made from what they need:
+//! [`evidence_verifier`] from the source store the task's evidence is in,
+//! [`runtime_verifier`] from the runtimes its code runs in. A judge, other
+//! answers and a workspace are a run's own.
 
 use splinter_core::annotation::Producer;
 use splinter_eval::verifiers::executable::ExecutableVerifier;
@@ -125,13 +127,53 @@ pub fn plain_verifier(kind: VerifierKind) -> Option<Box<dyn Verifier>> {
     })
 }
 
-/// Whether `kind` needs what only a run has (other answers to the same task,
-/// a workspace to build in): no stage given tasks and an answer alone can
-/// grade by it, so [`plain_verifier`], [`evidence_verifier`] and
-/// [`runtime_verifier`] make none.
-#[must_use]
-pub fn needs_a_run(kind: VerifierKind) -> bool {
-    matches!(kind, VerifierKind::Consistency | VerifierKind::Workspace)
+/// What a verifier is made from, besides the task and the answer.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Needs {
+    /// Nothing: [`plain_verifier`] makes it.
+    Nothing,
+    /// The source store the task's evidence is in: [`evidence_verifier`].
+    Evidence,
+    /// The runtimes the task's code runs in: [`runtime_verifier`].
+    Runtime,
+    /// A judge model of another identity, which a run is given.
+    Judge,
+    /// What only a run has (other answers to the same task, a workspace to
+    /// build in): no stage given tasks and an answer alone can grade by it.
+    Run,
+}
+
+impl Needs {
+    /// What is needed, in words: "which needs ...".
+    #[must_use]
+    pub fn what(self) -> &'static str {
+        match self {
+            Self::Nothing => "nothing",
+            Self::Evidence => "the sources of its evidence",
+            Self::Runtime => "its runtime",
+            Self::Judge => "a judge",
+            Self::Run => "what only a run has",
+        }
+    }
+}
+
+impl VerifierKind {
+    /// What a verifier of this kind is made from.
+    #[must_use]
+    pub fn needs(self) -> Needs {
+        match self {
+            Self::Formal
+            | Self::Stated
+            | Self::Terms
+            | Self::Speech
+            | Self::FinalNumber
+            | Self::LineCount => Needs::Nothing,
+            Self::Quotation | Self::Grounding => Needs::Evidence,
+            Self::Executable | Self::MutationValidated => Needs::Runtime,
+            Self::Judged => Needs::Judge,
+            Self::Consistency | Self::Workspace => Needs::Run,
+        }
+    }
 }
 
 /// The grounding check over the sources in `store`.
@@ -180,4 +222,67 @@ pub fn runtime_verifier(
         )),
         _ => return None,
     })
+}
+
+#[cfg(test)]
+mod tests {
+    #![allow(clippy::unwrap_used)]
+
+    use splinter_store::workspace::Workspace;
+    use splinter_store::StateRoot;
+
+    use super::*;
+
+    /// Every verifier kind; the match makes a new one a compile error here.
+    fn every_kind() -> Vec<VerifierKind> {
+        let all = [
+            VerifierKind::Formal,
+            VerifierKind::Stated,
+            VerifierKind::Terms,
+            VerifierKind::Executable,
+            VerifierKind::MutationValidated,
+            VerifierKind::Workspace,
+            VerifierKind::Consistency,
+            VerifierKind::Judged,
+            VerifierKind::Quotation,
+            VerifierKind::Grounding,
+            VerifierKind::Speech,
+            VerifierKind::FinalNumber,
+            VerifierKind::LineCount,
+        ];
+        for kind in all {
+            match kind {
+                VerifierKind::Formal
+                | VerifierKind::Stated
+                | VerifierKind::Terms
+                | VerifierKind::Executable
+                | VerifierKind::MutationValidated
+                | VerifierKind::Workspace
+                | VerifierKind::Consistency
+                | VerifierKind::Judged
+                | VerifierKind::Quotation
+                | VerifierKind::Grounding
+                | VerifierKind::Speech
+                | VerifierKind::FinalNumber
+                | VerifierKind::LineCount => {}
+            }
+        }
+        all.to_vec()
+    }
+
+    #[test]
+    fn each_kind_is_made_by_exactly_the_maker_its_needs_name() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = SourceStore::new(&Workspace::at(&StateRoot::new(dir.path())));
+        for kind in every_kind() {
+            let made = [
+                (Needs::Nothing, plain_verifier(kind).is_some()),
+                (Needs::Evidence, evidence_verifier(kind, &store).is_some()),
+                (Needs::Runtime, runtime_verifier(kind, Vec::new()).is_some()),
+            ];
+            for (needs, is_made) in made {
+                assert_eq!(is_made, kind.needs() == needs, "{kind:?} by {needs:?}");
+            }
+        }
+    }
 }

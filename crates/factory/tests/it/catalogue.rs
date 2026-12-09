@@ -27,7 +27,7 @@ use splinter_core::factory::items::{ItemIndex, ITEMS_FILE};
 use splinter_factory::execute::{Models, Thinking};
 use splinter_factory::resolve::resolve;
 use splinter_factory::run::{fork, Factory, Services};
-use splinter_knowledge::tasks::verifiers::needs_a_run;
+use splinter_knowledge::tasks::verifiers::Needs;
 use sven_sdk::model::{CompletionRequest, Message, ModelProvider, ResponseEvent, ResponseStream};
 
 use crate::fakes::{FakeBackend, Outcome};
@@ -402,7 +402,11 @@ fn the_standard_catalogue_holds_the_code_graded_kinds_and_the_judged_ones_worth_
     for text in [text, template] {
         let catalogue = splinter_knowledge::tasks::catalogue_file::parse(&text).unwrap();
         for kind in catalogue.kinds() {
-            let run_only: Vec<_> = kind.verifiers.iter().filter(|v| needs_a_run(**v)).collect();
+            let run_only: Vec<_> = kind
+                .verifiers
+                .iter()
+                .filter(|v| v.needs() == Needs::Run)
+                .collect();
             assert!(run_only.is_empty(), "{}: {run_only:?}", kind.name);
         }
     }
