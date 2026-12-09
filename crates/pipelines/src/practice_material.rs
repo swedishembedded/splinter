@@ -16,8 +16,8 @@ use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
+use splinter_core::digest::Digest;
 
-use crate::bench::artifact::sha256_hex;
 use crate::episodes::EpisodeError;
 
 /// The practice manifest schema this reader understands.
@@ -187,7 +187,7 @@ impl Practice {
         }
         Ok(Self {
             dir: dir.to_path_buf(),
-            sha256: sha256_hex(&bytes),
+            sha256: Digest::sha256_of(&bytes).hex().to_owned(),
             manifest,
         })
     }

@@ -431,6 +431,7 @@ curriculum = "stages"
 describe = "stages"
 episodes = "stages"
 observed = "stages"
+practice_material = "stages"
 skill_library = "stages"
 solving = "stages"
 tasks = "stages"
@@ -543,11 +544,6 @@ why = "the controller: run executes what resolve pins and describe words, resolv
 crate = "splinter-pipelines"
 modules = ["absorb", "claims"]
 why = "the extract and gate stages run inside absorb, and claims names the absorb generation whose ledger they write (absorb::generation::Generation)"
-
-[[allow.module_cycle]]
-crate = "splinter-pipelines"
-modules = ["bench", "rl_build"]
-why = "the capability report scores a policy signal with the reward shaping's metric and fail ceiling, and reward shaping reads a task's naive floor from bench's practice material (PracticeFacts)"
 
 [[allow.module_cycle]]
 crate = "splinter-pipelines"

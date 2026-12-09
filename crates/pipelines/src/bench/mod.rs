@@ -34,7 +34,6 @@
 pub mod artifact;
 pub mod capabilities;
 pub mod diagnose;
-pub mod practice_material;
 pub mod score;
 pub mod split;
 

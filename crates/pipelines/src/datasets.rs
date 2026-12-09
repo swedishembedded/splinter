@@ -46,10 +46,10 @@ pub use request::{
 };
 pub use speech::{verify_speech, HeardRow, SpeechCheck, SpeechVerification};
 
-use crate::bench::practice_material::PracticeFacts;
 use crate::describe::{describe, Described};
 use crate::exam_seal;
 use crate::grouping::{assign_draws, assign_groups, part_families};
+use crate::practice_material::PracticeFacts;
 use crate::variants::refuse_variants;
 use splinter_eval::campaign::learning_signal::{
     Attempt as SignalAttempt, SignalReport, TaskSignal,

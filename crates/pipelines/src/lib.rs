@@ -101,6 +101,7 @@ pub mod objects;
 pub mod observed;
 pub mod policy_used;
 pub mod powered;
+pub mod practice_material;
 pub mod preflight;
 pub mod raft;
 pub mod rehearsal;
