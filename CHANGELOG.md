@@ -12,6 +12,9 @@ What is versioned: the `splinter` command line and its machine configuration fil
 
 ## [Unreleased]
 
+### Fixed (a controller kept running after its lease lapsed)
+- The lease heartbeat stopped silently at the first failed renewal, so a transient error let the lease lapse under a running controller, and a lease another controller took went unnoticed until the next write. A failed renewal is now tried again, sooner each time, until it succeeds or the lease lapses; a lease that lapsed or was taken stops the run with `RunError::LeaseLost` (what is committed stays, and a resume continues it).
+
 ### Fixed (a run on a loaded disk failed a stage with "database is locked")
 - The run state waited 5 s for another connection's write lock; a fully synchronised commit on a loaded disk holds it longer, and the stage that wrote next failed though nothing was wrong. It now waits up to a minute.
 

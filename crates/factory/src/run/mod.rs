@@ -209,6 +209,10 @@ pub enum RunError {
     /// The run was cancelled; what is committed stays.
     #[error("the run was cancelled; resume it to continue")]
     Cancelled,
+    /// The controller lost its lease, so it stopped rather than compute
+    /// beside another controller; what is committed stays.
+    #[error("the controller lost its lease ({0}); the run stopped, and a resume continues it")]
+    LeaseLost(String),
     /// The run started on another build, and its recipe pins revisions.
     #[error("the run started on another build, and its recipe pins its revisions (`revisions: pinned`); resume it with the build it started on, fork it, or start it with `revisions: mixed`:\n  {}", .0.join("\n  "))]
     RevisionsChanged(Vec<String>),
@@ -522,7 +526,10 @@ impl<'a> Factory<'a> {
             }
             other => other?,
         };
-        let heartbeat = Some(lease::Heartbeat::start(run, fence.clone(), lease_secs)?);
+        let heartbeat = lease::Heartbeat::start(run, fence.clone(), lease_secs)?;
+        // A computation stops once the lease is lost, as on a cancel.
+        let losses = heartbeat.losses();
+        let heartbeat = Some(heartbeat);
         let products = ProductStore::new(run, Box::new(SystemClock));
         products.recover()?;
         Ok(Self {
@@ -549,6 +556,7 @@ impl<'a> Factory<'a> {
             heartbeat,
             served,
         }
+        .with_cancel(move || losses.get().is_some())
         .with_cancel_file())
     }
 
@@ -602,6 +610,9 @@ impl<'a> Factory<'a> {
     }
 
     pub(crate) fn cancelled(&self) -> Result<(), RunError> {
+        if let Some(why) = self.heartbeat.as_ref().and_then(lease::Heartbeat::lost) {
+            return Err(RunError::LeaseLost(why.to_owned()));
+        }
         if (self.cancel)() {
             Err(RunError::Cancelled)
         } else {

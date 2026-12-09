@@ -175,7 +175,7 @@ impl Factory<'_> {
         if let Err(error) =
             produced.and_then(|()| write_json(&staging.path().join("stage.json"), identity))
         {
-            if !matches!(error, RunError::Cancelled) {
+            if !matches!(error, RunError::Cancelled | RunError::LeaseLost(_)) {
                 let failed = StageOutcome::Error(error.to_string());
                 self.state.transition(
                     &self.fence,

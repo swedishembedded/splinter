@@ -28,6 +28,9 @@ use splinter_factory::registry::{OperationSpec, Registry};
 use splinter_factory::resolve::{resolve_with, Resolved};
 use splinter_factory::run::{fork, Factory, RunError, Services};
 
+use splinter_core::clock::unix_now;
+use splinter_store::factory::runstate::RunState;
+
 use crate::fakes::{FakeBackend, Outcome as Trial};
 use crate::repo::{connections, Repo};
 
@@ -121,6 +124,10 @@ impl Execute for Upper {
         std::thread::sleep(std::time::Duration::from_millis(30));
         let begun = std::time::Instant::now();
         while log.held.load(Ordering::SeqCst) && begun.elapsed() < HELD_AT_MOST {
+            if (call.cancelled)() {
+                log.running.fetch_sub(1, Ordering::SeqCst);
+                return Err(format!("{name}: stopped"));
+            }
             std::thread::sleep(std::time::Duration::from_millis(10));
         }
         log.running.fetch_sub(1, Ordering::SeqCst);
@@ -407,6 +414,54 @@ fn a_stage_longer_than_the_lease_keeps_it_for_its_controller() {
             .expect("the first controller finishes its stage");
     });
     assert_eq!(log.calls().get("a.txt"), Some(&1));
+}
+
+/// A controller whose lease another controller took stops its run and says
+/// so, its stage stopped mid-item, rather than compute beside the other.
+#[test]
+fn a_controller_that_lost_its_lease_stops_its_run() {
+    let repo = Repo::new();
+    repo.write("books/a.txt", "alpha");
+    let log = Arc::new(Log::default());
+    log.held.store(true, Ordering::SeqCst);
+    let resolved = resolved(&repo, RECIPE, &log);
+    let dir = tempfile::tempdir().unwrap();
+    let backend = FakeBackend::with(Trial::Pass);
+    let services = Services {
+        backend: &backend,
+        trainer: None,
+        models: None,
+        variables: None,
+        online: None,
+        build: splinter_core::build::BuildInfo::this_executable(),
+    };
+    let stopped = std::thread::scope(|scope| {
+        let first = scope.spawn(|| {
+            Factory::open_leased(&resolved, dir.path(), services, "first:1", LEASE_SECS)?
+                .run()
+                .map(|_| ())
+        });
+        let begun = std::time::Instant::now();
+        while !log.calls().contains_key("a.txt") && begun.elapsed() < HELD_AT_MOST {
+            std::thread::sleep(std::time::Duration::from_millis(10));
+        }
+        RunState::open(dir.path())
+            .unwrap()
+            .take_over("thief:1", "first:1", 3600, unix_now())
+            .unwrap();
+        // The item stays held: only the controller noticing its lost lease
+        // ends the run.
+        let begun = std::time::Instant::now();
+        while !first.is_finished() && begun.elapsed() < HELD_AT_MOST {
+            std::thread::sleep(std::time::Duration::from_millis(10));
+        }
+        log.held.store(false, Ordering::SeqCst);
+        first.join().unwrap()
+    });
+    assert!(
+        matches!(&stopped, Err(RunError::LeaseLost(why)) if why.contains("another controller")),
+        "{stopped:?}"
+    );
 }
 
 #[test]

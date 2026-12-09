@@ -161,7 +161,7 @@ impl Factory<'_> {
             loop {
                 while failures.is_empty() && !cancelled && ledger.running.len() < bound {
                     if let Err(e) = self.cancelled() {
-                        debug_assert!(matches!(e, RunError::Cancelled));
+                        debug_assert!(matches!(e, RunError::Cancelled | RunError::LeaseLost(_)));
                         cancelled = true;
                         break;
                     }
@@ -230,7 +230,7 @@ impl Factory<'_> {
                         }
                         entries[index] = Some(entry);
                     }
-                    Err(RunError::Cancelled) => cancelled = true,
+                    Err(RunError::Cancelled | RunError::LeaseLost(_)) => cancelled = true,
                     Err(e) => failures.push((stages[index].key.clone(), e)),
                 }
             }
@@ -243,7 +243,8 @@ impl Factory<'_> {
             });
         }
         if cancelled {
-            return Err(RunError::Cancelled);
+            // The stop says why: a cancel, or the lease lost.
+            return Err(self.cancelled().err().unwrap_or(RunError::Cancelled));
         }
         let mut kept = Vec::new();
         for (entry, stage) in entries.into_iter().zip(stages) {
