@@ -20,6 +20,7 @@ use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
 use crate::codebook::VariableDoc;
+use crate::gates::normalize;
 
 /// What a model proposes for one variable.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
@@ -88,13 +89,6 @@ pub struct Admission {
     pub converted: Option<(f64, f64, f64)>,
 }
 
-fn normalised(s: &str) -> String {
-    s.split_whitespace()
-        .collect::<Vec<_>>()
-        .join(" ")
-        .to_lowercase()
-}
-
 /// Codebook meanings that say a code is not a measurement.
 fn not_a_measurement(meaning: &str) -> bool {
     let m = meaning.to_lowercase();
@@ -155,8 +149,7 @@ pub fn admit(
             p.concept
         ));
     }
-    if p.quote.trim().is_empty()
-        || !normalised(&variable.full_text()).contains(&normalised(&p.quote))
+    if p.quote.trim().is_empty() || !normalize(&variable.full_text()).contains(&normalize(&p.quote))
     {
         reasons.push(format!(
             "the quotation {:?} is not in the codebook entry",
