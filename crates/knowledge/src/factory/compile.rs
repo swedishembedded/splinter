@@ -25,7 +25,7 @@ use super::admission::{admit, AdmissionPolicy, AdmitError, Status};
 use super::host::Host;
 use super::objective::{classify_all, Classification, ObjectiveSpec};
 use super::plugin::{Knob, Plugin};
-use super::plugins::{REPOSITORY_BUGS, REPOSITORY_MUTANTS};
+use super::plugins::route;
 use super::store::{EnvironmentStore, StoreError};
 
 /// The most rungs a skill's difficulty ladder has.
@@ -42,10 +42,10 @@ pub enum CompileError {
     Store(#[from] StoreError),
 }
 
-/// The plugin named `id`, or the one that stands in for it when it is not
-/// available (the repository plugin falls back to the embedded library).
+/// The plugin named `id`, or the one its route names to stand in for it when
+/// it is not available.
 fn find_plugin<'a>(plugins: &'a [Box<dyn Plugin>], id: &str) -> Option<&'a dyn Plugin> {
-    let stand_in = (id == REPOSITORY_MUTANTS).then_some(REPOSITORY_BUGS);
+    let stand_in = route(id).and_then(|r| r.stand_in);
     plugins
         .iter()
         .find(|p| p.id() == id)
@@ -257,6 +257,16 @@ mod tests {
             doc: "",
         },
     ];
+
+    #[test]
+    fn a_plugin_that_is_not_available_is_stood_in_for_by_the_one_its_route_names() {
+        use crate::factory::plugins::{builtin, REPOSITORY_BUGS, REPOSITORY_MUTANTS};
+        // The built-in plugins have no directory of real projects.
+        let plugins = builtin();
+        let found = find_plugin(&plugins, REPOSITORY_MUTANTS).map(|p| p.id());
+        assert_eq!(found, Some(REPOSITORY_BUGS));
+        assert!(find_plugin(&plugins, "no-such-plugin").is_none());
+    }
 
     #[test]
     fn a_ladder_runs_from_the_lowest_to_the_highest_setting_and_one_rung_is_the_default() {

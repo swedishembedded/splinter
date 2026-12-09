@@ -45,11 +45,34 @@ use crate::factory::plugin::{
 };
 
 use super::db_tools::{SCHEMA_SQL, TOOLS_PY, VERIFY_PY};
-use super::DB_WORKFLOW;
+use super::{Route, DB_WORKFLOW};
 
 /// The plugin's version. Any change to the schema, the tool, the verifier,
 /// the generator or the instruction text is a new version.
 pub const VERSION: &str = "3";
+
+/// Stateful tool use: the system's final state is the oracle.
+pub const ROUTE: Route = Route {
+    plugin: DB_WORKFLOW,
+    variant: None,
+    words: &[
+        "database",
+        "sql",
+        "workflow",
+        "tool use",
+        "tool-use",
+        "orders",
+        "inventory",
+        "ticket",
+        "booking",
+        "crm",
+        "api call",
+    ],
+    needs_sources: false,
+    skill: "stateful tool use",
+    oracle: "the final state of the system is diffed against the expected state",
+    stand_in: None,
+};
 
 const KNOBS: &[Knob] = &[
     Knob {

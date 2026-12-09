@@ -52,11 +52,32 @@ use crate::factory::plugin::{
     fault_novelty_text, resolve_difficulty, InstanceRequest, Knob, Plugin, PluginError, Reference,
 };
 
-use super::REPOSITORY_MUTANTS;
+use super::{Route, REPOSITORY_BUGS, REPOSITORY_MUTANTS};
 
 /// The plugin's version. Any change to the mutation choice, the validation,
 /// the symptoms, the verifier or the instruction text is a new version.
 pub const VERSION: &str = "2";
+
+/// Repository skills: the project's own tests are the oracle. Without the
+/// directory of real projects, the embedded library stands in.
+pub const ROUTE: Route = Route {
+    plugin: REPOSITORY_MUTANTS,
+    variant: None,
+    words: &[
+        "repository",
+        "codebase",
+        "failing test",
+        "bug fix",
+        "fix the bug",
+        "refactor",
+        "pull request",
+        "regression",
+    ],
+    needs_sources: false,
+    skill: "repository skill",
+    oracle: "the project's own tests are the oracle",
+    stand_in: Some(REPOSITORY_BUGS),
+};
 
 /// The repositories trained on, and the ones kept for dev. They never share
 /// one: a dev instance is a project the policy never practised on.

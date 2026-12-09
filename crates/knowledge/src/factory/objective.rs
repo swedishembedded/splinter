@@ -20,10 +20,7 @@
 use serde::{Deserialize, Serialize};
 use splinter_core::verifiability::VerifierClass;
 
-use super::plugins::{
-    DB_WORKFLOW, DOCUMENT_QUESTIONS, FIRMWARE_EMULATOR, PROGRAM_OUTPUT_LUA, PROGRAM_OUTPUT_PYTHON,
-    REPOSITORY_MUTANTS,
-};
+use super::plugins::ROUTES;
 
 /// How much the factory may build.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -119,14 +116,12 @@ fn mentions(text: &str, stems: &[&str]) -> Option<String> {
 ///    has no program that can grade it: a person's own evidence when the
 ///    constraints say real ratings or users exist, a judge model when they
 ///    say a calibration set does, otherwise a proxy.
-/// 2. Firmware and emulated hardware: the emulator is the oracle.
-/// 3. A repository with tests: the tests are the oracle.
-/// 4. A stateful workflow over a database or an API: the final state is.
-/// 5. Questions about a document, when a source is given: the source's own
-///    text is.
-/// 6. A program whose output is to be predicted or computed: the
-///    interpreter is.
-/// 7. Anything else is a proxy: writing quality and the like can be rubric
+/// 2. The plugins' routes, in [`ROUTES`]' order: the first whose words the
+///    skill mentions builds it, its own oracle establishing the reward
+///    (firmware and the emulator, a repository and its tests, a stateful
+///    workflow and its final state, a document's questions and its text when
+///    a source is given, a program's output and its interpreter).
+/// 3. Anything else is a proxy: writing quality and the like can be rubric
 ///    graded, but nothing here can say the rubric measures the skill.
 #[must_use]
 pub fn classify(skill: &str, spec: &ObjectiveSpec) -> Classification {
@@ -197,115 +192,30 @@ pub fn classify(skill: &str, spec: &ObjectiveSpec) -> Classification {
             ),
         );
     }
-    if let Some(word) = mentions(
-        &skill_lower,
-        &[
-            "firmware",
-            "microcontroller",
-            "emulator",
-            "peripheral",
-            "interrupt",
-            "uart",
-            "zephyr",
-            "register map",
-        ],
-    ) {
-        return decide(
-            VerifierClass::Objective,
-            Some(FIRMWARE_EMULATOR),
-            format!("embedded skill (\"{word}\"): the emulator's observable state is the oracle"),
-        );
-    }
-    if let Some(word) = mentions(
-        &skill_lower,
-        &[
-            "repository",
-            "codebase",
-            "failing test",
-            "bug fix",
-            "fix the bug",
-            "refactor",
-            "pull request",
-            "regression",
-        ],
-    ) {
-        return decide(
-            VerifierClass::Objective,
-            Some(REPOSITORY_MUTANTS),
-            format!("repository skill (\"{word}\"): the project's own tests are the oracle"),
-        );
-    }
-    if let Some(word) = mentions(
-        &skill_lower,
-        &[
-            "database",
-            "sql",
-            "workflow",
-            "tool use",
-            "tool-use",
-            "orders",
-            "inventory",
-            "ticket",
-            "booking",
-            "crm",
-            "api call",
-        ],
-    ) {
-        return decide(
-            VerifierClass::Objective,
-            Some(DB_WORKFLOW),
-            format!("stateful tool use (\"{word}\"): the final state of the system is diffed against the expected state"),
-        );
-    }
-    if !spec.sources.is_empty() {
-        if let Some(word) = mentions(
-            &skill_lower,
-            &[
-                "document",
-                "manual",
-                "datasheet",
-                "specification",
-                "policy",
-                "report",
-                "answer questions",
-                "question",
-            ],
-        ) {
-            return decide(
-                VerifierClass::Objective,
-                Some(DOCUMENT_QUESTIONS),
-                format!("document skill (\"{word}\") with {} source(s): the source's own text grounds each reference", spec.sources.len()),
-            );
+    for route in ROUTES {
+        if route.needs_sources && spec.sources.is_empty() {
+            continue;
         }
-    }
-    if let Some(word) = mentions(
-        &skill_lower,
-        &[
-            "predict the output",
-            "program output",
-            "what does this code print",
-            "what this program prints",
-            "trace",
-            "interpreter",
-            "execute",
-            "arithmetic",
-            "evaluate",
-            "compute",
-            "lua",
-            "python",
-        ],
-    ) {
-        let plugin = if skill_lower.contains("lua") || constraints.contains("lua") {
-            PROGRAM_OUTPUT_LUA
+        let Some(word) = mentions(&skill_lower, route.words) else {
+            continue;
+        };
+        let plugin = match route.variant {
+            Some((marker, other))
+                if skill_lower.contains(marker) || constraints.contains(marker) =>
+            {
+                other
+            }
+            _ => route.plugin,
+        };
+        let sources = if route.needs_sources {
+            format!(" with {} source(s)", spec.sources.len())
         } else {
-            PROGRAM_OUTPUT_PYTHON
+            String::new()
         };
         return decide(
             VerifierClass::Objective,
             Some(plugin),
-            format!(
-                "program skill (\"{word}\"): running the program in its interpreter is the oracle"
-            ),
+            format!("{} (\"{word}\"){sources}: {}", route.skill, route.oracle),
         );
     }
     decide(
@@ -327,6 +237,10 @@ pub fn classify_all(spec: &ObjectiveSpec) -> Vec<Classification> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::factory::plugins::{
+        DB_WORKFLOW, DOCUMENT_QUESTIONS, FIRMWARE_EMULATOR, PROGRAM_OUTPUT_LUA,
+        PROGRAM_OUTPUT_PYTHON, REPOSITORY_MUTANTS,
+    };
 
     fn spec(text: &str, sources: &[&str], constraints: &[&str]) -> ObjectiveSpec {
         ObjectiveSpec {
@@ -381,6 +295,37 @@ mod tests {
             let found = classify(skill, &objective);
             assert_eq!(found.plugin.as_deref(), Some(plugin), "{skill}");
         }
+    }
+
+    #[test]
+    fn each_plugin_skill_states_the_word_and_oracle_it_was_routed_by() {
+        let objective = spec(
+            "",
+            &["manual.md", "errata.md"],
+            &["the programs are in Lua"],
+        );
+        let found: Vec<(Option<String>, String)> = [
+            "Configure a UART peripheral in firmware",
+            "Fix a failing test in a repository",
+            "Handle customer orders in the inventory database",
+            "Answer questions about the manual",
+            "Evaluate arithmetic expressions",
+        ]
+        .iter()
+        .map(|skill| {
+            let c = classify(skill, &objective);
+            (c.plugin, c.reasons.join(" | "))
+        })
+        .collect();
+        let expected = [
+            (FIRMWARE_EMULATOR, "embedded skill (\"firmware\"): the emulator's observable state is the oracle"),
+            (REPOSITORY_MUTANTS, "repository skill (\"repository\"): the project's own tests are the oracle"),
+            (DB_WORKFLOW, "stateful tool use (\"database\"): the final state of the system is diffed against the expected state"),
+            (DOCUMENT_QUESTIONS, "document skill (\"manual\") with 2 source(s): the source's own text grounds each reference"),
+            (PROGRAM_OUTPUT_LUA, "program skill (\"arithmetic\"): running the program in its interpreter is the oracle"),
+        ]
+        .map(|(plugin, why)| (Some(plugin.to_string()), why.to_string()));
+        assert_eq!(found, expected);
     }
 
     #[test]

@@ -47,11 +47,31 @@ use crate::factory::plugin::{
     resolve_difficulty, InstanceRequest, Knob, Plugin, PluginError, Reference,
 };
 
-use super::FIRMWARE_EMULATOR;
+use super::{Route, FIRMWARE_EMULATOR};
 
 /// The plugin's version. Any change to the firmware, the model, the mutation
 /// choice, the verifier or the instruction text is a new version.
 pub const VERSION: &str = "2";
+
+/// Embedded skills: the emulator's observable state is the oracle.
+pub const ROUTE: Route = Route {
+    plugin: FIRMWARE_EMULATOR,
+    variant: None,
+    words: &[
+        "firmware",
+        "microcontroller",
+        "emulator",
+        "peripheral",
+        "interrupt",
+        "uart",
+        "zephyr",
+        "register map",
+    ],
+    needs_sources: false,
+    skill: "embedded skill",
+    oracle: "the emulator's observable state is the oracle",
+    stand_in: None,
+};
 
 /// The modules train faults are injected into.
 pub const TRAIN_MODULES: [&str; 3] = ["crc", "ring", "fixed"];

@@ -41,11 +41,36 @@ use crate::factory::folder::Folder;
 use crate::factory::host::Host;
 use crate::factory::plugin::{resolve_difficulty, InstanceRequest, Knob, Plugin, PluginError};
 
-use super::{PROGRAM_OUTPUT_LUA, PROGRAM_OUTPUT_PYTHON};
+use super::{Route, PROGRAM_OUTPUT_LUA, PROGRAM_OUTPUT_PYTHON};
 
 /// The plugin's version. Any change to the generator, the renderings, the
 /// verifier script or the instruction text is a new version.
 pub const VERSION: &str = "1";
+
+/// Programs whose output is predicted or computed: the interpreter is the
+/// oracle; Python unless the skill or the constraints say Lua.
+pub const ROUTE: Route = Route {
+    plugin: PROGRAM_OUTPUT_PYTHON,
+    variant: Some(("lua", PROGRAM_OUTPUT_LUA)),
+    words: &[
+        "predict the output",
+        "program output",
+        "what does this code print",
+        "what this program prints",
+        "trace",
+        "interpreter",
+        "execute",
+        "arithmetic",
+        "evaluate",
+        "compute",
+        "lua",
+        "python",
+    ],
+    needs_sources: false,
+    skill: "program skill",
+    oracle: "running the program in its interpreter is the oracle",
+    stand_in: None,
+};
 
 const KNOBS: &[Knob] = &[
     Knob { name: "blocks", min: 1, max: 6, default: 2, doc: "how many parts the program has" },

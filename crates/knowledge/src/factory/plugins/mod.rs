@@ -36,6 +36,47 @@ use std::path::PathBuf;
 use super::host::Host;
 use super::plugin::Plugin;
 
+/// How a skill is routed to a plugin: the words in it that call for the
+/// plugin, and what the classification says of it. Each plugin states its
+/// own, beside its generator; [`ROUTES`] orders them.
+#[derive(Debug)]
+pub struct Route {
+    /// The plugin a matching skill is built by.
+    pub plugin: &'static str,
+    /// A word and another plugin built instead when the skill or the
+    /// constraints mention that word (a language the plugin comes in).
+    pub variant: Option<(&'static str, &'static str)>,
+    /// Words (or stems) of a skill that call for the plugin.
+    pub words: &'static [&'static str],
+    /// Whether the plugin builds from the objective's sources, so it is
+    /// chosen only when a source is given.
+    pub needs_sources: bool,
+    /// The kind of skill, as the reason names it.
+    pub skill: &'static str,
+    /// What establishes the reward, as the reason says it.
+    pub oracle: &'static str,
+    /// The plugin built instead when this one is not available.
+    pub stand_in: Option<&'static str>,
+}
+
+/// The plugins' routes, in the order a skill is tried against them: the
+/// first whose words the skill mentions builds it.
+pub const ROUTES: [&Route; 5] = [
+    &firmware_emulator::ROUTE,
+    &repository_mutants::ROUTE,
+    &db_workflow::ROUTE,
+    &document_questions::ROUTE,
+    &program_output::ROUTE,
+];
+
+/// The route of the plugin `id`; `None` for a plugin no skill is routed to.
+#[must_use]
+pub fn route(id: &str) -> Option<&'static Route> {
+    ROUTES
+        .into_iter()
+        .find(|r| r.plugin == id || r.variant.is_some_and(|(_, other)| other == id))
+}
+
 /// Predict the output of Lua 5.1 programs.
 pub const PROGRAM_OUTPUT_LUA: &str = "program-output-lua";
 /// Predict the output of Python 3 programs.

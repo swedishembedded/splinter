@@ -47,11 +47,32 @@ use crate::factory::folder::Folder;
 use crate::factory::plugin::{resolve_difficulty, InstanceRequest, Knob, Plugin, PluginError};
 use crate::goal::facts::{Fact, FactExtractor, Form, PatternFacts};
 
-use super::DOCUMENT_QUESTIONS;
+use super::{Route, DOCUMENT_QUESTIONS};
 
 /// The plugin's version. Any change to the question compilation, the check or
 /// the instruction text is a new version.
 pub const VERSION: &str = "1";
+
+/// Questions about a document, when a source is given: its own text grounds
+/// each reference.
+pub const ROUTE: Route = Route {
+    plugin: DOCUMENT_QUESTIONS,
+    variant: None,
+    words: &[
+        "document",
+        "manual",
+        "datasheet",
+        "specification",
+        "policy",
+        "report",
+        "answer questions",
+        "question",
+    ],
+    needs_sources: true,
+    skill: "document skill",
+    oracle: "the source's own text grounds each reference",
+    stand_in: None,
+};
 
 const KNOBS: &[Knob] = &[
     Knob {
