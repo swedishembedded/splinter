@@ -345,7 +345,7 @@ impl ExperienceStore {
         let entity = self
             .workspace
             .find(EXPERIENCE_SET, &id.0)?
-            .ok_or_else(|| StoreError::UnknownSet(id.clone()))?;
+            .ok_or_else(|| StoreError::UnknownSet(id.0.clone()))?;
         let set: ExperienceSet = serde_json::from_value(entity.value)
             .map_err(|e| undecodable(format!("experience set {id}"), e))?;
         let bytes = canonical_json(&set).map_err(|source| StoreError::Serialize {

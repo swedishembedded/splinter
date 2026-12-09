@@ -7,8 +7,6 @@
 
 use std::path::PathBuf;
 
-use crate::experiences::SetId;
-use crate::tasks::TaskSetId;
 use splinter_core::digest::Digest;
 use splinter_core::experience::{ExperienceError, ExperienceId};
 use splinter_core::source::{SourceError, SourceId};
@@ -33,18 +31,18 @@ pub enum StoreError {
     /// The store holds no experience with this id.
     #[error("no experience {0} in the store")]
     UnknownExperience(ExperienceId),
-    /// The store holds no set with this id.
+    /// The store holds no experience set with this address.
     #[error("no experience set {0} in the store")]
-    UnknownSet(SetId),
+    UnknownSet(Digest),
     /// The store holds no source with this id.
     #[error("no source {0} in the store")]
     UnknownSource(SourceId),
     /// The store holds no task with this id.
     #[error("no task {0} in the store")]
     UnknownTask(Digest),
-    /// The store holds no task set with this id.
+    /// The store holds no task set with this address.
     #[error("no task set {0} in the store")]
-    UnknownTaskSet(TaskSetId),
+    UnknownTaskSet(Digest),
     /// The store holds no claim set with this address.
     #[error("no claim set {0} in the store")]
     UnknownClaimSet(Digest),

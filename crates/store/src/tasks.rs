@@ -202,7 +202,7 @@ impl TaskStore {
         let entity = self
             .workspace
             .find(TASK_SET, &id.0)?
-            .ok_or_else(|| StoreError::UnknownTaskSet(id.clone()))?;
+            .ok_or_else(|| StoreError::UnknownTaskSet(id.0.clone()))?;
         let set: TaskSet =
             serde_json::from_value(entity.value).map_err(|e| StoreError::UndecodableObject {
                 what: format!("task set {id}"),
