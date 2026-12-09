@@ -171,6 +171,20 @@ pub struct Candidate {
 }
 
 impl Candidate {
+    /// The datasets that made this candidate and everything it continues.
+    pub(crate) fn datasets_trained_on(
+        &self,
+        ctx: &Context,
+    ) -> Result<Vec<DatasetId>, OrchestratorError> {
+        let mut datasets = self.datasets.clone();
+        if let Some(parent) = &self.parent {
+            for release in ctx.releases().lineage(parent)? {
+                datasets.extend(release.manifest.datasets);
+            }
+        }
+        Ok(datasets)
+    }
+
     /// The adapter file of `checkpoint`.
     pub fn checkpoint_adapter(
         &self,

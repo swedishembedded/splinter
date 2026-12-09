@@ -80,7 +80,7 @@ pub fn training_corpus(ctx: &Context, candidate: &str) -> Result<Corpus, Orchest
         train: bool,
     }
     let trained = load_candidate(ctx, candidate)?;
-    let datasets = super::datasets_trained_on(ctx, &trained)?;
+    let datasets = trained.datasets_trained_on(ctx)?;
     let mut texts: Vec<String> = Vec::new();
     for id in &datasets {
         let stored = ctx.datasets().get(id)?;

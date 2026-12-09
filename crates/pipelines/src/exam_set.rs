@@ -90,6 +90,15 @@ pub enum Role {
     Dev,
 }
 
+/// The base: the policy base asked under the default prompt.
+pub const BASE: &str = "base";
+/// The base told what the candidate was trained to be.
+pub const PROMPTED: &str = "prompted";
+/// The candidate asked under the default prompt.
+pub const CANDIDATE: &str = "candidate";
+/// The candidate asked under the prompt it was trained under.
+pub const PERSONA: &str = "candidate-persona";
+
 /// The comparison an exam is decided on, fixed before any model is put to it.
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
 pub struct Primary {
@@ -106,8 +115,8 @@ pub struct Primary {
 impl Default for Primary {
     fn default() -> Self {
         Self {
-            first: crate::powered::PERSONA.into(),
-            second: crate::powered::PROMPTED.into(),
+            first: PERSONA.into(),
+            second: PROMPTED.into(),
             endpoint: "share of tasks judged right on the greedy answer".into(),
         }
     }
@@ -447,10 +456,7 @@ pub fn build(ctx: &Context, request: &NewExam<'_>) -> Result<ExamBuilt, Orchestr
     }
     let mut touched_by = Vec::new();
     for candidate in request.not_trained_by {
-        touched_by.extend(crate::powered::datasets_trained_on(
-            ctx,
-            &crate::train::load_candidate(ctx, candidate)?,
-        )?);
+        touched_by.extend(crate::train::load_candidate(ctx, candidate)?.datasets_trained_on(ctx)?);
     }
     let reservation = reserve(
         ctx,

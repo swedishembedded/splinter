@@ -54,11 +54,12 @@ use splinter_eval::verifiers::Verifier;
 
 use crate::exam::{calibrate_judge, JudgeTrust};
 use crate::exam_set::{ExamSet, ExamTask};
+pub use crate::exam_set::{BASE, CANDIDATE, PERSONA, PROMPTED};
 use crate::grouping::groups_of;
 use crate::judging::{hard_controls, reference};
 use crate::release::probe::{answer_many, greedy};
 use crate::reserve::touched_blobs;
-use crate::train::{load_candidate, Candidate};
+use crate::train::load_candidate;
 use crate::verify::grounding_verifier;
 use analysis::{compare, summarise, Answer, ArmSummary, Comparison, TaskRecord};
 use splinter_core::model_ref::ModelRef;
@@ -69,15 +70,6 @@ use splinter_orchestrator::error::OrchestratorError;
 use splinter_orchestrator::model_ref::arm as arm_ref;
 use splinter_orchestrator::roles::assignments;
 use splinter_store::artifacts::ArtifactSpec;
-
-/// The base: the policy base asked under the default prompt.
-pub const BASE: &str = "base";
-/// The base told what the candidate was trained to be.
-pub const PROMPTED: &str = "prompted";
-/// The candidate asked under the default prompt.
-pub const CANDIDATE: &str = "candidate";
-/// The candidate asked under the prompt it was trained under.
-pub const PERSONA: &str = "candidate-persona";
 
 /// Answers per task per arm when none is named: the greedy one and two
 /// sampled.
@@ -222,20 +214,6 @@ fn prompt_name(system: Option<&str>, goal: Option<&str>) -> String {
     }
 }
 
-/// The datasets that made `candidate` and everything it continues.
-pub(crate) fn datasets_trained_on(
-    ctx: &Context,
-    candidate: &Candidate,
-) -> Result<Vec<DatasetId>, OrchestratorError> {
-    let mut datasets = candidate.datasets.clone();
-    if let Some(parent) = &candidate.parent {
-        for release in ctx.releases().lineage(parent)? {
-            datasets.extend(release.manifest.datasets);
-        }
-    }
-    Ok(datasets)
-}
-
 /// The text parts of the exam's sources that some dataset trained on prints,
 /// in whole or in part, and which of `tasks` were written from them: what a
 /// model trained on `datasets` has seen. Overlap is the rule that groups two
@@ -363,12 +341,8 @@ pub fn run(ctx: &Context, request: &PoweredRequest<'_>) -> Result<Powered, Orche
         .iter()
         .map(|t| store.get(&t.task))
         .collect::<Result<_, _>>()?;
-    let (seen_parts, seen) = seen_text(
-        ctx,
-        request.exam,
-        &all,
-        &datasets_trained_on(ctx, &trained)?,
-    )?;
+    let (seen_parts, seen) =
+        seen_text(ctx, request.exam, &all, &trained.datasets_trained_on(ctx)?)?;
     let families_trained_on = request
         .exam
         .tasks
