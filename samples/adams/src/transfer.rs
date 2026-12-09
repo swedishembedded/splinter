@@ -21,11 +21,10 @@ use std::sync::Arc;
 use splinter_sdk::measure::verifiers::quotation::TextIndex;
 
 use crate::curate::Document;
-use crate::domains::{self, Job};
 use crate::helper::Helper;
 use crate::principles::Principle;
 use crate::respond::{self, Answer};
-use crate::scenario::{self, Case, Scenario};
+use crate::scenario::{self, Case, Job, Scenario};
 
 /// Attempts a principle gets before the run stops asking about it.
 pub const MAX_ATTEMPTS: usize = 2;
@@ -128,7 +127,7 @@ pub fn run_all(
         .iter()
         .zip(&cases)
         .flat_map(|(p, (_, case))| {
-            domains::jobs(&p.id, *case, variants)
+            scenario::jobs(&p.id, *case, variants)
                 .into_iter()
                 .map(move |job| (p, job))
         })
@@ -296,7 +295,7 @@ mod tests {
         let ps = clear_only();
         let planned: Vec<(&Principle, Job)> = ps
             .iter()
-            .map(|p| (p, domains::jobs(&p.id, Case::Clear, 1)[0]))
+            .map(|p| (p, scenario::jobs(&p.id, Case::Clear, 1)[0]))
             .collect();
         let done = |id: &str, failed: bool| Result {
             principle_id: id.into(),
@@ -322,7 +321,7 @@ mod tests {
     #[test]
     fn a_principles_first_scenario_being_done_does_not_finish_its_others() {
         let ps = clear_only();
-        let planned: Vec<(&Principle, Job)> = domains::jobs(&ps[0].id, Case::Clear, 3)
+        let planned: Vec<(&Principle, Job)> = scenario::jobs(&ps[0].id, Case::Clear, 3)
             .into_iter()
             .map(|job| (&ps[0], job))
             .collect();

@@ -668,11 +668,6 @@ why = "absorb runs the extract and gate stages, and the claims ledger report say
 
 [[allow.module_cycle]]
 crate = "splinter-adams"
-modules = ["domains", "scenario"]
-why = "a domain lists its jobs as scenario cases, and a drafted scenario is held to its domain"
-
-[[allow.module_cycle]]
-crate = "splinter-adams"
 modules = ["judge", "reconstruct"]
 why = "the judge scores how much of a reconstruction's briefing a reply covers, and reconstruct reports that coverage with the judge's share and calibration"
 
