@@ -211,6 +211,12 @@ impl SourceText {
         self
     }
 
+    /// The whole text of the part.
+    #[must_use]
+    pub fn text(&self) -> &str {
+        &self.text
+    }
+
     /// The part the text is.
     #[must_use]
     pub fn part(&self) -> &PartRef {

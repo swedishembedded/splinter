@@ -95,13 +95,21 @@ a partial pass covers them in are `Part::is_text` and
 `sections::section_at`. What a verifier kind is made from is
 `VerifierKind::needs`, which pipelines' verify and the factory's grading
 dispatch on. `crates/knowledge/tests/it/source_text_golden.rs` pins what
-every reader makes of the same sources. Left: `pipelines/src/{ask,
-exam_set,reserve}.rs` and splinter-data's cpt and voice views still read
-a part's bytes themselves (data sits below knowledge); the media type of
-a file by its name is decided twice (`capture`, case-insensitive, and
-`corpus`, case-sensitive: one rule would re-section `.MD` corpus
-documents); a factory plugin's routing words live in `objective.rs`, not
-with the plugin.
+every reader makes of the same sources; `ask` shows a source through
+it too. Readers that stay their own, by design: splinter-data's views
+(cpt, voice, retrieval) share `views::source_text`, which maps a part to
+an exclusion and sits below knowledge; `exam_set` bundles every part and
+refuses one that is not text; `reserve` and `grouping` read content by
+digest across sources, not a part of one. A core-level reader would hold
+no store and none of their policies. The media type of a file by its name
+is decided twice on purpose: `capture` ignores the extension's case,
+`corpus` does not, and one rule would re-section `.MD` corpus documents
+and change their digests. An origin's locator is `Origin::locator`. A
+factory plugin states the skills routed to it (`plugins::Route`, ordered
+by `plugins::ROUTES`) and its stand-in: a routed plugin is its module and
+four lines of `plugins/mod.rs` (id, `builtin_with`, doc row, `ROUTES`),
+where it was also an import, a rule and a doc line in `objective.rs` and,
+with a stand-in, `compile.rs`.
 
 ## Not started (outside this release)
 

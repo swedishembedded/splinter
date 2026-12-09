@@ -6,7 +6,7 @@
 //! `--open-book` the named source's text is shown before the question, as
 //! a teacher is shown a task's grounding material
 //! ([`splinter_agent::solve::open_book_prompt`]), each part under what the
-//! source is ([`SourceIdentity::label`]): output captured from a command
+//! source is ([`splinter_knowledge::source_text::SourceIdentity::label`]): output captured from a command
 //! says nothing of which program printed it.
 //!
 //! With retrieval ([`ask_retrieving`]) the model is shown instead the few
@@ -25,7 +25,7 @@ use splinter_agent::solve::{open_book_prompt, solve, SolveOptions};
 use splinter_core::experience::{Environment, Task};
 use splinter_core::source::SourceId;
 use splinter_knowledge::retrieve::Embedder;
-use splinter_knowledge::source_text::SourceIdentity;
+use splinter_knowledge::source_text::SourceText;
 use splinter_sandbox::ResolvedEnvironment;
 
 use crate::retrieval::{library_of, Rerank, Retrieval};
@@ -238,10 +238,10 @@ fn material(ctx: &Context, id: &SourceId) -> Result<Vec<String>, OrchestratorErr
     let mut parts = Vec::new();
     let mut bytes_shown = 0;
     for part in source.text_parts() {
-        let bytes = store.read_blob(&part.content)?;
-        let text = String::from_utf8_lossy(&bytes);
-        let identity = SourceIdentity::of(&source.origin, &part.name, &text, &part.media_type);
-        let piece = format!("--- {} ---\n{text}", identity.label());
+        let Some(text) = SourceText::read(&store, &source, part)? else {
+            continue;
+        };
+        let piece = format!("--- {} ---\n{}", text.identity().label(), text.text());
         bytes_shown += piece.len();
         if bytes_shown > MAX_OPEN_BOOK_BYTES {
             return Err(OrchestratorError::Refused(format!(
