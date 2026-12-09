@@ -136,7 +136,7 @@ fn a_mixed_dataset_records_the_seed_that_picked_its_subjects_and_rebuilds_from_i
         )
         .unwrap();
         let manifest = ctx.datasets().get(&built.dataset).unwrap().manifest;
-        (built.dataset, manifest.strip)
+        (built.dataset, manifest.report.strip)
     };
     let (dataset, strip) = built(FIRST);
     assert!(matches!(strip, Some(Strip::Mix { seed, .. }) if seed == FIRST.value()));

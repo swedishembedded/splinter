@@ -156,7 +156,10 @@ fn keeping_it_learns_it_and_the_manifest_names_the_policy() {
         let manifest: Manifest =
             serde_json::from_slice(&std::fs::read(manifest_path(&path)).unwrap()).unwrap();
         assert_eq!(
-            manifest.curation.map(|c| serde_json::to_value(c).unwrap()),
+            manifest
+                .report
+                .curation
+                .map(|c| serde_json::to_value(c).unwrap()),
             recorded
         );
     }

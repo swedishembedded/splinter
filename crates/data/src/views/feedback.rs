@@ -180,7 +180,7 @@ impl View for Feedback {
             Some(self.rendering.strip.clone()),
             Some(self.min_strength),
         );
-        projection.curation = self.rendering.history.recorded();
+        projection.report.curation = self.rendering.history.recorded();
         let mut tokenizer: Option<String> = None;
         let (mut desirable, mut undesirable) = (0, 0);
         for entry in corpus.entries() {
@@ -214,7 +214,7 @@ impl View for Feedback {
             }
             projection.push(body, Provenance::of(vec![entry.id.clone()]));
         }
-        projection.feedback = Some(FeedbackBalance::of(desirable, undesirable));
+        projection.report.feedback = Some(FeedbackBalance::of(desirable, undesirable));
         Ok(projection)
     }
 }

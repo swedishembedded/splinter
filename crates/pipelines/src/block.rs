@@ -171,7 +171,7 @@ fn trainer_measure<'b>(
         brain,
         base,
         thinking,
-        projection.packed,
+        projection.report.packed,
     ))
 }
 

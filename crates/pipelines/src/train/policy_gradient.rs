@@ -56,7 +56,7 @@ pub(super) fn train(
         seed: plan.seed,
         max_block: plan.tuning.max_block,
         thinking: carries_reasoning(&train)?,
-        pack_answers: plan.datasets.iter().all(|d| d.manifest.packed),
+        pack_answers: plan.datasets.iter().all(|d| d.manifest.report.packed),
         options: PolicyGradientOptions {
             advantage_norm: advantage.map(|(norm, _)| norm),
             advantage_floor: advantage.map(|(_, floor)| floor),
@@ -76,7 +76,7 @@ fn datasets_advantage(
     let kinds: Vec<(String, AdvantageKind)> = plan
         .datasets
         .iter()
-        .filter_map(|d| d.manifest.advantage.map(|k| (d.id.to_string(), k)))
+        .filter_map(|d| d.manifest.report.advantage.map(|k| (d.id.to_string(), k)))
         .collect();
     let read = |k: &AdvantageKind| (k.norm(), k.floor());
     let first = kinds.first().map(|(_, k)| read(k));
@@ -184,7 +184,7 @@ mod tests {
         let mut projection =
             Projection::new("policy-gradient", Objective::PolicyGradient, None, None);
         projection.records = vec![record(1.0, "0"), record(0.0, "1")];
-        projection.advantage = kind;
+        projection.report.advantage = kind;
         let path = dir.join(format!("{name}.jsonl"));
         splinter_data::write_dataset(&path, &projection, &Unchecked).unwrap();
         let manifest: Manifest = serde_json::from_str(

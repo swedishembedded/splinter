@@ -202,9 +202,9 @@ pub fn assemble(
     records.extend(held_out);
     let mut projection = Projection {
         records,
-        terms: source_terms(ctx, sessions.iter())?,
         ..Projection::new(VIEW, Objective::Sft, None, None)
     };
+    projection.report.terms = source_terms(ctx, sessions.iter())?;
     if let Some(prompt) = system {
         projection = projection.with_system_prompt(prompt);
     }

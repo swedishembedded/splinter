@@ -12,6 +12,9 @@ What is versioned: the `splinter` command line and its machine configuration fil
 
 ## [Unreleased]
 
+### Changed (BREAKING, SDK: what a projection states about its records is one `ProjectionReport`)
+- `splinter_sdk::data::Projection` and `Manifest` hold what a view applied and found (strip, minimum strength, groups, advantage, tokens, system prompt, packed, outcome-verified, terms, curation, pass curation, over-length penalty, partial credit, pairing, feedback) in one `ProjectionReport` field, `report`, which the manifest records as it is; a new fact is one field instead of four edits in two files. The manifest's bytes, and so every dataset's id, are unchanged. **Migration**: `projection.packed` is `projection.report.packed`, `manifest.terms` is `manifest.report.terms`, and so on.
+
 ### Fixed (a database workflow environment failed to reset on a loaded machine)
 - The `db-workflow` environment's reset rebuilt `shop.db` one statement per transaction (51 for a small instance), each synced to disk; on a loaded disk that outlasted the host's 60-second limit, so admission and every attempt on the environment failed with a killed reset. The reset is now one transaction. The plugin's version is 3: environments built by version 2 are built again.
 

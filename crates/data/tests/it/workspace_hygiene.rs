@@ -103,7 +103,7 @@ fn a_run_is_rendered_under_the_prompt_its_solve_recorded_and_the_dataset_says_so
         assert_eq!(messages(record)[0].content, CODING_AGENT_PROMPT);
     }
     assert_eq!(
-        projection.system_prompt.as_deref(),
+        projection.report.system_prompt.as_deref(),
         Some(CODING_AGENT_PROMPT),
         "the manifest names what the records were written under"
     );
@@ -112,7 +112,7 @@ fn a_run_is_rendered_under_the_prompt_its_solve_recorded_and_the_dataset_says_so
     for extra in [under(SYSTEM_PROMPT, None), None] {
         let projection = dataset_of(vec![run(short_run(), extra, 1)]).unwrap();
         assert_eq!(messages(&projection.records[0])[0].content, SYSTEM_PROMPT);
-        assert_eq!(projection.system_prompt, None);
+        assert_eq!(projection.report.system_prompt, None);
     }
 }
 
@@ -142,7 +142,7 @@ fn an_explicit_prompt_renders_every_record_again() {
         .iter()
         .all(|r| messages(r)[0].content == CODING_AGENT_PROMPT));
     assert_eq!(
-        projection.system_prompt.as_deref(),
+        projection.report.system_prompt.as_deref(),
         Some(CODING_AGENT_PROMPT)
     );
 }

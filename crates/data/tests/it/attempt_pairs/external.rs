@@ -84,7 +84,7 @@ fn observed(case: &Value) -> Value {
             other => panic!("a feedback record, got {other:?}"),
         })
         .collect();
-    let balance = judging.feedback.unwrap();
+    let balance = judging.report.feedback.unwrap();
     let mut out = case.clone();
     out["preference"] = json!({"pairs": pairs, "excluded": excluded(&pairing)});
     out["feedback"] = json!({

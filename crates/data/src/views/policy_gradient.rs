@@ -61,12 +61,12 @@
 //!   was given, the ids it generated, their log-probabilities, the tokenizer's
 //!   digest) is written with exactly those ([`SampledTurns`]), never
 //!   re-rendered; any other is written without per-token fields and counted
-//!   under why in [`Projection::tokens`] ([`ProxyReason`]). Only a conversation
+//!   under why in [`ProjectionReport::tokens`](crate::ProjectionReport::tokens) ([`ProxyReason`]). Only a conversation
 //!   read from the requests its model was sent carries them (brain checks the
 //!   context it renders against the prompt ids and refuses another), and not
 //!   one the scrub changed: ids decode to the unscrubbed text.
 //!
-//! Every group is reported ([`Projection::groups`]), including those that
+//! Every group is reported ([`ProjectionReport::groups`](crate::ProjectionReport::groups)), including those that
 //! yielded no records, with its kind ([`GroupKind`]).
 //!
 //! ## Self-distillation
@@ -458,7 +458,7 @@ impl PolicyGradient {
             let traced: Vec<Option<SampledTurns>> = group
                 .iter()
                 .map(|(_, actions, c)| {
-                    sampled_tokens(trajectory, c, actions, &mut projection.tokens)
+                    sampled_tokens(trajectory, c, actions, &mut projection.report.tokens)
                 })
                 .collect();
             if self.rendering.packed {
@@ -633,10 +633,10 @@ impl View for PolicyGradient {
             seen.conversations += 1;
             placed.push((entry, harness, rollout));
         }
-        projection.advantage = Some(self.advantage);
-        projection.packed = self.rendering.packed;
-        projection.overlong = self.reward.overlong();
-        projection.partial_credit = self.reward.partial_credit().cloned();
+        projection.report.advantage = Some(self.advantage);
+        projection.report.packed = self.rendering.packed;
+        projection.report.overlong = self.reward.overlong();
+        projection.report.partial_credit = self.reward.partial_credit().cloned();
         let mut treatment_of: BTreeMap<(&GroupKey, &str), Treatment> = BTreeMap::new();
         for (key, trials) in &groups {
             let rewards: Vec<f64> = trials.values().map(|t| t.reward).collect();
@@ -670,12 +670,16 @@ impl View for PolicyGradient {
                 treatment_of.insert((key, trial), treatment);
             }
             let digest = digests.get(key).cloned();
-            let naive_floor = projection.partial_credit.as_mut().and_then(|credit| {
-                let floor = credit.floor(digest.as_deref());
-                credit.groups_without_floor += usize::from(floor.is_none());
-                floor
-            });
-            projection.groups.push(GroupReport {
+            let naive_floor = projection
+                .report
+                .partial_credit
+                .as_mut()
+                .and_then(|credit| {
+                    let floor = credit.floor(digest.as_deref());
+                    credit.groups_without_floor += usize::from(floor.is_none());
+                    floor
+                });
+            projection.report.groups.push(GroupReport {
                 task: key.task.clone(),
                 version: key.version.clone(),
                 policy: key.policy.clone(),
@@ -768,6 +772,7 @@ impl View for PolicyGradient {
                 Provenance::of(vec![entry.id.clone()]),
             );
             if let Some(report) = projection
+                .report
                 .groups
                 .iter_mut()
                 .filter(|g| {

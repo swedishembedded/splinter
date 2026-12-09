@@ -129,7 +129,7 @@ fn practice_attempts_become_preference_and_feedback_datasets_that_train_by_their
         );
     }
     let stored = ctx.datasets().get(&pairs.dataset).unwrap();
-    let pairing = stored.manifest.pairing.clone().unwrap();
+    let pairing = stored.manifest.report.pairing.clone().unwrap();
     assert_eq!(
         (pairing.attempts, pairing.per_group),
         (2, Some(DEFAULT_PAIRS_PER_GROUP))
@@ -157,6 +157,7 @@ fn practice_attempts_become_preference_and_feedback_datasets_that_train_by_their
         .get(&judged.dataset)
         .unwrap()
         .manifest
+        .report
         .feedback
         .unwrap();
     assert_eq!((balance.desirable, balance.undesirable), (1, 2));

@@ -81,7 +81,7 @@ fn a_trial_over_the_budget_earns_less_by_the_completion_tokens_it_recorded() {
         add(&mut corpus, &trial, Some(evidence));
     }
     let projection = view().rewards(shape.clone()).project(&corpus).unwrap();
-    let mut by_trial: Vec<(String, f64)> = projection.groups[0]
+    let mut by_trial: Vec<(String, f64)> = projection.report.groups[0]
         .trials
         .iter()
         .map(|t| (t.trial.clone(), t.reward))
@@ -96,7 +96,10 @@ fn a_trial_over_the_budget_earns_less_by_the_completion_tokens_it_recorded() {
         assert_eq!(name, expected_name);
         assert!(close(*reward, expected), "{name}: {reward}");
     }
-    assert_eq!(projection.overlong, Some(Overlong::new(100, 20).unwrap()));
+    assert_eq!(
+        projection.report.overlong,
+        Some(Overlong::new(100, 20).unwrap())
+    );
     assert!(rewards(&projection).iter().all(|r| r.is_finite()));
 
     let mut unmeasured = Corpus::new();
@@ -136,7 +139,7 @@ fn the_penalty_reads_the_completion_count_the_group_report_prints() {
         add(&mut corpus, &trial, Some(full));
     }
     let projection = view().rewards(shape.clone()).project(&corpus).unwrap();
-    let report: Vec<(String, Option<u64>)> = projection.groups[0]
+    let report: Vec<(String, Option<u64>)> = projection.report.groups[0]
         .trials
         .iter()
         .map(|t| (t.trial.clone(), t.completion_tokens))
@@ -192,8 +195,11 @@ fn without_a_verdict_count_the_penalty_reads_the_trajectory() {
     };
     // 70 + 60 tokens over two steps is past the budget of 100.
     let projection = counted([Some(70), Some(60)]).unwrap();
-    assert!(close(projection.groups[0].trials[0].reward, 0.0));
-    assert_eq!(projection.groups[0].trials[0].completion_tokens, Some(130));
+    assert!(close(projection.report.groups[0].trials[0].reward, 0.0));
+    assert_eq!(
+        projection.report.groups[0].trials[0].completion_tokens,
+        Some(130)
+    );
     let error = counted([Some(70), None]).unwrap_err();
     assert!(error.to_string().contains("completion token"), "{error}");
 }
@@ -220,8 +226,8 @@ fn positive_writes_every_attempt_and_asks_brain_to_floor_the_advantages_at_zero(
         .collect();
     assert_eq!(written, ["t1", "t1", "t2", "t2", "t3", "t3"]);
     assert_eq!(projection.count(Exclusion::NoGroupSignal), 0);
-    assert!(projection.groups[0].trials.iter().all(|t| t.written));
-    assert_eq!(projection.advantage, Some(AdvantageKind::Positive));
+    assert!(projection.report.groups[0].trials.iter().all(|t| t.written));
+    assert_eq!(projection.report.advantage, Some(AdvantageKind::Positive));
     assert_eq!(AdvantageKind::Positive.floor(), AdvantageFloor::Zero);
     assert_eq!(AdvantageKind::Positive.norm(), AdvantageNorm::ZScore);
     for kind in [
@@ -269,7 +275,7 @@ fn an_attempt_the_view_cannot_render_still_sets_its_groups_baseline() {
     );
     let trained = outcomes(&projection);
     assert!(trained.iter().all(|o| o.group == outcome.group));
-    let reports = &projection.groups[0].trials;
+    let reports = &projection.report.groups[0].trials;
     assert!(reports
         .iter()
         .any(|t| t.trial == "blind" && t.baseline_only));
@@ -297,7 +303,7 @@ fn partial_evidence(trial: &Trial, digest: &str, correctness: f64) -> Value {
 }
 
 fn rewards_by_trial(projection: &Projection) -> Vec<(String, f64)> {
-    let mut by_trial: Vec<(String, f64)> = projection.groups[0]
+    let mut by_trial: Vec<(String, f64)> = projection.report.groups[0]
         .trials
         .iter()
         .map(|t| (t.trial.clone(), t.reward))
@@ -333,14 +339,14 @@ fn a_failure_earns_partial_credit_above_its_tasks_naive_floor() {
         assert_eq!(name, expected_name);
         assert!(close(*reward, expected), "{name}: {reward}");
     }
-    assert_eq!(projection.groups[0].naive_floor, Some(0.2));
-    let credit = projection.partial_credit.as_ref().expect("recorded");
+    assert_eq!(projection.report.groups[0].naive_floor, Some(0.2));
+    let credit = projection.report.partial_credit.as_ref().expect("recorded");
     assert_eq!(credit.metric, "functional_correctness");
     assert!(close(credit.credit, 0.5));
     assert_eq!(credit.groups_without_floor, 0);
     assert_eq!(credit.sources, ["p1"]);
     // Each attempt's cost is its completion plus its uncached prompt tokens.
-    assert!(projection.groups[0]
+    assert!(projection.report.groups[0]
         .trials
         .iter()
         .all(|t| t.cost == Some(100 + 1000 - 900)));
@@ -365,9 +371,10 @@ fn a_task_without_a_naive_floor_is_measured_from_zero_and_counted() {
     let projection = view().rewards(shape).project(&corpus).unwrap();
     let rewards = rewards_by_trial(&projection);
     assert!(close(rewards[0].1, 0.3), "{rewards:?}");
-    assert_eq!(projection.groups[0].naive_floor, None);
+    assert_eq!(projection.report.groups[0].naive_floor, None);
     assert_eq!(
         projection
+            .report
             .partial_credit
             .as_ref()
             .map(|c| c.groups_without_floor),

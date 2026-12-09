@@ -286,11 +286,11 @@ impl View for SftStep {
             Some(self.rendering.strip.clone()),
             Some(self.min_strength),
         );
-        projection.packed = self.rendering.packed;
-        projection.outcome_verified_only = self.control == Control::OutcomeVerified;
-        projection.curation = self.rendering.history.recorded();
+        projection.report.packed = self.rendering.packed;
+        projection.report.outcome_verified_only = self.control == Control::OutcomeVerified;
+        projection.report.curation = self.rendering.history.recorded();
         let left_out = if self.pass_curation.curates() {
-            projection.pass_curation = Some(self.pass_curation.clone());
+            projection.report.pass_curation = Some(self.pass_curation.clone());
             let passes: Vec<Pass<'_>> = corpus
                 .entries()
                 .iter()

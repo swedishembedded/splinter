@@ -182,7 +182,7 @@ fn plan_terms(ctx: &Context, plan: &TrainPlan) -> Result<Option<Terms>, Orchestr
     Ok(combine_stated(
         plan.datasets
             .iter()
-            .map(|d| d.manifest.terms.as_ref())
+            .map(|d| d.manifest.report.terms.as_ref())
             .chain(parent.as_ref().map(|p| Some(&p.manifest.terms))),
     ))
 }

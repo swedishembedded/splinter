@@ -102,7 +102,7 @@ pub fn feedback_weights(plan: &TrainPlan) -> (f32, f32) {
     let (desirable, undesirable) = plan
         .datasets
         .iter()
-        .filter_map(|d| d.manifest.feedback)
+        .filter_map(|d| d.manifest.report.feedback)
         .fold((0, 0), |(d, u), b| (d + b.desirable, u + b.undesirable));
     let balance = splinter_data::FeedbackBalance::of(desirable, undesirable);
     let pairs = &plan.tuning.pairs;

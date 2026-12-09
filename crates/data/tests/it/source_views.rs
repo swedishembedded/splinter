@@ -268,5 +268,5 @@ fn cpt_yields_each_texts_content_once() {
     );
     assert_eq!(projection.count(Exclusion::Duplicate), 1);
     assert_eq!(projection.count(Exclusion::NotText), 1);
-    assert_eq!(projection.strip, None, "no student input to strip");
+    assert_eq!(projection.report.strip, None, "no student input to strip");
 }

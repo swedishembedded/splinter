@@ -102,7 +102,7 @@ pub fn check(
     let base = crate::block::trained_base(ctx, from.unwrap_or(&ModelRef::policy_default()))?;
     let base = splinter_model::selection::local_model_name(&base);
     let thinking = crate::block::carries_reasoning(&stored.path)?;
-    let pack_answers = stored.manifest.packed;
+    let pack_answers = stored.manifest.report.packed;
     let mut spec = CheckSpec::chat(&base, thinking, pack_answers);
     spec.kind = match stored.manifest.format {
         Format::GenericPreferenceV1 => DatasetKind::Preference,
@@ -137,8 +137,8 @@ pub fn check(
         refused: report.refused,
         longest,
         view: stored.manifest.view.clone(),
-        pairing: stored.manifest.pairing.clone(),
-        feedback: stored.manifest.feedback,
+        pairing: stored.manifest.report.pairing.clone(),
+        feedback: stored.manifest.report.feedback,
         tokenizers: splinter_data::named_tokenizers(
             &std::fs::read_to_string(&stored.path).map_err(io(&stored.path))?,
         ),

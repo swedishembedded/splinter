@@ -240,7 +240,7 @@ impl View for Transition {
             Some(self.rendering.strip.clone()),
             None,
         );
-        projection.packed = true;
+        projection.report.packed = true;
         let mut seen = BTreeMap::new();
         for entry in corpus.entries() {
             self.project_entry(entry, &mut seen, &mut projection);

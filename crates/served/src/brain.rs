@@ -159,7 +159,7 @@ pub(super) fn write_records(request: &TrainRequest) -> Result<PathBuf, ServedErr
         .map_err(|e| fail(format!("creating {}: {e}", request.out_dir.display())))?;
     let mut projection = Projection::new("campaign", Objective::PolicyGradient, None, None);
     projection.records.clone_from(&request.records);
-    projection.advantage = request.advantage;
+    projection.report.advantage = request.advantage;
     let records_path = request.out_dir.join("records.jsonl");
     write_dataset(&records_path, &projection, &splinter_data::Unchecked)
         .map_err(|e| fail(format!("writing the training records: {e}")))?;

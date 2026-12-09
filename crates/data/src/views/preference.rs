@@ -397,7 +397,7 @@ impl View for Preference {
             Some(self.rendering.strip.clone()),
             Some(self.min_strength),
         );
-        projection.curation = self.rendering.history.recorded();
+        projection.report.curation = self.rendering.history.recorded();
         let mut paired: HashSet<(&ExperienceId, &ExperienceId)> = HashSet::new();
         let mut recorded = 0;
         for chosen in corpus.entries() {
@@ -512,7 +512,7 @@ impl View for Preference {
         for pair in made {
             projection.push(pair.body, Provenance::of(pair.experiences));
         }
-        projection.pairing = Some(PairingPolicy {
+        projection.report.pairing = Some(PairingPolicy {
             rule: PAIRING_RULE.into(),
             per_group: self.per_group.map(|(cap, _)| cap),
             seed: self.per_group.map(|(_, seed)| seed),

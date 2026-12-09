@@ -716,7 +716,7 @@ impl Context {
         let store = self.datasets();
         let mut prompt: Option<String> = None;
         for id in datasets {
-            let recorded = store.get(id)?.manifest.system_prompt;
+            let recorded = store.get(id)?.manifest.report.system_prompt;
             match (&prompt, recorded) {
                 (_, None) => {}
                 (None, Some(recorded)) => prompt = Some(recorded),

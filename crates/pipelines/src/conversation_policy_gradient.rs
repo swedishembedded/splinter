@@ -94,13 +94,14 @@ pub fn build(
     report.admitted = attempts.len();
     let projection = project(system_prompt, &attempts, advantage);
     report.records = projection.records.len();
-    report.groups = projection.groups.len();
-    report.groups_with_signal = projection.groups.iter().filter(|g| g.signal).count();
+    report.groups = projection.report.groups.len();
+    report.groups_with_signal = projection.report.groups.iter().filter(|g| g.signal).count();
     if !attempts.is_empty() {
         report.mean_reward = attempts.iter().map(|a| a.reward).sum::<f64>() / attempts.len() as f64;
     }
-    if !projection.groups.is_empty() {
+    if !projection.report.groups.is_empty() {
         let stds: Vec<f64> = projection
+            .report
             .groups
             .iter()
             .map(|g| {

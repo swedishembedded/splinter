@@ -394,7 +394,10 @@ fn shaped_partial_credits_a_failure_above_its_tasks_naive_floor() {
     let manifest = splinter_pipelines::datasets::resolve_dataset(&ctx, &built.dataset.to_string())
         .unwrap()
         .manifest;
-    let credit = manifest.partial_credit.expect("the manifest records it");
+    let credit = manifest
+        .report
+        .partial_credit
+        .expect("the manifest records it");
     assert_eq!(credit.metric, "functional_correctness");
     assert_eq!(credit.sources.len(), 1);
     assert_eq!(credit.groups_without_floor, 0);
@@ -414,7 +417,7 @@ fn shaped_partial_credits_a_failure_above_its_tasks_naive_floor() {
         splinter_pipelines::datasets::resolve_dataset(&ctx, &unfloored.dataset.to_string())
             .unwrap()
             .manifest;
-    let credit = manifest.partial_credit.unwrap();
+    let credit = manifest.report.partial_credit.unwrap();
     assert!(credit.sources.is_empty());
     assert_eq!(credit.groups_without_floor, 1);
 

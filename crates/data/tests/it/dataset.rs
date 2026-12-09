@@ -19,7 +19,6 @@ use crate::common;
 
 use common::*;
 use serde_json::json;
-use std::collections::BTreeMap;
 
 use splinter_core::annotation::{Outcome, Strength};
 use splinter_core::experience::{Digest, PrivilegedKind};
@@ -227,30 +226,11 @@ fn objectives_without_a_chat_or_preference_shape_are_exported() {
     let scratch = Scratch::new("export");
     for (objective, body) in bodies {
         let projection = Projection {
-            view: "hand-built".into(),
-            objective,
-            strip: None,
-            min_strength: None,
             records: vec![Record {
                 body: body.clone(),
                 metadata: metadata(objective),
             }],
-            groups: Vec::new(),
-            advantage: None,
-            excluded: BTreeMap::new(),
-            tokens: Default::default(),
-            system_prompt: None,
-            packed: false,
-            outcome_verified_only: false,
-            block_measure: None,
-            terms: None,
-            curation: None,
-            pass_curation: None,
-            overlong: None,
-            partial_credit: None,
-            pairing: None,
-            feedback: None,
-            sessions: Default::default(),
+            ..Projection::new("hand-built", objective, None, None)
         };
         assert_eq!(objective.line_format(), Format::SplinterExportV1);
         let path = scratch.0.join(format!("{objective:?}.jsonl"));
@@ -275,10 +255,6 @@ fn objectives_without_a_chat_or_preference_shape_are_exported() {
 #[test]
 fn a_text_corpus_is_written_as_raw_text_lines_with_no_turn_at_all() {
     let projection = Projection {
-        view: "hand-built".into(),
-        objective: Objective::Cpt,
-        strip: None,
-        min_strength: None,
         records: vec![Record {
             body: RecordBody::Text {
                 text: "abc=bcd".into(),
@@ -295,22 +271,7 @@ fn a_text_corpus_is_written_as_raw_text_lines_with_no_turn_at_all() {
                 objective: Objective::Cpt,
             },
         }],
-        groups: Vec::new(),
-        advantage: None,
-        excluded: BTreeMap::new(),
-        tokens: Default::default(),
-        system_prompt: None,
-        packed: false,
-        outcome_verified_only: false,
-        block_measure: None,
-        terms: None,
-        curation: None,
-        pass_curation: None,
-        overlong: None,
-        partial_credit: None,
-        pairing: None,
-        feedback: None,
-        sessions: Default::default(),
+        ..Projection::new("hand-built", Objective::Cpt, None, None)
     };
     assert_eq!(Objective::Cpt.line_format(), Format::TextV1);
     let scratch = Scratch::new("cpt-text-lines");

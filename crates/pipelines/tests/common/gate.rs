@@ -19,7 +19,6 @@
 //! the file [`super::fake_brain::device_lock`] names exists. It tests the serve check's
 //! plumbing, not brain.
 
-use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 
@@ -175,9 +174,8 @@ pub fn rollout_dataset(ctx: &Context, topic: &str, rewards: &[f64]) -> DatasetId
             metadata: RecordMetadata::of("policy-gradient", Objective::PolicyGradient),
         })
         .collect();
-    let projection = Projection {
+    let mut projection = Projection {
         records,
-        advantage: Some(AdvantageKind::Standardised),
         ..Projection::new(
             "policy-gradient",
             Objective::PolicyGradient,
@@ -185,6 +183,7 @@ pub fn rollout_dataset(ctx: &Context, topic: &str, rewards: &[f64]) -> DatasetId
             Some(Strength::Executable),
         )
     };
+    projection.report.advantage = Some(AdvantageKind::Standardised);
     store_dataset(ctx, &projection, false).unwrap().id
 }
 
@@ -256,29 +255,16 @@ fn dataset_made(
             },
         });
     }
-    let projection = Projection {
-        tokens: Default::default(),
-        view: "sft-final".into(),
-        objective: Objective::Sft,
-        strip: Some(Strip::All),
-        min_strength: Some(Strength::Formal),
+    let mut projection = Projection {
         records,
-        groups: Vec::new(),
-        advantage: None,
-        excluded: BTreeMap::new(),
-        system_prompt: None,
-        packed: false,
-        outcome_verified_only: false,
-        block_measure: None,
-        terms,
-        curation: None,
-        pass_curation: None,
-        overlong: None,
-        partial_credit: None,
-        pairing: None,
-        feedback: None,
-        sessions: Default::default(),
+        ..Projection::new(
+            "sft-final",
+            Objective::Sft,
+            Some(Strip::All),
+            Some(Strength::Formal),
+        )
     };
+    projection.report.terms = terms;
     let projection = match prompt {
         Some(prompt) => projection.with_system_prompt(prompt),
         None => projection,
@@ -323,27 +309,13 @@ pub fn preference_dataset(ctx: &Context, topic: &str, n: usize) -> DatasetId {
         });
     }
     let projection = Projection {
-        tokens: Default::default(),
-        view: "preference".into(),
-        objective: Objective::Preference,
-        strip: Some(Strip::All),
-        min_strength: Some(Strength::Formal),
         records,
-        groups: Vec::new(),
-        advantage: None,
-        excluded: BTreeMap::new(),
-        system_prompt: None,
-        packed: false,
-        outcome_verified_only: false,
-        block_measure: None,
-        terms: None,
-        curation: None,
-        pass_curation: None,
-        overlong: None,
-        partial_credit: None,
-        pairing: None,
-        feedback: None,
-        sessions: Default::default(),
+        ..Projection::new(
+            "preference",
+            Objective::Preference,
+            Some(Strip::All),
+            Some(Strength::Formal),
+        )
     };
     store_dataset(ctx, &projection, false).unwrap().id
 }

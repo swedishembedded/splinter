@@ -228,7 +228,7 @@ fn a_build_bounds_records_by_the_count_the_trainer_checks_them_by() {
     let (unbounded, _) = project_with(&ctx, &request(set.clone(), None, false)).unwrap();
     assert_eq!(unbounded.block_measure, None, "no bound, no measure");
     let record = &unbounded.records[0];
-    let meter = RecordMeter::for_model(&brain, &base, false, unbounded.packed);
+    let meter = RecordMeter::for_model(&brain, &base, false, unbounded.report.packed);
     let rendered = meter
         .tokens(&dataset_line(unbounded.objective, record).unwrap())
         .unwrap();
@@ -254,8 +254,15 @@ fn a_build_bounds_records_by_the_count_the_trainer_checks_them_by() {
     let (split, _) = project_with(&ctx, &request(set, Some(floor), true)).unwrap();
     assert!(split.records.len() > 1, "asked, the record is split");
     let path = written(&scratch.0, &split);
-    let overlong =
-        overlong_records(&brain, &path, &base, false, split.packed, floor as u32).unwrap();
+    let overlong = overlong_records(
+        &brain,
+        &path,
+        &base,
+        false,
+        split.report.packed,
+        floor as u32,
+    )
+    .unwrap();
     assert!(overlong.is_empty(), "trainer refuses: {overlong:?}");
 }
 

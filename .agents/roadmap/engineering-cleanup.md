@@ -26,7 +26,11 @@ are each decided once, by splinter-data's `Rendering`, where the role filter
 was asked by five views, the action filter implemented twice and the history
 gate three times. `crates/pipelines/tests/it/dataset_views.rs` holds the
 golden records of all sixteen views under 33 option combinations, unchanged
-by the refactor.
+by the refactor. What a projection states about how its records were
+made is one `ProjectionReport` that the manifest records whole (it was a
+`Projection` field, its default, a `Manifest` field and a copy, per fact);
+`crates/data/tests/fixtures/manifest-every-field.json` pins the manifest of a
+projection that states every one.
 
 The factory's dataset stage (`factory/src/run/dataset/views.rs`) stays a
 front-end of its own, by design: it maps the recipe schema's options onto

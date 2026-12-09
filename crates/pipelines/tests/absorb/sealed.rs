@@ -63,27 +63,8 @@ fn record(user: &str, assistant: &str) -> Record {
 
 fn projection(records: Vec<Record>) -> Projection {
     Projection {
-        tokens: Default::default(),
-        view: "session-claims".into(),
-        objective: Objective::Sft,
-        strip: None,
-        min_strength: None,
         records,
-        groups: Vec::new(),
-        advantage: None,
-        excluded: Default::default(),
-        system_prompt: None,
-        packed: false,
-        outcome_verified_only: false,
-        block_measure: None,
-        terms: None,
-        curation: None,
-        pass_curation: None,
-        overlong: None,
-        partial_credit: None,
-        pairing: None,
-        feedback: None,
-        sessions: Default::default(),
+        ..Projection::new("session-claims", Objective::Sft, None, None)
     }
 }
 

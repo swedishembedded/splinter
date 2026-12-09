@@ -52,7 +52,7 @@ fn a_history_read_in_a_trial_is_not_learned_and_the_dataset_says_so() {
         ("no-repository-history", HistoryCuration::DropStep)
     );
     let stored = resolve_dataset(&ctx, built.dataset.0.as_str()).unwrap();
-    assert_eq!(stored.manifest.curation, built.curation);
+    assert_eq!(stored.manifest.report.curation, built.curation);
     assert!(!std::fs::read_to_string(&built.path)
         .unwrap()
         .contains("\"train\":true,\"tool_calls\":[{\"id\":\"s2-c0\",\"type\":\"function\",\"function\":{\"name\":\"shell\",\"arguments\":\"{\\\"command\\\":\\\"git log"));

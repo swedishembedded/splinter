@@ -124,10 +124,15 @@ fn attempts_of_one_task_by_one_policy_are_a_group_without_a_trial_name() {
             attempt(&task, "release-1", Some(1), false),
         ]))
         .unwrap();
-    assert_eq!(projection.groups.len(), 1, "{:?}", projection.groups);
-    assert_eq!(projection.groups[0].kind, GroupKind::Graded);
-    assert_eq!(projection.groups[0].task, task.task.id.to_string());
-    assert_eq!(projection.groups[0].trials.len(), 2);
+    assert_eq!(
+        projection.report.groups.len(),
+        1,
+        "{:?}",
+        projection.report.groups
+    );
+    assert_eq!(projection.report.groups[0].kind, GroupKind::Graded);
+    assert_eq!(projection.report.groups[0].task, task.task.id.to_string());
+    assert_eq!(projection.report.groups[0].trials.len(), 2);
     let mut seen = rewards(&projection);
     seen.sort_by(f64::total_cmp);
     // Two actions of each attempt: the call and the answer.
@@ -145,8 +150,8 @@ fn two_policies_attempts_at_one_task_are_two_groups() {
             attempt(&task, "release-2", Some(1), false),
         ]))
         .unwrap();
-    let kinds: Vec<GroupKind> = projection.groups.iter().map(|g| g.kind).collect();
-    assert_eq!(projection.groups.len(), 2, "{kinds:?}");
+    let kinds: Vec<GroupKind> = projection.report.groups.iter().map(|g| g.kind).collect();
+    assert_eq!(projection.report.groups.len(), 2, "{kinds:?}");
     assert!(kinds.contains(&GroupKind::Graded) && kinds.contains(&GroupKind::AllFail));
 }
 
@@ -157,7 +162,7 @@ fn an_experience_that_records_no_attempt_number_cannot_be_placed() {
         .project(&corpus(vec![attempt(&task, "release-1", None, true)]))
         .unwrap();
     assert_eq!(projection.count(Exclusion::NoRollout), 1);
-    assert!(projection.groups.is_empty());
+    assert!(projection.report.groups.is_empty());
 }
 
 #[test]
@@ -170,8 +175,8 @@ fn an_all_fail_group_is_distilled_with_what_the_workspace_verifier_knows() {
             attempt(&task, "release-1", Some(1), false),
         ]))
         .unwrap();
-    assert_eq!(projection.groups[0].kind, GroupKind::AllFail);
-    assert!(projection.groups[0].distilled);
+    assert_eq!(projection.report.groups[0].kind, GroupKind::AllFail);
+    assert!(projection.report.groups[0].distilled);
     assert_eq!(projection.records.len(), 4);
     for record in &projection.records {
         let RecordBody::Chat {

@@ -53,8 +53,8 @@ fn an_attempt_a_constraint_failed_is_left_out_as_failed_by_every_view() {
     let projection = view().rewards(shape).project(&corpus).unwrap();
     assert_eq!(projection.count(Exclusion::Failed), 1);
     assert_eq!(projection.count(Exclusion::NoRollout), 0);
-    assert_eq!(projection.groups.len(), 1);
-    let trials: Vec<&str> = projection.groups[0]
+    assert_eq!(projection.report.groups.len(), 1);
+    let trials: Vec<&str> = projection.report.groups[0]
         .trials
         .iter()
         .map(|t| t.trial.as_str())
@@ -142,14 +142,14 @@ fn attempts_at_two_revisions_of_one_task_are_never_compared() {
         view().project(&corpus).unwrap()
     };
     let same = revised(["blake3:aaaa", "blake3:aaaa"]);
-    assert_eq!(same.groups.len(), 1, "one revision: one group");
+    assert_eq!(same.report.groups.len(), 1, "one revision: one group");
     assert!(!same.records.is_empty());
     let other = revised(["blake3:aaaa", "blake3:bbbb"]);
     assert_eq!(
-        other.groups.len(),
+        other.report.groups.len(),
         2,
         "two revisions are two tasks: {:?}",
-        other.groups
+        other.report.groups
     );
     assert!(other.records.is_empty(), "nothing to compare within either");
     assert_eq!(other.count(Exclusion::NoGroupSignal), 2);

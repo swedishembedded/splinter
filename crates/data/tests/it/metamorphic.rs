@@ -193,12 +193,13 @@ fn two_policies_attempts_are_never_one_group() {
     two_policies[1].1 = "solver-2";
     let view = PolicyGradient::new(Strength::Executable);
     let together = view.project(&corpus(&one_policy)).unwrap();
-    assert_eq!(together.groups.len(), 1);
-    assert_eq!(together.groups[0].trials.len(), 2);
-    assert!(together.groups[0].signal);
+    assert_eq!(together.report.groups.len(), 1);
+    assert_eq!(together.report.groups[0].trials.len(), 2);
+    assert!(together.report.groups[0].signal);
     let apart = view.project(&corpus(&two_policies)).unwrap();
-    assert_eq!(apart.groups.len(), 2, "{:?}", apart.groups);
+    assert_eq!(apart.report.groups.len(), 2, "{:?}", apart.report.groups);
     assert!(apart
+        .report
         .groups
         .iter()
         .all(|g| g.trials.len() == 1 && !g.signal));

@@ -123,7 +123,7 @@ fn without_curation_every_pass_is_kept() {
     assert_eq!(projection.records.len(), 6);
     assert_eq!(projection.count(Exclusion::Failed), 1);
     assert_eq!(
-        projection.pass_curation, None,
+        projection.report.pass_curation, None,
         "nothing curated, nothing recorded"
     );
 }
@@ -150,7 +150,7 @@ fn final_answers_distinct_calls_and_a_cap_leave_the_least_reasoned_distinct_pass
         "p4: 30 per action against p3's 20"
     );
     assert_eq!(projection.count(Exclusion::Failed), 1);
-    assert_eq!(projection.pass_curation, Some(curation));
+    assert_eq!(projection.report.pass_curation, Some(curation));
 }
 
 #[test]
@@ -239,6 +239,7 @@ fn the_text_a_call_says_about_itself_makes_no_alternative_solution() {
     assert_eq!(by_call.count(Exclusion::DuplicatePass), 1);
     assert_eq!(
         by_call
+            .report
             .pass_curation
             .as_ref()
             .map(|c| c.ignore_call_arguments.clone()),

@@ -246,7 +246,7 @@ fn every_action_of_every_graded_trial_carries_its_trials_reward_group_and_name()
     assert_eq!(rollouts, ["t1", "t1", "t2", "t2", "t3", "t3", "t4", "t4"]);
     // The trainer is told to standardise the rewards, as GRPO does.
     assert_eq!(
-        projection.advantage.map(AdvantageKind::norm),
+        projection.report.advantage.map(AdvantageKind::norm),
         Some(AdvantageNorm::ZScore)
     );
     // Only the action is supervised in each record.
@@ -263,7 +263,7 @@ fn packed_each_trial_is_one_record_supervising_every_action_with_its_reward_and_
     let corpus = corpus(&[Trial::pass("t1"), Trial::pass("t2"), Trial::fail("t3", &[])]);
     let projection = view().packed(true).project(&corpus).unwrap();
     assert!(
-        projection.packed,
+        projection.report.packed,
         "the manifest says the records are packed"
     );
     let got = outcomes(&projection);
@@ -291,7 +291,7 @@ fn the_conversations_of_one_trial_are_one_rollout_of_its_group() {
         Trial::fail("t2", &[]),
     ]);
     let projection = view().project(&corpus).unwrap();
-    let group = &projection.groups[0];
+    let group = &projection.report.groups[0];
     assert_eq!(group.trials.len(), 2);
     let got = outcomes(&projection);
     // 4 actions of t1 (rewarded), 2 of t2: two rollouts of one group.
@@ -331,7 +331,7 @@ fn a_failed_trial_is_rewarded_by_the_shaped_metrics_below_the_ceiling() {
         Trial::fail("t3", half),
     ]);
     let projection = view().rewards(shape).project(&corpus).unwrap();
-    let rewards: Vec<f64> = projection.groups[0]
+    let rewards: Vec<f64> = projection.report.groups[0]
         .trials
         .iter()
         .map(|t| t.reward)
@@ -348,7 +348,7 @@ fn a_failed_trial_is_rewarded_by_the_shaped_metrics_below_the_ceiling() {
 fn without_shaping_a_failure_earns_nothing() {
     let corpus = corpus(&[Trial::pass("t1"), Trial::fail("t2", PERFECT)]);
     let projection = view().project(&corpus).unwrap();
-    let rewards: Vec<f64> = projection.groups[0]
+    let rewards: Vec<f64> = projection.report.groups[0]
         .trials
         .iter()
         .map(|t| t.reward)
@@ -408,7 +408,10 @@ fn the_advantage_kind_names_the_trainers_normalisation_and_writes_every_attempt(
         (AdvantageKind::LeaveOneOut, AdvantageNorm::LeaveOneOut),
     ] {
         let projection = view().advantage(kind).project(&corpus).unwrap();
-        assert_eq!(projection.advantage.map(AdvantageKind::norm), Some(norm));
+        assert_eq!(
+            projection.report.advantage.map(AdvantageKind::norm),
+            Some(norm)
+        );
         assert_eq!(
             rewards(&projection),
             [1.0, 1.0, 0.0, 0.0, 0.0, 0.0],
@@ -443,8 +446,8 @@ fn a_group_without_a_spread_of_rewards_teaches_nothing() {
     assert!(projection.records.is_empty());
     // Counted per experience, and the groups are still reported.
     assert_eq!(projection.count(Exclusion::NoGroupSignal), 4);
-    assert_eq!(projection.groups.len(), 2);
-    assert!(projection.groups.iter().all(|g| !g.signal));
+    assert_eq!(projection.report.groups.len(), 2);
+    assert!(projection.report.groups.iter().all(|g| !g.signal));
 }
 
 fn write_dataset_of(projection: &Projection) -> Result<(), ViewError> {
@@ -465,8 +468,8 @@ fn trials_of_another_task_version_or_another_model_are_other_groups() {
         Trial::fail("c2", &[]).model("m2"),
     ]);
     let projection = view().project(&corpus).unwrap();
-    assert_eq!(projection.groups.len(), 3);
-    assert!(projection.groups.iter().all(|g| g.trials.len() == 2));
+    assert_eq!(projection.report.groups.len(), 3);
+    assert!(projection.report.groups.iter().all(|g| g.trials.len() == 2));
     // Each group has its own key.
     let got = outcomes(&projection);
     assert_eq!(got.len(), 12);
@@ -477,7 +480,7 @@ fn trials_of_another_task_version_or_another_model_are_other_groups() {
 #[test]
 fn the_report_names_the_task_the_policy_the_rewards_and_what_was_written() {
     let corpus = corpus(&[Trial::pass("t1"), Trial::fail("t2", &[])]);
-    let group = &view().project(&corpus).unwrap().groups[0];
+    let group = &view().project(&corpus).unwrap().report.groups[0];
     assert_eq!(group.task, "cad/bracket");
     assert_eq!(group.version, "1");
     assert_eq!(group.policy, "m1");
@@ -500,7 +503,7 @@ fn only_the_wanted_roles_are_trained_and_a_trial_without_one_does_not_count() {
         .project(&corpus)
         .unwrap();
     assert_eq!(projection.count(Exclusion::RoleNotWanted), 1);
-    assert_eq!(projection.groups[0].trials.len(), 2);
+    assert_eq!(projection.report.groups[0].trials.len(), 2);
     assert_eq!(projection.records.len(), 4);
 }
 
@@ -517,7 +520,7 @@ fn an_experience_with_no_decision_or_too_weak_a_one_is_left_out() {
         .project(&corpus)
         .unwrap();
     assert_eq!(projection.count(Exclusion::Undecided), 1);
-    assert_eq!(projection.groups[0].trials.len(), 2);
+    assert_eq!(projection.report.groups[0].trials.len(), 2);
     // Everything here is decided at executable strength; ask for more.
     let strict = PolicyGradient::new(Strength::Constraint)
         .project(&corpus)
@@ -724,8 +727,8 @@ fn the_records_the_view_writes_keep_brains_training_record_contract() {
             "{kind:?}: no group of one: {per_group:?}"
         );
         assert_eq!(
-            serde_json::to_value(projection.advantage.unwrap().norm()).unwrap(),
-            Value::from(projection.advantage.unwrap().norm().name()),
+            serde_json::to_value(projection.report.advantage.unwrap().norm()).unwrap(),
+            Value::from(projection.report.advantage.unwrap().norm().name()),
             "the manifest names brain's advantage_norm by its own spelling"
         );
     }

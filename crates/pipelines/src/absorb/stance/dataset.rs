@@ -120,9 +120,9 @@ pub(super) fn store(
     }
     let mut projection = Projection {
         records: pairs.iter().map(record).collect(),
-        terms: source_terms(ctx, sessions.iter())?,
         ..Projection::new(VIEW, Objective::Preference, None, None)
     };
+    projection.report.terms = source_terms(ctx, sessions.iter())?;
     if let Some(prompt) = system {
         projection = projection.with_system_prompt(prompt);
     }

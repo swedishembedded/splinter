@@ -82,7 +82,7 @@ pub(super) fn train(
         thinking: carries_reasoning(&split.train)?,
         // Only datasets built packed are kept as one sequence per record; a
         // dataset dialogue in the same run would otherwise change shape.
-        pack_answers: plan.datasets.iter().all(|d| d.manifest.packed),
+        pack_answers: plan.datasets.iter().all(|d| d.manifest.report.packed),
         on_step: None,
         keep_evaluations: kept.as_deref(),
         resume_key: plan.resume_key.as_deref(),

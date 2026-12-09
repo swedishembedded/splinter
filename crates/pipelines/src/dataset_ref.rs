@@ -61,7 +61,7 @@ impl AnyDataset {
     #[must_use]
     pub fn terms(&self) -> Option<&Terms> {
         match self {
-            Self::Chat(d) => d.manifest.terms.as_ref(),
+            Self::Chat(d) => d.manifest.report.terms.as_ref(),
             Self::Timeline(d) => d.manifest.terms.as_ref(),
         }
     }

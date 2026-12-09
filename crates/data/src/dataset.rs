@@ -68,12 +68,12 @@ use std::path::{Path, PathBuf};
 
 use crate::TeacherMessage;
 use serde::{Deserialize, Serialize};
-use splinter_core::annotation::Strength;
 use splinter_core::digest::{canonical_json, Digest};
 use splinter_core::experience::ExperienceId;
 
 use crate::{
-    Exclusion, Objective, Projection, Record, RecordBody, RecordMetadata, Strip, ViewError,
+    Exclusion, Objective, Projection, ProjectionReport, Record, RecordBody, RecordMetadata,
+    ViewError,
 };
 
 /// The `format` every line of an export-only file carries.
@@ -154,11 +154,6 @@ pub struct Manifest {
     pub view: String,
     /// The objective its records serve.
     pub objective: Objective,
-    /// The strip policy applied; `None` for a view with no student input.
-    pub strip: Option<Strip>,
-    /// The minimum decision strength required; `None` for a view that
-    /// reads no verdict.
-    pub min_strength: Option<Strength>,
     /// The experiences the records came from, in first-use order.
     pub experiences: Vec<ExperienceId>,
     /// The tasks the records came from, in first-use order.
@@ -167,74 +162,17 @@ pub struct Manifest {
     pub sources: Vec<Digest>,
     /// Records and exclusions.
     pub counts: Counts,
-    /// The groups of attempts whose rewards the records carry (a
-    /// policy-gradient dataset); empty for any other.
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub groups: Vec<crate::GroupReport>,
-    /// How the trainer is to turn the records' rewards into advantages
-    /// ([`crate::Projection::advantage`]); `None` for a dataset whose records
-    /// carry no reward.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub advantage: Option<crate::AdvantageKind>,
-    /// The system prompt the records open with when it is not the default;
-    /// `None` when it is.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub system_prompt: Option<String>,
-    /// Whether the records are packed trajectories (see
-    /// [`crate::Projection::packed`]), which training keeps as one sequence
-    /// each; a manifest written before this existed is not packed.
-    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
-    pub packed: bool,
-    /// Whether every record comes from an experience an independent verdict
-    /// passed (see [`crate::Projection::outcome_verified_only`]); a manifest
-    /// written before this existed was not built that way.
-    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
-    pub outcome_verified_only: bool,
-    /// The terms the records' data came under, combined over their sources
-    /// (the most restrictive of each axis, a source stating none counting as
-    /// unknown); `None` when no source stated any, which consumers treat as
-    /// unknown (a manifest written before terms existed keeps its address).
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub terms: Option<splinter_core::terms::Terms>,
     /// How the held-out and monitoring sets of the records are drawn, when
     /// they carry a draw ([`crate::holdout`]); `None` for records taken from
     /// the newest end (a manifest written before the split drew by seed
     /// keeps its address).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub split: Option<crate::holdout::SplitPolicy>,
-    /// The curation policy the records were built under and what it did with
-    /// what it flagged ([`crate::curation`]); its counts are in `counts`. `None`
-    /// for a dataset no policy curated.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub curation: Option<crate::curation::Curation>,
-    /// How the passes of each task were curated
-    /// ([`crate::curation::PassCuration`]); its counts are in `counts`. `None`
-    /// for a dataset whose passes were not.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub pass_curation: Option<crate::curation::PassCuration>,
-    /// DAPO's over-length penalty the records' rewards carry, with its
-    /// thresholds ([`crate::Overlong`]); `None` for rewards without one.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub overlong: Option<crate::Overlong>,
-    /// The partial credit a `shaped-partial` dataset's failed attempts earned,
-    /// with the naive floors it was measured above and the groups that had
-    /// none ([`crate::PartialCredit`]); `None` for any other reward.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub partial_credit: Option<crate::PartialCredit>,
-    /// How the pairs of a preference dataset were chosen, the seed and the
-    /// pairs from each source ([`crate::PairingPolicy`]); `None` for any
-    /// other dataset.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub pairing: Option<crate::PairingPolicy>,
-    /// The classes of a feedback dataset and the weight of each
-    /// ([`crate::FeedbackBalance`]); `None` for any other dataset.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub feedback: Option<crate::FeedbackBalance>,
-    /// How many rewarded actions carry the tokens the policy sampled, and why
-    /// the others do not ([`crate::TokenReport`]); empty for a dataset whose
-    /// view attaches none.
-    #[serde(default, skip_serializing_if = "crate::TokenReport::is_empty")]
-    pub tokens: crate::TokenReport,
+    /// What the projection stated about how its records were made, each
+    /// field under its own key; a field written before it existed is at its
+    /// default, so the manifest keeps its address.
+    #[serde(flatten)]
+    pub report: ProjectionReport,
 }
 
 /// How many records a projection yielded and how many candidates it left
@@ -712,8 +650,6 @@ fn manifest(projection: &Projection, format: Format, dataset: &Digest) -> Manife
         dataset: dataset.clone(),
         view: projection.view.clone(),
         objective: projection.objective,
-        strip: projection.strip.clone(),
-        min_strength: projection.min_strength,
         experiences: experiences.order,
         tasks: tasks.order,
         sources: sources.order,
@@ -721,20 +657,8 @@ fn manifest(projection: &Projection, format: Format, dataset: &Digest) -> Manife
             records: projection.records.len(),
             excluded: projection.excluded.clone(),
         },
-        groups: projection.groups.clone(),
-        advantage: projection.advantage,
-        system_prompt: projection.system_prompt.clone(),
-        packed: projection.packed,
-        outcome_verified_only: projection.outcome_verified_only,
-        terms: projection.terms.clone(),
         split: projection.split_policy(),
-        curation: projection.curation.clone(),
-        pass_curation: projection.pass_curation.clone(),
-        overlong: projection.overlong,
-        partial_credit: projection.partial_credit.clone(),
-        pairing: projection.pairing.clone(),
-        feedback: projection.feedback,
-        tokens: projection.tokens.clone(),
+        report: projection.report.clone(),
     }
 }
 

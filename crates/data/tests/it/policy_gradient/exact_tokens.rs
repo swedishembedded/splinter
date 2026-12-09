@@ -170,8 +170,8 @@ fn a_policy_trace_is_written_one_to_one_with_the_action_it_belongs_to() {
             &[(&[1, 2, 3, 10, 11, 4], &[12, 13, 14], &[-1.0, -2.0, -0.125])],
         );
     }
-    assert_eq!(per_action.tokens.exact, 4);
-    assert!(per_action.tokens.proxy.is_empty());
+    assert_eq!(per_action.report.tokens.exact, 4);
+    assert!(per_action.report.tokens.proxy.is_empty());
 
     let packed = view().packed(true).project(&corpus).unwrap();
     let written = lines(&packed);
@@ -185,7 +185,7 @@ fn a_policy_trace_is_written_one_to_one_with_the_action_it_belongs_to() {
             ],
         );
     }
-    assert_eq!(packed.tokens.exact, 4);
+    assert_eq!(packed.report.tokens.exact, 4);
 
     // Brain's contract (its fixtures, copied unchanged): every field written
     // on a record or a message is one its valid rollout records carry.
@@ -243,8 +243,12 @@ fn a_trace_that_is_not_the_policys_own_or_does_not_add_up_is_a_proxy_and_says_wh
             .filter(|l| supervised(l).iter().all(|m| m.get("token_ids").is_none()))
             .count();
         assert_eq!(bare, 2, "{reason:?}");
-        assert_eq!(projection.tokens.exact, exact, "{reason:?}");
-        assert_eq!(projection.tokens.proxy.get(&reason), Some(&2), "{reason:?}");
+        assert_eq!(projection.report.tokens.exact, exact, "{reason:?}");
+        assert_eq!(
+            projection.report.tokens.proxy.get(&reason),
+            Some(&2),
+            "{reason:?}"
+        );
         for line in &written {
             for message in supervised(line) {
                 let fields = ["token_ids", "behavior_logprobs", "prompt_token_ids"]
@@ -281,11 +285,15 @@ fn a_trace_with_no_prompt_or_an_impossible_logprob_is_never_labelled_the_policys
         ),
     ] {
         let projection = view().project(&traced(bad, answer.clone(), None)).unwrap();
-        assert_eq!(projection.tokens.proxy.get(&reason), Some(&2), "{reason:?}");
-        assert_eq!(projection.tokens.exact, 2, "{reason:?}");
+        assert_eq!(
+            projection.report.tokens.proxy.get(&reason),
+            Some(&2),
+            "{reason:?}"
+        );
+        assert_eq!(projection.report.tokens.exact, 2, "{reason:?}");
     }
     let projection = view().project(&traced(call_step, answer, None)).unwrap();
-    assert_eq!(projection.tokens.exact, 4);
+    assert_eq!(projection.report.tokens.exact, 4);
 }
 
 #[test]
@@ -301,9 +309,9 @@ fn a_conversation_the_scrub_would_change_carries_no_ids() {
             assert!(message.get("token_ids").is_none(), "{message}");
         }
     }
-    assert_eq!(projection.tokens.exact, 0);
+    assert_eq!(projection.report.tokens.exact, 0);
     assert_eq!(
-        projection.tokens.proxy.get(&ProxyReason::Scrubbed),
+        projection.report.tokens.proxy.get(&ProxyReason::Scrubbed),
         Some(&4)
     );
 }
@@ -327,9 +335,10 @@ fn a_conversation_rebuilt_from_its_trajectory_carries_no_ids() {
             assert!(message.get("token_ids").is_none(), "{message}");
         }
     }
-    assert_eq!(projection.tokens.exact, 0);
+    assert_eq!(projection.report.tokens.exact, 0);
     assert_eq!(
         projection
+            .report
             .tokens
             .proxy
             .get(&ProxyReason::ContextReconstructed),
@@ -360,7 +369,11 @@ fn a_context_read_from_requests_keeps_the_text_the_model_was_sent() {
         });
     }
     let projection = view().project(&corpus).unwrap();
-    assert_eq!(projection.tokens.exact, 4, "{:?}", projection.tokens);
+    assert_eq!(
+        projection.report.tokens.exact, 4,
+        "{:?}",
+        projection.report.tokens
+    );
     let written = lines(&projection);
     let history = written
         .iter()
@@ -425,7 +438,7 @@ fn a_record_whose_system_prompt_is_replaced_carries_no_ids() {
     let same = projection
         .clone()
         .with_system_prompt(opening["content"].as_str().unwrap());
-    assert_eq!(same.tokens.exact, 4);
+    assert_eq!(same.report.tokens.exact, 4);
     assert_exact(&lines(&same)[0], &[(&[1, 2, 3], &[10, 11], &[-0.5, -0.25])]);
 
     let replaced = projection.with_system_prompt("You are another agent.");
@@ -435,9 +448,13 @@ fn a_record_whose_system_prompt_is_replaced_carries_no_ids() {
             assert!(message.get("token_ids").is_none(), "{message}");
         }
     }
-    assert_eq!(replaced.tokens.exact, 0);
+    assert_eq!(replaced.report.tokens.exact, 0);
     assert_eq!(
-        replaced.tokens.proxy.get(&ProxyReason::PromptReplaced),
+        replaced
+            .report
+            .tokens
+            .proxy
+            .get(&ProxyReason::PromptReplaced),
         Some(&4)
     );
 }

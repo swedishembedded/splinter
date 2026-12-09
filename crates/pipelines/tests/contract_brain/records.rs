@@ -183,7 +183,7 @@ fn rollouts(bench: &Bench, packed: bool) -> (std::path::PathBuf, Vec<String>) {
         &corpus,
     );
     assert_eq!(
-        projection.tokens.exact, 4,
+        projection.report.tokens.exact, 4,
         "every action of both attempts carries its sampled ids"
     );
     if packed {

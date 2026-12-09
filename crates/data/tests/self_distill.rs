@@ -185,6 +185,7 @@ fn an_all_fail_group_is_distilled_and_a_graded_group_keeps_its_scalar_advantage(
     let projection = view(Distill::Cliff).project(&corpus).unwrap();
 
     let kinds: Vec<(GroupKind, bool)> = projection
+        .report
         .groups
         .iter()
         .map(|g| (g.kind, g.distilled))
@@ -239,8 +240,8 @@ fn without_self_distillation_an_all_fail_group_still_teaches_nothing() {
         .unwrap();
     assert!(projection.records.is_empty());
     assert_eq!(projection.count(Exclusion::NoGroupSignal), 2);
-    assert_eq!(projection.groups[0].kind, GroupKind::AllFail);
-    assert!(!projection.groups[0].distilled);
+    assert_eq!(projection.report.groups[0].kind, GroupKind::AllFail);
+    assert!(!projection.report.groups[0].distilled);
 }
 
 #[test]
@@ -255,7 +256,7 @@ fn the_self_distill_view_distils_passed_and_failed_attempts_alike() {
         .records
         .iter()
         .all(|r| chat(r).1.is_none() && !chat(r).2.is_empty()));
-    assert!(projection.groups.iter().all(|g| g.distilled));
+    assert!(projection.report.groups.iter().all(|g| g.distilled));
     // A passed attempt's teacher knows it passed.
     assert!(projection
         .records

@@ -313,7 +313,7 @@ fn a_pair_is_a_verified_pass_and_a_verified_fail_of_one_group_from_one_prompt() 
         assert_eq!(side.iter().filter(|m| m.role == "tool").count(), 2);
     }
     assert_eq!(projection.count(Exclusion::NoCounterpart), 1);
-    let pairing = projection.pairing.as_ref().unwrap();
+    let pairing = projection.report.pairing.as_ref().unwrap();
     assert_eq!((pairing.attempts, pairing.repairs), (1, 0));
 }
 
@@ -448,7 +448,7 @@ fn the_same_seed_keeps_the_same_pairs_and_the_bound_holds() {
         let projection = view().pairs_per_group(1, seed).project(&corpus).unwrap();
         assert_eq!(projection.records.len(), 1);
         assert_eq!(projection.count(Exclusion::OverLimit), 3);
-        let pairing = projection.pairing.clone().unwrap();
+        let pairing = projection.report.pairing.clone().unwrap();
         assert_eq!((pairing.per_group, pairing.seed), (Some(1), Some(seed)));
         pairs(&projection)[0].identity.rollouts.clone()
     };
@@ -499,7 +499,7 @@ fn a_pair_that_reads_the_repositorys_history_follows_the_curation() {
     let dropped = view().project(&corpus).unwrap();
     assert!(dropped.records.is_empty());
     assert_eq!(dropped.count(Exclusion::RepositoryHistory), 1);
-    assert!(dropped.curation.is_some());
+    assert!(dropped.report.curation.is_some());
     let kept = view()
         .history(HistoryCuration::Keep)
         .project(&corpus)
@@ -549,7 +549,7 @@ fn feedback_judges_each_verified_attempt_and_weighs_the_smaller_class_up() {
             (false, vec!["t4".to_string()]),
         ]
     );
-    let balance = projection.feedback.unwrap();
+    let balance = projection.report.feedback.unwrap();
     assert_eq!((balance.desirable, balance.undesirable), (1, 3));
     assert!((balance.desirable_weight - 3.0).abs() < 1e-12);
     assert!((balance.undesirable_weight - 1.0).abs() < 1e-12);

@@ -299,27 +299,8 @@ fn reserving_twice_over_a_lineage_with_fresh_seeds_never_examines_what_was_train
     let dataset = store_dataset(
         &ctx,
         &Projection {
-            tokens: Default::default(),
-            view: "cpt".into(),
-            objective: Objective::Cpt,
-            strip: None,
-            min_strength: None,
             records: trained.iter().map(record).collect(),
-            groups: Vec::new(),
-            advantage: None,
-            excluded: Default::default(),
-            system_prompt: None,
-            packed: false,
-            outcome_verified_only: false,
-            block_measure: None,
-            terms: None,
-            curation: None,
-            pass_curation: None,
-            overlong: None,
-            partial_credit: None,
-            pairing: None,
-            feedback: None,
-            sessions: Default::default(),
+            ..Projection::new("cpt", Objective::Cpt, None, None)
         },
         true,
     )

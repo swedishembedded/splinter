@@ -126,11 +126,11 @@ impl From<StoredDataset> for Built {
             path: stored.path,
             described: None,
             signal: None,
-            groups: stored.manifest.groups,
+            groups: stored.manifest.report.groups,
             block_measure: None,
             split: stored.manifest.split,
-            curation: stored.manifest.curation,
-            tokens: stored.manifest.tokens,
+            curation: stored.manifest.report.curation,
+            tokens: stored.manifest.report.tokens,
         }
     }
 }
@@ -143,7 +143,7 @@ pub fn build(ctx: &Context, request: &BuildRequest) -> Result<Built, Orchestrato
     Ok(Built {
         described,
         block_measure: projection.block_measure.clone(),
-        signal: group_signal(&projection.groups, &facts),
+        signal: group_signal(&projection.report.groups, &facts),
         ..Built::from(stored)
     })
 }
@@ -365,7 +365,7 @@ fn project_unsealed(
         }
     }?;
     projection = projection.with_excluded(Exclusion::HumanContext, human_guided);
-    projection.terms = terms;
+    projection.report.terms = terms;
     if let Some(limit) = output.limit {
         projection = projection.thinned_to(limit);
     }

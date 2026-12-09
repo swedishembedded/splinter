@@ -76,8 +76,8 @@ pub fn project(
     advantage_kind: AdvantageKind,
 ) -> Projection {
     let mut projection = Projection::new(VIEW, Objective::PolicyGradient, None, None);
-    projection.system_prompt = Some(system_prompt.to_string());
-    projection.advantage = Some(advantage_kind);
+    projection.report.system_prompt = Some(system_prompt.to_string());
+    projection.report.advantage = Some(advantage_kind);
     let mut groups: BTreeMap<(&str, &str), Vec<&Attempt>> = BTreeMap::new();
     for attempt in attempts {
         groups
@@ -90,7 +90,7 @@ pub fn project(
         let signal = crate::views::signals(&rewards);
         // A grade passes when it is full marks.
         let kind = GroupKind::of(signal, rewards.iter().map(|r| *r >= 1.0));
-        projection.groups.push(GroupReport {
+        projection.report.groups.push(GroupReport {
             task: case.to_string(),
             version: String::new(),
             policy: policy.to_string(),
@@ -174,7 +174,10 @@ mod tests {
         ];
         let projection = project("You are a lawyer.", &attempts, AdvantageKind::Standardised);
         assert_eq!(projection.records.len(), 4, "2 attempts x 2 learner turns");
-        assert_eq!(projection.advantage, Some(AdvantageKind::Standardised));
+        assert_eq!(
+            projection.report.advantage,
+            Some(AdvantageKind::Standardised)
+        );
         let outcome = |at: usize| match &projection.records[at].body {
             RecordBody::Chat { outcome, .. } => outcome.clone().expect("a rollout record"),
             _ => panic!("a chat record"),
@@ -199,7 +202,7 @@ mod tests {
             "each attempt is one rollout of the group, whatever its number of turns"
         );
         assert_eq!(outcome(0), better);
-        assert!(projection.groups[0].signal);
+        assert!(projection.report.groups[0].signal);
     }
 
     #[test]
@@ -213,9 +216,9 @@ mod tests {
         ];
         let projection = project("You are a lawyer.", &attempts, AdvantageKind::Positive);
         assert_eq!(projection.records.len(), 6, "every attempt, two turns each");
-        assert!(projection.groups[0].trials.iter().all(|t| t.written));
+        assert!(projection.report.groups[0].trials.iter().all(|t| t.written));
         assert!(!projection.excluded.contains_key(&Exclusion::NoGroupSignal));
-        assert_eq!(projection.advantage, Some(AdvantageKind::Positive));
+        assert_eq!(projection.report.advantage, Some(AdvantageKind::Positive));
     }
 
     #[test]
@@ -228,11 +231,12 @@ mod tests {
         let projection = project("p", &attempts, AdvantageKind::Standardised);
         assert!(projection.records.is_empty());
         assert_eq!(projection.excluded[&Exclusion::NoGroupSignal], 3);
-        assert!(projection.groups.iter().all(|g| !g.signal));
+        assert!(projection.report.groups.iter().all(|g| !g.signal));
         // Graded means the rewards differ: a group that earned the same
         // middling grade passed nowhere, so it is the cliff, not graded.
         let kind = |case: &str| {
             projection
+                .report
                 .groups
                 .iter()
                 .find(|g| g.task == case)

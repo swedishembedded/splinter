@@ -571,7 +571,7 @@ fn terms_of(
     Ok(combine_stated(
         stored
             .iter()
-            .map(|d| d.manifest.terms.as_ref())
+            .map(|d| d.manifest.report.terms.as_ref())
             .chain(std::iter::once(Some(&champion.manifest.terms))),
     )
     .unwrap_or_else(|| Terms::unknown("unstated")))

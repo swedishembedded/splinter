@@ -31,27 +31,8 @@ const OLD_DATASET_DIGEST: &str = "338f705b284101e94bd9479f7e906cee1df5b843e8d4b3
 
 fn projection_of(record: Record) -> Projection {
     Projection {
-        view: "sft-final".into(),
-        objective: Objective::Sft,
-        strip: None,
-        min_strength: None,
         records: vec![record],
-        groups: Vec::new(),
-        advantage: None,
-        excluded: Default::default(),
-        tokens: Default::default(),
-        system_prompt: None,
-        packed: false,
-        outcome_verified_only: false,
-        block_measure: None,
-        terms: None,
-        curation: None,
-        pass_curation: None,
-        overlong: None,
-        partial_credit: None,
-        pairing: None,
-        feedback: None,
-        sessions: Default::default(),
+        ..Projection::new("sft-final", Objective::Sft, None, None)
     }
 }
 

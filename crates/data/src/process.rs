@@ -109,7 +109,7 @@ pub fn project(
     checker: &dyn StepChecker,
 ) -> Projection {
     let mut projection = Projection::new(VIEW, Objective::Sft, None, None);
-    projection.system_prompt = Some(system_prompt.to_string());
+    projection.report.system_prompt = Some(system_prompt.to_string());
     for (case, conversation) in conversations {
         for (at, label) in label(conversation, checker).into_iter().enumerate() {
             if label == Label::Bad {
@@ -132,7 +132,7 @@ pub fn outcome_only(
     checker: &dyn StepChecker,
 ) -> Projection {
     let mut projection = Projection::new(VIEW, Objective::Sft, None, None);
-    projection.system_prompt = Some(system_prompt.to_string());
+    projection.report.system_prompt = Some(system_prompt.to_string());
     for (case, conversation) in conversations {
         if label(conversation, checker)
             .iter()

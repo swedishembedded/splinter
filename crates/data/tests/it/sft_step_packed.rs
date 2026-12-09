@@ -165,7 +165,10 @@ fn the_manifest_records_that_a_dataset_is_packed_and_only_then() {
         write_dataset(&path, &project(&corpus, packed), &Unchecked).unwrap();
         let bytes = std::fs::read(manifest_path(&path)).unwrap();
         (
-            serde_json::from_slice::<Manifest>(&bytes).unwrap().packed,
+            serde_json::from_slice::<Manifest>(&bytes)
+                .unwrap()
+                .report
+                .packed,
             String::from_utf8(bytes).unwrap().contains("\"packed\""),
         )
     };

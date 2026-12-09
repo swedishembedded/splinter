@@ -376,7 +376,7 @@ fn a_step_no_request_answered_is_left_out_and_counted_and_with_none_only_the_bas
     for record in &projection.records {
         assert!(messages(record).iter().all(|m| !m.train));
     }
-    let written = projection.groups.iter().flat_map(|g| &g.trials);
+    let written = projection.report.groups.iter().flat_map(|g| &g.trials);
     assert!(
         written.clone().all(|t| t.baseline_only),
         "the report says so"

@@ -106,7 +106,7 @@ fn labelled_good(verdicts: &[(Outcome, Strength)]) -> (usize, usize) {
         .control(Control::OutcomeVerified)
         .project(&corpus)
         .unwrap();
-    assert!(!step_credit.outcome_verified_only && verified.outcome_verified_only);
+    assert!(!step_credit.report.outcome_verified_only && verified.report.outcome_verified_only);
     (step_credit.records.len(), verified.records.len())
 }
 
