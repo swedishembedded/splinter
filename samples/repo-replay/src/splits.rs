@@ -45,21 +45,12 @@ use splinter_sdk::Context;
 use crate::dataset::{attempts_set_filtered, build_dataset, CorrectionRange, DatasetSettings};
 use crate::git::{CommitMeta, Git};
 use crate::ledger::{self, Outcome};
-use crate::manifest;
+use crate::manifest::{self, split_name};
 use crate::pipeline::layout;
 use crate::trace::Trace;
 
 /// The split names in time order.
 pub const SPLITS: [&str; 3] = ["train", "eval", "test"];
-
-/// The name a part goes by in this sample's output.
-pub(crate) fn split_name(part: Part) -> &'static str {
-    match part {
-        Part::Train => "train",
-        Part::Validation => "eval",
-        Part::Test => "test",
-    }
-}
 
 /// How alike the target changes of two commits must be to count as repeating
 /// each other: four fifths of their changed lines in common.

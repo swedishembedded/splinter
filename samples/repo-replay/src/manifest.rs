@@ -35,6 +35,15 @@ use crate::scrub::ScrubCounts;
 /// File name of the manifest, beside `splits.json`.
 pub const FILE: &str = "dataset-manifest.json";
 
+/// The name a part goes by in this sample's output.
+pub(crate) fn split_name(part: Part) -> &'static str {
+    match part {
+        Part::Train => "train",
+        Part::Validation => "eval",
+        Part::Test => "test",
+    }
+}
+
 /// What the manifest is composed from.
 pub struct Sources<'a> {
     /// The run's state directory.
@@ -68,7 +77,7 @@ fn compose(ctx: &Context, s: &Sources<'_>) -> Result<Value> {
     let bias = ledger::bias(s.entries);
     let mut splits = serde_json::Map::new();
     for part in Part::ALL {
-        let name = crate::splits::split_name(part);
+        let name = split_name(part);
         splits.insert(name.into(), split_section(ctx, s, part, name)?);
     }
     Ok(json!({
