@@ -231,7 +231,7 @@ capabilities:
 - id: DATA-SFT-STEP
   crate: splinter-data
   entry: 'SftStep (library only: pipelines::datasets::build with ViewName::SftStep; no CLI verb or factory stage selects it)'
-  source: crates/data/src/views/sft_step.rs:project_entry; rendering.rs:records_of_actions; trajectory.rs:Conversation::up_to
+  source: crates/data/src/views/sft_step.rs:project_entry; rendering.rs:records_of_actions; trajectory/conversation.rs:Conversation::up_to
   contract: Each non-copied, non-repeated, wanted action of a verified-pass experience becomes one chat record supervising
     only that assistant message; context (user, tool, system) never supervised.
   tests:
@@ -325,7 +325,7 @@ capabilities:
 - id: DATA-SFT-PACKED
   crate: splinter-data
   entry: SftStep::packed; Conversation::packed_record
-  source: crates/data/src/trajectory.rs:packed_record; rendering.rs
+  source: crates/data/src/trajectory/conversation.rs:packed_record; rendering.rs
   contract: A packed record is the conversation up to the last admitted action with every admitted action supervised; actions
     under different tool lists cannot be packed (record dropped, counted).
   tests:
@@ -375,7 +375,7 @@ capabilities:
 - id: DATA-TRAJECTORY-PROJECTION
   crate: splinter-data
   entry: projection_refusal / try_conversation / dialogue
-  source: crates/data/src/trajectory.rs:try_conversation,try_dialogue
+  source: crates/data/src/trajectory/mod.rs:try_conversation; trajectory/dialogue.rs:try_dialogue
   contract: An ATIF trajectory projects losslessly (calls and results conserved, ids scoped s<step>-<id>) or is refused
     with a typed Unprojectable reason (image, compaction, duplicate id, unanswered observation, reasoning markup, second
     user step).

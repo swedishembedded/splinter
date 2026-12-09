@@ -40,10 +40,7 @@
 //!   it: a reply the visible checks then refuted was premature, and is context.
 //!   An agent step with neither text nor calls adds nothing and is skipped.
 //! * A dialogue - a trajectory with a second user step and no tool call -
-//!   is the exception: [`dialogue`] renders it whole, the later user steps
-//!   (the other speaker's own words) as user turns and every reply
-//!   supervised, but one the next turn corrects (`No, ...`, `Actually, ...`),
-//!   which is context.
+//!   is the exception, rendered whole by [`dialogue`](mod@dialogue).
 //! * Image content and an observation that answers no call of its step are
 //!   not representable, and the whole trajectory is refused: a record with
 //!   a hole in its context would teach from a state the solver never saw.
@@ -62,7 +59,15 @@ use crate::markers::{
 use crate::render::message;
 use crate::scrub::Scrub;
 use crate::unprojectable::Unprojectable;
-use crate::{Exclusion, RecordBody};
+use crate::Exclusion;
+
+mod conversation;
+mod dialogue;
+
+pub(crate) use conversation::{Action, Conversation};
+pub(crate) use dialogue::dialogue;
+pub use dialogue::session_dialogue;
+use dialogue::try_dialogue;
 
 /// Why `trajectory` is refused by the projection, or `None` when it can be
 /// rendered: as a dialogue when it has two or more user steps, otherwise as
@@ -94,25 +99,6 @@ enum Setting {
     /// reply the agent gave is an action (whether it is learned is its
     /// label's to say), not only the last one.
     Observed,
-}
-
-/// One action of a trajectory: the assistant message at `index`.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) struct Action {
-    /// Its index in [`Conversation::messages`].
-    pub(crate) index: usize,
-    /// The ATIF `step_id` of the step it is.
-    pub(crate) step: u64,
-    /// Whether ATIF marks the step as copied from another trajectory, which
-    /// must never be supervised.
-    pub(crate) copied: bool,
-    /// Whether every call of the step repeats a call of an earlier step of the
-    /// trajectory whose result was the same: the agent had that result, and
-    /// asking again is the loop and not the work.
-    pub(crate) repeated: bool,
-    /// The index in [`Conversation::tool_sets`] of the tool schemas the agent
-    /// was offered when it took the action.
-    pub(crate) tools: usize,
 }
 
 /// What a trajectory says about one of its agent steps, whether or not the
@@ -152,107 +138,6 @@ pub(crate) fn agent_steps(trajectory: &Trajectory) -> Vec<AgentStep> {
             }
         })
         .collect()
-}
-
-/// A trajectory as messages, none supervised, and where its actions are.
-#[derive(Clone, Debug, PartialEq)]
-pub(crate) struct Conversation {
-    /// The messages.
-    pub(crate) messages: Vec<WireMessage>,
-    /// Its actions, in order.
-    pub(crate) actions: Vec<Action>,
-    /// The tool schemas the agent was offered, in a chat record's form: one
-    /// set for a trajectory, one per distinct set a request log shows.
-    pub(crate) tool_sets: Vec<Vec<serde_json::Value>>,
-    /// Whether the scrub changed any text of the conversation, so that what a
-    /// model recorded of the run (token ids) no longer reads back as it.
-    pub(crate) scrubbed: bool,
-    /// Whether the messages are the requests the model was sent, rather than
-    /// a reconstruction from the trajectory (the task's instruction, the
-    /// strip policy), whose context the model never saw.
-    pub(crate) as_sent: bool,
-    /// Agent steps of the conversation that are no action, each with why: an
-    /// answer whose tool-call arguments are not JSON, which no record can
-    /// carry (a later request holds the call as the agent repaired it, as
-    /// context), or a step no recorded request answered. The views that train
-    /// on actions count each.
-    pub(crate) left_out: Vec<crate::Exclusion>,
-}
-
-impl Conversation {
-    /// The messages up to and including `action`, with only the action
-    /// supervised.
-    pub(crate) fn up_to(&self, action: &Action) -> Vec<WireMessage> {
-        let mut messages: Vec<WireMessage> = self
-            .messages
-            .iter()
-            .take(action.index + 1)
-            .cloned()
-            .collect();
-        if let Some(last) = messages.last_mut() {
-            last.train = true;
-        }
-        messages
-    }
-
-    /// The chat record of all of `actions` together: the conversation up to
-    /// the last of them with each of them supervised and every other message
-    /// context, under the tools the agent was offered. `None` when there is
-    /// no action.
-    pub(crate) fn packed_record(&self, actions: &[&Action]) -> Option<RecordBody> {
-        let last = actions.iter().map(|a| a.index).max()?;
-        let mut messages: Vec<WireMessage> = self.messages.iter().take(last + 1).cloned().collect();
-        for action in actions {
-            messages[action.index].train = true;
-        }
-        let tools = actions.iter().map(|a| a.tools).max()?;
-        Some(RecordBody::Chat {
-            messages,
-            tools: self.tool_sets[tools].clone(),
-            outcome: None,
-            teacher_context: Vec::new(),
-        })
-    }
-
-    /// The packed record of every action the agent made itself (none copied
-    /// from another trajectory); `failed_calls` are those whose result erred.
-    pub(crate) fn native_record(
-        &self,
-        failed_calls: std::collections::BTreeSet<String>,
-    ) -> Result<crate::NativeRecord, Unprojectable> {
-        let supervised: Vec<&Action> = self.actions.iter().filter(|a| !a.copied).collect();
-        let record = self
-            .packed_record(&supervised)
-            .ok_or(Unprojectable::NoAction)?;
-        let tools = supervised
-            .iter()
-            .flat_map(|a| {
-                self.messages[a.index]
-                    .tool_calls
-                    .iter()
-                    .map(|c| c.function.name.clone())
-            })
-            .collect();
-        Ok(crate::NativeRecord {
-            record,
-            actions: supervised.len(),
-            copied: self.actions.len() - supervised.len(),
-            scrubbed: self.scrubbed,
-            tools,
-            failed_calls,
-        })
-    }
-
-    /// The chat record of `action`: the conversation up to it with only it
-    /// supervised, under the tools the agent was offered.
-    pub(crate) fn record(&self, action: &Action) -> RecordBody {
-        RecordBody::Chat {
-            messages: self.up_to(action),
-            tools: self.tool_sets[action.tools].clone(),
-            outcome: None,
-            teacher_context: Vec::new(),
-        }
-    }
 }
 
 /// The conversation `experience`'s trajectory is, with `student_turn` as
@@ -581,109 +466,6 @@ fn reasoning_of(step: &TraceStep, scrub: &Scrub) -> Result<Option<String>, Unpro
 /// differently from the prompt it follows.
 pub(crate) fn holds_reasoning_markup(text: &str) -> bool {
     text.contains("<think>") || text.contains("</think>")
-}
-
-/// `trajectory` as one conversation of alternating turns, every reply
-/// supervised, with `student_turn` as the first user turn and the later user
-/// steps as they were said; `None` when it is not a dialogue (fewer than two
-/// user steps), holds a tool call, an image or a step copied from another
-/// trajectory, or does not alternate user then agent.
-pub(crate) fn dialogue(trajectory: &Trajectory, student_turn: &str) -> Option<Vec<WireMessage>> {
-    let users = trajectory
-        .steps
-        .iter()
-        .filter(|s| s.source == StepOrigin::User)
-        .count();
-    if users < 2 {
-        return None;
-    }
-    try_dialogue(trajectory, student_turn, &|_, _| true).ok()
-}
-
-/// A recorded session as the conversation it was, from its own first user
-/// step. The agent's reply at step `step` with text `text` is supervised
-/// when `supervise(step, text)` says so, and context only otherwise - what
-/// the agent said before it was corrected is shown and never trained on. A
-/// session with one user step is a dialogue of one exchange. Refused, naming
-/// the step, when it holds a tool call, an image or a copied step, or does
-/// not alternate.
-pub fn session_dialogue(
-    trajectory: &Trajectory,
-    supervise: impl Fn(u64, &str) -> bool,
-) -> Result<Vec<WireMessage>, Unprojectable> {
-    let opening = trajectory
-        .steps
-        .iter()
-        .find(|s| s.source == StepOrigin::User)
-        .map(|s| text_of(&s.message).ok_or(Unprojectable::Image { step: s.step_id }))
-        .transpose()?
-        .unwrap_or_default();
-    try_dialogue(trajectory, &opening, &supervise)
-}
-
-/// [`dialogue`], naming what makes it impossible. A reply is supervised
-/// where `supervise` says so.
-fn try_dialogue(
-    trajectory: &Trajectory,
-    student_turn: &str,
-    supervise: &dyn Fn(u64, &str) -> bool,
-) -> Result<Vec<WireMessage>, Unprojectable> {
-    if is_incomplete(trajectory) {
-        return Err(Unprojectable::Incomplete);
-    }
-    let mut messages = Vec::new();
-    let mut users = 0usize;
-    let mut last_step = 0;
-    for step in &trajectory.steps {
-        last_step = step.step_id;
-        match step.source {
-            StepOrigin::System => {}
-            StepOrigin::User => {
-                if messages
-                    .last()
-                    .is_some_and(|m: &WireMessage| m.role == "user")
-                {
-                    return Err(Unprojectable::NotAlternating { step: step.step_id });
-                }
-                users += 1;
-                let text = if users == 1 {
-                    student_turn.to_string()
-                } else {
-                    text_of(&step.message).ok_or(Unprojectable::Image { step: step.step_id })?
-                };
-                messages.push(message("user", &text, false));
-            }
-            StepOrigin::Agent => {
-                if !wire_calls(step).is_empty() || step.observation.is_some() {
-                    return Err(Unprojectable::ToolCallInDialogue { step: step.step_id });
-                }
-                if step.is_excluded_from_sft() {
-                    return Err(Unprojectable::CopiedInDialogue { step: step.step_id });
-                }
-                if messages.last().map(|m| m.role.as_str()) != Some("user") {
-                    return Err(Unprojectable::NotAlternating { step: step.step_id });
-                }
-                let text =
-                    text_of(&step.message).ok_or(Unprojectable::Image { step: step.step_id })?;
-                let supervised = supervise(step.step_id, &text);
-                messages.push(message("assistant", &text, supervised));
-            }
-        }
-    }
-    if messages.last().is_some_and(|m| m.role == "user") {
-        return Err(Unprojectable::EndsUnanswered { step: last_step });
-    }
-    // A reply the other speaker's next turn corrects was wrong: it stays in
-    // the conversation, which the correction answers, and is never trained on.
-    for at in 1..messages.len() {
-        if messages[at].role == "user"
-            && messages[at - 1].role == "assistant"
-            && splinter_core::correction::corrects(&messages[at].content)
-        {
-            messages[at - 1].train = false;
-        }
-    }
-    Ok(messages)
 }
 
 /// The tool calls `step` made, in `generic-messages-v2`'s tool-call form

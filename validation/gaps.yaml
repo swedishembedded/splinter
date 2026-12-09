@@ -236,7 +236,7 @@ gaps:
   resolution: 'by design: docs/reference/datasets.md says pure-answer passes are one under --distinct-calls'
 - id: G-DC-21
   source_id: F21
-  where: crates/data/src/trajectory.rs:194
+  where: crates/data/src/trajectory/conversation.rs (packed_record)
   what: packed_record picks tools = max action.tools rather than the last action's tool set. Equivalent only while tool
     sets are numbered by first appearance; with a set reused after a different later set, the record carries a set that
     the last action was not offered. (rendering.rs rejects mixed sets for packed, mitigating.)
@@ -247,7 +247,7 @@ gaps:
     index'
 - id: G-DC-22
   source_id: F22
-  where: crates/core/src/tool_calls.rs:84-107 and crates/data/src/trajectory.rs:413
+  where: crates/core/src/tool_calls.rs:84-107 and crates/data/src/trajectory/mod.rs (calls_asked)
   what: 'Result-to-call pairing is implemented twice (outputs_by_call with positional/whole-step fallbacks; calls_asked
     id-only). Duplicate logic: ''repeated action'' detection (data) and diagnosis/repository-history (core) can attribute
     different outputs to the same call; core fallback silently assigns the whole step output to every call.'
@@ -1197,7 +1197,7 @@ gaps:
     a duplicate in brain''s core was tried and taken back'
 - id: G-NEW-07
   source_id: null
-  where: crates/data/src/trajectory.rs (try_conversation, is_action)
+  where: crates/data/src/trajectory/mod.rs (try_conversation, is_action)
   what: 'A workspace trajectory whose last agent step is a reply the user then answered with feedback (the visible checks
     refuting a premature "done") supervised that reply as the final answer, though the sft-step view documents such a reply
     as premature and context. Found by the exhaustive supervision-mask enumeration (plan 6D): 16,380 of 1,113,876 projections,

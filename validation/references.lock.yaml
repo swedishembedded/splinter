@@ -66,7 +66,7 @@ references:
   reference-projector:
     package: null
     repository: this repository (validation/oracles/data/ sft_projection.py, policy_gradient_groups.py, attempt_pairs.py, retrieval_triples.py, self_distill.py, recorded_preferences.py, repair_pairs.py)
-    release: "written from the sft-step, sft-final, policy-gradient, self-distillation, preference, feedback and retrieval documentation (crates/data/src/views, crates/data/src/trajectory.rs)"
+    release: "written from the sft-step, sft-final, policy-gradient, self-distillation, preference, feedback and retrieval documentation (crates/data/src/views, crates/data/src/trajectory)"
     functions: [sft_step, sft_final, policy_gradient_groups, attempt_pairs, retrieval_triples, self_distill, recorded_preferences, repair_pairs]
     confidence: custom
     conventions: "CUSTOM_ORACLE_REQUIRED: no external framework renders an agent trajectory as Splinter's records do; a second implementation in plain loops, from the documented rules, is the independent oracle"
