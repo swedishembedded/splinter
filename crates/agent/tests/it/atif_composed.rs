@@ -20,8 +20,7 @@ use atif::{
     Trajectory,
 };
 use serde_json::json;
-use splinter_agent::correction::{compose, compose_as};
-use splinter_agent::fork_at::POLICY;
+use splinter_agent::correction::{compose, compose_as, POLICY};
 
 fn call(step: u64, id: &str, path: &str, result: &str) -> TraceStep {
     let mut s = TraceStep::new(step, StepOrigin::Agent, "");

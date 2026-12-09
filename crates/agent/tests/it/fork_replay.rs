@@ -22,7 +22,8 @@ use std::path::Path;
 use std::sync::Arc;
 use std::time::Duration;
 
-use splinter_agent::fork_at::{continue_from_step, ForkAt, Profile, POLICY, TEACHER};
+use splinter_agent::correction::{POLICY, TEACHER};
+use splinter_agent::fork_at::{continue_from_step, ForkAt, Profile};
 use splinter_agent::solve::{Model, SolveOptions};
 use sven_sdk::atif::{StepOrigin, Trajectory};
 use sven_sdk::model::{

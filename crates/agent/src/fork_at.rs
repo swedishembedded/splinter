@@ -98,8 +98,9 @@ pub struct ForkAt<'a> {
     /// The kept prefix and its replay are the same with or without it.
     pub briefing: Option<&'a str>,
     /// Who continues, as the composed trajectory marks the continuation's
-    /// steps: [`TEACHER`] for another model's correction, [`POLICY`] for
-    /// the student's own model sampled again.
+    /// steps: [`TEACHER`](crate::correction::TEACHER) for another model's
+    /// correction, [`POLICY`](crate::correction::POLICY) for the student's
+    /// own model sampled again.
     pub role: &'a str,
     /// The Sven configuration the recording's environment gave its agent
     /// (an image's system configuration: its tool set, its MCP servers), when
@@ -220,12 +221,6 @@ fn lay_over(base: &mut serde_json::Value, own: &serde_json::Value, default: &ser
         }
     }
 }
-
-/// The role of a continuation by a model other than the student's.
-pub const TEACHER: &str = "teacher";
-
-/// The role of a continuation by the student's own model.
-pub const POLICY: &str = "policy";
 
 /// The student's steps through `keep_through`, as their own trajectory.
 ///

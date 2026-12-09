@@ -374,17 +374,17 @@ pub fn compose(
     student_model: &str,
     teacher_model: &str,
 ) -> Result<Trajectory, CorrectionError> {
-    compose_as(
-        student,
-        continuation,
-        student_model,
-        teacher_model,
-        crate::fork_at::TEACHER,
-    )
+    compose_as(student, continuation, student_model, teacher_model, TEACHER)
 }
 
+/// The role of a continuation by a model other than the student's.
+pub const TEACHER: &str = "teacher";
+
+/// The role of a continuation by the student's own model.
+pub const POLICY: &str = "policy";
+
 /// [`compose`], the continuation's steps marked as `role`'s
-/// (`crate::fork_at::TEACHER` or `crate::fork_at::POLICY`) by `model`, and
+/// ([`TEACHER`] or [`POLICY`]) by `model`, and
 /// a user turn the continuation was led by (a subgoal) as `guidance`: it is
 /// context the continuation was given, which no model produced.
 ///
