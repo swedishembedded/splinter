@@ -277,3 +277,24 @@ fn a_lease_is_renewed_through_its_fence_and_never_after_another_took_it() {
     ));
     second.renew(&taken, 10, 205).unwrap();
 }
+
+#[test]
+fn opening_an_existing_run_state_does_not_wait_for_the_write_lock() {
+    // The heartbeat and every status read open the run state while the
+    // controller writes it; an open that wrote (a commit, a disk sync) would
+    // queue behind each writer for nothing, so a reopen only reads.
+    let dir = tempfile::tempdir().unwrap();
+    drop(RunState::open(dir.path()).unwrap());
+    let writer = rusqlite::Connection::open(dir.path().join(DB_FILE)).unwrap();
+    writer.execute_batch("BEGIN IMMEDIATE").unwrap();
+    let (opened, done) = std::sync::mpsc::channel();
+    let root = dir.path().to_path_buf();
+    std::thread::spawn(move || {
+        let _ = opened.send(RunState::open(&root).map(|_| ()));
+    });
+    let outcome = done
+        .recv_timeout(std::time::Duration::from_secs(5))
+        .expect("the open waited for the write lock");
+    outcome.unwrap();
+    writer.execute_batch("COMMIT").unwrap();
+}

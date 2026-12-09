@@ -252,7 +252,12 @@ impl RunState {
         conn.execute_batch(SCHEMA)?;
         conn.execute_batch(groups::SCHEMA)?;
         groups::migrate(&conn)?;
-        conn.pragma_update(None, "user_version", SCHEMA_VERSION)?;
+        // A commit takes the write lock and a disk sync, so only a database
+        // that does not record the version yet pays one; every later open
+        // (the heartbeat's, a status read) is read-only.
+        if version != SCHEMA_VERSION {
+            conn.pragma_update(None, "user_version", SCHEMA_VERSION)?;
+        }
         Ok(Self {
             conn: Mutex::new(conn),
             events: root.join(EVENTS_FILE),

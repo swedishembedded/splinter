@@ -12,6 +12,9 @@ What is versioned: the `splinter` command line and its machine configuration fil
 
 ## [Unreleased]
 
+### Fixed (opening a run's state queued behind the controller's writes)
+- Every open of a run's state, the lease heartbeat's and each status read's, rewrote the schema version it already held: a write transaction that needed the database's one write lock and a disk sync. Under a loaded disk those opens waited behind the controller's own commits and could fail with "database is locked". An open of a database already at the current schema version now only reads.
+
 ### Fixed (a stage of many small files waited on the disk once per file)
 - Publishing a stage's product synced the blob directory after every file it stored, so a stage that wrote many small files paid two disk syncs per file; on a busy disk a small run spent most of its time waiting on them (a document-learning run issued about 6000 syncs, 1800 of them these). The blob directory is now synced once per publish, before the intent that first names the blobs; each blob's content is still synced before it is renamed into place, and a product still commits only after its blobs are durable.
 
