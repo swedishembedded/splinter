@@ -234,6 +234,54 @@ why = "Training data is projected from a trajectory (atif) and knows nothing of 
 # use modules of its own tier or below; a cycle inside a tier is still a
 # module cycle.
 
+[module_tiers.splinter-data]
+order = [
+    "records",   # a record, its parts and splits, and why something is left out
+    "rendering", # trajectories, requests, calls and sessions rendered as records
+    "views",     # the views and what a projection yields
+    "datasets",  # projections written, named, loaded and exported as datasets
+]
+
+[module_tiers.splinter-data.modules]
+curation = "records"
+exclusion = "records"
+holdout = "records"
+images = "records"
+markers = "records"
+partition = "records"
+pii = "records"
+record = "records"
+request_log = "records"
+sampled = "records"
+scrub = "records"
+split = "records"
+strip = "records"
+tool_errors = "records"
+unprojectable = "records"
+calls = "rendering"
+corpus = "rendering"
+observed = "rendering"
+render = "rendering"
+replay = "rendering"
+requests = "rendering"
+session = "rendering"
+system_turn = "rendering"
+trajectory = "rendering"
+wire = "rendering"
+block_split = "views"
+conversation_pg = "views"
+process = "views"
+projection = "views"
+views = "views"
+audio_folder = "datasets"
+dataset = "datasets"
+export = "datasets"
+frozen = "datasets"
+load = "datasets"
+store = "datasets"
+timeline_dataset = "datasets"
+timeline_store = "datasets"
+
 [module_tiers.splinter-knowledge]
 order = [
     "text",      # sources as addressable text, and the rules text is held to
@@ -454,7 +502,7 @@ why = "the workspace names its host implementation (WorkspaceHost), which works 
 [[allow.module_cycle]]
 crate = "splinter-data"
 modules = ["projection", "views"]
-why = "each view implements projection's Projection, and projection takes the views' Objective and options and fails with their ViewError"
+why = "the projection report states each view's own policy (FeedbackBalance, PairingPolicy, and the reward shaping's AdvantageKind, Overlong, PartialCredit, GroupReport), and every view implements Projection and Provenance"
 
 [[allow.module_cycle]]
 crate = "splinter-knowledge"
