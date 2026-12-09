@@ -10,6 +10,7 @@ mod critic;
 mod decision;
 mod denoise;
 mod feedback;
+mod graded;
 mod outcome;
 mod policy_gradient;
 mod preference;

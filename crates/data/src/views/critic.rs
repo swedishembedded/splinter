@@ -18,17 +18,16 @@
 use splinter_core::annotation::{RelationKind, Strength};
 use splinter_core::experience::ExperienceId;
 
-use crate::render::{message, student_turn, with_candidate};
+use super::graded::Graded;
+use crate::render::{message, with_candidate};
 use crate::{
-    require_pass, Corpus, Entry, Exclusion, Objective, Projection, Provenance, RecordBody, Strip,
-    View, ViewError,
+    Corpus, Entry, Exclusion, Objective, Projection, Provenance, RecordBody, Strip, View, ViewError,
 };
 
 /// Supervised fine-tuning on verified critiques.
 #[derive(Clone, Debug)]
 pub struct Critic {
-    min_strength: Strength,
-    strip: Strip,
+    graded: Graded,
 }
 
 impl Critic {
@@ -41,15 +40,16 @@ impl Critic {
     #[must_use]
     pub fn new(min_strength: Strength) -> Self {
         Self {
-            min_strength,
-            strip: Strip::default(),
+            graded: Graded::at_least(min_strength),
         }
     }
 
     /// The same view under `strip`.
     #[must_use]
     pub fn with_strip(self, strip: Strip) -> Self {
-        Self { strip, ..self }
+        Self {
+            graded: self.graded.with_strip(strip),
+        }
     }
 
     fn record(
@@ -58,7 +58,9 @@ impl Critic {
         critique: &Entry,
         critiqued: &ExperienceId,
     ) -> Result<(RecordBody, Provenance), Exclusion> {
-        require_pass(critique, self.min_strength).map_err(|_| Exclusion::UnverifiedCritique)?;
+        self.graded
+            .passed(critique)
+            .map_err(|_| Exclusion::UnverifiedCritique)?;
         let text = critique
             .experience
             .final_output
@@ -70,7 +72,7 @@ impl Critic {
             .final_output
             .as_deref()
             .ok_or(Exclusion::NoFinalOutput)?;
-        let turn = student_turn(candidate, &self.strip)?;
+        let turn = self.graded.student_turn(candidate)?;
         let messages = vec![
             message("user", &with_candidate(&turn, answer), false),
             message("assistant", text, true),
@@ -92,7 +94,7 @@ impl View for Critic {
     }
 
     fn project(&self, corpus: &Corpus) -> Result<Projection, ViewError> {
-        let mut projection = self.projection(Some(self.strip.clone()), Some(self.min_strength));
+        let mut projection = self.graded.projection(self);
         for critique in corpus.entries() {
             for critiqued in critique.related(RelationKind::CritiqueOf) {
                 projection.take(self.record(corpus, critique, critiqued));

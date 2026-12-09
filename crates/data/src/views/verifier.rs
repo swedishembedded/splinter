@@ -21,7 +21,8 @@
 use splinter_core::annotation::{AnnotationBody, Strength};
 use splinter_core::evidence;
 
-use crate::render::{message, student_turn, with_candidate, EXECUTION_HEADING};
+use super::graded::Graded;
+use crate::render::{message, with_candidate, EXECUTION_HEADING};
 use crate::{
     Corpus, Entry, Exclusion, Objective, Projection, Provenance, RecordBody, Strip, View, ViewError,
 };
@@ -29,8 +30,7 @@ use crate::{
 /// Pass/fail classification of candidate answers.
 #[derive(Clone, Debug)]
 pub struct VerifierView {
-    min_strength: Strength,
-    strip: Strip,
+    graded: Graded,
 }
 
 impl VerifierView {
@@ -48,28 +48,26 @@ impl VerifierView {
     #[must_use]
     pub fn new(min_strength: Strength) -> Self {
         Self {
-            min_strength,
-            strip: Strip::default(),
+            graded: Graded::at_least(min_strength),
         }
     }
 
     /// The same view under `strip`.
     #[must_use]
     pub fn with_strip(self, strip: Strip) -> Self {
-        Self { strip, ..self }
+        Self {
+            graded: self.graded.with_strip(strip),
+        }
     }
 
     fn record(&self, entry: &Entry) -> Result<(RecordBody, Provenance), Exclusion> {
-        let decision = entry.decision().ok_or(Exclusion::Undecided)?;
-        if decision.strength < self.min_strength {
-            return Err(Exclusion::TooWeak);
-        }
+        let decision = self.graded.decided(entry, Exclusion::Undecided)?;
         let answer = entry
             .experience
             .final_output
             .as_deref()
             .ok_or(Exclusion::NoFinalOutput)?;
-        let mut input = with_candidate(&student_turn(entry, &self.strip)?, answer);
+        let mut input = with_candidate(&self.graded.student_turn(entry)?, answer);
         let execution: Vec<String> = entry
             .notes
             .iter()
@@ -115,7 +113,7 @@ impl View for VerifierView {
     }
 
     fn project(&self, corpus: &Corpus) -> Result<Projection, ViewError> {
-        let mut projection = self.projection(Some(self.strip.clone()), Some(self.min_strength));
+        let mut projection = self.graded.projection(self);
         for entry in corpus.entries() {
             projection.take(self.record(entry));
         }

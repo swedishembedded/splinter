@@ -15,7 +15,7 @@
 use splinter_core::annotation::Strength;
 use splinter_store::decision::reward;
 
-use crate::render::student_turn;
+use super::graded::Graded;
 use crate::trajectory::conversation;
 use crate::{
     Corpus, Entry, Exclusion, Objective, Projection, Provenance, RecordBody, Strip, View, ViewError,
@@ -24,8 +24,7 @@ use crate::{
 /// Whole trajectories with their derived reward.
 #[derive(Clone, Debug)]
 pub struct OutcomeView {
-    min_strength: Strength,
-    strip: Strip,
+    graded: Graded,
 }
 
 impl OutcomeView {
@@ -37,25 +36,23 @@ impl OutcomeView {
     #[must_use]
     pub fn new(min_strength: Strength) -> Self {
         Self {
-            min_strength,
-            strip: Strip::default(),
+            graded: Graded::at_least(min_strength),
         }
     }
 
     /// The same view under `strip`.
     #[must_use]
     pub fn with_strip(self, strip: Strip) -> Self {
-        Self { strip, ..self }
+        Self {
+            graded: self.graded.with_strip(strip),
+        }
     }
 
     fn record(&self, entry: &Entry) -> Result<(RecordBody, Provenance), Exclusion> {
         let earned = reward(&entry.notes).ok_or(Exclusion::NoReward)?;
         // A reward is derived from a decision, so there is one here.
-        let decided = entry.decision().ok_or(Exclusion::NoReward)?;
-        if decided.strength < self.min_strength {
-            return Err(Exclusion::TooWeak);
-        }
-        let turn = student_turn(entry, &self.strip)?;
+        self.graded.decided(entry, Exclusion::NoReward)?;
+        let turn = self.graded.student_turn(entry)?;
         let conversation = conversation(&entry.experience, &turn)?;
         let mut messages = conversation.messages;
         let mut acted = false;
@@ -88,7 +85,7 @@ impl View for OutcomeView {
     }
 
     fn project(&self, corpus: &Corpus) -> Result<Projection, ViewError> {
-        let mut projection = self.projection(Some(self.strip.clone()), Some(self.min_strength));
+        let mut projection = self.graded.projection(self);
         for entry in corpus.entries() {
             projection.take(self.record(entry));
         }

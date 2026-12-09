@@ -28,19 +28,17 @@
 use splinter_core::annotation::{Label, RelationKind, Strength};
 use splinter_core::experience::ExperienceId;
 
-use crate::render::student_turn;
+use super::graded::Graded;
 use crate::trajectory::{conversation, same_message};
 use crate::{
-    require_pass, Corpus, Entry, Exclusion, Objective, Projection, Provenance, RecordBody, Strip,
-    View, ViewError,
+    Corpus, Entry, Exclusion, Objective, Projection, Provenance, RecordBody, Strip, View, ViewError,
 };
 
 /// Supervised fine-tuning on the action where a passing attempt parted
 /// from a failed one.
 #[derive(Clone, Debug)]
 pub struct DecisionView {
-    min_strength: Strength,
-    strip: Strip,
+    graded: Graded,
 }
 
 impl DecisionView {
@@ -52,21 +50,22 @@ impl DecisionView {
     #[must_use]
     pub fn new(min_strength: Strength) -> Self {
         Self {
-            min_strength,
-            strip: Strip::default(),
+            graded: Graded::at_least(min_strength),
         }
     }
 
     /// The same view under `strip`.
     #[must_use]
     pub fn with_strip(self, strip: Strip) -> Self {
-        Self { strip, ..self }
+        Self {
+            graded: self.graded.with_strip(strip),
+        }
     }
 
     fn failed(&self, entry: &Entry) -> bool {
-        entry
-            .decision()
-            .is_some_and(|d| !d.passed && d.strength >= self.min_strength)
+        self.graded
+            .decided(entry, Exclusion::Undecided)
+            .is_ok_and(|d| !d.passed)
     }
 
     fn record(
@@ -76,15 +75,14 @@ impl DecisionView {
         other: &ExperienceId,
     ) -> Result<(RecordBody, Provenance), Exclusion> {
         let other = corpus.get(other).ok_or(Exclusion::RelatedMissing)?;
-        let (winner, loser) =
-            if require_pass(entry, self.min_strength).is_ok() && self.failed(other) {
-                (entry, other)
-            } else if require_pass(other, self.min_strength).is_ok() && self.failed(entry) {
-                (other, entry)
-            } else {
-                return Err(Exclusion::NoPreferredPath);
-            };
-        let turn = student_turn(winner, &self.strip)?;
+        let (winner, loser) = if self.graded.passed(entry).is_ok() && self.failed(other) {
+            (entry, other)
+        } else if self.graded.passed(other).is_ok() && self.failed(entry) {
+            (other, entry)
+        } else {
+            return Err(Exclusion::NoPreferredPath);
+        };
+        let turn = self.graded.student_turn(winner)?;
         let won = conversation(&winner.experience, &turn)?;
         let lost = conversation(&loser.experience, &turn)?;
         let parted = won
@@ -121,7 +119,7 @@ impl View for DecisionView {
     }
 
     fn project(&self, corpus: &Corpus) -> Result<Projection, ViewError> {
-        let mut projection = self.projection(Some(self.strip.clone()), Some(self.min_strength));
+        let mut projection = self.graded.projection(self);
         for entry in corpus.entries() {
             let chained = entry
                 .related(RelationKind::RetryOf)

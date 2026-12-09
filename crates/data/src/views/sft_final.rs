@@ -24,18 +24,17 @@
 use splinter_core::annotation::Strength;
 use splinter_core::experience::Environment;
 
+use super::graded::Graded;
 use crate::render::{message, student_turn};
 use crate::trajectory::{dialogue, holds_reasoning_markup};
 use crate::{
-    require_pass, Corpus, Entry, Exclusion, Objective, Projection, Provenance, RecordBody, Strip,
-    View, ViewError,
+    Corpus, Entry, Exclusion, Objective, Projection, Provenance, RecordBody, Strip, View, ViewError,
 };
 
 /// Supervised fine-tuning on the final answer of a passed experience.
 #[derive(Clone, Debug)]
 pub struct SftFinal {
-    min_strength: Strength,
-    strip: Strip,
+    graded: Graded,
 }
 
 impl SftFinal {
@@ -47,23 +46,24 @@ impl SftFinal {
     #[must_use]
     pub fn new(min_strength: Strength) -> Self {
         Self {
-            min_strength,
-            strip: Strip::default(),
+            graded: Graded::at_least(min_strength),
         }
     }
 
     /// The same view under `strip`.
     #[must_use]
     pub fn with_strip(self, strip: Strip) -> Self {
-        Self { strip, ..self }
+        Self {
+            graded: self.graded.with_strip(strip),
+        }
     }
 
     fn record(&self, entry: &Entry) -> Result<(RecordBody, Provenance), Exclusion> {
         if entry.experience.environment.kind == Environment::WORKSPACE {
             return Err(Exclusion::WorkspaceEpisode);
         }
-        require_pass(entry, self.min_strength)?;
-        final_answer_record(entry, &self.strip)
+        self.graded.passed(entry)?;
+        final_answer_record(entry, self.graded.strip())
     }
 }
 
@@ -106,7 +106,7 @@ impl View for SftFinal {
     }
 
     fn project(&self, corpus: &Corpus) -> Result<Projection, ViewError> {
-        let mut projection = self.projection(Some(self.strip.clone()), Some(self.min_strength));
+        let mut projection = self.graded.projection(self);
         for entry in corpus.entries() {
             projection.take(self.record(entry));
         }

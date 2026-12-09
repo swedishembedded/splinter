@@ -21,19 +21,15 @@ use splinter_core::annotation::Strength;
 use splinter_core::experience::Span;
 use splinter_store::sources::SourceStore;
 
+use super::graded::Graded;
 use super::source_text;
-use crate::render::student_turn;
-use crate::{
-    require_pass, Corpus, Entry, Objective, Projection, Provenance, RecordBody, Strip, View,
-    ViewError,
-};
+use crate::{Corpus, Entry, Objective, Projection, Provenance, RecordBody, Strip, View, ViewError};
 
 /// Contrastive (query, positive, negatives) triples from grounded
 /// experiences.
 #[derive(Clone, Debug)]
 pub struct Retrieval<'s> {
-    min_strength: Strength,
-    strip: Strip,
+    graded: Graded,
     sources: &'s SourceStore,
 }
 
@@ -47,8 +43,7 @@ impl<'s> Retrieval<'s> {
     #[must_use]
     pub fn new(min_strength: Strength, sources: &'s SourceStore) -> Self {
         Self {
-            min_strength,
-            strip: Strip::default(),
+            graded: Graded::at_least(min_strength),
             sources,
         }
     }
@@ -56,7 +51,10 @@ impl<'s> Retrieval<'s> {
     /// The same view under `strip`.
     #[must_use]
     pub fn with_strip(self, strip: Strip) -> Self {
-        Self { strip, ..self }
+        Self {
+            graded: self.graded.with_strip(strip),
+            ..self
+        }
     }
 
     fn project_entry(
@@ -65,7 +63,7 @@ impl<'s> Retrieval<'s> {
         entry: &Entry,
         projection: &mut Projection,
     ) -> Result<(), ViewError> {
-        if let Err(reason) = require_pass(entry, self.min_strength) {
+        if let Err(reason) = self.graded.passed(entry) {
             projection.exclude(reason);
             return Ok(());
         }
@@ -74,7 +72,7 @@ impl<'s> Retrieval<'s> {
             projection.exclude(crate::Exclusion::NoEvidence);
             return Ok(());
         }
-        let query = match student_turn(entry, &self.strip) {
+        let query = match self.graded.student_turn(entry) {
             Ok(query) => query,
             Err(reason) => {
                 projection.exclude(reason);
@@ -140,7 +138,7 @@ impl View for Retrieval<'_> {
     }
 
     fn project(&self, corpus: &Corpus) -> Result<Projection, ViewError> {
-        let mut projection = self.projection(Some(self.strip.clone()), Some(self.min_strength));
+        let mut projection = self.graded.projection(self);
         for entry in corpus.entries() {
             self.project_entry(corpus, entry, &mut projection)?;
         }
