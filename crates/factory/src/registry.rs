@@ -22,6 +22,8 @@ use splinter_core::factory::operation::{
 };
 
 use crate::execute::Execute;
+use crate::graph::CompiledPlan;
+use crate::plan::PlannedStage;
 
 /// What an operation states about itself beside its parameters, written
 /// once in its own module; [`Contract::describe`] makes it the descriptor,
@@ -139,6 +141,13 @@ pub trait OperationSpec: Send + Sync {
     /// stages that wait for it; the file of any other operation is a product.
     fn may_halt(&self) -> bool {
         false
+    }
+    /// Problems of a stage of it that its place in the recipe shows: the
+    /// stages its inputs are bound to and the models its roles are bound
+    /// to (a judge that is the model it grades). Each problem is reported
+    /// as the stage's.
+    fn stage_problems(&self, _stage: &PlannedStage, _compiled: &CompiledPlan) -> Vec<String> {
+        Vec::new()
     }
     /// Its implementation, when the controller runs it as a plain
     /// computation ([`Execute`]); only such an operation runs once per item.

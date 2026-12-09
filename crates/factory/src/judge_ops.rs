@@ -112,6 +112,11 @@ pub struct CalibrateParams {
 pub struct Calibrate;
 
 impl OperationSpec for Calibrate {
+    fn stage_problems(&self, stage: &PlannedStage, compiled: &CompiledPlan) -> Vec<String> {
+        params::<CalibrateParams>(&stage.params)
+            .map(|p| calibration_problems(stage, &p, compiled))
+            .unwrap_or_default()
+    }
     fn descriptor(&self) -> OperationDescriptor {
         Contract {
             name: CALIBRATE,
@@ -440,7 +445,7 @@ impl Execute for Calibrate {
 
 /// What is wrong with a `judge.calibrate` stage: its judge is the model of
 /// the answers it is measured on, which would grade its own answers.
-pub(crate) fn calibration_problems(
+fn calibration_problems(
     stage: &PlannedStage,
     params: &crate::judge_ops::CalibrateParams,
     compiled: &CompiledPlan,

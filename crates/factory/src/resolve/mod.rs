@@ -306,7 +306,7 @@ pub(super) fn resolve_scheduled(
             .collect(),
     };
     for stage in &plan.stages {
-        check(stage, &compiled, &mut reader, &mut found);
+        check(stage, &compiled, &registry, &mut reader, &mut found);
         if let Some(operation) = registry.get(&stage.operation) {
             if let Some((key, digest)) = operation.pinned() {
                 reader.files.insert(key, digest);
@@ -397,6 +397,7 @@ pub(super) fn resolve_scheduled(
 fn check(
     stage: &PlannedStage,
     compiled: &CompiledPlan,
+    registry: &Registry,
     reader: &mut Reader<'_>,
     found: &mut Found,
 ) {
@@ -412,23 +413,9 @@ fn check(
         check(&mut StageCheck::new(stage, compiled, reader, found));
         return;
     }
-    match stage.operation.as_str() {
-        crate::task_ops::ANSWER => {
-            let Ok(params) = stage.params::<crate::task_ops::AnswerParams>() else {
-                return;
-            };
-            for text in crate::task_ops::answer_problems(stage, &params, compiled) {
-                problem(reader, &text);
-            }
+    if let Some(operation) = registry.get(&stage.operation) {
+        for text in operation.stage_problems(stage, compiled) {
+            problem(reader, &text);
         }
-        crate::judge_ops::CALIBRATE => {
-            let Ok(params) = stage.params::<crate::judge_ops::CalibrateParams>() else {
-                return;
-            };
-            for text in crate::judge_ops::calibration_problems(stage, &params, compiled) {
-                problem(reader, &text);
-            }
-        }
-        _ => {}
     }
 }

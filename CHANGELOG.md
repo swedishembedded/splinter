@@ -12,6 +12,9 @@ What is versioned: the `splinter` command line and its machine configuration fil
 
 ## [Unreleased]
 
+### Added (SDK: an operation checks its stage in the recipe)
+- `splinter_sdk::factory::registry::OperationSpec::stage_problems` (none by default): the problems of a stage of the operation that its place in the compiled recipe shows, reported as the stage's when the recipe is resolved.
+
 ### Fixed (a controller kept running after its lease lapsed)
 - The lease heartbeat stopped silently at the first failed renewal, so a transient error let the lease lapse under a running controller, and a lease another controller took went unnoticed until the next write. A failed renewal is now tried again, sooner each time, until it succeeds or the lease lapses; a lease that lapsed or was taken stops the run with `RunError::LeaseLost` (what is committed stays, and a resume continues it).
 

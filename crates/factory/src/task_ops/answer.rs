@@ -122,6 +122,11 @@ pub struct AnswerParams {
 pub struct Answer;
 
 impl OperationSpec for Answer {
+    fn stage_problems(&self, stage: &PlannedStage, compiled: &CompiledPlan) -> Vec<String> {
+        params::<AnswerParams>(&stage.params)
+            .map(|p| answer_problems(stage, &p, compiled))
+            .unwrap_or_default()
+    }
     fn descriptor(&self) -> OperationDescriptor {
         Contract {
             name: ANSWER,
@@ -420,7 +425,7 @@ fn answer(call: &Call<'_>, abort: &Abort) -> Result<Outcome, String> {
 /// candidate: a judge stands only on a calibration, it is never the model
 /// that answers (whatever role names it), and a model is answered by one
 /// candidate in one role.
-pub(crate) fn answer_problems(
+fn answer_problems(
     stage: &PlannedStage,
     params: &crate::task_ops::AnswerParams,
     compiled: &CompiledPlan,
