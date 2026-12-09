@@ -42,8 +42,10 @@ use super::rollout::{guided, pin_file, AttemptEntry, ATTEMPTS_FILE, SELECTED_FIL
 use super::rollout_report::report;
 use super::{io, stage_error, write_lines, Factory, RunError};
 use crate::backend::{Import, ImportRefusal};
+use crate::describe::Describing;
 use crate::ops::ImportParams;
 use crate::plan::PlannedStage;
+use crate::resolve::StageCheck;
 use crate::tree::link_tree;
 
 /// The trials an import refused, one line each.
@@ -100,6 +102,15 @@ fn resolved<'r>(
         tasks,
     })
 }
+
+/// The operation's stage, as the controller and resolving carry it out.
+pub(crate) const STAGE: super::BuiltIn = super::BuiltIn {
+    check: Some(check),
+    describe: Some(describe),
+    identity,
+    produce,
+    records_revisions: false,
+};
 
 pub(crate) fn identity(
     factory: &Factory<'_>,
@@ -301,4 +312,46 @@ fn trial(
         sandbox: report.sandbox.clone(),
         imported: Some(imported),
     })
+}
+
+/// Resolving's checks of the stage: the Harbor job directories it imports,
+/// pinned by their trees, and task ids its tasks hold.
+pub(crate) fn check(c: &mut StageCheck<'_, '_>) {
+    let (stage, compiled) = (c.stage, c.compiled);
+    let Ok(params) = stage.params::<ImportParams>() else {
+        return;
+    };
+    let jobs = stage.inputs_of("jobs");
+    if jobs.is_empty() {
+        c.problem("imports no Harbor job: bind `jobs` to the recipe's inputs (job directories)");
+    }
+    for input in jobs {
+        if let Some(path) = compiled.inputs.get(input).and_then(|i| i.path.clone()) {
+            c.harbor_job(&path);
+        }
+    }
+    for task in super::rollout::plan::unheld(c, stage.source("tasks"), &params.tasks) {
+        c.problem(&format!("names task {task}, which its tasks do not hold"));
+    }
+}
+
+/// Which tasks it imports from which job directories.
+pub(crate) fn describe(stage: &PlannedStage, d: &Describing<'_>) -> String {
+    let Ok(p) = stage.params::<ImportParams>() else {
+        return String::new();
+    };
+    let selected = if p.tasks.is_empty() {
+        "its tasks".to_owned()
+    } else {
+        format!("{} named tasks", p.tasks.len())
+    };
+    let jobs: Vec<String> = stage
+        .inputs_of("jobs")
+        .into_iter()
+        .map(|name| d.located(Some(name)))
+        .collect();
+    format!(
+        "import the trials of {selected} from Harbor jobs {}, running nothing",
+        jobs.join(", ")
+    )
 }

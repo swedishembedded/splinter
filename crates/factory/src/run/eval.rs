@@ -61,6 +61,7 @@ use crate::recipe::ModelRef;
 use crate::tree::link_tree;
 
 mod in_process;
+mod plan;
 pub(super) mod report;
 mod reruns;
 
@@ -278,6 +279,15 @@ pub(crate) fn check_services(
     }
     Ok(())
 }
+
+/// The operation's stage, as the controller and resolving carry it out.
+pub(crate) const STAGE: super::BuiltIn = super::BuiltIn {
+    check: Some(plan::check),
+    describe: Some(plan::describe),
+    identity,
+    produce,
+    records_revisions: true,
+};
 
 pub(crate) fn identity(
     factory: &Factory<'_>,

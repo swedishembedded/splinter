@@ -52,10 +52,12 @@ use super::dataset::{
 };
 use super::transmission::permit_trainer;
 use super::{io, stage_error, write_json, Factory, RunError};
+use crate::describe::Describing;
 use crate::graph::Source;
 use crate::ops::TextDatasetParams;
 use crate::plan::PlannedStage;
 use crate::recipe::ModelRef;
+use crate::resolve::StageCheck;
 
 mod blocks;
 use blocks::Counting;
@@ -100,6 +102,15 @@ fn counting<'a>(factory: &'a Factory<'_>, target: &'a ModelRef) -> Counting<'a> 
         target,
     }
 }
+
+/// The operation's stage, as the controller and resolving carry it out.
+pub(crate) const STAGE: super::BuiltIn = super::BuiltIn {
+    check: Some(check),
+    describe: Some(describe),
+    identity,
+    produce,
+    records_revisions: false,
+};
 
 pub(crate) fn identity(
     factory: &Factory<'_>,
@@ -402,4 +413,33 @@ pub(crate) fn produce(
         report.push_str(&format!("| {reason} | {count} |\n"));
     }
     std::fs::write(staging.path().join("report.md"), report).map_err(io(staging.path()))
+}
+
+/// Resolving's checks of the stage: documents bound, pinned, and a
+/// validation share that leaves documents to train on.
+pub(crate) fn check(c: &mut StageCheck<'_, '_>) {
+    let stage = c.stage;
+    if stage.inputs.get("documents").is_none_or(Vec::is_empty) {
+        c.problem("reads no documents: bind `documents` to a recipe input or a stage's product");
+    }
+    c.pin_inputs();
+    if let Ok(params) = stage.params::<TextDatasetParams>() {
+        if params.validation.as_ref().is_some_and(|v| v.percent >= 100) {
+            c.problem("holds out every document for validation");
+        }
+    }
+}
+
+/// Whose texts it makes into a dataset, for which model.
+pub(crate) fn describe(stage: &PlannedStage, d: &Describing<'_>) -> String {
+    stage.params::<TextDatasetParams>().map_or_else(
+        |_| String::new(),
+        |p| {
+            let from = d.located(stage.input("documents"));
+            format!(
+                "the texts of {from} for continued pretraining of {}",
+                d.model(&p.target)
+            )
+        },
+    )
 }

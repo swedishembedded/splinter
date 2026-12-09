@@ -26,7 +26,7 @@ use std::sync::Arc;
 use splinter_core::digest::{digest_of, Digest};
 use splinter_core::factory::task::plain_relative;
 
-use crate::champion::{self, Champion};
+use crate::champion::Champion;
 use crate::collection::{self, LoadedCollection};
 use crate::connections::Connections;
 use crate::environment::Environment;
@@ -34,10 +34,7 @@ use crate::eval_plan::EvalPlan;
 use crate::external_input::BoundInputs;
 use crate::graph::{self, CompiledPlan};
 use crate::machine_config::Execution;
-use crate::ops::{
-    self, names, AttemptParams, EvaluationParams, Hint, ImportDatasetParams, ImportParams,
-    PinParams, ProjectParams, PromotionParams, TrainParams,
-};
+use crate::ops::{self, names};
 use crate::plan::{Plan, PlannedStage};
 use crate::recipe::{ModelRef, RecipeError};
 use crate::registry::Registry;
@@ -47,12 +44,14 @@ mod inputs;
 mod lock;
 mod machine;
 mod models;
+mod stage;
 
 use inputs::{pin_inputs, repository_reads};
 pub use lock::{Lock, LOCK_SCHEMA};
 pub use machine::{resolve_bound, resolve_on, Mounted};
 use machine::{scheduled_concurrency, scheduled_params};
 use models::{bind_models, used_connections};
+pub(crate) use stage::StageCheck;
 
 /// A resolved recipe.
 #[derive(Clone, Debug)]
@@ -408,265 +407,11 @@ fn check(
         problem(reader, &why);
         return;
     }
+    if let Some(check) = crate::run::built_in(&stage.operation).and_then(|b| b.check) {
+        check(&mut StageCheck::new(stage, compiled, reader, found));
+        return;
+    }
     match stage.operation.as_str() {
-        names::PIN => {
-            let Ok(params) = stage.params::<PinParams>() else {
-                return;
-            };
-            if let Some(holdout) = &params.holdout {
-                if !(1..=99).contains(&holdout.percent) {
-                    problem(
-                        reader,
-                        &format!(
-                            "a holdout of {} percent keeps every task on one side; name 1 to 99",
-                            holdout.percent
-                        ),
-                    );
-                }
-            }
-            // A collection a stage produces is read when the pin runs.
-            let Some(input) = stage.input("collection") else {
-                return;
-            };
-            let Some(path) = compiled.inputs.get(input).and_then(|i| i.path.clone()) else {
-                // A collection bound at invocation is pinned by its digest
-                // now and read from the run's copy when the pin runs.
-                pin_inputs(stage, compiled, reader);
-                return;
-            };
-            let Some(mut loaded) = reader.collection(&path) else {
-                return;
-            };
-            loaded
-                .collection
-                .tasks
-                .retain(|t| params.selects(&t.id, t.split.as_deref()));
-            if loaded.collection.tasks.is_empty() {
-                problem(
-                    reader,
-                    &format!("{path} has no task of {}", params.selection()),
-                );
-            }
-            found.collections.insert(stage.key.clone(), loaded);
-        }
-        names::ATTEMPTS => {
-            let Ok(params) = stage.params::<AttemptParams>() else {
-                return;
-            };
-            if let Err(why) =
-                crate::sampling::args(&params.agent, params.args.clone(), params.sampling.as_ref())
-            {
-                problem(reader, &why);
-            }
-            let repository = reader.repository;
-            let read = |path: &str| crate::stdlib::read_file(repository, path);
-            if let Err(why) = crate::agent_config::configure(
-                &params.agent,
-                params.args.clone(),
-                params.files.clone(),
-                params.thinking,
-                None,
-                params.budget.as_ref(),
-                &read,
-            ) {
-                problem(reader, &why);
-            }
-            reader.environment(&params.environment, &mut found.environments);
-            for file in params.files.iter().chain(params.system_prompt.iter()) {
-                reader.read(file);
-            }
-            for (name, value) in &params.environment_variables {
-                if !value.starts_with("env:")
-                    && splinter_core::factory::execution::credential_like(name)
-                {
-                    problem(
-                        reader,
-                        &format!("{name} looks like a credential; write env:{name} to pass the worker's own variable"),
-                    );
-                }
-            }
-            if params.attempts == 0 || params.concurrency == 0 {
-                problem(reader, "needs at least one attempt and a concurrency of 1");
-            }
-            if params.agent.trim().is_empty() {
-                problem(reader, "names no agent");
-            }
-            if params.hint.is_some() && params.interactive {
-                problem(
-                    reader,
-                    "a hinted pass is never interactive; a person guiding the agent is the hint",
-                );
-            }
-            let forks = stage.source("continue_from");
-            match (params.hint, stage.source("briefs").is_some(), forks.is_some()) {
-                (Some(Hint::Brief), false, _) => problem(
-                    reader,
-                    "hint: brief shows each task its brief, and the stage is given none: bind `briefs`",
-                ),
-                (Some(Hint::Solution) | None, true, false) => problem(
-                    reader,
-                    "is given briefs, which only a pass with hint: brief shows or a fork correction reads",
-                ),
-                (None, false, true) => problem(
-                    reader,
-                    "continues failed attempts from the fork points of briefs, and is given none: bind `briefs`",
-                ),
-                _ => {}
-            }
-            if forks.is_some() {
-                for refusal in crate::stage_checks::fork_refusals(&params) {
-                    problem(reader, refusal);
-                }
-            }
-            if let Some(harness) = &params.harness {
-                for refusal in crate::stage_checks::harness_refusals(&params) {
-                    problem(reader, refusal);
-                }
-                if let Some(text) = reader.read(harness) {
-                    if let Err(why) = splinter_agent::attempt_harness::check(&text) {
-                        problem(reader, &format!("{harness}: {why}"));
-                    }
-                }
-            }
-            if !params.tasks.is_empty() && !stage.sources("unsolved_by").is_empty() {
-                problem(reader, "gives both task ids and unsolved_by");
-            }
-            if let Some(pin) = stage.source("tasks").and_then(|s| found.collections.get(s)) {
-                let missing: Vec<String> = params
-                    .tasks
-                    .iter()
-                    .filter(|t| pin.collection.task(t).is_none())
-                    .cloned()
-                    .collect();
-                for task in missing {
-                    problem(
-                        reader,
-                        &format!("names task {task}, which its tasks do not hold"),
-                    );
-                }
-            }
-        }
-        names::IMPORT => {
-            let Ok(params) = stage.params::<ImportParams>() else {
-                return;
-            };
-            let jobs = stage.inputs_of("jobs");
-            if jobs.is_empty() {
-                problem(
-                    reader,
-                    "imports no Harbor job: bind `jobs` to the recipe's inputs (job directories)",
-                );
-            }
-            for input in jobs {
-                if let Some(path) = compiled.inputs.get(input).and_then(|i| i.path.clone()) {
-                    reader.harbor_job(&path);
-                }
-            }
-            if let Some(pin) = stage.source("tasks").and_then(|s| found.collections.get(s)) {
-                for task in params
-                    .tasks
-                    .iter()
-                    .filter(|t| pin.collection.task(t).is_none())
-                {
-                    problem(
-                        reader,
-                        &format!("names task {task}, which its tasks do not hold"),
-                    );
-                }
-            }
-        }
-        names::MUTATE => {
-            if let Ok(params) = stage.params::<ops::MutateParams>() {
-                for text in crate::stage_checks::mutate_problems(&params, reader.repository) {
-                    problem(reader, &text);
-                }
-            }
-        }
-        names::HARNESS_SEARCH => {
-            let Ok(params) = stage.params::<ops::HarnessSearchParams>() else {
-                return;
-            };
-            reader.environment(&params.environment, &mut found.environments);
-            for file in &params.files {
-                reader.read(file);
-            }
-            if let Some(text) = reader.read(&params.harness) {
-                if let Err(why) = splinter_agent::attempt_harness::check(&text) {
-                    problem(reader, &format!("{}: {why}", params.harness));
-                }
-            }
-            if let Some(text) = reader.read(&params.space) {
-                if let Err(why) = splinter_agent::harness_space::MutationSpace::parse(&text) {
-                    problem(reader, &format!("{}: {why}", params.space));
-                }
-            }
-            for text in crate::stage_checks::search_problems(stage, &params) {
-                problem(reader, &text);
-            }
-        }
-        names::TEXT_DATASET => {
-            if stage.inputs.get("documents").is_none_or(Vec::is_empty) {
-                problem(
-                    reader,
-                    "reads no documents: bind `documents` to a recipe input or a stage's product",
-                );
-            }
-            pin_inputs(stage, compiled, reader);
-            if let Ok(params) = stage.params::<ops::TextDatasetParams>() {
-                if params.validation.as_ref().is_some_and(|v| v.percent >= 100) {
-                    problem(reader, "holds out every document for validation");
-                }
-            }
-        }
-        names::SESSIONS_DATASET => {
-            if stage.inputs.get("sessions").is_none_or(Vec::is_empty) {
-                problem(
-                    reader,
-                    "reads no sessions: bind `sessions` to a recipe input (a directory of sven sessions)",
-                );
-            }
-            pin_inputs(stage, compiled, reader);
-            if let Ok(params) = stage.params::<ops::SessionsDatasetParams>() {
-                if params.validation == Some(params.side) {
-                    problem(reader, "validates on the side it trains on");
-                }
-                if u16::from(params.development_percent) + u16::from(params.exam_percent) > 100 {
-                    problem(
-                        reader,
-                        "puts more than every project on the development and exam sides",
-                    );
-                }
-            }
-        }
-        names::IMPORT_DATASET => {
-            if stage.input("records").is_none() {
-                problem(
-                    reader,
-                    "imports no records: bind `records` to a recipe input (a directory of train.jsonl and validation.jsonl)",
-                );
-            }
-            pin_inputs(stage, compiled, reader);
-            if let Ok(params) = stage.params::<ImportDatasetParams>() {
-                if compiled
-                    .models
-                    .get(&params.target)
-                    .is_some_and(champion::is_champion)
-                {
-                    problem(
-                        reader,
-                        "a champion is served, never a dataset's target: name the base model",
-                    );
-                }
-            }
-        }
-        names::PROJECT => {
-            let Ok(params) = stage.params::<ProjectParams>() else {
-                return;
-            };
-            for text in crate::stage_checks::projection_problems(stage, &params, compiled) {
-                problem(reader, &text);
-            }
-        }
         crate::task_ops::ANSWER => {
             let Ok(params) = stage.params::<crate::task_ops::AnswerParams>() else {
                 return;
@@ -680,113 +425,6 @@ fn check(
                 return;
             };
             for text in crate::stage_checks::calibration_problems(stage, &params, compiled) {
-                problem(reader, &text);
-            }
-        }
-        crate::run::online::ONLINE => {
-            let Ok(params) = stage.params::<crate::run::online::OnlineParams>() else {
-                return;
-            };
-            if let Some(agent) = &params.agent {
-                reader.environment(&agent.environment, &mut found.environments);
-                for file in agent.files.iter().chain(agent.system_prompt.iter()) {
-                    reader.read(file);
-                }
-            }
-        }
-        names::TRAIN => {
-            let Ok(params) = stage.params::<TrainParams>() else {
-                return;
-            };
-            if compiled
-                .models
-                .get(&params.base)
-                .is_some_and(champion::is_champion)
-            {
-                problem(
-                    reader,
-                    "a champion is served, never trained from: a variant trains from a base model",
-                );
-            }
-            for text in crate::stage_checks::trained_objective_problems(stage, compiled) {
-                problem(reader, &text);
-            }
-            for text in crate::stage_checks::replay_problems(stage, compiled) {
-                problem(reader, &text);
-            }
-            for text in crate::stage_checks::budget_problems(stage) {
-                problem(reader, &text);
-            }
-        }
-        names::EVALUATION => {
-            let Ok(params) = stage.params::<EvaluationParams>() else {
-                return;
-            };
-            if let Err(why) =
-                crate::sampling::args(&params.agent, params.args.clone(), params.sampling.as_ref())
-            {
-                problem(reader, &why);
-            }
-            let repository = reader.repository;
-            let read = |path: &str| crate::stdlib::read_file(repository, path);
-            if let Err(why) = crate::agent_config::configure(
-                &params.agent,
-                params.args.clone(),
-                params.files.clone(),
-                params.thinking,
-                None,
-                params.budget.as_ref(),
-                &read,
-            ) {
-                problem(reader, &why);
-            }
-            for file in params.files.iter().chain(params.system_prompt.iter()) {
-                reader.read(file);
-            }
-            if let Some((plan, _)) = found.eval_plans.get(&params.plan) {
-                let why = crate::stage_checks::task_source_problem(
-                    plan,
-                    &params.plan,
-                    stage.source("tasks").is_some(),
-                );
-                if let Some(why) = why {
-                    problem(reader, &why);
-                }
-                return;
-            }
-            let Some(text) = reader.read(&params.plan) else {
-                return;
-            };
-            match EvalPlan::parse(&text) {
-                Ok(plan) => {
-                    if let Some(why) = crate::stage_checks::task_source_problem(
-                        &plan,
-                        &params.plan,
-                        stage.source("tasks").is_some(),
-                    ) {
-                        problem(reader, &why);
-                    }
-                    if let Some(env) = &plan.environment {
-                        reader.environment(env, &mut found.environments);
-                    }
-                    let tasks = plan
-                        .collection
-                        .as_ref()
-                        .and_then(|file| reader.collection(file));
-                    found.eval_plans.insert(params.plan.clone(), (plan, tasks));
-                }
-                Err(RecipeError(problems)) => reader.problems.extend(
-                    problems
-                        .into_iter()
-                        .map(|p| format!("{}: {p}", params.plan)),
-                ),
-            }
-        }
-        names::PROMOTION => {
-            let Ok(params) = stage.params::<PromotionParams>() else {
-                return;
-            };
-            for text in crate::stage_checks::promotion_problems(stage, &params, compiled) {
                 problem(reader, &text);
             }
         }

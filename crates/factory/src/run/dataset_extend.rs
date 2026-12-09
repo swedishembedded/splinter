@@ -52,6 +52,7 @@ use super::dataset::{
     TRAIN_FILE, VALIDATION_FILE,
 };
 use super::{io, stage_error, write_json, Factory, RunError};
+use crate::describe::Describing;
 use crate::holdout::held_out_by_id;
 use crate::ops::ExtendDatasetParams;
 use crate::plan::PlannedStage;
@@ -259,6 +260,15 @@ fn resolved(factory: &Factory<'_>, stage: &PlannedStage) -> Result<Resolved, Run
         candidates: source("candidates")?,
     })
 }
+
+/// The operation's stage, as the controller and resolving carry it out.
+pub(crate) const STAGE: super::BuiltIn = super::BuiltIn {
+    check: None,
+    describe: Some(describe),
+    identity,
+    produce,
+    records_revisions: false,
+};
 
 pub(crate) fn identity(
     factory: &Factory<'_>,
@@ -507,6 +517,21 @@ pub(crate) fn produce(
         splits[1].2.len(),
     );
     std::fs::write(staging.path().join("report.md"), report).map_err(io(staging.path()))
+}
+
+/// What it adds to which dataset, for which model.
+pub(crate) fn describe(stage: &PlannedStage, d: &Describing<'_>) -> String {
+    stage.params::<ExtendDatasetParams>().map_or_else(
+        |_| String::new(),
+        |p| {
+            format!(
+                "add the candidates' new solutions to the base dataset for {}, at most {} \
+                 records a task",
+                d.model(&p.target),
+                p.per_task
+            )
+        },
+    )
 }
 
 #[cfg(test)]

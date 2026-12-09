@@ -50,10 +50,20 @@ use super::{io, stage_error, write_json, Factory, RunError};
 use crate::holdout::held_out;
 use crate::ops::MutateParams;
 use crate::plan::PlannedStage;
+use crate::resolve::StageCheck;
 
 fn params(stage: &PlannedStage) -> Result<MutateParams, RunError> {
     stage.params().map_err(|e| stage_error(&stage.key, e))
 }
+
+/// The operation's stage, as the controller and resolving carry it out.
+pub(crate) const STAGE: super::BuiltIn = super::BuiltIn {
+    check: Some(check),
+    describe: None,
+    identity,
+    produce,
+    records_revisions: false,
+};
 
 pub(crate) fn identity(
     factory: &Factory<'_>,
@@ -221,4 +231,14 @@ pub(crate) fn produce(
             "families": families, "held_out": examined, "splits": splits,
         }),
     )
+}
+
+/// Resolving's checks of the stage: a repository and a revision named by
+/// its commit.
+pub(crate) fn check(c: &mut StageCheck<'_, '_>) {
+    if let Ok(params) = c.stage.params::<MutateParams>() {
+        for text in crate::stage_checks::mutate_problems(&params, c.repository()) {
+            c.problem(&text);
+        }
+    }
 }

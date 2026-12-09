@@ -78,9 +78,11 @@ use splinter_store::factory::products::{ProductError, ProductManifest, ProductSt
 use splinter_store::factory::runstate::{Fence, RunState, RunStateError};
 
 use crate::backend::{BackendError, ExecutionBackend};
+use crate::describe::Describing;
 use crate::external_input::{self, BoundInputs};
 use crate::ops::names;
 use crate::plan::PlannedStage;
+use crate::resolve::StageCheck;
 use crate::resolve::{Lock, Resolved};
 use crate::training::Trainer;
 use crate::tree::TreeError;
@@ -639,7 +641,7 @@ impl<'a> Factory<'a> {
             }
         }
         let (identity, (manifest, computed)) = match built_in(&stage.operation) {
-            Some(built_in) => self.built_in(stage, &built_in)?,
+            Some(built_in) => self.built_in(stage, built_in)?,
             None => compute::stage(self, stage)?,
         };
         let id = identity.digest();
@@ -729,11 +731,17 @@ impl Drop for Factory<'_> {
     }
 }
 
-/// How the controller carries out a built-in operation's stage in process:
-/// the stage's identity, how its product is made, and whether it names the
-/// code, server, data and configuration it ran with. Every other operation
-/// is computed by its own [`crate::execute::Execute`].
-struct BuiltIn {
+/// A built-in operation's stage, stated once in the operation's own module:
+/// how resolving checks it, what `splinter plan` says it will do, its
+/// identity, how the controller makes its product in process, and whether
+/// it names the code, server, data and configuration it ran with. Every
+/// other operation is computed by its own [`crate::execute::Execute`].
+pub(crate) struct BuiltIn {
+    /// Resolving's checks of the stage once its files can be read.
+    pub(crate) check: Option<fn(&mut StageCheck<'_, '_>)>,
+    /// What the stage will do, for a person; none for the wording every
+    /// operation has.
+    pub(crate) describe: Option<fn(&PlannedStage, &Describing<'_>) -> String>,
     identity: Identify,
     produce: Produce,
     records_revisions: bool,
@@ -746,30 +754,25 @@ type Identify = fn(&Factory<'_>, &PlannedStage) -> Result<StageIdentity, RunErro
 type Produce = fn(&Factory<'_>, &PlannedStage, &StageIdentity, &Staging) -> Result<(), RunError>;
 
 /// The built-in operation `operation`'s stage, or none for an operation the
-/// controller computes through its implementation. This is the one list of
-/// the built-in operations the controller runs.
-fn built_in(operation: &str) -> Option<BuiltIn> {
-    let (identity, produce, records_revisions): (Identify, Produce, bool) = match operation {
-        names::PIN => (tasks::identity, tasks::produce, false),
-        names::ATTEMPTS => (rollout::identity, rollout::produce, false),
-        names::IMPORT => (import::identity, import::produce, false),
-        names::IMPORT_DATASET => (dataset_import::identity, dataset_import::produce, false),
-        names::EXTEND_DATASET => (dataset_extend::identity, dataset_extend::produce, false),
-        names::TEXT_DATASET => (dataset_text::identity, dataset_text::produce, false),
-        names::SESSIONS_DATASET => (dataset_sessions::identity, dataset_sessions::produce, false),
-        names::HARNESS_SEARCH => (harness_search::identity, harness_search::produce, false),
-        names::MUTATE => (task_mutate::identity, task_mutate::produce, false),
-        names::PROJECT => (dataset::identity, dataset::produce, false),
-        names::PROMOTION => (release::identity, release::produce, false),
-        names::TRAIN => (training::identity, training::produce, true),
-        names::EVALUATION => (eval::identity, eval::produce, true),
-        online::ONLINE => (online::identity, online::produce, true),
+/// controller computes through its implementation: the one list of the
+/// built-in operations.
+pub(crate) fn built_in(operation: &str) -> Option<&'static BuiltIn> {
+    Some(match operation {
+        names::PIN => &tasks::STAGE,
+        names::ATTEMPTS => &rollout::STAGE,
+        names::IMPORT => &import::STAGE,
+        names::IMPORT_DATASET => &dataset_import::STAGE,
+        names::EXTEND_DATASET => &dataset_extend::STAGE,
+        names::TEXT_DATASET => &dataset_text::STAGE,
+        names::SESSIONS_DATASET => &dataset_sessions::STAGE,
+        names::HARNESS_SEARCH => &harness_search::STAGE,
+        names::MUTATE => &task_mutate::STAGE,
+        names::PROJECT => &dataset::STAGE,
+        names::PROMOTION => &release::STAGE,
+        names::TRAIN => &training::STAGE,
+        names::EVALUATION => &eval::STAGE,
+        online::ONLINE => &online::STAGE,
         _ => return None,
-    };
-    Some(BuiltIn {
-        identity,
-        produce,
-        records_revisions,
     })
 }
 

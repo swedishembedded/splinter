@@ -64,14 +64,16 @@ guide's table of operations is the one documented list, held to the
 registry by its spec. An operation writes a JSON file of its product
 with `execute::write_json`, and every dataset stage writes its five
 record files through `run/dataset/records.rs` (the SFT projection is
-`run/dataset/sft.rs`, beside the views). Adding a computed operation now touches its
-module, `lib.rs`, one `.with` in `ops::registry` and one guide row (it
-was six places); a built-in stage adds its run module, a `names`
-constant, a `Builtin` entry, one `run::built_in` row, its resolve and
-describe arms and a guide row (it was eleven). Left: the resolve check
-and `splinter plan` wording of a built-in stage still live in central
-matches (`resolve::check`, `describe::work`), and the crate is one
-module cycle of 43 modules (ops names every operation module, which
+`run/dataset/sft.rs`, beside the views). A built-in stage is one
+`run::BuiltIn` in its own module: its resolve check (through
+`resolve::StageCheck`), its `splinter plan` wording (through
+`describe::Describing`), identity and produce; `resolve::check` and
+`describe::work` dispatch through `run::built_in`. Adding a computed
+operation touches its module, `lib.rs`, one `.with` in `ops::registry`
+and one guide row (it was six places); a built-in stage adds its run
+module, a `names` constant, a `Builtin` entry, its `mod` and
+`run::built_in` row, and a guide row (it was eleven). Left: the crate is
+one module cycle of 43 modules (ops names every operation module, which
 reach `run`, which reaches `ops`).
 
 ## Not started (outside this release)

@@ -44,6 +44,7 @@ use super::rollout::Arm;
 use super::{io, stage_error, write_json, Factory, RunError};
 use crate::ops::{HarnessSearchParams, SearchStrategy};
 use crate::plan::PlannedStage;
+use crate::resolve::StageCheck;
 
 /// The stage's parameters and an arm of `harness` on its tasks: the
 /// baseline's file, or a candidate the run made.
@@ -108,6 +109,15 @@ fn arm<'r>(
 fn params(stage: &PlannedStage) -> Result<HarnessSearchParams, RunError> {
     stage.params().map_err(|e| stage_error(&stage.key, e))
 }
+
+/// The operation's stage, as the controller and resolving carry it out.
+pub(crate) const STAGE: super::BuiltIn = super::BuiltIn {
+    check: Some(check),
+    describe: None,
+    identity,
+    produce,
+    records_revisions: false,
+};
 
 pub(crate) fn identity(
     factory: &Factory<'_>,
@@ -243,4 +253,30 @@ pub(crate) fn produce(
             "candidates": candidates, "winner": winner,
         }),
     )
+}
+
+/// Resolving's checks of the stage: the environment, files, harness and
+/// mutation space it names, read and pinned, and its search bounds.
+pub(crate) fn check(c: &mut StageCheck<'_, '_>) {
+    let stage = c.stage;
+    let Ok(params) = stage.params::<HarnessSearchParams>() else {
+        return;
+    };
+    c.environment(&params.environment);
+    for file in &params.files {
+        c.read(file);
+    }
+    if let Some(text) = c.read(&params.harness) {
+        if let Err(why) = splinter_agent::attempt_harness::check(&text) {
+            c.problem(&format!("{}: {why}", params.harness));
+        }
+    }
+    if let Some(text) = c.read(&params.space) {
+        if let Err(why) = splinter_agent::harness_space::MutationSpace::parse(&text) {
+            c.problem(&format!("{}: {why}", params.space));
+        }
+    }
+    for text in crate::stage_checks::search_problems(stage, &params) {
+        c.problem(&text);
+    }
 }

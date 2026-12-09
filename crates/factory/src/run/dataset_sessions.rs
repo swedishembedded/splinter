@@ -58,10 +58,12 @@ use super::dataset::{
     DATASET_FILE, TRAIN_FILE, VALIDATION_FILE,
 };
 use super::{io, stage_error, write_json, Factory, RunError};
+use crate::describe::Describing;
 use crate::graph::Source;
 use crate::ops::{SessionControl, SessionSide, SessionsDatasetParams};
 use crate::plan::PlannedStage;
 use crate::recipe::ModelRef;
+use crate::resolve::StageCheck;
 
 /// The share of the room a cut leaves unused, in percent, for the error of a
 /// rate calibrated on other records.
@@ -121,6 +123,15 @@ fn counted_by(factory: &Factory<'_>) -> String {
         ),
     }
 }
+
+/// The operation's stage, as the controller and resolving carry it out.
+pub(crate) const STAGE: super::BuiltIn = super::BuiltIn {
+    check: Some(check),
+    describe: Some(describe),
+    identity,
+    produce,
+    records_revisions: false,
+};
 
 pub(crate) fn identity(
     factory: &Factory<'_>,
@@ -630,4 +641,39 @@ fn sample(records: &mut Vec<Record>, cap: usize, seed: u64) {
         .map(Some)
         .collect::<Vec<_>>();
     *records = keep.into_iter().filter_map(|i| taken[i].take()).collect();
+}
+
+/// Resolving's checks of the stage: sessions bound, pinned, a validation
+/// side apart from the one trained on, and project shares that add up.
+pub(crate) fn check(c: &mut StageCheck<'_, '_>) {
+    let stage = c.stage;
+    if stage.inputs.get("sessions").is_none_or(Vec::is_empty) {
+        c.problem(
+            "reads no sessions: bind `sessions` to a recipe input (a directory of sven sessions)",
+        );
+    }
+    c.pin_inputs();
+    if let Ok(params) = stage.params::<SessionsDatasetParams>() {
+        if params.validation == Some(params.side) {
+            c.problem("validates on the side it trains on");
+        }
+        if u16::from(params.development_percent) + u16::from(params.exam_percent) > 100 {
+            c.problem("puts more than every project on the development and exam sides");
+        }
+    }
+}
+
+/// Which side of whose sessions it learns from, for which model.
+pub(crate) fn describe(stage: &PlannedStage, d: &Describing<'_>) -> String {
+    stage.params::<SessionsDatasetParams>().map_or_else(
+        |_| String::new(),
+        |p| {
+            let from = d.located(stage.input("sessions"));
+            format!(
+                "the agent's good actions in the {:?} side of the sessions of {from}, for {}",
+                p.side,
+                d.model(&p.target)
+            )
+        },
+    )
 }

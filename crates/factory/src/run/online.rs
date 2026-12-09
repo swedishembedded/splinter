@@ -63,6 +63,7 @@ use crate::online::watchdog::WatchdogSettings;
 use crate::online::Settings;
 use crate::plan::PlannedStage;
 use crate::registry::{params, Contract, OperationSpec};
+use crate::resolve::StageCheck;
 
 /// The operation's name.
 pub const ONLINE: &str = "train.online";
@@ -436,6 +437,15 @@ fn identity_parts(
     Ok((params, format!("{} | {rollouts}", trainer.identity())))
 }
 
+/// The operation's stage, as the controller and resolving carry it out.
+pub(crate) const STAGE: super::BuiltIn = super::BuiltIn {
+    check: Some(check),
+    describe: None,
+    identity,
+    produce,
+    records_revisions: true,
+};
+
 pub(crate) fn identity(
     factory: &Factory<'_>,
     stage: &PlannedStage,
@@ -653,6 +663,20 @@ fn write_experiences(
     }
     let path = staging.path().join("experiences.jsonl");
     std::fs::write(&path, text).map_err(io(&path))
+}
+
+/// Resolving's checks of the stage: the environment and files of the agent
+/// it rolls out, read and pinned.
+pub(crate) fn check(c: &mut StageCheck<'_, '_>) {
+    let Ok(params) = c.stage.params::<OnlineParams>() else {
+        return;
+    };
+    if let Some(agent) = &params.agent {
+        c.environment(&agent.environment);
+        for file in agent.files.iter().chain(agent.system_prompt.iter()) {
+            c.read(file);
+        }
+    }
 }
 
 #[cfg(test)]

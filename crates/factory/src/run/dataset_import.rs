@@ -41,9 +41,11 @@ use super::dataset::{
     VALIDATION_FILE,
 };
 use super::{io, stage_error, write_json, Factory, RunError};
+use crate::describe::Describing;
 use crate::ops::ImportDatasetParams;
 use crate::plan::PlannedStage;
 use crate::recipe::ModelRef;
+use crate::resolve::StageCheck;
 
 /// The projection an imported dataset records.
 pub const PROJECTION: &str = "imported";
@@ -82,6 +84,15 @@ fn resolved(factory: &Factory<'_>, stage: &PlannedStage) -> Result<Resolved, Run
         records,
     })
 }
+
+/// The operation's stage, as the controller and resolving carry it out.
+pub(crate) const STAGE: super::BuiltIn = super::BuiltIn {
+    check: Some(check),
+    describe: Some(describe),
+    identity,
+    produce,
+    records_revisions: false,
+};
 
 pub(crate) fn identity(
     factory: &Factory<'_>,
@@ -315,4 +326,39 @@ pub(crate) fn produce(
         },
     );
     std::fs::write(staging.path().join("report.md"), report).map_err(io(staging.path()))
+}
+
+/// Resolving's checks of the stage: records bound, pinned, and a target
+/// that is a base model, never a champion.
+pub(crate) fn check(c: &mut StageCheck<'_, '_>) {
+    let (stage, compiled) = (c.stage, c.compiled);
+    if stage.input("records").is_none() {
+        c.problem(
+            "imports no records: bind `records` to a recipe input (a directory of train.jsonl and validation.jsonl)",
+        );
+    }
+    c.pin_inputs();
+    if let Ok(params) = stage.params::<ImportDatasetParams>() {
+        if compiled
+            .models
+            .get(&params.target)
+            .is_some_and(crate::champion::is_champion)
+        {
+            c.problem("a champion is served, never a dataset's target: name the base model");
+        }
+    }
+}
+
+/// Whose records it imports, for which model.
+pub(crate) fn describe(stage: &PlannedStage, d: &Describing<'_>) -> String {
+    stage.params::<ImportDatasetParams>().map_or_else(
+        |_| String::new(),
+        |p| {
+            let from = d.located(stage.input("records"));
+            format!(
+                "import the training records of {from} for {}",
+                d.model(&p.target)
+            )
+        },
+    )
 }

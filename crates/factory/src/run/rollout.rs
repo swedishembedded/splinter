@@ -41,6 +41,8 @@
 //! (each batch's native output; `batches/<n>/harbor` opens in Harbor's
 //! viewer) and `report.md`.
 
+pub(crate) mod plan;
+
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
@@ -317,6 +319,15 @@ pub(crate) fn arm<'r>(factory: &'r Factory<'_>, stage: &PlannedStage) -> Result<
         continue_from: stage.source("continue_from").map(str::to_owned),
     })
 }
+
+/// The operation's stage, as the controller and resolving carry it out.
+pub(crate) const STAGE: super::BuiltIn = super::BuiltIn {
+    check: Some(plan::check),
+    describe: Some(plan::describe),
+    identity,
+    produce,
+    records_revisions: false,
+};
 
 pub(crate) fn identity(
     factory: &Factory<'_>,

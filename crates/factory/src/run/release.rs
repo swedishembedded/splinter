@@ -53,10 +53,20 @@ use crate::recipe::ModelRef;
 
 pub use crate::champion::RELEASE_FILE;
 
+mod plan;
 mod reasons;
 mod report;
 #[cfg(test)]
 mod tests;
+
+/// The operation's stage, as the controller and resolving carry it out.
+pub(crate) const STAGE: super::BuiltIn = super::BuiltIn {
+    check: Some(plan::check),
+    describe: Some(plan::describe),
+    identity,
+    produce,
+    records_revisions: false,
+};
 
 pub(crate) fn identity(
     factory: &Factory<'_>,

@@ -19,12 +19,24 @@ use splinter_store::factory::products::Staging;
 
 use super::{stage_error, write_json, Factory, RunError};
 use crate::collection::LoadedCollection;
+use crate::describe::Describing;
 use crate::graph::Source;
+use crate::ops::PinParams;
 use crate::plan::PlannedStage;
+use crate::resolve::StageCheck;
 use crate::tree::link_tree;
 
 /// The collection file in the tasks product.
 pub const COLLECTION_FILE: &str = "collection.json";
+
+/// The operation's stage, as the controller and resolving carry it out.
+pub(crate) const STAGE: super::BuiltIn = super::BuiltIn {
+    check: Some(check),
+    describe: Some(describe),
+    identity,
+    produce,
+    records_revisions: false,
+};
 
 pub(crate) fn identity(
     factory: &Factory<'_>,
@@ -139,4 +151,57 @@ pub(crate) fn produce(
 /// Its collection file cannot be read.
 pub fn tasks_of(view: &std::path::Path) -> Result<TaskCollection, RunError> {
     super::read_json(&view.join(COLLECTION_FILE))
+}
+
+/// Resolving's checks of the stage: a holdout that leaves tasks on both
+/// sides, and a collection, read and pinned, that holds tasks of the
+/// selection. A collection a stage produces is read when the pin runs.
+pub(crate) fn check(c: &mut StageCheck<'_, '_>) {
+    let (stage, compiled) = (c.stage, c.compiled);
+    let Ok(params) = stage.params::<PinParams>() else {
+        return;
+    };
+    if let Some(holdout) = &params.holdout {
+        if !(1..=99).contains(&holdout.percent) {
+            c.problem(&format!(
+                "a holdout of {} percent keeps every task on one side; name 1 to 99",
+                holdout.percent
+            ));
+        }
+    }
+    let Some(input) = stage.input("collection") else {
+        return;
+    };
+    let Some(path) = compiled.inputs.get(input).and_then(|i| i.path.clone()) else {
+        // A collection bound at invocation is pinned by its digest now and
+        // read from the run's copy when the pin runs.
+        c.pin_inputs();
+        return;
+    };
+    let Some(mut loaded) = c.collection(&path) else {
+        return;
+    };
+    loaded
+        .collection
+        .tasks
+        .retain(|t| params.selects(&t.id, t.split.as_deref()));
+    if loaded.collection.tasks.is_empty() {
+        c.problem(&format!("{path} has no task of {}", params.selection()));
+    }
+    c.pin(loaded);
+}
+
+/// How many tasks of which file it pins, or which stage makes them.
+pub(crate) fn describe(stage: &PlannedStage, d: &Describing<'_>) -> String {
+    if let Some(loaded) = d.collection(&stage.key) {
+        let file = d.located(stage.input("collection"));
+        return format!("pin {} tasks of {file}", loaded.collection.tasks.len());
+    }
+    let selection = stage
+        .params::<PinParams>()
+        .map_or_else(|_| String::new(), |p| format!(" of {}", p.selection()));
+    format!(
+        "pin the tasks{selection} that stage {} makes",
+        stage.source("collection").unwrap_or("?")
+    )
 }
