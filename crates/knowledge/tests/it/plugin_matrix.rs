@@ -142,8 +142,8 @@ import json, os, sqlite3, sys
 if os.path.exists("shop.db"):
     os.remove("shop.db")
 db = sqlite3.connect("shop.db")
-db.executescript(open("schema.sql").read())
-db.executescript(open("seed.sql").read())
+# One transaction: a statement each would sync the disk once per row.
+db.executescript("BEGIN;\n" + open("schema.sql").read() + "\n" + open("seed.sql").read() + "\nCOMMIT;")
 one = lambda sql, *a: db.execute(sql, a).fetchone()
 def total(o):
     return one("SELECT COALESCE(SUM(p.price * i.qty), 0) FROM order_items i, products p WHERE p.sku = i.sku AND i.order_id = ?", o)[0]
