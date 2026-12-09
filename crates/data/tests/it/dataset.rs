@@ -386,3 +386,69 @@ fn a_drawn_dataset_records_its_split_in_the_manifest() {
         json!({"seed": 41, "stratum": "arithmetic"})
     );
 }
+
+/// What a projection states about how its records were made reaches its
+/// manifest whole, every field under its own key: the manifest of a
+/// projection that sets every one is the golden's bytes, and it reads back
+/// as the same manifest.
+#[test]
+fn a_manifest_records_everything_its_projection_states_about_its_records() {
+    let (corpus, _) = graded_corpus();
+    let records = SftFinal::new(Strength::Formal)
+        .project(&corpus)
+        .unwrap()
+        // seed: the golden holds the split this seed records
+        .drawn_by(3, &|_| Some("arithmetic".into()))
+        .records;
+    let mut projection: Projection = serde_json::from_value(json!({
+        "view": "every-field",
+        "objective": "sft",
+        "strip": {"mix": {"keep_fraction": 0.5, "seed": 9}},
+        "min_strength": "formal",
+        "records": [],
+        "groups": [{
+            "task": "t", "version": "v", "policy": "p", "signal": true,
+            "kind": "all-fail", "distilled": true, "naive_floor": 0.25, "digest": "d",
+            "trials": [{"trial": "a", "reward": 0.5, "written": true, "baseline_only": true,
+                        "conversations": 1, "cost": 7, "completion_tokens": 8}]
+        }],
+        "advantage": "leave-one-out",
+        "excluded": {"failed": 2},
+        "tokens": {"exact": 3, "proxy": {"no_trace": 1}},
+        "system_prompt": "You are the student.",
+        "packed": true,
+        "outcome_verified_only": true,
+        "terms": {"name": "n", "training": "allowed", "commercial_use": "unknown",
+                  "redistribution": "forbidden", "conditions": ["c"]},
+        "curation": {"policy": "no-repository-history", "mode": "truncate"},
+        "pass_curation": {"final_answer": true, "distinct_calls": true, "per_task": 2,
+                          "ignore_call_arguments": ["text"]},
+        "overlong": {"max_tokens": 100, "buffer": 10},
+        "partial_credit": {"metric": "m", "credit": 0.5, "floors": {"d": 0.1},
+                           "sources": ["s"], "groups_without_floor": 1},
+        "pairing": {"rule": "r", "per_group": 1, "seed": 2, "recorded": 3, "attempts": 4,
+                    "repairs": 5},
+        "feedback": {"desirable": 1, "undesirable": 2, "desirable_weight": 1.0,
+                     "undesirable_weight": 0.5},
+    }))
+    .unwrap();
+    projection.records = records;
+    let scratch = Scratch::new("every-field");
+    let path = scratch.0.join("every-field.jsonl");
+    write_dataset(&path, &projection, &Unchecked).unwrap();
+    let bytes = std::fs::read(manifest_path(&path)).unwrap();
+    let golden = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("tests/fixtures/manifest-every-field.json");
+    // The golden file ends in a newline the manifest does not hold.
+    assert_eq!(
+        String::from_utf8(bytes.clone()).unwrap() + "\n",
+        std::fs::read_to_string(&golden).unwrap_or_default(),
+        "the manifest of a projection stating every field"
+    );
+    let read: splinter_data::Manifest = serde_json::from_slice(&bytes).unwrap();
+    assert_eq!(
+        splinter_core::digest::canonical_json(&read).unwrap(),
+        bytes,
+        "a manifest reads back as itself"
+    );
+}
