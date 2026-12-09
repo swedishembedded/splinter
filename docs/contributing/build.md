@@ -16,6 +16,12 @@ set of compiled dependencies. A build goes to the repository's `target/`; `make 
 and brain come from. Targets are named `<concept>/<subconcept>/<action>`, and every prefix is itself a target that lists its
 children; a gate enforces the naming.
 
+The compiler is pinned in `rust-toolchain.toml` and the dependencies in the committed `Cargo.lock`; every build, test
+and clippy target runs cargo with `--locked`, so a stale lock fails instead of being re-resolved. `--locked` also works
+with `make deps/local`, as long as the local sven and brain checkouts contain the revisions the lock names; after
+committing in them, run `make deps/lock` and commit the lock. Update on purpose: `cargo update` (then review
+`git diff Cargo.lock`), or edit `channel` in `rust-toolchain.toml`, then `make check` and `make test`.
+
 The dependency layering is enforced: a crate may depend only on a lower tier, only `splinter-agent` and `splinter-model`
 depend on sven, and only `splinter-model` depends on brain. Read [architecture](../concepts/architecture.md) and the repository's `architecture.toml` before adding a
 crate or a dependency. A source file is limited in size by a gate; split a module before it reaches the limit.

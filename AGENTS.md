@@ -85,7 +85,8 @@ It names no other project: describe an orchestrator or host generically.
 ## Commands
 
 Build and test through the Makefile; everything builds in the release profile
-into the repository's `target/`. `make help` prints every target as a tree.
+into the repository's `target/`, on the pinned toolchain and `--locked`
+(updating the pins: `docs/contributing/build.md`). `make help` prints the target tree.
 
 ```bash
 make hooks/install            # once per clone: pre-commit, commit-msg and pre-push hooks
