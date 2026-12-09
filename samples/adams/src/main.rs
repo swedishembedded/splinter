@@ -42,6 +42,7 @@ mod apparatus;
 mod attribution;
 mod baseline;
 mod corpus;
+mod coverage;
 mod curate;
 mod datasets;
 mod document;

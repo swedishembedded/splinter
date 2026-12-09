@@ -178,7 +178,7 @@ pub fn judge_command(
     let replies = crate::reconstruct::read_replies(replies)?;
     let corpus = crate::transfer::corpus_index(documents);
     let scored =
-        crate::reconstruct::score_all(&helper, &briefings, &replies, &corpus, out, mine.limit)?;
+        crate::coverage::score_all(&helper, &briefings, &replies, &corpus, out, mine.limit)?;
     println!("scored {scored} replies; scores in {}", out.display());
     Ok(())
 }
@@ -193,18 +193,18 @@ pub fn reconstruct_report_command(
         reconstruction_dir(resources)?.join("calibration.json"),
     )?)?;
     let (before_scores, after_scores) = (
-        crate::reconstruct::read_scores(before)?,
-        crate::reconstruct::read_scores(after)?,
+        crate::coverage::read_scores(before)?,
+        crate::coverage::read_scores(after)?,
     );
-    let arm = |scores: &[crate::reconstruct::Scored], fallback: &Path| {
+    let arm = |scores: &[crate::coverage::Scored], fallback: &Path| {
         scores
             .first()
             .map_or_else(|| fallback.display().to_string(), |s| s.arm.clone())
     };
-    let summary = crate::reconstruct::summarize(&before_scores, &after_scores);
+    let summary = crate::coverage::summarize(&before_scores, &after_scores);
     print!(
         "{}",
-        crate::reconstruct::render(
+        crate::coverage::render(
             &summary,
             &calibration,
             &arm(&before_scores, before),
