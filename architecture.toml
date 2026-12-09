@@ -668,8 +668,8 @@ why = "absorb runs the extract and gate stages, and the claims ledger report say
 
 [[allow.module_cycle]]
 crate = "splinter-lifecourse"
-modules = ["commands", "compare", "external", "freeze_seed", "recipe_run", "report", "seed_spread"]
-why = "the commands and the reports and comparisons they print share the preregistered seeds, frozen runs and partitions both ways"
+modules = ["commands", "freeze_seed"]
+why = "freeze takes its seed from freeze_seed (partition_seed), which reads an older data directory's seed back from the partition file freeze writes (commands::PARTITION): one command split by size"
 
 [[allow.module_cycle]]
 crate = "splinter-minimind"

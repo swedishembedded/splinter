@@ -223,7 +223,7 @@ pub fn freeze(data: &Path, seed: Option<u64>) -> Result<()> {
     let spec = PartitionSpec::protocol(frozen_seed.seed());
     let p = partition(&units, dataset, &spec)?;
     let canonical = p.canonical()?;
-    let criteria = serde_json::to_vec_pretty(&crate::report::preregistered())?;
+    let criteria = serde_json::to_vec_pretty(&crate::criteria::preregistered())?;
     let ledger = Ledger::at(data.join(LEDGER));
     frozen_seed.record()?;
     for (name, content) in [
@@ -262,14 +262,14 @@ fn amendment_file(number: u32) -> String {
     format!("criteria-amendment-{number}.json")
 }
 
-/// Write every amendment the report knows (`report::amendments`) as its own
+/// Write every amendment the report knows (`criteria::amendments`) as its own
 /// file and pin it in the ledger beside the frozen criteria, which stay as
 /// they were. Pinning again with the same text is a no-op; with a changed
 /// text it is refused.
 pub fn amend(data: &Path) -> Result<()> {
     frozen(data)?;
     let ledger = Ledger::at(data.join(LEDGER));
-    for a in crate::report::amendments() {
+    for a in crate::criteria::amendments() {
         let name = amendment_file(a.number);
         let bytes = serde_json::to_vec_pretty(&a)?;
         ledger.pin(&name, &bytes)?;
@@ -284,7 +284,7 @@ pub fn amend(data: &Path) -> Result<()> {
 pub fn pinned_amendments(data: &Path) -> Result<Vec<u32>> {
     let ledger = Ledger::at(data.join(LEDGER));
     let mut out = Vec::new();
-    for a in crate::report::amendments() {
+    for a in crate::criteria::amendments() {
         let name = amendment_file(a.number);
         let Ok(bytes) = std::fs::read(data.join(&name)) else {
             continue;

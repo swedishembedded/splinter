@@ -166,6 +166,48 @@ pub fn compare(data: &Path, a: &Comparand, b: &Comparand, repeats: &[usize]) -> 
     Ok(())
 }
 
+/// One line per model: its mean over the folds it shares with every other
+/// model listed (and the repeats asked for), so means are comparable.
+pub fn summary(data: &Path, models: &[Comparand], repeats: &[usize]) -> Result<()> {
+    let per: Vec<BTreeMap<(usize, usize), Metrics>> = models
+        .iter()
+        .map(|m| m.folds(data))
+        .collect::<Result<_>>()?;
+    let shared: Vec<(usize, usize)> = per[0]
+        .keys()
+        .copied()
+        .filter(|k| {
+            (repeats.is_empty() || repeats.contains(&k.0)) && per.iter().all(|p| p.contains_key(k))
+        })
+        .collect();
+    if shared.is_empty() {
+        bail!("no fold ran for every model listed");
+    }
+    println!("{} shared folds", shared.len());
+    println!("| model | ibs_0_15 | brier_10 | uno_c_5 | uno_c_10 | cal_slope_10 |");
+    println!("|---|---|---|---|---|---|");
+    for (m, folds) in models.iter().zip(&per) {
+        let mean = |get: &dyn Fn(&Metrics) -> Option<f64>| -> String {
+            let v: Vec<f64> = shared.iter().filter_map(|k| get(&folds[k])).collect();
+            if v.is_empty() {
+                "-".into()
+            } else {
+                format!("{:.5}", v.iter().sum::<f64>() / v.len() as f64)
+            }
+        };
+        println!(
+            "| {} | {} | {} | {} | {} | {} |",
+            m.name(),
+            mean(&|x| x.ibs_0_15.as_ref().map(|v| v.value)),
+            mean(&|x| x.brier.get(&10).map(|v| v.value)),
+            mean(&|x| x.uno_c.get(&5).map(|v| v.value)),
+            mean(&|x| x.uno_c.get(&10).map(|v| v.value)),
+            mean(&|x| x.calibration_10.as_ref().map(|c| c.slope)),
+        );
+    }
+    Ok(())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

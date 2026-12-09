@@ -37,6 +37,7 @@ mod compare;
 mod concepts;
 mod conditions;
 mod contributing;
+mod criteria;
 mod diet;
 mod ensemble;
 mod experiment;
@@ -551,7 +552,7 @@ fn recipe_command(
             data,
             model,
             repeat,
-        } => recipe_run::summary(&data, &model, &repeat),
+        } => compare::summary(&data, &model, &repeat),
     }
 }
 
