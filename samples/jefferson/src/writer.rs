@@ -185,19 +185,6 @@ pub fn generate(
 /// The writer is a different model asked for a question, not the persona.
 const PERSONA_FREE: &str = "You write clear, self-contained questions.";
 
-/// Reads `scenarios.jsonl`.
-///
-/// # Errors
-/// The file cannot be read or a line is not a scenario.
-pub fn read_scenarios(path: &Path) -> anyhow::Result<Vec<Scenario>> {
-    std::fs::read_to_string(path)
-        .map_err(|e| anyhow::anyhow!("{}: {e}", path.display()))?
-        .lines()
-        .filter(|l| !l.trim().is_empty())
-        .map(|l| serde_json::from_str(l).map_err(|e| anyhow::anyhow!("{}: {e}", path.display())))
-        .collect()
-}
-
 /// One Layer 2 training record: the persona and the question are not trained
 /// on, his own quoted words are.
 #[must_use]

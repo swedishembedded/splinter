@@ -545,11 +545,6 @@ modules = ["frontier_round", "lineage", "records"]
 why = "the frontier round runs inside a lineage, the lineage writes the round records, and a round record carries the frontier round's outcome"
 
 [[allow.module_cycle]]
-crate = "splinter-jefferson"
-modules = ["application", "writer"]
-why = "the application reads the writer's scenarios, and the writer keeps a scenario only when the application's judge verdict accepts it"
-
-[[allow.module_cycle]]
 crate = "splinter-lifecourse"
 modules = ["commands", "compare", "external", "freeze_seed", "recipe_run", "report", "seed_spread"]
 why = "the commands and the reports and comparisons they print share the preregistered seeds, frozen runs and partitions both ways"

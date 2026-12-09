@@ -134,7 +134,7 @@ pub fn read_answers(path: &Path) -> anyhow::Result<Vec<Answered>> {
 /// # Errors
 /// The model cannot be loaded or a generation fails.
 pub fn run(endpoints: &splinter_sdk::model::BrainEndpoints, run: &Run) -> anyhow::Result<usize> {
-    let all = crate::writer::read_scenarios(&run.scenarios)?;
+    let all = crate::scenarios::read_scenarios(&run.scenarios)?;
     let mut chosen: Vec<(&Scenario, &str)> = all
         .iter()
         .filter(|s| s.split == "exam")
@@ -248,7 +248,7 @@ pub fn judge_all(
     answers: &Path,
     controls: usize,
 ) -> anyhow::Result<Controls> {
-    let all = crate::writer::read_scenarios(scenarios)?;
+    let all = crate::scenarios::read_scenarios(scenarios)?;
     let by_id: std::collections::HashMap<&str, &Scenario> =
         all.iter().map(|s| (s.id.as_str(), s)).collect();
     let mut rows = read_answers(answers)?;

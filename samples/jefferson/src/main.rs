@@ -352,7 +352,7 @@ fn scenarios_command(
     let brain = flags.brain()?;
     let made = writer::generate(brain.endpoints(), &options, &out)?;
     let mut sft = String::new();
-    for scenario in writer::read_scenarios(&out.join("scenarios.jsonl"))?
+    for scenario in scenarios::read_scenarios(&out.join("scenarios.jsonl"))?
         .iter()
         .filter(|s| s.split == "train")
     {
@@ -494,7 +494,7 @@ fn retrieval_command(
 ) -> anyhow::Result<()> {
     let need = |name: &str| flag(args, name).ok_or_else(|| anyhow::anyhow!("{name} is required"));
     let resources = PathBuf::from(need("--resources")?);
-    let scenarios = writer::read_scenarios(std::path::Path::new(&need("--scenarios")?))?;
+    let scenarios = scenarios::read_scenarios(std::path::Path::new(&need("--scenarios")?))?;
     let letters = corpus::load_letters(&resources)?;
     let passages = retrieval::letter_passages(&letters);
     let brain = flag(args, "--embedder")

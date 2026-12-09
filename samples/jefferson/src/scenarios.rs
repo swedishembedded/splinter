@@ -15,6 +15,8 @@
 //! answer makes about what he wrote is true by construction. Code, not the
 //! writer, decides which questions are admitted.
 
+use std::path::Path;
+
 use splinter_sdk::knowledge::advice::{advice_cues, is_prose};
 
 use crate::corpus::{words, Letter};
@@ -158,6 +160,19 @@ pub fn admit(
         return Err(Rejection::Copies);
     }
     Ok(question)
+}
+
+/// Reads `scenarios.jsonl`.
+///
+/// # Errors
+/// The file cannot be read or a line is not a scenario.
+pub fn read_scenarios(path: &Path) -> anyhow::Result<Vec<Scenario>> {
+    std::fs::read_to_string(path)
+        .map_err(|e| anyhow::anyhow!("{}: {e}", path.display()))?
+        .lines()
+        .filter(|l| !l.trim().is_empty())
+        .map(|l| serde_json::from_str(l).map_err(|e| anyhow::anyhow!("{}: {e}", path.display())))
+        .collect()
 }
 
 #[cfg(test)]
