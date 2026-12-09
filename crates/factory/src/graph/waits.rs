@@ -10,7 +10,7 @@
 //! and the champions of a run's own release stages (`champion:.#STAGE`),
 //! which every stage served one waits for, the release stage being above it.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use splinter_core::factory::operation::ArtifactKind;
 
@@ -74,7 +74,7 @@ impl Compiler<'_> {
         if !self.problems.is_empty() {
             return;
         }
-        let refused = crate::plan::unordered(
+        let refused = unordered(
             self.stages
                 .iter()
                 .map(|stage| (stage.id.as_str(), stage.depends_on.as_slice())),
@@ -119,6 +119,28 @@ impl Compiler<'_> {
             }
         }
     }
+}
+
+/// The dependencies, as (stage, dependency) pairs, that no stage above the
+/// stage that names them has: an unknown id and a stage listed later alike,
+/// which the scheduler would never find ready. `stages` is each stage's id
+/// with the ids it depends on, in listed order.
+pub(crate) fn unordered<'a>(
+    stages: impl IntoIterator<Item = (&'a str, &'a [String])>,
+) -> Vec<(&'a str, &'a str)> {
+    let mut above = BTreeSet::new();
+    let mut refused = Vec::new();
+    for (id, depends_on) in stages {
+        refused.extend(
+            depends_on
+                .iter()
+                .map(String::as_str)
+                .filter(|dependency| !above.contains(dependency))
+                .map(|dependency| (id, dependency)),
+        );
+        above.insert(id);
+    }
+    refused
 }
 
 #[cfg(test)]

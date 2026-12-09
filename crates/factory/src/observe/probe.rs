@@ -255,7 +255,7 @@ pub fn probe<R>(
         .get(knob)
         .cloned()
         .ok_or_else(|| fail(format!("the run's recipe declares no knob {knob:?}")))?;
-    let perturbed = perturb(&text, knob, value).map_err(fail)?;
+    let perturbed = perturb(&text, knob, &spec, value).map_err(fail)?;
     let resolved = resolve(&repository, &perturbed, &started.bound).map_err(fail)?;
     crate::run::fork(control, out).map_err(|e| fail(e.to_string()))?;
     execute(&resolved, out).map_err(fail)?;

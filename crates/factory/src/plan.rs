@@ -53,7 +53,7 @@ pub struct PlannedStage {
     pub concurrency: u32,
     /// How many of its items may fail and be recorded as absent.
     #[serde(skip)]
-    pub tolerate_failed_items: Option<crate::fan_out::FailedItems>,
+    pub tolerate_failed_items: Option<crate::graph::fan_out::FailedItems>,
 }
 
 impl PlannedStage {
@@ -119,28 +119,6 @@ pub struct Plan {
     pub stages: Vec<PlannedStage>,
 }
 
-/// The dependencies, as (stage, dependency) pairs, that no stage above the
-/// stage that names them has: an unknown id and a stage listed later alike,
-/// which the scheduler would never find ready. `stages` is each stage's id
-/// with the ids it depends on, in listed order.
-pub(crate) fn unordered<'a>(
-    stages: impl IntoIterator<Item = (&'a str, &'a [String])>,
-) -> Vec<(&'a str, &'a str)> {
-    let mut above = BTreeSet::new();
-    let mut refused = Vec::new();
-    for (id, depends_on) in stages {
-        refused.extend(
-            depends_on
-                .iter()
-                .map(String::as_str)
-                .filter(|dependency| !above.contains(dependency))
-                .map(|dependency| (id, dependency)),
-        );
-        above.insert(id);
-    }
-    refused
-}
-
 impl Plan {
     /// The stage with `key`.
     #[must_use]
@@ -159,7 +137,7 @@ impl Plan {
     /// Whether every stage comes after all it depends on.
     #[must_use]
     pub fn is_ordered(&self) -> bool {
-        unordered(
+        crate::graph::waits::unordered(
             self.stages
                 .iter()
                 .map(|stage| (stage.key.as_str(), stage.depends_on.as_slice())),

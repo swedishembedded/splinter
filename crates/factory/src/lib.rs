@@ -18,8 +18,8 @@
 //! * [`resolve`] - a recipe with every file it names read, checked and
 //!   pinned in a lock.
 //! * [`graph`] - a `splinter.recipe/v2` recipe compiled into a typed graph
-//!   of operations.
-//! * [`fan_out`] - the bounds a recipe puts on a stage run once per item.
+//!   of operations, with the bounds it puts on a stage run once per item
+//!   ([`graph::fan_out`]).
 //! * [`builtins`] - every operation a v2 recipe may use, registered.
 //! * [`ops`] - the operations the controller runs itself: their names,
 //!   contracts and typed parameters.
@@ -59,7 +59,6 @@ pub mod export_op;
 pub mod external_input;
 pub mod external_op;
 pub mod failures_op;
-pub mod fan_out;
 pub mod floor_op;
 pub mod grants;
 pub mod graph;

@@ -13,7 +13,7 @@
 
 use serde::{Deserialize, Serialize};
 
-use crate::graph::StageSpec;
+use super::StageSpec;
 use crate::registry::OperationSpec;
 
 /// How many items of a fan-out may fail and be recorded as absent: a number

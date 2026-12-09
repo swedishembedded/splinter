@@ -60,8 +60,9 @@ use splinter_core::factory::operation::{plain_name, ArtifactKind, Port};
 use crate::recipe::{ModelRef, RecipeError};
 use crate::registry::Registry;
 
+pub mod fan_out;
 mod profiles;
-mod waits;
+pub(crate) mod waits;
 mod workflow;
 
 pub use workflow::{ParamSpec, ParamType};
@@ -154,7 +155,7 @@ pub struct StageSpec {
     /// How many items of `foreach` may fail, after their retries, and be
     /// recorded as absent rather than fail the stage (none by default).
     #[serde(default)]
-    pub tolerate_failed_items: Option<crate::fan_out::FailedItems>,
+    pub tolerate_failed_items: Option<fan_out::FailedItems>,
     /// Whether the stage is part of the graph: `true`, `false` or a boolean
     /// parameter (`$params.NAME`); a stage left out computes nothing and
     /// consuming it is refused.
@@ -284,7 +285,7 @@ pub struct CompiledStage {
     /// Whether the recipe stated `concurrency`, or left it to the machine.
     pub concurrency_stated: bool,
     /// How many items may fail and be recorded as absent.
-    pub tolerate_failed_items: Option<crate::fan_out::FailedItems>,
+    pub tolerate_failed_items: Option<fan_out::FailedItems>,
     /// The stages it consumes, and the release stages whose champion it is
     /// served (`champion:.#STAGE`).
     pub depends_on: Vec<String>,
@@ -518,8 +519,7 @@ impl Compiler<'_> {
                 }
             }
         });
-        let (concurrency, problems) =
-            crate::fan_out::bounds(id, stage, operation, foreach.is_some());
+        let (concurrency, problems) = fan_out::bounds(id, stage, operation, foreach.is_some());
         self.problems.extend(problems);
         if operation.executor().is_some() && descriptor.outputs.len() != 1 {
             self.problems.push(format!(

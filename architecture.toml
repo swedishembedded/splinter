@@ -511,7 +511,6 @@ execute = "seams"
 online = "seams"
 training = "seams"
 bindings = "compiler"
-fan_out = "compiler"
 graph = "compiler"
 knobs = "compiler"
 ops = "compiler"
@@ -649,8 +648,8 @@ why = "a snapshot memoizes what is derived from it (index::SnapshotCache holds t
 
 [[allow.module_cycle]]
 crate = "splinter-factory"
-modules = ["fan_out", "graph", "knobs", "plan", "registry"]
-why = "the recipe compiler: the graph compiles stages against the registry's operations, the knobs and the fan-out bounds, and registry, plan, knobs and fan_out work on the compiled graph's types (CompiledPlan, StageSpec, Source)"
+modules = ["graph", "plan", "registry"]
+why = "the recipe compiler: the graph compiles each stage against the registry's operations (Registry), an operation checks its planned stage against the compiled plan (OperationSpec::stage_problems over PlannedStage and CompiledPlan), and a planned stage's sources and parameters are read with the graph's and the registry's (Source, registry::params)"
 
 [[allow.module_cycle]]
 crate = "splinter-factory"

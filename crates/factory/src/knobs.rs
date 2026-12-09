@@ -110,17 +110,12 @@ pub fn problems(knobs: &BTreeMap<String, KnobSpec>, stages: &[&str]) -> Vec<Stri
     out
 }
 
-/// The recipe `text` with the knob `knob` set to `value` and what it clears
-/// removed; every other byte of meaning unchanged.
+/// The recipe `text` with the knob `knob`, declared as `spec`, set to `value`
+/// and what it clears removed; every other byte of meaning unchanged.
 ///
 /// # Errors
-/// The recipe does not parse, or names no such knob or stage.
-pub fn perturb(text: &str, knob: &str, value: &Value) -> Result<String, String> {
-    let recipe = crate::graph::parse(text).map_err(|e| e.0.join("; "))?;
-    let spec = recipe
-        .knobs
-        .get(knob)
-        .ok_or_else(|| format!("the recipe declares no knob {knob:?}"))?;
+/// The recipe is not YAML, or names no such stage.
+pub fn perturb(text: &str, knob: &str, spec: &KnobSpec, value: &Value) -> Result<String, String> {
     let (stage, path) = spec
         .target()
         .ok_or_else(|| format!("knob {knob}: set {:?} is not STAGE.PATH", spec.set))?;
@@ -202,7 +197,9 @@ knobs:\n  epochs:\n    set: lora.params.epochs\n    clears: [params.steps]\n    
 
     #[test]
     fn a_knob_is_set_alone_and_clears_what_it_replaces() {
-        let text = perturb(RECIPE, "epochs", &json!(1.89)).unwrap();
+        let declared = crate::graph::parse(RECIPE).unwrap();
+        let spec = &declared.knobs["epochs"];
+        let text = perturb(RECIPE, "epochs", spec, &json!(1.89)).unwrap();
         let recipe = crate::graph::parse(&text).unwrap();
         let params = &recipe.stages[0].params["params"];
         assert_eq!(params, &json!({"rank": 8, "epochs": 1.89}));
@@ -210,7 +207,11 @@ knobs:\n  epochs:\n    set: lora.params.epochs\n    clears: [params.steps]\n    
             recipe.stages[0].params["seed"], 1,
             "every other parameter is kept"
         );
-        assert!(perturb(RECIPE, "nope", &json!(1)).is_err());
+        let elsewhere = KnobSpec {
+            set: "missing.params.epochs".into(),
+            ..spec.clone()
+        };
+        assert!(perturb(RECIPE, "epochs", &elsewhere, &json!(1)).is_err());
     }
 
     #[test]
