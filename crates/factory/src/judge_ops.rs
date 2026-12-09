@@ -44,7 +44,7 @@ use splinter_eval::verifiers::calibration::{measure_tolerating, Calibration};
 use splinter_knowledge::corpus::{item_terms, ItemTerms, TERMS_FILE};
 use splinter_store::decision::decide;
 
-use crate::execute::{write_json, Call, Execute, Outcome as Computed};
+use crate::execute::{write_json, Call, Execute, Outcome as Computed, STOPPED};
 use crate::graph::CompiledPlan;
 use crate::knowledge_ops::read_index;
 use crate::plan::PlannedStage;
@@ -152,9 +152,6 @@ impl OperationSpec for Calibrate {
         Some(self)
     }
 }
-
-/// Why a computation that was asked to stop gives nothing.
-pub(crate) const STOPPED: &str = "the run was asked to stop";
 
 /// The calibration at `view`: the product of `judge.calibrate`, or the file a
 /// person's `judge calibrate` wrote, which a recipe input holds under

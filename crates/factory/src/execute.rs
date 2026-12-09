@@ -162,6 +162,9 @@ impl ModelRuntime {
 /// asked to stop.
 pub const CANCEL_POLL: std::time::Duration = std::time::Duration::from_millis(100);
 
+/// Why a computation that was asked to stop gives nothing.
+pub(crate) const STOPPED: &str = "the run was asked to stop";
+
 /// How the host reads a variable of the controller's environment (only the
 /// host reads its environment).
 pub type Variables = dyn Fn(&str) -> Option<String> + Send + Sync;

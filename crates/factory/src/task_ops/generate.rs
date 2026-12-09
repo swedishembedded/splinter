@@ -47,8 +47,7 @@ use splinter_knowledge::tasks::{
 
 use super::window_queue::{record_unasked, unshown_parts, Pending, Window};
 use super::{runtimes, source_store, KIND_FILE, SOURCES_DIR, TASK_FILE};
-use crate::execute::{write_json, Call, Execute, Outcome};
-use crate::judge_ops::STOPPED;
+use crate::execute::{write_json, Call, Execute, Outcome, STOPPED};
 use crate::registry::{params, Contract, OperationSpec};
 
 /// `task.generate`.
