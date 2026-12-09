@@ -71,11 +71,7 @@ pub fn survey(store: &SourceStore, sources: &[SourceId]) -> Result<Survey, Store
     let mut other = Vec::new();
     for id in sources {
         let source = store.get_source(id)?;
-        for part in source
-            .parts
-            .iter()
-            .filter(|p| p.media_type.starts_with("text/"))
-        {
+        for part in source.text_parts() {
             let bytes = store.read_blob(&part.content)?;
             let text = String::from_utf8_lossy(&bytes);
             found.parts += 1;

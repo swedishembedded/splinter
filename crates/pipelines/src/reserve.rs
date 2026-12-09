@@ -197,7 +197,7 @@ pub fn reserve(
     let mut counted: BTreeSet<Digest> = BTreeSet::new();
     for source in &sources {
         let divisible = matches!(source.origin, Origin::Repository { .. });
-        for part in source.parts.iter().filter(|p| is_text(p)) {
+        for part in source.text_parts() {
             let Some(name) = group_of.get(&part.content) else {
                 continue;
             };
@@ -277,7 +277,7 @@ pub fn reserve(
     let mut dev = Vec::new();
     for source in &sources {
         let held = |part: &Part| {
-            is_text(part)
+            part.is_text()
                 && group_of
                     .get(&part.content)
                     .is_some_and(|name| reserved.contains(name.as_str()))
@@ -355,8 +355,4 @@ pub fn reserve(
         exam,
         dev,
     })
-}
-
-fn is_text(part: &Part) -> bool {
-    part.media_type.starts_with("text/")
 }

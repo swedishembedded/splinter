@@ -185,12 +185,12 @@ pub fn generate(
     let started = Instant::now();
     let mut parts_total = 0;
     for source_id in request.sources {
-        parts_total += text_parts(&ctx.sources().get_source(source_id)?).len();
+        parts_total += ctx.sources().get_source(source_id)?.text_parts().count();
     }
     let mut stopped: Option<String> = None;
     'sources: for source_id in request.sources {
         let source = ctx.sources().get_source(source_id)?;
-        let parts = text_parts(&source);
+        let parts = source.text_parts_spread();
         for part in parts {
             if request.cancel.is_cancelled() {
                 return Err(OrchestratorError::Cancelled);
@@ -288,19 +288,6 @@ pub fn generate(
         stopped,
         dropped: batch.dropped,
     })
-}
-
-/// The text parts of `source`, in a stable order that does not follow their
-/// names: a run that stops early has covered a spread of the parts, not the
-/// first files.
-fn text_parts(source: &splinter_core::source::Source) -> Vec<&splinter_core::source::Part> {
-    let mut parts: Vec<_> = source
-        .parts
-        .iter()
-        .filter(|p| p.media_type.starts_with("text/"))
-        .collect();
-    parts.sort_by_cached_key(|p| Digest::of(p.name.as_bytes()));
-    parts
 }
 
 /// How much of the sources a generation covered, and what covering all of

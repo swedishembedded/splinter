@@ -44,7 +44,6 @@ use splinter_core::digest::Digest;
 use splinter_core::source::SourceId;
 use splinter_store::sources::SourceStore;
 
-use crate::sections::MARKDOWN;
 use crate::tasks::{GenerateError, SourceText};
 
 /// The fewest words a section has to run to be a passage: shorter ones are
@@ -186,11 +185,7 @@ pub fn passages(store: &SourceStore, sources: &[SourceId]) -> Result<Vec<Passage
     let mut found = Vec::new();
     for id in sources {
         let source = store.get_source(id)?;
-        for part in source
-            .parts
-            .iter()
-            .filter(|p| p.media_type.starts_with("text/") || p.media_type == MARKDOWN)
-        {
+        for part in source.text_parts() {
             let text = SourceText::load(store, id, &part.name)?;
             let mut units: Vec<Unit> = Vec::new();
             for (section, range) in text.sections().iter().enumerate() {

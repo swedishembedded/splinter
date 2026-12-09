@@ -185,7 +185,7 @@ pub(crate) fn groups_of(
     let mut digests = blobs;
     for id in sources {
         for part in ctx.sources().get_source(id)?.parts {
-            if part.media_type.starts_with("text/") {
+            if part.is_text() {
                 digests.insert(part.content);
             }
         }

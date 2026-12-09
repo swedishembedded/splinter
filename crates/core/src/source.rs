@@ -67,6 +67,15 @@ pub struct Part {
     pub bytes: u64,
 }
 
+impl Part {
+    /// Whether the part is text (its media type is `text/*`): what a capture
+    /// marks a part only when its content is UTF-8 with no NUL byte.
+    #[must_use]
+    pub fn is_text(&self) -> bool {
+        self.media_type.starts_with("text/")
+    }
+}
+
 /// A part of a source, named: what a [`crate::experience::Span`] points
 /// into.
 #[derive(Clone, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
@@ -249,6 +258,21 @@ impl Source {
     #[must_use]
     pub fn part(&self, name: &str) -> Option<&Part> {
         self.parts.iter().find(|p| p.name == name)
+    }
+
+    /// The text parts ([`Part::is_text`]), in name order.
+    pub fn text_parts(&self) -> impl Iterator<Item = &Part> {
+        self.parts.iter().filter(|p| p.is_text())
+    }
+
+    /// The text parts in an order that does not follow their names (by the
+    /// digest of each name): a pass that stops early, or covers only some of
+    /// them, has covered a spread of the parts, not the first files.
+    #[must_use]
+    pub fn text_parts_spread(&self) -> Vec<&Part> {
+        let mut parts: Vec<&Part> = self.text_parts().collect();
+        parts.sort_by_cached_key(|p| Digest::of(p.name.as_bytes()));
+        parts
     }
 
     /// The canonical form the source is stored as.

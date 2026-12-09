@@ -315,13 +315,7 @@ pub fn section_index(
     let mut index = Vec::new();
     for id in sources {
         let source = store.get_source(id)?;
-        let mut parts: Vec<_> = source
-            .parts
-            .iter()
-            .filter(|p| p.media_type.starts_with("text/"))
-            .collect();
-        parts.sort_by(|a, b| a.name.cmp(&b.name));
-        for part in parts {
+        for part in source.text_parts() {
             let Ok(text) = String::from_utf8(store.read_blob(&part.content)?) else {
                 continue;
             };

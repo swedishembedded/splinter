@@ -275,15 +275,7 @@ impl View for Voice<'_, '_> {
         let mut candidates: Vec<Candidate> = Vec::new();
         for id in corpus.sources() {
             let source = self.sources.get_source(id)?;
-            let mut parts: Vec<_> = source
-                .parts
-                .iter()
-                .filter(|p| p.media_type.starts_with("text/"))
-                .collect();
-            // Not in name order: a limited projection covers a spread of the
-            // parts, not the first files.
-            parts.sort_by_cached_key(|p| Digest::of(p.name.as_bytes()));
-            for part in parts {
+            for part in source.text_parts_spread() {
                 let family = self.family_of.and_then(|f| f(&part.content));
                 let other_print = family
                     .as_deref()

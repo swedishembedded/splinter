@@ -237,11 +237,7 @@ fn material(ctx: &Context, id: &SourceId) -> Result<Vec<String>, OrchestratorErr
     let source = store.get_source(id)?;
     let mut parts = Vec::new();
     let mut bytes_shown = 0;
-    for part in source
-        .parts
-        .iter()
-        .filter(|p| p.media_type.starts_with("text/"))
-    {
+    for part in source.text_parts() {
         let bytes = store.read_blob(&part.content)?;
         let text = String::from_utf8_lossy(&bytes);
         let identity = SourceIdentity::of(&source.origin, &part.name, &text, &part.media_type);
