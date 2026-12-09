@@ -19,8 +19,8 @@ use std::path::Path;
 
 use splinter_core::factory::execution::ExecutionSpec;
 use splinter_core::factory::worker::WorkerTools;
+use splinter_factory::backend::credentials::Secret;
 use splinter_factory::backend::{Batch, ExecutionBackend, HarborWorker};
-use splinter_factory::credentials::Secret;
 
 const KEY: &str = "brain-key-9f3a1c";
 

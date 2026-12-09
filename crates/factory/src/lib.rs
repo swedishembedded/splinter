@@ -49,7 +49,6 @@ pub mod champion;
 pub mod collection;
 pub mod collection_ops;
 pub mod connections;
-pub mod credentials;
 pub mod curriculum_op;
 mod describe;
 pub mod env_ops;

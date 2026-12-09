@@ -25,7 +25,7 @@ use std::path::{Path, PathBuf};
 
 use splinter_core::factory::execution::{ExecutionSpec, BRAIN_CONNECTION};
 
-use crate::backend::BackendError;
+use super::BackendError;
 
 /// A credential: never shown, never compared by anything but the endpoint
 /// that holds the other copy.

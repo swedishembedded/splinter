@@ -25,9 +25,9 @@ use std::time::Duration;
 
 use serde_json::{json, Value};
 use splinter_agent::policy_endpoint::Endpoint;
+use splinter_factory::backend::credentials::Secret;
 use splinter_factory::backend::HarborWorker;
 use splinter_factory::connections::Connections;
-use splinter_factory::credentials::Secret;
 use splinter_factory::resolve::resolve;
 use splinter_factory::run::{Factory, Services};
 use splinter_factory::training::BrainTrainer;

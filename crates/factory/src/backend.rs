@@ -20,6 +20,8 @@
 //! [`HarborWorker`] is the production backend: the `splinter-harbor-worker`
 //! program on Harbor's job API, run as a subprocess.
 
+pub mod credentials;
+
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
@@ -29,7 +31,7 @@ use splinter_core::factory::execution::ExecutionSpec;
 use splinter_core::factory::task::TaskRef;
 use splinter_core::factory::worker::WorkerTools;
 
-use crate::credentials::{with_brain_key, Secret};
+use credentials::{with_brain_key, Secret};
 
 /// Why a backend could not execute or read back a batch.
 #[derive(Debug, thiserror::Error)]
@@ -305,7 +307,7 @@ impl HarborWorker {
     /// This worker given the key of the brain endpoints Splinter holds: a
     /// model of the `brain` connection that names no credential file of its
     /// own is asked with it, through a private file written for each batch
-    /// ([`crate::credentials`]).
+    /// ([`credentials`]).
     #[must_use]
     pub fn with_brain_key(mut self, key: Secret) -> Self {
         self.brain_key = Some(key);

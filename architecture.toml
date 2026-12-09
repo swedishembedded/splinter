@@ -344,7 +344,6 @@ templates = "vocabulary"
 tree = "vocabulary"
 view = "vocabulary"
 backend = "seams"
-credentials = "seams"
 execute = "seams"
 online = "seams"
 training = "seams"
@@ -494,11 +493,6 @@ why = "the projection report states each view's own policy (FeedbackBalance, Pai
 crate = "splinter-knowledge"
 modules = ["claims", "tasks"]
 why = "tasks register the claims' Terms verifier (ClaimTermsVerifier) among the verifiers, while claim extraction uses the task generator's request defaults, grounding and deduplication"
-
-[[allow.module_cycle]]
-crate = "splinter-factory"
-modules = ["backend", "credentials"]
-why = "the backend writes a batch's brain key with credentials' helpers (with_brain_key, Secret), and credentials fails with the backend's error (BackendError)"
 
 [[allow.module_cycle]]
 crate = "splinter-factory"
