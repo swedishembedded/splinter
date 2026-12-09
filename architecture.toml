@@ -530,11 +530,6 @@ modules = ["judge", "reconstruct"]
 why = "the judge scores how much of a reconstruction's briefing a reply covers, and reconstruct reports that coverage with the judge's share and calibration"
 
 [[allow.module_cycle]]
-crate = "splinter-campaign-lua"
-modules = ["frontier_round", "lineage", "records"]
-why = "the frontier round runs inside a lineage, the lineage writes the round records, and a round record carries the frontier round's outcome"
-
-[[allow.module_cycle]]
 crate = "splinter-lifecourse"
 modules = ["commands", "compare", "external", "freeze_seed", "recipe_run", "report", "seed_spread"]
 why = "the commands and the reports and comparisons they print share the preregistered seeds, frozen runs and partitions both ways"

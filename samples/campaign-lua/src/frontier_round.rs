@@ -23,39 +23,13 @@ use splinter_sdk::measure::campaign::gate::DevResult;
 use splinter_sdk::model::measure::RecordMeter;
 use splinter_sdk::served::PolicyRef;
 
-use crate::frontier::{self, Admit, Frontier, Measured, Overlong, Stage, Wave};
+use crate::frontier::{self, Frontier, Measured, Stage, Wave};
 use crate::language::LUA51;
 use crate::lineage::{fail, policy_key, Lineage, TrainOn};
 use crate::proposer::Budget;
 use crate::reasoning::{fold, RecordMix, TraceRecord};
+use crate::records::FrontierOutcome;
 use crate::sft::{chat_line, TRAIN_PACKED};
-
-/// What a round's search for its frontier came to.
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
-pub struct FrontierOutcome {
-    /// The settings it was found under.
-    pub settings: Frontier,
-    /// Proposals predicted.
-    pub measured: usize,
-    /// Of those, the ones on the frontier (more than were trained on when the
-    /// last wave overshot the target).
-    pub on_frontier: usize,
-    /// Proposal requests spent, in all waves.
-    pub requests: usize,
-    /// Waves of proposing.
-    pub waves: usize,
-    /// Frontier programs skipped because their records are longer than the
-    /// training row (absent when none was).
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub overlong: Vec<Overlong>,
-    /// Which programs were admitted (absent for the default, any wrong
-    /// prediction).
-    #[serde(default, skip_serializing_if = "Admit::is_default")]
-    pub admit: Admit,
-    /// What the training records are made of, when they carry reasoning.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub records: Option<RecordMix>,
-}
 
 /// One wave of proposing, journalled so a round that is started again counts
 /// what it already spent against its cap.
@@ -306,7 +280,7 @@ impl Stage for Round<'_, '_> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::frontier::Frontier;
+    use crate::frontier::{Admit, Frontier};
 
     /// An outcome of a lineage with the options off journals the lines it
     /// always did.

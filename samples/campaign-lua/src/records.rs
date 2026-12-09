@@ -19,11 +19,38 @@ use splinter_sdk::measure::campaign::gate::{Decision, DevResult};
 use splinter_sdk::served::PolicyRef;
 use splinter_sdk::vocabulary::digest::Digest;
 
-use crate::frontier_round::FrontierOutcome;
+use crate::frontier::{Admit, Frontier, Overlong};
 use crate::journal::Journal;
 use crate::plan::TrainFrom;
-use crate::reasoning::{Reasoning, TrainOn};
+use crate::reasoning::{Reasoning, RecordMix, TrainOn};
 use crate::semantic::{OutputRule, Thresholds};
+
+/// What a round's search for its frontier came to.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct FrontierOutcome {
+    /// The settings it was found under.
+    pub settings: Frontier,
+    /// Proposals predicted.
+    pub measured: usize,
+    /// Of those, the ones on the frontier (more than were trained on when the
+    /// last wave overshot the target).
+    pub on_frontier: usize,
+    /// Proposal requests spent, in all waves.
+    pub requests: usize,
+    /// Waves of proposing.
+    pub waves: usize,
+    /// Frontier programs skipped because their records are longer than the
+    /// training row (absent when none was).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub overlong: Vec<Overlong>,
+    /// Which programs were admitted (absent for the default, any wrong
+    /// prediction).
+    #[serde(default, skip_serializing_if = "Admit::is_default")]
+    pub admit: Admit,
+    /// What the training records are made of, when they carry reasoning.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub records: Option<RecordMix>,
+}
 
 /// What a round trained: the adapter and what brain reported of the run.
 #[derive(Clone, Debug, Serialize, Deserialize)]
