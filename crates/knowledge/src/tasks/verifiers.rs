@@ -35,7 +35,7 @@ use splinter_sandbox::RuntimeEnvironment;
 use splinter_store::sources::SourceStore;
 
 use super::VerifierKind;
-use crate::claims::answer::ClaimTermsVerifier;
+use crate::terms::answer::ClaimTermsVerifier;
 
 /// The producer of the formal verifier's verdicts on generated tasks.
 pub const FORMAL_PRODUCER: &str = "splinter-lab/exact-match:lenient";

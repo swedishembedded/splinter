@@ -22,10 +22,10 @@ use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use splinter_core::claim::Claim;
 
-use super::terms::{has_terms, unsupported_term};
 use super::MAX_STATEMENT_CHARS;
 use crate::gates::normalize;
 use crate::tasks::grounding::support;
+use crate::terms::{has_terms, unsupported_term};
 
 /// The name of the typed call.
 pub const METHOD: &str = "write_forms";

@@ -13,7 +13,7 @@
 //! little about whether two claims are about one thing, so claims are paired
 //! on what they name: two claims are *candidates* when they share a name (a
 //! capitalised word that does not begin a sentence, an identifier, a quoted
-//! term: [`super::terms::names_of`], over the statement and the question) and
+//! term: [`crate::terms::names_of`], over the statement and the question) and
 //! at least one more content word between them. Two claims that name nothing
 //! at all are candidates when their statements share most of their content
 //! words. A judge ([`super::ClaimJudge`]) decides a candidate pair. Without
@@ -27,8 +27,8 @@ use std::collections::BTreeSet;
 
 use splinter_core::claim::Claim;
 
-use super::terms::names_of;
 use crate::tasks::dedup::references_agree;
+use crate::terms::names_of;
 
 /// Words that carry no subject.
 const STOP_WORDS: [&str; 24] = [

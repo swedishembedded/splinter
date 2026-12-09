@@ -13,8 +13,8 @@ use splinter_core::claim::{CitedQuote, Claim, ClaimKind, ClaimProposal, Quote, R
 use splinter_core::experience::{PartRef, Span};
 
 use super::personal::third_party_personal;
-use super::terms::unsupported_term;
 use crate::session::{SessionView, Speaker, Step, TextPart};
+use crate::terms::unsupported_term;
 
 /// The longest statement, in characters: a claim is one thing a person
 /// taught, standing on its own.

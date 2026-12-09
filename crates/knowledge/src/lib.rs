@@ -31,6 +31,9 @@
 //! * [`gates`] - the text rules a generated task is held to: instruction
 //!   normalisation for duplicate detection, and numbers traceable to the
 //!   evidence.
+//! * [`terms`] - the numbers, names and quoted terms of a statement that the
+//!   words it rests on must carry: the rule that admits a claim, and the
+//!   verifier that holds an answer to it.
 //! * [`denoise`] - a passage of a source part, corrupted, as a task to
 //!   restore it: the first task generator feeding the experience store.
 //! * [`goal`] - which sections of a raw corpus to learn from for a goal,
@@ -86,3 +89,4 @@ pub mod stance;
 pub mod survey;
 pub mod tabular;
 pub mod tasks;
+pub mod terms;

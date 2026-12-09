@@ -231,7 +231,7 @@
           "const": "stated"
         },
         {
-          "description": "The answer carries every number, name and quoted term of the\nreference and adds none the task does not give: the claim gate's own\nterm rule ([`crate::claims::answer`]), for a reference that is a\nsentence a correct answer words differently.",
+          "description": "The answer carries every number, name and quoted term of the\nreference and adds none the task does not give: the claim gate's own\nterm rule ([`crate::terms::answer`]), for a reference that is a\nsentence a correct answer words differently.",
           "type": "string",
           "const": "terms"
         },

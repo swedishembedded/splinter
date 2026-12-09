@@ -110,7 +110,7 @@ pub enum VerifierKind {
     Stated,
     /// The answer carries every number, name and quoted term of the
     /// reference and adds none the task does not give: the claim gate's own
-    /// term rule ([`crate::claims::answer`]), for a reference that is a
+    /// term rule ([`crate::terms::answer`]), for a reference that is a
     /// sentence a correct answer words differently.
     Terms,
     /// The task's executable checks run against the answer.

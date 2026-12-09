@@ -27,9 +27,9 @@ use splinter_core::selfcontained::check_self_contained;
 use splinter_store::error::StoreError;
 use splinter_store::sources::SourceStore;
 
-use super::terms::names_of;
 use crate::tasks::grounding::STOPWORDS;
 use crate::tasks::TAUGHT;
+use crate::terms::names_of;
 use splinter_core::text::words;
 
 /// A task made from a claim, with what a variant must keep naming.

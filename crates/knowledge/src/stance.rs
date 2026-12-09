@@ -31,7 +31,7 @@
 use serde::{Deserialize, Serialize};
 use splinter_eval::verifiers::answer::mentions;
 
-use crate::claims::terms::{names, split_quoted, unsupported_term};
+use crate::terms::{names, split_quoted, unsupported_term};
 use splinter_core::rng::SplitMix64;
 
 /// What kind of token a key is.

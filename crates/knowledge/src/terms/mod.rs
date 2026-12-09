@@ -24,6 +24,12 @@
 //!
 //! The first word of a sentence is not taken for a name, since a capital
 //! says nothing there.
+//!
+//! The rule admits a claim, holds a stance reply to its fact
+//! ([`crate::stance`]) and grades an answer to a claim's question
+//! ([`answer`]: the verifier of [`VerifierKind::Terms`](crate::tasks::VerifierKind::Terms)).
+
+pub mod answer;
 
 use crate::gates::{first_untraceable_number, normalize};
 

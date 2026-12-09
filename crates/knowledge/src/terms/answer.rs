@@ -13,7 +13,7 @@
 //! cannot do without is the statement's numbers, names and quoted terms, and
 //! what a wrong one adds is others the task never gave. [`ClaimTermsVerifier`]
 //! holds an answer to both with the rule that admitted the claim
-//! ([`super::terms::unsupported_term`]): every term of the statement is in
+//! ([`super::unsupported_term`]): every term of the statement is in
 //! the answer, and every term of the answer is in the statement, the
 //! question or the passages shown to a teacher. A statement with no term to
 //! hold an answer to is left to a judge: the verifier abstains.
@@ -24,7 +24,7 @@ use splinter_core::digest::Digest;
 use splinter_core::experience::{Experience, PrivilegedKind, Task};
 use splinter_eval::verifiers::{Finding, Verifier, VerifyError};
 
-use super::terms::{has_terms, unsupported_term};
+use super::{has_terms, unsupported_term};
 
 /// Who the verdicts name as their producer.
 pub const CLAIM_TERMS_PRODUCER: &str = "splinter-lab/claim-terms";

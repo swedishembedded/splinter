@@ -18,7 +18,7 @@
 //!   and a quote of the agent's words is refused whatever it says; a
 //!   procedure has its tool calls and the observation that proved it; what
 //!   the agent is said to have got wrong was said; every number, name and
-//!   quoted term of the statement occurs in the cited words ([`terms`]); it
+//!   quoted term of the statement occurs in the cited words ([`crate::terms`]); it
 //!   does not give personal data of someone other than the person
 //!   ([`personal`]).
 //! * [`Ledger`] - the rulings kept, and the gates that need them: claims are
@@ -29,14 +29,13 @@
 //!   or refused one stays with its reason.
 //!
 //! * [`task`] - a live claim as a task: the question it answers, graded
-//!   against the statement by [`answer`], grounded in the quotes' spans of
-//!   the session.
+//!   against the statement by [`crate::terms::answer`], grounded in the
+//!   quotes' spans of the session.
 //!
 //! Without a judge no model is involved in a ruling: the same proposals and
 //! ledger give the same rulings.
 
 pub mod agreement;
-pub mod answer;
 pub mod coverage;
 pub mod extract;
 pub mod forms;
@@ -47,7 +46,6 @@ pub mod pairing;
 pub mod personal;
 pub mod reply;
 pub mod task;
-pub mod terms;
 
 pub use gates::{rule, MAX_QUESTION_CHARS, MAX_STATEMENT_CHARS};
 pub use judge::{ClaimJudge, JudgeError, PairVerdict};
