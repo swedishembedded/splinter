@@ -28,9 +28,6 @@ use crate::{
     ViewError,
 };
 
-/// The name every retrieval record carries.
-const NAME: &str = "retrieval";
-
 /// Contrastive (query, positive, negatives) triples from grounded
 /// experiences.
 #[derive(Clone, Debug)]
@@ -41,6 +38,9 @@ pub struct Retrieval<'s> {
 }
 
 impl<'s> Retrieval<'s> {
+    /// The name every retrieval record carries.
+    pub const NAME: &'static str = "retrieval";
+
     /// The view over experiences decided pass at `min_strength` or
     /// stronger, resolving spans through `sources`, the query being the
     /// instruction alone.
@@ -132,7 +132,7 @@ fn unused_spans<'c>(
 
 impl View for Retrieval<'_> {
     fn name(&self) -> &str {
-        NAME
+        Self::NAME
     }
 
     fn objective(&self) -> Objective {
@@ -140,12 +140,7 @@ impl View for Retrieval<'_> {
     }
 
     fn project(&self, corpus: &Corpus) -> Result<Projection, ViewError> {
-        let mut projection = Projection::new(
-            NAME,
-            Objective::Contrastive,
-            Some(self.strip.clone()),
-            Some(self.min_strength),
-        );
+        let mut projection = self.projection(Some(self.strip.clone()), Some(self.min_strength));
         for entry in corpus.entries() {
             self.project_entry(corpus, entry, &mut projection)?;
         }

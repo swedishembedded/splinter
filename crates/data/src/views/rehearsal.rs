@@ -27,9 +27,6 @@ use crate::{
     Corpus, Entry, Exclusion, Objective, Projection, Provenance, RecordBody, Strip, View, ViewError,
 };
 
-/// The name every rehearsal record carries.
-pub const NAME: &str = "rehearsal";
-
 /// A model's own answers, supervised as they were given.
 #[derive(Clone, Debug, Default)]
 pub struct Rehearsal {
@@ -37,6 +34,9 @@ pub struct Rehearsal {
 }
 
 impl Rehearsal {
+    /// The name every rehearsal record carries.
+    pub const NAME: &'static str = "rehearsal";
+
     /// The view, showing the student only the instruction.
     #[must_use]
     pub fn new() -> Self {
@@ -53,7 +53,7 @@ impl Rehearsal {
 
 impl View for Rehearsal {
     fn name(&self) -> &str {
-        NAME
+        Self::NAME
     }
 
     fn objective(&self) -> Objective {
@@ -61,7 +61,7 @@ impl View for Rehearsal {
     }
 
     fn project(&self, corpus: &Corpus) -> Result<Projection, ViewError> {
-        let mut projection = Projection::new(NAME, Objective::Sft, Some(self.strip.clone()), None);
+        let mut projection = self.projection(Some(self.strip.clone()), None);
         for entry in corpus.entries() {
             projection.take(self.record(entry));
         }

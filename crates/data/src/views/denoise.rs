@@ -24,9 +24,6 @@ use crate::{
     Corpus, Exclusion, Objective, Projection, Provenance, RecordBody, Strip, View, ViewError,
 };
 
-/// The name every denoise record carries.
-const NAME: &str = "denoise";
-
 /// Supervised fine-tuning on denoise tasks' references.
 #[derive(Clone, Debug, Default)]
 pub struct DenoiseView {
@@ -34,6 +31,9 @@ pub struct DenoiseView {
 }
 
 impl DenoiseView {
+    /// The name every denoise record carries.
+    pub const NAME: &'static str = "denoise";
+
     /// The view, showing the student only the instruction.
     #[must_use]
     pub fn new() -> Self {
@@ -80,7 +80,7 @@ impl DenoiseView {
 
 impl View for DenoiseView {
     fn name(&self) -> &str {
-        NAME
+        Self::NAME
     }
 
     fn objective(&self) -> Objective {
@@ -88,7 +88,7 @@ impl View for DenoiseView {
     }
 
     fn project(&self, corpus: &Corpus) -> Result<Projection, ViewError> {
-        let mut projection = Projection::new(NAME, Objective::Sft, Some(self.strip.clone()), None);
+        let mut projection = self.projection(Some(self.strip.clone()), None);
         let attempted = corpus.entries().iter().map(|e| e.experience.to_task());
         let mut seen: HashSet<Digest> = HashSet::new();
         for task in corpus.tasks().iter().cloned().chain(attempted) {

@@ -71,9 +71,6 @@ use crate::{
     View, ViewError,
 };
 
-/// The name every sft-step record carries.
-const NAME: &str = "sft-step";
-
 /// How the view admits what it projects: normally only verified work; the
 /// negative controls of the coding experiments change one thing each.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, serde::Serialize)]
@@ -110,6 +107,9 @@ pub struct SftStep {
 }
 
 impl SftStep {
+    /// The name every sft-step record carries.
+    pub const NAME: &'static str = "sft-step";
+
     /// The view, supervising every action of an experience decided pass at
     /// `min_strength` or stronger, showing the student only the
     /// instruction.
@@ -272,7 +272,7 @@ impl SftStep {
 
 impl View for SftStep {
     fn name(&self) -> &str {
-        NAME
+        Self::NAME
     }
 
     fn objective(&self) -> Objective {
@@ -280,12 +280,8 @@ impl View for SftStep {
     }
 
     fn project(&self, corpus: &Corpus) -> Result<Projection, ViewError> {
-        let mut projection = Projection::new(
-            NAME,
-            Objective::Sft,
-            Some(self.rendering.strip.clone()),
-            Some(self.min_strength),
-        );
+        let mut projection =
+            self.projection(Some(self.rendering.strip.clone()), Some(self.min_strength));
         projection.report.packed = self.rendering.packed;
         projection.report.outcome_verified_only = self.control == Control::OutcomeVerified;
         projection.report.curation = self.rendering.history.recorded();

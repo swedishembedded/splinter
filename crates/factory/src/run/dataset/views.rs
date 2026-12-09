@@ -84,10 +84,7 @@ use crate::view::{trials_of, DATASET_FILE};
 
 /// The view `dataset`'s objective is projected by, reading evidence in
 /// `sources`.
-fn view_of<'s>(
-    dataset: &Dataset,
-    sources: &'s SourceStore,
-) -> Result<(Box<dyn View + 's>, Objective), String> {
+fn view_of<'s>(dataset: &Dataset, sources: &'s SourceStore) -> Result<Box<dyn View + 's>, String> {
     // What code decided: a trial's executed check, an answer's formal
     // comparison; a judge's opinion only where the stage says so.
     let strength = match dataset.min_strength {
@@ -96,15 +93,15 @@ fn view_of<'s>(
     };
     match dataset.objective.as_str() {
         // Answers made in process: each passed one's final reply.
-        "sft" => Ok((Box::new(SftFinal::new(strength)), Objective::Sft)),
+        "sft" => Ok(Box::new(SftFinal::new(strength))),
         "preference" => {
             let mut view = Preference::new(strength);
             if let Some(cap) = dataset.preference.as_ref().and_then(|p| p.pairs_per_task) {
                 view = view.pairs_per_group(cap, dataset.seed);
             }
-            Ok((Box::new(view), Objective::Preference))
+            Ok(Box::new(view))
         }
-        "feedback" => Ok((Box::new(Feedback::new(strength)), Objective::Feedback)),
+        "feedback" => Ok(Box::new(Feedback::new(strength))),
         "policy-gradient" => {
             let penalties = dataset
                 .reward
@@ -123,18 +120,14 @@ fn view_of<'s>(
                 .rewards(shape)
                 .packed(merged)
                 .session_block(dataset.max_block.filter(|_| merged));
-            Ok((Box::new(view), Objective::PolicyGradient))
+            Ok(Box::new(view))
         }
         // Every attempt, with what only a teacher is shown beside it: the
         // task's reference solution, and the checks that failed.
-        "distill" => Ok((
-            Box::new(PolicyGradient::new(strength).distilling(Distill::Every)),
-            Objective::PolicyGradient,
+        "distill" => Ok(Box::new(
+            PolicyGradient::new(strength).distilling(Distill::Every),
         )),
-        "retrieval" => Ok((
-            Box::new(Retrieval::new(strength, sources)),
-            Objective::Contrastive,
-        )),
+        "retrieval" => Ok(Box::new(Retrieval::new(strength, sources))),
         other => Err(format!("objective {other} has no view here")),
     }
 }
@@ -250,7 +243,8 @@ pub(super) fn produce(
     let fail = |why: String| stage_error(&stage.key, why);
     let state = crate::execute::scratch_in(staging.path()).map_err(io(staging.path()))?;
     let store = SourceStore::new(&Workspace::at(&StateRoot::new(state.path().to_path_buf())));
-    let (view, objective) = view_of(dataset, &store).map_err(fail)?;
+    let view = view_of(dataset, &store).map_err(fail)?;
+    let objective = view.objective();
     let mut held = Vec::new();
     let mut sources = Vec::new();
     for source in &dataset.sources {

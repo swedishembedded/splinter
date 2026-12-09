@@ -12,6 +12,9 @@ What is versioned: the `splinter` command line and its machine configuration fil
 
 ## [Unreleased]
 
+### Added (SDK: a view states its name and objective once)
+- Every view of `splinter_sdk::data` has its record name as `NAME` (`SftFinal::NAME` is `sft-final`; `PolicyGradient::SELF_DISTILL` is `self-distill`), which `datasets::ViewName::as_str` returns, and `View::projection` makes the empty projection of a view's own name and objective. No view's name or records change.
+
 ### Changed (BREAKING, SDK: what a projection states about its records is one `ProjectionReport`)
 - `splinter_sdk::data::Projection` and `Manifest` hold what a view applied and found (strip, minimum strength, groups, advantage, tokens, system prompt, packed, outcome-verified, terms, curation, pass curation, over-length penalty, partial credit, pairing, feedback) in one `ProjectionReport` field, `report`, which the manifest records as it is; a new fact is one field instead of four edits in two files. The manifest's bytes, and so every dataset's id, are unchanged. **Migration**: `projection.packed` is `projection.report.packed`, `manifest.terms` is `manifest.report.terms`, and so on.
 

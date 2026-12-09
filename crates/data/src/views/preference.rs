@@ -86,9 +86,6 @@ use crate::{
     RolloutIdentity, Strip, View, ViewError,
 };
 
-/// The name every preference record carries.
-const NAME: &str = "preference";
-
 /// The rule pairs from attempts are made by, as a manifest records it.
 pub const PAIRING_RULE: &str = "verified-pass-over-verified-fail/shared-prefix";
 
@@ -139,6 +136,9 @@ struct Made {
 }
 
 impl Preference {
+    /// The name every preference record carries.
+    pub const NAME: &'static str = "preference";
+
     /// The view, accepting decisions at `min_strength` or stronger, showing
     /// the student only the instruction, leaving out a pair that reads the
     /// repository's history, making every pair.
@@ -383,7 +383,7 @@ impl Preference {
 
 impl View for Preference {
     fn name(&self) -> &str {
-        NAME
+        Self::NAME
     }
 
     fn objective(&self) -> Objective {
@@ -391,12 +391,8 @@ impl View for Preference {
     }
 
     fn project(&self, corpus: &Corpus) -> Result<Projection, ViewError> {
-        let mut projection = Projection::new(
-            NAME,
-            Objective::Preference,
-            Some(self.rendering.strip.clone()),
-            Some(self.min_strength),
-        );
+        let mut projection =
+            self.projection(Some(self.rendering.strip.clone()), Some(self.min_strength));
         projection.report.curation = self.rendering.history.recorded();
         let mut paired: HashSet<(&ExperienceId, &ExperienceId)> = HashSet::new();
         let mut recorded = 0;

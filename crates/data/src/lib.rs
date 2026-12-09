@@ -237,6 +237,13 @@ pub trait View {
     fn objective(&self) -> Objective;
     /// The records `corpus` yields, and what was left out.
     fn project(&self, corpus: &Corpus) -> Result<Projection, ViewError>;
+
+    /// The empty projection [`View::project`] fills: this view's name and
+    /// objective, under `strip` and `min_strength`. A view states its name
+    /// and objective once, in [`View::name`] and [`View::objective`].
+    fn projection(&self, strip: Option<Strip>, min_strength: Option<Strength>) -> Projection {
+        Projection::new(self.name(), self.objective(), strip, min_strength)
+    }
 }
 
 /// Requires `entry` to be decided pass at `min_strength` or stronger.

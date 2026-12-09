@@ -35,9 +35,6 @@ use crate::{
     View, ViewError,
 };
 
-/// The name every decision record carries.
-const NAME: &str = "decision";
-
 /// Supervised fine-tuning on the action where a passing attempt parted
 /// from a failed one.
 #[derive(Clone, Debug)]
@@ -47,6 +44,9 @@ pub struct DecisionView {
 }
 
 impl DecisionView {
+    /// The name every decision record carries.
+    pub const NAME: &'static str = "decision";
+
     /// The view, accepting pass and fail decisions at `min_strength` or
     /// stronger, showing the student only the instruction.
     #[must_use]
@@ -113,7 +113,7 @@ impl DecisionView {
 
 impl View for DecisionView {
     fn name(&self) -> &str {
-        NAME
+        Self::NAME
     }
 
     fn objective(&self) -> Objective {
@@ -121,12 +121,7 @@ impl View for DecisionView {
     }
 
     fn project(&self, corpus: &Corpus) -> Result<Projection, ViewError> {
-        let mut projection = Projection::new(
-            NAME,
-            Objective::Sft,
-            Some(self.strip.clone()),
-            Some(self.min_strength),
-        );
+        let mut projection = self.projection(Some(self.strip.clone()), Some(self.min_strength));
         for entry in corpus.entries() {
             let chained = entry
                 .related(RelationKind::RetryOf)

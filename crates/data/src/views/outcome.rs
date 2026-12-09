@@ -21,9 +21,6 @@ use crate::{
     Corpus, Entry, Exclusion, Objective, Projection, Provenance, RecordBody, Strip, View, ViewError,
 };
 
-/// The name every outcome record carries.
-const NAME: &str = "outcome";
-
 /// Whole trajectories with their derived reward.
 #[derive(Clone, Debug)]
 pub struct OutcomeView {
@@ -32,6 +29,9 @@ pub struct OutcomeView {
 }
 
 impl OutcomeView {
+    /// The name every outcome record carries.
+    pub const NAME: &'static str = "outcome";
+
     /// The view, accepting rewards decided at `min_strength` or stronger,
     /// showing the student only the instruction.
     #[must_use]
@@ -80,7 +80,7 @@ impl OutcomeView {
 
 impl View for OutcomeView {
     fn name(&self) -> &str {
-        NAME
+        Self::NAME
     }
 
     fn objective(&self) -> Objective {
@@ -88,12 +88,7 @@ impl View for OutcomeView {
     }
 
     fn project(&self, corpus: &Corpus) -> Result<Projection, ViewError> {
-        let mut projection = Projection::new(
-            NAME,
-            Objective::Reward,
-            Some(self.strip.clone()),
-            Some(self.min_strength),
-        );
+        let mut projection = self.projection(Some(self.strip.clone()), Some(self.min_strength));
         for entry in corpus.entries() {
             projection.take(self.record(entry));
         }

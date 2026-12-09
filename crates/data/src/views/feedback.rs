@@ -44,9 +44,6 @@ use crate::{
     Strip, View, ViewError,
 };
 
-/// The name every feedback record carries.
-const NAME: &str = "feedback";
-
 /// The two classes of a feedback dataset and the weight of each, as its
 /// manifest records them.
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
@@ -90,6 +87,9 @@ pub struct Feedback {
 }
 
 impl Feedback {
+    /// The name every feedback record carries.
+    pub const NAME: &'static str = "feedback";
+
     /// The view, accepting decisions at `min_strength` or stronger, showing
     /// the student only the instruction, leaving out a completion that reads
     /// the repository's history.
@@ -166,7 +166,7 @@ impl Feedback {
 
 impl View for Feedback {
     fn name(&self) -> &str {
-        NAME
+        Self::NAME
     }
 
     fn objective(&self) -> Objective {
@@ -174,12 +174,8 @@ impl View for Feedback {
     }
 
     fn project(&self, corpus: &Corpus) -> Result<Projection, ViewError> {
-        let mut projection = Projection::new(
-            NAME,
-            Objective::Feedback,
-            Some(self.rendering.strip.clone()),
-            Some(self.min_strength),
-        );
+        let mut projection =
+            self.projection(Some(self.rendering.strip.clone()), Some(self.min_strength));
         projection.report.curation = self.rendering.history.recorded();
         let mut tokenizer: Option<String> = None;
         let (mut desirable, mut undesirable) = (0, 0);

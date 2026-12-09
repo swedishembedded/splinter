@@ -30,7 +30,9 @@ by the refactor. What a projection states about how its records were
 made is one `ProjectionReport` that the manifest records whole (it was a
 `Projection` field, its default, a `Manifest` field and a copy, per fact);
 `crates/data/tests/fixtures/manifest-every-field.json` pins the manifest of a
-projection that states every one.
+projection that states every one. A view states its name (`NAME`, which
+`ViewName` reads) and objective (`View::objective`, which `View::projection`
+and the factory's dataset stage read) once.
 
 The factory's dataset stage (`factory/src/run/dataset/views.rs`) stays a
 front-end of its own, by design: it maps the recipe schema's options onto

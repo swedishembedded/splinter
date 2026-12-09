@@ -52,9 +52,6 @@ use crate::{
     Corpus, Entry, Exclusion, Objective, Projection, Provenance, RecordBody, View, ViewError,
 };
 
-/// The name every transition record carries.
-const NAME: &str = "transition";
-
 /// The default cap on supervised copies of one transition.
 pub const DEFAULT_PER_TRANSITION_CAP: usize = 2;
 
@@ -74,6 +71,9 @@ impl Default for Transition {
 }
 
 impl Transition {
+    /// The name every transition record carries.
+    pub const NAME: &'static str = "transition";
+
     /// The view: every observation of every attempt, each transition
     /// supervised at most [`DEFAULT_PER_TRANSITION_CAP`] times, at the
     /// trainer's default weight.
@@ -226,7 +226,7 @@ impl Transition {
 
 impl View for Transition {
     fn name(&self) -> &str {
-        NAME
+        Self::NAME
     }
 
     fn objective(&self) -> Objective {
@@ -234,12 +234,7 @@ impl View for Transition {
     }
 
     fn project(&self, corpus: &Corpus) -> Result<Projection, ViewError> {
-        let mut projection = Projection::new(
-            NAME,
-            Objective::Sft,
-            Some(self.rendering.strip.clone()),
-            None,
-        );
+        let mut projection = self.projection(Some(self.rendering.strip.clone()), None);
         projection.report.packed = true;
         let mut seen = BTreeMap::new();
         for entry in corpus.entries() {

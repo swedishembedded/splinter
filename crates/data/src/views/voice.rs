@@ -54,9 +54,6 @@ use crate::{
 };
 use chunks::{chunks, Limits};
 
-/// The name every voice record carries.
-pub const NAME: &str = "voice";
-
 /// A chunk closes at a paragraph end once it holds this many words.
 pub const MIN_CHUNK_WORDS: usize = 250;
 
@@ -121,6 +118,9 @@ pub struct Voice<'s, 'm> {
 }
 
 impl<'s, 'm> Voice<'s, 'm> {
+    /// The name every voice record carries.
+    pub const NAME: &'static str = "voice";
+
     /// The view reading source content from `sources`, its chunks measured
     /// in characters, each part one section, no family bound.
     #[must_use]
@@ -262,7 +262,7 @@ fn identity(author: &str) -> String {
 
 impl View for Voice<'_, '_> {
     fn name(&self) -> &str {
-        NAME
+        Self::NAME
     }
 
     fn objective(&self) -> Objective {
@@ -270,7 +270,7 @@ impl View for Voice<'_, '_> {
     }
 
     fn project(&self, corpus: &Corpus) -> Result<Projection, ViewError> {
-        let mut projection = Projection::new(NAME, Objective::Sft, None, None);
+        let mut projection = self.projection(None, None);
         let mut seen: HashSet<Digest> = HashSet::new();
         let mut candidates: Vec<Candidate> = Vec::new();
         for id in corpus.sources() {

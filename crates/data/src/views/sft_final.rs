@@ -31,9 +31,6 @@ use crate::{
     View, ViewError,
 };
 
-/// The name every sft-final record carries.
-const NAME: &str = "sft-final";
-
 /// Supervised fine-tuning on the final answer of a passed experience.
 #[derive(Clone, Debug)]
 pub struct SftFinal {
@@ -42,6 +39,9 @@ pub struct SftFinal {
 }
 
 impl SftFinal {
+    /// The name every sft-final record carries.
+    pub const NAME: &'static str = "sft-final";
+
     /// The view, accepting pass decisions at `min_strength` or stronger,
     /// showing the student only the instruction.
     #[must_use]
@@ -98,7 +98,7 @@ pub(crate) fn final_answer_record(
 
 impl View for SftFinal {
     fn name(&self) -> &str {
-        NAME
+        Self::NAME
     }
 
     fn objective(&self) -> Objective {
@@ -106,12 +106,7 @@ impl View for SftFinal {
     }
 
     fn project(&self, corpus: &Corpus) -> Result<Projection, ViewError> {
-        let mut projection = Projection::new(
-            NAME,
-            Objective::Sft,
-            Some(self.strip.clone()),
-            Some(self.min_strength),
-        );
+        let mut projection = self.projection(Some(self.strip.clone()), Some(self.min_strength));
         for entry in corpus.entries() {
             projection.take(self.record(entry));
         }

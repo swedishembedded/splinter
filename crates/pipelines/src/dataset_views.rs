@@ -13,7 +13,10 @@ use std::str::FromStr;
 
 use serde::Serialize;
 use splinter_core::annotation::Strength;
-use splinter_data::AdvantageKind;
+use splinter_data::{
+    AdvantageKind, Cpt, Critic, DecisionView, DenoiseView, Feedback, OutcomeView, PolicyGradient,
+    Preference, Rehearsal, Retrieval, SftFinal, SftStep, Transition, VerifierView, Voice,
+};
 
 use splinter_orchestrator::error::OrchestratorError;
 
@@ -91,26 +94,27 @@ impl ViewName {
         Self::Transition,
     ];
 
-    /// The name a command line uses.
+    /// The name a command line uses: the view's own, which its records
+    /// carry.
     #[must_use]
     pub fn as_str(self) -> &'static str {
         match self {
-            Self::SftFinal => "sft-final",
-            Self::SftStep => "sft-step",
-            Self::Critic => "critic",
-            Self::Preference => "preference",
-            Self::Feedback => "feedback",
-            Self::Verifier => "verifier",
-            Self::Decision => "decision",
-            Self::Retrieval => "retrieval",
-            Self::Outcome => "outcome",
-            Self::Denoise => "denoise",
-            Self::Cpt => "cpt",
-            Self::Voice => "voice",
-            Self::Rehearsal => "rehearsal",
-            Self::PolicyGradient => "policy-gradient",
-            Self::SelfDistill => "self-distill",
-            Self::Transition => "transition",
+            Self::SftFinal => SftFinal::NAME,
+            Self::SftStep => SftStep::NAME,
+            Self::Critic => Critic::NAME,
+            Self::Preference => Preference::NAME,
+            Self::Feedback => Feedback::NAME,
+            Self::Verifier => VerifierView::NAME,
+            Self::Decision => DecisionView::NAME,
+            Self::Retrieval => Retrieval::NAME,
+            Self::Outcome => OutcomeView::NAME,
+            Self::Denoise => DenoiseView::NAME,
+            Self::Cpt => Cpt::NAME,
+            Self::Voice => Voice::NAME,
+            Self::Rehearsal => Rehearsal::NAME,
+            Self::PolicyGradient => PolicyGradient::NAME,
+            Self::SelfDistill => PolicyGradient::SELF_DISTILL,
+            Self::Transition => Transition::NAME,
         }
     }
 }

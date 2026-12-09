@@ -26,9 +26,6 @@ use crate::{
     Corpus, Entry, Exclusion, Objective, Projection, Provenance, RecordBody, Strip, View, ViewError,
 };
 
-/// The name every verifier record carries.
-const NAME: &str = "verifier";
-
 /// Pass/fail classification of candidate answers.
 #[derive(Clone, Debug)]
 pub struct VerifierView {
@@ -37,6 +34,9 @@ pub struct VerifierView {
 }
 
 impl VerifierView {
+    /// The name every verifier record carries.
+    pub const NAME: &'static str = "verifier";
+
     /// The label of an answer decided pass.
     pub const PASS: &'static str = "pass";
 
@@ -107,7 +107,7 @@ impl VerifierView {
 
 impl View for VerifierView {
     fn name(&self) -> &str {
-        NAME
+        Self::NAME
     }
 
     fn objective(&self) -> Objective {
@@ -115,12 +115,7 @@ impl View for VerifierView {
     }
 
     fn project(&self, corpus: &Corpus) -> Result<Projection, ViewError> {
-        let mut projection = Projection::new(
-            NAME,
-            Objective::Classification,
-            Some(self.strip.clone()),
-            Some(self.min_strength),
-        );
+        let mut projection = self.projection(Some(self.strip.clone()), Some(self.min_strength));
         for entry in corpus.entries() {
             projection.take(self.record(entry));
         }

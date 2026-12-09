@@ -28,9 +28,6 @@ use super::source_text;
 use super::voice::{chars_as_tokens, whole_text, Measure, Sectioner};
 use crate::{Corpus, Exclusion, Objective, Projection, Provenance, RecordBody, View, ViewError};
 
-/// The name every cpt record carries.
-const NAME: &str = "cpt";
-
 /// What a record of the cpt view may hold, and how a text is measured and
 /// divided to stay within it.
 #[derive(Clone, Copy)]
@@ -248,6 +245,9 @@ pub struct Cpt<'s, 'm> {
 }
 
 impl<'s> Cpt<'s, '_> {
+    /// The name every cpt record carries.
+    pub const NAME: &'static str = "cpt";
+
     /// The view reading source content from `sources`, a text one record
     /// however long.
     #[must_use]
@@ -272,7 +272,7 @@ impl<'s, 'm> Cpt<'s, 'm> {
 
 impl View for Cpt<'_, '_> {
     fn name(&self) -> &str {
-        NAME
+        Self::NAME
     }
 
     fn objective(&self) -> Objective {
@@ -280,7 +280,7 @@ impl View for Cpt<'_, '_> {
     }
 
     fn project(&self, corpus: &Corpus) -> Result<Projection, ViewError> {
-        let mut projection = Projection::new(NAME, Objective::Cpt, None, None);
+        let mut projection = self.projection(None, None);
         let mut seen: HashSet<Digest> = HashSet::new();
         for id in corpus.sources() {
             let source = self.sources.get_source(id)?;

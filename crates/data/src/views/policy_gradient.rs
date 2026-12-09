@@ -104,12 +104,6 @@ use crate::trajectory::{Action, Conversation};
 use crate::{render, RecordBody, RolloutOutcome};
 use crate::{Corpus, Entry, Exclusion, Objective, Projection, Provenance, Strip, View, ViewError};
 
-/// The name every policy-gradient record carries.
-const NAME: &str = "policy-gradient";
-
-/// The name of the view that distils every attempt.
-const SELF_DISTILL: &str = "self-distill";
-
 /// Which attempts become self-distillation records (a teacher context) and
 /// which carry the group's scalar advantage.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -187,6 +181,13 @@ pub struct PolicyGradient {
 }
 
 impl PolicyGradient {
+    /// The name every policy-gradient record carries.
+    pub const NAME: &'static str = "policy-gradient";
+
+    /// The name every record of the view distilling every attempt
+    /// carries.
+    pub const SELF_DISTILL: &'static str = "self-distill";
+
     /// The view, accepting verdicts decided at `min_strength` or stronger,
     /// showing the student only the instruction, rewarding a pass with one
     /// and a failure with nothing, the trainer standardising the rewards of a
@@ -565,9 +566,9 @@ impl PolicyGradient {
 impl View for PolicyGradient {
     fn name(&self) -> &str {
         if self.distill == Distill::Every {
-            SELF_DISTILL
+            Self::SELF_DISTILL
         } else {
-            NAME
+            Self::NAME
         }
     }
 
@@ -576,12 +577,8 @@ impl View for PolicyGradient {
     }
 
     fn project(&self, corpus: &Corpus) -> Result<Projection, ViewError> {
-        let mut projection = Projection::new(
-            self.name(),
-            Objective::PolicyGradient,
-            Some(self.rendering.strip.clone()),
-            Some(self.min_strength),
-        );
+        let mut projection =
+            self.projection(Some(self.rendering.strip.clone()), Some(self.min_strength));
         // First every experience is placed in the group of its attempt: an
         // group's rewards decide what is written, so no record can be made
         // before all of the group is known.

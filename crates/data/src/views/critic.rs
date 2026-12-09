@@ -24,9 +24,6 @@ use crate::{
     View, ViewError,
 };
 
-/// The name every critic record carries.
-const NAME: &str = "critic";
-
 /// Supervised fine-tuning on verified critiques.
 #[derive(Clone, Debug)]
 pub struct Critic {
@@ -35,6 +32,9 @@ pub struct Critic {
 }
 
 impl Critic {
+    /// The name every critic record carries.
+    pub const NAME: &'static str = "critic";
+
     /// The view, accepting critiques decided pass at `min_strength` or
     /// stronger, showing the student only the critiqued instruction and
     /// answer.
@@ -84,7 +84,7 @@ impl Critic {
 
 impl View for Critic {
     fn name(&self) -> &str {
-        NAME
+        Self::NAME
     }
 
     fn objective(&self) -> Objective {
@@ -92,12 +92,7 @@ impl View for Critic {
     }
 
     fn project(&self, corpus: &Corpus) -> Result<Projection, ViewError> {
-        let mut projection = Projection::new(
-            NAME,
-            Objective::Sft,
-            Some(self.strip.clone()),
-            Some(self.min_strength),
-        );
+        let mut projection = self.projection(Some(self.strip.clone()), Some(self.min_strength));
         for critique in corpus.entries() {
             for critiqued in critique.related(RelationKind::CritiqueOf) {
                 projection.take(self.record(corpus, critique, critiqued));
