@@ -185,7 +185,7 @@ pub enum RunError {
     InputsChanged(Vec<String>),
     /// The run state refused.
     #[error(transparent)]
-    State(#[from] RunStateError),
+    State(RunStateError),
     /// The product store refused.
     #[error(transparent)]
     Product(#[from] ProductError),
@@ -278,6 +278,20 @@ pub fn require_run(dir: &Path) -> Result<(), RunError> {
         Ok(())
     } else {
         Err(RunError::NotARun(dir.to_path_buf()))
+    }
+}
+
+/// A write refused for a stale fence means another controller holds the
+/// run: the controller noticed its lost lease through its own write rather
+/// than through its heartbeat, and the run stops the same way.
+impl From<RunStateError> for RunError {
+    fn from(e: RunStateError) -> Self {
+        match e {
+            RunStateError::StaleFence { .. } => {
+                Self::LeaseLost(format!("another controller took the lease: {e}"))
+            }
+            other => Self::State(other),
+        }
     }
 }
 
@@ -765,4 +779,22 @@ fn collection_cells(
         let _ = cells.entry(key.clone()).or_default().set(loaded.clone());
     }
     cells
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_write_refused_for_a_stale_fence_is_a_lost_lease() {
+        let stale = RunStateError::StaleFence {
+            presented: 1,
+            owner: "first:1".into(),
+            current: 2,
+        };
+        assert!(matches!(
+            RunError::from(stale),
+            RunError::LeaseLost(why) if why.contains("another controller")
+        ));
+    }
 }
