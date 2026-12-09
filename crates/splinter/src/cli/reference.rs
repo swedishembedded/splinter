@@ -21,7 +21,7 @@ use std::path::{Path, PathBuf};
 use clap::{Arg, ArgAction, Args, Command, CommandFactory};
 
 use crate::cli::{invocations, Cli};
-use crate::session::Exit;
+use crate::exit::Exit;
 
 /// `cli-reference`: print the command reference, or check the documentation.
 #[derive(Debug, Args)]

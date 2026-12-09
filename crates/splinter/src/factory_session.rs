@@ -26,9 +26,9 @@ use crate::cli::{
     BindingArgs, Command, EvalArgs, ExportArgs, ForkArgs, InitArgs, InspectArgs, ObserveArgs,
     PlanArgs, PlayArgs, ProbeArgs, RunArgs, RunStatusArgs, VerifyArgs,
 };
+use crate::exit::Exit;
 use crate::output::{emit, Report};
 use crate::plan_session;
-use crate::session::Exit;
 
 fn refused(e: impl ToString) -> Error {
     Error::Refused(e.to_string())

@@ -30,7 +30,7 @@ use splinter_sdk::factory::run;
 use splinter_sdk::Error;
 
 use crate::cli::ViewArgs;
-use crate::session::Exit;
+use crate::exit::Exit;
 
 const PAGE: &str = include_str!("view/index.html");
 /// The largest file served whole; a larger one is shown as its first part.

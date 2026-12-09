@@ -19,8 +19,8 @@ use splinter_sdk::factory::{resolve_recipe, stdlib};
 use splinter_sdk::{Config, Error};
 
 use crate::cli::RecipeArgs;
+use crate::exit::Exit;
 use crate::output::{emit, Report};
-use crate::session::Exit;
 
 fn refused(e: impl ToString) -> Error {
     Error::Refused(e.to_string())

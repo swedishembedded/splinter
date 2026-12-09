@@ -18,8 +18,8 @@ use splinter_sdk::factory::{resolve_text, run};
 use splinter_sdk::{Config, Error};
 
 use crate::cli::LoopCommand;
+use crate::exit::Exit;
 use crate::factory_session::{execute, report_fork};
-use crate::session::Exit;
 
 fn refused(e: impl ToString) -> Error {
     Error::Refused(e.to_string())

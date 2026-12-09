@@ -41,6 +41,7 @@ mod episodes_output;
 mod eval_session;
 mod exam_output;
 mod exam_session;
+mod exit;
 mod experiment_output;
 mod factory_session;
 mod goal_session;
@@ -264,7 +265,7 @@ fn main() -> ExitCode {
         .and_then(|n| std::num::NonZeroUsize::new(n as usize));
     if let Err(e) = apply_brain_flags(&mut config, &cli.global) {
         output::error(cli.global.json, &splinter_sdk::Error::Refused(e));
-        return session::Exit::Refused.into();
+        return exit::Exit::Refused.into();
     }
     config.served_temperature = cli.global.temperature;
     config.served_top_p = cli.global.top_p;
@@ -301,9 +302,9 @@ fn main() -> ExitCode {
             // A configuration the command cannot run with is a refusal: it
             // stopped before any work began.
             let exit = if e.is_refusal() {
-                session::Exit::Refused
+                exit::Exit::Refused
             } else {
-                session::Exit::Failed
+                exit::Exit::Failed
             };
             output::error(cli.global.json, &e);
             return exit.into();
@@ -329,7 +330,7 @@ fn main() -> ExitCode {
                 .or_else(|| panic.downcast_ref::<String>().cloned())
                 .unwrap_or_else(|| "a panic with no message".into());
             panic_report::panic_report(json, &message);
-            session::Exit::Failed.into()
+            exit::Exit::Failed.into()
         }
     }
 }

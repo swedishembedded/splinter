@@ -21,8 +21,8 @@ use splinter_sdk::tasks::resolve_set;
 use splinter_sdk::{Context, Error};
 
 use crate::cli::ImproveArgs;
+use crate::exit::Exit;
 use crate::output::{emit, Report};
-use crate::session::Exit;
 
 /// What `improve` reports over one or more experiments.
 #[derive(Serialize)]

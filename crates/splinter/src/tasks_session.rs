@@ -20,8 +20,8 @@ use splinter_sdk::variants;
 use splinter_sdk::{Context, Error};
 
 use crate::cli::{HarborCommand, OracleArg, TasksCommand};
+use crate::exit::Exit;
 use crate::output::emit;
-use crate::session::Exit;
 use splinter_sdk::episodes::{self, EpisodeSettings};
 use splinter_sdk::harbor;
 use splinter_sdk::knowledge::tasks::workspace::Oracle;

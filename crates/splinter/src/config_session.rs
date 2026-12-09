@@ -16,8 +16,8 @@ use splinter_sdk::factory::machine_config::{self as machine, ConfigError, Machin
 use splinter_sdk::Error;
 
 use crate::cli::config::ConfigCommand;
+use crate::exit::Exit;
 use crate::output;
-use crate::session::Exit;
 
 /// Runs `command` against the file at `path`, printing its result.
 #[must_use]

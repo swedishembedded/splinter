@@ -23,8 +23,8 @@ use splinter_sdk::vocabulary::prompt::CodingPrompt;
 use splinter_sdk::{Context, Error};
 
 use crate::cli::CorrectionsArgs;
+use crate::exit::Exit;
 use crate::output::emit;
-use crate::session::Exit;
 
 /// Runs the command and prints its report.
 ///

@@ -14,8 +14,8 @@ use splinter_sdk::retrieval::{candidates_for, Rerank};
 use splinter_sdk::{Context, Error};
 
 use crate::cli::{AskArgs, RetrieveArgs};
+use crate::exit::Exit;
 use crate::output::emit;
-use crate::session::Exit;
 
 /// `ask`, closed-book, open-book or over retrieved passages.
 pub fn ask_command(ctx: &Context, json: bool, args: &AskArgs) -> Result<Exit, Error> {

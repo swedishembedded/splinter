@@ -17,8 +17,8 @@ use splinter_sdk::vocabulary::role::Role;
 use splinter_sdk::{Context, Error};
 
 use crate::cli::{AbsorbArgs, ClaimsCommand, ConsolidateArgs, SessionCommand};
+use crate::exit::Exit;
 use crate::output::emit;
-use crate::session::Exit;
 
 /// Runs a `session` command.
 pub fn session(ctx: &Context, json: bool, command: SessionCommand) -> Result<Exit, Error> {

@@ -21,9 +21,9 @@ use splinter_sdk::factory::study::{Cell, Study};
 use splinter_sdk::{Config, Error};
 
 use crate::cli::StudyCommand;
+use crate::exit::Exit;
 use crate::factory_session::{bound, execute, report_fork};
 use crate::output::{emit, Report};
-use crate::session::Exit;
 
 fn refused(e: impl ToString) -> Error {
     Error::Refused(e.to_string())

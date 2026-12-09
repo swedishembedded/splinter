@@ -21,8 +21,8 @@ use splinter_sdk::Context;
 use splinter_sdk::{Error, Splinter};
 
 use crate::cli::{JobsArgs, JobsCommand, RunServedArgs};
+use crate::exit::Exit;
 use crate::output::{self, shell_words, Report};
-use crate::session::Exit;
 
 /// Runs `jobs`.
 pub fn jobs(splinter: &Splinter, json: bool, args: JobsArgs) -> Result<Exit, Error> {

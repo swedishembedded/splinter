@@ -20,8 +20,8 @@ use splinter_sdk::vocabulary::build::BuildInfo;
 use splinter_sdk::vocabulary::digest::Digest;
 
 use crate::cli::BaselineArgs;
+use crate::exit::Exit;
 use crate::output::{emit, Report};
-use crate::session::Exit;
 
 impl Report for Baseline {
     fn human(&self) -> String {
