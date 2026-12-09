@@ -305,15 +305,16 @@ fn a_panicking_item_fails_its_stage_and_never_hangs_the_controller() {
     std::thread::spawn(move || {
         let _ = sent.send(run(&resolved, &path).map_err(|e| e.to_string()));
     });
-    // The run may take long on a loaded machine; it hangs when nothing moves:
-    // no item begins for `HELD_AT_MOST`.
+    // The run may take long on a loaded machine (every commit is synced to
+    // disk); it hangs when, once the first item has begun, nothing moves: no
+    // item begins for `HELD_AT_MOST`.
     let (mut seen, mut moved) = (0, std::time::Instant::now());
     let error = loop {
         match ran.recv_timeout(std::time::Duration::from_millis(200)) {
             Ok(result) => break result.unwrap_err(),
             Err(std::sync::mpsc::RecvTimeoutError::Timeout) => {
                 let begun: usize = log.calls().values().sum();
-                if begun != seen {
+                if begun != seen || begun == 0 {
                     (seen, moved) = (begun, std::time::Instant::now());
                 }
                 assert!(
