@@ -179,7 +179,7 @@ pub fn purpose_of(operation: &str, params: &Value) -> Option<Purpose> {
         names::EVALUATION => super::params::<EvaluationParams>(params)
             .ok()
             .map(|p| p.purpose),
-        crate::run::eval_answers::PAIRED => super::params::<PairedParams>(params)
+        names::PAIRED => super::params::<PairedParams>(params)
             .ok()
             .map(|p| p.purpose),
         _ => None,

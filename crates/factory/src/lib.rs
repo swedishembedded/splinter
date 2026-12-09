@@ -20,7 +20,9 @@
 //! * [`graph`] - a `splinter.recipe/v2` recipe compiled into a typed graph
 //!   of operations.
 //! * [`fan_out`] - the bounds a recipe puts on a stage run once per item.
-//! * [`ops`] - the built-in operations a v2 recipe uses.
+//! * [`builtins`] - every operation a v2 recipe may use, registered.
+//! * [`ops`] - the operations the controller runs itself: their names,
+//!   contracts and typed parameters.
 //! * [`online`] - online policy-gradient runs: groups of rollouts streamed
 //!   to a learner as they complete, under staleness and token bounds.
 //! * [`plan`] - the graph of stages.
@@ -41,6 +43,7 @@ mod anchor_sizing;
 pub mod backend;
 pub mod bindings;
 pub mod budget;
+pub mod builtins;
 pub mod champion;
 pub mod collection;
 pub mod collection_ops;

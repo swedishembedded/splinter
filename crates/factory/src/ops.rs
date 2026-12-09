@@ -8,11 +8,10 @@
 
 //! The factory's built-in operations: their contracts and typed parameters.
 //!
-//! [`registry`] is the one list of the operations a recipe may use: those
-//! the controller runs itself, whose parameters are below, and those each
-//! computed by its own module's [`crate::execute::Execute`] (`agent_op`,
-//! `knowledge_ops`, `task_ops`, ...). An operation's descriptor states its
-//! ports; the user's guide lists them, and a spec holds the two to agree.
+//! These are the operations the controller runs itself ([`register`]);
+//! [`crate::builtins::registry`] adds every other one, each computed by its
+//! own module. An operation's descriptor states its ports; the user's guide
+//! lists them, and a spec holds the two to agree.
 //!
 //! Each operation's parameters are one struct that refuses unknown fields;
 //! the descriptor's parameter schema is generated from that struct, so the
@@ -373,6 +372,8 @@ pub mod names {
     pub const TRAIN: &str = "model.train";
     /// `evaluation`.
     pub const EVALUATION: &str = "evaluation";
+    /// `evaluation.paired`.
+    pub const PAIRED: &str = "evaluation.paired";
     /// `promotion`.
     pub const PROMOTION: &str = "promotion";
     /// `harness.search`.
@@ -411,43 +412,10 @@ impl<P: JsonSchema + DeserializeOwned + Send + Sync> OperationSpec for Builtin<P
     }
 }
 
-/// Every built-in operation.
-#[must_use]
-pub fn registry() -> Registry {
-    Registry::default()
-        .with(crate::agent_op::Agent)
-        .with(crate::floor_op::Floor)
-        .with(crate::model_job::ModelJob::Fit)
-        .with(crate::model_job::ModelJob::Assess)
-        .with(crate::vision_ops::Pack)
-        .with(crate::vision_ops::Score)
-        .with(crate::vision_ops::Merge)
-        .with(crate::select_op::Select)
-        .with(crate::failures_op::Failures)
-        .with(crate::curriculum_op::Select)
-        .with(crate::practice_forward::Propose)
-        .with(crate::practice_ops::Reproduce)
-        .with(crate::practice_ops::Describe)
-        .with(crate::practice_ops::Final)
-        .with(crate::rlvr_op::Rlvr)
-        .with(crate::run::online::Online)
-        .with(crate::harness_op::HarnessOp)
-        .with(crate::source_ops::Prepare)
-        .with(crate::source_ops::Split)
-        .with(crate::collection_ops::Flatten)
-        .with(crate::collection_ops::Split)
-        .with(crate::collection_ops::Anchor)
-        .with(crate::run::eval_answers::Paired)
-        .with(crate::knowledge_ops::Ingest)
-        .with(crate::knowledge_ops::Admit)
-        .with(crate::knowledge_ops::Query)
-        .with(crate::task_ops::Generate)
-        .with(crate::task_ops::Answer)
-        .with(crate::task_ops::Gradable)
-        .with(crate::judge_ops::Calibrate)
-        .with(crate::export_op::Export)
-        .with(crate::env_ops::Build)
-        .with(crate::env_ops::Qualify)
+/// `registry` with the operations the controller runs itself, each with
+/// its contract and typed parameters.
+pub(crate) fn register(registry: Registry) -> Registry {
+    registry
         .with(Builtin::<PinParams> {
             contract: || Contract {
                 name: names::PIN,

@@ -105,7 +105,7 @@ fn each_generation_is_served_the_release_before_and_replays_every_dataset_before
         "workflows/generation.yaml" => Ok(GENERATION.to_owned()),
         other => Err(format!("{other}: no such file")),
     };
-    compile(&text, &splinter_factory::ops::registry(), &load)
+    compile(&text, &splinter_factory::builtins::registry(), &load)
         .unwrap_or_else(|e| panic!("{}\n{text}", e.0.join("\n")));
 }
 

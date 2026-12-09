@@ -67,7 +67,7 @@ fn observed() -> Value {
     }
     let repo = Repo::new();
     plans.insert("reference".into(), planned(&repo.root, RECIPE));
-    let registry = splinter_factory::ops::registry();
+    let registry = splinter_factory::builtins::registry();
     let operations: serde_json::Map<String, Value> = registry
         .names()
         .into_iter()

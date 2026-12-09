@@ -37,8 +37,6 @@ use splinter_core::digest::Digest;
 
 use crate::recipe::ModelRef;
 
-/// The connection name a champion reference uses in place of a connection.
-pub const CHAMPION: &str = "champion";
 /// Where in a release product its champion is recorded.
 pub const RELEASE_FILE: &str = "release.json";
 /// The schema of a release product's record.
@@ -77,26 +75,6 @@ pub struct Champion {
     pub release: PathBuf,
 }
 
-/// The release stage of the run itself that `model` names
-/// (`champion:.#STAGE`): a champion decided earlier in the same run, served
-/// once that stage has committed.
-#[must_use]
-pub fn in_run(model: &ModelRef) -> Option<&str> {
-    if !is_champion(model) {
-        return None;
-    }
-    model.model.strip_prefix(THIS_RUN)
-}
-
-/// How a champion reference names the run it is in.
-const THIS_RUN: &str = ".#";
-
-/// Whether `model` names a champion rather than a connection's model.
-#[must_use]
-pub fn is_champion(model: &ModelRef) -> bool {
-    model.connection == CHAMPION
-}
-
 /// The champion `reference` names, read from its run under `repository`.
 ///
 /// # Errors
@@ -121,7 +99,7 @@ pub fn load(repository: &Path, reference: &ModelRef) -> Result<Champion, String>
     let record = recorded
         .champion
         .ok_or_else(|| format!("{}: the run records no champion", path.display()))?;
-    if is_champion(&record.base) {
+    if record.base.is_champion() {
         return Err(format!(
             "{}: a champion's base is a base model",
             path.display()
@@ -227,7 +205,7 @@ fn declared_release(run: &Path) -> Result<Option<String>, String> {
             .ok_or("the run records no repository")?;
         std::fs::read_to_string(root.join(path)).map_err(|e| e.to_string())
     };
-    let (compiled, _) = crate::graph::compile_partly(&text, &crate::ops::registry(), &load)
+    let (compiled, _) = crate::graph::compile_partly(&text, &crate::builtins::registry(), &load)
         .map_err(|e| format!("{}: {e}", run.display()))?;
     match compiled.outputs.get("release") {
         Some(crate::graph::Source::Stage { stage, .. }) => Ok(Some(stage.clone())),

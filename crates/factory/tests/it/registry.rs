@@ -41,7 +41,7 @@ fn documented() -> Vec<(String, String)> {
 /// guide records, never a side effect.
 #[test]
 fn the_registry_holds_exactly_the_documented_operations() {
-    let registry = splinter_factory::ops::registry();
+    let registry = splinter_factory::builtins::registry();
     let mut documented = documented();
     documented.sort();
     let registered: Vec<(String, String)> = registry

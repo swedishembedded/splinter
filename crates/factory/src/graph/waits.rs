@@ -90,7 +90,7 @@ impl Compiler<'_> {
     pub(super) fn wait_for_champions(&mut self, models: &BTreeMap<String, ModelRef>) {
         for i in 0..self.stages.len() {
             for role in self.stages[i].models.clone() {
-                let Some(release) = models.get(&role).and_then(crate::champion::in_run) else {
+                let Some(release) = models.get(&role).and_then(ModelRef::champion_in_run) else {
                     continue;
                 };
                 let id = self.stages[i].id.clone();

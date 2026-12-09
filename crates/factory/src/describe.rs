@@ -126,7 +126,7 @@ stages:
     /// the wording of every operation, whichever module states it.
     #[test]
     fn every_operation_describes_its_stage_as_pinned() {
-        let registry = crate::ops::registry();
+        let registry = crate::builtins::registry();
         let (compiled, problems) =
             crate::graph::compile_partly(RECIPE, &registry, &|p: &str| Err(p.to_owned())).unwrap();
         assert!(problems.is_empty(), "{problems:?}");

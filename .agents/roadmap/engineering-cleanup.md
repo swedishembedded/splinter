@@ -69,12 +69,16 @@ record files through `run/dataset/records.rs` (the SFT projection is
 `resolve::StageCheck`), its `splinter plan` wording (through
 `describe::Describing`), identity and produce; `resolve::check` and
 `describe::work` dispatch through `run::built_in`. Adding a computed
-operation touches its module, `lib.rs`, one `.with` in `ops::registry`
-and one guide row (it was six places); a built-in stage adds its run
-module, a `names` constant, a `Builtin` entry, its `mod` and
-`run::built_in` row, and a guide row (it was eleven). Left: the crate is
-one module cycle of 43 modules (ops names every operation module, which
-reach `run`, which reaches `ops`).
+operation touches its module, `lib.rs`, one `.with` in
+`builtins::registry` and one guide row (it was six places); a built-in
+stage adds its run module, a `names` constant, a `Builtin` entry, its
+`mod` and `run::built_in` row, and a guide row (it was eleven). `ops` holds
+the built-in operations' names, contracts and parameters and
+`builtins::registry` the one list of operations; a recipe's vocabulary
+(`recipe`, with `ModelRef::is_champion`) and graph no longer reach
+either, so the crate's largest module cycle is 17 modules (24.9k lines;
+was 43, 41.1k): the controller, resolving, and the operation modules
+that read products through `run`'s readers.
 
 ## Not started (outside this release)
 

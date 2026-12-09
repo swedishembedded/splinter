@@ -92,7 +92,7 @@ impl Execute for Write {
 }
 
 fn resolved(repo: &Repo, recipe: &str) -> Resolved {
-    let registry: Registry = splinter_factory::ops::registry()
+    let registry: Registry = splinter_factory::builtins::registry()
         .with(Write {
             name: "test.declares",
             declares: true,

@@ -162,7 +162,7 @@ fn the_replay_answers_and_continued_pretraining_wait_for_the_record_floor_and_bi
     // nobody bound; the stages and what they wait for are compiled all the same.
     let (plan, _unbound) = graph::compile_partly(
         workflow("learning.documents@1").unwrap(),
-        &splinter_factory::ops::registry(),
+        &splinter_factory::builtins::registry(),
         &|path| splinter_factory::stdlib::load(path, &|p| Err(format!("{p}: no such file"))),
     )
     .unwrap();
@@ -282,7 +282,7 @@ fn the_window_a_request_shows_is_a_parameter_of_the_workflows_that_generate_task
 /// made, naming that least, not at the first request.
 #[test]
 fn a_window_too_small_to_show_a_section_is_refused_when_the_plan_is_made() {
-    let generate = splinter_factory::ops::registry();
+    let generate = splinter_factory::builtins::registry();
     let check = |bytes: usize| {
         generate
             .get("task.generate")
@@ -426,7 +426,7 @@ fn the_assessment_that_builds_its_anchors_plans_to_the_stages_and_outputs_it_alw
         });
         let plan = graph::compile(
             &serde_json::to_string(&outer).unwrap(),
-            &splinter_factory::ops::registry(),
+            &splinter_factory::builtins::registry(),
             &load,
         )
         .unwrap_or_else(|e| panic!("{recipe}: {}", e.0.join("\n")));

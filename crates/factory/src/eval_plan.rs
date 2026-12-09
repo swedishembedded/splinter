@@ -220,3 +220,38 @@ impl EvalPlan {
         self.authority.is_some()
     }
 }
+
+/// `text` with the plan of every `evaluation` stage replaced by `plan`: the
+/// recipe a run re-evaluating its candidates under another plan runs.
+///
+/// # Errors
+/// The text is not a v2 recipe, or it evaluates nothing.
+pub fn with_eval_plan(text: &str, plan: &str) -> Result<String, RecipeError> {
+    // Refused unless it is a v2 recipe.
+    crate::graph::parse(text)?;
+    let mut value: serde_yaml::Value =
+        serde_yaml::from_str(text).map_err(|e| RecipeError(vec![e.to_string()]))?;
+    let mut replaced = 0;
+    if let Some(stages) = value
+        .get_mut("stages")
+        .and_then(serde_yaml::Value::as_sequence_mut)
+    {
+        for stage in stages {
+            if stage.get("uses").and_then(serde_yaml::Value::as_str)
+                == Some(crate::ops::names::EVALUATION)
+            {
+                if let Some(with) = stage
+                    .get_mut("with")
+                    .and_then(serde_yaml::Value::as_mapping_mut)
+                {
+                    with.insert("plan".into(), plan.into());
+                    replaced += 1;
+                }
+            }
+        }
+    }
+    if replaced == 0 {
+        return Err(RecipeError(vec!["the recipe evaluates nothing".into()]));
+    }
+    serde_yaml::to_string(&value).map_err(|e| RecipeError(vec![e.to_string()]))
+}

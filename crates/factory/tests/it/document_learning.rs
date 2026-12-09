@@ -711,7 +711,7 @@ fn a_salted_anchor_draw_leaves_out_the_tasks_of_the_draw_it_excludes() {
 /// it, and accepts a draw that leaves a kind out.
 #[test]
 fn a_replay_draw_that_rehearses_every_anchor_kind_is_refused() {
-    let anchor = splinter_factory::ops::registry();
+    let anchor = splinter_factory::builtins::registry();
     let check = |with: serde_json::Value| anchor.get("task.anchor").unwrap().check(&with);
     // seed: the draw states its seed; the check never draws.
     let held_out = serde_json::json!({ "seed": 7, "count": 24 });

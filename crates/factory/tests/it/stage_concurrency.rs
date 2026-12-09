@@ -257,7 +257,7 @@ outputs: { gathered: $stages.gathered.gathered }
 fn fan(log: &Arc<Log>) -> (Repo, Resolved) {
     let repo = Repo::new();
     repo.write("seed/seed.txt", "seed");
-    let registry: Registry = splinter_factory::ops::registry()
+    let registry: Registry = splinter_factory::builtins::registry()
         .with(Slow(Arc::clone(log)))
         .with(Gather(Arc::clone(log)));
     let resolved = resolve_with(&repo.root, FAN, connections(), registry).unwrap();

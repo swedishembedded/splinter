@@ -12,6 +12,9 @@ What is versioned: the `splinter` command line and its machine configuration fil
 
 ## [Unreleased]
 
+### Changed (BREAKING, SDK: the factory's modules depend downward)
+- `splinter_sdk::factory::ops::registry` is `splinter_sdk::factory::builtins::registry` (every operation, registered); `ops` keeps the names, contracts and parameters of the operations the controller runs itself. `splinter_sdk::factory::recipe::with_eval_plan` is `splinter_sdk::factory::eval_plan::with_eval_plan`, and `splinter_sdk::factory::run::eval_answers::PAIRED` is `splinter_sdk::factory::ops::names::PAIRED`. No behaviour changes. **Migration**: import them from their new modules.
+
 ### Fixed (documentation: the operations a recipe may use)
 - The learning factory guide's table of operations lists `model.fit`, `model.assess`, `model.select`, `vision.pack`, `vision.merge` and `vision.score`, which a recipe could already use. A spec now holds the table to the registry, name and output, so an operation added without its row fails the build.
 

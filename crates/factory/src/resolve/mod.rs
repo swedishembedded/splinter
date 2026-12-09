@@ -34,7 +34,7 @@ use crate::eval_plan::EvalPlan;
 use crate::external_input::BoundInputs;
 use crate::graph::{self, CompiledPlan};
 use crate::machine_config::Execution;
-use crate::ops::{self, names};
+use crate::ops::names;
 use crate::plan::{Plan, PlannedStage};
 use crate::recipe::{ModelRef, RecipeError};
 use crate::registry::Registry;
@@ -219,8 +219,9 @@ pub fn resolve_in(
     connections: Connections,
     grants: &crate::grants::Grants,
 ) -> Result<Resolved, RecipeError> {
-    let registry = crate::external_op::with_operators(ops::registry(), repository, grants)
-        .map_err(RecipeError)?;
+    let registry =
+        crate::external_op::with_operators(crate::builtins::registry(), repository, grants)
+            .map_err(RecipeError)?;
     resolve_with(repository, recipe_text, connections, registry)
 }
 

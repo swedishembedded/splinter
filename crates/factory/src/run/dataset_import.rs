@@ -342,7 +342,7 @@ pub(crate) fn check(c: &mut StageCheck<'_, '_>) {
         if compiled
             .models
             .get(&params.target)
-            .is_some_and(crate::champion::is_champion)
+            .is_some_and(ModelRef::is_champion)
         {
             c.problem("a champion is served, never a dataset's target: name the base model");
         }

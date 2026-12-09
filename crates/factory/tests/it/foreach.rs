@@ -196,7 +196,7 @@ outputs: { joined: $stages.joined.joined }
 ";
 
 fn registry(log: &Arc<Log>) -> Registry {
-    splinter_factory::ops::registry()
+    splinter_factory::builtins::registry()
         .with(Upper(Arc::clone(log)))
         .with(Join)
 }

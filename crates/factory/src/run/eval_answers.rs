@@ -59,12 +59,10 @@ use super::eval::{decide_slots, report};
 use super::training::candidate_of;
 use crate::execute::{write_json, Call, Execute, Outcome};
 use crate::knowledge_ops::read_index;
+use crate::ops::names::PAIRED;
 use crate::ops::PairedParams;
 use crate::registry::{params, Contract, OperationSpec};
 use crate::task_ops::read_attempts;
-
-/// `evaluation.paired`.
-pub const PAIRED: &str = "evaluation.paired";
 
 /// The product's evaluation result, which `promotion` reads.
 const RESULT_FILE: &str = super::eval::RESULT_FILE;

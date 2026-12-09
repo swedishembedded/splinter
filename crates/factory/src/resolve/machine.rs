@@ -23,7 +23,7 @@ use crate::environment::Environment;
 use crate::external_input::BoundInputs;
 use crate::graph::CompiledStage;
 use crate::machine_config::{Execution, MountGrant};
-use crate::ops::{self, names};
+use crate::ops::names;
 use crate::recipe::RecipeError;
 
 use super::{resolve_scheduled, Resolved};
@@ -65,8 +65,9 @@ pub fn resolve_bound(
     bound: &BoundInputs,
 ) -> Result<Resolved, RecipeError> {
     let grants = crate::grants::Grants::from_config(machine);
-    let registry = crate::external_op::with_operators(ops::registry(), repository, &grants)
-        .map_err(RecipeError)?;
+    let registry =
+        crate::external_op::with_operators(crate::builtins::registry(), repository, &grants)
+            .map_err(RecipeError)?;
     resolve_scheduled(
         repository,
         recipe_text,

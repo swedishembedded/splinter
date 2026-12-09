@@ -16,8 +16,6 @@ use std::str::FromStr;
 
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
 
-use crate::ops::names;
-
 /// A model named the way a recipe names one: `connection:model`.
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct ModelRef {
@@ -51,6 +49,32 @@ impl FromStr for ModelRef {
     }
 }
 
+/// The connection name a champion reference uses in place of a connection.
+pub const CHAMPION: &str = "champion";
+
+/// How a champion reference names the run it is in.
+const THIS_RUN: &str = ".#";
+
+impl ModelRef {
+    /// Whether it names a champion (`champion:RUN`) rather than a
+    /// connection's model.
+    #[must_use]
+    pub fn is_champion(&self) -> bool {
+        self.connection == CHAMPION
+    }
+
+    /// The release stage of the run itself it names (`champion:.#STAGE`): a
+    /// champion decided earlier in the same run, served once that stage has
+    /// committed.
+    #[must_use]
+    pub fn champion_in_run(&self) -> Option<&str> {
+        if !self.is_champion() {
+            return None;
+        }
+        self.model.strip_prefix(THIS_RUN)
+    }
+}
+
 impl fmt::Display for ModelRef {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         write!(f, "{}:{}", self.connection, self.model)
@@ -75,36 +99,3 @@ impl<'de> Deserialize<'de> for ModelRef {
 #[derive(Clone, Debug, PartialEq, Eq, thiserror::Error)]
 #[error("the recipe is invalid:\n  {}", .0.join("\n  "))]
 pub struct RecipeError(pub Vec<String>);
-
-/// `text` with the plan of every `evaluation` stage replaced by `plan`: the
-/// recipe a run re-evaluating its candidates under another plan runs.
-///
-/// # Errors
-/// The text is not a v2 recipe, or it evaluates nothing.
-pub fn with_eval_plan(text: &str, plan: &str) -> Result<String, RecipeError> {
-    // Refused unless it is a v2 recipe.
-    crate::graph::parse(text)?;
-    let mut value: serde_yaml::Value =
-        serde_yaml::from_str(text).map_err(|e| RecipeError(vec![e.to_string()]))?;
-    let mut replaced = 0;
-    if let Some(stages) = value
-        .get_mut("stages")
-        .and_then(serde_yaml::Value::as_sequence_mut)
-    {
-        for stage in stages {
-            if stage.get("uses").and_then(serde_yaml::Value::as_str) == Some(names::EVALUATION) {
-                if let Some(with) = stage
-                    .get_mut("with")
-                    .and_then(serde_yaml::Value::as_mapping_mut)
-                {
-                    with.insert("plan".into(), plan.into());
-                    replaced += 1;
-                }
-            }
-        }
-    }
-    if replaced == 0 {
-        return Err(RecipeError(vec!["the recipe evaluates nothing".into()]));
-    }
-    serde_yaml::to_string(&value).map_err(|e| RecipeError(vec![e.to_string()]))
-}

@@ -13,8 +13,9 @@
 use splinter_core::factory::execution::ModelBinding;
 
 use super::{stage_error, Factory, RunError};
-use crate::champion::{Champion, CHAMPION};
+use crate::champion::Champion;
 use crate::recipe::ModelRef;
+use crate::recipe::CHAMPION;
 
 impl Factory<'_> {
     /// The champion `model` names, if it names one: a finished run's, read
@@ -29,7 +30,7 @@ impl Factory<'_> {
         if let Some(found) = self.resolved.champions.get(&model.to_string()) {
             return Ok(Some(found.clone()));
         }
-        if crate::champion::in_run(model).is_none() {
+        if model.champion_in_run().is_none() {
             return Ok(None);
         }
         let mut own = self

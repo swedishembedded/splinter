@@ -13,10 +13,10 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use crate::champion;
 use crate::collection::LoadedCollection;
 use crate::eval_plan::{EvalPlan, Executor};
 use crate::plan::Plan;
+use crate::recipe::ModelRef;
 use splinter_knowledge::tasks::workspace::HarborTask;
 
 use crate::graph::CompiledPlan;
@@ -420,7 +420,7 @@ pub(crate) fn projection_problems(
     if compiled
         .models
         .get(&params.target)
-        .is_some_and(champion::is_champion)
+        .is_some_and(ModelRef::is_champion)
     {
         out.push("a champion is served, never a dataset's target: name the base model".to_owned());
     }
@@ -440,9 +440,9 @@ pub(crate) fn trained_objective_problems(
         if let Some(role) = &params.start {
             let start = compiled.models.get(role);
             let base = compiled.models.get(&params.base);
-            if !start.is_some_and(crate::champion::is_champion) {
+            if !start.is_some_and(ModelRef::is_champion) {
                 out.push(format!("start {role} is not a champion model role"));
-            } else if base.is_some_and(crate::champion::is_champion) {
+            } else if base.is_some_and(ModelRef::is_champion) {
                 out.push(
                     "a candidate continues a champion's adapter on a base model: name the base"
                         .into(),

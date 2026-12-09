@@ -504,7 +504,7 @@ fn a_base_that_passes_no_anchor_task_trains_without_replay_and_says_so() {
 /// `format` is refused when the plan is made, not at the replay draw.
 #[test]
 fn a_replay_of_a_kind_the_retention_anchors_hold_none_of_is_refused_at_the_plan() {
-    let anchor = splinter_factory::ops::registry();
+    let anchor = splinter_factory::builtins::registry();
     let check = |kinds: serde_json::Value, anchors: usize| {
         anchor
             .get("task.anchor")

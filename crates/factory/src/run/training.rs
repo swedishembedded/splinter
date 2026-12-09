@@ -534,7 +534,7 @@ pub(crate) fn check(c: &mut StageCheck<'_, '_>) {
     if compiled
         .models
         .get(&params.base)
-        .is_some_and(crate::champion::is_champion)
+        .is_some_and(ModelRef::is_champion)
     {
         c.problem("a champion is served, never trained from: a variant trains from a base model");
     }

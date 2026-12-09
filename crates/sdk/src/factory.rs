@@ -34,9 +34,9 @@ use splinter_orchestrator::config::credential;
 use splinter_orchestrator::config::Config;
 
 pub use splinter_factory::{
-    backend, bindings, collection, connections, environment, eval_plan, execute, external_input,
-    external_op, graph, knobs, lineage, machine_config, observe, online, ops, plan, recipe,
-    registry, resolve as resolution, run, stdlib, study, templates, training, tree,
+    backend, bindings, builtins, collection, connections, environment, eval_plan, execute,
+    external_input, external_op, graph, knobs, lineage, machine_config, observe, online, ops, plan,
+    recipe, registry, resolve as resolution, run, stdlib, study, templates, training, tree,
 };
 
 mod carry_out;
@@ -400,7 +400,8 @@ pub fn resolve_run_under_plan(
     plan: &Path,
 ) -> Result<Resolved, SetupError> {
     let started = splinter_factory::run::started_with(run)?;
-    let text = splinter_factory::recipe::with_eval_plan(&started.recipe, &plan.to_string_lossy())?;
+    let text =
+        splinter_factory::eval_plan::with_eval_plan(&started.recipe, &plan.to_string_lossy())?;
     Ok(resolve_bound(
         &started.repository,
         &text,

@@ -15,6 +15,7 @@ use std::path::Path;
 use crate::champion::{self, Champion};
 use crate::connections::{Connection, Connections};
 use crate::graph::CompiledPlan;
+use crate::recipe::ModelRef;
 
 use super::Reader;
 
@@ -29,10 +30,10 @@ pub(super) fn bind_models(
     let mut champions = BTreeMap::new();
     for (role, model) in &compiled.models {
         // A champion of this run is read when its stage has committed.
-        if champion::in_run(model).is_some() {
+        if model.champion_in_run().is_some() {
             continue;
         }
-        if champion::is_champion(model) {
+        if ModelRef::is_champion(model) {
             match champion::load(repository, model) {
                 Ok(found) => {
                     if let Err(e) = connections.bind(&found.record.base) {

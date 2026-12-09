@@ -309,7 +309,7 @@ fn a_file_of_another_schema_is_named_as_what_it_is() {
 #[test]
 fn the_task_repositorys_recipes_compile_against_the_built_in_operations() {
     let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/it/fixtures/v2");
-    let registry = splinter_factory::ops::registry();
+    let registry = splinter_factory::builtins::registry();
     for entry in std::fs::read_dir(&dir).unwrap() {
         let path = entry.unwrap().path();
         let text = std::fs::read_to_string(&path).unwrap();
@@ -564,7 +564,7 @@ outputs: { tasks: $stages.made.sections }
 
 #[test]
 fn every_standard_workflow_compiles_against_the_built_in_operations() {
-    let registry = splinter_factory::ops::registry();
+    let registry = splinter_factory::builtins::registry();
     for (name, text) in splinter_factory::stdlib::WORKFLOWS {
         let workflow = splinter_factory::graph::parse(text).unwrap();
         let params: serde_json::Map<String, Value> = workflow
