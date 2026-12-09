@@ -638,7 +638,7 @@ status = "commands"
 [[allow.module_cycle]]
 crate = "splinter-expdb"
 modules = ["analyze", "blob", "database", "format", "index", "manifest", "model", "timeline"]
-why = "the database's layers reach each other both ways: a manifest snapshot holds the index's cache and the blob store, the index reads segments, blobs, analyses and timelines, and the record model names blobs (BlobRef, BlobStore)"
+why = "a manifest snapshot caches what every layer derives from it (index::SnapshotCache holds the index, segments, blocks, the analyses' EvalSet, the blob store and timelines), so manifest reaches index, which reaches analyze and timeline, which read snapshots; and the record model names blobs (BlobRef, BlobStore), whose store opens through the database that reads manifests"
 
 [[allow.module_cycle]]
 crate = "splinter-store"
@@ -653,12 +653,12 @@ why = "the projection report states each view's own policy (FeedbackBalance, Pai
 [[allow.module_cycle]]
 crate = "splinter-knowledge"
 modules = ["claims", "tasks"]
-why = "tasks register the claims' Terms verifier (ClaimTermsVerifier) among the verifiers, while claim extraction uses the task generator's request defaults, grounding and deduplication"
+why = "the task verifier registry builds the claims' term verifier for VerifierKind::Terms (ClaimTermsVerifier, which holds an answer to the claim-admission term rule), while claim extraction uses the task generator's request defaults, grounding and deduplication"
 
 [[allow.module_cycle]]
 crate = "splinter-factory"
 modules = ["connections", "grants", "machine_config"]
-why = "the machine configuration file holds the connections and grants sections, and each section is read from the MachineConfig it belongs to"
+why = "MachineConfig parses and validates its connections and operators sections with their own types (Connections, Grants), while Connections::layered reads the machine's config.yaml (MachineConfig::read) to overlay a repository's file and Grants::from_config builds grants from it"
 
 [[allow.module_cycle]]
 crate = "splinter-factory"
@@ -678,7 +678,7 @@ why = "the controller: run executes what resolve pins and describe words, resolv
 [[allow.module_cycle]]
 crate = "splinter-pipelines"
 modules = ["absorb", "claims"]
-why = "the extract and gate stages run inside absorb, and claims names the absorb generation whose ledger they write (absorb::generation::Generation)"
+why = "absorb runs the extract and gate stages, and the claims ledger report says which absorb generation the default policy is in (absorb::generation::Generation, which needs absorb's claim kits and replay)"
 
 [[allow.module_cycle]]
 crate = "splinter-adams"
