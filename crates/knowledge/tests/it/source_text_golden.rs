@@ -27,8 +27,8 @@ use splinter_knowledge::concepts::ConceptResolver;
 use splinter_knowledge::material::teacher_material;
 use splinter_knowledge::retrieve::passages;
 use splinter_knowledge::skills::section_index;
+use splinter_knowledge::source_text::SourceText;
 use splinter_knowledge::survey::survey;
-use splinter_knowledge::tasks::SourceText;
 use splinter_store::sources::SourceStore;
 use splinter_store::StateRoot;
 

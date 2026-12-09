@@ -20,7 +20,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use anyhow::{Context as _, Result};
 use splinter_sdk::knowledge::concepts::SectionRef;
-use splinter_sdk::knowledge::tasks::SourceText;
+use splinter_sdk::knowledge::source_text::SourceText;
 use splinter_sdk::vocabulary::source::SourceId;
 use splinter_sdk::Context;
 

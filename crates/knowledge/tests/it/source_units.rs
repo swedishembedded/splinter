@@ -14,7 +14,8 @@
 
 use splinter_core::clock::FixedClock;
 use splinter_core::source::{CapturedSource, Origin, PartContent};
-use splinter_knowledge::tasks::{Catalogue, GenerationPolicy, ModelTaskGenerator, SourceText};
+use splinter_knowledge::source_text::SourceText;
+use splinter_knowledge::tasks::{Catalogue, GenerationPolicy, ModelTaskGenerator};
 use splinter_store::sources::SourceStore;
 use splinter_store::StateRoot;
 

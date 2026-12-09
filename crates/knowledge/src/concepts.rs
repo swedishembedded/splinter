@@ -34,7 +34,8 @@ use splinter_core::source::SourceId;
 use splinter_store::error::StoreError;
 use splinter_store::sources::SourceStore;
 
-use crate::sections::sections;
+use crate::sections::{section_at, Section};
+use crate::source_text::SourceText;
 
 /// One concept a task exercises; see the module documentation.
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
@@ -85,9 +86,9 @@ impl std::fmt::Display for SectionRef {
 /// documentation.
 pub struct ConceptResolver {
     store: SourceStore,
-    /// Each part's section starts, by (source, part); `None` for a part that
-    /// is not text.
-    starts: BTreeMap<(SourceId, String), Option<Vec<usize>>>,
+    /// Each part's sections, by (source, part); `None` for a part that is
+    /// not text.
+    sections: BTreeMap<(SourceId, String), Option<Vec<Section>>>,
 }
 
 impl ConceptResolver {
@@ -96,7 +97,7 @@ impl ConceptResolver {
     pub fn new(store: SourceStore) -> Self {
         Self {
             store,
-            starts: BTreeMap::new(),
+            sections: BTreeMap::new(),
         }
     }
 
@@ -144,41 +145,19 @@ impl ConceptResolver {
             return Ok(None);
         };
         let key = (part.source.clone(), part.name.clone());
-        if !self.starts.contains_key(&key) {
-            let starts = self.section_starts(&part.source, &part.name)?;
-            self.starts.insert(key.clone(), starts);
+        if !self.sections.contains_key(&key) {
+            let text = SourceText::find(&self.store, &part.source, &part.name)?;
+            self.sections.insert(key.clone(), text.map(|t| t.sections));
         }
-        let Some(Some(starts)) = self.starts.get(&key) else {
+        let Some(Some(sections)) = self.sections.get(&key) else {
             return Ok(None);
         };
         let start = usize::try_from(span.start).unwrap_or(usize::MAX);
-        let section = starts.iter().rposition(|s| *s <= start).unwrap_or_default();
+        let section = section_at(sections, start).unwrap_or_default();
         Ok(Some(SectionRef {
             source: part.source.clone(),
             part: part.name.clone(),
             section,
         }))
-    }
-
-    fn section_starts(
-        &self,
-        source: &SourceId,
-        part: &str,
-    ) -> Result<Option<Vec<usize>>, StoreError> {
-        let stored = self.store.get_source(source)?;
-        let found = stored.part(part).ok_or_else(|| StoreError::UnknownPart {
-            source_id: source.clone(),
-            part: part.to_string(),
-        })?;
-        let bytes = self.store.read_blob(&found.content)?;
-        let Ok(text) = String::from_utf8(bytes) else {
-            return Ok(None);
-        };
-        Ok(Some(
-            sections(&text, &found.media_type)
-                .into_iter()
-                .map(|s| s.range.start)
-                .collect(),
-        ))
     }
 }

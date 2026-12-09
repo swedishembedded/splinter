@@ -31,13 +31,13 @@ use super::arithmetic::check as check_working;
 use super::cited::{evidence, is_passage_of};
 use super::dedup::{contradicts, Asked, Repeat, Seen};
 use super::generate_error::GenerateError;
-use super::generator::SourceText;
 use super::grounding::{content_words, support};
 use super::kind::{AnswerForm, Material, SolverEnvironment, TaskKind};
 use super::reply::{Candidate, Reply};
 use super::shown::{computed, shown};
 use super::verifiers::plain_verifier;
 use super::{GeneratedTask, GenerationPolicy, GenerationReport, Rejection};
+use crate::source_text::SourceText;
 
 /// One request's outcome, waiting for admission.
 pub(crate) struct Proposal {

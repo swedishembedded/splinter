@@ -37,11 +37,12 @@ use splinter_core::factory::operation::{ArtifactKind, OperationDescriptor, Port,
 use splinter_core::source::{CapturedSource, Origin, PartContent};
 use splinter_core::terms::UsagePolicy;
 use splinter_knowledge::corpus::{read, ItemTerms, TERMS_FILE, TEXT_FIELD};
+use splinter_knowledge::source_text::SourceText;
 use splinter_knowledge::tasks::catalogue_file::parse;
 use splinter_knowledge::tasks::dedup::Seen;
 use splinter_knowledge::tasks::{
     CallOutcome, CallRecord, Catalogue, GenerateError, GenerationPolicy, ModelTaskGenerator,
-    Rejection, SourceText, TaskKind, DEFAULT_REASONING_TOKENS, LEAST_WINDOW_BYTES,
+    Rejection, TaskKind, DEFAULT_REASONING_TOKENS, LEAST_WINDOW_BYTES,
 };
 
 use super::window_queue::{record_unasked, unshown_parts, Pending, Window};

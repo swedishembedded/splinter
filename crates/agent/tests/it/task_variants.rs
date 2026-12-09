@@ -47,7 +47,7 @@ const SUBJECT: &str = "Frobnicator";
 async fn original(
     model: &std::sync::Arc<Scripted>,
     store: &splinter_store::sources::SourceStore,
-    source: &splinter_knowledge::tasks::SourceText,
+    source: &splinter_knowledge::source_text::SourceText,
 ) -> Task {
     let report = generator(model.clone(), store.clone(), vec![])
         .generate(source, &[Catalogue::builtin().get("recall").unwrap()])

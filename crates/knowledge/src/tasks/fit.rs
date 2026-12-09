@@ -31,12 +31,13 @@ use schemars::schema_for;
 
 use super::corrections::max_corrections_bytes;
 use super::generate_error::GenerateError;
-use super::generator::{brief, prompt_text, shown, ModelTaskGenerator, SourceText};
+use super::generator::{brief, prompt_text, shown, ModelTaskGenerator};
 use super::kind::TaskKind;
 use super::propose::REPAIR_EXCERPT_BYTES;
 use super::reply::Reply;
 use super::windows::windows_within;
 use super::{GenerationPolicy, MAX_LISTED_CHARS, MAX_LISTED_INSTRUCTIONS, REPLY_TOKENS_PER_TASK};
+use crate::source_text::SourceText;
 
 /// Tokens a server keeps for the reply at the least: a request whose input
 /// leaves less is refused by the client before it is sent.

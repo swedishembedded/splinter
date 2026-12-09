@@ -108,6 +108,23 @@ pub fn sections(text: &str, media_type: &str) -> Vec<Section> {
     }
 }
 
+/// The position among `sections` of the one the byte at `offset` falls in:
+/// the last that starts at or before it, the first when it starts before
+/// any; `None` when there is no section. What a span of a text is placed in,
+/// as a concept and as the passage a teacher is shown.
+#[must_use]
+pub fn section_at(sections: &[Section], offset: usize) -> Option<usize> {
+    if sections.is_empty() {
+        return None;
+    }
+    Some(
+        sections
+            .iter()
+            .rposition(|s| s.range.start <= offset)
+            .unwrap_or_default(),
+    )
+}
+
 /// A Markdown text's title: its first heading, without the `#` marks
 /// around it; `None` for any other media type, or a text with no heading.
 #[must_use]

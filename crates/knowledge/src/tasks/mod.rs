@@ -32,7 +32,7 @@
 //!    ([`TaskKind::names_subject`]): `subject` is the product, document,
 //!    tool, component or version the question is about, it is in the
 //!    instruction (case, whitespace and code markup aside), and the source's identity
-//!    ([`SourceIdentity`]) or a cited section names it. A question that
+//!    ([`crate::source_text::SourceIdentity`]) or a cited section names it. A question that
 //!    does not say what it is about has a different answer for every
 //!    product, and a model trained on one of them answers it wrongly for
 //!    the rest;
@@ -87,8 +87,7 @@ pub use admit::relabelled_from_execution;
 pub use corrections::MAX_CORRECTIONS;
 pub use generate_error::GenerateError;
 pub use generator::{
-    ModelTaskGenerator, SourceIdentity, SourceText, GENERATION_METHOD, MAX_LISTED_CHARS,
-    MAX_LISTED_INSTRUCTIONS,
+    ModelTaskGenerator, GENERATION_METHOD, MAX_LISTED_CHARS, MAX_LISTED_INSTRUCTIONS,
 };
 pub use kind::{
     AnswerForm, Catalogue, Focus, KindError, Material, SolverEnvironment, TaskKind, VerifierKind,
@@ -158,7 +157,7 @@ pub const DEFAULT_REQUESTS_IN_FLIGHT: usize = 1;
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct GenerationPolicy {
     /// The most tasks one request asks for, fewer where the window holds
-    /// fewer sentences ([`SourceText::sentences`]); further tasks in a reply
+    /// fewer sentences ([`crate::source_text::SourceText::sentences`]); further tasks in a reply
     /// are rejected.
     pub tasks_per_request: usize,
     /// The share of a text reference's content words its evidence must

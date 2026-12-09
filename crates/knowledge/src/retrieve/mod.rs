@@ -44,7 +44,8 @@ use splinter_core::digest::Digest;
 use splinter_core::source::SourceId;
 use splinter_store::sources::SourceStore;
 
-use crate::tasks::{GenerateError, SourceText};
+use crate::source_text::SourceText;
+use crate::tasks::GenerateError;
 
 /// The fewest words a section has to run to be a passage: shorter ones are
 /// headings, salutations and signatures.

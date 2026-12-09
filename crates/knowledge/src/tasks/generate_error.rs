@@ -10,7 +10,6 @@
 
 use splinter_core::digest::Digest;
 use splinter_core::experience::ExperienceError;
-use splinter_core::source::SourceId;
 use splinter_store::error::StoreError;
 
 use super::kind::KindError;
@@ -47,14 +46,9 @@ pub enum GenerateError {
         /// Why not.
         reason: &'static str,
     },
-    /// The source part is not UTF-8 text.
-    #[error("part {part:?} of {source_id} is not UTF-8 text")]
-    NotText {
-        /// The source.
-        source_id: SourceId,
-        /// The part.
-        part: String,
-    },
+    /// The source part could not be read as text.
+    #[error(transparent)]
+    Text(#[from] crate::source_text::TextError),
     /// A section position past the last section.
     #[error("no section at position {position}; the text has {sections}")]
     NoSection {

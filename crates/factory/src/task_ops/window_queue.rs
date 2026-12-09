@@ -15,7 +15,8 @@ use std::collections::VecDeque;
 use std::ops::Range;
 
 use serde_json::{json, Value};
-use splinter_knowledge::tasks::{SourceText, TaskKind};
+use splinter_knowledge::source_text::SourceText;
+use splinter_knowledge::tasks::TaskKind;
 
 /// A window of a document, and what is still to be asked of it.
 pub(super) struct Window<'k> {

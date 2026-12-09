@@ -12,6 +12,9 @@ What is versioned: the `splinter` command line and its machine configuration fil
 
 ## [Unreleased]
 
+### Changed (BREAKING, SDK: a stored part's text is read by `source_text`)
+- `splinter_sdk::knowledge::tasks::{SourceText, SourceIdentity}` are `splinter_sdk::knowledge::source_text::{SourceText, SourceIdentity}`, the one reader of a stored part's text, which the concept resolver, the teacher's material, the skill section index and the survey now use as well. `SourceText::load` fails with `source_text::TextError`; `GenerateError::NotText` is `GenerateError::Text`. New: `SourceText::find` and `SourceText::read` (`None` for a part that is not UTF-8), `SourceText::section_at` and `sections::section_at`, the one rule for which section a span falls in. No reading changes, except that the survey passes over a text part that is not UTF-8, which no capture produces, instead of reading it lossily. **Migration**: import them from `source_text`.
+
 ### Added (SDK: an operation checks its stage in the recipe)
 - `splinter_sdk::factory::registry::OperationSpec::stage_problems` (none by default): the problems of a stage of the operation that its place in the compiled recipe shows, reported as the stage's when the recipe is resolved.
 

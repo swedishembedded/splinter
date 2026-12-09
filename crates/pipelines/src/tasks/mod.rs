@@ -41,9 +41,10 @@ use splinter_core::source::SourceId;
 use splinter_knowledge::advice::{advice_sections, judgment_sections};
 use splinter_knowledge::concepts::SectionRef;
 use splinter_knowledge::denoise::{Denoise, GENERATOR as DENOISE_GENERATOR};
+use splinter_knowledge::source_text::SourceText;
 use splinter_knowledge::tasks::{
-    windows, Catalogue, Focus, GenerateError, GenerationPolicy, ModelTaskGenerator, SourceText,
-    TaskKind, DEFAULT_REQUEST_DEADLINE, SECTIONS_PER_REQUEST,
+    windows, Catalogue, Focus, GenerateError, GenerationPolicy, ModelTaskGenerator, TaskKind,
+    DEFAULT_REQUEST_DEADLINE, SECTIONS_PER_REQUEST,
 };
 use splinter_store::tasks::{TaskSet, TaskSetId};
 
@@ -335,7 +336,7 @@ fn load_text(
     source: &SourceId,
     part: &str,
 ) -> Result<SourceText, OrchestratorError> {
-    let text = SourceText::load(&ctx.sources(), source, part)?;
+    let text = SourceText::load(&ctx.sources(), source, part).map_err(GenerateError::from)?;
     Ok(match request.author {
         Some(author) => text.by(author),
         None => text,

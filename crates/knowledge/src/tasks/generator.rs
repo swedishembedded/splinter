@@ -32,10 +32,9 @@ use futures::stream::{self, StreamExt};
 
 use serde::Serialize;
 use splinter_core::digest::Digest;
-use splinter_core::source::{Origin, PartRef, SourceId};
+
 use splinter_eval::verifiers::mutation::MutationPolicy;
 use splinter_sandbox::RuntimeEnvironment;
-use splinter_store::error::StoreError;
 use splinter_store::sources::SourceStore;
 
 use super::admit::{Admission, Proposal, Refusal};
@@ -45,7 +44,7 @@ use super::kind::{AnswerForm, KindError, Material, SolverEnvironment, TaskKind};
 use super::propose::{ProposalRequest, Proposed, TaskProposer};
 use super::reply::{Reply, REPLY_EXAMPLE};
 use super::{CallOutcome, CallRecord, GenerationPolicy, GenerationReport, Rejection, GENERATOR};
-use crate::sections::{sections, title, Section};
+use crate::source_text::{SourceIdentity, SourceText};
 
 /// The name of the typed call a generator model is sent.
 pub const GENERATION_METHOD: &str = "generate_tasks";
@@ -61,161 +60,13 @@ pub(super) struct Sections<'a> {
     sections: Vec<ShownSection<'a>>,
 }
 
-/// What a source is, as far as it records it: the names a task's subject
-/// may come from when the sections do not name one.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
-pub struct SourceIdentity {
-    /// `document`, `repository` or `command`.
-    pub kind: &'static str,
-    /// A document's file name, a repository's directory name, or the
-    /// command line that was run.
-    pub name: String,
-    /// The part the sections are from: a file's path in the source, or an
-    /// output stream.
-    pub part: String,
-    /// The part's title: its first Markdown heading, when it has one.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub title: Option<String>,
-    /// The version the source records: a repository's commit.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub version: Option<String>,
-    /// Who wrote the source, when the generation is told: a person whose
-    /// letters never say who signed them. A question about the author names
-    /// a subject the source gives.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub author: Option<String>,
-}
-
-impl SourceIdentity {
-    /// `origin`'s identity for its part `part`, whose text is `text` of
-    /// media type `media_type`.
-    #[must_use]
-    pub fn of(origin: &Origin, part: &str, text: &str, media_type: &str) -> Self {
-        let file_name = |path: &str| {
-            std::path::Path::new(path)
-                .file_name()
-                .map_or_else(|| path.to_string(), |n| n.to_string_lossy().into_owned())
-        };
-        let (name, version) = match origin {
-            Origin::Document { path } => (file_name(path), None),
-            Origin::Repository { path, revision, .. } => (
-                file_name(path),
-                revision.as_ref().and_then(|r| r.commit.clone()),
-            ),
-            Origin::Command { argv, .. } => (argv.join(" "), None),
-            Origin::Session {
-                session_id, agent, ..
-            } => (session_id.clone().unwrap_or_else(|| agent.clone()), None),
-        };
-        Self {
-            kind: origin.kind(),
-            name,
-            part: part.to_string(),
-            title: title(text, media_type),
-            version,
-            author: None,
-        }
-    }
-
-    /// The identity in one line: the name, the part when it is not the
-    /// name, and the version (`manual.md`, `` `tool --help` stdout ``,
-    /// `quark-q1 guide/manual.md at 3f2a9c1`).
-    #[must_use]
-    pub fn label(&self) -> String {
-        let mut label = match self.kind {
-            "command" => format!("`{}`", self.name),
-            _ => self.name.clone(),
-        };
-        if self.part != self.name {
-            label.push(' ');
-            label.push_str(&self.part);
-        }
-        if let Some(version) = &self.version {
-            label.push_str(" at ");
-            label.push_str(version);
-        }
-        label
-    }
-
-    /// Every name the identity holds: the author's among them.
-    pub(crate) fn names(&self) -> impl Iterator<Item = &str> {
-        [Some(self.name.as_str()), Some(self.part.as_str())]
-            .into_iter()
-            .chain([
-                self.title.as_deref(),
-                self.version.as_deref(),
-                self.author.as_deref(),
-            ])
-            .flatten()
-    }
-}
-
 #[derive(Serialize)]
 struct ShownSection<'a> {
     position: usize,
     text: &'a str,
 }
 
-/// One text part of a stored source, split into the sections a generator
-/// model is shown.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct SourceText {
-    pub(crate) part: PartRef,
-    pub(crate) identity: SourceIdentity,
-    pub(crate) content: Digest,
-    pub(crate) text: String,
-    pub(crate) sections: Vec<Section>,
-}
-
 impl SourceText {
-    /// Part `part` of source `source`, read verified from `store` and split
-    /// by [`sections`] at its media type.
-    pub fn load(store: &SourceStore, source: &SourceId, part: &str) -> Result<Self, GenerateError> {
-        let stored = store.get_source(source)?;
-        let found = stored.part(part).ok_or_else(|| {
-            GenerateError::Store(StoreError::UnknownPart {
-                source_id: source.clone(),
-                part: part.to_string(),
-            })
-        })?;
-        let bytes = store.read_blob(&found.content)?;
-        let text = String::from_utf8(bytes).map_err(|_| GenerateError::NotText {
-            source_id: source.clone(),
-            part: part.to_string(),
-        })?;
-        let split = sections(&text, &found.media_type);
-        Ok(Self {
-            part: PartRef {
-                source: source.clone(),
-                name: part.to_string(),
-            },
-            identity: SourceIdentity::of(&stored.origin, part, &text, &found.media_type),
-            content: found.content.clone(),
-            text,
-            sections: split,
-        })
-    }
-
-    /// The same text, known to be written by `author`: the generator is told,
-    /// and a task may name the author as its subject.
-    #[must_use]
-    pub fn by(mut self, author: &str) -> Self {
-        let author = author.trim();
-        self.identity.author = (!author.is_empty()).then(|| author.to_string());
-        self
-    }
-
-    /// The same text under the title its document states, over the first
-    /// heading it may have.
-    #[must_use]
-    pub fn titled(mut self, title: &str) -> Self {
-        let title = title.trim();
-        if !title.is_empty() {
-            self.identity.title = Some(title.to_string());
-        }
-        self
-    }
-
     /// Only the sections at `positions` (in the order given), so a batch
     /// can cover part of a large source; refused for a position past the
     /// last section.
@@ -235,24 +86,6 @@ impl SourceText {
         Ok(self)
     }
 
-    /// The part the text is.
-    #[must_use]
-    pub fn part(&self) -> &PartRef {
-        &self.part
-    }
-
-    /// What the source is, as the generator model is shown it.
-    #[must_use]
-    pub fn identity(&self) -> &SourceIdentity {
-        &self.identity
-    }
-
-    /// The sections the model is shown, by position.
-    #[must_use]
-    pub fn sections(&self) -> &[Section] {
-        &self.sections
-    }
-
     /// How many things the sections have to ask about: the sentences of
     /// their prose (runs of at least three words that a full stop, question
     /// mark or exclamation mark followed by white space ends) and each line of
@@ -264,11 +97,6 @@ impl SourceText {
             .filter_map(|section| section.text(&self.text))
             .map(super::units::units)
             .sum()
-    }
-
-    /// The text of the section at `position`.
-    pub fn section_text(&self, position: usize) -> Option<&str> {
-        self.sections.get(position)?.text(&self.text)
     }
 }
 

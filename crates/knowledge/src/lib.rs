@@ -9,6 +9,9 @@
 //! * [`session`] - a captured session read as text addressable by step.
 //! * [`sections`] - a text split into addressable byte ranges: at headings
 //!   for Markdown, at paragraphs otherwise.
+//! * [`source_text`] - a stored source part read as text, split into its
+//!   sections, with the identity it is shown under: the one reader of a
+//!   part's text.
 //! * [`claims`] - what a person taught an agent in conversation: proposals
 //!   by a model, rulings by code, and the ledger that keeps them.
 //! * [`corpus`] - the one document reader: a plain tree or a prepared corpus
@@ -78,6 +81,7 @@ pub mod retrieve;
 pub mod sections;
 pub mod session;
 pub mod skills;
+pub mod source_text;
 pub mod stance;
 pub mod survey;
 pub mod tabular;

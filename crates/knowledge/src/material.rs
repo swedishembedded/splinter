@@ -31,7 +31,7 @@ use splinter_core::experience::{PrivilegedKind, Span, Task};
 use splinter_store::error::StoreError;
 use splinter_store::sources::SourceStore;
 
-use crate::sections::sections;
+use crate::source_text::SourceText;
 
 /// The label a hint is shown under.
 pub const HINT_LABEL: &str = "Hint:";
@@ -63,21 +63,12 @@ pub fn teacher_material(store: &SourceStore, task: &Task) -> Result<Vec<String>,
 /// The passage `span` grounds a task in; `None` when it is not text.
 fn passage(store: &SourceStore, span: &Span) -> Result<Option<String>, StoreError> {
     if let Some(part) = &span.part {
-        let source = store.get_source(&part.source)?;
-        let found = source
-            .part(&part.name)
-            .ok_or_else(|| StoreError::UnknownPart {
-                source_id: part.source.clone(),
-                part: part.name.clone(),
-            })?;
-        if let Ok(text) = String::from_utf8(store.read_blob(&found.content)?) {
+        if let Some(text) = SourceText::find(store, &part.source, &part.name)? {
             let start = usize::try_from(span.start).unwrap_or(usize::MAX);
-            let all = sections(&text, &found.media_type);
-            let section = all
-                .iter()
-                .rfind(|s| s.range.start <= start)
-                .or(all.first())
-                .and_then(|s| s.text(&text).map(str::to_string));
+            let section = text
+                .section_at(start)
+                .and_then(|at| text.section_text(at))
+                .map(str::to_string);
             if section.is_some() {
                 return Ok(section);
             }

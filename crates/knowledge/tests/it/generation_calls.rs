@@ -24,10 +24,11 @@ use std::time::Duration;
 use async_trait::async_trait;
 use splinter_core::clock::FixedClock;
 use splinter_core::source::{CapturedSource, Origin, PartContent};
+use splinter_knowledge::source_text::SourceText;
 use splinter_knowledge::tasks::propose::{ProposalRequest, ProposeError, Proposed, TaskProposer};
 use splinter_knowledge::tasks::{
-    CallOutcome, Catalogue, GenerationPolicy, ModelTaskGenerator, Rejection, SourceText,
-    LEAST_WINDOW_BYTES, REPLY_TOKENS_PER_TASK,
+    CallOutcome, Catalogue, GenerationPolicy, ModelTaskGenerator, Rejection, LEAST_WINDOW_BYTES,
+    REPLY_TOKENS_PER_TASK,
 };
 use splinter_store::sources::SourceStore;
 use splinter_store::StateRoot;

@@ -23,12 +23,13 @@ use async_trait::async_trait;
 use schemars::schema_for;
 use splinter_core::clock::FixedClock;
 use splinter_core::source::{CapturedSource, Origin, PartContent};
+use splinter_knowledge::source_text::SourceText;
 use splinter_knowledge::tasks::propose::{
     ProposalRequest, ProposeError, Proposed, TaskProposer, REPAIR_EXCERPT_BYTES,
 };
 use splinter_knowledge::tasks::reply::Reply;
 use splinter_knowledge::tasks::{
-    Catalogue, GenerationPolicy, ModelTaskGenerator, Rejection, SourceText, MAX_LISTED_CHARS,
+    Catalogue, GenerationPolicy, ModelTaskGenerator, Rejection, MAX_LISTED_CHARS,
     MAX_LISTED_INSTRUCTIONS, REPLY_TOKENS_PER_TASK,
 };
 use splinter_store::sources::SourceStore;

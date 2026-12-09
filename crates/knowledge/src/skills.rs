@@ -42,7 +42,7 @@ use splinter_store::error::StoreError;
 use splinter_store::sources::SourceStore;
 
 use crate::concepts::SectionRef;
-use crate::sections::sections;
+use crate::source_text::SourceText;
 
 /// The most requirements and the most constraints one skill carries.
 pub const MAX_STATEMENTS_PER_SKILL: usize = 6;
@@ -316,11 +316,11 @@ pub fn section_index(
     for id in sources {
         let source = store.get_source(id)?;
         for part in source.text_parts() {
-            let Ok(text) = String::from_utf8(store.read_blob(&part.content)?) else {
+            let Some(text) = SourceText::read(store, &source, part)? else {
                 continue;
             };
-            for (position, section) in sections(&text, &part.media_type).iter().enumerate() {
-                if let Some(body) = section.text(&text) {
+            for position in 0..text.sections().len() {
+                if let Some(body) = text.section_text(position) {
                     index.push((
                         SectionRef {
                             source: id.clone(),

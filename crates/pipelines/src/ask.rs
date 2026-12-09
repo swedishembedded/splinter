@@ -25,7 +25,7 @@ use splinter_agent::solve::{open_book_prompt, solve, SolveOptions};
 use splinter_core::experience::{Environment, Task};
 use splinter_core::source::SourceId;
 use splinter_knowledge::retrieve::Embedder;
-use splinter_knowledge::tasks::SourceIdentity;
+use splinter_knowledge::source_text::SourceIdentity;
 use splinter_sandbox::ResolvedEnvironment;
 
 use crate::retrieval::{library_of, Rerank, Retrieval};

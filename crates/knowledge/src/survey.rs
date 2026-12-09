@@ -20,7 +20,7 @@ use splinter_store::error::StoreError;
 use splinter_store::sources::SourceStore;
 
 use crate::advice::{reads_as_advice, reads_as_judgment};
-use crate::sections::sections;
+use crate::source_text::SourceText;
 
 /// The most excerpts a survey carries.
 pub const MAX_EXCERPTS: usize = 6;
@@ -72,15 +72,16 @@ pub fn survey(store: &SourceStore, sources: &[SourceId]) -> Result<Survey, Store
     for id in sources {
         let source = store.get_source(id)?;
         for part in source.text_parts() {
-            let bytes = store.read_blob(&part.content)?;
-            let text = String::from_utf8_lossy(&bytes);
+            let Some(text) = SourceText::read(store, &source, part)? else {
+                continue;
+            };
             found.parts += 1;
-            found.text_bytes += bytes.len() as u64;
+            found.text_bytes += text.text.len() as u64;
             if found.names.len() < MAX_NAMES {
                 found.names.push(part.name.clone());
             }
-            for section in sections(&text, &part.media_type) {
-                let Some(body) = section.text(&text) else {
+            for position in 0..text.sections().len() {
+                let Some(body) = text.section_text(position) else {
                     continue;
                 };
                 found.sections += 1;

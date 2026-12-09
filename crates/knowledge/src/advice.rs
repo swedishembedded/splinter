@@ -16,7 +16,7 @@
 //! offered, not what is true; whether an offered section yields a task is the
 //! generator model's and the admission gates' call.
 
-use crate::tasks::SourceText;
+use crate::source_text::SourceText;
 
 /// Phrases a writer uses when counselling a correspondent.
 const CUES: &[&str] = &[
