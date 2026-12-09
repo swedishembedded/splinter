@@ -49,7 +49,7 @@ use super::DB_WORKFLOW;
 
 /// The plugin's version. Any change to the schema, the tool, the verifier,
 /// the generator or the instruction text is a new version.
-pub const VERSION: &str = "2";
+pub const VERSION: &str = "3";
 
 const KNOBS: &[Knob] = &[
     Knob {

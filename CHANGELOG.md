@@ -12,6 +12,9 @@ What is versioned: the `splinter` command line and its machine configuration fil
 
 ## [Unreleased]
 
+### Fixed (a database workflow environment failed to reset on a loaded machine)
+- The `db-workflow` environment's reset rebuilt `shop.db` one statement per transaction (51 for a small instance), each synced to disk; on a loaded disk that outlasted the host's 60-second limit, so admission and every attempt on the environment failed with a killed reset. The reset is now one transaction. The plugin's version is 3: environments built by version 2 are built again.
+
 ### Changed (BREAKING, SDK: what a verifier kind needs is stated once)
 - `splinter_sdk::knowledge::tasks::VerifierKind::needs` returns `tasks::verifiers::Needs` (nothing, the evidence's sources, a runtime, a judge, or what only a run has), and every stage that grades provides what it names: the release and solve path no longer lists the verifiers by name, and the factory's grading takes its "which needs ..." wording from `Needs::what`. `tasks::verifiers::needs_a_run(kind)` is `kind.needs() == Needs::Run`. No verdict or refusal changes. **Migration**: call `needs()`.
 

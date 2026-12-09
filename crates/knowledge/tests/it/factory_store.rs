@@ -103,6 +103,20 @@ fn the_final_state_diff_rejects_acting_on_a_request_whose_answer_is_to_change_no
     );
 }
 
+/// The reset rebuilds the database in one write transaction: a statement
+/// each would make the disk sync once per row, which on a loaded machine
+/// outlasts the host's time limit. SQLite's file change counter (bytes 24 to
+/// 27 of the header, big-endian) counts the write transactions a database
+/// file has seen, so this holds however fast the disk is.
+#[test]
+fn the_reset_rebuilds_the_database_in_one_transaction() {
+    let instance = DbWorkflow::new().generate(&db_request(5, 3, 2)).unwrap(); // seed: any instance has rows to insert
+    let session = Host::default().open(&instance).unwrap();
+    let header = std::fs::read(session.app_dir().join("shop.db")).unwrap();
+    let changes = u32::from_be_bytes(header[24..28].try_into().unwrap());
+    assert_eq!(changes, 1, "write transactions in the reset");
+}
+
 #[test]
 fn the_shops_tool_refuses_what_its_rules_forbid_and_changes_nothing() {
     let instance = DbWorkflow::new().generate(&db_request(5, 3, 0)).unwrap(); // seed: any instance has a shipped or pending order 200

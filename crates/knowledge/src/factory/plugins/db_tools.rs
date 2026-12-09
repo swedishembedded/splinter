@@ -50,9 +50,8 @@ class Refused(Exception):
 
 
 def init(conn, schema, seed):
-    conn.executescript(schema)
-    conn.executescript(seed)
-    conn.commit()
+    # One transaction: a statement each would sync the disk once per row.
+    conn.executescript("BEGIN;\n%s\n%s\nCOMMIT;" % (schema, seed))
 
 
 def _order(conn, order_id, status):
