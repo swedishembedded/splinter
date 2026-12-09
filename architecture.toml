@@ -505,11 +505,6 @@ modules = ["claims", "tasks"]
 why = "tasks register the claims' Terms verifier (ClaimTermsVerifier) among the verifiers, while claim extraction uses the task generator's request defaults, grounding and deduplication"
 
 [[allow.module_cycle]]
-crate = "splinter-agent"
-modules = ["critic", "repair"]
-why = "the repair asks the critic, and the critic fails with the repair's error (RepairError)"
-
-[[allow.module_cycle]]
 crate = "splinter-model"
 modules = ["consolidate", "endpoint", "selection", "served_train", "train", "train_checks"]
 why = "training on brain's job API is split across modules that call each other both ways: served_train runs train's requests and reports in its types, checks them with train_checks and names consolidate's Checkpoint and FullTune, and endpoint hands out served_train's artifact store while served_train and selection name endpoints"

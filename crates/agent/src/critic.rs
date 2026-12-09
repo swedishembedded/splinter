@@ -30,16 +30,17 @@ use splinter_core::annotation::{
     Annotation, AnnotationBody, Outcome, Producer, RelationKind, Strength,
 };
 use splinter_core::clock::Clock;
+use splinter_core::digest::Digest;
 use splinter_core::evidence::{evidence_summary, failed_checks};
-use splinter_core::experience::{Environment, ExperienceId, Provenance, Task};
+use splinter_core::experience::{Environment, ExperienceError, ExperienceId, Provenance, Task};
+use splinter_eval::verifiers::VerifyError;
 use splinter_sandbox::ResolvedEnvironment;
-use splinter_store::decision::decide;
-use splinter_store::experiences::ExperienceStore;
+use splinter_store::decision::{decide, Decision};
+use splinter_store::experiences::{ExperienceStore, StoreError};
 use sven_sdk::{RunConclusion, Usage};
 use tokio::runtime::Handle;
 
-use crate::repair::RepairError;
-use crate::solve::{solve, Model, SolveOptions};
+use crate::solve::{solve, Model, SolveError, SolveOptions};
 
 /// The producer name of the relations a critic records.
 pub const PRODUCER: &str = "splinter-agent/critic";
@@ -49,6 +50,56 @@ pub const VERSION: &str = "1";
 
 /// The task kind of the closed-book question a critic is asked.
 pub const CRITIQUE_TASK_KIND: &str = "critique";
+
+/// Why a critique, a retry or a repair could not be carried out.
+#[derive(Debug, thiserror::Error)]
+pub enum RepairError {
+    /// The experience is not decided fail, so there is nothing to critique
+    /// or retry.
+    #[error("{experience} is not decided fail (its decision: {decision:?})")]
+    NotFailed {
+        /// The experience.
+        experience: ExperienceId,
+        /// Its decision, when it has one.
+        decision: Option<Decision>,
+    },
+    /// The attempt is not an attempt of the task it was retried as.
+    #[error("{experience} attempted task {attempted}, not task {task}")]
+    TaskMismatch {
+        /// The attempt.
+        experience: ExperienceId,
+        /// The task it attempted.
+        attempted: Digest,
+        /// The task it was retried as.
+        task: Digest,
+    },
+    /// The critique critiques another experience than the one retried.
+    #[error("the critique {critique} critiques {critiqued}, not {failed}")]
+    CritiqueMismatch {
+        /// The critique.
+        critique: ExperienceId,
+        /// The experience it critiques.
+        critiqued: ExperienceId,
+        /// The experience retried.
+        failed: ExperienceId,
+    },
+    /// Called from inside an async task, where blocking on a model run would
+    /// stall (or panic) the runtime.
+    #[error("a critique or retry blocks on a model run and was called from inside an async task")]
+    InsideAsync,
+    /// The critic or the solver could not run.
+    #[error(transparent)]
+    Solve(#[from] SolveError),
+    /// The verifiers could not grade the revision at all.
+    #[error(transparent)]
+    Verify(#[from] VerifyError),
+    /// The experience store failed.
+    #[error(transparent)]
+    Store(#[from] StoreError),
+    /// A task or experience could not be built.
+    #[error(transparent)]
+    Experience(#[from] ExperienceError),
+}
 
 /// What the critic is told to do, before the task, answer and findings.
 const INSTRUCTIONS: &str = "You are reviewing an attempt at a task that failed its checks. Say \
