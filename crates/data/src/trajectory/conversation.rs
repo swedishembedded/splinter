@@ -10,6 +10,28 @@ use splinter_core::chat::WireMessage;
 use crate::unprojectable::Unprojectable;
 use crate::RecordBody;
 
+/// A record of a whole conversation as its requests were sent (`native-sft`).
+#[derive(Clone, Debug, PartialEq)]
+pub struct NativeRecord {
+    /// The record: the conversation as the agent's model was sent it, its
+    /// system prompt and tools included, every action supervised.
+    pub record: RecordBody,
+    /// The agent's actions the record supervises.
+    pub actions: usize,
+    /// Actions left unsupervised because ATIF marks them copied from another
+    /// trajectory (never the policy's own).
+    pub copied: usize,
+    /// Whether scrubbing (host names, scratch paths) changed any text.
+    pub scrubbed: bool,
+    /// The tools the supervised actions call, in order.
+    pub tools: Vec<String>,
+    /// The calls (by their scoped ids) whose result the model was shown as
+    /// an error; empty when the record holds no request to tell it by
+    /// ([`crate::mask_failed_actions`] takes the actions made only of them
+    /// out of the loss).
+    pub failed_calls: std::collections::BTreeSet<String>,
+}
+
 /// One action of a trajectory: the assistant message at `index`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) struct Action {
@@ -94,7 +116,7 @@ impl Conversation {
     pub(crate) fn native_record(
         &self,
         failed_calls: std::collections::BTreeSet<String>,
-    ) -> Result<crate::NativeRecord, Unprojectable> {
+    ) -> Result<NativeRecord, Unprojectable> {
         let supervised: Vec<&Action> = self.actions.iter().filter(|a| !a.copied).collect();
         let record = self
             .packed_record(&supervised)
@@ -108,7 +130,7 @@ impl Conversation {
                     .map(|c| c.function.name.clone())
             })
             .collect();
-        Ok(crate::NativeRecord {
+        Ok(NativeRecord {
             record,
             actions: supervised.len(),
             copied: self.actions.len() - supervised.len(),

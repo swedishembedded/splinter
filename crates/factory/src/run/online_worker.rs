@@ -47,7 +47,8 @@ use splinter_core::factory::group::Behaviour;
 use splinter_core::factory::trial::{grade, GradingPolicy, RunBudget, TimeoutPolicy};
 use splinter_core::factory::truncation;
 use splinter_core::harness::RecordedCalls;
-use splinter_data::calls::{project_calls, CallProjection, Sampler};
+use splinter_data::calls::{project_calls, CallProjection};
+use splinter_data::Sampler;
 
 use super::corpus::{file_calls, CALL_LOG};
 use super::pass::{RolloutPass, TaskSelector};

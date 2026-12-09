@@ -21,7 +21,8 @@ use std::time::{Duration, Instant};
 use serde_json::{json, Map};
 use splinter_core::chat::WireMessage;
 use splinter_core::factory::group::GroupKey;
-use splinter_data::calls::{CallRecord, Sampler};
+use splinter_data::calls::CallRecord;
+use splinter_data::Sampler;
 use splinter_data::{SampledTurn, SampledTurns};
 use splinter_factory::online::brain::records_of;
 use splinter_factory::online::seams::{

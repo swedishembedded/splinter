@@ -44,7 +44,8 @@ use splinter_core::factory::group::Behaviour;
 use splinter_core::factory::truncation;
 use splinter_core::harness::RecordedCalls;
 use splinter_core::model_ref::ModelRef;
-use splinter_data::calls::{project_calls, CallProjection, Sampler};
+use splinter_data::calls::{project_calls, CallProjection};
+use splinter_data::Sampler;
 use splinter_factory::online::rollout::{rollout_of, Sessions};
 use splinter_factory::online::seams::{
     ExecutorError, FinishedRollout, OnlineRollouts, RolloutEnd, RolloutExecutor, RolloutRequest,

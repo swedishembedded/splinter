@@ -64,6 +64,7 @@ use crate::Exclusion;
 mod conversation;
 mod dialogue;
 
+pub use conversation::NativeRecord;
 pub(crate) use conversation::{Action, Conversation};
 pub(crate) use dialogue::dialogue;
 pub use dialogue::session_dialogue;
@@ -532,7 +533,7 @@ pub(crate) fn same_message(a: &WireMessage, b: &WireMessage) -> bool {
 /// # Errors
 /// The trajectory has no user turn, or cannot be a conversation
 /// ([`Unprojectable`] says why).
-pub fn portable_record(trajectory: &Trajectory) -> Result<crate::NativeRecord, Unprojectable> {
+pub fn portable_record(trajectory: &Trajectory) -> Result<NativeRecord, Unprojectable> {
     let instruction = trajectory
         .steps
         .iter()

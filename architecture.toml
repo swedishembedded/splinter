@@ -453,11 +453,6 @@ why = "the workspace names its host implementation (WorkspaceHost), which works 
 
 [[allow.module_cycle]]
 crate = "splinter-data"
-modules = ["calls", "record", "requests", "tool_errors", "trajectory"]
-why = "a record names the sampler of a call (calls::Sampler), while calls, requests, tool errors and trajectories each build records and read one another's steps"
-
-[[allow.module_cycle]]
-crate = "splinter-data"
 modules = ["overlap", "split"]
 why = "a split refuses the leakage overlap measures, and overlap reports in the split's terms (DataSplit, Part, LeakageError)"
 

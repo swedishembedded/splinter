@@ -53,7 +53,6 @@ use splinter_core::experience::Experience;
 use splinter_core::harness::{image_url, is_media, message_parts, ModelCall, ModelResponse};
 
 use crate::markers::{chat_tool_list, is_incomplete};
-use crate::record::RecordBody;
 use crate::render::message;
 use crate::request_log::made_a_step;
 use crate::scrub::Scrub;
@@ -247,28 +246,6 @@ fn answers(step: &atif::TraceStep, response: &ModelResponse) -> bool {
     made == answered
 }
 
-/// A record of a whole conversation as its requests were sent (`native-sft`).
-#[derive(Clone, Debug, PartialEq)]
-pub struct NativeRecord {
-    /// The record: the conversation as the agent's model was sent it, its
-    /// system prompt and tools included, every action supervised.
-    pub record: RecordBody,
-    /// The agent's actions the record supervises.
-    pub actions: usize,
-    /// Actions left unsupervised because ATIF marks them copied from another
-    /// trajectory (never the policy's own).
-    pub copied: usize,
-    /// Whether scrubbing (host names, scratch paths) changed any text.
-    pub scrubbed: bool,
-    /// The tools the supervised actions call, in order.
-    pub tools: Vec<String>,
-    /// The calls (by their scoped ids) whose result the model was shown as
-    /// an error; empty when the record holds no request to tell it by
-    /// ([`crate::mask_failed_actions`] takes the actions made only of them
-    /// out of the loss).
-    pub failed_calls: std::collections::BTreeSet<String>,
-}
-
 /// The `native-sft` record of a trajectory whose model calls were recorded:
 /// the longest request with every earlier request a prefix of it, each
 /// answer in place, every action of the agent supervised except one copied
@@ -283,7 +260,7 @@ pub struct NativeRecord {
 pub fn native_record(
     trajectory: &atif::Trajectory,
     calls: &[ModelCall],
-) -> Result<NativeRecord, Unprojectable> {
+) -> Result<crate::NativeRecord, Unprojectable> {
     let conversation = build(trajectory, calls)?;
     let failed_calls = calls.last().map_or_else(Default::default, |last| {
         crate::tool_errors::failed_calls(trajectory, &last.messages, &conversation.messages)

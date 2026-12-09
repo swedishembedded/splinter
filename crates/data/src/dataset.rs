@@ -244,7 +244,7 @@ struct ChatLine<'a> {
     #[serde(skip_serializing_if = "Option::is_none")]
     policy_version: Option<u64>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    sampler: Option<&'a crate::calls::Sampler>,
+    sampler: Option<&'a crate::Sampler>,
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     truncated: bool,
     metadata: &'a RecordMetadata,

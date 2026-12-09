@@ -44,7 +44,7 @@ use splinter_core::chat::WireMessage;
 use splinter_core::harness::ModelCall;
 
 use crate::markers::chat_tool_list;
-use crate::record::{Record, RecordBody, RecordMetadata, RolloutOutcome};
+use crate::record::{Record, RecordBody, RecordMetadata, RolloutOutcome, Sampler};
 use crate::requests::{scope_calls, sent_and_answered};
 use crate::sampled::{
     sampled_record, token_ids, trained_ids, ProxyReason, SampledTurn, SampledTurns, StepIds,
@@ -59,55 +59,6 @@ const TEMPERATURE_TOLERANCE: f64 = 1e-6;
 
 /// The view name call records carry in their metadata.
 pub const CALL_VIEW: &str = "online-calls";
-
-/// The sampling controls a record's tokens were drawn under, as brain's
-/// training records declare them (`sampler`): a control left out was not
-/// applied.
-#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
-pub struct Sampler {
-    /// The sampling temperature, above zero.
-    pub temperature: f64,
-    /// The top-k cut, when one was applied (at least 1).
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub top_k: Option<u32>,
-    /// The nucleus, when one below 1 was applied.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub top_p: Option<f64>,
-    /// The min-p cut, when one above 0 was applied.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub min_p: Option<f64>,
-}
-
-impl Sampler {
-    /// Sampling from the whole distribution at `temperature`.
-    ///
-    /// # Errors
-    /// The temperature is not a finite number above zero.
-    pub fn untruncated(temperature: f64) -> Result<Self, String> {
-        if !(temperature.is_finite() && temperature > 0.0) {
-            return Err(format!(
-                "the sampling temperature {temperature} is not a finite number above zero"
-            ));
-        }
-        Ok(Self {
-            temperature,
-            top_k: None,
-            top_p: None,
-            min_p: None,
-        })
-    }
-
-    /// Whether the tokens were drawn from a cut of the distribution (top-k,
-    /// top-p below 1, min-p above 0) rather than the whole row: the policy
-    /// log-probability is then not the behaviour probability.
-    #[must_use]
-    pub fn truncates(&self) -> bool {
-        self.top_k.is_some_and(|k| k > 0)
-            || self.top_p.is_some_and(|p| p < 1.0)
-            || self.min_p.is_some_and(|p| p > 0.0)
-    }
-}
 
 /// One model call of a rollout, ready to train once its group is scored.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]

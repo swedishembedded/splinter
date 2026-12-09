@@ -23,9 +23,10 @@ use atif::{
 };
 use serde_json::{json, Value};
 use splinter_core::harness::{ModelCall, ModelResponse, ModelToolCall};
-use splinter_data::calls::{project_calls, CallProjection, Sampler};
+use splinter_data::calls::{project_calls, CallProjection};
 use splinter_data::session::SessionRecord;
 use splinter_data::ProxyReason;
+use splinter_data::Sampler;
 
 /// The request log's form of chat `messages`: a call is a message of its own.
 fn to_log(messages: &[Value]) -> Vec<Value> {

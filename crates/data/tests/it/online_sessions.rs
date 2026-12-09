@@ -27,8 +27,9 @@ use common::*;
 use proptest::prelude::*;
 use serde_json::{json, Value};
 use splinter_core::chat::WireMessage;
-use splinter_data::calls::{project_calls, CallRecord, Sampler};
+use splinter_data::calls::{project_calls, CallRecord};
 use splinter_data::session::{first_divergence, FallbackReason, SessionRecord, Unmergeable};
+use splinter_data::Sampler;
 use splinter_data::{dataset_line, Objective, SampledTurn, SampledTurns};
 
 fn message(role: &str, content: &str, train: bool) -> WireMessage {

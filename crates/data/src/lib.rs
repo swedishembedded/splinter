@@ -127,16 +127,16 @@ pub use markers::{has_human_turn, is_human_turn};
 use projection::Provenance;
 pub use projection::{BlockMeasure, Projection, ProjectionReport};
 pub use record::{
-    PairSource, Record, RecordBody, RecordMetadata, RolloutIdentity, RolloutOutcome, Side,
+    PairSource, Record, RecordBody, RecordMetadata, RolloutIdentity, RolloutOutcome, Sampler, Side,
     SplitDraw, TeacherMessage, TrialSource,
 };
 pub use replay::{replay_sample, select_replay, ReplayPolicy};
-pub use requests::{native_record, NativeRecord};
+pub use requests::native_record;
 pub use sampled::{decode_ids, ProxyReason, SampledTurn, SampledTurns, TokenReport};
 pub use store::{DatasetStore, StoredDataset};
 pub use strip::{Fraction, Strip};
 pub use tool_errors::mask_failed_actions;
-pub use trajectory::portable_record;
+pub use trajectory::{portable_record, NativeRecord};
 pub use trajectory::{projection_refusal, session_dialogue};
 pub use unprojectable::Unprojectable;
 pub use views::{

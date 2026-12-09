@@ -24,7 +24,8 @@ use atif::{StepMetrics, TraceStep};
 use common::*;
 use serde_json::{json, Value};
 use splinter_core::harness::{ModelCall, ModelResponse, ModelToolCall};
-use splinter_data::calls::{project_calls, Sampler};
+use splinter_data::calls::project_calls;
+use splinter_data::Sampler;
 use splinter_data::{dataset_line, Objective, ProxyReason};
 
 pub(crate) const DIGEST: &str =

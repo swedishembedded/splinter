@@ -60,7 +60,7 @@ pub struct RolloutOutcome {
     /// The sampling controls the record's tokens were drawn under (brain's
     /// `sampler`), when the run recorded them.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub sampler: Option<crate::calls::Sampler>,
+    pub sampler: Option<Sampler>,
     /// The rollout stopped at a length limit: brain trains none of it and
     /// leaves it out of its group's advantages. Every record of a rollout
     /// carries the same value.
@@ -447,4 +447,53 @@ pub enum PairSource {
     /// A failed attempt's prefix continued to a verified pass, against the
     /// failed attempt's own suffix: only where the two part is trained.
     Repair,
+}
+
+/// The sampling controls a record's tokens were drawn under, as brain's
+/// training records declare them (`sampler`): a control left out was not
+/// applied.
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Sampler {
+    /// The sampling temperature, above zero.
+    pub temperature: f64,
+    /// The top-k cut, when one was applied (at least 1).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub top_k: Option<u32>,
+    /// The nucleus, when one below 1 was applied.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub top_p: Option<f64>,
+    /// The min-p cut, when one above 0 was applied.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub min_p: Option<f64>,
+}
+
+impl Sampler {
+    /// Sampling from the whole distribution at `temperature`.
+    ///
+    /// # Errors
+    /// The temperature is not a finite number above zero.
+    pub fn untruncated(temperature: f64) -> Result<Self, String> {
+        if !(temperature.is_finite() && temperature > 0.0) {
+            return Err(format!(
+                "the sampling temperature {temperature} is not a finite number above zero"
+            ));
+        }
+        Ok(Self {
+            temperature,
+            top_k: None,
+            top_p: None,
+            min_p: None,
+        })
+    }
+
+    /// Whether the tokens were drawn from a cut of the distribution (top-k,
+    /// top-p below 1, min-p above 0) rather than the whole row: the policy
+    /// log-probability is then not the behaviour probability.
+    #[must_use]
+    pub fn truncates(&self) -> bool {
+        self.top_k.is_some_and(|k| k > 0)
+            || self.top_p.is_some_and(|p| p < 1.0)
+            || self.min_p.is_some_and(|p| p > 0.0)
+    }
 }
