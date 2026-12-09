@@ -31,9 +31,9 @@ use splinter_factory::online::seams::{
 use splinter_factory::recipe::ModelRef;
 use splinter_factory::training::{BrainTrainer, OnlineTrain, PolicyStart, Trainer};
 use splinter_model::endpoint::BrainEndpoints;
-use splinter_model::scripted_endpoint::{ScriptedEndpoint, SCRIPTED_KEY};
-use splinter_model::scripted_jobs::JobScript;
-use splinter_model::scripted_stream::StreamScript;
+use splinter_model::scripted::endpoint::{ScriptedEndpoint, SCRIPTED_KEY};
+use splinter_model::scripted::jobs::JobScript;
+use splinter_model::scripted::stream::StreamScript;
 use splinter_model::served_train::ArtifactStore;
 
 fn message(role: &str, content: &str, train: bool) -> WireMessage {

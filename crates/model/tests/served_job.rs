@@ -25,8 +25,8 @@ use std::sync::Arc;
 use serde_json::{json, Map, Value};
 use splinter_core::digest::Digest;
 use splinter_model::endpoint::{BrainEndpoints, ServersJob, TrainSpan};
-use splinter_model::scripted_endpoint::{ScriptedEndpoint, SCRIPTED_KEY};
-use splinter_model::scripted_jobs::JobScript;
+use splinter_model::scripted::endpoint::{ScriptedEndpoint, SCRIPTED_KEY};
+use splinter_model::scripted::jobs::JobScript;
 use splinter_model::served_train::{run_served_job, ArtifactStore, ServedJob};
 
 /// `speech_sft` as brain lists it, with `cards` and `job` when `spreads`.

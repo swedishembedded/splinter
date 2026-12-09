@@ -20,7 +20,7 @@ use std::path::{Path, PathBuf};
 use futures::StreamExt;
 use splinter_model::endpoint::BrainEndpoints;
 use splinter_model::local::{Sampling, AGENT_SAMPLING};
-use splinter_model::scripted_endpoint::{Card, ScriptedEndpoint, SCRIPTED_KEY};
+use splinter_model::scripted::endpoint::{Card, ScriptedEndpoint, SCRIPTED_KEY};
 use splinter_model::{LocalWeights, ModelSelection, PolicyError};
 use sven_sdk::model::{CompletionRequest, Message, ResponseEvent};
 

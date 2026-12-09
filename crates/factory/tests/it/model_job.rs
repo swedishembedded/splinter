@@ -12,8 +12,8 @@ use splinter_factory::resolve::resolve;
 use splinter_factory::run::{Factory, Services};
 use splinter_factory::training::BrainTrainer;
 use splinter_model::endpoint::BrainEndpoints;
-use splinter_model::scripted_endpoint::{ScriptedEndpoint, SCRIPTED_KEY};
-use splinter_model::scripted_jobs::JobScript;
+use splinter_model::scripted::endpoint::{ScriptedEndpoint, SCRIPTED_KEY};
+use splinter_model::scripted::jobs::JobScript;
 use splinter_model::served_train::ArtifactStore;
 
 use crate::fakes::{FakeBackend, Outcome as Trial};

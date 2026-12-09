@@ -41,8 +41,8 @@ use splinter_factory::resolve::resolve;
 use splinter_factory::run::{Factory, RunError, Services};
 use splinter_factory::training::BrainTrainer;
 use splinter_model::endpoint::BrainEndpoints;
-use splinter_model::scripted_endpoint::{Card, ScriptedEndpoint, SCRIPTED_KEY};
-use splinter_model::scripted_jobs::JobScript;
+use splinter_model::scripted::endpoint::{Card, ScriptedEndpoint, SCRIPTED_KEY};
+use splinter_model::scripted::jobs::JobScript;
 use splinter_model::served_train::ArtifactStore;
 use splinter_orchestrator::Context;
 use splinter_pipelines::episodes::online::{FactoryRollouts, OnlinePolicy};
@@ -416,8 +416,8 @@ fn an_online_candidate_is_trained_killed_resumed_and_evaluated_with_no_group_tra
     );
     assert_eq!(
         revisions["models"],
-        serde_json::json!([{"base_digest": splinter_model::scripted_stream::SCRIPTED_BASE_DIGEST,
-                "tokenizer_digest": splinter_model::scripted_stream::SCRIPTED_TOKENIZER_DIGEST}])
+        serde_json::json!([{"base_digest": splinter_model::scripted::stream::SCRIPTED_BASE_DIGEST,
+                "tokenizer_digest": splinter_model::scripted::stream::SCRIPTED_TOKENIZER_DIGEST}])
     );
     assert!(revisions["inputs"]
         .as_array()

@@ -27,8 +27,8 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use serde_json::{json, Value};
-use splinter_model::scripted_endpoint::{Card, ScriptedEndpoint, Seen, SCRIPTED_KEY};
-use splinter_model::scripted_jobs::JobScript;
+use splinter_model::scripted::endpoint::{Card, ScriptedEndpoint, Seen, SCRIPTED_KEY};
+use splinter_model::scripted::jobs::JobScript;
 
 /// Four documents on four unrelated things, two statements each, one
 /// statement a line: the passage that states it, the question it answers,

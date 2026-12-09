@@ -25,8 +25,8 @@ use splinter_core::digest::Digest;
 use splinter_model::consolidate::FullTune;
 use splinter_model::endpoint::BrainEndpoints;
 use splinter_model::policy_gradient::{PolicyGradientOptions, PolicyGradientTune, Reference};
-use splinter_model::scripted_endpoint::{Card, ScriptedEndpoint, SCRIPTED_KEY};
-use splinter_model::scripted_jobs::JobScript;
+use splinter_model::scripted::endpoint::{Card, ScriptedEndpoint, SCRIPTED_KEY};
+use splinter_model::scripted::jobs::JobScript;
 use splinter_model::served_train::{
     check_dataset, fine_tune_served, full_fine_tune_served, merge_served, score_chat,
     train_feedback_served, train_policy_gradient_served, train_preference_served, CheckSpec,

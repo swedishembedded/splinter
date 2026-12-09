@@ -32,8 +32,8 @@ use splinter_factory::resolve::resolve;
 use splinter_factory::run::{Factory, Services};
 use splinter_factory::training::BrainTrainer;
 use splinter_model::endpoint::BrainEndpoints;
-use splinter_model::scripted_endpoint::{Card, ScriptedEndpoint, SCRIPTED_KEY};
-use splinter_model::scripted_jobs::JobScript;
+use splinter_model::scripted::endpoint::{Card, ScriptedEndpoint, SCRIPTED_KEY};
+use splinter_model::scripted::jobs::JobScript;
 use splinter_model::served_train::ArtifactStore;
 
 /// The fixture task set: one task whose agent's only tool is the `append`
@@ -111,7 +111,7 @@ fn traced(request: &Value, mut message: Value) -> Value {
     message["brain"] = json!({
         "policy_version": 0,
         "logprob_kind": "policy",
-        "tokenizer_digest": splinter_model::scripted_stream::SCRIPTED_TOKENIZER_DIGEST,
+        "tokenizer_digest": splinter_model::scripted::stream::SCRIPTED_TOKENIZER_DIGEST,
     });
     message
 }

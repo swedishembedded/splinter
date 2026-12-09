@@ -11,7 +11,7 @@
 
 use serde_json::{json, Value};
 
-use crate::scripted_jobs::JobScript;
+use crate::scripted::jobs::JobScript;
 
 /// The record lengths `check_dataset` reports for the dataset of `params`.
 pub(crate) fn check(script: &JobScript, params: &Value) -> Value {

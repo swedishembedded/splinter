@@ -17,7 +17,7 @@ use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use splinter_model::endpoint::BrainEndpoints;
-use splinter_model::scripted_endpoint::{ScriptedEndpoint, SCRIPTED_KEY};
+use splinter_model::scripted::endpoint::{ScriptedEndpoint, SCRIPTED_KEY};
 use splinter_model::served_train::ArtifactStore;
 use splinter_model::train::{BasePrecision, FineTune};
 

@@ -22,9 +22,9 @@
 use std::time::{Duration, Instant};
 
 use serde_json::{json, Map, Value};
-use splinter_model::scripted_endpoint::ScriptedEndpoint;
-use splinter_model::scripted_jobs::JobScript;
-use splinter_model::scripted_stream::StreamScript;
+use splinter_model::scripted::endpoint::ScriptedEndpoint;
+use splinter_model::scripted::jobs::JobScript;
+use splinter_model::scripted::stream::StreamScript;
 use splinter_model::served_train::{
     ArtifactStore, Offered, Publish, StreamDoc, StreamError, StreamEvent, StreamJob, StreamSpec,
 };

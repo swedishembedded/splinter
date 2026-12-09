@@ -240,8 +240,8 @@ mod tests {
     use std::sync::atomic::{AtomicBool, Ordering};
     use std::sync::Arc;
 
-    use crate::scripted_endpoint::{ScriptedEndpoint, SCRIPTED_KEY};
-    use crate::scripted_jobs::JobScript;
+    use crate::scripted::endpoint::{ScriptedEndpoint, SCRIPTED_KEY};
+    use crate::scripted::jobs::JobScript;
 
     struct Flag(Arc<AtomicBool>);
 

@@ -13,7 +13,7 @@ use std::io::Write;
 use std::net::TcpStream;
 use std::time::Duration;
 
-use crate::scripted_endpoint::Seen;
+use crate::scripted::endpoint::Seen;
 
 /// The characters a token of a capped reply stands for.
 pub const CHARS_PER_CAPPED_TOKEN: usize = 4;

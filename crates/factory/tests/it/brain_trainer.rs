@@ -15,8 +15,8 @@ use serde_json::json;
 use splinter_factory::recipe::ModelRef;
 use splinter_factory::training::{BrainTrainer, TrainRequest, Trainer};
 use splinter_model::endpoint::BrainEndpoints;
-use splinter_model::scripted_endpoint::{Card, ScriptedEndpoint, SCRIPTED_KEY};
-use splinter_model::scripted_jobs::JobScript;
+use splinter_model::scripted::endpoint::{Card, ScriptedEndpoint, SCRIPTED_KEY};
+use splinter_model::scripted::jobs::JobScript;
 use splinter_model::served_train::ArtifactStore;
 
 fn records(path: &std::path::Path) {

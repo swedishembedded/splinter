@@ -15,7 +15,7 @@
 
 use serde_json::{json, Value};
 
-use crate::scripted_jobs::JobScript;
+use crate::scripted::jobs::JobScript;
 
 /// How a run that watches monitoring records went: the evaluations it took,
 /// the best of them, and where it stopped.

@@ -32,7 +32,7 @@ use std::sync::Mutex;
 use anyhow::{Context as _, Result};
 use serde::{Deserialize, Serialize};
 use serde_json::json;
-use splinter_sdk::model::scripted_endpoint::{Card, ScriptedEndpoint, Seen};
+use splinter_sdk::model::scripted::endpoint::{Card, ScriptedEndpoint, Seen};
 
 /// The model names the endpoint lists, one for each role.
 pub const TEACHER: &str = "scripted/teacher";

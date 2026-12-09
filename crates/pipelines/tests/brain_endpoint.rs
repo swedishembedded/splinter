@@ -30,7 +30,7 @@ use common::gate::fact;
 use common::{config, Scratch};
 use splinter_agent::CancelToken;
 use splinter_core::model_ref::ModelRef;
-use splinter_model::scripted_endpoint::{Card, ScriptedEndpoint, SCRIPTED_KEY};
+use splinter_model::scripted::endpoint::{Card, ScriptedEndpoint, SCRIPTED_KEY};
 use splinter_model::BrainEndpoints;
 use splinter_orchestrator::Context;
 use splinter_pipelines::solving::{solve_tasks, SamplingChoice, SolveRequest};

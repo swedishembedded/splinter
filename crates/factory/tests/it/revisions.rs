@@ -24,7 +24,7 @@ use splinter_core::revision::{
 use splinter_factory::run::{Factory, RunError, Services};
 use splinter_factory::training::{BrainTrainer, Trainer};
 use splinter_model::endpoint::BrainEndpoints;
-use splinter_model::scripted_endpoint::{Card, ScriptedEndpoint, SCRIPTED_KEY};
+use splinter_model::scripted::endpoint::{Card, ScriptedEndpoint, SCRIPTED_KEY};
 
 use crate::factory_run::{decisive, resolved};
 use crate::fakes::{FakeBackend, FakeTrainer, Outcome};

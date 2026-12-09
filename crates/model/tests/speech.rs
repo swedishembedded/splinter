@@ -22,7 +22,7 @@
 
 use splinter_core::speech::{Portrayal, SpeakerProfile, VoiceReference};
 use splinter_model::endpoint::BrainEndpoints;
-use splinter_model::scripted_endpoint::{Card, ScriptedEndpoint, SCRIPTED_KEY};
+use splinter_model::scripted::endpoint::{Card, ScriptedEndpoint, SCRIPTED_KEY};
 use splinter_model::speech::scripted::clip_of;
 use splinter_model::speech::{
     round_trip, BrainRecognizer, BrainSynthesizer, Recognizer, Synthesizer,

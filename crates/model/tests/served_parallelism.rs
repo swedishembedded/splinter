@@ -15,8 +15,8 @@
 
 use splinter_model::consolidate::FullTune;
 use splinter_model::endpoint::TrainSpan;
-use splinter_model::scripted_endpoint::ScriptedEndpoint;
-use splinter_model::scripted_jobs::JobScript;
+use splinter_model::scripted::endpoint::ScriptedEndpoint;
+use splinter_model::scripted::jobs::JobScript;
 use splinter_model::served_train::{
     fine_tune_served, full_fine_tune_served, train_preference_served, Install,
 };

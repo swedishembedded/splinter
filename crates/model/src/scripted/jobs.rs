@@ -41,8 +41,8 @@ use std::time::Duration;
 use serde_json::{json, Value};
 use splinter_core::digest::Digest;
 
-use crate::scripted_endpoint::respond;
-use crate::scripted_monitoring::monitored;
+use crate::scripted::endpoint::respond;
+use crate::scripted::monitoring::monitored;
 
 /// How a scripted training service behaves.
 #[derive(Clone, Debug)]
@@ -75,7 +75,7 @@ pub struct JobScript {
     /// past it is refused (HTTP 429). `None` holds any number.
     pub max_held: Option<usize>,
     /// How a streaming run (a `train` job with a `stream` document) behaves.
-    pub stream: crate::scripted_stream::StreamScript,
+    pub stream: crate::scripted::stream::StreamScript,
     /// The account a job's status carries once it ended, as a brain that
     /// keeps one reports it; `None` reports none.
     pub account: Option<Value>,
@@ -106,7 +106,7 @@ impl JobScript {
             refuse_records_containing: None,
             parallel: None,
             max_held: None,
-            stream: crate::scripted_stream::StreamScript::default(),
+            stream: crate::scripted::stream::StreamScript::default(),
             account: None,
             reads_text: true,
             validation_losses: Vec::new(),
@@ -142,7 +142,7 @@ pub struct Jobs {
     runs: Mutex<std::collections::BTreeMap<String, (String, Value)>>,
     trained: AtomicUsize,
     /// The streaming runs.
-    pub stream_runs: crate::scripted_stream::Streams,
+    pub stream_runs: crate::scripted::stream::Streams,
 }
 
 impl Jobs {
@@ -236,7 +236,7 @@ pub(crate) fn route(
         return false;
     };
     if request_line.contains(&format!("/v1/jobs/{JOB_ID}/"))
-        && crate::scripted_stream::route(
+        && crate::scripted::stream::route(
             stream,
             &jobs.stream_runs,
             &script.stream,
@@ -382,7 +382,7 @@ fn create(stream: &mut TcpStream, jobs: &Jobs, script: &JobScript, body: &[u8]) 
         return;
     }
     if action == "train" && params["stream"].is_string() {
-        match crate::scripted_stream::create(&jobs.stream_runs, &script.stream, &params) {
+        match crate::scripted::stream::create(&jobs.stream_runs, &script.stream, &params) {
             Ok(_) => {
                 jobs.created.lock().unwrap().push(params);
                 jobs.actions.lock().unwrap().push(action);
@@ -393,10 +393,10 @@ fn create(stream: &mut TcpStream, jobs: &Jobs, script: &JobScript, body: &[u8]) 
                     &json!({"id": JOB_ID, "status": "running"}).to_string(),
                 );
             }
-            Err(crate::scripted_stream::NotCreated::Invalid(why)) => {
+            Err(crate::scripted::stream::NotCreated::Invalid(why)) => {
                 error(stream, "400 Bad Request", &format!("train: {why}"));
             }
-            Err(crate::scripted_stream::NotCreated::Busy(why)) => {
+            Err(crate::scripted::stream::NotCreated::Busy(why)) => {
                 error(stream, "429 Too Many Requests", &format!("train: {why}"));
             }
         }
@@ -470,7 +470,7 @@ fn create(stream: &mut TcpStream, jobs: &Jobs, script: &JobScript, body: &[u8]) 
             );
             return;
         }
-        (None, "check_dataset") => (Vec::new(), crate::scripted_check::check(script, &params)),
+        (None, "check_dataset") => (Vec::new(), crate::scripted::check::check(script, &params)),
         (None, "full_train" | "merge" | "speech_sft") => checkpoint(script, &action, &params),
         (None, _) => {
             jobs.trained.fetch_add(1, Ordering::SeqCst);
@@ -562,10 +562,10 @@ fn train(script: &JobScript, params: &Value) -> (Vec<(u64, String, Value)>, Valu
         report["parallel"] = parallel.clone();
     }
     if dpo {
-        crate::scripted_monitoring::preference_fields(&mut report, params);
+        crate::scripted::monitoring::preference_fields(&mut report, params);
     }
     if kto {
-        crate::scripted_monitoring::feedback_fields(&mut report, params);
+        crate::scripted::monitoring::feedback_fields(&mut report, params);
     }
     (frames, report)
 }

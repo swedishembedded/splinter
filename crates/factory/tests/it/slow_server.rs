@@ -21,7 +21,7 @@ use serde_json::json;
 use splinter_agent::proposer::SvenProposer;
 use splinter_agent::solve::Model;
 use splinter_knowledge::tasks::propose::{ProposalRequest, Proposed, TaskProposer};
-use splinter_model::scripted_endpoint::{Card, ScriptedEndpoint, SCRIPTED_KEY};
+use splinter_model::scripted::endpoint::{Card, ScriptedEndpoint, SCRIPTED_KEY};
 use splinter_model::selection::{ModelSelection, RemoteModel};
 
 /// The longest a response may take to start.

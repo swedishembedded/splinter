@@ -31,8 +31,8 @@ use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
-pub use crate::scripted_sse::CHARS_PER_CAPPED_TOKEN;
-use crate::scripted_sse::{stream_over, usage_chunk};
+pub use crate::scripted::sse::CHARS_PER_CAPPED_TOKEN;
+use crate::scripted::sse::{stream_over, usage_chunk};
 
 /// The key a scripted endpoint accepts.
 pub const SCRIPTED_KEY: &str = "sk-scripted";
@@ -111,7 +111,7 @@ struct Shared {
     cut_at_cap: AtomicBool,
     reasons: AtomicBool,
     reply: Mutex<Arc<Reply>>,
-    jobs: crate::scripted_jobs::Jobs,
+    jobs: crate::scripted::jobs::Jobs,
     in_flight: AtomicUsize,
     peak: AtomicUsize,
     seen: Mutex<Vec<Seen>>,
@@ -159,7 +159,7 @@ impl ScriptedEndpoint {
             cut_at_cap: AtomicBool::new(false),
             reasons: AtomicBool::new(false),
             reply: Mutex::new(Arc::new(|_: &Seen| "an answer".to_string())),
-            jobs: crate::scripted_jobs::Jobs::default(),
+            jobs: crate::scripted::jobs::Jobs::default(),
             in_flight: AtomicUsize::new(0),
             peak: AtomicUsize::new(0),
             seen: Mutex::new(Vec::new()),
@@ -282,14 +282,14 @@ impl ScriptedEndpoint {
     /// Serves training jobs as `script` says (`POST /v1/jobs` and the rest of
     /// brain's job routes), over the artifact store the script names.
     #[must_use]
-    pub fn with_training(self, script: crate::scripted_jobs::JobScript) -> Self {
+    pub fn with_training(self, script: crate::scripted::jobs::JobScript) -> Self {
         *self.shared.jobs.script.lock().unwrap() = Some(script);
         self
     }
 
     /// What the training service saw.
     #[must_use]
-    pub fn jobs(&self) -> &crate::scripted_jobs::Jobs {
+    pub fn jobs(&self) -> &crate::scripted::jobs::Jobs {
         &self.shared.jobs
     }
 
@@ -441,7 +441,7 @@ fn serve_one(stream: &mut TcpStream, shared: &Shared) -> bool {
         let _ = respond(stream, "401 Unauthorized", "application/json", "{}");
         return false;
     }
-    if crate::scripted_jobs::route(stream, &shared.jobs, &request_line, last_event_id, &body) {
+    if crate::scripted::jobs::route(stream, &shared.jobs, &request_line, last_event_id, &body) {
         return idle_close.is_some();
     }
     if request_line.starts_with("GET /v1/models") {

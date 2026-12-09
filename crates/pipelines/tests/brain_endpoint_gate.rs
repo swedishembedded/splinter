@@ -21,7 +21,7 @@ use std::time::Duration;
 
 use common::{config, Scratch};
 use splinter_agent::CancelToken;
-use splinter_model::scripted_endpoint::{Card, ScriptedEndpoint, SCRIPTED_KEY};
+use splinter_model::scripted::endpoint::{Card, ScriptedEndpoint, SCRIPTED_KEY};
 use splinter_model::BrainEndpoints;
 use splinter_orchestrator::Context;
 

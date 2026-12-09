@@ -24,7 +24,7 @@ use splinter_core::source::{CapturedSource, Origin, PartContent};
 use splinter_knowledge::source_text::SourceText;
 use splinter_knowledge::tasks::catalogue_file::parse;
 use splinter_knowledge::tasks::{GenerationPolicy, ModelTaskGenerator};
-use splinter_model::scripted_endpoint::{Card, ScriptedEndpoint, Seen, SCRIPTED_KEY};
+use splinter_model::scripted::endpoint::{Card, ScriptedEndpoint, Seen, SCRIPTED_KEY};
 use splinter_model::selection::{ModelSelection, RemoteModel};
 use splinter_store::sources::SourceStore;
 use splinter_store::StateRoot;

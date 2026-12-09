@@ -64,17 +64,7 @@ pub mod report;
 pub mod revision;
 pub mod scratch;
 #[cfg(feature = "scripted")]
-mod scripted_check;
-#[cfg(feature = "scripted")]
-pub mod scripted_endpoint;
-#[cfg(feature = "scripted")]
-pub mod scripted_jobs;
-#[cfg(feature = "scripted")]
-mod scripted_monitoring;
-#[cfg(feature = "scripted")]
-mod scripted_sse;
-#[cfg(feature = "scripted")]
-pub mod scripted_stream;
+pub mod scripted;
 pub mod seed;
 pub mod selection;
 pub mod served_train;
