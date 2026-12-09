@@ -51,23 +51,21 @@ pub struct SourceIdentity {
 impl SourceIdentity {
     /// `origin`'s identity for its part `part`, whose text is `text` of
     /// media type `media_type`.
+    ///
+    /// The name is the origin's [`Origin::locator`], except that a path is
+    /// cut to its last component: a model is shown what the source is
+    /// called, never where it lies on the machine that captured it, and a
+    /// file name says the first without the second.
     #[must_use]
     pub fn of(origin: &Origin, part: &str, text: &str, media_type: &str) -> Self {
-        let file_name = |path: &str| {
-            std::path::Path::new(path)
-                .file_name()
-                .map_or_else(|| path.to_string(), |n| n.to_string_lossy().into_owned())
-        };
+        let located = origin.locator();
         let (name, version) = match origin {
-            Origin::Document { path } => (file_name(path), None),
-            Origin::Repository { path, revision, .. } => (
-                file_name(path),
+            Origin::Document { .. } => (file_name(&located), None),
+            Origin::Repository { revision, .. } => (
+                file_name(&located),
                 revision.as_ref().and_then(|r| r.commit.clone()),
             ),
-            Origin::Command { argv, .. } => (argv.join(" "), None),
-            Origin::Session {
-                session_id, agent, ..
-            } => (session_id.clone().unwrap_or_else(|| agent.clone()), None),
+            Origin::Command { .. } | Origin::Session { .. } => (located, None),
         };
         Self {
             kind: origin.kind(),
@@ -110,6 +108,13 @@ impl SourceIdentity {
             ])
             .flatten()
     }
+}
+
+/// The last component of `path`; `path` itself when it has none.
+fn file_name(path: &str) -> String {
+    std::path::Path::new(path)
+        .file_name()
+        .map_or_else(|| path.to_string(), |n| n.to_string_lossy().into_owned())
 }
 
 /// Why a part could not be read as text.

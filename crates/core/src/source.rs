@@ -216,6 +216,20 @@ impl Origin {
             Self::Command { .. } => "command",
         }
     }
+
+    /// Where the source came from, in full: a document's or a tree's
+    /// absolute path, the command line that was run, or the session's own
+    /// id (its agent's name and version when it states none).
+    #[must_use]
+    pub fn locator(&self) -> String {
+        match self {
+            Self::Document { path } | Self::Repository { path, .. } => path.clone(),
+            Self::Command { argv, .. } => argv.join(" "),
+            Self::Session {
+                session_id, agent, ..
+            } => session_id.clone().unwrap_or_else(|| agent.clone()),
+        }
+    }
 }
 
 /// A source: where it came from, when, and its parts.

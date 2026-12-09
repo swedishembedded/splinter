@@ -14,7 +14,6 @@
 use splinter_core::annotation::{AnnotationBody, Outcome, RelationKind};
 use splinter_core::claim::Ruling;
 use splinter_core::experience::{Environment, Experience, Span, Task};
-use splinter_core::source::Origin;
 use splinter_store::experiences::StoreError;
 use splinter_store::sources::SourceStore;
 
@@ -63,13 +62,7 @@ fn sources(ctx: &Context, graph: &mut Graph) -> Result<(), OrchestratorError> {
     let store = ctx.sources();
     for id in store.list()? {
         let source = store.get_source(&id)?;
-        let origin = match &source.origin {
-            Origin::Document { path } | Origin::Repository { path, .. } => path.clone(),
-            Origin::Command { argv, .. } => argv.join(" "),
-            Origin::Session {
-                session_id, agent, ..
-            } => session_id.clone().unwrap_or_else(|| agent.clone()),
-        };
+        let origin = source.origin.locator();
         graph.record(
             id.as_str(),
             NodeKind::Source,
