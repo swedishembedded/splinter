@@ -453,11 +453,6 @@ why = "the workspace names its host implementation (WorkspaceHost), which works 
 
 [[allow.module_cycle]]
 crate = "splinter-data"
-modules = ["overlap", "split"]
-why = "a split refuses the leakage overlap measures, and overlap reports in the split's terms (DataSplit, Part, LeakageError)"
-
-[[allow.module_cycle]]
-crate = "splinter-data"
 modules = ["projection", "views"]
 why = "each view implements projection's Projection, and projection takes the views' Objective and options and fails with their ViewError"
 

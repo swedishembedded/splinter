@@ -48,7 +48,9 @@ use thiserror::Error;
 
 use crate::partition::{partition, Partition, PartitionError, PartitionSpec, Unit};
 
-pub use crate::overlap::{content_overlaps, Overlap, OverlapRule};
+mod overlap;
+
+pub use overlap::{content_overlaps, Overlap, OverlapRule};
 
 /// A part of a split.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]

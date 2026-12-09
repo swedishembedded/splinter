@@ -61,8 +61,9 @@
 //! pinned by digest before anything trains. [`split`] adds the temporal and
 //! leave-one-source-out splits and the leakage gates a split passes: no group
 //! in two parts, a held-out source held out whole, nothing after a cutoff in
-//! training, nothing fitted outside the training units; [`overlap`] finds
-//! records of different parts that repeat each other's content.
+//! training, nothing fitted outside the training units, and
+//! [`split::content_overlaps`] finds records of different parts that repeat
+//! each other's content.
 //! [`timeline_dataset`]
 //! projects longitudinal episodes (kept by `splinter-store`) into
 //! participant-safe `timeline-v1` records at a prediction point and writes
@@ -85,7 +86,6 @@ pub mod images;
 pub mod load;
 mod markers;
 pub mod observed;
-pub mod overlap;
 pub mod partition;
 pub mod pii;
 pub mod process;

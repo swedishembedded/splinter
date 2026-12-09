@@ -680,7 +680,7 @@ capabilities:
 - id: DATA-OVERLAP-DEDUP
   crate: splinter-data
   entry: content_overlaps / DataSplit::verify_no_overlap / without_overlaps
-  source: crates/data/src/overlap.rs
+  source: crates/data/src/split/overlap.rs
   contract: Records in different parts whose feature-set Jaccard >= min_similarity are reported; records with < min_features
     features are never compared; without_overlaps drops the lower-part unit of each pair.
   tests:

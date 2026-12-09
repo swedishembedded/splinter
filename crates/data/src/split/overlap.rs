@@ -19,7 +19,7 @@
 
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 
-use crate::split::{DataSplit, LeakageError, Part};
+use super::{DataSplit, LeakageError, Part};
 
 /// How alike two records of different parts must be to count as repeating
 /// each other.

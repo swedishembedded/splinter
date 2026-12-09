@@ -191,7 +191,7 @@ gaps:
   resolution: an unknown side or a record that is not a JSON object is refused (ViewError::MalformedRecord) (472ce51b)
 - id: G-DC-17
   source_id: F17
-  where: crates/data/src/overlap.rs:58-70
+  where: crates/data/src/split/overlap.rs:58-70
   what: content_overlaps compares only records with >= min_features features; shorter records are never compared; the leakage
     gate therefore fails open for short records and verify_no_overlap returns Ok. Short test records that duplicate training
     records are not reported; no counter of 'too small to compare' exposed to the caller (test records_in_the_same_part_may_repeat...
