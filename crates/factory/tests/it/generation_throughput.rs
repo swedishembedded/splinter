@@ -195,8 +195,11 @@ stages:
     inputs: { documents: [$item] }
     with: { model: teacher, catalogue: catalogues/plant.yaml }
 ";
+    // The ceiling only bounds how long a controller that asks one item at a
+    // time takes to fail: the requests of a correct one meet as soon as the
+    // second item reaches the server, however loaded the machine is.
     let server = Arc::new(Pausing {
-        hold: Duration::from_secs(30),
+        hold: Duration::from_secs(600),
         meet: Some(2),
         then: None,
         asked: AtomicUsize::new(0),
