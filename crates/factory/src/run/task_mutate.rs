@@ -39,7 +39,7 @@ use splinter_knowledge::tasks::workspace::{
 };
 use splinter_sandbox::limits::{process_workspace_limits, WORKSPACE_OUTPUT_CAP_BYTES};
 use splinter_sandbox::process::DEFAULT_SEARCH_PATH;
-use splinter_sandbox::workspace_host::WorkspaceHost;
+use splinter_sandbox::workspace::WorkspaceHost;
 use splinter_sandbox::ProcessSandbox;
 use splinter_store::artifacts::ArtifactStore;
 use splinter_store::factory::products::Staging;

@@ -31,7 +31,10 @@ use serde::{Deserialize, Serialize};
 use splinter_core::digest::Digest;
 
 use crate::backend::{CodeResult, CommandCall, Sandbox, SandboxError};
-use crate::workspace_host::WorkspaceHost;
+
+mod host;
+
+pub use host::WorkspaceHost;
 
 /// The paths a diff leaves out unless the caller says otherwise: sven's own
 /// working directory (its audit log and logs, written into the project

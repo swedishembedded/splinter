@@ -5252,7 +5252,7 @@ capabilities:
 - id: SBX-WORKSPACE
   crate: sandbox
   entry: WorkspaceEnvironment (snapshot, materialize, diff_since, apply)
-  source: crates/sandbox/src/workspace.rs; crates/sandbox/src/workspace_host.rs:WorkspaceHost::snapshot/import/diff/apply
+  source: crates/sandbox/src/workspace.rs; crates/sandbox/src/workspace/host.rs:WorkspaceHost::snapshot/import/diff/apply
   contract: A source tree pinned by the digest of its archive is laid out byte for byte, an archive other than the snapshot's
     is refused, what a solver changed is read back from git as a patch (ignore rules and nested repositories neutralised),
     and a patch that does not apply changes nothing.

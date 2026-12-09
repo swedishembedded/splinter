@@ -486,11 +486,6 @@ modules = ["error", "experiences", "projection", "tasks", "workspace"]
 why = "every store fails with the one StoreError, whose UnknownSet and UnknownTaskSet variants name the experience and task stores' own set ids (SetId, TaskSetId)"
 
 [[allow.module_cycle]]
-crate = "splinter-sandbox"
-modules = ["workspace", "workspace_host"]
-why = "the workspace names its host implementation (WorkspaceHost), which works on the workspace's Baseline, Patch and TreeSnapshot"
-
-[[allow.module_cycle]]
 crate = "splinter-data"
 modules = ["projection", "views"]
 why = "the projection report states each view's own policy (FeedbackBalance, PairingPolicy, and the reward shaping's AdvantageKind, Overlong, PartialCredit, GroupReport), and every view implements Projection and Provenance"

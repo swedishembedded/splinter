@@ -25,10 +25,10 @@ use std::time::Duration;
 
 use splinter_core::digest::Digest;
 
+use super::{Baseline, Patch, TreeSnapshot};
 use crate::backend::{io, SandboxError};
 use crate::process::{run, ProcessOutput, ProcessSpec};
 use crate::runtime::{resolve_on_host, ResolvedRuntime, RuntimeSpec};
-use crate::workspace::{Baseline, Patch, TreeSnapshot};
 
 /// The author and committer of the baseline commit.
 const IDENTITY_NAME: &str = "splinter";

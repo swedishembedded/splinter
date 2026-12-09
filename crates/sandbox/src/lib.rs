@@ -29,7 +29,7 @@
 //! * [`container`] - [`ContainerSandbox`]: a fresh container of an image
 //!   pinned by digest, no network, read-only root
 //!   (`isolation: "container"`).
-//! * [`workspace`] and [`workspace_host`] - [`WorkspaceEnvironment`]: a
+//! * [`workspace`] - [`WorkspaceEnvironment`] and [`WorkspaceHost`]: a
 //!   source tree pinned by the digest of its archive, laid out byte for
 //!   byte, commands run in it, and what a solver changed read back from git
 //!   as a patch.
@@ -58,7 +58,6 @@ pub mod scratch;
 pub mod seccomp;
 pub mod step;
 pub mod workspace;
-pub mod workspace_host;
 
 pub use backend::{
     Backend, CodeCall, CodeResult, CommandCall, Isolation, Sandbox, SandboxError, SandboxSpec,
@@ -69,5 +68,5 @@ pub use environment::{ResolvedEnvironment, RuntimeEnvironment};
 pub use host::ProcessSandbox;
 pub use limits::Limits;
 pub use runtime::{Guard, ResolvedRuntime, RuntimeError, RuntimeRegistry, RuntimeSpec};
+pub use workspace::WorkspaceHost;
 pub use workspace::{Baseline, Patch, TreeSnapshot, WorkspaceEnvironment};
-pub use workspace_host::WorkspaceHost;
