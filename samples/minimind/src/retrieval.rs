@@ -24,9 +24,9 @@ use serde_json::json;
 use splinter_sdk::model::scratch::Checkpoint;
 use splinter_sdk::vocabulary::rng::SplitMix64;
 
+use crate::phrasing::word;
 use crate::recipe;
 use crate::stages::Run;
-use crate::world::word;
 
 /// A world constant: the stream the probe's prompts are drawn from.
 const SALT: u64 = 0x7265_7472_6965_7665;

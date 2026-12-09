@@ -14,7 +14,9 @@ use splinter_sdk::vocabulary::rng::SplitMix64;
 
 use crate::formats::{Format, HELD_OUT, TRAINING_EXTENSIONS};
 use crate::phrasing::pick;
-use crate::skills::ANSWER_FILE;
+
+/// The file a request most often asks the answer to be written to.
+pub const ANSWER_FILE: &str = "answer.txt";
 
 /// A name for a file, a directory, a key or a helper: a made-up word of
 /// `syllables` syllables, a run of random letters about as long, or a word
@@ -25,7 +27,7 @@ use crate::skills::ANSWER_FILE;
 pub fn name(rng: &mut SplitMix64, syllables: usize, lexicon: &[String]) -> String {
     let kinds = if lexicon.is_empty() { 2 } else { 3 };
     match rng.below(kinds) {
-        0 => return crate::world::word(rng, syllables).to_lowercase(),
+        0 => return crate::phrasing::word(rng, syllables).to_lowercase(),
         2 => return lexicon[rng.below(lexicon.len())].clone(),
         _ => {}
     }

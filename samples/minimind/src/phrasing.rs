@@ -14,6 +14,9 @@
 //! a disjoint one for the held-out probe. The held-out probe then measures
 //! whether the model reads wording it never saw, not just new combinations
 //! of words it did.
+//!
+//! [`word`] makes the pronounceable words no vocabulary holds: the world's
+//! names, a workspace's names and a garbled request's replacements.
 
 use splinter_sdk::vocabulary::rng::SplitMix64;
 
@@ -144,6 +147,23 @@ pub const HELD_OUT: Words = Words {
     follow: &["chase", "pursue"],
 };
 
+const ONSETS: &[&str] = &[
+    "b", "d", "f", "g", "k", "l", "m", "n", "p", "r", "s", "t", "v", "z", "br", "st", "tr", "gl",
+];
+const VOWELS: &[&str] = &["a", "e", "i", "o", "u", "ai", "ou"];
+const CODAS: &[&str] = &["", "n", "r", "l", "s", "m", "th"];
+
+/// A pronounceable made-up word.
+pub fn word(rng: &mut SplitMix64, syllables: usize) -> String {
+    let mut w = String::new();
+    for _ in 0..syllables {
+        w.push_str(rng.pick(ONSETS).copied().unwrap_or("b"));
+        w.push_str(rng.pick(VOWELS).copied().unwrap_or("a"));
+        w.push_str(rng.pick(CODAS).copied().unwrap_or(""));
+    }
+    capital(&w)
+}
+
 /// One of `items`.
 pub fn pick<'a>(rng: &mut SplitMix64, items: &[&'a str]) -> &'a str {
     items[rng.below(items.len())]
@@ -225,7 +245,7 @@ pub fn garble(rng: &mut SplitMix64, request: &str) -> String {
     let flush = |word: &mut String, out: &mut String, rng: &mut SplitMix64| {
         let lower = word.to_lowercase();
         if vocabulary.contains(&lower) && rng.coin() {
-            let made = crate::world::word(rng, 2).to_lowercase();
+            let made = self::word(rng, 2).to_lowercase();
             if word.starts_with(|c: char| c.is_uppercase()) {
                 out.push_str(&capital(&made));
             } else {

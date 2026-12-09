@@ -115,14 +115,14 @@ mod tests {
             recall: 4,
         };
         let template = Template::default();
-        let tools = crate::collect::tool_sigs();
+        let tools = crate::runtime::tool_sigs();
         let docs = crate::world::corpus(
             seed,
             &size,
             &template,
             &tools,
             "system",
-            &crate::world::time_notice(780),
+            &crate::runtime::time_notice(780),
             &[],
         );
         let scratch = tempfile::tempdir().unwrap_or_else(|e| panic!("{e}"));
@@ -133,7 +133,7 @@ mod tests {
                 &template,
                 &tools,
                 "system",
-                &crate::world::time_notice(780),
+                &crate::runtime::time_notice(780),
                 &scratch.path().join("w"),
             )
             .unwrap_or_else(|e| panic!("{e}"));

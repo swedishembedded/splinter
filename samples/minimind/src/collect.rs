@@ -46,7 +46,6 @@ use crate::expert;
 use crate::recipe;
 use crate::stages::{reset, write, Run};
 use crate::tasks::{self, Instance, Split};
-use crate::template::ToolSig;
 
 /// The model id the expert answers as.
 pub const EXPERT_MODEL: &str = "minimind-expert";
@@ -64,21 +63,6 @@ pub enum Actor {
         /// The checkpoint's digest.
         digest: Digest,
     },
-}
-
-/// The tools as the pretraining conversations list them: sven's names, with
-/// the arguments the episodes use, in the order its requests offer them.
-#[must_use]
-pub fn tool_sigs() -> Vec<ToolSig> {
-    let sig = |name: &str, params: &[&str]| ToolSig {
-        name: name.into(),
-        params: params.iter().map(|p| (*p).to_string()).collect(),
-    };
-    vec![
-        sig("read_file", &["path"]),
-        sig("shell", &["shell_command"]),
-        sig("write_file", &["path", "text"]),
-    ]
 }
 
 /// Whether an agent run failed because the conversation no longer fits the

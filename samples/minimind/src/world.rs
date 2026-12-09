@@ -19,13 +19,10 @@ use serde::Serialize;
 use splinter_sdk::vocabulary::rng::SplitMix64;
 
 use crate::config::WorldSize;
+use crate::phrasing::word;
+use crate::runtime::with_time_notice;
 use crate::template::{to_json, Call, Template, ToolSig, Turn};
 
-const ONSETS: &[&str] = &[
-    "b", "d", "f", "g", "k", "l", "m", "n", "p", "r", "s", "t", "v", "z", "br", "st", "tr", "gl",
-];
-const VOWELS: &[&str] = &["a", "e", "i", "o", "u", "ai", "ou"];
-const CODAS: &[&str] = &["", "n", "r", "l", "s", "m", "th"];
 const TRADES: &[&str] = &[
     "baker", "smith", "weaver", "miller", "potter", "fisher", "carter", "brewer",
 ];
@@ -49,23 +46,6 @@ pub struct Document {
     pub kind: &'static str,
     /// The text.
     pub text: String,
-}
-
-/// A pronounceable made-up word.
-pub fn word(rng: &mut SplitMix64, syllables: usize) -> String {
-    let mut w = String::new();
-    for _ in 0..syllables {
-        w.push_str(rng.pick(ONSETS).copied().unwrap_or("b"));
-        w.push_str(rng.pick(VOWELS).copied().unwrap_or("a"));
-        w.push_str(rng.pick(CODAS).copied().unwrap_or(""));
-    }
-    capitalise(&w)
-}
-
-fn capitalise(w: &str) -> String {
-    let mut c = w.chars();
-    c.next()
-        .map_or_else(String::new, |f| f.to_uppercase().chain(c).collect())
 }
 
 fn pick<'a>(rng: &mut SplitMix64, items: &[&'a str]) -> &'a str {
@@ -280,57 +260,6 @@ fn recall(rng: &mut SplitMix64, template: &Template, lexicon: &[String]) -> Docu
     Document {
         kind: "recall",
         text,
-    }
-}
-
-/// A shell command's result as the agent's shell tool returns it: the
-/// output, then its status line (the duration as a record states it).
-#[must_use]
-pub fn shell_result(stdout: &str, exit: i32) -> String {
-    let status = format!("Exit: {exit} | Duration: 0.0s");
-    let stdout = stdout.trim_end();
-    if stdout.is_empty() {
-        status
-    } else {
-        format!("{stdout}\n\n{status}")
-    }
-}
-
-/// The line the agent runtime ends the task and every tool result with when
-/// a run has `deadline_secs` (sven's wording, at the start of the run: a
-/// small model's episode ends within its first minute), or nothing for a
-/// run without a deadline.
-#[must_use]
-pub fn time_notice(deadline_secs: u64) -> String {
-    if deadline_secs == 0 {
-        return String::new();
-    }
-    let total = deadline_secs.div_ceil(60);
-    format!("{TIME_PREFIX}0 of {total} min used, {total} min left{TIME_SUFFIX}")
-}
-
-const TIME_PREFIX: &str = "Time: ";
-const TIME_SUFFIX: &str = "; leave time to verify and finish.";
-const TIME_SEPARATOR: &str = "\n\n";
-
-/// `text` with `notice` appended as the runtime appends it; `text` itself
-/// for no notice.
-#[must_use]
-pub fn with_time_notice(text: &str, notice: &str) -> String {
-    if notice.is_empty() {
-        text.to_string()
-    } else {
-        format!("{text}{TIME_SEPARATOR}{notice}")
-    }
-}
-
-/// `text` without the time notice the runtime appended, as the tool or the
-/// person wrote it; `text` itself when it ends with none.
-#[must_use]
-pub fn without_time_notice(text: &str) -> &str {
-    match text.rsplit_once(TIME_SEPARATOR) {
-        Some((head, line)) if line.starts_with(TIME_PREFIX) && line.ends_with(TIME_SUFFIX) => head,
-        _ => text,
     }
 }
 

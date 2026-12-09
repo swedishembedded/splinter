@@ -62,7 +62,7 @@ fn tool_results(messages: &[Value]) -> Vec<String> {
     messages
         .iter()
         .filter(|m| m["role"] == "tool")
-        .map(|m| crate::world::without_time_notice(&content_text(&m["content"])).to_string())
+        .map(|m| crate::runtime::without_time_notice(&content_text(&m["content"])).to_string())
         .collect()
 }
 
@@ -368,7 +368,7 @@ pub fn execute(ws: &std::path::Path, tool: &str, arguments: &Value) -> anyhow::R
                 .arg(arg("shell_command"))
                 .current_dir(ws)
                 .output()?;
-            crate::world::shell_result(
+            crate::runtime::shell_result(
                 &String::from_utf8_lossy(&out.stdout),
                 out.status.code().unwrap_or(-1),
             )
@@ -380,7 +380,7 @@ pub fn execute(ws: &std::path::Path, tool: &str, arguments: &Value) -> anyhow::R
 /// outside an episode.
 #[must_use]
 pub fn wire_tools() -> Vec<Value> {
-    crate::collect::tool_sigs()
+    crate::runtime::tool_sigs()
         .iter()
         .map(|t| {
             let props: serde_json::Map<String, Value> = t.params.iter().map(|p| (p.clone(), serde_json::json!({}))).collect();

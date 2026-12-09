@@ -280,7 +280,7 @@ impl<'a> Run<'a> {
             "world": self.config.world,
             "template": self.template,
             "system": splinter_sdk::agent::sven::config::compact_profile::SYSTEM_PROMPT,
-            "tools": crate::collect::tool_sigs(),
+            "tools": crate::runtime::tool_sigs(),
             "deadline_secs": self.config.agent.deadline_secs,
         });
         let key = self.key(&slice, "world", &inputs, recipe::WORLD, &[]);
@@ -291,11 +291,11 @@ impl<'a> Run<'a> {
             .map(|f| (f.name.clone(), f.separator.clone()))
             .collect();
         self.unit("world", &key, |run, _| {
-            let tools = crate::collect::tool_sigs();
+            let tools = crate::runtime::tool_sigs();
             let system = splinter_sdk::agent::sven::config::compact_profile::SYSTEM_PROMPT;
             // Every agent-shaped document ends its request and tool results
             // as an episode under the agent's deadline does.
-            let notice = world::time_notice(run.config.agent.deadline_secs);
+            let notice = crate::runtime::time_notice(run.config.agent.deadline_secs);
             let mut docs = world::corpus(run.seed, &run.config.world, &run.template, &tools, system, &notice, &run.lexicon);
             let scratch = run.scratch.path("world");
             for instance in tasks::instances_named(run.seed, Split::World, run.config.world.trajectories, &run.lexicon) {

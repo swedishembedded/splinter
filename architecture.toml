@@ -673,5 +673,5 @@ why = "freeze takes its seed from freeze_seed (partition_seed), which reads an o
 
 [[allow.module_cycle]]
 crate = "splinter-minimind"
-modules = ["admission", "collect", "expert", "naming", "pack", "phrasing", "report", "sequence", "skills", "stages", "tasks", "teacher", "world"]
-why = "the sample's stages, world, teacher, tasks and collection call one another's helpers; it is one program split by size"
+modules = ["collect", "pack", "report", "sequence", "stages", "teacher"]
+why = "the stage list (stages::run_all over one Run) calls each stage's module, and every stage reads and writes its run directory through that Run and its file helpers (Run, write, reset)"

@@ -12,7 +12,8 @@
 //! What is specific to this sample lives here: the configuration and its
 //! profiles ([`config`]), the synthetic world ([`world`]), the training
 //! task families and their verifier ([`tasks`]), the deterministic expert
-//! ([`expert`]), the model's chat template ([`template`]), the stage list
+//! ([`expert`]), what the agent runtime puts in a conversation ([`runtime`]),
+//! the model's chat template ([`template`]), the stage list
 //! ([`stages`], [`collect`], [`experience`]) with what their keys depend on ([`recipe`]), the
 //! terminal's panels ([`panel`]) and the report ([`report`]). Everything generic
 //! is Splinter's: the stage ledger (`store::stage_ledger`), sven episodes in
@@ -35,6 +36,7 @@ pub mod phrasing;
 pub mod recipe;
 pub mod report;
 pub mod retrieval;
+pub mod runtime;
 pub mod scratch;
 pub mod sequence;
 pub mod skills;

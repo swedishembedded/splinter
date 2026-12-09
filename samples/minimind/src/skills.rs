@@ -24,12 +24,9 @@ use serde::{Deserialize, Serialize};
 use splinter_sdk::vocabulary::rng::SplitMix64;
 
 use crate::formats::{Format, HELD_OUT, TRAINING};
-pub use crate::naming::{answer_file, data_path, name};
+pub use crate::naming::{answer_file, data_path, name, ANSWER_FILE};
 use crate::naming::{any_value, clashes, mention, names, number, word};
 use crate::phrasing::{alone, of, pick, with_answer};
-
-/// The file a request most often asks the answer to be written to.
-pub const ANSWER_FILE: &str = "answer.txt";
 
 /// A skill.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
