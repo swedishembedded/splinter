@@ -475,11 +475,6 @@ status = "commands"
 # what one side needs to the module that owns it.
 
 [[allow.module_cycle]]
-crate = "splinter-core"
-modules = ["annotation", "outcome"]
-why = "an annotation can carry an attempt report (AttemptReport), and the report records the strength of the verdict that graded it (annotation::Strength)"
-
-[[allow.module_cycle]]
 crate = "splinter-expdb"
 modules = ["analyze", "blob", "database", "format", "index", "manifest", "model", "timeline"]
 why = "the database's layers reach each other both ways: a manifest snapshot holds the index's cache and the blob store, the index reads segments, blobs, analyses and timelines, and the record model names blobs (BlobRef, BlobStore)"

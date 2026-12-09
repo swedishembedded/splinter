@@ -33,10 +33,9 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use serde::Serialize;
-use splinter_core::annotation::Annotation;
+use splinter_core::annotation::{Annotation, FailureClass};
 use splinter_core::digest::Digest;
 use splinter_core::experience::Experience;
-use splinter_core::outcome::FailureClass;
 use splinter_core::rng::Seed;
 use splinter_eval::competence::{competence, outcome_of, Attempt, Competence};
 use splinter_eval::paired::{by_cluster, PairedOutcome};

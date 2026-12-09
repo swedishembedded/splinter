@@ -669,7 +669,7 @@ fn a_constraint_vetoes_but_never_establishes() {
 /// the verdicts and take no part in the decision.
 #[test]
 fn an_attempt_report_is_kept_beside_the_verdicts_and_decides_nothing() {
-    use splinter_core::outcome::AttemptReport;
+    use splinter_core::annotation::AttemptReport;
     let scratch = Scratch::new("attempt-report");
     let store = scratch.store();
     let id = store.put(&experience("quick brown fox")).unwrap();

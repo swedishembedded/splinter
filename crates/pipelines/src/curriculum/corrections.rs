@@ -40,11 +40,10 @@ use splinter_agent::correction::{continue_attempt, CorrectionError, CorrectionRe
 use splinter_agent::solve::SolveOptions;
 use splinter_agent::work::WorkProtocol;
 use splinter_agent::CancelToken;
-use splinter_core::annotation::{AnnotationBody, Outcome, Strength};
+use splinter_core::annotation::{AnnotationBody, AttemptReport, FailureClass, Outcome, Strength};
 use splinter_core::digest::Digest;
 use splinter_core::experience::{Environment, ExperienceId, Provenance, Task};
 use splinter_core::model_ref::ModelRef;
-use splinter_core::outcome::{AttemptReport, FailureClass};
 use splinter_sandbox::ResolvedEnvironment;
 use splinter_store::experiences::{ExperienceSet, SetId};
 

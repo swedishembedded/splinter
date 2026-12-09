@@ -43,8 +43,8 @@ use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
+use splinter_core::annotation::Attribution;
 use splinter_core::digest::Digest;
-use splinter_core::outcome::Attribution;
 use splinter_eval::campaign::pass_rate::PassRates;
 use splinter_orchestrator::context::Context;
 use splinter_orchestrator::error::OrchestratorError;

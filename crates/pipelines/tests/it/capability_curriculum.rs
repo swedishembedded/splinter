@@ -23,7 +23,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 use serde_json::{json, Value};
-use splinter_core::outcome::FailureClass;
+use splinter_core::annotation::FailureClass;
 use splinter_eval::campaign::pass_rate::PassRates;
 use splinter_pipelines::bench::artifact::sha256_hex;
 use splinter_pipelines::bench::capabilities::{capability_report, CapabilityRequest};

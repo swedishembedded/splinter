@@ -41,7 +41,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use serde::{Deserialize, Serialize};
-use splinter_core::outcome::FailureClass;
+use splinter_core::annotation::FailureClass;
 use splinter_eval::campaign::pass_rate::{BandCounts, PassRates};
 use splinter_eval::pilot::Share;
 

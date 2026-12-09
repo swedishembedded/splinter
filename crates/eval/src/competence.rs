@@ -30,9 +30,9 @@ use std::collections::BTreeMap;
 
 use atif::StepOrigin;
 use serde::{Deserialize, Serialize};
-use splinter_core::annotation::{Annotation, AnnotationBody};
+use splinter_core::annotation::{Annotation, AnnotationBody, FailureClass};
 use splinter_core::experience::{Experience, ExperienceError};
-use splinter_core::outcome::{FailureClass, TaskOutcome};
+use splinter_core::outcome::TaskOutcome;
 use splinter_core::rng::SplitMix64;
 use splinter_store::decision::decide;
 

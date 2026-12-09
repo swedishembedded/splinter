@@ -39,9 +39,9 @@ use splinter_agent::solve::{
 };
 use splinter_agent::work::WorkProtocol;
 use splinter_agent::{CancelToken, RunConclusion};
+use splinter_core::annotation::AttemptReport;
 use splinter_core::digest::Digest;
 use splinter_core::experience::{ExperienceId, Provenance, Task};
-use splinter_core::outcome::AttemptReport;
 use splinter_eval::gate::AgenticConfig;
 use splinter_knowledge::material::teacher_material;
 use splinter_knowledge::tasks::Catalogue;
@@ -709,7 +709,7 @@ pub(crate) fn conclusion_name(conclusion: RunConclusion) -> String {
 mod harness_tests {
     use super::{conclusion_label, harness_protocol};
     use splinter_agent::RunConclusion;
-    use splinter_core::outcome::AttemptReport;
+    use splinter_core::annotation::AttemptReport;
 
     /// An episode stopped by splinter's own bound is a stuck agent, not a
     /// cancelled run: the report must say which, or a campaign reads its own

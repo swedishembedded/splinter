@@ -22,7 +22,7 @@
 
 use serde::{Deserialize, Serialize};
 
-use crate::outcome::{Attribution, FailureClass};
+use crate::annotation::{Attribution, FailureClass};
 
 /// The longest excerpt an evidence span keeps, in characters.
 pub const EXCERPT_CHARS: usize = 240;

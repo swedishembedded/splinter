@@ -30,13 +30,12 @@ use splinter_sdk::agent::sven::model::ModelProvider;
 use splinter_sdk::sandbox::scratch;
 use splinter_sdk::sandbox::workspace::TreeSnapshot;
 use splinter_sdk::vocabulary::annotation::{
-    Annotation, AnnotationBody, Outcome as Judged, Producer, Strength,
+    Annotation, AnnotationBody, AttemptReport, Outcome as Judged, Producer, Strength,
 };
 use splinter_sdk::vocabulary::digest::Digest;
 use splinter_sdk::vocabulary::experience::{
     Environment, Experience, ExperienceId, Provenance, Task,
 };
-use splinter_sdk::vocabulary::outcome::AttemptReport;
 use splinter_sdk::Context;
 
 use crate::attempt::{

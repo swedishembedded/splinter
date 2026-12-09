@@ -1219,11 +1219,11 @@ capabilities:
   tier: cpu
 - id: CORE-OUTCOME-DIAGNOSIS
   crate: splinter-core
-  entry: outcome::{FailureClass,Attribution,TaskOutcome}; diagnosis
-  source: crates/core/src/outcome.rs; diagnosis.rs
+  entry: annotation::{FailureClass,Attribution}; outcome::TaskOutcome; diagnosis
+  source: crates/core/src/annotation.rs; outcome.rs; diagnosis.rs
   contract: Failure classes attribute a failed attempt (model vs infrastructure) and say whether the agent is exonerated.
   tests:
-  - crates/core/src/outcome.rs unit (2)
+  - crates/core/src/annotation.rs unit (2)
   - diagnosis.rs unit (3)
   oracle: labelled failure corpus
   missing:

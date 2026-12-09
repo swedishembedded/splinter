@@ -32,7 +32,7 @@
 use std::collections::BTreeMap;
 
 use serde::Deserialize;
-use splinter_core::outcome::FailureClass;
+use splinter_core::annotation::FailureClass;
 use splinter_eval::diagnosis::{diagnose, AttemptEvidence};
 
 const FIXTURES: &str = include_str!("../fixtures/diagnosis.jsonl");

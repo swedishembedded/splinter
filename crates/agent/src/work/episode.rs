@@ -15,8 +15,8 @@ use std::path::Path;
 use std::sync::Arc;
 use std::time::Instant;
 
+use splinter_core::annotation::MemoryUse;
 use splinter_core::experience::Task;
-use splinter_core::outcome::MemoryUse;
 use splinter_core::prompt::CodingPrompt;
 use splinter_sandbox::workspace::DEFAULT_EXCLUDED;
 use splinter_sandbox::{

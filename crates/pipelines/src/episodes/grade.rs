@@ -10,9 +10,8 @@
 //! its policy trace.
 
 use atif::{StepOrigin, Trajectory};
-use splinter_core::annotation::{AnnotationBody, Outcome};
+use splinter_core::annotation::{AnnotationBody, AttemptReport, Outcome};
 use splinter_core::experience::Task;
-use splinter_core::outcome::AttemptReport;
 use splinter_eval::exposure::EXPOSURE_PRODUCER;
 use splinter_eval::verifiers::workspace::{WorkspaceCheck, WORKSPACE_PRODUCER};
 use splinter_eval::verifiers::Verification;

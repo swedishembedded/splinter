@@ -17,10 +17,12 @@ use crate::common;
 
 use atif::{FinalMetrics, StepOrigin, ToolInvocation, TraceStep};
 use common::{experience, task};
-use splinter_core::annotation::{Annotation, AnnotationBody, Outcome, Producer, Strength};
+use splinter_core::annotation::{
+    Annotation, AnnotationBody, AttemptReport, FailureClass, Outcome, Producer, Strength,
+};
 use splinter_core::digest::Digest;
 use splinter_core::experience::{Environment, ExperienceId};
-use splinter_core::outcome::{AttemptReport, FailureClass, TaskOutcome};
+use splinter_core::outcome::TaskOutcome;
 use splinter_eval::competence::{competence, outcome_of, Attempt};
 
 fn note(experience: &ExperienceId, body: AnnotationBody) -> Annotation {

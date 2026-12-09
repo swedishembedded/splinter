@@ -11,9 +11,8 @@
 //! stage that solves tasks stores its attempts this one way.
 
 use splinter_agent::solve::Solution;
-use splinter_core::annotation::{Annotation, AnnotationBody, Producer};
+use splinter_core::annotation::{Annotation, AnnotationBody, AttemptReport, Producer};
 use splinter_core::experience::{ExperienceId, Provenance, Task};
-use splinter_core::outcome::AttemptReport;
 use splinter_orchestrator::error::OrchestratorError;
 use splinter_store::experiences::ExperienceStore;
 

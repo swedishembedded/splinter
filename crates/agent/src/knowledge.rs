@@ -25,7 +25,7 @@ use std::collections::BTreeSet;
 use std::sync::Arc;
 use std::time::{SystemTime, UNIX_EPOCH};
 
-use splinter_core::outcome::{MemoryUse, RetrievedUnit};
+use splinter_core::annotation::{MemoryUse, RetrievedUnit};
 use sven_sdk::atif::{MemoryRecord, Trajectory};
 use sven_sdk::memory::{
     AccessContext, IngestRequest, MemoryError, MemoryStore, Origin, Permission, Provenance,

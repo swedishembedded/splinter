@@ -39,7 +39,7 @@ use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
-use splinter_core::outcome::{AttemptReport, MemoryUse};
+use splinter_core::annotation::{AttemptReport, MemoryUse};
 use splinter_sandbox::Baseline;
 use sven_sdk::config::Config;
 use sven_sdk::model::ModelProvider;

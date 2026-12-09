@@ -47,8 +47,8 @@
 use std::collections::BTreeMap;
 
 use atif::{StepOrigin, Trajectory};
+use splinter_core::annotation::FailureClass;
 use splinter_core::diagnosis::{DiagnosticResult, EvidenceSpan};
-use splinter_core::outcome::FailureClass;
 
 pub use splinter_core::repository_history::reads_repository_history;
 

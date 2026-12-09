@@ -22,10 +22,10 @@ use std::time::Instant;
 
 use splinter_agent::harness_work::solve_harness_in_workspace;
 use splinter_agent::work::{solve_in_workspace, WorkOptions, WorkProtocol};
+use splinter_core::annotation::AttemptReport;
 use splinter_core::digest::Digest;
 use splinter_core::experience::{PrivilegedKind, Task};
 use splinter_core::kinds::SOLVE_PROCESS;
-use splinter_core::outcome::AttemptReport;
 use splinter_eval::verifiers::workspace::WorkspaceCheck;
 use splinter_sandbox::{CommandCall, WorkspaceEnvironment};
 use std::path::{Path, PathBuf};
