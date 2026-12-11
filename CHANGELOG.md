@@ -12,6 +12,9 @@ What is versioned: the `splinter` command line and its machine configuration fil
 
 ## [Unreleased]
 
+### Added (records a stage made are imported as a dataset)
+- `dataset.import` took its `records` only from a directory of the task repository, so an operator of the repository that writes training records its own way (a projection the built-in ones do not have, a draw of a given size) could not hand them to `model.train`. Its `records` may now also be the `files` product of a stage above, `inputs: { records: $stages.made.records }`: the same checks apply, the lines are carried over byte for byte, and the dataset is pinned by that stage's product. A stage bound to a recipe input keeps its identity.
+
 ### Fixed (an agent could not start in the proot sandbox of a Debian image)
 - The proot and confined sandboxes ran every command with the image's `/bin/sh`. Harbor starts an installed agent with `set -o pipefail`, which the `sh` of a Debian or Ubuntu image (dash) refuses, so every attempt of sven, Claude Code or Codex on such an image ended before the agent ran, graded as the agent's failure with no trajectory. They now run commands with `/bin/bash`, as the user-namespace sandbox and Harbor's own environments do.
 

@@ -142,7 +142,7 @@ outputs: { dataset: $stages.sft.dataset }
 | `tasks.pin` | `collection` (a recipe input) | `tasks` |
 | `attempt.collect` | `tasks`, `unsolved_by` (attempts, optional) | `attempts` |
 | `attempt.import` | `tasks`, `jobs` (Harbor job directories, recipe inputs) | `attempts` |
-| `dataset.import` | `records` (a recipe input) | `dataset` |
+| `dataset.import` | `records` (a recipe input, or a stage's `files` product) | `dataset` |
 | `dataset.project` | `attempts`, `answers` (one or more of either), `tasks` (optional) | `dataset` |
 | `dataset.extend` | `base`, `candidates` (datasets) | `dataset` |
 | `dataset.floor` | `dataset` | `floor` (files) |
@@ -654,6 +654,11 @@ is supervised (`train: true`); one that is not is refused with its file and line
 keeps a turn's reasoning while `thinking` is false (the default, no-think mode). A record longer than `max_block`
 tokens of the target is excluded and listed in `excluded.jsonl`. The records are the caller's word: the stage cannot
 tell whether a trial was verified or a task is examination material, so keep exam tasks out of the files.
+
+The records may also be the product of a stage above: an operator of the task repository that writes `train.jsonl`
+and `validation.jsonl` its own way (a projection the built-in ones do not have, a draw of a given size) and is then
+imported like the repository's, `inputs: { records: $stages.made.records }`. The same checks apply, and the dataset
+is pinned by that stage's product, so other records are another dataset.
 
 An `evaluation` stage takes `files`, `system_prompt` and `budget` as an attempt stage does, for every arm. A
 candidate trained on records whose system prompt carries an appended instruction, or in a mode a configuration

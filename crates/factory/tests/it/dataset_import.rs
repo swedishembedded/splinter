@@ -171,3 +171,96 @@ fn a_record_that_cannot_train_is_refused_with_its_line_never_dropped() {
     let thinking = failure(&repo(&[reasoning], &[]));
     assert!(thinking.contains("no-think mode"), "{thinking}");
 }
+
+// seed: a recipe states every seed; the fake trainer draws nothing from it.
+const MADE: &str = r#"
+schema: splinter.recipe/v2
+name: made
+inputs:
+  course: { kind: files, path: collections/vim.yaml }
+  notes: { kind: files, path: notes }
+models:
+  student: "brain:Qwen/Qwen3-4B"
+stages:
+  - id: made
+    uses: records.make
+    inputs: { notes: $inputs.notes }
+  - id: sft
+    uses: dataset.import
+    inputs: { records: $stages.made.records }
+    with: { target: student }
+  - id: lora
+    uses: model.train
+    inputs: { dataset: $stages.sft.dataset }
+    with: { base: student, method: lora, params: { rank: 16 }, seed: 1 }
+"#;
+
+const MAKER: &str = "schema: splinter.operator/v1
+name: records.make
+summary: one training record per note
+inputs: [{ name: notes, kind: files }]
+output: { name: records, kind: files }
+command: [./bin/make-records.sh]
+code: [bin/make-records.sh]
+";
+
+// One record per note of the input, the note's text the reply; the last note is held out.
+const MAKER_PROGRAM: &str = r#"#!/bin/sh
+exec python3 - "$2" <<'PY'
+import json, os, sys
+request = json.load(open(sys.argv[1]))
+root = request["inputs"]["notes"][0]
+found = {n: os.path.join(d, n) for d, _, names in os.walk(root) for n in names if n.endswith(".txt")}
+notes = sorted(found)
+def record(name):
+    text = open(found[name]).read()
+    return json.dumps({"messages": [{"role": "user", "content": "say it", "train": False},
+                                    {"role": "assistant", "content": text, "train": True}],
+                       "tools": [], "metadata": {"group": name}}) + "\n"
+open(os.path.join(request["out"], "train.jsonl"), "w").write("".join(record(n) for n in notes[:-1]))
+open(os.path.join(request["out"], "validation.jsonl"), "w").write(record(notes[-1]))
+PY
+"#;
+
+#[test]
+fn records_a_stage_made_are_imported_like_the_repositorys() {
+    use std::os::unix::fs::PermissionsExt;
+    let repo = Repo::new();
+    for (name, text) in [("a", "alpha"), ("b", "beta"), ("c", "gamma")] {
+        repo.write(&format!("notes/{name}.txt"), text);
+    }
+    repo.write("operators/records.make.yaml", MAKER);
+    repo.write("bin/make-records.sh", MAKER_PROGRAM);
+    let program = repo.root.join("bin/make-records.sh");
+    std::fs::set_permissions(&program, std::fs::Permissions::from_mode(0o755)).unwrap();
+    let backend = FakeBackend::with(Outcome::Pass);
+    let trainer = FakeTrainer::default();
+    let dir = tempfile::tempdir().unwrap();
+
+    let first = run(&resolved(&repo, MADE), dir.path(), &backend, &trainer).unwrap();
+    assert!(first.iter().all(|(_, computed)| *computed), "{first:?}");
+    let view = dir.path().join("sft");
+    let dataset = dataset_of(&view).unwrap();
+    assert_eq!(dataset.projection, "imported");
+    let train = std::fs::read_to_string(view.join(&dataset.train.path)).unwrap();
+    assert_eq!(
+        train,
+        std::fs::read_to_string(dir.path().join("made/train.jsonl")).unwrap()
+    );
+    assert!(train.contains("alpha") && train.contains("beta") && !train.contains("gamma"));
+    assert_eq!(trainer.trained.lock().unwrap().len(), 1);
+
+    // The same records are the same dataset; other records from the stage are another, trained again.
+    let second = run(&resolved(&repo, MADE), dir.path(), &backend, &trainer).unwrap();
+    assert!(second.iter().all(|(_, computed)| !*computed), "{second:?}");
+    let other = tempfile::tempdir().unwrap();
+    repo.write("notes/a.txt", "aleph");
+    let changed = run(&resolved(&repo, MADE), other.path(), &backend, &trainer).unwrap();
+    assert!(changed.iter().all(|(_, computed)| *computed), "{changed:?}");
+    let view = other.path().join("sft");
+    let dataset = dataset_of(&view).unwrap();
+    assert!(std::fs::read_to_string(view.join(&dataset.train.path))
+        .unwrap()
+        .contains("aleph"));
+    assert_eq!(trainer.trained.lock().unwrap().len(), 2);
+}

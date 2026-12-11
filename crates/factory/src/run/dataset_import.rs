@@ -8,8 +8,10 @@
 
 //! `dataset.import`: training records made elsewhere, as a dataset product.
 //!
-//! The stage's input is a recipe input naming a directory that holds
-//! `train.jsonl` and, optionally, `validation.jsonl`: chat records in the
+//! The stage's input is a directory that holds `train.jsonl` and,
+//! optionally, `validation.jsonl`: a recipe input naming one of the
+//! repository, or the product of a stage above (an operator of the task
+//! repository that writes records its own way). They are chat records in the
 //! form `dataset.project` writes (`messages`, `tools`, `metadata`, every
 //! message stating `train` and a supervised one carrying `train: true`). Nothing is projected and no
 //! record is rewritten: the lines are carried over byte for byte, so a
@@ -28,9 +30,10 @@
 //! `imported`.
 
 use std::collections::BTreeSet;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use serde_json::json;
+use splinter_core::digest::Digest;
 use splinter_core::factory::identity::StageIdentity;
 use splinter_core::factory::product::{DatasetProduct, WaterfallStep, DATASET_SCHEMA};
 use splinter_data::load::{read_records, ChatRecord, Record};
@@ -41,6 +44,7 @@ use super::dataset::{
 };
 use super::{io, stage_error, write_json, Factory, RunError};
 use crate::describe::Describing;
+use crate::graph::Source;
 use crate::ops::ImportDatasetParams;
 use crate::plan::PlannedStage;
 use crate::recipe::ModelRef;
@@ -57,8 +61,11 @@ pub const ADMISSION: &str = "supplied";
 struct Resolved {
     params: ImportDatasetParams,
     target: ModelRef,
-    /// The input directory, as the recipe names it.
+    /// What the records are called: the repository directory of a recipe
+    /// input, or the stage and port they are a product of.
     records: String,
+    /// What `records` is bound to.
+    source: Source,
 }
 
 fn resolved(factory: &Factory<'_>, stage: &PlannedStage) -> Result<Resolved, RunError> {
@@ -73,16 +80,56 @@ fn resolved(factory: &Factory<'_>, stage: &PlannedStage) -> Result<Resolved, Run
                 format!("model role {} is not bound", params.target),
             )
         })?;
-    let records = stage
-        .input("records")
-        .and_then(|input| factory.resolved.compiled.inputs.get(input))
-        .and_then(|input| input.path.clone())
-        .ok_or_else(|| stage_error(&stage.key, "imports no records of the repository"))?;
+    let source = stage
+        .inputs
+        .get("records")
+        .and_then(|sources| sources.first())
+        .cloned()
+        .ok_or_else(|| stage_error(&stage.key, "imports no records"))?;
+    let records = match &source {
+        Source::Input(name) => factory
+            .resolved
+            .compiled
+            .inputs
+            .get(name)
+            .and_then(|input| input.path.clone())
+            .ok_or_else(|| stage_error(&stage.key, "imports no records of the repository"))?,
+        Source::Stage { stage, port } => format!("{stage}.{port}"),
+        Source::Item => return Err(stage_error(&stage.key, "imports an item, not records")),
+    };
     Ok(Resolved {
         params,
         target,
         records,
+        source,
     })
+}
+
+/// Where the records are read from, and the digest that pins them: the
+/// repository directory as the run locked it, or the product of the stage
+/// that made them.
+fn located(
+    factory: &Factory<'_>,
+    stage: &PlannedStage,
+    import: &Resolved,
+) -> Result<(PathBuf, Digest), RunError> {
+    match &import.source {
+        Source::Stage { stage: made, .. } => {
+            Ok((factory.view(made), factory.product(made)?.1.digest()))
+        }
+        _ => {
+            let digest = factory
+                .resolved
+                .lock
+                .files
+                .get(&import.records)
+                .cloned()
+                .ok_or_else(|| {
+                    stage_error(&stage.key, format!("{} was not resolved", import.records))
+                })?;
+            Ok((factory.resolved.repository.join(&import.records), digest))
+        }
+    }
 }
 
 /// The operation's stage, as the controller and resolving carry it out.
@@ -105,12 +152,7 @@ pub(crate) fn identity(
             "max_block needs the trainer to count the target's tokens",
         ));
     }
-    let digest = factory
-        .resolved
-        .lock
-        .files
-        .get(&import.records)
-        .ok_or_else(|| stage_error(&stage.key, format!("{} was not resolved", import.records)))?;
+    let (_, digest) = located(factory, stage, &import)?;
     let trainer = factory
         .services
         .trainer
@@ -174,7 +216,7 @@ pub(crate) fn produce(
     staging: &Staging,
 ) -> Result<(), RunError> {
     let import = resolved(factory, stage)?;
-    let directory = factory.resolved.repository.join(&import.records);
+    let (directory, digest) = located(factory, stage, &import)?;
     let read = |name: &str, required: bool| -> Result<Vec<Line>, RunError> {
         let path = directory.join(name);
         if !required && !path.exists() {
@@ -264,13 +306,6 @@ pub(crate) fn produce(
         write_records(staging, name, lines.iter().map(|l| l.text.as_str()))?;
     }
     write_rows(staging, &accepted, &excluded, &supervision)?;
-    let digest = factory
-        .resolved
-        .lock
-        .files
-        .get(&import.records)
-        .cloned()
-        .ok_or_else(|| stage_error(&stage.key, format!("{} was not resolved", import.records)))?;
     let mut exclusions = std::collections::BTreeMap::new();
     for e in &excluded {
         *exclusions.entry(e.reason.clone()).or_insert(0u64) += 1;
@@ -332,9 +367,9 @@ pub(crate) fn produce(
 /// that is a base model, never a champion.
 pub(crate) fn check(c: &mut StageCheck<'_, '_>) {
     let (stage, compiled) = (c.stage, c.compiled);
-    if stage.input("records").is_none() {
+    if stage.inputs.get("records").is_none_or(Vec::is_empty) {
         c.problem(
-            "imports no records: bind `records` to a recipe input (a directory of train.jsonl and validation.jsonl)",
+            "imports no records: bind `records` to a recipe input or a stage's product (a directory of train.jsonl and validation.jsonl)",
         );
     }
     c.pin_inputs();
@@ -354,7 +389,10 @@ pub(crate) fn describe(stage: &PlannedStage, d: &Describing<'_>) -> String {
     stage.params::<ImportDatasetParams>().map_or_else(
         |_| String::new(),
         |p| {
-            let from = d.located(stage.input("records"));
+            let from = stage.source("records").map_or_else(
+                || d.located(stage.input("records")),
+                |made| format!("the stage {made}"),
+            );
             format!(
                 "import the training records of {from} for {}",
                 d.model(&p.target)

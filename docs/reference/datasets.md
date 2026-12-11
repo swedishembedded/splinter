@@ -226,7 +226,7 @@ An export is never a training input: its product is files, and `model.train` tak
 
 ### dataset.import and dataset.extend
 
-`dataset.import` takes training records made elsewhere (`target`, `max_block`, `thinking`); a longer record is
+`dataset.import` takes training records made elsewhere, a directory of the repository or the `files` product of a stage above (`target`, `max_block`, `thinking`); a longer record is
 excluded and listed, and a record that carries reasoning is refused unless `thinking` is on.
 
 `dataset.extend` admits the records of a new dataset into a base dataset only as new solutions of their task.
