@@ -12,6 +12,9 @@ What is versioned: the `splinter` command line and its machine configuration fil
 
 ## [Unreleased]
 
+### Fixed (an agent could not start in the proot sandbox of a Debian image)
+- The proot and confined sandboxes ran every command with the image's `/bin/sh`. Harbor starts an installed agent with `set -o pipefail`, which the `sh` of a Debian or Ubuntu image (dash) refuses, so every attempt of sven, Claude Code or Codex on such an image ended before the agent ran, graded as the agent's failure with no trajectory. They now run commands with `/bin/bash`, as the user-namespace sandbox and Harbor's own environments do.
+
 ### Fixed (opening a run's state queued behind the controller's writes)
 - Every open of a run's state, the lease heartbeat's and each status read's, rewrote the schema version it already held: a write transaction that needed the database's one write lock and a disk sync. Under a loaded disk those opens waited behind the controller's own commits and could fail with "database is locked". An open of a database already at the current schema version now only reads.
 

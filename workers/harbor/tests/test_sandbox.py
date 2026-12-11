@@ -52,6 +52,13 @@ def test_proot_keeps_every_path_translated_by_ptrace(tmp_path) -> None:
     assert environment["PROOT_NO_SECCOMP"] == "1" and environment["A"] == "1"
 
 
+def test_proot_runs_commands_with_bash_as_harbor_agents_need(tmp_path) -> None:
+    # Harbor starts an installed agent with `set -o pipefail; ...`, which the `sh` of a Debian image (dash) refuses.
+    env = make_env(tmp_path, ProotEnvironment)
+    argv, _ = env._argv({"binds": [], "cwd": "/", "command": "set -o pipefail; true", "env": {}})
+    assert argv[-3:] == ["/bin/bash", "-c", "set -o pipefail; true"]
+
+
 def test_proot_refuses_a_proot_that_would_run_commands_on_the_host(tmp_path, local_images, monkeypatch) -> None:
     monkeypatch.setattr(ProotEnvironment, "_argv",
                         lambda self, spec: (["/bin/sh", "-c", spec["command"]], {"PATH": "/usr/bin:/bin"}))

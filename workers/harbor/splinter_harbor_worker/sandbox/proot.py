@@ -184,7 +184,8 @@ class ProotEnvironment(UserNamespaceEnvironment):
         binds = [(host, inside) for host, inside, _ in spec["binds"]
                  if not inside.startswith(f"{_HOST_RUNTIME}/") and inside not in ("/etc/resolv.conf", "/etc/hosts")
                  and inside not in HOST_SYSTEM]
-        argv = proot_argv(self._proot, self._image_root, binds, spec["cwd"], ["/bin/sh", "-c", spec["command"]])
+        # bash, as the user-namespace sandbox and Harbor's own environments run commands: an agent is started with bash options.
+        argv = proot_argv(self._proot, self._image_root, binds, spec["cwd"], ["/bin/bash", "-c", spec["command"]])
         return argv, {**spec["env"], **PROOT_ENV}
 
     async def _stream(self, spec: dict, command: str, timeout_sec: int | None, sink: OutputSink,
