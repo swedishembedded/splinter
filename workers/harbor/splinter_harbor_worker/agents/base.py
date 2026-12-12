@@ -39,6 +39,7 @@ from pathlib import Path
 from harbor.agents.installed.base import BaseInstalledAgent
 
 from splinter_harbor_worker import runtime
+from splinter_harbor_worker.continuation import mark_copied_context
 from splinter_harbor_worker.guidance import GUIDANCE_FILE, guidance_record, restore_human_marks
 from splinter_harbor_worker.process_environment import host_variables
 
@@ -190,7 +191,24 @@ class SplinterAgent(BaseInstalledAgent):
             'printf "%s" "$?" > /logs/agent/exit-code.txt'
         )
         # The agent's command is a shell line only to redirect its output; its words are quoted.
-        await self.exec_as_agent(environment, command=command, env=env)
+        try:
+            await self.exec_as_agent(environment, command=command, env=env)
+        finally:  # also when the agent ended badly: what it was handed is still not what it did
+            self._mark_handed_steps()
+
+    def _mark_handed_steps(self) -> None:
+        """In the trajectory of a continued conversation (a fork), mark the steps it was handed (``continuation.py``)."""
+        settings = self._settings
+        trace = Path(self.logs_dir) / "trajectory.json"
+        if not settings.get("fork_trace") or not trace.is_file():
+            return
+        handed = json.loads((Path(settings.get("files_root") or ".") / settings["fork_trace"]).read_text())
+        try:
+            document = json.loads(trace.read_text())
+        except json.JSONDecodeError:  # cut off while the agent wrote it
+            return
+        if mark_copied_context(document, handed):
+            trace.write_text(json.dumps(document, indent=2) + "\n")
 
     async def _run_guided(self, instruction: str, environment, env: dict[str, str], run_timeout: int) -> None:
         """The agent on a terminal of the sandbox's own that the person's seat watches and types into; ends when the

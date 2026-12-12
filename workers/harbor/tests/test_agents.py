@@ -243,6 +243,16 @@ while [ $# -gt 0 ]; do [ "$1" = "--load-trace" ] && cat "$2" > /logs/agent/conti
 echo expected > /app/answer.txt
 """
 
+# The same, and it leaves the trajectory given as WHOLE: the conversation it was handed and what it added.
+FAKE_SVEN_FORK_TRACE = r"""#!/bin/bash
+if [ "$1" = "--version" ]; then echo "sven 0.0.0"; exit 0; fi
+while [ $# -gt 0 ]; do [ "$1" = "--output-trace" ] && out=$2; shift; done
+cat > "$out" <<'WHOLE_EOF'
+WHOLE
+WHOLE_EOF
+echo expected > /app/answer.txt
+"""
+
 
 def test_a_continued_conversation_is_loaded_its_calls_rerun_and_the_guidance_is_the_prompt(
         tmp_path, monkeypatch, local_images, stub_model):
@@ -266,6 +276,33 @@ def test_a_continued_conversation_is_loaded_its_calls_rerun_and_the_guidance_is_
     instruction = (tmp_path / "tasks" / TASK / "instruction.md").read_text()
     assert instruction.strip() not in "\n".join(argv), "a continuation is not given the task afresh"
     assert (trial / "agent" / "continued.json").read_text() == kept
+
+
+def test_the_steps_a_continuation_was_handed_are_marked_as_copied_context(tmp_path, monkeypatch, local_images, stub_model):
+    """Sven writes a continued conversation back whole, the steps it was handed like its own. They were answered in another
+    trial, so the worker marks them (ATIF ``is_copied_context``): a projection then reads them as context, never as actions
+    of this trial, whose request log holds no request they answered."""
+    binary = tmp_path / "bin" / "sven"
+    binary.parent.mkdir()
+    binary.touch(mode=0o755)
+    call = {"tool_call_id": "c1", "function_name": "shell", "arguments": {"shell_command": "false"}}
+    handed = [{"step_id": 1, "source": "user", "message": "Do it."},
+              {"step_id": 2, "source": "agent", "message": "", "tool_calls": [call],
+               "observation": {"results": [{"source_call_id": "c1", "content": "Exit: 1 | Duration: 0.0s"}]}}]
+    kept = json.dumps({"schema_version": "ATIF-v1.7", "steps": handed})
+    # The calls ran again, so an observation may differ; what the model said and called does not.
+    rerun = [handed[0], {**handed[1], "observation": {"results": [{"source_call_id": "c1", "content": "Exit: 1 | Duration: 0.1s"}]}}]
+    whole = {"schema_version": "ATIF-v1.7", "steps": [
+        *rerun, {"step_id": 3, "source": "user", "message": "Check the file before you finish."},
+        {"step_id": 4, "source": "agent", "message": "Done."}]}
+    binary.write_text(FAKE_SVEN_FORK_TRACE.replace("WHOLE", json.dumps(whole)))
+    trace = {"path": "forks/t.json", "digest": "sha256:" + hashlib.sha256(kept.encode()).hexdigest()}
+    spec = make_spec(TASK, agent="sven", model=model(stub_model, key_file(tmp_path), protocol="openai"),
+                     agent_continuation={"trace": trace, "prompt": "Check the file before you finish."})
+    code, out = run_one(tmp_path, spec, monkeypatch, local_images, tools={"sven": binary}, files={"forks/t.json": kept})
+    assert code == 0
+    steps = json.loads((out / load_report(out)["native_dir"] / "agent" / "trajectory.json").read_text())["steps"]
+    assert [step.get("is_copied_context") for step in steps] == [None, True, None, None]
 
 
 # A stand-in for the codex executable: reads the provider its configuration names (CODEX_HOME/config.toml) and posts

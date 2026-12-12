@@ -12,6 +12,9 @@ What is versioned: the `splinter` command line and its machine configuration fil
 
 ## [Unreleased]
 
+### Fixed (a continued attempt run by the worker could not be projected)
+- A fork correction run by the execution worker has sven load the kept steps of the failed attempt and write the whole conversation back as the new trial's trajectory, while the trial's request log holds only the requests of the continuation. Nothing told the kept steps from the trial's own, so `dataset.project` refused every such trial (`unprojectable`: the request does not continue the requests before it). The worker now marks the steps a continuation was handed as ATIF does a step copied from another trajectory (`is_copied_context`), and a conversation read from its request log takes copied steps no request of the log answers as context: its first assistant turns, each call named for its own step, never an action. A log that does answer its copied steps reads as before.
+
 ### Fixed (BREAKING: an agent on a brain server reasoned whatever its profile said)
 - An attempt or evaluation stage configured sven for its model's endpoint with the protocol's generic driver, and sven carries `model.enable_thinking` (what a profile's `thinking`, or its connection's setting, is written as) to a server only through brain's own driver. A profile with `thinking: false` on the `brain` connection was therefore asked nothing of the kind, and a reasoning model reasoned before every call: slower, inside the reply cap, and unlike the no-think records it was then trained on. A model of the `brain` connection is now bound with brain's driver, so the setting, and a request's seed, reach the server. The binding is part of an attempt's identity: attempts made through the `brain` connection are computed again, not reused.
 

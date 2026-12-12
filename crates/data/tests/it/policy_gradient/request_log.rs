@@ -435,3 +435,63 @@ fn calls_sent_back_in_another_order_are_read_request_by_request_as_sampled() {
         .collect();
     assert_eq!(sent_back, ["c1", "c0"], "the context as it was sent");
 }
+
+#[test]
+fn steps_copied_from_the_attempt_a_fork_continues_are_context_no_request_of_the_log_answers() {
+    // A continued attempt: the kept step was answered in the attempt it was
+    // copied from, so this trial's log begins at the turn the fork added and
+    // carries the kept step as context.
+    let mut kept = call(2, "k0", "shell", json!({"command": "rm a.txt"}), "refused");
+    kept.is_copied_context = Some(true);
+    let steps = vec![
+        user(1, ASK),
+        kept,
+        user(3, "List the directory first."),
+        call(4, "c0", "shell", json!({"command": "ls"}), "a.txt"),
+        say(5, "Done."),
+    ];
+    let mut opening = vec![sent("system", SYSTEM), sent("user", ASK)];
+    opening.extend(called("k0", "{\"command\": \"rm a.txt\"}", "refused"));
+    opening.push(sent("user", "List the directory first."));
+    let mut later = opening.clone();
+    later.extend(called("c0", "{\"command\": \"ls\"}", "a.txt"));
+    let log = vec![
+        request(1, opening, calls("c0", "{\"command\": \"ls\"}")),
+        request(2, later, says("Done.")),
+    ];
+
+    let native = native_record(&trajectory(steps.clone()), &log).unwrap();
+    assert_eq!(
+        native.actions, 2,
+        "what the continuation did, and only that"
+    );
+    let splinter_data::RecordBody::Chat { messages, .. } = &native.record else {
+        panic!("a chat record")
+    };
+    let read: Vec<(&str, bool)> = messages
+        .iter()
+        .map(|m| (m.role.as_str(), m.train))
+        .collect();
+    assert_eq!(
+        read,
+        [
+            ("system", false),
+            ("user", false),
+            ("assistant", false),
+            ("tool", false),
+            ("user", false),
+            ("assistant", true),
+            ("tool", false),
+            ("assistant", true),
+        ]
+    );
+    // Each call is named for its own step, the copied one too.
+    assert_eq!(messages[2].tool_calls[0].id.as_deref(), Some("s2-k0"));
+    assert_eq!(messages[5].tool_calls[0].id.as_deref(), Some("s4-c0"));
+
+    // A log that leaves a step of the trial's own unanswered is still refused.
+    assert!(matches!(
+        native_record(&trajectory(steps), &log[1..]),
+        Err(Unprojectable::RequestsDiverge { .. })
+    ));
+}

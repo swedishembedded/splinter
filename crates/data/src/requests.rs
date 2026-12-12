@@ -33,6 +33,12 @@
 //! messages holds what the model saw; each of its requests is still what the
 //! model was sent, and is read on its own ([`conversations_per_request`]).
 //!
+//! A conversation that continues another attempt (a fork correction) begins
+//! with steps copied from it (ATIF's `is_copied_context`). The model answered
+//! them in that attempt, so this one's log holds no request they answer: its
+//! first request carries them as context, and they stay context, each call
+//! still named for its own step.
+//!
 //! Sven writes a request's messages as: `system` and `user` turns whose
 //! content is a string or a list of `text` and `image` parts; an assistant
 //! turn as one message with the text (and its `reasoning`) followed by one
@@ -296,7 +302,7 @@ fn build(
     if is_incomplete(trajectory) {
         return Err(Unprojectable::Incomplete);
     }
-    let steps = answering_steps(trajectory);
+    let mut steps = answering_steps(trajectory);
     let calls: Vec<&ModelCall> = calls.iter().filter(|c| made_a_step(c)).collect();
     let last_step = steps.last().map_or(0, |s| s.step);
     // The step a request's refusal names: the one it pairs with when no
@@ -360,20 +366,50 @@ fn build(
         }
         // Otherwise the agent dropped the answer: never its step.
     }
+    // Steps copied from the attempt this one continues were answered there.
+    // When the log does not answer them, they are the conversation's first
+    // assistant turns, carried as context by its first request.
+    let mut context: Vec<AgentStep> = Vec::new();
+    if answers.len() != steps.len() {
+        let (copied, own) = steps.into_iter().partition(|s| s.copied);
+        context = copied;
+        steps = own;
+    }
     if answers.len() != steps.len() {
         return Err(Unprojectable::RequestsDiverge { step: last_step });
     }
-    // Every assistant turn of the conversation is the answer to a request.
+    // Every assistant turn of the conversation is the answer to a request,
+    // or a copied step before all of them.
     let held = answers.iter().filter(|(_, at, _)| at.is_some()).count();
-    let spoken = chain.iter().filter(|m| m.role == "assistant").count();
-    if spoken != held {
+    let spoken: Vec<usize> = chain
+        .iter()
+        .enumerate()
+        .filter(|(_, m)| m.role == "assistant")
+        .map(|(at, _)| at)
+        .collect();
+    if spoken.len() != held + context.len() {
         return Err(Unprojectable::RequestsDiverge { step: last_step });
     }
-    let step_of: HashMap<usize, (usize, u64)> = answers
+    let first_answer = answers.iter().filter_map(|(_, at, _)| *at).min();
+    let copied_turns = &spoken[..context.len()];
+    if copied_turns
+        .last()
+        .zip(first_answer)
+        .is_some_and(|(copied, answer)| *copied >= answer)
+    {
+        return Err(Unprojectable::RequestsDiverge { step: last_step });
+    }
+    let mut step_of: HashMap<usize, (usize, u64)> = answers
         .iter()
         .zip(&steps)
         .filter_map(|(&(k, at, _), step)| at.map(|at| (at, (k, step.step))))
         .collect();
+    step_of.extend(
+        copied_turns
+            .iter()
+            .zip(&context)
+            .map(|(&at, step)| (at, (0, step.step))),
+    );
     scope_calls(&mut chain, &step_of)?;
 
     let mut actions = Vec::new();
