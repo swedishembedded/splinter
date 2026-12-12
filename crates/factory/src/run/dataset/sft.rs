@@ -30,7 +30,7 @@ use super::{
     composition, control, group_of, held_out, provenance, remove_reasoning, report, selection,
     supervision, Accepted, Dataset, Excluded, COMPOSITION_FILE, TRAJECTORY,
 };
-use crate::ops::{Control, Supervise};
+use crate::ops::{Continued, Control, Supervise};
 use crate::plan::PlannedStage;
 use crate::view::{trials_of, DATASET_FILE};
 
@@ -122,6 +122,16 @@ pub(super) fn produce(
         ),
         None => None,
     };
+    // The tasks whose later steps, run on their own, solved them.
+    let mut solved_alone: BTreeSet<String> = BTreeSet::new();
+    for source in &dataset.solved_alone {
+        sources.push(factory.product(source)?.1.digest());
+        for trial in trials_of(&factory.view(source))? {
+            if trial.verified_success() {
+                solved_alone.insert(trial.task);
+            }
+        }
+    }
     let mut in_tasks = 0u64;
     for source in &dataset.sources {
         sources.push(factory.product(source)?.1.digest());
@@ -189,6 +199,15 @@ pub(super) fn produce(
                     let point = super::super::fork::fork_point(&briefs, &trial.task)
                         .map_err(|e| ("continuation_not_found".to_owned(), e))?;
                     super::super::fork::uncontinue(&mut found.0.body, &point.guidance)?;
+                    if dataset.continued == Continued::Counterfactual {
+                        if !solved_alone.contains(&trial.task) {
+                            return Err((
+                                "not_solved_alone".to_owned(),
+                                "its steps after the correction were not shown to solve the task without the attempt before them".to_owned(),
+                            ));
+                        }
+                        super::super::fork::counterfactual(&mut found.0.body)?;
+                    }
                 }
                 Ok(found)
             });

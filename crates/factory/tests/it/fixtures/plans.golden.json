@@ -892,6 +892,12 @@
             "kind": "tasks",
             "name": "tasks",
             "optional": true
+          },
+          {
+            "kind": "attempts",
+            "many": true,
+            "name": "solved_alone",
+            "optional": true
           }
         ],
         "isolation": "any",
@@ -904,6 +910,21 @@
         ],
         "parameters": {
           "$defs": {
+            "Continued": {
+              "description": "How an SFT record of a continued attempt is written. Either way the turn\nthe continuation added is left out.",
+              "oneOf": [
+                {
+                  "const": "context",
+                  "description": "The kept steps of the failed attempt as context, the loss on what\nfollowed the correction.",
+                  "type": "string"
+                },
+                {
+                  "const": "counterfactual",
+                  "description": "What should have happened: the request, then what followed the\ncorrection, the kept steps left out. Only for a task whose later\nsteps were shown to solve it alone (`solved_alone`).",
+                  "type": "string"
+                }
+              ]
+            },
             "Control": {
               "description": "A negative control an SFT dataset is built as.",
               "oneOf": [
@@ -1043,6 +1064,11 @@
               "default": false,
               "description": "A dataset that projects no record is a valid, empty product instead of\na failure: for a dataset whose records may legitimately not exist,\nsuch as the base's own passes a trainer rehearses.",
               "type": "boolean"
+            },
+            "continued": {
+              "$ref": "#/$defs/Continued",
+              "default": "context",
+              "description": "How a continued attempt (a fork correction) is written."
             },
             "control": {
               "anyOf": [

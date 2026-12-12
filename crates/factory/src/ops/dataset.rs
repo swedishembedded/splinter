@@ -349,6 +349,24 @@ pub struct ProjectParams {
     /// such as the base's own passes a trainer rehearses.
     #[serde(default)]
     pub allow_empty: bool,
+    /// How a continued attempt (a fork correction) is written.
+    #[serde(default)]
+    pub continued: Continued,
     /// The seed of the split and of every draw the projection makes.
     pub seed: u64,
+}
+
+/// How an SFT record of a continued attempt is written. Either way the turn
+/// the continuation added is left out.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "kebab-case")]
+pub enum Continued {
+    /// The kept steps of the failed attempt as context, the loss on what
+    /// followed the correction.
+    #[default]
+    Context,
+    /// What should have happened: the request, then what followed the
+    /// correction, the kept steps left out. Only for a task whose later
+    /// steps were shown to solve it alone (`solved_alone`).
+    Counterfactual,
 }

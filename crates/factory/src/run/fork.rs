@@ -197,6 +197,38 @@ pub fn uncontinue(body: &mut RecordBody, guidance: &str) -> Result<(), (String, 
     Ok(())
 }
 
+/// `body`, a continued conversation already without the turn the
+/// continuation added ([`uncontinue`]), as what should have happened: the
+/// request and what followed the correction, without the kept steps of the
+/// failed attempt between them. The kept steps are the context before the
+/// first supervised turn; a system turn and the first user turn stay.
+///
+/// # Errors
+/// `(reason, detail)`: `continuation_not_found` when no supervised turn
+/// follows the kept steps, or the conversation has no request.
+pub fn counterfactual(body: &mut RecordBody) -> Result<(), (String, String)> {
+    let not_found = |why: &str| ("continuation_not_found".to_owned(), why.to_owned());
+    let RecordBody::Chat { messages, .. } = body else {
+        return Err(not_found("the record is not a conversation"));
+    };
+    let request = messages
+        .iter()
+        .position(|m| m.role == "user")
+        .ok_or_else(|| not_found("the conversation has no request"))?;
+    let continued = messages
+        .iter()
+        .position(|m| m.train)
+        .filter(|at| *at > request)
+        .ok_or_else(|| not_found("no supervised turn follows the kept steps"))?;
+    let mut at = 0;
+    messages.retain(|m| {
+        let keep = at >= continued || at == request || (at < request && m.role == "system");
+        at += 1;
+        keep
+    });
+    Ok(())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -276,6 +308,45 @@ mod tests {
         assert_eq!(
             uncontinue(&mut parrot, guidance).unwrap_err().0,
             "guidance_repeated"
+        );
+    }
+
+    #[test]
+    fn a_counterfactual_is_the_request_and_what_followed_the_correction() {
+        let context = |role: &str, content: &str| -> WireMessage {
+            serde_json::from_value(
+                serde_json::json!({ "role": role, "content": content, "train": false }),
+            )
+            .unwrap()
+        };
+        let mut body = chat(vec![
+            context("system", "You are an agent."),
+            context("user", "Do the task."),
+            context("assistant", "a failed step"),
+            context("tool", "refused"),
+            message("assistant", "the step that works"),
+            context("tool", "done"),
+            message("assistant", "Finished."),
+        ]);
+        counterfactual(&mut body).unwrap();
+        assert_eq!(
+            messages(&body),
+            [
+                ("system".to_owned(), "You are an agent.".to_owned()),
+                ("user".to_owned(), "Do the task.".to_owned()),
+                ("assistant".to_owned(), "the step that works".to_owned()),
+                ("tool".to_owned(), "done".to_owned()),
+                ("assistant".to_owned(), "Finished.".to_owned()),
+            ]
+        );
+        // Nothing followed the kept steps: there is nothing to learn it from.
+        let mut unanswered = chat(vec![
+            context("user", "Do the task."),
+            context("assistant", "a failed step"),
+        ]);
+        assert_eq!(
+            counterfactual(&mut unanswered).unwrap_err().0,
+            "continuation_not_found"
         );
     }
 }

@@ -33,8 +33,8 @@ use crate::registry::{params, Contract, OperationSpec, Registry};
 mod dataset;
 mod evaluation;
 pub use dataset::{
-    Control, DocumentSplit, ExtendDatasetParams, ImportDatasetParams, MinStrength, Prefer,
-    PreferenceOptions, ProjectParams, RewardOptions, SessionControl, SessionSide, Sessions,
+    Continued, Control, DocumentSplit, ExtendDatasetParams, ImportDatasetParams, MinStrength,
+    Prefer, PreferenceOptions, ProjectParams, RewardOptions, SessionControl, SessionSide, Sessions,
     SessionsDatasetParams, Supervise, TextDatasetParams, ValidationSplit, OBJECTIVES,
 };
 
@@ -571,6 +571,9 @@ pub(crate) fn register(registry: Registry) -> Registry {
                         .optional(),
                     Port::new("answers", ArtifactKind::Files).many().optional(),
                     Port::new("tasks", ArtifactKind::Tasks).optional(),
+                    Port::new("solved_alone", ArtifactKind::Attempts)
+                        .many()
+                        .optional(),
                 ],
                 output: Port::new("dataset", ArtifactKind::Dataset),
                 reproducibility: Reproducibility::Seeded,

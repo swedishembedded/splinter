@@ -69,8 +69,8 @@ use sft::Admitted;
 
 use super::{stage_error, Factory, RunError};
 use crate::ops::{
-    Control, MinStrength, Prefer, PreferenceOptions, ProjectParams, RewardOptions, Sessions,
-    Supervise, ValidationSplit,
+    Continued, Control, MinStrength, Prefer, PreferenceOptions, ProjectParams, RewardOptions,
+    Sessions, Supervise, ValidationSplit,
 };
 use crate::plan::PlannedStage;
 use crate::recipe::ModelRef;
@@ -145,6 +145,10 @@ struct Dataset {
     min_strength: MinStrength,
     /// An empty projection is an empty product, not a failure.
     allow_empty: bool,
+    /// How a continued attempt is written.
+    continued: Continued,
+    /// The attempt stages that ran each continued task's later steps alone.
+    solved_alone: Vec<String>,
     seed: u64,
 }
 
@@ -190,6 +194,12 @@ fn section(factory: &Factory<'_>, stage: &PlannedStage) -> Result<Dataset, RunEr
         control: params.control,
         min_strength: params.min_strength,
         allow_empty: params.allow_empty,
+        continued: params.continued,
+        solved_alone: stage
+            .sources("solved_alone")
+            .into_iter()
+            .map(str::to_owned)
+            .collect(),
         seed: params.seed,
     })
 }
@@ -241,6 +251,7 @@ pub(crate) fn identity(
         .iter()
         .chain(&dataset.answers)
         .chain(&dataset.tasks)
+        .chain(&dataset.solved_alone)
     {
         inputs.push((source.clone(), factory.product(source)?.1.digest()));
     }
@@ -281,6 +292,9 @@ pub(crate) fn identity(
     }
     if dataset.allow_empty {
         parameters["allow_empty"] = json!(true);
+    }
+    if dataset.continued != Continued::Context {
+        parameters["continued"] = json!(dataset.continued);
     }
     Ok(factory.identity_of(
         &stage.versioned_operation(),

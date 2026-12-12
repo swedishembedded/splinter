@@ -473,3 +473,52 @@ fn a_task_solved_by_another_attempt_is_a_failure_when_the_stage_includes_solved(
     assert_eq!(forks(false), 0, "the task was solved once");
     assert_eq!(forks(true), 1, "its failed attempt is continued");
 }
+
+#[test]
+fn a_counterfactual_of_continued_attempts_needs_them_shown_to_solve_the_task_alone() {
+    let repo = repo();
+    repo.write("prompts/locate.md", "Locate.");
+    repo.write("schemas/fork.json", r#"{"type": "object"}"#);
+    // seed: a recipe must state every seed; nothing here runs.
+    let project = |inputs: &str, with: &str| {
+        format!(
+            "{FORKED}  - id: replayed\n    uses: attempt.collect\n    inputs: {{ tasks: $stages.tasks.tasks }}\n    \
+             with: {{ agent: oracle, environment: environments/vim.yaml, attempts: 1, seed: 13 }}\n  \
+             - id: sft\n    uses: dataset.project\n    inputs: {{ {inputs} }}\n    with: {{ target: student, seed: 14{with} }}\n"
+        )
+    };
+    let refused = |recipe: String| {
+        resolve(&repo.root, &recipe, connections())
+            .unwrap_err()
+            .to_string()
+    };
+    // Without the failed attempt in context, nothing but a run of the later steps says they stand alone.
+    let unchecked = refused(project(
+        "attempts: [$stages.fork.attempts]",
+        ", continued: counterfactual",
+    ));
+    assert!(unchecked.contains("needs `solved_alone`"), "{unchecked}");
+    // An attempt that continues no other has no later steps to tell from earlier ones.
+    let not_continued = refused(project(
+        "attempts: [$stages.local.attempts], solved_alone: [$stages.replayed.attempts]",
+        ", continued: counterfactual",
+    ));
+    assert!(
+        not_continued.contains("none of its attempts continues another"),
+        "{not_continued}"
+    );
+    let unread = refused(project(
+        "attempts: [$stages.fork.attempts], solved_alone: [$stages.replayed.attempts]",
+        "",
+    ));
+    assert!(unread.contains("solved_alone is read only"), "{unread}");
+    resolve(
+        &repo.root,
+        &project(
+            "attempts: [$stages.fork.attempts], solved_alone: [$stages.replayed.attempts]",
+            ", continued: counterfactual",
+        ),
+        connections(),
+    )
+    .unwrap();
+}

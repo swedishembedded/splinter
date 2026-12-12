@@ -12,6 +12,9 @@ What is versioned: the `splinter` command line and its machine configuration fil
 
 ## [Unreleased]
 
+### Added (a corrected attempt learned as what should have happened)
+- `dataset.project` wrote a continued attempt (a fork correction) only as the failed steps in context, the correction left out and the loss on what followed. On a rule a correction teaches, a model trained on that record did nothing of it unaided, while the same conversation written as the request followed directly by the corrected steps taught it from one example. `continued: counterfactual` writes that form: the request, then what followed the correction, the kept steps left out. It needs the new optional input `solved_alone`, attempt stages that ran each task's later steps on their own (as the reference solution of a copy of the task, by the `oracle` agent); a task without a verified pass there is excluded as `not_solved_alone`. A stage that names neither keeps its identity and its records.
+
 ### Fixed (a continued attempt run by the worker could not be projected)
 - A fork correction run by the execution worker has sven load the kept steps of the failed attempt and write the whole conversation back as the new trial's trajectory, while the trial's request log holds only the requests of the continuation. Nothing told the kept steps from the trial's own, so `dataset.project` refused every such trial (`unprojectable`: the request does not continue the requests before it). The worker now marks the steps a continuation was handed as ATIF does a step copied from another trajectory (`is_copied_context`), and a conversation read from its request log takes copied steps no request of the log answers as context: its first assistant turns, each call named for its own step, never an action. A log that does answer its copied steps reads as before.
 

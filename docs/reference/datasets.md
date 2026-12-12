@@ -56,6 +56,11 @@ held-out tasks out of a dataset built from attempts that cover all of them. Its 
 - `validation`: `{group_by, percent}` holds out whole groups for validation, so that no group is in both files.
   `group_by` is `task` (the default) or `task_family`; `percent` is required and has no default, and 100 is
   refused. Without `validation` nothing is held out.
+- `continued`: an `sft` dataset's only: how a continued attempt (a fork correction) is written. `context` (the
+  default) keeps the failed attempt's kept steps as context, the loss on what followed; `counterfactual` leaves them
+  out, so the record is the request and what should have happened, and needs the `solved_alone` input: the attempts
+  that ran each task's later steps on their own, without a verified pass of which a task is excluded
+  (`not_solved_alone`). The turn the continuation added is left out either way.
 - `supervise`: an `sft` dataset's only: which actions of a record are supervised. `all` (the default)
   supervises every action of the agent. `productive` keeps an action whose tool calls were all answered with
   an error in the record as context (`train: false`), so the target is not taught the failed attempt but still

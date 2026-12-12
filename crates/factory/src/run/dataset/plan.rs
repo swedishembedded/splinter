@@ -82,6 +82,29 @@ pub(crate) fn projection_problems(
                 .to_owned(),
         );
     }
+    let continues = |source: &&str| {
+        compiled
+            .stages
+            .iter()
+            .any(|s| s.id == *source && s.inputs.contains_key("continue_from"))
+    };
+    let alone = !stage.sources("solved_alone").is_empty();
+    if params.continued == crate::ops::Continued::Counterfactual {
+        if !stage.sources("attempts").iter().any(continues) {
+            out.push(
+                "continued: counterfactual writes continued attempts, and none of its attempts continues another (continue_from)"
+                    .to_owned(),
+            );
+        }
+        if !alone {
+            out.push(
+                "continued: counterfactual leaves the failed attempt out, so it needs `solved_alone`: the attempts that ran each task's later steps on their own"
+                    .to_owned(),
+            );
+        }
+    } else if alone {
+        out.push("solved_alone is read only with continued: counterfactual".to_owned());
+    }
     if params.validation.as_ref().is_some_and(|v| v.percent >= 100) {
         out.push("holds out every record for validation".to_owned());
     }

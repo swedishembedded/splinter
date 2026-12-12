@@ -1916,6 +1916,21 @@ that repeats its guidance is excluded (`guidance_repeated`):
             attempts: 1, seed: 8 }
 ```
 
+That record keeps the failed steps as context. A model trained on it learns what to do after having failed the
+same way, which is not what it meets when it is next given the task alone. `continued: counterfactual` writes what
+should have happened instead: the task's request followed directly by what followed the guidance, the kept steps
+left out with it. Those later steps must then solve the task without anything the failed attempt left behind, so the
+stage needs `solved_alone`: attempt stages that ran exactly those steps in a fresh sandbox (a copy of each task whose
+reference solution they are, attempted by the `oracle` agent). A continued task with no verified pass there is
+excluded (`not_solved_alone`), never trusted:
+
+```yaml
+  - id: sft
+    uses: dataset.project
+    inputs: { attempts: [$stages.forked.attempts], solved_alone: [$stages.replayed.attempts] }
+    with: { target: student, continued: counterfactual, seed: 9 }
+```
+
 A solution hint is trusted only where the solution works: an attempt stage
 with `agent: oracle` runs each task's reference solution against its own
 verifier, and a hinted stage given `solved_by: [$stages.oracle.attempts]` runs
