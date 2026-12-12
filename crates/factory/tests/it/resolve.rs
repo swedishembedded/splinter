@@ -214,6 +214,25 @@ fn a_connections_token_is_the_file_that_holds_the_credential() {
 }
 
 #[test]
+fn an_agent_reaches_the_brain_connection_with_brains_own_driver() {
+    use splinter_factory::connections::Connections;
+    // An agent runtime carries a profile's `thinking` (and a request's seed) to a brain server only through
+    // brain's driver: the protocol's generic one drops them, and the model then reasons whatever the profile says.
+    let connections = Connections::parse(
+        "connections:\n  hosted: { protocol: openai, url: \"https://example.invalid/v1\", \
+         token: \"file:/run/keys/key\" }\n  brain: { protocol: openai, url: \"http://127.0.0.1:1/v1\" }\n",
+    )
+    .unwrap();
+    let brain = connections.bind(&"brain:m".parse().unwrap()).unwrap();
+    assert_eq!(brain.driver.as_deref(), Some("brain"));
+    let hosted = connections.bind(&"hosted:m".parse().unwrap()).unwrap();
+    assert_eq!(
+        hosted.driver, None,
+        "any other endpoint is asked as its protocol says"
+    );
+}
+
+#[test]
 fn a_collection_names_the_command_that_generates_its_tasks_and_a_missing_root_says_so() {
     let repo = Repo::new();
     repo.write(

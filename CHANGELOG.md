@@ -12,6 +12,9 @@ What is versioned: the `splinter` command line and its machine configuration fil
 
 ## [Unreleased]
 
+### Fixed (BREAKING: an agent on a brain server reasoned whatever its profile said)
+- An attempt or evaluation stage configured sven for its model's endpoint with the protocol's generic driver, and sven carries `model.enable_thinking` (what a profile's `thinking`, or its connection's setting, is written as) to a server only through brain's own driver. A profile with `thinking: false` on the `brain` connection was therefore asked nothing of the kind, and a reasoning model reasoned before every call: slower, inside the reply cap, and unlike the no-think records it was then trained on. A model of the `brain` connection is now bound with brain's driver, so the setting, and a request's seed, reach the server. The binding is part of an attempt's identity: attempts made through the `brain` connection are computed again, not reused.
+
 ### Added (records a stage made are imported as a dataset)
 - `dataset.import` took its `records` only from a directory of the task repository, so an operator of the repository that writes training records its own way (a projection the built-in ones do not have, a draw of a given size) could not hand them to `model.train`. Its `records` may now also be the `files` product of a stage above, `inputs: { records: $stages.made.records }`: the same checks apply, the lines are carried over byte for byte, and the dataset is pinned by that stage's product. A stage bound to a recipe input keeps its identity.
 

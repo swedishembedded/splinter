@@ -38,7 +38,9 @@ use std::collections::BTreeMap;
 
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
-use splinter_core::factory::execution::{ModelBinding, Protocol, FORWARDED_HEADERS};
+use splinter_core::factory::execution::{
+    ModelBinding, Protocol, BRAIN_CONNECTION, BRAIN_DRIVER, FORWARDED_HEADERS,
+};
 
 use crate::recipe::ModelRef;
 
@@ -367,7 +369,9 @@ impl Connections {
                 .and_then(token_path)
                 .map(str::to_owned),
             drop_headers: connection.drop_headers.clone(),
-            driver: None,
+            // A brain server reads what a profile says of reasoning, and a request's seed, only from
+            // brain's own driver; the protocol's generic one drops them.
+            driver: (model.connection == BRAIN_CONNECTION).then(|| BRAIN_DRIVER.to_owned()),
         })
     }
 }
