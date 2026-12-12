@@ -12,6 +12,9 @@ What is versioned: the `splinter` command line and its machine configuration fil
 
 ## [Unreleased]
 
+### Fixed (one unreadable tool call refused a whole dataset)
+- A model sometimes writes a tool call whose arguments are not JSON, and the agent sends the turn back as written. A trial that still passed was projected with that turn in its record, and the trainer, which reads every call's arguments as JSON, refused the dataset: `dataset.project` with a `max_block` failed at its first such record. An SFT record that holds a call with unreadable arguments is now excluded and listed as `arguments_not_json`. A continued attempt whose copied step holds one is refused the same way where its conversation is read from the request log.
+
 ### Added (a corrected attempt learned as what should have happened)
 - `dataset.project` wrote a continued attempt (a fork correction) only as the failed steps in context, the correction left out and the loss on what followed. On a rule a correction teaches, a model trained on that record did nothing of it unaided, while the same conversation written as the request followed directly by the corrected steps taught it from one example. `continued: counterfactual` writes that form: the request, then what followed the correction, the kept steps left out. It needs the new optional input `solved_alone`, attempt stages that ran each task's later steps on their own (as the reference solution of a copy of the task, by the `oracle` agent); a task without a verified pass there is excluded as `not_solved_alone`. A stage that names neither keeps its identity and its records.
 

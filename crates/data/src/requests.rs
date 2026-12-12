@@ -410,6 +410,18 @@ fn build(
             .zip(&context)
             .map(|(&at, step)| (at, (0, step.step))),
     );
+    // A copied call is carried as the attempt it came from wrote it; one whose
+    // arguments are not JSON was never repaired in this log, and no chat
+    // record can carry it.
+    for (&at, step) in copied_turns.iter().zip(&context) {
+        let unreadable = chain[at]
+            .tool_calls
+            .iter()
+            .any(|call| serde_json::from_str::<Value>(&call.function.arguments).is_err());
+        if unreadable {
+            return Err(Unprojectable::UnreadableRequest { step: step.step });
+        }
+    }
     scope_calls(&mut chain, &step_of)?;
 
     let mut actions = Vec::new();

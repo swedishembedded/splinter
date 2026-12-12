@@ -85,6 +85,19 @@ fn project(
     ))
 }
 
+/// The first message of `body` that holds a tool call whose arguments are
+/// not JSON: a call the model wrote so and the agent sent back as written.
+fn unreadable_call(body: &RecordBody) -> Option<usize> {
+    let RecordBody::Chat { messages, .. } = body else {
+        return None;
+    };
+    messages.iter().position(|m| {
+        m.tool_calls.iter().any(|call| {
+            serde_json::from_str::<serde_json::Value>(&call.function.arguments).is_err()
+        })
+    })
+}
+
 /// How many tasks the sources' passes were offered: the tasks of every
 /// `tasks.pin` stage feeding them, each once.
 fn tasks_offered(factory: &Factory<'_>, sources: &[String]) -> usize {
@@ -182,6 +195,14 @@ pub(super) fn produce(
             }
             successes += 1;
             let learned = project(&view, &trial, &dataset.projection).and_then(|mut found| {
+                if let Some(at) = unreadable_call(&found.0.body) {
+                    // The trainer reads every call's arguments as JSON and refuses a dataset
+                    // that holds one it cannot read: the record is left out, not the dataset.
+                    return Err((
+                        "arguments_not_json".to_owned(),
+                        format!("message {at} holds a tool call whose arguments are not JSON"),
+                    ));
+                }
                 if let Some((hint, briefs)) = provenance::hint_of(factory, source) {
                     // Learned under the task's own instruction, from the
                     // tasks the run pinned.
@@ -499,4 +520,31 @@ pub(super) fn produce(
         make_up: &make_up,
     };
     std::fs::write(staging.path().join("report.md"), report.render()).map_err(io(staging.path()))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_call_whose_arguments_are_not_json_is_found_wherever_it_is() {
+        let record = |arguments: &str| -> RecordBody {
+            serde_json::from_value(json!({ "shape": "chat", "messages": [
+                { "role": "user", "content": "Do it.", "train": false },
+                { "role": "assistant", "content": "", "train": false, "tool_calls": [
+                    { "id": "c1", "type": "function", "function": { "name": "shell", "arguments": arguments } } ] },
+                { "role": "tool", "content": "done", "tool_call_id": "c1", "train": false },
+                { "role": "assistant", "content": "Done.", "train": true },
+            ] }))
+            .unwrap()
+        };
+        assert_eq!(
+            unreadable_call(&record("{\"shell_command\": \"ls\"}")),
+            None
+        );
+        assert_eq!(
+            unreadable_call(&record("{\"shell_command\": \"ls")),
+            Some(1)
+        );
+    }
 }

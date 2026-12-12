@@ -489,6 +489,23 @@ fn steps_copied_from_the_attempt_a_fork_continues_are_context_no_request_of_the_
     assert_eq!(messages[2].tool_calls[0].id.as_deref(), Some("s2-k0"));
     assert_eq!(messages[5].tool_calls[0].id.as_deref(), Some("s4-c0"));
 
+    // A copied call whose arguments are not JSON cannot be carried: the model wrote them so in the attempt
+    // this one continues, and no request of this log holds the call repaired. The conversation is refused,
+    // never handed to a trainer that would refuse the whole dataset.
+    let mut broken = vec![sent("system", SYSTEM), sent("user", ASK)];
+    broken.extend(called("k0", "{\"command\": \"rm a.txt", "refused"));
+    broken.push(sent("user", "List the directory first."));
+    let mut broken_later = broken.clone();
+    broken_later.extend(called("c0", "{\"command\": \"ls\"}", "a.txt"));
+    let broken_log = vec![
+        request(1, broken, calls("c0", "{\"command\": \"ls\"}")),
+        request(2, broken_later, says("Done.")),
+    ];
+    assert!(matches!(
+        native_record(&trajectory(steps.clone()), &broken_log),
+        Err(Unprojectable::UnreadableRequest { step: 2 })
+    ));
+
     // A log that leaves a step of the trial's own unanswered is still refused.
     assert!(matches!(
         native_record(&trajectory(steps), &log[1..]),
