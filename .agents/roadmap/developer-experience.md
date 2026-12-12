@@ -96,6 +96,23 @@ the promotion rule and bench's signed paired verdicts.
   native session is project `unknown` until it does), and a tool result's error
   flag reaches the trajectory only through the request log.
 
+- **DX-10 A corrected attempt learned as what should have happened.** A continued attempt (`continue_from`, a fork
+  correction) is projected as the failed steps in context, the correction left out and the loss on what followed. On a
+  rule a correction teaches (a task repository's study of a password rule, Qwen/Qwen3-8B, one conversation, 16 steps)
+  that record taught nothing the model then did unaided: 0 of 97 development tasks, as did the conversation with the
+  correction kept and the loss after it (0 of 100) or on every reply (0 of 100), each at a training loss of zero. The
+  same conversation written as the request followed directly by what followed the correction took the model to 97 of
+  100. `dataset.project` needs that form as a choice for continued attempts (the kept steps and the correction left
+  out), admitted only where those later steps solve the task alone: the study shows it by running them as the reference
+  solution of a copy of the task with the `oracle` agent. Acceptance: a recipe gets the counterfactual record from
+  `dataset.project` without a repository operator, and a record whose later steps lean on the failed attempt is
+  excluded and listed. It applies to DX-3 as well: a correction found in a session is worth this record, not the
+  conversation as it happened.
+- **DX-11 The worker's image cache is unbounded.** The execution worker keeps one unpacked image for every task whose
+  Dockerfile copies its own files (about 60 MB each): a run over 958 tasks filled the home file system with 58 GB and
+  lost 59 trials of an evaluation arm to `No space left on device` (classified `environment_error`, not counted). A
+  size bound, least recently used first, as the task repository's collection cache has.
+
 ## Needs a GPU run or hardware
 
 - **DX-5 Signal probe: measured, kill criterion met** at 0.6B and 8B (above).
