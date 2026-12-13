@@ -298,3 +298,38 @@ fn opening_an_existing_run_state_does_not_wait_for_the_write_lock() {
     outcome.unwrap();
     writer.execute_batch("COMMIT").unwrap();
 }
+
+/// A reader that is not the controller opens the run state read-only: a run
+/// without state yet gains none, and the lease is read as it stands, the
+/// database left byte for byte as the controller wrote it.
+#[test]
+fn the_run_state_is_read_without_creating_or_writing_anything() {
+    let dir = tempfile::tempdir().unwrap();
+    assert!(RunState::open_read_only(dir.path()).unwrap().is_none());
+    assert!(
+        !dir.path().join("state").exists(),
+        "reading a run with no state created none"
+    );
+
+    let controller = RunState::open(dir.path()).unwrap();
+    let fence = controller.acquire("alpha", 10, 100).unwrap();
+    controller
+        .upsert_pending(&fence, &digest("s"), "s", "train", 101)
+        .unwrap();
+    drop(controller);
+    let before = std::fs::read(dir.path().join(DB_FILE)).unwrap();
+
+    let reader = RunState::open_read_only(dir.path()).unwrap().unwrap();
+    let lease = reader.lease().unwrap().unwrap();
+    assert_eq!(
+        (lease.owner.as_str(), lease.token, lease.expires_at),
+        ("alpha", fence.token, 110)
+    );
+    assert_eq!(reader.list().unwrap().len(), 1);
+    assert!(
+        reader.acquire("beta", 10, 200).is_err(),
+        "a read-only reader cannot take the lease"
+    );
+    drop(reader);
+    assert_eq!(std::fs::read(dir.path().join(DB_FILE)).unwrap(), before);
+}

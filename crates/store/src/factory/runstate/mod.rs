@@ -33,7 +33,7 @@ use std::io::{self, Write};
 use std::path::{Path, PathBuf};
 use std::sync::{Mutex, MutexGuard, PoisonError};
 
-use rusqlite::{params, Connection, Transaction, TransactionBehavior};
+use rusqlite::{params, Connection, OpenFlags, Transaction, TransactionBehavior};
 use serde::Serialize;
 
 pub mod groups;
@@ -209,6 +209,17 @@ pub struct Fence {
     pub token: u64,
 }
 
+/// The controller lease as the run state records it.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct LeaseRecord {
+    /// Who holds (or last held) it.
+    pub owner: String,
+    /// Its fencing token.
+    pub token: u64,
+    /// When it lapses (or lapsed), in Unix seconds.
+    pub expires_at: u64,
+}
+
 /// A run directory's run state; shared by reference between the
 /// controller's threads.
 pub struct RunState {
@@ -262,6 +273,58 @@ impl RunState {
             conn: Mutex::new(conn),
             events: root.join(EVENTS_FILE),
         })
+    }
+
+    /// Opens the run state under the run directory `root` for reading only,
+    /// as a reader that is not the run's controller does (a status, a
+    /// project's survey): nothing is created, migrated or written, and every
+    /// mutation through it fails. `None` when the run holds no state yet.
+    ///
+    /// # Errors
+    /// The database cannot be opened, or its schema is newer than this code
+    /// reads.
+    pub fn open_read_only(root: &Path) -> Result<Option<Self>, RunStateError> {
+        let path = root.join(DB_FILE);
+        if !path.is_file() {
+            return Ok(None);
+        }
+        let conn = Connection::open_with_flags(
+            &path,
+            OpenFlags::SQLITE_OPEN_READ_ONLY
+                | OpenFlags::SQLITE_OPEN_URI
+                | OpenFlags::SQLITE_OPEN_NO_MUTEX,
+        )?;
+        conn.busy_timeout(std::time::Duration::from_millis(BUSY_TIMEOUT_MS))?;
+        let version: i64 = conn.query_row("PRAGMA user_version", [], |row| row.get(0))?;
+        if version > SCHEMA_VERSION {
+            return Err(RunStateError::Corrupt(format!(
+                "schema version {version} is newer than the {SCHEMA_VERSION} this code reads"
+            )));
+        }
+        Ok(Some(Self {
+            conn: Mutex::new(conn),
+            events: root.join(EVENTS_FILE),
+        }))
+    }
+
+    /// The controller lease as it stands, whether live or lapsed; `None`
+    /// when no controller ever took it.
+    ///
+    /// # Errors
+    /// The database refused the read.
+    pub fn lease(&self) -> Result<Option<LeaseRecord>, RunStateError> {
+        let conn = self.conn();
+        Ok(optional(conn.query_row(
+            "SELECT owner, token, expires_at FROM lease WHERE id = 1",
+            [],
+            |row| {
+                Ok(LeaseRecord {
+                    owner: row.get(0)?,
+                    token: row.get(1)?,
+                    expires_at: row.get(2)?,
+                })
+            },
+        ))?)
     }
 
     /// Takes or renews the controller lease for `ttl_secs` seconds from `now`.

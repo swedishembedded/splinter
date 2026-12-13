@@ -180,13 +180,17 @@ pub struct StageStatus {
     pub slots: BTreeMap<String, usize>,
 }
 
-/// What the run in `run` has done, stage by stage, from its run state alone.
+/// What the run in `run` has done, stage by stage, from its run state alone,
+/// read without writing anything (no stage when the run holds no state yet).
 ///
 /// # Errors
 /// The run state cannot be read.
 pub fn status(run: &Path) -> Result<Vec<StageStatus>, RunError> {
     require_run(run)?;
-    let state = RunState::open(run)?;
+    // A reader is not the controller: it creates nothing in the run.
+    let Some(state) = RunState::open_read_only(run)? else {
+        return Ok(Vec::new());
+    };
     let mut out = Vec::new();
     for record in state.list()? {
         let mut slots = BTreeMap::new();

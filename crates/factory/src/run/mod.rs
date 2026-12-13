@@ -50,7 +50,7 @@ mod online_eval;
 mod online_policy;
 mod online_train;
 pub mod online_worker;
-pub use lease::controller_owner;
+pub use lease::{controller_owner, lease_status, LeaseStatus};
 mod models;
 mod pass;
 pub mod play;

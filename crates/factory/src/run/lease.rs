@@ -150,6 +150,41 @@ impl Drop for Heartbeat {
     }
 }
 
+/// A run's controller lease as a reader that is not its controller sees it.
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
+pub struct LeaseStatus {
+    /// Who holds (or last held) it: `host:pid@pidns:start`.
+    pub owner: String,
+    /// Its fencing token.
+    pub token: u64,
+    /// When it lapses (or lapsed), in Unix seconds.
+    pub expires_at: u64,
+    /// Whether a controller may still hold it: it has not lapsed, and its
+    /// holder is not provably gone (a process of this host and pid namespace
+    /// that no longer runs).
+    pub live: bool,
+}
+
+/// The controller lease of the run in `run` as of `now` (Unix seconds),
+/// judged by a reader on the host `host` (the name its controllers give
+/// [`controller_owner`]), read without writing anything; `None` when no
+/// controller ever took it.
+///
+/// # Errors
+/// The run state cannot be read.
+pub fn lease_status(run: &Path, host: &str, now: u64) -> Result<Option<LeaseStatus>, RunError> {
+    let Some(state) = RunState::open_read_only(run)? else {
+        return Ok(None);
+    };
+    let me = controller_owner(host);
+    Ok(state.lease()?.map(|lease| LeaseStatus {
+        live: lease.expires_at > now && !holder_gone(&me, &lease.owner),
+        owner: lease.owner,
+        token: lease.token,
+        expires_at: lease.expires_at,
+    }))
+}
+
 /// This controller's name on a lease: `host:pid@pidns:start`, the host the
 /// caller names, this process, the pid namespace it is numbered in and when
 /// it started (clock ticks since boot): what a later controller needs to
