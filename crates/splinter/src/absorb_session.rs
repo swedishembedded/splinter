@@ -18,10 +18,10 @@ use splinter_sdk::{Context, Error};
 
 use crate::cli::{AbsorbArgs, ClaimsCommand, ConsolidateArgs, SessionCommand};
 use crate::exit::Exit;
-use crate::output::emit;
+use crate::output::{emit, Format};
 
 /// Runs a `session` command.
-pub fn session(ctx: &Context, json: bool, command: SessionCommand) -> Result<Exit, Error> {
+pub fn session(ctx: &Context, format: Format, command: SessionCommand) -> Result<Exit, Error> {
     match command {
         SessionCommand::Add { paths, max_bytes } => {
             let arguments = json!({ "paths": paths, "max_bytes": max_bytes });
@@ -34,7 +34,7 @@ pub fn session(ctx: &Context, json: bool, command: SessionCommand) -> Result<Exi
                     },
                 )
             })?;
-            emit(json, &taken);
+            emit(format, &taken);
             Ok(if taken.report.refused.is_empty() {
                 Exit::Ok
             } else {
@@ -42,14 +42,14 @@ pub fn session(ctx: &Context, json: bool, command: SessionCommand) -> Result<Exi
             })
         }
         SessionCommand::List => {
-            emit(json, &sessions::list(ctx)?);
+            emit(format, &sessions::list(ctx)?);
             Ok(Exit::Ok)
         }
     }
 }
 
 /// Runs a `claims` command.
-pub fn claims(ctx: &Context, json: bool, command: ClaimsCommand) -> Result<Exit, Error> {
+pub fn claims(ctx: &Context, format: Format, command: ClaimsCommand) -> Result<Exit, Error> {
     match command {
         ClaimsCommand::Extract {
             sessions: given,
@@ -71,7 +71,7 @@ pub fn claims(ctx: &Context, json: bool, command: ClaimsCommand) -> Result<Exit,
                     },
                 )
             })?;
-            emit(json, &extracted);
+            emit(format, &extracted);
             let report = &extracted.report;
             Ok(if report.failed.is_empty() && report.stopped.is_none() {
                 Exit::Ok
@@ -100,26 +100,26 @@ pub fn claims(ctx: &Context, json: bool, command: ClaimsCommand) -> Result<Exit,
                     },
                 )
             })?;
-            emit(json, &gated);
+            emit(format, &gated);
             Ok(Exit::Ok)
         }
         ClaimsCommand::Forget { claim } => {
             let forgotten = record(ctx, "claims forget", &json!({ "claim": claim }), |_| {
                 claims::forget(ctx, &claim)
             })?;
-            emit(json, &forgotten);
+            emit(format, &forgotten);
             Ok(Exit::Ok)
         }
         ClaimsCommand::List => {
-            emit(json, &claims::list(ctx)?);
+            emit(format, &claims::list(ctx)?);
             Ok(Exit::Ok)
         }
         ClaimsCommand::Show { id } => {
-            emit(json, &claims::show(ctx, &id)?);
+            emit(format, &claims::show(ctx, &id)?);
             Ok(Exit::Ok)
         }
         ClaimsCommand::Ledger => {
-            emit(json, &claims::ledger(ctx)?);
+            emit(format, &claims::ledger(ctx)?);
             Ok(Exit::Ok)
         }
     }
@@ -130,12 +130,12 @@ pub fn claims(ctx: &Context, json: bool, command: ClaimsCommand) -> Result<Exit,
 pub fn absorb(
     ctx: &Context,
     trainer: &dyn Trainer,
-    json: bool,
+    format: Format,
     args: AbsorbArgs,
 ) -> Result<Exit, Error> {
     let request = absorb_request(args);
     let done = absorb::absorb(ctx, &request, trainer)?;
-    emit(json, &done);
+    emit(format, &done);
     Ok(if done.report.finished() {
         Exit::Ok
     } else {
@@ -147,7 +147,7 @@ pub fn absorb(
 pub fn consolidate(
     ctx: &Context,
     trainer: &dyn Trainer,
-    json: bool,
+    format: Format,
     args: ConsolidateArgs,
 ) -> Result<Exit, Error> {
     let release_asked = !args.no_release;
@@ -169,7 +169,7 @@ pub fn consolidate(
         ..ConsolidateRequest::default()
     };
     let done = consolidate::consolidate(ctx, &request, trainer)?;
-    emit(json, &done);
+    emit(format, &done);
     Ok(if done.report.finished(release_asked) {
         Exit::Ok
     } else {

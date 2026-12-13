@@ -9,7 +9,9 @@
 //! What a command that panicked prints: a defect is reported where a script
 //! reads it, never as silence.
 
-/// The `--json` document of a command that panicked: the message, and the
+use crate::output::Format;
+
+/// The `--json` (or `--yaml`) document of a command that panicked: the message, and the
 /// flag that says it was not a refusal. A panic is a defect, so it is never
 /// reported as one a different input would avoid.
 pub fn panic_value(message: &str) -> serde_json::Value {
@@ -17,12 +19,12 @@ pub fn panic_value(message: &str) -> serde_json::Value {
 }
 
 /// Reports a panic where a script reads it: on stderr always, and on stdout
-/// with `--json`, so a run that dies inside a model or a device never ends in
-/// silence with no JSON.
-pub fn panic_report(json: bool, message: &str) {
+/// with `--json` or `--yaml`, so a run that dies inside a model or a device
+/// never ends in silence with no document.
+pub fn panic_report(format: Format, message: &str) {
     eprintln!("splinter: internal error: {message}");
-    if json {
-        println!("{:#}", panic_value(message));
+    if format.machine() {
+        format.print(&panic_value(message));
     }
 }
 

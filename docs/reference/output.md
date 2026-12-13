@@ -3,10 +3,13 @@
 
 # Output and exit status
 
-## JSON
+## JSON and YAML
 
 With `--json` every command prints one JSON document on stdout; errors
-print `{"error": string, "refused": bool}`. Commands that record a run add
+print `{"error": string, "refused": bool}`. `--yaml` prints the same value,
+with the same field names, as one YAML document (a command that streams
+records prints each as a YAML document opened by `---`); the two flags
+cannot be given together. Commands that record a run add
 `"run"` (its id) to their report. The reports in detail:
 
 `source list`: `{"sources": [source]}`, each source

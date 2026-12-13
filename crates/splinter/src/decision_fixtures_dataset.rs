@@ -10,7 +10,7 @@ use serde::Serialize;
 use splinter_sdk::decision_fixtures::{build, to_jsonl, Split, SplitPlan};
 use splinter_sdk::Error;
 
-use crate::output::{emit, Report};
+use crate::output::{emit, Format, Report};
 
 /// What was written.
 #[derive(Serialize)]
@@ -32,13 +32,13 @@ impl Report for Written {
 }
 
 /// Builds the fixtures under `runs` and writes them to `out`.
-pub fn run(json: bool, runs: &Path, out: &Path, plan: SplitPlan) -> Result<(), Error> {
+pub fn run(format: Format, runs: &Path, out: &Path, plan: SplitPlan) -> Result<(), Error> {
     let examples = build(runs, &plan).map_err(Error::Refused)?;
     let text = to_jsonl(&examples).map_err(Error::Refused)?;
     std::fs::write(out, text).map_err(|e| Error::Refused(format!("{}: {e}", out.display())))?;
     let count = |split: Split| examples.iter().filter(|e| e.split == split).count();
     emit(
-        json,
+        format,
         &Written {
             out: out.display().to_string(),
             examples: examples.len(),

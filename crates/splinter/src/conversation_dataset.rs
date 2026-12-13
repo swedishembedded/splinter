@@ -14,12 +14,12 @@ use splinter_sdk::datasets::{check, export};
 use splinter_sdk::{Context, Error};
 
 use crate::cli::DatasetCommand;
-use crate::output::emit;
+use crate::output::{emit, Format};
 
 /// Reads `input` and stores the dataset its admitted conversations make.
 pub fn run(
     ctx: &Context,
-    json: bool,
+    format: Format,
     input: &Path,
     system_prompt: &str,
     advantage: Option<AdvantageKind>,
@@ -27,7 +27,7 @@ pub fn run(
     let lines = std::fs::read_to_string(input)
         .map_err(|e| Error::Refused(format!("{}: {e}", input.display())))?;
     emit(
-        json,
+        format,
         &store(ctx, system_prompt, &lines, advantage.unwrap_or_default())?,
     );
     Ok(())
@@ -35,13 +35,19 @@ pub fn run(
 
 /// Runs the dataset command `command`, any but `build`; `false` when it
 /// found what fails it (a dataset check that refused records).
-pub fn dispatch(ctx: &Context, json: bool, command: DatasetCommand) -> Result<bool, Error> {
+pub fn dispatch(ctx: &Context, format: Format, command: DatasetCommand) -> Result<bool, Error> {
     match command {
         DatasetCommand::Conversations(args) => {
-            run(ctx, json, &args.input, &args.system_prompt, args.advantage)?;
+            run(
+                ctx,
+                format,
+                &args.input,
+                &args.system_prompt,
+                args.advantage,
+            )?;
         }
         DatasetCommand::DecisionFixtures(args) => crate::decision_fixtures_dataset::run(
-            json,
+            format,
             &args.runs,
             &args.out,
             splinter_sdk::decision_fixtures::SplitPlan {
@@ -82,15 +88,15 @@ pub fn dispatch(ctx: &Context, json: bool, command: DatasetCommand) -> Result<bo
                 rehear: args.rehear,
             };
             let verified = splinter_sdk::datasets::verify_speech(ctx, &check)?;
-            emit(json, &verified);
+            emit(format, &verified);
             return Ok(verified.passes());
         }
         DatasetCommand::Check(args) => {
             let checked = check(ctx, &args.id, args.from.as_ref(), args.max_block)?;
-            emit(json, &checked);
+            emit(format, &checked);
             return Ok(checked.passes());
         }
-        DatasetCommand::Export { id, out } => emit(json, &export(ctx, &id, &out)?),
+        DatasetCommand::Export { id, out } => emit(format, &export(ctx, &id, &out)?),
     }
     Ok(true)
 }

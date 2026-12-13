@@ -2,10 +2,13 @@
 // Copyright (c) 2026 Martin Schröder <info@swedishembedded.com>
 
 //! What the commands print: every report as text for a person, or - with
-//! `--json` - as the report itself, one JSON document on stdout whose field
-//! names are the report's documented fields.
+//! `--json` or `--yaml` - as the report itself, one JSON or YAML document on
+//! stdout whose field names are the report's documented fields.
 
 mod continual;
+mod format;
+
+pub use format::Format;
 
 use std::fmt::Write as _;
 
@@ -33,45 +36,37 @@ pub trait Report: Serialize {
     fn human(&self) -> String;
 }
 
-/// Prints `report` as JSON or as text.
-pub fn emit(json: bool, report: &impl Report) {
-    if json {
-        match serde_json::to_string_pretty(report) {
-            Ok(text) => println!("{text}"),
-            // Every report is plain data; one that cannot be serialized is
-            // a bug worth seeing rather than hiding.
-            Err(e) => eprintln!("splinter: the report could not be written as JSON: {e}"),
-        }
+/// Prints `report` as data in `format`, or as text.
+pub fn emit(format: Format, report: &impl Report) {
+    if format.machine() {
+        format.print(report);
     } else {
         print!("{}", report.human());
     }
 }
 
 /// Prints why a command failed: on stderr always, and as
-/// `{"error": ..., "refused": ...}` on stdout with `--json`.
-pub fn error(json: bool, error: &Error) {
+/// `{"error": ..., "refused": ...}` on stdout with `--json` or `--yaml`.
+pub fn error(format: Format, error: &Error) {
     eprintln!("splinter: {error}");
-    if json {
-        let value =
-            serde_json::json!({ "error": error.to_string(), "refused": error.is_refusal() });
-        println!("{value:#}");
+    if format.machine() {
+        format.print(
+            &serde_json::json!({ "error": error.to_string(), "refused": error.is_refusal() }),
+        );
     }
 }
 
 /// Prints the question the front door asks back, or its refusal: as text,
-/// or with `--json` as the routing itself (`{"routed": "clarify", "reason",
+/// or with `--json` or `--yaml` as the routing itself (`{"routed": "clarify", "reason",
 /// "candidates": [{"intent", "confidence", "command"}]}` or `{"routed":
 /// "refuse", ...}`).
-pub fn routed(json: bool, routed: &Routed) {
-    if json {
-        match serde_json::to_string_pretty(routed) {
-            Ok(text) => println!("{text}"),
-            Err(e) => eprintln!("splinter: the reply could not be written as JSON: {e}"),
-        }
+pub fn routed(format: Format, routed: &Routed) {
+    if format.machine() {
+        format.print(routed);
     }
     match routed {
         Routed::Refuse(why) => eprintln!("splinter: {why}"),
-        Routed::Clarify(question) if !json => {
+        Routed::Clarify(question) if !format.machine() => {
             println!("{}", question.reason);
             for (n, candidate) in question.candidates.iter().enumerate() {
                 println!(

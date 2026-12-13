@@ -250,7 +250,7 @@ fn main() -> ExitCode {
     let mut config = Config::from_env();
     apply_machine_flags(&mut config, &cli.global);
     if let Some(Command::Config(command)) = &cli.command {
-        return config_session::run(&config.factory.config, cli.global.json, command).into();
+        return config_session::run(&config.factory.config, cli.global.format(), command).into();
     }
     config.policy_context_tokens = cli.global.policy_context_tokens;
     if let Some(width) = cli.global.remote_concurrency {
@@ -261,7 +261,7 @@ fn main() -> ExitCode {
         .concurrent_stages
         .and_then(|n| std::num::NonZeroUsize::new(n as usize));
     if let Err(e) = apply_brain_flags(&mut config, &cli.global) {
-        output::error(cli.global.json, &splinter_sdk::Error::Refused(e));
+        output::error(cli.global.format(), &splinter_sdk::Error::Refused(e));
         return exit::Exit::Refused.into();
     }
     config.served_temperature = cli.global.temperature;
@@ -303,14 +303,14 @@ fn main() -> ExitCode {
             } else {
                 exit::Exit::Failed
             };
-            output::error(cli.global.json, &e);
+            output::error(cli.global.format(), &e);
             return exit.into();
         }
     };
     // A panic that no layer below contained (a device fault, a trainer's
     // invariant) must end in a report and a failing exit status, never in a
     // bare backtrace a script reads as no output at all.
-    let json = cli.global.json;
+    let format = cli.global.format();
     let ran = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
         match (cli.command, cli.sentence) {
             (Some(command), _) => session.command(command),
@@ -326,7 +326,7 @@ fn main() -> ExitCode {
                 .map(|m| (*m).to_string())
                 .or_else(|| panic.downcast_ref::<String>().cloned())
                 .unwrap_or_else(|| "a panic with no message".into());
-            panic_report::panic_report(json, &message);
+            panic_report::panic_report(format, &message);
             exit::Exit::Failed.into()
         }
     }

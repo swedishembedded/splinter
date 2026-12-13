@@ -6,10 +6,10 @@
 use splinter_sdk::Error;
 
 use crate::cli::GoalCommand;
-use crate::output::emit;
+use crate::output::{emit, Format};
 
 /// Runs a `goal` command; `false` when documents were refused.
-pub fn run(json: bool, command: GoalCommand) -> Result<bool, Error> {
+pub fn run(format: Format, command: GoalCommand) -> Result<bool, Error> {
     match command {
         GoalCommand::Admit {
             open,
@@ -20,7 +20,7 @@ pub fn run(json: bool, command: GoalCommand) -> Result<bool, Error> {
         } => {
             let admission =
                 splinter_sdk::goal::intake::admit_paths(&open, &live, consent, scrub, &out)?;
-            emit(json, &admission);
+            emit(format, &admission);
             Ok(admission.refused.is_empty())
         }
     }

@@ -18,7 +18,7 @@ use splinter_sdk::runs::record;
 use splinter_sdk::{Context, Error};
 
 use crate::cli::{HubArgs, IngestHfArgs, PublishArgs};
-use crate::output::{emit, Report};
+use crate::output::{emit, Format, Report};
 
 /// The client of the Hub `args` name, with the token its file holds.
 fn hub_of(args: &HubArgs) -> Result<Hub, Error> {
@@ -38,7 +38,7 @@ fn hub_of(args: &HubArgs) -> Result<Hub, Error> {
 }
 
 /// Runs `publish`.
-pub fn publish_bundle(ctx: &Context, json: bool, args: PublishArgs) -> Result<(), Error> {
+pub fn publish_bundle(ctx: &Context, format: Format, args: PublishArgs) -> Result<(), Error> {
     let hub = hub_of(&args.hub)?;
     let request = PublishRequest {
         repo: args.repo,
@@ -50,18 +50,18 @@ pub fn publish_bundle(ctx: &Context, json: bool, args: PublishArgs) -> Result<()
     };
     let arguments = json!({ "endpoint": hub.endpoint(), "request": request });
     let published = record(ctx, "publish", &arguments, |_| publish(ctx, &hub, &request))?;
-    emit(json, &published);
+    emit(format, &published);
     Ok(())
 }
 
 /// Runs `experiences ingest-hf`.
-pub fn ingest_bundle(ctx: &Context, json: bool, args: IngestHfArgs) -> Result<(), Error> {
+pub fn ingest_bundle(ctx: &Context, format: Format, args: IngestHfArgs) -> Result<(), Error> {
     let hub = hub_of(&args.hub)?;
     let arguments = json!({ "endpoint": hub.endpoint(), "source": args.source });
     let ingested = record(ctx, "experiences ingest-hf", &arguments, |_| {
         ingest(ctx, &hub, &args.source)
     })?;
-    emit(json, &ingested);
+    emit(format, &ingested);
     Ok(())
 }
 

@@ -23,24 +23,24 @@ use splinter_sdk::{Config, Error};
 use super::{bound, execute, report_fork};
 use crate::cli::StudyCommand;
 use crate::exit::Exit;
-use crate::output::{emit, Report};
+use crate::output::{emit, Format, Report};
 
 fn refused(e: impl ToString) -> Error {
     Error::Refused(e.to_string())
 }
 
 /// `study ...`.
-pub fn study(config: &Config, json: bool, command: StudyCommand) -> Result<Exit, Error> {
+pub fn study(config: &Config, format: Format, command: StudyCommand) -> Result<Exit, Error> {
     match command {
         StudyCommand::Plan {
             study,
             cell: Some(cell),
             expanded: true,
             bindings,
-        } => plan_cell(config, json, &study, &cell, &bound(config, &bindings)?),
+        } => plan_cell(config, format, &study, &cell, &bound(config, &bindings)?),
         StudyCommand::Plan {
             study, bindings, ..
-        } => plan(config, json, &study, &bound(config, &bindings)?),
+        } => plan(config, format, &study, &bound(config, &bindings)?),
         StudyCommand::Run {
             study,
             out,
@@ -48,7 +48,7 @@ pub fn study(config: &Config, json: bool, command: StudyCommand) -> Result<Exit,
             bindings,
         } => run_cells(
             config,
-            json,
+            format,
             &study,
             &out,
             &cell,
@@ -123,7 +123,7 @@ impl Report for StudyPlan {
 
 /// `study plan`: every cell's recipe resolved, every problem of every cell
 /// reported before any is shown as valid.
-fn plan(config: &Config, json: bool, path: &Path, bindings: &Bindings) -> Result<Exit, Error> {
+fn plan(config: &Config, format: Format, path: &Path, bindings: &Bindings) -> Result<Exit, Error> {
     let (study, cells) = cells_of(config, path, bindings)?;
     let mut planned = Vec::new();
     let mut problems = Vec::new();
@@ -141,7 +141,7 @@ fn plan(config: &Config, json: bool, path: &Path, bindings: &Bindings) -> Result
         return Err(refused(problems.join("\n")));
     }
     emit(
-        json,
+        format,
         &StudyPlan {
             study: study.name,
             recipe: study.recipe,
@@ -154,7 +154,7 @@ fn plan(config: &Config, json: bool, path: &Path, bindings: &Bindings) -> Result
 /// `study plan --expanded --cell CELL`: that cell's compiled stages.
 fn plan_cell(
     config: &Config,
-    json: bool,
+    format: Format,
     path: &Path,
     name: &str,
     bindings: &Bindings,
@@ -166,7 +166,7 @@ fn plan_cell(
         .ok_or_else(|| refused(no_cell(name, &cells)))?;
     let resolved =
         resolve_cell(config, cell, bindings).map_err(|e| refused(format!("cell {name}: {e}")))?;
-    super::plan::emit_expanded(json, &resolved);
+    super::plan::emit_expanded(format, &resolved);
     Ok(Exit::Ok)
 }
 
@@ -184,7 +184,7 @@ fn no_cell(name: &str, cells: &[Cell]) -> String {
 /// `reuse` runs and every cell run before it.
 fn run_cells(
     config: &Config,
-    json: bool,
+    format: Format,
     path: &Path,
     out: &Path,
     only: &[String],
@@ -214,7 +214,7 @@ fn run_cells(
                 report_fork(&forked, &ran);
             }
             eprintln!("cell {}", cell.name);
-            if execute(config, json, &resolved, &dir)? != Exit::Ok {
+            if execute(config, format, &resolved, &dir)? != Exit::Ok {
                 return Ok(Exit::Failed);
             }
         }

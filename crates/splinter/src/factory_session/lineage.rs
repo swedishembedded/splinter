@@ -20,13 +20,14 @@ use splinter_sdk::{Config, Error};
 use super::{execute, report_fork};
 use crate::cli::LoopCommand;
 use crate::exit::Exit;
+use crate::output::Format;
 
 fn refused(e: impl ToString) -> Error {
     Error::Refused(e.to_string())
 }
 
 /// `loop ...`.
-pub fn run(config: &Config, json: bool, command: LoopCommand) -> Result<Exit, Error> {
+pub fn run(config: &Config, format: Format, command: LoopCommand) -> Result<Exit, Error> {
     match command {
         LoopCommand::Plan {
             lineage,
@@ -36,7 +37,9 @@ pub fn run(config: &Config, json: bool, command: LoopCommand) -> Result<Exit, Er
             print!("{}", lineage.extended(&base, generations).map_err(refused)?);
             Ok(Exit::Ok)
         }
-        LoopCommand::Run { lineage, from, out } => run_lineage(config, json, &lineage, &from, &out),
+        LoopCommand::Run { lineage, from, out } => {
+            run_lineage(config, format, &lineage, &from, &out)
+        }
     }
 }
 
@@ -55,7 +58,7 @@ fn read(config: &Config, path: &Path) -> Result<(Lineage, String), Error> {
 /// `lineage run`.
 fn run_lineage(
     config: &Config,
-    json: bool,
+    format: Format,
     path: &Path,
     from: &Path,
     out: &Path,
@@ -72,7 +75,7 @@ fn run_lineage(
         let resolved = resolve_text(config, &config.working_dir, text, &BoundInputs::default())
             .map_err(|e| e.to_string())?;
         eprintln!("generation {n}");
-        match execute(config, json, &resolved, &dir) {
+        match execute(config, format, &resolved, &dir) {
             Ok(Exit::Ok) => {}
             Ok(exit) => {
                 failed = Some(exit);

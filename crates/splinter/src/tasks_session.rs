@@ -21,7 +21,7 @@ use splinter_sdk::{Context, Error};
 
 use crate::cli::{HarborCommand, OracleArg, TasksCommand};
 use crate::exit::Exit;
-use crate::output::emit;
+use crate::output::{emit, Format};
 use splinter_sdk::episodes::{self, EpisodeSettings};
 use splinter_sdk::harbor;
 use splinter_sdk::knowledge::tasks::workspace::Oracle;
@@ -36,10 +36,10 @@ pub(crate) struct HistoryRan {
 }
 
 /// Runs a `tasks` command.
-pub fn tasks(ctx: &Context, json: bool, command: TasksCommand) -> Result<Exit, Error> {
+pub fn tasks(ctx: &Context, format: Format, command: TasksCommand) -> Result<Exit, Error> {
     match command {
         TasksCommand::Harbor(HarborCommand::Discover { root }) => {
-            emit(json, &harbor::discover_harbor(&root)?);
+            emit(format, &harbor::discover_harbor(&root)?);
         }
         TasksCommand::Harbor(HarborCommand::Import {
             directories,
@@ -54,7 +54,7 @@ pub fn tasks(ctx: &Context, json: bool, command: TasksCommand) -> Result<Exit, E
             let imported = record(ctx, "tasks harbor import", &arguments, |_| {
                 harbor::import_harbor(ctx, &directories, oracle)
             })?;
-            emit(json, &imported);
+            emit(format, &imported);
         }
         TasksCommand::Harbor(HarborCommand::Episodes {
             root,
@@ -105,7 +105,7 @@ pub fn tasks(ctx: &Context, json: bool, command: TasksCommand) -> Result<Exit, E
                 }
                 Ok(report)
             })?;
-            emit(json, &report);
+            emit(format, &report);
         }
         TasksCommand::Harbor(HarborCommand::Export {
             task_set,
@@ -113,7 +113,7 @@ pub fn tasks(ctx: &Context, json: bool, command: TasksCommand) -> Result<Exit, E
             image,
         }) => {
             let set = resolve_task_set(ctx, &task_set)?;
-            emit(json, &harbor::export_harbor(ctx, &set, &out, &image)?);
+            emit(format, &harbor::export_harbor(ctx, &set, &out, &image)?);
         }
         TasksCommand::History {
             repository,
@@ -151,7 +151,7 @@ pub fn tasks(ctx: &Context, json: bool, command: TasksCommand) -> Result<Exit, E
                     task_set: made.task_set.map(|id| id.to_string()),
                 })
             })?;
-            emit(json, &ran);
+            emit(format, &ran);
         }
         TasksCommand::Variants {
             task_set,
@@ -173,7 +173,7 @@ pub fn tasks(ctx: &Context, json: bool, command: TasksCommand) -> Result<Exit, E
                     },
                 )
             })?;
-            emit(json, &varied);
+            emit(format, &varied);
         }
         TasksCommand::CheckRequests { task_set } => {
             let set = resolve_task_set(ctx, &task_set)?;
@@ -181,7 +181,7 @@ pub fn tasks(ctx: &Context, json: bool, command: TasksCommand) -> Result<Exit, E
             let checked = record(ctx, "tasks check-requests", &arguments, |_| {
                 check_requests(ctx, &set)
             })?;
-            emit(json, &checked);
+            emit(format, &checked);
         }
         TasksCommand::Combine {
             task_set,
@@ -213,7 +213,7 @@ pub fn tasks(ctx: &Context, json: bool, command: TasksCommand) -> Result<Exit, E
                     },
                 )
             })?;
-            emit(json, &combined);
+            emit(format, &combined);
         }
         TasksCommand::Drills {
             repository,
@@ -249,7 +249,7 @@ pub fn tasks(ctx: &Context, json: bool, command: TasksCommand) -> Result<Exit, E
                     },
                 )
             })?;
-            emit(json, &drilled);
+            emit(format, &drilled);
         }
         TasksCommand::Pick {
             task_sets,
@@ -275,10 +275,10 @@ pub fn tasks(ctx: &Context, json: bool, command: TasksCommand) -> Result<Exit, E
             let picked = record(ctx, "tasks pick", &arguments, |_| {
                 pick(ctx, &sets, quota, seed)
             })?;
-            emit(json, &picked);
+            emit(format, &picked);
         }
-        TasksCommand::List => emit(json, &tasks::list(ctx)?),
-        TasksCommand::Show { id } => emit(json, &tasks::show(ctx, &id)?),
+        TasksCommand::List => emit(format, &tasks::list(ctx)?),
+        TasksCommand::Show { id } => emit(format, &tasks::show(ctx, &id)?),
     }
     Ok(Exit::Ok)
 }

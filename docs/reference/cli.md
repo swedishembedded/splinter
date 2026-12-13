@@ -60,6 +60,7 @@ Every command takes these.
 - `--bf16-base`: Hold the frozen base the policy trains at bf16, half the bytes of fp32: what a 7B base needs to train on one 24 GiB card. A fact about this machine, so it applies to every command that trains, a sentence's run included.
 - `--gpu-contexts <N>`: The foreign GPU contexts that existed when this command started, as the GPU lease counted them; recorded with the run.
 - `--json`: Print machine-readable JSON on stdout instead of text.
+- `--yaml`: Print machine-readable YAML on stdout instead of text: the same value, with the same field names, that --json prints.
 - `-v, --verbose`: Report more as work goes (each stage's full summary)
 - `--allow-remote`: Permit models reached over the network (remote:...); without it every model runs locally.
 - `--policy-context-tokens <TOKENS>`: Limit the policy model's context to this many tokens (default: the largest its checkpoint supports); for a policy too large for the card at that size. Another model is limited by its reference, `local:<checkpoint>@<tokens>`.

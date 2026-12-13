@@ -9,7 +9,7 @@ use std::path::PathBuf;
 use serde::Serialize;
 use splinter_sdk::knowledge::objects::propose::Proposed;
 
-use crate::output::Report;
+use crate::output::{Format, Report};
 
 /// What a proposal run admitted and refused.
 #[derive(Debug, Serialize)]
@@ -78,7 +78,7 @@ impl Report for ObjectsProposed {
 /// The documents cannot be read, the model cannot be had, or the pack cannot be written.
 pub fn run(
     ctx: &splinter_sdk::Context,
-    json: bool,
+    format: Format,
     command: crate::cli::ObjectsCommand,
 ) -> Result<(), splinter_sdk::Error> {
     use splinter_sdk::objects::{propose, ObjectsRequest};
@@ -113,6 +113,6 @@ pub fn run(
         .map_err(|e| splinter_sdk::Error::Refused(e.to_string()))?;
     std::fs::write(&out, body + "\n")
         .map_err(|e| splinter_sdk::Error::Refused(format!("{}: {e}", out.display())))?;
-    crate::output::emit(json, &ObjectsProposed::of(&proposed, out));
+    crate::output::emit(format, &ObjectsProposed::of(&proposed, out));
     Ok(())
 }

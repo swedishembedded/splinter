@@ -31,7 +31,7 @@ use crate::cli::{
     PlanArgs, PlayArgs, ProbeArgs, RunArgs, RunStatusArgs, VerifyArgs,
 };
 use crate::exit::Exit;
-use crate::output::{emit, Report};
+use crate::output::{emit, Format, Report};
 
 fn refused(e: impl ToString) -> Error {
     Error::Refused(e.to_string())
@@ -41,44 +41,44 @@ fn refused(e: impl ToString) -> Error {
 /// `verify` or `eval` given a run directory); hand it back otherwise.
 pub fn route(
     config: &Config,
-    json: bool,
+    format: Format,
     command: Command,
 ) -> Result<Result<Exit, Error>, Box<Command>> {
     Ok(match command {
-        Command::Status(RunStatusArgs { run: Some(run) }) => status(json, &run),
-        Command::Init(args) => init(json, &args),
+        Command::Status(RunStatusArgs { run: Some(run) }) => status(format, &run),
+        Command::Init(args) => init(format, &args),
         Command::Templates => {
-            emit(json, &Templates(templates::TEMPLATES));
+            emit(format, &Templates(templates::TEMPLATES));
             Ok(Exit::Ok)
         }
-        Command::Loop(command) => lineage::run(config, json, command),
-        Command::Study(command) => study::study(config, json, command),
+        Command::Loop(command) => lineage::run(config, format, command),
+        Command::Study(command) => study::study(config, format, command),
         Command::OperatorSdk(args) => plan::operator_sdk(args.out.as_deref()),
-        Command::Workflows(args) => plan::workflows(json, args.name.as_deref()),
-        Command::Validate(args) => plan::plan(config, json, &args, false),
+        Command::Workflows(args) => plan::workflows(format, args.name.as_deref()),
+        Command::Validate(args) => plan::plan(config, format, &args, false),
         Command::Plan(PlanArgs { recipe, expanded }) if expanded => {
-            plan::plan_expanded(config, json, &recipe)
+            plan::plan_expanded(config, format, &recipe)
         }
-        Command::Plan(args) => plan::plan(config, json, &args.recipe, true),
+        Command::Plan(args) => plan::plan(config, format, &args.recipe, true),
         Command::Generate(args) => generate(config, &args.collection),
-        Command::Run(args) => run_recipe(config, json, &args),
-        Command::Resume(args) => resume(config, json, &args.run),
+        Command::Run(args) => run_recipe(config, format, &args),
+        Command::Resume(args) => resume(config, format, &args.run),
         Command::Cancel(args) => cancel(&args.run),
         Command::Inspect(args) => inspect(config, &args),
         Command::View(args) => crate::view_session::view(&args),
-        Command::Fork(args) => fork(config, json, &args),
-        Command::Observe(args) => observe(json, &args),
-        Command::Probe(args) => probe(config, json, &args),
+        Command::Fork(args) => fork(config, format, &args),
+        Command::Observe(args) => observe(format, &args),
+        Command::Probe(args) => probe(config, format, &args),
         Command::Report(args) => report(&args.run),
         Command::Export(args) => export(&args),
-        Command::Play(args) => play(config, json, &args),
-        Command::Verify(VerifyArgs { run }) => verify(json, &run),
+        Command::Play(args) => play(config, format, &args),
+        Command::Verify(VerifyArgs { run }) => verify(format, &run),
         Command::Eval(EvalArgs {
             run: Some(run),
             plan: Some(plan),
             out: Some(out),
             ..
-        }) => eval(config, json, &run, &plan, &out),
+        }) => eval(config, format, &run, &plan, &out),
         Command::Eval(EvalArgs { run: Some(_), .. }) => Err(refused(
             "a factory run is evaluated under another plan: give --plan PLAN --out DIR",
         )),
@@ -138,10 +138,10 @@ impl Report for Initialised {
     }
 }
 
-fn init(json: bool, args: &InitArgs) -> Result<Exit, Error> {
+fn init(format: Format, args: &InitArgs) -> Result<Exit, Error> {
     let files = templates::init(&args.template, &args.dir).map_err(refused)?;
     emit(
-        json,
+        format,
         &Initialised {
             template: args.template.clone(),
             dir: args.dir.clone(),
@@ -185,14 +185,14 @@ impl Report for Ran<'_> {
 /// Run `resolved` into `dir`.
 pub(crate) fn execute(
     config: &Config,
-    json: bool,
+    format: Format,
     resolved: &Resolved,
     dir: &Path,
 ) -> Result<Exit, Error> {
     match carry_out(config, resolved, dir)? {
         Ok(manifest) => {
             emit(
-                json,
+                format,
                 &Ran {
                     run: dir,
                     manifest: &manifest,
@@ -242,16 +242,16 @@ fn resolve_seeded(config: &Config, recipe: &Path, bindings: &Bindings) -> Result
 }
 
 /// `run`.
-pub fn run_recipe(config: &Config, json: bool, args: &RunArgs) -> Result<Exit, Error> {
+pub fn run_recipe(config: &Config, format: Format, args: &RunArgs) -> Result<Exit, Error> {
     let bindings = bound(config, &args.bindings)?;
     let resolved = resolve_seeded(config, &args.recipe, &bindings)?;
-    execute(config, json, &resolved, &args.out)
+    execute(config, format, &resolved, &args.out)
 }
 
 /// `resume`.
-pub fn resume(config: &Config, json: bool, dir: &Path) -> Result<Exit, Error> {
+pub fn resume(config: &Config, format: Format, dir: &Path) -> Result<Exit, Error> {
     let resolved = resolve_run(config, dir).map_err(refused)?;
-    execute(config, json, &resolved, dir)
+    execute(config, format, &resolved, dir)
 }
 
 /// `cancel`.
@@ -265,13 +265,13 @@ pub fn cancel(dir: &Path) -> Result<Exit, Error> {
 }
 
 /// `fork`.
-pub fn fork(config: &Config, json: bool, args: &ForkArgs) -> Result<Exit, Error> {
+pub fn fork(config: &Config, format: Format, args: &ForkArgs) -> Result<Exit, Error> {
     let bindings = bound(config, &args.bindings)?;
     let resolved = resolve_seeded(config, &args.recipe, &bindings)?;
     let sources: Vec<&Path> = args.runs.iter().map(PathBuf::as_path).collect();
     let forked = run::fork_from(&sources, &args.out).map_err(refused)?;
     report_fork(&forked, &sources);
-    execute(config, json, &resolved, &args.out)
+    execute(config, format, &resolved, &args.out)
 }
 
 /// Says what a fork brought over from each source; copying is said, as it
@@ -300,7 +300,7 @@ pub(crate) fn report_fork(forked: &run::Forked, sources: &[&Path]) {
 /// plan replaced, forked from the run.
 pub fn eval(
     config: &Config,
-    json: bool,
+    format: Format,
     dir: &Path,
     plan: &Path,
     out: &Path,
@@ -309,7 +309,7 @@ pub fn eval(
         splinter_sdk::factory::resolve_run_under_plan(config, dir, plan).map_err(refused)?;
     let forked = run::fork(dir, out).map_err(refused)?;
     report_fork(&forked, &[dir]);
-    execute(config, json, &resolved, out)
+    execute(config, format, &resolved, out)
 }
 
 /// A run's stages as the run state records them.
@@ -339,8 +339,8 @@ impl Report for StatusReport {
 }
 
 /// `status RUN`.
-pub fn status(json: bool, dir: &Path) -> Result<Exit, Error> {
-    emit(json, &StatusReport(run::status(dir).map_err(refused)?));
+pub fn status(format: Format, dir: &Path) -> Result<Exit, Error> {
+    emit(format, &StatusReport(run::status(dir).map_err(refused)?));
     Ok(Exit::Ok)
 }
 
@@ -361,15 +361,15 @@ impl Report for Verified {
 }
 
 /// `verify RUN`.
-pub fn verify(json: bool, dir: &Path) -> Result<Exit, Error> {
+pub fn verify(format: Format, dir: &Path) -> Result<Exit, Error> {
     let problems = run::verify(dir).map_err(refused)?;
     let failed = !problems.is_empty();
-    emit(json, &Verified { problems });
+    emit(format, &Verified { problems });
     Ok(if failed { Exit::Failed } else { Exit::Ok })
 }
 
 /// `observe RUN [RUN ...]`.
-pub fn observe(json: bool, args: &ObserveArgs) -> Result<Exit, Error> {
+pub fn observe(format: Format, args: &ObserveArgs) -> Result<Exit, Error> {
     use splinter_sdk::factory::observe::{self, system::Utilisation, Options};
     let utilisation = match &args.utilisation {
         Some(path) => {
@@ -391,14 +391,14 @@ pub fn observe(json: bool, args: &ObserveArgs) -> Result<Exit, Error> {
         .iter()
         .map(|run| observe::observe(run, &options).map_err(refused))
         .collect::<Result<Vec<_>, _>>()?;
-    emit(json, &crate::observe_output::Observed(runs));
+    emit(format, &crate::observe_output::Observed(runs));
     Ok(Exit::Ok)
 }
 
 /// `probe RUN --knob NAME=VALUE --out DIR`: the run's recipe with one knob
 /// set, forked from the run and carried out, both observed and compared.
 /// Exits 1 when the knob did not move its variable (a defect of the knob).
-pub fn probe(config: &Config, json: bool, args: &ProbeArgs) -> Result<Exit, Error> {
+pub fn probe(config: &Config, format: Format, args: &ProbeArgs) -> Result<Exit, Error> {
     use splinter_sdk::factory::observe::{probe, Options};
     let (knob, value) = splinter_sdk::factory::knobs::assignment(&args.knob).map_err(refused)?;
     let options = Options {
@@ -426,7 +426,7 @@ pub fn probe(config: &Config, json: bool, args: &ProbeArgs) -> Result<Exit, Erro
     )
     .map_err(refused)?;
     let defect = report.defect;
-    emit(json, &crate::observe_output::Probed(report));
+    emit(format, &crate::observe_output::Probed(report));
     Ok(if defect { Exit::Failed } else { Exit::Ok })
 }
 
@@ -551,7 +551,7 @@ pub fn export(args: &ExportArgs) -> Result<Exit, Error> {
 
 /// `play`: one session of the run's interactive pass on this terminal, then
 /// the run continued so the session reaches what depends on the pass.
-pub fn play(config: &Config, json: bool, args: &PlayArgs) -> Result<Exit, Error> {
+pub fn play(config: &Config, format: Format, args: &PlayArgs) -> Result<Exit, Error> {
     let resolved = resolve_run(config, &args.run).map_err(refused)?;
     // A played session runs on the execution worker.
     let backend = worker(config).map_err(refused)?;
@@ -586,7 +586,7 @@ pub fn play(config: &Config, json: bool, args: &PlayArgs) -> Result<Exit, Error>
     if args.no_run {
         return Ok(Exit::Ok);
     }
-    execute(config, json, &resolved, &args.run)
+    execute(config, format, &resolved, &args.run)
 }
 
 /// `generate`.

@@ -3,7 +3,8 @@
 
 //! Spec: with `--json`, a command prints one JSON document on stdout whose
 //! fields are the ones the README documents, and a refusal prints
-//! `{"error", "refused"}` and exits 2. No model is loaded for any of this.
+//! `{"error", "refused"}` and exits 2. `--yaml` prints the same value as YAML,
+//! and the two cannot be asked together. No model is loaded for any of this.
 
 // Helpers outside a #[test] fn unwrap too: a panic is the failure report.
 #![allow(clippy::unwrap_used)]
@@ -51,6 +52,24 @@ fn splinter(state: &Path, args: &[&str]) -> (i32, Value) {
     let json = serde_json::from_str(&stdout)
         .unwrap_or_else(|e| panic!("{args:?} printed no JSON ({e}): {stdout}"));
     (output.status.code().unwrap_or(-1), json)
+}
+
+/// Runs `splinter <format flag> --state <state> args...`; its exit code and
+/// stdout.
+fn splinter_as(flag: &str, state: &Path, args: &[&str]) -> (i32, String) {
+    let output = Command::new(env!("CARGO_BIN_EXE_splinter"))
+        .env_remove("SLURM_JOB_ID")
+        .env("HOME", state.parent().unwrap_or(state))
+        .arg(flag)
+        .arg("--state")
+        .arg(state)
+        .args(args)
+        .output()
+        .unwrap();
+    (
+        output.status.code().unwrap_or(-1),
+        String::from_utf8(output.stdout).unwrap(),
+    )
 }
 
 fn keys(value: &Value) -> Vec<&str> {
@@ -175,6 +194,36 @@ fn a_refusal_is_json_and_exits_two() {
     );
     assert_eq!(code, 2, "{remote}");
     assert!(remote["error"].as_str().unwrap().contains("--allow-remote"));
+}
+
+#[test]
+fn yaml_is_the_same_value_as_json_and_excludes_it() {
+    let scratch = Scratch::new("yaml");
+    let state = scratch.0.join("state");
+    let doc = scratch.0.join("manual.md");
+    std::fs::write(&doc, "# Manual\n\nThe console runs at 115200 baud.\n").unwrap();
+    let (code, _) = splinter(&state, &["source", "add", doc.to_str().unwrap()]);
+    assert_eq!(code, 0);
+
+    let (code, json) = splinter_as("--json", &state, &["source", "list"]);
+    assert_eq!(code, 0, "{json}");
+    let (code, yaml) = splinter_as("--yaml", &state, &["source", "list"]);
+    assert_eq!(code, 0, "{yaml}");
+    let as_json: Value = serde_json::from_str(&json).unwrap();
+    let as_yaml: Value = serde_yaml::from_str(&yaml).unwrap();
+    assert_eq!(as_yaml, as_json);
+
+    let (code, refused) = splinter_as(
+        "--yaml",
+        &state,
+        &["source", "add", "https://example.com/doc.md"],
+    );
+    assert_eq!(code, 2);
+    let refused: Value = serde_yaml::from_str(&refused).unwrap();
+    assert_eq!(refused["refused"], true);
+
+    let (code, _) = splinter_as("--yaml", &state, &["--json", "source", "list"]);
+    assert_eq!(code, 2, "--json and --yaml together are refused");
 }
 
 #[test]

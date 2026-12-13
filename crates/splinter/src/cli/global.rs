@@ -147,8 +147,12 @@ pub struct Global {
     #[arg(long, global = true, value_name = "N")]
     pub gpu_contexts: Option<u32>,
     /// Print machine-readable JSON on stdout instead of text.
-    #[arg(long, global = true)]
+    #[arg(long, global = true, conflicts_with = "yaml")]
     pub json: bool,
+    /// Print machine-readable YAML on stdout instead of text: the same value,
+    /// with the same field names, that --json prints.
+    #[arg(long, global = true)]
+    pub yaml: bool,
     /// Report more as work goes (each stage's full summary).
     #[arg(short, long, global = true, action = ArgAction::Count)]
     pub verbose: u8,
@@ -317,6 +321,13 @@ pub struct Global {
     /// attempt.
     #[arg(long, global = true, value_name = "ID", value_parser = coding_prompt)]
     pub coding_prompt: Option<CodingPrompt>,
+}
+
+impl Global {
+    /// How the command prints what it reports.
+    pub fn format(&self) -> crate::output::Format {
+        crate::output::Format::from_flags(self.json, self.yaml)
+    }
 }
 
 fn launcher_kind(name: &str) -> Result<LauncherKind, String> {

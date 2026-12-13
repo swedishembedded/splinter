@@ -22,36 +22,36 @@ use splinter_sdk::{Error, Splinter};
 
 use crate::cli::{JobsArgs, JobsCommand, RunServedArgs};
 use crate::exit::Exit;
-use crate::output::{self, shell_words, Report};
+use crate::output::{self, shell_words, Format, Report};
 
 /// Runs `jobs`.
-pub fn jobs(splinter: &Splinter, json: bool, args: JobsArgs) -> Result<Exit, Error> {
+pub fn jobs(splinter: &Splinter, format: Format, args: JobsArgs) -> Result<Exit, Error> {
     let Some(command) = args.command else {
         print!("{}", crate::cli::jobs_help());
         return Ok(Exit::Ok);
     };
     let jobs = splinter.jobs();
     match command {
-        JobsCommand::Submit(args) => output::emit(json, &jobs.submit(&args.spec())?),
-        JobsCommand::List => output::emit(json, &Listed { jobs: jobs.list()? }),
+        JobsCommand::Submit(args) => output::emit(format, &jobs.submit(&args.spec())?),
+        JobsCommand::List => output::emit(format, &Listed { jobs: jobs.list()? }),
         JobsCommand::Reconcile => output::emit(
-            json,
+            format,
             &Reconciled {
                 jobs: jobs.reconcile()?,
             },
         ),
         JobsCommand::Retry => output::emit(
-            json,
+            format,
             &Retried {
                 jobs: jobs.retry()?,
             },
         ),
-        JobsCommand::Show { id } => output::emit(json, &jobs.show(&id)?),
+        JobsCommand::Show { id } => output::emit(format, &jobs.show(&id)?),
         JobsCommand::RunServed(_) => {
             unreachable!("jobs run-served runs on a context and is routed before this match")
         }
         JobsCommand::Cancel { id } => output::emit(
-            json,
+            format,
             &Cancelled {
                 job: jobs.cancel(&id)?,
             },
@@ -187,8 +187,8 @@ pub struct RanServed(pub Recorded<ServedJobReport>);
 
 /// Runs `jobs run-served`: rank 0's step frames on stdout as JSON lines as
 /// they come, then the report (with `--json`, as one more line, the one
-/// that has a `run`).
-pub fn run_served(ctx: &Context, json: bool, args: RunServedArgs) -> Result<Exit, Error> {
+/// that has a `run`; with `--yaml`, as one more `---` document).
+pub fn run_served(ctx: &Context, format: Format, args: RunServedArgs) -> Result<Exit, Error> {
     let request = ServedJobRequest {
         model: args.model,
         action: args.action,
@@ -203,11 +203,8 @@ pub fn run_served(ctx: &Context, json: bool, args: RunServedArgs) -> Result<Exit
         })
     })?;
     let report = RanServed(ran);
-    if json {
-        match serde_json::to_string(&report) {
-            Ok(line) => println!("{line}"),
-            Err(e) => eprintln!("splinter: the report could not be written as JSON: {e}"),
-        }
+    if format.machine() {
+        format.print_record(&report);
     } else {
         print!("{}", report.human());
     }

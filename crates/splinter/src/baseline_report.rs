@@ -21,7 +21,7 @@ use splinter_sdk::vocabulary::digest::Digest;
 
 use crate::cli::BaselineArgs;
 use crate::exit::Exit;
-use crate::output::{emit, Report};
+use crate::output::{emit, Format, Report};
 
 impl Report for Baseline {
     fn human(&self) -> String {
@@ -44,7 +44,7 @@ impl Report for Baseline {
 }
 
 /// Prints the record; with `--require-clean` fails when it is unmet.
-pub fn run(build: &BuildInfo, args: &BaselineArgs, json: bool) -> Result<Exit, String> {
+pub fn run(build: &BuildInfo, args: &BaselineArgs, format: Format) -> Result<Exit, String> {
     let mut baseline = Baseline::new(build.clone());
     baseline.rustc = option_env!("SPLINTER_RUSTC").map(str::to_owned);
     baseline.seeds = Seeds {
@@ -58,7 +58,7 @@ pub fn run(build: &BuildInfo, args: &BaselineArgs, json: bool) -> Result<Exit, S
         .map(|dir| model_identity(dir))
         .collect::<Result<_, _>>()?;
     baseline.hardware = hardware();
-    emit(json, &baseline);
+    emit(format, &baseline);
     let unmet = baseline.unmet();
     for reason in &unmet {
         eprintln!("splinter: baseline unmet: {reason}");

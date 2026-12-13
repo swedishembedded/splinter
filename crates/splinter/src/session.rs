@@ -88,7 +88,7 @@ impl Session {
         match self.dispatch(command) {
             Ok(exit) => exit,
             Err(e) => {
-                output::error(self.global.json, &e);
+                output::error(self.global.format(), &e);
                 if e.is_refusal() {
                     Exit::Refused
                 } else {
@@ -109,7 +109,7 @@ impl Session {
     /// there. Ends with the worst exit of any line.
     pub fn repl(&self) -> Exit {
         let stdin = std::io::stdin();
-        let interactive = stdin.is_terminal() && !self.global.json;
+        let interactive = stdin.is_terminal() && !self.global.format().machine();
         let mut worst = Exit::Ok;
         let mut lines = stdin.lock().lines();
         loop {
@@ -139,7 +139,7 @@ impl Session {
         let routed = match interpret(&self.context(), sentence) {
             Ok(routed) => routed,
             Err(e) => {
-                output::error(self.global.json, &e);
+                output::error(self.global.format(), &e);
                 return if e.is_refusal() {
                     Exit::Refused
                 } else {
@@ -150,11 +150,11 @@ impl Session {
         match &routed {
             Routed::Execute(intent) => self.run_words(&intent.command_line()),
             Routed::Refuse(_) => {
-                output::routed(self.global.json, &routed);
+                output::routed(self.global.format(), &routed);
                 Exit::Refused
             }
             Routed::Clarify(question) => {
-                output::routed(self.global.json, &routed);
+                output::routed(self.global.format(), &routed);
                 let Some(answers) = answers else {
                     return Exit::Asked;
                 };
@@ -203,28 +203,28 @@ impl Session {
     fn dispatch(&self, command: Command) -> Result<Exit, Error> {
         let context = self.context();
         let ctx = &context;
-        let json = self.global.json;
-        let command = match crate::factory_session::route(ctx.config(), json, command) {
+        let format = self.global.format();
+        let command = match crate::factory_session::route(ctx.config(), format, command) {
             Ok(done) => return done,
             Err(other) => *other,
         };
         match command {
             Command::Improve(args) => {
-                return crate::improve_session::improve_command(ctx, json, args);
+                return crate::improve_session::improve_command(ctx, format, args);
             }
             Command::Corrections(args) => {
-                return crate::corrections_session::corrections_command(ctx, json, *args);
+                return crate::corrections_session::corrections_command(ctx, format, *args);
             }
-            Command::Objects(command) => crate::objects_output::run(ctx, json, command)?,
-            Command::Env(command) => crate::env_output::run(ctx, json, command)?,
-            Command::Ask(args) => return crate::ask_session::ask_command(ctx, json, &args),
+            Command::Objects(command) => crate::objects_output::run(ctx, format, command)?,
+            Command::Env(command) => crate::env_output::run(ctx, format, command)?,
+            Command::Ask(args) => return crate::ask_session::ask_command(ctx, format, &args),
             Command::Baseline(args) => {
-                return baseline_report::run(&self.build, &args, json).map_err(Error::Refused);
+                return baseline_report::run(&self.build, &args, format).map_err(Error::Refused);
             }
-            Command::Status(_) => emit(json, &status(ctx)?),
+            Command::Status(_) => emit(format, &status(ctx)?),
             Command::Index(args) => {
                 let indexed = splinter_sdk::factory_index::index_run(ctx, &args.run)?;
-                emit(json, &crate::factory_session::Indexed(indexed));
+                emit(format, &crate::factory_session::Indexed(indexed));
             }
             Command::Init(_)
             | Command::Templates
@@ -251,14 +251,14 @@ impl Session {
             }
             Command::Serve => {
                 let serving = splinter_sdk::serving::start(ctx)?;
-                emit(json, &serving);
+                emit(format, &serving);
                 use std::io::Write as _;
                 let _ = std::io::stdout().flush();
                 splinter_sdk::serving::hold_until_interrupted();
             }
             Command::Doctor => {
                 let report = doctor(ctx);
-                emit(json, &report);
+                emit(format, &report);
                 if !report.ready() {
                     return Ok(Exit::Failed);
                 }
@@ -270,7 +270,7 @@ impl Session {
                 let target = SourceTarget::from_args(&target)?;
                 let terms = usage_policy.map(|policy| policy.terms(policy.as_str()));
                 emit(
-                    json,
+                    format,
                     &record(ctx, "source add", &target, |_| {
                         sources::add_with_terms(ctx, &target, terms)
                     })?,
@@ -281,19 +281,19 @@ impl Session {
                 // A validated plan seals its final exam in the state root, so
                 // a run that is not given the plan cannot read it later.
                 splinter_sdk::sealed::record(ctx, &plan)?;
-                emit(json, &plan);
+                emit(format, &plan);
             }
-            Command::Source(SourceCommand::List) => emit(json, &sources::list(ctx)?),
-            Command::Source(SourceCommand::Show { id }) => emit(json, &sources::show(ctx, &id)?),
+            Command::Source(SourceCommand::List) => emit(format, &sources::list(ctx)?),
+            Command::Source(SourceCommand::Show { id }) => emit(format, &sources::show(ctx, &id)?),
             Command::Absorb(args) => {
-                return absorb_session::absorb(ctx, self.splinter.trainer(), json, *args);
+                return absorb_session::absorb(ctx, self.splinter.trainer(), format, *args);
             }
             Command::Consolidate(args) => {
-                return absorb_session::consolidate(ctx, self.splinter.trainer(), json, *args);
+                return absorb_session::consolidate(ctx, self.splinter.trainer(), format, *args);
             }
-            Command::Session(command) => return absorb_session::session(ctx, json, command),
-            Command::Claims(command) => return absorb_session::claims(ctx, json, command),
-            Command::Tasks(command) => return tasks_session::tasks(ctx, json, command),
+            Command::Session(command) => return absorb_session::session(ctx, format, command),
+            Command::Claims(command) => return absorb_session::claims(ctx, format, command),
+            Command::Tasks(command) => return tasks_session::tasks(ctx, format, command),
             Command::Critique(args) => {
                 let set = resolve_set(ctx, &args.experience_set)?;
                 let solver = ModelRef::policy_default();
@@ -312,14 +312,14 @@ impl Session {
                         },
                     )
                 })?;
-                emit(json, &critiqued);
+                emit(format, &critiqued);
             }
             Command::Judge(JudgeCommand::Calibrate { labelled, judge }) => {
                 let arguments = json!({ "labelled": labelled, "judge": judge });
                 let calibrated = record(ctx, "judge calibrate", &arguments, |_| {
                     calibrate_judge(ctx, &labelled, &judge)
                 })?;
-                emit(json, &calibrated);
+                emit(format, &calibrated);
             }
             Command::Judge(JudgeCommand::Measure { tasks, judge, fit }) => {
                 let set = resolve_task_set(ctx, &tasks)?;
@@ -332,14 +332,16 @@ impl Session {
                 let measured = record(ctx, "judge measure", &arguments, |_| {
                     measure_judge(ctx, &set, &judge, judging)
                 })?;
-                emit(json, &measured);
+                emit(format, &measured);
             }
-            Command::Experiences(ExperiencesCommand::List) => emit(json, &experiences::list(ctx)?),
+            Command::Experiences(ExperiencesCommand::List) => {
+                emit(format, &experiences::list(ctx)?)
+            }
             Command::Experiences(ExperiencesCommand::Show { id, graph }) => {
-                emit(json, &experiences::show(ctx, &id, graph)?);
+                emit(format, &experiences::show(ctx, &id, graph)?);
             }
             Command::Experiences(ExperiencesCommand::Replay { id }) => {
-                emit(json, &experiences::replay(ctx, &id)?);
+                emit(format, &experiences::replay(ctx, &id)?);
             }
             Command::Experiences(ExperiencesCommand::IngestHarbor { task_set, trials }) => {
                 let set = resolve_task_set(ctx, &task_set)?;
@@ -347,7 +349,7 @@ impl Session {
                 let ingested = record(ctx, "experiences ingest-harbor", &arguments, |_| {
                     splinter_sdk::harbor::ingest_harbor_trials(ctx, &set, &trials)
                 })?;
-                emit(json, &ingested);
+                emit(format, &ingested);
             }
             Command::Experiences(ExperiencesCommand::IngestSessions {
                 paths,
@@ -382,7 +384,7 @@ impl Session {
                 let ingested = record(ctx, "experiences ingest-sessions", &arguments, |_| {
                     splinter_sdk::observed::ingest_observed_sessions(ctx, &paths, &intake)
                 })?;
-                emit(json, &ingested);
+                emit(format, &ingested);
                 if !ingested.report.refused.is_empty() {
                     return Ok(Exit::Failed);
                 }
@@ -398,7 +400,7 @@ impl Session {
                 let ingested = record(ctx, "experiences ingest-bench", &arguments, |_| {
                     splinter_sdk::bench::ingest_bench_trials(ctx, &exports, options)
                 })?;
-                emit(json, &ingested);
+                emit(format, &ingested);
                 // A refused trial did not become an experience.
                 if !ingested.report.refused.is_empty() {
                     return Ok(Exit::Failed);
@@ -406,7 +408,7 @@ impl Session {
             }
             Command::Experiences(ExperiencesCommand::Diagnose(args)) => {
                 let report = splinter_sdk::bench::diagnose::diagnose_dirs(&args.dirs);
-                emit(json, &report);
+                emit(format, &report);
                 if !report.refused.is_empty() {
                     return Ok(Exit::Failed);
                 }
@@ -421,13 +423,13 @@ impl Session {
                     policy: args.policy.as_deref(),
                 });
                 let stored = StoredCapabilities::keep(ctx, report)?;
-                emit(json, &stored);
+                emit(format, &stored);
                 if !stored.report.refused.is_empty() {
                     return Ok(Exit::Failed);
                 }
             }
             Command::Experiences(ExperiencesCommand::CompareArms(args)) => {
-                crate::compare_session::compare_arms(ctx, json, *args)?;
+                crate::compare_session::compare_arms(ctx, format, *args)?;
             }
             Command::Experiences(ExperiencesCommand::Import(args)) => {
                 let source = splinter_sdk::store::StateRoot::new(args.from.clone());
@@ -435,10 +437,10 @@ impl Session {
                 let imported = record(ctx, "experiences import", &arguments, |_| {
                     splinter_sdk::set_import::import_sets(ctx, &source, &args.sets)
                 })?;
-                emit(json, &imported);
+                emit(format, &imported);
             }
             Command::Experiences(ExperiencesCommand::IngestHf(args)) => {
-                crate::hub_session::ingest_bundle(ctx, json, args)?;
+                crate::hub_session::ingest_bundle(ctx, format, args)?;
             }
             Command::Experiences(ExperiencesCommand::Compare {
                 candidate,
@@ -447,27 +449,27 @@ impl Session {
                 strata,
             }) => compare_session::compare_sets(
                 ctx,
-                json,
+                format,
                 &candidate,
                 &baseline,
                 interval_seed,
                 strata.cutoffs(),
             )?,
             Command::Dataset(command) => {
-                if !conversation_dataset::dispatch(ctx, json, command)? {
+                if !conversation_dataset::dispatch(ctx, format, command)? {
                     return Ok(Exit::Failed);
                 }
             }
             Command::Goal(command) => {
-                if !crate::goal_session::run(json, command)? {
+                if !crate::goal_session::run(format, command)? {
                     return Ok(Exit::Refused);
                 }
             }
-            Command::Release(ReleaseCommand::List) => emit(json, &release::list(ctx)?),
+            Command::Release(ReleaseCommand::List) => emit(format, &release::list(ctx)?),
             Command::Rollback { alias } => {
                 let arguments = json!({ "alias": alias });
                 emit(
-                    json,
+                    format,
                     &record(ctx, "rollback", &arguments, |_| {
                         release::rollback(ctx, &alias)
                     })?,
@@ -476,13 +478,13 @@ impl Session {
             Command::Eval(EvalArgs {
                 command: Some(EvalCommand::Matrix { alias }),
                 ..
-            }) => emit(json, &release::continual::matrix(ctx, &alias)?),
-            Command::Eval(args) => crate::eval_session::eval(ctx, json, &args)?,
-            Command::ExamReport(command) => exam_session::report(ctx, json, command)?,
-            Command::ExamSet(command) => exam_session::set(ctx, json, command)?,
-            Command::Select(args) => emit(json, &exam_session::select(ctx, &args)?),
+            }) => emit(format, &release::continual::matrix(ctx, &alias)?),
+            Command::Eval(args) => crate::eval_session::eval(ctx, format, &args)?,
+            Command::ExamReport(command) => exam_session::report(ctx, format, command)?,
+            Command::ExamSet(command) => exam_session::set(ctx, format, command)?,
+            Command::Select(args) => emit(format, &exam_session::select(ctx, &args)?),
             Command::Exam(args) if args.exam_set.is_some() => {
-                emit(json, &exam_session::powered(ctx, &args)?);
+                emit(format, &exam_session::powered(ctx, &args)?);
             }
             Command::Exam(args) => {
                 let retrieve = &args.retrieval;
@@ -518,7 +520,7 @@ impl Session {
                     })
                 };
                 emit(
-                    json,
+                    format,
                     &record(ctx, "exam", &arguments, |run| {
                         examine(
                             ctx,
@@ -535,16 +537,16 @@ impl Session {
                     })?,
                 );
             }
-            Command::State(StateCommand::Status) => emit(json, &state::storage(ctx)?),
+            Command::State(StateCommand::Status) => emit(format, &state::storage(ctx)?),
             Command::State(StateCommand::Maintain { collect }) => {
-                emit(json, &state::maintain(ctx, collect)?);
+                emit(format, &state::maintain(ctx, collect)?);
             }
             Command::State(StateCommand::Unpin { holder }) => {
-                emit(json, &state::unpin(ctx, &holder)?);
+                emit(format, &state::unpin(ctx, &holder)?);
             }
             Command::State(StateCommand::Verify { deep }) => {
                 let verified = state::verify(ctx, deep)?;
-                emit(json, &verified);
+                emit(format, &verified);
                 return Ok(if verified.is_sound() {
                     Exit::Ok
                 } else {
@@ -553,7 +555,7 @@ impl Session {
             }
             Command::State(StateCommand::Repair { from, accept_loss }) => {
                 let repaired = state::repair(ctx, from, accept_loss)?;
-                emit(json, &repaired);
+                emit(format, &repaired);
                 return Ok(if repaired.unresolved == 0 {
                     Exit::Ok
                 } else {
@@ -564,29 +566,29 @@ impl Session {
                 file,
                 no_artifacts,
                 since,
-            }) => emit(json, &state::archive(ctx, &file, no_artifacts, since)?),
-            Command::State(StateCommand::Pack) => emit(json, &state::pack(ctx)?),
+            }) => emit(format, &state::archive(ctx, &file, no_artifacts, since)?),
+            Command::State(StateCommand::Pack) => emit(format, &state::pack(ctx)?),
             Command::State(StateCommand::Restore { files }) => {
-                emit(json, &state::restore(ctx, &files)?);
+                emit(format, &state::restore(ctx, &files)?);
             }
-            Command::Runs(RunsCommand::List) => emit(json, &runs::list(ctx)?),
-            Command::Runs(RunsCommand::Show { id }) => emit(json, &runs::show(ctx, &id)?),
-            Command::Runs(RunsCommand::Cancel { id }) => emit(json, &runs::cancel(ctx, &id)?),
+            Command::Runs(RunsCommand::List) => emit(format, &runs::list(ctx)?),
+            Command::Runs(RunsCommand::Show { id }) => emit(format, &runs::show(ctx, &id)?),
+            Command::Runs(RunsCommand::Cancel { id }) => emit(format, &runs::cancel(ctx, &id)?),
             Command::Jobs(crate::cli::JobsArgs {
                 command: Some(crate::cli::JobsCommand::RunServed(args)),
-            }) => return crate::jobs_session::run_served(ctx, json, *args),
-            Command::Jobs(args) => return crate::jobs_session::jobs(&self.splinter, json, args),
+            }) => return crate::jobs_session::run_served(ctx, format, *args),
+            Command::Jobs(args) => return crate::jobs_session::jobs(&self.splinter, format, args),
             // Runs in `main` before a session is built: it needs none.
             Command::Config(_) => unreachable!("`splinter config` runs before a session"),
             Command::CliReference(args) => return Ok(crate::cli::reference::run(&args)),
-            Command::Publish(args) => crate::hub_session::publish_bundle(ctx, json, args)?,
+            Command::Publish(args) => crate::hub_session::publish_bundle(ctx, format, args)?,
             Command::Lineage(args) => {
                 let request = LineageRequest {
                     direction: args.direction(),
                     id: args.id,
                     depth: args.depth,
                 };
-                emit(json, &lineage(ctx, &request)?);
+                emit(format, &lineage(ctx, &request)?);
             }
         }
         Ok(Exit::Ok)

@@ -12,13 +12,13 @@ use splinter_sdk::runs::record;
 use splinter_sdk::seed::Seed;
 use splinter_sdk::{Context, Error};
 
-use crate::output::emit;
+use crate::output::{emit, Format};
 
 /// Compares the sets `candidate` and `baseline`, by id or unique prefix; the
 /// paired tasks are also counted by difficulty stratum when `strata` is given.
 pub fn compare_sets(
     ctx: &Context,
-    json: bool,
+    format: Format,
     candidate: &str,
     baseline: &str,
     interval_seed: Option<Seed>,
@@ -40,7 +40,7 @@ pub fn compare_sets(
             strata,
         )
     })?;
-    emit(json, &compared);
+    emit(format, &compared);
     Ok(())
 }
 
@@ -48,7 +48,7 @@ pub fn compare_sets(
 /// `--trials FILE`, each arm against `--reference`, recorded as a run.
 pub fn compare_arms(
     ctx: &Context,
-    json: bool,
+    format: Format,
     args: crate::cli::CompareArmsArgs,
 ) -> Result<(), Error> {
     use splinter_sdk::arm_compare::{
@@ -98,6 +98,6 @@ pub fn compare_arms(
         };
         compare_arms(&trials, &request)
     })?;
-    emit(json, &compared);
+    emit(format, &compared);
     Ok(())
 }

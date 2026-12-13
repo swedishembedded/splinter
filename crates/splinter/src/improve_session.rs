@@ -22,7 +22,7 @@ use splinter_sdk::{Context, Error};
 
 use crate::cli::ImproveArgs;
 use crate::exit::Exit;
-use crate::output::{emit, Report};
+use crate::output::{emit, Format, Report};
 
 /// What `improve` reports over one or more experiments.
 #[derive(Serialize)]
@@ -96,7 +96,7 @@ impl Report for ImproveOutput {
 }
 
 /// Runs `improve` over the files named.
-pub fn improve_command(ctx: &Context, json: bool, args: ImproveArgs) -> Result<Exit, Error> {
+pub fn improve_command(ctx: &Context, format: Format, args: ImproveArgs) -> Result<Exit, Error> {
     let mut experiments = Vec::new();
     for file in &args.experiments {
         let text = std::fs::read_to_string(file).map_err(|e| {
@@ -113,6 +113,6 @@ pub fn improve_command(ctx: &Context, json: bool, args: ImproveArgs) -> Result<E
     }
     let fixed = (args.compare_fixed || experiments.len() > 1)
         .then(|| fixed_comparison(&experiments.iter().map(|e| &e.report).collect::<Vec<_>>()));
-    emit(json, &ImproveOutput { experiments, fixed });
+    emit(format, &ImproveOutput { experiments, fixed });
     Ok(Exit::Ok)
 }

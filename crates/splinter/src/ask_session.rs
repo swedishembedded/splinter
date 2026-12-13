@@ -15,14 +15,14 @@ use splinter_sdk::{Context, Error};
 
 use crate::cli::{AskArgs, RetrieveArgs};
 use crate::exit::Exit;
-use crate::output::emit;
+use crate::output::{emit, Format};
 
 /// `ask`, closed-book, open-book or over retrieved passages.
-pub fn ask_command(ctx: &Context, json: bool, args: &AskArgs) -> Result<Exit, Error> {
+pub fn ask_command(ctx: &Context, format: Format, args: &AskArgs) -> Result<Exit, Error> {
     let retrieve = &args.retrieval;
     if retrieve.sources.is_empty() {
         emit(
-            json,
+            format,
             &ask(ctx, &args.question, args.open_book.as_deref(), &args.policy)?,
         );
     } else {
@@ -40,7 +40,7 @@ pub fn ask_command(ctx: &Context, json: bool, args: &AskArgs) -> Result<Exit, Er
             candidates: candidates_for(retrieve.passages),
         });
         emit(
-            json,
+            format,
             &ask_retrieving(
                 ctx,
                 &RetrievingQuestion {

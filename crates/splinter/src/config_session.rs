@@ -17,15 +17,15 @@ use splinter_sdk::Error;
 
 use crate::cli::config::ConfigCommand;
 use crate::exit::Exit;
-use crate::output;
+use crate::output::{self, Format};
 
 /// Runs `command` against the file at `path`, printing its result.
 #[must_use]
-pub fn run(path: &Path, json: bool, command: &ConfigCommand) -> Exit {
-    match execute(path, json, command) {
+pub fn run(path: &Path, format: Format, command: &ConfigCommand) -> Exit {
+    match execute(path, format, command) {
         Ok(()) => Exit::Ok,
         Err(e) => {
-            output::error(json, &Error::Refused(e.to_string()));
+            output::error(format, &Error::Refused(e.to_string()));
             Exit::Refused
         }
     }
@@ -39,14 +39,13 @@ fn plain(value: &Value) -> String {
     }
 }
 
-fn execute(path: &Path, as_json: bool, command: &ConfigCommand) -> Result<(), ConfigError> {
+fn execute(path: &Path, format: Format, command: &ConfigCommand) -> Result<(), ConfigError> {
     match command {
         ConfigCommand::Show => {
             let config = MachineConfig::load(path)?;
             let exists = path.exists();
-            if as_json {
-                let shown = json!({ "path": path, "exists": exists, "config": config });
-                println!("{shown:#}");
+            if format.machine() {
+                format.print(&json!({ "path": path, "exists": exists, "config": config }));
             } else {
                 let note = if exists {
                     ""
@@ -58,8 +57,8 @@ fn execute(path: &Path, as_json: bool, command: &ConfigCommand) -> Result<(), Co
         }
         ConfigCommand::Get { key } => {
             let value = machine::get(path, key)?;
-            if as_json {
-                println!("{value:#}");
+            if format.machine() {
+                format.print(&value);
             } else {
                 print!("{}", plain(&value));
             }
@@ -82,8 +81,8 @@ fn execute(path: &Path, as_json: bool, command: &ConfigCommand) -> Result<(), Co
         ConfigCommand::Path => println!("{}", path.display()),
         ConfigCommand::Import => {
             let imported = machine::import(path)?;
-            if as_json {
-                println!("{:#}", json!(imported));
+            if format.machine() {
+                format.print(&imported);
             } else if imported.removed.is_empty() {
                 println!("nothing to import beside {}", path.display());
             } else {

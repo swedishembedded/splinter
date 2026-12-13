@@ -17,13 +17,13 @@ use splinter_sdk::release::anchor::{show_or_freeze, AnchorOutcome};
 use splinter_sdk::{Context, Error};
 
 use crate::cli::EvalArgs;
-use crate::output::{emit, share, Report};
+use crate::output::{emit, share, Format, Report};
 
 /// Runs `eval` without a run directory and prints its report.
-pub fn eval(ctx: &Context, json: bool, args: &EvalArgs) -> Result<(), Error> {
+pub fn eval(ctx: &Context, format: Format, args: &EvalArgs) -> Result<(), Error> {
     match &args.suite {
         Some(suite) => emit(
-            json,
+            format,
             &evaluate(
                 ctx,
                 &SuiteEval {
@@ -32,7 +32,7 @@ pub fn eval(ctx: &Context, json: bool, args: &EvalArgs) -> Result<(), Error> {
                 },
             )?,
         ),
-        None => emit(json, &Anchor(show_or_freeze(ctx, &args.freeze)?)),
+        None => emit(format, &Anchor(show_or_freeze(ctx, &args.freeze)?)),
     }
     Ok(())
 }

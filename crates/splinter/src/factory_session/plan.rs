@@ -20,7 +20,7 @@ use splinter_sdk::{Config, Error};
 
 use crate::cli::RecipeArgs;
 use crate::exit::Exit;
-use crate::output::{emit, Report};
+use crate::output::{emit, Format, Report};
 
 fn refused(e: impl ToString) -> Error {
     Error::Refused(e.to_string())
@@ -75,7 +75,7 @@ fn resolved_recipe(config: &Config, args: &RecipeArgs) -> Result<Resolved, Error
 /// `validate` and `plan`.
 pub fn plan(
     config: &Config,
-    json: bool,
+    format: Format,
     args: &RecipeArgs,
     show_stages: bool,
 ) -> Result<Exit, Error> {
@@ -86,7 +86,7 @@ pub fn plan(
         &[]
     };
     emit(
-        json,
+        format,
         &PlanReport {
             recipe: resolved.name(),
             tasks: resolved
@@ -151,14 +151,14 @@ impl Report for ExpandedPlan {
 }
 
 /// `plan --expanded`.
-pub fn plan_expanded(config: &Config, json: bool, args: &RecipeArgs) -> Result<Exit, Error> {
+pub fn plan_expanded(config: &Config, format: Format, args: &RecipeArgs) -> Result<Exit, Error> {
     let resolved = resolved_recipe(config, args)?;
-    emit_expanded(json, &resolved);
+    emit_expanded(format, &resolved);
     Ok(Exit::Ok)
 }
 
 /// Every compiled stage of `resolved` in full, as `plan --expanded` shows it.
-pub fn emit_expanded(json: bool, resolved: &Resolved) {
+pub fn emit_expanded(format: Format, resolved: &Resolved) {
     let stages = resolved
         .plan
         .stages
@@ -183,7 +183,7 @@ pub fn emit_expanded(json: bool, resolved: &Resolved) {
         })
         .collect();
     emit(
-        json,
+        format,
         &ExpandedPlan {
             recipe: resolved.name().to_owned(),
             stages,
@@ -227,7 +227,7 @@ impl Report for WorkflowText {
 }
 
 /// `workflows [NAME]`.
-pub fn workflows(json: bool, name: Option<&str>) -> Result<Exit, Error> {
+pub fn workflows(format: Format, name: Option<&str>) -> Result<Exit, Error> {
     let Some(name) = name else {
         let workflows = stdlib::WORKFLOWS
             .iter()
@@ -239,7 +239,7 @@ pub fn workflows(json: bool, name: Option<&str>) -> Result<Exit, Error> {
                     .unwrap_or_default(),
             })
             .collect();
-        emit(json, &Workflows { workflows });
+        emit(format, &Workflows { workflows });
         return Ok(Exit::Ok);
     };
     let name = name.strip_prefix(stdlib::PREFIX).unwrap_or(name);
@@ -249,7 +249,7 @@ pub fn workflows(json: bool, name: Option<&str>) -> Result<Exit, Error> {
         ))
     })?;
     emit(
-        json,
+        format,
         &WorkflowText {
             name: name.to_owned(),
             text,

@@ -19,7 +19,7 @@ use splinter_sdk::{Context, Error};
 use splinter_sdk::measure::pilot::pilot_reasons;
 
 use crate::cli::{ExamArgs, ExamReportCommand, ExamSetArgs, ExamSetCommand, PowerArgs, SelectArgs};
-use crate::output::emit;
+use crate::output::{emit, Format};
 
 /// Captures the sources, reserves the exam's families and freezes the exam.
 pub fn create(ctx: &Context, args: &ExamSetArgs) -> Result<Recorded<ExamBuilt>, Error> {
@@ -316,7 +316,7 @@ pub fn memorise(
 }
 
 /// Runs an `exam-report` command.
-pub fn report(ctx: &Context, json: bool, command: ExamReportCommand) -> Result<(), Error> {
+pub fn report(ctx: &Context, format: Format, command: ExamReportCommand) -> Result<(), Error> {
     match command {
         ExamReportCommand::LabelsExport {
             report,
@@ -324,23 +324,23 @@ pub fn report(ctx: &Context, json: bool, command: ExamReportCommand) -> Result<(
             key,
             n,
             seed,
-        } => emit(json, &labels_export(ctx, &report, &out, &key, n, seed)?),
+        } => emit(format, &labels_export(ctx, &report, &out, &key, n, seed)?),
         ExamReportCommand::LabelsImport { labels, key } => {
-            emit(json, &labels_import(&labels, &key)?);
+            emit(format, &labels_import(&labels, &key)?);
         }
         ExamReportCommand::Memorisation { report, candidate } => {
-            emit(json, &memorise(ctx, &report, &candidate)?);
+            emit(format, &memorise(ctx, &report, &candidate)?);
         }
     }
     Ok(())
 }
 
 /// Runs an `exam-set` command.
-pub fn set(ctx: &Context, json: bool, command: ExamSetCommand) -> Result<(), Error> {
+pub fn set(ctx: &Context, format: Format, command: ExamSetCommand) -> Result<(), Error> {
     match command {
-        ExamSetCommand::Create(args) => emit(json, &create(ctx, &args)?),
-        ExamSetCommand::Power(args) => emit(json, &power(&args)?),
-        ExamSetCommand::Show { id } => emit(json, &ExamSet::load(ctx, &id)?),
+        ExamSetCommand::Create(args) => emit(format, &create(ctx, &args)?),
+        ExamSetCommand::Power(args) => emit(format, &power(&args)?),
+        ExamSetCommand::Show { id } => emit(format, &ExamSet::load(ctx, &id)?),
     }
     Ok(())
 }

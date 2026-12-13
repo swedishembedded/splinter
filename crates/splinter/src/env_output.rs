@@ -27,7 +27,7 @@ use splinter_sdk::vocabulary::verifiability::Split;
 use splinter_sdk::Error;
 
 use crate::cli::{EnvCommand, ObjectiveArgs};
-use crate::output::{emit, Report};
+use crate::output::{emit, Format, Report};
 
 /// The store directory under the state root when none is given.
 const DEFAULT_STORE: &str = "environments";
@@ -266,12 +266,12 @@ impl Report for Shown {
 ///
 /// # Errors
 /// The objective or store cannot be read, or admission cannot run.
-pub fn run(ctx: &splinter_sdk::Context, json: bool, command: EnvCommand) -> Result<(), Error> {
+pub fn run(ctx: &splinter_sdk::Context, format: Format, command: EnvCommand) -> Result<(), Error> {
     match command {
         EnvCommand::Classify { objective } => {
             let spec = objective_of(objective, Budget::default())?;
             emit(
-                json,
+                format,
                 &Classified {
                     skills: classify_all(&spec),
                 },
@@ -296,7 +296,7 @@ pub fn run(ctx: &splinter_sdk::Context, json: bool, command: EnvCommand) -> Resu
                         .collect(),
                 })
                 .collect();
-            emit(json, &Plugins { plugins });
+            emit(format, &Plugins { plugins });
         }
         EnvCommand::Compile {
             objective,
@@ -336,7 +336,7 @@ pub fn run(ctx: &splinter_sdk::Context, json: bool, command: EnvCommand) -> Resu
             let plugins = builtin_with(&locations, &host);
             let report = compile(&spec, &plugins, &host, &policy, seed, &store).map_err(refused)?;
             emit(
-                json,
+                format,
                 &Compiled {
                     store: store.root().to_path_buf(),
                     report,
@@ -345,11 +345,11 @@ pub fn run(ctx: &splinter_sdk::Context, json: bool, command: EnvCommand) -> Resu
         }
         EnvCommand::List { store } => {
             let environments = store_at(ctx, store).list().map_err(refused)?;
-            emit(json, &Listed { environments });
+            emit(format, &Listed { environments });
         }
         EnvCommand::Show { environment, store } => {
             let report = store_at(ctx, store).report(&environment).map_err(refused)?;
-            emit(json, &Shown { report });
+            emit(format, &Shown { report });
         }
         EnvCommand::Export {
             environment,
@@ -373,7 +373,7 @@ pub fn run(ctx: &splinter_sdk::Context, json: bool, command: EnvCommand) -> Resu
                 written.push(dir);
             }
             emit(
-                json,
+                format,
                 &Exported {
                     directories: written,
                 },
@@ -399,7 +399,7 @@ pub fn run(ctx: &splinter_sdk::Context, json: bool, command: EnvCommand) -> Resu
             let report = store_at(ctx, store)
                 .record_band(&environment, &measurement)
                 .map_err(refused)?;
-            emit(json, &Shown { report });
+            emit(format, &Shown { report });
         }
     }
     Ok(())

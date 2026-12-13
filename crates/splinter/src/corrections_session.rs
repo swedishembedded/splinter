@@ -24,7 +24,7 @@ use splinter_sdk::{Context, Error};
 
 use crate::cli::CorrectionsArgs;
 use crate::exit::Exit;
-use crate::output::emit;
+use crate::output::{emit, Format};
 
 /// Runs the command and prints its report.
 ///
@@ -33,7 +33,7 @@ use crate::output::emit;
 /// As the run is refused or fails.
 pub(crate) fn corrections_command(
     ctx: &Context,
-    json: bool,
+    format: Format,
     args: CorrectionsArgs,
 ) -> Result<Exit, Error> {
     let attempts = resolve_set(ctx, &args.attempts)?;
@@ -67,6 +67,6 @@ pub(crate) fn corrections_command(
             },
         )
     })?;
-    emit(json, &corrected);
+    emit(format, &corrected);
     Ok(Exit::Ok)
 }

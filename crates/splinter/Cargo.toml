@@ -20,6 +20,7 @@ splinter-sdk = { workspace = true }
 clap = { workspace = true }
 serde = { workspace = true }
 serde_json = { workspace = true }
+serde_yaml = { workspace = true }
 
 [dev-dependencies]
 # The scripted OpenAI-compatible endpoint and training service the document tests run the binary against.
