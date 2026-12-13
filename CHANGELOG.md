@@ -15,6 +15,12 @@ What is versioned: the `splinter` command line and its machine configuration fil
 ### Added (a project pins its state root, job attempts and bindings)
 - A task repository's `splinter.yaml` (`splinter.project/v1`) pins the state root, the job attempt root and a default bindings file on the project's own volume, so job records and runs survive a container whose home directory does not. An explicit `--state`, `--job-attempt-root` or `--bindings` wins over the file; a repository without it works as before.
 
+### Added (training progress kept with the run)
+- brain's progress frames for a `model.train` job were printed and lost, so a terminal that reconnected could not draw a run's loss curve. Each frame is now appended, as brain sent it, to `progress.jsonl` in the stage's working directory, across restarts of the job, and the product commits the file; `splinter_factory::observe::progress` reads it as typed points (step, steps, loss, wall seconds and every other number, each absent when brain sent `null`) for a committed stage or one still training. A committed product gains the file, so new training products differ from old ones in their files, not in their stage identity.
+
+### Fixed (a training job created as it was cancelled ran on)
+- A cancel that arrived while brain's answer to a job's creation was in flight abandoned the request, so a job brain had accepted ran on with nobody to stop it. The answer is now waited for a short grace past the cancel, and the job it names is cancelled.
+
 ### Added (machine-readable output as YAML)
 - Every command that prints its report as JSON with `--json` now prints the same value, with the same field names, as YAML with the global `--yaml`; a refusal is `{error, refused}` either way, and a command that streams records prints each as a YAML document. The two flags cannot be given together.
 

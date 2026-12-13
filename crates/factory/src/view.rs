@@ -94,3 +94,61 @@ fn json<T: DeserializeOwned>(path: &Path) -> Result<T, ReadError> {
     let text = std::fs::read_to_string(path).map_err(|e| read_error(path)(e.to_string()))?;
     serde_json::from_str(&text).map_err(|e| read_error(path)(e.to_string()))
 }
+
+/// `relative`, a path inside the run directory `run`, resolved: refused when
+/// it is absolute, names a parent (`..`) or a root, or resolves (through a
+/// symbolic link) to anywhere outside the run. A path that does not exist
+/// is returned as joined once its existing ancestors are inside, so a
+/// reader can tell "absent" from "refused".
+///
+/// # Errors
+/// The path leaves the run, or the run cannot be resolved.
+pub fn confined(run: &Path, relative: &str) -> Result<PathBuf, ReadError> {
+    let refused = |message: &str| ReadError {
+        path: PathBuf::from(relative),
+        message: message.to_owned(),
+    };
+    let parts = Path::new(relative);
+    if relative.is_empty()
+        || parts
+            .components()
+            .any(|c| !matches!(c, std::path::Component::Normal(_)))
+    {
+        return Err(refused(
+            "not a path inside the run: relative, without `..`, `.` or a root",
+        ));
+    }
+    let root = run.canonicalize().map_err(|e| ReadError {
+        path: run.to_path_buf(),
+        message: e.to_string(),
+    })?;
+    // The deepest part of the path that exists decides where it leads.
+    let mut existing = root.join(parts);
+    let mut rest = Vec::new();
+    loop {
+        match existing.canonicalize() {
+            Ok(resolved) => {
+                if !resolved.starts_with(&root) {
+                    return Err(refused("leads outside the run"));
+                }
+                return Ok(rest
+                    .into_iter()
+                    .rev()
+                    .fold(resolved, |at, part| at.join(part)));
+            }
+            // A link whose target is missing could be made to lead anywhere.
+            Err(_) if existing.symlink_metadata().is_ok() => {
+                return Err(refused("a link that leads nowhere"));
+            }
+            Err(_) => {
+                let Some(name) = existing.file_name().map(std::ffi::OsStr::to_os_string) else {
+                    return Err(refused("leads outside the run"));
+                };
+                rest.push(name);
+                if !existing.pop() {
+                    return Err(refused("leads outside the run"));
+                }
+            }
+        }
+    }
+}

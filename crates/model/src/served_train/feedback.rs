@@ -94,6 +94,7 @@ pub fn train_feedback_served(
     if let Some(lr) = request.learning_rate {
         set(&mut params, "lr", lr);
     }
+    let mut log = super::progress_log::ProgressLog::open(request.attempt_dir)?;
     let report = super::run_action(
         brain,
         request.attempt_dir,
@@ -102,6 +103,7 @@ pub fn train_feedback_served(
         &Value::Object(params),
         request.cancel,
         &mut |frame| {
+            log.append(frame);
             if frame["type"] == "step" {
                 eprintln!("{}", super::step_line(frame));
             }

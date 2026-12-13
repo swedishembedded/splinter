@@ -61,6 +61,9 @@ pub struct JobScript {
     pub hang: bool,
     /// Optimiser steps a job reports.
     pub steps: u32,
+    /// The step whose loss the job reports as `null`, as brain sends a loss
+    /// JSON cannot hold (not finite).
+    pub null_loss_at: Option<u32>,
     /// The model store a checkpoint job installs into, as `local/<name>`;
     /// `None` installs nothing (a server whose store is not this machine's).
     pub models: Option<PathBuf>,
@@ -102,6 +105,7 @@ impl JobScript {
             fail_with: None,
             hang: false,
             steps: 3,
+            null_loss_at: None,
             models: None,
             refuse_records_containing: None,
             parallel: None,
@@ -535,6 +539,9 @@ fn train(script: &JobScript, params: &Value) -> (Vec<(u64, String, Value)>, Valu
     ];
     for s in 1..=completed {
         let mut frame = json!({"type": "step", "step": s, "steps": script.steps, "loss": 1.0 / f64::from(s), "lr": 0.0003, "seconds": f64::from(s)});
+        if script.null_loss_at == Some(s) {
+            frame["loss"] = Value::Null;
+        }
         if pg {
             frame["pg"] = json!({"kl": 0.01 * f64::from(s), "clip_fraction": 0.0, "ratio_mean": 1.0, "scoring_seconds": 0.1});
         }

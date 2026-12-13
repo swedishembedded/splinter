@@ -557,6 +557,12 @@ pub struct FakeTrainer {
     /// brain's account of each training job, delivered beside the adapter as
     /// the served trainer delivers it (`account.json`); `None` delivers none.
     pub account: Option<serde_json::Value>,
+    /// The progress frames each training job appends to its working
+    /// directory (`progress.jsonl`), as the brain trainer keeps brain's.
+    pub progress: Vec<serde_json::Value>,
+    /// Fail each training job, in these words, once its progress is written
+    /// (a job that died mid-training).
+    pub fails_with: Option<String>,
     /// Stand for a trainer whose servers are not on this machine.
     pub away: bool,
     /// Refuse to measure records, in these words (brain's own, for a
@@ -643,6 +649,24 @@ impl Trainer for FakeTrainer {
             .lock()
             .unwrap()
             .push((request.replay.len(), request.replay_share));
+        if !self.progress.is_empty() {
+            use std::io::Write as _;
+            let mut log = std::fs::OpenOptions::new()
+                .create(true)
+                .append(true)
+                .open(
+                    request
+                        .out
+                        .join(splinter_model::served_train::PROGRESS_FILE),
+                )
+                .unwrap();
+            for frame in &self.progress {
+                writeln!(log, "{frame}").unwrap();
+            }
+        }
+        if let Some(why) = &self.fails_with {
+            return Err(TrainError(why.clone()));
+        }
         let adapter = request.out.join("adapter.safetensors");
         std::fs::write(
             &adapter,

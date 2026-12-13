@@ -39,6 +39,7 @@ mod feedback;
 mod job;
 mod parallel;
 mod preference;
+mod progress_log;
 mod request;
 mod score;
 mod served_adapter;
@@ -56,6 +57,7 @@ pub use check::{
 pub use checkpoint::{full_fine_tune_served, merge_served, Install};
 pub use feedback::train_feedback_served;
 pub use preference::train_preference_served;
+pub use progress_log::PROGRESS_FILE;
 pub use score::{score_chat, score_tokens};
 pub use served_adapter::{serve_adapter, withdraw_adapter};
 pub(crate) use served_job::action_params;
@@ -247,8 +249,35 @@ fn run(
 /// Runs the job `target` - `brain/train`'s `train` (supervised, policy-gradient and preference objectives) and
 /// `full_train` train as ranks, as may another model's trainer - spread over the
 /// endpoints' cards and servers as [`BrainEndpoints::train_span`] says; how it
-/// ended maps to a [`PolicyError`] naming `attempt_dir`.
+/// ended maps to a [`PolicyError`] naming `attempt_dir`. Every frame is
+/// appended to the attempt's [`PROGRESS_FILE`] before `on_frame` sees it.
 pub(super) fn run_spread_action(
+    brain: &BrainEndpoints,
+    attempt_dir: &Path,
+    seed: u64,
+    target: JobTarget<'_>,
+    params: &Value,
+    cancel: Option<&sven_sdk::CancelToken>,
+    on_frame: &mut dyn FnMut(&Value),
+) -> Result<Value, PolicyError> {
+    let mut log = progress_log::ProgressLog::open(attempt_dir)?;
+    spread_unlogged(
+        brain,
+        attempt_dir,
+        seed,
+        target,
+        params,
+        cancel,
+        &mut |frame| {
+            log.append(frame);
+            on_frame(frame);
+        },
+    )
+}
+
+/// [`run_spread_action`] keeping no progress file: for a job that has no
+/// directory of its own.
+pub(super) fn spread_unlogged(
     brain: &BrainEndpoints,
     attempt_dir: &Path,
     seed: u64,

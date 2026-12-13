@@ -39,6 +39,7 @@ pub mod conduct;
 pub mod data;
 pub mod online;
 pub mod probe;
+pub mod progress;
 mod records;
 pub mod system;
 pub mod training;

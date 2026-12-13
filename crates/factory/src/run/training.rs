@@ -17,7 +17,9 @@
 //! continues where its last checkpoint left it.
 //!
 //! The product holds the trained files, `candidate.json` (the
-//! [`ModelCandidate`]) and `report.json` (the trainer's report).
+//! [`ModelCandidate`]), `report.json` (the trainer's report) and, when the
+//! trainer kept them, the progress frames it received (`progress.jsonl`,
+//! appended to in the working directory across restarts).
 
 mod plan;
 
@@ -388,6 +390,14 @@ pub(crate) fn produce(
         load_checked: true,
     };
     write_json(&staging.path().join("report.json"), &trained.report)?;
+    // The frames the trainer received, across every restart of the job.
+    let progress = out.join(splinter_model::served_train::PROGRESS_FILE);
+    if progress.is_file() {
+        let kept = staging
+            .path()
+            .join(splinter_model::served_train::PROGRESS_FILE);
+        std::fs::copy(&progress, &kept).map_err(io(&progress))?;
+    }
     // The base the training job reports it trained on, by digest.
     let models = trained.report["base_digest"]
         .as_str()

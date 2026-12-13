@@ -21,6 +21,17 @@ before it marks such a job lost and before it launches a retry
 A job that ended while no controller watched is not listed by `squeue` and
 stays lost.
 
+Built: **TW-4, training progress kept with the run.** The brain trainer
+appends every frame of a training job (`run_spread_action`, and the
+feedback regime) to `progress.jsonl` in its attempt directory, the frame's
+value as sent, never truncated; `model.train` commits the file with its
+product; `observe::progress::progress_of` reads a committed stage's view or
+an uncommitted one's working directory into typed points, a restarted job's
+frames as a new segment (`crates/factory/tests/it/training_progress.rs`).
+Open: an online training stage keeps its own per-step health (`observe::online`)
+and writes no `progress.jsonl`; the in-process `brain/train` scratch jobs
+(`splinter-model::scratch`) keep none either.
+
 Decisions:
 
 - **The project is the task repository**, the working directory `init`
@@ -100,11 +111,6 @@ In order; each is usable on its own.
   directory gone. Each case: no committed stage repeated, no duplicate
   external job, a changed recipe refused with a fork offered. Runs with the
   stand-in scheduler programs and the stub worker and trainer.
-- **TW-4 Training progress kept with the run.** Brain's progress frames are
-  read in `splinter-model` and printed only, so a terminal that reconnects
-  cannot draw a run's loss curve. The training stage appends each frame to
-  its working directory as JSON lines, as brain sent it (a loss brain could
-  not represent stays `null`), committed with the product.
 - **TW-5 Query verbs.** Paginated, bounded, typed reads through the SDK,
   each with a CLI verb and `--yaml`: project snapshot, runs, a run's stages
   with their states and reuse origin, trials (by page, filtered), one trial

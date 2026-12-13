@@ -255,7 +255,13 @@ pub fn run_served_job(
         substitute_digests(&mut params, &tokens).map_err(refused)?;
     }
     let started = std::time::Instant::now();
-    let result = super::run_spread_action(
+    // A job with a directory of its own keeps its progress frames there.
+    let spread_job = if job.out_dir.is_some() {
+        super::run_spread_action
+    } else {
+        super::spread_unlogged
+    };
+    let result = spread_job(
         &spread,
         &place,
         // Only which endpoint is asked first, for an action that takes no seed.
