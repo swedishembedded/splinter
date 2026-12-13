@@ -81,6 +81,26 @@ Runtime state (sources, tasks, experiences, datasets, candidates, releases, answ
 earlier version is still used until `~/.splinter` exists; move it there to adopt the new location. Layout and
 maintenance are in [Storage](../reference/storage.md).
 
+### A project's own settings
+
+A task repository is a project. A `splinter.yaml` in the directory Splinter is started in pins what
+nothing else holds, on the project's own volume, so a container whose home directory does not survive
+a restart keeps its job records and runs:
+
+```yaml
+# splinter.yaml
+schema: splinter.project/v1
+runs: [runs]                  # where run directories are found (default: the project directory)
+state: .splinter              # the state root, as --state
+job_attempt_root: .splinter/jobs  # as --job-attempt-root
+bindings: bindings/default.yaml   # the default --bindings of run, validate, plan and fork
+```
+
+Every field but `schema` is optional and every path is relative to the project directory (or
+absolute); an unknown field is refused. A flag given on the command line wins over the file, and the
+file over the defaults. A directory without the file is a project too: its runs are found in it, and
+nothing is pinned.
+
 ## Jobs
 
 `--job-owner NAME` is the controller name recorded with each job this process

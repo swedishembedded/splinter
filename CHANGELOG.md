@@ -12,6 +12,9 @@ What is versioned: the `splinter` command line and its machine configuration fil
 
 ## [Unreleased]
 
+### Added (a project pins its state root, job attempts and bindings)
+- A task repository's `splinter.yaml` (`splinter.project/v1`) pins the state root, the job attempt root and a default bindings file on the project's own volume, so job records and runs survive a container whose home directory does not. An explicit `--state`, `--job-attempt-root` or `--bindings` wins over the file; a repository without it works as before.
+
 ### Added (machine-readable output as YAML)
 - Every command that prints its report as JSON with `--json` now prints the same value, with the same field names, as YAML with the global `--yaml`; a refusal is `{error, refused}` either way, and a command that streams records prints each as a YAML document. The two flags cannot be given together.
 

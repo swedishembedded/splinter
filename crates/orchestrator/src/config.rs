@@ -23,6 +23,7 @@ use splinter_knowledge::capture::DEFAULT_ENV_ALLOWLIST;
 use splinter_store::StateRoot;
 
 use crate::cluster::{ClusterAllocation, ClusterSettings, SCRATCH_VARS, SLURM_VARS};
+use crate::project::Project;
 
 /// The model Splinter trains by default, as brain's model store names it:
 /// the size whose base serves and whose adapters train, at agent-trajectory
@@ -411,6 +412,18 @@ pub struct FactorySettings {
 pub const DEFAULT_MIN_CALIBRATION_CONTROLS: usize = 16;
 
 impl Config {
+    /// Puts what `project` pins (the state root, the job attempt root) over
+    /// the built-in defaults. The command line's flags are applied after, so
+    /// a flag given explicitly wins over the project file.
+    pub fn apply_project(&mut self, project: &Project) {
+        if let Some(state) = &project.state {
+            self.state_root = StateRoot::new(state);
+        }
+        if let Some(root) = &project.job_attempt_root {
+            self.jobs.attempt_root = Some(root.clone());
+        }
+    }
+
     /// Whether models are asked to reason: what [`Self::thinking`] states,
     /// else not.
     #[must_use]

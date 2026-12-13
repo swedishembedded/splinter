@@ -28,6 +28,8 @@
 //! * [`jobs`] - the controller that submits, observes and reconciles jobs.
 //! * [`launcher`] - the launcher the job settings select.
 //! * [`pipeline`] - stages run in order over one state, each recorded.
+//! * [`project`] - the task repository a researcher works in and the
+//!   settings its `splinter.yaml` pins.
 //! * [`generation`] - the generation a release belongs to, and a consolidated
 //!   checkpoint laid out as a base directory.
 //! * [`releases`] and [`answers`] - the release store with its aliases, and
@@ -58,6 +60,7 @@ pub mod launcher;
 mod local_sampling;
 pub mod model_ref;
 pub mod pipeline;
+pub mod project;
 mod release_manifest;
 pub mod releases;
 pub mod roles;

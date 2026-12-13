@@ -235,7 +235,7 @@ fn main() -> ExitCode {
     if let Some(code) = splinter_sdk::sandbox::job::supervise(std::env::args_os().skip(1)) {
         return ExitCode::from(u8::try_from(code).unwrap_or(1));
     }
-    let cli = Cli::parse();
+    let mut cli = Cli::parse();
     if cli.sentence.is_some() && cli.command.is_some() {
         Cli::command()
             .error(
@@ -248,6 +248,25 @@ fn main() -> ExitCode {
         return cli::reference::run(args).into();
     }
     let mut config = Config::from_env();
+    // The project file is the layer between the defaults and the flags: a
+    // flag given explicitly wins over it.
+    match splinter_sdk::project::Project::load(&config.working_dir) {
+        Ok(project) => {
+            config.apply_project(&project);
+            if let Some(args) = cli.command.as_mut().and_then(Command::binding_args_mut) {
+                if args.bindings.is_none() {
+                    args.bindings.clone_from(&project.bindings);
+                }
+            }
+        }
+        Err(e) => {
+            output::error(
+                cli.global.format(),
+                &splinter_sdk::Error::Refused(e.to_string()),
+            );
+            return exit::Exit::Refused.into();
+        }
+    }
     apply_machine_flags(&mut config, &cli.global);
     if let Some(Command::Config(command)) = &cli.command {
         return config_session::run(&config.factory.config, cli.global.format(), command).into();

@@ -34,9 +34,27 @@ pub struct BindingArgs {
     #[arg(long, value_name = "NAME=VALUE")]
     pub param: Vec<String>,
     /// A `splinter.bindings/v1` file (YAML or JSON) with `inputs`, `models`
-    /// and `params`, relative to the task repository; the flags win over it.
+    /// and `params`, relative to the task repository; the flags win over it
+    /// (default: the `bindings` file the project's `splinter.yaml` names).
     #[arg(long, value_name = "FILE")]
     pub bindings: Option<PathBuf>,
+}
+
+impl super::Command {
+    /// The bindings a command gives its recipe, for the commands that bind
+    /// one: where a project's default bindings file fills in `--bindings`.
+    pub fn binding_args_mut(&mut self) -> Option<&mut BindingArgs> {
+        match self {
+            super::Command::Run(args) => Some(&mut args.bindings),
+            super::Command::Fork(args) => Some(&mut args.bindings),
+            super::Command::Validate(args) => Some(&mut args.bindings),
+            super::Command::Plan(args) => Some(&mut args.recipe.bindings),
+            super::Command::Study(
+                StudyCommand::Plan { bindings, .. } | StudyCommand::Run { bindings, .. },
+            ) => Some(bindings),
+            _ => None,
+        }
+    }
 }
 
 /// `validate` and `plan`.
