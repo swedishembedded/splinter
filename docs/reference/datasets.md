@@ -174,7 +174,14 @@ words correct, is bad), and the `sft-step` view makes one record per good action
 to it, that action alone supervised, a bad action left as context. The objective is `sft` and the admission
 `observed`. A side is held out by choosing the side, not by a share of it: the stage's side is `train.jsonl`, and the
 side `validation` names is `validation.jsonl`, so a `model.train` on the dataset reports the base's and the
-candidate's loss on the agent's actions in sessions it never learned from. Parameters:
+candidate's loss on the agent's actions in sessions it never learned from.
+
+A record is written under what the model was shown. sven's trace of a session holds neither the system prompt nor the
+tools the model was offered; its request log does. When `NAME.requests.jsonl` (what `sven --record-requests` writes) lies
+beside `NAME.json`, the system prompt and the tools of its first request are the session's: every record of it opens
+with that prompt and carries those tools. Without a log a record opens with the default chat prompt and carries the
+tools the trace names, which is not the context an agent is later used in, and what is learned from it does not show
+there. A log that cannot be read leaves its session out as `request_log_unreadable`. Parameters:
 
 - `target`, `side` (`train`, `development` or `exam`) and `seed` (the seed of the project hash) are required.
 - `validation`: the side whose records are `validation.jsonl` (another side than `side`); none when unset.

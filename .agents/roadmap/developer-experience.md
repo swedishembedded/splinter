@@ -109,7 +109,9 @@ reached zero in each.
   show the later steps stand alone. For DX-3 this decides what a correction is worth: the counterfactual record, not
   the conversation as it happened (measured in "Measured" below). For a recorded session `dataset.sessions` writes
   that record with `corrections: counterfactual`, admitted on what the session itself shows (the agent acted, no tool
-  call failed, the person did not correct again); left: a measurement of it on real sessions.
+  call failed, the person did not correct again), under the system prompt and tools of the request log beside the
+  session; left: a measurement of it on real sessions, and sven's trace carrying the prompt, the tools and a failed
+  call's error flag itself, so that a session needs no log beside it.
 - **DX-11 The worker's image cache is unbounded.** The execution worker keeps one unpacked image for every task whose
   Dockerfile copies its own files (about 60 MB each): a run over 958 tasks filled the home file system with 58 GB and
   lost 59 trials of an evaluation arm to `No space left on device` (classified `environment_error`, not counted). A

@@ -484,3 +484,50 @@ fn a_correction_that_worked_is_written_as_the_request_and_what_should_have_follo
     assert_eq!(product["admission"], "observed-correction");
     assert_eq!(product["exclusions"]["no_correction_that_worked"], 0);
 }
+
+#[test]
+fn a_request_log_beside_a_session_says_what_the_model_was_shown() {
+    let repo = repo();
+    // sven's trace of a session holds neither the system prompt nor the tools
+    // the model was offered; its request log (`--record-requests`) does.
+    let request = json!({"kind": "request", "seq": 1, "request": {
+        "messages": [
+            {"role": "system", "content": "You are the scheduler team's agent."},
+            {"role": "user", "content": "Fix the scheduler deadlock"}
+        ],
+        "tools": [{"name": "shell", "description": "Run a command.",
+                   "parameters": {"type": "object", "properties": {"cmd": {"type": "string"}}}}]
+    }});
+    repo.write("sessions/a.requests.jsonl", &format!("{request}\n"));
+    repo.write(
+        "sessions/c.json",
+        &session(
+            "c",
+            "2026-11-02T10:00:00Z",
+            vec![person(1, "Rename the queue"), say(2, "Renamed.")],
+        ),
+    );
+    repo.write("sessions/c.requests.jsonl", "not a request log\n");
+    let dir = run(&repo, &recipe(""));
+    let train = jsonl(&dir.path().join("train/train.jsonl"));
+    assert_eq!(train.len(), 2);
+    for line in &train {
+        assert_eq!(line["messages"][0]["role"], "system");
+        assert_eq!(
+            line["messages"][0]["content"],
+            "You are the scheduler team's agent."
+        );
+        assert_eq!(line["messages"][0]["train"], false);
+        assert_eq!(line["tools"][0]["function"]["name"], "shell");
+    }
+    // A log that cannot be read leaves its session out, named: it is never
+    // trained under a prompt it was not held under.
+    assert!(!train
+        .iter()
+        .any(|l| l.to_string().contains("Rename the queue")));
+    let product: Value = serde_json::from_str(
+        &std::fs::read_to_string(dir.path().join("train/dataset.json")).unwrap(),
+    )
+    .unwrap();
+    assert_eq!(product["exclusions"]["request_log_unreadable"], 1);
+}

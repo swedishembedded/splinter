@@ -12,6 +12,9 @@ What is versioned: the `splinter` command line and its machine configuration fil
 
 ## [Unreleased]
 
+### Added (a recorded session is learned under the prompt and tools it was held under)
+- sven's trace of a session holds neither the system prompt nor the tools the model was offered, so `dataset.sessions` wrote every record under the default chat prompt with no tools, and an adapter trained on a correction recorded that way did nothing of it when the agent was used again. When the session's request log lies beside it (`NAME.requests.jsonl` for `NAME.json`, what `sven --record-requests` writes), the system prompt and the tools of its first request are now the session's. A log that cannot be read leaves its session out as `request_log_unreadable`. A session with no log is written as before.
+
 ### Added (a correction in a recorded session learned as what should have happened)
 - `dataset.sessions` supervised the reply that followed a person's correction in the conversation that holds the refused reply and the correction, the form a corrected behaviour is not learned unasked from. `corrections: counterfactual` (also a parameter of `std:learning.sessions@1`) writes only the corrections that worked, each as the earlier turns as context, the request, and what the agent did once corrected. A session has no verifier, so a correction worked when the agent acted after it, no tool call of those steps failed, and the person did not correct again. A stage that does not name it keeps its records; its identity gains the parameter, so it is computed again once.
 

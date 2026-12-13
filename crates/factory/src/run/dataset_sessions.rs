@@ -387,7 +387,7 @@ fn read_sessions(key: &str, root: &Path, params: &SessionsDatasetParams) -> Resu
             .display()
             .to_string();
         let bytes = std::fs::read(&file).map_err(|e| format!("{name}: {e}"))?;
-        let session = match redact_session(&bytes) {
+        let mut session = match redact_session(&bytes) {
             Ok(session) => session.trajectory,
             Err(refusal) => {
                 read.excluded.push(Excluded {
@@ -400,6 +400,20 @@ fn read_sessions(key: &str, root: &Path, params: &SessionsDatasetParams) -> Resu
                 continue;
             }
         };
+        match shown(&file) {
+            Ok(Some(shown)) => shown.complete(&mut session),
+            Ok(None) => {}
+            Err(why) => {
+                read.excluded.push(Excluded {
+                    pass: key.to_owned(),
+                    slot: String::new(),
+                    task: name,
+                    reason: "request_log_unreadable".into(),
+                    detail: why,
+                });
+                continue;
+            }
+        }
         let on = side(&project(&session), started(&session).as_deref(), &policy);
         let validating = params.validation.map(wanted) == Some(on);
         if validating {
@@ -586,6 +600,71 @@ fn measure_each(
             let mut lengths = measure_each(measure, left)?;
             lengths.extend(measure_each(measure, right)?);
             Ok(lengths)
+        }
+    }
+}
+
+/// What the model was shown in a session, read from the session's request
+/// log: the system prompt and the tools of its first request.
+struct Shown {
+    system_prompt: Option<String>,
+    tools: Vec<serde_json::Value>,
+}
+
+/// The suffix of a session's request log: `NAME.json` has `NAME.requests.jsonl`
+/// beside it (what sven writes with `--record-requests`).
+const REQUEST_LOG_SUFFIX: &str = "requests.jsonl";
+
+/// What the request log beside `session_file` says the model was shown; none
+/// when the session has no log.
+fn shown(session_file: &Path) -> Result<Option<Shown>, String> {
+    let log = session_file.with_extension(REQUEST_LOG_SUFFIX);
+    if !log.is_file() {
+        return Ok(None);
+    }
+    let text = std::fs::read_to_string(&log).map_err(|e| e.to_string())?;
+    let first = text.lines().find(|l| !l.trim().is_empty()).unwrap_or("");
+    let line: serde_json::Value =
+        serde_json::from_str(first).map_err(|e| format!("its first line is not JSON: {e}"))?;
+    let request = line
+        .get("request")
+        .filter(|r| r.get("messages").is_some_and(serde_json::Value::is_array))
+        .ok_or("its first line holds no request with messages")?;
+    let system_prompt = request["messages"]
+        .get(0)
+        .filter(|m| m["role"] == "system")
+        .and_then(|m| m["content"].as_str())
+        .map(str::to_string);
+    let tools = request
+        .get("tools")
+        .and_then(serde_json::Value::as_array)
+        .cloned()
+        .unwrap_or_default();
+    Ok(Some(Shown {
+        system_prompt,
+        tools,
+    }))
+}
+
+impl Shown {
+    /// Gives `session` what its trace left out: the tools the model was
+    /// offered, and the system prompt as the step that leads it, the steps
+    /// renumbered. What the trace already holds is kept.
+    fn complete(self, session: &mut atif::Trajectory) {
+        if session.agent.tool_definitions.is_none() && !self.tools.is_empty() {
+            session.agent.tool_definitions = Some(self.tools);
+        }
+        let leads = session
+            .steps
+            .first()
+            .is_some_and(|s| s.source == atif::StepOrigin::System);
+        if let (false, Some(prompt)) = (leads, self.system_prompt) {
+            session
+                .steps
+                .insert(0, atif::TraceStep::new(0, atif::StepOrigin::System, prompt));
+            for (position, step) in session.steps.iter_mut().enumerate() {
+                step.step_id = position as u64 + 1;
+            }
         }
     }
 }
