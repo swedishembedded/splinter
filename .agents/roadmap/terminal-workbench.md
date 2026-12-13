@@ -1,0 +1,164 @@
+<!-- SPDX-License-Identifier: CC-BY-4.0 -->
+<!-- Copyright (c) 2026 Martin Schröder <info@swedishembedded.com> -->
+
+# Terminal workbench: a resumable research project in the terminal
+
+Scope: the project a researcher opens with `splinter` in a task repository - every run restarted where it stopped after any crash, a terminal interface (keyboard and mouse) over runs, stages, trials, conversation traces, datasets, training and evaluations, and the structured query and control verbs that interface is built on (items TW-1 to TW-12).
+
+## Status
+
+Designed 2026-12-13 from a cross-project plan, a critique of it against the
+sources, and a study of a terminal monitor whose interaction model this one
+follows. Nothing is built yet. Decisions:
+
+- **The project is the task repository**, the working directory `init`
+  writes (`recipes/`, `collections/`, `environments/`, `reviews/`). A small
+  `splinter.project/v1` file adds only what nothing else holds: the run roots
+  to discover, the state root and job attempt root to pin, and a default
+  `splinter.bindings/v1` file. Model defaults stay in the bindings file,
+  connections and grants in the machine configuration, interface layout in a
+  per-user file. A repository without the file still opens: the working
+  directory is the run root.
+- **The interface owns no work.** Every action it offers is a CLI verb with
+  `--json` and `--yaml` output first, so a script or an agent runtime drives
+  the same project the same way. Neither sven nor brain depends on Splinter,
+  so an agent reaches it through those verbs, never a library.
+- **Closing it detaches.** A run is started as a job (`splinter jobs submit`,
+  detached workers, found again after a restart); its controller holds the
+  run's fenced lease and skips committed stages, so restarting a dead
+  controller of an unchanged run is always safe and is done on open without
+  asking. Only an external job whose fate is unknown needs a person; it is
+  never resubmitted blindly.
+- **YAML for what people write and read; the stores keep their formats.**
+  Project file, bindings, saved views and filters, and `--yaml` output are
+  YAML; every detail view can show its object as YAML. Content-addressed
+  products, ATIF traces, `controller.db`, and append-only logs (events,
+  reviews, training progress) keep their formats: changing a hashed
+  product's serialisation changes its identity, and a YAML log cannot be
+  appended to or read line by line safely.
+- **Bare `splinter`** opens the interface on a terminal inside a project;
+  the REPL and the sentence front door keep working
+  (`.agents/decisions/0002-bare-splinter-opens-the-workbench.md`).
+- **Interaction model:** one thread owns the interface state; readers feed
+  it over bounded channels; a pure `reduce(state, model, event, now,
+  effects)` does no I/O and reads no clock; one bindings table generates the
+  help screen, the status hints and the manual's key table; a hit map
+  rebuilt every frame resolves the mouse against the identities actually
+  drawn, so a click or drag can never act on a row that moved; input draws at
+  once, data updates are coalesced, and nothing is drawn while the terminal
+  writer is blocked (a stalled SSH session stalls nothing else); expensive
+  readers run only while a view subscribes to them; every untrusted string
+  (traces, tool output, task text) is sanitised of control and escape
+  sequences before it is drawn.
+- **No value is invented.** Unmeasured, pending, stale, estimated and
+  unknown states are distinct and visible, never `0`; a stage shows whether
+  it ran, was reused, was imported by a fork, waits, or was halted by a floor.
+- **Sealed material is refused by type.** An examination's hidden tests,
+  solutions and item-level verdicts never reach a view; only the signed
+  aggregate does.
+- **Layering:** a new tier between `sdk` and `surface` holds the
+  terminal-independent application state (`splinter-app`); the renderer
+  (`splinter-tui`) is a `surface` crate next to the binary. The conversation
+  view renders ATIF itself: only the adapters reach sven.
+
+What exists and is reused: the durable controller and its product store
+(`splinter-factory::run`, `splinter-store::factory`), resume, fork, cancel,
+`loop`, `study`, `probe`, `observe` (the insights), `lineage`, the job
+system with its local and Slurm launchers (`splinter-sandbox::job`),
+`--detach-on-interrupt` and the trainer's resume key, `play`, and the
+`splinter.review/v1` review file `splinter view` writes.
+
+## Not started (outside this release)
+
+In order; each is usable on its own.
+
+- **TW-1 Restartable project, no interface yet.** `splinter.project/v1`
+  (parse, validate, discover runs); the project pins `--state` and
+  `--job-attempt-root` on its own volume, because job records live in the
+  state root and a container's home directory does not survive it;
+  `splinter run --detach` submits the run's controller as a job;
+  `splinter project status --yaml` and `splinter project recover` (dry run
+  by default) restart every dead controller of an unfinished, unchanged run
+  and list what needs a person. Acceptance: the fault matrix of TW-2 passes.
+- **TW-2 Fault-injection suite at the persistence and submission
+  boundaries.** Kill the controller before a stage commit, after it, between
+  the database commit and the event line, and between a scheduler accepting
+  a job and the job id being recorded; start two controllers; change the
+  pinned recipe; fill the disk during a commit; restart with the home
+  directory gone. Each case: no committed stage repeated, no duplicate
+  external job, a changed recipe refused with a fork offered. Runs with the
+  stand-in scheduler programs and the stub worker and trainer.
+- **TW-3 Slurm submission found again after a crash.** The job id is written
+  only after `sbatch` returns (`crates/sandbox/src/job_slurm.rs`), so a crash
+  between the two leaves no handle. Before launching an attempt whose launch
+  directory exists without an id, look the job up by its deterministic name
+  (`squeue` for queued and running, `sacct` for finished); the name carries
+  the attempt as well as the specification digest, so retries are told
+  apart. An answer the scheduler cannot give marks the attempt unknown,
+  never resubmitted.
+- **TW-4 Training progress kept with the run.** Brain's progress frames are
+  read in `splinter-model` and printed only, so a terminal that reconnects
+  cannot draw a run's loss curve. The training stage appends each frame to
+  its working directory as JSON lines, committed with the product; a frame
+  without a loss records none instead of `NaN`.
+- **TW-5 Query verbs.** Paginated, bounded, typed reads through the SDK,
+  each with a CLI verb and `--yaml`: project snapshot, runs, a run's stages
+  with their states and reuse origin, trials (by page, filtered), one trial
+  with its trace, dataset records (by page) with their provenance, training
+  progress, evaluations, lineage. `view::trials_of` reads a whole file and is
+  replaced by a paged reader. Acceptance: a script reconstructs a project's
+  state with neither the text output nor the database schema.
+- **TW-6 Reading a run across hosts.** SQLite in WAL mode shares its index
+  in memory, so a reader on another host than the writer (a login node
+  watching a controller in a Slurm job) is unsupported on any network
+  filesystem, and opening it needs write access to `-shm`. Across hosts the
+  interface reads only plain files (product manifests, the commit point;
+  `pending/`; the event log) and a read-only status endpoint the controller
+  serves on request, with a token; on the controller's host it may read the
+  database. The same endpoint is the later remote-project surface.
+- **TW-7 Application core and renderer.** `splinter-app` (state, commands,
+  bindings table, filter language with units and live parse errors,
+  navigation history with per-view memory of sort, filter and selection,
+  effects) and `splinter-tui` (layout with priority-ranked columns and a
+  too-small floor, panels, tables drawn by viewport, sparklines and line
+  plots over a tiered history whose coarse buckets keep min, max and gaps,
+  draggable splitters stored as fractions, modals, terminal restore on exit,
+  panic and suspend). The demo project is real run directories made by real
+  recipes on the stub worker and trainer, used by `--demo`, the tests and the
+  screenshots alike. Tests: reducer specifications, rendered-buffer
+  assertions on a test backend, a pseudo-terminal journey suite, property
+  tests of filter, scroll and selection, a release-only rendering budget.
+- **TW-8 Read-only workbench.** Overview (what runs, what progresses, the
+  findings `observe` makes, each linked to its evidence), runs as stage
+  trees, trials, the conversation view (chat, timeline, tool calls,
+  raw ATIF, YAML; long transcripts folded and loaded by part; which steps
+  became which dataset records and with what supervision), datasets
+  (filtering waterfall with each exclusion's records), training (curves by
+  step or wall clock, checkpoints, the selected step), evaluations (paired
+  outcomes and intervals, drilled down to tasks), models and lineage,
+  compute and jobs, events. Acceptance: from a release, reach the dataset
+  record, the trace step, the tool call and the grade it came from.
+- **TW-9 Control.** Run (recipe, bindings form generated from the operation
+  registry and the raw YAML side by side, validate, plan preview), resume,
+  retry, fork, replicate (a new seed is new work, never deduplicated),
+  cancel (confirmed, against the identity that was drawn), verify, export,
+  review decisions into the same review file, and `play` with the terminal
+  handed over and taken back. Acceptance: CLI and interface give the same
+  resolved plan and the same product identities.
+- **TW-10 Workbench operations.** Saved views and filters (YAML, in the
+  project), trajectory derivatives through the factory's existing operations
+  (corrections, counterfactual continuations, exclusions), comparison of
+  runs that states when task sets, plans, seeds or models differ, `loop`
+  generations, `study` arms and `probe` results as their own views.
+- **TW-11 Bare `splinter` opens the workbench** per decision 0002, with the
+  manual and the generated CLI reference updated.
+- **TW-12 Remote project.** The status endpoint of TW-6 widened, with
+  authorisation, into the surface a web platform drives; no business logic
+  outside Splinter.
+
+## Needs a GPU run or hardware
+
+- The TW-2 matrix on a real Slurm cluster (allocation expiry, a node lost
+  mid-training) and in a container restarted on a persistent volume.
+- A long training run watched, left and reattached from another host
+  (TW-4, TW-6).
