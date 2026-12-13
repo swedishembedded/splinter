@@ -210,6 +210,25 @@ class Gate(unittest.TestCase):
             p[4]["deps"] = [{"name": "sdk", "kind": None}, {"name": "serde", "kind": None}]
         self.assertEqual(self.failures(fine), "")
 
+    def test_a_surface_crate_may_depend_on_a_crate_held_to_the_same_rule(self):
+        # An interaction crate between the SDK and the surface is held to the
+        # surface rule itself, so a surface crate reaching Splinter through it
+        # still reaches it through the SDK alone.
+        def layered(a, p, f):
+            a["tiers"]["order"] = TIERS[:-1] + ["interaction", "sample"]
+            a["crates"]["sdk"] = "sdk"
+            a["crates"]["app"] = "interaction"
+            p.append(pkg("sdk", "model"))
+            p.append(pkg("app", "sdk"))
+            a["surface"] = {"tiers": ["interaction", "sample"], "only": "sdk"}
+            p[4]["deps"] = [{"name": "sdk", "kind": None}, {"name": "app", "kind": None}]
+        self.assertEqual(self.failures(layered), "")
+
+        def leaky(a, p, f):
+            layered(a, p, f)
+            p[-1]["deps"] = [{"name": "sdk", "kind": None}, {"name": "model", "kind": None}]
+        self.assertIn("app -> model: a interaction crate may depend only on sdk", self.failures(leaky))
+
     def test_a_source_file_over_the_limit_fails_unless_ratcheted(self):
         def over(a, p, f):
             f["crates/eval/src/big.rs"] = 150

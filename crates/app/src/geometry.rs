@@ -1,0 +1,267 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright (c) 2026 Martin Schröder <info@swedishembedded.com>
+//
+// Swedish Embedded AB implements terminal interfaces whose drawing, paging
+// and mouse handling agree on every cell, for its clients. If your team
+// needs expertise in terminal layout, you can procure our services by
+// sending an email to info@swedishembedded.com.
+
+//! Where each pane is, from the terminal's size and the splitters alone.
+//!
+//! The renderer draws into these areas and the reducer pages by them, so a
+//! page down moves exactly as many rows as are drawn.
+
+use crate::ids::{Pane, SplitId, View};
+
+/// The narrowest terminal the views are drawn in.
+pub const MIN_WIDTH: u16 = 40;
+/// The shortest.
+pub const MIN_HEIGHT: u16 = 10;
+/// The fewest cells a pane is squeezed to by a splitter.
+const MIN_PANE: u16 = 4;
+
+/// A rectangle of cells.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Area {
+    /// Left column.
+    pub x: u16,
+    /// Top row.
+    pub y: u16,
+    /// Columns.
+    pub width: u16,
+    /// Rows.
+    pub height: u16,
+}
+
+impl Area {
+    /// The area inside a one-cell border.
+    #[must_use]
+    pub fn inner(self) -> Area {
+        Area {
+            x: self.x.saturating_add(1),
+            y: self.y.saturating_add(1),
+            width: self.width.saturating_sub(2),
+            height: self.height.saturating_sub(2),
+        }
+    }
+
+    /// Whether the cell is inside.
+    #[must_use]
+    pub fn contains(self, x: u16, y: u16) -> bool {
+        x >= self.x
+            && y >= self.y
+            && x < self.x.saturating_add(self.width)
+            && y < self.y.saturating_add(self.height)
+    }
+}
+
+/// How the panes of a split are stacked.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Axis {
+    /// Side by side: the border moves left and right.
+    Horizontal,
+    /// One above the other: the border moves up and down.
+    Vertical,
+}
+
+/// A draggable border, as laid out.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Splitter {
+    /// Which.
+    pub id: SplitId,
+    /// How its panes are stacked.
+    pub axis: Axis,
+    /// The cells that grab it: the first pane's last line and the second
+    /// pane's first line.
+    pub line: Area,
+    /// Where the layout it divides starts, along the axis.
+    pub start: u16,
+    /// How long that layout is.
+    pub len: u16,
+}
+
+impl Splitter {
+    /// The position, in thousandths of the layout, that puts the second
+    /// pane's start at `boundary` (clamped so neither pane vanishes).
+    #[must_use]
+    pub fn permille_at(&self, boundary: i32) -> u16 {
+        let len = i32::from(self.len.max(1));
+        let offset = (boundary - i32::from(self.start)).clamp(0, len);
+        clamp_permille(((offset * 1000 + len / 2) / len) as u16)
+    }
+}
+
+/// A splitter position kept away from either edge.
+#[must_use]
+pub fn clamp_permille(permille: u16) -> u16 {
+    permille.clamp(100, 900)
+}
+
+/// Whether the terminal is too small to draw the views in.
+#[must_use]
+pub fn too_small(size: (u16, u16)) -> bool {
+    size.0 < MIN_WIDTH || size.1 < MIN_HEIGHT
+}
+
+/// The header row.
+#[must_use]
+pub fn header(size: (u16, u16)) -> Area {
+    Area {
+        x: 0,
+        y: 0,
+        width: size.0,
+        height: 1,
+    }
+}
+
+/// The status row.
+#[must_use]
+pub fn status(size: (u16, u16)) -> Area {
+    Area {
+        x: 0,
+        y: size.1.saturating_sub(1),
+        width: size.0,
+        height: 1,
+    }
+}
+
+/// Between the header and the status row.
+#[must_use]
+pub fn body(size: (u16, u16)) -> Area {
+    Area {
+        x: 0,
+        y: 1,
+        width: size.0,
+        height: size.1.saturating_sub(2),
+    }
+}
+
+/// Where the boundary of a split falls along a layout of `len` cells.
+fn cut(len: u16, permille: u16) -> u16 {
+    let at = (u32::from(len) * u32::from(clamp_permille(permille)) + 500) / 1000;
+    (at as u16).clamp(MIN_PANE.min(len), len.saturating_sub(MIN_PANE.min(len)))
+}
+
+/// The panes of `view`, with their areas (borders included).
+#[must_use]
+pub fn panes(view: View, size: (u16, u16), split: impl Fn(SplitId) -> u16) -> Vec<(Pane, Area)> {
+    let body = body(size);
+    match view {
+        View::Runs => {
+            let left = cut(body.width, split(SplitId::Runs));
+            vec![
+                (
+                    Pane::Runs,
+                    Area {
+                        width: left,
+                        ..body
+                    },
+                ),
+                (
+                    Pane::Stages,
+                    Area {
+                        x: body.x + left,
+                        width: body.width - left,
+                        ..body
+                    },
+                ),
+            ]
+        }
+        View::Trials => {
+            let top = cut(body.height, split(SplitId::Trials));
+            vec![
+                (
+                    Pane::Trials,
+                    Area {
+                        height: top,
+                        ..body
+                    },
+                ),
+                (
+                    Pane::Preview,
+                    Area {
+                        y: body.y + top,
+                        height: body.height - top,
+                        ..body
+                    },
+                ),
+            ]
+        }
+        View::Conversation => vec![(Pane::Conversation, body)],
+        View::Events => vec![(Pane::Events, body)],
+    }
+}
+
+/// The area of `pane` in `view`, if the view shows it.
+#[must_use]
+pub fn pane_area(
+    view: View,
+    pane: Pane,
+    size: (u16, u16),
+    split: impl Fn(SplitId) -> u16,
+) -> Option<Area> {
+    panes(view, size, split)
+        .into_iter()
+        .find_map(|(p, a)| (p == pane).then_some(a))
+}
+
+/// Whether `pane` draws a column header above its rows.
+#[must_use]
+pub fn has_header(pane: Pane) -> bool {
+    matches!(pane, Pane::Runs | Pane::Trials | Pane::Events)
+}
+
+/// Where `pane`'s rows (or lines) go inside its area.
+#[must_use]
+pub fn rows_area(pane: Pane, area: Area) -> Area {
+    let inner = area.inner();
+    if has_header(pane) {
+        Area {
+            y: inner.y.saturating_add(1),
+            height: inner.height.saturating_sub(1),
+            ..inner
+        }
+    } else {
+        inner
+    }
+}
+
+/// The splitter of `view`, if it has one.
+#[must_use]
+pub fn splitter(view: View, size: (u16, u16), split: impl Fn(SplitId) -> u16) -> Option<Splitter> {
+    let body = body(size);
+    let panes = panes(view, size, split);
+    match view {
+        View::Runs => {
+            let right = panes.get(1)?.1;
+            Some(Splitter {
+                id: SplitId::Runs,
+                axis: Axis::Horizontal,
+                line: Area {
+                    x: right.x.saturating_sub(1),
+                    y: body.y,
+                    width: 2,
+                    height: body.height,
+                },
+                start: body.x,
+                len: body.width,
+            })
+        }
+        View::Trials => {
+            let bottom = panes.get(1)?.1;
+            Some(Splitter {
+                id: SplitId::Trials,
+                axis: Axis::Vertical,
+                line: Area {
+                    x: body.x,
+                    y: bottom.y.saturating_sub(1),
+                    width: body.width,
+                    height: 2,
+                },
+                start: body.y,
+                len: body.height,
+            })
+        }
+        View::Conversation | View::Events => None,
+    }
+}

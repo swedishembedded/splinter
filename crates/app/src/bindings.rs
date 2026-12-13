@@ -1,0 +1,379 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright (c) 2026 Martin Schröder <info@swedishembedded.com>
+//
+// Swedish Embedded AB implements interfaces whose help screen cannot drift
+// from what the keys do, for its clients. If your team needs expertise in
+// keyboard-driven tools, you can procure our services by sending an email to
+// info@swedishembedded.com.
+
+//! Every command and the keys bound to it, in one table.
+//!
+//! The reducer resolves keys through [`BINDINGS`], the help screen and the
+//! status bar's hints are generated from it, and the mouse and the command
+//! line produce the same [`Cmd`]s, so what is documented is what runs.
+
+use crate::ids::View;
+use crate::input::{Key, KeyCode};
+
+/// A command, however it was invoked.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum Cmd {
+    /// Show a view.
+    View(View),
+    /// Next row.
+    Down,
+    /// Previous row.
+    Up,
+    /// Previous pane of the view.
+    FocusPrev,
+    /// Next pane of the view.
+    FocusNext,
+    /// First row.
+    Top,
+    /// Last row.
+    Bottom,
+    /// Half a page down.
+    HalfPageDown,
+    /// Half a page up.
+    HalfPageUp,
+    /// A page down.
+    PageDown,
+    /// A page up.
+    PageUp,
+    /// Inspect the selection: a run's stages, a stage's trials, a trial's
+    /// conversation, a step's tool calls.
+    Open,
+    /// Fold or unfold the selection (a stage's slots, a step's tool calls).
+    ToggleFold,
+    /// Unfold everything in the pane.
+    UnfoldAll,
+    /// Fold everything in the pane.
+    FoldAll,
+    /// Conversation: chat, raw JSON, YAML.
+    CycleRaw,
+    /// Back to the previous location.
+    Back,
+    /// Forward again.
+    Forward,
+    /// The actions the selection supports.
+    Menu,
+    /// Search the pane.
+    Search,
+    /// Next match of the search.
+    NextMatch,
+    /// Previous match.
+    PrevMatch,
+    /// Filter the pane's rows.
+    Filter,
+    /// Remove the pane's filter.
+    ClearFilter,
+    /// Sort by the next column.
+    SortNext,
+    /// Reverse the sort.
+    SortReverse,
+    /// The command line.
+    CommandLine,
+    /// The help screen.
+    Help,
+    /// Close what is open, clear what is pending.
+    Cancel,
+    /// Close the overlay, or quit from the views.
+    Quit,
+    /// Quit at once.
+    ForceQuit,
+    /// Hand the terminal back to the shell until resumed.
+    Suspend,
+}
+
+/// Keys bound to a command.
+#[derive(Clone, Copy, Debug)]
+pub struct Binding {
+    /// The key sequence.
+    pub keys: &'static [Key],
+    /// The command.
+    pub cmd: Cmd,
+    /// What the help screen says.
+    pub help: &'static str,
+    /// The help screen's section.
+    pub group: &'static str,
+    /// The status bar's short label, for the few bindings it shows.
+    pub hint: Option<&'static str>,
+}
+
+const fn b(keys: &'static [Key], cmd: Cmd, group: &'static str, help: &'static str) -> Binding {
+    Binding {
+        keys,
+        cmd,
+        help,
+        group,
+        hint: None,
+    }
+}
+
+const fn h(
+    keys: &'static [Key],
+    cmd: Cmd,
+    group: &'static str,
+    help: &'static str,
+    hint: &'static str,
+) -> Binding {
+    Binding {
+        keys,
+        cmd,
+        help,
+        group,
+        hint: Some(hint),
+    }
+}
+
+const fn p(code: KeyCode) -> Key {
+    Key::plain(code)
+}
+
+/// Every binding, in help-screen order.
+pub const BINDINGS: &[Binding] = &[
+    b(
+        &[Key::ch('1')],
+        Cmd::View(View::Runs),
+        "Views",
+        "Runs and their stages",
+    ),
+    b(
+        &[Key::ch('2')],
+        Cmd::View(View::Trials),
+        "Views",
+        "Trials of the stage",
+    ),
+    b(
+        &[Key::ch('3')],
+        Cmd::View(View::Conversation),
+        "Views",
+        "Conversation of the trial",
+    ),
+    b(
+        &[Key::ch('4')],
+        Cmd::View(View::Events),
+        "Views",
+        "Events of the run",
+    ),
+    b(&[Key::ch('j')], Cmd::Down, "Move", "Down"),
+    b(&[p(KeyCode::Down)], Cmd::Down, "Move", "Down"),
+    b(&[Key::ch('k')], Cmd::Up, "Move", "Up"),
+    b(&[p(KeyCode::Up)], Cmd::Up, "Move", "Up"),
+    b(&[Key::ch('h')], Cmd::FocusPrev, "Move", "Previous pane"),
+    b(&[p(KeyCode::Left)], Cmd::FocusPrev, "Move", "Previous pane"),
+    b(&[Key::ch('l')], Cmd::FocusNext, "Move", "Next pane"),
+    b(&[p(KeyCode::Right)], Cmd::FocusNext, "Move", "Next pane"),
+    b(&[Key::ch('g'), Key::ch('g')], Cmd::Top, "Move", "First row"),
+    b(&[p(KeyCode::Home)], Cmd::Top, "Move", "First row"),
+    b(&[Key::ch('G')], Cmd::Bottom, "Move", "Last row"),
+    b(&[p(KeyCode::End)], Cmd::Bottom, "Move", "Last row"),
+    b(
+        &[Key::ctrl('d')],
+        Cmd::HalfPageDown,
+        "Move",
+        "Half a page down",
+    ),
+    b(&[Key::ctrl('u')], Cmd::HalfPageUp, "Move", "Half a page up"),
+    b(&[Key::ctrl('f')], Cmd::PageDown, "Move", "Page down"),
+    b(&[p(KeyCode::PageDown)], Cmd::PageDown, "Move", "Page down"),
+    b(&[Key::ctrl('b')], Cmd::PageUp, "Move", "Page up"),
+    b(&[p(KeyCode::PageUp)], Cmd::PageUp, "Move", "Page up"),
+    h(
+        &[p(KeyCode::Enter)],
+        Cmd::Open,
+        "Inspect",
+        "Open the selection",
+        "open",
+    ),
+    b(
+        &[Key::ch(' ')],
+        Cmd::ToggleFold,
+        "Inspect",
+        "Fold or unfold the selection",
+    ),
+    b(
+        &[Key::ch('z'), Key::ch('a')],
+        Cmd::ToggleFold,
+        "Inspect",
+        "Fold or unfold the selection",
+    ),
+    b(
+        &[Key::ch('z'), Key::ch('R')],
+        Cmd::UnfoldAll,
+        "Inspect",
+        "Unfold everything",
+    ),
+    b(
+        &[Key::ch('z'), Key::ch('M')],
+        Cmd::FoldAll,
+        "Inspect",
+        "Fold everything",
+    ),
+    b(
+        &[Key::ch('r')],
+        Cmd::CycleRaw,
+        "Inspect",
+        "Conversation as chat, raw JSON or YAML",
+    ),
+    h(
+        &[Key::ctrl('o')],
+        Cmd::Back,
+        "Inspect",
+        "Back to the previous location",
+        "back",
+    ),
+    b(
+        &[p(KeyCode::Tab)],
+        Cmd::Forward,
+        "Inspect",
+        "Forward again (C-i)",
+    ),
+    h(
+        &[Key::ch('m')],
+        Cmd::Menu,
+        "Inspect",
+        "Actions of the selection (or right click)",
+        "menu",
+    ),
+    h(
+        &[Key::ch('/')],
+        Cmd::Search,
+        "Search",
+        "Search the pane",
+        "search",
+    ),
+    b(&[Key::ch('n')], Cmd::NextMatch, "Search", "Next match"),
+    b(&[Key::ch('N')], Cmd::PrevMatch, "Search", "Previous match"),
+    h(
+        &[Key::ch('f')],
+        Cmd::Filter,
+        "Search",
+        "Filter rows (status:graded reward>=0.5 duration<2m)",
+        "filter",
+    ),
+    b(
+        &[Key::ch('F')],
+        Cmd::ClearFilter,
+        "Search",
+        "Remove the filter",
+    ),
+    b(
+        &[Key::ch('o')],
+        Cmd::SortNext,
+        "Sort",
+        "Sort by the next column (or click its header)",
+    ),
+    b(
+        &[Key::ch('O')],
+        Cmd::SortReverse,
+        "Sort",
+        "Reverse the sort",
+    ),
+    b(
+        &[Key::ch(':')],
+        Cmd::CommandLine,
+        "General",
+        "Command line (:help :sort :filter :view :q)",
+    ),
+    h(&[Key::ch('?')], Cmd::Help, "General", "This help", "help"),
+    b(&[p(KeyCode::F(1))], Cmd::Help, "General", "This help"),
+    b(
+        &[p(KeyCode::Esc)],
+        Cmd::Cancel,
+        "General",
+        "Close, cancel, clear",
+    ),
+    h(
+        &[Key::ch('q')],
+        Cmd::Quit,
+        "General",
+        "Close the overlay, quit from the views",
+        "quit",
+    ),
+    b(&[Key::ctrl('c')], Cmd::ForceQuit, "General", "Quit"),
+    b(
+        &[Key::ctrl('z')],
+        Cmd::Suspend,
+        "General",
+        "Suspend to the shell",
+    ),
+];
+
+/// What one more key means.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Resolution {
+    /// A command.
+    Cmd(Cmd),
+    /// The start of a longer binding: wait for the next key.
+    Pending,
+    /// Nothing.
+    Unbound,
+}
+
+/// What `key`, after the keys in `pending`, means.
+#[must_use]
+pub fn resolve(pending: &[Key], key: Key) -> Resolution {
+    let typed: Vec<Key> = pending.iter().copied().chain([key]).collect();
+    let mut longer = false;
+    for binding in BINDINGS {
+        if binding.keys == typed.as_slice() {
+            return Resolution::Cmd(binding.cmd);
+        }
+        if binding.keys.len() > typed.len() && binding.keys.starts_with(&typed) {
+            longer = true;
+        }
+    }
+    if longer {
+        Resolution::Pending
+    } else {
+        Resolution::Unbound
+    }
+}
+
+/// The keys bound to `cmd`, as the help screen writes them.
+#[must_use]
+pub fn keys_of(cmd: Cmd) -> Vec<String> {
+    BINDINGS
+        .iter()
+        .filter(|b| b.cmd == cmd)
+        .map(|b| b.keys.iter().map(Key::label).collect::<String>())
+        .collect()
+}
+
+/// The help screen's sections, in order, each with its lines (keys, what
+/// they do); a command bound to several keys is one line.
+#[must_use]
+pub fn help_sections() -> Vec<(&'static str, Vec<(String, &'static str)>)> {
+    let mut sections: Vec<(&'static str, Vec<(String, &'static str)>)> = Vec::new();
+    let mut seen: Vec<(Cmd, &'static str)> = Vec::new();
+    for binding in BINDINGS {
+        if seen.contains(&(binding.cmd, binding.help)) {
+            continue;
+        }
+        seen.push((binding.cmd, binding.help));
+        let keys = BINDINGS
+            .iter()
+            .filter(|o| o.cmd == binding.cmd && o.help == binding.help)
+            .map(|o| o.keys.iter().map(Key::label).collect::<String>())
+            .collect::<Vec<_>>()
+            .join(" ");
+        match sections.iter_mut().find(|(g, _)| *g == binding.group) {
+            Some((_, lines)) => lines.push((keys, binding.help)),
+            None => sections.push((binding.group, vec![(keys, binding.help)])),
+        }
+    }
+    sections
+}
+
+/// The status bar's hints: (keys, label), in table order.
+#[must_use]
+pub fn hints() -> Vec<(String, &'static str)> {
+    BINDINGS
+        .iter()
+        .filter_map(|b| {
+            b.hint
+                .map(|hint| (b.keys.iter().map(Key::label).collect::<String>(), hint))
+        })
+        .collect()
+}

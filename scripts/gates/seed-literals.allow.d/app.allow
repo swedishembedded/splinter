@@ -1,0 +1,3 @@
+# path	symbol	reason; format and reason prefixes in scripts/gates/seed-literals.py
+crates/app/src/demo/mod.rs	seed	test-double: the demo recipe states each stage's seed, and its scripted worker and trainer draw nothing from them
+crates/app/src/demo/mod.rs	repository::nseed	test-double: the demo evaluation plan states its seed, and its scripted worker draws nothing from it

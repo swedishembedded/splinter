@@ -28,7 +28,9 @@
      A dev-dependency may drive sven directly, so a test can script an agent.
   5. A declared internal dependency must be named by the crate's sources.
   6. When `[surface]` is set, the crates in its tiers may depend on the one
-     workspace crate it names and on nothing else of the workspace's.
+     workspace crate it names and on nothing else of the workspace's, except
+     a crate in one of those tiers, which is held to the same rule (an
+     interaction crate between the SDK and the surface).
   7. No tracked .rs file exceeds `max_file_lines`, except a file recorded in
      `[[allow.large_file]]`, whose recorded size may only shrink; an entry
      for a file back under the limit is itself a failure.
@@ -222,7 +224,7 @@ def _surface(arch, crates, internal):
         tier = crates.get(name)
         if tier in rule["tiers"]:
             for dep in deps:
-                if dep != only:
+                if dep != only and crates.get(dep) not in rule["tiers"]:
                     failures.append(f"{name} -> {dep}: a {tier} crate may depend only on {only}; if it needs more, {only} is missing something")
     return failures
 

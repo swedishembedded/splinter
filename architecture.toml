@@ -45,6 +45,7 @@ order = [
     "application", # composes the domain and the adapters
     "workflow",    # the learning pipelines
     "sdk",         # the one embedding API
+    "interaction", # terminal-independent interface state over the SDK
     "surface",     # user-visible entry points
     "sample",      # standalone programs; nothing depends on one
 ]
@@ -67,6 +68,7 @@ splinter-served = "application"
 splinter-pipelines = "workflow"
 splinter-goal = "workflow"
 splinter-sdk = "sdk"
+splinter-app = "interaction"
 splinter = "surface"
 splinter-tool-syntax = "sample"
 splinter-repo-replay = "sample"
@@ -101,8 +103,11 @@ allowed = ["splinter-agent", "splinter-model"]
 
 [surface]
 # The command line and every sample depend on the SDK and on nothing else of
-# Splinter's: if one needs more, the SDK is missing something.
-tiers = ["surface", "sample"]
+# Splinter's: if one needs more, the SDK is missing something. A crate of a
+# tier listed here may also depend on another crate held to this same rule
+# (the terminal interface on its interaction state), which reaches Splinter
+# through the SDK alone.
+tiers = ["interaction", "surface", "sample"]
 only = "splinter-sdk"
 
 [limits]

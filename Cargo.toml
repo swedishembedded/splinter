@@ -122,6 +122,9 @@ proptest = "1"
 tokio = { version = "1", features = ["rt-multi-thread", "macros", "net", "io-util", "sync", "time", "process", "signal"] }
 toml = "0.8"
 regex = "1"
+# Display width of untrusted text, so a wide character never shifts a column
+# of the terminal workbench (MIT OR Apache-2.0).
+unicode-width = "0.2"
 
 # Line tables only: a panic or backtrace still names file and line, but no
 # variable or type information is kept. Full debug info made each test binary

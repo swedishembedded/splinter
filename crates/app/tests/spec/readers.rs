@@ -1,0 +1,91 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright (c) 2026 Martin Schröder <info@swedishembedded.com>
+
+//! Spec: the readers fill the model from real run directories, made by the
+//! demo project's real recipes on its scripted worker and trainer: runs
+//! with their recipe and progress, stages with state and reuse origin (one
+//! run forked from another), trials with grades and the unmeasured left
+//! unmeasured, a passing trial's conversation with its tool calls and
+//! results, the event trail; nothing outside a run is read.
+
+use splinter_app::demo;
+use splinter_app::model::{Origin, Role, RunProgress, StageState, TrialKey};
+use splinter_app::read::{ProjectSource, RunDirectories};
+use splinter_app::value::Reading;
+
+#[test]
+fn the_demo_project_reads_as_runs_stages_trials_conversations_and_events() {
+    let dir = tempfile::tempdir().unwrap();
+    let project = demo::build(dir.path()).unwrap();
+    let source = RunDirectories::discover(&project.root);
+
+    let runs = source.runs().unwrap();
+    let names: Vec<&str> = runs.iter().map(|r| r.id.0.as_str()).collect();
+    assert_eq!(names, [demo::FORKED_RUN, demo::FAILED_RUN, demo::RUN]);
+    let first = runs.iter().find(|r| r.id.0 == demo::RUN).unwrap();
+    assert_eq!(
+        first.recipe,
+        Reading::Measured(demo::RECIPE_NAME.to_owned())
+    );
+    assert_eq!(first.progress, RunProgress::Finished);
+    assert_eq!(first.stages.completed, first.stages.total);
+    let failed = runs.iter().find(|r| r.id.0 == demo::FAILED_RUN).unwrap();
+    assert_eq!(failed.progress, RunProgress::Failed);
+
+    // Stages: computed in the run, reused or forked in its fork.
+    let stages = source.stages(&first.id).unwrap();
+    assert!(
+        stages
+            .iter()
+            .all(|s| s.state == StageState::Completed && s.origin == Origin::Computed),
+        "{stages:#?}"
+    );
+    let forked = runs.iter().find(|r| r.id.0 == demo::FORKED_RUN).unwrap();
+    let fork_stages = source.stages(&forked.id).unwrap();
+    assert!(
+        fork_stages
+            .iter()
+            .any(|s| matches!(&s.origin, Origin::Forked(from) if from.contains(demo::RUN))),
+        "{fork_stages:?}"
+    );
+    assert!(fork_stages.iter().any(|s| s.origin == Origin::Computed));
+    let failed_stages = source.stages(&failed.id).unwrap();
+    assert!(failed_stages
+        .iter()
+        .any(|s| s.state == StageState::Failed && s.error.is_some()));
+
+    // Trials of the attempt stage: passes and failures, tokens unmeasured
+    // where the worker reported none.
+    let attempts = stages.iter().find(|s| s.has_trials).unwrap();
+    let trials = source.trials(&first.id, &attempts.key).unwrap();
+    assert!(trials.iter().any(|t| t.passed == Some(true)));
+    assert!(trials.iter().any(|t| t.passed == Some(false)));
+    assert!(trials
+        .iter()
+        .all(|t| matches!(t.seconds, Reading::Measured(s) if s > 0.0)));
+
+    // A passing trial's conversation, part by part.
+    let passing = trials.iter().find(|t| t.passed == Some(true)).unwrap();
+    let first_part = source.conversation(&passing.key, 0, 2).unwrap();
+    assert_eq!(first_part.steps.len(), 2);
+    assert!(first_part.total > 2);
+    assert_eq!(first_part.steps[0].role, Role::User);
+    let rest = source.conversation(&passing.key, 2, 1000).unwrap();
+    assert_eq!(rest.steps.len() + 2, first_part.total);
+    let call = rest.steps.iter().flat_map(|s| &s.calls).next().unwrap();
+    assert!(!call.name.is_empty() && call.result.is_some(), "{call:?}");
+    assert!(rest.steps[0].raw_json.contains("step_id"));
+
+    let events = source.events(&first.id, 50).unwrap();
+    assert!(!events.is_empty() && events.len() <= 50);
+
+    // Nothing outside the run is read.
+    let escape = TrialKey {
+        stage: "../..".into(),
+        ..passing.key.clone()
+    };
+    assert!(source.trials(&first.id, "../..").is_err());
+    assert!(source.conversation(&escape, 0, 10).is_err());
+    let unknown = splinter_app::model::RunId("../elsewhere".into());
+    assert!(source.stages(&unknown).is_err());
+}

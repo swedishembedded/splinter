@@ -1,0 +1,187 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright (c) 2026 Martin Schröder <info@swedishembedded.com>
+
+//! Keys, by mode: commands through the bindings table, text into a prompt,
+//! scrolling in the help screen, choosing in a menu.
+
+use std::time::Instant;
+
+use super::{commands, menu, normal, NOTICE_FOR};
+use crate::bindings::{resolve, Cmd, Resolution};
+use crate::command::{self, Command};
+use crate::filter;
+use crate::input::{Key, KeyCode};
+use crate::project;
+use crate::state::{Mode, State};
+use crate::{Effect, Model};
+
+/// What a key did to a prompt's text.
+enum Edit {
+    Changed,
+    Submit,
+    Cancel,
+    Unchanged,
+}
+
+fn edit(text: &mut String, key: Key) -> Edit {
+    match key.code {
+        KeyCode::Enter => Edit::Submit,
+        KeyCode::Esc => Edit::Cancel,
+        KeyCode::Char('c' | 'g') if key.ctrl => Edit::Cancel,
+        KeyCode::Backspace if text.is_empty() => Edit::Cancel,
+        KeyCode::Backspace => {
+            text.pop();
+            Edit::Changed
+        }
+        KeyCode::Char('u') if key.ctrl => {
+            text.clear();
+            Edit::Changed
+        }
+        KeyCode::Char(c) if !key.ctrl && !key.alt => {
+            text.push(c);
+            Edit::Changed
+        }
+        _ => Edit::Unchanged,
+    }
+}
+
+pub(super) fn key(
+    state: &mut State,
+    model: &Model,
+    key: Key,
+    now: Instant,
+    effects: &mut Vec<Effect>,
+) {
+    match state.mode.clone() {
+        Mode::Normal => match resolve(&state.pending, key) {
+            Resolution::Cmd(cmd) => {
+                state.pending.clear();
+                commands::run(state, model, cmd, now, effects);
+            }
+            Resolution::Pending => state.pending.push(key),
+            Resolution::Unbound => state.pending.clear(),
+        },
+        Mode::Search { mut text } => match edit(&mut text, key) {
+            Edit::Changed => {
+                commands::find(state, model, &text, true, false, now);
+                state.mode = Mode::Search { text };
+            }
+            Edit::Submit => {
+                state.search = (!text.is_empty()).then_some(text);
+                normal(state);
+            }
+            Edit::Cancel => normal(state),
+            Edit::Unchanged => {}
+        },
+        Mode::Filter {
+            mut text,
+            error,
+            before,
+        } => match edit(&mut text, key) {
+            Edit::Changed => {
+                let error = apply_filter(state, &text);
+                state.mode = Mode::Filter {
+                    text,
+                    error,
+                    before,
+                };
+            }
+            Edit::Submit => normal(state),
+            Edit::Cancel => {
+                let focus = state.focus;
+                state.pane_mut(focus).filter = before;
+                normal(state);
+            }
+            Edit::Unchanged => {
+                state.mode = Mode::Filter {
+                    text,
+                    error,
+                    before,
+                }
+            }
+        },
+        Mode::Command { mut text } => match edit(&mut text, key) {
+            Edit::Changed | Edit::Unchanged => state.mode = Mode::Command { text },
+            Edit::Submit => {
+                normal(state);
+                match command::parse(&text) {
+                    Ok(c) => execute(state, model, c, now, effects),
+                    Err(e) => state.notify(e, true, now + NOTICE_FOR),
+                }
+            }
+            Edit::Cancel => normal(state),
+        },
+        Mode::Help { scroll } => match resolve(&[], key) {
+            Resolution::Cmd(Cmd::Down) => state.mode = Mode::Help { scroll: scroll + 1 },
+            Resolution::Cmd(Cmd::Up) => {
+                state.mode = Mode::Help {
+                    scroll: scroll.saturating_sub(1),
+                }
+            }
+            Resolution::Cmd(Cmd::HalfPageDown | Cmd::PageDown) => {
+                state.mode = Mode::Help {
+                    scroll: scroll + 10,
+                };
+            }
+            Resolution::Cmd(Cmd::HalfPageUp | Cmd::PageUp) => {
+                state.mode = Mode::Help {
+                    scroll: scroll.saturating_sub(10),
+                };
+            }
+            Resolution::Cmd(Cmd::ForceQuit) => effects.push(Effect::Quit),
+            Resolution::Cmd(Cmd::Cancel | Cmd::Quit | Cmd::Help) => normal(state),
+            _ => {}
+        },
+        Mode::Menu(mut open) => match resolve(&[], key) {
+            Resolution::Cmd(Cmd::Down) => {
+                open.step(1);
+                state.mode = Mode::Menu(open);
+            }
+            Resolution::Cmd(Cmd::Up) => {
+                open.step(-1);
+                state.mode = Mode::Menu(open);
+            }
+            Resolution::Cmd(Cmd::Open) => menu::activate(state, model, open.selected, now, effects),
+            Resolution::Cmd(Cmd::ForceQuit) => effects.push(Effect::Quit),
+            Resolution::Cmd(Cmd::Cancel | Cmd::Quit | Cmd::Menu) => normal(state),
+            _ => {}
+        },
+    }
+}
+
+/// Applies `text` as the focused pane's filter when it parses; the error
+/// otherwise, with the filter in force left as it is.
+fn apply_filter(state: &mut State, text: &str) -> Option<filter::FilterError> {
+    let focus = state.focus;
+    match filter::parse(text, project::fields(focus)) {
+        Ok(_) => {
+            let ps = state.pane_mut(focus);
+            ps.filter = (!text.trim().is_empty()).then(|| text.to_owned());
+            None
+        }
+        Err(e) => Some(e),
+    }
+}
+
+/// Runs a command typed on the command line.
+fn execute(state: &mut State, model: &Model, c: Command, now: Instant, effects: &mut Vec<Effect>) {
+    match c {
+        Command::Run(cmd) => commands::run(state, model, cmd, now, effects),
+        Command::Sort { column, descending } => {
+            commands::sort_by(state, &column, Some(descending), now)
+        }
+        Command::Filter(None) => {
+            let focus = state.focus;
+            state.pane_mut(focus).filter = None;
+        }
+        Command::Filter(Some(text)) => {
+            if let Some(e) = apply_filter(state, &text) {
+                state.notify(format!("filter {e}"), true, now + NOTICE_FOR);
+            }
+        }
+        Command::Search(text) => {
+            commands::find(state, model, &text, true, false, now);
+            state.search = Some(text);
+        }
+    }
+}

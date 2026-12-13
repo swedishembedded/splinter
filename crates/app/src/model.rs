@@ -1,0 +1,373 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright (c) 2026 Martin Schröder <info@swedishembedded.com>
+//
+// Swedish Embedded AB implements research workbenches over durable
+// experiment records, for its clients. If your team needs expertise in
+// making training runs inspectable, you can procure our services by sending
+// an email to info@swedishembedded.com.
+
+//! The read model: what the readers deliver and the interface shows, as
+//! plain data. Every string in it has been sanitised by the reader that
+//! built it; the reducer only reads it, and [`Model::apply`] is the one way
+//! it changes.
+
+use std::collections::{BTreeMap, BTreeSet};
+
+use crate::value::{Reading, Slot};
+
+/// A run, named by its directory as the project lists it.
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct RunId(pub String);
+
+/// Where a run stands, from its records alone.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum RunProgress {
+    /// Every stage of its plan committed; its manifest is written.
+    Finished,
+    /// Ended where a stage halted it (a floor), without failing.
+    Halted,
+    /// A stage failed; a resume retries it.
+    Failed,
+    /// Stages remain; whether a controller is working on them is not known
+    /// from the records.
+    Unfinished,
+    /// The records cannot be read, and why.
+    Unknown(String),
+}
+
+/// How many of a run's stages are in each state.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct StageCounts {
+    /// Stages the run knows of.
+    pub total: usize,
+    /// Committed.
+    pub completed: usize,
+    /// Being run.
+    pub running: usize,
+    /// Failed.
+    pub failed: usize,
+    /// Not started.
+    pub waiting: usize,
+}
+
+/// One run of the project.
+#[derive(Clone, Debug, PartialEq)]
+pub struct RunSummary {
+    /// Its identity.
+    pub id: RunId,
+    /// The recipe's name.
+    pub recipe: Reading<String>,
+    /// Where it stands.
+    pub progress: RunProgress,
+    /// Its stages by state.
+    pub stages: StageCounts,
+}
+
+/// Where a stage is.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum StageState {
+    /// In the plan, not started.
+    Waiting,
+    /// Being run.
+    Running,
+    /// Committed.
+    Completed,
+    /// Failed; a resume retries it.
+    Failed,
+    /// A state this build does not know.
+    Other(String),
+}
+
+/// Where a stage's product came from.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Origin {
+    /// Computed by the invocation that last finished the run.
+    Computed,
+    /// Already committed when that invocation ran: reused.
+    Reused,
+    /// Brought in by a fork, from the run named.
+    Forked(String),
+    /// Ended the run where it stood, for the reason given.
+    Halted(String),
+    /// No product yet.
+    None,
+    /// The run's manifest does not say (it never finished an invocation).
+    Unknown,
+}
+
+/// One stage of a run.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Stage {
+    /// Its key.
+    pub key: String,
+    /// The operation it runs, when known.
+    pub operation: Option<String>,
+    /// Where it is.
+    pub state: StageState,
+    /// Where its product came from.
+    pub origin: Origin,
+    /// Its product's digest, shortened, when committed.
+    pub product: Option<String>,
+    /// Why it failed.
+    pub error: Option<String>,
+    /// Its rollout slots by state, for an attempt or evaluation stage.
+    pub slots: Vec<(String, usize)>,
+    /// Whether its view holds trials.
+    pub has_trials: bool,
+}
+
+/// One trial, named by where it was recorded.
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct TrialKey {
+    /// The run.
+    pub run: RunId,
+    /// The attempt stage whose view holds it.
+    pub stage: String,
+    /// The task's id.
+    pub task: String,
+    /// Its slot among the task's attempts.
+    pub slot: u32,
+    /// The physical attempt.
+    pub attempt: u32,
+}
+
+impl TrialKey {
+    /// `task#slot.attempt`.
+    #[must_use]
+    pub fn label(&self) -> String {
+        format!("{}#{}.{}", self.task, self.slot, self.attempt)
+    }
+}
+
+/// One trial as the trials table shows it.
+#[derive(Clone, Debug, PartialEq)]
+pub struct TrialRow {
+    /// Its identity.
+    pub key: TrialKey,
+    /// How it ended (`graded`, `model_error`, ...).
+    pub status: String,
+    /// Passed, failed, or not counted (`None`).
+    pub passed: Option<bool>,
+    /// The verifier's reward.
+    pub score: Reading<f64>,
+    /// Wall-clock seconds from start to finish.
+    pub seconds: Reading<f64>,
+    /// Prompt plus completion tokens.
+    pub tokens: Reading<u64>,
+    /// The model, `connection:model`.
+    pub model: Option<String>,
+    /// The agent and its version.
+    pub agent: String,
+    /// When it started (RFC 3339).
+    pub started: Option<String>,
+    /// Hard vetoes on its grade.
+    pub vetoes: Vec<String>,
+    /// Whether it has a trajectory to read.
+    pub has_trace: bool,
+}
+
+/// Who wrote a step.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Role {
+    /// The person or the task.
+    User,
+    /// The agent.
+    Agent,
+    /// The system prompt.
+    System,
+    /// Another source, as named.
+    Other(String),
+}
+
+/// One tool call of a step, with its result.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ToolCall {
+    /// The call's id.
+    pub id: String,
+    /// The tool.
+    pub name: String,
+    /// Its arguments, pretty-printed.
+    pub arguments: String,
+    /// What it returned, when recorded.
+    pub result: Option<String>,
+}
+
+/// One step of a trajectory.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Step {
+    /// Its position, from 0.
+    pub index: usize,
+    /// Its id in the trajectory.
+    pub id: String,
+    /// Who wrote it.
+    pub role: Role,
+    /// The model that wrote it, for an agent step.
+    pub model: Option<String>,
+    /// What it says.
+    pub text: String,
+    /// The reasoning recorded with it.
+    pub reasoning: Option<String>,
+    /// Its tool calls.
+    pub calls: Vec<ToolCall>,
+    /// The step as recorded, pretty JSON.
+    pub raw_json: String,
+    /// The step as YAML.
+    pub raw_yaml: String,
+}
+
+/// A trial's conversation, filled part by part.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Conversation {
+    /// The steps read so far, in order.
+    pub steps: Vec<Step>,
+    /// How many steps the trajectory holds, once known.
+    pub total: Option<usize>,
+    /// Why it could not be read.
+    pub error: Option<String>,
+}
+
+impl Conversation {
+    /// Whether every step is read.
+    #[must_use]
+    pub fn complete(&self) -> bool {
+        self.total.is_some_and(|t| self.steps.len() >= t)
+    }
+}
+
+/// One line of a run's event trail.
+#[derive(Clone, Debug, PartialEq)]
+pub struct EventRow {
+    /// Seconds since the epoch.
+    pub at: Reading<u64>,
+    /// The kind of change.
+    pub kind: String,
+    /// What changed.
+    pub subject: String,
+    /// The rest of the line, compact.
+    pub detail: String,
+}
+
+/// A read the interface needs while a view shows its result.
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum Subscription {
+    /// The project's runs.
+    Runs,
+    /// One run's stages.
+    Stages(RunId),
+    /// One attempt stage's trials.
+    Trials(RunId, String),
+    /// One trial's conversation.
+    Conversation(TrialKey),
+    /// One run's latest events.
+    Events(RunId),
+}
+
+/// What a reader delivers.
+#[derive(Clone, Debug, PartialEq)]
+pub enum Update {
+    /// The runs, or why they could not be read.
+    Runs(Result<Vec<RunSummary>, String>),
+    /// One run's stages.
+    Stages(RunId, Result<Vec<Stage>, String>),
+    /// One attempt stage's trials.
+    Trials(RunId, String, Result<Vec<TrialRow>, String>),
+    /// A run's latest events.
+    Events(RunId, Result<Vec<EventRow>, String>),
+    /// Steps `from..from + steps.len()` of a conversation of `total` steps.
+    ConversationPart {
+        /// The trial.
+        key: TrialKey,
+        /// The first step's index.
+        from: usize,
+        /// The steps.
+        steps: Vec<Step>,
+        /// How many steps there are.
+        total: usize,
+    },
+    /// A conversation could not be read.
+    ConversationFailed(TrialKey, String),
+}
+
+/// Everything delivered, by what it was delivered for.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Model {
+    /// The project's runs.
+    pub runs: Slot<Vec<RunSummary>>,
+    /// Each run's stages.
+    pub stages: BTreeMap<RunId, Slot<Vec<Stage>>>,
+    /// Each attempt stage's trials.
+    pub trials: BTreeMap<(RunId, String), Slot<Vec<TrialRow>>>,
+    /// Conversations being read or read.
+    pub conversations: BTreeMap<TrialKey, Conversation>,
+    /// Each run's latest events.
+    pub events: BTreeMap<RunId, Slot<Vec<EventRow>>>,
+}
+
+impl Model {
+    /// Takes in one update.
+    pub fn apply(&mut self, update: Update) {
+        match update {
+            Update::Runs(result) => self.runs = std::mem::take(&mut self.runs).after(result),
+            Update::Stages(run, result) => {
+                let slot = self.stages.remove(&run).unwrap_or_default();
+                self.stages.insert(run, slot.after(result));
+            }
+            Update::Trials(run, stage, result) => {
+                let key = (run, stage);
+                let slot = self.trials.remove(&key).unwrap_or_default();
+                self.trials.insert(key, slot.after(result));
+            }
+            Update::Events(run, result) => {
+                let slot = self.events.remove(&run).unwrap_or_default();
+                self.events.insert(run, slot.after(result));
+            }
+            Update::ConversationPart {
+                key,
+                from,
+                steps,
+                total,
+            } => {
+                let conversation = self.conversations.entry(key).or_default();
+                // A part that does not continue what is held restarts it (a
+                // reader that started over); a repeated part is ignored.
+                if from == 0 {
+                    conversation.steps.clear();
+                    conversation.error = None;
+                }
+                if from == conversation.steps.len() {
+                    conversation.steps.extend(steps);
+                }
+                conversation.total = Some(total);
+            }
+            Update::ConversationFailed(key, error) => {
+                self.conversations.entry(key).or_default().error = Some(error);
+            }
+        }
+    }
+
+    /// Drops what no subscription in `kept` reads any more, so memory is
+    /// bounded by what is on screen. The run list stays.
+    pub fn retain(&mut self, kept: &BTreeSet<Subscription>) {
+        self.stages
+            .retain(|run, _| kept.contains(&Subscription::Stages(run.clone())));
+        self.trials.retain(|(run, stage), _| {
+            kept.contains(&Subscription::Trials(run.clone(), stage.clone()))
+        });
+        self.conversations
+            .retain(|key, _| kept.contains(&Subscription::Conversation(key.clone())));
+        self.events
+            .retain(|run, _| kept.contains(&Subscription::Events(run.clone())));
+    }
+
+    /// The stages of `run`, as delivered.
+    #[must_use]
+    pub fn stages_of(&self, run: &RunId) -> Option<&Slot<Vec<Stage>>> {
+        self.stages.get(run)
+    }
+
+    /// The trials of `stage` in `run`, as delivered.
+    #[must_use]
+    pub fn trials_of(&self, run: &RunId, stage: &str) -> Option<&Slot<Vec<TrialRow>>> {
+        self.trials.get(&(run.clone(), stage.to_owned()))
+    }
+}

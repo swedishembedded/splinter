@@ -62,6 +62,8 @@ same-tier pairs `architecture.toml` lists with their reasons.
 
 ```text
 sample, surface   splinter (CLI) and samples/*: depend on the SDK and nothing else
+interaction       splinter-app: terminal-independent interface state, commands,
+                  bindings, reducer, read model and readers, over the SDK alone
 sdk               splinter-sdk: the one way to embed Splinter
 workflow          splinter-pipelines: stages and the pipelines that order them;
                   splinter-goal: the goal-directed learning loop
@@ -102,6 +104,7 @@ dependency in test code does not count.
 | A stage, a pipeline, the order stages run in | `splinter-pipelines` (a pipeline that shares no stage with the others, like the goal-directed loop of `splinter-goal`, is its own crate) |
 | A public type or entry point for callers | `splinter-sdk` |
 | Command-line grammar or output | `splinter` |
+| Interface state, a command or key binding, a view's projection, a reader of what the interface shows | `splinter-app` |
 | A controlled learning sample | `samples/<name>`, on the SDK alone |
 
 Two questions before adding anything:

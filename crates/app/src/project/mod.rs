@@ -1,0 +1,497 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright (c) 2026 Martin Schröder <info@swedishembedded.com>
+//
+// Swedish Embedded AB implements research views that stay fast and honest
+// over thousands of trials, for its clients. If your team needs expertise in
+// data-heavy terminal interfaces, you can procure our services by sending
+// an email to info@swedishembedded.com.
+
+//! What each pane shows, from the state and the model: rows after filter
+//! and sort, by stable identity, and the columns that fit a width. The
+//! reducer navigates over the same rows the renderer draws.
+
+pub mod cells;
+pub mod conversation;
+
+use std::cmp::Ordering;
+
+use crate::filter::{self, Field, FieldKind, Filter, Filterable, Unit};
+use crate::ids::{ColumnId, Pane, RowId};
+use crate::model::{EventRow, Model, RunId, RunSummary, Stage, TrialRow};
+use crate::state::{PaneState, Sort, State};
+use crate::value::Slot;
+
+/// A table column.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Column {
+    /// Its name (the filter's and `:sort`'s).
+    pub id: ColumnId,
+    /// Its header.
+    pub title: &'static str,
+    /// Its width (the least, for the flexible column).
+    pub width: u16,
+    /// Lower is kept longer as the terminal narrows; 0 is never dropped.
+    pub priority: u8,
+    /// Takes the width the others leave.
+    pub flex: bool,
+}
+
+const fn col(id: ColumnId, title: &'static str, width: u16, priority: u8) -> Column {
+    Column {
+        id,
+        title,
+        width,
+        priority,
+        flex: false,
+    }
+}
+
+const fn flex(id: ColumnId, title: &'static str, width: u16) -> Column {
+    Column {
+        id,
+        title,
+        width,
+        priority: 0,
+        flex: true,
+    }
+}
+
+/// The run list's columns.
+pub const RUN_COLUMNS: &[Column] = &[
+    flex("run", "run", 10),
+    col("recipe", "recipe", 14, 2),
+    col("state", "state", 10, 0),
+    col("stages", "stages", 7, 1),
+    col("failed", "failed", 6, 3),
+];
+
+/// The trials table's columns.
+pub const TRIAL_COLUMNS: &[Column] = &[
+    flex("task", "task", 12),
+    col("slot", "slot", 6, 2),
+    col("status", "status", 12, 0),
+    col("passed", "pass", 4, 0),
+    col("reward", "reward", 7, 1),
+    col("time", "time", 8, 2),
+    col("tokens", "tokens", 7, 3),
+    col("model", "model", 18, 4),
+    col("started", "started", 20, 5),
+];
+
+/// The event trail's columns.
+pub const EVENT_COLUMNS: &[Column] = &[
+    col("time", "time (UTC)", 19, 1),
+    col("kind", "kind", 16, 0),
+    flex("subject", "subject", 12),
+    col("detail", "detail", 30, 3),
+];
+
+/// The columns of `pane`'s table (none for a pane that is no table).
+#[must_use]
+pub fn columns(pane: Pane) -> &'static [Column] {
+    match pane {
+        Pane::Runs => RUN_COLUMNS,
+        Pane::Trials => TRIAL_COLUMNS,
+        Pane::Events => EVENT_COLUMNS,
+        Pane::Stages | Pane::Preview | Pane::Conversation => &[],
+    }
+}
+
+const fn text(name: &'static str) -> Field {
+    Field {
+        name,
+        kind: FieldKind::Text,
+    }
+}
+
+const fn number(name: &'static str, unit: Unit) -> Field {
+    Field {
+        name,
+        kind: FieldKind::Number(unit),
+    }
+}
+
+const fn flag(name: &'static str) -> Field {
+    Field {
+        name,
+        kind: FieldKind::Flag,
+    }
+}
+
+const RUN_FIELDS: &[Field] = &[
+    text("run"),
+    text("recipe"),
+    text("state"),
+    number("failed", Unit::Count),
+    number("stages", Unit::Count),
+];
+
+const TRIAL_FIELDS: &[Field] = &[
+    text("task"),
+    text("status"),
+    text("model"),
+    text("agent"),
+    flag("passed"),
+    flag("trace"),
+    number("reward", Unit::Plain),
+    number("duration", Unit::Seconds),
+    number("tokens", Unit::Count),
+    number("slot", Unit::Plain),
+    number("attempt", Unit::Plain),
+];
+
+const STAGE_FIELDS: &[Field] = &[
+    text("key"),
+    text("state"),
+    text("origin"),
+    text("operation"),
+    flag("trials"),
+];
+
+const EVENT_FIELDS: &[Field] = &[text("kind"), text("subject"), text("detail")];
+
+/// The fields `pane`'s rows can be filtered by.
+#[must_use]
+pub fn fields(pane: Pane) -> &'static [Field] {
+    match pane {
+        Pane::Runs => RUN_FIELDS,
+        Pane::Trials | Pane::Preview => TRIAL_FIELDS,
+        Pane::Stages => STAGE_FIELDS,
+        Pane::Events => EVENT_FIELDS,
+        Pane::Conversation => &[],
+    }
+}
+
+/// The columns of `columns` that fit `width`, in display order, each with
+/// the width it is drawn at (one cell separates them). Columns are kept by
+/// priority; the flexible one takes what is left.
+#[must_use]
+pub fn fit(columns: &'static [Column], width: u16) -> Vec<(Column, u16)> {
+    let mut order: Vec<usize> = (0..columns.len()).collect();
+    order.sort_by_key(|&i| (columns[i].priority, i));
+    let mut kept = vec![false; columns.len()];
+    let mut used: u16 = 0;
+    for i in order {
+        let need = columns[i].width + u16::from(used > 0);
+        if used + need <= width || columns[i].priority == 0 && used == 0 {
+            kept[i] = true;
+            used = used.saturating_add(need);
+        }
+    }
+    let spare = width.saturating_sub(used);
+    let mut out: Vec<(Column, u16)> = columns
+        .iter()
+        .zip(&kept)
+        .filter(|(_, k)| **k)
+        .map(|(c, _)| (*c, c.width))
+        .collect();
+    if let Some(slot) = out.iter_mut().find(|(c, _)| c.flex) {
+        slot.1 += spare;
+    }
+    out
+}
+
+/// The filter `state` holds, parsed; a filter that no longer parses keeps
+/// everything.
+fn filter_of(pane: Pane, state: &PaneState) -> Option<Filter> {
+    let text = state.filter.as_deref()?;
+    filter::parse(text, fields(pane)).ok()
+}
+
+fn kept<'a, T: Filterable>(
+    items: impl Iterator<Item = &'a T>,
+    filter: Option<&Filter>,
+) -> Vec<&'a T> {
+    items
+        .filter(|row| filter.is_none_or(|f| f.matches(*row)))
+        .collect()
+}
+
+/// Absent values last whatever the direction.
+fn by<T: PartialOrd>(a: Option<T>, b: Option<T>, descending: bool) -> Ordering {
+    match (a, b) {
+        (Some(a), Some(b)) => {
+            let o = a.partial_cmp(&b).unwrap_or(Ordering::Equal);
+            if descending {
+                o.reverse()
+            } else {
+                o
+            }
+        }
+        (Some(_), None) => Ordering::Less,
+        (None, Some(_)) => Ordering::Greater,
+        (None, None) => Ordering::Equal,
+    }
+}
+
+fn sort_trials(rows: &mut [&TrialRow], sort: Sort) {
+    let d = sort.descending;
+    rows.sort_by(|a, b| match sort.column {
+        "task" => by(Some(&a.key.task), Some(&b.key.task), d),
+        "slot" => by(
+            Some((&a.key.task, a.key.slot, a.key.attempt)),
+            Some((&b.key.task, b.key.slot, b.key.attempt)),
+            d,
+        ),
+        "status" => by(Some(&a.status), Some(&b.status), d),
+        "passed" => by(a.passed, b.passed, d),
+        "reward" => by(a.score.value(), b.score.value(), d),
+        "time" => by(a.seconds.value(), b.seconds.value(), d),
+        "tokens" => by(a.tokens.value(), b.tokens.value(), d),
+        "model" => by(a.model.as_ref(), b.model.as_ref(), d),
+        "started" => by(a.started.as_ref(), b.started.as_ref(), d),
+        _ => Ordering::Equal,
+    });
+}
+
+fn sort_runs(rows: &mut [&RunSummary], sort: Sort) {
+    let d = sort.descending;
+    rows.sort_by(|a, b| match sort.column {
+        "run" => by(Some(&a.id), Some(&b.id), d),
+        "recipe" => by(a.recipe.value(), b.recipe.value(), d),
+        "state" => by(
+            Some(cells::progress(&a.progress).text),
+            Some(cells::progress(&b.progress).text),
+            d,
+        ),
+        "stages" => by(Some(a.stages.completed), Some(b.stages.completed), d),
+        "failed" => by(Some(a.stages.failed), Some(b.stages.failed), d),
+        _ => Ordering::Equal,
+    });
+}
+
+/// The run list, filtered and sorted.
+#[must_use]
+pub fn runs<'a>(model: &'a Model, state: &PaneState) -> Vec<&'a RunSummary> {
+    let Some(all) = model.runs.value() else {
+        return Vec::new();
+    };
+    let mut rows = kept(all.iter(), filter_of(Pane::Runs, state).as_ref());
+    if let Some(sort) = state.sort {
+        sort_runs(&mut rows, sort);
+    }
+    rows
+}
+
+/// The trials of `stage` in `run`, filtered and sorted.
+#[must_use]
+pub fn trials<'a>(
+    model: &'a Model,
+    run: &RunId,
+    stage: &str,
+    state: &PaneState,
+) -> Vec<&'a TrialRow> {
+    let Some(all) = model.trials_of(run, stage).and_then(Slot::value) else {
+        return Vec::new();
+    };
+    let mut rows = kept(all.iter(), filter_of(Pane::Trials, state).as_ref());
+    if let Some(sort) = state.sort {
+        sort_trials(&mut rows, sort);
+    }
+    rows
+}
+
+/// The events of `run`, newest last, filtered; each with its position.
+#[must_use]
+pub fn events<'a>(model: &'a Model, run: &RunId, state: &PaneState) -> Vec<(usize, &'a EventRow)> {
+    let Some(all) = model.events.get(run).and_then(Slot::value) else {
+        return Vec::new();
+    };
+    let filter = filter_of(Pane::Events, state);
+    let mut rows: Vec<(usize, &EventRow)> = all
+        .iter()
+        .enumerate()
+        .filter(|(_, e)| filter.as_ref().is_none_or(|f| f.matches(*e)))
+        .collect();
+    if let Some(sort) = state.sort {
+        let d = sort.descending;
+        rows.sort_by(|(_, a), (_, b)| match sort.column {
+            "time" => by(a.at.value(), b.at.value(), d),
+            "kind" => by(Some(&a.kind), Some(&b.kind), d),
+            "subject" => by(Some(&a.subject), Some(&b.subject), d),
+            _ => Ordering::Equal,
+        });
+    }
+    rows
+}
+
+/// One row of the stage tree.
+#[derive(Clone, Debug, PartialEq)]
+pub struct StageRow<'a> {
+    /// Its identity.
+    pub id: RowId,
+    /// The stage.
+    pub stage: &'a Stage,
+    /// How deep it is drawn: 0 for a stage of the plan, 1 for its parts, one
+    /// more for a slot row.
+    pub depth: u8,
+    /// What the row is called: the stage's key below its parent.
+    pub label: &'a str,
+    /// For a slot row: a slot state and how many slots are in it.
+    pub slots: Option<(&'a str, usize)>,
+    /// Whether the row has children to show.
+    pub foldable: bool,
+    /// Whether they are shown.
+    pub expanded: bool,
+}
+
+/// The stage tree of `run`: each stage of the plan; under an expanded one
+/// its parts and its slots by state.
+#[must_use]
+pub fn stage_rows<'a>(model: &'a Model, run: &RunId, state: &PaneState) -> Vec<StageRow<'a>> {
+    let Some(stages) = model.stages_of(run).and_then(Slot::value) else {
+        return Vec::new();
+    };
+    let filter = filter_of(Pane::Stages, state);
+    let kept = |s: &Stage| filter.as_ref().is_none_or(|f| f.matches(s));
+    let parts = |root: &str| -> Vec<&'a Stage> {
+        stages
+            .iter()
+            .filter(|s| s.key.split_once('/').is_some_and(|(r, _)| r == root))
+            .collect()
+    };
+    let mut rows = Vec::new();
+    let push = |rows: &mut Vec<StageRow<'a>>,
+                stage: &'a Stage,
+                depth: u8,
+                label: &'a str,
+                has_parts: bool| {
+        let expanded = state.expanded.contains(&stage.key);
+        rows.push(StageRow {
+            id: RowId::Stage(stage.key.clone()),
+            stage,
+            depth,
+            label,
+            slots: None,
+            foldable: has_parts || !stage.slots.is_empty(),
+            expanded,
+        });
+        if expanded {
+            for (name, n) in &stage.slots {
+                rows.push(StageRow {
+                    id: RowId::Slots(stage.key.clone(), name.clone()),
+                    stage,
+                    depth: depth + 1,
+                    label: name.as_str(),
+                    slots: Some((name.as_str(), *n)),
+                    foldable: false,
+                    expanded: false,
+                });
+            }
+        }
+        expanded
+    };
+    for stage in stages.iter().filter(|s| !s.key.contains('/')) {
+        let children = parts(&stage.key);
+        let shown = kept(stage) || children.iter().any(|c| kept(c));
+        if !shown {
+            continue;
+        }
+        if push(&mut rows, stage, 0, &stage.key, !children.is_empty()) {
+            for child in children.into_iter().filter(|c| kept(c)) {
+                let label = child
+                    .key
+                    .split_once('/')
+                    .map_or(child.key.as_str(), |(_, rest)| rest);
+                push(&mut rows, child, 1, label, false);
+            }
+        }
+    }
+    rows
+}
+
+/// The rows of `pane` as the state shows it, by identity, in drawn order.
+#[must_use]
+pub fn row_ids(state: &State, model: &Model, pane: Pane) -> Vec<RowId> {
+    let ps = state.pane(pane);
+    let loc = &state.location;
+    match pane {
+        Pane::Runs => runs(model, &ps)
+            .into_iter()
+            .map(|r| RowId::Run(r.id.clone()))
+            .collect(),
+        Pane::Stages => loc.run.as_ref().map_or_else(Vec::new, |run| {
+            stage_rows(model, run, &ps)
+                .into_iter()
+                .map(|r| r.id)
+                .collect()
+        }),
+        Pane::Trials | Pane::Preview => match (&loc.run, &loc.stage) {
+            (Some(run), Some(stage)) => trials(model, run, stage, &ps)
+                .into_iter()
+                .map(|t| RowId::Trial(t.key.clone()))
+                .collect(),
+            _ => Vec::new(),
+        },
+        Pane::Events => loc.run.as_ref().map_or_else(Vec::new, |run| {
+            events(model, run, &ps)
+                .into_iter()
+                .map(|(i, _)| RowId::Event(i))
+                .collect()
+        }),
+        Pane::Conversation => loc
+            .trial
+            .as_ref()
+            .and_then(|key| model.conversations.get(key))
+            .map_or_else(Vec::new, |c| {
+                c.steps.iter().map(|s| RowId::Step(s.index)).collect()
+            }),
+    }
+}
+
+/// The text `/` searches in a row.
+#[must_use]
+pub fn row_text(model: &Model, state: &State, row: &RowId) -> String {
+    match row {
+        RowId::Run(id) => model
+            .runs
+            .value()
+            .and_then(|runs| runs.iter().find(|r| &r.id == id))
+            .map(Filterable::haystack)
+            .unwrap_or_default(),
+        RowId::Stage(key) | RowId::Slots(key, _) => key.clone(),
+        RowId::Trial(key) => match (&state.location.run, &state.location.stage) {
+            (Some(run), Some(stage)) => model
+                .trials_of(run, stage)
+                .and_then(Slot::value)
+                .and_then(|rows| rows.iter().find(|t| &t.key == key))
+                .map(Filterable::haystack)
+                .unwrap_or_default(),
+            _ => String::new(),
+        },
+        RowId::Event(i) => state
+            .location
+            .run
+            .as_ref()
+            .and_then(|run| model.events.get(run))
+            .and_then(Slot::value)
+            .and_then(|e| e.get(*i))
+            .map(Filterable::haystack)
+            .unwrap_or_default(),
+        RowId::Step(i) => state
+            .location
+            .trial
+            .as_ref()
+            .and_then(|key| model.conversations.get(key))
+            .and_then(|c| c.steps.get(*i))
+            .map(|s| {
+                let calls: Vec<&str> = s.calls.iter().map(|c| c.name.as_str()).collect();
+                format!("{} {}", s.text, calls.join(" "))
+            })
+            .unwrap_or_default(),
+        RowId::Line(_) => String::new(),
+    }
+}
+
+/// The trial `state` has selected in the trials table.
+#[must_use]
+pub fn selected_trial<'a>(state: &State, model: &'a Model) -> Option<&'a TrialRow> {
+    let RowId::Trial(key) = state.pane(Pane::Trials).selected? else {
+        return None;
+    };
+    model
+        .trials_of(&key.run, &key.stage)
+        .and_then(Slot::value)?
+        .iter()
+        .find(|t| t.key == key)
+}

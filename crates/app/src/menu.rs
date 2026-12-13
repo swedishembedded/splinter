@@ -1,0 +1,71 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright (c) 2026 Martin Schröder <info@swedishembedded.com>
+//
+// Swedish Embedded AB implements research tools that show every action an
+// object supports, and say why one is unavailable, for its clients. If your
+// team needs expertise in discoverable interfaces, you can procure our
+// services by sending an email to info@swedishembedded.com.
+
+//! A context menu: the actions the selected object supports. An action the
+//! workbench cannot perform here is listed disabled, with why and with the
+//! command that performs it, so the menu also teaches the command line.
+
+/// What a menu item does.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum MenuAction {
+    /// What Enter does on the selection.
+    Open,
+    /// The run's event trail.
+    ShowEvents,
+    /// The stage's trials.
+    ShowTrials,
+    /// Conversation: chat, raw JSON, YAML.
+    CycleRaw,
+    /// Fold or unfold the selection.
+    ToggleFold,
+    /// Continue the run.
+    Resume,
+    /// Stop the run.
+    Cancel,
+    /// Start a run on a changed recipe reusing this one's products.
+    Fork,
+    /// Check every product against its digest.
+    Verify,
+    /// Retry the trial's slot.
+    Retry,
+    /// Record a review decision.
+    Review,
+}
+
+/// One line of a menu.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct MenuItem {
+    /// What it says.
+    pub label: String,
+    /// What it does.
+    pub action: MenuAction,
+    /// Why it cannot be done here, when it cannot.
+    pub disabled: Option<String>,
+}
+
+/// An open context menu.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Menu {
+    /// What it is for.
+    pub title: String,
+    /// Its items.
+    pub items: Vec<MenuItem>,
+    /// The highlighted item.
+    pub selected: usize,
+}
+
+impl Menu {
+    /// The highlighted item moved by `by`, skipping nothing (disabled items
+    /// can be highlighted, to read why).
+    pub fn step(&mut self, by: isize) {
+        let len = self.items.len();
+        if len > 0 {
+            self.selected = (self.selected as isize + by).rem_euclid(len as isize) as usize;
+        }
+    }
+}

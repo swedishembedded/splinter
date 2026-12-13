@@ -1,0 +1,255 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright (c) 2026 Martin Schröder <info@swedishembedded.com>
+//
+// Swedish Embedded AB implements interactive research tools whose whole
+// state is one value a test can drive, for its clients. If your team needs
+// expertise in testable interface architecture, you can procure our
+// services by sending an email to info@swedishembedded.com.
+
+//! The interface's state: one value, owned by one thread, changed only by
+//! [`crate::reduce`].
+
+use std::collections::{BTreeMap, BTreeSet};
+use std::time::Instant;
+
+use crate::event::Subscription;
+use crate::filter::FilterError;
+use crate::ids::{ColumnId, Pane, RowId, SplitId, View};
+use crate::input::Key;
+use crate::menu::Menu;
+use crate::model::{RunId, TrialKey};
+use crate::nav::{History, Location};
+
+/// What the keyboard is doing.
+#[derive(Clone, Debug, PartialEq)]
+pub enum Mode {
+    /// Commands.
+    Normal,
+    /// Typing a search.
+    Search {
+        /// The text so far.
+        text: String,
+    },
+    /// Typing a filter, applied as it parses.
+    Filter {
+        /// The text so far.
+        text: String,
+        /// Why it does not parse yet.
+        error: Option<FilterError>,
+        /// The filter in force when the prompt opened, restored on Esc.
+        before: Option<String>,
+    },
+    /// Typing a command.
+    Command {
+        /// The text so far.
+        text: String,
+    },
+    /// The help screen.
+    Help {
+        /// Lines scrolled.
+        scroll: usize,
+    },
+    /// A context menu.
+    Menu(Menu),
+}
+
+/// How the conversation is shown.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum RawMode {
+    /// As a chat: roles, text, tool calls folded.
+    #[default]
+    Chat,
+    /// Each step as recorded, JSON.
+    Json,
+    /// Each step as YAML.
+    Yaml,
+}
+
+impl RawMode {
+    /// The next mode of the cycle.
+    #[must_use]
+    pub fn next(self) -> Self {
+        match self {
+            RawMode::Chat => RawMode::Json,
+            RawMode::Json => RawMode::Yaml,
+            RawMode::Yaml => RawMode::Chat,
+        }
+    }
+
+    /// Its name.
+    #[must_use]
+    pub fn name(self) -> &'static str {
+        match self {
+            RawMode::Chat => "chat",
+            RawMode::Json => "json",
+            RawMode::Yaml => "yaml",
+        }
+    }
+}
+
+/// A table's order.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Sort {
+    /// The column.
+    pub column: ColumnId,
+    /// Largest first.
+    pub descending: bool,
+}
+
+/// What a pane remembers for one subject.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct PaneState {
+    /// The selected row, by identity.
+    pub selected: Option<RowId>,
+    /// Where the selection was last seen: the position it falls back to
+    /// when its row goes away.
+    pub index: usize,
+    /// The first row (or line) drawn.
+    pub offset: usize,
+    /// The order, when one was chosen.
+    pub sort: Option<Sort>,
+    /// The filter in force, as typed (it parsed when it was applied).
+    pub filter: Option<String>,
+    /// Stage tree: the stages whose slots are shown.
+    pub expanded: BTreeSet<String>,
+    /// Conversation: the tool calls shown with arguments and results, by
+    /// (step, call).
+    pub unfolded: BTreeSet<(usize, usize)>,
+}
+
+/// Which subject a pane's memory belongs to.
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum Subject {
+    /// The project.
+    Project,
+    /// A run.
+    Run(RunId),
+    /// An attempt stage of a run.
+    Stage(RunId, String),
+    /// A trial.
+    Trial(TrialKey),
+    /// Nothing chosen yet.
+    Nothing,
+}
+
+/// A message on the status bar.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Notice {
+    /// What it says.
+    pub text: String,
+    /// Whether it reports a failure.
+    pub error: bool,
+    /// When it goes.
+    pub until: Instant,
+}
+
+/// The interface's whole state.
+#[derive(Clone, Debug, PartialEq)]
+pub struct State {
+    /// The view and what it shows.
+    pub location: Location,
+    /// The pane keys go to.
+    pub focus: Pane,
+    /// Each pane's memory, per subject.
+    pub panes: BTreeMap<(Pane, Subject), PaneState>,
+    /// Back and forward.
+    pub history: History,
+    /// What the keyboard is doing.
+    pub mode: Mode,
+    /// Keys of a binding typed so far.
+    pub pending: Vec<Key>,
+    /// Where each splitter sits, in thousandths.
+    pub splits: BTreeMap<SplitId, u16>,
+    /// The terminal's columns and rows.
+    pub size: (u16, u16),
+    /// How the conversation is shown.
+    pub raw: RawMode,
+    /// The status bar's message.
+    pub notice: Option<Notice>,
+    /// The last search.
+    pub search: Option<String>,
+    /// The reads running for the views on screen.
+    pub subscriptions: BTreeSet<Subscription>,
+    /// Actions that change anything are refused.
+    pub read_only: bool,
+    /// Something changed since the last frame.
+    pub dirty: bool,
+}
+
+impl State {
+    /// A fresh session on the runs view.
+    #[must_use]
+    pub fn new(read_only: bool) -> Self {
+        Self {
+            location: Location::start(),
+            focus: Pane::Runs,
+            panes: BTreeMap::new(),
+            history: History::default(),
+            mode: Mode::Normal,
+            pending: Vec::new(),
+            splits: BTreeMap::new(),
+            size: (80, 24),
+            raw: RawMode::Chat,
+            notice: None,
+            search: None,
+            subscriptions: BTreeSet::new(),
+            read_only,
+            dirty: true,
+        }
+    }
+
+    /// The view on screen.
+    #[must_use]
+    pub fn view(&self) -> View {
+        self.location.view
+    }
+
+    /// Whose memory `pane` shows now.
+    #[must_use]
+    pub fn subject(&self, pane: Pane) -> Subject {
+        let loc = &self.location;
+        match pane {
+            Pane::Runs => Subject::Project,
+            Pane::Stages | Pane::Events => loc.run.clone().map_or(Subject::Nothing, Subject::Run),
+            Pane::Trials | Pane::Preview => match (&loc.run, &loc.stage) {
+                (Some(run), Some(stage)) => Subject::Stage(run.clone(), stage.clone()),
+                _ => Subject::Nothing,
+            },
+            Pane::Conversation => loc.trial.clone().map_or(Subject::Nothing, Subject::Trial),
+        }
+    }
+
+    /// What `pane` remembers for its current subject.
+    #[must_use]
+    pub fn pane(&self, pane: Pane) -> PaneState {
+        self.panes
+            .get(&(pane, self.subject(pane)))
+            .cloned()
+            .unwrap_or_default()
+    }
+
+    /// What `pane` remembers for its current subject, to change.
+    pub fn pane_mut(&mut self, pane: Pane) -> &mut PaneState {
+        let key = (pane, self.subject(pane));
+        self.panes.entry(key).or_default()
+    }
+
+    /// Where `split` sits, in thousandths.
+    #[must_use]
+    pub fn split(&self, split: SplitId) -> u16 {
+        self.splits
+            .get(&split)
+            .copied()
+            .unwrap_or_else(|| split.default_permille())
+    }
+
+    /// Shows `text` on the status bar until `until`.
+    pub fn notify(&mut self, text: impl Into<String>, error: bool, until: Instant) {
+        self.notice = Some(Notice {
+            text: text.into(),
+            error,
+            until,
+        });
+        self.dirty = true;
+    }
+}

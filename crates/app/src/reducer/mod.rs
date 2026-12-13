@@ -1,0 +1,242 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright (c) 2026 Martin Schröder <info@swedishembedded.com>
+//
+// Swedish Embedded AB implements interactive tools whose behaviour is a pure
+// function a test can replay, for its clients. If your team needs expertise
+// in deterministic interface architecture, you can procure our services by
+// sending an email to info@swedishembedded.com.
+
+//! The reducer: one event and the model in, the state changed and the
+//! effects to perform out. It does no I/O and reads no clock (the time is
+//! an argument), so a session replays exactly in a test.
+//!
+//! After every event the state is settled against the model: the run and
+//! stage in focus get their defaults, each pane's selection is resolved by
+//! identity (or kept at its position when its row went away) and kept on
+//! screen, and the reads the views on screen need are asked for when they
+//! change.
+
+mod commands;
+mod keys;
+mod menu;
+mod mouse;
+
+use std::collections::BTreeSet;
+use std::time::{Duration, Instant};
+
+use crate::geometry;
+use crate::ids::{Pane, RowId, View};
+use crate::model::RunId;
+use crate::project::{self, conversation};
+use crate::state::{Mode, State};
+use crate::value::Slot;
+use crate::{Effect, Event, Model, Subscription};
+
+/// How long a status message stays.
+pub const NOTICE_FOR: Duration = Duration::from_secs(5);
+
+/// Takes in one event.
+pub fn reduce(
+    state: &mut State,
+    model: &Model,
+    event: Event,
+    now: Instant,
+    effects: &mut Vec<Effect>,
+) {
+    match event {
+        Event::Key(key) => {
+            keys::key(state, model, key, now, effects);
+            state.dirty = true;
+        }
+        Event::Mouse(action) => {
+            mouse::mouse(state, model, action, now, effects);
+            state.dirty = true;
+        }
+        Event::Resize { width, height } => {
+            state.size = (width, height);
+            state.dirty = true;
+        }
+        Event::Data => state.dirty = true,
+        Event::Tick => {
+            if state.notice.as_ref().is_some_and(|n| n.until <= now) {
+                state.notice = None;
+                state.dirty = true;
+            }
+        }
+    }
+    settle(state, model);
+    let wanted = subscriptions(state);
+    if wanted != state.subscriptions {
+        state.subscriptions = wanted.clone();
+        effects.push(Effect::Subscribe(wanted));
+    }
+}
+
+/// The reads the views on screen need.
+#[must_use]
+pub fn subscriptions(state: &State) -> BTreeSet<Subscription> {
+    let loc = &state.location;
+    let mut wanted = BTreeSet::from([Subscription::Runs]);
+    if let Some(run) = &loc.run {
+        if loc.view == View::Runs {
+            wanted.insert(Subscription::Stages(run.clone()));
+        }
+        if loc.view == View::Events {
+            wanted.insert(Subscription::Events(run.clone()));
+        }
+        if let (View::Trials | View::Conversation, Some(stage)) = (loc.view, &loc.stage) {
+            wanted.insert(Subscription::Trials(run.clone(), stage.clone()));
+        }
+    }
+    if let (View::Conversation, Some(trial)) = (loc.view, &loc.trial) {
+        wanted.insert(Subscription::Conversation(trial.clone()));
+        wanted.insert(Subscription::Trials(trial.run.clone(), trial.stage.clone()));
+    }
+    wanted
+}
+
+/// The run and stage in focus get their defaults, and each pane of the view
+/// its selection.
+fn settle(state: &mut State, model: &Model) {
+    default_run(state, model);
+    default_stage(state, model);
+    for &pane in state.view().panes() {
+        resolve(state, model, pane);
+    }
+    // The run list drives the run in focus while it is on screen.
+    if state.view() == View::Runs {
+        if let Some(RowId::Run(id)) = state.pane(Pane::Runs).selected {
+            focus_run(state, model, id);
+        }
+    }
+}
+
+/// Makes `run` the run in focus; another run's stage and trial go.
+fn focus_run(state: &mut State, model: &Model, run: RunId) {
+    if state.location.run.as_ref() != Some(&run) {
+        state.location.run = Some(run);
+        state.location.stage = None;
+        state.location.trial = None;
+        default_stage(state, model);
+        resolve(state, model, Pane::Stages);
+    }
+}
+
+fn default_run(state: &mut State, model: &Model) {
+    let Some(runs) = model.runs.value() else {
+        return;
+    };
+    let known = |id: &RunId| runs.iter().any(|r| &r.id == id);
+    if state.location.run.as_ref().is_none_or(|id| !known(id)) {
+        state.location.run = project::runs(model, &state.pane(Pane::Runs))
+            .first()
+            .map(|r| r.id.clone())
+            .or_else(|| runs.first().map(|r| r.id.clone()));
+    }
+}
+
+fn default_stage(state: &mut State, model: &Model) {
+    if state.location.stage.is_some() {
+        return;
+    }
+    let Some(run) = &state.location.run else {
+        return;
+    };
+    if let Some(stages) = model.stages_of(run).and_then(Slot::value) {
+        state.location.stage = stages.iter().find(|s| s.has_trials).map(|s| s.key.clone());
+    }
+}
+
+/// How many rows (or lines) `pane` shows at once.
+pub(crate) fn page(state: &State, pane: Pane) -> usize {
+    geometry::pane_area(state.view(), pane, state.size, |id| state.split(id)).map_or(1, |area| {
+        usize::from(geometry::rows_area(pane, area).height).max(1)
+    })
+}
+
+/// The width `pane`'s lines are wrapped to.
+pub(crate) fn line_width(state: &State, pane: Pane) -> u16 {
+    geometry::pane_area(state.view(), pane, state.size, |id| state.split(id))
+        .map_or(1, |area| geometry::rows_area(pane, area).width)
+}
+
+/// The conversation on screen as lines.
+pub(crate) fn conversation_lines(state: &State, model: &Model) -> Vec<conversation::Line> {
+    let ps = state.pane(Pane::Conversation);
+    let conv = state
+        .location
+        .trial
+        .as_ref()
+        .and_then(|key| model.conversations.get(key));
+    conversation::lines(
+        conv,
+        state.raw,
+        &ps.unfolded,
+        line_width(state, Pane::Conversation),
+    )
+}
+
+/// The selection of `pane` found among its rows by identity, or kept at its
+/// position when its row is gone; then kept on screen.
+fn resolve(state: &mut State, model: &Model, pane: Pane) {
+    let rows = project::row_ids(state, model, pane);
+    let page = page(state, pane);
+    let lines = (pane == Pane::Conversation).then(|| conversation_lines(state, model));
+    let ps = state.pane_mut(pane);
+    match ps
+        .selected
+        .as_ref()
+        .and_then(|s| rows.iter().position(|r| r == s))
+    {
+        Some(at) => ps.index = at,
+        None if rows.is_empty() => {
+            ps.selected = None;
+            ps.index = 0;
+        }
+        None => {
+            ps.index = ps.index.min(rows.len() - 1);
+            ps.selected = Some(rows[ps.index].clone());
+        }
+    }
+    match lines {
+        Some(lines) => {
+            let max = lines.len().saturating_sub(page);
+            ps.offset = ps.offset.min(max);
+            if let Some(RowId::Step(step)) = &ps.selected {
+                if let Some((_, start)) = conversation::step_starts(&lines)
+                    .into_iter()
+                    .find(|(s, _)| s == step)
+                {
+                    let end = lines.iter().rposition(|l| l.step == *step).unwrap_or(start);
+                    if start < ps.offset || start >= ps.offset + page {
+                        // Show the step from its heading, unless the view was
+                        // scrolled inside it.
+                        if !(ps.offset > start && ps.offset <= end) {
+                            ps.offset = start.min(max);
+                        }
+                    }
+                }
+            }
+        }
+        None => {
+            if ps.index < ps.offset {
+                ps.offset = ps.index;
+            } else if ps.index >= ps.offset + page {
+                ps.offset = ps.index + 1 - page;
+            }
+            ps.offset = ps.offset.min(rows.len().saturating_sub(page));
+            ps.offset = ps.offset.min(ps.index);
+        }
+    }
+}
+
+/// Whether `pane` takes the focus in the view on screen.
+fn focusable(state: &State, pane: Pane) -> bool {
+    state.view().panes().contains(&pane)
+}
+
+/// The mode after Esc or a finished prompt.
+fn normal(state: &mut State) {
+    state.mode = Mode::Normal;
+    state.pending.clear();
+}

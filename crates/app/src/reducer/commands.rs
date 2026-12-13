@@ -1,0 +1,441 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright (c) 2026 Martin Schröder <info@swedishembedded.com>
+
+//! What each command does, whichever key, click or typed line invoked it.
+
+use std::time::Instant;
+
+use super::{conversation_lines, focusable, menu, page, NOTICE_FOR};
+use crate::bindings::Cmd;
+use crate::ids::{Pane, RowId, View};
+use crate::model::Model;
+use crate::nav::Location;
+use crate::project;
+use crate::state::{Mode, Sort, State};
+use crate::value::Slot;
+use crate::Effect;
+
+pub(super) fn run(
+    state: &mut State,
+    model: &Model,
+    cmd: Cmd,
+    now: Instant,
+    effects: &mut Vec<Effect>,
+) {
+    let focus = state.focus;
+    match cmd {
+        Cmd::View(view) => {
+            let to = Location {
+                view,
+                ..state.location.clone()
+            };
+            navigate(state, to);
+        }
+        Cmd::Down => step(state, model, focus, 1),
+        Cmd::Up => step(state, model, focus, -1),
+        Cmd::Top => step(state, model, focus, isize::MIN / 2),
+        Cmd::Bottom => step(state, model, focus, isize::MAX / 2),
+        Cmd::HalfPageDown => scroll(state, model, focus, (page(state, focus) / 2).max(1) as i32),
+        Cmd::HalfPageUp => scroll(
+            state,
+            model,
+            focus,
+            -((page(state, focus) / 2).max(1) as i32),
+        ),
+        Cmd::PageDown => scroll(state, model, focus, page(state, focus) as i32),
+        Cmd::PageUp => scroll(state, model, focus, -(page(state, focus) as i32)),
+        Cmd::FocusNext | Cmd::FocusPrev => {
+            let panes = state.view().panes();
+            if let Some(at) = panes.iter().position(|p| *p == focus) {
+                let by = if cmd == Cmd::FocusNext {
+                    1
+                } else {
+                    panes.len() - 1
+                };
+                state.focus = panes[(at + by) % panes.len()];
+            }
+        }
+        Cmd::Open => open(state, model, now),
+        Cmd::ToggleFold => toggle_fold(state, model, now),
+        Cmd::UnfoldAll => fold_all(state, model, true),
+        Cmd::FoldAll => fold_all(state, model, false),
+        Cmd::CycleRaw => {
+            state.raw = state.raw.next();
+            state.notify(
+                format!("conversation as {}", state.raw.name()),
+                false,
+                now + NOTICE_FOR,
+            );
+        }
+        Cmd::Back => {
+            let current = state.location.clone();
+            match state.history.back(current) {
+                Some(to) => arrive(state, to),
+                None => state.notify("nothing to go back to", false, now + NOTICE_FOR),
+            }
+        }
+        Cmd::Forward => {
+            let current = state.location.clone();
+            match state.history.forward(current) {
+                Some(to) => arrive(state, to),
+                None => state.notify("nothing to go forward to", false, now + NOTICE_FOR),
+            }
+        }
+        Cmd::Menu => menu::open(state, model, now),
+        Cmd::Search => {
+            state.mode = Mode::Search {
+                text: String::new(),
+            }
+        }
+        Cmd::NextMatch | Cmd::PrevMatch => match state.search.clone() {
+            Some(text) => find(state, model, &text, cmd == Cmd::NextMatch, true, now),
+            None => state.notify("no search yet: / searches", false, now + NOTICE_FOR),
+        },
+        Cmd::Filter => {
+            if project::fields(focus).is_empty() {
+                state.notify(
+                    "this pane has nothing to filter by",
+                    false,
+                    now + NOTICE_FOR,
+                );
+            } else {
+                let before = state.pane(focus).filter;
+                state.mode = Mode::Filter {
+                    text: before.clone().unwrap_or_default(),
+                    error: None,
+                    before,
+                };
+            }
+        }
+        Cmd::ClearFilter => state.pane_mut(focus).filter = None,
+        Cmd::SortNext => {
+            let columns = project::columns(focus);
+            match columns.len() {
+                0 => state.notify("this pane is not sorted", false, now + NOTICE_FOR),
+                n => {
+                    let at = state
+                        .pane(focus)
+                        .sort
+                        .and_then(|s| columns.iter().position(|c| c.id == s.column))
+                        .map_or(0, |i| (i + 1) % n);
+                    state.pane_mut(focus).sort = Some(Sort {
+                        column: columns[at].id,
+                        descending: false,
+                    });
+                }
+            }
+        }
+        Cmd::SortReverse => {
+            let first = project::columns(focus).first().map(|c| c.id);
+            let ps = state.pane_mut(focus);
+            ps.sort = match (ps.sort, first) {
+                (Some(s), _) => Some(Sort {
+                    descending: !s.descending,
+                    ..s
+                }),
+                (None, Some(column)) => Some(Sort {
+                    column,
+                    descending: true,
+                }),
+                (None, None) => None,
+            };
+        }
+        Cmd::CommandLine => {
+            state.mode = Mode::Command {
+                text: String::new(),
+            }
+        }
+        Cmd::Help => state.mode = Mode::Help { scroll: 0 },
+        Cmd::Cancel => {
+            state.pending.clear();
+            state.notice = None;
+        }
+        Cmd::Quit | Cmd::ForceQuit => effects.push(Effect::Quit),
+        Cmd::Suspend => effects.push(Effect::Suspend),
+    }
+}
+
+/// Sorts the focused pane by `column`: in the order given, or the same
+/// column again reversed.
+pub(super) fn sort_by(state: &mut State, column: &str, descending: Option<bool>, now: Instant) {
+    let focus = state.focus;
+    let Some(found) = project::columns(focus).iter().find(|c| c.id == column) else {
+        let names: Vec<&str> = project::columns(focus).iter().map(|c| c.id).collect();
+        let what = if names.is_empty() {
+            "this pane is not sorted".to_owned()
+        } else {
+            format!("no column `{column}` here ({})", names.join(", "))
+        };
+        state.notify(what, true, now + NOTICE_FOR);
+        return;
+    };
+    let ps = state.pane_mut(focus);
+    let descending = descending.unwrap_or_else(|| {
+        ps.sort
+            .is_some_and(|s| s.column == found.id && !s.descending)
+    });
+    ps.sort = Some(Sort {
+        column: found.id,
+        descending,
+    });
+}
+
+/// Leaves the location on screen for `to`, remembering it for back.
+pub(super) fn navigate(state: &mut State, to: Location) {
+    if to != state.location {
+        let from = state.location.clone();
+        state.history.leave(from);
+        arrive(state, to);
+    }
+}
+
+/// Shows `to`, the focus on its first pane unless it is one of its own.
+fn arrive(state: &mut State, to: Location) {
+    state.location = to;
+    if !focusable(state, state.focus) {
+        state.focus = state.view().panes()[0];
+    }
+}
+
+/// Moves the selection of `pane` by `by` rows (or steps).
+fn step(state: &mut State, model: &Model, pane: Pane, by: isize) {
+    let rows = project::row_ids(state, model, pane);
+    if rows.is_empty() {
+        return;
+    }
+    let ps = state.pane_mut(pane);
+    let at = (ps.index as isize)
+        .saturating_add(by)
+        .clamp(0, rows.len() as isize - 1) as usize;
+    ps.index = at;
+    ps.selected = Some(rows[at].clone());
+}
+
+/// Scrolls `pane` by `lines`, dragging the selection along to stay on
+/// screen.
+pub(super) fn scroll(state: &mut State, model: &Model, pane: Pane, lines: i32) {
+    let page = page(state, pane);
+    if pane == Pane::Conversation {
+        let drawn = conversation_lines(state, model);
+        let ps = state.pane_mut(pane);
+        let max = drawn.len().saturating_sub(page);
+        ps.offset = (ps.offset as i64 + i64::from(lines)).clamp(0, max as i64) as usize;
+        let visible = |line: usize| line >= ps.offset && line < ps.offset + page;
+        let shown = match &ps.selected {
+            Some(RowId::Step(s)) => drawn
+                .iter()
+                .enumerate()
+                .any(|(i, l)| l.step == *s && visible(i)),
+            _ => false,
+        };
+        if !shown {
+            if let Some(top) = drawn[ps.offset.min(drawn.len().saturating_sub(1))..]
+                .iter()
+                .find(|l| l.step != usize::MAX)
+            {
+                ps.selected = Some(RowId::Step(top.step));
+            }
+        }
+        return;
+    }
+    let rows = project::row_ids(state, model, pane);
+    if rows.is_empty() {
+        return;
+    }
+    let ps = state.pane_mut(pane);
+    let max = rows.len().saturating_sub(page);
+    ps.offset = (ps.offset as i64 + i64::from(lines)).clamp(0, max as i64) as usize;
+    ps.index = ps
+        .index
+        .clamp(ps.offset, (ps.offset + page - 1).min(rows.len() - 1));
+    ps.selected = Some(rows[ps.index].clone());
+}
+
+/// Inspects the selection of the focused pane.
+fn open(state: &mut State, model: &Model, now: Instant) {
+    let focus = state.focus;
+    let selected = state.pane(focus).selected;
+    match (focus, selected) {
+        (Pane::Runs, Some(RowId::Run(_))) => state.focus = Pane::Stages,
+        (Pane::Stages, Some(RowId::Stage(key) | RowId::Slots(key, _))) => {
+            open_stage(state, model, &key, now);
+        }
+        (Pane::Trials, Some(RowId::Trial(key))) => {
+            let traced = project::selected_trial(state, model).is_none_or(|t| t.has_trace);
+            if traced {
+                let to = Location {
+                    view: View::Conversation,
+                    trial: Some(key),
+                    ..state.location.clone()
+                };
+                navigate(state, to);
+            } else {
+                state.notify("this trial recorded no trajectory", false, now + NOTICE_FOR);
+            }
+        }
+        (Pane::Conversation, Some(_)) => toggle_fold(state, model, now),
+        _ => {}
+    }
+}
+
+/// Shows the trials of stage `key`, or says why it has none.
+pub(super) fn open_stage(state: &mut State, model: &Model, key: &str, now: Instant) {
+    let Some(run) = state.location.run.clone() else {
+        return;
+    };
+    let stage = model
+        .stages_of(&run)
+        .and_then(Slot::value)
+        .and_then(|stages| stages.iter().find(|s| s.key == key));
+    match stage {
+        Some(stage) if stage.has_trials => {
+            let to = Location {
+                view: View::Trials,
+                stage: Some(key.to_owned()),
+                trial: None,
+                ..state.location.clone()
+            };
+            navigate(state, to);
+        }
+        _ => state.notify(
+            format!("stage {key} holds no trials"),
+            false,
+            now + NOTICE_FOR,
+        ),
+    }
+}
+
+/// Folds or unfolds the selection: a stage's slots, a step's tool calls.
+pub(super) fn toggle_fold(state: &mut State, model: &Model, now: Instant) {
+    let focus = state.focus;
+    match (focus, state.pane(focus).selected) {
+        (Pane::Stages, Some(RowId::Stage(key) | RowId::Slots(key, _))) => {
+            let ps = state.pane_mut(focus);
+            if !ps.expanded.remove(&key) {
+                ps.expanded.insert(key);
+            }
+        }
+        (Pane::Conversation, Some(RowId::Step(step))) => {
+            let calls = calls_of(state, model, step);
+            if calls == 0 {
+                state.notify("this step made no tool call", false, now + NOTICE_FOR);
+                return;
+            }
+            let ps = state.pane_mut(focus);
+            let open = (0..calls).any(|c| ps.unfolded.contains(&(step, c)));
+            for c in 0..calls {
+                if open {
+                    ps.unfolded.remove(&(step, c));
+                } else {
+                    ps.unfolded.insert((step, c));
+                }
+            }
+        }
+        _ => {}
+    }
+}
+
+/// Folds or unfolds one tool call.
+pub(super) fn toggle_call(state: &mut State, step: usize, call: usize) {
+    let ps = state.pane_mut(Pane::Conversation);
+    ps.selected = Some(RowId::Step(step));
+    if !ps.unfolded.remove(&(step, call)) {
+        ps.unfolded.insert((step, call));
+    }
+}
+
+fn calls_of(state: &State, model: &Model, step: usize) -> usize {
+    state
+        .location
+        .trial
+        .as_ref()
+        .and_then(|key| model.conversations.get(key))
+        .and_then(|c| c.steps.get(step))
+        .map_or(0, |s| s.calls.len())
+}
+
+fn fold_all(state: &mut State, model: &Model, open: bool) {
+    let focus = state.focus;
+    match focus {
+        Pane::Stages => {
+            let keys: Vec<String> = state
+                .location
+                .run
+                .as_ref()
+                .and_then(|run| model.stages_of(run))
+                .and_then(Slot::value)
+                .map(|stages| stages.iter().map(|s| s.key.clone()).collect())
+                .unwrap_or_default();
+            state.pane_mut(focus).expanded = if open {
+                keys.into_iter().collect()
+            } else {
+                Default::default()
+            };
+        }
+        Pane::Conversation => {
+            let calls: Vec<(usize, usize)> = state
+                .location
+                .trial
+                .as_ref()
+                .and_then(|key| model.conversations.get(key))
+                .map(|c| {
+                    c.steps
+                        .iter()
+                        .flat_map(|s| (0..s.calls.len()).map(move |i| (s.index, i)))
+                        .collect()
+                })
+                .unwrap_or_default();
+            state.pane_mut(focus).unfolded = if open {
+                calls.into_iter().collect()
+            } else {
+                Default::default()
+            };
+        }
+        _ => {}
+    }
+}
+
+/// Selects the next (or previous) row of the focused pane whose text holds
+/// `text`, from the selection (`skip`: from the row after it).
+pub(super) fn find(
+    state: &mut State,
+    model: &Model,
+    text: &str,
+    forward: bool,
+    skip: bool,
+    now: Instant,
+) {
+    if text.is_empty() {
+        return;
+    }
+    let focus = state.focus;
+    let rows = project::row_ids(state, model, focus);
+    if rows.is_empty() {
+        return;
+    }
+    let needle = text.to_lowercase();
+    let start = state.pane(focus).index;
+    let n = rows.len();
+    let found = (0..n)
+        .map(|i| {
+            let i = i + usize::from(skip);
+            if forward {
+                (start + i) % n
+            } else {
+                (start + n * 2 - i) % n
+            }
+        })
+        .find(|&i| {
+            project::row_text(model, state, &rows[i])
+                .to_lowercase()
+                .contains(&needle)
+        });
+    match found {
+        Some(i) => {
+            let ps = state.pane_mut(focus);
+            ps.index = i;
+            ps.selected = Some(rows[i].clone());
+        }
+        None => state.notify(format!("no match for `{text}`"), false, now + NOTICE_FOR),
+    }
+}

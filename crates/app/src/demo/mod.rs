@@ -1,0 +1,209 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright (c) 2026 Martin Schröder <info@swedishembedded.com>
+//
+// Swedish Embedded AB implements demonstrations of learning pipelines that
+// run the real controller end to end on any laptop, for its clients. If
+// your team needs expertise in reproducible machine-learning demos, you can
+// procure our services by sending an email to info@swedishembedded.com.
+
+//! The demo project: a task repository and three real runs of its recipe,
+//! made by the learning factory's own controller on a scripted worker and
+//! trainer ([`worker`]). Nothing in it is written by hand but the
+//! repository's inputs: the run directories, their run state, products,
+//! trials and event trails are what the controller wrote.
+//!
+//! - [`RUN`]: the recipe run to the end (attempts by a student and a
+//!   teacher, a dataset, a trained adapter and its evaluation);
+//! - [`FORKED_RUN`]: a fork of it with another adapter rank, reusing what
+//!   the change leaves unchanged;
+//! - [`FAILED_RUN`]: the recipe whose teacher pass lost its worker, so its
+//!   later stages wait.
+//!
+//! The workbench's `--demo`, its tests and its screenshots all use it.
+
+pub mod worker;
+
+use std::path::{Path, PathBuf};
+
+use splinter_sdk::factory::connections::Connections;
+use splinter_sdk::factory::resolution::{resolve, Resolved};
+use splinter_sdk::factory::run::{fork, Factory, Services};
+use splinter_sdk::vocabulary::build::BuildInfo;
+
+use worker::{DemoTrainer, DemoWorker};
+
+/// The run made to the end.
+pub const RUN: &str = "runs/vim";
+/// The fork of [`RUN`] with another adapter rank.
+pub const FORKED_RUN: &str = "runs/fork-r16";
+/// The run whose teacher pass lost its worker.
+pub const FAILED_RUN: &str = "runs/interrupted";
+/// The recipe's name.
+pub const RECIPE_NAME: &str = "vim-mastery";
+
+/// Who holds the demo runs' leases.
+const OWNER: &str = "splinter-demo";
+
+// seed: a recipe states every seed it uses; the scripted worker and
+// trainer draw nothing from them.
+const RECIPE: &str = r#"schema: splinter.recipe/v2
+name: vim-mastery
+inputs:
+  course: { kind: files, path: collections/vim.yaml }
+models:
+  student: "brain:Qwen/Qwen3-4B"
+  teacher: "hosted:deepseek/deepseek-v4.1-flash"
+stages:
+  - id: tasks
+    uses: tasks.pin
+    inputs: { collection: $inputs.course }
+    with: { split: train }
+  - id: local
+    uses: attempt.collect
+    inputs: { tasks: $stages.tasks.tasks }
+    with: { agent: sven, model: student, environment: environments/vim.yaml, attempts: 3, seed: 11 }
+  - id: remote
+    uses: attempt.collect
+    inputs: { tasks: $stages.tasks.tasks, unsolved_by: [$stages.local.attempts] }
+    with: { agent: sven, model: teacher, environment: environments/vim.yaml, attempts: 2, seed: 12 }
+  - id: sft
+    uses: dataset.project
+    inputs: { attempts: [$stages.local.attempts, $stages.remote.attempts] }
+    with: { target: student, seed: 13 }
+  - id: lora-r8
+    uses: model.train
+    inputs: { dataset: $stages.sft.dataset }
+    with: { base: student, method: lora, params: { rank: 8 }, seed: 1 }
+  - id: eval-lora-r8
+    uses: evaluation
+    inputs: { candidate: $stages.lora-r8.model }
+    with: { plan: eval/dev.yaml, agent: sven, baseline: student }
+"#;
+
+const CONNECTIONS: &str = r#"connections:
+  brain: { protocol: openai, url: "http://127.0.0.1:8990/v1" }
+  hosted: { protocol: openai, url: "https://example.invalid/v1" }
+"#;
+
+/// The tasks: id, family, instruction.
+const TASKS: &[(&str, &str)] = &[
+    (
+        "train/001-first",
+        "Replace one character: correct `cot` to `cat`.",
+    ),
+    ("train/002-second", "Delete the second line of `main.txt`."),
+    (
+        "train/003-third",
+        "Join the two lines of `main.txt` with one space.",
+    ),
+    ("eval/001-held", "Swap the two words of `main.txt`."),
+    ("eval/002-held", "Upper-case the first word of `main.txt`."),
+];
+
+/// The demo project, once built.
+#[derive(Clone, Debug)]
+pub struct Project {
+    /// The task repository; its runs are under `runs/`.
+    pub root: PathBuf,
+}
+
+fn write(root: &Path, path: &str, text: &str) -> Result<(), String> {
+    let path = root.join(path);
+    if let Some(parent) = path.parent() {
+        std::fs::create_dir_all(parent).map_err(|e| format!("{}: {e}", parent.display()))?;
+    }
+    std::fs::write(&path, text).map_err(|e| format!("{}: {e}", path.display()))
+}
+
+/// Writes the task repository's inputs into `root`.
+fn repository(root: &Path) -> Result<(), String> {
+    for (id, instruction) in TASKS {
+        let name = id.replace('/', "-");
+        write(
+            root,
+            &format!("tasks/vim/{id}/task.toml"),
+            &format!("[task]\nname = \"vim/{name}\"\n[metadata]\nbench_family = \"editing\"\n"),
+        )?;
+        write(
+            root,
+            &format!("tasks/vim/{id}/instruction.md"),
+            &format!("{instruction}\n"),
+        )?;
+        write(root, &format!("tasks/vim/{id}/tests/test.sh"), "exit 0\n")?;
+    }
+    write(
+        root,
+        "collections/vim.yaml",
+        "schema: splinter.collection/v1\nname: vim\nroot: tasks/vim\n",
+    )?;
+    write(
+        root,
+        "environments/vim.yaml",
+        "schema: splinter.environment/v1\nsandbox: { provider: proot, resources: { timeout: 10m } }\nnetwork: { mode: open }\n",
+    )?;
+    // seed: an evaluation plan states its seed; the scripted worker draws
+    // nothing from it.
+    write(
+        root,
+        "eval/dev.yaml",
+        "schema: splinter.evalplan/v1\ncollection: collections/vim.yaml\nsplit: eval\n\
+         environment: environments/vim.yaml\nattempts: 4\nseed: 5\ndecision: { alpha: 0.05 }\n",
+    )?;
+    write(root, "recipes/vim.yaml", RECIPE)?;
+    write(root, "connections.yaml", CONNECTIONS)
+}
+
+fn resolved(root: &Path, recipe: &str) -> Result<Resolved, String> {
+    let connections = Connections::parse(CONNECTIONS).map_err(|e| e.to_string())?;
+    resolve(root, recipe, connections).map_err(|e| format!("the demo recipe does not resolve: {e}"))
+}
+
+/// Runs `resolved` into `run` on the scripted worker and trainer.
+fn run(resolved: &Resolved, run: &Path, worker: &DemoWorker) -> Result<(), String> {
+    let trainer = DemoTrainer;
+    let build = &BuildInfo::this_executable();
+    let services = Services {
+        backend: worker,
+        trainer: Some(&trainer),
+        models: None,
+        variables: None,
+        online: None,
+        build,
+    };
+    let mut factory = Factory::open(resolved, run, services, OWNER)
+        .map_err(|e| format!("{}: {e}", run.display()))?;
+    factory
+        .run()
+        .map(|_| ())
+        .map_err(|e| format!("{}: {e}", run.display()))
+}
+
+/// Builds the demo project in `root` (an empty or new directory): the
+/// repository, then its three runs.
+///
+/// # Errors
+/// A file cannot be written, or a run fails other than as scripted.
+pub fn build(root: &Path) -> Result<Project, String> {
+    repository(root)?;
+    let worker = DemoWorker { lose_pass: None };
+    let main = resolved(root, RECIPE)?;
+    run(&main, &root.join(RUN), &worker)?;
+
+    let forked = RECIPE
+        .replace("lora-r8", "lora-r16")
+        .replace("rank: 8", "rank: 16");
+    fork(&root.join(RUN), &root.join(FORKED_RUN)).map_err(|e| format!("fork: {e}"))?;
+    run(&resolved(root, &forked)?, &root.join(FORKED_RUN), &worker)?;
+
+    let losing = DemoWorker {
+        lose_pass: Some("remote".into()),
+    };
+    match run(&main, &root.join(FAILED_RUN), &losing) {
+        Err(e) if e.contains("connection was lost") => {}
+        Err(e) => return Err(e),
+        Ok(()) => return Err("the interrupted demo run finished".into()),
+    }
+    Ok(Project {
+        root: root.to_path_buf(),
+    })
+}
