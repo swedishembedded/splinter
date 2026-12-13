@@ -47,7 +47,9 @@ use splinter_core::annotation::Strength;
 use splinter_core::factory::identity::StageIdentity;
 use splinter_core::factory::items::ITEMS_FILE;
 use splinter_core::factory::product::{BlockReport, DatasetProduct, WaterfallStep, DATASET_SCHEMA};
-use splinter_data::observed::{experiences, project, side, started, Side, SidePolicy};
+use splinter_data::observed::{
+    counterfactuals, experiences, project, side, started, Side, SidePolicy,
+};
 use splinter_data::{dataset_line, Corpus, Objective, Record, RecordBody, SftStep, View};
 use splinter_knowledge::capture::redact_session;
 use splinter_store::factory::products::Staging;
@@ -60,7 +62,7 @@ use super::dataset::{
 use super::{io, stage_error, write_json, Factory, RunError};
 use crate::describe::Describing;
 use crate::graph::Source;
-use crate::ops::{SessionControl, SessionSide, SessionsDatasetParams};
+use crate::ops::{SessionControl, SessionCorrections, SessionSide, SessionsDatasetParams};
 use crate::plan::PlannedStage;
 use crate::recipe::ModelRef;
 use crate::resolve::StageCheck;
@@ -145,7 +147,7 @@ pub(crate) fn identity(
         "sessions": digest, "target": r.target, "side": p.side,
         "development_percent": p.development_percent, "exam_percent": p.exam_percent,
         "development_from": p.development_from, "exam_from": p.exam_from, "validation": p.validation,
-        "control": p.control,
+        "control": p.control, "corrections": p.corrections,
         "validation_records": p.validation_records,
     });
     if let Some(limit) = p.max_block {
@@ -181,6 +183,8 @@ struct Read {
     excluded: Vec<Excluded>,
     other_side: u64,
     without_instruction: u64,
+    /// Sessions read for their corrections that held none that worked.
+    without_correction: Option<u64>,
 }
 
 pub(crate) fn produce(
@@ -278,6 +282,9 @@ pub(crate) fn produce(
     if read.without_instruction > 0 {
         exclusions.insert("no_user_turn".into(), read.without_instruction);
     }
+    if let Some(sessions) = read.without_correction {
+        exclusions.insert("no_correction_that_worked".into(), sessions);
+    }
     let waterfall = vec![
         step("files", read.files),
         step("sessions_on_side", read.sessions_on_side),
@@ -292,7 +299,11 @@ pub(crate) fn produce(
         name: stage.key.clone(),
         objective: "sft".into(),
         projection: "sft-step".into(),
-        admission: "observed".into(),
+        admission: match r.params.corrections {
+            Some(SessionCorrections::Counterfactual) => "observed-correction",
+            None => "observed",
+        }
+        .into(),
         target: r.target.to_string(),
         sources: Vec::new(),
         train: files.train,
@@ -399,9 +410,23 @@ fn read_sessions(key: &str, root: &Path, params: &SessionsDatasetParams) -> Resu
             read.other_side += 1;
             continue;
         }
-        let (found, without_instruction) =
-            experiences(&session).map_err(|e| format!("{name}: {e}"))?;
-        read.without_instruction += without_instruction as u64;
+        // Read for its corrections, a session is the conversations that
+        // should have happened, each an experience of its own.
+        let conversations = match params.corrections {
+            Some(SessionCorrections::Counterfactual) => {
+                let found = counterfactuals(&session);
+                *read.without_correction.get_or_insert(0) += u64::from(found.is_empty());
+                found
+            }
+            None => vec![session],
+        };
+        let mut found = Vec::new();
+        for conversation in &conversations {
+            let (experiences, without_instruction) =
+                experiences(conversation).map_err(|e| format!("{name}: {e}"))?;
+            read.without_instruction += without_instruction as u64;
+            found.extend(experiences);
+        }
         for observed in found {
             let id = observed.experience.id().map_err(|e| e.to_string())?;
             read.members.insert(

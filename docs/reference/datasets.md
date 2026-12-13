@@ -184,6 +184,14 @@ candidate's loss on the agent's actions in sessions it never learned from. Param
   record (a cycle drawn by `seed`, so none stays in its own conversation) and the turns after it are dropped; the
   validation records stay real. The same actions are learned, none where it was taken, so what training on the real
   records gains over the control on the validation records is what the conversations taught, not the actions' form.
+- `corrections: counterfactual`: the dataset holds only the corrections that worked, each written as what should have
+  happened: what came before the request as context (never supervised), the request, and what the agent did once
+  corrected, with neither the attempt the person refused nor their correction. Nobody verified a session, so a
+  correction worked when the agent acted after it, none of those tool calls failed, and the person did not correct
+  again; corrections that follow one another answer one request, and only the last is written. A session with no such
+  correction is counted as `no_correction_that_worked`, and the admission is `observed-correction`. A correction
+  written as it happened, in the conversation that holds it, teaches the corrected behaviour only with the correction
+  in view; this form teaches it unasked.
 - `development_percent`, `exam_percent`, `development_from` and `exam_from` place the sessions on their sides; give
   every stage of a recipe the same values, so that its sides are one partition.
 - `max_block`: the longest record in the target's tokens. A longer conversation is cut into windows that each keep

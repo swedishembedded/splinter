@@ -22,6 +22,13 @@
 //!   `extra.sven.origin` `notice`, is nobody's correction), good otherwise.
 //!   These are heuristics of the weakest strength: they say what to leave out
 //!   of imitation, not that the rest was right.
+//! * **Counterfactuals.** A correction is worth most as what should have
+//!   happened. [`counterfactuals`] writes each correction that worked as a
+//!   conversation of its own: what came before the request as context, the
+//!   request, and what the agent did once corrected, with neither the attempt
+//!   the person refused nor their correction. Nobody verified a session, so
+//!   "worked" is read from it: the agent acted after the correction, none of
+//!   those tool calls failed, and the person did not correct again.
 //! * **Sides.** [`side`] puts a session on the training, development or exam
 //!   side by its project alone (a seeded hash of the project, so one project
 //!   never straddles sides and an import never moves an earlier session), and
@@ -172,6 +179,94 @@ fn origin(step: &TraceStep) -> Option<&str> {
         .as_ref()
         .and_then(|e| e.pointer("/sven/origin"))
         .and_then(Value::as_str)
+}
+
+fn is_person(step: &TraceStep) -> bool {
+    step.source == StepOrigin::User && origin(step) != Some("notice")
+}
+
+fn is_correction(step: &TraceStep) -> bool {
+    is_person(step) && step.message.as_text().is_some_and(corrects)
+}
+
+/// The corrections of `session` that worked, each as the conversation that
+/// should have happened: the steps before the request the person's correction
+/// answers, marked as copied context so they are never taught again, the
+/// request, and the agent's steps after the correction up to the person's
+/// next turn. The attempt the person refused and the correction itself are
+/// left out. Each is renumbered from step 1 and tagged `extra.correction`
+/// with the request's and the correction's own `step_id` in their stretch.
+///
+/// A correction counts only when it directly follows an agent step of the
+/// same stretch between compactions ([`segments`]), the agent acted after it,
+/// none of those tool calls failed, and the next thing the person said does
+/// not correct again. Corrections that follow one another answer the same
+/// request, so only the last of them is learned.
+#[must_use]
+pub fn counterfactuals(session: &Trajectory) -> Vec<Trajectory> {
+    segments(session)
+        .iter()
+        .flat_map(|part| (0..part.steps.len()).filter_map(move |at| counterfactual(part, at)))
+        .collect()
+}
+
+/// The counterfactual of the correction at position `at` of `part`, if it is
+/// one that worked.
+fn counterfactual(part: &Trajectory, at: usize) -> Option<Trajectory> {
+    let steps = &part.steps;
+    let correction = &steps[at];
+    let follows_agent = steps[..at]
+        .iter()
+        .rev()
+        .find(|s| s.source != StepOrigin::System)
+        .is_some_and(|s| s.source == StepOrigin::Agent);
+    if !is_correction(correction) || !follows_agent {
+        return None;
+    }
+    // The request is the last thing the person said before it that was not
+    // itself a correction of the same work.
+    let request = steps[..at]
+        .iter()
+        .rposition(|s| is_person(s) && !is_correction(s))?;
+    let end = steps[at + 1..]
+        .iter()
+        .position(is_person)
+        .map_or(steps.len(), |offset| at + 1 + offset);
+    let answer: Vec<&TraceStep> = steps[at + 1..end]
+        .iter()
+        .filter(|s| s.source == StepOrigin::Agent && acts(s))
+        .collect();
+    let corrected_again = steps.get(end).is_some_and(is_correction);
+    if answer.is_empty() || answer.iter().any(|s| tool_failed(s)) || corrected_again {
+        return None;
+    }
+    let mut kept: Vec<TraceStep> = steps[..request]
+        .iter()
+        .cloned()
+        .map(|mut step| {
+            step.is_copied_context = Some(true);
+            step
+        })
+        .collect();
+    kept.push(steps[request].clone());
+    kept.extend(answer.into_iter().cloned());
+    for (position, step) in kept.iter_mut().enumerate() {
+        step.step_id = position as u64 + 1;
+    }
+    let mut out = part.clone();
+    out.final_metrics = None;
+    out.steps = kept;
+    let mut extra = match part.extra.clone() {
+        Some(Value::Object(map)) => map,
+        _ => serde_json::Map::new(),
+    };
+    extra.remove("segment");
+    extra.insert(
+        "correction".into(),
+        json!({ "request": steps[request].step_id, "corrected_by": correction.step_id }),
+    );
+    out.extra = Some(Value::Object(extra));
+    Some(out)
 }
 
 /// The side of the evaluation a session is on.

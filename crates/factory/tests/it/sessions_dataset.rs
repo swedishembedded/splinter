@@ -455,3 +455,32 @@ stages:
     );
     assert_eq!(capped, again, "the same seed draws the same sample");
 }
+
+#[test]
+fn a_correction_that_worked_is_written_as_the_request_and_what_should_have_followed() {
+    let repo = repo();
+    let dir = run(
+        &repo,
+        &recipe("").replace("side: train,", "side: train, corrections: counterfactual,"),
+    );
+    let train = jsonl(&dir.path().join("train/train.jsonl"));
+    // One correction worked in the training side's session; its later
+    // question and answer are no correction and are not in this dataset.
+    assert_eq!(
+        train.iter().map(supervised).collect::<Vec<_>>(),
+        [vec![
+            "Lock order differs between cancel and complete; fixed.".to_string()
+        ]]
+    );
+    let record = train[0]["messages"].to_string();
+    assert!(record.contains("Fix the scheduler deadlock"));
+    // Neither the reply the person refused nor the correction is shown.
+    assert!(!record.contains("The original patch is sufficient."));
+    assert!(!record.contains("the regression test still hangs"));
+    let product: Value = serde_json::from_str(
+        &std::fs::read_to_string(dir.path().join("train/dataset.json")).unwrap(),
+    )
+    .unwrap();
+    assert_eq!(product["admission"], "observed-correction");
+    assert_eq!(product["exclusions"]["no_correction_that_worked"], 0);
+}

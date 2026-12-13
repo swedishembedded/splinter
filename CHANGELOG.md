@@ -12,6 +12,9 @@ What is versioned: the `splinter` command line and its machine configuration fil
 
 ## [Unreleased]
 
+### Added (a correction in a recorded session learned as what should have happened)
+- `dataset.sessions` supervised the reply that followed a person's correction in the conversation that holds the refused reply and the correction, the form a corrected behaviour is not learned unasked from. `corrections: counterfactual` (also a parameter of `std:learning.sessions@1`) writes only the corrections that worked, each as the earlier turns as context, the request, and what the agent did once corrected. A session has no verifier, so a correction worked when the agent acted after it, no tool call of those steps failed, and the person did not correct again. A stage that does not name it keeps its records; its identity gains the parameter, so it is computed again once.
+
 ### Fixed (one unreadable tool call refused a whole dataset)
 - A model sometimes writes a tool call whose arguments are not JSON, and the agent sends the turn back as written. A trial that still passed was projected with that turn in its record, and the trainer, which reads every call's arguments as JSON, refused the dataset: `dataset.project` with a `max_block` failed at its first such record. An SFT record that holds a call with unreadable arguments is now excluded and listed as `arguments_not_json`. A continued attempt whose copied step holds one is refused the same way where its conversation is read from the request log.
 

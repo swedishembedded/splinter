@@ -18,6 +18,7 @@ params:
   max_block: { type: integer }
   validation_records: { type: integer, default: null, description: "the most development records scored, a seeded sample" }
   control: { type: string, default: null, description: "shuffled_targets trains the negative control instead" }
+  corrections: { type: string, default: null, description: "counterfactual learns only the corrections that worked, each as what should have happened" }
   method: { type: string, default: lora }
   start: { type: string, default: null, description: "a champion role whose adapter is continued; a fresh adapter when null" }
   training: { type: object, description: "the trainer's parameters (rank, steps, learning_rate, ...)" }
@@ -32,7 +33,7 @@ stages:
     with: { target: student, side: train, validation: development, seed: $params.seed,
             development_percent: $params.development_percent, exam_percent: $params.exam_percent,
             development_from: $params.development_from, exam_from: $params.exam_from,
-            max_block: $params.max_block, control: $params.control,
+            max_block: $params.max_block, control: $params.control, corrections: $params.corrections,
             validation_records: $params.validation_records }
   - id: train
     uses: model.train

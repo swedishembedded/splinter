@@ -1303,6 +1303,16 @@
                 }
               ]
             },
+            "SessionCorrections": {
+              "description": "How `dataset.sessions` writes the corrections a person made.",
+              "oneOf": [
+                {
+                  "const": "counterfactual",
+                  "description": "Only the corrections that worked, each as the request followed by\nwhat the agent did once corrected\n([`splinter_data::observed::counterfactuals`]).",
+                  "type": "string"
+                }
+              ]
+            },
             "SessionSide": {
               "description": "Which side of a developer's sessions a `dataset.sessions` stage projects.",
               "oneOf": [
@@ -1339,6 +1349,18 @@
               ],
               "default": null,
               "description": "A negative control in place of the real training records; the\nvalidation records stay real."
+            },
+            "corrections": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/SessionCorrections"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "description": "Write the corrections that worked as what should have happened, and\nnothing else of the sessions; every good action as it happened when\nnot given."
             },
             "development_from": {
               "default": null,

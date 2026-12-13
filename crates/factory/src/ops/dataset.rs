@@ -117,6 +117,16 @@ pub enum SessionControl {
     ShuffledTargets,
 }
 
+/// How `dataset.sessions` writes the corrections a person made.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum SessionCorrections {
+    /// Only the corrections that worked, each as the request followed by
+    /// what the agent did once corrected
+    /// ([`splinter_data::observed::counterfactuals`]).
+    Counterfactual,
+}
+
 /// `dataset.sessions`: a developer's recorded sven sessions as a supervised
 /// dataset of the agent's actions ([`crate::run::dataset_sessions`]).
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
@@ -157,6 +167,11 @@ pub struct SessionsDatasetParams {
     /// validation records stay real.
     #[serde(default)]
     pub control: Option<SessionControl>,
+    /// Write the corrections that worked as what should have happened, and
+    /// nothing else of the sessions; every good action as it happened when
+    /// not given.
+    #[serde(default)]
+    pub corrections: Option<SessionCorrections>,
 }
 
 fn sft() -> String {

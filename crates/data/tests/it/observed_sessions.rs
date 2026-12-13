@@ -273,3 +273,148 @@ fn later_work_is_held_out_development_first_then_exam() {
         Side::Exam
     );
 }
+
+fn texts(t: &atif::Trajectory) -> Vec<String> {
+    t.steps
+        .iter()
+        .map(|s| s.message.as_text().unwrap_or("").to_string())
+        .collect()
+}
+
+#[test]
+fn a_correction_that_worked_is_learned_as_what_should_have_followed_the_request() {
+    use splinter_data::observed::counterfactuals;
+    let session = trajectory(vec![
+        person(1, "Open the vault file"),
+        failed(call(
+            2,
+            "c1",
+            "shell",
+            json!({"cmd": "open"}),
+            "bad password",
+        )),
+        say(3, "I cannot open it."),
+        person(4, "No, the password is the name reversed."),
+        call(
+            5,
+            "c2",
+            "shell",
+            json!({"cmd": "open --reversed"}),
+            "opened",
+        ),
+        say(6, "Opened."),
+        person(7, "Thanks. Now list the directory"),
+        call(8, "c3", "shell", json!({"cmd": "ls"}), "a b"),
+    ]);
+    let found = counterfactuals(&session);
+    assert_eq!(found.len(), 1);
+    // The request, then what the agent did once corrected: neither the failed
+    // attempt nor the person's correction, and nothing of the next request.
+    assert_eq!(texts(&found[0]), ["Open the vault file", "", "Opened."]);
+    assert!(atif::validate_trajectory(&found[0]).is_ok());
+    assert_eq!(
+        found[0].extra.as_ref().map(|e| e["correction"].clone()),
+        Some(json!({"request": 1, "corrected_by": 4}))
+    );
+    // Every step of it is worth imitating.
+    assert!(judge_steps(&found[0])
+        .iter()
+        .all(|j| j.label == Label::Good));
+}
+
+#[test]
+fn what_came_before_the_request_is_context_and_is_not_taught_again() {
+    use splinter_data::observed::counterfactuals;
+    let session = trajectory(vec![
+        person(1, "Read s.rs"),
+        call(2, "c1", "read", json!({"path": "s.rs"}), "fn cancel() {}"),
+        person(3, "Now fix it"),
+        say(4, "It needs no fix."),
+        person(5, "Wrong. The test hangs."),
+        call(6, "c2", "write", json!({"path": "s.rs"}), "ok"),
+    ]);
+    let found = counterfactuals(&session);
+    assert_eq!(found.len(), 1);
+    assert_eq!(texts(&found[0]), ["Read s.rs", "", "Now fix it", ""]);
+    let copied: Vec<bool> = found[0]
+        .steps
+        .iter()
+        .map(TraceStep::is_excluded_from_sft)
+        .collect();
+    assert_eq!(copied, [true, true, false, false]);
+}
+
+#[test]
+fn a_correction_is_not_learned_when_nothing_shows_it_worked() {
+    use splinter_data::observed::counterfactuals;
+    // The corrected steps failed.
+    let still_failing = trajectory(vec![
+        person(1, "Open the vault file"),
+        say(2, "I cannot."),
+        person(3, "No, reverse the name."),
+        failed(call(
+            4,
+            "c1",
+            "shell",
+            json!({"cmd": "open"}),
+            "bad password",
+        )),
+    ]);
+    // The person corrected again: only the last correction is learned, from
+    // the request both answered.
+    let corrected_twice = trajectory(vec![
+        person(1, "Open the vault file"),
+        say(2, "I cannot."),
+        person(3, "No, reverse the name."),
+        call(
+            4,
+            "c1",
+            "shell",
+            json!({"cmd": "open --reversed"}),
+            "bad password",
+        ),
+        person(5, "No, swap its halves."),
+        call(6, "c2", "shell", json!({"cmd": "open --swapped"}), "opened"),
+    ]);
+    // The agent did nothing after it, and a harness notice corrects nothing.
+    let unanswered = trajectory(vec![
+        person(1, "Open the vault file"),
+        say(2, "I cannot."),
+        person(3, "No, reverse the name."),
+    ]);
+    let noticed = trajectory(vec![
+        person(1, "Open the vault file"),
+        say(2, "Working."),
+        notice(3, "No, background task finished."),
+        say(4, "Done."),
+    ]);
+    assert!(counterfactuals(&still_failing).is_empty());
+    assert!(counterfactuals(&unanswered).is_empty());
+    assert!(counterfactuals(&noticed).is_empty());
+    let twice = counterfactuals(&corrected_twice);
+    assert_eq!(twice.len(), 1);
+    assert_eq!(texts(&twice[0]), ["Open the vault file", ""]);
+    assert_eq!(
+        twice[0].extra.as_ref().map(|e| e["correction"].clone()),
+        Some(json!({"request": 1, "corrected_by": 5}))
+    );
+}
+
+#[test]
+fn a_correction_does_not_reach_across_a_compaction() {
+    use splinter_data::observed::counterfactuals;
+    let session = trajectory(vec![
+        person(1, "Open the vault file"),
+        say(2, "I cannot."),
+        compaction(3),
+        person(4, "No, reverse the name."),
+        call(
+            5,
+            "c1",
+            "shell",
+            json!({"cmd": "open --reversed"}),
+            "opened",
+        ),
+    ]);
+    assert!(counterfactuals(&session).is_empty());
+}

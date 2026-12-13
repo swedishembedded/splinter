@@ -34,8 +34,9 @@ mod dataset;
 mod evaluation;
 pub use dataset::{
     Continued, Control, DocumentSplit, ExtendDatasetParams, ImportDatasetParams, MinStrength,
-    Prefer, PreferenceOptions, ProjectParams, RewardOptions, SessionControl, SessionSide, Sessions,
-    SessionsDatasetParams, Supervise, TextDatasetParams, ValidationSplit, OBJECTIVES,
+    Prefer, PreferenceOptions, ProjectParams, RewardOptions, SessionControl, SessionCorrections,
+    SessionSide, Sessions, SessionsDatasetParams, Supervise, TextDatasetParams, ValidationSplit,
+    OBJECTIVES,
 };
 
 pub use evaluation::{

@@ -107,7 +107,9 @@ reached zero in each.
   steps were shown to solve the task alone. Two parts are still the task repository's: the tasks that replay those steps
   (an operator that writes them as each task's reference solution), and a session with no verifier, where nothing can
   show the later steps stand alone. For DX-3 this decides what a correction is worth: the counterfactual record, not
-  the conversation as it happened (measured in "Measured" below).
+  the conversation as it happened (measured in "Measured" below). For a recorded session `dataset.sessions` writes
+  that record with `corrections: counterfactual`, admitted on what the session itself shows (the agent acted, no tool
+  call failed, the person did not correct again); left: a measurement of it on real sessions.
 - **DX-11 The worker's image cache is unbounded.** The execution worker keeps one unpacked image for every task whose
   Dockerfile copies its own files (about 60 MB each): a run over 958 tasks filled the home file system with 58 GB and
   lost 59 trials of an evaluation arm to `No space left on device` (classified `environment_error`, not counted). A
