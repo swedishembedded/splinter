@@ -57,6 +57,10 @@ const SILENCE: Duration = Duration::from_secs(120);
 /// How long a short call (status, result, cancel) may take.
 const SHORT_CALL: Duration = Duration::from_secs(60);
 
+/// How long a job's creation is still waited for once the caller cancelled,
+/// so a job brain accepted meanwhile is known and cancelled, not left running.
+const CANCEL_GRACE: Duration = Duration::from_secs(10);
+
 /// Why a job did not produce a result.
 #[derive(Debug, PartialEq, Eq)]
 pub enum JobError {
@@ -364,6 +368,23 @@ impl Api<'_> {
         }
     }
 
+    /// `request`'s answer, waited for [`CANCEL_GRACE`] past a cancel instead
+    /// of abandoned: a creation brain already accepted would otherwise run on
+    /// with nobody to stop it. A job created this way is returned, and the
+    /// caller, finding itself cancelled, cancels it on the server.
+    async fn answered_despite_cancel<T>(
+        &self,
+        request: impl std::future::Future<Output = T>,
+    ) -> Result<T, JobError> {
+        tokio::pin!(request);
+        match self.unless_cancelled(&mut request).await {
+            Ok(answer) => Ok(answer),
+            Err(cancelled) => tokio::time::timeout(CANCEL_GRACE, request)
+                .await
+                .map_err(|_| cancelled),
+        }
+    }
+
     /// Forgets an ended job on its endpoint (`DELETE` of a finished job), so
     /// it no longer counts against the jobs brain holds for this caller; a
     /// job left held stays counted until brain's result time to live runs out,
@@ -414,11 +435,14 @@ impl Api<'_> {
             let mut refusal = None;
             for offset in 0..urls.len() {
                 let url = &urls[(first + offset) % urls.len()];
+                if self.cancelled() {
+                    return Err(JobError::Cancelled(None));
+                }
                 // brain answers once the run is placed or refused, which can
                 // take its whole admission deadline: no total timeout, the
                 // caller's cancel instead.
                 let sent = self
-                    .unless_cancelled(
+                    .answered_despite_cancel(
                         self.client
                             .post(format!("{url}/jobs"))
                             .bearer_auth(self.key)
@@ -701,91 +725,5 @@ fn bounded(text: &str) -> String {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn events_are_assembled_across_chunks_and_keep_alives_are_ignored() {
-        let mut parser = EventParser::default();
-        assert!(parser.feed(b": keep-alive\n\nid: 1\nevent: fra").is_empty());
-        let events = parser.feed(b"me\ndata: {\"step\":1}\n\nid: 2\r\nevent: done\r\ndata: {\"status\":\"succeeded\"}\r\n\r\n");
-        assert_eq!(
-            events,
-            vec![
-                Event {
-                    id: Some(1),
-                    name: "frame".into(),
-                    data: "{\"step\":1}".into()
-                },
-                Event {
-                    id: Some(2),
-                    name: "done".into(),
-                    data: "{\"status\":\"succeeded\"}".into()
-                },
-            ]
-        );
-    }
-
-    #[test]
-    fn a_done_event_decides_how_the_job_ended() {
-        let (frames, _kept) = channel();
-        let done = |status: &str, error: &str| {
-            handle(
-                &Event {
-                    id: Some(9),
-                    name: "done".into(),
-                    data: format!(
-                        "{{\"status\":\"{status}\",\"error\":{{\"message\":\"{error}\"}}}}"
-                    ),
-                },
-                &frames,
-            )
-        };
-        assert_eq!(done("succeeded", ""), Some(Ended::Succeeded));
-        assert_eq!(done("cancelled", ""), Some(Ended::Cancelled));
-        assert_eq!(
-            done("failed", "no room"),
-            Some(Ended::Failed("brain answered: no room".into()))
-        );
-    }
-
-    #[test]
-    fn brains_reason_reaches_the_caller_bounded_and_with_its_status() {
-        let (frames, _kept) = channel();
-        let failed = |error: serde_json::Value| {
-            let data = serde_json::json!({"status": "failed", "error": error}).to_string();
-            match handle(
-                &Event {
-                    id: Some(1),
-                    name: "done".into(),
-                    data,
-                },
-                &frames,
-            ) {
-                Some(Ended::Failed(why)) => why,
-                other => panic!("{other:?}"),
-            }
-        };
-        let why = failed(serde_json::json!({
-            "message": "ChatFineTune: selecting on the monitoring loss needs eval_every > 0",
-            "code": 400
-        }));
-        assert_eq!(
-            why,
-            "brain answered 400: ChatFineTune: selecting on the monitoring loss needs eval_every > 0"
-        );
-        // Untrusted text: control characters become spaces, the length is bounded.
-        let why = failed(
-            serde_json::json!({"message": format!("a\u{1b}[2Jb\n{}", "x".repeat(5000)), "code": 500}),
-        );
-        assert!(why.starts_with("brain answered 500: a [2Jb "), "{why}");
-        assert!(why.chars().count() <= REASON_CHARS + 32, "{}", why.len());
-        assert!(why.ends_with("..."), "a cut reason says so");
-        assert!(!why.chars().any(char::is_control));
-        assert_eq!(failed(serde_json::json!({})), "brain gave no reason");
-        assert_eq!(
-            message_of(r#"{"error":{"message":"no room\u0007","code":429}}"#),
-            "brain answered 429: no room"
-        );
-    }
-}
+#[path = "job_tests.rs"]
+mod tests;
