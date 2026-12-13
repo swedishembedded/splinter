@@ -35,6 +35,9 @@ struct ScriptedLauncher {
     handed_over: Mutex<Vec<PathBuf>>,
     /// The launcher cannot be asked whether it holds an attempt.
     unreachable: std::sync::atomic::AtomicBool,
+    /// Attempts another controller has claimed and is launching: `launch`
+    /// refuses them as already launched.
+    claimed: Mutex<Vec<PathBuf>>,
 }
 
 impl ScriptedLauncher {
@@ -66,6 +69,12 @@ impl JobLauncher for ScriptedLauncher {
     }
 
     fn launch(&self, spec: &JobSpec, attempt: u32, dir: &Path) -> Result<Launch, JobError> {
+        if self.claimed.lock().unwrap().iter().any(|d| d == dir) {
+            return Err(JobError::AlreadyLaunched {
+                dir: dir.to_path_buf(),
+                attempt,
+            });
+        }
         std::fs::create_dir_all(dir).map_err(|source| JobError::Io {
             context: "creating the attempt".into(),
             source,
@@ -688,4 +697,39 @@ fn a_job_whose_workers_are_gone_without_an_exit_code_is_lost_not_completed() {
     let updated = controller.reconcile().unwrap();
     assert_eq!(updated[0].state, JobState::Lost);
     assert_ne!(updated[0].state, JobState::Completed);
+}
+
+#[test]
+fn an_attempt_another_controller_is_launching_is_left_to_it_not_recorded_failed() {
+    let (_state, workspace) = workspace();
+    let launcher = ScriptedLauncher::default();
+    let clock = SystemClock;
+    let root = tempfile::tempdir().unwrap();
+    let controller = JobController::new(
+        &workspace,
+        &launcher,
+        root.path().to_path_buf(),
+        &clock,
+        "test",
+    );
+    let mut job = spec();
+    job.retry.attempts = 2;
+    let Submission::Launched(first) = controller.submit(&job).unwrap() else {
+        panic!("launched")
+    };
+    launcher.set_exit(Path::new(first.launch.as_ref().unwrap()), 1);
+    let ready = controller.reconcile().unwrap().remove(0);
+    assert_eq!(ready.state, JobState::Retrying);
+    // Another process claimed the next attempt and is starting it.
+    let second = root.path().join(job.digest().hex()).join("attempt-2");
+    launcher.claimed.lock().unwrap().push(second);
+    assert!(
+        controller.retry_ready().unwrap().is_empty(),
+        "an attempt another controller claimed was launched"
+    );
+    assert_eq!(
+        workspace.job(&job.digest()).unwrap().unwrap(),
+        ready,
+        "the record is left for the controller launching it"
+    );
 }

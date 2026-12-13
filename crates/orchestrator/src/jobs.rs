@@ -23,7 +23,7 @@ use std::path::{Path, PathBuf};
 use splinter_core::clock::Clock;
 use splinter_core::digest::Digest;
 use splinter_core::job::{JobSpec, JobState};
-use splinter_sandbox::job::{JobLauncher, JobOutcome, Launch, Observation};
+use splinter_sandbox::job::{JobError, JobLauncher, JobOutcome, Launch, Observation};
 use splinter_store::artifacts::ArtifactStore;
 use splinter_store::job_outputs::register_job_outputs;
 use splinter_store::jobs::{JobLease, JobRecord};
@@ -33,6 +33,10 @@ use crate::error::OrchestratorError;
 
 /// How long a controller's claim on a job lasts, unless it says otherwise.
 pub const DEFAULT_JOB_LEASE_SECS: u64 = 300;
+
+/// How often recording a launch is tried over a record another controller
+/// rewrote meanwhile.
+const RECORD_RETRIES: usize = 8;
 
 /// What a submission did.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -110,9 +114,7 @@ impl<'a> JobController<'a> {
             })?;
             return Ok(Submission::Existing(existing));
         };
-        Ok(Submission::Launched(
-            self.launch_attempt(spec, record, 1, now_unix)?,
-        ))
+        self.launch_attempt(spec, record, 1, now_unix)
     }
 
     /// Every submitted job's current record, in specification order.
@@ -210,8 +212,11 @@ impl<'a> JobController<'a> {
                 continue;
             }
             let attempt = record.attempt + 1;
-            let next = self.launch_attempt(&spec, record, attempt, now_unix)?;
-            retried.push(next);
+            if let Submission::Launched(next) =
+                self.launch_attempt(&spec, record, attempt, now_unix)?
+            {
+                retried.push(next);
+            }
         }
         Ok(retried)
     }
@@ -442,13 +447,21 @@ impl<'a> JobController<'a> {
     }
 
     /// Launch attempt `attempt` of `spec` and record it.
+    ///
+    /// The attempt directory is claimed exclusively before anything starts,
+    /// so an attempt another controller claimed first is left to it: the
+    /// record is returned as it stands, never marked failed for a launch
+    /// that is under way. Recording the launch is retried over a record
+    /// another controller rewrote meanwhile without moving the job to
+    /// another attempt (a reconciliation of the attempt that ended), since
+    /// no one else can launch the attempt this call claimed.
     fn launch_attempt(
         &self,
         spec: &JobSpec,
         record: JobRecord,
         attempt: u32,
         now_unix: u64,
-    ) -> Result<JobRecord, OrchestratorError> {
+    ) -> Result<Submission, OrchestratorError> {
         let dir = self.attempt_dir(&record.spec, attempt);
         // An attempt a crashed controller handed over before recording it is
         // adopted: launching it again would start a second set of workers.
@@ -457,36 +470,70 @@ impl<'a> JobController<'a> {
             Ok(None) => self.launcher.launch(spec, attempt, &dir),
             Err(error) => Err(error),
         };
-        let launch = launch.map_err(|error| {
+        let launch = match launch {
+            Ok(launch) => launch,
+            Err(JobError::AlreadyLaunched { .. }) => {
+                let current = self.workspace.job(&record.spec)?.unwrap_or(record);
+                return Ok(Submission::Existing(current));
+            }
+            Err(error) => return Err(self.launch_failed(&record, attempt, now_unix, &error)),
+        };
+        let mut previous = record;
+        for _ in 0..RECORD_RETRIES {
             let next = JobRecord {
-                state: JobState::Failed,
-                detail: Some(error.to_string()),
+                attempt,
+                state: JobState::Running,
+                launch: Some(dir.to_string_lossy().into_owned()),
+                detail: Some(format!("{} ranks launched", launch.world_size)),
+                exit_code: None,
                 updated_at: self.clock.utc_now(),
                 lease: Some(self.lease_at(now_unix)),
-                ..record.clone()
+                ..previous.clone()
             };
-            let recorded = match self.workspace.update_job(&record, &next) {
-                Ok(_) | Err(splinter_store::experiences::StoreError::PointerConflict { .. }) => {
-                    String::new()
+            match self.workspace.update_job(&previous, &next) {
+                Ok(recorded) => return Ok(Submission::Launched(recorded)),
+                Err(splinter_store::experiences::StoreError::PointerConflict { .. }) => {
+                    match self.workspace.job(&previous.spec)? {
+                        Some(current) if current.attempt == previous.attempt => previous = current,
+                        _ => break,
+                    }
                 }
-                Err(e) => format!(" (and its failure was not recorded: {e})"),
-            };
-            OrchestratorError::Refused(format!(
-                "job {} attempt {attempt}: {error}{recorded}",
-                record.spec.as_str()
-            ))
-        })?;
+                Err(other) => return Err(other.into()),
+            }
+        }
+        Err(OrchestratorError::Refused(format!(
+            "job {} attempt {attempt} was launched in {} but its record kept changing under another controller; `jobs reconcile` finds it there",
+            previous.spec.as_str(),
+            dir.display()
+        )))
+    }
+
+    /// Records that attempt `attempt` of `record` could not be launched, and
+    /// says why.
+    fn launch_failed(
+        &self,
+        record: &JobRecord,
+        attempt: u32,
+        now_unix: u64,
+        error: &JobError,
+    ) -> OrchestratorError {
         let next = JobRecord {
-            attempt,
-            state: JobState::Running,
-            launch: Some(dir.to_string_lossy().into_owned()),
-            detail: Some(format!("{} ranks launched", launch.world_size)),
-            exit_code: None,
+            state: JobState::Failed,
+            detail: Some(error.to_string()),
             updated_at: self.clock.utc_now(),
             lease: Some(self.lease_at(now_unix)),
             ..record.clone()
         };
-        Ok(self.workspace.update_job(&record, &next)?)
+        let recorded = match self.workspace.update_job(record, &next) {
+            Ok(_) | Err(splinter_store::experiences::StoreError::PointerConflict { .. }) => {
+                String::new()
+            }
+            Err(e) => format!(" (and its failure was not recorded: {e})"),
+        };
+        OrchestratorError::Refused(format!(
+            "job {} attempt {attempt}: {error}{recorded}",
+            record.spec.as_str()
+        ))
     }
 
     /// The launch of `record`'s attempt `attempt` under `dir` that the
