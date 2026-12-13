@@ -117,6 +117,54 @@ impl<'a> JobController<'a> {
         self.launch_attempt(spec, record, 1, now_unix)
     }
 
+    /// Launch the next attempt of the job `spec` names once none of its
+    /// workers can still run (it completed, failed, was cancelled, lost or
+    /// preempted), whatever its retry policy says: the caller has decided the
+    /// work must run again. A job that may still run, one another
+    /// controller holds under a live claim, or an attempt another controller
+    /// is launching already is returned as it stands, and nothing is
+    /// launched.
+    ///
+    /// # Errors
+    /// No job or no stored specification is named by `spec`, or the launch
+    /// failed.
+    pub fn relaunch(&self, spec: &Digest) -> Result<Submission, OrchestratorError> {
+        self.relaunch_at(spec, splinter_core::clock::unix_now())
+    }
+
+    /// [`Self::relaunch`], judging claims as of `now_unix`.
+    ///
+    /// # Errors
+    /// As [`Self::relaunch`].
+    pub fn relaunch_at(
+        &self,
+        spec: &Digest,
+        now_unix: u64,
+    ) -> Result<Submission, OrchestratorError> {
+        let record = self
+            .workspace
+            .job(spec)?
+            .ok_or_else(|| OrchestratorError::NotFound {
+                what: "job",
+                id: spec.as_str().to_owned(),
+            })?;
+        let may_run = matches!(
+            record.state,
+            JobState::Pending | JobState::Admitted | JobState::Running | JobState::Checkpointing
+        );
+        if may_run || !self.owns(&record, now_unix) {
+            return Ok(Submission::Existing(record));
+        }
+        let job = self.workspace.job_spec(spec)?.ok_or_else(|| {
+            OrchestratorError::Refused(format!(
+                "job {} has no stored specification to launch again",
+                spec.as_str()
+            ))
+        })?;
+        let attempt = record.attempt.saturating_add(1);
+        self.launch_attempt(&job, record, attempt, now_unix)
+    }
+
     /// Every submitted job's current record, in specification order.
     pub fn jobs(&self) -> Result<Vec<JobRecord>, OrchestratorError> {
         Ok(self.workspace.jobs()?)

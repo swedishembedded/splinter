@@ -700,6 +700,56 @@ fn a_job_whose_workers_are_gone_without_an_exit_code_is_lost_not_completed() {
 }
 
 #[test]
+fn a_job_that_ended_is_relaunched_as_its_next_attempt_and_a_live_one_is_not() {
+    let (_state, workspace) = workspace();
+    let launcher = ScriptedLauncher::default();
+    let clock = SystemClock;
+    let root = tempfile::tempdir().unwrap();
+    let controller = JobController::new(
+        &workspace,
+        &launcher,
+        root.path().to_path_buf(),
+        &clock,
+        "test",
+    );
+    let job = spec();
+    let Submission::Launched(first) = controller.submit(&job).unwrap() else {
+        panic!("launched")
+    };
+    // A live job is never launched beside itself.
+    let Submission::Existing(live) = controller.relaunch(&job.digest()).unwrap() else {
+        panic!("a running job was launched again")
+    };
+    assert_eq!(live, first);
+
+    // Its worker was killed: the attempt failed and its policy allows no retry.
+    launcher.set_exit(Path::new(first.launch.as_ref().unwrap()), 137);
+    assert_eq!(controller.reconcile().unwrap()[0].state, JobState::Failed);
+    let Submission::Launched(second) = controller.relaunch(&job.digest()).unwrap() else {
+        panic!("an ended job is relaunched")
+    };
+    assert_eq!(second.attempt, 2);
+    assert_eq!(second.state, JobState::Running);
+    let Submission::Existing(again) = controller.relaunch(&job.digest()).unwrap() else {
+        panic!("relaunched twice")
+    };
+    assert_eq!(again, second);
+    assert_eq!(launcher.launches.lock().unwrap().len(), 2);
+
+    // A job whose workers are gone with no exit is relaunched the same way.
+    launcher.set_finished(
+        Path::new(second.launch.as_ref().unwrap()),
+        JobOutcome::Lost,
+        None,
+    );
+    assert_eq!(controller.reconcile().unwrap()[0].state, JobState::Lost);
+    let Submission::Launched(third) = controller.relaunch(&job.digest()).unwrap() else {
+        panic!("a lost job is relaunched")
+    };
+    assert_eq!(third.attempt, 3);
+}
+
+#[test]
 fn an_attempt_another_controller_is_launching_is_left_to_it_not_recorded_failed() {
     let (_state, workspace) = workspace();
     let launcher = ScriptedLauncher::default();
