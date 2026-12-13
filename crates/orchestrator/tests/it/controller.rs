@@ -30,6 +30,11 @@ struct ScriptedLauncher {
     running: Mutex<HashMap<PathBuf, Vec<u32>>>,
     finished: Mutex<HashMap<PathBuf, (JobOutcome, Option<i32>)>>,
     launches: Mutex<Vec<PathBuf>>,
+    /// Attempts handed over to the scheduler by a controller that crashed
+    /// before it recorded them: `recover` finds them, `launch` never ran.
+    handed_over: Mutex<Vec<PathBuf>>,
+    /// The launcher cannot be asked whether it holds an attempt.
+    unreachable: std::sync::atomic::AtomicBool,
 }
 
 impl ScriptedLauncher {
@@ -40,6 +45,10 @@ impl ScriptedLauncher {
             JobOutcome::Failed
         };
         self.set_finished(dir, outcome, Some(code));
+    }
+
+    fn hand_over(&self, dir: &Path) {
+        self.handed_over.lock().unwrap().push(dir.to_path_buf());
     }
 
     fn set_finished(&self, dir: &Path, outcome: JobOutcome, exit_code: Option<i32>) {
@@ -102,6 +111,33 @@ impl JobLauncher for ScriptedLauncher {
     fn stop(&self, launch: &Launch, _rank: Option<u32>) -> Result<(), JobError> {
         self.running.lock().unwrap().remove(&launch.dir);
         Ok(())
+    }
+
+    fn recover(
+        &self,
+        spec: &JobSpec,
+        attempt: u32,
+        dir: &Path,
+    ) -> Result<Option<Launch>, JobError> {
+        if self.unreachable.load(std::sync::atomic::Ordering::SeqCst) {
+            return Err(JobError::Unsupported {
+                action: "be asked about an attempt".into(),
+            });
+        }
+        if !self.handed_over.lock().unwrap().iter().any(|d| d == dir) {
+            return Ok(None);
+        }
+        self.running
+            .lock()
+            .unwrap()
+            .insert(dir.to_path_buf(), vec![7]);
+        Ok(Some(Launch {
+            digest: spec.digest(),
+            attempt,
+            world_size: spec.workers.world_size(),
+            pids: Vec::new(),
+            dir: dir.to_path_buf(),
+        }))
     }
 }
 
@@ -168,6 +204,123 @@ fn a_clean_exit_completes_the_job_and_a_failed_one_retries() {
     let updated = controller.reconcile().unwrap();
     assert_eq!(updated[0].state, JobState::Completed);
     assert!(workspace.jobs_needing_reconciliation().unwrap().is_empty());
+}
+
+#[test]
+fn a_job_handed_over_before_the_controller_crashed_is_adopted_not_launched_again() {
+    let (_state, workspace) = workspace();
+    let launcher = ScriptedLauncher::default();
+    let clock = SystemClock;
+    let root = tempfile::tempdir().unwrap();
+    let job = spec();
+    // The record a controller leaves when it crashes after handing the first
+    // attempt to the scheduler and before recording the launch.
+    workspace
+        .submit_job(
+            &job,
+            launcher.name(),
+            &splinter_core::clock::utc_now(),
+            None,
+        )
+        .unwrap()
+        .unwrap();
+    let dir = root.path().join(job.digest().hex()).join("attempt-1");
+    launcher.hand_over(&dir);
+
+    let controller = JobController::new(
+        &workspace,
+        &launcher,
+        root.path().to_path_buf(),
+        &clock,
+        "test",
+    );
+    let updated = controller.reconcile().unwrap();
+    assert_eq!(updated.len(), 1);
+    assert_eq!(updated[0].state, JobState::Running);
+    assert_eq!(
+        updated[0].launch.as_deref(),
+        Some(dir.to_string_lossy().as_ref())
+    );
+    assert!(launcher.launches.lock().unwrap().is_empty());
+}
+
+#[test]
+fn a_launcher_that_cannot_be_asked_leaves_the_job_as_it_was() {
+    let (_state, workspace) = workspace();
+    let launcher = ScriptedLauncher::default();
+    let clock = SystemClock;
+    let root = tempfile::tempdir().unwrap();
+    let job = spec();
+    let pending = workspace
+        .submit_job(
+            &job,
+            launcher.name(),
+            &splinter_core::clock::utc_now(),
+            None,
+        )
+        .unwrap()
+        .unwrap();
+    let mut other = spec();
+    other.wall_clock_seconds = 60;
+    let controller = JobController::new(
+        &workspace,
+        &launcher,
+        root.path().to_path_buf(),
+        &clock,
+        "test",
+    );
+    let Submission::Launched(_) = controller.submit(&other).unwrap() else {
+        panic!("launched")
+    };
+    launcher
+        .unreachable
+        .store(true, std::sync::atomic::Ordering::SeqCst);
+
+    // The other job is still reconciled; this one is not called lost.
+    let updated = controller.reconcile().unwrap();
+    let mine = updated.iter().find(|r| r.spec == pending.spec).unwrap();
+    assert_eq!(mine.state, pending.state);
+    assert!(
+        mine.detail
+            .as_deref()
+            .unwrap_or("")
+            .contains("cannot be asked about an attempt"),
+        "{mine:?}"
+    );
+    assert_eq!(updated.len(), 2);
+}
+
+#[test]
+fn a_retry_handed_over_before_the_controller_crashed_is_adopted_not_launched_again() {
+    let (_state, workspace) = workspace();
+    let launcher = ScriptedLauncher::default();
+    let clock = SystemClock;
+    let root = tempfile::tempdir().unwrap();
+    let controller = JobController::new(
+        &workspace,
+        &launcher,
+        root.path().to_path_buf(),
+        &clock,
+        "test",
+    );
+    let mut job = spec();
+    job.retry.attempts = 2;
+    let Submission::Launched(record) = controller.submit(&job).unwrap() else {
+        panic!("launched")
+    };
+    launcher.set_exit(Path::new(record.launch.as_ref().unwrap()), 3);
+    controller.reconcile().unwrap();
+    let second = root.path().join(job.digest().hex()).join("attempt-2");
+    launcher.hand_over(&second);
+
+    let retried = controller.retry_ready().unwrap();
+    assert_eq!(retried[0].attempt, 2);
+    assert_eq!(retried[0].state, JobState::Running);
+    assert_eq!(
+        retried[0].launch.as_deref(),
+        Some(second.to_string_lossy().as_ref())
+    );
+    assert_eq!(launcher.launches.lock().unwrap().len(), 1);
 }
 
 /// The state one reconcile gives a job whose launcher reports `outcome`.

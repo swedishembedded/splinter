@@ -223,37 +223,61 @@ impl<'a> JobController<'a> {
         record: &JobRecord,
         now_unix: u64,
     ) -> Result<Option<JobRecord>, OrchestratorError> {
-        let state = match &record.launch {
+        // A record without a launch, or a launch directory without a launch
+        // record, may be an attempt a crashed controller handed over before
+        // recording it: the launcher is asked to find it before it is lost.
+        let dir = record.launch.as_ref().map_or_else(
+            || self.attempt_dir(&record.spec, record.attempt),
+            PathBuf::from,
+        );
+        let launch = match Launch::open(&dir).map_err(|error| {
+            OrchestratorError::Refused(format!("job {}: {error}", record.spec.as_str()))
+        })? {
+            Some(launch) => Some(launch),
+            // A launcher that cannot say leaves the job as it stands, with
+            // why: calling it lost could abandon a job that runs.
+            None => match self.recovered(record, record.attempt, &dir) {
+                Ok(launch) => launch,
+                Err(why) => {
+                    return Ok(Some(JobRecord {
+                        detail: Some(why.to_string()),
+                        updated_at: self.clock.utc_now(),
+                        lease: Some(self.lease_at(now_unix)),
+                        ..record.clone()
+                    }))
+                }
+            },
+        };
+        let launched = match launch {
+            Some(_) => Some(dir.to_string_lossy().into_owned()),
+            None => record.launch.clone(),
+        };
+        let state = match launch {
             None => (
                 JobState::Lost,
-                Some("no launch was started for this job".to_string()),
+                Some(match &record.launch {
+                    None => "no launch was started for this job".to_string(),
+                    Some(dir) => format!("{dir} holds no launch record"),
+                }),
                 record.exit_code,
             ),
-            Some(dir) => match Launch::open(Path::new(dir)).map_err(|error| {
-                OrchestratorError::Refused(format!("job {}: {error}", record.spec.as_str()))
-            })? {
-                None => (
-                    JobState::Lost,
-                    Some(format!("{dir} holds no launch record")),
+            Some(launch) => match self.launcher.observe(&launch) {
+                Observation::Running { ranks_alive } => (
+                    JobState::Running,
+                    Some(format!(
+                        "{} of {} ranks alive",
+                        ranks_alive.len(),
+                        launch.world_size
+                    )),
                     record.exit_code,
                 ),
-                Some(launch) => match self.launcher.observe(&launch) {
-                    Observation::Running { ranks_alive } => (
-                        JobState::Running,
-                        Some(format!(
-                            "{} of {} ranks alive",
-                            ranks_alive.len(),
-                            launch.world_size
-                        )),
-                        record.exit_code,
-                    ),
-                    Observation::Finished { outcome, exit_code } => {
-                        self.finished(record, &launch, outcome, exit_code)?
-                    }
-                },
+                Observation::Finished { outcome, exit_code } => {
+                    self.finished(record, &launch, outcome, exit_code)?
+                }
             },
         };
         Ok(Some(JobRecord {
+            launch: launched,
             state: state.0,
             detail: state.1,
             exit_code: state.2,
@@ -426,7 +450,14 @@ impl<'a> JobController<'a> {
         now_unix: u64,
     ) -> Result<JobRecord, OrchestratorError> {
         let dir = self.attempt_dir(&record.spec, attempt);
-        let launch = self.launcher.launch(spec, attempt, &dir).map_err(|error| {
+        // An attempt a crashed controller handed over before recording it is
+        // adopted: launching it again would start a second set of workers.
+        let launch = match self.launcher.recover(spec, attempt, &dir) {
+            Ok(Some(launch)) => Ok(launch),
+            Ok(None) => self.launcher.launch(spec, attempt, &dir),
+            Err(error) => Err(error),
+        };
+        let launch = launch.map_err(|error| {
             let next = JobRecord {
                 state: JobState::Failed,
                 detail: Some(error.to_string()),
@@ -456,6 +487,22 @@ impl<'a> JobController<'a> {
             ..record.clone()
         };
         Ok(self.workspace.update_job(&record, &next)?)
+    }
+
+    /// The launch of `record`'s attempt `attempt` under `dir` that the
+    /// launcher finds although no launch record was written.
+    fn recovered(
+        &self,
+        record: &JobRecord,
+        attempt: u32,
+        dir: &Path,
+    ) -> Result<Option<Launch>, OrchestratorError> {
+        let Some(spec) = self.workspace.job_spec(&record.spec)? else {
+            return Ok(None);
+        };
+        self.launcher.recover(&spec, attempt, dir).map_err(|error| {
+            OrchestratorError::Refused(format!("job {}: {error}", record.spec.as_str()))
+        })
     }
 
     fn attempt_dir(&self, spec: &Digest, attempt: u32) -> PathBuf {

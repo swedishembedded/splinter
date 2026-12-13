@@ -387,6 +387,41 @@ pub trait JobLauncher: Send + Sync {
     /// Stop the job, or one of its workers when a rank crash is being
     /// simulated.
     fn stop(&self, launch: &Launch, rank: Option<u32>) -> Result<(), JobError>;
+
+    /// The launch of attempt `attempt` of `spec` under `dir` that was started
+    /// but never recorded: the launcher crashed after the attempt was claimed
+    /// and its workers handed over, before the launch record was written.
+    /// When the launcher finds the job again it records the launch and
+    /// returns it; `None` means it holds nothing to find (the attempt was not
+    /// claimed for this specification and attempt, or the job is not known).
+    /// Nothing is ever started again. A launcher that cannot look a job up
+    /// answers `None`.
+    ///
+    /// # Errors
+    /// The launcher could not be asked, or its answer names more than one job.
+    fn recover(
+        &self,
+        spec: &JobSpec,
+        attempt: u32,
+        dir: &Path,
+    ) -> Result<Option<Launch>, JobError> {
+        let _ = (spec, attempt, dir);
+        Ok(None)
+    }
+}
+
+/// Whether `dir` holds the claim of attempt `attempt` of `spec`
+/// ([`claim_attempt`]'s intent file).
+fn claimed_for(spec: &JobSpec, attempt: u32, dir: &Path) -> Result<bool, JobError> {
+    let path = dir.join(INTENT_FILE);
+    let text = match fs::read_to_string(&path) {
+        Ok(text) => text,
+        Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(false),
+        Err(e) => return Err(JobError::io(format!("reading {}", path.display()), e)),
+    };
+    let mut lines = text.lines();
+    Ok(lines.next() == Some(spec.digest().as_str())
+        && lines.next() == Some(attempt.to_string().as_str()))
 }
 
 /// Start every rank of a job on this machine and watch them.

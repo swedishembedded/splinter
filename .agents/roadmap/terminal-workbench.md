@@ -9,7 +9,19 @@ Scope: the project a researcher opens with `splinter` in a task repository - eve
 
 Designed 2026-12-13 from a cross-project plan, a critique of it against the
 sources, and a study of a terminal monitor whose interaction model this one
-follows. Nothing is built yet. Decisions:
+follows.
+
+Built: **TW-3, a job handed over before its controller crashed is adopted,
+never launched again.** `JobLauncher::recover` finds the launch of a claimed
+attempt whose launch record was never written; the Slurm launcher submits each
+attempt under a name of its own (`splinter-<spec>-a<attempt>`) and finds it
+with `squeue --name`, refusing to guess between two. The job controller asks
+before it marks such a job lost and before it launches a retry
+(`crates/sandbox/tests/it/slurm.rs`, `crates/orchestrator/tests/it/controller.rs`).
+A job that ended while no controller watched is not listed by `squeue` and
+stays lost.
+
+Decisions:
 
 - **The project is the task repository**, the working directory `init`
   writes (`recipes/`, `collections/`, `environments/`, `reviews/`). A small
@@ -88,19 +100,11 @@ In order; each is usable on its own.
   directory gone. Each case: no committed stage repeated, no duplicate
   external job, a changed recipe refused with a fork offered. Runs with the
   stand-in scheduler programs and the stub worker and trainer.
-- **TW-3 Slurm submission found again after a crash.** The job id is written
-  only after `sbatch` returns (`crates/sandbox/src/job_slurm.rs`), so a crash
-  between the two leaves no handle. Before launching an attempt whose launch
-  directory exists without an id, look the job up by its deterministic name
-  (`squeue` for queued and running, `sacct` for finished); the name carries
-  the attempt as well as the specification digest, so retries are told
-  apart. An answer the scheduler cannot give marks the attempt unknown,
-  never resubmitted.
 - **TW-4 Training progress kept with the run.** Brain's progress frames are
   read in `splinter-model` and printed only, so a terminal that reconnects
   cannot draw a run's loss curve. The training stage appends each frame to
-  its working directory as JSON lines, committed with the product; a frame
-  without a loss records none instead of `NaN`.
+  its working directory as JSON lines, as brain sent it (a loss brain could
+  not represent stays `null`), committed with the product.
 - **TW-5 Query verbs.** Paginated, bounded, typed reads through the SDK,
   each with a CLI verb and `--yaml`: project snapshot, runs, a run's stages
   with their states and reuse origin, trials (by page, filtered), one trial

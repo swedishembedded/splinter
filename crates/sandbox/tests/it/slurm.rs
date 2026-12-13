@@ -399,3 +399,106 @@ fn unreadable_sbatch_output_is_an_error() {
     );
     assert!(message.contains("Submitted batch job 77"), "{message}");
 }
+
+/// The job name the batch script of the last submission carried.
+fn submitted_job_name(fixture: &Fixture) -> String {
+    let script = fixture.read("script");
+    script
+        .lines()
+        .find_map(|line| line.strip_prefix("#SBATCH --job-name="))
+        .unwrap()
+        .to_string()
+}
+
+/// What a crash between `sbatch` accepting the job and the launcher recording
+/// its id leaves: the claimed attempt, and neither the id nor the launch.
+fn cut_off_after_submission(
+    fixture: &Fixture,
+    spec: &JobSpec,
+    attempt: u32,
+    name: &str,
+) -> PathBuf {
+    let dir = fixture.attempt_dir(name);
+    fixture.launcher().launch(spec, attempt, &dir).unwrap();
+    std::fs::remove_file(dir.join("launch.json")).unwrap();
+    std::fs::remove_file(dir.join("scheduler.job")).unwrap();
+    dir
+}
+
+#[test]
+fn each_attempt_is_submitted_under_a_name_of_its_own() {
+    let fixture = Fixture::new();
+    let spec = distributed_spec();
+    fixture
+        .launcher()
+        .launch(&spec, 1, &fixture.attempt_dir("first"))
+        .unwrap();
+    let first = submitted_job_name(&fixture);
+    fixture
+        .launcher()
+        .launch(&spec, 2, &fixture.attempt_dir("second"))
+        .unwrap();
+    let second = submitted_job_name(&fixture);
+    assert_ne!(first, second);
+    assert!(first.starts_with("splinter-"), "{first}");
+}
+
+#[test]
+fn an_attempt_cut_off_before_its_job_id_was_recorded_is_found_by_its_name() {
+    let fixture = Fixture::new();
+    let launcher = fixture.launcher();
+    let spec = distributed_spec();
+    let dir = cut_off_after_submission(&fixture, &spec, 2, "cut-off");
+    let name = submitted_job_name(&fixture);
+    fixture.write("squeue.state", "77\n");
+
+    let launch = launcher.recover(&spec, 2, &dir).unwrap().unwrap();
+    assert_eq!(launch.attempt, 2);
+    assert_eq!(launcher.job_id(&launch).unwrap(), "77");
+    assert_eq!(Launch::open(&dir).unwrap(), Some(launch));
+    let arguments: Vec<String> = fixture
+        .read("squeue.args")
+        .lines()
+        .map(str::to_string)
+        .collect();
+    assert_eq!(arguments, ["-h", "--name", name.as_str(), "-o", "%i"]);
+    // Finding it again submitted nothing.
+    assert_eq!(fixture.read("sbatch.calls").lines().count(), 1);
+}
+
+#[test]
+fn a_cut_off_attempt_the_scheduler_does_not_list_stays_unlaunched() {
+    let fixture = Fixture::new();
+    let spec = distributed_spec();
+    let dir = cut_off_after_submission(&fixture, &spec, 1, "unlisted");
+    fixture.write("squeue.state", "");
+
+    assert_eq!(fixture.launcher().recover(&spec, 1, &dir).unwrap(), None);
+    assert_eq!(Launch::open(&dir).unwrap(), None);
+    assert_eq!(fixture.read("sbatch.calls").lines().count(), 1);
+}
+
+#[test]
+fn two_jobs_under_one_attempt_name_are_not_a_guess() {
+    let fixture = Fixture::new();
+    let spec = distributed_spec();
+    let dir = cut_off_after_submission(&fixture, &spec, 1, "ambiguous");
+    fixture.write("squeue.state", "77\n78\n");
+
+    let error = fixture.launcher().recover(&spec, 1, &dir).unwrap_err();
+    assert!(error.to_string().contains("77"), "{error}");
+    assert_eq!(Launch::open(&dir).unwrap(), None);
+}
+
+#[test]
+fn an_attempt_claimed_for_another_specification_is_not_adopted() {
+    let fixture = Fixture::new();
+    let spec = distributed_spec();
+    let dir = cut_off_after_submission(&fixture, &spec, 1, "other");
+    fixture.write("squeue.state", "77\n");
+
+    let other = JobSpec::single(vec!["true".into()]);
+    assert_eq!(fixture.launcher().recover(&other, 1, &dir).unwrap(), None);
+    assert_eq!(fixture.launcher().recover(&spec, 2, &dir).unwrap(), None);
+    assert_eq!(Launch::open(&dir).unwrap(), None);
+}

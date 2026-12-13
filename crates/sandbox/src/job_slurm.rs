@@ -27,7 +27,10 @@ use splinter_core::job::JobSpec;
 
 use crate::step::shell_word;
 
-use super::{claim_attempt, write_launch, JobError, JobLauncher, JobOutcome, Launch, Observation};
+use super::{
+    claim_attempt, claimed_for, write_launch, JobError, JobLauncher, JobOutcome, Launch,
+    Observation,
+};
 
 /// The batch script written into the launch directory.
 const SCRIPT_FILE: &str = "job.sbatch";
@@ -195,6 +198,27 @@ impl SlurmLauncher {
         SlurmState::parse(state)
     }
 
+    /// The scheduler job submitted under `name`, when it lists one.
+    fn job_named(&self, name: &str) -> Result<Option<String>, JobError> {
+        let arguments = [
+            OsStr::new("-h"),
+            OsStr::new("--name"),
+            OsStr::new(name),
+            OsStr::new("-o"),
+            OsStr::new("%i"),
+        ];
+        let output = run(&self.squeue, "squeue", &arguments, None)?;
+        let ids: Vec<&str> = output.split_whitespace().collect();
+        match ids.as_slice() {
+            [] => Ok(None),
+            [id] if id.bytes().all(|byte| byte.is_ascii_digit()) => Ok(Some((*id).to_string())),
+            _ => Err(JobError::Unparseable {
+                what: format!("squeue --name {name}"),
+                output: output.trim().to_string(),
+            }),
+        }
+    }
+
     fn cancel(&self, job_id: &str) -> Result<(), JobError> {
         run(&self.scancel, "scancel", &[OsStr::new(job_id)], None).map(|_| ())
     }
@@ -210,7 +234,7 @@ impl JobLauncher for SlurmLauncher {
         // the plan's coordinator is the loopback, for a one-node job.
         claim_attempt(spec, attempt, dir, super::plan::LOOPBACK)?;
         let script = dir.join(SCRIPT_FILE);
-        fs::write(&script, batch_script(spec))
+        fs::write(&script, batch_script(spec, attempt))
             .map_err(|e| JobError::io(format!("writing {}", script.display()), e))?;
 
         let mut arguments: Vec<OsString> = self.sbatch_args.iter().map(OsString::from).collect();
@@ -244,6 +268,39 @@ impl JobLauncher for SlurmLauncher {
             };
         }
         Ok(launch)
+    }
+
+    /// An attempt cut off between `sbatch` accepting its job and the job id
+    /// being recorded is found by the name its batch script carried, which
+    /// no other attempt shares. `squeue` lists only jobs that are pending or
+    /// running, so a job that already ended is not found and the attempt
+    /// stays unlaunched; it is never submitted again.
+    fn recover(
+        &self,
+        spec: &JobSpec,
+        attempt: u32,
+        dir: &Path,
+    ) -> Result<Option<Launch>, JobError> {
+        if let Some(launch) = Launch::open(dir)? {
+            return Ok(Some(launch));
+        }
+        if !claimed_for(spec, attempt, dir)? {
+            return Ok(None);
+        }
+        let Some(job_id) = self.job_named(&job_name(spec, attempt))? else {
+            return Ok(None);
+        };
+        let launch = Launch {
+            digest: spec.digest(),
+            attempt,
+            world_size: spec.workers.world_size(),
+            pids: Vec::new(),
+            dir: dir.to_path_buf(),
+        };
+        fs::write(dir.join(SCHEDULER_JOB_FILE), format!("{job_id}\n"))
+            .map_err(|e| JobError::io(format!("recording job {job_id} in {}", dir.display()), e))?;
+        write_launch(&launch)?;
+        Ok(Some(launch))
     }
 
     fn observe(&self, launch: &Launch) -> Observation {
@@ -312,9 +369,9 @@ fn run(
 }
 
 /// The batch script that runs one task per rank of `spec`.
-fn batch_script(spec: &JobSpec) -> String {
+fn batch_script(spec: &JobSpec, attempt: u32) -> String {
     let mut script = String::from("#!/bin/sh\n");
-    script.push_str(&format!("#SBATCH --job-name={}\n", job_name(spec)));
+    script.push_str(&format!("#SBATCH --job-name={}\n", job_name(spec, attempt)));
     script.push_str(&format!("#SBATCH --nodes={}\n", spec.workers.nodes));
     script.push_str(&format!(
         "#SBATCH --ntasks-per-node={}\n",
@@ -338,16 +395,17 @@ fn batch_script(spec: &JobSpec) -> String {
     script
 }
 
-/// A job name that is the same for the same specification and valid in a
-/// batch system.
-fn job_name(spec: &JobSpec) -> String {
+/// A job name that is the same for the same specification and attempt, and
+/// differs between attempts, valid in a batch system: what finds an attempt's
+/// job again when its id was never recorded.
+fn job_name(spec: &JobSpec, attempt: u32) -> String {
     let digest = spec.digest();
     let hex = digest
         .as_str()
         .rsplit(':')
         .next()
         .unwrap_or(digest.as_str());
-    format!("splinter-{}", &hex[..hex.len().min(12)])
+    format!("splinter-{}-a{attempt}", &hex[..hex.len().min(12)])
 }
 
 /// A wall clock in the scheduler's `[days-]hours:minutes:seconds` form.
