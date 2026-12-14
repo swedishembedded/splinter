@@ -135,6 +135,16 @@ pub struct Decision {
     pub at: String,
 }
 
+/// Whether a proposing call keeps what it finds, or only says what it
+/// would propose.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Keep {
+    /// Copy and record each proposal.
+    Record,
+    /// Copy and record nothing: what a form shows before it imports.
+    Preview,
+}
+
 /// A task that was not proposed, and why.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 pub struct Refused {
@@ -202,11 +212,16 @@ pub struct Admitted {
 
 /// Proposes every task under each of `dirs` (a Harbor task folder, a
 /// manifest, or a directory holding them), each by its path relative to
-/// the directory it was found under (a folder given itself, by its name).
+/// the directory it was found under (a folder given itself, by its name);
+/// with [`Keep::Preview`], nothing is kept.
 ///
 /// # Errors
 /// A directory cannot be read, or a record or copy cannot be written.
-pub fn propose_directories(project: &Path, dirs: &[PathBuf]) -> Result<Proposed, AuthoringError> {
+pub fn propose_directories(
+    project: &Path,
+    dirs: &[PathBuf],
+    keep: Keep,
+) -> Result<Proposed, AuthoringError> {
     let mut found = Vec::new();
     for dir in dirs {
         let origin = Origin::Directory {
@@ -234,17 +249,23 @@ pub fn propose_directories(project: &Path, dirs: &[PathBuf]) -> Result<Proposed,
             }
         }
     }
-    propose(project, found)
+    propose(project, found, keep)
 }
 
 /// Proposes every task the committed product of the stage `stage` of the
 /// run in `run` holds (a generator's Harbor task folders or manifests,
-/// below its split directories), each by its id in the product.
+/// below its split directories), each by its id in the product; with
+/// [`Keep::Preview`], nothing is kept.
 ///
 /// # Errors
 /// The stage has no committed product, or a record or copy cannot be
 /// written.
-pub fn propose_stage(project: &Path, run: &Path, stage: &str) -> Result<Proposed, AuthoringError> {
+pub fn propose_stage(
+    project: &Path,
+    run: &Path,
+    stage: &str,
+    keep: Keep,
+) -> Result<Proposed, AuthoringError> {
     let view = run.join(stage);
     if !committed(run, stage) || !view.is_dir() {
         return Err(AuthoringError::Missing(format!(
@@ -260,7 +281,7 @@ pub fn propose_stage(project: &Path, run: &Path, stage: &str) -> Result<Proposed
         .into_iter()
         .map(|source| (source, origin.clone()))
         .collect();
-    propose(project, found)
+    propose(project, found, keep)
 }
 
 /// Whether the stage `stage` of the run in `run` committed its product, as
@@ -449,7 +470,11 @@ pub fn copy_path(project: &Path, proposal: &Proposal) -> PathBuf {
 }
 
 /// Reads, copies and records each found task.
-fn propose(project: &Path, found: Vec<(TaskSource, Origin)>) -> Result<Proposed, AuthoringError> {
+fn propose(
+    project: &Path,
+    found: Vec<(TaskSource, Origin)>,
+    keep: Keep,
+) -> Result<Proposed, AuthoringError> {
     let scratch = tempfile::tempdir().map_err(|e| AuthoringError::Io {
         path: std::env::temp_dir(),
         message: e.to_string(),
@@ -494,6 +519,11 @@ fn propose(project: &Path, found: Vec<(TaskSource, Origin)>) -> Result<Proposed,
             origin,
             at: splinter_core::clock::utc_now(),
         };
+        if keep == Keep::Preview {
+            known.insert(proposal.proposal.clone(), proposal.clone());
+            out.proposed.push(proposal);
+            continue;
+        }
         let copy = copy_path(project, &proposal);
         if !copy.exists() {
             if source.manifest {

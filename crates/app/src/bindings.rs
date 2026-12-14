@@ -75,6 +75,8 @@ pub enum Cmd {
     Validate,
     /// Run the marked tasks, else the selected one, from a form.
     RunTasks,
+    /// Import tasks as proposals, from a form.
+    ImportTasks,
     /// Runs: mark or unmark the selected run for a comparison.
     Mark,
     /// Compare the marked runs.
@@ -366,6 +368,12 @@ pub const BINDINGS: &[Binding] = &[
         Cmd::RunTasks,
         "Act",
         "Run the marked tasks, else the selected one: agent, model, attempts, plan (splinter tasks run)",
+    ),
+    b(
+        &[Key::ch('I')],
+        Cmd::ImportTasks,
+        "Act",
+        "Import tasks as proposals to admit or reject: directories or a run's stage (:import)",
     ),
     b(
         &[Key::ch('p')],

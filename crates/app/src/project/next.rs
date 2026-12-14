@@ -86,6 +86,21 @@ fn workflow(state: &State, id: &'static str, what: &'static str, name: &str) -> 
     row
 }
 
+/// The proposed tasks waiting for a decision, as a clause; nothing when
+/// none waits.
+fn waiting(inventory: &crate::model::Inventory) -> String {
+    let n = inventory
+        .proposals
+        .iter()
+        .filter(|p| p.standing == crate::model::ProposalStanding::Proposed)
+        .count();
+    if n == 0 {
+        String::new()
+    } else {
+        format!(", {n} proposed to admit or reject")
+    }
+}
+
 /// The overview's project lines.
 #[must_use]
 pub fn rows(state: &State, model: &Model) -> Vec<NextRow> {
@@ -95,7 +110,7 @@ pub fn rows(state: &State, model: &Model) -> Vec<NextRow> {
         Slot::Ready(i) | Slot::Stale(i, _) if i.tasks.is_empty() => row(
             "tasks",
             "Tasks",
-            "no task yet: create one, or import them".into(),
+            format!("no task yet: create one, or import them{}", waiting(i)),
             Tone::Warn,
         ),
         Slot::Ready(i) | Slot::Stale(i, _) => {
@@ -108,10 +123,11 @@ pub fn rows(state: &State, model: &Model) -> Vec<NextRow> {
                 "tasks",
                 "Tasks",
                 format!(
-                    "{} tasks in {} collection{}, {valid} valid (t shows them)",
+                    "{} tasks in {} collection{}, {valid} valid{} (t shows them)",
                     i.tasks.len(),
                     i.collections.len(),
-                    if i.collections.len() == 1 { "" } else { "s" }
+                    if i.collections.len() == 1 { "" } else { "s" },
+                    waiting(i)
                 ),
                 Tone::Plain,
             )
@@ -183,15 +199,17 @@ pub fn rows(state: &State, model: &Model) -> Vec<NextRow> {
             ),
             "`splinter tasks new ID --spec FILE` writes one",
         ),
-        NextRow {
-            disabled: Some(
-                "a Harbor task folder copied under a collection's root (tasks/) is a task of \
-                 the project; `splinter tasks harbor import DIR` imports folders into the state \
-                 root's task sets"
+        acting(
+            state,
+            row(
+                "import-tasks",
+                "Import tasks",
+                "Harbor task folders or a run's generated tasks, proposed to admit or reject (I)"
                     .into(),
+                Tone::Plain,
             ),
-            ..row("import-tasks", "Import tasks", String::new(), Tone::Dim)
-        },
+            "`splinter tasks import DIR...` proposes tasks",
+        ),
         workflow(
             state,
             "learn-sessions",

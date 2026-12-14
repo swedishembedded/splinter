@@ -14,7 +14,7 @@ use std::path::{Path, PathBuf};
 
 use splinter_factory::authoring::{self, AuthoringError, DEFAULT_COLLECTION};
 use splinter_factory::collection;
-use splinter_factory::task_proposals::{self, Origin, Standing};
+use splinter_factory::task_proposals::{self, Keep, Origin, Standing};
 
 fn project() -> tempfile::TempDir {
     let dir = tempfile::tempdir().unwrap();
@@ -64,8 +64,23 @@ fn harbor_tasks_are_proposed_inspected_then_admitted_or_rejected() {
     )
     .unwrap();
 
-    let found = task_proposals::propose_directories(project.path(), &[source.path().to_path_buf()])
-        .unwrap();
+    // Previewed first: what would be proposed, nothing kept.
+    let preview = task_proposals::propose_directories(
+        project.path(),
+        &[source.path().to_path_buf()],
+        Keep::Preview,
+    )
+    .unwrap();
+    assert_eq!((preview.proposed.len(), preview.refused.len()), (3, 1));
+    assert!(task_proposals::list(project.path()).unwrap().is_empty());
+    assert!(!project.path().join("records/proposals").exists());
+
+    let found = task_proposals::propose_directories(
+        project.path(),
+        &[source.path().to_path_buf()],
+        Keep::Record,
+    )
+    .unwrap();
     let mut ids: Vec<&str> = found.proposed.iter().map(|p| p.id.as_str()).collect();
     ids.sort_unstable();
     assert_eq!(ids, ["train/count", "train/sort", "train/upper"]);
@@ -87,8 +102,12 @@ fn harbor_tasks_are_proposed_inspected_then_admitted_or_rejected() {
 
     // Proposed again: the same proposals, nothing recorded twice; the copy
     // is the project's, so the source may go.
-    let again = task_proposals::propose_directories(project.path(), &[source.path().to_path_buf()])
-        .unwrap();
+    let again = task_proposals::propose_directories(
+        project.path(),
+        &[source.path().to_path_buf()],
+        Keep::Record,
+    )
+    .unwrap();
     assert!(again.proposed.is_empty());
     assert_eq!(again.known.len(), 3);
     drop(source);
@@ -188,8 +207,12 @@ fn harbor_tasks_are_proposed_inspected_then_admitted_or_rejected() {
     // A task of a collection already is not proposed again.
     let copy = tempfile::tempdir().unwrap();
     harbor(&copy.path().join("sort"), "sort", "text");
-    let refused =
-        task_proposals::propose_directories(project.path(), &[copy.path().join("sort")]).unwrap();
+    let refused = task_proposals::propose_directories(
+        project.path(),
+        &[copy.path().join("sort")],
+        Keep::Record,
+    )
+    .unwrap();
     assert!(refused.proposed.is_empty());
     assert!(
         refused.refused[0].reason.contains("train/001-sort"),
@@ -208,7 +231,7 @@ fn nothing_is_proposed_from_a_stage_without_a_committed_product() {
         manifest("Write done into out.txt."),
     )
     .unwrap();
-    let missing = task_proposals::propose_stage(project.path(), run.path(), "made");
+    let missing = task_proposals::propose_stage(project.path(), run.path(), "made", Keep::Record);
     assert!(
         matches!(missing, Err(AuthoringError::Missing(_))),
         "{missing:?}"

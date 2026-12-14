@@ -85,7 +85,16 @@ fn an_empty_project_opens_on_what_can_be_done_next() {
     let shown = splinter_app::project::next::rows(&s.state, &s.model);
     assert!(shown[1].state.contains("no task yet"), "{shown:?}");
     let import = shown.iter().find(|r| r.id == "import-tasks").unwrap();
-    assert!(import.disabled.is_some(), "{import:?}");
+    assert!(import.disabled.is_none(), "{import:?}");
+
+    // Import tasks: the import form.
+    let before = s.effects.len();
+    open(&mut s, "import-tasks");
+    assert_eq!(
+        requests(&s, before),
+        [Request::OpenDocument(DocumentKind::ImportTasks)]
+    );
+    s.keys(&[Key::plain(splinter_app::input::KeyCode::Esc)]);
 
     // Create a task: the new-task form.
     let before = s.effects.len();
@@ -123,12 +132,6 @@ fn an_empty_project_opens_on_what_can_be_done_next() {
         }]
     );
     s.keys(&[Key::plain(splinter_app::input::KeyCode::Esc)]);
-
-    // Import tasks says why it is not done here.
-    let before = s.effects.len();
-    open(&mut s, "import-tasks");
-    assert!(requests(&s, before).is_empty());
-    assert!(s.state.notice.as_ref().unwrap().text.contains("Harbor"));
 }
 
 #[test]
@@ -137,7 +140,8 @@ fn the_overview_leads_to_the_tasks_and_a_read_only_session_takes_no_next_step() 
     s.keys(&[Key::ch('0')]);
     let shown = splinter_app::project::next::rows(&s.state, &s.model);
     assert!(
-        shown[1].state.contains("3 tasks in 1 collection"),
+        shown[1].state.contains("3 tasks in 1 collection")
+            && shown[1].state.contains("1 proposed to admit or reject"),
         "{shown:?}"
     );
     assert!(shown[2].state.contains("3 trajectories"), "{shown:?}");

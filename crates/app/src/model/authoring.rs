@@ -92,6 +92,36 @@ pub struct TaskAttempt {
     pub interactive: bool,
 }
 
+/// Where a proposed task stands.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum ProposalStanding {
+    /// Waiting for a decision.
+    Proposed,
+    /// A task of a collection, as `COLLECTION:ID`.
+    Admitted(String),
+    /// Turned down, and why.
+    Rejected(String),
+}
+
+/// A task proposed to the project (imported or generated), before or after
+/// it was decided on.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ProposalRow {
+    /// Its digest, the hex of the digest a collection would pin.
+    pub proposal: String,
+    /// Its id where it was found, the id it is admitted under unless
+    /// another is given.
+    pub id: String,
+    /// Its family, when it states one.
+    pub family: Option<String>,
+    /// Where it came from, in words.
+    pub origin: String,
+    /// Where it stands.
+    pub standing: ProposalStanding,
+    /// Its copy, relative to the project.
+    pub path: String,
+}
+
 /// The project's inventory.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Inventory {
@@ -107,6 +137,11 @@ pub struct Inventory {
     pub awaiting_review: Reading<usize>,
     /// Runs whose attempts could not be read, and why.
     pub unread: Vec<(RunId, String)>,
+    /// The tasks proposed to the project, those waiting for a decision
+    /// first.
+    pub proposals: Vec<ProposalRow>,
+    /// Why the proposed tasks could not be read, when they could not.
+    pub proposals_unread: Option<String>,
 }
 
 impl Default for Inventory {
@@ -117,6 +152,8 @@ impl Default for Inventory {
             attempts: BTreeMap::new(),
             awaiting_review: Reading::Unmeasured,
             unread: Vec::new(),
+            proposals: Vec::new(),
+            proposals_unread: None,
         }
     }
 }

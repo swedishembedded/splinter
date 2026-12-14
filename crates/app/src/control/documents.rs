@@ -47,6 +47,25 @@ pub(super) fn open(config: &Config, kind: &DocumentKind) -> Outcome {
             fields: super::tasks::run_fields(),
             origin: "a run of the project's tasks, as `splinter tasks run` starts one".into(),
         },
+        DocumentKind::ImportTasks => Outcome::DocumentOpened {
+            kind: kind.clone(),
+            text: Ok(super::proposals::import_starter(root)),
+            fields: super::proposals::import_fields(),
+            origin: "tasks proposed to the project, as `splinter tasks import` proposes them"
+                .into(),
+        },
+        DocumentKind::TaskVariants { .. } => Outcome::DocumentOpened {
+            kind: kind.clone(),
+            text: Ok(super::proposals::variants_starter()),
+            fields: super::proposals::variants_fields(),
+            origin: "a run generating variants, as `splinter tasks vary` starts one".into(),
+        },
+        DocumentKind::Proposal { id, .. } => Outcome::DocumentOpened {
+            kind: kind.clone(),
+            text: Ok(super::proposals::decision_starter(id)),
+            fields: super::proposals::decision_fields(),
+            origin: "a decision recorded in records/task-proposal-decisions.jsonl".into(),
+        },
         DocumentKind::NewTask(_) => Outcome::DocumentOpened {
             kind: kind.clone(),
             text: Ok(super::tasks::starter()),
@@ -116,6 +135,11 @@ pub(super) fn check(config: &Config, kind: &DocumentKind, text: &str, generation
     let root = config.working_dir.as_path();
     let (problems, preview) = match kind {
         DocumentKind::TaskRun { .. } => super::tasks::run_check(config, text),
+        DocumentKind::ImportTasks => super::proposals::import_check(root, text),
+        DocumentKind::TaskVariants { task } => super::proposals::variants_check(config, task, text),
+        DocumentKind::Proposal { proposal, .. } => {
+            super::proposals::decision_check(root, proposal, text)
+        }
         DocumentKind::NewTask(reference) => {
             let (collection, id) = super::tasks::named(reference);
             super::tasks::check(root, collection, id, text, false)
@@ -152,8 +176,12 @@ pub(super) fn save(config: &Config, kind: &DocumentKind, text: &str) -> Result<O
     };
     match kind {
         // A run is started by the control that holds the controller.
-        DocumentKind::TaskRun { .. } => {
-            Err("a run of tasks is started as a detached job, not saved".into())
+        DocumentKind::TaskRun { .. } | DocumentKind::TaskVariants { .. } => {
+            Err("a run is started as a detached job, not saved".into())
+        }
+        DocumentKind::ImportTasks => written(super::proposals::import_save(root, text)?),
+        DocumentKind::Proposal { proposal, .. } => {
+            written(super::proposals::decision_save(root, proposal, text)?)
         }
         DocumentKind::NewTask(reference) => {
             let (collection, id) = super::tasks::named(reference);

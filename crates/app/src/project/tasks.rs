@@ -16,7 +16,9 @@ use super::tables::Spec;
 use super::{col, flex};
 use crate::filter::{Field, FieldKind, Unit};
 use crate::ids::{Pane, RowId};
-use crate::model::{Decision, Inventory, Model, TaskAttempt, TaskRow};
+use crate::model::{
+    Decision, Inventory, Model, ProposalRow, ProposalStanding, TaskAttempt, TaskRow,
+};
 use crate::state::State;
 
 const fn text(name: &'static str) -> Field {
@@ -160,6 +162,53 @@ pub const ATTEMPTS: Spec<TaskAttempt> = Spec {
         _ => None,
     },
 };
+
+fn proposal_cell(p: &ProposalRow, column: &str) -> Cell {
+    match column {
+        "proposal" => Cell::new(p.proposal.chars().take(12).collect::<String>(), Tone::Dim),
+        "task" => Cell::new(p.id.clone(), Tone::Plain),
+        "family" => p.family.clone().map_or_else(
+            || Cell::new("none", Tone::Dim),
+            |f| Cell::new(f, Tone::Plain),
+        ),
+        "state" => match &p.standing {
+            ProposalStanding::Proposed => Cell::new("proposed", Tone::Accent),
+            ProposalStanding::Admitted(task) => Cell::new(format!("admitted {task}"), Tone::Good),
+            ProposalStanding::Rejected(why) => Cell::new(format!("rejected: {why}"), Tone::Dim),
+        },
+        "from" => Cell::new(p.origin.clone(), Tone::Dim),
+        _ => Cell::new("", Tone::Plain),
+    }
+}
+
+/// The tasks proposed to the project.
+pub const PROPOSALS: Spec<ProposalRow> = Spec {
+    pane: Pane::Proposals,
+    columns: &[
+        flex("task", "task", 12),
+        col("state", "state", 10, 0),
+        col("family", "family", 8, 2),
+        col("proposal", "proposal", 12, 3),
+        col("from", "from", 12, 4),
+    ],
+    fields: &[
+        text("task"),
+        text("state"),
+        text("family"),
+        text("proposal"),
+        text("from"),
+    ],
+    id: |p| RowId::Proposal(p.proposal.clone()),
+    cell: proposal_cell,
+    number: |_, _| None,
+};
+
+/// The proposal selected in the proposed tasks' table.
+#[must_use]
+pub fn selected_proposal<'a>(state: &State, model: &'a Model) -> Option<&'a ProposalRow> {
+    let inventory = inventory(model)?;
+    super::selected_in(state, Pane::Proposals, &PROPOSALS, &inventory.proposals)
+}
 
 /// The project's inventory, as delivered.
 #[must_use]

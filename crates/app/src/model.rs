@@ -24,8 +24,8 @@ use crate::history::Tiered;
 use crate::value::{Reading, Slot};
 
 pub use authoring::{
-    CapabilityEvidence, CapabilityRow, CollectionRow, EvidenceKind, Inventory, TaskAttempt,
-    TaskRow, ValidationMark, MAX_TASK_ATTEMPTS,
+    CapabilityEvidence, CapabilityRow, CollectionRow, EvidenceKind, Inventory, ProposalRow,
+    ProposalStanding, TaskAttempt, TaskRow, ValidationMark, MAX_TASK_ATTEMPTS,
 };
 pub use datasets::{
     DatasetSummary, ExcludedTrial, RecordLink, RecordPage, RecordRow, RecordSplit, RecordsAt,

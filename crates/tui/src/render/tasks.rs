@@ -9,12 +9,12 @@
 
 //! The Tasks view: the project's tasks independently of runs, a marked
 //! task's first column saying so, and the selected task's attempts across
-//! runs below; and the overview's project, what it holds and what can be
-//! done next.
+//! runs below, beside the tasks proposed to the project; and the overview's
+//! project, what it holds and what can be done next.
 
 use ratatui::Frame;
 use splinter_app::geometry::Area;
-use splinter_app::model::{Model, TaskRow};
+use splinter_app::model::{Model, ProposalStanding, TaskRow};
 use splinter_app::project::cells::Tone;
 use splinter_app::project::{next, tasks};
 
@@ -104,6 +104,49 @@ pub(super) fn attempts(
             items: tasks::attempts(state, model),
             slot: Some(&model.inventory),
             title: &title,
+            notes,
+            marked: None,
+        },
+        area,
+        focused,
+        hits,
+    );
+}
+
+pub(super) fn proposals(
+    frame: &mut Frame<'_>,
+    state: &splinter_app::state::State,
+    model: &Model,
+    area: Area,
+    focused: bool,
+    hits: &mut HitMap,
+) {
+    let inventory = tasks::inventory(model);
+    let rows = inventory.map_or(&[][..], |i| i.proposals.as_slice());
+    let mut notes = Vec::new();
+    if let Some(why) = inventory.and_then(|i| i.proposals_unread.as_ref()) {
+        notes.push(note(format!("unread: {why}"), Tone::Bad));
+    }
+    let waiting = rows
+        .iter()
+        .filter(|p| p.standing == ProposalStanding::Proposed)
+        .count();
+    notes.push(if rows.is_empty() {
+        note("none: I imports tasks".to_owned(), Tone::Dim)
+    } else {
+        note(
+            format!("{waiting} to decide; Enter inspects one"),
+            Tone::Dim,
+        )
+    });
+    draw(
+        frame,
+        state,
+        TablePane {
+            spec: &tasks::PROPOSALS,
+            items: rows,
+            slot: Some(&model.inventory),
+            title: "Proposed tasks",
             notes,
             marked: None,
         },

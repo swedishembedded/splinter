@@ -24,6 +24,7 @@ use splinter_factory::external_input::BoundInputs;
 use splinter_factory::plan::PlannedStage;
 use splinter_factory::resolve::Resolved;
 use splinter_factory::run::RECIPE_FILE;
+use splinter_factory::task_proposals::Keep;
 use splinter_factory::task_vary::TaskVariants;
 
 pub use splinter_factory::task_proposals::{
@@ -56,6 +57,18 @@ pub enum ImportSource {
 /// A directory cannot be read, the stage has no committed product, or a
 /// record cannot be written.
 pub fn import_tasks(project: &Path, source: &ImportSource) -> Result<Proposed, Error> {
+    proposed(project, source, Keep::Record)
+}
+
+/// What [`import_tasks`] would propose from `source`, keeping nothing.
+///
+/// # Errors
+/// As [`import_tasks`].
+pub fn preview_import(project: &Path, source: &ImportSource) -> Result<Proposed, Error> {
+    proposed(project, source, Keep::Preview)
+}
+
+fn proposed(project: &Path, source: &ImportSource, keep: Keep) -> Result<Proposed, Error> {
     match source {
         ImportSource::Directories(dirs) => {
             if dirs.is_empty() {
@@ -63,10 +76,10 @@ pub fn import_tasks(project: &Path, source: &ImportSource) -> Result<Proposed, E
                     "name a directory of tasks, or a run's stage, to import from".into(),
                 ));
             }
-            splinter_factory::task_proposals::propose_directories(project, dirs)
+            splinter_factory::task_proposals::propose_directories(project, dirs, keep)
         }
         ImportSource::Stage { run, stage } => {
-            splinter_factory::task_proposals::propose_stage(project, run, stage)
+            splinter_factory::task_proposals::propose_stage(project, run, stage, keep)
         }
     }
     .map_err(refused)
@@ -96,14 +109,38 @@ pub fn proposal(project: &Path, reference: &str) -> Result<Listed, Error> {
 /// # Errors
 /// As [`splinter_factory::task_proposals::admit`].
 pub fn admit_task(project: &Path, reference: &str, task: Option<&str>) -> Result<Admitted, Error> {
-    let (collection, id) = match task.map(str::trim) {
-        Some(task) => match task.split_once(':') {
-            Some((collection, id)) => (collection.to_owned(), Some(id)),
-            None => (DEFAULT_COLLECTION.to_owned(), Some(task)),
-        },
-        None => (DEFAULT_COLLECTION.to_owned(), None),
+    let (collection, id) = destination(task);
+    splinter_factory::task_proposals::admit(project, reference, collection, id).map_err(refused)
+}
+
+/// Every problem with admitting the proposal `reference` names as the task
+/// `task` (as [`admit_task`] reads it); empty when it would be admitted.
+#[must_use]
+pub fn admission_problems(project: &Path, reference: &str, task: Option<&str>) -> Vec<String> {
+    let listed = match splinter_factory::task_proposals::find(project, reference) {
+        Ok(listed) => listed,
+        Err(e) => return vec![e.to_string()],
     };
-    splinter_factory::task_proposals::admit(project, reference, &collection, id).map_err(refused)
+    if let Standing::Admitted { collection, task } = &listed.standing {
+        return vec![format!("it is the task {task} of {collection} already")];
+    }
+    let (collection, id) = destination(task);
+    let id = id.unwrap_or(&listed.proposal.id);
+    match splinter_factory::authoring::folder_place(project, collection, id) {
+        Ok(_) => Vec::new(),
+        Err(e) => vec![e.to_string()],
+    }
+}
+
+/// The collection file and the id a task given to [`admit_task`] names.
+fn destination(task: Option<&str>) -> (&str, Option<&str>) {
+    match task.map(str::trim) {
+        Some(task) => match task.split_once(':') {
+            Some((collection, id)) => (collection, Some(id)),
+            None => (DEFAULT_COLLECTION, Some(task)),
+        },
+        None => (DEFAULT_COLLECTION, None),
+    }
 }
 
 /// Rejects the proposal `reference` names, for `reason`.

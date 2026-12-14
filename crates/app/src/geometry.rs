@@ -193,7 +193,30 @@ pub fn panes(view: View, size: (u16, u16), split: impl Fn(SplitId) -> u16) -> Ve
         ),
         View::Models => stacked(body, split(SplitId::Models), Pane::Models, Pane::Lineage),
         View::Jobs => stacked(body, split(SplitId::Jobs), Pane::Jobs, Pane::Job),
-        View::Tasks => stacked(body, split(SplitId::Tasks), Pane::Tasks, Pane::TaskAttempts),
+        View::Tasks => {
+            let mut panes = stacked(body, split(SplitId::Tasks), Pane::Tasks, Pane::TaskAttempts);
+            // The lower half side by side: the attempts, then the proposed
+            // tasks.
+            if let Some((_, lower)) = panes.pop() {
+                let left = lower.width / 2;
+                panes.push((
+                    Pane::TaskAttempts,
+                    Area {
+                        width: left,
+                        ..lower
+                    },
+                ));
+                panes.push((
+                    Pane::Proposals,
+                    Area {
+                        x: lower.x + left,
+                        width: lower.width - left,
+                        ..lower
+                    },
+                ));
+            }
+            panes
+        }
         View::Capabilities => stacked(
             body,
             split(SplitId::Capabilities),
@@ -293,6 +316,7 @@ pub fn has_header(pane: Pane) -> bool {
             | Pane::Records
             | Pane::Tasks
             | Pane::TaskAttempts
+            | Pane::Proposals
             | Pane::Next
             | Pane::Capabilities
             | Pane::Evidence

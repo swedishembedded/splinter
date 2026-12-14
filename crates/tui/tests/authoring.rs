@@ -137,7 +137,10 @@ fn the_configuration_form_draws_its_fields_beside_the_document_and_every_problem
 }
 
 fn tasks_project() -> Model {
-    use splinter_app::model::{CollectionRow, Inventory, RunId, TaskAttempt, TaskRow, TrialKey};
+    use splinter_app::model::{
+        CollectionRow, Inventory, ProposalRow, ProposalStanding, RunId, TaskAttempt, TaskRow,
+        TrialKey,
+    };
     use splinter_app::value::Reading;
     let task = |id: &str, family: Option<&str>, tried: u64| TaskRow {
         collection: "vim".into(),
@@ -195,6 +198,15 @@ fn tasks_project() -> Model {
             .collect(),
             awaiting_review: Reading::Measured(2),
             unread: Vec::new(),
+            proposals: vec![ProposalRow {
+                proposal: "aa110123456789abcdef".into(),
+                id: "train/sort".into(),
+                family: Some("text".into()),
+                origin: "../harbor".into(),
+                standing: ProposalStanding::Proposed,
+                path: "records/proposals/aa11/task".into(),
+            }],
+            proposals_unread: None,
         }),
         ..Model::default()
     }
@@ -218,7 +230,8 @@ fn the_tasks_view_lists_tasks_and_the_selected_ones_attempts_across_runs() {
         ] {
             assert!(text.contains(shown), "{width}x{height}: {shown}\n{text}");
         }
-        if width >= 100 {
+        // The attempts share their half with the proposed tasks.
+        if width >= 180 {
             assert!(text.contains("not valid: files: the verifier"), "{text}");
         }
         // Columns go by priority as the terminal narrows.
@@ -243,6 +256,27 @@ fn the_tasks_view_lists_tasks_and_the_selected_ones_attempts_across_runs() {
             ),
             "{width}x{height}: {:?}",
             s.hits.at(x, y)
+        );
+    }
+}
+
+#[test]
+fn the_tasks_view_shows_the_proposed_tasks_beside_the_attempts() {
+    for (width, height) in [(80, 24), (180, 45)] {
+        let mut s = Screen::new(tasks_project(), width, height);
+        s.event(Event::Key(Key::ch('t')));
+        let text = s.text();
+        for shown in ["Proposed tasks", "train/sort", "proposed", "1 to decide"] {
+            assert!(text.contains(shown), "{width}x{height}: {shown}\n{text}");
+        }
+        let (x, y) = s.find("train/sort").unwrap();
+        assert_eq!(
+            s.hits.at(x, y),
+            Some(&Hit::Row {
+                pane: Pane::Proposals,
+                row: RowId::Proposal("aa110123456789abcdef".into()),
+            }),
+            "{width}x{height}"
         );
     }
 }

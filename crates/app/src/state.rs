@@ -301,6 +301,7 @@ impl State {
             | Pane::Jobs
             | Pane::Job
             | Pane::Tasks
+            | Pane::Proposals
             | Pane::Capabilities
             | Pane::Next => Subject::Project,
             // The selected task's or capability's: each keeps its own

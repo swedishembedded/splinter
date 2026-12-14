@@ -561,6 +561,20 @@ impl SdkControl {
                     .collect();
                 self.launched(&detached, &drawn, None)
             }
+            Request::SaveDocument {
+                kind: DocumentKind::TaskVariants { task },
+                text,
+            } => {
+                let jobs = self.splinter.jobs();
+                let detached = super::proposals::variants_start(
+                    self.config(),
+                    &jobs,
+                    self.controller()?,
+                    task,
+                    text,
+                )?;
+                self.launched(&detached, &[], None)
+            }
             Request::SaveDocument { kind, text } => {
                 super::documents::save(self.config(), kind, text)?
             }

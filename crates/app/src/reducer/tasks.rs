@@ -21,7 +21,7 @@ use crate::control::Request;
 use crate::document::DocumentKind;
 use crate::ids::{Pane, RowId, View};
 use crate::menu::{Menu, MenuAction, MenuItem};
-use crate::model::{Model, TaskAttempt, Verdict};
+use crate::model::{Model, ProposalStanding, TaskAttempt, Verdict};
 use crate::nav::Location;
 use crate::project::tasks;
 use crate::state::State;
@@ -29,9 +29,15 @@ use crate::Effect;
 
 /// Opens the selection of the Tasks view's focused pane; whether it was
 /// one of the view's.
-pub(super) fn open(state: &mut State, model: &Model, now: Instant) -> bool {
+pub(super) fn open(
+    state: &mut State,
+    model: &Model,
+    now: Instant,
+    effects: &mut Vec<Effect>,
+) -> bool {
     match (state.focus, state.pane(state.focus).selected) {
         (Pane::Tasks, Some(RowId::Task(..))) => state.focus = Pane::TaskAttempts,
+        (Pane::Proposals, Some(RowId::Proposal(_))) => decide(state, model, now, effects),
         (Pane::TaskAttempts, Some(RowId::Trial(key))) => {
             let traced = tasks::attempts(state, model)
                 .iter()
@@ -150,6 +156,20 @@ pub(super) fn menu(state: &State, model: &Model) -> Option<Menu> {
             ),
             control::item(
                 state,
+                "Generate variants of it",
+                MenuAction::Vary,
+                &format!("splinter tasks vary {reference} --author REF"),
+                None,
+            ),
+            control::item(
+                state,
+                "Import tasks",
+                MenuAction::ImportTasks,
+                "splinter tasks import DIR...",
+                None,
+            ),
+            control::item(
+                state,
                 "Play it in Sven here",
                 MenuAction::Play,
                 &command,
@@ -229,6 +249,105 @@ pub(super) fn run_tasks(state: &mut State, model: &Model, now: Instant, effects:
     } else {
         super::document::open(state, DocumentKind::TaskRun { tasks }, effects);
     }
+}
+
+/// Opens the form tasks are imported from as proposals.
+pub(super) fn import_tasks(state: &mut State, now: Instant, effects: &mut Vec<Effect>) {
+    if state.read_only {
+        state.notify(
+            "read-only session; `splinter tasks import DIR...` proposes tasks",
+            false,
+            now + NOTICE_FOR,
+        );
+        return;
+    }
+    super::document::open(state, DocumentKind::ImportTasks, effects);
+}
+
+/// Opens the form the selected task's variants are generated from.
+pub(super) fn vary(state: &mut State, model: &Model, now: Instant, effects: &mut Vec<Effect>) {
+    let Some(task) = tasks::selected(state, model) else {
+        state.notify(
+            "choose a task in the Tasks view (t)",
+            false,
+            now + NOTICE_FOR,
+        );
+        return;
+    };
+    let task = format!("{}:{}", task.collection_file, task.id);
+    if state.read_only {
+        state.notify(
+            format!("read-only session; `splinter tasks vary {task} --author REF` generates them"),
+            false,
+            now + NOTICE_FOR,
+        );
+        return;
+    }
+    super::document::open(state, DocumentKind::TaskVariants { task }, effects);
+}
+
+/// Opens the selected proposal's form: the task as proposed, to inspect,
+/// and the decision on it.
+fn decide(state: &mut State, model: &Model, now: Instant, effects: &mut Vec<Effect>) {
+    let Some(proposal) = tasks::selected_proposal(state, model) else {
+        return;
+    };
+    if state.read_only {
+        let short: String = proposal.proposal.chars().take(12).collect();
+        state.notify(
+            format!("read-only session; `splinter tasks admit {short}` admits it"),
+            false,
+            now + NOTICE_FOR,
+        );
+        return;
+    }
+    let kind = DocumentKind::Proposal {
+        proposal: proposal.proposal.clone(),
+        id: proposal.id.clone(),
+    };
+    super::document::open(state, kind, effects);
+}
+
+/// The menu of the selected proposal.
+pub(super) fn proposal_menu(state: &State, model: &Model) -> Option<Menu> {
+    let proposal = tasks::selected_proposal(state, model)?;
+    let short: String = proposal.proposal.chars().take(12).collect();
+    let decided = match &proposal.standing {
+        ProposalStanding::Admitted(task) => Some(format!(
+            "it is the task {task} already; change the task instead"
+        )),
+        _ => None,
+    };
+    Some(Menu {
+        title: format!("proposed task {}", proposal.id),
+        items: vec![
+            control::item(
+                state,
+                "Inspect it, then admit or reject it",
+                MenuAction::Open,
+                &format!("splinter tasks admit {short} --as ID"),
+                decided,
+            ),
+            control::item(
+                state,
+                "Import tasks",
+                MenuAction::ImportTasks,
+                "splinter tasks import DIR...",
+                None,
+            ),
+        ],
+        selected: 0,
+    })
+}
+
+/// Shows the tasks just proposed, waiting under Proposed tasks.
+pub(super) fn show_proposed(state: &mut State) {
+    let to = Location {
+        view: View::Tasks,
+        ..state.location.clone()
+    };
+    commands::navigate(state, to);
+    state.focus = Pane::Proposals;
 }
 
 /// Opens the form a new task is written from.

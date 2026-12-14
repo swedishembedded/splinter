@@ -128,7 +128,7 @@ impl View {
             View::Events => &[Pane::Events],
             View::Training => &[Pane::Series],
             View::Overview => &[Pane::Verdicts, Pane::Findings, Pane::Next],
-            View::Tasks => &[Pane::Tasks, Pane::TaskAttempts],
+            View::Tasks => &[Pane::Tasks, Pane::TaskAttempts, Pane::Proposals],
             View::Capabilities => &[Pane::Capabilities, Pane::Evidence],
             View::Evaluations => &[Pane::Evaluations],
             View::Models => &[Pane::Models],
@@ -183,6 +183,9 @@ pub enum Pane {
     Tasks,
     /// The selected task's attempts across runs.
     TaskAttempts,
+    /// The tasks proposed to the project, inspected then admitted or
+    /// rejected.
+    Proposals,
     /// The overview's project: what it holds and what can be done next.
     Next,
     /// The project's capabilities.
@@ -217,6 +220,7 @@ impl Pane {
             Pane::Records => "Records",
             Pane::Tasks => "Tasks",
             Pane::TaskAttempts => "Attempts",
+            Pane::Proposals => "Proposed tasks",
             Pane::Next => "Project",
             Pane::Capabilities => "Capabilities",
             Pane::Evidence => "Evidence",
@@ -259,6 +263,8 @@ pub enum RowId {
     Record(u64),
     /// A task: its collection and its identifier there.
     Task(String, String),
+    /// A task proposed to the project, by its digest's hex.
+    Proposal(String),
     /// A line of the overview's project, by its name.
     Next(&'static str),
     /// A capability, by name.

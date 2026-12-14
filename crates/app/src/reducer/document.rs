@@ -61,8 +61,10 @@ pub(super) fn outcome(
             normal(state);
         }
         state.notify(notice, false, now + NOTICE_FOR);
-        if let DocumentKind::NewTask(reference) = &kind {
-            super::tasks::show_written(state, reference);
+        match &kind {
+            DocumentKind::NewTask(reference) => super::tasks::show_written(state, reference),
+            DocumentKind::ImportTasks => super::tasks::show_proposed(state),
+            _ => {}
         }
         return;
     }

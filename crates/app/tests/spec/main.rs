@@ -29,6 +29,7 @@ mod mouse;
 mod navigation;
 mod next;
 mod project;
+mod proposals;
 mod readers;
 mod remote;
 mod reviews;

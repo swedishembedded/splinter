@@ -28,8 +28,8 @@ use splinter_sdk::vocabulary::factory::task::CollectionError;
 
 use super::{arm_of, event_mark, EventMark, ProjectSource, RunDirectories};
 use crate::model::{
-    CollectionRow, Inventory, RunId, StageState, TaskAttempt, TaskRow, ValidationMark,
-    MAX_TASK_ATTEMPTS,
+    CollectionRow, Inventory, ProposalRow, ProposalStanding, RunId, StageState, TaskAttempt,
+    TaskRow, ValidationMark, MAX_TASK_ATTEMPTS,
 };
 use crate::sanitize::clean_line;
 use crate::value::Reading;
@@ -175,6 +175,48 @@ fn attempts_of(dirs: &RunDirectories, run: &RunId) -> Result<Vec<TaskAttempt>, S
     Ok(found)
 }
 
+/// The tasks proposed to the project in `root`, those waiting for a
+/// decision first, or why its records cannot be read.
+fn proposals(root: &Path) -> Result<Vec<ProposalRow>, String> {
+    use splinter_sdk::authoring::proposals::{self, Origin, Standing};
+    let mut rows: Vec<ProposalRow> = proposals::proposals(root)
+        .map_err(|e| clean_line(&e.to_string()))?
+        .into_iter()
+        .map(|listed| ProposalRow {
+            proposal: listed.proposal.proposal.hex().to_owned(),
+            id: clean_line(&listed.proposal.id),
+            family: listed.proposal.family.as_deref().map(clean_line),
+            origin: clean_line(&match &listed.proposal.origin {
+                Origin::Directory { path } => path.clone(),
+                Origin::Stage { run, stage } => {
+                    let run = Path::new(run);
+                    format!(
+                        "{} {stage}",
+                        run.strip_prefix(root).unwrap_or(run).display()
+                    )
+                }
+            }),
+            standing: match listed.standing {
+                Standing::Proposed => ProposalStanding::Proposed,
+                Standing::Admitted { collection, task } => {
+                    ProposalStanding::Admitted(clean_line(&format!("{collection}:{task}")))
+                }
+                Standing::Rejected { reason } => ProposalStanding::Rejected(clean_line(&reason)),
+            },
+            path: clean_line(
+                &listed
+                    .path
+                    .strip_prefix(root)
+                    .unwrap_or(&listed.path)
+                    .display()
+                    .to_string(),
+            ),
+        })
+        .collect();
+    rows.sort_by_key(|r| r.standing != ProposalStanding::Proposed);
+    Ok(rows)
+}
+
 /// The project's inventory, as `dirs` reads it.
 pub(super) fn inventory(dirs: &RunDirectories) -> Result<Inventory, String> {
     let (collections, mut tasks) = collections(&dirs.root);
@@ -236,6 +278,10 @@ pub(super) fn inventory(dirs: &RunDirectories) -> Result<Inventory, String> {
         .iter()
         .filter(|a| a.has_trace && a.review.is_none() && arm_of(&a.trial.stage).is_none())
         .count();
+    let (proposals, proposals_unread) = match proposals(&dirs.root) {
+        Ok(rows) => (rows, None),
+        Err(why) => (Vec::new(), Some(why)),
+    };
     Ok(Inventory {
         collections,
         tasks,
@@ -246,5 +292,7 @@ pub(super) fn inventory(dirs: &RunDirectories) -> Result<Inventory, String> {
             Reading::Unknown("a run's attempts could not be read".into())
         },
         unread,
+        proposals,
+        proposals_unread,
     })
 }

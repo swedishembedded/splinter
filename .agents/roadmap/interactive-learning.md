@@ -47,7 +47,16 @@ task's attempts and passes across runs and its attempts listed, played in
 Sven where an interactive stage holds it; a new task written from a form
 beside its YAML (`T`), the Tasks view then opening on it selected, and a task's new revision (Edit), each edit checked by
 `authoring::problems`; tasks validated (`V`), the last validation shown;
-chosen tasks run from a form whose plan is shown (`R`), detached; the
+chosen tasks run from a form whose plan is shown (`R`), detached; tasks
+imported as proposals (`splinter tasks import`: Harbor task folders,
+manifests, or a generator stage's product such as a repository's history,
+practice from documents or sessions, or a task's variants), each kept as a
+copy named by its pinned digest, inspected, then admitted into a collection
+(revision and snapshot recorded) or rejected with the reason
+(`splinter_sdk::authoring::proposals`); `splinter tasks vary` generating a
+task's variants from a recipe whose product is proposed; in the workbench
+the import form (`I`), the proposed tasks beside a task's attempts with the
+decision form, and Generate variants on a task; the
 Capabilities view (`a`) with each status and its evidence; the
 overview's project lines and next steps, which a project without runs opens
 on.
@@ -64,7 +73,12 @@ In order; each is usable on its own and ends in its acceptance.
   releases; the acceptance run with a real model (create and run a task
   from an empty project without writing a recipe: `tasks run` has been
   planned and started against the worker, its attempts not made on a
-  served model yet).
+  served model yet; generating ten variants with a served author model
+  and running the admitted ones, verified with a scripted author and the
+  stub worker, not yet on brain); a one-step import from a repository,
+  documents or sessions (today: their generator recipe runs, then its
+  stage's product is imported); the workbench re-reads the inventory on
+  its poll, so a task just admitted is listed a moment after the notice.
 - **IL-2 Live attempts and intervention through Sven.** Live attempt events
   in an Attempts view; attaching to a running attempt's session, correcting
   and detaching through Sven (one session, a durable identifier, recovery);

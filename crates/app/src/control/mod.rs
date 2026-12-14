@@ -20,6 +20,7 @@
 
 mod derived;
 mod documents;
+mod proposals;
 pub mod saved;
 mod sdk;
 mod sentence;

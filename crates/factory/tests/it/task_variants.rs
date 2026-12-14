@@ -18,7 +18,7 @@ use splinter_factory::execute::{Models, Thinking};
 use splinter_factory::resolve::resolve;
 use splinter_factory::run::{Factory, Services};
 use splinter_factory::task_manifest::{Files, TaskManifest};
-use splinter_factory::task_proposals::{self, Standing};
+use splinter_factory::task_proposals::{self, Keep, Standing};
 use splinter_factory::task_run::{AgentChoice, TaskRun, ATTEMPT_STAGE};
 use splinter_factory::task_vary::{TaskVariants, DEFAULT_PROMPT, VARIANTS_STAGE};
 use splinter_factory::view::trials_of;
@@ -150,8 +150,8 @@ fn ten_variants_are_generated_inspected_admitted_in_part_and_run() {
 
     // Proposed from the run's product, not tasks of the collection yet; a
     // stage the run did not commit proposes nothing.
-    assert!(task_proposals::propose_stage(root, &run, "absent").is_err());
-    let found = task_proposals::propose_stage(root, &run, VARIANTS_STAGE).unwrap();
+    assert!(task_proposals::propose_stage(root, &run, "absent", Keep::Record).is_err());
+    let found = task_proposals::propose_stage(root, &run, VARIANTS_STAGE, Keep::Record).unwrap();
     assert_eq!(found.proposed.len(), 10, "{found:?}");
     assert!(found
         .proposed

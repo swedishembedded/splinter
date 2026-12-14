@@ -47,7 +47,7 @@ listed disabled, with why and the command that performs it.
 |---|---|---|
 | `0` | Overview | the project and what can be done next: its tasks, the trajectories awaiting review and its configuration, each opening where it is kept, then the next steps (create a task, import tasks, learn from a recorded session, learn from documents), each taken by `Enter` or saying why it cannot be; below, each run's verdict as `splinter project status` gives it (complete, running, resumable, changed, cancelled, attention) with why, its committed stages and how far its running stages got; below, the findings of every run, problems first |
 | `a` | Capabilities | the project's capabilities (`capabilities/NAME.yaml`): where each stands (not measured, baseline measured, in development, improvement measured, acceptance criteria met, regression found), judged by the project's evaluations as `splinter capability status` judges it, and why; below, the selected one's evidence (each candidate with its verdict, each of its evaluations, each baseline measurement, each candidate not evaluated yet), each opening the stage it is in |
-| `t` | Tasks | the project's tasks independently of runs: each collection's tasks with family, split, revision (the digest of its content), its last validation, and its attempts and passes across every run; below, the selected task's attempts, run by run, each opening its conversation |
+| `t` | Tasks | the project's tasks independently of runs: each collection's tasks with family, split, revision (the digest of its content), its last validation, and its attempts and passes across every run; below, the selected task's attempts, run by run, each opening its conversation, beside the tasks proposed to the project (imported or generated), each waiting to be admitted or rejected |
 | `1` | Runs | the runs, and the selected run's stages: done, running, failed or waiting, and whether each was computed, reused, forked from another run (named) or halted; a stage marked `*` holds trials |
 | `2` | Trials | the attempt stage's trials: task, slot, status, passed, reward, time, tokens, model, start; the selected trial's summary below |
 | `3` | Conversation | the trial's trajectory as a chat: who spoke, what was said, reasoning, each tool call folded (`Space` or a click unfolds its arguments and result); `r` shows every step as recorded, as JSON, then as YAML |
@@ -132,17 +132,17 @@ fails when a view changes.
 │                                                                                                  │
 │                                                                                                  │
 └──────────────────────────────────────────────────────────────────────────────────────────────────┘
-┌ Attempts at train/001-first across runs (10) ────────────────────────────────────────────────────┐
-│run                                               stage          slot   status       pass review  │
-│runs/fork-r16                                     local          #0.0   graded       yes  none    │
-│runs/fork-r16                                     local          #1.0   graded       yes  none    │
-│runs/fork-r16                                     local          #2.0   graded       no   none    │
-│runs/interrupted                                  local          #0.0   graded       yes  none    │
-│runs/interrupted                                  local          #1.0   graded       yes  none    │
-│runs/interrupted                                  local          #2.0   graded       no   none    │
-│runs/played                                       played (playe~ #0.0   graded       yes  none    │
-│runs/vim                                          local          #0.0   graded       yes  rejected│
-└──────────────────────────────────────────────────────────────────────────────────────────────────┘
+┌ Attempts at train/001-first across runs (10) ──┐┌ Proposed tasks (0) none: I imports tasks ──────┐
+│run          stage          slot   pass review  ││task            state      family   proposal    │
+│runs/fork-r~ local          #0.0   yes  none    ││none                                            │
+│runs/fork-r~ local          #1.0   yes  none    ││                                                │
+│runs/fork-r~ local          #2.0   no   none    ││                                                │
+│runs/interr~ local          #0.0   yes  none    ││                                                │
+│runs/interr~ local          #1.0   yes  none    ││                                                │
+│runs/interr~ local          #2.0   no   none    ││                                                │
+│runs/played  played (playe~ #0.0   yes  none    ││                                                │
+│runs/vim     local          #0.0   yes  rejected││                                                │
+└────────────────────────────────────────────────┘└────────────────────────────────────────────────┘
  NORMAL                 Enter open  C-o back  m menu  + new run  / search  f filter  ? help  q quit
 ```
 
@@ -232,8 +232,8 @@ A project without runs opens on its overview, the project's lines in
 focus. Create a task opens the new-task form (`T`); learn from a recorded
 session and learn from documents open the new-run form on the standard
 workflows `std:learning.sessions@1` and `std:learning.documents@1`, whose
-inputs, models and parameters it lists; import tasks says how Harbor task
-folders join the project, which the workbench does not do. A project with
+inputs, models and parameters it lists; import tasks opens the import form
+(`I`). A project with
 runs opens on them, and `0` focuses the runs' verdicts.
 
 The overview reads the project's status as `splinter project status` does,
@@ -300,6 +300,9 @@ command that takes it.
 | New run (`+`, `:new`) | anywhere | the form below, then `splinter run RECIPE --out DIR --detach` |
 | New task (`T`, `:task`) | anywhere | the task's `splinter.task/v1` document as a form beside its YAML, its id typed above (`ID`, or `COLLECTION:ID` with the collection's file); every edit is checked as the task it would write (the id, every field, its compile into the task a worker runs), then it is written as one file of its collection as `splinter tasks new ID --spec FILE` writes it, its revision and the collection's new snapshot recorded, and the Tasks view opens with it selected |
 | Validate (`V`) | the marked tasks, else the selected one | `splinter tasks validate COLLECTION:ID...`: each task read from its files, then attempted on the execution worker by doing nothing and by its reference solution; the result is shown whole when it ends, recorded in the project's `records/`, and the task's `valid` column says it (`stale` once the task changed since) |
+| Import tasks (`I`, `:import`) | anywhere | a form over the import (`directories`: Harbor task folders, task manifests or directories holding them; or `run` and `stage`: a run whose generator stage made tasks, each run of variants of the project named in a comment) beside its YAML; each edit shows what would be proposed and refused, keeping nothing; once valid the tasks are proposed as `splinter tasks import` proposes them and the proposed tasks are in focus |
+| Inspect a proposal (`Enter` on a proposed task) | a proposed task | its form: the task as proposed (a manifest's text, or a Harbor folder's instruction and files) and the decision beside its YAML (`decision: admit` with `task: ID` or `COLLECTION:ID`, or `decision: reject` with `reason`); every edit is checked (the id free, a reason given), then it is admitted as `splinter tasks admit` admits it (its revision and the collection's new snapshot recorded) or rejected as `splinter tasks reject` records it; an admitted proposal says why it is not decided again |
+| Generate variants (`m` on a task) | the selected task | a form over the variants' request (the author model, the environment, the prompt, the run's directory) beside its YAML; each edit is planned as `splinter tasks vary --plan` plans it; once valid the run starts as a detached job and the workbench goes to it; once it ends, Import tasks from its `variants` stage proposes them |
 | Run (`R`) | the marked tasks, else the selected one | a form over the run's request (the tasks, the agent: a project profile or `sven`, the model as `ROLE=REF`, the environment, the attempts, the seed, the run's directory) beside its YAML; each edit is planned as `splinter tasks run --plan` plans it and the plan and the recipe the run keeps are shown; once valid it starts as `splinter tasks run TASK... --agent PROFILE --detach` starts it, and the workbench goes to the run |
 | Edit | a task written as one file | the same form on its document, written as the task's new revision with the one it replaced recorded; a Harbor task folder is changed in its files instead |
 | Project configuration (`p`, `:config`) | anywhere | `splinter.yaml` as a form beside its YAML, each setting (run roots, state root, job attempt root, default bindings) a field; every edit is checked and every problem shown at once, the project it resolves to shown once it is valid, and it is saved whole or not at all; a state root or job attempt root it pins applies when the workbench is opened again |
@@ -365,7 +368,11 @@ trial of it in the runs' attempt stages and evaluation arms (a sealed
 stage's are never read), with its run, stage, slot, status, pass and review;
 `Enter` on one opens its conversation, and back returns to the task. When a
 run's attempts cannot be read, the run is named and the counts are unknown
-rather than partial. `c` marks a task (a second `c` unmarks it). Play in Sven
+rather than partial. Beside the attempts, the proposed tasks: each task
+imported or generated and not yet a task of a collection, with its state
+(proposed, admitted as `COLLECTION:ID`, rejected with the reason), family,
+digest and where it came from, those waiting first; `Enter` on one opens its
+form to inspect and decide it. `c` marks a task (a second `c` unmarks it). Play in Sven
 (`m` on a task) plays the task where a run's interactive stage holds it, as
 Play on a trial does, and says why it cannot otherwise.
 
@@ -436,7 +443,7 @@ moved since. `--no-mouse` leaves the mouse to the terminal.
 ## Commands
 
 `:` takes a command: `:sort reward desc`, `:filter passed:yes`, `:search
-vim`, `:new` (the new-run form), `:task` (the new-task form), `:config` (the project's configuration), a view's name (`:capabilities`, `:tasks`, `:runs`, `:trials`, `:conversation`, `:events`,
+vim`, `:new` (the new-run form), `:task` (the new-task form), `:import` (the import form), `:config` (the project's configuration), a view's name (`:capabilities`, `:tasks`, `:runs`, `:trials`, `:conversation`, `:events`,
 `:training`, `:overview`, `:evaluations`, `:models`, `:jobs`, `:datasets`), `:back`,
 `:forward`, `:raw`, `:axis`, `:help`, `:q`.
 

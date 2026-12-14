@@ -19,12 +19,26 @@ use std::collections::BTreeMap;
 use splinter_app::ids::{Pane, RowId, View};
 use splinter_app::input::Key;
 use splinter_app::menu::{Menu, MenuAction};
-use splinter_app::model::{CollectionRow, Inventory, Model, RunId, TaskAttempt, TaskRow, TrialKey};
+use splinter_app::model::{
+    CollectionRow, Inventory, Model, ProposalRow, ProposalStanding, RunId, TaskAttempt, TaskRow,
+    TrialKey,
+};
 use splinter_app::state::Mode;
 use splinter_app::value::{Reading, Slot};
 use splinter_app::{Effect, Subscription};
 
 use crate::fixture::{self, Session, BACK, ENTER, RUN, STAGE};
+
+pub fn proposal(digest: &str, id: &str, standing: ProposalStanding) -> ProposalRow {
+    ProposalRow {
+        proposal: format!("{digest}0123456789abcdef"),
+        id: id.into(),
+        family: Some("text".into()),
+        origin: "../harbor".into(),
+        standing,
+        path: format!("records/proposals/{digest}/task"),
+    }
+}
 
 pub fn task(id: &str, family: Option<&str>, attempts: u64, passes: u64) -> TaskRow {
     TaskRow {
@@ -91,6 +105,15 @@ pub fn with_tasks() -> Model {
         ]),
         awaiting_review: Reading::Measured(3),
         unread: Vec::new(),
+        proposals: vec![
+            proposal("aa11", "train/sort", ProposalStanding::Proposed),
+            proposal(
+                "bb22",
+                "train/old",
+                ProposalStanding::Admitted("collections/vim.yaml:train/a".into()),
+            ),
+        ],
+        proposals_unread: None,
     });
     model
 }

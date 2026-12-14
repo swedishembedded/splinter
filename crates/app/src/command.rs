@@ -75,6 +75,7 @@ pub fn parse(line: &str) -> Result<Command, String> {
         "new" => Command::Run(Cmd::NewRun),
         "config" => Command::Run(Cmd::ProjectConfig),
         "task" => Command::Run(Cmd::NewTask),
+        "import" => Command::Run(Cmd::ImportTasks),
         "back" => Command::Run(Cmd::Back),
         "forward" => Command::Run(Cmd::Forward),
         "raw" => Command::Run(Cmd::CycleRaw),

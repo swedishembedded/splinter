@@ -137,6 +137,7 @@ fn build(state: &State, model: &Model) -> Option<Menu> {
             })
         }
         (Pane::Tasks, RowId::Task(..)) => super::tasks::menu(state, model),
+        (Pane::Proposals, RowId::Proposal(_)) => super::tasks::proposal_menu(state, model),
         (Pane::Next, RowId::Next(_)) => super::next::menu(state, model),
         (Pane::Capabilities, RowId::Capability(_)) | (Pane::Evidence, RowId::Evidence(_)) => {
             super::capabilities::menu(state, model)
@@ -218,6 +219,8 @@ pub(super) fn activate(
         MenuAction::EditTask => super::tasks::edit_task(state, model, effects),
         MenuAction::Validate => super::tasks::validate(state, model, now, effects),
         MenuAction::RunTasks => super::tasks::run_tasks(state, model, now, effects),
+        MenuAction::ImportTasks => super::tasks::import_tasks(state, now, effects),
+        MenuAction::Vary => super::tasks::vary(state, model, now, effects),
         MenuAction::Resume
         | MenuAction::Cancel
         | MenuAction::Fork

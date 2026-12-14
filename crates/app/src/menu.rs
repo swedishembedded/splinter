@@ -64,6 +64,10 @@ pub enum MenuAction {
     Validate,
     /// Run the marked tasks, else the selected one.
     RunTasks,
+    /// Import tasks as proposals.
+    ImportTasks,
+    /// Generate variants of the selected task.
+    Vary,
 }
 
 /// One line of a menu.

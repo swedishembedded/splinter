@@ -504,6 +504,9 @@ pub fn row_ids(state: &State, model: &Model, pane: Pane) -> Vec<RowId> {
         Pane::Tasks => tasks::inventory(model)
             .map_or_else(Vec::new, |i| tables::ids(&tasks::TASKS, &i.tasks, &ps)),
         Pane::TaskAttempts => tables::ids(&tasks::ATTEMPTS, tasks::attempts(state, model), &ps),
+        Pane::Proposals => tasks::inventory(model).map_or_else(Vec::new, |i| {
+            tables::ids(&tasks::PROPOSALS, &i.proposals, &ps)
+        }),
         Pane::Next => tables::ids(&next::NEXT, &next::rows(state, model), &ps),
         Pane::Capabilities => tables::ids(
             &capabilities::CAPABILITIES,
@@ -551,6 +554,9 @@ pub fn row_text(model: &Model, state: &State, row: &RowId) -> String {
         ),
         RowId::Task(..) => tasks::inventory(model).map_or_else(String::new, |i| {
             tables::text_of(&tasks::TASKS, &i.tasks, row)
+        }),
+        RowId::Proposal(_) => tasks::inventory(model).map_or_else(String::new, |i| {
+            tables::text_of(&tasks::PROPOSALS, &i.proposals, row)
         }),
         RowId::Trial(key) => match (&state.location.run, &state.location.stage) {
             (Some(run), Some(stage)) => model
