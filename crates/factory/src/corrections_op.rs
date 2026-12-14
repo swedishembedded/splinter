@@ -27,7 +27,7 @@
 //! its session no check here decides: the candidate trained on it is
 //! measured like any other.
 
-use std::path::{Path, PathBuf};
+use std::path::Path;
 
 use atif::{StepOrigin, Trajectory};
 use schemars::JsonSchema;
@@ -37,10 +37,10 @@ use splinter_core::factory::execution::Isolation;
 use splinter_core::factory::items::{Item, ItemIndex, ITEMS_FILE};
 use splinter_core::factory::operation::{ArtifactKind, OperationDescriptor, Port, Reproducibility};
 use splinter_data::observed::{corrections, decided_steps, state_reason, ReasonRefused};
-use splinter_knowledge::capture::redact_session;
 
 use crate::execute::{Call, Execute, Outcome};
 use crate::registry::{params, Contract, OperationSpec};
+use crate::session_files::{bound_files, read_session, session_files};
 
 /// The operation's name.
 pub const CORRECTIONS: &str = "sessions.corrections";
@@ -64,7 +64,7 @@ impl OperationSpec for Corrections {
     fn descriptor(&self) -> OperationDescriptor {
         Contract {
             name: CORRECTIONS,
-            revision: 1,
+            revision: 2,
             summary: "the corrections of recorded sessions whose answer acted on what the agent \
                       saw, for a writer of the reasons",
             inputs: vec![Port::new("sessions", ArtifactKind::Files)],
@@ -86,7 +86,7 @@ impl OperationSpec for Corrections {
 
 impl Execute for Corrections {
     fn implementation(&self) -> String {
-        format!("{CORRECTIONS} 1")
+        format!("{CORRECTIONS} 2")
     }
 
     fn execute(&self, call: &Call<'_>) -> Result<Outcome, String> {
@@ -95,12 +95,11 @@ impl Execute for Corrections {
             .ok_or("no sessions are bound")?;
         let mut items = Vec::new();
         for (name, file) in session_files(root)? {
-            let bytes = std::fs::read(&file).map_err(|e| format!("{name}: {e}"))?;
-            // A file that is not a session is `dataset.sessions`' to list.
-            let Ok(session) = redact_session(&bytes) else {
+            // A file that is not read as a session is `dataset.sessions`' to list.
+            let Ok(session) = read_session(&file).map_err(|e| format!("{name}: {e}"))? else {
                 continue;
             };
-            for correction in corrections(&session.trajectory) {
+            for correction in corrections(&session) {
                 let steps = decided_steps(&correction.conversation);
                 let Some(id) = correction_item(&name, &correction.conversation) else {
                     continue;
@@ -124,51 +123,6 @@ impl Execute for Corrections {
         let text = serde_json::to_string_pretty(&index).map_err(|e| e.to_string())?;
         std::fs::write(call.out.join(ITEMS_FILE), text + "\n").map_err(|e| e.to_string())?;
         Ok(Outcome::Produced)
-    }
-}
-
-/// Every `*.json` below a sessions input at `root`, by its path relative to
-/// the input, in order.
-///
-/// # Errors
-/// A directory cannot be read.
-pub fn session_files(root: &Path) -> Result<Vec<(String, PathBuf)>, String> {
-    fn collect(dir: &Path, files: &mut Vec<PathBuf>) -> std::io::Result<()> {
-        for entry in std::fs::read_dir(dir)? {
-            let path = entry?.path();
-            if path.is_dir() {
-                collect(&path, files)?;
-            } else if path.extension().is_some_and(|e| e == "json") {
-                files.push(path);
-            }
-        }
-        Ok(())
-    }
-    let root = bound_files(root);
-    let mut files = Vec::new();
-    collect(&root, &mut files).map_err(|e| format!("{}: {e}", root.display()))?;
-    files.sort();
-    Ok(files
-        .into_iter()
-        .map(|file| {
-            let name = file
-                .strip_prefix(&root)
-                .unwrap_or(&file)
-                .display()
-                .to_string();
-            (name, file)
-        })
-        .collect())
-}
-
-/// Where a files input at `root` keeps its files: a pinned recipe input keeps
-/// what it was bound to under `files/`, beside its own item index; a stage's
-/// product is its own root.
-fn bound_files(root: &Path) -> PathBuf {
-    if root.join(ITEMS_FILE).is_file() && root.join("files").is_dir() {
-        root.join("files")
-    } else {
-        root.to_path_buf()
     }
 }
 

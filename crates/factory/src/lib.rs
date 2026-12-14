@@ -99,6 +99,7 @@ pub mod rlvr_op;
 pub mod run;
 pub mod sampling;
 pub mod select_op;
+pub mod session_files;
 pub mod source_ops;
 pub mod stdlib;
 pub mod study;

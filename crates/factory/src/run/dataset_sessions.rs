@@ -50,7 +50,6 @@ use splinter_data::observed::{
     counterfactuals, experiences, project, side, started, Side, SidePolicy,
 };
 use splinter_data::{dataset_line, Corpus, Objective, Record, RecordBody, SftStep, View};
-use splinter_knowledge::capture::redact_session;
 use splinter_store::factory::products::Staging;
 
 use super::compute::product_of;
@@ -59,13 +58,14 @@ use super::dataset::{
     RecordFiles, TRAIN_FILE, VALIDATION_FILE,
 };
 use super::{io, stage_error, write_json, Factory, RunError};
-use crate::corrections_op::{session_files, state_reasons};
+use crate::corrections_op::state_reasons;
 use crate::describe::Describing;
 use crate::graph::Source;
 use crate::ops::{SessionControl, SessionCorrections, SessionSide, SessionsDatasetParams};
 use crate::plan::PlannedStage;
 use crate::recipe::ModelRef;
 use crate::resolve::StageCheck;
+use crate::session_files::{read_session, session_files, Unread};
 use crate::view::DATASET_FILE;
 
 /// The share of the room a cut leaves unused, in percent, for the error of a
@@ -401,34 +401,23 @@ fn read_sessions(
     let mut read = Read::default();
     for (name, file) in session_files(root)? {
         read.files += 1;
-        let bytes = std::fs::read(&file).map_err(|e| format!("{name}: {e}"))?;
-        let mut session = match redact_session(&bytes) {
-            Ok(session) => session.trajectory,
-            Err(refusal) => {
+        let session = match read_session(&file).map_err(|e| format!("{name}: {e}"))? {
+            Ok(session) => session,
+            Err(unread) => {
+                let (reason, detail) = match unread {
+                    Unread::NotASession(why) => ("not_a_session", why),
+                    Unread::RequestLogUnreadable(why) => ("request_log_unreadable", why),
+                };
                 read.excluded.push(Excluded {
                     pass: key.to_owned(),
                     slot: String::new(),
                     task: name,
-                    reason: "not_a_session".into(),
-                    detail: refusal.to_string(),
+                    reason: reason.into(),
+                    detail,
                 });
                 continue;
             }
         };
-        match shown(&file) {
-            Ok(Some(shown)) => shown.complete(&mut session),
-            Ok(None) => {}
-            Err(why) => {
-                read.excluded.push(Excluded {
-                    pass: key.to_owned(),
-                    slot: String::new(),
-                    task: name,
-                    reason: "request_log_unreadable".into(),
-                    detail: why,
-                });
-                continue;
-            }
-        }
         let on = side(&project(&session), started(&session).as_deref(), &policy);
         let validating = params.validation.map(wanted) == Some(on);
         if validating {
@@ -627,71 +616,6 @@ fn measure_each(
             let mut lengths = measure_each(measure, left)?;
             lengths.extend(measure_each(measure, right)?);
             Ok(lengths)
-        }
-    }
-}
-
-/// What the model was shown in a session, read from the session's request
-/// log: the system prompt and the tools of its first request.
-struct Shown {
-    system_prompt: Option<String>,
-    tools: Vec<serde_json::Value>,
-}
-
-/// The suffix of a session's request log: `NAME.json` has `NAME.requests.jsonl`
-/// beside it (what sven writes with `--record-requests`).
-const REQUEST_LOG_SUFFIX: &str = "requests.jsonl";
-
-/// What the request log beside `session_file` says the model was shown; none
-/// when the session has no log.
-fn shown(session_file: &Path) -> Result<Option<Shown>, String> {
-    let log = session_file.with_extension(REQUEST_LOG_SUFFIX);
-    if !log.is_file() {
-        return Ok(None);
-    }
-    let text = std::fs::read_to_string(&log).map_err(|e| e.to_string())?;
-    let first = text.lines().find(|l| !l.trim().is_empty()).unwrap_or("");
-    let line: serde_json::Value =
-        serde_json::from_str(first).map_err(|e| format!("its first line is not JSON: {e}"))?;
-    let request = line
-        .get("request")
-        .filter(|r| r.get("messages").is_some_and(serde_json::Value::is_array))
-        .ok_or("its first line holds no request with messages")?;
-    let system_prompt = request["messages"]
-        .get(0)
-        .filter(|m| m["role"] == "system")
-        .and_then(|m| m["content"].as_str())
-        .map(str::to_string);
-    let tools = request
-        .get("tools")
-        .and_then(serde_json::Value::as_array)
-        .cloned()
-        .unwrap_or_default();
-    Ok(Some(Shown {
-        system_prompt,
-        tools,
-    }))
-}
-
-impl Shown {
-    /// Gives `session` what its trace left out: the tools the model was
-    /// offered, and the system prompt as the step that leads it, the steps
-    /// renumbered. What the trace already holds is kept.
-    fn complete(self, session: &mut atif::Trajectory) {
-        if session.agent.tool_definitions.is_none() && !self.tools.is_empty() {
-            session.agent.tool_definitions = Some(self.tools);
-        }
-        let leads = session
-            .steps
-            .first()
-            .is_some_and(|s| s.source == atif::StepOrigin::System);
-        if let (false, Some(prompt)) = (leads, self.system_prompt) {
-            session
-                .steps
-                .insert(0, atif::TraceStep::new(0, atif::StepOrigin::System, prompt));
-            for (position, step) in session.steps.iter_mut().enumerate() {
-                step.step_id = position as u64 + 1;
-            }
         }
     }
 }

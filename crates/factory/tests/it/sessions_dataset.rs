@@ -611,9 +611,16 @@ fn a_written_reason_is_the_words_of_its_action_and_a_refused_one_is_listed() {
     let repo = repo();
     repo.write("sessions/e.json", &corrected_by_a_rule("e"));
     repo.write("sessions/f.json", &corrected_by_a_rule("f"));
+    // The prompt a request log adds in front of a session moves no correction:
+    // the writer and the dataset name it the same.
+    let request = json!({"kind": "request", "seq": 1, "request": {
+        "messages": [{"role": "system", "content": "You are the vault team's agent."}],
+        "tools": []
+    }});
+    repo.write("sessions/e.requests.jsonl", &format!("{request}\n"));
     repo.write(
-        "reasons/e-3/output.json",
-        &json!({"reasons": [{"step": 3, "reason": reason}]}).to_string(),
+        "reasons/e-4/output.json",
+        &json!({"reasons": [{"step": 4, "reason": reason}]}).to_string(),
     );
     repo.write(
         "reasons/f-3/output.json",
@@ -628,6 +635,7 @@ fn a_written_reason_is_the_words_of_its_action_and_a_refused_one_is_listed() {
         supervised(&train[line])
     };
     assert_eq!(of("e.json"), ["", reason, "Opened."]);
+    assert!(dir.path().join("corrected/e-4/correction.md").is_file());
     // A refused reason leaves the correction as it happened, still learned.
     assert_eq!(of("f.json"), ["", "", "Opened."]);
     let excluded = jsonl(&dir.path().join("train/excluded.jsonl"));
@@ -639,8 +647,8 @@ fn a_written_reason_is_the_words_of_its_action_and_a_refused_one_is_listed() {
     assert_eq!(refused[0]["task"], "f.json");
     // Written again with another reason, it is another dataset.
     repo.write(
-        "reasons/e-3/output.json",
-        &json!({"reasons": [{"step": 3, "reason": "There is a mode-b file, so upper case."}]})
+        "reasons/e-4/output.json",
+        &json!({"reasons": [{"step": 4, "reason": "There is a mode-b file, so upper case."}]})
             .to_string(),
     );
     let again = run(&repo, REASONED);
