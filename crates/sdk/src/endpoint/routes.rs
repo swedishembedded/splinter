@@ -56,7 +56,7 @@ pub const ROUTES: &[(&str, &str, &str)] = &[
     (
         "/v1/run/progress",
         "run, stage, page, page_size",
-        "a training stage's progress by page, as `query progress`",
+        "a training stage's progress by page, with its checkpoints and selected step, as `query progress`",
     ),
     (
         "/v1/run/events",

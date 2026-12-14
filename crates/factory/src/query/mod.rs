@@ -57,7 +57,9 @@ use serde::{Deserialize, Serialize};
 
 pub use crate::observe::capability::Evaluation;
 pub use crate::observe::compare;
-pub use crate::observe::progress::{Progress, ProgressPoint, ProgressSource};
+pub use crate::observe::progress::{
+    Checkpoint, Checkpoints, Progress, ProgressPoint, ProgressSource,
+};
 pub use events::{events, Event, Events};
 pub use records::{records, Record, RecordProvenance, Split};
 pub use runs::{runs, Lease, RunSummary, StageCounts, MAX_RUN_DEPTH};
@@ -242,11 +244,15 @@ pub struct ProgressPage {
     pub unreadable: u64,
     /// The step frames of the page, in the order sent.
     pub points: Paged<ProgressPoint>,
+    /// The checkpoints its report records and the step selected, once the
+    /// stage is committed and its trainer monitored any.
+    #[serde(default)]
+    pub checkpoints: Option<Checkpoints>,
 }
 
 /// The progress of the training stage `stage` of the run `run`, its points
 /// by page (`observe::progress`, read from its product or working
-/// directory).
+/// directory), with its checkpoints and selected step once it is committed.
 ///
 /// # Errors
 /// The stage key leads outside the run or names sealed material, or its file
@@ -258,6 +264,12 @@ pub fn progress(run: &Path, stage: &str, page: Page) -> Result<ProgressPage, Que
     for point in std::mem::take(&mut read.points) {
         pager.push_with(|| Ok(point))?;
     }
+    let checkpoints = match read.source {
+        ProgressSource::Committed => {
+            crate::observe::progress::checkpoints_of(run, stage).map_err(observed)?
+        }
+        ProgressSource::Working | ProgressSource::Absent => None,
+    };
     Ok(ProgressPage {
         stage: read.stage,
         source: read.source,
@@ -265,6 +277,7 @@ pub fn progress(run: &Path, stage: &str, page: Page) -> Result<ProgressPage, Que
         frames: read.frames,
         unreadable: read.unreadable,
         points: pager.finish(),
+        checkpoints,
     })
 }
 

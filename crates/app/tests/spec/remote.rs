@@ -117,3 +117,36 @@ fn a_run_says_whether_it_was_read_from_its_database_files_or_endpoint() {
         Reading::Measured(ReadSource::Endpoint(reach))
     );
 }
+
+#[test]
+fn training_curves_read_through_an_endpoint_carry_checkpoints_and_the_selected_step() {
+    let dir = tempfile::tempdir().unwrap();
+    let project = demo::build(dir.path()).unwrap();
+    let run = project.root.join(demo::RUN);
+    let id = splinter_app::model::RunId(demo::RUN.to_owned());
+    let local = RunDirectories::discover(&project.root).on_host("reader-host");
+    let training = local
+        .stages(&id)
+        .unwrap()
+        .into_iter()
+        .find(|s| s.trains())
+        .expect("a training stage");
+    let from_files = local.training(&id, &training.key).unwrap();
+    assert!(from_files.selected_step.is_some() && !from_files.checkpoints.is_empty());
+
+    let _served = serve_run(&run, "controller-host", None, Some(Bind::loopback()))
+        .unwrap()
+        .expect("asked, so served");
+    let remote = RunDirectories::discover(&project.root).on_host("reader-host");
+    let summary = remote
+        .runs()
+        .unwrap()
+        .into_iter()
+        .find(|r| r.id == id)
+        .unwrap();
+    assert_eq!(summary.source.value().map(|s| s.name()), Some("endpoint"));
+    let through = remote.training(&id, &training.key).unwrap();
+    assert_eq!(through.selected_step, from_files.selected_step);
+    assert_eq!(through.checkpoints, from_files.checkpoints);
+    assert_eq!(through.last_step, from_files.last_step);
+}

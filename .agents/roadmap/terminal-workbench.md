@@ -30,9 +30,10 @@ The workbench draws which it read a run from (`RunSummary::source`:
 database, files, or the endpoint with its address) in the runs list's
 `from` column and beside the run in the header
 (`crates/app/tests/spec/remote.rs`, `crates/tui/tests/render.rs`).
-Open: training curves read
-through an endpoint carry no checkpoints or selected step (`query
-progress` returns none); a trial's conversation read through an endpoint
+`query progress` (and so `/v1/run/progress`) carries a committed
+stage's checkpoints and selected step, which the endpoint reader places
+on its curves as the local reader does (`crates/app/tests/spec/remote.rs`).
+Open: a trial's conversation read through an endpoint
 looks its slot up among its task's trials on every part, as the
 workbench's trial key holds no pass.
 

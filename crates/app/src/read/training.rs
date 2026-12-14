@@ -19,7 +19,7 @@ use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
 use splinter_sdk::factory::observe::progress::{
-    checkpoints_of, progress_file, ProgressCursor, ProgressPoint, ProgressSource,
+    checkpoints_of, progress_file, Checkpoints, ProgressCursor, ProgressPoint, ProgressSource,
 };
 
 use crate::history::{Sample, Tiered};
@@ -88,10 +88,7 @@ impl Follower {
         });
         let (frames, unreadable) = (self.cursor.frames(), self.cursor.unreadable());
         let mut curves = self.curves(source, relative, frames, unreadable);
-        curves.selected_step = marks.as_ref().and_then(|m| m.selected_step);
-        curves.checkpoints = marks
-            .map(|m| m.evaluated.into_iter().map(|c| c.step).collect())
-            .unwrap_or_default();
+        mark(&mut curves, marks);
         Ok(curves)
     }
 
@@ -164,4 +161,13 @@ impl Follower {
             push(name, *value);
         }
     }
+}
+
+/// Places the checkpoints a committed stage's report records, and the step
+/// selected, on `curves`.
+pub(super) fn mark(curves: &mut TrainingCurves, marks: Option<Checkpoints>) {
+    curves.selected_step = marks.as_ref().and_then(|m| m.selected_step);
+    curves.checkpoints = marks
+        .map(|m| m.evaluated.into_iter().map(|c| c.step).collect())
+        .unwrap_or_default();
 }

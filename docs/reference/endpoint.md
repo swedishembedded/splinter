@@ -68,7 +68,7 @@ no `run` (or `run=.`). Stage keys and trace paths are confined to the run by the
 | `/v1/run/stages` | `run` | its stages, as `query stages` |
 | `/v1/run/trials` | `run`, `stage`, `filter`, `page`, `page_size` | an attempt stage's trials by page, as `query trials` |
 | `/v1/run/trial` | `run`, `stage`, `slot`, `attempt`, `page`, `page_size` | one trial with its trace's steps, as `query trial` |
-| `/v1/run/progress` | `run`, `stage`, `page`, `page_size` | a training stage's progress, as `query progress` |
+| `/v1/run/progress` | `run`, `stage`, `page`, `page_size` | a training stage's progress with its checkpoints and selected step, as `query progress` |
 | `/v1/run/events` | `run`, `since`, `limit` | the event log from line `since`, as `query events` |
 
 A version only grows: a field or a route is added within `v1`; renaming or removing one is a new version under

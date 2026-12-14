@@ -48,7 +48,9 @@ splinter --json query compare runs/vim-g1 runs/vim-g1-rank16
   provenance the dataset recorded: pass, slot, task, trace and the messages it supervises.
 - `progress RUN --stage STAGE`: the steps brain reported while a training stage (`model.train` or `train.online`)
   trained. They come from its product when committed and from its working directory otherwise. A loss brain could not represent is absent, and a job
-  restarted after a crash starts a new `segment`.
+  restarted after a crash starts a new `segment`. Once the stage is committed, `checkpoints` holds the checkpoints its
+  report records (step, training and monitoring loss) and the `selected_step` that became the candidate; it is `null`
+  before then and for a trainer that monitored nothing.
 - `evaluations RUN [--seed N]`: each evaluation's decision, arms, paired outcomes and the interval of the per-task
   difference, bootstrapped from the seed (drawn and printed when not given).
 - `compare RUN RUN... [--seed N]`: the runs side by side, evaluation by evaluation (matched by stage id). Each run's

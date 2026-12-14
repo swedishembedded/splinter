@@ -289,12 +289,14 @@ impl EndpointRun {
             }
         }
         let read = last.ok_or_else(|| "no progress was read".to_owned())?;
-        Ok(follower.curves(
+        let mut curves = follower.curves(
             read.source,
             read.file.as_deref().map(clean_line),
             read.frames,
             read.unreadable,
-        ))
+        );
+        super::training::mark(&mut curves, read.checkpoints);
+        Ok(curves)
     }
 }
 
