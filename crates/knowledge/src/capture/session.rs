@@ -35,7 +35,9 @@ use serde_json::Value;
 use splinter_core::clock::Clock;
 use splinter_core::digest::{canonical_json, Digest};
 use splinter_core::extra::extra_records;
+use splinter_core::session_grant::{unstated_session, usage_terms, UsageRecordError, USAGE_RECORD};
 use splinter_core::source::{CapturedSource, Origin, PartContent, Redaction, SourceError};
+use splinter_core::terms::{Terms, UsagePolicy};
 use splinter_data::{projection_refusal, Unprojectable};
 
 use super::atif_keys::unknown_key;
@@ -49,7 +51,7 @@ pub const DEFAULT_MAX_SESSION_BYTES: u64 = 64 * 1024 * 1024;
 
 /// The producer-namespaced `extra` records an import keeps in the origin.
 /// They are a data contract read from the file, not types of the producer.
-pub const PASS_THROUGH_RECORDS: [&str; 2] = ["sven.gate", "sven.memory"];
+pub const PASS_THROUGH_RECORDS: [&str; 3] = ["sven.gate", "sven.memory", USAGE_RECORD];
 
 /// Why a session is not captured.
 #[derive(Debug, thiserror::Error)]
@@ -72,6 +74,10 @@ pub enum SessionRefusal {
     /// Nothing the person said.
     #[error("it has no user step, so nothing in it was taught")]
     NoUserStep,
+    /// The usage record cannot be read, so what may be done with the session
+    /// is unknown and the session is not taken.
+    #[error(transparent)]
+    Usage(#[from] UsageRecordError),
     /// The source could not be built.
     #[error(transparent)]
     Source(#[from] SourceError),
@@ -81,12 +87,15 @@ pub enum SessionRefusal {
 }
 
 /// Captures the session file at `path`, refused when it is larger than
-/// `max_bytes`; the error names the file.
+/// `max_bytes`; the error names the file. `policy` is what the operator
+/// states about a session that carries no usage record
+/// ([`session_terms`]).
 pub fn capture_session_file(
     path: &Path,
     max_bytes: u64,
     clock: &dyn Clock,
     secrets: Secrets,
+    policy: Option<UsagePolicy>,
 ) -> Result<CapturedSource, CaptureError> {
     let bytes = read_capped(path, max_bytes)?;
     if bytes.len() as u64 > max_bytes {
@@ -95,7 +104,7 @@ pub fn capture_session_file(
             limit: max_bytes,
         });
     }
-    capture_session(&bytes, clock, secrets).map_err(|source| CaptureError::Session {
+    capture_session_under(&bytes, clock, secrets, policy).map_err(|source| CaptureError::Session {
         path: path.to_path_buf(),
         source,
     })
@@ -181,12 +190,49 @@ pub fn read_session(bytes: &[u8], secrets: Secrets) -> Result<RedactedSession, S
     })
 }
 
-/// Captures the ATIF trajectory `bytes` as a session source; see the module
-/// documentation.
+/// The terms a session is taken under: those of its usage record, narrowed by
+/// the operator's `policy` when it states one, or the policy's alone for a
+/// session with no record. A session under neither is [`Terms::unknown`]:
+/// nothing was said that lets anyone train on it. A policy never widens a
+/// record, and never replaces the record's consent (its owner, scope, expiry
+/// and grant).
+pub fn session_terms(
+    trajectory: &Trajectory,
+    policy: Option<UsagePolicy>,
+) -> Result<Terms, SessionRefusal> {
+    let recorded = usage_terms(trajectory)?;
+    let stated = policy.map(|p| p.terms(p.as_str()));
+    Ok(match (recorded, stated) {
+        (None, None) => unstated_session(),
+        (None, Some(stated)) => stated,
+        (Some(recorded), None) => recorded,
+        (Some(recorded), Some(stated)) => {
+            let consent = recorded.consent.clone();
+            Terms::combine(&[recorded.clone(), stated]).map_or(recorded, |mut both| {
+                both.consent = consent;
+                both
+            })
+        }
+    })
+}
+
+/// Captures the ATIF trajectory `bytes` as a session source taken under
+/// [`session_terms`] with no operator policy; see the module documentation.
 pub fn capture_session(
     bytes: &[u8],
     clock: &dyn Clock,
     secrets: Secrets,
+) -> Result<CapturedSource, SessionRefusal> {
+    capture_session_under(bytes, clock, secrets, None)
+}
+
+/// [`capture_session`] with the operator's `policy` for a session that has
+/// no usage record.
+pub fn capture_session_under(
+    bytes: &[u8],
+    clock: &dyn Clock,
+    secrets: Secrets,
+    policy: Option<UsagePolicy>,
 ) -> Result<CapturedSource, SessionRefusal> {
     let RedactedSession {
         trajectory,
@@ -214,7 +260,8 @@ pub fn capture_session(
         extra_records: extra_records(&trajectory, &PASS_THROUGH_RECORDS)
             .map_err(SessionRefusal::Write)?,
     };
-    Ok(CapturedSource::new(origin, parts, clock)?)
+    let terms = session_terms(&trajectory, policy)?;
+    Ok(CapturedSource::new(origin, parts, clock)?.with_terms(terms)?)
 }
 
 /// The parts of one step: its text, its calls, its observation.

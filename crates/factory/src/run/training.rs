@@ -29,7 +29,7 @@ use splinter_core::factory::identity::StageIdentity;
 use splinter_core::factory::product::{CandidateKind, ModelCandidate, CANDIDATE_SCHEMA};
 use splinter_store::factory::products::Staging;
 
-use super::transmission::permit_trainer_terms;
+use super::transmission::{permit_trainer_terms, permit_training};
 use super::{io, stage_error, write_json, Factory, RunError};
 use crate::budget::{Draws, EpochBudget};
 use crate::floor_op::{floor_for, write_halt};
@@ -273,6 +273,8 @@ pub(crate) fn produce(
             return halt(stage, staging, records, floor);
         }
     }
+    permit_training("the dataset to train on", &key, dataset.terms.as_ref())
+        .map_err(|why| stage_error(&stage.key, why))?;
     permit_trainer_terms(
         trainer,
         "the dataset to train on",
@@ -286,6 +288,8 @@ pub(crate) fn produce(
     for replayed in stage.sources("replay") {
         let at = factory.view(replayed);
         let rehearsed = dataset_of(&at)?;
+        permit_training("a dataset to rehearse", replayed, rehearsed.terms.as_ref())
+            .map_err(|why| stage_error(&stage.key, why))?;
         permit_trainer_terms(
             trainer,
             "a dataset to rehearse",

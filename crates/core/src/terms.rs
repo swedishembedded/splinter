@@ -298,6 +298,34 @@ impl Terms {
     }
 }
 
+/// Why a model may not be trained on data under `terms` at `now` (a UTC
+/// instant in the form of [`crate::clock::utc_now`]); `None` when it may.
+///
+/// Terms that are stated and do not allow training refuse it: forbidden by
+/// the grant or licence, the consent behind them expired, or - for data
+/// under a consent, that is a recorded session - unknown because nobody said.
+/// A licence nobody read (unknown, with no consent) keeps its older meaning:
+/// it stops an unrestricted release, not training. Data that no source states
+/// terms for (tasks a campaign generated itself) is not refused here. The
+/// refusal for unknown terms says how an owner states their own sessions.
+#[must_use]
+pub fn training_refusal(terms: Option<&Terms>, now: &str) -> Option<String> {
+    let terms = terms?;
+    if terms.training == Permission::Unknown && terms.consent.is_none() {
+        return None;
+    }
+    let why = terms.permits_at(Use::Training, now).err()?;
+    Some(if terms.training == Permission::Unknown {
+        format!(
+            "{why}. If these are your own sessions, state it when taking them in \
+             (`--usage-policy redistributable` says every use is yours to give); \
+             sessions from a customer carry their own record of what was granted"
+        )
+    } else {
+        why
+    })
+}
+
 /// The terms of something made from parts whose terms may not be stated:
 /// `None` when no part states any (nothing is known, and the consumer treats
 /// it as [`Terms::unknown`]); otherwise the combination, where a part that
@@ -471,5 +499,39 @@ mod tests {
         assert!(licence
             .permits_at(Use::Training, "2999-01-01T00:00:00.000Z")
             .is_ok());
+    }
+
+    #[test]
+    fn training_is_refused_for_stated_terms_that_do_not_allow_it() {
+        let now = "2026-12-14T00:00:00.000Z";
+        assert_eq!(training_refusal(None, now), None);
+        let open = UsagePolicy::Redistributable.terms("open");
+        assert_eq!(training_refusal(Some(&open), now), None);
+        let unread_licence = Terms::unknown("unread licence");
+        assert_eq!(training_refusal(Some(&unread_licence), now), None);
+        let session = crate::session_grant::unstated_session();
+        let unknown = training_refusal(Some(&session), now).unwrap();
+        assert!(unknown.contains("--usage-policy"), "{unknown}");
+        let forbidden = Terms {
+            training: Permission::Forbidden,
+            ..open.clone()
+        };
+        let why = training_refusal(Some(&forbidden), now).unwrap();
+        assert!(
+            !why.contains("--usage-policy"),
+            "no advice to override a denial: {why}"
+        );
+        let lapsed = Terms {
+            consent: Some(Consent {
+                grant_ref: Some("g".into()),
+                owner_ref: None,
+                scope: Scope::Shared,
+                expires_at: Some("2026-12-01T00:00:00Z".into()),
+            }),
+            ..open
+        };
+        assert!(training_refusal(Some(&lapsed), now)
+            .unwrap()
+            .contains("expired"));
     }
 }

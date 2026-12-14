@@ -21,7 +21,8 @@ use splinter_sdk::sessions::DEFAULT_MAX_SESSION_BYTES;
 use splinter_sdk::train::{DEFAULT_LORA_RANK, DEFAULT_REPLAY_FRACTION};
 use splinter_sdk::vocabulary::model_ref::ModelRef;
 
-use super::model_ref;
+use super::{model_ref, usage_policy};
+use splinter_sdk::vocabulary::terms::UsagePolicy;
 
 /// A positive, finite temperature.
 fn positive_temperature(text: &str) -> Result<f32, String> {
@@ -57,6 +58,14 @@ pub enum SessionCommand {
         /// ordinary words about a password have one too.
         #[arg(long)]
         redact: bool,
+        /// The usage policy of a session that carries no usage record, such
+        /// as your own: redistributable, research_only, noncommercial,
+        /// restricted_DUA or unknown. A session with a record keeps the
+        /// record's terms, which this can only narrow. Without it a session
+        /// is taken under unknown terms: it is stored, and nothing is trained
+        /// on it. Part of the source's identity.
+        #[arg(long, value_parser = usage_policy, value_name = "POLICY")]
+        usage_policy: Option<UsagePolicy>,
     },
     /// List the stored sessions.
     List,
@@ -143,6 +152,12 @@ pub struct AbsorbArgs {
     /// off unless given.
     #[arg(long)]
     pub redact: bool,
+    /// The usage policy of sessions that carry no usage record, such as your
+    /// own (redistributable, research_only, noncommercial, restricted_DUA or
+    /// unknown); a record's terms can only be narrowed by it. Without it
+    /// such sessions are under unknown terms and nothing is trained on them.
+    #[arg(long, value_parser = usage_policy, value_name = "POLICY")]
+    pub usage_policy: Option<UsagePolicy>,
     /// The policy to update: a release is made under its alias.
     #[arg(long, value_parser = model_ref, default_value_t = ModelRef::policy_default(), value_name = "REF")]
     pub policy: ModelRef,

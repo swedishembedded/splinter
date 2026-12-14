@@ -108,6 +108,19 @@ pub(crate) fn permit_trainer_terms(
     permit_trainer(trainer, what, &restricted)
 }
 
+/// Refuses training on data whose combined `terms` do not allow it
+/// ([`splinter_core::terms::training_refusal`]); `what` and `name` say which
+/// dataset it is.
+///
+/// # Errors
+/// The refusal, naming the dataset.
+pub(crate) fn permit_training(what: &str, name: &str, terms: Option<&Terms>) -> Result<(), String> {
+    match splinter_core::terms::training_refusal(terms, &splinter_core::clock::utc_now()) {
+        Some(why) => Err(format!("{what} ({name}) cannot be trained on: {why}")),
+        None => Ok(()),
+    }
+}
+
 /// The documents under `views` that are under a data use agreement.
 ///
 /// # Errors

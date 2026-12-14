@@ -526,6 +526,13 @@ pub enum ExperiencesCommand {
         /// unless given.
         #[arg(long)]
         redact: bool,
+        /// The usage policy of a session that carries no usage record, such
+        /// as your own: redistributable, research_only, noncommercial,
+        /// restricted_DUA or unknown; a record's terms can only be narrowed
+        /// by it. Without it the experiences are under unknown terms and
+        /// nothing is trained on them.
+        #[arg(long, value_parser = usage_policy, value_name = "POLICY")]
+        usage_policy: Option<UsagePolicy>,
     },
     /// Admit the trials of exports written by `bench export` as experiences:
     /// every file is checked against the digest in the trial's manifest and

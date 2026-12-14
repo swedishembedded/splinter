@@ -107,7 +107,7 @@ impl Execute for Corrections {
             else {
                 continue;
             };
-            for correction in corrections(&session) {
+            for correction in corrections(&session.trajectory) {
                 let steps = decided_steps(&correction.conversation);
                 let Some(id) = correction_item(&name, &correction.conversation) else {
                     continue;

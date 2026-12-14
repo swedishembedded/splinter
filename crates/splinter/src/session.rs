@@ -431,6 +431,7 @@ impl Session {
                 exam_from,
                 max_bytes,
                 redact,
+                usage_policy,
             }) => {
                 if u16::from(development_percent) + u16::from(exam_percent) > 100 {
                     return Err(Error::Refused(
@@ -451,9 +452,11 @@ impl Session {
                     },
                     max_bytes,
                     redact,
+                    usage_policy,
                 };
                 let arguments = json!({
-                    "paths": paths, "sides": intake.sides, "max_bytes": max_bytes, "redact": redact
+                    "paths": paths, "sides": intake.sides, "max_bytes": max_bytes,
+                    "redact": redact, "usage_policy": usage_policy
                 });
                 let ingested = record(ctx, "experiences ingest-sessions", &arguments, |_| {
                     splinter_sdk::observed::ingest_observed_sessions(ctx, &paths, &intake)

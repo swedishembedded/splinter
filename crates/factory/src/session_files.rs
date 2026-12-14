@@ -17,6 +17,7 @@
 use std::path::{Path, PathBuf};
 
 use atif::Trajectory;
+use splinter_core::digest::Digest;
 use splinter_core::factory::items::ITEMS_FILE;
 use splinter_knowledge::capture::Secrets;
 
@@ -30,15 +31,25 @@ pub enum Unread {
     RequestLogUnreadable(String),
 }
 
+/// A session read from a file of a sessions input.
+#[derive(Clone, Debug)]
+pub struct SessionFile {
+    /// The session, completed from the request log beside it.
+    pub trajectory: Trajectory,
+    /// The SHA-256 of the file as read; what a dataset built from it names it
+    /// by, and a withdrawal of it is keyed by.
+    pub sha256: Digest,
+}
+
 /// The session in `file`, with what its request log says the model was
 /// shown.
 ///
 /// # Errors
 /// The file cannot be read at all.
-pub fn read_session(file: &Path, secrets: Secrets) -> std::io::Result<Result<Trajectory, Unread>> {
+pub fn read_session(file: &Path, secrets: Secrets) -> std::io::Result<Result<SessionFile, Unread>> {
     let bytes = std::fs::read(file)?;
-    let mut session = match splinter_knowledge::capture::read_session(&bytes, secrets) {
-        Ok(session) => session.trajectory,
+    let (mut session, sha256) = match splinter_knowledge::capture::read_session(&bytes, secrets) {
+        Ok(session) => (session.trajectory, session.source_sha256),
         Err(refusal) => return Ok(Err(Unread::NotASession(refusal.to_string()))),
     };
     match shown(file) {
@@ -46,7 +57,10 @@ pub fn read_session(file: &Path, secrets: Secrets) -> std::io::Result<Result<Tra
         Ok(None) => {}
         Err(why) => return Ok(Err(Unread::RequestLogUnreadable(why))),
     }
-    Ok(Ok(session))
+    Ok(Ok(SessionFile {
+        trajectory: session,
+        sha256,
+    }))
 }
 
 /// Where a files input at `root` keeps its files: a pinned recipe input keeps

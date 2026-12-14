@@ -23,9 +23,10 @@ use std::path::Path;
 
 use common::{config, Scratch};
 use serde_json::{json, Value};
-use splinter_core::annotation::{AnnotationBody, Label};
+use splinter_core::annotation::{intake_terms, AnnotationBody, Label};
 use splinter_core::clock::FixedClock;
 use splinter_core::experience::Environment;
+use splinter_core::terms::{Permission, UsagePolicy};
 use splinter_data::observed::SidePolicy;
 use splinter_orchestrator::Context;
 use splinter_pipelines::observed::{ingest_observed_sessions, ObservedIntake};
@@ -117,6 +118,7 @@ fn intake(exam_from: Option<&str>) -> ObservedIntake {
         },
         max_bytes: 1 << 20,
         redact: true,
+        usage_policy: None,
     }
 }
 
@@ -180,4 +182,101 @@ fn sessions_become_labelled_experiences_on_their_sides() {
     let again =
         ingest_observed_sessions(&ctx, &[dir], &intake(Some("2026-11-02T00:00:00Z"))).unwrap();
     assert_eq!(again.sides, report.sides);
+}
+
+fn stated_training(ctx: &Context, set: &splinter_store::experiences::SetId) -> Vec<Permission> {
+    let store = ctx.experiences();
+    store
+        .get_set(set)
+        .unwrap()
+        .members
+        .iter()
+        .map(|id| {
+            let notes = store.annotations(id).unwrap().annotations;
+            intake_terms(&notes).unwrap().training
+        })
+        .collect()
+}
+
+#[test]
+fn observed_sessions_state_unknown_terms_until_the_operator_or_a_record_says_otherwise() {
+    let (scratch, ctx) = context("observed-terms");
+    let dir = scratch.0.join("sessions");
+    sessions(&dir);
+    let train =
+        |report: &splinter_pipelines::observed::IngestedObserved| report.sides["train"].set.clone();
+
+    let unstated =
+        ingest_observed_sessions(&ctx, std::slice::from_ref(&dir), &intake(None)).unwrap();
+    assert!(stated_training(&ctx, &train(&unstated))
+        .iter()
+        .all(|p| *p == Permission::Unknown));
+
+    // Taking the same files in again under a policy restates them: the
+    // earlier "unknown" about the same file no longer binds.
+    let own = ObservedIntake {
+        usage_policy: Some(UsagePolicy::Redistributable),
+        ..intake(None)
+    };
+    let stated = ingest_observed_sessions(&ctx, std::slice::from_ref(&dir), &own).unwrap();
+    assert!(stated_training(&ctx, &train(&stated))
+        .iter()
+        .all(|p| *p == Permission::Allowed));
+
+    // A customer's session keeps its record's denial whatever the operator says.
+    let mut denied = session(
+        "c",
+        "/work/billing",
+        "2026-11-03T10:00:00Z",
+        vec![
+            person(1, "Reconcile the ledger"),
+            json!({"step_id": 2, "source": "agent", "message": "Done."}),
+        ],
+    );
+    denied["extra"]["sven"]["usage"] = json!({"training": "denied"});
+    let customer = scratch.0.join("customer");
+    write(&customer, "c.json", &denied);
+    let report = ingest_observed_sessions(&ctx, &[customer], &own).unwrap();
+    assert!(stated_training(&ctx, &train(&report))
+        .iter()
+        .all(|p| *p == Permission::Forbidden));
+}
+
+#[test]
+fn a_dataset_of_sessions_nobody_stated_terms_for_is_refused_for_training_and_allowed_to_export() {
+    use splinter_pipelines::datasets::{
+        build, BuildRequest, OutputOptions, SftStepOptions, ViewOptions,
+    };
+
+    let (scratch, ctx) = context("observed-fail-closed");
+    let dir = scratch.0.join("sessions");
+    sessions(&dir);
+    let report = ingest_observed_sessions(&ctx, std::slice::from_ref(&dir), &intake(None)).unwrap();
+    let set = report.sides["train"].set.clone();
+    let request = BuildRequest::new(
+        vec![set.clone()],
+        ViewOptions::SftStep(SftStepOptions::default()),
+    );
+    let refused = build(&ctx, &request).unwrap_err().to_string();
+    assert!(
+        refused.contains("cannot be made to train on") && refused.contains("--usage-policy"),
+        "{refused}"
+    );
+
+    let mut export = request.clone();
+    export.output = OutputOptions {
+        export_only: true,
+        ..OutputOptions::default()
+    };
+    assert!(build(&ctx, &export).is_ok(), "an export is not training");
+
+    let own = ObservedIntake {
+        usage_policy: Some(UsagePolicy::Redistributable),
+        ..intake(None)
+    };
+    ingest_observed_sessions(&ctx, &[dir], &own).unwrap();
+    assert!(
+        build(&ctx, &request).is_ok(),
+        "stated by the operator, it trains"
+    );
 }

@@ -37,9 +37,10 @@ use std::path::{Path, PathBuf};
 
 use serde::Serialize;
 
-use splinter_core::annotation::AnnotationBody;
+use splinter_core::annotation::{Annotation, AnnotationBody, Producer};
+use splinter_core::terms::UsagePolicy;
 use splinter_data::observed::{experiences, project, side, started, Side, SidePolicy};
-use splinter_knowledge::capture::{read_session, Secrets};
+use splinter_knowledge::capture::{read_session, session_terms, Secrets};
 use splinter_orchestrator::context::Context;
 use splinter_orchestrator::error::OrchestratorError;
 use splinter_store::experiences::{ExperienceSet, SetId};
@@ -54,7 +55,15 @@ pub struct ObservedIntake {
     /// Remove the secrets recognised in a session before it is read
     /// ([`splinter_knowledge::redact`]); off, a session is read as said.
     pub redact: bool,
+    /// What the operator states about sessions that carry no usage record,
+    /// their own; a record's terms can only be narrowed by it. Without it the
+    /// experiences are taken under unknown terms and no dataset made from them
+    /// can be trained on ([`splinter_knowledge::capture::session_terms`]).
+    pub usage_policy: Option<UsagePolicy>,
 }
+
+/// The name an intake statement is made under.
+const INTAKE_PRODUCER: &str = "splinter-intake";
 
 /// One side's experiences.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
@@ -124,8 +133,8 @@ pub fn ingest_observed_sessions(
                 continue;
             }
         };
-        let session = match read_session(&bytes, Secrets::of(intake.redact)) {
-            Ok(session) => session.trajectory,
+        let read = match read_session(&bytes, Secrets::of(intake.redact)) {
+            Ok(read) => read,
             Err(refusal) => {
                 report.refused.push(ObservedRefused {
                     file,
@@ -134,6 +143,17 @@ pub fn ingest_observed_sessions(
                 continue;
             }
         };
+        let terms = match session_terms(&read.trajectory, intake.usage_policy) {
+            Ok(terms) => terms,
+            Err(refusal) => {
+                report.refused.push(ObservedRefused {
+                    file,
+                    reason: refusal.to_string(),
+                });
+                continue;
+            }
+        };
+        let session = read.trajectory;
         report.sessions += 1;
         let side_name = side_name(side(
             &project(&session),
@@ -146,6 +166,17 @@ pub fn ingest_observed_sessions(
         for observed in found {
             ctx.tasks().put(&observed.task)?;
             let id = store.put(&observed.experience)?;
+            store.annotate(&Annotation {
+                experience: id.clone(),
+                producer: Producer {
+                    name: INTAKE_PRODUCER.into(),
+                    version: "1".into(),
+                },
+                body: AnnotationBody::Intake {
+                    terms: terms.clone(),
+                    session_sha256: read.source_sha256.clone(),
+                },
+            })?;
             for label in &observed.labels {
                 if let AnnotationBody::StepLabel {
                     label, evidence, ..

@@ -43,6 +43,7 @@ mod retrieve;
 mod sections;
 mod session_import;
 mod session_intake;
+mod session_terms;
 mod source_text_golden;
 mod source_units;
 mod stance;

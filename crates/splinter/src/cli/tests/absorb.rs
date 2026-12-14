@@ -7,6 +7,7 @@
 use super::{command, parse, Command};
 use crate::cli::{ClaimsCommand, SessionCommand};
 use splinter_sdk::vocabulary::model_ref::ModelRef;
+use splinter_sdk::vocabulary::terms::UsagePolicy;
 
 #[test]
 fn sessions_and_claims_are_one_stage_per_command() {
@@ -14,6 +15,7 @@ fn sessions_and_claims_are_one_stage_per_command() {
         paths,
         max_bytes,
         redact,
+        usage_policy,
     }) = command(&["session", "add", "a.atif.json", "dir"])
     else {
         panic!("session add");
@@ -21,6 +23,24 @@ fn sessions_and_claims_are_one_stage_per_command() {
     assert_eq!(paths.len(), 2);
     assert_eq!(max_bytes, splinter_sdk::sessions::DEFAULT_MAX_SESSION_BYTES);
     assert!(!redact, "secrets are removed only when asked");
+    assert_eq!(
+        usage_policy, None,
+        "a session is under unknown terms unless stated"
+    );
+    assert!(matches!(
+        command(&[
+            "session",
+            "add",
+            "a.atif.json",
+            "--usage-policy",
+            "redistributable"
+        ]),
+        Command::Session(SessionCommand::Add {
+            usage_policy: Some(UsagePolicy::Redistributable),
+            ..
+        })
+    ));
+    assert!(parse(&["session", "add", "a.atif.json", "--usage-policy", "open"]).is_err());
     assert!(matches!(
         command(&["session", "add", "a.atif.json", "--redact"]),
         Command::Session(SessionCommand::Add { redact: true, .. })

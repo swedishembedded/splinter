@@ -82,6 +82,7 @@ use splinter_core::model_ref::ModelRef;
 use splinter_core::release::ReleaseId;
 use splinter_core::rng::Seed;
 use splinter_core::role::{Role, RoleOverrides};
+use splinter_core::terms::UsagePolicy;
 use splinter_eval::claim_gate::{ClaimGate, StanceSummary};
 use splinter_eval::gate::GateConfig;
 use splinter_orchestrator::context::Context;
@@ -129,6 +130,10 @@ pub struct AbsorbRequest {
     pub max_session_bytes: u64,
     /// Remove the secrets recognised in the sessions before they are stored.
     pub redact: bool,
+    /// What is stated about sessions that carry no usage record: their own.
+    /// Without it such sessions are taken under unknown terms and no
+    /// training follows ([`crate::sessions::IntakeRequest::usage_policy`]).
+    pub usage_policy: Option<UsagePolicy>,
     /// The policy: `policy:<alias>`; a release of it is made under the alias.
     pub policy: ModelRef,
     /// The models named for roles: the generator proposes claims,
@@ -196,6 +201,7 @@ impl Default for AbsorbRequest {
             sessions: Vec::new(),
             max_session_bytes: DEFAULT_MAX_SESSION_BYTES,
             redact: false,
+            usage_policy: None,
             policy: ModelRef::policy_default(),
             roles: RoleOverrides::new(),
             paraphrases: PARAPHRASES_WRITTEN,

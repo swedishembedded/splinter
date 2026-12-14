@@ -65,6 +65,7 @@ pub fn taken(
             paths,
             max_bytes: DEFAULT_MAX_SESSION_BYTES,
             redact: true,
+            usage_policy: None,
         },
     )?;
     Ok(report.sessions.into_iter().map(|s| s.source).collect())

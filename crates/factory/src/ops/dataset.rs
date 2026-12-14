@@ -178,6 +178,12 @@ pub struct SessionsDatasetParams {
     /// for one.
     #[serde(default)]
     pub redact: bool,
+    /// What is stated about sessions that carry no usage record, such as the
+    /// operator's own; a session with a record keeps the record's terms,
+    /// which this can only narrow. Without it such a session is under unknown
+    /// terms, and a dataset that holds one cannot be trained on.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub usage_policy: Option<splinter_core::terms::UsagePolicy>,
 }
 
 fn sft() -> String {

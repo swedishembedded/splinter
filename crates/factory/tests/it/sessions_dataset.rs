@@ -23,7 +23,7 @@ use splinter_factory::run::{Factory, Services};
 use crate::fakes::{FakeBackend, FakeTrainer, Outcome};
 use crate::repo::{connections, Repo};
 
-fn jsonl(path: &std::path::Path) -> Vec<Value> {
+pub(crate) fn jsonl(path: &std::path::Path) -> Vec<Value> {
     std::fs::read_to_string(path)
         .unwrap()
         .lines()
@@ -31,15 +31,15 @@ fn jsonl(path: &std::path::Path) -> Vec<Value> {
         .collect()
 }
 
-fn person(id: u64, text: &str) -> Value {
+pub(crate) fn person(id: u64, text: &str) -> Value {
     json!({"step_id": id, "source": "user", "message": text, "extra": {"sven": {"origin": "human"}}})
 }
 
-fn say(id: u64, text: &str) -> Value {
+pub(crate) fn say(id: u64, text: &str) -> Value {
     json!({"step_id": id, "source": "agent", "message": text})
 }
 
-fn session(id: &str, started: &str, steps: Vec<Value>) -> String {
+pub(crate) fn session(id: &str, started: &str, steps: Vec<Value>) -> String {
     serde_json::to_string_pretty(&json!({
         "schema_version": "ATIF-v1.7",
         "session_id": id,
@@ -53,7 +53,7 @@ fn session(id: &str, started: &str, steps: Vec<Value>) -> String {
     .unwrap()
 }
 
-fn recipe(max_block: &str) -> String {
+pub(crate) fn recipe(max_block: &str) -> String {
     format!(
         "schema: splinter.recipe/v2
 name: sessions
@@ -76,7 +76,7 @@ stages:
     )
 }
 
-fn repo() -> Repo {
+pub(crate) fn repo() -> Repo {
     let repo = Repo::new();
     repo.write(
         "sessions/a.json",
@@ -108,7 +108,7 @@ fn repo() -> Repo {
     repo
 }
 
-fn run(repo: &Repo, recipe: &str) -> tempfile::TempDir {
+pub(crate) fn run(repo: &Repo, recipe: &str) -> tempfile::TempDir {
     run_with(repo, recipe, None)
 }
 
@@ -119,7 +119,7 @@ fn run_with(repo: &Repo, recipe: &str, trainer: Option<&FakeTrainer>) -> tempfil
 }
 
 /// A run of `recipe`, and whether it finished.
-fn attempt(
+pub(crate) fn attempt(
     repo: &Repo,
     recipe: &str,
     trainer: Option<&FakeTrainer>,

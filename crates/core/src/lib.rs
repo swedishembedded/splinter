@@ -65,6 +65,8 @@
 //!   a split that tests on voices and questions never trained on.
 //! * [`consent`] - the consent a grant recorded for data: owner, scope, expiry
 //!   and grant reference.
+//! * [`session_grant`] - the usage record a session's producer files in
+//!   `extra`, read as terms.
 //! * [`terms`] - the terms data came under, combined most-restrictively
 //!   over sources and carried to datasets and releases.
 //! * [`tool_calls`] - the calls of a trajectory, each with the output it
@@ -116,6 +118,7 @@ pub mod rewards;
 pub mod rng;
 pub mod role;
 pub mod selfcontained;
+pub mod session_grant;
 pub mod source;
 pub mod speech;
 pub mod speech_lesson;

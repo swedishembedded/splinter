@@ -27,8 +27,12 @@ pub fn session(ctx: &Context, format: Format, command: SessionCommand) -> Result
             paths,
             max_bytes,
             redact,
+            usage_policy,
         } => {
-            let arguments = json!({ "paths": paths, "max_bytes": max_bytes, "redact": redact });
+            let arguments = json!({
+                "paths": paths, "max_bytes": max_bytes, "redact": redact,
+                "usage_policy": usage_policy
+            });
             let taken = record(ctx, "session add", &arguments, |_| {
                 sessions::intake(
                     ctx,
@@ -36,6 +40,7 @@ pub fn session(ctx: &Context, format: Format, command: SessionCommand) -> Result
                         paths: &paths,
                         max_bytes,
                         redact,
+                        usage_policy,
                     },
                 )
             })?;
@@ -187,6 +192,7 @@ fn absorb_request(args: AbsorbArgs) -> AbsorbRequest {
     AbsorbRequest {
         sessions: args.sessions,
         redact: args.redact,
+        usage_policy: args.usage_policy,
         policy: args.policy,
         roles: [
             (Role::Generator, args.generator),

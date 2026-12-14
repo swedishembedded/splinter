@@ -152,6 +152,29 @@ fn a_dry_run_ends_at_the_rulings_and_trains_nothing() -> Outcome {
 }
 
 #[test]
+fn sessions_of_unstated_terms_are_taken_in_but_nothing_is_trained_on_them() -> Outcome {
+    let w = night("night-unstated-terms");
+    let dir = w.sessions("s", &[0, 1])?;
+    let learner = Learner::default();
+    let request = AbsorbRequest {
+        usage_policy: None,
+        ..w.request(dir)
+    };
+    let refused = absorb(&w.ctx, &request, &learner).err();
+    let why = refused.map(|e| e.to_string()).unwrap_or_default();
+    assert!(
+        why.contains("cannot be made to train on") && why.contains("--usage-policy"),
+        "{why}"
+    );
+    assert!(learner
+        .plans
+        .lock()
+        .map_err(|_| anyhow::anyhow!("poisoned"))?
+        .is_empty());
+    Ok(())
+}
+
+#[test]
 fn no_release_stops_at_the_candidate_and_absorbs_nothing() -> Outcome {
     let w = night("night-candidate");
     let dir = w.sessions("s", &[0, 1])?;

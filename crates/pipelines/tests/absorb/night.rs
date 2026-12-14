@@ -16,6 +16,7 @@ use splinter_agent::CancelToken;
 use splinter_core::digest::Digest;
 use splinter_core::model_ref::ModelRef;
 use splinter_core::release::ReleaseId;
+use splinter_core::terms::UsagePolicy;
 use splinter_model::train::{Trained, TrainedPreference};
 use splinter_orchestrator::model_ref::arm;
 use splinter_orchestrator::{Context, OrchestratorError};
@@ -395,6 +396,8 @@ impl Night {
     pub fn request(&self, dir: PathBuf) -> AbsorbRequest {
         AbsorbRequest {
             sessions: vec![dir],
+            // The sessions are the operator's own.
+            usage_policy: Some(UsagePolicy::Redistributable),
             // The scripted base answers a rehearsal without the model
             // the specs of the rehearse stage script.
             rehearsal_share: 0.0,

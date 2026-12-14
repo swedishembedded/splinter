@@ -2193,6 +2193,7 @@ Arguments:
 Options:
 
 - `--redact`: Remove the secrets recognised in the sessions before they are stored; off unless given.
+- `--usage-policy <POLICY>`: The usage policy of sessions that carry no usage record, such as your own (redistributable, research_only, noncommercial, restricted_DUA or unknown); a record's terms can only be narrowed by it. Without it such sessions are under unknown terms and nothing is trained on them.
 - `--policy <REF>`: The policy to update: a release is made under its alias. Default: `policy:default`.
 - `--generator <REF>`: The model that proposes claims and writes their paraphrases and forms (default: the policy)
 - `--teacher <REF>`: The model that answers with the claim in front of it, as the policy would (default: the policy)
@@ -2290,6 +2291,7 @@ Options:
 
 - `--max-bytes <BYTES>`: The largest session file taken, in bytes. Default: `67108864`.
 - `--redact`: Remove the secrets recognised in a session before it is stored (private keys, values assigned to secret names, tokens known by their shape). Off unless given: the filter recognises shapes, and ordinary words about a password have one too.
+- `--usage-policy <POLICY>`: The usage policy of a session that carries no usage record, such as your own: redistributable, research_only, noncommercial, restricted_DUA or unknown. A session with a record keeps the record's terms, which this can only narrow. Without it a session is taken under unknown terms: it is stored, and nothing is trained on it. Part of the source's identity.
 
 #### splinter session list
 
@@ -2949,6 +2951,7 @@ Options:
 - `--exam-from <TIME>`: Sessions started at or after this UTC time (RFC 3339) are exam material, whatever their project.
 - `--max-bytes <BYTES>`: The largest session file read, in bytes. Default: `268435456`.
 - `--redact`: Remove the secrets recognised in a session before it is read; off unless given.
+- `--usage-policy <POLICY>`: The usage policy of a session that carries no usage record, such as your own: redistributable, research_only, noncommercial, restricted_DUA or unknown; a record's terms can only be narrowed by it. Without it the experiences are under unknown terms and nothing is trained on them.
 
 #### splinter experiences ingest-bench
 

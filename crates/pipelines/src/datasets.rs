@@ -13,18 +13,20 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 
 use serde::Serialize;
+use splinter_core::annotation::intake_terms;
 use splinter_core::dataset::DatasetId;
 use splinter_core::digest::{canonical_json, Digest};
 use splinter_core::experience::{Environment, ExperienceId};
 use splinter_core::model_ref::ModelRef;
-use splinter_core::source::SourceId;
-use splinter_core::terms::{combine_stated, Terms};
+use splinter_core::session_grant::unstated_session;
+use splinter_core::source::{Origin, SourceId};
+use splinter_core::terms::{combine_stated, training_refusal, Terms};
 pub use splinter_data::curation::{Curation, HistoryCuration};
 pub use splinter_data::holdout::SplitPolicy;
 use splinter_data::{
-    manifest_path, Corpus, Cpt, Critic, DecisionView, DenoiseView, Distill, Exclusion, Feedback,
-    Format, Objective, OutcomeView, PolicyGradient, Preference, Projection, RecordBody, Rehearsal,
-    Retrieval, SftFinal, SftStep, StoredDataset, Transition, VerifierView, View, Voice,
+    manifest_path, Corpus, Cpt, Critic, DecisionView, DenoiseView, Distill, Entry, Exclusion,
+    Feedback, Format, Objective, OutcomeView, PolicyGradient, Preference, Projection, RecordBody,
+    Rehearsal, Retrieval, SftFinal, SftStep, StoredDataset, Transition, VerifierView, View, Voice,
     DEFAULT_MAX_FAMILY_SHARE, DEFAULT_PER_TRANSITION_CAP,
 };
 pub use splinter_data::{AdvantageKind, BlockMeasure, GroupKind, GroupReport, RewardShape};
@@ -207,7 +209,10 @@ fn project_unsealed(
             }
         }
     }
-    let terms = source_terms(ctx, sources.iter())?;
+    let terms = dataset_terms(
+        source_terms(ctx, sources.iter())?,
+        corpus.entries().iter().filter_map(observed_terms),
+    );
     for source in sources {
         corpus.add_source(source);
     }
@@ -470,7 +475,8 @@ fn corpus_seed(corpus: &Corpus) -> u64 {
 /// The terms a dataset made from `sources` comes under: the most restrictive
 /// of each axis over every source. A source that states none, or that the
 /// store does not hold, counts as unknown, so one unread licence among stated
-/// ones fails closed; `None` when no source states any.
+/// ones fails closed; a stored session that states none is unknown; `None`
+/// when no source states any.
 pub fn source_terms<'a>(
     ctx: &Context,
     sources: impl IntoIterator<Item = &'a SourceId>,
@@ -479,7 +485,11 @@ pub fn source_terms<'a>(
     let mut stated = Vec::new();
     for source in sources {
         stated.push(match store.get_source(source) {
-            Ok(found) => found.terms,
+            // A session stored before sessions stated terms was never said to
+            // be trainable: unknown, not unstated.
+            Ok(found) => found
+                .terms
+                .or_else(|| matches!(found.origin, Origin::Session { .. }).then(unstated_session)),
             Err(StoreError::UnknownSource(_)) => None,
             Err(other) => return Err(other.into()),
         });
@@ -487,10 +497,32 @@ pub fn source_terms<'a>(
     Ok(combine_stated(stated.iter().map(Option::as_ref)))
 }
 
+/// The terms an observed session's experience was taken in under: what its
+/// intake annotations state, and unknown for one with none (taken in before
+/// intake stated terms), so that a stored session can never train by having
+/// been stored early. `None` for an experience that is not a session's.
+fn observed_terms(entry: &Entry) -> Option<Terms> {
+    intake_terms(&entry.notes).or_else(|| {
+        (entry.experience.environment.kind == Environment::OBSERVED).then(unstated_session)
+    })
+}
+
+/// The terms of a dataset whose sources state `sources` and whose observed
+/// experiences state `observed`: the most restrictive of each axis, `None`
+/// when nothing states any.
+fn dataset_terms(sources: Option<Terms>, observed: impl Iterator<Item = Terms>) -> Option<Terms> {
+    let parts: Vec<Terms> = sources.into_iter().chain(observed).collect();
+    combine_stated(parts.iter().map(Some))
+}
+
 /// Stores `projection` as a dataset and records where it came from: the
 /// experience it was projected from, with the database pinned as it is, so
 /// whatever is trained on it can be traced back and what it read stays
 /// readable. Storing the same projection again changes nothing.
+///
+/// A dataset to train on (`export_only` unset) whose terms do not allow
+/// training is refused ([`splinter_core::terms::training_refusal`]); one only
+/// exported is not.
 pub fn store_dataset(
     ctx: &Context,
     projection: &Projection,
@@ -504,6 +536,13 @@ pub fn store_dataset(
             .flat_map(|record| record.metadata.experiences.iter().cloned()),
     )?;
     if !export_only {
+        if let Some(why) =
+            training_refusal(projection.report.terms.as_ref(), &ctx.clock().utc_now())
+        {
+            return Err(OrchestratorError::Refused(format!(
+                "the dataset cannot be made to train on: {why}"
+            )));
+        }
         TrainingCapabilities::BRAIN
             .require(projection.objective)
             .map_err(|e| OrchestratorError::Refused(e.to_string()))?;

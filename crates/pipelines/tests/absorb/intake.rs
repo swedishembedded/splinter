@@ -15,6 +15,7 @@ fn request(paths: &[std::path::PathBuf]) -> IntakeRequest<'_> {
         paths,
         max_bytes: DEFAULT_MAX_SESSION_BYTES,
         redact: true,
+        usage_policy: None,
     }
 }
 

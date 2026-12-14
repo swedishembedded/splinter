@@ -421,5 +421,6 @@ fn describe(body: &AnnotationBody) -> (String, f64, f64, Option<splinter_expdb::
         }
         // Facts, not a judgement: no score, and no weight in any decision.
         AnnotationBody::AttemptReport(_) => ("attempt-report".to_owned(), 0.0, 0.0, None),
+        AnnotationBody::Intake { .. } => ("intake".to_owned(), 0.0, 0.0, None),
     }
 }

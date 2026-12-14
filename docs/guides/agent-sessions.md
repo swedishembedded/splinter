@@ -50,6 +50,39 @@ A person's own sessions with an agent are ATIF trajectories (`*.atif.json`).
 The same bytes are the same source, so intake is repeatable. The command
 exits 1 when any file was refused; the others are taken in.
 
+### What a session may be trained on
+
+A session is stored under the terms it was taken in under, and a model is
+trained only on data whose terms allow it. Nothing is assumed:
+
+- A session whose producer recorded a usage record in the trajectory's `extra`
+  (`extra.sven.usage`: `training` as `allowed` or `denied`, and for an
+  allowance a `grant_ref`, with `scope`, `owner_ref`, `expires_at`,
+  `product_id`, `product_version` and `execution_id`) is taken under that
+  record. A record that cannot be read, or an allowance with no `grant_ref`,
+  refuses the session. The record is kept verbatim in the source's origin.
+- A session with no record is **unknown**: it is stored and can be read, and
+  nothing is trained on it. Your own sessions are stated with
+  `--usage-policy` (`redistributable`, `research_only`, `noncommercial`,
+  `restricted_DUA` or `unknown`) on `session add`, `absorb` and
+  `experiences ingest-sessions`, or `usage_policy:` on a `dataset.sessions`
+  stage. The flag can narrow a session that has a record and never widens it.
+- A dataset takes the most restrictive terms of its sessions: one denied or
+  unknown session makes the dataset's training unknown or forbidden. A
+  grant's `expires_at` ends the permission at that instant.
+- `model.train` and the dataset stores refuse such a dataset, naming the
+  terms and how to state them. Taking the same files in again under
+  `--usage-policy` restates them.
+
+**Migration.** Recipes and scripts that trained on sessions without stating
+terms stop with that refusal. Add `--usage-policy redistributable` (or the
+label that is true of the data) to `session add`, `absorb` and
+`experiences ingest-sessions`, or `usage_policy: redistributable` to the
+`dataset.sessions` stage. A session stored before sessions stated terms is
+read as unknown; add it again with the flag, which stores it under its new
+terms. Documents, repositories and commands are unchanged: they state terms
+with `source add --usage-policy`.
+
 `claims extract` shows each session to the generator model (a typed call; a
 malformed or over-long reply is sent back for correction, and one that stays
 unusable is reported against its session in `failed`) and stores the proposals
@@ -321,6 +354,7 @@ view).
 
 ```bash
 splinter experiences ingest-sessions ~/.local/share/sven/sessions \
+    --usage-policy redistributable \
     --development-from 2026-11-25T00:00:00Z --exam-from 2026-12-01T00:00:00Z
 ```
 

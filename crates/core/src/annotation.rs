@@ -19,7 +19,9 @@
 
 use serde::{Deserialize, Serialize};
 
+use crate::digest::Digest;
 use crate::experience::ExperienceId;
+use crate::terms::Terms;
 
 /// What produced an annotation.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -73,6 +75,21 @@ pub enum AnnotationBody {
     /// The facts of the attempt that the experience itself, being
     /// immutable, does not carry. It judges nothing.
     AttemptReport(AttemptReport),
+    /// The terms the experience's recorded session was taken in under. An
+    /// experience carries no source, so this is where a dataset made from
+    /// it learns what it may be used for. Reading the same file again
+    /// replaces the earlier statement about that file, so a session first
+    /// taken under unknown terms can be stated afterwards; a file whose
+    /// content differs states its own, and every one binds. It judges
+    /// nothing.
+    Intake {
+        /// The terms ([`crate::session_grant::usage_terms`] and the
+        /// operator's policy).
+        terms: Terms,
+        /// The SHA-256 of the session file as read, which names the file the
+        /// statement is about.
+        session_sha256: Digest,
+    },
 }
 
 /// A verdict's outcome.
@@ -414,9 +431,64 @@ pub struct AttemptReport {
     pub memory: Option<MemoryUse>,
 }
 
+/// The terms an experience's annotations say it was taken in under: for each
+/// session file, the latest [`AnnotationBody::Intake`] about it (taking the
+/// file in again states it anew), and the most restrictive of those over the
+/// files. `None` when no annotation states any.
+#[must_use]
+pub fn intake_terms(notes: &[Annotation]) -> Option<Terms> {
+    let mut latest: Vec<(&Digest, &Terms)> = Vec::new();
+    for note in notes {
+        if let AnnotationBody::Intake {
+            terms,
+            session_sha256,
+        } = &note.body
+        {
+            match latest.iter_mut().find(|(file, _)| *file == session_sha256) {
+                Some(entry) => entry.1 = terms,
+                None => latest.push((session_sha256, terms)),
+            }
+        }
+    }
+    crate::terms::combine_stated(latest.into_iter().map(|(_, terms)| Some(terms)))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::terms::{Permission, UsagePolicy};
+
+    fn intake(file: &str, terms: Terms) -> Annotation {
+        Annotation {
+            experience: ExperienceId(Digest::of(b"experience")),
+            producer: Producer {
+                name: "intake".into(),
+                version: "1".into(),
+            },
+            body: AnnotationBody::Intake {
+                terms,
+                session_sha256: Digest::sha256_of(file.as_bytes()),
+            },
+        }
+    }
+
+    #[test]
+    fn a_file_taken_in_again_restates_itself_and_other_files_all_bind() {
+        let unknown = Terms::unknown("unstated");
+        let own = UsagePolicy::Redistributable.terms("redistributable");
+        let denied = UsagePolicy::ResearchOnly.terms("research_only");
+        assert_eq!(intake_terms(&[]), None);
+        let restated = intake_terms(&[intake("a", unknown.clone()), intake("a", own.clone())]);
+        assert_eq!(restated, Some(own.clone()));
+        let two_files = intake_terms(&[
+            intake("a", own.clone()),
+            intake("b", unknown),
+            intake("b", denied),
+        ])
+        .unwrap();
+        assert_eq!(two_files.training, Permission::Allowed);
+        assert_eq!(two_files.commercial_use, Permission::Forbidden);
+    }
 
     #[test]
     fn a_class_is_named_as_it_serialises_and_parses_back() {

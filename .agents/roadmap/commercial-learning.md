@@ -1,0 +1,57 @@
+<!-- SPDX-License-Identifier: CC-BY-4.0 -->
+<!-- Copyright (c) 2026 Martin Schröder <info@swedishembedded.com> -->
+
+# Commercial learning: consent-bound intake and fail-closed training
+
+Scope: what a session or execution record may be learned from - the consent a grant recorded (owner, scope, expiry, grant reference), the terms a session is taken in under, and the refusal to train on data whose terms do not allow it (SE-SPEC-COMMERCIAL-001: SPL-001, SPL-003, SPL-007, SPL-008).
+
+## Status
+
+Built:
+
+- **Consent in terms.** `splinter_core::terms::Terms` carries an optional
+  `consent` (`Consent`: `grant_ref`, `owner_ref`, `scope` of `shared` or
+  `tenant_only`, `expires_at`). Combining terms keeps the strictest scope, the
+  earliest expiry, and the grant and owner only when every part names the
+  same one; a part that states no consent counts as `tenant_only`. Terms with
+  no consent serialize exactly as before, so no stored source changes its id.
+  `Terms::permits_at` refuses training once the consent has expired.
+- **Terms on session intake.** The usage record a session's producer files in
+  `extra.sven.usage` (`training: allowed|denied`, `grant_ref`, `scope`,
+  `owner_ref`, `expires_at`, `product_id`, `product_version`, `execution_id`)
+  is read by `splinter_core::session_grant::usage_terms`; an unreadable
+  record, or an allowance with no `grant_ref`, refuses the session. A session
+  with no record is `unknown`. The operator states their own sessions with
+  `--usage-policy` on `session add`, `absorb` and `experiences
+  ingest-sessions` and `usage_policy` on `dataset.sessions`; a policy only
+  narrows a record. `session add` sets `Source.terms`; `ingest-sessions`
+  states them in an `Intake` annotation on every experience (an experience
+  carries no source); `dataset.sessions` sets `DatasetProduct.terms` and
+  `sources` (the digest of each session file). Datasets take the most
+  restrictive terms of their sessions; a stored session or observed
+  experience with no stated terms is read as unknown.
+- **Fail closed.** `store_dataset` (a dataset to train on) and `model.train`
+  (the dataset and each replayed dataset) refuse data whose stated terms do
+  not allow training, naming the terms and how to state them
+  (`splinter_core::terms::training_refusal`). Unknown terms refuse only when
+  they come under a consent, which every recorded session's do
+  (`session_grant::unstated_session`); data no source states terms for (tasks a
+  campaign generated itself) is not refused.
+
+Decisions taken here:
+
+- The record's field values follow the shape agreed for the session trace
+  (`training: allowed|denied`). The reader is defined against that shape and
+  does not depend on sven's types; if the producer lands other names, only
+  `session_grant.rs` changes.
+- A document or repository with no stated policy is an unread licence:
+  unknown terms with no consent. As before it stops an unrestricted release
+  and not training (a forbidden document is rejected at intake). Making an
+  unlabelled document corpus fail closed would break every first-run recipe
+  and is the owner's decision, not taken here.
+
+## Finish for release
+
+- Tenant separation at intake and the remaining work of the commercial
+  programme (redaction for customer-marked records, outcome and feedback
+  intake, deletion lineage and retrain-from-base) are not started.

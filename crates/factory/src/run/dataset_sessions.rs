@@ -39,18 +39,20 @@
 //! trainer reports the base's and the candidate's loss on sessions it never
 //! learned from.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 
 use serde_json::json;
 use splinter_core::annotation::Strength;
+use splinter_core::digest::Digest;
 use splinter_core::factory::identity::StageIdentity;
 use splinter_core::factory::product::{BlockReport, DatasetProduct, WaterfallStep, DATASET_SCHEMA};
+use splinter_core::terms::Terms;
 use splinter_data::observed::{
     counterfactuals, experiences, project, side, started, Side, SidePolicy,
 };
 use splinter_data::{dataset_line, Corpus, Objective, Record, RecordBody, SftStep, View};
-use splinter_knowledge::capture::Secrets;
+use splinter_knowledge::capture::{session_terms, Secrets};
 use splinter_store::factory::products::Staging;
 
 use super::compute::product_of;
@@ -202,6 +204,10 @@ struct Read {
     without_instruction: u64,
     /// Sessions read for their corrections that held none that worked.
     without_correction: Option<u64>,
+    /// The terms of every session the dataset is made from, each as stated.
+    terms: Vec<Terms>,
+    /// The files those sessions were read from, by the digest of their bytes.
+    session_files: BTreeSet<Digest>,
 }
 
 pub(crate) fn produce(
@@ -342,7 +348,7 @@ pub(crate) fn produce(
         }
         .into(),
         target: r.target.to_string(),
-        sources: Vec::new(),
+        sources: read.session_files.iter().cloned().collect(),
         train: files.train,
         validation: files.validation,
         accepted: files.accepted,
@@ -354,7 +360,7 @@ pub(crate) fn produce(
         control: None,
         composition: None,
         sessions: BTreeMap::new(),
-        terms: None,
+        terms: Terms::combine(&read.terms),
         block,
         record_kind: None,
         annotations: None,
@@ -413,7 +419,7 @@ fn read_sessions(
     let mut read = Read::default();
     for (name, file) in session_files(root)? {
         read.files += 1;
-        let session = match read_session(&file, Secrets::of(params.redact))
+        let read_file = match read_session(&file, Secrets::of(params.redact))
             .map_err(|e| format!("{name}: {e}"))?
         {
             Ok(session) => session,
@@ -432,6 +438,20 @@ fn read_sessions(
                 continue;
             }
         };
+        let session = read_file.trajectory;
+        let terms = match session_terms(&session, params.usage_policy) {
+            Ok(terms) => terms,
+            Err(refusal) => {
+                read.excluded.push(Excluded {
+                    pass: key.to_owned(),
+                    slot: String::new(),
+                    task: name,
+                    reason: "usage_record_unreadable".into(),
+                    detail: refusal.to_string(),
+                });
+                continue;
+            }
+        };
         let on = side(&project(&session), started(&session).as_deref(), &policy);
         let validating = params.validation.map(wanted) == Some(on);
         if validating {
@@ -442,6 +462,8 @@ fn read_sessions(
             read.other_side += 1;
             continue;
         }
+        read.terms.push(terms);
+        read.session_files.insert(read_file.sha256);
         // Read for its corrections, a session is the conversations that
         // should have happened, each an experience of its own.
         let conversations = match params.corrections {

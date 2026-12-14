@@ -22,6 +22,7 @@ use std::path::{Path, PathBuf};
 
 use serde::Serialize;
 use splinter_core::source::{Origin, Redaction, SourceId};
+use splinter_core::terms::{Permission, UsagePolicy};
 pub use splinter_knowledge::capture::DEFAULT_MAX_SESSION_BYTES;
 use splinter_knowledge::capture::{capture_session_file, Secrets};
 use splinter_knowledge::session::SessionView;
@@ -42,6 +43,12 @@ pub struct IntakeRequest<'a> {
     /// Remove the secrets recognised in a session before it is stored
     /// ([`splinter_knowledge::redact`]); off, a session is stored as said.
     pub redact: bool,
+    /// What the operator states about a session that carries no usage
+    /// record (its own sessions); a session with a record keeps the
+    /// record's terms, which this can only narrow
+    /// ([`splinter_knowledge::capture::session_terms`]). Without it such a
+    /// session is taken under unknown terms, which no training run accepts.
+    pub usage_policy: Option<UsagePolicy>,
 }
 
 /// A session taken in.
@@ -57,6 +64,8 @@ pub struct SessionTaken {
     pub steps: usize,
     /// What was removed from it before it was stored.
     pub redactions: Vec<Redaction>,
+    /// Whether the terms it was taken under allow training on it.
+    pub training: Permission,
 }
 
 /// A file that was not taken, and why.
@@ -100,6 +109,7 @@ pub fn intake(
             request.max_bytes,
             ctx.clock(),
             Secrets::of(request.redact),
+            request.usage_policy,
         ) {
             Ok(captured) => captured,
             Err(e) => {
@@ -129,6 +139,11 @@ pub fn intake(
             new,
             steps,
             redactions,
+            training: captured
+                .source()
+                .terms
+                .as_ref()
+                .map_or(Permission::Unknown, |t| t.training),
         });
     }
     Ok(report)

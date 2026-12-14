@@ -133,7 +133,10 @@ fn gate_and_memory_records_survive_import() -> anyhow::Result<()> {
         assert_eq!(&record.record, expected, "kept verbatim");
         assert_eq!(record.digest, Digest::of(&canonical_json(expected)?));
     }
-    assert_eq!(PASS_THROUGH_RECORDS, ["sven.gate", "sven.memory"]);
+    assert_eq!(
+        PASS_THROUGH_RECORDS,
+        ["sven.gate", "sven.memory", "sven.usage"]
+    );
 
     // The same trajectory without records has no records and an origin that
     // names none.
