@@ -666,7 +666,7 @@ impl Session {
             // Runs in `main` before a session is built: it needs none.
             Command::Config(_) => unreachable!("`splinter config` runs before a session"),
             Command::CliReference(args) => return Ok(crate::cli::reference::run(&args)),
-            Command::Publish(args) => crate::hub_session::publish_bundle(ctx, format, args)?,
+            Command::Publish(args) => return crate::hub_session::publish(ctx, format, args),
             Command::Lineage(args) => {
                 let request = LineageRequest {
                     direction: args.direction(),

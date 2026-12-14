@@ -310,6 +310,7 @@ Every command takes these.
   - [splinter state restore](#splinter-state-restore) - Unpack an archive (and the archives an incremental one was made after) into an empty state root, verifying everything first
 - [splinter lineage](#splinter-lineage) - Trace any artifact up to where it came from (down to source bytes) and down to everything that came from it
 - [splinter publish](#splinter-publish) - Publish experience sets, datasets, candidates and signed aggregate verdicts as one tagged, immutable revision of a private Hugging Face dataset repository
+  - [splinter publish model](#splinter-publish-model) - Publish a release to a Hugging Face model repository
 - [splinter config](#splinter-config) - Read and change this machine's settings (connections and operator grants), one validated file
   - [splinter config show](#splinter-config-show) - Print the file's path and its effective content
   - [splinter config get](#splinter-config-get) - Print one value
@@ -3884,6 +3885,7 @@ Publish experience sets, datasets, candidates and signed aggregate verdicts as o
 
 ```text
 splinter publish [OPTIONS] --repo <OWNER/NAME>
+       splinter publish <COMMAND>
 ```
 
 Options:
@@ -3894,6 +3896,31 @@ Options:
 - `--candidate <CANDIDATE>...`: A trained candidate, by id or unique prefix (repeatable); its adapter, training record and the datasets it was trained on come along.
 - `--verdict <FILE>...`: A signed aggregate verdict of the examiner (repeatable)
 - `--examiner-key <FILE>`: The examiner's public key the verdicts verify under.
+- `--hub-endpoint <URL>`: The Hub to talk to (a local emulator's `http://127.0.0.1:PORT` in a test) Default: `https://huggingface.co`.
+- `--token-file <FILE>`: A file holding the access token (name the `hf` CLI's own, `~/.cache/huggingface/token`, to use it); without it, calls are anonymous.
+
+Subcommands:
+
+- [`model`](#splinter-publish-model) - Publish a release to a Hugging Face model repository
+
+#### splinter publish model
+
+Publish a release to a Hugging Face model repository: the adapter (checked against its released digest), the files plain brain serves it from, and a model card generated from its evidence (training, datasets and their terms, every gate check with what it measured, limits). Private unless --public is approved; the release's terms must allow passing on what was built, and a recognised secret or item-level evaluation material in what would be sent refuses it
+
+```text
+splinter publish model [OPTIONS] --repo <OWNER/NAME> <RELEASE>
+```
+
+Arguments:
+
+- `<RELEASE>` (required): The release: an alias, its id, or a unique prefix of its digits.
+
+Options:
+
+- `--repo <OWNER/NAME>` (required): The model repository, `owner/name`; created private when missing.
+- `--license <LICENSE>`: The model's licence for its card (an SPDX id, or `other`); required with --public.
+- `--public`: Make the repository public once the release is committed; asks for confirmation at a terminal, and needs --yes otherwise. Only a release made for unrestricted distribution is published public.
+- `--yes`: Approve --public without being asked.
 - `--hub-endpoint <URL>`: The Hub to talk to (a local emulator's `http://127.0.0.1:PORT` in a test) Default: `https://huggingface.co`.
 - `--token-file <FILE>`: A file holding the access token (name the `hf` CLI's own, `~/.cache/huggingface/token`, to use it); without it, calls are anonymous.
 

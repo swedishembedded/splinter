@@ -7,13 +7,17 @@
 // provenance intact, you can procure our services by sending an email to
 // info@swedishembedded.com.
 
-//! A client of the Hugging Face Hub's HTTP API, for dataset repositories.
+//! A client of the Hugging Face Hub's HTTP API, for dataset repositories
+//! and, through [`Hub::for_models`], model repositories: the same calls
+//! under `/api/models/{repo}` and `/{repo}` instead of
+//! `/api/datasets/{repo}` and `/datasets/{repo}`.
 //!
 //! It speaks the endpoints the Hub's own client uses and nothing else:
 //!
 //! * `POST /api/repos/create` creates a repository, always private;
 //!   `GET /api/datasets/{repo}` reads what the Hub says of it, its `private`
-//!   flag first ([`Hub::repo_info`]);
+//!   flag first ([`Hub::repo_info`]); `PUT .../settings` makes one public
+//!   or private again ([`Hub::set_private`]), only when a caller asks;
 //! * `GET /api/datasets/{repo}/revision/{rev}` resolves a branch, a tag or a
 //!   commit to the commit it names ([`Hub::resolve`]); `GET .../refs` lists
 //!   branches and tags; `POST .../tag/{commit}` tags a commit;
@@ -111,11 +115,50 @@ pub enum HubError {
     },
 }
 
+/// The kind of repository a client works on.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, serde::Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum RepoKind {
+    /// A dataset repository.
+    #[default]
+    Dataset,
+    /// A model repository.
+    Model,
+}
+
+impl RepoKind {
+    /// The segment of the API paths: `datasets` or `models`.
+    fn api_segment(self) -> &'static str {
+        match self {
+            Self::Dataset => "datasets",
+            Self::Model => "models",
+        }
+    }
+
+    /// What prefixes a repository's git and file paths: `datasets/` for a
+    /// dataset, nothing for a model.
+    fn file_prefix(self) -> &'static str {
+        match self {
+            Self::Dataset => "datasets/",
+            Self::Model => "",
+        }
+    }
+
+    /// The repository type `POST /api/repos/create` is told.
+    fn type_name(self) -> &'static str {
+        match self {
+            Self::Dataset => "dataset",
+            Self::Model => "model",
+        }
+    }
+}
+
 /// A client of one Hub endpoint, with the token it authenticates with.
 #[derive(Clone)]
 pub struct Hub {
     endpoint: String,
     token: Option<String>,
+    kind: RepoKind,
 }
 
 impl std::fmt::Debug for Hub {
@@ -123,6 +166,7 @@ impl std::fmt::Debug for Hub {
         // The token is a secret: it is said to be there, never shown.
         f.debug_struct("Hub")
             .field("endpoint", &self.endpoint)
+            .field("kind", &self.kind)
             .field("token", &self.token.as_ref().map(|_| "<set>"))
             .finish()
     }
@@ -159,6 +203,7 @@ impl Hub {
         let hub = Self {
             endpoint: endpoint.to_owned(),
             token,
+            kind: RepoKind::Dataset,
         };
         // A token travels in a header: in clear over http, so only to this
         // machine (a local emulator).
@@ -175,6 +220,30 @@ impl Hub {
     #[must_use]
     pub fn endpoint(&self) -> &str {
         &self.endpoint
+    }
+
+    /// The same client, working on model repositories.
+    #[must_use]
+    pub fn for_models(mut self) -> Self {
+        self.kind = RepoKind::Model;
+        self
+    }
+
+    /// The kind of repository it works on.
+    #[must_use]
+    pub fn kind(&self) -> RepoKind {
+        self.kind
+    }
+
+    /// The API path of `repo`: `{endpoint}/api/{datasets|models}/{repo}`.
+    pub(crate) fn api(&self, repo: &RepoId) -> String {
+        format!("{}/api/{}/{repo}", self.endpoint, self.kind.api_segment())
+    }
+
+    /// The git and file path of `repo`: `{endpoint}/datasets/{repo}`, or
+    /// `{endpoint}/{repo}` for a model.
+    pub(crate) fn files(&self, repo: &RepoId) -> String {
+        format!("{}/{}{repo}", self.endpoint, self.kind.file_prefix())
     }
 
     /// Whether the endpoint is this machine: a local emulator, reached

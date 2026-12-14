@@ -41,6 +41,7 @@ mod graded_items;
 mod guided_tasks;
 mod harbor_interop;
 mod hub_bundle;
+mod hub_model;
 mod improve;
 mod judging;
 mod lineage;

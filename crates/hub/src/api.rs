@@ -100,10 +100,6 @@ fn commit_of(value: &Value, name: &str, what: &str) -> Result<CommitId, HubError
 }
 
 impl Hub {
-    fn api(&self, repo: &RepoId) -> String {
-        format!("{}/api/datasets/{repo}", self.endpoint)
-    }
-
     /// What the Hub says of `repo`; `None` when it has no such repository
     /// (or this token may not see it).
     ///
@@ -121,9 +117,9 @@ impl Hub {
         }))
     }
 
-    /// Creates `repo` as a private dataset repository. A repository that
-    /// already exists is left as it is: a caller checks its flag with
-    /// [`Hub::repo_info`] before writing to it.
+    /// Creates `repo` as a private repository of the client's kind. A
+    /// repository that already exists is left as it is: a caller checks its
+    /// flag with [`Hub::repo_info`] before writing to it.
     ///
     /// # Errors
     /// The Hub refuses the creation for another reason than that it exists.
@@ -134,7 +130,7 @@ impl Hub {
         let body = json!({
             "name": repo.name(),
             "organization": repo.owner(),
-            "type": "dataset",
+            "type": self.kind.type_name(),
             "private": true,
             "visibility": "private",
         });
@@ -146,6 +142,28 @@ impl Hub {
         if reply.status == 409 {
             return Ok(());
         }
+        reply.ok(&what).map(|_| ())
+    }
+
+    /// Makes `repo` private, or public: the one call that can make a
+    /// repository public, made only when its caller was told to.
+    ///
+    /// # Errors
+    /// The Hub refuses the change.
+    pub fn set_private(&self, repo: &RepoId, private: bool) -> Result<(), HubError> {
+        let what = format!(
+            "making {repo} {}",
+            if private { "private" } else { "public" }
+        );
+        let body = json!({
+            "private": private,
+            "visibility": if private { "private" } else { "public" },
+        });
+        let reply = self.send(Request::put_json(
+            &what,
+            format!("{}/settings", self.api(repo)),
+            &body,
+        ))?;
         reply.ok(&what).map(|_| ())
     }
 
@@ -305,7 +323,7 @@ impl Hub {
         limit: u64,
     ) -> Result<(String, u64), HubError> {
         let what = format!("{path} of {repo} at {commit}");
-        let url = format!("{}/datasets/{repo}/resolve/{commit}/{path}", self.endpoint);
+        let url = format!("{}/resolve/{commit}/{path}", self.files(repo));
         self.fetch_to(&what, &url, dest, limit)
     }
 }

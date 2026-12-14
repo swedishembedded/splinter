@@ -241,10 +241,15 @@ In order; each is usable on its own and ends in its acceptance.
   and related to the release and candidate (`merged.json`); `rollback
   --to`, the artifact verified, moving on approval with the history kept
   (`splinter-pipelines/it/release_tools`). Brain requirement: a model export
-  (quantize) job over `/v1/jobs` (`api-only-brain.md`). What remains: the
-  Models view's release actions; publication to a Hugging Face model
-  repository; factory-run releases (`release.json` of a promotion stage)
-  through the same export.
+  (quantize) job over `/v1/jobs` (`api-only-brain.md`). `splinter publish
+  model`: a release in a Hugging Face model repository, private by default,
+  terms, secrets and item-level material checked, a card from the recorded
+  evidence, public only on approval with a licence
+  (`splinter-pipelines/it/hub_model`, against the Hub emulator). What
+  remains: the Models view's release actions; factory-run releases
+  (`release.json` of a promotion stage) through the same export and
+  publication; the base model's own licence (Splinter records the data's
+  terms, not the base's), stated by the person with `--license`.
 - **IL-8 Qualification.** The end-to-end procedure of the requirements,
   the fault tests they list, the research series, and the product
   measurements taken before the work as the reference; carried out with

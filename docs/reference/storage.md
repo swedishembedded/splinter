@@ -138,7 +138,8 @@ wherever it would have been used.
 ## Bundles on the Hugging Face Hub
 
 `publish` writes what a state root holds as one immutable, tagged revision of a **private** Hugging Face dataset
-repository, and `experiences ingest-hf` reads one back into another state root:
+repository, and `experiences ingest-hf` reads one back into another state root (a release goes to a model
+repository, [below](#a-release-in-a-model-repository)):
 
 ```sh
 splinter publish --repo OWNER/NAME --token-file ~/.cache/huggingface/token \
@@ -188,6 +189,35 @@ every file's SHA-256) is kept under `hub_ingest`. Ingesting the same bundle agai
 The token is read from `--token-file` and sent only to `--hub-endpoint` (default `https://huggingface.co`), never
 to an upload URL the Hub hands out. The tests run against a local emulator of the Hub's endpoints and reach no
 public service.
+
+### A release in a model repository
+
+`publish model RELEASE --repo OWNER/NAME` writes a release (an alias, an id or a unique prefix) to a Hugging Face
+**model** repository, private unless its publication is approved public:
+
+```sh
+splinter publish model default --repo OWNER/NAME --token-file ~/.cache/huggingface/token
+splinter publish model default --repo OWNER/NAME --license apache-2.0 --public --yes \
+    --token-file ~/.cache/huggingface/token
+```
+
+The revision holds what [`release export`](../guides/releases.md#serve-a-release-without-splinter) writes
+(`adapter.safetensors`, `adapter-manifest.json`, `release.json`, `evaluation.json`), served as it is by plain
+`brain serve --serve-adapters`, and a model card (`README.md`) generated from the recorded evidence: the licence and
+base model in its front matter, the base checkpoint and adapter digests, the training (regime, base, steps, rank,
+records, the release it continues), the datasets by id with the combined terms they came under, every check of the
+release gate as it was decided with what it measured (an unmeasured check is said to be one), the metrics with
+their intervals, and the limits.
+
+In order, nothing sent before the step that needs it: the release's artifact is verified (a full checkpoint is
+refused); its terms must allow training on the data and not forbid passing on what was built from it; a public
+publication also needs a release made for unrestricted distribution and a `--license`, and is approved with `--yes`
+or at a terminal; every file but the weights is screened for recognised secrets (private keys, credentials, bearer
+and shaped tokens, named by kind and never repeated) and for item-level evaluation material (`items`, `trials`,
+`answers`, `per_item`, `responses`), and one finding refuses it. The repository is created private when it is
+missing and its flag read back; one not stated private is refused unless public publication was approved. One
+commit is tagged `splinter-release-<first 20 hex digits of the release id>`; publishing the release again commits
+nothing. Only after the commit, and only when approved, is the repository made public.
 
 ## Related
 

@@ -413,3 +413,57 @@ mod env;
 mod flags;
 mod jobs;
 mod measure;
+
+#[test]
+fn a_release_is_published_to_a_model_repository_public_only_when_approved() {
+    let Command::Publish(bundle) = command(&["publish", "--repo", "lab/evidence", "--set", "s1"])
+    else {
+        panic!("publish");
+    };
+    assert!(bundle.command.is_none() && bundle.repo.as_deref() == Some("lab/evidence"));
+    let Command::Publish(model) = command(&[
+        "publish",
+        "model",
+        "default",
+        "--repo",
+        "lab/model",
+        "--public",
+        "--yes",
+    ]) else {
+        panic!("publish model");
+    };
+    let Some(PublishCommand::Model(model)) = model.command else {
+        panic!("publish model");
+    };
+    assert!(model.public && model.yes && model.release == "default");
+    assert!(
+        parse(&[
+            "publish",
+            "model",
+            "default",
+            "--repo",
+            "lab/model",
+            "--yes"
+        ])
+        .is_err(),
+        "--yes approves --public only"
+    );
+    assert!(
+        parse(&["publish"]).is_err(),
+        "a bundle names its repository"
+    );
+    let Command::Release(ReleaseCommand::Export { release, .. }) =
+        command(&["release", "export", "default", "--out", "dir"])
+    else {
+        panic!("release export");
+    };
+    assert_eq!(release, "default");
+    assert!(matches!(
+        command(&["rollback", "default", "--to", "abc", "--yes"]),
+        Command::Rollback {
+            to: Some(_),
+            yes: true,
+            ..
+        }
+    ));
+}

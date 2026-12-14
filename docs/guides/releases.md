@@ -31,7 +31,12 @@ splinter release list --lineage  # each release with what it came from, as linea
 splinter rollback default        # move an alias back (below)
 splinter release export default --out exports/default   # a directory plain brain serves
 splinter release merge default --out merged/default     # folded into its base by brain
+splinter publish model default --repo OWNER/NAME --token-file ~/.cache/huggingface/token
 ```
+
+`publish model` puts a release in a private Hugging Face model repository with a card generated from its
+evidence; public only with `--public`, a licence and approval
+([storage reference](../reference/storage.md#a-release-in-a-model-repository)).
 
 A factory candidate that does not meet its gates is not promoted, and `report` names each gate it
 failed. The run's own `report.md` ends in a `Release` section that lists, for each candidate, every gate

@@ -11,6 +11,8 @@
 //! immutable versions of a private Hugging Face dataset repository.
 //!
 //! [`fn@publish`] writes what this state root holds as one tagged commit;
+//! [`publish_model`] writes a release to a model repository, private unless
+//! approved public, with a card generated from its evidence;
 //! [`fn@ingest`] reads a bundle back at a pinned revision into this root through
 //! the stores' own APIs. [`bundle`] is the manifest both read and write;
 //! [`withhold`] is the typed check of what is never published. The Hub is
@@ -19,12 +21,14 @@
 
 pub mod bundle;
 pub mod ingest;
+pub mod model;
 pub mod publish;
 pub mod withhold;
 
 pub use ingest::{ingest, Ingested};
+pub use model::{publish_model, ModelPublishRequest, ModelPublished};
 pub use publish::{publish, PublishRequest, Published};
-pub use splinter_hub::{Hub, HubError, DEFAULT_ENDPOINT};
+pub use splinter_hub::{Hub, HubError, RepoKind, DEFAULT_ENDPOINT};
 
 use std::io::Read as _;
 use std::path::{Path, PathBuf};

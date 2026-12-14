@@ -179,11 +179,7 @@ impl Hub {
             .send(Request {
                 what: what.clone(),
                 method: Method::Post,
-                url: format!(
-                    "{}/api/datasets/{repo}/commit/{}",
-                    self.endpoint,
-                    encode_segment(branch)
-                ),
+                url: format!("{}/commit/{}", self.api(repo), encode_segment(branch)),
                 headers: vec![("content-type".into(), "application/x-ndjson".into())],
                 body: Some(body),
                 repeatable: false,
@@ -222,11 +218,7 @@ impl Hub {
                     })
                 })
                 .collect();
-            let url = format!(
-                "{}/api/datasets/{repo}/preupload/{}",
-                self.endpoint,
-                encode_segment(branch)
-            );
+            let url = format!("{}/preupload/{}", self.api(repo), encode_segment(branch));
             let value = self
                 .send(Request::post_json(&what, url, &json!({ "files": files })))?
                 .ok(&what)?
@@ -282,10 +274,7 @@ impl Hub {
         });
         let request = Request::post_lfs(
             &what,
-            format!(
-                "{}/datasets/{repo}.git/info/lfs/objects/batch",
-                self.endpoint
-            ),
+            format!("{}.git/info/lfs/objects/batch", self.files(repo)),
             &body,
         );
         let value = self.send(request)?.ok(&what)?.json(&what)?;

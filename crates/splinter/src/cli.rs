@@ -716,7 +716,7 @@ pub use factory::{
 pub use global::Global;
 pub use goal::GoalCommand;
 pub use harbor::{HarborCommand, OracleArg};
-pub use hub::{HubArgs, IngestHfArgs, PublishArgs};
+pub use hub::{HubArgs, IngestHfArgs, ModelPublishArgs, PublishArgs, PublishCommand};
 pub use improve::ImproveArgs;
 pub use jobs::{help as jobs_help, JobsArgs, JobsCommand, RunServedArgs};
 pub use objects::ObjectsCommand;

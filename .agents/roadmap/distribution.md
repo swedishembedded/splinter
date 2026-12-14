@@ -14,7 +14,9 @@ multipart upload, JSON-lines commits); one tagged commit per bundle
 repository's `private` flag read back before any upload; a typed `Withheld`
 screen that refuses sealed, item-level and unsigned material before anything
 is sent; `ingest-hf REPO@REVISION` resolving to a commit, hashing every file
-and writing only through the stores' APIs. Specs in `hub_bundle`.
+and writing only through the stores' APIs. Specs in `hub_bundle`. Releases
+go to model repositories too (`publish model`, `hub_model`): private by
+default, public only on approval.
 
 ## Not started (outside this release)
 

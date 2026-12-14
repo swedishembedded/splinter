@@ -11,8 +11,10 @@
 //! on 127.0.0.1: repository creation and info, revisions, refs, tags, a
 //! paged recursive tree, pre-upload, the LFS batch API (a single `PUT` with
 //! a verification for a small file, numbered parts and a completion for a
-//! large one), the JSON-lines commit with its parent check, and downloads.
-//! Repositories live in memory; [`Emulator::tamper`] changes a stored file's
+//! large one), the JSON-lines commit with its parent check, downloads, and a
+//! repository's visibility setting, for dataset and model repositories (a
+//! model repository is kept as `models/OWNER/NAME`). Repositories live in
+//! memory; [`Emulator::tamper`] changes a stored file's
 //! bytes behind the tree's back, as a compromised store would.
 
 #![allow(clippy::unwrap_used, clippy::expect_used)]
@@ -163,6 +165,25 @@ impl Emulator {
         state.repos.get(repo).map_or(0, |r| r.commits.len() - 1)
     }
 
+    /// Whether `repo` is private; `None` when there is no such repository.
+    pub fn private(&self, repo: &str) -> Option<bool> {
+        self.state
+            .lock()
+            .unwrap()
+            .repos
+            .get(repo)
+            .map(|r| r.private)
+    }
+
+    /// The bytes of `path` at the head of `repo`'s main branch.
+    pub fn file(&self, repo: &str, path: &str) -> Option<Vec<u8>> {
+        let state = self.state.lock().unwrap();
+        let repo = state.repos.get(repo)?;
+        repo.commits[&repo.branches["main"]]
+            .get(path)
+            .map(|s| s.bytes.clone())
+    }
+
     /// Replaces the bytes of `path` in every commit of `repo` (and the LFS
     /// object it names), leaving the tree's listing as it was.
     pub fn tamper(&self, repo: &str, path: &str) {
@@ -242,6 +263,23 @@ fn new_commit(parent: &str, payload: &[u8]) -> String {
     hex_sha256(&bytes)[..40].to_owned()
 }
 
+/// Where a repository is kept: `OWNER/NAME` for a dataset, as the dataset
+/// specs name it, `models/OWNER/NAME` for a model.
+fn key(kind: &str, owner: &str, name: &str) -> String {
+    match kind {
+        "models" => format!("models/{owner}/{name}"),
+        _ => format!("{owner}/{name}"),
+    }
+}
+
+/// The API path of the repository kept as `id`.
+fn api_of(base: &str, id: &str) -> String {
+    match id.strip_prefix("models/") {
+        Some(model) => format!("{base}/api/models/{model}"),
+        None => format!("{base}/api/datasets/{id}"),
+    }
+}
+
 fn resolve(repo: &Repo, revision: &str) -> Option<String> {
     repo.branches
         .get(revision)
@@ -268,8 +306,8 @@ fn route(state: &mut State, method: &str, target: &str, body: &[u8], authorised:
     }
     match (method, seg.as_slice()) {
         ("POST", ["api", "repos", "create"]) => create(state, body),
-        ("GET", ["api", "datasets", owner, name]) => {
-            let id = format!("{owner}/{name}");
+        ("GET", ["api", kind @ ("datasets" | "models"), owner, name]) => {
+            let id = key(kind, owner, name);
             let quirks = state.quirks;
             match state.repos.get(&id) {
                 None => error(404, "Repository not found"),
@@ -282,19 +320,42 @@ fn route(state: &mut State, method: &str, target: &str, body: &[u8], authorised:
                 }
             }
         }
-        (_, ["api", "datasets", owner, name, rest @ ..]) => {
-            let id = format!("{owner}/{name}");
+        ("PUT", ["api", kind @ ("datasets" | "models"), owner, name, "settings"]) => {
+            let id = key(kind, owner, name);
+            let asked: Value = serde_json::from_slice(body).unwrap();
+            match state.repos.get_mut(&id) {
+                None => error(404, "Repository not found"),
+                Some(repo) => {
+                    repo.private = asked["private"] == json!(true);
+                    reply(200, json!({}))
+                }
+            }
+        }
+        (_, ["api", kind @ ("datasets" | "models"), owner, name, rest @ ..]) => {
+            let id = key(kind, owner, name);
             repo_call(state, &id, method, rest, query, body)
         }
-        ("POST", ["datasets", owner, git, "info", "lfs", "objects", "batch"]) => {
-            let id = format!("{owner}/{}", git.trim_end_matches(".git"));
+        ("POST", ["datasets", owner, git, "info", "lfs", "objects", "batch"])
+        | ("POST", [owner, git, "info", "lfs", "objects", "batch"]) => {
+            let kind = if seg[0] == "datasets" {
+                "datasets"
+            } else {
+                "models"
+            };
+            let id = key(kind, owner, git.trim_end_matches(".git"));
             if !state.repos.contains_key(&id) {
                 return error(404, "Repository not found");
             }
             batch(state, body)
         }
-        ("GET", ["datasets", owner, name, "resolve", revision, file @ ..]) => {
-            let id = format!("{owner}/{name}");
+        ("GET", ["datasets", owner, name, "resolve", revision, file @ ..])
+        | ("GET", [owner, name, "resolve", revision, file @ ..]) => {
+            let kind = if seg[0] == "datasets" {
+                "datasets"
+            } else {
+                "models"
+            };
+            let id = key(kind, owner, name);
             let Some(repo) = state.repos.get(&id) else {
                 return error(404, "Repository not found");
             };
@@ -356,10 +417,15 @@ fn route(state: &mut State, method: &str, target: &str, body: &[u8], authorised:
 
 fn create(state: &mut State, body: &[u8]) -> Response {
     let asked: Value = serde_json::from_slice(body).unwrap();
-    let id = format!(
-        "{}/{}",
+    let kind = if asked["type"] == json!("model") {
+        "models"
+    } else {
+        "datasets"
+    };
+    let id = key(
+        kind,
         asked["organization"].as_str().unwrap(),
-        asked["name"].as_str().unwrap()
+        asked["name"].as_str().unwrap(),
     );
     if state.repos.contains_key(&id) {
         return error(409, "You already created this dataset repo");
@@ -446,7 +512,8 @@ fn repo_call(
                 response.headers.push((
                     "link".into(),
                     format!(
-                        "<{base}/api/datasets/{id}/tree/{revision}?recursive=true&cursor={}>; rel=\"next\"",
+                        "<{}/tree/{revision}?recursive=true&cursor={}>; rel=\"next\"",
+                        api_of(&base, id),
                         cursor + PAGE
                     ),
                 ));

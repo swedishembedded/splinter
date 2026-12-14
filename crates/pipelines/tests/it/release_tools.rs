@@ -32,7 +32,7 @@ use serde_json::{json, Value};
 use splinter_agent::CancelToken;
 use splinter_core::digest::Digest;
 use splinter_core::release::ReleaseId;
-use splinter_core::terms::{Distribution, UsagePolicy};
+use splinter_core::terms::{Distribution, Terms, UsagePolicy};
 use splinter_core::training::{Regime, TrainingSummary};
 use splinter_eval::gate::{Check, GateConfig, GateReport};
 use splinter_model::train::{Trained, TrainedPreference};
@@ -51,15 +51,42 @@ use splinter_store::lineage::DatasetLineage;
 
 use crate::common::{config, Scratch};
 
-const ALIAS: &str = "default";
+pub(crate) const ALIAS: &str = "default";
 
-fn context(scratch: &Scratch) -> Context {
+pub(crate) fn context(scratch: &Scratch) -> Context {
     Context::new(config(scratch), false).unwrap()
 }
 
 /// Releases candidate `name`, an adapter of its own bytes (or a full
-/// checkpoint), continuing `parent`.
-fn release(ctx: &Context, name: &str, parent: Option<&ReleaseId>, full: bool) -> ReleaseId {
+/// checkpoint), continuing `parent`, redistributable and unrestricted.
+pub(crate) fn release(
+    ctx: &Context,
+    name: &str,
+    parent: Option<&ReleaseId>,
+    full: bool,
+) -> ReleaseId {
+    release_with(
+        ctx,
+        name,
+        parent,
+        full,
+        UsagePolicy::Redistributable.terms("apache-2.0"),
+        Distribution::Unrestricted,
+        json!({ "trainer": "spec" }),
+    )
+}
+
+/// Releases candidate `name` as [`release`] does, under `terms`, released
+/// for `distribution`, with `record` as its trainer's record.
+pub(crate) fn release_with(
+    ctx: &Context,
+    name: &str,
+    parent: Option<&ReleaseId>,
+    full: bool,
+    terms: Terms,
+    distribution: Distribution,
+    record: Value,
+) -> ReleaseId {
     let dataset = Digest::of(format!("dataset of {name}").as_bytes());
     ctx.workspace()
         .record_dataset(
@@ -106,7 +133,6 @@ fn release(ctx: &Context, name: &str, parent: Option<&ReleaseId>, full: bool) ->
         }
     };
     let why = "written by the release tools spec";
-    let terms = UsagePolicy::Redistributable.terms("apache-2.0");
     let manifest = ReleaseManifest {
         format: RELEASE_FORMAT.into(),
         artifact,
@@ -125,7 +151,7 @@ fn release(ctx: &Context, name: &str, parent: Option<&ReleaseId>, full: bool) ->
             tuned_score: None,
             preference: None,
             curve: None,
-            record: json!({ "trainer": "spec" }),
+            record,
             terms: Some(terms.clone()),
         },
         gate: ReleaseGate::Llm {
@@ -140,7 +166,7 @@ fn release(ctx: &Context, name: &str, parent: Option<&ReleaseId>, full: bool) ->
         },
         metrics: None,
         terms,
-        distribution: Distribution::Unrestricted,
+        distribution,
         provenance: Provenance::default(),
         generation: None,
         created_at: format!("2026-12-14T12:00:0{}.000Z", name.len() % 10),
@@ -149,7 +175,7 @@ fn release(ctx: &Context, name: &str, parent: Option<&ReleaseId>, full: bool) ->
 }
 
 /// Three releases, each continuing the one before, the alias moved to each.
-fn lineage(ctx: &Context) -> [ReleaseId; 3] {
+pub(crate) fn lineage(ctx: &Context) -> [ReleaseId; 3] {
     let first = release(ctx, "first", None, false);
     let second = release(ctx, "second", Some(&first), false);
     let third = release(ctx, "third", Some(&second), false);

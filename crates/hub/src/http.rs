@@ -53,6 +53,13 @@ impl Request {
         }
     }
 
+    pub(crate) fn put_json(what: impl Into<String>, url: String, body: &serde_json::Value) -> Self {
+        Self {
+            method: Method::Put,
+            ..Self::post_json(what, url, body)
+        }
+    }
+
     pub(crate) fn post_json(
         what: impl Into<String>,
         url: String,

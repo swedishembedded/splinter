@@ -8,7 +8,7 @@
 // sending an email to info@swedishembedded.com.
 
 //! The grammar of `publish` and `experiences ingest-hf`: bundles in a private
-//! Hugging Face dataset repository.
+//! Hugging Face dataset repository, and releases in a model repository.
 
 use std::path::PathBuf;
 
@@ -30,13 +30,18 @@ pub struct HubArgs {
 }
 
 /// `publish`: a bundle of experience sets, datasets, candidates and signed
-/// verdicts as one tagged revision of a private dataset repository.
+/// verdicts as one tagged revision of a private dataset repository; or, with
+/// `publish model`, a release in a model repository.
 #[derive(Debug, Args)]
+#[command(args_conflicts_with_subcommands = true, subcommand_negates_reqs = true)]
 pub struct PublishArgs {
+    /// What else to publish.
+    #[command(subcommand)]
+    pub command: Option<PublishCommand>,
     /// The dataset repository, `owner/name`; created private when missing,
     /// and refused unless the Hub states it private.
-    #[arg(long, value_name = "OWNER/NAME")]
-    pub repo: String,
+    #[arg(long, value_name = "OWNER/NAME", required = true)]
+    pub repo: Option<String>,
     /// An experience set, by id or unique prefix (repeatable).
     #[arg(long = "set", value_name = "SET")]
     pub sets: Vec<String>,
@@ -53,6 +58,45 @@ pub struct PublishArgs {
     /// The examiner's public key the verdicts verify under.
     #[arg(long = "examiner-key", value_name = "FILE")]
     pub examiner_key: Option<PathBuf>,
+    /// The Hub.
+    #[command(flatten)]
+    pub hub: HubArgs,
+}
+
+/// `publish ...`.
+#[derive(Debug, clap::Subcommand)]
+pub enum PublishCommand {
+    /// Publish a release to a Hugging Face model repository: the adapter
+    /// (checked against its released digest), the files plain brain serves
+    /// it from, and a model card generated from its evidence (training,
+    /// datasets and their terms, every gate check with what it measured,
+    /// limits). Private unless --public is approved; the release's terms
+    /// must allow passing on what was built, and a recognised secret or
+    /// item-level evaluation material in what would be sent refuses it.
+    Model(ModelPublishArgs),
+}
+
+/// `publish model`.
+#[derive(Debug, Args)]
+pub struct ModelPublishArgs {
+    /// The release: an alias, its id, or a unique prefix of its digits.
+    #[arg(value_name = "RELEASE")]
+    pub release: String,
+    /// The model repository, `owner/name`; created private when missing.
+    #[arg(long, value_name = "OWNER/NAME")]
+    pub repo: String,
+    /// The model's licence for its card (an SPDX id, or `other`); required
+    /// with --public.
+    #[arg(long, value_name = "LICENSE")]
+    pub license: Option<String>,
+    /// Make the repository public once the release is committed; asks for
+    /// confirmation at a terminal, and needs --yes otherwise. Only a release
+    /// made for unrestricted distribution is published public.
+    #[arg(long)]
+    pub public: bool,
+    /// Approve --public without being asked.
+    #[arg(long, requires = "public")]
+    pub yes: bool,
     /// The Hub.
     #[command(flatten)]
     pub hub: HubArgs,

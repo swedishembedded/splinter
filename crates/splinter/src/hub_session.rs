@@ -7,17 +7,22 @@
 // machines without losing their provenance, you can procure our services by
 // sending an email to info@swedishembedded.com.
 
-//! `publish` and `experiences ingest-hf`: the client of the Hub the
-//! arguments name, the recorded run, and the report.
+//! `publish`, `publish model` and `experiences ingest-hf`: the client of the
+//! Hub the arguments name, approval of a public publication, the recorded
+//! run, and the report.
 
 use std::fmt::Write as _;
 
 use serde_json::json;
-use splinter_sdk::hub::{ingest, publish, Hub, Ingested, PublishRequest, Published};
+use splinter_sdk::hub::{
+    ingest, publish as publish_bundle_to, publish_model, Hub, Ingested, ModelPublishRequest,
+    ModelPublished, PublishRequest, Published,
+};
 use splinter_sdk::runs::record;
 use splinter_sdk::{Context, Error};
 
-use crate::cli::{HubArgs, IngestHfArgs, PublishArgs};
+use crate::cli::{HubArgs, IngestHfArgs, ModelPublishArgs, PublishArgs, PublishCommand};
+use crate::exit::Exit;
 use crate::output::{emit, Format, Report};
 
 /// The client of the Hub `args` name, with the token its file holds.
@@ -37,11 +42,52 @@ fn hub_of(args: &HubArgs) -> Result<Hub, Error> {
     Ok(Hub::new(&args.endpoint, token)?)
 }
 
-/// Runs `publish`.
-pub fn publish_bundle(ctx: &Context, format: Format, args: PublishArgs) -> Result<(), Error> {
+/// Runs `publish` or `publish model`.
+pub fn publish(ctx: &Context, format: Format, args: PublishArgs) -> Result<Exit, Error> {
+    match args.command {
+        Some(PublishCommand::Model(model)) => publish_release(ctx, format, model),
+        None => publish_bundle(ctx, format, args).map(|()| Exit::Ok),
+    }
+}
+
+/// Runs `publish model`: a public publication only when approved.
+fn publish_release(ctx: &Context, format: Format, args: ModelPublishArgs) -> Result<Exit, Error> {
+    let approved = !args.public
+        || args.yes
+        || crate::release_session::confirmed(
+            format,
+            &format!(
+                "Publish release {} PUBLICLY to {} (anyone can then download it)?",
+                args.release, args.repo
+            ),
+        );
+    if !approved {
+        return Err(Error::Refused(format!(
+            "release {} is not published: a public publication is approved with --yes or at a \
+             terminal; without --public it goes to a private repository",
+            args.release
+        )));
+    }
+    let hub = hub_of(&args.hub)?.for_models();
+    let request = ModelPublishRequest {
+        release: args.release,
+        repo: args.repo,
+        license: args.license,
+        public: args.public,
+    };
+    let arguments = json!({ "endpoint": hub.endpoint(), "request": request });
+    let published = record(ctx, "publish model", &arguments, |_| {
+        publish_model(ctx, &hub, &request)
+    })?;
+    emit(format, &published);
+    Ok(Exit::Ok)
+}
+
+/// Runs `publish` of a bundle.
+fn publish_bundle(ctx: &Context, format: Format, args: PublishArgs) -> Result<(), Error> {
     let hub = hub_of(&args.hub)?;
     let request = PublishRequest {
-        repo: args.repo,
+        repo: args.repo.unwrap_or_default(),
         sets: args.sets,
         datasets: args.datasets,
         candidates: args.candidates,
@@ -49,7 +95,9 @@ pub fn publish_bundle(ctx: &Context, format: Format, args: PublishArgs) -> Resul
         examiner_key: args.examiner_key,
     };
     let arguments = json!({ "endpoint": hub.endpoint(), "request": request });
-    let published = record(ctx, "publish", &arguments, |_| publish(ctx, &hub, &request))?;
+    let published = record(ctx, "publish", &arguments, |_| {
+        publish_bundle_to(ctx, &hub, &request)
+    })?;
     emit(format, &published);
     Ok(())
 }
@@ -63,6 +111,25 @@ pub fn ingest_bundle(ctx: &Context, format: Format, args: IngestHfArgs) -> Resul
     })?;
     emit(format, &ingested);
     Ok(())
+}
+
+impl Report for ModelPublished {
+    fn human(&self) -> String {
+        format!(
+            "{} release {} to the {} model repository {} at commit {} (tag {}): {}\n",
+            if self.committed {
+                "published"
+            } else {
+                "already published"
+            },
+            self.release,
+            if self.private { "private" } else { "PUBLIC" },
+            self.repo,
+            self.commit,
+            self.tag,
+            self.files.join(", ")
+        )
+    }
 }
 
 impl Report for Published {
