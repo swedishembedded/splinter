@@ -198,6 +198,7 @@ fn model() -> Model {
             family: Some(format!("family-{}", i % 40)),
             split: Some("train".into()),
             revision: "0123456789ab".into(),
+            validation: None,
             attempts: Reading::Measured(i as u64 % 7),
             passes: Reading::Measured(i as u64 % 3),
         })

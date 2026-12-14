@@ -148,6 +148,7 @@ fn tasks_project() -> Model {
         family: family.map(str::to_owned),
         split: Some("train".into()),
         revision: "0123456789ab".into(),
+        validation: None,
         attempts: Reading::Measured(tried),
         passes: Reading::Measured(tried / 2),
     };
@@ -174,7 +175,18 @@ fn tasks_project() -> Model {
                 tasks: 2,
                 error: None,
             }],
-            tasks: vec![task("train/a", Some("files"), 2), task("train/b", None, 0)],
+            tasks: vec![
+                TaskRow {
+                    validation: Some(splinter_app::model::ValidationMark {
+                        valid: false,
+                        current: true,
+                        at: "2026-12-14T12:00:00Z".into(),
+                        failed: vec!["files: the verifier tests/test.sh is missing".into()],
+                    }),
+                    ..task("train/a", Some("files"), 2)
+                },
+                task("train/b", None, 0),
+            ],
             attempts: [(
                 "train/a".to_owned(),
                 vec![attempt(0, true), attempt(1, false)],
@@ -201,9 +213,13 @@ fn the_tasks_view_lists_tasks_and_the_selected_ones_attempts_across_runs() {
             "+ train/a",
             "train/b",
             "tries",
+            "valid",
             "Attempts at train/a",
         ] {
             assert!(text.contains(shown), "{width}x{height}: {shown}\n{text}");
+        }
+        if width >= 100 {
+            assert!(text.contains("not valid: files: the verifier"), "{text}");
         }
         // Columns go by priority as the terminal narrows.
         assert_eq!(text.contains("revision"), width >= 100, "{width}: {text}");

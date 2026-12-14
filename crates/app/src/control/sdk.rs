@@ -538,6 +538,7 @@ impl SdkControl {
                     None,
                 )
             }
+            Request::Validate { tasks } => super::tasks::validate(self.config(), tasks)?,
             Request::OpenDocument(kind) => super::documents::open(self.root(), kind),
             Request::CheckDocument {
                 kind,

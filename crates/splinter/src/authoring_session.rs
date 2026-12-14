@@ -9,9 +9,7 @@
 //! `tasks new` and `tasks validate`: argument handling and output only;
 //! the work is `splinter_sdk::authoring`'s.
 
-use splinter_sdk::authoring::{
-    self, Authored, CheckOutcome, TaskDraft, ValidateRequest, Validated,
-};
+use splinter_sdk::authoring::{self, Authored, TaskDraft, ValidateRequest, Validated};
 use splinter_sdk::{Config, Error};
 
 use crate::cli::{Command, NewTaskArgs, TasksCommand, ValidateTasksArgs};
@@ -92,34 +90,6 @@ fn validate(config: &Config, format: Format, args: ValidateTasksArgs) -> Result<
 
 impl Report for Validated {
     fn human(&self) -> String {
-        let mut out = String::new();
-        for v in &self.validations {
-            let revision = v
-                .revision
-                .as_ref()
-                .map_or_else(|| "no revision".to_owned(), |r| r.to_string());
-            out.push_str(&format!(
-                "{} {} ({revision})\n",
-                if v.valid { "valid  " } else { "INVALID" },
-                v.task
-            ));
-            for check in &v.checks {
-                let how = match check.outcome {
-                    CheckOutcome::Passed => "passed ",
-                    CheckOutcome::Failed => "FAILED ",
-                    CheckOutcome::NotRun => "not run",
-                };
-                out.push_str(&format!("  {how} {:<17} {}\n", check.name, check.detail));
-            }
-        }
-        for run in &self.runs {
-            out.push_str(&format!("attempts: {}\n", run.display()));
-        }
-        if let Some(seed) = self.seed {
-            out.push_str(&format!(
-                "seed {seed} (--seed {seed} reproduces the attempts)\n"
-            ));
-        }
-        out
+        splinter_sdk::report::validated(self)
     }
 }

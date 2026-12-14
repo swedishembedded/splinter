@@ -171,6 +171,13 @@ pub enum Request {
         /// The sentence.
         text: String,
     },
+    /// The tasks named validated (`splinter tasks validate`): read from
+    /// their files, then attempted by doing nothing and by their reference
+    /// solution on the execution worker, each result recorded.
+    Validate {
+        /// The tasks, as `COLLECTION:ID`.
+        tasks: Vec<String>,
+    },
     /// A document a person edits, read with the fields its form shows.
     OpenDocument(DocumentKind),
     /// A document checked by the operation that owns it.
@@ -204,6 +211,13 @@ pub enum Request {
 }
 
 impl Request {
+    /// Whether it takes long enough (attempts on the execution worker) that
+    /// it is performed beside the other requests, not before them.
+    #[must_use]
+    pub fn is_long(&self) -> bool {
+        matches!(self, Request::Validate { .. })
+    }
+
     /// What it does, for a notice that it failed.
     #[must_use]
     pub fn what(&self) -> String {
@@ -231,6 +245,7 @@ impl Request {
             }
             Request::RunView { name } => format!("running the view {name}"),
             Request::Sentence { text } => format!("routing \"{text}\""),
+            Request::Validate { tasks } => format!("validating {} tasks", tasks.len()),
             Request::OpenDocument(kind) => format!("reading the {}", kind.title().to_lowercase()),
             Request::CheckDocument { kind, .. } => {
                 format!("checking the {}", kind.title().to_lowercase())

@@ -40,10 +40,25 @@ pub struct TaskRow {
     pub split: Option<String>,
     /// Its revision: the digest of its content, shortened.
     pub revision: String,
+    /// Its last validation (`splinter tasks validate`), when it has one.
+    pub validation: Option<ValidationMark>,
     /// Its attempts across every run read; unmeasured until they are.
     pub attempts: Reading<u64>,
     /// Those that passed.
     pub passes: Reading<u64>,
+}
+
+/// What a task's last validation found.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ValidationMark {
+    /// Whether every check it could make passed.
+    pub valid: bool,
+    /// Whether it validated the task's revision now (else an earlier one).
+    pub current: bool,
+    /// When (UTC).
+    pub at: String,
+    /// Each check that did not pass, with what was seen.
+    pub failed: Vec<String>,
 }
 
 /// One collection file of the project.

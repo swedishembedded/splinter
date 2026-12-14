@@ -71,6 +71,8 @@ pub enum Cmd {
     ProjectConfig,
     /// A new task of the project, as a form beside its YAML.
     NewTask,
+    /// Validate the marked tasks, else the selected one.
+    Validate,
     /// Runs: mark or unmark the selected run for a comparison.
     Mark,
     /// Compare the marked runs.
@@ -344,6 +346,12 @@ pub const BINDINGS: &[Binding] = &[
         Cmd::NewTask,
         "Act",
         "Write a new task: its splinter.task/v1 document as a form beside its YAML (:task)",
+    ),
+    b(
+        &[Key::ch('V')],
+        Cmd::Validate,
+        "Act",
+        "Validate the marked tasks, else the selected one (splinter tasks validate)",
     ),
     b(
         &[Key::ch('p')],

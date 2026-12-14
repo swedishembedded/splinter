@@ -23,11 +23,13 @@ use std::time::SystemTime;
 use splinter_sdk::authoring;
 use splinter_sdk::factory::collection::{self, LoadError};
 use splinter_sdk::review::PROJECT_REVIEWS;
+use splinter_sdk::vocabulary::digest::Digest;
 use splinter_sdk::vocabulary::factory::task::CollectionError;
 
 use super::{arm_of, event_mark, EventMark, ProjectSource, RunDirectories};
 use crate::model::{
-    CollectionRow, Inventory, RunId, StageState, TaskAttempt, TaskRow, MAX_TASK_ATTEMPTS,
+    CollectionRow, Inventory, RunId, StageState, TaskAttempt, TaskRow, ValidationMark,
+    MAX_TASK_ATTEMPTS,
 };
 use crate::sanitize::clean_line;
 use crate::value::Reading;
@@ -56,6 +58,12 @@ fn collections(root: &Path) -> (Vec<CollectionRow>, Vec<TaskRow>) {
             return (vec![row], Vec::new());
         }
     };
+    // Each task's last validation; a record that cannot be read leaves
+    // every task without one.
+    let mut last = BTreeMap::new();
+    for v in authoring::validations(root).unwrap_or_default() {
+        last.insert((v.collection.clone(), v.task.clone()), v);
+    }
     let mut rows = Vec::new();
     let mut tasks = Vec::new();
     for file in files {
@@ -81,17 +89,22 @@ fn collections(root: &Path) -> (Vec<CollectionRow>, Vec<TaskRow>) {
                         )
                     })
                 };
-                tasks.extend(loaded.collection.tasks.iter().map(|t| TaskRow {
-                    collection: name.clone(),
-                    collection_file: shown.clone(),
-                    manifest: written(&t.id),
-                    id: clean_line(&t.id),
-                    name: clean_line(&t.name),
-                    family: t.family.as_deref().map(clean_line),
-                    split: t.split.as_deref().map(clean_line),
-                    revision: t.digest.hex().chars().take(REVISION_CHARS).collect(),
-                    attempts: Reading::Unmeasured,
-                    passes: Reading::Unmeasured,
+                tasks.extend(loaded.collection.tasks.iter().map(|t| {
+                    TaskRow {
+                        collection: name.clone(),
+                        collection_file: shown.clone(),
+                        manifest: written(&t.id),
+                        id: clean_line(&t.id),
+                        name: clean_line(&t.name),
+                        family: t.family.as_deref().map(clean_line),
+                        split: t.split.as_deref().map(clean_line),
+                        revision: t.digest.hex().chars().take(REVISION_CHARS).collect(),
+                        validation: last
+                            .get(&(file.clone(), t.id.clone()))
+                            .map(|v| mark(v, &t.digest)),
+                        attempts: Reading::Unmeasured,
+                        passes: Reading::Unmeasured,
+                    }
                 }));
             }
             // A collection a first task has not joined yet.
@@ -110,6 +123,22 @@ fn collections(root: &Path) -> (Vec<CollectionRow>, Vec<TaskRow>) {
         }
     }
     (rows, tasks)
+}
+
+/// What the validation `v` of a task whose revision is now `revision` found.
+fn mark(v: &authoring::Validation, revision: &Digest) -> ValidationMark {
+    ValidationMark {
+        valid: v.valid,
+        // A validation that could not read the task read it as it was then.
+        current: v.revision.as_ref().is_none_or(|r| r == revision),
+        at: clean_line(&v.at),
+        failed: v
+            .checks
+            .iter()
+            .filter(|c| c.outcome != authoring::CheckOutcome::Passed)
+            .map(|c| clean_line(&format!("{}: {}", c.name, c.detail)))
+            .collect(),
+    }
 }
 
 /// The attempts of every attempt stage and evaluation arm of `run` that is

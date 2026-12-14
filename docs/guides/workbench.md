@@ -46,7 +46,7 @@ listed disabled, with why and the command that performs it.
 | Key | View | What it shows |
 |---|---|---|
 | `0` | Overview | each run's verdict as `splinter project status` gives it (complete, running, resumable, changed, cancelled, attention) with why, its committed stages and how far its running stages got; below, the findings of every run, problems first |
-| `t` | Tasks | the project's tasks independently of runs: each collection's tasks with family, split, revision (the digest of its content), and its attempts and passes across every run; below, the selected task's attempts, run by run, each opening its conversation |
+| `t` | Tasks | the project's tasks independently of runs: each collection's tasks with family, split, revision (the digest of its content), its last validation, and its attempts and passes across every run; below, the selected task's attempts, run by run, each opening its conversation |
 | `1` | Runs | the runs, and the selected run's stages: done, running, failed or waiting, and whether each was computed, reused, forked from another run (named) or halted; a stage marked `*` holds trials |
 | `2` | Trials | the attempt stage's trials: task, slot, status, passed, reward, time, tokens, model, start; the selected trial's summary below |
 | `3` | Conversation | the trial's trajectory as a chat: who spoke, what was said, reasoning, each tool call folded (`Space` or a click unfolds its arguments and result); `r` shows every step as recorded, as JSON, then as YAML |
@@ -111,12 +111,12 @@ fails when a view changes.
 ```text
  splinter │ 0 Overview │ t Tasks │ 1 Runs │ 2 Trials │ 3 Conversation │ 4 Events │ 5 Training
 ┌ Tasks (5) ───────────────────────────────────────────────────────────────────────────────────────┐
-│task                                       family     split  collection revision     tries  passed│
-│eval/001-held                              editing    eval   vim        146edc9ccc0a 16     10    │
-│eval/002-held                              editing    eval   vim        3a7487a682bb 16     10    │
-│train/001-first                            editing    train  vim        17d430f32658 10     7     │
-│train/002-second                           editing    train  vim        4ce8c7afb624 13     2     │
-│train/003-third                            editing    train  vim        91e8e4847fdd 9      6     │
+│task                                 family     split  collection revision     valid tries  passed│
+│eval/001-held                        editing    eval   vim        146edc9ccc0a none  16     10    │
+│eval/002-held                        editing    eval   vim        3a7487a682bb none  16     10    │
+│train/001-first                      editing    train  vim        17d430f32658 none  10     7     │
+│train/002-second                     editing    train  vim        4ce8c7afb624 none  13     2     │
+│train/003-third                      editing    train  vim        91e8e4847fdd none  9      6     │
 │                                                                                                  │
 │                                                                                                  │
 │                                                                                                  │
@@ -286,6 +286,7 @@ command that takes it.
 |---|---|---|
 | New run (`+`, `:new`) | anywhere | the form below, then `splinter run RECIPE --out DIR --detach` |
 | New task (`T`, `:task`) | anywhere | the task's `splinter.task/v1` document as a form beside its YAML, its id typed above (`ID`, or `COLLECTION:ID` with the collection's file); every edit is checked as the task it would write (the id, every field, its compile into the task a worker runs), then it is written as one file of its collection as `splinter tasks new ID --spec FILE` writes it, its revision and the collection's new snapshot recorded |
+| Validate (`V`) | the marked tasks, else the selected one | `splinter tasks validate COLLECTION:ID...`: each task read from its files, then attempted on the execution worker by doing nothing and by its reference solution; the result is shown whole when it ends, recorded in the project's `records/`, and the task's `valid` column says it (`stale` once the task changed since) |
 | Edit | a task written as one file | the same form on its document, written as the task's new revision with the one it replaced recorded; a Harbor task folder is changed in its files instead |
 | Project configuration (`p`, `:config`) | anywhere | `splinter.yaml` as a form beside its YAML, each setting (run roots, state root, job attempt root, default bindings) a field; every edit is checked and every problem shown at once, the project it resolves to shown once it is valid, and it is saved whole or not at all; a state root or job attempt root it pins applies when the workbench is opened again |
 | Resume | a run | `splinter resume RUN --detach`; a run whose recipe or pinned tasks changed is refused and forked instead |
@@ -342,8 +343,9 @@ is drawn when the run starts and said on the status bar.
 `t` shows the project's tasks independently of runs: every collection file
 under `collections/` loaded as a run loads it, each task with its family,
 its split, its revision (the digest of its content, which changes with any
-file of the task) and how often it was attempted and passed across every
-run the project lists. A collection that does not load is named with why
+file of the task), whether its last validation found it valid, and how
+often it was attempted and passed across every run the project lists; a
+task its validation found wanting says what above its attempts. A collection that does not load is named with why
 in the table's title. `Enter` on a task lists its attempts below it: every
 trial of it in the runs' attempt stages and evaluation arms (a sealed
 stage's are never read), with its run, stage, slot, status, pass and review;

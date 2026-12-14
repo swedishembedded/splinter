@@ -36,7 +36,7 @@ form beside its YAML (`p`, `:config`), every problem shown, saved atomically
 task's attempts and passes across runs and its attempts listed, played in
 Sven where an interactive stage holds it; a new task written from a form
 beside its YAML (`T`) and a task's new revision (Edit), each edit checked by
-`authoring::problems`.
+`authoring::problems`; tasks validated (`V`), the last validation shown.
 
 ## Not started (outside this release)
 

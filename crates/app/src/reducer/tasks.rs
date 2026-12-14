@@ -15,6 +15,7 @@
 use std::time::Instant;
 
 use super::{commands, control, NOTICE_FOR};
+use crate::control::Request;
 use crate::document::DocumentKind;
 use crate::ids::{Pane, RowId, View};
 use crate::menu::{Menu, MenuAction, MenuItem};
@@ -120,6 +121,16 @@ pub(super) fn menu(state: &State, model: &Model) -> Option<Menu> {
             ),
             control::item(
                 state,
+                &match chosen(state, model).len() {
+                    1 => "Validate it".to_owned(),
+                    n => format!("Validate the {n} marked tasks"),
+                },
+                MenuAction::Validate,
+                &format!("splinter tasks validate {reference}"),
+                None,
+            ),
+            control::item(
+                state,
                 "New task",
                 MenuAction::NewTask,
                 "splinter tasks new ID --spec FILE",
@@ -135,6 +146,57 @@ pub(super) fn menu(state: &State, model: &Model) -> Option<Menu> {
         ],
         selected: 0,
     })
+}
+
+/// The tasks an action takes: the marked ones, else the selected one, each
+/// as `COLLECTION:ID`.
+fn chosen(state: &State, model: &Model) -> Vec<String> {
+    let reference = |t: &crate::model::TaskRow| format!("{}:{}", t.collection_file, t.id);
+    let marked: Vec<String> = tasks::inventory(model)
+        .map(|i| {
+            i.tasks
+                .iter()
+                .filter(|t| state.marked_tasks.contains(&tasks::task_id(t)))
+                .map(reference)
+                .collect()
+        })
+        .unwrap_or_default();
+    if marked.is_empty() {
+        tasks::selected(state, model)
+            .map(reference)
+            .into_iter()
+            .collect()
+    } else {
+        marked
+    }
+}
+
+/// Validates the marked tasks, else the selected one.
+pub(super) fn validate(state: &mut State, model: &Model, now: Instant, effects: &mut Vec<Effect>) {
+    let tasks = chosen(state, model);
+    if state.read_only {
+        state.notify(
+            "read-only session; `splinter tasks validate` validates tasks",
+            false,
+            now + NOTICE_FOR,
+        );
+    } else if tasks.is_empty() {
+        state.notify(
+            "choose a task in the Tasks view (t)",
+            false,
+            now + NOTICE_FOR,
+        );
+    } else {
+        state.notify(
+            format!(
+                "validating {} task(s) on the execution worker; the result opens when it ends",
+                tasks.len()
+            ),
+            false,
+            now + NOTICE_FOR,
+        );
+        effects.push(Effect::Control(Request::Validate { tasks }));
+    }
 }
 
 /// Opens the form a new task is written from.

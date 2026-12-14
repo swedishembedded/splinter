@@ -36,6 +36,7 @@ fn task(id: &str, family: Option<&str>, attempts: u64, passes: u64) -> TaskRow {
         family: family.map(str::to_owned),
         split: id.split_once('/').map(|(s, _)| s.to_owned()),
         revision: "0123456789ab".into(),
+        validation: None,
         attempts: Reading::Measured(attempts),
         passes: Reading::Measured(passes),
     }
@@ -290,4 +291,99 @@ fn the_demo_project_inventories_its_tasks_with_their_attempts_across_runs() {
 
     // Read again unchanged, the same.
     assert_eq!(source.inventory().unwrap(), inventory);
+}
+
+#[test]
+fn the_marked_tasks_else_the_selected_one_are_validated() {
+    use splinter_app::control::Request;
+
+    let mut s = Session::new(with_tasks());
+    s.state.read_only = false;
+    s.keys(&[Key::ch('t')]);
+    let menu = open_menu(&mut s);
+    assert_eq!(why(&menu, MenuAction::Validate), None);
+    s.keys(&[Key::ch('q'), Key::ch('V')]);
+    let validate = |s: &Session| {
+        s.effects.iter().rev().find_map(|e| match e {
+            Effect::Control(Request::Validate { tasks }) => Some(tasks.clone()),
+            _ => None,
+        })
+    };
+    assert_eq!(
+        validate(&s),
+        Some(vec!["collections/vim.yaml:train/a".to_owned()])
+    );
+    assert!(s
+        .state
+        .notice
+        .as_ref()
+        .unwrap()
+        .text
+        .contains("validating 1 task"));
+
+    // The marked ones, whichever is selected.
+    s.keys(&[
+        Key::ch('c'),
+        Key::ch('j'),
+        Key::ch('j'),
+        Key::ch('c'),
+        Key::ch('k'),
+    ]);
+    let menu = open_menu(&mut s);
+    assert!(menu
+        .items
+        .iter()
+        .any(|i| i.label == "Validate the 2 marked tasks"));
+    s.keys(&[Key::ch('q'), Key::ch('V')]);
+    assert_eq!(
+        validate(&s),
+        Some(vec![
+            "collections/vim.yaml:train/a".to_owned(),
+            "collections/vim.yaml:train/c".to_owned()
+        ])
+    );
+
+    // A read-only session validates nothing.
+    let mut s = Session::new(with_tasks());
+    s.keys(&[Key::ch('t'), Key::ch('V')]);
+    assert_eq!(validate(&s), None);
+    let menu = open_menu(&mut s);
+    assert!(why(&menu, MenuAction::Validate)
+        .unwrap()
+        .starts_with("read-only session; `splinter tasks validate"));
+}
+
+#[test]
+fn a_tasks_last_validation_is_shown_with_what_it_found_wanting() {
+    use splinter_app::read::{ProjectSource, RunDirectories};
+    use splinter_sdk::authoring::{self, ValidateRequest};
+
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path().join("project");
+    splinter_sdk::project::init(&root).unwrap();
+    // A Harbor task folder without its verifier: refused from its files, so
+    // no attempt is made.
+    let task = root.join("tasks/train/001-bare");
+    std::fs::create_dir_all(task.join("environment")).unwrap();
+    std::fs::write(task.join("task.toml"), "[task]\nname = \"bare\"\n").unwrap();
+    std::fs::write(task.join("instruction.md"), "Do it.\n").unwrap();
+    std::fs::write(task.join("environment/Dockerfile"), "FROM scratch\n").unwrap();
+    let source = RunDirectories::discover(&root);
+    let before = source.inventory().unwrap();
+    assert_eq!(before.tasks.len(), 1);
+    assert_eq!(before.tasks[0].validation, None);
+
+    let mut config = splinter_sdk::Config::from_vars(|_| None, &dir.path().join("home"));
+    config.working_dir = root.clone();
+    let validated = authoring::validate_tasks(&config, &ValidateRequest::default()).unwrap();
+    assert!(!validated.all_valid());
+    let mark = source.inventory().unwrap().tasks[0]
+        .validation
+        .clone()
+        .expect("its validation is read back");
+    assert!(!mark.valid && mark.current, "{mark:?}");
+    assert!(
+        mark.failed.iter().any(|f| f.contains("tests/test.sh")),
+        "{mark:?}"
+    );
 }

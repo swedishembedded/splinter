@@ -23,7 +23,9 @@ use splinter_sdk::factory::ops::names;
 use crate::history::Tiered;
 use crate::value::{Reading, Slot};
 
-pub use authoring::{CollectionRow, Inventory, TaskAttempt, TaskRow, MAX_TASK_ATTEMPTS};
+pub use authoring::{
+    CollectionRow, Inventory, TaskAttempt, TaskRow, ValidationMark, MAX_TASK_ATTEMPTS,
+};
 pub use datasets::{
     DatasetSummary, ExcludedTrial, RecordLink, RecordPage, RecordRow, RecordSplit, RecordsAt,
     TrialRecords,

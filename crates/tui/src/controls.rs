@@ -11,7 +11,9 @@
 //!
 //! A check of the new-run form is asked for on every keystroke; when
 //! several wait, only the last is performed, as each answers an edit the
-//! next one replaced. No other request is ever dropped or reordered.
+//! next one replaced. No other request is ever dropped or reordered, but a
+//! long one (a validation's attempts) is performed on a thread of its own,
+//! its outcome arriving whenever it ends.
 
 use std::sync::Arc;
 
@@ -41,7 +43,9 @@ impl Controls {
                     let mut batch = vec![first];
                     batch.extend(waiting.try_iter());
                     for request in latest_checks(batch) {
-                        if outcomes.send(control.perform(&request)).is_err() {
+                        if request.is_long() {
+                            beside(&control, request, &outcomes);
+                        } else if outcomes.send(control.perform(&request)).is_err() {
                             return;
                         }
                     }
@@ -56,6 +60,24 @@ impl Controls {
     /// The thread is gone; the request is given back.
     pub fn submit(&self, request: Request) -> Result<(), Request> {
         self.requests.send(request).map_err(|e| e.0)
+    }
+}
+
+/// Performs a long request on a thread of its own, so the requests after
+/// it are not kept waiting; one that cannot start is answered as failed.
+fn beside(control: &Arc<dyn ProjectControl>, request: Request, outcomes: &Sender<Outcome>) {
+    let (control, sent) = (Arc::clone(control), outcomes.clone());
+    let what = request.what();
+    let started = std::thread::Builder::new()
+        .name("splinter-tui-long-control".into())
+        .spawn(move || {
+            let _ = sent.send(control.perform(&request));
+        });
+    if let Err(e) = started {
+        let _ = outcomes.send(Outcome::Failed {
+            what,
+            error: format!("no thread to perform it on: {e}"),
+        });
     }
 }
 

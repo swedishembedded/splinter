@@ -11,12 +11,16 @@
 //! `splinter.task/v1` document read (a new one's starter), checked as the
 //! task it would write (`authoring::problems`), and written as a new task
 //! (`authoring::create_task`) or as a task's new revision
-//! (`authoring::revise_task`).
+//! (`authoring::revise_task`); tasks validated (`authoring::validate_tasks`).
 
 use std::path::Path;
 
-use splinter_sdk::authoring::{self, TaskManifest, DEFAULT_COLLECTION, DEFAULT_ENVIRONMENT};
+use splinter_sdk::authoring::{
+    self, TaskManifest, ValidateRequest, DEFAULT_COLLECTION, DEFAULT_ENVIRONMENT,
+};
+use splinter_sdk::{report, Config};
 
+use super::Outcome;
 use crate::document::DocField;
 use crate::sanitize::{clean, clean_line};
 
@@ -191,6 +195,35 @@ pub(super) fn write(
         authored.snapshot.collection,
         authored.snapshot.tasks
     )))
+}
+
+/// The tasks `tasks` (as `COLLECTION:ID`) validated as `splinter tasks
+/// validate` validates them, the result read whole.
+pub(super) fn validate(config: &Config, tasks: &[String]) -> Result<Outcome, String> {
+    let validated = authoring::validate_tasks(
+        config,
+        &ValidateRequest {
+            tasks: tasks.to_vec(),
+            ..ValidateRequest::default()
+        },
+    )
+    .map_err(|e| clean_line(&e.to_string()))?;
+    Ok(Outcome::Report {
+        title: format!(
+            "validate {}: {}",
+            tasks.join(", "),
+            if validated.all_valid() {
+                "every task is valid"
+            } else {
+                "a task is not valid"
+            }
+        ),
+        lines: report::validated(&validated)
+            .lines()
+            .map(clean_line)
+            .collect(),
+        failed: !validated.all_valid(),
+    })
 }
 
 #[cfg(test)]

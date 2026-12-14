@@ -81,6 +81,15 @@ pub(super) fn attempts(
         |t| format!("Attempts at {} across runs", t.id),
     );
     let mut notes = Vec::new();
+    // What its last validation found wanting.
+    if let Some(v) = tasks::selected(state, model).and_then(|t| t.validation.as_ref()) {
+        if !v.valid {
+            notes.push(note(
+                format!("not valid: {}", v.failed.join("; ")),
+                Tone::Bad,
+            ));
+        }
+    }
     if let Some(inventory) = tasks::inventory(model) {
         for (run, why) in &inventory.unread {
             notes.push(note(format!("{} unread: {why}", run.0), Tone::Missing));

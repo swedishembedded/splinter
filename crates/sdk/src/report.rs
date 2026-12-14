@@ -342,3 +342,39 @@ pub fn compute(c: &RunCompute) -> String {
     }
     out
 }
+
+/// What `splinter tasks validate` found, as it prints it: each task's
+/// verdict and revision, every check with what was seen, the runs the
+/// attempts were made in and the seed that reproduces them.
+#[must_use]
+pub fn validated(v: &crate::authoring::Validated) -> String {
+    use crate::authoring::CheckOutcome;
+    let mut out = String::new();
+    for task in &v.validations {
+        let revision = task
+            .revision
+            .as_ref()
+            .map_or_else(|| "no revision".to_owned(), ToString::to_string);
+        let _ = writeln!(
+            out,
+            "{} {} ({revision})",
+            if task.valid { "valid  " } else { "INVALID" },
+            task.task
+        );
+        for check in &task.checks {
+            let how = match check.outcome {
+                CheckOutcome::Passed => "passed ",
+                CheckOutcome::Failed => "FAILED ",
+                CheckOutcome::NotRun => "not run",
+            };
+            let _ = writeln!(out, "  {how} {:<17} {}", check.name, check.detail);
+        }
+    }
+    for run in &v.runs {
+        let _ = writeln!(out, "attempts: {}", run.display());
+    }
+    if let Some(seed) = v.seed {
+        let _ = writeln!(out, "seed {seed} (--seed {seed} reproduces the attempts)");
+    }
+    out
+}
