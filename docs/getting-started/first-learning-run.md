@@ -197,6 +197,29 @@ splinter lineage $RELEASE --up --depth 3
 `lineage` walks from the answer to the release, the candidate, the datasets, the experiences and tasks, down to the source part and byte range each task is
 grounded in, with those bytes quoted. See [provenance](../concepts/provenance.md). A release can also be served without Splinter, on plain `brain serve`.
 
+## Your own tasks, from an empty project
+
+The walk-through above starts from a template. A project of your own starts empty: `splinter init DIR` writes its
+`splinter.yaml`, the collection its tasks join and the environment they run in, and no recipe. A task is written,
+checked and attempted without one ([tasks](../reference/tasks.md#project-tasks)), and `splinter` alone opens the
+workbench there:
+
+```bash
+splinter init my-project
+cd my-project
+printf 'hello\n' > expected.txt
+printf 'echo hello > hello.txt\n' > solve.sh
+splinter tasks new train/001-hello --instruction "Write hello into hello.txt." --expect hello.txt=expected.txt --solution solve.sh
+splinter tasks validate
+splinter config set connections.brain '{protocol: openai, url: "http://127.0.0.1:8990/v1"}'
+splinter tasks run train/001-hello --model policy=brain:Qwen/Qwen3-4B --agent sven --plan
+```
+
+`tasks validate` needs the execution worker: it runs doing nothing and the reference solution in the task's sandbox,
+and a check it could not make is reported as not run, never as passed. `tasks run --plan` prints the recipe it would
+run, and needs the connection its model is reached through (here the machine's `brain` connection, a brain server on
+port 8990); without `--plan` the run starts as a detached job that `splinter project status` follows.
+
 ## When the steps do not go as described
 
 | You see | Meaning | Do |
