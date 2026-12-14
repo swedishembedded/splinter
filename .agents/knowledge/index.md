@@ -241,3 +241,4 @@ in the same commit.
 | [253](253-a-poisoned-grader-shows-a-rollback-only-on-a-criterion-the-model-learns-while-its-rewards-still-vary.md) | A poisoned grader shows a rollback only on a criterion the model learns, poisoned while its rewards still vary |
 | [254](254-an-agent-session-merges-per-segment-because-the-history-is-sent-back-as-sampled.md) | An agent session merges per segment, because the history is sent back as sampled |
 | [255](255-a-test-that-runs-brain-in-process-takes-the-machines-gpus-unless-told-the-cpu.md) | A test that runs brain in process takes the machine's GPUs unless told the CPU |
+| [256](256-a-noexec-tmpdir-turns-every-script-running-test-into-a-refused-task.md) | A noexec TMPDIR turns every script-running test into a refused task |

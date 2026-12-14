@@ -114,7 +114,33 @@ impl Scratch {
         ));
         let _ = fs::remove_dir_all(&path);
         fs::create_dir_all(&path).unwrap();
+        require_executable_dir(&path);
         Self(path)
+    }
+}
+
+/// Fails with the cause when `dir` is on a filesystem that refuses to run
+/// programs (a `noexec` mount such as a tmpfs `TMPDIR`). The workspace tests
+/// execute scripts from their scratch tree, and on such a mount the
+/// verifier's `Permission denied` surfaces only as a refused task.
+fn require_executable_dir(dir: &Path) {
+    use std::os::unix::fs::PermissionsExt;
+    let probe = dir.join("exec-probe.sh");
+    fs::write(&probe, "#!/bin/sh\nexit 0\n").unwrap();
+    fs::set_permissions(&probe, fs::Permissions::from_mode(0o755)).unwrap();
+    let ran = Command::new(&probe).status();
+    let _ = fs::remove_file(&probe);
+    // Only a refusal to execute counts: a concurrent fork can hold the probe's
+    // write descriptor open and fail with `ETXTBSY`, which the mount allows.
+    if let Some(err) = ran
+        .err()
+        .filter(|err| err.kind() == std::io::ErrorKind::PermissionDenied)
+    {
+        panic!(
+            "{} cannot run programs ({err}): it is on a noexec mount; \
+             point TMPDIR at an executable filesystem",
+            dir.display()
+        );
     }
 }
 

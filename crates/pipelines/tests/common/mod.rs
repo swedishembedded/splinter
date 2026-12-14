@@ -114,12 +114,38 @@ impl Scratch {
             std::env::temp_dir().join(format!("splinter-pipelines-{test}-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&path);
         std::fs::create_dir_all(&path).unwrap();
+        require_executable_dir(&path);
         Self(path)
     }
 
     /// The state root inside it.
     pub fn state(&self) -> StateRoot {
         StateRoot::new(self.0.join("state"))
+    }
+}
+
+/// Fails with the cause when `dir` is on a filesystem that refuses to run
+/// programs (a `noexec` mount such as a tmpfs `TMPDIR`). The workspace tests
+/// execute scripts from their scratch tree, and on such a mount the
+/// verifier's `Permission denied` surfaces only as a refused task.
+fn require_executable_dir(dir: &std::path::Path) {
+    use std::os::unix::fs::PermissionsExt;
+    let probe = dir.join("exec-probe.sh");
+    std::fs::write(&probe, "#!/bin/sh\nexit 0\n").unwrap();
+    std::fs::set_permissions(&probe, std::fs::Permissions::from_mode(0o755)).unwrap();
+    let ran = std::process::Command::new(&probe).status();
+    let _ = std::fs::remove_file(&probe);
+    // Only a refusal to execute counts: a concurrent fork can hold the probe's
+    // write descriptor open and fail with `ETXTBSY`, which the mount allows.
+    if let Some(err) = ran
+        .err()
+        .filter(|err| err.kind() == std::io::ErrorKind::PermissionDenied)
+    {
+        panic!(
+            "{} cannot run programs ({err}): it is on a noexec mount; \
+             point TMPDIR at an executable filesystem",
+            dir.display()
+        );
     }
 }
 
