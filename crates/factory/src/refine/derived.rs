@@ -166,7 +166,7 @@ fn holds_message(step: &atif::TraceStep) -> bool {
 /// is not an agent's action (the instruction and the system prompt are the
 /// record's context); a disposition or replacement of a step that says and
 /// calls nothing (it records results of earlier calls: decide the call's
-/// step).
+/// step); an edit of an omitted step.
 #[must_use]
 pub fn refusals(original: &atif::Trajectory, refinement: &Refinement) -> Vec<String> {
     let mut steps: BTreeMap<u64, &atif::TraceStep> = BTreeMap::new();
@@ -211,6 +211,12 @@ pub fn refusals(original: &atif::Trajectory, refinement: &Refinement) -> Vec<Str
             ));
             continue;
         };
+        if refinement.dispositions.get(&edit.step()) == Some(&Disposition::Omit) {
+            out.push(format!(
+                "edit {index} names step {}, which is omitted: it has no place to take or follow",
+                edit.step()
+            ));
+        }
         if let Edit::Replace { step: id, .. } = edit {
             if step.source != atif::StepOrigin::Agent || !holds_message(step) {
                 out.push(format!(
@@ -356,4 +362,68 @@ fn derive(
     trajectory.steps = steps;
     trajectory.final_metrics = None;
     (trajectory, from)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::refine::NewMessage;
+
+    fn trajectory() -> atif::Trajectory {
+        let mut t = atif::Trajectory::new("ATIF-v1.7", atif::AgentProfile::new("sven", "1"));
+        let mut call = atif::TraceStep::new(2, atif::StepOrigin::Agent, "");
+        call.tool_calls = Some(vec![atif::ToolInvocation::new("c", "shell")
+            .with_arguments(serde_json::json!({ "cmd": "echo x > a.txt" }))]);
+        call.observation = Some(atif::StepObservation::single(
+            atif::ObservationEntry::for_call("c", "ok"),
+        ));
+        t.steps = vec![
+            atif::TraceStep::new(1, atif::StepOrigin::User, "Do it."),
+            call,
+            atif::TraceStep::new(3, atif::StepOrigin::Agent, "Done."),
+        ];
+        t
+    }
+
+    #[test]
+    fn what_a_trajectory_cannot_honour_is_refused_and_the_rest_is_derived() {
+        let original = trajectory();
+        let message = NewMessage {
+            role: "assistant".into(),
+            content: "Checked.".into(),
+            tool_calls: Vec::new(),
+        };
+        let refused = refusals(
+            &original,
+            &Refinement {
+                dispositions: BTreeMap::from([(1, Disposition::Omit), (2, Disposition::Omit)]),
+                edits: vec![Edit::Insert {
+                    after: 2,
+                    message: message.clone(),
+                }],
+            },
+        );
+        assert_eq!(refused.len(), 2, "{refused:?}");
+        let refinement = Refinement {
+            dispositions: BTreeMap::from([(2, Disposition::Omit)]),
+            edits: vec![Edit::Insert { after: 1, message }],
+        };
+        let source = SourceTrial {
+            run: "runs/r".into(),
+            stage: "local".into(),
+            slot: "local/t/0".into(),
+            task: "t".into(),
+            trace: Digest::of(b"t"),
+        };
+        let derived = DerivedTrajectory::make(source, None, refinement.clone(), &original).unwrap();
+        assert_eq!(derived.steps_from, vec![Some(1), None, Some(3)]);
+        let ids: Vec<u64> = derived.trajectory.steps.iter().map(|s| s.step_id).collect();
+        assert_eq!(ids, vec![1, 2, 3]);
+        assert_eq!(original.steps.len(), 3, "the original is untouched");
+        let dir = tempfile::tempdir().unwrap();
+        let id = derived.store(dir.path()).unwrap();
+        assert_eq!(DerivedTrajectory::load(dir.path(), &id).unwrap(), derived);
+        std::fs::write(DerivedTrajectory::path(dir.path(), &id), b"{}").unwrap();
+        assert!(DerivedTrajectory::load(dir.path(), &id).is_err());
+    }
 }
