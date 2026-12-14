@@ -166,6 +166,23 @@ impl Study {
         })
     }
 
+    /// Every cell's name with the value of each axis that makes it, `(axis,
+    /// value)`, in the order the axes are written: what a reader of the
+    /// study's runs needs without its recipe.
+    #[must_use]
+    pub fn cell_values(&self) -> Vec<(String, Vec<(String, String)>)> {
+        product(&self.axes)
+            .iter()
+            .map(|combination| {
+                let values = combination
+                    .iter()
+                    .map(|(axis, value, _)| ((*axis).to_owned(), (*value).to_owned()))
+                    .collect();
+                (name_of(combination), values)
+            })
+            .collect()
+    }
+
     /// Every cell, in the order the axes are written, its recipe bound by its
     /// own parameters and by `given`, what the invocation binds for every
     /// cell (the inputs and models the recipe leaves open); `load` reads the
@@ -185,13 +202,6 @@ impl Study {
         let mut cells = Vec::new();
         let mut problems = Vec::new();
         let combinations = product(&self.axes);
-        let name_of = |combination: &[Choice<'_>]| {
-            combination
-                .iter()
-                .map(|(_, value, _)| *value)
-                .collect::<Vec<_>>()
-                .join("-")
-        };
         for (cell, _) in &self.cells {
             if !combinations.iter().any(|c| &name_of(c) == cell) {
                 problems.push(format!("cells: the matrix has no cell {cell}"));
@@ -255,6 +265,15 @@ impl Study {
 
 /// One axis's value in a cell: `(axis, value, the parameters it sets)`.
 type Choice<'a> = (&'a str, &'a str, &'a Map<String, Value>);
+
+/// A cell's name: its values' names joined by `-`.
+fn name_of(combination: &[Choice<'_>]) -> String {
+    combination
+        .iter()
+        .map(|(_, value, _)| *value)
+        .collect::<Vec<_>>()
+        .join("-")
+}
 
 /// Every combination of one value per axis.
 fn product(axes: &[Axis]) -> Vec<Vec<Choice<'_>>> {

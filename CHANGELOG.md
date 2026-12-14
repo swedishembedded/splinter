@@ -12,6 +12,9 @@ What is versioned: the `splinter` command line and its machine configuration fil
 
 ## [Unreleased]
 
+### Added (loops, studies and probes read back)
+- `splinter query loop DIR`, `splinter query study STUDY --out DIR` and `splinter query probe RUN` (and `splinter_sdk::query::campaign`) read what `loop run`, `study run` and `probe` left behind: each generation's run, release and what the release decided on its held-out tasks and on retention; each study cell with its axis values, run and evaluations; a probe's report, compared again from its run and the run it forked.
+
 ### Added (saved views)
 - A project keeps named queries as `splinter.view/v1` YAML files in `views/`: the kind (trials, records or stages), the runs, a trial filter, the sort and the columns. `splinter query view save|list|show|run` (and `splinter_sdk::query::views`) checks a view whole before writing it atomically, names a file that does not load with why, and runs a view through the same reads as `splinter query`.
 

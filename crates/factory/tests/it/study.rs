@@ -112,3 +112,59 @@ fn a_named_cell_may_set_parameters_its_axes_leave_alone() {
         assert!(problems.contains(expected), "{expected:?} in:\n{problems}");
     }
 }
+
+/// The reference recipe with the candidate's rank a parameter.
+fn ranked() -> String {
+    crate::repo::RECIPE
+        .replace(
+            "name: vim-mastery\n",
+            "name: vim-mastery\nparams: { rank: { type: integer, default: 8 } }\n",
+        )
+        .replace("params: { rank: 8 }", "params: { rank: $params.rank }")
+}
+
+#[test]
+fn a_studys_arms_read_back_in_its_order_with_the_values_that_make_them() {
+    use crate::fakes::{FakeBackend, FakeTrainer, Outcome};
+    let repo = crate::repo::Repo::new();
+    crate::factory_run::decisive(&repo);
+    repo.write("recipes/ranked.yaml", &ranked());
+    let study = Study::parse(
+        "schema: splinter.study/v1\nname: ranks\nrecipe: recipes/ranked.yaml\n\
+         matrix: { rank: { r8: { rank: 8 }, r4: { rank: 4 } } }\n",
+    )
+    .unwrap();
+    let load =
+        |path: &str| std::fs::read_to_string(repo.root.join(path)).map_err(|e| e.to_string());
+    let cells = study.cells(&load, &Bindings::default()).unwrap();
+    let out = tempfile::tempdir().unwrap();
+    let backend = FakeBackend {
+        candidate: Some(Outcome::Pass),
+        ..FakeBackend::with(Outcome::Pass)
+    };
+    // Only the first cell is run.
+    crate::factory_run::run(
+        &crate::factory_run::resolved(&repo, &cells[0].recipe_text),
+        &out.path().join(&cells[0].name),
+        &backend,
+        &FakeTrainer::default(),
+    )
+    .unwrap();
+
+    // seed: the intervals' seed; every arm passes, so any seed gives the point.
+    let arms = splinter_factory::query::campaign::study_arms(out.path(), &study, 2).unwrap();
+    let names: Vec<&str> = arms.iter().map(|a| a.cell.as_str()).collect();
+    assert_eq!(names, ["r8", "r4"]);
+    assert_eq!(arms[0].values, [("rank".to_owned(), "r8".to_owned())]);
+    assert_eq!(
+        arms[0].run.as_deref(),
+        Some(out.path().join("r8").as_path())
+    );
+    assert!(arms[0].finished);
+    assert_eq!(
+        arms[0].evaluations,
+        splinter_factory::query::evaluations(&out.path().join("r8"), 2).unwrap()
+    );
+    assert_eq!(arms[0].evaluations.len(), 2);
+    assert!(arms[1].run.is_none() && !arms[1].finished && arms[1].evaluations.is_empty());
+}

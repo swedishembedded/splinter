@@ -147,6 +147,15 @@ pub fn query(
             let evaluations = query::evaluations(&run, seed).map_err(queried)?;
             emit(format, &Evaluations { seed, evaluations });
         }
+        QueryCommand::Loop { dir, seed } => {
+            return crate::campaign_query_session::generations(format, &dir, seed);
+        }
+        QueryCommand::Study { study, out, seed } => {
+            return crate::campaign_query_session::arms(config, format, &study, &out, seed);
+        }
+        QueryCommand::Probe { run, seed } => {
+            return crate::campaign_query_session::probe(format, &run, seed);
+        }
         QueryCommand::View { command } => {
             return crate::saved_view_session::view(config, format, command);
         }

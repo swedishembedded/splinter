@@ -340,6 +340,11 @@ fn a_probe_turns_one_knob_and_reports_a_knob_that_does_not_move_its_variable_as_
     .unwrap();
     assert_eq!(report.generation, 1);
     assert_eq!(report.verdict, Verdict::Moved, "{report:#?}");
+    assert_eq!(
+        splinter_factory::query::campaign::probe_result(epochs.path(), options.seed).unwrap(),
+        report,
+        "the probe's run reads back as the probe reported it"
+    );
     assert!(!report.defect);
     assert!(
         (report.probed.unwrap() - 3.0).abs() < 1e-9,

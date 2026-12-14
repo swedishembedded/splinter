@@ -23,6 +23,8 @@
 //!   progress, a run's evaluations, and its event log after a line;
 //! - [`compare::runs`]: two or more runs' evaluations side by side, paired
 //!   per task only where nothing makes them incomparable;
+//! - [`campaign`]: a loop's generations, a study's arms and a probe's
+//!   result, as the campaign verbs left them;
 //! - [`views`]: saved views (`splinter.view/v1`), named queries kept in a
 //!   project, run through these same functions.
 //!
@@ -45,6 +47,7 @@
 //! results come back as strings and values exactly as recorded; nothing is
 //! interpreted, and a reader that draws them sanitises them itself.
 
+pub mod campaign;
 mod events;
 mod records;
 mod runs;

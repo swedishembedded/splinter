@@ -19,6 +19,9 @@ splinter --json query progress runs/vim-g1 --stage lora-r8
 splinter --json query evaluations runs/vim-g1
 splinter --json query events runs/vim-g1 --since 120
 splinter --json query compare runs/vim-g1 runs/vim-g1-rank16
+splinter --json query loop runs/vim-loop
+splinter --json query study studies/transfer.yaml --out runs/transfer
+splinter --json query probe runs/vim-g1-epochs
 ```
 
 ## Verbs
@@ -61,6 +64,17 @@ splinter --json query compare runs/vim-g1 runs/vim-g1-rank16
   `task_set`), plan file (`evaluation_plan`), plan `seed`, `baseline` model or connection, base of the candidate
   (`candidate_base`), or protocol (`agent`, `arguments`, `files`, `budget`, `comparisons`, `environment`,
   `sandbox`, `executor`, `temperature`, `worker`).
+- `loop DIR [--seed N]`: a loop's generations (`splinter loop run --out DIR`), by number: each `gN` run, whether it
+  finished, its release (what it promoted, the champion it leaves, why), the release's `readings` (per candidate and
+  purpose, its decision and difference: `target` is the generation's own held-out measurement, `retention` an
+  earlier generation's held-out tasks) and the evaluations `evaluations` reads for it. An evaluation inside a
+  workflow stage, as a lineage generation's own measurement is, is not among those evaluations yet; its release's
+  reading is.
+- `study STUDY --out DIR [--seed N]`: a study's arms in its order, each cell with the axis values that make it, its
+  run (`DIR/CELL`) once run, whether it finished, and its evaluations; a cell not run yet has no run.
+- `probe RUN [--seed N]`: a probe's result read again from its run and the run it forked: the one knob whose value
+  differs between their recipes, whether its variable moved, and each evaluation probe against control, as
+  `splinter probe` reported it.
 - `events RUN [--since N] [--limit K]`: the event log from line `N`. Pass the printed `next` back as `--since` to
   follow it.
 

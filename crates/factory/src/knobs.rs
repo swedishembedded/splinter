@@ -154,6 +154,24 @@ pub fn perturb(text: &str, knob: &str, spec: &KnobSpec, value: &Value) -> Result
     serde_yaml::to_string(&doc).map_err(|e| e.to_string())
 }
 
+/// The value the recipe `text` gives the parameter `spec` sets, if it gives
+/// one: the inverse of [`perturb`], which a probe's recipe is read back by.
+#[must_use]
+pub fn value_of(text: &str, spec: &KnobSpec) -> Option<Value> {
+    let (stage, path) = spec.target()?;
+    let doc: serde_yaml::Value = serde_yaml::from_str(text).ok()?;
+    let mut at = doc
+        .get("stages")?
+        .as_sequence()?
+        .iter()
+        .find(|s| s.get("id").and_then(serde_yaml::Value::as_str) == Some(stage))?
+        .get("with")?;
+    for part in path {
+        at = at.get(part)?;
+    }
+    serde_json::to_value(at).ok()
+}
+
 /// Removes `path` below `value`, if it is there.
 fn remove(value: &mut serde_yaml::Value, path: &[&str]) {
     match path {

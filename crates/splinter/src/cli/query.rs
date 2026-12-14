@@ -147,6 +147,45 @@ pub enum QueryCommand {
         #[arg(long, value_name = "N")]
         seed: Option<u64>,
     },
+    /// A loop's generations (`splinter loop run --out DIR`): each
+    /// generation's run, release, what it decided on its own held-out tasks
+    /// and on retention, and its evaluations.
+    Loop {
+        /// The loop's directory.
+        #[arg(value_name = "DIR")]
+        dir: PathBuf,
+        /// The seed of the bootstrap intervals; a fresh one is drawn and
+        /// printed when none is given.
+        #[arg(long, value_name = "N")]
+        seed: Option<u64>,
+    },
+    /// A study's arms (`splinter study run STUDY --out DIR`) in its order:
+    /// each cell with the axis values that make it, its run once run, and
+    /// its evaluations.
+    Study {
+        /// The study, relative to the task repository.
+        #[arg(value_name = "STUDY")]
+        study: PathBuf,
+        /// The study's directory.
+        #[arg(long, value_name = "DIR")]
+        out: PathBuf,
+        /// The seed of the bootstrap intervals; a fresh one is drawn and
+        /// printed when none is given.
+        #[arg(long, value_name = "N")]
+        seed: Option<u64>,
+    },
+    /// A probe's result (`splinter probe RUN --out DIR`), read again from its
+    /// run and the run it forked: whether the knob moved its variable, and
+    /// each evaluation, probe against control.
+    Probe {
+        /// The probe's run directory.
+        #[arg(value_name = "RUN")]
+        run: PathBuf,
+        /// The seed of the bootstrap intervals; a fresh one is drawn and
+        /// printed when none is given.
+        #[arg(long, value_name = "N")]
+        seed: Option<u64>,
+    },
     /// The project's saved views (views/NAME.yaml, `splinter.view/v1`):
     /// named queries of trials, records or stages over its runs.
     View {

@@ -634,6 +634,41 @@ fn a_run_reads_back_through_query_as_json_and_yaml() {
     ]);
     assert_ne!(code, 0, "{text}");
     assert!(!repo.root.join("views/bad.yaml").exists());
+
+    // The campaign readers: a loop directory, a study's arms, a probe.
+    // seed: the intervals' seed, given so the drawn one is not printed; nothing is evaluated.
+    let (code, text) = repo.run(&[
+        "--json",
+        "query",
+        "loop",
+        runs_root.to_str().unwrap(),
+        "--seed",
+        "1",
+    ]);
+    assert_eq!(code, 0, "{text}");
+    let generations: serde_json::Value = serde_json::from_str(&text).unwrap();
+    assert_eq!(generations["generations"], serde_json::json!([]));
+    write(
+        &repo.root.join("studies/pins.yaml"),
+        "schema: splinter.study/v1\nname: pins\nrecipe: recipes/pin.yaml\n\
+         matrix: { arm: { a: {}, b: {} } }\n",
+    );
+    let (code, text) = repo.run(&[
+        "--json",
+        "query",
+        "study",
+        "studies/pins.yaml",
+        "--out",
+        runs_root.to_str().unwrap(),
+        "--seed",
+        "1",
+    ]);
+    assert_eq!(code, 0, "{text}");
+    let arms: serde_json::Value = serde_json::from_str(&text).unwrap();
+    assert_eq!(arms["arms"][0]["cell"], "a");
+    assert_eq!(arms["arms"][1]["run"], serde_json::Value::Null);
+    let (code, text) = repo.run(&["query", "probe", run]);
+    assert_ne!(code, 0, "a run that forked nothing is not a probe: {text}");
 }
 
 /// A run carried out with `--serve-status` serves its state while its

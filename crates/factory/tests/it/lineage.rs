@@ -219,6 +219,42 @@ fn a_lineage_runs_generation_after_generation_each_a_fork_of_the_one_before() {
         last["champion"]["candidate"], first_release["promoted"],
         "{last}"
     );
+
+    // Read back for the workbench: each generation's run, release and
+    // held-out measurement, by number.
+    // seed: the intervals' seed; which pairs are won does not depend on it.
+    let generations = splinter_factory::query::campaign::loop_generations(out.path(), 3).unwrap();
+    let numbers: Vec<u32> = generations.iter().map(|g| g.number).collect();
+    assert_eq!(numbers, [1, 2, 3]);
+    assert!(generations.iter().all(|g| g.finished));
+    assert_eq!(generations[2].run, runs[&3]);
+    let release = |n: usize| generations[n].release.as_ref().unwrap();
+    assert_eq!(
+        release(0).promoted.as_deref(),
+        first_release["promoted"].as_str()
+    );
+    assert_eq!(release(1).stage, "release-g2");
+    assert_eq!(release(1).promoted, None);
+    let own = generations[1]
+        .readings
+        .iter()
+        .find(|r| r.purpose.as_deref() == Some("target"))
+        .expect("the release read its own held-out measurement");
+    assert_eq!(
+        (own.candidate.as_str(), own.decision.as_deref()),
+        ("g2.train", Some("not_improved"))
+    );
+    let retention: Vec<&str> = generations[2]
+        .evaluations
+        .iter()
+        .filter(|e| e.purpose.as_deref() == Some("retention"))
+        .map(|e| e.stage.as_str())
+        .collect();
+    assert_eq!(
+        retention,
+        ["forget-g3-1", "forget-g3-2"],
+        "generation 3 is held to both earlier held-out sets"
+    );
 }
 
 fn released(dir: &Path, n: u32) -> Value {

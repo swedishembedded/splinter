@@ -126,6 +126,9 @@ Every command takes these.
   - [splinter query progress](#splinter-query-progress) - A training stage's progress
   - [splinter query evaluations](#splinter-query-evaluations) - A run's evaluations
   - [splinter query compare](#splinter-query-compare) - Two or more runs compared evaluation by evaluation
+  - [splinter query loop](#splinter-query-loop) - A loop's generations (`splinter loop run --out DIR`)
+  - [splinter query study](#splinter-query-study) - A study's arms (`splinter study run STUDY --out DIR`) in its order
+  - [splinter query probe](#splinter-query-probe) - A probe's result (`splinter probe RUN --out DIR`), read again from its run and the run it forked
   - [splinter query view](#splinter-query-view) - The project's saved views (views/NAME.yaml, `splinter.view/v1`)
     - [splinter query view list](#splinter-query-view-list) - Every saved view of the project, each with why it does not load when it does not
     - [splinter query view show](#splinter-query-view-show) - One saved view, as saved
@@ -773,6 +776,9 @@ Subcommands:
 - [`progress`](#splinter-query-progress) - A training stage's progress
 - [`evaluations`](#splinter-query-evaluations) - A run's evaluations
 - [`compare`](#splinter-query-compare) - Two or more runs compared evaluation by evaluation
+- [`loop`](#splinter-query-loop) - A loop's generations (`splinter loop run --out DIR`)
+- [`study`](#splinter-query-study) - A study's arms (`splinter study run STUDY --out DIR`) in its order
+- [`probe`](#splinter-query-probe) - A probe's result (`splinter probe RUN --out DIR`), read again from its run and the run it forked
 - [`view`](#splinter-query-view) - The project's saved views (views/NAME.yaml, `splinter.view/v1`)
 - [`events`](#splinter-query-events) - A run's event log from a line on
 
@@ -915,6 +921,55 @@ splinter query compare [OPTIONS] <RUN> <RUN>...
 Arguments:
 
 - `<RUN>...` (required): The run directories.
+
+Options:
+
+- `--seed <N>`: The seed of the bootstrap intervals; a fresh one is drawn and printed when none is given.
+
+#### splinter query loop
+
+A loop's generations (`splinter loop run --out DIR`): each generation's run, release, what it decided on its own held-out tasks and on retention, and its evaluations
+
+```text
+splinter query loop [OPTIONS] <DIR>
+```
+
+Arguments:
+
+- `<DIR>` (required): The loop's directory.
+
+Options:
+
+- `--seed <N>`: The seed of the bootstrap intervals; a fresh one is drawn and printed when none is given.
+
+#### splinter query study
+
+A study's arms (`splinter study run STUDY --out DIR`) in its order: each cell with the axis values that make it, its run once run, and its evaluations
+
+```text
+splinter query study [OPTIONS] --out <DIR> <STUDY>
+```
+
+Arguments:
+
+- `<STUDY>` (required): The study, relative to the task repository.
+
+Options:
+
+- `--out <DIR>` (required): The study's directory.
+- `--seed <N>`: The seed of the bootstrap intervals; a fresh one is drawn and printed when none is given.
+
+#### splinter query probe
+
+A probe's result (`splinter probe RUN --out DIR`), read again from its run and the run it forked: whether the knob moved its variable, and each evaluation, probe against control
+
+```text
+splinter query probe [OPTIONS] <RUN>
+```
+
+Arguments:
+
+- `<RUN>` (required): The probe's run directory.
 
 Options:
 

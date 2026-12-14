@@ -271,6 +271,19 @@ whole and written by rename, listed with the files that do not load, run
 through `query::trials`, `records` and `stages`, `null` sorting last
 (`crates/factory/tests/it/saved_views.rs`, the CLI query spec).
 
+Built: **TW-10 loop, study and probe readers.** `query::campaign`
+(`splinter query loop|study|probe`): a loop directory's `gN` runs with
+their release, its per-candidate readings by purpose and the observed
+evaluations; a study's cells in its order with their axis values
+(`Study::cell_values`), run and evaluations; a probe run compared again with
+the run it forked on the one knob whose value differs (`knobs::value_of`)
+(`crates/factory/tests/it/lineage.rs`, `study.rs`, `observe.rs`, the CLI
+query spec). Open from it: `observe` reads only top-level recipe stages, so
+an evaluation inside a workflow stage (a lineage generation's own
+`gN.measured`) is not observed; the loop reader shows its release's
+reading instead. Reading it needs the expanded plan's port bindings, which
+a run keeps only by resolving its recipe again.
+
 Open from it: an evaluation's arms keep their trials in the product store,
 not in a view `RunDirectories` reads, so `Enter` on an evaluation lists the
 candidate's per-task rates instead of opening the arm's trials; the state
