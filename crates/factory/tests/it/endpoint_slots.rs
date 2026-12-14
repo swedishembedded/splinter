@@ -187,16 +187,22 @@ const HOLDING: &str = "  - id: held
     with: { model: tutor, deadline_seconds: 120 }
 ";
 
+/// How long the slow tutor holds the endpoint's one turn per call. Two turns
+/// outlast the five-second limits below, so a limit that counted the wait for
+/// the turn would expire, while a call that answers at once keeps all five
+/// seconds of slack however loaded the machine is.
+const TUTOR_TURN: Duration = Duration::from_millis(3000);
+
 /// A call's deadline is the time its work may take, not the time it waits for
 /// the endpoint's turn. One slot of a shared endpoint is held by a slow tutor
 /// answering under a long deadline; the judge, which answers at once under a
-/// deadline of two seconds, is asked in between and measures every answer: a
+/// deadline of five seconds, is asked in between and measures every answer: a
 /// deadline that counted the wait for the turn would drop its verdicts, and
 /// the slack that remains is its whole deadline, whatever the machine's load.
 #[test]
 fn a_verdict_waiting_for_its_endpoints_turn_does_not_spend_its_deadline() {
     let judge = server_pausing(Duration::ZERO, "PASS it says what the reference says");
-    let tutor = server_pausing(Duration::from_millis(1200), "Nobody can say.");
+    let tutor = server_pausing(TUTOR_TURN, "Nobody can say.");
     let models = Classroom {
         others: Roles::new([
             ("org/author", author()),
@@ -211,7 +217,7 @@ fn a_verdict_waiting_for_its_endpoints_turn_does_not_spend_its_deadline() {
     // seed: the calibration states the seed of its draw; the answers are all taken.
     let stages = format!(
         "{HOLDING}{}",
-        CALIBRATED.replace("min_fails: 2", "min_fails: 2, deadline_seconds: 2")
+        CALIBRATED.replace("min_fails: 2", "min_fails: 2, deadline_seconds: 5")
     );
     let (dir, result) = run(
         &docs(),
@@ -238,13 +244,13 @@ fn a_verdict_waiting_for_its_endpoints_turn_does_not_spend_its_deadline() {
 }
 
 /// The same holds for an answer: the student, answering at once under a
-/// deadline of two seconds, is asked while a slow tutor holds the one turn of
+/// deadline of five seconds, is asked while a slow tutor holds the one turn of
 /// the endpoint, and every call is answered by its first request, none
 /// dropped for the time it waited.
 #[test]
 fn an_answer_waiting_for_its_endpoints_turn_does_not_spend_its_deadline() {
     let student = server_pausing(Duration::ZERO, "Nobody can say.");
-    let tutor = server_pausing(Duration::from_millis(1200), "Nobody can say.");
+    let tutor = server_pausing(TUTOR_TURN, "Nobody can say.");
     let models = Classroom {
         others: Roles::new([("org/author", author())]),
         server: student.clone(),
@@ -258,7 +264,7 @@ fn an_answer_waiting_for_its_endpoints_turn_does_not_spend_its_deadline() {
     uses: answer.collect
     foreach: $stages.generated.tasks
     inputs: {{ task: $item }}
-    with: {{ model: judge, deadline_seconds: 2 }}
+    with: {{ model: judge, deadline_seconds: 5 }}
 "
     );
     let (dir, result) = run_retrying(
@@ -345,17 +351,17 @@ fn a_connection_that_states_its_slots_is_never_asked_more_at_once() {
 /// The first-byte limit tells a dead server from a slow one, so it runs from
 /// the moment a request is sent, not from the moment it asks for the
 /// endpoint's turn: with one slot held by a slow tutor, a student that answers
-/// at once under a first-byte limit of two seconds is answered by its first
+/// at once under a first-byte limit of five seconds is answered by its first
 /// request on every call.
 #[test]
 fn waiting_for_the_endpoints_turn_does_not_spend_the_first_byte_limit() {
     let student = server_pausing(Duration::ZERO, "Nobody can say.");
-    let tutor = server_pausing(Duration::from_millis(1200), "Nobody can say.");
+    let tutor = server_pausing(TUTOR_TURN, "Nobody can say.");
     let models = Classroom {
         others: Roles::new([("org/author", author())]),
         server: student.clone(),
         slots: Some(1),
-        first_response: Some(Duration::from_secs(2)),
+        first_response: Some(Duration::from_secs(5)),
         served: "org/judge",
         holder: Some(("org/tutor", tutor)),
     };
