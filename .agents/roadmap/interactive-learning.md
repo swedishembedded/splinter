@@ -166,13 +166,23 @@ In order; each is usable on its own and ends in its acceptance.
   compare` over `splinter_sdk::curation` (`splinter/it/curation_cli`); a
   decision model's training set projected from reviewed examples (calibrated
   traces left out) and a candidate held to the policy's criteria on unseen
-  trajectories. What remains: the Curation view and grading UI; the
-  acceptance run on a served model and the worker; a generated training
-  recipe (`dataset.import`, `model.train`) for the decision model and its
-  adapter served as the decision role, so a candidate is calibrated and
-  released end to end (today a person writes that recipe and serves it);
-  a `splinter curation propose` spec against a live endpoint (the CLI spec
-  covers the verbs that ask no model).
+  trajectories. The decision model end to end without a recipe written by
+  hand (`curate::decision_model`): `splinter curation train-decision-model`
+  names the model by what it is made from, writes its records and starts a
+  generated recipe (`dataset.import`, then the training form's
+  `model.train`) detached, its settings held to brain's contract;
+  `release-decision-model` keeps the run's candidate as a champion record
+  (`champion:curation/decision-models/ID#model`, served from its adapter),
+  calibrates it, compares it with the current model and releases it
+  (`curation/decision-models.jsonl`) only when it meets every criterion;
+  `propose` and `calibrate` without `--model` ask the latest release
+  (`splinter-factory/it/decision_model` with the stub trainer and scripted
+  models; `splinter/it/curation_models_cli`: `propose` against a live
+  stand-in endpoint, the training planned, refused in brain's words, and
+  started). What remains: the Curation view and grading UI; the acceptance
+  run on a served model and the worker; a pseudo-terminal or CLI run of
+  `release-decision-model` after a detached training job on a started
+  brain (verified in process with the stub trainer).
 - **IL-5 Interactive datasets.** A builder over sources, revisions,
   annotations, policies and objective with a preview; mandatory checks
   (schema, template, length, mask, duplicates, sensitive data, evaluation

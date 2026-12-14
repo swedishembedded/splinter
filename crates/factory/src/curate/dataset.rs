@@ -186,7 +186,8 @@ pub struct ModelComparison {
 }
 
 /// The latest calibrations under the curation policy `policy` of the
-/// models bound as `current` and `candidate`; the candidate's must rest on
+/// models bound as `current` (when there is a current one) and
+/// `candidate`; the candidate's must rest on
 /// no trajectory of its training set `dataset` (a directory
 /// [`decision_dataset`] wrote).
 ///
@@ -196,7 +197,7 @@ pub struct ModelComparison {
 pub fn compare_decision_models(
     project: &Path,
     policy: &str,
-    current: &str,
+    current: Option<&str>,
     candidate: &str,
     dataset: &Path,
 ) -> Result<ModelComparison, CurateError> {
@@ -234,7 +235,7 @@ pub fn compare_decision_models(
         ));
     }
     Ok(ModelComparison {
-        current: latest(current),
+        current: current.and_then(latest),
         release: reasons.is_empty(),
         candidate: candidate_record,
         reasons,

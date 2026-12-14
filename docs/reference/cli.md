@@ -148,6 +148,9 @@ Every command takes these.
   - [splinter curation change](#splinter-curation-change) - Change a proposal
   - [splinter curation dataset](#splinter-curation-dataset) - Project a policy's reviewed examples into chat records that train a separate decision model through brain (`dataset.import`, then `model.train`)
   - [splinter curation compare](#splinter-curation-compare) - Hold a candidate decision model's calibration to a policy's criteria beside the current model's
+  - [splinter curation train-decision-model](#splinter-curation-train-decision-model) - Train a decision model for a curation policy from its examples, without a recipe written by hand
+  - [splinter curation release-decision-model](#splinter-curation-release-decision-model) - Release a trained decision model as its policy's decision model
+  - [splinter curation decision-models](#splinter-curation-decision-models) - The decision models a curation policy was released with, in order
 - [splinter query](#splinter-query) - Read factory runs as typed, paginated data
   - [splinter query project](#splinter-query-project) - The project in a directory (default
   - [splinter query runs](#splinter-query-runs) - The run directories under the given roots (default
@@ -1132,6 +1135,9 @@ Subcommands:
 - [`change`](#splinter-curation-change) - Change a proposal
 - [`dataset`](#splinter-curation-dataset) - Project a policy's reviewed examples into chat records that train a separate decision model through brain (`dataset.import`, then `model.train`)
 - [`compare`](#splinter-curation-compare) - Hold a candidate decision model's calibration to a policy's criteria beside the current model's
+- [`train-decision-model`](#splinter-curation-train-decision-model) - Train a decision model for a curation policy from its examples, without a recipe written by hand
+- [`release-decision-model`](#splinter-curation-release-decision-model) - Release a trained decision model as its policy's decision model
+- [`decision-models`](#splinter-curation-decision-models) - The decision models a curation policy was released with, in order
 
 #### splinter curation grade
 
@@ -1242,7 +1248,7 @@ Arguments:
 Propose a decision for each selected trajectory by the curation policy's decision model: a batch, stored as each completes, that a run again continues without asking about a trajectory twice
 
 ```text
-splinter curation propose [OPTIONS] --policy <POLICY> --run <RUN> --stage <STAGE> --model <REF>
+splinter curation propose [OPTIONS] --policy <POLICY> --run <RUN> --stage <STAGE>
 ```
 
 Options:
@@ -1252,7 +1258,7 @@ Options:
 - `--stage <STAGE>` (required): The attempt stage.
 - `--filter <EXPR>`: Only the trials this filter matches, in `query trials`' grammar (`passed=true task~vim`)
 - `--slot <SLOT>...`: Only this slot (`pass/task/index`); repeat for more.
-- `--model <REF>` (required): The model reference the policy's role is bound to (`brain:Qwen/Qwen3-4B`, `hosted:org/name`)
+- `--model <REF>`: The model reference the policy's role is bound to (`brain:Qwen/Qwen3-4B`, `hosted:org/name`; default: the decision model the policy was last released with)
 - `--concurrency <N>`: How many trajectories are asked about at once. Default: `4`.
 - `--out <DIR>`: The batch's run directory, relative to the project (default: `runs/curation/ID`)
 
@@ -1261,7 +1267,7 @@ Options:
 Calibrate a curation policy's decision model on a labelled collection none of its examples come from: false acceptance and false rejection apart, agreement on admission and dispositions, each with its interval, held to the policy's criteria
 
 ```text
-splinter curation calibrate [OPTIONS] --policy <POLICY> --run <RUN> --stage <STAGE> --model <REF>
+splinter curation calibrate [OPTIONS] --policy <POLICY> --run <RUN> --stage <STAGE>
 ```
 
 Options:
@@ -1271,7 +1277,7 @@ Options:
 - `--stage <STAGE>` (required): The attempt stage.
 - `--filter <EXPR>`: Only the trials this filter matches, in `query trials`' grammar (`passed=true task~vim`)
 - `--slot <SLOT>...`: Only this slot (`pass/task/index`); repeat for more.
-- `--model <REF>` (required): The model reference the policy's role is bound to (`brain:Qwen/Qwen3-4B`, `hosted:org/name`)
+- `--model <REF>`: The model reference the policy's role is bound to (`brain:Qwen/Qwen3-4B`, `hosted:org/name`; default: the decision model the policy was last released with)
 - `--concurrency <N>`: How many trajectories are asked about at once. Default: `4`.
 - `--out <DIR>`: The batch's run directory, relative to the project (default: `runs/curation/ID`)
 
@@ -1369,6 +1375,64 @@ Options:
 - `--current <REF>` (required): The current model's reference.
 - `--candidate <REF>` (required): The candidate's reference.
 - `--dataset <DIR>` (required): The candidate's training set (a directory `curation dataset` wrote)
+
+#### splinter curation train-decision-model
+
+Train a decision model for a curation policy from its examples, without a recipe written by hand: the examples projected as `curation dataset` projects them (into `curation/decision-models/ID/`), and a generated recipe (`dataset.import`, then `model.train` from --base) started as a detached job; `curation release-decision-model --model DIR` takes the candidate once it ends
+
+```text
+splinter curation train-decision-model [OPTIONS] --policy <POLICY> --base <REF>
+```
+
+Options:
+
+- `--policy <POLICY>` (required): The curation policy, by name or path.
+- `--base <REF>` (required): The base model (`brain:Qwen/Qwen3-4B`)
+- `--method <METHOD>`: The method: `lora` or `full`. Default: `lora`.
+- `--rank <N>`: The adapter's rank.
+- `--learning-rate <LR>`: The peak learning rate.
+- `--steps <N>`: The budget in optimiser steps.
+- `--epochs <N>`: The budget in passes over the records, in place of --steps.
+- `--precision <FORMAT>`: What the base is held in while it trains (`bf16`, `int8`, ...)
+- `--max-block <TOKENS>`: The longest training row, in tokens.
+- `--grad-accum <N>`: Records averaged into one optimiser step.
+- `--eval-every <N>`: Optimiser steps between evaluations of the monitoring records.
+- `--seed <N>`: The training seed (drawn and printed when not given)
+- `--validation-share <SHARE>`: The share of examples held for validation. Default: `0.1`.
+- `--split-seed <N>`: The seed of the split into training and validation records (drawn and printed when not given)
+- `--plan`: Print the generated recipe and what brain checked, and run nothing.
+
+#### splinter curation release-decision-model
+
+Release a trained decision model as its policy's decision model: its adapter served as the policy's role (`champion:DIR#model`), calibrated on the labelled collection selected, compared with the current decision model, and released only when it meets every criterion on trajectories it was not trained on (exit 1 otherwise)
+
+```text
+splinter curation release-decision-model [OPTIONS] --policy <POLICY> --model <DIR> --run <RUN> --stage <STAGE>
+```
+
+Options:
+
+- `--policy <POLICY>` (required): The curation policy, by name or path.
+- `--model <DIR>` (required): The decision model's directory (`curation/decision-models/ID`)
+- `--run <RUN>` (required): The run directory.
+- `--stage <STAGE>` (required): The attempt stage.
+- `--filter <EXPR>`: Only the trials this filter matches, in `query trials`' grammar (`passed=true task~vim`)
+- `--slot <SLOT>...`: Only this slot (`pass/task/index`); repeat for more.
+- `--current <REF>`: The current decision model's reference (default: the one the policy was last released with)
+- `--concurrency <N>`: How many trajectories are asked about at once. Default: `4`.
+- `--author <NAME>`: Who releases it (default: this controller's owner name)
+
+#### splinter curation decision-models
+
+The decision models a curation policy was released with, in order; the last is the one its batches ask when no model is named
+
+```text
+splinter curation decision-models [OPTIONS] --policy <POLICY>
+```
+
+Options:
+
+- `--policy <POLICY>` (required): The curation policy, by name or path.
 
 ### splinter query
 
@@ -3081,10 +3145,10 @@ Options:
 - `--precision <FORMAT>`: What the base is held in while it trains (`bf16`, `int8`, ...)
 - `--max-block <TOKENS>`: The longest training row, in tokens.
 - `--grad-accum <N>`: Records averaged into one optimiser step.
-- `--replay <STAGE>...`: A dataset stage of the run whose records are replayed beside it; repeat for more.
-- `--replay-share <F>`: The share of the draws that come from the replayed datasets.
 - `--eval-every <N>`: Optimiser steps between evaluations of the monitoring records.
 - `--seed <N>`: The training seed (drawn and printed when not given)
+- `--replay <STAGE>...`: A dataset stage of the run whose records are replayed beside it; repeat for more.
+- `--replay-share <F>`: The share of the draws that come from the replayed datasets.
 - `--out <DIR>`: The new run's directory (default: RUN-trained)
 - `--plan`: Print the forked recipe, its plan and what brain checked, and run nothing.
 

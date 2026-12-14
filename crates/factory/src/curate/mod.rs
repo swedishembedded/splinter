@@ -28,6 +28,10 @@
 //! - [`decision_dataset`] and [`compare_decision_models`]: reviewed
 //!   examples projected into a training set for a separate decision model,
 //!   and a candidate measured against the current one.
+//! - [`plan_decision_training`] and [`release_decision_model`]: a decision
+//!   model trained from the examples by a generated recipe, served from its
+//!   adapter, calibrated, compared and released only when it meets every
+//!   criterion.
 //!
 //! A trial is named as the query verbs name it ([`TrialName`]); its
 //! recorded trajectory and run are never changed.
@@ -35,6 +39,7 @@
 mod batch;
 mod calibrate;
 mod dataset;
+mod decision_model;
 mod grade;
 mod review;
 
@@ -48,6 +53,12 @@ pub use calibrate::{calibrate, labels, CalibrateRequest};
 pub use dataset::{
     compare_decision_models, decision_dataset, DatasetRequest, DecisionDataset, ModelComparison,
     DEFAULT_VALIDATION_SHARE,
+};
+pub use decision_model::{
+    decision_models, decision_training, plan_decision_training, release_decision_model,
+    released_decision_model, write_decision_dataset, DecisionModelOutcome, DecisionModelRelease,
+    DecisionReleaseRequest, DecisionTraining, DecisionTrainingRequest, DECISION_MODELS_DIR,
+    DECISION_RUNS_DIR,
 };
 pub use grade::{disagreements, grade_by_code, grade_by_person, grades, PersonGrade};
 pub use review::{

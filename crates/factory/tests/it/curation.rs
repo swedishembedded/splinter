@@ -68,7 +68,7 @@ stages:
     with: { agent: sven, model: student, environment: environments/vim.yaml, attempts: 1, seed: 11 }
 ";
 
-const POLICY: &str = "schema: splinter.curation-policy/v1
+pub(crate) const POLICY: &str = "schema: splinter.curation-policy/v1
 name: vim-sft
 version: 1
 objectives: [sft]
@@ -94,10 +94,10 @@ criteria:
   - { criterion: output-quality, by: model }
 ";
 
-const CURATOR: &str = "hosted:org/curator";
+pub(crate) const CURATOR: &str = "hosted:org/curator";
 
 /// Whether the task numbered `n` is one a person rejects.
-fn bad(n: usize) -> bool {
+pub(crate) fn bad(n: usize) -> bool {
     n.is_multiple_of(3)
 }
 
@@ -107,7 +107,7 @@ fn task(n: usize) -> String {
 
 /// The number of the last task named in `text`: the trajectory asked
 /// about, which the input lists after its examples.
-fn last_task(text: &str) -> Option<usize> {
+pub(crate) fn last_task(text: &str) -> Option<usize> {
     let at = text.rfind("train/")?;
     text[at + 6..at + 9].parse().ok()
 }
@@ -120,14 +120,35 @@ fn last_step_two(text: &str) -> Option<String> {
 }
 
 /// A decision model that decides as a person would, except that it errs on
-/// every task numbered 7 modulo 10 and asks for a person on 5 modulo 10;
-/// and a grader. Down, it fails every call as a server that is gone does.
-#[derive(Default)]
-struct Scripted {
-    answered: Mutex<BTreeMap<usize, usize>>,
+/// every task whose number modulo 10 it names (7 by default) and asks for a
+/// person on 5 modulo 10; and a grader. Down, it fails every call as a
+/// server that is gone does.
+pub(crate) struct Scripted {
+    errs_on: Vec<usize>,
+    pub(crate) answered: Mutex<BTreeMap<usize, usize>>,
     graded: AtomicUsize,
     down_after: Mutex<Option<usize>>,
     down: AtomicBool,
+}
+
+impl Default for Scripted {
+    fn default() -> Self {
+        Self::erring_on(&[7])
+    }
+}
+
+impl Scripted {
+    /// A decision model that errs on the tasks whose number modulo 10 is
+    /// one of `residues`.
+    pub(crate) fn erring_on(residues: &[usize]) -> Self {
+        Self {
+            errs_on: residues.to_vec(),
+            answered: Mutex::default(),
+            graded: AtomicUsize::default(),
+            down_after: Mutex::default(),
+            down: AtomicBool::default(),
+        }
+    }
 }
 
 #[async_trait::async_trait]
@@ -158,7 +179,7 @@ impl ModelProvider for Scripted {
             }
             let n = last_task(&text).expect("the input names its task");
             *self.answered.lock().unwrap().entry(n).or_insert(0) += 1;
-            let admit = bad(n) == (n % 10 == 7);
+            let admit = bad(n) == self.errs_on.contains(&(n % 10));
             let message = last_step_two(&text).expect("the input names its messages");
             if admit {
                 serde_json::json!({
@@ -183,21 +204,33 @@ impl ModelProvider for Scripted {
     }
 }
 
-struct Serving(Arc<Scripted>);
+/// The scripted models: a trained candidate (a model the trainer serves
+/// from an adapter) is the candidate, any other model the curator.
+struct Serving {
+    curator: Arc<Scripted>,
+    candidate: Arc<Scripted>,
+}
 
 impl Models for Serving {
-    fn model(&self, _: &ModelBinding, _: Thinking) -> Result<Model, String> {
-        Ok(Model::new(self.0.clone(), "scripted/curator-1"))
+    fn model(&self, binding: &ModelBinding, _: Thinking) -> Result<Model, String> {
+        let served = if binding.model.contains(":candidate:") {
+            self.candidate.clone()
+        } else {
+            self.curator.clone()
+        };
+        Ok(Model::new(served, "scripted/curator-1"))
     }
 }
 
-struct Project {
-    repo: Repo,
-    model: Arc<Scripted>,
+pub(crate) struct Project {
+    pub(crate) repo: Repo,
+    pub(crate) model: Arc<Scripted>,
+    /// What a trained candidate decides like when it is asked.
+    pub(crate) candidate: Mutex<Arc<Scripted>>,
     trials: BTreeMap<usize, TrialName>,
 }
 
-fn project(count: usize) -> Project {
+pub(crate) fn project(count: usize) -> Project {
     let repo = Repo::new();
     for n in 1..=count {
         let id = task(n);
@@ -240,30 +273,35 @@ fn project(count: usize) -> Project {
     Project {
         repo,
         model: Arc::new(Scripted::default()),
+        candidate: Mutex::new(Arc::new(Scripted::default())),
         trials,
     }
 }
 
 impl Project {
-    fn root(&self) -> &Path {
+    pub(crate) fn root(&self) -> &Path {
         &self.repo.root
     }
 
-    fn trials(&self, range: std::ops::RangeInclusive<usize>) -> Vec<TrialName> {
+    pub(crate) fn trials(&self, range: std::ops::RangeInclusive<usize>) -> Vec<TrialName> {
         range.map(|n| self.trials[&n].clone()).collect()
     }
 
-    fn resolve(&self) -> impl Fn(&Path, &str) -> Result<Resolved, String> {
+    pub(crate) fn resolve(&self) -> impl Fn(&Path, &str) -> Result<Resolved, String> {
         |repo, text| resolve(repo, text, connections()).map_err(|e| e.0.join("; "))
     }
 
-    fn execute(&self) -> impl Fn(&Resolved, &Path) -> Result<(), String> + '_ {
+    pub(crate) fn execute(&self) -> impl Fn(&Resolved, &Path) -> Result<(), String> + '_ {
         |resolved, dir| {
             let backend = FakeBackend::with(Outcome::Pass);
-            let models = Serving(self.model.clone());
+            let trainer = FakeTrainer::default();
+            let models = Serving {
+                curator: self.model.clone(),
+                candidate: self.candidate.lock().unwrap().clone(),
+            };
             let services = Services {
                 backend: &backend,
-                trainer: None,
+                trainer: Some(&trainer),
                 models: Some(&models),
                 variables: None,
                 online: None,
@@ -281,7 +319,7 @@ impl Project {
 
     /// A person's review of task `n`: approved with its tool call context
     /// only, or rejected.
-    fn review(&self, n: usize) {
+    pub(crate) fn review(&self, n: usize) {
         let trial = &self.trials[&n];
         let item = curate::item_of(self.root(), trial).unwrap();
         let target = review::trial_target(&trial.stage, &item.task, item.index, item.attempt);
@@ -317,7 +355,7 @@ impl Project {
         }
     }
 
-    fn batch(&self, range: std::ops::RangeInclusive<usize>) -> BatchRequest {
+    pub(crate) fn batch(&self, range: std::ops::RangeInclusive<usize>) -> BatchRequest {
         BatchRequest {
             kind: BatchKind::Propose,
             policy: "vim-sft".into(),

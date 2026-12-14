@@ -44,6 +44,7 @@ pub fn route(
     splinter: &Splinter,
     config: &Config,
     format: Format,
+    controller: Option<&splinter_sdk::project::ControllerCommand>,
     command: Command,
 ) -> Result<Result<Exit, Error>, Box<Command>> {
     Ok(match command {
@@ -75,7 +76,9 @@ pub fn route(
         Command::Trajectories(command) => {
             crate::trajectories_session::trajectories(config, format, command)
         }
-        Command::Curation(command) => crate::curation_session::curation(config, format, command),
+        Command::Curation(command) => {
+            crate::curation_session::curation(splinter, config, format, controller, command)
+        }
         Command::Query(command) => crate::query_session::query(splinter, config, format, command),
         Command::Report(args) => report(&args.run),
         Command::Export(args) => export(&args),

@@ -176,14 +176,40 @@ curation example of the correction. Every verdict is a `splinter.curation-decisi
 ## A specialised decision model
 
 ```bash
+splinter curation train-decision-model --policy vim-sft --base brain:Qwen/Qwen3-4B --rank 8 --steps 200
+splinter curation release-decision-model --policy vim-sft --model "$MODEL" --run "$LABELLED" --stage local
+splinter curation decision-models --policy vim-sft
+```
+
+`train-decision-model` trains a decision model for a policy from its examples without a recipe written by hand. The
+model is named by what it is made from (the policy, its examples, the base and the training settings) and kept under
+`curation/decision-models/ID/`: its examples projected into chat records there (`dataset/`), as `curation dataset`
+projects them, and a generated recipe (a `dataset.import` of those records, then the `model.train` stage `dataset train`
+adds) started as a detached job in `runs/curation/decision-models/ID`. The training settings are the flags of
+`splinter dataset train` (`--base`, `--method`, `--rank`, `--steps`, `--seed`, ...), held to the contract brain publishes
+for its training action before anything starts; `--split-seed` and `--validation-share` split the records. `--plan` prints
+the recipe and what brain checked, and writes nothing.
+
+`release-decision-model --model curation/decision-models/ID` takes the candidate once its run has ended (before, it is
+refused) and serves it as the policy's decision role: its base and adapter are kept as a champion record under the
+model's directory, which `champion:curation/decision-models/ID#model` names wherever a model reference goes, served
+through brain's adapter serving (`--brain-adapter-dir`). It is calibrated on the labelled collection selected (`--run`,
+`--stage`, `--filter`, `--slot`), compared with the current decision model (`--current`, else the one the policy was last
+released with) and released as the policy's decision model only when its calibration meets every criterion on
+trajectories it was not trained on; otherwise the command says which fell short and exits 1. A release
+(`splinter.curation-decision-model/v1`, `curation/decision-models.jsonl`) names the reference, the base, the adapter's
+digest, the run and records it came from, the model it replaced and who released it. `propose` and `calibrate` without
+`--model` ask the decision model the policy was last released with.
+
+The steps are verbs of their own as well. `dataset` projects a policy's examples (the latest of each trace) into chat
+records: the policy's brief, the trajectory as the model reads it, and the person's decision as the one supervised turn,
+split into `train.jsonl` and `validation.jsonl` by `--seed` (drawn and printed when not given). Every trajectory a
+calibration of the policy measured is left out.
+
+```bash
 splinter curation dataset --policy vim-sft --out curation/datasets/vim-sft-1
 splinter curation compare --policy vim-sft --current "$CURATOR" --candidate "$CANDIDATE" --dataset curation/datasets/vim-sft-1
 ```
 
-`dataset` projects a policy's examples (the latest of each trace) into chat records: the policy's brief, the trajectory
-as the model reads it, and the person's decision as the one supervised turn, split into `train.jsonl` and
-`validation.jsonl` by `--seed` (drawn and printed when not given). Every trajectory a calibration of the policy measured
-is left out. A recipe whose `dataset.import` stage reads the directory and whose `model.train` stage trains a separate
-model through brain makes the candidate. Calibrated on trajectories outside its training set, `compare` holds the
-candidate to the policy's criteria beside the current model, and says it may be released only when it meets every one
-(exit 1 otherwise).
+Calibrated on trajectories outside its training set, `compare` holds the candidate to the policy's criteria beside the
+current model, and says it may be released only when it meets every one (exit 1 otherwise).

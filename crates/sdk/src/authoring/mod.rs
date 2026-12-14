@@ -35,6 +35,7 @@ mod validate;
 
 use std::path::{Path, PathBuf};
 
+pub(crate) use run::start as start_run;
 pub use run::{
     plan_tasks_run, start_tasks_run, Launch, PlannedRun, RunPlan, RunRequest, Started,
     DEFAULT_ATTEMPTS, PROFILES_DIR,

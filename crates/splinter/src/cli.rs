@@ -722,7 +722,8 @@ pub use jobs::{help as jobs_help, JobsArgs, JobsCommand, RunServedArgs};
 pub use objects::ObjectsCommand;
 pub use project::ProjectCommand;
 pub use proposals::{
-    AdmitArgs, ImportTasksArgs, ProposalsArgs, RejectArgs, TrainOnDatasetArgs, VaryArgs,
+    AdmitArgs, ImportTasksArgs, ProposalsArgs, RejectArgs, TrainOnDatasetArgs, TrainerArgs,
+    VaryArgs,
 };
 pub use query::{ArmArg, PageArgs, QueryCommand, ViewCommand, ViewKindArg, ViewSaveArgs};
 pub use reference::CliReferenceArgs;

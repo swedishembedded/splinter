@@ -14,6 +14,7 @@ use std::path::PathBuf;
 
 use clap::{Args, Subcommand, ValueEnum};
 
+use super::proposals::TrainerArgs;
 use super::trajectories::TrialArgs;
 
 /// The trials a batch is over: the trials of one attempt stage of a run,
@@ -39,9 +40,10 @@ pub struct SelectionArgs {
 #[derive(Clone, Debug, Args)]
 pub struct AskArgs {
     /// The model reference the policy's role is bound to
-    /// (`brain:Qwen/Qwen3-4B`, `hosted:org/name`).
+    /// (`brain:Qwen/Qwen3-4B`, `hosted:org/name`; default: the decision
+    /// model the policy was last released with).
     #[arg(long, value_name = "REF")]
-    pub model: String,
+    pub model: Option<String>,
     /// How many trajectories are asked about at once.
     #[arg(long, value_name = "N", default_value_t = splinter_sdk::curation::DEFAULT_CONCURRENCY)]
     pub concurrency: usize,
@@ -261,5 +263,61 @@ pub enum CurationCommand {
         /// wrote).
         #[arg(long, value_name = "DIR")]
         dataset: PathBuf,
+    },
+    /// Train a decision model for a curation policy from its examples,
+    /// without a recipe written by hand: the examples projected as `curation
+    /// dataset` projects them (into `curation/decision-models/ID/`), and a
+    /// generated recipe (`dataset.import`, then `model.train` from --base)
+    /// started as a detached job; `curation release-decision-model --model
+    /// DIR` takes the candidate once it ends.
+    TrainDecisionModel {
+        /// The curation policy, by name or path.
+        #[arg(long, value_name = "POLICY")]
+        policy: String,
+        #[command(flatten)]
+        trainer: TrainerArgs,
+        /// The share of examples held for validation.
+        #[arg(long, value_name = "SHARE", default_value_t = splinter_sdk::curation::DEFAULT_VALIDATION_SHARE)]
+        validation_share: f64,
+        /// The seed of the split into training and validation records
+        /// (drawn and printed when not given).
+        #[arg(long, value_name = "N")]
+        split_seed: Option<u64>,
+        /// Print the generated recipe and what brain checked, and run
+        /// nothing.
+        #[arg(long)]
+        plan: bool,
+    },
+    /// Release a trained decision model as its policy's decision model:
+    /// its adapter served as the policy's role (`champion:DIR#model`),
+    /// calibrated on the labelled collection selected, compared with the
+    /// current decision model, and released only when it meets every
+    /// criterion on trajectories it was not trained on (exit 1 otherwise).
+    ReleaseDecisionModel {
+        /// The curation policy, by name or path.
+        #[arg(long, value_name = "POLICY")]
+        policy: String,
+        /// The decision model's directory (`curation/decision-models/ID`).
+        #[arg(long, value_name = "DIR")]
+        model: PathBuf,
+        #[command(flatten)]
+        selection: SelectionArgs,
+        /// The current decision model's reference (default: the one the
+        /// policy was last released with).
+        #[arg(long, value_name = "REF")]
+        current: Option<String>,
+        /// How many trajectories are asked about at once.
+        #[arg(long, value_name = "N", default_value_t = splinter_sdk::curation::DEFAULT_CONCURRENCY)]
+        concurrency: usize,
+        /// Who releases it (default: this controller's owner name).
+        #[arg(long, value_name = "NAME")]
+        author: Option<String>,
+    },
+    /// The decision models a curation policy was released with, in order;
+    /// the last is the one its batches ask when no model is named.
+    DecisionModels {
+        /// The curation policy, by name or path.
+        #[arg(long, value_name = "POLICY")]
+        policy: String,
     },
 }

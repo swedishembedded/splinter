@@ -55,6 +55,9 @@ pub const PROPOSALS_FILE: &str = "curation/proposals.jsonl";
 pub const DECISIONS_FILE: &str = "curation/decisions.jsonl";
 /// The calibrations, relative to the project.
 pub const CALIBRATIONS_FILE: &str = "curation/calibrations.jsonl";
+/// The decision models released as their policies' decision models,
+/// relative to the project.
+pub const DECISION_MODELS_FILE: &str = "curation/decision-models.jsonl";
 /// The directory of a project its policies are kept in, one `NAME.yaml`
 /// each.
 pub const POLICIES_DIR: &str = "policies";

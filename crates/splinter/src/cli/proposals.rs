@@ -109,6 +109,28 @@ pub struct TrainOnDatasetArgs {
     /// The dataset stage of the run.
     #[arg(value_name = "STAGE")]
     pub dataset: String,
+    #[command(flatten)]
+    pub trainer: TrainerArgs,
+    /// A dataset stage of the run whose records are replayed beside it;
+    /// repeat for more.
+    #[arg(long, value_name = "STAGE")]
+    pub replay: Vec<String>,
+    /// The share of the draws that come from the replayed datasets.
+    #[arg(long, value_name = "F", requires = "replay")]
+    pub replay_share: Option<f64>,
+    /// The new run's directory (default: RUN-trained).
+    #[arg(long, value_name = "DIR")]
+    pub out: Option<PathBuf>,
+    /// Print the forked recipe, its plan and what brain checked, and run
+    /// nothing.
+    #[arg(long)]
+    pub plan: bool,
+}
+
+/// A training run's settings over `model.train`: the base, the method and
+/// the trainer's own settings.
+#[derive(Debug, Args)]
+pub struct TrainerArgs {
     /// The base model (`brain:Qwen/Qwen3-4B`).
     #[arg(long, value_name = "REF")]
     pub base: String,
@@ -136,24 +158,34 @@ pub struct TrainOnDatasetArgs {
     /// Records averaged into one optimiser step.
     #[arg(long, value_name = "N")]
     pub grad_accum: Option<u32>,
-    /// A dataset stage of the run whose records are replayed beside it;
-    /// repeat for more.
-    #[arg(long, value_name = "STAGE")]
-    pub replay: Vec<String>,
-    /// The share of the draws that come from the replayed datasets.
-    #[arg(long, value_name = "F", requires = "replay")]
-    pub replay_share: Option<f64>,
     /// Optimiser steps between evaluations of the monitoring records.
     #[arg(long, value_name = "N")]
     pub eval_every: Option<u32>,
     /// The training seed (drawn and printed when not given).
     #[arg(long, value_name = "N")]
     pub seed: Option<u64>,
-    /// The new run's directory (default: RUN-trained).
-    #[arg(long, value_name = "DIR")]
-    pub out: Option<PathBuf>,
-    /// Print the forked recipe, its plan and what brain checked, and run
-    /// nothing.
-    #[arg(long)]
-    pub plan: bool,
+}
+
+impl TrainerArgs {
+    /// The training form these settings state, over the dataset stage
+    /// `dataset`, with the training seed `seed`.
+    #[must_use]
+    pub fn form(self, dataset: String, seed: u64) -> splinter_sdk::training_form::TrainingForm {
+        splinter_sdk::training_form::TrainingForm {
+            dataset,
+            replay: Vec::new(),
+            replay_share: None,
+            base: self.base,
+            method: self.method,
+            rank: self.rank,
+            learning_rate: self.learning_rate,
+            steps: self.steps,
+            epochs: self.epochs,
+            precision: self.precision,
+            max_block: self.max_block,
+            grad_accum: self.grad_accum,
+            eval_every: self.eval_every,
+            seed,
+        }
+    }
 }

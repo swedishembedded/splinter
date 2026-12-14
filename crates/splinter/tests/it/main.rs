@@ -11,6 +11,7 @@ mod absorb_json;
 mod archived_revision;
 mod authoring_cli;
 mod curation_cli;
+mod curation_models_cli;
 mod dataset_spec_cli;
 mod derive_cli;
 mod documents_cli;

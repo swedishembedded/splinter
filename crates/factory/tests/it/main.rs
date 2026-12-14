@@ -28,6 +28,7 @@ mod curriculum;
 mod dataset_builder;
 mod dataset_extend;
 mod dataset_import;
+mod decision_model;
 mod document_learning;
 mod document_replay;
 mod document_template;

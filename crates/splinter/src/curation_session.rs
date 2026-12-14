@@ -20,10 +20,11 @@ use splinter_sdk::curation::{
     Disagreement, ExampleRequest, Grade, Group, ModelComparison, PersonGrade, Queue, Verdict,
 };
 use splinter_sdk::data::Objective;
+use splinter_sdk::project::ControllerCommand;
 use splinter_sdk::query::TrialFilter;
 use splinter_sdk::trajectories::TrialName;
 use splinter_sdk::vocabulary::digest::Digest;
-use splinter_sdk::{Config, Error};
+use splinter_sdk::{Config, Error, Splinter};
 
 use crate::cli::curation::{AskArgs, CurationCommand, GroupArg, SelectionArgs};
 use crate::cli::trajectories::TrialArgs;
@@ -86,21 +87,32 @@ fn batch(
     selected: &SelectionArgs,
     ask: AskArgs,
 ) -> Result<BatchReport, Error> {
+    let model = match kind {
+        BatchKind::Propose => curation::decision_model_of(config, &policy, ask.model)?,
+        BatchKind::Grade => ask.model.unwrap_or_default(),
+    };
     curation::run_batch(
         config,
         &BatchRequest {
             kind,
             policy,
             selection: selection(selected)?,
-            model: ask.model,
+            model,
             concurrency: ask.concurrency,
             out: ask.out,
         },
     )
 }
 
-/// Runs one `curation` verb in the working directory's project.
-pub fn curation(config: &Config, format: Format, command: CurationCommand) -> Result<Exit, Error> {
+/// Runs one `curation` verb in the working directory's project; a
+/// decision model's training starts as a detached job of `controller`.
+pub fn curation(
+    splinter: &Splinter,
+    config: &Config,
+    format: Format,
+    controller: Option<&ControllerCommand>,
+    command: CurationCommand,
+) -> Result<Exit, Error> {
     let project = config.working_dir.as_path();
     let author = |given: Option<String>| given.unwrap_or_else(|| config.jobs.owner.clone());
     match command {
@@ -120,7 +132,7 @@ pub fn curation(config: &Config, format: Format, command: CurationCommand) -> Re
                     ))
                 })?;
                 let ask = AskArgs {
-                    model,
+                    model: Some(model),
                     concurrency,
                     out,
                 };
@@ -222,12 +234,13 @@ pub fn curation(config: &Config, format: Format, command: CurationCommand) -> Re
             selection: selected,
             ask,
         } => {
+            let model = curation::decision_model_of(config, &policy, ask.model)?;
             let record = curation::calibrate(
                 config,
                 &CalibrateRequest {
                     policy,
                     labelled: selection(&selected)?,
-                    model: ask.model,
+                    model,
                     concurrency: ask.concurrency,
                     out: ask.out,
                 },
@@ -309,12 +322,59 @@ pub fn curation(config: &Config, format: Format, command: CurationCommand) -> Re
             candidate,
             dataset,
         } => {
-            let compared =
-                curation::compare_decision_models(project, &policy, &current, &candidate, &dataset)
-                    .map_err(refused)?;
+            let compared = curation::compare_decision_models(
+                project,
+                &policy,
+                Some(&current),
+                &candidate,
+                &dataset,
+            )
+            .map_err(refused)?;
             let release = compared.release;
             emit(format, &Compared(compared));
             return Ok(if release { Exit::Ok } else { Exit::Failed });
+        }
+        CurationCommand::TrainDecisionModel {
+            policy,
+            trainer,
+            validation_share,
+            split_seed,
+            plan,
+        } => {
+            return crate::decision_model_session::train(
+                splinter,
+                config,
+                format,
+                controller,
+                crate::decision_model_session::Training {
+                    policy,
+                    trainer,
+                    validation_share,
+                    split_seed,
+                    plan,
+                },
+            );
+        }
+        CurationCommand::ReleaseDecisionModel {
+            policy,
+            model,
+            selection: selected,
+            current,
+            concurrency,
+            author: by,
+        } => {
+            let request = curation::DecisionReleaseRequest {
+                policy,
+                model,
+                labelled: selection(&selected)?,
+                current,
+                concurrency,
+                author: author(by),
+            };
+            return crate::decision_model_session::release(config, format, &request);
+        }
+        CurationCommand::DecisionModels { policy } => {
+            return crate::decision_model_session::list(config, format, &policy);
         }
     }
     Ok(Exit::Ok)

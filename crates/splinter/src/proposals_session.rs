@@ -281,36 +281,22 @@ pub fn train(
     controller: Option<&ControllerCommand>,
     args: crate::cli::TrainOnDatasetArgs,
 ) -> Result<Exit, Error> {
-    use splinter_sdk::training_form::{
-        plan_training, start_training, TrainingForm, TrainingRequest,
-    };
-    let (seed, seed_drawn) = match args.seed {
+    use splinter_sdk::training_form::{plan_training, start_training, TrainingRequest};
+    let (seed, seed_drawn) = match args.trainer.seed {
         Some(seed) => (seed, None),
         None => {
             let seed = splinter_sdk::model::seed::draw().value();
             (seed, Some(seed))
         }
     };
+    let mut form = args.trainer.form(args.dataset, seed);
+    form.replay = args.replay;
+    form.replay_share = args.replay_share;
     let planned = plan_training(
         config,
         &TrainingRequest {
             run: args.run,
-            form: TrainingForm {
-                dataset: args.dataset,
-                replay: args.replay,
-                replay_share: args.replay_share,
-                base: args.base,
-                method: args.method,
-                rank: args.rank,
-                learning_rate: args.learning_rate,
-                steps: args.steps,
-                epochs: args.epochs,
-                precision: args.precision,
-                max_block: args.max_block,
-                grad_accum: args.grad_accum,
-                eval_every: args.eval_every,
-                seed,
-            },
+            form,
             out: args.out,
         },
     )?;

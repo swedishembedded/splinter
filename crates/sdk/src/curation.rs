@@ -28,20 +28,30 @@
 //! - A specialised decision model: [`decision_dataset`] projects reviewed
 //!   examples into chat records a `dataset.import` and `model.train` recipe
 //!   trains through brain; [`compare_decision_models`] holds a candidate's
-//!   calibration to the policy's criteria.
+//!   calibration to the policy's criteria. [`start_decision_training`]
+//!   generates and starts that recipe (no recipe written by hand) and
+//!   [`release_decision_model`] serves the trained adapter as the policy's
+//!   decision role, calibrates it, compares it with the current decision
+//!   model and releases it only when it meets every criterion; a batch that
+//!   names no model asks the released one ([`decision_model_of`]).
 //!
 //! Every function takes the project (the working directory of a
 //! [`Config`]); every record is appended under its `curation/`.
 
 use std::path::Path;
 
+use serde::Serialize;
+
 pub use splinter_factory::curate::{
     accept_routine, compare_decision_models, curation_policy, decide, decision_dataset,
-    disagreements, examples, grade_by_code, grade_by_person, grades, grading_policy, import_batch,
-    in_project, item_of, labels, plan_batch, policy_problems, queue, record_example, select,
-    BatchKind, BatchPlan, BatchReport, BatchRequest, CalibrateRequest, CurateError, DatasetRequest,
-    DecisionDataset, ExampleRequest, ModelComparison, PersonGrade, Queue, QueueEntry, Verdict,
-    DEFAULT_CONCURRENCY, DEFAULT_VALIDATION_SHARE,
+    decision_models, decision_training, disagreements, examples, grade_by_code, grade_by_person,
+    grades, grading_policy, import_batch, in_project, item_of, labels, plan_batch,
+    plan_decision_training, policy_problems, queue, record_example, released_decision_model,
+    select, BatchKind, BatchPlan, BatchReport, BatchRequest, CalibrateRequest, CurateError,
+    DatasetRequest, DecisionDataset, DecisionModelOutcome, DecisionModelRelease,
+    DecisionReleaseRequest, DecisionTraining, DecisionTrainingRequest, ExampleRequest,
+    ModelComparison, PersonGrade, Queue, QueueEntry, Verdict, DECISION_MODELS_DIR,
+    DECISION_RUNS_DIR, DEFAULT_CONCURRENCY, DEFAULT_VALIDATION_SHARE,
 };
 pub use splinter_factory::curation::calibration::{
     CalibrationRecord, Label, Measured, CALIBRATION_SCHEMA,
@@ -62,12 +72,14 @@ pub use splinter_factory::curation::proposal::{
 };
 pub use splinter_factory::curation::queue::{CurationDecision, Group, DECISION_SCHEMA};
 pub use splinter_factory::curation::{
-    CALIBRATIONS_FILE, DECISIONS_FILE, EXAMPLES_FILE, GRADES_FILE, POLICIES_DIR, PROPOSALS_FILE,
+    CALIBRATIONS_FILE, DECISIONS_FILE, DECISION_MODELS_FILE, EXAMPLES_FILE, GRADES_FILE,
+    POLICIES_DIR, PROPOSALS_FILE,
 };
 
 use splinter_factory::external_input::BoundInputs;
 use splinter_factory::resolve::Resolved;
 
+use crate::authoring::{Launch, Started};
 use crate::{Config, Error};
 
 fn refused(e: impl ToString) -> Error {
@@ -117,6 +129,113 @@ pub fn run_batch(config: &Config, request: &BatchRequest) -> Result<BatchReport,
 /// As [`splinter_factory::curate::calibrate`].
 pub fn calibrate(config: &Config, request: &CalibrateRequest) -> Result<CalibrationRecord, Error> {
     splinter_factory::curate::calibrate(
+        &config.working_dir,
+        request,
+        resolver(config),
+        executor(config),
+    )
+    .map_err(refused)
+}
+
+/// The model reference a batch of the curation policy `policy` asks:
+/// `given` when named, else the decision model the policy was last
+/// released with.
+///
+/// # Errors
+/// None is named and the policy has released none, or the policy cannot be
+/// read.
+pub fn decision_model_of(
+    config: &Config,
+    policy: &str,
+    given: Option<String>,
+) -> Result<String, Error> {
+    if let Some(model) = given {
+        return Ok(model);
+    }
+    released_decision_model(&config.working_dir, policy)
+        .map_err(refused)?
+        .map(|r| r.model)
+        .ok_or_else(|| {
+            refused(format!(
+                "policy {policy} has released no decision model: name the model with --model"
+            ))
+        })
+}
+
+/// A decision model's training planned: where it goes, the recipe that
+/// makes it, and what brain checked of its settings.
+#[derive(Clone, Debug, Serialize)]
+pub struct PlannedDecisionTraining {
+    /// Its directory, run and recipe.
+    pub plan: DecisionTraining,
+    /// What brain checked of the training settings, and what it checks
+    /// only when the job is sent.
+    pub brain: Vec<String>,
+}
+
+/// Plans the decision model `request` asks for in the project of `config`:
+/// its directory, run and generated recipe, its training settings held to
+/// brain's published contract; nothing is written.
+///
+/// # Errors
+/// As [`plan_decision_training`]; brain cannot be reached or refuses a
+/// setting.
+pub fn plan_decision_model(
+    config: &Config,
+    request: &DecisionTrainingRequest,
+) -> Result<PlannedDecisionTraining, Error> {
+    let plan = plan_decision_training(&config.working_dir, request).map_err(refused)?;
+    let brain = crate::training_form::brain_check(config, &request.form)?;
+    Ok(PlannedDecisionTraining { plan, brain })
+}
+
+/// A decision model's training started.
+#[derive(Debug, Serialize)]
+pub struct StartedDecisionTraining {
+    /// The records its run trains on.
+    pub dataset: DecisionDataset,
+    /// Its run.
+    pub started: Started,
+}
+
+/// Trains the decision model `planned` (planned for `request`) in the
+/// project of `config` without a recipe written by hand: its records
+/// projected from the policy's examples and the generated recipe
+/// (`dataset.import`, then `model.train`) started as `launch` says.
+///
+/// # Errors
+/// As [`splinter_factory::curate::write_decision_dataset`]; the recipe does
+/// not resolve; the run cannot be started.
+pub fn start_decision_training(
+    config: &Config,
+    request: &DecisionTrainingRequest,
+    planned: &PlannedDecisionTraining,
+    launch: Launch<'_>,
+) -> Result<StartedDecisionTraining, Error> {
+    let project = config.working_dir.as_path();
+    let plan = &planned.plan;
+    let dataset = splinter_factory::curate::write_decision_dataset(project, plan, request)
+        .map_err(refused)?;
+    let resolved =
+        crate::factory::resolve_text(config, project, &plan.recipe, &BoundInputs::default())
+            .map_err(refused)?;
+    let started = crate::authoring::start_run(config, &resolved, &project.join(&plan.run), launch)?;
+    Ok(StartedDecisionTraining { dataset, started })
+}
+
+/// Releases the decision model `request` names in the project of `config`
+/// once its training run finished: served from its adapter as the
+/// policy's decision role, calibrated on the labelled collection in this
+/// process, compared with the current decision model, released only when
+/// it meets every criterion.
+///
+/// # Errors
+/// As [`splinter_factory::curate::release_decision_model`].
+pub fn release_decision_model(
+    config: &Config,
+    request: &DecisionReleaseRequest,
+) -> Result<DecisionModelOutcome, Error> {
+    splinter_factory::curate::release_decision_model(
         &config.working_dir,
         request,
         resolver(config),

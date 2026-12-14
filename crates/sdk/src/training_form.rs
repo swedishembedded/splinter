@@ -123,7 +123,7 @@ pub fn plan_training(config: &Config, request: &TrainingRequest) -> Result<Plann
 
 /// Holds `form`'s settings to brain's contract for its action: what was
 /// checked, in lines.
-fn brain_check(config: &Config, form: &TrainingForm) -> Result<Vec<String>, Error> {
+pub(crate) fn brain_check(config: &Config, form: &TrainingForm) -> Result<Vec<String>, Error> {
     let connection =
         crate::brain_service::start_brain(config, &CancelToken::new()).map_err(|e| {
             Error::Refused(format!("brain cannot be reached to check the request: {e}"))

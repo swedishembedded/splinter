@@ -210,7 +210,7 @@ pub fn start_tasks_run(
 
 /// Starts the generated recipe `resolved` in the run directory `run` as
 /// `launch` says.
-pub(super) fn start(
+pub(crate) fn start(
     config: &Config,
     resolved: &Resolved,
     run: &Path,
