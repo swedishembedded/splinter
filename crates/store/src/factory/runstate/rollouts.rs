@@ -156,7 +156,7 @@ impl RunState {
                 )?;
             }
         }
-        tx.commit()?;
+        super::commit(tx)?;
         if created > 0 {
             self.emit(
                 &conn,
@@ -212,7 +212,7 @@ impl RunState {
                 .map_err(|_| RunStateError::Corrupt("negative attempt id".to_string()))?,
         );
         let attempt = fetch_attempt(&tx, id)?.ok_or(RunStateError::UnknownAttempt(id))?;
-        tx.commit()?;
+        super::commit(tx)?;
         self.emit(
             &conn,
             now,
@@ -272,7 +272,7 @@ impl RunState {
             )?;
         }
         let stored = fetch_attempt(&tx, attempt)?.ok_or(RunStateError::UnknownAttempt(attempt))?;
-        tx.commit()?;
+        super::commit(tx)?;
         self.emit(
             &conn,
             now,
@@ -327,7 +327,7 @@ impl RunState {
         )?;
         let stored =
             fetch_slot(&tx, key)?.ok_or_else(|| RunStateError::UnknownSlot(key.clone()))?;
-        tx.commit()?;
+        super::commit(tx)?;
         self.emit(
             &conn,
             now,
@@ -368,7 +368,7 @@ impl RunState {
         )?;
         let stored =
             fetch_slot(&tx, key)?.ok_or_else(|| RunStateError::UnknownSlot(key.clone()))?;
-        tx.commit()?;
+        super::commit(tx)?;
         self.emit(
             &conn,
             now,

@@ -279,7 +279,7 @@ impl RunState {
                 params![key.as_str(), index, now],
             )?;
         }
-        tx.commit()?;
+        super::commit(tx)?;
         self.emit(
             &conn,
             now,
@@ -321,7 +321,7 @@ impl RunState {
             "UPDATE groups SET state = 'running', updated_at = ?2 WHERE key = ?1 AND state = 'pending'",
             params![key.as_str(), now],
         )?;
-        tx.commit()?;
+        super::commit(tx)?;
         self.emit(
             &conn,
             now,
@@ -368,7 +368,7 @@ impl RunState {
              WHERE key = ?1 AND idx = ?2",
             params![key.as_str(), index, text, records, now],
         )?;
-        tx.commit()?;
+        super::commit(tx)?;
         self.emit(
             &conn,
             now,
@@ -409,7 +409,7 @@ impl RunState {
              WHERE key = ?1 AND idx = ?2",
             params![key.as_str(), index, to.as_str(), now],
         )?;
-        tx.commit()?;
+        super::commit(tx)?;
         self.emit(
             &conn,
             now,
@@ -452,7 +452,7 @@ impl RunState {
                 [key.as_str()],
             )?;
         }
-        tx.commit()?;
+        super::commit(tx)?;
         self.emit(
             &conn,
             now,

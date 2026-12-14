@@ -11,6 +11,7 @@ mod artifacts;
 mod bundle;
 mod claim_store;
 mod crash;
+mod disk_full;
 mod documents;
 mod experience_store;
 mod factory_groups;

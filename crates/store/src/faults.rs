@@ -17,6 +17,16 @@
 //! process, end that process at any one of them, as a crash would: no
 //! destructor runs and no cleanup follows. The test then reopens the store and
 //! checks what survived.
+//!
+//! A full disk is the other failure every write must survive. Each write
+//! that takes space on the disk (a blob's bytes, a file written then
+//! renamed, the run state's commit, its event line and status file) calls
+//! `space` first. In an ordinary build it does nothing; with the feature a
+//! test can fill the disk at the write reached `at`-th, and that write and
+//! every later one fail with `ENOSPC`, as on a disk that ran out of space,
+//! until the test frees it again.
+
+use std::io;
 
 /// The end of a durability step named `name`.
 #[inline]
@@ -27,10 +37,24 @@ pub(crate) fn boundary(name: &'static str) {
     let _ = name;
 }
 
+/// A write named `name` that takes space on the disk: `ENOSPC` when a test
+/// filled the disk, so the caller fails as it would on a full one.
+#[inline]
+pub(crate) fn space(name: &'static str) -> io::Result<()> {
+    #[cfg(feature = "fault-injection")]
+    return injection::write(name);
+    #[cfg(not(feature = "fault-injection"))]
+    {
+        let _ = name;
+        Ok(())
+    }
+}
+
 /// Recording and arming boundaries, per thread (tests run side by side).
 #[cfg(feature = "fault-injection")]
 pub mod injection {
     use std::cell::RefCell;
+    use std::io;
     use std::sync::{Mutex, MutexGuard, PoisonError};
 
     /// The exit status of a process ended at a boundary.
@@ -40,6 +64,10 @@ pub mod injection {
     struct State {
         seen: Vec<&'static str>,
         crash_at: Option<usize>,
+        /// The writes that took space, in order.
+        writes: Vec<&'static str>,
+        /// From which write (counted in `writes`) the disk is full.
+        full_from: Option<usize>,
     }
 
     thread_local! {
@@ -63,9 +91,29 @@ pub mod injection {
     /// after this call.
     pub fn arm_process(at: usize) {
         *process() = Some(State {
-            seen: Vec::new(),
             crash_at: Some(at),
+            ..State::default()
         });
+    }
+
+    /// Fills the disk for every thread of the process: the write reached
+    /// `at`-th (from zero) on any thread after this call, and every later
+    /// one, fails with `ENOSPC` until [`free_disk`].
+    pub fn fill_disk_process(at: usize) {
+        *process() = Some(State {
+            full_from: Some(at),
+            ..State::default()
+        });
+    }
+
+    /// The writes that took space on every thread since
+    /// [`record_process`] or [`fill_disk_process`], in order.
+    #[must_use]
+    pub fn writes_process() -> Vec<&'static str> {
+        process()
+            .as_ref()
+            .map(|s| s.writes.clone())
+            .unwrap_or_default()
     }
 
     /// The boundaries every thread passed since [`record_process`] or
@@ -101,6 +149,50 @@ pub mod injection {
     #[must_use]
     pub fn seen() -> Vec<&'static str> {
         STATE.with(|s| s.borrow().seen.clone())
+    }
+
+    /// Fills the disk for this thread: the write reached `at`-th (from
+    /// zero) after this call, and every later one, fails with `ENOSPC`
+    /// until [`free_disk`].
+    pub fn fill_disk(at: usize) {
+        STATE.with(|s| {
+            let mut s = s.borrow_mut();
+            s.writes.clear();
+            s.full_from = Some(at);
+        });
+    }
+
+    /// Frees the disk [`fill_disk`] or [`fill_disk_process`] filled; the
+    /// writes seen are kept.
+    pub fn free_disk() {
+        if let Some(state) = process().as_mut() {
+            state.full_from = None;
+        }
+        STATE.with(|s| s.borrow_mut().full_from = None);
+    }
+
+    /// The writes that took space since the last [`reset`] or
+    /// [`fill_disk`], in order.
+    #[must_use]
+    pub fn writes() -> Vec<&'static str> {
+        STATE.with(|s| s.borrow().writes.clone())
+    }
+
+    pub(crate) fn write(name: &'static str) -> io::Result<()> {
+        let full = |state: &mut State| {
+            let at = state.writes.len();
+            state.writes.push(name);
+            state.full_from.is_some_and(|from| at >= from)
+        };
+        let full = match process().as_mut() {
+            Some(state) => full(state),
+            None => STATE.with(|s| full(&mut s.borrow_mut())),
+        };
+        if full {
+            Err(io::Error::from_raw_os_error(libc::ENOSPC))
+        } else {
+            Ok(())
+        }
     }
 
     pub(crate) fn reach(name: &'static str) {

@@ -155,10 +155,8 @@ fn replace(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
         std::process::id(),
         NEXT.fetch_add(1, Ordering::Relaxed)
     ));
-    let written = OpenOptions::new()
-        .write(true)
-        .create_new(true)
-        .open(&temp)
+    let written = crate::faults::space("status: bytes written")
+        .and_then(|()| OpenOptions::new().write(true).create_new(true).open(&temp))
         .and_then(|mut file| file.write_all(bytes))
         .and_then(|()| fs::rename(&temp, path));
     if written.is_err() {

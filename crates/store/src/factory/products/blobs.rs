@@ -46,7 +46,8 @@ impl ProductStore {
         }
         let incoming = self.new_incoming()?;
         let mut file = create_new(&incoming)?;
-        file.write_all(bytes)
+        crate::faults::space("blob: bytes written")
+            .and_then(|()| file.write_all(bytes))
             .map_err(io_error(format!("write {}", incoming.display())))?;
         self.seal_blob(file, &incoming, &target, DirectorySync::Now)?;
         Ok(digest)
@@ -71,7 +72,8 @@ impl ProductStore {
             inner: source,
             out: &out,
         };
-        let hashed = Digest::sha256_of_reader(tee);
+        let hashed = crate::faults::space("blob: bytes written")
+            .and_then(|()| Digest::sha256_of_reader(tee));
         let digest = match hashed {
             Ok(digest) => digest,
             Err(error) => {

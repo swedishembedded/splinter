@@ -475,20 +475,12 @@ impl ProductStore {
                     // A program gets its own copy: the blob is shared with
                     // every file of its bytes, and a mode is the inode's.
                     use std::os::unix::fs::PermissionsExt;
-                    fs::copy(&blob, &dest).map_err(io_error(format!(
-                        "copy {} to {}",
-                        blob.display(),
-                        dest.display()
-                    )))?;
+                    copy_blob(&blob, &dest)?;
                     fs::set_permissions(&dest, fs::Permissions::from_mode(0o555))
                         .map_err(io_error(format!("make {} executable", dest.display())))?;
                 } else if fs::hard_link(&blob, &dest).is_err() {
                     // Another device, or a file system without links: copy.
-                    fs::copy(&blob, &dest).map_err(io_error(format!(
-                        "copy {} to {}",
-                        blob.display(),
-                        dest.display()
-                    )))?;
+                    copy_blob(&blob, &dest)?;
                 }
                 crate::faults::boundary("view: file placed");
             }
@@ -655,6 +647,17 @@ fn create_new(path: &Path) -> Result<File, ProductError> {
         .create_new(true)
         .open(path)
         .map_err(io_error(format!("create {}", path.display())))
+}
+
+/// Copies `blob` to `dest`, a file of a view being built.
+fn copy_blob(blob: &Path, dest: &Path) -> Result<(), ProductError> {
+    crate::faults::space("view: file copied")
+        .and_then(|()| fs::copy(blob, dest).map(drop))
+        .map_err(io_error(format!(
+            "copy {} to {}",
+            blob.display(),
+            dest.display()
+        )))
 }
 
 fn malformed(what: &str, reason: impl std::fmt::Display) -> ProductError {

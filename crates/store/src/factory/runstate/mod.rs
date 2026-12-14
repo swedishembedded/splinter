@@ -371,7 +371,7 @@ impl RunState {
              ON CONFLICT(id) DO UPDATE SET owner = ?1, token = ?2, expires_at = ?3",
             params![owner, token, expires_at],
         )?;
-        tx.commit()?;
+        commit(tx)?;
         self.emit(
             &conn,
             now,
@@ -399,7 +399,7 @@ impl RunState {
             "UPDATE lease SET expires_at = ?1 WHERE id = 1",
             params![now.saturating_add(ttl_secs)],
         )?;
-        tx.commit()?;
+        commit(tx)?;
         self.publish(&conn, now, true)
     }
 
@@ -415,7 +415,7 @@ impl RunState {
             "UPDATE lease SET expires_at = ?1 WHERE id = 1",
             params![now],
         )?;
-        tx.commit()?;
+        commit(tx)?;
         self.emit(
             &conn,
             now,
@@ -464,7 +464,7 @@ impl RunState {
              ON CONFLICT(id) DO UPDATE SET owner = ?1, token = ?2, expires_at = ?3",
             params![owner, token, expires_at],
         )?;
-        tx.commit()?;
+        commit(tx)?;
         self.emit(
             &conn,
             now,
@@ -509,6 +509,7 @@ impl RunState {
             context: format!("append to {}", self.events.display()),
             source,
         };
+        crate::faults::space("run state: event line written").map_err(io_error)?;
         let mut file = OpenOptions::new()
             .create(true)
             .append(true)
@@ -528,6 +529,22 @@ fn begin(conn: &Connection) -> Result<Transaction<'_>, RunStateError> {
         conn,
         TransactionBehavior::Immediate,
     )?)
+}
+
+/// Commits `tx`. A commit that fails for space (`SQLITE_FULL`) is rolled
+/// back whole, so the caller stops with the database as it was before.
+fn commit(tx: Transaction<'_>) -> Result<(), RunStateError> {
+    if crate::faults::space("run state: commit").is_err() {
+        // The commit SQLite refuses on a full disk, injected at the call
+        // with SQLite's code and message: the transaction is rolled back as
+        // the failed commit's is.
+        tx.rollback()?;
+        return Err(RunStateError::Sqlite(rusqlite::Error::SqliteFailure(
+            rusqlite::ffi::Error::new(rusqlite::ffi::SQLITE_FULL),
+            Some("database or disk is full".to_owned()),
+        )));
+    }
+    Ok(tx.commit()?)
 }
 
 /// A write transaction in which `fence` has been checked against the

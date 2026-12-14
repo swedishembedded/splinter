@@ -51,6 +51,7 @@ pub(super) fn write_new(path: &Path, bytes: &[u8]) -> io::Result<bool> {
             .write(true)
             .create_new(true)
             .open(&temp)?;
+        crate::faults::space("new write: bytes written")?;
         file.write_all(bytes)?;
         file.sync_all()
     })();
@@ -85,6 +86,7 @@ pub(super) fn write_atomic(path: &Path, bytes: &[u8]) -> io::Result<()> {
             .write(true)
             .create_new(true)
             .open(&temp)?;
+        crate::faults::space("atomic write: bytes written")?;
         file.write_all(bytes)?;
         file.sync_all()
     })();
