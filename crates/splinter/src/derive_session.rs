@@ -10,10 +10,12 @@
 //! `splinter derive`: what is derived from a run's trials, through the
 //! SDK's `factory::derive`, printed as the value with `--json` or `--yaml`.
 
-use splinter_sdk::factory::derive::{self, Exclusion};
+use splinter_sdk::factory::derive::{
+    self, CorrectionRequest, Corrections, Counterfactual, Exclusion,
+};
 use splinter_sdk::{Config, Error};
 
-use crate::cli::DeriveCommand;
+use crate::cli::{DeriveCommand, DeriveCorrectionsArgs};
 use crate::exit::Exit;
 use crate::output::{emit, Format, Report};
 
@@ -37,8 +39,95 @@ pub fn derive(config: &Config, format: Format, command: DeriveCommand) -> Result
                     .map_err(refused)?;
             emit(format, &Excluded(exclusion));
         }
+        DeriveCommand::Corrections(args) => return corrections(config, format, *args),
     }
     Ok(Exit::Ok)
+}
+
+/// `derive corrections`: the fork made, its stages carried out.
+fn corrections(
+    config: &Config,
+    format: Format,
+    args: DeriveCorrectionsArgs,
+) -> Result<Exit, Error> {
+    let seed = splinter_sdk::seed::resolve("seed", args.seed);
+    let counterfactual = if args.solved_alone.is_empty() {
+        None
+    } else {
+        let target = match args.target.or_else(|| args.model.clone()) {
+            Some(role) => role,
+            None => stage_model(&args.run, &args.stage)?,
+        };
+        Some(Counterfactual {
+            target,
+            solved_alone: args.solved_alone,
+            seed: splinter_sdk::seed::resolve("counterfactual-seed", None),
+        })
+    };
+    let request = CorrectionRequest {
+        stage: args.stage,
+        slots: args.slots,
+        teacher: args.teacher,
+        instruction: args.instruction,
+        output_schema: args.output_schema,
+        model: args.model,
+        seed,
+        counterfactual,
+    };
+    let made = derive::corrections(
+        &args.run,
+        &args.out,
+        &request,
+        |repository, text, bound| {
+            splinter_sdk::factory::resolve_text(config, repository, text, bound)
+                .map_err(|e| e.to_string())
+        },
+        |resolved, out| match splinter_sdk::factory::carry_out(config, resolved, out) {
+            Ok(Ok(_)) => Ok(()),
+            Ok(Err(e)) => Err(format!(
+                "the derived run stopped: {e}; `splinter resume {}` continues it",
+                out.display()
+            )),
+            Err(e) => Err(e.to_string()),
+        },
+    )
+    .map_err(refused)?;
+    emit(format, &Corrected(made));
+    Ok(Exit::Ok)
+}
+
+/// The model role the attempt stage `stage` of `run` names.
+fn stage_model(run: &std::path::Path, stage: &str) -> Result<String, Error> {
+    let text = std::fs::read_to_string(run.join("recipe.yaml")).map_err(refused)?;
+    let recipe = splinter_sdk::factory::graph::parse(&text).map_err(|e| refused(e.0.join("; ")))?;
+    recipe
+        .stages
+        .iter()
+        .find(|s| s.id == stage)
+        .and_then(|s| s.params.get("model"))
+        .and_then(|m| m.as_str())
+        .map(str::to_owned)
+        .ok_or_else(|| refused(format!("{stage} names no model; give --target")))
+}
+
+#[derive(serde::Serialize)]
+#[serde(transparent)]
+struct Corrected(Corrections);
+
+impl Report for Corrected {
+    fn human(&self) -> String {
+        let mut out = format!(
+            "{} continued {} trial(s) of {} in stage {}\n",
+            self.0.run.display(),
+            self.0.trials.len(),
+            self.0.source.display(),
+            self.0.stage
+        );
+        if let Some(dataset) = &self.0.dataset {
+            out.push_str(&format!("counterfactual records in stage {dataset}\n"));
+        }
+        out
+    }
 }
 
 #[derive(serde::Serialize)]

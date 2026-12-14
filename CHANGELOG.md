@@ -12,6 +12,9 @@ What is versioned: the `splinter` command line and its machine configuration fil
 
 ## [Unreleased]
 
+### Added (chosen failed trials corrected in a fork of their run)
+- `splinter derive corrections RUN --stage STAGE --slot SLOT --teacher ROLE --instruction FILE --output-schema FILE --out DIR` (and `splinter_sdk::factory::derive::corrections`) forks a run with the fork-correction stages added for the chosen trials' tasks and carries the fork out, every stage the run holds reused; `--solved-alone STAGE` adds a dataset that writes the continuations as what should have happened. The derived run names what it came from in `derivation.json`.
+
 ### Added (a trial excluded from later datasets)
 - `splinter derive exclude RUN --stage STAGE --slot SLOT --reason TEXT` (and `splinter_sdk::factory::derive::exclude`) appends a rejection to the task repository's `reviews/decisions.jsonl` naming the trial and its trace's digest; a `dataset.project` stage given `reviews: reviews/decisions.jsonl` leaves such a trial out as `rejected_in_review`, and a later approval admits it again. The review format, writer and readers are `splinter_factory::review`, which `splinter_sdk::review` re-exports.
 

@@ -288,6 +288,20 @@ an evaluation inside a workflow stage (a lineage generation's own
 reading instead. Reading it needs the expanded plan's port bindings, which
 a run keeps only by resolving its recipe again.
 
+Built: **TW-10 corrected and counterfactual continuations.**
+`derive::corrections` (`splinter derive corrections`): a fork correction
+exists only as recipe stages, so the run is forked with
+`STAGE-corrected-failures` (`attempts.failures`, `include_solved`),
+`STAGE-corrected-located` (an `agent` over each failure) and
+`STAGE-corrected` (`continue_from`, `tasks` the chosen trials' tasks) added,
+and carried out; `--solved-alone` adds `STAGE-corrected-sft` with
+`continued: counterfactual`. A chosen slot must be its task's last failed
+attempt (the one `continue_from` continues); the derived run's
+`derivation.json` names the source run and trials
+(`crates/factory/tests/it/interventions.rs`). The locating teacher runs over
+every failure of the stage, not only the chosen ones: `attempts.failures`
+takes no task filter.
+
 Built: **TW-10 trial exclusion through the review file.** The review
 format (`splinter.review/v1`, its writer and readers) is
 `splinter_factory::review`, re-exported as `splinter_sdk::review`;
@@ -469,8 +483,6 @@ In order; each is usable on its own.
   trials (read from the product store), the state root's releases with
   their store lineage, compute. Acceptance: from a release, reach the dataset
   record, the trace step, the tool call and the grade it came from.
-- **TW-10 Workbench operations.** Saved views and filters (YAML, in the
-  project), trajectory derivatives through the factory's existing operations
-  (corrections, counterfactual continuations, exclusions), comparison of
-  runs that states when task sets, plans, seeds or models differ, `loop`
-  generations, `study` arms and `probe` results as their own views.
+- **TW-10 Workbench operations (rest).** The domain operations are built
+  (saved views, comparison, derivatives, loop, study and probe readers,
+  above); the workbench shows none of them as views or actions yet.

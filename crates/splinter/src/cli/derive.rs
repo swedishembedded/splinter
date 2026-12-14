@@ -12,7 +12,7 @@
 
 use std::path::PathBuf;
 
-use clap::Subcommand;
+use clap::{Args, Subcommand};
 
 /// `derive ...`.
 #[derive(Debug, Subcommand)]
@@ -39,4 +39,55 @@ pub enum DeriveCommand {
         #[arg(long, value_name = "NAME")]
         reviewer: Option<String>,
     },
+    /// Continue chosen failed trials from where they went wrong, in a fork of
+    /// their run: the recipe with the fork-correction stages added for those
+    /// trials' tasks (attempts.failures, an agent stage that locates each fork
+    /// point, an attempt stage given continue_from), carried out at once.
+    /// With --solved-alone, a dataset also writes each continuation as what
+    /// should have happened (continued: counterfactual).
+    Corrections(Box<CorrectionsArgs>),
+}
+
+/// `derive corrections`.
+#[derive(Debug, Args)]
+pub struct CorrectionsArgs {
+    /// The run directory.
+    #[arg(value_name = "RUN")]
+    pub run: PathBuf,
+    /// The attempt stage of the trials.
+    #[arg(long, value_name = "STAGE")]
+    pub stage: String,
+    /// A trial to continue, by slot (repeat for more): the last failed
+    /// attempt of its task in the stage.
+    #[arg(long = "slot", value_name = "SLOT", required = true)]
+    pub slots: Vec<String>,
+    /// The model role that locates where each attempt went wrong.
+    #[arg(long, value_name = "ROLE")]
+    pub teacher: String,
+    /// The locating instruction, a file of the task repository.
+    #[arg(long, value_name = "FILE")]
+    pub instruction: String,
+    /// The JSON Schema of a fork point (`keep_through`, `guidance`), a file
+    /// of the task repository.
+    #[arg(long, value_name = "FILE")]
+    pub output_schema: String,
+    /// The model role that continues (default: the stage's own).
+    #[arg(long, value_name = "ROLE")]
+    pub model: Option<String>,
+    /// The continuation's seed; a fresh one is drawn and printed when none
+    /// is given.
+    #[arg(long, value_name = "N")]
+    pub seed: Option<u64>,
+    /// An attempt stage that ran the continued tasks' later steps alone
+    /// (repeat for more): also write the continuations as what should have
+    /// happened.
+    #[arg(long, value_name = "STAGE")]
+    pub solved_alone: Vec<String>,
+    /// With --solved-alone: the model role the counterfactual records are
+    /// for (default: the stage's model).
+    #[arg(long, value_name = "ROLE", requires = "solved_alone")]
+    pub target: Option<String>,
+    /// The derived run's directory.
+    #[arg(long, value_name = "DIR")]
+    pub out: PathBuf,
 }

@@ -405,6 +405,144 @@ fn a_fork_correction_continues_each_failed_attempt_from_its_located_step() {
         .all(|s| s.agent.continuation.is_none()));
 }
 
+/// The fork correction above, derived from a finished run's chosen trial
+/// instead of written into its recipe.
+// seed: a recipe must state every seed; the fake backend's outcomes are scripted, so none draws.
+const PLAIN: &str = "schema: splinter.recipe/v2
+name: plain
+inputs:
+  course: { kind: files, path: collections/vim.yaml }
+models:
+  student: \"brain:Qwen/Qwen3-4B\"
+  teacher: \"hosted:deepseek/deepseek-v4.1-flash\"
+stages:
+  - { id: tasks, uses: tasks.pin, inputs: { collection: $inputs.course }, with: { split: train } }
+  - id: local
+    uses: attempt.collect
+    inputs: { tasks: $stages.tasks.tasks }
+    with: { agent: sven, model: student, environment: environments/vim.yaml, attempts: 1, seed: 11 }
+";
+
+#[test]
+fn a_chosen_failed_trial_is_continued_in_a_fork_of_its_run_by_the_fork_correction_stages() {
+    use splinter_factory::derive::{corrections, CorrectionRequest, Counterfactual};
+    let repo = repo();
+    repo.write(
+        "prompts/locate.md",
+        "Name the last step before it went wrong.",
+    );
+    repo.write(
+        "schemas/fork.json",
+        r#"{"type": "object", "properties": {"keep_through": {"type": "integer"},
+            "guidance": {"type": "string"}}, "required": ["keep_through"]}"#,
+    );
+    let backend = FakeBackend::with(Outcome::Fail);
+    for task in ["train/001-first", "train/002-second"] {
+        backend.script(task, &[Outcome::Fail, Outcome::Pass]);
+    }
+    let trainer = FakeTrainer::default();
+    let services = || Services {
+        backend: &backend,
+        trainer: Some(&trainer),
+        models: Some(&Locators),
+        variables: None,
+        online: None,
+        build: splinter_core::build::BuildInfo::this_executable(),
+    };
+    let source = tempfile::tempdir().unwrap();
+    let resolved = resolve(&repo.root, PLAIN, connections()).unwrap();
+    Factory::open(&resolved, source.path(), services(), "test")
+        .unwrap()
+        .run()
+        .unwrap();
+    let before = splinter_factory::tree::tree_digest(source.path()).unwrap();
+
+    // seed: the continuation's seed; the fake backend's outcomes are scripted.
+    let request = CorrectionRequest {
+        stage: "local".into(),
+        slots: vec!["local/train/001-first/0".into()],
+        teacher: "teacher".into(),
+        instruction: "prompts/locate.md".into(),
+        output_schema: "schemas/fork.json".into(),
+        model: Some("teacher".into()),
+        seed: 12,
+        counterfactual: None,
+    };
+    let resolve_text =
+        |root: &Path, text: &str, _: &splinter_factory::external_input::BoundInputs| {
+            resolve(root, text, connections()).map_err(|e| e.0.join("; "))
+        };
+    let out = tempfile::tempdir().unwrap();
+    let derived = out.path().join("corrected");
+    let made = corrections(
+        source.path(),
+        &derived,
+        &request,
+        resolve_text,
+        |resolved, dir| {
+            Factory::open(resolved, dir, services(), "test")
+                .and_then(|mut f| f.run())
+                .map(|_| ())
+                .map_err(|e| e.to_string())
+        },
+    )
+    .unwrap();
+    assert_eq!(made.run, derived);
+    assert_eq!(made.trials.len(), 1);
+    assert_eq!(made.trials[0].slot, "local/train/001-first/0");
+    assert_eq!(made.stage, "local-corrected");
+    // The chosen trial alone is continued, from its located step.
+    let forked: Vec<_> = backend
+        .executed()
+        .into_iter()
+        .filter(|s| s.slot.pass == made.stage)
+        .collect();
+    assert_eq!(forked.len(), 1, "{forked:?}");
+    assert_eq!(forked[0].task.id, "train/001-first");
+    let continuation = forked[0]
+        .agent
+        .continuation
+        .as_ref()
+        .expect("a continuation");
+    assert_eq!(
+        continuation.prompt,
+        "Check the file before you finish the job"
+    );
+    // Its provenance is kept with the derived run; the source is untouched.
+    let derivation: serde_json::Value = serde_json::from_slice(
+        &std::fs::read(derived.join(splinter_factory::derive::DERIVATION_FILE)).unwrap(),
+    )
+    .unwrap();
+    assert_eq!(derivation["kind"], "corrections");
+    assert_eq!(derivation["trials"][0]["slot"], "local/train/001-first/0");
+    assert_eq!(
+        splinter_factory::tree::tree_digest(source.path()).unwrap(),
+        before
+    );
+
+    // Refused before anything is forked: a slot that is not a failed trial,
+    // and a counterfactual with nothing that solved the later steps alone.
+    for wrong in [
+        CorrectionRequest {
+            slots: vec!["local/train/009-none/0".into()],
+            ..request.clone()
+        },
+        CorrectionRequest {
+            counterfactual: Some(Counterfactual {
+                target: "student".into(),
+                solved_alone: Vec::new(),
+                // seed: the dataset's seed; the request is refused before anything draws.
+                seed: 13,
+            }),
+            ..request.clone()
+        },
+    ] {
+        let dir = out.path().join("refused");
+        assert!(corrections(source.path(), &dir, &wrong, resolve_text, |_, _| Ok(())).is_err());
+        assert!(!dir.exists());
+    }
+}
+
 #[test]
 fn a_fork_correction_is_refused_where_it_cannot_continue() {
     let repo = repo();

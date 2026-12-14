@@ -694,6 +694,29 @@ fn a_run_reads_back_through_query_as_json_and_yaml() {
     ]);
     assert_ne!(code, 0, "{text}");
     assert!(!repo.root.join("reviews/decisions.jsonl").exists());
+    // seed: the continuation's seed, given so none is drawn; the request is refused first.
+    let derived = repo.home.join("runs/derived");
+    let (code, text) = repo.run(&[
+        "derive",
+        "corrections",
+        run,
+        "--stage",
+        "tasks",
+        "--slot",
+        "tasks/x/0",
+        "--teacher",
+        "teacher",
+        "--instruction",
+        "prompts/locate.md",
+        "--output-schema",
+        "schemas/fork.json",
+        "--seed",
+        "3",
+        "--out",
+        derived.to_str().unwrap(),
+    ]);
+    assert_ne!(code, 0, "{text}");
+    assert!(!derived.exists(), "nothing is forked for a refused request");
 }
 
 /// A run carried out with `--serve-status` serves its state while its

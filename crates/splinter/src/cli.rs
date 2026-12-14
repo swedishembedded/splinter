@@ -129,7 +129,8 @@ pub enum Command {
     Probe(ProbeArgs),
     /// Derive from a run's trials through the factory's own mechanisms,
     /// leaving the trials and their run as they are: exclude a trial from
-    /// later datasets.
+    /// later datasets, or continue chosen failed trials in a fork of their
+    /// run.
     #[command(subcommand)]
     Derive(DeriveCommand),
     /// Read factory runs as typed, paginated data: runs, stages, trials,
@@ -638,7 +639,7 @@ pub use config::ConfigCommand;
 pub use consolidate::ConsolidateArgs;
 pub use corrections::CorrectionsArgs;
 pub use dataset::{CheckArgs, ConversationsArgs, DecisionFixturesArgs, VerifySpeechArgs};
-pub use derive::DeriveCommand;
+pub use derive::{CorrectionsArgs as DeriveCorrectionsArgs, DeriveCommand};
 pub use env::{EnvCommand, ObjectiveArgs};
 pub use eval::{EvalArgs, EvalCommand, ExperimentCommand, LineageArgs, ReleaseCommand};
 pub use exam::{ExamArgs, ExamReportCommand, ExamSetArgs, ExamSetCommand, PowerArgs, SelectArgs};

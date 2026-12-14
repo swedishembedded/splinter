@@ -118,6 +118,7 @@ Every command takes these.
 - [splinter probe](#splinter-probe) - Turn one knob a factory run's recipe declares (`knobs:`) to another value, run the recipe so changed as a fork of the run, and report whether the state variable the knob says it moves did, and whether held-out capability followed, with intervals
 - [splinter derive](#splinter-derive) - Derive from a run's trials through the factory's own mechanisms, leaving the trials and their run as they are
   - [splinter derive exclude](#splinter-derive-exclude) - Exclude a trial from every later dataset that reads the project's review file (`reviews
+  - [splinter derive corrections](#splinter-derive-corrections) - Continue chosen failed trials from where they went wrong, in a fork of their run
 - [splinter query](#splinter-query) - Read factory runs as typed, paginated data
   - [splinter query project](#splinter-query-project) - The project in a directory (default
   - [splinter query runs](#splinter-query-runs) - The run directories under the given roots (default
@@ -762,7 +763,7 @@ Options:
 
 ### splinter derive
 
-Derive from a run's trials through the factory's own mechanisms, leaving the trials and their run as they are: exclude a trial from later datasets
+Derive from a run's trials through the factory's own mechanisms, leaving the trials and their run as they are: exclude a trial from later datasets, or continue chosen failed trials in a fork of their run
 
 ```text
 splinter derive [OPTIONS] <COMMAND>
@@ -771,6 +772,7 @@ splinter derive [OPTIONS] <COMMAND>
 Subcommands:
 
 - [`exclude`](#splinter-derive-exclude) - Exclude a trial from every later dataset that reads the project's review file (`reviews
+- [`corrections`](#splinter-derive-corrections) - Continue chosen failed trials from where they went wrong, in a fork of their run
 
 #### splinter derive exclude
 
@@ -790,6 +792,31 @@ Options:
 - `--slot <SLOT>` (required): The trial's slot (`pass/task/index`)
 - `--reason <TEXT>` (required): Why, in the reviewer's words.
 - `--reviewer <NAME>`: Who decided (default: this controller's owner name)
+
+#### splinter derive corrections
+
+Continue chosen failed trials from where they went wrong, in a fork of their run: the recipe with the fork-correction stages added for those trials' tasks (attempts.failures, an agent stage that locates each fork point, an attempt stage given continue_from), carried out at once. With --solved-alone, a dataset also writes each continuation as what should have happened (continued: counterfactual)
+
+```text
+splinter derive corrections [OPTIONS] --stage <STAGE> --slot <SLOT> --teacher <ROLE> --instruction <FILE> --output-schema <FILE> --out <DIR> <RUN>
+```
+
+Arguments:
+
+- `<RUN>` (required): The run directory.
+
+Options:
+
+- `--stage <STAGE>` (required): The attempt stage of the trials.
+- `--slot <SLOT>...` (required): A trial to continue, by slot (repeat for more): the last failed attempt of its task in the stage.
+- `--teacher <ROLE>` (required): The model role that locates where each attempt went wrong.
+- `--instruction <FILE>` (required): The locating instruction, a file of the task repository.
+- `--output-schema <FILE>` (required): The JSON Schema of a fork point (`keep_through`, `guidance`), a file of the task repository.
+- `--model <ROLE>`: The model role that continues (default: the stage's own)
+- `--seed <N>`: The continuation's seed; a fresh one is drawn and printed when none is given.
+- `--solved-alone <STAGE>...`: An attempt stage that ran the continued tasks' later steps alone (repeat for more): also write the continuations as what should have happened.
+- `--target <ROLE>`: With --solved-alone: the model role the counterfactual records are for (default: the stage's model)
+- `--out <DIR>` (required): The derived run's directory.
 
 ### splinter query
 

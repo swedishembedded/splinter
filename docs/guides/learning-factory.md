@@ -1941,6 +1941,18 @@ with `agent: oracle` runs each task's reference solution against its own
 verifier, and a hinted stage given `solved_by: [$stages.oracle.attempts]` runs
 only the tasks the oracle solved.
 
+A fork correction of chosen trials of a finished run need not be written into its recipe. `splinter derive
+corrections` forks the run with those stages added for the chosen trials' tasks (named `STAGE-corrected-failures`,
+`STAGE-corrected-located` and `STAGE-corrected`) and carries the fork out, every stage the run holds reused. Each
+trial named must be the last failed attempt of its task in the stage, which is the attempt a fork correction
+continues. With `--solved-alone STAGE` (an attempt stage of the recipe that ran the tasks' later steps alone) a
+`STAGE-corrected-sft` dataset writes the continuations with `continued: counterfactual`. The derived run names the
+run and trials it came from in `derivation.json`; the run itself is not changed:
+
+```bash
+splinter derive corrections runs/vim-g1 --stage local --slot local/train/001-first/0 --teacher teacher --instruction prompts/locate.md --output-schema schemas/fork.json --out runs/vim-g1-corrected
+```
+
 ## Excluding a trial
 
 A trial a person finds unfit (it solved the task by an accident, edited the wrong file, leaked something) is left
