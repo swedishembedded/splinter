@@ -579,6 +579,57 @@ system with its local and Slurm launchers (`splinter-sandbox::job`),
 `--detach-on-interrupt` and the trainer's resume key, `play`, and the
 `splinter.review/v1` review file `splinter view` writes.
 
+### Definition of done, checked 2026-12-14
+
+Each criterion the workbench was planned against, with what shows it.
+
+- **Independent of any web platform**: nothing in Splinter depends on one;
+  `make check/gates/repo-scope` passes.
+- **Project survives restarts**: `splinter.yaml` pins the state and job roots
+  on the project's volume; `project_recovery.rs` restarts with the home state
+  deleted.
+- **Idempotent resume**: `crash_points.rs` kills the controller at every
+  crash point and at every write of a full disk; no committed stage is
+  recomputed. Repeated on gpu0 with a real brain run.
+- **Closing the workbench never stops work**: every action that runs is
+  detached (`workbench_control.rs`); a SIGKILLed controller left brain's job
+  training (gpu0 run).
+- **Ambiguous external jobs are never resubmitted**: Slurm attempts are
+  adopted by name (`slurm.rs`, `controller.rs`); a lost non-local job is
+  `attention`, never restarted.
+- **Every object inspectable through its relations**: release to dataset
+  record to trace step to tool call to grade (`acceptance.rs`,
+  `release_path.rs`).
+- **Mouse equals keyboard**: `mouse.rs`, the hit-map render specs and the
+  pseudo-terminal journeys.
+- **YAML for configuration and export**: `splinter.yaml`, bindings, saved
+  views, `--yaml` on every command (`json_output.rs`).
+- **Complete conversations**: ATIF steps, tool calls and supervision marks
+  (`conversation.rs`), sealed stages refused at every layer.
+- **Datasets traced to experience and admission**: waterfall, record
+  provenance and supervised steps (`datasets.rs`, `queries.rs`).
+- **Training visible and recoverable**: progress frames kept with the run
+  and followed across a controller restart (gpu0 run: every frame, once).
+- **Evaluations grounded**: comparison pairs numbers only for comparable runs
+  (`compare.rs`), nested workflow evaluations observed.
+- **Large data loaded incrementally**: paged queries, streaming trials,
+  viewport rendering, the release-only frame budget (`budget.rs`).
+- **Local and Slurm**: local launcher verified end to end; Slurm against
+  stand-in scheduler programs only (below).
+- **Untrusted terminal content inert**: every drawn string sanitised
+  (`readers.rs`), the text forms of `query` likewise.
+- **Crash boundaries and interaction tested automatically**: the suites
+  above; the whole workspace suite passes (with `brain` on `PATH` for the
+  samples and `TMPDIR` outside the repository).
+- **Every operation programmable**: each workbench action is an SDK call
+  with a CLI verb.
+- **Existing commands unchanged**: bare `splinter` keeps the REPL outside a
+  project and with `splinter repl` (decision 0002); the CLI specs pass.
+- **Offline demo**: `splinter tui --demo` holds finished, forked, failing,
+  played and released runs.
+- **Documented**: `docs/guides/workbench.md`, the query and endpoint
+  references; `make docs/check` passes.
+
 ## Needs a GPU run or hardware
 
 - The TW-2 matrix on a real Slurm cluster (allocation expiry, a node lost
