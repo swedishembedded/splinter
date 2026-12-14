@@ -393,7 +393,12 @@ impl RunDirectories {
         let trials = view::trials_of(&view).map_err(|e| e.to_string())?;
         let trial = trials
             .into_iter()
-            .find(|t| t.task == key.task && t.slot.slot == key.slot && t.attempt == key.attempt)
+            .find(|t| {
+                t.slot.pass == key.pass
+                    && t.task == key.task
+                    && t.slot.slot == key.slot
+                    && t.attempt == key.attempt
+            })
             .ok_or_else(|| {
                 format!(
                     "no trial {} in {}",

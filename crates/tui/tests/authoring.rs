@@ -159,6 +159,7 @@ fn tasks_project() -> Model {
         trial: TrialKey {
             run: RunId("runs/vim".into()),
             stage: "local".into(),
+            pass: "local".into(),
             task: "train/a".into(),
             slot,
             attempt: 0,
@@ -418,6 +419,7 @@ fn trajectories_project() -> Model {
         key: TrialKey {
             run: RunId("runs/vim".into()),
             stage: "attempts".into(),
+            pass: "attempts".into(),
             task: task.into(),
             slot: 0,
             attempt: 0,

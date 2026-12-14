@@ -213,9 +213,12 @@ pub struct TrialKey {
     pub run: RunId,
     /// The attempt stage whose view holds it.
     pub stage: String,
+    /// The pass that ran it: a stage may hold several, each with the same
+    /// tasks and slot indexes.
+    pub pass: String,
     /// The task's id.
     pub task: String,
-    /// Its slot among the task's attempts.
+    /// Its slot among the task's attempts in the pass.
     pub slot: u32,
     /// The physical attempt.
     pub attempt: u32,
@@ -226,6 +229,12 @@ impl TrialKey {
     #[must_use]
     pub fn label(&self) -> String {
         format!("{}#{}.{}", self.task, self.slot, self.attempt)
+    }
+
+    /// The run's slot name (`pass/task/index`) of the trial.
+    #[must_use]
+    pub fn slot_name(&self) -> String {
+        format!("{}/{}/{}", self.pass, self.task, self.slot)
     }
 }
 

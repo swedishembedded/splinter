@@ -61,6 +61,7 @@ fn attempt(run: &str, stage: &str, task: &str, slot: u32, passed: bool) -> TaskA
         trial: TrialKey {
             run: RunId(run.into()),
             stage: stage.into(),
+            pass: stage.into(),
             task: task.into(),
             slot,
             attempt: 0,

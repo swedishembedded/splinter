@@ -27,11 +27,12 @@ use splinter_sdk::curation::{
 };
 use splinter_sdk::project::{ControllerCommand, Detached};
 use splinter_sdk::query::TrialFilter;
-use splinter_sdk::trajectories::TrialName;
+use splinter_sdk::trajectories::{self, TrialName};
 use splinter_sdk::vocabulary::digest::Digest;
 use splinter_sdk::{Config, Jobs};
 
 use crate::document::DocField;
+use crate::model::TrialKey;
 use crate::sanitize::{clean, clean_line};
 
 fn line(e: impl ToString) -> String {
@@ -472,13 +473,27 @@ pub(super) fn batch_fields() -> Vec<DocField> {
     ]
 }
 
-/// A batch's document over the chosen trajectories.
+/// A batch's document over the chosen trajectories, each trial named by the
+/// slot its run recorded it in.
+///
+/// # Errors
+/// A chosen trial is not in its run.
 pub(super) fn batch_starter(
+    root: &Path,
     policy: Option<&str>,
     run: Option<&str>,
     stage: Option<&str>,
-    slots: &[String],
-) -> String {
+    trials: &[TrialKey],
+) -> Result<String, String> {
+    let slots = trials
+        .iter()
+        .map(|t| {
+            let dir = root.join(&t.run.0);
+            trajectories::slot_of(&dir, &t.stage, &t.pass, &t.task, t.slot, t.attempt)
+                .map(|slot| slot.to_string())
+                .map_err(line)
+        })
+        .collect::<Result<Vec<_>, _>>()?;
     let mut text = format!(
         "kind: propose\npolicy: {}\nmodel: \"\"\nconcurrency: {}\nrun: {}\nstage: {}\nfilter: \"\"\n",
         policy.unwrap_or("\"\""),
@@ -494,7 +509,7 @@ pub(super) fn batch_starter(
             text.push_str(&format!("  - {slot}\n"));
         }
     }
-    clean(&text)
+    Ok(clean(&text))
 }
 
 /// The batch `text` asks for in `config`'s project.

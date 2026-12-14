@@ -217,7 +217,7 @@ fn a_trial_rejected_in_the_workbench_is_excluded_by_its_trace_from_later_dataset
     // seed: the comparisons' seed; nothing here compares.
     let control = demo::control(&project.root, &base, None, 1).unwrap();
     let outcome = control.perform(&Request::Exclude {
-        trial: trial.key.clone(),
+        trial: Box::new(trial.key.clone()),
         reason: "edits the wrong file".into(),
     });
     assert!(matches!(outcome, Outcome::Done(_)), "{outcome:?}");

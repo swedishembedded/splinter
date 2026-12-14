@@ -175,7 +175,7 @@ pub enum Request {
     /// (`splinter derive exclude`).
     Exclude {
         /// The trial.
-        trial: TrialKey,
+        trial: Box<TrialKey>,
         /// Why; may be empty.
         reason: String,
     },

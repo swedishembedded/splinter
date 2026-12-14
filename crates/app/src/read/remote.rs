@@ -84,8 +84,7 @@ impl EndpointRun {
     }
 
     /// The slot of the trial `key` names, as the endpoint names a slot
-    /// (`pass/task/index`): the key holds no pass, so the trial is looked
-    /// up among its task's, once.
+    /// (`pass/task/index`): the trial is looked up among its task's, once.
     fn slot_of(&self, key: &TrialKey) -> Result<String, String> {
         let known = self
             .slots
@@ -121,7 +120,9 @@ impl EndpointRun {
             .items
             .into_iter()
             .map(|t| t.trial)
-            .find(|t| t.slot.slot == key.slot && t.attempt == key.attempt)
+            .find(|t| {
+                t.slot.pass == key.pass && t.slot.slot == key.slot && t.attempt == key.attempt
+            })
             .map(|t| format!("{}/{}/{}", t.slot.pass, t.slot.task, t.slot.slot))
             .ok_or_else(|| {
                 format!(

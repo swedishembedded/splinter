@@ -39,6 +39,7 @@ pub(super) fn trial_row(run: &RunId, stage: &str, t: TrialResult) -> TrialRow {
         key: TrialKey {
             run: run.clone(),
             stage: stage.to_owned(),
+            pass: clean_line(&t.slot.pass),
             task: clean_line(&t.task),
             slot: t.slot.slot,
             attempt: t.attempt,

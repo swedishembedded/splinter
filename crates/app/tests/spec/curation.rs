@@ -405,7 +405,7 @@ fn a_batch_is_opened_over_the_marked_trials() {
                 policy: Some("vim-sft".into()),
                 run: Some(fixture::RUN.into()),
                 stage: Some(fixture::STAGE.into()),
-                slots: vec!["local/train/a/0".into(), "local/train/b/0".into()],
+                trials: vec![fixture::key("train/a", 0), fixture::key("train/b", 0)],
             })
         ))]
     );
@@ -433,7 +433,7 @@ fn a_batch_is_opened_on_the_trajectory_selected_in_the_trajectories_view() {
                 policy: Some("vim-sft".into()),
                 run: Some(fixture::RUN.into()),
                 stage: Some(fixture::STAGE.into()),
-                slots: vec!["local/train/a/0".into()],
+                trials: vec![fixture::key("train/a", 0)],
             })
         ))]
     );

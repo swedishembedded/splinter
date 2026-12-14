@@ -14,3 +14,4 @@ mod endpoint_routes;
 mod endpoint_tls;
 mod machine_settings;
 mod seed;
+mod trajectory_slots;

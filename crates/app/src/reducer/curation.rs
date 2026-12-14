@@ -167,7 +167,7 @@ pub(super) fn batch(state: &mut State, model: &Model, now: Instant, effects: &mu
         return;
     }
     let marked: Vec<_> = state.marked_trials.iter().cloned().collect();
-    let (run, stage, slots) = match marked.first() {
+    let (run, stage, trials) = match marked.first() {
         Some(first) => {
             let same = marked
                 .iter()
@@ -180,11 +180,7 @@ pub(super) fn batch(state: &mut State, model: &Model, now: Instant, effects: &mu
                 );
                 return;
             }
-            let slots = marked
-                .iter()
-                .map(|k| format!("{}/{}/{}", k.stage, k.task, k.slot))
-                .collect();
-            (Some(first.run.0.clone()), Some(first.stage.clone()), slots)
+            (Some(first.run.0.clone()), Some(first.stage.clone()), marked)
         }
         // The trajectory selected in the Trajectories view, else the
         // stage in view.
@@ -195,7 +191,7 @@ pub(super) fn batch(state: &mut State, model: &Model, now: Instant, effects: &mu
             (View::Trajectories, Some(row)) => (
                 Some(row.key.run.0.clone()),
                 Some(row.key.stage.clone()),
-                vec![row.slot.clone()],
+                vec![row.key.clone()],
             ),
             _ => (
                 state.location.run.as_ref().map(|r| r.0.clone()),
@@ -209,7 +205,7 @@ pub(super) fn batch(state: &mut State, model: &Model, now: Instant, effects: &mu
         policy,
         run,
         stage,
-        slots,
+        trials,
     }));
     document::open(state, kind, effects);
 }

@@ -84,7 +84,7 @@ pub(super) fn conversation(
     .items
     .into_iter()
     .map(|t| t.trial)
-    .find(|t| t.slot.slot == key.slot && t.attempt == key.attempt)
+    .find(|t| t.slot.pass == key.pass && t.slot.slot == key.slot && t.attempt == key.attempt)
     .map(|t| t.slot.to_string())
     .ok_or_else(|| {
         format!(

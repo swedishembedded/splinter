@@ -578,7 +578,9 @@ the Trajectories view, else every trial of the stage in view (narrowed by a
 filter in the trials filter grammar): the policy, the model its role is
 bound to (a curation policy's released decision model when left blank) and
 how many are asked at once. The form shows how many trajectories it asks
-about and how many were decided before; saved, it starts as a detached job
+about and how many were decided before; each chosen trial is named by the
+slot its own pass recorded it in, so a stage that ran several passes batches
+the trial it was asked for; saved, it starts as a detached job
 and the workbench goes to its run, which shows its progress. The Curation
 view stores what the batch has committed each time it reads, so its
 proposals are queued as they are made; a batch that stops continues when it

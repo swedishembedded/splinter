@@ -21,7 +21,7 @@ use std::sync::Arc;
 use splinter_app::control::{Outcome, ProjectControl, Request, SdkControl};
 use splinter_app::demo;
 use splinter_app::document::{BatchScope, DocumentKind};
-use splinter_app::model::PolicyKind;
+use splinter_app::model::{PolicyKind, RunId, TrialKey};
 use splinter_app::read::{CurationSource, RunDirectories};
 use splinter_sdk::project::ControllerCommand;
 use splinter_sdk::{Config, Splinter};
@@ -144,7 +144,7 @@ fn policies_grades_and_batches_are_checked_and_saved_by_the_curation_operations(
         policy: Some("vim-sft".into()),
         run: Some(demo::RUN.into()),
         stage: Some("local".into()),
-        slots: Vec::new(),
+        trials: Vec::new(),
     }));
     let Outcome::DocumentOpened { text, .. } =
         control.perform(&Request::OpenDocument(batch.clone()))
@@ -194,4 +194,65 @@ fn policies_grades_and_batches_are_checked_and_saved_by_the_curation_operations(
         grades.contains("\"person\"") && grades.contains("it never checked"),
         "{grades}"
     );
+}
+
+/// The marked trials of a stage whose passes number their slots alike open
+/// a batch over the slots their own passes recorded them in, never over the
+/// stage's name.
+#[test]
+fn a_batch_over_trials_of_a_stage_with_two_passes_names_each_trials_own_slot() {
+    let dir = tempfile::tempdir().unwrap();
+    let project = demo::build(&dir.path().join("demo")).unwrap();
+    let root = project.root.clone();
+    let trials = root.join(demo::RUN).join("local/trials.jsonl");
+    // The stage's last slots were run by a second pass.
+    let text = std::fs::read_to_string(&trials).unwrap();
+    let second = text
+        .lines()
+        .map(|line| {
+            let mut trial: serde_json::Value = serde_json::from_str(line).unwrap();
+            if trial["slot"]["slot"] == 2 {
+                trial["slot"]["pass"] = "second".into();
+            }
+            trial.to_string()
+        })
+        .collect::<Vec<_>>()
+        .join("\n");
+    std::fs::write(&trials, second).unwrap();
+    let mut config = Config::from_vars(|_| None, &dir.path().join("home"));
+    config.working_dir = root;
+    let control = SdkControl::new(Arc::new(Splinter::builder(config).build().unwrap()), None);
+    let trial = |pass: &str, slot: u32| TrialKey {
+        run: RunId(demo::RUN.into()),
+        stage: "local".into(),
+        pass: pass.into(),
+        task: "train/001-first".into(),
+        slot,
+        attempt: 0,
+    };
+    let open = |trials: Vec<TrialKey>| {
+        control.perform(&Request::OpenDocument(DocumentKind::CurationBatch(
+            Box::new(BatchScope {
+                policy: Some("vim-sft".into()),
+                run: Some(demo::RUN.into()),
+                stage: Some("local".into()),
+                trials,
+            }),
+        )))
+    };
+    let Outcome::DocumentOpened { text, .. } = open(vec![trial("local", 0), trial("second", 2)])
+    else {
+        panic!("not opened");
+    };
+    let starter = text.unwrap();
+    assert!(
+        starter.contains("- local/train/001-first/0")
+            && starter.contains("- second/train/001-first/2"),
+        "{starter}"
+    );
+    // A trial no pass recorded is named, not guessed at.
+    let Outcome::DocumentOpened { text, .. } = open(vec![trial("local", 2)]) else {
+        panic!("not opened");
+    };
+    assert!(text.unwrap_err().contains("local/train/001-first#2.0"));
 }

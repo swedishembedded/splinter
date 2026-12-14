@@ -103,6 +103,7 @@ fn a_correction_forks_the_run_and_is_carried_out_by_a_controller_job() {
     let failed = TrialKey {
         run: run.clone(),
         stage: "local".into(),
+        pass: "local".into(),
         task: "train/001-first".into(),
         slot: 2,
         attempt: 0,

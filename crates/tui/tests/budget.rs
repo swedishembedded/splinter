@@ -94,6 +94,7 @@ fn model() -> Model {
     let key = |n: u32| TrialKey {
         run: first.clone(),
         stage: "local".into(),
+        pass: "local".into(),
         task: format!("train/{n:05}"),
         slot: n % 4,
         attempt: 0,
@@ -213,6 +214,7 @@ fn model() -> Model {
             trial: TrialKey {
                 run: run(i % RUNS),
                 stage: "local".into(),
+                pass: "local".into(),
                 task: tasks[0].id.clone(),
                 slot: i as u32,
                 attempt: 0,
@@ -242,6 +244,7 @@ fn curation(run: &RunId) -> Curation {
             trial: TrialKey {
                 run: run.clone(),
                 stage: "local".into(),
+                pass: "local".into(),
                 task: format!("train/{i:05}"),
                 slot: 0,
                 attempt: 0,

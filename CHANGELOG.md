@@ -12,6 +12,9 @@ What is versioned: the `splinter` command line and its machine configuration fil
 
 ## [Unreleased]
 
+### Fixed (a curation batch over marked trials)
+- A batch the workbench opens over marked trials names each trial by the slot its own pass recorded it in (`pass/task/index`), never as `stage/task/index`: a stage that ran several passes holds the same tasks and indexes once in each, and a trial the pass did not record is refused by name. A trial of the workbench carries its pass; `splinter_sdk::trajectories::slot_of` is the one resolution that a batch, a correction and a rejection use.
+
 ### Added (a project-wide Trajectories view)
 - `splinter trajectories list` lists every recorded trajectory of the project's runs, one per trial of a committed, unsealed attempt stage: task, family, the capabilities whose collections hold it, agent, model, status, verification, the last review decision, the datasets that admitted it, interventions and where its refinement stands (`original`, `draft`, `committed`, `stale`, `replayed`, `verified`); `--filter` takes `KEY=VALUE` terms over those fields, applied before paging (`--offset`, `--limit`). `splinter_sdk::trajectories::list` is the API.
 - The workbench's Trajectories view (`y`) shows them a page at a time with where the page lies among them; its filter is the listing's, `]` and `[` page, and `Enter` opens a trajectory in the conversation.

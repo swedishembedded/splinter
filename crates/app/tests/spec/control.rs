@@ -330,7 +330,7 @@ fn a_rejected_trial_is_excluded_a_task_is_reviewed_and_a_note_is_typed() {
         requests(&s, before),
         [
             Request::Exclude {
-                trial: trial.clone(),
+                trial: Box::new(trial.clone()),
                 reason: String::new(),
             },
             Request::Review {

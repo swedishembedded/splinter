@@ -6,38 +6,35 @@
 // learning from failed agent trajectories, you can procure our services by
 // sending an email to info@swedishembedded.com.
 
-//! Trajectory derivatives the workbench asks for: the slot a run names a
-//! trial by, and corrections of chosen trials (`derive::corrections`), the
+//! Trajectory derivatives the workbench asks for: the slot a run records a
+//! trial in, and corrections of chosen trials (`derive::corrections`), the
 //! derived run carried out as a detached controller job.
 
 use std::path::Path;
 
 use splinter_sdk::factory::derive::{self, CorrectionRequest};
 use splinter_sdk::project::{self, ControllerCommand, Detached};
-use splinter_sdk::query;
+use splinter_sdk::trajectories;
 use splinter_sdk::{Config, Splinter};
 
 use super::CorrectionAsk;
 use crate::model::TrialKey;
 
-/// The slot (`pass/task/index`) the run in `dir` names `trial` by: the key
-/// holds no pass, so the trial is found among its task's.
+/// The slot (`pass/task/index`) the run in `dir` records `trial` in.
 ///
 /// # Errors
 /// The stage cannot be read, or holds no such trial.
 pub(super) fn slot_of(dir: &Path, trial: &TrialKey) -> Result<String, String> {
-    let filter: query::TrialFilter = format!("task={}", trial.task)
-        .parse()
-        .map_err(|e: query::FilterError| e.to_string())?;
-    let page = query::Page::new(0, query::MAX_PAGE_SIZE).map_err(|e| e.to_string())?;
-    query::trials(dir, &trial.stage, page, &filter)
-        .map_err(|e| e.to_string())?
-        .items
-        .into_iter()
-        .map(|t| t.trial)
-        .find(|t| t.slot.slot == trial.slot && t.attempt == trial.attempt)
-        .map(|t| t.slot.to_string())
-        .ok_or_else(|| format!("no trial {} in {}", trial.label(), trial.stage))
+    trajectories::slot_of(
+        dir,
+        &trial.stage,
+        &trial.pass,
+        &trial.task,
+        trial.slot,
+        trial.attempt,
+    )
+    .map(|slot| slot.to_string())
+    .map_err(|e| e.to_string())
 }
 
 /// Corrects the trials `ask` names in a fork of the run in `dir` written to

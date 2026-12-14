@@ -364,7 +364,7 @@ fn review(
         (action, state.focus, state.pane(state.focus).selected)
     {
         effects.push(Effect::Control(Request::Exclude {
-            trial,
+            trial: Box::new(trial),
             reason: String::new(),
         }));
         return;

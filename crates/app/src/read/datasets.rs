@@ -208,7 +208,7 @@ pub(super) fn trial_records(
     records_of: &RecordsOf<'_>,
     trial: &TrialKey,
 ) -> TrialRecords {
-    let slot = format!("{}/{}/{}", trial.stage, trial.task, trial.slot);
+    let slot = trial.slot_name();
     let mut found = Vec::new();
     let mut searched = 0;
     for dataset in datasets {
@@ -228,7 +228,7 @@ pub(super) fn trial_records(
                     };
                     let same = p.slot.as_deref() == Some(slot.as_str())
                         || (p.slot.is_none()
-                            && p.pass.as_deref() == Some(trial.stage.as_str())
+                            && p.pass.as_deref() == Some(trial.pass.as_str())
                             && p.task.as_deref() == Some(trial.task.as_str()));
                     if same {
                         found.push(RecordLink {

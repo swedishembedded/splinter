@@ -27,6 +27,9 @@
 //!   projection, with its validation and evidence class.
 //! - [`replay`] replays a derived trajectory and records the verifier's
 //!   verdict.
+//! - [`slot_of`] resolves a trial named as the trials table names it to the
+//!   slot its run recorded, the one resolution every action on a chosen
+//!   trial uses.
 //! - [`list`] lists every recorded trajectory of the project's runs,
 //!   filtered and paged: what the Trajectories view shows.
 
@@ -48,6 +51,7 @@ pub use splinter_factory::trajectories::{
     TrialName, Validation, FILTER_KEYS, TEMPLATE_UNAVAILABLE,
 };
 
+pub use splinter_core::factory::execution::SlotKey;
 use splinter_factory::recipe::ModelRef;
 use splinter_factory::resolve::Resolved;
 
@@ -81,6 +85,47 @@ pub fn list_runs(
 ) -> Result<Paged<TrajectoryRow>, Error> {
     splinter_factory::trajectories::list(project, runs, &config.jobs.owner, filter, page)
         .map_err(refused)
+}
+
+/// The slot of the trial the attempt stage `stage` of `run` recorded for
+/// `task`, at index `index` among the task's attempts in the pass `pass`, as
+/// its attempt `attempt`. The pass is part of the name: a stage may hold
+/// several, each with the same tasks and indexes, so the slot is never
+/// assumed to be named after the stage.
+///
+/// # Errors
+/// The stage cannot be read, or holds no such trial.
+pub fn slot_of(
+    run: &Path,
+    stage: &str,
+    pass: &str,
+    task: &str,
+    index: u32,
+    attempt: u32,
+) -> Result<SlotKey, Error> {
+    use splinter_factory::query::{self, FilterError, TrialFilter};
+    let filter: TrialFilter = format!("task={task}")
+        .parse()
+        .map_err(|e: FilterError| refused(e))?;
+    let mut offset = 0;
+    loop {
+        let page = Page::new(offset, query::MAX_PAGE_SIZE).map_err(refused)?;
+        let paged = query::trials(run, stage, page, &filter).map_err(refused)?;
+        let found = paged
+            .items
+            .into_iter()
+            .map(|row| row.trial)
+            .find(|t| t.slot.pass == pass && t.slot.slot == index && t.attempt == attempt);
+        match (found, paged.next) {
+            (Some(trial), _) => return Ok(trial.slot),
+            (None, Some(next)) => offset = next,
+            (None, None) => {
+                return Err(refused(format!(
+                    "no trial {pass}/{task}#{index}.{attempt} in {stage}"
+                )))
+            }
+        }
+    }
 }
 
 /// The derived trajectory `id` of `project`, checked to be what its

@@ -26,6 +26,7 @@ pub fn key(task: &str, slot: u32) -> TrialKey {
     TrialKey {
         run: run_id(),
         stage: STAGE.into(),
+        pass: STAGE.into(),
         task: task.into(),
         slot,
         attempt: 0,

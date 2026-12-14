@@ -96,12 +96,13 @@ pub(super) fn open(config: &Config, kind: &DocumentKind) -> Outcome {
         },
         DocumentKind::CurationBatch(scope) => Outcome::DocumentOpened {
             kind: kind.clone(),
-            text: Ok(super::curation::batch_starter(
+            text: super::curation::batch_starter(
+                root,
                 scope.policy.as_deref(),
                 scope.run.as_deref(),
                 scope.stage.as_deref(),
-                &scope.slots,
-            )),
+                &scope.trials,
+            ),
             fields: super::curation::batch_fields(),
             origin: "a batch run under runs/curation/, as `splinter curation propose` runs one"
                 .into(),

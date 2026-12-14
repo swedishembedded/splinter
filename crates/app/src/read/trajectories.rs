@@ -51,6 +51,7 @@ fn row_of(run: RunId, row: &Listed) -> TrajectoryRow {
         key: TrialKey {
             run,
             stage: clean_line(&row.stage),
+            pass: clean_line(&trial.slot.pass),
             task: clean_line(&trial.task),
             slot: trial.slot.slot,
             attempt: trial.attempt,

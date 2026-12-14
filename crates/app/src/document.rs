@@ -22,6 +22,7 @@
 use serde_yaml::{Mapping, Value as Yaml};
 
 use crate::editor::TextEditor;
+use crate::model::TrialKey;
 use crate::value::Slot;
 
 /// Which document a form edits; the SDK operation that owns it reads,
@@ -125,8 +126,9 @@ pub struct BatchScope {
     pub run: Option<String>,
     /// Their attempt stage.
     pub stage: Option<String>,
-    /// The chosen slots; empty for every trial the filter keeps.
-    pub slots: Vec<String>,
+    /// The chosen trials; empty for every trial the filter keeps. Each is
+    /// resolved to the slot its run recorded it in when the form opens.
+    pub trials: Vec<TrialKey>,
 }
 
 /// A source a dataset specification is opened on: a run, one of its

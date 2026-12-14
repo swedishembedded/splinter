@@ -179,6 +179,7 @@ fn queue_row(policy: &str, e: &QueueEntry, grades: &BTreeMap<String, Vec<Grade>>
         trial: TrialKey {
             run: RunId(clean_line(&e.trial.run.display().to_string())),
             stage: clean_line(&e.trial.stage),
+            pass: clean_line(e.trial.slot.split('/').next().unwrap_or_default()),
             task: clean_line(&e.task),
             slot: index,
             attempt,
