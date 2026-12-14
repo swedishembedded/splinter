@@ -1,0 +1,76 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright (c) 2026 Martin Schröder <info@swedishembedded.com>
+//
+// Swedish Embedded AB implements long-running experiments that their
+// researchers can follow from any machine without being able to disturb
+// them, for its clients. If your team needs expertise in remote monitoring
+// of machine-learning jobs, you can procure our services by sending an
+// email to info@swedishembedded.com.
+
+//! Spec: a run whose controller runs on another host and records a status
+//! endpoint is read through the endpoint (its runs, stages, trials,
+//! conversation and events), and from its files again once nothing answers
+//! there.
+
+use splinter_app::demo;
+use splinter_app::model::{Origin, StageState};
+use splinter_app::read::{ProjectSource, RunDirectories};
+use splinter_sdk::endpoint::{serve_run, Bind, ENDPOINT_FILE, TOKEN_FILE};
+
+#[test]
+fn a_run_served_from_another_host_is_read_through_its_endpoint() {
+    let dir = tempfile::tempdir().unwrap();
+    let project = demo::build(dir.path()).unwrap();
+    let (run, forked) = (
+        project.root.join(demo::RUN),
+        project.root.join(demo::FORKED_RUN),
+    );
+    // The endpoint the first run records serves its fork, so what is read
+    // through it (stages a fork brought over) is told apart from the first
+    // run's own files (every stage computed).
+    let served = serve_run(&forked, "controller-host", None, Some(Bind::loopback()))
+        .unwrap()
+        .expect("asked, so served");
+    for file in [ENDPOINT_FILE, TOKEN_FILE] {
+        std::fs::copy(forked.join(file), run.join(file)).unwrap();
+    }
+    let source = RunDirectories::discover(&project.root).on_host("reader-host");
+    let id = splinter_app::model::RunId(demo::RUN.to_owned());
+
+    let stages = source.stages(&id).unwrap();
+    assert!(
+        stages.iter().any(|s| matches!(s.origin, Origin::Forked(_))),
+        "read through the endpoint: {stages:#?}"
+    );
+    let summary = source
+        .runs()
+        .unwrap()
+        .into_iter()
+        .find(|r| r.id == id)
+        .unwrap();
+    assert_eq!(
+        summary.stages.completed, summary.stages.total,
+        "{summary:?}"
+    );
+    let attempts = stages
+        .iter()
+        .find(|s| s.has_trials && s.operation.as_deref() == Some("attempt.collect"))
+        .expect("an attempt stage");
+    let trials = source.trials(&id, &attempts.key).unwrap();
+    assert!(!trials.is_empty());
+    let traced = trials.iter().find(|t| t.has_trace).expect("a traced trial");
+    let part = source.conversation(&traced.key, 0, 2).unwrap();
+    assert!(!part.steps.is_empty() && part.total >= part.steps.len());
+    assert!(!source.events(&id, 20).unwrap().is_empty());
+
+    // Nothing answers there now: the run's own files are read again.
+    drop(served);
+    std::fs::copy(forked.join(ENDPOINT_FILE), run.join(ENDPOINT_FILE)).unwrap();
+    let stages = source.stages(&id).unwrap();
+    assert!(
+        stages
+            .iter()
+            .all(|s| s.state == StageState::Completed && s.origin == Origin::Computed),
+        "{stages:#?}"
+    );
+}

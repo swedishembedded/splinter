@@ -17,6 +17,7 @@
 
 mod datasets;
 mod project;
+mod remote;
 mod stages;
 mod training;
 mod trajectory;
@@ -25,6 +26,7 @@ use stages::{named, recipe_name, stage_list};
 
 pub use datasets::{MAX_EXCLUDED, MAX_SEARCHED, RECORD_PAGE};
 pub use project::{job_row, verdict, ProjectServices, SdkServices};
+pub use remote::EndpointRun;
 pub use training::{LOSS, MAX_SERIES};
 
 use std::collections::BTreeMap;
@@ -33,6 +35,7 @@ use std::path::{Component, Path, PathBuf};
 use std::sync::{Arc, Mutex};
 
 use serde_json::Value;
+use splinter_sdk::endpoint::Client;
 use splinter_sdk::factory::run;
 use splinter_sdk::factory::view;
 use splinter_sdk::project::{discover, Project};
@@ -159,6 +162,12 @@ pub struct RunDirectories {
     /// Each run's last observation, with the state of its event trail it
     /// was made at: a run whose trail did not change is not observed again.
     observed: Mutex<BTreeMap<RunId, (EventMark, Observation)>>,
+    /// This host's name, as its controllers give it: a run whose controller
+    /// runs on another host and serves a status endpoint is read through
+    /// it; empty, no run's database is ever read.
+    host: String,
+    /// The runs read through their endpoints, by identity.
+    remote: Mutex<BTreeMap<RunId, Arc<EndpointRun>>>,
 }
 
 /// The length and modification time of a run's event trail.
@@ -178,7 +187,46 @@ impl RunDirectories {
             services: None,
             seed: splinter_sdk::model::seed::draw().value(),
             observed: Mutex::new(BTreeMap::new()),
+            host: String::new(),
+            remote: Mutex::new(BTreeMap::new()),
         }
+    }
+
+    /// These runs read from the host `host`: a run whose controller runs on
+    /// it is read from its database, one whose controller runs elsewhere
+    /// through its status endpoint when it serves one, from its files
+    /// otherwise.
+    #[must_use]
+    pub fn on_host(mut self, host: &str) -> Self {
+        host.clone_into(&mut self.host);
+        self
+    }
+
+    /// The endpoint the run `id` in `dir` is read through: its controller
+    /// runs on another host and it records an endpoint that serves it.
+    fn endpoint(&self, id: &RunId, dir: &Path) -> Option<Arc<EndpointRun>> {
+        if !matches!(run::source_for(dir, &self.host), Ok(run::ReadFrom::Files)) {
+            return None;
+        }
+        let client = Client::of_run(dir).ok()??;
+        let mut held = self
+            .remote
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        match held.get(id) {
+            Some(known) if known.reach() == client.reach() => Some(Arc::clone(known)),
+            _ => {
+                let fresh = Arc::new(EndpointRun::new(id.clone(), client));
+                held.insert(id.clone(), Arc::clone(&fresh));
+                Some(fresh)
+            }
+        }
+    }
+
+    /// The endpoint the project's run `run` is read through, when it is.
+    fn endpoint_of(&self, run: &RunId) -> Option<Arc<EndpointRun>> {
+        let dir = self.dir(run).ok()?;
+        self.endpoint(run, &dir)
     }
 
     /// The one run in `run`.
@@ -196,6 +244,8 @@ impl RunDirectories {
             services: None,
             seed: splinter_sdk::model::seed::draw().value(),
             observed: Mutex::new(BTreeMap::new()),
+            host: String::new(),
+            remote: Mutex::new(BTreeMap::new()),
         })
     }
 
@@ -265,7 +315,7 @@ impl RunDirectories {
 
     fn summary(&self, id: RunId, dir: &Path) -> RunSummary {
         let recipe = recipe_name(dir).map_or(Reading::Unmeasured, Reading::Measured);
-        match stage_list(dir, &self.root) {
+        match stage_list(dir, &self.root, &self.host) {
             Ok((stages, manifest)) => {
                 let mut counts = StageCounts {
                     total: stages.len(),
@@ -357,15 +407,24 @@ impl ProjectSource for RunDirectories {
         Ok(self
             .listed()?
             .into_iter()
-            .map(|(id, dir)| self.summary(id, &dir))
+            .map(|(id, dir)| match self.endpoint(&id, &dir) {
+                Some(remote) => remote.summary(),
+                None => self.summary(id, &dir),
+            })
             .collect())
     }
 
     fn stages(&self, run: &RunId) -> Result<Vec<Stage>, String> {
-        stage_list(&self.dir(run)?, &self.root).map(|(stages, _)| stages)
+        if let Some(Ok(stages)) = self.endpoint_of(run).map(|r| r.stages(run)) {
+            return Ok(stages);
+        }
+        stage_list(&self.dir(run)?, &self.root, &self.host).map(|(stages, _)| stages)
     }
 
     fn trials(&self, run: &RunId, stage: &str) -> Result<Vec<TrialRow>, String> {
+        if let Some(Ok(trials)) = self.endpoint_of(run).map(|r| r.trials(run, stage)) {
+            return Ok(trials);
+        }
         let view = self.stage_dir(run, stage)?;
         let trials = view::trials_of(&view).map_err(|e| e.to_string())?;
         Ok(trials
@@ -380,6 +439,12 @@ impl ProjectSource for RunDirectories {
         from: usize,
         limit: usize,
     ) -> Result<ConversationPage, String> {
+        if let Some(Ok(page)) = self
+            .endpoint_of(&key.run)
+            .map(|r| r.conversation(key, from, limit))
+        {
+            return Ok(page);
+        }
         let steps = self.steps(key)?;
         Ok(ConversationPage {
             steps: steps.iter().skip(from).take(limit).cloned().collect(),
@@ -388,6 +453,9 @@ impl ProjectSource for RunDirectories {
     }
 
     fn events(&self, run: &RunId, limit: usize) -> Result<Vec<EventRow>, String> {
+        if let Some(Ok(events)) = self.endpoint_of(run).map(|r| r.events(run, limit)) {
+            return Ok(events);
+        }
         let path = self.dir(run)?.join(EVENTS_FILE);
         let text = match tail(&path, EVENT_TAIL_BYTES) {
             Ok(text) => text,
@@ -404,6 +472,9 @@ impl ProjectSource for RunDirectories {
     }
 
     fn training(&self, run: &RunId, stage: &str) -> Result<TrainingCurves, String> {
+        if let Some(Ok(curves)) = self.endpoint_of(run).map(|r| r.training(run, stage)) {
+            return Ok(curves);
+        }
         let dir = self.dir(run)?;
         let key = (run.clone(), stage.to_owned());
         let now = self
@@ -454,7 +525,7 @@ impl ProjectSource for RunDirectories {
                 let canonical = dir.canonicalize().ok()?;
                 s.runs.iter().find(|r| r.run == canonical)
             });
-            let stages = stage_list(&dir, &self.root).map(|(stages, _)| stages);
+            let stages = stage_list(&dir, &self.root, &self.host).map(|(stages, _)| stages);
             let (committed, total, running) = match &stages {
                 Ok(stages) => (
                     stages
@@ -506,7 +577,7 @@ impl ProjectSource for RunDirectories {
                 }
             }
         }
-        let (stages, _) = stage_list(&dir, &self.root)?;
+        let (stages, _) = stage_list(&dir, &self.root, &self.host)?;
         let observed = project::observation(run, &dir, &stages, self.seed)?;
         if let Ok(mut held) = self.observed.lock() {
             held.insert(run.clone(), (mark, observed.clone()));

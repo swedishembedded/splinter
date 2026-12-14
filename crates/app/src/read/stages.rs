@@ -74,15 +74,14 @@ fn planned(dir: &Path) -> Vec<(String, String)> {
 }
 
 /// Every stage the run knows, recorded or planned, with its origin (a run a
-/// product was forked from named as the project names it); and the
-/// manifest when the run has one.
+/// product was forked from named as the project names it), read by a reader
+/// on the host `host`; and the manifest when the run has one.
 pub(super) fn stage_list(
     dir: &Path,
     root: &Path,
+    host: &str,
 ) -> Result<(Vec<Stage>, Option<RunManifest>), String> {
-    // No host is named, so the run is read from its plain files, which is
-    // right on any host.
-    let status = run::status(dir, "").map_err(|e| e.to_string())?;
+    let status = run::status(dir, host).map_err(|e| e.to_string())?;
     let manifest = manifest(dir);
     let forked: Option<ForkOrigin> = std::fs::read(dir.join(FORK_FILE))
         .ok()

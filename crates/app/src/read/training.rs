@@ -86,6 +86,24 @@ impl Follower {
                 .ok()
                 .map(|p| clean_line(&p.to_string_lossy()))
         });
+        let (frames, unreadable) = (self.cursor.frames(), self.cursor.unreadable());
+        let mut curves = self.curves(source, relative, frames, unreadable);
+        curves.selected_step = marks.as_ref().and_then(|m| m.selected_step);
+        curves.checkpoints = marks
+            .map(|m| m.evaluated.into_iter().map(|c| c.step).collect())
+            .unwrap_or_default();
+        Ok(curves)
+    }
+
+    /// The curves of the points taken so far, read from `file` (`frames`
+    /// lines, `unreadable` of them not frames); no checkpoint is known.
+    pub(super) fn curves(
+        &self,
+        source: ProgressSource,
+        file: Option<String>,
+        frames: u64,
+        unreadable: u64,
+    ) -> TrainingCurves {
         let mut series: Vec<Series> = self
             .series
             .iter()
@@ -96,28 +114,27 @@ impl Follower {
             .collect();
         // The loss first; the rest by name.
         series.sort_by_key(|s| s.name != LOSS);
-        Ok(TrainingCurves {
+        TrainingCurves {
             source: match source {
                 ProgressSource::Committed => CurveSource::Committed,
                 ProgressSource::Working => CurveSource::Working,
                 ProgressSource::Absent => CurveSource::Absent,
             },
-            file: relative,
-            frames: self.cursor.frames(),
-            unreadable: self.cursor.unreadable(),
+            file,
+            frames,
+            unreadable,
             jobs: self.jobs,
             last_step: self.last_step,
             steps: self.steps,
             series,
             dropped: self.dropped.len(),
-            selected_step: marks.as_ref().and_then(|m| m.selected_step),
-            checkpoints: marks
-                .map(|m| m.evaluated.into_iter().map(|c| c.step).collect())
-                .unwrap_or_default(),
-        })
+            selected_step: None,
+            checkpoints: Vec::new(),
+        }
     }
 
-    fn take(&mut self, point: &ProgressPoint) {
+    /// Folds one point into the curves.
+    pub(super) fn take(&mut self, point: &ProgressPoint) {
         match self.last {
             None => self.jobs = 1,
             Some((segment, seconds)) if segment != point.segment => {

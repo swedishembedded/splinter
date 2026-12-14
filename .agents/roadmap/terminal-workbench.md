@@ -11,6 +11,65 @@ Designed 2026-12-13 from a cross-project plan, a critique of it against the
 sources, and a study of a terminal monitor whose interaction model this one
 follows.
 
+Built: **TW-6, reading a run across hosts.** A reader on another host
+than the run's controller never opens its database: the controller
+rewrites `state/status.json` after its commits (a derived view of the
+stages, their slot counts and the lease, replaced whole by rename, never
+a source of truth; stage and lease changes at once, slot changes at most
+once a second, the heartbeat publishing what is pending;
+`splinter_store::factory::runstate::status`), and such a reader merges it
+with the event log and the committed product manifests, which win
+(`splinter_store::factory::observed`). `run::read_run` and
+`run::snapshot_of` choose the database only when the lease owner's host
+is the reader's, and say which they read (`ReadFrom`); `project status`,
+`status RUN`, the query verbs and the workbench read through them
+(`crates/store/tests/it/factory_observed.rs`,
+`crates/factory/tests/it/run_reading.rs`,
+`crates/app/tests/spec/cross_host.rs`).
+Open: the workbench does not draw which of the three it read a run from
+(the readers know; the run list shows nothing); training curves read
+through an endpoint carry no checkpoints or selected step (`query
+progress` returns none); a trial's conversation read through an endpoint
+looks its slot up among its task's trials on every part, as the
+workbench's trial key holds no pass.
+
+Built: **TW-6 (endpoint) and TW-12, a run's and a project's state served
+read-only.** `splinter_sdk::endpoint`: a hand-rolled HTTP/1.1 server
+(`GET` only, one request per connection) behind a bearer token generated
+per endpoint and written `0600`, compared in constant time; request heads
+bounded in size and time, requests bounded at once and per second; a run
+named by its place in the project, never opened as a path. `run` and
+`resume --serve-status [ADDR]` serve the run beside its controller,
+recorded in `state/endpoint.json` (what was asked, where it answers) so a
+controller `project recover` restarts serves it too; `project serve`
+serves the project snapshot and every run's routes. The routes
+(`splinter.endpoint/v1`, documented in the manual's status endpoint page)
+answer the query verbs' JSON. The workbench reads a run through its
+endpoint when the run records one and its controller runs on another host
+(`read::EndpointRun`), and falls back to the files when it does not answer
+(`crates/sdk/tests/it/endpoint_http.rs`, `endpoint_routes.rs`).
+
+Decisions:
+
+- **No TLS of its own.** The repository issues certificates under a
+  generated authority for brain fleets (`splinter_model::fleet_tls`), but
+  brain serves them; Splinter serves no TLS in process. An address beyond
+  loopback is refused without `--allow-plaintext-status` (run, resume) or
+  `--allow-plaintext` (`project serve`), named after `--allow-remote`.
+- **No control routes.** Control stays with the CLI verbs (`resume`,
+  `cancel`, `fork`, `project recover`). A control surface would need: an
+  authorisation model finer than one bearer token (who may cancel which
+  run), idempotency keys on every mutation, the same checks the CLI makes
+  (a changed lock refuses resume, a live controller refuses a second),
+  confirmation against the identity a client drew (TW-9), an audit line
+  per request in the run's event log, and TLS before it is offered beyond
+  loopback.
+Open: TLS for an address beyond loopback, reusing the fleet's generated
+authority with a TLS server in process and the authority written beside
+the token; an end-to-end check of a detached controller serving while
+`project recover` restarts it (the record is honoured by `resume`, tested;
+the restart itself is not).
+
 Built: **TW-3, a job handed over before its controller crashed is adopted,
 never launched again.** `JobLauncher::recover` finds the launch of a claimed
 attempt whose launch record was never written; the Slurm launcher submits each
@@ -259,18 +318,17 @@ system with its local and Slurm launchers (`splinter-sandbox::job`),
   write fails for space stops with the error named and resumes once space is
   freed, repeating no committed stage.
 
+## Needs a GPU run or hardware
+
+- The TW-2 matrix on a real Slurm cluster (allocation expiry, a node lost
+  mid-training) and in a container restarted on a persistent volume.
+- A long training run watched, left and reattached from another host
+  (TW-4, TW-6).
+
 ## Not started (outside this release)
 
 In order; each is usable on its own.
 
-- **TW-6 Reading a run across hosts.** SQLite in WAL mode shares its index
-  in memory, so a reader on another host than the writer (a login node
-  watching a controller in a Slurm job) is unsupported on any network
-  filesystem, and opening it needs write access to `-shm`. Across hosts the
-  interface reads only plain files (product manifests, the commit point;
-  `pending/`; the event log) and a read-only status endpoint the controller
-  serves on request, with a token; on the controller's host it may read the
-  database. The same endpoint is the later remote-project surface.
 - **TW-7 (rest).** Screenshots of the demo project for the manual: the
   repository has no mechanism that renders and checks images of a page, so
   one would come with it.
@@ -291,13 +349,3 @@ In order; each is usable on its own.
   (corrections, counterfactual continuations, exclusions), comparison of
   runs that states when task sets, plans, seeds or models differ, `loop`
   generations, `study` arms and `probe` results as their own views.
-- **TW-12 Remote project.** The status endpoint of TW-6 widened, with
-  authorisation, into the surface a web platform drives; no business logic
-  outside Splinter.
-
-## Needs a GPU run or hardware
-
-- The TW-2 matrix on a real Slurm cluster (allocation expiry, a node lost
-  mid-training) and in a container restarted on a persistent volume.
-- A long training run watched, left and reattached from another host
-  (TW-4, TW-6).

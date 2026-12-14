@@ -66,6 +66,10 @@ pub struct Options {
     /// The seed of the observations' bootstrap intervals; one is drawn and
     /// printed when none is given.
     pub seed: Option<u64>,
+    /// This host's name, as its controllers give it: a run whose controller
+    /// runs here is read from its database, one whose controller runs
+    /// elsewhere through its status endpoint or from its files.
+    pub host: String,
 }
 
 /// Opens the workbench on this terminal until it is quit.
@@ -97,10 +101,13 @@ pub fn run(options: &Options) -> Result<(), String> {
         kept = Some(dir);
         (RunDirectories::discover(&project.root), Some(services))
     } else if let Some(run) = &options.run {
-        (RunDirectories::single(run)?, options.services.clone())
+        (
+            RunDirectories::single(run)?.on_host(&options.host),
+            options.services.clone(),
+        )
     } else {
         (
-            RunDirectories::discover(&options.project),
+            RunDirectories::discover(&options.project).on_host(&options.host),
             options.services.clone(),
         )
     };

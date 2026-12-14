@@ -53,7 +53,9 @@ a new prefix.
 
 ## Reading it
 
-A script reads it with the token:
+The workbench (`splinter tui`) reads a run through its endpoint when the run records one and its controller
+runs on another host; anything else reads the run's files or, on the controller's host, its database. A script
+reads it with the token:
 
 ```bash
 curl -H "Authorization: Bearer $(cat runs/learn/state/endpoint.token)" "http://$ADDRESS/v1/run/stages"

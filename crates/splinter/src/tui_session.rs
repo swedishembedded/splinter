@@ -25,6 +25,7 @@ use crate::exit::Exit;
 /// terminal fails.
 pub fn tui(splinter: Arc<Splinter>, args: &TuiArgs) -> Result<Exit, Error> {
     let project = splinter.runtime().config().working_dir.clone();
+    let host = splinter.runtime().config().jobs.owner.clone();
     let options = splinter_tui::Options {
         services: Some(Arc::new(SdkServices::new(splinter, project.clone()))),
         project,
@@ -33,6 +34,7 @@ pub fn tui(splinter: Arc<Splinter>, args: &TuiArgs) -> Result<Exit, Error> {
         read_only: args.read_only,
         demo: args.demo,
         seed: args.seed,
+        host,
     };
     splinter_tui::run(&options).map_err(Error::Refused)?;
     Ok(Exit::Ok)

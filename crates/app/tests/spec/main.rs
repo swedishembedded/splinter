@@ -21,5 +21,6 @@ mod mouse;
 mod navigation;
 mod project;
 mod readers;
+mod remote;
 mod selection;
 mod training;
