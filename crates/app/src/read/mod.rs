@@ -27,6 +27,7 @@ use splinter_sdk::factory::run::{
     self, ForkOrigin, RunManifest, FORK_FILE, RECIPE_FILE, RUN_MANIFEST,
 };
 use splinter_sdk::factory::view::{self, TRIALS_FILE};
+use splinter_sdk::project::{self, Project};
 use splinter_sdk::store::factory::runstate::EVENTS_FILE;
 use splinter_sdk::vocabulary::clock::parse_utc;
 use splinter_sdk::vocabulary::factory::product::TrialResult;
@@ -44,8 +45,6 @@ pub const MAX_TRAJECTORY_BYTES: u64 = 64 * 1024 * 1024;
 const EVENT_TAIL_BYTES: u64 = 1024 * 1024;
 /// The longest event detail kept.
 const DETAIL_CHARS: usize = 240;
-/// How deep below the project root runs are looked for.
-const RUN_DEPTH: usize = 2;
 
 /// Part of a conversation.
 #[derive(Clone, Debug, PartialEq)]
@@ -101,7 +100,8 @@ pub struct RunDirectories {
 }
 
 impl RunDirectories {
-    /// The runs found below `root` (it, its directories and theirs).
+    /// The runs of the project in `root`: those under the run roots its
+    /// project file names, or under `root` itself when it has none.
     #[must_use]
     pub fn discover(root: &Path) -> Self {
         Self {
@@ -124,20 +124,35 @@ impl RunDirectories {
         })
     }
 
-    /// Every run, by identity, sorted.
-    fn listed(&self) -> Vec<(RunId, PathBuf)> {
+    /// Every run, by identity (its directory as the project names it),
+    /// sorted.
+    ///
+    /// # Errors
+    /// The project file cannot be read.
+    fn listed(&self) -> Result<Vec<(RunId, PathBuf)>, String> {
         if let Some(only) = &self.only {
-            return vec![(RunId(only.display().to_string()), only.clone())];
+            return Ok(vec![(RunId(only.display().to_string()), only.clone())]);
         }
-        let mut found = Vec::new();
-        find_runs(&self.root, &self.root, 0, &mut found);
+        let project = Project::load(&self.root).map_err(|e| clean_line(&e.to_string()))?;
+        let mut found: Vec<(RunId, PathBuf)> = project::discover(&project)
+            .into_iter()
+            .map(|dir| {
+                let name = named(&dir, &self.root);
+                let id = if name.is_empty() {
+                    ".".to_owned()
+                } else {
+                    name
+                };
+                (RunId(id), dir)
+            })
+            .collect();
         found.sort();
-        found
+        Ok(found)
     }
 
     /// The directory of `run`, which must be one the project lists.
     fn dir(&self, run: &RunId) -> Result<PathBuf, String> {
-        self.listed()
+        self.listed()?
             .into_iter()
             .find_map(|(id, dir)| (&id == run).then_some(dir))
             .ok_or_else(|| format!("{} is not a run of this project", clean_line(&run.0)))
@@ -243,7 +258,7 @@ impl RunDirectories {
 impl ProjectSource for RunDirectories {
     fn runs(&self) -> Result<Vec<RunSummary>, String> {
         Ok(self
-            .listed()
+            .listed()?
             .into_iter()
             .map(|(id, dir)| self.summary(id, &dir))
             .collect())
@@ -289,36 +304,6 @@ impl ProjectSource for RunDirectories {
             .collect();
         let skip = rows.len().saturating_sub(limit);
         Ok(rows.split_off(skip))
-    }
-}
-
-/// Runs at or below `dir`, to `RUN_DEPTH`; a run's own directories are not
-/// searched.
-fn find_runs(root: &Path, dir: &Path, depth: usize, found: &mut Vec<(RunId, PathBuf)>) {
-    if run::is_run(dir) {
-        let relative = dir.strip_prefix(root).unwrap_or(dir);
-        let id = if relative.as_os_str().is_empty() {
-            ".".to_owned()
-        } else {
-            relative.display().to_string()
-        };
-        found.push((RunId(id), dir.to_path_buf()));
-        return;
-    }
-    if depth >= RUN_DEPTH {
-        return;
-    }
-    let Ok(entries) = std::fs::read_dir(dir) else {
-        return;
-    };
-    for entry in entries.flatten() {
-        let name = entry.file_name();
-        let name = name.to_string_lossy();
-        let skipped = name.starts_with('.') || name == "target" || name == "node_modules";
-        // Not followed through a link: a run is where the project keeps it.
-        if !skipped && entry.file_type().is_ok_and(|t| t.is_dir()) {
-            find_runs(root, &entry.path(), depth + 1, found);
-        }
     }
 }
 

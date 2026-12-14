@@ -97,3 +97,32 @@ fn the_demo_project_reads_as_runs_stages_trials_conversations_and_events() {
     let unknown = splinter_app::model::RunId("../elsewhere".into());
     assert!(source.stages(&unknown).is_err());
 }
+
+#[test]
+fn the_runs_listed_are_those_under_the_run_roots_the_project_file_names() {
+    let dir = tempfile::tempdir().unwrap();
+    let project = demo::build(dir.path()).unwrap();
+    // A copy of a run outside the named roots is not the project's.
+    let outside = project.root.join("scratch/vim");
+    std::fs::create_dir_all(&outside).unwrap();
+    std::fs::copy(
+        project.root.join(demo::RUN).join("recipe.lock.json"),
+        outside.join("recipe.lock.json"),
+    )
+    .unwrap();
+    let source = RunDirectories::discover(&project.root);
+    let all: Vec<String> = source.runs().unwrap().into_iter().map(|r| r.id.0).collect();
+    assert!(all.contains(&"scratch/vim".to_owned()), "{all:?}");
+
+    std::fs::write(
+        project.root.join("splinter.yaml"),
+        "schema: splinter.project/v1\nruns: [runs]\n",
+    )
+    .unwrap();
+    let named: Vec<String> = source.runs().unwrap().into_iter().map(|r| r.id.0).collect();
+    assert_eq!(named, [demo::FORKED_RUN, demo::FAILED_RUN, demo::RUN]);
+
+    std::fs::write(project.root.join("splinter.yaml"), "schema: other/v9\n").unwrap();
+    let refused = source.runs().unwrap_err();
+    assert!(refused.contains("splinter.yaml"), "{refused}");
+}
