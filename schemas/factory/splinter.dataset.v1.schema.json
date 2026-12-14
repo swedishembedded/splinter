@@ -181,6 +181,40 @@
         "counted_by"
       ]
     },
+    "Consent": {
+      "description": "One grant of consent, or the strongest restriction of several.",
+      "type": "object",
+      "properties": {
+        "expires_at": {
+          "description": "The UTC instant (`YYYY-MM-DDTHH:MM:SS` with optional fraction, then\n`Z`) after which the consent no longer covers training; `None` for\nno expiry.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "grant_ref": {
+          "description": "The reference of the grant that recorded it; what a withdrawal names.\n`None` on the combination of several grants, which have no one grant.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "owner_ref": {
+          "description": "An opaque identifier of whose data it is, carrying no personal data.\n`None` when several owners' data is combined.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "scope": {
+          "description": "For whom the result may be used.",
+          "$ref": "#/$defs/Scope"
+        }
+      },
+      "required": [
+        "scope"
+      ]
+    },
     "Digest": {
       "description": "A content address: blake3 or sha256, 64 lowercase hex digits.",
       "type": "string",
@@ -224,6 +258,21 @@
         }
       ]
     },
+    "Scope": {
+      "description": "For whom what is learned from the data may be used. Ordered by how much it\nrestricts: the greater is the more restrictive.",
+      "oneOf": [
+        {
+          "description": "The model that improves may be shared across tenants.",
+          "type": "string",
+          "const": "shared"
+        },
+        {
+          "description": "Only the owner's own model may improve from it.",
+          "type": "string",
+          "const": "tenant_only"
+        }
+      ]
+    },
     "Terms": {
       "description": "The terms of one source, or of several combined.",
       "type": "object",
@@ -238,6 +287,17 @@
           "items": {
             "type": "string"
           }
+        },
+        "consent": {
+          "description": "The consent a grant recorded for the data, when the terms come from\none ([`Consent`]); `None` for a licence. Left out of the canonical\nform when unset, so terms stated before consent existed keep their\naddress.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Consent"
+            },
+            {
+              "type": "null"
+            }
+          ]
         },
         "name": {
           "description": "What the terms are called (a licence, a data use agreement).",

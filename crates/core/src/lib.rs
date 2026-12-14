@@ -63,6 +63,8 @@
 //!   objective.
 //! * [`spoken`] - recordings of text, each attached to the record it renders, and
 //!   a split that tests on voices and questions never trained on.
+//! * [`consent`] - the consent a grant recorded for data: owner, scope, expiry
+//!   and grant reference.
 //! * [`terms`] - the terms data came under, combined most-restrictively
 //!   over sources and carried to datasets and releases.
 //! * [`tool_calls`] - the calls of a trajectory, each with the output it
@@ -88,6 +90,7 @@ pub mod checkpoint;
 pub mod claim;
 pub mod clock;
 pub mod concurrency;
+pub mod consent;
 pub mod correction;
 pub mod dataset;
 pub mod diagnosis;

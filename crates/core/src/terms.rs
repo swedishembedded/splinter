@@ -22,6 +22,8 @@
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
+pub use crate::consent::{Consent, Scope};
+
 /// Whether one kind of use is permitted.
 #[derive(
     Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize, JsonSchema,
@@ -140,6 +142,7 @@ impl UsagePolicy {
             commercial_use,
             redistribution,
             conditions,
+            consent: None,
         }
     }
 }
@@ -177,6 +180,12 @@ pub struct Terms {
     /// disclosure rules).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub conditions: Vec<String>,
+    /// The consent a grant recorded for the data, when the terms come from
+    /// one ([`Consent`]); `None` for a licence. Left out of the canonical
+    /// form when unset, so terms stated before consent existed keep their
+    /// address.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub consent: Option<Consent>,
 }
 
 impl Terms {
@@ -189,6 +198,7 @@ impl Terms {
             commercial_use: Permission::Allowed,
             redistribution: Permission::Allowed,
             conditions: Vec::new(),
+            consent: None,
         }
     }
 
@@ -250,12 +260,29 @@ impl Terms {
         }
     }
 
+    /// `Ok` when `use_` is allowed at `now` (a UTC instant in the form of
+    /// [`crate::clock::utc_now`]): [`Self::permits`], and the consent behind
+    /// the terms, if any, has not expired.
+    pub fn permits_at(&self, use_: Use, now: &str) -> Result<(), String> {
+        self.permits(use_)?;
+        match &self.consent {
+            Some(consent) if consent.expired_at(now) => Err(format!(
+                "{}: the consent expired at {}",
+                self.name,
+                consent.expires_at.as_deref().unwrap_or_default()
+            )),
+            _ => Ok(()),
+        }
+    }
+
     /// The terms of data drawn from all of `parts`: the most restrictive
     /// permission of each kind, every condition kept. `None` for no parts.
     #[must_use]
     pub fn combine(parts: &[Terms]) -> Option<Terms> {
         let first = parts.first()?;
         let mut out = first.clone();
+        out.consent =
+            Consent::combine(&parts.iter().map(|t| t.consent.as_ref()).collect::<Vec<_>>());
         for t in &parts[1..] {
             out.name = format!("{} + {}", out.name, t.name);
             out.training = out.training.max(t.training);
@@ -320,6 +347,7 @@ mod tests {
             commercial_use: Permission::Forbidden,
             redistribution: Permission::Forbidden,
             conditions: vec!["cite the cohort".into()],
+            consent: None,
         };
         let unread = Terms {
             name: "trial".into(),
@@ -327,6 +355,7 @@ mod tests {
             commercial_use: Permission::Allowed,
             redistribution: Permission::Allowed,
             conditions: vec![],
+            consent: None,
         };
         let both = Terms::combine(&[survey.clone(), cohort.clone()]).unwrap();
         assert!(both.permits(Use::Training).is_ok());
@@ -405,5 +434,42 @@ mod tests {
         assert_eq!(both.commercial_use, Permission::Forbidden);
         let unstated = combine_policies([Some(Redistributable), None]).unwrap();
         assert_eq!(unstated.training, Permission::Unknown);
+    }
+
+    #[test]
+    fn consent_travels_with_terms_and_stated_terms_keep_their_form() {
+        let licence = UsagePolicy::Redistributable.terms("open");
+        let json = serde_json::to_value(&licence).unwrap();
+        assert!(
+            json.get("consent").is_none(),
+            "unset consent is not written"
+        );
+
+        let grant = |reference: &str, scope, expires: Option<&str>| Terms {
+            consent: Some(Consent {
+                grant_ref: Some(reference.into()),
+                owner_ref: Some("tenant-a".into()),
+                scope,
+                expires_at: expires.map(str::to_string),
+            }),
+            ..UsagePolicy::Redistributable.terms(reference)
+        };
+        let shared = grant("g1", Scope::Shared, Some("2027-01-01T00:00:00Z"));
+        let own = grant("g2", Scope::TenantOnly, None);
+        let both = Terms::combine(&[shared.clone(), own]).unwrap();
+        let consent = both.consent.as_ref().unwrap();
+        assert_eq!(consent.scope, Scope::TenantOnly);
+        assert_eq!(consent.expires_at.as_deref(), Some("2027-01-01T00:00:00Z"));
+
+        assert!(shared
+            .permits_at(Use::Training, "2026-12-31T00:00:00.000Z")
+            .is_ok());
+        let why = shared
+            .permits_at(Use::Training, "2027-01-01T00:00:00.000Z")
+            .unwrap_err();
+        assert!(why.contains("expired"), "{why}");
+        assert!(licence
+            .permits_at(Use::Training, "2999-01-01T00:00:00.000Z")
+            .is_ok());
     }
 }
