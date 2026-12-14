@@ -607,7 +607,7 @@ fn a_correction_whose_action_follows_what_the_agent_saw_is_given_to_a_writer_of_
 
 #[test]
 fn a_written_reason_is_the_words_of_its_action_and_a_refused_one_is_listed() {
-    let reason = "The listing shows mode-b, so the password is the name in upper case.";
+    let reason = "I see mode-b, so the password is the name in upper case.";
     let repo = repo();
     repo.write("sessions/e.json", &corrected_by_a_rule("e"));
     repo.write("sessions/f.json", &corrected_by_a_rule("f"));
@@ -620,12 +620,15 @@ fn a_written_reason_is_the_words_of_its_action_and_a_refused_one_is_listed() {
     repo.write("sessions/e.requests.jsonl", &format!("{request}\n"));
     repo.write(
         "reasons/e-4/output.json",
-        &json!({"reasons": [{"step": 4, "reason": reason}]}).to_string(),
+        &json!({"reasons": [{"step": 4, "seen": "mode-b",
+                             "rule": "the password is the name in upper case"}]})
+        .to_string(),
     );
     repo.write(
         "reasons/f-3/output.json",
-        &json!({"reasons": [{"step": 3, "reason": "The user told me mode-b means upper case."}]})
-            .to_string(),
+        &json!({"reasons": [{"step": 3, "seen": "mode-b",
+                             "rule": "the user told me to use upper case"}]})
+        .to_string(),
     );
     let dir = run(&repo, REASONED);
     let train = jsonl(&dir.path().join("train/train.jsonl"));
@@ -648,8 +651,7 @@ fn a_written_reason_is_the_words_of_its_action_and_a_refused_one_is_listed() {
     // Written again with another reason, it is another dataset.
     repo.write(
         "reasons/e-4/output.json",
-        &json!({"reasons": [{"step": 4, "reason": "There is a mode-b file, so upper case."}]})
-            .to_string(),
+        &json!({"reasons": [{"step": 4, "seen": "mode-b", "rule": "upper case"}]}).to_string(),
     );
     let again = run(&repo, REASONED);
     assert_ne!(

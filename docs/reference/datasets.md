@@ -232,15 +232,17 @@ there. A log that cannot be read leaves its session out as `request_log_unreadab
   why, and a learner shown a few such records learns the actions without their condition. `sessions.corrections` gives
   each such correction as an item (`correction.md`: the request, what the person said, the steps the agent then took
   with their results, the steps to explain marked: every tool call of the answer that follows a result of the answer);
-  an `agent` stage over it with `std:prompts/reasons@1.md` and `std:schemas/reasons@1.json` writes one sentence a marked
-  step; and `dataset.sessions` given that stage's product makes each sentence the words of its action, supervised with
-  it. A reason is refused, and its action left as it happened, when it is empty (`reason_empty`), longer than 60 words
-  (`reason_too_long`), leans on the person or on having been told (`reason_names_the_correction`), holds an argument of
-  its action word for word (`reason_repeats_the_action`), names a step that has none
-  (`reason_not_a_decided_step`), or names no word of the results the agent saw before the step that the request had not
-  already said (`reason_names_nothing_seen`: a reason that says only "I see the file" states the rule without its
-  condition); each is listed among the exclusions. Whether a reason is true of its session is not decided, so the
-  candidate trained on it is measured like any other.
+  an `agent` stage over it with `std:prompts/reasons@1.md` and `std:schemas/reasons@1.json` writes, a marked step, what
+  the agent saw that decides it (`seen`) and the rule that then applies (`rule`); and `dataset.sessions` given that
+  stage's product says the two in one form before the action ("I see SEEN, so RULE."), supervised with it. The form is
+  fixed because reasons worded differently teach the wording: a learner shown a few names what it sees correctly and
+  then finishes the sentence with another rule's words. A reason is refused, and its action left as it happened, when
+  what it says was seen is in no result before the step word for word, or the request already said it
+  (`reason_names_nothing_seen`), when its rule is empty (`reason_empty`), leans on the person or on having been told
+  (`reason_names_the_correction`) or holds an argument of its action word for word (`reason_repeats_the_action`), when
+  the sentence is longer than 60 words (`reason_too_long`) or it names a step that has none
+  (`reason_not_a_decided_step`); each is listed among the exclusions. What was seen is checked against the session;
+  whether the rule is the true one is not decided, so the candidate trained on it is measured like any other.
 
   ```yaml
   - { id: corrected, uses: sessions.corrections, inputs: { sessions: $inputs.sessions } }

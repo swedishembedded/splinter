@@ -281,13 +281,11 @@ pub enum ReasonRefused {
     NamesTheCorrection,
     /// It holds an argument of the action it explains, word for word.
     RepeatsTheAction,
-    /// It names nothing the agent saw in the results before the step that
-    /// the request had not already said.
+    /// What it says was seen is in no result before the step, word for
+    /// word, or the request had already said it.
     NamesNothingSeen,
 }
 
-/// A word of a result at least this long can be what a reason names.
-const SEEN_WORD_CHARS: usize = 3;
 /// The most words a stated reason has.
 pub const REASON_WORDS: usize = 60;
 /// An argument of the action at least this long, found in a reason, is the
@@ -307,43 +305,52 @@ const LEANS_ON_THE_PERSON: [&str; 10] = [
     "corrected me",
 ];
 
-/// Make `reason` the words of step `step` of a counterfactual
-/// `conversation`: what the agent saw that decides the action, and the rule
-/// that then applies, said before it acts. A person's correction often says
-/// when a rule applies; the conversation that should have happened leaves
-/// the correction out, so without these words the learner is shown which
-/// action followed and never why, and learns the action without its
+/// A reason as it is given: what the agent saw that decides an action, and
+/// the rule that then applies. The two are given apart and said in one form
+/// ("I see SEEN, so RULE."): reasons that say the same kind of thing in
+/// different shapes teach the shape, and a learner shown a few of them ties
+/// the rule to the wording instead of to what was seen.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Stated<'a> {
+    /// What was seen, word for word as a result before the step shows it.
+    pub seen: &'a str,
+    /// The rule that then applies, in full.
+    pub rule: &'a str,
+}
+
+/// Make `stated` the words of step `step` of a counterfactual
+/// `conversation`, said before the agent acts. A person's correction often
+/// says when a rule applies; the conversation that should have happened
+/// leaves the correction out, so without these words the learner is shown
+/// which action followed and never why, and learns the action without its
 /// condition.
 ///
 /// # Errors
 /// The reason is refused and the conversation is unchanged
-/// ([`ReasonRefused`]). The checks do not decide whether a reason is true of
-/// the session, only that it has the form of one and names something the
-/// agent saw.
+/// ([`ReasonRefused`]). What is seen is checked against the session; whether
+/// the rule is the true one is not decided here.
 pub fn state_reason(
     conversation: &mut Trajectory,
     step: u64,
-    reason: &str,
+    stated: &Stated<'_>,
 ) -> Result<(), ReasonRefused> {
     if !decided_steps(conversation).contains(&step) {
         return Err(ReasonRefused::NotADecidedStep);
     }
-    let reason = reason.trim();
-    if reason.is_empty() {
+    let (seen, rule) = (stated.seen.trim(), stated.rule.trim().trim_end_matches('.'));
+    if rule.is_empty() {
         return Err(ReasonRefused::Empty);
     }
+    if !was_seen_before(conversation, step, seen) {
+        return Err(ReasonRefused::NamesNothingSeen);
+    }
+    let reason = format!("I see {seen}, so {rule}.");
     if reason.split_whitespace().count() > REASON_WORDS {
         return Err(ReasonRefused::TooLong);
     }
-    let lowered = reason.to_lowercase();
+    let lowered = rule.to_lowercase();
     if LEANS_ON_THE_PERSON.iter().any(|w| lowered.contains(w)) {
         return Err(ReasonRefused::NamesTheCorrection);
-    }
-    if !seen_before(conversation, step)
-        .iter()
-        .any(|word| reason.contains(word.as_str()))
-    {
-        return Err(ReasonRefused::NamesNothingSeen);
     }
     let Some(target) = conversation.steps.iter_mut().find(|s| s.step_id == step) else {
         return Err(ReasonRefused::NotADecidedStep);
@@ -353,49 +360,38 @@ pub fn state_reason(
         strings(&call.arguments, &mut texts);
         texts
             .iter()
-            .any(|t| t.len() >= REPEATED_ARGUMENT_CHARS && reason.contains(t.as_str()))
+            .any(|t| t.len() >= REPEATED_ARGUMENT_CHARS && rule.contains(t.as_str()))
     });
     if repeats {
         return Err(ReasonRefused::RepeatsTheAction);
     }
-    target.message = reason.to_owned().into();
+    target.message = reason.into();
     Ok(())
 }
 
-/// The words of the results the agent saw before `step` in the corrected
-/// answer of `conversation` that its request does not hold: what an action
-/// can be decided by. A word is cut at blanks, the punctuation around it
-/// dropped, and holds a letter.
-fn seen_before(conversation: &Trajectory, step: u64) -> Vec<String> {
+/// Whether `seen` is in a result the agent saw before `step` in the
+/// corrected answer of `conversation`, word for word, and is not something
+/// its request had already said: what an action can be decided by.
+fn was_seen_before(conversation: &Trajectory, step: u64, seen: &str) -> bool {
+    if seen.is_empty() {
+        return false;
+    }
     let answer = || {
         conversation
             .steps
             .iter()
             .filter(|s| !s.is_excluded_from_sft())
     };
-    let request: String = answer()
+    let requested = answer()
         .filter(|s| s.source == StepOrigin::User)
         .filter_map(|s| s.message.as_text())
-        .collect::<Vec<_>>()
-        .join("\n");
-    let mut words = Vec::new();
-    for earlier in answer().take_while(|s| s.step_id != step) {
-        for result in earlier.observation.iter().flat_map(|o| &o.results) {
-            let Some(text) = result.content.as_ref().and_then(|c| c.as_text()) else {
-                continue;
-            };
-            for word in text.split_whitespace() {
-                let word = word.trim_matches(|c: char| !c.is_alphanumeric());
-                if word.chars().count() >= SEEN_WORD_CHARS
-                    && word.chars().any(char::is_alphabetic)
-                    && !request.contains(word)
-                {
-                    words.push(word.to_owned());
-                }
-            }
-        }
-    }
-    words
+        .any(|text| text.contains(seen));
+    let shown = answer()
+        .take_while(|s| s.step_id != step)
+        .flat_map(|s| s.observation.iter().flat_map(|o| &o.results))
+        .filter_map(|r| r.content.as_ref().and_then(|c| c.as_text()))
+        .any(|text| text.contains(seen));
+    shown && !requested
 }
 
 /// Every string in `value`.

@@ -461,10 +461,16 @@ fn a_correction_that_worked_keeps_what_the_person_said_for_whoever_explains_it()
 
 #[test]
 fn a_stated_reason_becomes_the_words_of_the_action_it_explains() {
-    use splinter_data::observed::{corrections, state_reason};
+    use splinter_data::observed::{corrections, state_reason, Stated};
     let mut conversation = corrections(&corrected_by_a_rule()).remove(0).conversation;
-    let reason = "The listing shows mode-b, so the password is the name in upper case.";
-    state_reason(&mut conversation, 3, reason).unwrap();
+    // What was seen and the rule are given apart and said in one form, so
+    // every reason of a dataset reads alike and only the two parts differ.
+    let stated = Stated {
+        seen: "mode-b",
+        rule: "the password is the name in upper case.",
+    };
+    state_reason(&mut conversation, 3, &stated).unwrap();
+    let reason = "I see mode-b, so the password is the name in upper case.";
     assert_eq!(
         texts(&conversation),
         ["Open the vault file", "", reason, "Opened."]
@@ -479,44 +485,42 @@ fn a_stated_reason_becomes_the_words_of_the_action_it_explains() {
 
 #[test]
 fn a_reason_that_is_not_the_agents_own_knowledge_of_what_it_saw_is_refused() {
-    use splinter_data::observed::{corrections, state_reason, ReasonRefused};
+    use splinter_data::observed::{corrections, state_reason, ReasonRefused, Stated};
     let conversation = corrections(&corrected_by_a_rule()).remove(0).conversation;
-    let refused = |step: u64, reason: &str| {
+    let refused = |step: u64, seen: &str, rule: &str| {
         let mut changed = conversation.clone();
-        let why = state_reason(&mut changed, step, reason).unwrap_err();
+        let why = state_reason(&mut changed, step, &Stated { seen, rule }).unwrap_err();
         assert_eq!(changed, conversation, "a refused reason changes nothing");
         why
     };
+    let rule = "the name goes in upper case";
     // Only an action that follows something the agent saw has a reason.
-    assert_eq!(
-        refused(2, "I list the directory."),
-        ReasonRefused::NotADecidedStep
-    );
-    assert_eq!(refused(4, "It is open."), ReasonRefused::NotADecidedStep);
-    assert_eq!(refused(3, "  "), ReasonRefused::Empty);
+    assert_eq!(refused(2, "mode-b", rule), ReasonRefused::NotADecidedStep);
+    assert_eq!(refused(4, "mode-b", rule), ReasonRefused::NotADecidedStep);
+    assert_eq!(refused(3, "mode-b", "  "), ReasonRefused::Empty);
+    // What decides the action is something the agent saw, word for word, and
+    // had not been given: the request already named the vault, the listing
+    // never showed a mode-a, and a result that only comes later decides nothing.
+    for seen in ["vault", "mode-a", "opened", " "] {
+        assert_eq!(
+            refused(3, seen, rule),
+            ReasonRefused::NamesNothingSeen,
+            "{seen}"
+        );
+    }
     // The lesson is to know it unasked: words that lean on the person teach
     // waiting to be told.
     assert_eq!(
-        refused(3, "The user told me mode-b means upper case."),
+        refused(3, "mode-b", "the user told me to use upper case"),
         ReasonRefused::NamesTheCorrection
     );
-    // The action is already there; a reason that spells it out adds nothing.
+    // The action is already there; a rule that spells it out adds nothing.
     assert_eq!(
-        refused(
-            3,
-            "I see mode-b so I run open --password-in-upper-case vault."
-        ),
+        refused(3, "mode-b", "I run open --password-in-upper-case vault"),
         ReasonRefused::RepeatsTheAction
     );
-    assert_eq!(refused(3, &"word ".repeat(61)), ReasonRefused::TooLong);
-    // What decides the action is something the agent saw and had not been
-    // given: a reason that names only what the request already said states
-    // the rule without its condition.
     assert_eq!(
-        refused(
-            3,
-            "I see the vault in the listing, so the name goes in upper case."
-        ),
-        ReasonRefused::NamesNothingSeen
+        refused(3, "mode-b", &"word ".repeat(61)),
+        ReasonRefused::TooLong
     );
 }

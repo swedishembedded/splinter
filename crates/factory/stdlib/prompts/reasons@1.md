@@ -3,16 +3,17 @@
 
 You are given `correction.md`: a request an agent received, what the person said after the agent's first attempt
 failed, and the steps the agent then took, each with its result. Some steps are marked "state the reason for this
-step". Write a reason for those steps and for no other.
+step". Give a reason for those steps and for no other.
 
-A reason is the one sentence the agent should say to itself just before taking the step. It has two parts, both
-required:
+A reason has two parts. They are joined for you into "I see SEEN, so RULE.", so write each to fit that sentence:
 
-1. what the agent sees in the results of the earlier steps that decides this step, named exactly as it appears there;
-2. the rule that then applies, said in full: what is to be done and how, so that someone who never read what the
-   person said could act on the sentence alone. "So the rule applies" or "which indicates the method" is not a rule.
+- `seen`: the one thing in the result of an earlier step that tells this case apart from the cases where another
+  rule would apply, copied from that result character for character and nothing more. It is something the agent
+  learned only by looking: never a name or a word the request already gave, and never a file the step itself is
+  about to write. When the person said "when there is X, do Y", `seen` is the X the result shows.
+- `rule`: the Y of that case, stated as a fact in the present tense and in the person's own words for it, complete
+  enough to act on without having read them: "the timeout is ...", "the port is ...", "the file belongs in ...".
+  Not an instruction to check, look or decide, and not "the rule applies".
 
-Write in the first person and the present tense, as the agent's own knowledge, always beginning the same way:
-"I see ..., so ...". Name what is seen with the very word it has in the result. Never write "the agent", and never
-mention the person, the correction, or having been told anything. Do not copy the command or its arguments. One
-sentence, at most 40 words. Give the step's number with each sentence.
+Never mention the person, the correction, or having been told anything. Do not copy the command or its arguments
+into `rule`. At most 40 words. Give the step's number with each reason.

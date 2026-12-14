@@ -19,7 +19,7 @@
 //! holds `correction.md`: the request, what the person said, and the steps
 //! the agent then took with their results, the steps a reason can be stated
 //! for named ([`splinter_data::observed::decided_steps`]). An `agent` stage
-//! over the collection writes `{ reasons: [{ step, reason }] }` per item
+//! over the collection writes `{ reasons: [{ step, seen, rule }] }` per item
 //! (`std:prompts/reasons@1.md`, `std:schemas/reasons@1.json`), and
 //! `dataset.sessions` given that stage's product as `reasons` makes each
 //! reason the words of its action ([`state_reasons`]), after the checks of
@@ -36,7 +36,7 @@ use serde_json::Value;
 use splinter_core::factory::execution::Isolation;
 use splinter_core::factory::items::{Item, ItemIndex, ITEMS_FILE};
 use splinter_core::factory::operation::{ArtifactKind, OperationDescriptor, Port, Reproducibility};
-use splinter_data::observed::{corrections, decided_steps, state_reason, ReasonRefused};
+use splinter_data::observed::{corrections, decided_steps, state_reason, ReasonRefused, Stated};
 
 use crate::execute::{Call, Execute, Outcome};
 use crate::registry::{params, Contract, OperationSpec};
@@ -70,7 +70,7 @@ impl OperationSpec for Corrections {
     fn descriptor(&self) -> OperationDescriptor {
         Contract {
             name: CORRECTIONS,
-            revision: 3,
+            revision: 4,
             summary: "the corrections of recorded sessions whose answer acted on what the agent \
                       saw, for a writer of the reasons",
             inputs: vec![Port::new("sessions", ArtifactKind::Files)],
@@ -92,7 +92,7 @@ impl OperationSpec for Corrections {
 
 impl Execute for Corrections {
     fn implementation(&self) -> String {
-        format!("{CORRECTIONS} 3")
+        format!("{CORRECTIONS} 4")
     }
 
     fn execute(&self, call: &Call<'_>) -> Result<Outcome, String> {
@@ -191,11 +191,12 @@ fn shown(conversation: &Trajectory, said: &str, decided: &[u64]) -> String {
     out
 }
 
-/// One reason a writer gave.
+/// One reason a writer gave: what the agent saw and the rule that applies.
 #[derive(Deserialize)]
 struct Written {
     step: u64,
-    reason: String,
+    seen: String,
+    rule: String,
 }
 
 /// What a writer left for one correction.
@@ -222,7 +223,11 @@ pub fn state_reasons(
     written
         .iter()
         .filter_map(|w| {
-            state_reason(conversation, w.step, &w.reason)
+            let stated = Stated {
+                seen: &w.seen,
+                rule: &w.rule,
+            };
+            state_reason(conversation, w.step, &stated)
                 .err()
                 .map(|why| (w.step, why))
         })

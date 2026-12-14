@@ -8,9 +8,10 @@
         "type": "object",
         "properties": {
           "step": { "type": "integer", "minimum": 1 },
-          "reason": { "type": "string", "minLength": 8, "maxLength": 600 }
+          "seen": { "type": "string", "minLength": 1, "maxLength": 200 },
+          "rule": { "type": "string", "minLength": 8, "maxLength": 600 }
         },
-        "required": ["step", "reason"],
+        "required": ["step", "seen", "rule"],
         "additionalProperties": false
       }
     }
