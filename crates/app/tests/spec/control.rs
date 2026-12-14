@@ -299,6 +299,16 @@ fn a_sealed_stage_is_neither_reviewed_nor_played_and_only_an_interactive_one_is_
 }
 
 #[test]
+fn a_trials_actions_are_enabled_by_its_stage_as_the_run_lists_it() {
+    // The trials view reads the run's stages, so a trial's actions know
+    // whether its stage is sealed or interactive.
+    let s = on_trials(false, true, Verdict::Complete);
+    assert!(s
+        .subscribed()
+        .contains(&splinter_app::Subscription::Stages(run_id())));
+}
+
+#[test]
 fn review_decisions_name_the_trial_or_its_task_and_a_note_is_typed() {
     let mut s = on_trials(false, false, Verdict::Complete);
     let trial = match s.selected(Pane::Trials) {

@@ -116,6 +116,9 @@ pub fn subscriptions(state: &State, model: &Model) -> BTreeSet<Subscription> {
         }
         if let (View::Trials | View::Conversation, Some(stage)) = (loc.view, &loc.stage) {
             wanted.insert(Subscription::Trials(run.clone(), stage.clone()));
+            // A trial's actions are enabled by its stage: sealed or
+            // interactive.
+            wanted.insert(Subscription::Stages(run.clone()));
         }
         if loc.view == View::Training {
             // The stages name the training stage shown when none is chosen.
