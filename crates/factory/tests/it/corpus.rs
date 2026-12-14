@@ -96,7 +96,7 @@ stages:
   - id: corpus
     uses: source.prepare
     inputs: { documents: $inputs.docs }
-    with: { usage_policy: noncommercial, min_chars: 20 }
+    with: { usage_policy: noncommercial, min_chars: 20, redact: true }
   - id: train
     uses: source.split
     inputs: { corpus: $stages.corpus.corpus }
@@ -308,6 +308,25 @@ fn sides(run: &Path) -> BTreeMap<String, &'static str> {
 }
 
 #[test]
+fn a_document_is_stored_as_written_unless_secrets_are_asked_to_be_removed() {
+    let repo = Repo::new();
+    fixture(&repo);
+    let (dir, ran) = run(&repo, &PREPARED.replace(", redact: true", ""), None);
+    ran.unwrap();
+    let documents = records(dir.path(), "corpus");
+    let valve = &documents["manuals/valve.md"];
+    let stored = std::fs::read_to_string(
+        dir.path()
+            .join("corpus")
+            .join(valve["id"].as_str().unwrap())
+            .join("text.md"),
+    )
+    .unwrap();
+    assert!(stored.contains("hunter2hunter2"), "{stored}");
+    assert!(!stored.contains("[REDACTED"), "{stored}");
+}
+
+#[test]
 fn whole_families_are_partitioned_and_a_new_document_moves_no_other() {
     let repo = Repo::new();
     fixture(&repo);
@@ -418,7 +437,7 @@ stages:
   - id: corpus
     uses: source.prepare
     inputs: {{ documents: $inputs.docs }}
-    with: {{ usage_policy: noncommercial, min_chars: 20 }}
+    with: {{ usage_policy: noncommercial, min_chars: 20, redact: true }}
   - {{ id: sections, uses: source.ingest, inputs: {{ documents: {documents} }} }}
   - id: tasks
     uses: task.generate

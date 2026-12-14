@@ -140,7 +140,7 @@ new products.
 
 | Workflow | What it makes |
 |---|---|
-| `corpus.prepare@1` | documents read once, scrubbed of credentials, counted once, grouped into families of near-duplicates, labelled with their terms, and partitioned by family into `train`, `validation` and `transfer` sides (the same seed gives every family the same side whatever else is in the corpus, and a family is never on two sides) |
+| `corpus.prepare@1` | documents read once, scrubbed of credentials when `redact: true`, counted once, grouped into families of near-duplicates, labelled with their terms, and partitioned by family into `train`, `validation` and `transfer` sides (the same seed gives every family the same side whatever else is in the corpus, and a family is never on two sides) |
 | `knowledge.tasks@1` | tasks proposed from each document in a stage of its own (a changed document regenerates alone), admitted only when the evidence they quote is in the document verbatim, and split into the practice a model learns from and the exam it is measured on |
 | `knowledge.experience@1` | the student's closed-book answers (graded by code), the teacher's answers to every task shown its evidence (graded by code), the judge's calibration against both, and the teacher's answers to the tasks only a judge can grade |
 | `knowledge.datasets@1` | the supervised dataset (the teacher's verified answers; the student is shown the instruction alone), the continued-pretraining dataset (the documents themselves, cut at section boundaries into records that fit `max_block`), with `practice` the preference and policy-gradient datasets of the student's own passes and fails, and portable exports of the first two |

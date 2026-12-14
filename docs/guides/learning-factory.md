@@ -380,7 +380,7 @@ computes the same graph on every later build.
 | `std:practice.outcome-first@1` | practice from documentation for an environment whose state is files: outcomes proposed, proven reachable by the teacher, asked for last (below) |
 | `std:learning.generation@1` | one later generation of a loop: new practice authored by the workflow given, attempted by the champion and the teacher; the teacher's attempts the new dataset, the champion's replay beside every earlier dataset; the candidate continues the champion and is measured against it (the release and the retention measurements on earlier generations are the caller's) |
 | `std:learning.documents@1` | the one command from documents to datasets, exports and a trained, measured, released candidate; the five below, composed (see [Learn from documents](documents.md)) |
-| `std:corpus.prepare@1` | documents scrubbed, deduplicated into families, labelled with their terms and partitioned by family into `train`, `validation` and `transfer` sides |
+| `std:corpus.prepare@1` | documents deduplicated into families, labelled with their terms and partitioned by family into `train`, `validation` and `transfer` sides |
 | `std:knowledge.tasks@1` | closed-book tasks generated from each document in a stage of its own, flattened, and split into practice and exam |
 | `std:knowledge.experience@1` | the student's closed-book answers, the teacher's answers shown the evidence and graded by code, the judge's calibration against both, and the teacher's answers again where only the judge can grade |
 | `std:knowledge.datasets@1` | the supervised, continued-pretraining, preference and policy-gradient datasets and the portable exports |
@@ -858,8 +858,10 @@ many secrets of each kind were removed), and `corpus.json` at the root
 (`splinter.corpus/1`: the documents, the families, what was left out and why,
 the secrets removed in all). It takes `text_field`, `usage_policy` (the label of
 a document that states none; `unknown` when absent, which trains and is carried
-so a release stays restricted) and `min_chars` (1 when absent). Secrets are
-removed from every text; a document whose terms forbid
+so a release stays restricted), `min_chars` (1 when absent) and `redact`. With
+`redact: true` the secrets recognised in a text are removed and counted; it is
+off unless asked for, since the filter recognises shapes and ordinary words
+have one too. A document whose terms forbid
 training, one that is not text and one shorter than `min_chars` are left out and
 listed with the reason; a text that is another's exact copy is collapsed into
 the first path in order; texts that print one text more than once, in part or in

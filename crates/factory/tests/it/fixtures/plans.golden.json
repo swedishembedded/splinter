@@ -3139,6 +3139,11 @@
               "minimum": 0,
               "type": "integer"
             },
+            "redact": {
+              "default": false,
+              "description": "Remove the secrets recognised in the documents before they are\nstored ([`splinter_knowledge::redact`]). Off unless asked for: the\nfilter recognises shapes, and ordinary words have one too.",
+              "type": "boolean"
+            },
             "text_field": {
               "default": "text",
               "description": "The field of a JSON or JSON Lines record that holds its text.",
@@ -3161,12 +3166,12 @@
           "type": "object"
         },
         "reproducibility": "deterministic",
-        "revision": 1,
+        "revision": 2,
         "schema": "splinter.operation/1",
         "summary": "documents scrubbed, counted once, grouped into families and labelled with their terms"
       },
       "traits": {
-        "computes": "source.prepare 1",
+        "computes": "source.prepare 2",
         "may_halt": false,
         "sends_document_text": false
       }
@@ -4717,7 +4722,7 @@
           "depends_on": [],
           "key": "learn.corpus.prepared",
           "operation": "source.prepare",
-          "revision": 1,
+          "revision": 2,
           "work": "source.prepare once"
         },
         {

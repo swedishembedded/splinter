@@ -14,8 +14,8 @@
 //!   ([`splinter_knowledge::corpus`]) and makes a prepared corpus
 //!   ([`splinter_core::factory::corpus`]): a document whose terms forbid
 //!   training is left out and listed with that reason, as is one that is
-//!   not text or has fewer than `min_chars` characters; secrets are removed
-//!   from every text and counted; a text that is another's exact copy is
+//!   not text or has fewer than `min_chars` characters; with `redact: true`
+//!   secrets are removed from every text and counted; a text that is another's exact copy is
 //!   collapsed into it (the copy's path is kept); texts that print one text
 //!   more than once are one family. One item per document holds its text and
 //!   its record. A document that states no usage policy takes the
@@ -82,6 +82,11 @@ pub struct PrepareParams {
     /// counted) a document may have.
     #[serde(default = "one")]
     pub min_chars: usize,
+    /// Remove the secrets recognised in the documents before they are
+    /// stored ([`splinter_knowledge::redact`]). Off unless asked for: the
+    /// filter recognises shapes, and ordinary words have one too.
+    #[serde(default)]
+    pub redact: bool,
 }
 
 /// A side of a partition.
@@ -149,7 +154,7 @@ impl OperationSpec for Prepare {
         documents.many = true;
         Contract {
             name: PREPARE,
-            revision: 1,
+            revision: 2,
             summary:
                 "documents scrubbed, counted once, grouped into families and labelled with their \
                 terms",
@@ -281,7 +286,11 @@ fn admit(
             .metadata
             .training
             .unwrap_or_else(|| policy.terms("").training);
-        let (text, redactions) = scrub(&document.text);
+        let (text, redactions) = if p.redact {
+            scrub(&document.text)
+        } else {
+            (document.text.clone(), BTreeMap::new())
+        };
         scrubbed.push((document, policy, training, text, redactions));
     }
     // A prohibition binds the text and every text of its family (a near
@@ -435,7 +444,7 @@ fn write_corpus(
 
 impl Execute for Prepare {
     fn implementation(&self) -> String {
-        format!("{PREPARE} 1")
+        format!("{PREPARE} 2")
     }
 
     fn execute(&self, call: &Call<'_>) -> Result<Outcome, String> {
