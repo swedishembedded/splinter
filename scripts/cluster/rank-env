@@ -30,7 +30,7 @@ while [ "$#" -gt 0 ]; do
     case "$1" in
         --env)
             file=${2:?--env needs a file}
-            [ -r "$file" ] || { echo "rank-env: cannot read $file" >&2; exit 2; }
+            [ -f "$file" ] && [ -r "$file" ] || { echo "rank-env: cannot read $file as a file" >&2; exit 2; }
             # shellcheck disable=SC1090 # the site's file, named by the caller
             . "$file"
             shift 2 ;;

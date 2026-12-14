@@ -70,7 +70,10 @@ class RankEnv(unittest.TestCase):
     def test_a_bad_card_or_missing_command_is_refused(self):
         self.assertEqual(run(["--card", "x", "--", "true"]).returncode, 2)
         self.assertEqual(run(["--card", "0"]).returncode, 2)
-        self.assertEqual(run(["--env", "/nonexistent", "--", "true"]).returncode, 2)
+        with tempfile.TemporaryDirectory() as d:
+            self.assertEqual(run(["--env", str(Path(d) / "absent.sh"), "--", "true"]).returncode, 2)
+            # A directory is not a file of settings to source.
+            self.assertEqual(run(["--env", d, "--", "true"]).returncode, 2)
 
 
 if __name__ == "__main__":
