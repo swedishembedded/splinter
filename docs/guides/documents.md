@@ -260,7 +260,7 @@ for work outside a run:
 | Stage | Command or operation | Reads | Writes |
 |---|---|---|---|
 | sources | `source add` | a file, a directory, a command's run | a source |
-| sessions | `session add` | ATIF files of a person's sessions with an agent | session sources, secrets removed |
+| sessions | `session add` | ATIF files of a person's sessions with an agent | session sources (secrets removed with `--redact`) |
 | claims | `claims extract` | session sources | a claim set: what a model proposes the person taught, with their exact words |
 | gates | `claims gate` | a claim set | the ledger: every proposal admitted, refused (with the reason), or superseding earlier claims |
 | absorb | `absorb` | a person's sessions with an agent | the above for sessions, then kits of records per claim, a candidate trained again from the base and a release the declared count gate opens |

@@ -16,7 +16,7 @@ use serde_json::{json, Value};
 use splinter_core::clock::FixedClock;
 use splinter_core::digest::{canonical_json, Digest};
 use splinter_core::source::Origin;
-use splinter_knowledge::capture::{capture_session, SessionRefusal, PASS_THROUGH_RECORDS};
+use splinter_knowledge::capture::{capture_session, Secrets, SessionRefusal, PASS_THROUGH_RECORDS};
 
 fn clock() -> FixedClock {
     FixedClock::new("2026-10-15T08:00:00.000Z")
@@ -39,7 +39,7 @@ fn raw(value: &Value) -> anyhow::Result<Vec<u8>> {
 }
 
 fn session_origin(value: &Value) -> anyhow::Result<Origin> {
-    Ok(capture_session(&raw(value)?, &clock())?
+    Ok(capture_session(&raw(value)?, &clock(), Secrets::Removed)?
         .source()
         .origin
         .clone())
@@ -49,7 +49,7 @@ fn session_origin(value: &Value) -> anyhow::Result<Origin> {
 fn an_unknown_step_key_is_refused_by_name() -> anyhow::Result<()> {
     let mut value = session();
     value["steps"][1]["mystery"] = json!(true);
-    let refused = capture_session(&raw(&value)?, &clock()).err();
+    let refused = capture_session(&raw(&value)?, &clock(), Secrets::Removed).err();
     assert!(
         matches!(&refused, Some(SessionRefusal::UnknownKey { path }) if path == "steps[1].mystery"),
         "{refused:?}"
@@ -58,7 +58,7 @@ fn an_unknown_step_key_is_refused_by_name() -> anyhow::Result<()> {
     let mut nested = session();
     nested["steps"][1]["tool_calls"] =
         json!([{"tool_call_id": "c1", "function_name": "shell", "arguments": {}, "stray": 1}]);
-    let refused = capture_session(&raw(&nested)?, &clock()).err();
+    let refused = capture_session(&raw(&nested)?, &clock(), Secrets::Removed).err();
     assert!(
         matches!(&refused, Some(SessionRefusal::UnknownKey { path }) if path == "steps[1].tool_calls[0].stray"),
         "{refused:?}"
@@ -68,14 +68,14 @@ fn an_unknown_step_key_is_refused_by_name() -> anyhow::Result<()> {
     let mut free = session();
     free["extra"] = json!({"anything": {"goes": 1}});
     free["steps"][1]["extra"] = json!({"anything": 2});
-    capture_session(&raw(&free)?, &clock())?;
+    capture_session(&raw(&free)?, &clock(), Secrets::Removed)?;
     Ok(())
 }
 
 #[test]
 fn the_source_bytes_digest_is_recorded() -> anyhow::Result<()> {
     let bytes = raw(&session())?;
-    let captured = capture_session(&bytes, &clock())?;
+    let captured = capture_session(&bytes, &clock(), Secrets::Removed)?;
     let Origin::Session { source_sha256, .. } = &captured.source().origin else {
         anyhow::bail!("not a session origin");
     };
@@ -83,7 +83,7 @@ fn the_source_bytes_digest_is_recorded() -> anyhow::Result<()> {
 
     let reformatted = serde_json::to_vec_pretty(&session())?;
     assert_ne!(reformatted, bytes);
-    let other = capture_session(&reformatted, &clock())?;
+    let other = capture_session(&reformatted, &clock(), Secrets::Removed)?;
     assert_ne!(
         other.source().id,
         captured.source().id,
@@ -120,7 +120,7 @@ fn gate_and_memory_records_survive_import() -> anyhow::Result<()> {
         "sven": {"gate": gate, "memory": memory, "other": {"kept": "in the trajectory only"}}
     });
 
-    let captured = capture_session(&raw(&value)?, &clock())?;
+    let captured = capture_session(&raw(&value)?, &clock(), Secrets::Removed)?;
     let Origin::Session { extra_records, .. } = &captured.source().origin else {
         anyhow::bail!("not a session origin");
     };

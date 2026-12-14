@@ -14,6 +14,7 @@ fn request(paths: &[std::path::PathBuf]) -> IntakeRequest<'_> {
     IntakeRequest {
         paths,
         max_bytes: DEFAULT_MAX_SESSION_BYTES,
+        redact: true,
     }
 }
 
@@ -89,7 +90,31 @@ fn nothing_to_take_is_refused() -> Outcome {
 }
 
 #[test]
-fn a_secret_pasted_in_a_session_is_not_stored() -> Outcome {
+fn a_session_is_stored_as_it_was_said_unless_secrets_are_asked_to_be_removed() -> Outcome {
+    let w = world(|_| String::new())?;
+    let path = w.write("secret.atif.json", &with_secret())?;
+    let paths = [path];
+    let report = intake(
+        &w.ctx,
+        &IntakeRequest {
+            redact: false,
+            ..request(&paths)
+        },
+    )?;
+    assert_eq!(report.redactions, 0);
+    let store = w.ctx.sources();
+    let source = store.get_source(&report.sessions[0].source)?;
+    let mut kept = false;
+    for part in &source.parts {
+        let text = String::from_utf8_lossy(&store.read_blob(&part.content)?).into_owned();
+        kept |= text.contains(API_KEY);
+    }
+    assert!(kept, "the session is stored as written");
+    Ok(())
+}
+
+#[test]
+fn a_secret_pasted_in_a_session_is_not_stored_when_removal_is_asked_for() -> Outcome {
     let w = world(|_| String::new())?;
     let path = w.write("secret.atif.json", &with_secret())?;
     let paths = [path];

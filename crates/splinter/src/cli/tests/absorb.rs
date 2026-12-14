@@ -10,13 +10,21 @@ use splinter_sdk::vocabulary::model_ref::ModelRef;
 
 #[test]
 fn sessions_and_claims_are_one_stage_per_command() {
-    let Command::Session(SessionCommand::Add { paths, max_bytes }) =
-        command(&["session", "add", "a.atif.json", "dir"])
+    let Command::Session(SessionCommand::Add {
+        paths,
+        max_bytes,
+        redact,
+    }) = command(&["session", "add", "a.atif.json", "dir"])
     else {
         panic!("session add");
     };
     assert_eq!(paths.len(), 2);
     assert_eq!(max_bytes, splinter_sdk::sessions::DEFAULT_MAX_SESSION_BYTES);
+    assert!(!redact, "secrets are removed only when asked");
+    assert!(matches!(
+        command(&["session", "add", "a.atif.json", "--redact"]),
+        Command::Session(SessionCommand::Add { redact: true, .. })
+    ));
     assert!(parse(&["session", "add"]).is_err(), "a path is required");
 
     let Command::Claims(ClaimsCommand::Extract {

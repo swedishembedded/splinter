@@ -18,7 +18,7 @@ use atif::{
 use serde_json::json;
 use splinter_core::clock::FixedClock;
 use splinter_core::source::Origin;
-use splinter_knowledge::capture::{capture_session, SessionRefusal};
+use splinter_knowledge::capture::{capture_session, Secrets, SessionRefusal};
 use splinter_knowledge::session::{part_name, Role, SessionView};
 use splinter_store::sources::SourceStore;
 use splinter_store::workspace::Workspace;
@@ -86,10 +86,10 @@ fn a_valid_session_is_recorded_once_and_its_steps_are_addressable() -> anyhow::R
     let (store, dir) = store()?;
     let raw = bytes(&correction_session())?;
 
-    let first = capture_session(&raw, &clock())?;
+    let first = capture_session(&raw, &clock(), Secrets::Removed)?;
     assert!(!store.contains(&first.source().id)?);
     store.put_source(&first)?;
-    let again = capture_session(&raw, &clock())?;
+    let again = capture_session(&raw, &clock(), Secrets::Removed)?;
     assert_eq!(
         again.source().id,
         first.source().id,
@@ -124,7 +124,7 @@ fn a_trajectory_the_projection_refuses_is_refused_with_the_reason() -> anyhow::R
         user(3, "Thanks. Now check status."),
         agent(4, "Fine."),
     ]);
-    let refused = capture_session(&bytes(&mixed)?, &clock()).err();
+    let refused = capture_session(&bytes(&mixed)?, &clock(), Secrets::Removed).err();
     assert!(
         matches!(refused, Some(SessionRefusal::Unprojectable(_))),
         "{refused:?}"
@@ -133,18 +133,18 @@ fn a_trajectory_the_projection_refuses_is_refused_with_the_reason() -> anyhow::R
 
     let no_user = trajectory(vec![agent(1, "Hello.")]);
     assert!(matches!(
-        capture_session(&bytes(&no_user)?, &clock()).err(),
+        capture_session(&bytes(&no_user)?, &clock(), Secrets::Removed).err(),
         Some(SessionRefusal::NoUserStep)
     ));
 
     let mut bad_version = correction_session();
     bad_version.schema_version = "v1".into();
     assert!(matches!(
-        capture_session(&bytes(&bad_version)?, &clock()).err(),
+        capture_session(&bytes(&bad_version)?, &clock(), Secrets::Removed).err(),
         Some(SessionRefusal::Invalid(_))
     ));
     assert!(matches!(
-        capture_session(b"not json at all", &clock()).err(),
+        capture_session(b"not json at all", &clock(), Secrets::Removed).err(),
         Some(SessionRefusal::NotATrajectory(_))
     ));
     Ok(())
@@ -176,7 +176,7 @@ fn a_secret_in_any_message_or_tool_output_is_removed_before_storage() -> anyhow:
     );
 
     let (store, dir) = store()?;
-    let captured = capture_session(&raw, &clock())?;
+    let captured = capture_session(&raw, &clock(), Secrets::Removed)?;
     let id = store.put_source(&captured)?;
     let source = store.get_source(&id)?;
     for part in &source.parts {

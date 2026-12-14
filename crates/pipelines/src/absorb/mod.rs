@@ -127,6 +127,8 @@ pub struct AbsorbRequest {
     pub sessions: Vec<PathBuf>,
     /// The largest session file taken, in bytes.
     pub max_session_bytes: u64,
+    /// Remove the secrets recognised in the sessions before they are stored.
+    pub redact: bool,
     /// The policy: `policy:<alias>`; a release of it is made under the alias.
     pub policy: ModelRef,
     /// The models named for roles: the generator proposes claims,
@@ -193,6 +195,7 @@ impl Default for AbsorbRequest {
         Self {
             sessions: Vec::new(),
             max_session_bytes: DEFAULT_MAX_SESSION_BYTES,
+            redact: false,
             policy: ModelRef::policy_default(),
             roles: RoleOverrides::new(),
             paraphrases: PARAPHRASES_WRITTEN,

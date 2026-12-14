@@ -200,7 +200,7 @@ pub enum Command {
     /// way was measured to do, net of what it costs: more samples, another
     /// episode protocol, a trained candidate, or no change.
     Improve(ImproveArgs),
-    /// Take in recorded agent sessions, secrets removed.
+    /// Take in recorded agent sessions; with --redact, recognised secrets removed.
     #[command(subcommand)]
     Session(SessionCommand),
     /// What a person taught in sessions: claims proposed by a model, ruled
@@ -463,8 +463,8 @@ pub enum ExperiencesCommand {
         trials: Vec<PathBuf>,
     },
     /// Take a developer's recorded sven sessions in as experiences to learn
-    /// from: each validated and redacted, cut at its compactions, its agent
-    /// steps labelled (a failed tool call or a step the person's next words
+    /// from: each validated (with --redact, recognised secrets removed), cut
+    /// at its compactions, its agent steps labelled (a failed tool call or a step the person's next words
     /// correct is bad, the rest good), and put on the training, development or
     /// exam side by a seeded hash of its project and by the exam date. One
     /// experience set per side; taking the same sessions in again changes
@@ -494,6 +494,10 @@ pub enum ExperiencesCommand {
         /// The largest session file read, in bytes.
         #[arg(long, value_name = "BYTES", default_value_t = 256 * 1024 * 1024)]
         max_bytes: u64,
+        /// Remove the secrets recognised in a session before it is read; off
+        /// unless given.
+        #[arg(long)]
+        redact: bool,
     },
     /// Admit the trials of exports written by `bench export` as experiences:
     /// every file is checked against the digest in the trial's manifest and

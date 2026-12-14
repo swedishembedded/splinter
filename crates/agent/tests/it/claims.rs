@@ -21,7 +21,7 @@ use splinter_agent::claims::{ClaimExtractor, Extraction};
 use splinter_agent::solve::Model;
 use splinter_core::claim::{ClaimKind, ClaimSubject};
 use splinter_core::clock::FixedClock;
-use splinter_knowledge::capture::capture_session;
+use splinter_knowledge::capture::{capture_session, Secrets};
 use splinter_knowledge::claims::extract::ExtractionPolicy;
 use splinter_knowledge::claims::MAX_STATEMENT_CHARS;
 use splinter_knowledge::session::SessionView;
@@ -97,6 +97,7 @@ fn session() -> anyhow::Result<SessionView> {
     let captured = capture_session(
         &serde_json::to_vec(&t)?,
         &FixedClock::new("2026-10-01T08:00:00.000Z"),
+        Secrets::Removed,
     )?;
     Ok(SessionView::of(&captured)?)
 }

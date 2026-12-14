@@ -50,6 +50,7 @@ use splinter_data::observed::{
     counterfactuals, experiences, project, side, started, Side, SidePolicy,
 };
 use splinter_data::{dataset_line, Corpus, Objective, Record, RecordBody, SftStep, View};
+use splinter_knowledge::capture::Secrets;
 use splinter_store::factory::products::Staging;
 
 use super::compute::product_of;
@@ -65,7 +66,7 @@ use crate::ops::{SessionControl, SessionCorrections, SessionSide, SessionsDatase
 use crate::plan::PlannedStage;
 use crate::recipe::ModelRef;
 use crate::resolve::StageCheck;
-use crate::session_files::{read_session, secrets, session_files, Unread};
+use crate::session_files::{read_session, session_files, Unread};
 use crate::view::DATASET_FILE;
 
 /// The share of the room a cut leaves unused, in percent, for the error of a
@@ -411,7 +412,7 @@ fn read_sessions(
     let mut read = Read::default();
     for (name, file) in session_files(root)? {
         read.files += 1;
-        let session = match read_session(&file, secrets(params.redact))
+        let session = match read_session(&file, Secrets::of(params.redact))
             .map_err(|e| format!("{name}: {e}"))?
         {
             Ok(session) => session,

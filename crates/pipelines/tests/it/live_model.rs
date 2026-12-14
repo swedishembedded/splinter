@@ -56,7 +56,7 @@ use splinter_core::experience::{
 };
 use splinter_eval::verifiers::annotation;
 use splinter_eval::verifiers::calibration::{measure, CalibratedJudge, DEFAULT_MIN_PRECISION};
-use splinter_knowledge::capture::capture_session;
+use splinter_knowledge::capture::{capture_session, Secrets};
 use splinter_knowledge::claims::rule;
 use splinter_knowledge::session::SessionView;
 use splinter_model::selection::{ModelSelection, RemoteModel};
@@ -386,6 +386,7 @@ fn view(steps: Vec<TraceStep>, id: usize) -> SessionView {
     let captured = capture_session(
         &serde_json::to_vec(&t).unwrap(),
         &FixedClock::new("2026-11-25T08:00:00.000Z"),
+        Secrets::Removed,
     )
     .unwrap();
     SessionView::of(&captured).unwrap()

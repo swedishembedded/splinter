@@ -51,6 +51,12 @@ pub enum SessionCommand {
         /// The largest session file taken, in bytes.
         #[arg(long, default_value_t = DEFAULT_MAX_SESSION_BYTES, value_name = "BYTES")]
         max_bytes: u64,
+        /// Remove the secrets recognised in a session before it is stored
+        /// (private keys, values assigned to secret names, tokens known by
+        /// their shape). Off unless given: the filter recognises shapes, and
+        /// ordinary words about a password have one too.
+        #[arg(long)]
+        redact: bool,
     },
     /// List the stored sessions.
     List,
@@ -133,6 +139,10 @@ pub struct AbsorbArgs {
     /// ATIF files, or directories searched for *.atif.json.
     #[arg(required = true, num_args = 1.., value_name = "SESSIONS")]
     pub sessions: Vec<PathBuf>,
+    /// Remove the secrets recognised in the sessions before they are stored;
+    /// off unless given.
+    #[arg(long)]
+    pub redact: bool,
     /// The policy to update: a release is made under its alias.
     #[arg(long, value_parser = model_ref, default_value_t = ModelRef::policy_default(), value_name = "REF")]
     pub policy: ModelRef,

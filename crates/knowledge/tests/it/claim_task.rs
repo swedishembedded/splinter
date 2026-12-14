@@ -17,7 +17,7 @@ use splinter_core::claim::{CitedQuote, Claim, ClaimKind, ClaimProposal};
 use splinter_core::clock::FixedClock;
 use splinter_core::experience::{Experience, PrivilegedKind, Provenance, Task};
 use splinter_eval::verifiers::Verifier;
-use splinter_knowledge::capture::capture_session;
+use splinter_knowledge::capture::{capture_session, Secrets};
 use splinter_knowledge::claims::rule;
 use splinter_knowledge::claims::task::{claim_task, subject_of};
 use splinter_knowledge::session::SessionView;
@@ -56,6 +56,7 @@ fn stored() -> anyhow::Result<Stored> {
     let captured = capture_session(
         &serde_json::to_vec(&t)?,
         &FixedClock::new("2026-10-01T08:00:00.000Z"),
+        Secrets::Removed,
     )?;
     let dir = tempfile::tempdir()?;
     let store = SourceStore::new(&Workspace::at(&StateRoot::new(dir.path().join("state"))));

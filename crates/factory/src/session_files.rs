@@ -30,17 +30,6 @@ pub enum Unread {
     RequestLogUnreadable(String),
 }
 
-/// What a stage does with the secrets it recognises in a session, from its
-/// `redact` parameter.
-#[must_use]
-pub fn secrets(redact: bool) -> Secrets {
-    if redact {
-        Secrets::Removed
-    } else {
-        Secrets::Kept
-    }
-}
-
 /// The session in `file`, with what its request log says the model was
 /// shown.
 ///

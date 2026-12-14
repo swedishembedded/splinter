@@ -27,6 +27,7 @@ pub(super) fn intake_stage(ctx: &Context, _: &mut Recorder<'_>, st: &mut State<'
         &IntakeRequest {
             paths: &st.request.sessions,
             max_bytes: st.request.max_session_bytes,
+            redact: st.request.redact,
         },
     )?;
     st.sessions = taken.sessions.iter().map(|s| s.source.clone()).collect();

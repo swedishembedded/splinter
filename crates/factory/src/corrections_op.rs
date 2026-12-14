@@ -40,7 +40,8 @@ use splinter_data::observed::{corrections, decided_steps, state_reason, ReasonRe
 
 use crate::execute::{Call, Execute, Outcome};
 use crate::registry::{params, Contract, OperationSpec};
-use crate::session_files::{bound_files, read_session, secrets, session_files};
+use crate::session_files::{bound_files, read_session, session_files};
+use splinter_knowledge::capture::Secrets;
 
 /// The operation's name.
 pub const CORRECTIONS: &str = "sessions.corrections";
@@ -95,7 +96,7 @@ impl Execute for Corrections {
     }
 
     fn execute(&self, call: &Call<'_>) -> Result<Outcome, String> {
-        let secrets = secrets(params::<CorrectionsParams>(call.params)?.redact);
+        let secrets = Secrets::of(params::<CorrectionsParams>(call.params)?.redact);
         let root = call.inputs["sessions"]
             .first()
             .ok_or("no sessions are bound")?;

@@ -86,6 +86,7 @@ pub fn capture_session_file(
     path: &Path,
     max_bytes: u64,
     clock: &dyn Clock,
+    secrets: Secrets,
 ) -> Result<CapturedSource, CaptureError> {
     let bytes = read_capped(path, max_bytes)?;
     if bytes.len() as u64 > max_bytes {
@@ -94,7 +95,7 @@ pub fn capture_session_file(
             limit: max_bytes,
         });
     }
-    capture_session(&bytes, clock).map_err(|source| CaptureError::Session {
+    capture_session(&bytes, clock, secrets).map_err(|source| CaptureError::Session {
         path: path.to_path_buf(),
         source,
     })
@@ -130,6 +131,19 @@ pub enum Secrets {
     Kept,
     /// Replaced ([`crate::redact::redact`]).
     Removed,
+}
+
+impl Secrets {
+    /// What a reader asked with `redact` does: removed when it is set, kept
+    /// otherwise.
+    #[must_use]
+    pub fn of(redact: bool) -> Self {
+        if redact {
+            Self::Removed
+        } else {
+            Self::Kept
+        }
+    }
 }
 
 /// Reads the ATIF trajectory `bytes` as [`redact_session`] does, its secrets
@@ -169,12 +183,16 @@ pub fn read_session(bytes: &[u8], secrets: Secrets) -> Result<RedactedSession, S
 
 /// Captures the ATIF trajectory `bytes` as a session source; see the module
 /// documentation.
-pub fn capture_session(bytes: &[u8], clock: &dyn Clock) -> Result<CapturedSource, SessionRefusal> {
+pub fn capture_session(
+    bytes: &[u8],
+    clock: &dyn Clock,
+    secrets: Secrets,
+) -> Result<CapturedSource, SessionRefusal> {
     let RedactedSession {
         trajectory,
         redactions,
         source_sha256,
-    } = redact_session(bytes)?;
+    } = read_session(bytes, secrets)?;
     if let Some(refusal) = projection_refusal(&trajectory) {
         return Err(SessionRefusal::Unprojectable(refusal));
     }

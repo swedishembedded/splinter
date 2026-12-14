@@ -10,8 +10,8 @@
 //!
 //! Each file (or every `*.json` under a directory, in path order) is read as
 //! a session the way `session add` reads one - validated, refused for an
-//! unknown ATIF key, holding a user step, every string redacted
-//! ([`splinter_knowledge::capture::redact_session`]) - but without asking
+//! unknown ATIF key, holding a user step, its recognised secrets removed
+//! when the intake asks ([`splinter_knowledge::capture::read_session`]) - but without asking
 //! the claims projection whether it can render it: an observed session is
 //! rendered as the conversation it was. Then:
 //!
@@ -39,7 +39,7 @@ use serde::Serialize;
 
 use splinter_core::annotation::AnnotationBody;
 use splinter_data::observed::{experiences, project, side, started, Side, SidePolicy};
-use splinter_knowledge::capture::redact_session;
+use splinter_knowledge::capture::{read_session, Secrets};
 use splinter_orchestrator::context::Context;
 use splinter_orchestrator::error::OrchestratorError;
 use splinter_store::experiences::{ExperienceSet, SetId};
@@ -51,6 +51,9 @@ pub struct ObservedIntake {
     pub sides: SidePolicy,
     /// The largest session file read, in bytes.
     pub max_bytes: u64,
+    /// Remove the secrets recognised in a session before it is read
+    /// ([`splinter_knowledge::redact`]); off, a session is read as said.
+    pub redact: bool,
 }
 
 /// One side's experiences.
@@ -121,7 +124,7 @@ pub fn ingest_observed_sessions(
                 continue;
             }
         };
-        let session = match redact_session(&bytes) {
+        let session = match read_session(&bytes, Secrets::of(intake.redact)) {
             Ok(session) => session.trajectory,
             Err(refusal) => {
                 report.refused.push(ObservedRefused {

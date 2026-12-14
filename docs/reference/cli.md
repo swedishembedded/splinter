@@ -169,7 +169,7 @@ Every command takes these.
 - [splinter absorb](#splinter-absorb) - Learn from the sessions you held with an agent
 - [splinter consolidate](#splinter-consolidate) - Take the generation the policy is in into the weights
 - [splinter improve](#splinter-improve) - Choose how to improve an agent on a target capability from what each way was measured to do, net of what it costs
-- [splinter session](#splinter-session) - Take in recorded agent sessions, secrets removed
+- [splinter session](#splinter-session) - Take in recorded agent sessions
   - [splinter session add](#splinter-session-add) - Take recorded agent sessions in as sources
   - [splinter session list](#splinter-session-list) - List the stored sessions
 - [splinter claims](#splinter-claims) - What a person taught in sessions
@@ -326,7 +326,7 @@ Subcommands:
 - [`absorb`](#splinter-absorb) - Learn from the sessions you held with an agent
 - [`consolidate`](#splinter-consolidate) - Take the generation the policy is in into the weights
 - [`improve`](#splinter-improve) - Choose how to improve an agent on a target capability from what each way was measured to do, net of what it costs
-- [`session`](#splinter-session) - Take in recorded agent sessions, secrets removed
+- [`session`](#splinter-session) - Take in recorded agent sessions
 - [`claims`](#splinter-claims) - What a person taught in sessions
 - [`tasks`](#splinter-tasks) - Generate and inspect task sets
 - [`verify`](#splinter-verify) - Check a factory run
@@ -1550,6 +1550,7 @@ Arguments:
 
 Options:
 
+- `--redact`: Remove the secrets recognised in the sessions before they are stored; off unless given.
 - `--policy <REF>`: The policy to update: a release is made under its alias. Default: `policy:default`.
 - `--generator <REF>`: The model that proposes claims and writes their paraphrases and forms (default: the policy)
 - `--teacher <REF>`: The model that answers with the claim in front of it, as the policy would (default: the policy)
@@ -1620,7 +1621,7 @@ Options:
 
 ### splinter session
 
-Take in recorded agent sessions, secrets removed
+Take in recorded agent sessions; with --redact, recognised secrets removed
 
 ```text
 splinter session [OPTIONS] <COMMAND>
@@ -1646,6 +1647,7 @@ Arguments:
 Options:
 
 - `--max-bytes <BYTES>`: The largest session file taken, in bytes. Default: `67108864`.
+- `--redact`: Remove the secrets recognised in a session before it is stored (private keys, values assigned to secret names, tokens known by their shape). Off unless given: the filter recognises shapes, and ordinary words about a password have one too.
 
 #### splinter session list
 
@@ -2199,7 +2201,7 @@ Arguments:
 
 #### splinter experiences ingest-sessions
 
-Take a developer's recorded sven sessions in as experiences to learn from: each validated and redacted, cut at its compactions, its agent steps labelled (a failed tool call or a step the person's next words correct is bad, the rest good), and put on the training, development or exam side by a seeded hash of its project and by the exam date. One experience set per side; taking the same sessions in again changes nothing
+Take a developer's recorded sven sessions in as experiences to learn from: each validated (with --redact, recognised secrets removed), cut at its compactions, its agent steps labelled (a failed tool call or a step the person's next words correct is bad, the rest good), and put on the training, development or exam side by a seeded hash of its project and by the exam date. One experience set per side; taking the same sessions in again changes nothing
 
 ```text
 splinter experiences ingest-sessions [OPTIONS] <PATH>...
@@ -2217,6 +2219,7 @@ Options:
 - `--development-from <TIME>`: Sessions started at or after this UTC time (RFC 3339), and before --exam-from, are development material, whatever their project.
 - `--exam-from <TIME>`: Sessions started at or after this UTC time (RFC 3339) are exam material, whatever their project.
 - `--max-bytes <BYTES>`: The largest session file read, in bytes. Default: `268435456`.
+- `--redact`: Remove the secrets recognised in a session before it is read; off unless given.
 
 #### splinter experiences ingest-bench
 

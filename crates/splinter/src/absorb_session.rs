@@ -23,14 +23,19 @@ use crate::output::{emit, Format};
 /// Runs a `session` command.
 pub fn session(ctx: &Context, format: Format, command: SessionCommand) -> Result<Exit, Error> {
     match command {
-        SessionCommand::Add { paths, max_bytes } => {
-            let arguments = json!({ "paths": paths, "max_bytes": max_bytes });
+        SessionCommand::Add {
+            paths,
+            max_bytes,
+            redact,
+        } => {
+            let arguments = json!({ "paths": paths, "max_bytes": max_bytes, "redact": redact });
             let taken = record(ctx, "session add", &arguments, |_| {
                 sessions::intake(
                     ctx,
                     &IntakeRequest {
                         paths: &paths,
                         max_bytes,
+                        redact,
                     },
                 )
             })?;
@@ -181,6 +186,7 @@ pub fn consolidate(
 fn absorb_request(args: AbsorbArgs) -> AbsorbRequest {
     AbsorbRequest {
         sessions: args.sessions,
+        redact: args.redact,
         policy: args.policy,
         roles: [
             (Role::Generator, args.generator),

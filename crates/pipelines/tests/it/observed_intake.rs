@@ -116,6 +116,7 @@ fn intake(exam_from: Option<&str>) -> ObservedIntake {
             exam_from: exam_from.map(str::to_string),
         },
         max_bytes: 1 << 20,
+        redact: true,
     }
 }
 

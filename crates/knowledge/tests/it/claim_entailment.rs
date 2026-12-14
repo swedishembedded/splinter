@@ -22,7 +22,7 @@ use splinter_core::claim::{
 };
 use splinter_core::clock::FixedClock;
 use splinter_core::digest::Digest;
-use splinter_knowledge::capture::capture_session;
+use splinter_knowledge::capture::{capture_session, Secrets};
 use splinter_knowledge::claims::{ClaimJudge, JudgeError, Ledger, PairVerdict, RuleRequest};
 use splinter_knowledge::session::SessionView;
 
@@ -70,6 +70,7 @@ fn session(said: &str) -> anyhow::Result<SessionView> {
     let captured = capture_session(
         &serde_json::to_vec(&t)?,
         &FixedClock::new("2026-10-01T08:00:00.000Z"),
+        Secrets::Removed,
     )?;
     Ok(SessionView::of(&captured)?)
 }

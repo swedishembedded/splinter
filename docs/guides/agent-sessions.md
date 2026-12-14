@@ -6,7 +6,7 @@
 Use this guide when a person works with an agent and wants the model to stop making the
 mistakes they corrected. Sessions are recorded as ATIF trajectories (`*.atif.json`, the
 format [sven](https://swedishembedded.com/docs/sven) writes). Splinter takes them in
-with secrets removed, has a model propose what the person taught, admits a claim only
+(with `--redact`, recognised secrets removed), has a model propose what the person taught, admits a claim only
 when the person's own words carry it, and trains the policy on what was admitted.
 
 The stages can be run one at a time (`session add`, `claims extract`, `claims gate`) or
@@ -33,15 +33,18 @@ A person's own sessions with an agent are ATIF trajectories (`*.atif.json`).
 - validates the ATIF, and refuses (naming the step and why, in `refused`) a
   trajectory the training projection cannot render - for instance a second
   user step beside a tool call - or one with no user step;
-- removes secrets before anything is addressed: private key blocks, values
+- with `--redact`, removes secrets before anything is addressed: private key blocks, values
   assigned to secret names (`password=`, `api_key:`, `GITHUB_TOKEN=`, JSON keys
   of that kind), bearer credentials, and tokens known by their shape (`sk-`,
   `ghp_`, `AKIA`, JSON web tokens). Each removal leaves `[REDACTED:<kind>]`; the
   source's origin records the step and kind of every removal and never the
-  secret. The filter recognises shapes; it is not proof that nothing sensitive
-  remains;
+  secret. The filter recognises shapes: it is not proof that nothing sensitive
+  remains, and ordinary words have a shape too ("the password is the name
+  reversed" loses "the"), which is why it runs only when asked. Give `--redact`
+  (to `session add`, `absorb` and `experiences ingest-sessions`) for sessions
+  that may hold a credential;
 - stores one part per step text (`step-000003-user`, `step-000004-agent`,
-  `step-000004-calls`, `step-000004-observation`) beside the redacted trajectory,
+  `step-000004-calls`, `step-000004-observation`) beside the trajectory,
   so a claim cites a step by its ATIF `step_id` and a span into its part.
 
 The same bytes are the same source, so intake is repeatable. The command
@@ -321,8 +324,8 @@ splinter experiences ingest-sessions ~/.local/share/sven/sessions \
     --development-from 2026-11-25T00:00:00Z --exam-from 2026-12-01T00:00:00Z
 ```
 
-Each session is read like `session add` reads one (validated, secrets
-removed) and then:
+Each session is read like `session add` reads one (validated; with
+`--redact`, secrets removed) and then:
 
 - **cut at its compactions.** After a compaction the agent saw a summary,
   not the turns before it, so each stretch between compactions is an

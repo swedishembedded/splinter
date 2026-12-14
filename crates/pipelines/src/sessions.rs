@@ -12,18 +12,18 @@
 //! A path is an ATIF file, or a directory searched (recursively, in path
 //! order) for files named `*.atif.json`. Each file is captured by
 //! [`splinter_knowledge::capture::capture_session`]: validated, refused with
-//! the reason when the training projection cannot render it, stripped of
-//! secrets, and stored once by content - the same file again is the same
-//! source. A refused file does not stop the others; the report names it and
-//! why. Nothing but the redacted session is stored, and nothing else is
-//! ever shown to a model.
+//! the reason when the training projection cannot render it, its recognised
+//! secrets removed when the request asks (`redact`), and stored once by
+//! content - the same file again is the same source. A refused file does not
+//! stop the others; the report names it and why. Nothing but the session so
+//! read is stored, and nothing else is ever shown to a model.
 
 use std::path::{Path, PathBuf};
 
 use serde::Serialize;
 use splinter_core::source::{Origin, Redaction, SourceId};
-use splinter_knowledge::capture::capture_session_file;
 pub use splinter_knowledge::capture::DEFAULT_MAX_SESSION_BYTES;
+use splinter_knowledge::capture::{capture_session_file, Secrets};
 use splinter_knowledge::session::SessionView;
 use splinter_orchestrator::context::Context;
 use splinter_orchestrator::error::OrchestratorError;
@@ -39,6 +39,9 @@ pub struct IntakeRequest<'a> {
     pub paths: &'a [PathBuf],
     /// The largest session file taken, in bytes.
     pub max_bytes: u64,
+    /// Remove the secrets recognised in a session before it is stored
+    /// ([`splinter_knowledge::redact`]); off, a session is stored as said.
+    pub redact: bool,
 }
 
 /// A session taken in.
@@ -92,7 +95,12 @@ pub fn intake(
         redactions: 0,
     };
     for file in files {
-        let captured = match capture_session_file(&file, request.max_bytes, ctx.clock()) {
+        let captured = match capture_session_file(
+            &file,
+            request.max_bytes,
+            ctx.clock(),
+            Secrets::of(request.redact),
+        ) {
             Ok(captured) => captured,
             Err(e) => {
                 report.refused.push(SessionRefused {
