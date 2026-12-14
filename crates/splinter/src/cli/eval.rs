@@ -37,7 +37,8 @@ pub enum ReleaseCommand {
     /// `--adapter-manifest`, the release's manifest and evaluation report,
     /// and a card.
     Export {
-        /// The release: an alias, its id, or a unique prefix of its digits.
+        /// The release: an alias, its id, or a unique prefix of its digits;
+        /// or a run directory (its champion's release), or `RUN#STAGE`.
         #[arg(value_name = "RELEASE")]
         release: String,
         /// A new or empty directory to write into.
@@ -48,7 +49,8 @@ pub enum ReleaseCommand {
     /// merged checkpoint's weights are checked against the digest brain
     /// reports, and `merged.json` relates it to the release and candidate.
     Merge {
-        /// The release: an alias, its id, or a unique prefix of its digits.
+        /// The release: an alias, its id, or a unique prefix of its digits;
+        /// or a run directory (its champion's release), or `RUN#STAGE`.
         #[arg(value_name = "RELEASE")]
         release: String,
         /// A new directory for the checkpoint and its record.

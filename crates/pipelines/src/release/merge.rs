@@ -7,7 +7,8 @@
 // local models, you can procure our services by sending an email to
 // info@swedishembedded.com.
 
-//! An adapter release folded into its base by brain (its `merge` job):
+//! An adapter release, the store's or a run's, folded into its base by
+//! brain (its `merge` job):
 //! the adapter checked against the release, the merged checkpoint's
 //! weights checked against the digest brain reported, and a record that
 //! relates the checkpoint to its release and candidate (`merged.json`,
@@ -17,12 +18,10 @@ use std::path::{Path, PathBuf};
 
 use serde::Serialize;
 use splinter_core::digest::Digest;
-use splinter_core::release::ReleaseId;
 use splinter_orchestrator::context::Context;
 use splinter_orchestrator::error::{io, OrchestratorError};
-use splinter_orchestrator::releases::ReleasedArtifact;
 
-use super::standalone::{named_release, verified_artifact};
+use super::adapter::AdapterRelease;
 use crate::train::Trainer;
 use splinter_agent::CancelToken;
 
@@ -32,8 +31,8 @@ pub const MERGED_FILE: &str = "merged.json";
 /// A release merged into its base.
 #[derive(Clone, Debug, PartialEq, Serialize)]
 pub struct Merged {
-    /// The release.
-    pub release: ReleaseId,
+    /// The release: the release store's id, or `RUN#STAGE`.
+    pub release: String,
     /// The candidate it was.
     pub candidate: String,
     /// The base it was folded into, as brain's model store names it.
@@ -55,9 +54,10 @@ pub struct Merged {
 }
 
 /// Folds the adapter of the release `wanted` (an alias, an id or a unique
-/// prefix) into its base through `trainer` (brain's `merge` job), with the
-/// checkpoint under `out` (a directory that does not exist yet) and its
-/// record there.
+/// prefix of the release store's; a run directory or `RUN#STAGE` for a
+/// run's release) into its base through `trainer` (brain's `merge` job),
+/// with the checkpoint under `out` (a directory that does not exist yet)
+/// and its record there.
 ///
 /// # Errors
 /// No such release, it is not an adapter, its artifact is missing or
@@ -70,37 +70,39 @@ pub fn merge(
     out: &Path,
     cancel: &CancelToken,
 ) -> Result<Merged, OrchestratorError> {
-    let release = named_release(ctx, wanted)?;
-    let ReleasedArtifact::Adapter {
-        base_model,
-        base_digest,
-        adapter_digest,
-        ..
-    } = &release.manifest.artifact
-    else {
-        return Err(OrchestratorError::Refused(format!(
-            "release {} is a full checkpoint already: there is no adapter to merge",
-            release.id
-        )));
-    };
-    verified_artifact(&release)?;
+    merge_release(
+        ctx,
+        trainer,
+        &super::adapter::named(ctx, wanted)?,
+        out,
+        cancel,
+    )
+}
+
+/// Folds the adapter of `release` into its base as [`merge`] does.
+///
+/// # Errors
+/// As [`merge`].
+pub fn merge_release(
+    ctx: &Context,
+    trainer: &dyn Trainer,
+    release: &AdapterRelease,
+    out: &Path,
+    cancel: &CancelToken,
+) -> Result<Merged, OrchestratorError> {
+    release.verified()?;
     if out.exists() {
         return Err(OrchestratorError::Refused(format!(
             "{} exists; a merge writes a new directory",
             out.display()
         )));
     }
-    // The base the release's generation sits on: the consolidation it
-    // continues, else the configured base.
-    let base = match release.base_release() {
-        Some(consolidation) => ctx.generation_base(&consolidation)?,
-        None => ctx.config().policy_base.clone(),
-    };
+    let base = release.base_checkpoint(ctx)?;
     std::fs::create_dir_all(out).map_err(io(out))?;
     let checkpoint = trainer.merge(
         ctx,
         &base,
-        &release.artifact,
+        &release.adapter,
         &out.join("checkpoint"),
         cancel,
     )?;
@@ -117,11 +119,11 @@ pub fn merge(
     }
     let merged = Merged {
         release: release.id.clone(),
-        candidate: release.manifest.candidate.clone(),
-        base_model: base_model.clone(),
+        candidate: release.candidate.clone(),
+        base_model: release.base_model.clone(),
         base,
-        base_digest: base_digest.clone(),
-        adapter_digest: adapter_digest.clone(),
+        base_digest: release.base_digest.clone(),
+        adapter_digest: release.adapter_digest.clone(),
         checkpoint: checkpoint.dir.clone(),
         weights: checkpoint.weights.clone(),
         weights_digest: actual,

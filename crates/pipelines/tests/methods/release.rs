@@ -27,7 +27,8 @@ use splinter_model::LocalWeights;
 use splinter_orchestrator::releases::{
     Provenance, ReleaseGate, ReleaseManifest, ReleaseStore, ReleasedArtifact, RELEASE_FORMAT,
 };
-use splinter_pipelines::release::standalone::{export_release, ADAPTER_FILE};
+use splinter_pipelines::release::adapter::AdapterRelease;
+use splinter_pipelines::release::standalone::{export, ADAPTER_FILE};
 use splinter_store::artifacts::{ArtifactSpec, ArtifactStore};
 use splinter_store::lineage::DatasetLineage;
 use splinter_store::workspace::Workspace;
@@ -127,7 +128,11 @@ fn a_release_exported_alone_is_served_by_plain_brain() {
         .unwrap()
         .id;
     let out = lab.dir.path().join("export");
-    let export = export_release(&store.get(&id).unwrap(), &out).unwrap();
+    let export = export(
+        &AdapterRelease::from_store(&store.get(&id).unwrap()).unwrap(),
+        &out,
+    )
+    .unwrap();
     drop(store);
 
     // Plain brain on the base, following the exported directory: no Splinter state, no model store.

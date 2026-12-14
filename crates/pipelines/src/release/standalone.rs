@@ -8,16 +8,20 @@
 // info@swedishembedded.com.
 
 //! A release taken out of the release store: its artifact checked present
-//! and unchanged ([`verified_artifact`]), and an adapter release written as
-//! a directory plain brain serves without Splinter ([`export_adapter`]):
+//! and unchanged ([`verified_artifact`]); and an adapter release, the
+//! store's or a run's ([`super::adapter`]), written as a directory plain
+//! brain serves without Splinter ([`export_adapter`], [`export`]):
 //!
 //! - `adapter.safetensors`, the release's adapter, byte for byte; brain
 //!   binds it to the base its card names and verifies it against that base;
 //! - `adapter-manifest.json`, `{ "adapter", "digest" }` with the adapter
 //!   named relative to it, for `brain serve --adapter-manifest`;
-//! - `release.json`, the release's manifest and id: base model and digest,
-//!   adapter digest, candidate, parent, datasets, training, terms;
-//! - `evaluation.json`, the gate it passed with every number;
+//! - `release.json`, the release's record: for the store's, its manifest
+//!   and id (base model and digest, adapter digest, candidate, parent,
+//!   datasets, training, terms); for a run's, its `release.json` with the
+//!   run, stage and the promoted candidate's record;
+//! - `evaluation.json`, the gate it passed (or the run's evaluations of the
+//!   candidate) with every number;
 //! - `README.md`, what it is and how to serve it.
 //!
 //! `brain serve --openai --checkpoint <base> --serve-adapters <dir>` serves
@@ -31,7 +35,9 @@ use splinter_core::digest::Digest;
 use splinter_core::release::ReleaseId;
 use splinter_orchestrator::context::Context;
 use splinter_orchestrator::error::{io, OrchestratorError};
-use splinter_orchestrator::releases::{ReleasedArtifact, StoredRelease};
+use splinter_orchestrator::releases::StoredRelease;
+
+use super::adapter::AdapterRelease;
 
 /// The adapter's file in an export.
 pub const ADAPTER_FILE: &str = "adapter.safetensors";
@@ -95,8 +101,8 @@ pub fn named_release(ctx: &Context, wanted: &str) -> Result<StoredRelease, Orche
 /// An adapter release written as a standalone directory.
 #[derive(Clone, Debug, PartialEq, Serialize)]
 pub struct StandaloneExport {
-    /// The release.
-    pub release: ReleaseId,
+    /// The release: the release store's id, or `RUN#STAGE`.
+    pub release: String,
     /// Where it was written.
     pub out: PathBuf,
     /// The base model the adapter rides on, as brain's model store names it.
@@ -113,25 +119,26 @@ fn write(path: &Path, bytes: &[u8]) -> Result<(), OrchestratorError> {
     std::fs::write(path, bytes).map_err(io(path))
 }
 
-fn card(release: &StoredRelease, base_model: &str, serve: &str) -> String {
-    let m = &release.manifest;
+fn card(release: &AdapterRelease, serve: &str) -> String {
     format!(
         "# Release {id}\n\n\
          A LoRA adapter of the candidate `{candidate}` on the base `{base_model}`, released {created}.\n\n\
          - `{ADAPTER_FILE}`: the adapter; its card binds it to its base, and brain refuses another base.\n\
-         - `{RELEASE_FILE}`: the release: base and adapter digests, parent, datasets, training and terms.\n\
-         - `{EVALUATION_FILE}`: the gate it passed, with every number.\n\
+         - `{RELEASE_FILE}`: the release: base and adapter digests, lineage, datasets, training and terms.\n\
+         - `{EVALUATION_FILE}`: how it was judged, with every number.\n\
          - `{ADAPTER_MANIFEST_FILE}`: the adapter and its digest, for `brain serve --adapter-manifest`.\n\n\
          Serve it with brain alone:\n\n```bash\n{serve}\n```\n",
         id = release.id,
-        candidate = m.candidate,
-        created = m.created_at,
+        candidate = release.candidate,
+        base_model = release.base_model,
+        created = release.created_at,
     )
 }
 
-/// Writes the adapter release `wanted` (an alias, an id or a unique prefix)
-/// into `out`, a directory that does not exist or is empty, as a directory
-/// plain brain serves without Splinter.
+/// Writes the adapter release `wanted` (an alias, an id or a unique prefix
+/// of the release store's; a run directory or `RUN#STAGE` for a run's
+/// release) into `out`, a directory that does not exist or is empty, as a
+/// directory plain brain serves without Splinter.
 ///
 /// # Errors
 /// No such release, it is not an adapter, its artifact is missing or
@@ -141,7 +148,7 @@ pub fn export_adapter(
     wanted: &str,
     out: &Path,
 ) -> Result<StandaloneExport, OrchestratorError> {
-    export_release(&named_release(ctx, wanted)?, out)
+    export(&super::adapter::named(ctx, wanted)?, out)
 }
 
 /// Writes the adapter release `release` into `out`, a directory that does
@@ -150,24 +157,8 @@ pub fn export_adapter(
 ///
 /// # Errors
 /// As [`export_adapter`].
-pub fn export_release(
-    release: &StoredRelease,
-    out: &Path,
-) -> Result<StandaloneExport, OrchestratorError> {
-    let ReleasedArtifact::Adapter {
-        base_model,
-        base_digest,
-        adapter_digest,
-        ..
-    } = &release.manifest.artifact
-    else {
-        return Err(OrchestratorError::Refused(format!(
-            "release {} is a full checkpoint, not an adapter: it is served as a base \
-             (`brain serve --checkpoint`), not exported as an adapter",
-            release.id
-        )));
-    };
-    verified_artifact(release)?;
+pub fn export(release: &AdapterRelease, out: &Path) -> Result<StandaloneExport, OrchestratorError> {
+    release.verified()?;
     if std::fs::read_dir(out).is_ok_and(|mut d| d.next().is_some()) {
         return Err(OrchestratorError::Refused(format!(
             "{} holds files; export into a new or empty directory",
@@ -176,17 +167,17 @@ pub fn export_release(
     }
     std::fs::create_dir_all(out).map_err(io(out))?;
     let adapter = out.join(ADAPTER_FILE);
-    std::fs::copy(&release.artifact, &adapter).map_err(io(&adapter))?;
+    std::fs::copy(&release.adapter, &adapter).map_err(io(&adapter))?;
     // The copy is what brain will read: it must be the bytes released.
     let copied = Digest::sha256_of_reader(std::fs::File::open(&adapter).map_err(io(&adapter))?)
         .map_err(io(&adapter))?;
-    if &copied != adapter_digest {
+    if copied != release.adapter_digest {
         return Err(OrchestratorError::Refused(format!(
-            "the copy of release {}'s adapter hashes to {copied}, not {adapter_digest}",
-            release.id
+            "the copy of release {}'s adapter hashes to {copied}, not {}",
+            release.id, release.adapter_digest
         )));
     }
-    let manifest = json!({ "adapter": ADAPTER_FILE, "digest": adapter_digest.as_str() });
+    let manifest = json!({ "adapter": ADAPTER_FILE, "digest": release.adapter_digest.as_str() });
     write(
         &out.join(ADAPTER_MANIFEST_FILE),
         format!("{manifest}\n").as_bytes(),
@@ -194,33 +185,21 @@ pub fn export_release(
     let pretty = |value: &serde_json::Value| {
         serde_json::to_vec_pretty(value).map_err(|e| OrchestratorError::Refused(e.to_string()))
     };
-    write(
-        &out.join(RELEASE_FILE),
-        &pretty(&json!({ "id": release.id, "manifest": release.manifest }))?,
-    )?;
-    write(
-        &out.join(EVALUATION_FILE),
-        &pretty(&json!({
-            "release": release.id,
-            "gate": release.manifest.gate,
-            "metrics": release.manifest.metrics,
-        }))?,
-    )?;
+    write(&out.join(RELEASE_FILE), &pretty(&release.record)?)?;
+    write(&out.join(EVALUATION_FILE), &pretty(&release.evaluation)?)?;
     let serve = format!(
-        "brain serve --openai --checkpoint <the {base_model} checkpoint, {base_digest}> \
-         --serve-adapters {}",
+        "brain serve --openai --checkpoint <the {} checkpoint, {}> --serve-adapters {}",
+        release.base_model,
+        release.base_digest,
         out.display()
     );
-    write(
-        &out.join("README.md"),
-        card(release, base_model, &serve).as_bytes(),
-    )?;
+    write(&out.join("README.md"), card(release, &serve).as_bytes())?;
     Ok(StandaloneExport {
         release: release.id.clone(),
         out: out.to_path_buf(),
-        base_model: base_model.clone(),
-        base_digest: base_digest.clone(),
-        adapter_digest: adapter_digest.clone(),
+        base_model: release.base_model.clone(),
+        base_digest: release.base_digest.clone(),
+        adapter_digest: release.adapter_digest.clone(),
         serve,
     })
 }

@@ -11,8 +11,10 @@
 //!
 //! In order, nothing sent before the step that needs it:
 //!
-//! 1. The release is resolved and its artifact verified; a full checkpoint
-//!    is refused (it is a base, published by brain's own tools).
+//! 1. The release, the release store's or a run's promotion
+//!    ([`crate::release::adapter`]), is resolved and its artifact verified;
+//!    a full checkpoint is refused (it is a base, published by brain's own
+//!    tools).
 //! 2. Its terms are checked: a model is published only from data whose
 //!    terms allow training on it and do not forbid passing it on; a public
 //!    one only from a release made for unrestricted distribution, with a
@@ -39,11 +41,11 @@ use splinter_core::terms::{Distribution, Permission};
 use splinter_hub::{CommitId, Hub, RepoId, RepoKind, RepoPath, Upload};
 use splinter_orchestrator::context::Context;
 use splinter_orchestrator::error::OrchestratorError;
-use splinter_orchestrator::releases::{ReleasedArtifact, StoredRelease};
 
 use super::withhold::ITEM_LEVEL_FIELDS;
 use super::{Scratch, BRANCH};
-use crate::release::standalone::{export_release, named_release, ADAPTER_FILE};
+use crate::release::adapter::AdapterRelease;
+use crate::release::standalone::{export, ADAPTER_FILE};
 
 /// The card of a published model.
 pub const CARD_FILE: &str = "README.md";
@@ -51,7 +53,8 @@ pub const CARD_FILE: &str = "README.md";
 /// A model publication to make.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, serde::Deserialize)]
 pub struct ModelPublishRequest {
-    /// The release: an alias, its id, or a unique prefix of its digits.
+    /// The release: an alias, its id, or a unique prefix of its digits; or
+    /// a run directory, or `RUN#STAGE`, for a run's release.
     pub release: String,
     /// The model repository, `owner/name`.
     pub repo: String,
@@ -82,18 +85,13 @@ pub struct ModelPublished {
     pub files: Vec<String>,
 }
 
-/// The tag a release is published under.
-fn tag_of(release: &StoredRelease) -> String {
-    format!("splinter-release-{}", &release.id.0.hex()[..20])
-}
-
 fn refused(why: impl Into<String>) -> OrchestratorError {
     OrchestratorError::Refused(why.into())
 }
 
 /// Why the terms of `release` do not allow the publication asked for.
-fn terms_problems(release: &StoredRelease, request: &ModelPublishRequest) -> Vec<String> {
-    let terms = &release.manifest.terms;
+fn terms_problems(release: &AdapterRelease, request: &ModelPublishRequest) -> Vec<String> {
+    let terms = &release.terms;
     let mut out = Vec::new();
     if terms.training != Permission::Allowed {
         out.push(format!(
@@ -109,7 +107,7 @@ fn terms_problems(release: &StoredRelease, request: &ModelPublishRequest) -> Vec
         ));
     }
     if request.public {
-        if release.manifest.distribution != Distribution::Unrestricted {
+        if release.distribution != Distribution::Unrestricted {
             out.push(
                 "it was released for restricted distribution: only a release made for \
                  unrestricted distribution is published public"
@@ -123,117 +121,58 @@ fn terms_problems(release: &StoredRelease, request: &ModelPublishRequest) -> Vec
     out
 }
 
-/// The checks of a gate, as `name: verdict (reason)` lines with what they
-/// measured, from the gate's serialized form.
-fn checks_of(value: &Value, name: &str, out: &mut Vec<String>) {
-    let Some(map) = value.as_object() else {
-        return;
-    };
-    if let Some(passed) = map.get("passed").and_then(Value::as_bool) {
-        if map.contains_key("measured") || map.contains_key("reason") {
-            let verdict = match (passed, map.get("measured")) {
-                (_, Some(Value::Null)) | (_, None) => "unmeasured",
-                (true, _) => "passed",
-                (false, _) => "failed",
-            };
-            let mut line = format!("- {name}: {verdict}");
-            if let Some(reason) = map.get("reason").and_then(Value::as_str) {
-                line.push_str(&format!(" ({reason})"));
-            }
-            if let Some(measured) = map.get("measured").filter(|m| !m.is_null()) {
-                line.push_str(&format!("; measured `{measured}`"));
-            }
-            out.push(line);
-            return;
-        }
-    }
-    for (key, child) in map {
-        let path = if name.is_empty() {
-            key.clone()
-        } else {
-            format!("{name}.{key}")
-        };
-        checks_of(child, &path, out);
-    }
-}
-
 /// The model card of `release`, from what it recorded.
-fn card(
-    release: &StoredRelease,
-    request: &ModelPublishRequest,
-) -> Result<String, OrchestratorError> {
-    let m = &release.manifest;
-    let ReleasedArtifact::Adapter {
-        base_model,
-        base_digest,
-        adapter_digest,
-        ..
-    } = &m.artifact
-    else {
-        return Err(refused("only an adapter release has a model card here"));
-    };
+fn card(release: &AdapterRelease, request: &ModelPublishRequest) -> String {
     let license = request.license.clone().unwrap_or_else(|| "other".into());
-    let gate = serde_json::to_value(&m.gate).map_err(|e| refused(e.to_string()))?;
-    let mut checks = Vec::new();
-    checks_of(&gate, "", &mut checks);
     let mut text = format!(
         "---\nlicense: {license}\nbase_model: {base_model}\ntags:\n- lora\n- brain\n---\n\n\
          # {repo}\n\nA LoRA adapter on `{base_model}` (base checkpoint {base_digest}), release \
          `{id}` of the candidate `{candidate}`, released {created}. The adapter's digest is \
          {adapter_digest}; brain refuses to serve it on another base.\n\n",
         repo = request.repo,
+        base_model = release.base_model,
+        base_digest = release.base_digest,
         id = release.id,
-        candidate = m.candidate,
-        created = m.created_at,
+        candidate = release.candidate,
+        created = release.created_at,
+        adapter_digest = release.adapter_digest,
     );
-    let t = &m.training;
-    text.push_str(&format!(
-        "## Training\n\n- regime: {:?}\n- from: {}\n- steps: {}\n- rank: {}\n- records: {}\n",
-        t.regime, t.from, t.steps, t.rank, t.records
-    ));
-    if let Some(parent) = &m.parent {
-        text.push_str(&format!("- continues release `{parent}`\n"));
-    }
-    text.push_str("\n## Datasets\n\n");
-    for dataset in &m.datasets {
-        text.push_str(&format!("- `{}`\n", dataset.0));
-    }
-    if let Some(replay) = &m.replay {
-        text.push_str(&format!("- replayed: {} earlier records\n", replay.records));
-    }
+    let section = |text: &mut String, title: &str, lines: &[String]| {
+        text.push_str(&format!("## {title}\n\n"));
+        for line in lines {
+            text.push_str(line);
+            text.push('\n');
+        }
+    };
+    section(&mut text, "Training", &release.card.training);
+    text.push('\n');
+    section(&mut text, "Datasets", &release.card.datasets);
+    let t = &release.terms;
     text.push_str(&format!(
         "\nTerms of the data, combined: {} (training {:?}, commercial use {:?}, redistribution \
          {:?}){}.\n",
-        m.terms.name,
-        m.terms.training,
-        m.terms.commercial_use,
-        m.terms.redistribution,
-        if m.terms.conditions.is_empty() {
+        t.name,
+        t.training,
+        t.commercial_use,
+        t.redistribution,
+        if t.conditions.is_empty() {
             String::new()
         } else {
-            format!("; conditions: {}", m.terms.conditions.join("; "))
+            format!("; conditions: {}", t.conditions.join("; "))
         }
     ));
-    text.push_str("\n## Evaluation\n\nThe release gate, every check as it was decided (an unmeasured check is said to be one, never given a number):\n\n");
-    for line in &checks {
+    text.push_str("\n## Evaluation\n\nEvery check as it was decided (an unmeasured check is said to be one, never given a number):\n\n");
+    for line in &release.card.evaluation {
         text.push_str(line);
         text.push('\n');
     }
-    if let Some(metrics) = &m.metrics {
-        for (name, value) in &metrics.values {
-            match metrics.intervals.get(name) {
-                Some((lo, hi)) => text.push_str(&format!("- {name}: {value} [{lo}, {hi}]\n")),
-                None => text.push_str(&format!("- {name}: {value}\n")),
-            }
-        }
-    }
     text.push_str(
-        "\n## Limits\n\n- Measured only by the gate above; nothing else was evaluated.\n\
+        "\n## Limits\n\n- Measured only by the evaluation above; nothing else was evaluated.\n\
          - Item-level evaluation material is not published.\n\
          - Serve it on its base alone: `brain serve --openai --checkpoint <base> \
          --serve-adapters <this repository>`.\n",
     );
-    Ok(text)
+    text
 }
 
 /// The first key of `value`, at any depth, that names item-level records.
@@ -297,13 +236,7 @@ pub fn publish_model(
         return Err(refused("a model is published to a model repository"));
     }
     let repo = RepoId::parse(&request.repo)?;
-    let release = named_release(ctx, &request.release)?;
-    if !matches!(release.manifest.artifact, ReleasedArtifact::Adapter { .. }) {
-        return Err(refused(format!(
-            "release {} is a full checkpoint: only an adapter release is published here",
-            release.id
-        )));
-    }
+    let release = crate::release::adapter::named(ctx, &request.release)?;
     let problems = terms_problems(&release, request);
     if !problems.is_empty() {
         return Err(refused(format!(
@@ -314,8 +247,8 @@ pub fn publish_model(
     }
     let scratch = Scratch::new(ctx, "publish-model")?;
     let staged = scratch.path().join("model");
-    export_release(&release, &staged)?;
-    std::fs::write(staged.join(CARD_FILE), card(&release, request)?).map_err(|source| {
+    export(&release, &staged)?;
+    std::fs::write(staged.join(CARD_FILE), card(&release, request)).map_err(|source| {
         OrchestratorError::Io {
             path: staged.join(CARD_FILE),
             source,
@@ -350,7 +283,7 @@ pub fn publish_model(
         )));
     }
 
-    let tag = tag_of(&release);
+    let tag = release.tag();
     let refs = hub.refs(&repo)?;
     let (commit, committed) = if refs.has_tag(&tag) {
         (hub.resolve(&repo, &tag)?, false)
@@ -380,7 +313,7 @@ pub fn publish_model(
         != Some(false);
     Ok(ModelPublished {
         repo: repo.to_string(),
-        release: release.id.to_string(),
+        release: release.id.clone(),
         tag,
         commit,
         committed,

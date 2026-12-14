@@ -21,6 +21,10 @@
 //! * A merge goes through the trainer (brain's merge job), its weights are
 //!   checked against the digest the trainer reported, and its record names
 //!   the release and candidate.
+//! * A release a run's promotion stage made (`release.json`) is exported
+//!   and merged by the same functions: its adapter verified, its record and
+//!   evaluations beside it, merged into the base its champion names; a
+//!   release that promoted nothing is refused.
 
 #![allow(clippy::unwrap_used)]
 
@@ -47,6 +51,7 @@ use splinter_pipelines::release::standalone::{
 use splinter_pipelines::release::{rollback, RollbackRequest};
 use splinter_pipelines::train::{ModelCheckpoint, TrainPlan, Trainer};
 use splinter_store::artifacts::ArtifactSpec;
+use splinter_store::factory::products::{ProductManifest, MANIFEST_SCHEMA, VIEW_MANIFEST};
 use splinter_store::lineage::DatasetLineage;
 
 use crate::common::{config, Scratch};
@@ -247,7 +252,7 @@ fn an_adapter_release_is_written_as_a_directory_brain_serves_alone() {
     let [_, _, third] = lineage(&ctx);
     let out = scratch.0.join("export");
     let export = export_adapter(&ctx, ALIAS, &out).unwrap();
-    assert_eq!(export.release, third);
+    assert_eq!(export.release, third.to_string());
     let stored = ctx.releases().get(&third).unwrap();
     assert_eq!(
         std::fs::read(out.join(ADAPTER_FILE)).unwrap(),
@@ -346,7 +351,7 @@ fn a_merge_goes_through_the_trainer_and_is_related_to_its_release() {
     };
     let out = scratch.0.join("merged");
     let merged = merge(&ctx, &trainer, ALIAS, &out, &CancelToken::default()).unwrap();
-    assert_eq!(merged.release, third);
+    assert_eq!(merged.release, third.to_string());
     assert_eq!(merged.candidate, "third");
     let (base, adapter) = trainer.asked.lock().unwrap()[0].clone();
     assert_eq!(base, ctx.config().policy_base);
@@ -372,4 +377,130 @@ fn a_merge_goes_through_the_trainer_and_is_related_to_its_release() {
         merge(&ctx, &trainer, ALIAS, &out, &CancelToken::default()).is_err(),
         "out exists"
     );
+}
+
+/// A run in `dir` whose promotion stage `release` promoted the candidate
+/// `lora`, an adapter of the base `Qwen/Qwen3-0.6B` trained on the dataset
+/// stage `sft` under `terms`, as the factory writes them.
+pub(crate) fn run_release(dir: &Path, terms: &Terms, promoted: bool) -> String {
+    let adapter = b"weights of lora";
+    let digest = Digest::sha256_of(adapter);
+    std::fs::create_dir_all(dir.join("release/champion")).unwrap();
+    std::fs::write(dir.join("release/champion/adapter.safetensors"), adapter).unwrap();
+    let record = json!({
+        "schema": "splinter.release/1", "promote": true,
+        "promoted": promoted.then_some("lora"),
+        "candidates": [{
+            "candidate": "lora", "purpose": "target", "decision": "improved",
+            "difference": 0.25, "eligible": true,
+            "gates": { "target": "improved", "retention": "retained" },
+            "gate_reasons": { "target": "the sign test found it better", "retention": "nothing lost" },
+        }],
+        "lineage": [],
+        "champion": {
+            "base": "brain:Qwen/Qwen3-0.6B", "adapter": "champion/adapter.safetensors",
+            "adapter_digest": digest, "candidate": "lora",
+        },
+        "trained_from": { "training": "lora", "dataset": "sft", "dataset_product": "sha256:00" },
+    });
+    std::fs::write(dir.join("release/release.json"), record.to_string()).unwrap();
+    let manifest = ProductManifest {
+        schema: MANIFEST_SCHEMA.into(),
+        stage: Digest::of(b"release"),
+        name: "release".into(),
+        files: Vec::new(),
+        created_at: "2026-12-14T12:00:00.000Z".into(),
+    };
+    std::fs::write(
+        dir.join("release").join(VIEW_MANIFEST),
+        serde_json::to_vec(&manifest).unwrap(),
+    )
+    .unwrap();
+    std::fs::create_dir_all(dir.join("lora")).unwrap();
+    let candidate = json!({
+        "schema": "splinter.candidate/1", "name": "lora", "kind": "adapter",
+        "base": "brain:Qwen/Qwen3-0.6B", "artifacts": [], "dataset": Digest::of(b"sft"),
+        "method": "lora", "params": { "rank": 8, "steps": 20 }, "trainer": "brain served-train",
+        "seed": 5, "report": { "base_digest": Digest::sha256_of(b"base") },
+        "served_as": "lora", "load_checked": true,
+    });
+    std::fs::write(dir.join("lora/candidate.json"), candidate.to_string()).unwrap();
+    std::fs::create_dir_all(dir.join("sft")).unwrap();
+    let file = json!({ "path": "train.jsonl", "digest": Digest::of(b"") });
+    let dataset = json!({
+        "schema": "splinter.dataset/1", "name": "sft", "objective": "sft",
+        "projection": "native-sft", "admission": "verified-success", "target": "brain:Qwen/Qwen3-0.6B",
+        "sources": [], "train": file, "validation": file, "accepted": file, "excluded": file,
+        "supervision": file, "waterfall": [], "exclusions": {}, "terms": terms,
+    });
+    std::fs::write(dir.join("sft/dataset.json"), dataset.to_string()).unwrap();
+    dir.display().to_string()
+}
+
+#[test]
+fn a_runs_promoted_release_is_exported_and_merged_by_the_same_functions() {
+    let scratch = Scratch::new("release-run");
+    let ctx = context(&scratch);
+    let run = run_release(
+        &scratch.0.join("runs/vim"),
+        &UsagePolicy::Redistributable.terms("apache-2.0"),
+        true,
+    );
+    let out = scratch.0.join("run-export");
+    let export = export_adapter(&ctx, &run, &out).unwrap();
+    assert_eq!(export.release, format!("{run}#release"));
+    assert_eq!(export.base_model, "Qwen/Qwen3-0.6B");
+    assert_eq!(export.base_digest, Digest::sha256_of(b"base"));
+    assert_eq!(
+        std::fs::read(out.join(ADAPTER_FILE)).unwrap(),
+        b"weights of lora"
+    );
+    let released = read_json(&out.join(RELEASE_FILE));
+    assert_eq!(released["release"]["promoted"], "lora");
+    assert_eq!(released["candidate"]["method"], "lora");
+    let evaluation = read_json(&out.join(EVALUATION_FILE));
+    assert_eq!(evaluation["candidates"][0]["decision"], "improved");
+
+    let trainer = Merging {
+        honest: true,
+        asked: Mutex::new(Vec::new()),
+    };
+    let named = format!("{run}#release");
+    let merged = merge(
+        &ctx,
+        &trainer,
+        &named,
+        &scratch.0.join("run-merged"),
+        &CancelToken::default(),
+    )
+    .unwrap();
+    assert_eq!(
+        (merged.release.as_str(), merged.candidate.as_str()),
+        (named.as_str(), "lora")
+    );
+    let (base, adapter) = trainer.asked.lock().unwrap()[0].clone();
+    assert_eq!(base, ctx.config().model_store.join("Qwen/Qwen3-0.6B"));
+    assert!(adapter.ends_with("release/champion/adapter.safetensors"));
+
+    // A release that kept its champion has no adapter of its own.
+    let kept = run_release(
+        &scratch.0.join("runs/kept"),
+        &UsagePolicy::Redistributable.terms("apache-2.0"),
+        false,
+    );
+    let refused = export_adapter(&ctx, &kept, &scratch.0.join("kept")).unwrap_err();
+    assert!(
+        refused.to_string().contains("promoted no candidate"),
+        "{refused}"
+    );
+    // A changed adapter is never exported.
+    std::fs::write(
+        scratch
+            .0
+            .join("runs/vim/release/champion/adapter.safetensors"),
+        b"x",
+    )
+    .unwrap();
+    let changed = export_adapter(&ctx, &run, &scratch.0.join("changed")).unwrap_err();
+    assert!(changed.to_string().contains("does not match"), "{changed}");
 }

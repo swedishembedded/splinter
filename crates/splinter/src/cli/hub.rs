@@ -79,7 +79,8 @@ pub enum PublishCommand {
 /// `publish model`.
 #[derive(Debug, Args)]
 pub struct ModelPublishArgs {
-    /// The release: an alias, its id, or a unique prefix of its digits.
+    /// The release: an alias, its id, or a unique prefix of its digits; or a
+    /// run directory (its champion's release), or `RUN#STAGE`.
     #[arg(value_name = "RELEASE")]
     pub release: String,
     /// The model repository, `owner/name`; created private when missing.

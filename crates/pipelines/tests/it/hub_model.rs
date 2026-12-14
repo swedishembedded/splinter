@@ -18,6 +18,8 @@
 //!   private publication.
 //! * A recognised secret, or item-level evaluation material, in what would
 //!   be published refuses it before anything is sent.
+//! * A release a run's promotion stage made is published by the same
+//!   function, with a card from the run's evidence.
 
 #![allow(clippy::unwrap_used)]
 
@@ -27,7 +29,7 @@ use splinter_pipelines::hub::{publish_model, Hub, ModelPublishRequest};
 
 use crate::common::hub::{Emulator, Quirks};
 use crate::common::Scratch;
-use crate::release_tools::{context, lineage, release_with, ALIAS};
+use crate::release_tools::{context, lineage, release_with, run_release, ALIAS};
 
 const REPO: &str = "lab/vim-model";
 const KEPT: &str = "models/lab/vim-model";
@@ -203,4 +205,33 @@ fn a_secret_or_item_level_material_is_never_published() {
     );
     assert!(items.contains("item-level"), "{items}");
     assert!(!wrote(&emulator), "nothing reaches the hub");
+}
+
+#[test]
+fn a_runs_promoted_release_is_published_by_the_same_function() {
+    let scratch = Scratch::new("hub-model-run");
+    let ctx = context(&scratch);
+    let run = run_release(
+        &scratch.0.join("runs/vim"),
+        &UsagePolicy::Redistributable.terms("apache-2.0"),
+        true,
+    );
+    let emulator = Emulator::start(Quirks::default());
+    let published = publish_model(&ctx, &hub(&emulator), &request(&run, None, false)).unwrap();
+    assert!(published.committed && published.private);
+    assert_eq!(published.release, format!("{run}#release"));
+    let card = String::from_utf8(emulator.file(KEPT, "README.md").unwrap()).unwrap();
+    for expected in [
+        "base_model: Qwen/Qwen3-0.6B",
+        "- method: lora",
+        "target evaluation: improved",
+        "retention: retained",
+        "apache-2.0",
+    ] {
+        assert!(card.contains(expected), "{expected} in\n{card}");
+    }
+    assert_eq!(
+        emulator.file(KEPT, "adapter.safetensors").unwrap(),
+        b"weights of lora"
+    );
 }

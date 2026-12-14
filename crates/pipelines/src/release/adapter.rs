@@ -1,0 +1,372 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright (c) 2026 Martin Schröder <info@swedishembedded.com>
+//
+// Swedish Embedded AB implements model releases that deploy without the
+// system that trained them, every artifact verified and its evidence beside
+// it, for its clients. If your team needs expertise in shipping fine-tuned
+// local models, you can procure our services by sending an email to
+// info@swedishembedded.com.
+
+//! An adapter release as it leaves Splinter, whichever made it: one of the
+//! release store's, or one a factory run's `promotion` stage made (its
+//! `release.json`). Export ([`super::standalone`]), merge through brain
+//! ([`super::merge`]) and publication (`hub::publish_model`) take an
+//! [`AdapterRelease`], so both kinds leave by one way: each kind is only
+//! read into it here.
+//!
+//! A release is named by an alias, a release id or a unique prefix of its
+//! digits (the release store's); or by a run directory (the release its
+//! champion is read from, as `champion:RUN` names it) or `RUN#STAGE` (a
+//! run's release stage): a name that is an existing directory, or holds a
+//! `#`, names a run.
+
+use std::path::{Path, PathBuf};
+
+use serde::Serialize;
+use serde_json::{json, Value};
+use splinter_core::digest::Digest;
+use splinter_core::release::ReleaseId;
+use splinter_core::terms::{Distribution, Terms};
+use splinter_factory::promoted::{promoted, PromotedRelease};
+use splinter_orchestrator::context::Context;
+use splinter_orchestrator::error::{io, OrchestratorError};
+use splinter_orchestrator::releases::{ReleasedArtifact, StoredRelease};
+
+/// Where the base checkpoint an adapter release rides on is found, for a
+/// merge.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+pub enum BaseCheckpoint {
+    /// The base of the release store's generation it belongs to: the
+    /// consolidation it continues, else the configured base.
+    Generation(Option<ReleaseId>),
+    /// A model of the model store, by name (or a path).
+    Named(String),
+}
+
+/// What a model card says of a release, in lines, from what it recorded.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize)]
+pub struct CardEvidence {
+    /// How it was trained.
+    pub training: Vec<String>,
+    /// What it was trained on.
+    pub datasets: Vec<String>,
+    /// How it was judged: every check as it was decided.
+    pub evaluation: Vec<String>,
+}
+
+/// An adapter release, ready to leave Splinter.
+#[derive(Clone, Debug, PartialEq, Serialize)]
+pub struct AdapterRelease {
+    /// Its name: the release store's id, or `RUN#STAGE`.
+    pub id: String,
+    /// The digest it is identified by: the release id's, or the digest of
+    /// the run release's record and adapter.
+    pub identity: Digest,
+    /// The candidate it was.
+    pub candidate: String,
+    /// The release it continues, when it records one.
+    pub parent: Option<String>,
+    /// The base model, as brain's model store names it.
+    pub base_model: String,
+    /// Where the base checkpoint is found.
+    pub base: BaseCheckpoint,
+    /// The digest of the base checkpoint file it was trained against.
+    pub base_digest: Digest,
+    /// The adapter file.
+    pub adapter: PathBuf,
+    /// The adapter's digest (SHA-256 of its file).
+    pub adapter_digest: Digest,
+    /// The terms of everything it was made from; unknown when none were
+    /// stated.
+    pub terms: Terms,
+    /// How widely it may be released.
+    pub distribution: Distribution,
+    /// When it was released.
+    pub created_at: String,
+    /// Its record, as an export's `release.json` holds it.
+    pub record: Value,
+    /// Its evaluation, as an export's `evaluation.json` holds it.
+    pub evaluation: Value,
+    /// What its model card says.
+    pub card: CardEvidence,
+}
+
+fn refused(why: impl Into<String>) -> OrchestratorError {
+    OrchestratorError::Refused(why.into())
+}
+
+impl AdapterRelease {
+    /// The adapter's digest, after its file was read and found to hash to
+    /// it.
+    ///
+    /// # Errors
+    /// The file cannot be read, or holds other bytes than the release names.
+    pub fn verified(&self) -> Result<Digest, OrchestratorError> {
+        let file = std::fs::File::open(&self.adapter).map_err(io(&self.adapter))?;
+        let actual = Digest::sha256_of_reader(file).map_err(io(&self.adapter))?;
+        if actual != self.adapter_digest {
+            return Err(refused(format!(
+                "the adapter of release {} at {} hashes to {actual}, not the {} it was released as",
+                self.id,
+                self.adapter.display(),
+                self.adapter_digest
+            )));
+        }
+        Ok(actual)
+    }
+
+    /// The tag a publication of it is made under.
+    #[must_use]
+    pub fn tag(&self) -> String {
+        format!("splinter-release-{}", &self.identity.hex()[..20])
+    }
+
+    /// The base checkpoint's directory on this machine.
+    ///
+    /// # Errors
+    /// The generation's base cannot be read.
+    pub fn base_checkpoint(&self, ctx: &Context) -> Result<PathBuf, OrchestratorError> {
+        match &self.base {
+            BaseCheckpoint::Generation(Some(consolidation)) => ctx.generation_base(consolidation),
+            BaseCheckpoint::Generation(None) => Ok(ctx.config().policy_base.clone()),
+            BaseCheckpoint::Named(name) => Ok(splinter_orchestrator::model_ref::checkpoint_path(
+                ctx.config(),
+                name,
+            )),
+        }
+    }
+
+    /// The adapter release `release` of the release store.
+    ///
+    /// # Errors
+    /// It is a full checkpoint.
+    pub fn from_store(release: &StoredRelease) -> Result<Self, OrchestratorError> {
+        let m = &release.manifest;
+        let ReleasedArtifact::Adapter {
+            base_model,
+            base_digest,
+            adapter_digest,
+            ..
+        } = &m.artifact
+        else {
+            return Err(refused(format!(
+                "release {} is a full checkpoint, not an adapter: it is served as a base \
+                 (`brain serve --checkpoint`), not exported, merged or published as an adapter",
+                release.id
+            )));
+        };
+        let gate = serde_json::to_value(&m.gate).map_err(|e| refused(e.to_string()))?;
+        let mut evaluation = Vec::new();
+        gate_checks(&gate, "", &mut evaluation);
+        if let Some(metrics) = &m.metrics {
+            for (name, value) in &metrics.values {
+                evaluation.push(match metrics.intervals.get(name) {
+                    Some((lo, hi)) => format!("- {name}: {value} [{lo}, {hi}]"),
+                    None => format!("- {name}: {value}"),
+                });
+            }
+        }
+        let t = &m.training;
+        let mut training = vec![
+            format!("- regime: {:?}", t.regime),
+            format!("- from: {}", t.from),
+            format!("- steps: {}", t.steps),
+            format!("- rank: {}", t.rank),
+            format!("- records: {}", t.records),
+        ];
+        if let Some(parent) = &m.parent {
+            training.push(format!("- continues release `{parent}`"));
+        }
+        let mut datasets: Vec<String> = m.datasets.iter().map(|d| format!("- `{}`", d.0)).collect();
+        if let Some(replay) = &m.replay {
+            datasets.push(format!("- replayed: {} earlier records", replay.records));
+        }
+        Ok(Self {
+            id: release.id.to_string(),
+            identity: release.id.0.clone(),
+            candidate: m.candidate.clone(),
+            parent: m.parent.as_ref().map(ToString::to_string),
+            base_model: base_model.clone(),
+            base: BaseCheckpoint::Generation(release.base_release()),
+            base_digest: base_digest.clone(),
+            adapter: release.artifact.clone(),
+            adapter_digest: adapter_digest.clone(),
+            terms: m.terms.clone(),
+            distribution: m.distribution,
+            created_at: m.created_at.clone(),
+            record: json!({ "id": release.id, "manifest": m }),
+            evaluation: json!({ "release": release.id, "gate": m.gate, "metrics": m.metrics }),
+            card: CardEvidence {
+                training,
+                datasets,
+                evaluation,
+            },
+        })
+    }
+
+    /// The release a factory run's promotion stage made, read by
+    /// [`promoted`].
+    ///
+    /// # Errors
+    /// The release records no adapter digest.
+    pub fn from_run(release: &PromotedRelease) -> Result<Self, OrchestratorError> {
+        let adapter = release
+            .adapter()
+            .ok_or_else(|| refused(format!("{} records no adapter", release.name)))?;
+        let adapter_digest = release
+            .champion
+            .record
+            .adapter_digest
+            .clone()
+            .ok_or_else(|| refused(format!("{} records no adapter digest", release.name)))?;
+        let run = release
+            .name
+            .split_once('#')
+            .map_or(release.name.as_str(), |(r, _)| r);
+        let id = format!("{run}#{}", release.stage);
+        let candidate = &release.candidate;
+        let terms = release
+            .terms
+            .clone()
+            .unwrap_or_else(|| Terms::unknown("unstated"));
+        let distribution = if terms.permits_unrestricted_release().is_ok() {
+            Distribution::Unrestricted
+        } else {
+            Distribution::Restricted
+        };
+        let mut training = vec![
+            format!("- method: {}", candidate.method),
+            format!("- trainer: {}", candidate.trainer),
+            format!("- seed: {}", candidate.seed),
+        ];
+        if let Some(params) = candidate.params.as_object() {
+            training.extend(params.iter().map(|(k, v)| format!("- {k}: {v}")));
+        }
+        let trained = &release.record["trained_from"];
+        let datasets = vec![format!(
+            "- the dataset stage `{}` of the run, product {}",
+            trained["dataset"].as_str().unwrap_or("unknown"),
+            trained["dataset_product"]
+                .as_str()
+                .unwrap_or(candidate.dataset.as_str())
+        )];
+        let promoted_name = release.record["promoted"].as_str().unwrap_or_default();
+        let judged: Vec<&Value> = release.record["candidates"]
+            .as_array()
+            .map(|c| {
+                c.iter()
+                    .filter(|e| e["candidate"].as_str() == Some(promoted_name))
+                    .collect()
+            })
+            .unwrap_or_default();
+        let mut evaluation = Vec::new();
+        for entry in &judged {
+            let difference = entry["difference"]
+                .as_f64()
+                .map_or_else(|| "unmeasured".to_owned(), |d| d.to_string());
+            evaluation.push(format!(
+                "- {} evaluation: {}, difference {difference}",
+                entry["purpose"].as_str().unwrap_or("an"),
+                entry["decision"].as_str().unwrap_or("undecided"),
+            ));
+            if let Some(gates) = entry["gates"].as_object() {
+                for (purpose, state) in gates {
+                    let why = entry["gate_reasons"][purpose].as_str().unwrap_or_default();
+                    evaluation.push(format!(
+                        "- {purpose}: {} ({why})",
+                        state.as_str().unwrap_or("missing")
+                    ));
+                }
+            }
+        }
+        let created_at = std::fs::read(
+            release
+                .run
+                .join(&release.stage)
+                .join(splinter_store::factory::products::VIEW_MANIFEST),
+        )
+        .ok()
+        .and_then(|b| {
+            serde_json::from_slice::<splinter_store::factory::products::ProductManifest>(&b).ok()
+        })
+        .map(|m| m.created_at)
+        .unwrap_or_default();
+        Ok(Self {
+            identity: release.champion.digest.clone(),
+            candidate: promoted_name.to_owned(),
+            parent: None,
+            base_model: release.base().model.clone(),
+            base: BaseCheckpoint::Named(release.base().model.clone()),
+            base_digest: release.base_digest.clone(),
+            adapter: adapter.to_path_buf(),
+            adapter_digest,
+            terms,
+            distribution,
+            created_at,
+            record: json!({ "id": id, "run": release.run, "stage": release.stage,
+                            "release": release.record, "candidate": candidate }),
+            evaluation: json!({ "release": id, "candidates": judged }),
+            card: CardEvidence {
+                training,
+                datasets,
+                evaluation,
+            },
+            id,
+        })
+    }
+}
+
+/// The checks of a gate, as `name: verdict (reason)` lines with what they
+/// measured, from the gate's serialized form.
+fn gate_checks(value: &Value, name: &str, out: &mut Vec<String>) {
+    let Some(map) = value.as_object() else {
+        return;
+    };
+    if let Some(passed) = map.get("passed").and_then(Value::as_bool) {
+        if map.contains_key("measured") || map.contains_key("reason") {
+            let verdict = match (passed, map.get("measured")) {
+                (_, Some(Value::Null)) | (_, None) => "unmeasured",
+                (true, _) => "passed",
+                (false, _) => "failed",
+            };
+            let mut line = format!("- {name}: {verdict}");
+            if let Some(reason) = map.get("reason").and_then(Value::as_str) {
+                line.push_str(&format!(" ({reason})"));
+            }
+            if let Some(measured) = map.get("measured").filter(|m| !m.is_null()) {
+                line.push_str(&format!("; measured `{measured}`"));
+            }
+            out.push(line);
+            return;
+        }
+    }
+    for (key, child) in map {
+        let path = if name.is_empty() {
+            key.clone()
+        } else {
+            format!("{name}.{key}")
+        };
+        gate_checks(child, &path, out);
+    }
+}
+
+/// Whether `wanted` names a run's release rather than one of the release
+/// store's: an existing directory under `working_dir`, or `RUN#STAGE`.
+fn names_a_run(working_dir: &Path, wanted: &str) -> bool {
+    wanted.contains('#') || working_dir.join(wanted).is_dir()
+}
+
+/// The adapter release `wanted` names (see the module documentation).
+///
+/// # Errors
+/// None or several of the store's releases match; the run has no release
+/// of a promoted candidate; it is not an adapter.
+pub fn named(ctx: &Context, wanted: &str) -> Result<AdapterRelease, OrchestratorError> {
+    let working_dir = &ctx.config().working_dir;
+    if names_a_run(working_dir, wanted) {
+        let read = promoted(working_dir, wanted, &splinter_factory::builtins::registry())
+            .map_err(refused)?;
+        return AdapterRelease::from_run(&read);
+    }
+    AdapterRelease::from_store(&super::standalone::named_release(ctx, wanted)?)
+}

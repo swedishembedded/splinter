@@ -103,6 +103,7 @@ pub mod plan;
 pub mod practice_forward;
 pub mod practice_ops;
 pub mod project_records;
+pub mod promoted;
 pub mod query;
 pub mod recipe;
 pub mod refine;

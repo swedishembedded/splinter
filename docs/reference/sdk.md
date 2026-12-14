@@ -83,7 +83,8 @@ checks it alone (`compatible` says which projection an objective is made by); `p
 (sources, waterfall, every admitted and excluded trial, tasks and families, tokens, samples and every `CheckResult`)
 and keeps nothing; `build` returns a `Built` snapshot (new, or the one the same inputs made); `snapshots`, `snapshot`
 and `export` (a `SnapshotExport`, read by brain first) read and write them; see
-[Datasets](datasets.md#dataset-specifications-and-snapshots). A release leaves the release store through
+[Datasets](datasets.md#dataset-specifications-and-snapshots). A release, the release store's or a run's promotion,
+is read as one `release::adapter::AdapterRelease` (`release::adapter::named`) and leaves through
 `release::standalone::export_adapter` (a directory plain brain serves), `release::merge::merge` (folded into its base
 by brain) and `hub::publish_model` (a model repository, private unless approved public); `release::rollback` takes a
 `RollbackRequest` (alias, earlier release, approval); see [Releases](../guides/releases.md).

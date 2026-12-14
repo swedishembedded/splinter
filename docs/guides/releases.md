@@ -16,7 +16,10 @@ that promoted a candidate names what trained it in `trained_from`: the candidate
 the dataset stage it read and that dataset's product digest, so `splinter_sdk::query::release` (and
 the workbench's models view) leads from the release to the dataset's records, and
 `query::supervised_step` from a record to the trace step, tool calls and grade of the trial it came
-from. A release made before releases recorded `trained_from` reads as naming none.
+from. A release made before releases recorded `trained_from` reads as naming none. A run's release of a
+promoted candidate leaves Splinter by the same commands as the release store's: `release export`, `release merge`
+and `publish model` take the run directory (the release `champion:RUN` names) or `RUN#STAGE` in place of a
+release id ([below](#a-runs-release)).
 
 [Knowledge absorption](../reference/cli.md#splinter-absorb) (`absorb`, `consolidate`) releases through the release
 store of the state root: its gate writes a release manifest and moves an alias, and `release list`
@@ -108,6 +111,25 @@ on through brain's `merge` job; brain installs the merged checkpoint in its mode
 are checked against the digest brain reports, and `DIR/merged.json` relates the checkpoint to its
 release, candidate, base and adapter. Converting a checkpoint to another format (a quantized GGUF) is
 brain's `brain quantize`, which its API does not offer yet.
+
+## A run's release
+
+A name that is an existing directory, or holds a `#`, names a run's release: the run's champion's release (its
+`outputs.release`, its only release, or its newest promotion) or the release stage `STAGE` of `RUN#STAGE`. It is
+read as an adapter release like the store's: the champion's adapter (verified against the digest `release.json`
+records), the base its champion names with the digest brain reported training on, the promoted candidate's
+method and parameters, every evaluation of it as the release judged it, and the terms of the dataset it was
+trained on (unknown when it stated none; the release is made for unrestricted distribution only when those terms
+allow it). An export's `release.json` holds the run's `release.json` with the run, the stage and the candidate's
+record, and `evaluation.json` the evaluations of the promoted candidate; a merge folds the adapter into that base
+in the model store. A release that promoted nothing keeps an earlier champion and holds no adapter of its own: it
+is refused, and the release that promoted it is the one to name.
+
+```bash
+splinter release export runs/vim --out exports/vim
+splinter release merge 'runs/vim#release-g2' --out merged/vim
+splinter publish model runs/vim --repo OWNER/NAME --token-file ~/.cache/huggingface/token
+```
 
 To keep a running server on whatever an alias points at, give it the
 manifest the release store rewrites whenever the alias moves (a release, a

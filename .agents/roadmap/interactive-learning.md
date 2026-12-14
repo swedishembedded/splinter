@@ -289,10 +289,12 @@ In order; each is usable on its own and ends in its acceptance.
   model`: a release in a Hugging Face model repository, private by default,
   terms, secrets and item-level material checked, a card from the recorded
   evidence, public only on approval with a licence
-  (`splinter-pipelines/it/hub_model`, against the Hub emulator). What
-  remains: the Models view's release actions; factory-run releases
-  (`release.json` of a promotion stage) through the same export and
-  publication; the base model's own licence (Splinter records the data's
+  (`splinter-pipelines/it/hub_model`, against the Hub emulator). A run's
+  promoted release (`release.json`) goes the same way: one
+  `release::adapter::AdapterRelease` read from either kind, which export,
+  merge and publication take (`splinter_factory::promoted` reads the run's
+  side; `release_tools`, `hub_model`). What
+  remains: the Models view's release actions; the base model's own licence (Splinter records the data's
   terms, not the base's), stated by the person with `--license`.
 - **IL-8 Qualification.** The end-to-end procedure of the requirements,
   the fault tests they list, the research series, and the product

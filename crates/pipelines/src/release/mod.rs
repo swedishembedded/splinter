@@ -27,6 +27,7 @@
 //! `brain serve --adapter-manifest` follows is rewritten to name what the
 //! alias points at ([`splinter_orchestrator::releases::ReleaseStore::publish_manifest`]).
 
+pub mod adapter;
 pub(crate) mod agentic;
 pub mod anchor;
 pub mod continual;

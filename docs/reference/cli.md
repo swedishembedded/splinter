@@ -3359,7 +3359,7 @@ splinter release export [OPTIONS] --out <DIR> <RELEASE>
 
 Arguments:
 
-- `<RELEASE>` (required): The release: an alias, its id, or a unique prefix of its digits.
+- `<RELEASE>` (required): The release: an alias, its id, or a unique prefix of its digits; or a run directory (its champion's release), or `RUN#STAGE`.
 
 Options:
 
@@ -3375,7 +3375,7 @@ splinter release merge [OPTIONS] --out <DIR> <RELEASE>
 
 Arguments:
 
-- `<RELEASE>` (required): The release: an alias, its id, or a unique prefix of its digits.
+- `<RELEASE>` (required): The release: an alias, its id, or a unique prefix of its digits; or a run directory (its champion's release), or `RUN#STAGE`.
 
 Options:
 
@@ -3977,7 +3977,7 @@ splinter publish model [OPTIONS] --repo <OWNER/NAME> <RELEASE>
 
 Arguments:
 
-- `<RELEASE>` (required): The release: an alias, its id, or a unique prefix of its digits.
+- `<RELEASE>` (required): The release: an alias, its id, or a unique prefix of its digits; or a run directory (its champion's release), or `RUN#STAGE`.
 
 Options:
 
