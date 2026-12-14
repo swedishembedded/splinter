@@ -494,11 +494,12 @@ fn a_standard_workflow_is_planned_on_its_own_and_names_everything_it_still_needs
     let repo = Repository::new("standard");
     let (code, text) = repo.run(&["plan", "std:learning.sft@1"]);
     assert_ne!(code, 0, "{text}");
+    // A model role left open is refused when the recipe compiles, and only
+    // if a stage that runs uses it, so binding names the rest.
     for missing in [
         "input collection is not bound",
         "input attempts is not bound",
         "input exams is not bound",
-        "model role student is not bound",
         "parameter exam_plan has no value",
     ] {
         assert!(text.contains(missing), "{missing:?} in {text}");
