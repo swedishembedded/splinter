@@ -34,6 +34,10 @@ use crate::curation::calibration::{self, CalibrationRecord};
 use crate::curation::examples;
 use crate::curation::{file, CALIBRATIONS_FILE, EXAMPLES_FILE};
 
+/// The share of examples a decision dataset holds for validation unless
+/// asked otherwise.
+pub const DEFAULT_VALIDATION_SHARE: f64 = 0.1;
+
 /// The file a decision dataset states what it was made from in.
 pub const DATASET_MANIFEST: &str = "manifest.json";
 

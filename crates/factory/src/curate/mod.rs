@@ -42,10 +42,12 @@ use std::path::Path;
 
 pub use batch::{
     import_batch, plan_batch, run_batch, BatchKind, BatchPlan, BatchReport, BatchRequest,
+    DEFAULT_CONCURRENCY,
 };
 pub use calibrate::{calibrate, labels, CalibrateRequest};
 pub use dataset::{
     compare_decision_models, decision_dataset, DatasetRequest, DecisionDataset, ModelComparison,
+    DEFAULT_VALIDATION_SHARE,
 };
 pub use grade::{disagreements, grade_by_code, grade_by_person, grades, PersonGrade};
 pub use review::{
@@ -193,4 +195,30 @@ pub fn grading_policy(project: &Path, name: &str) -> Result<(GradingPolicy, Stri
         )
     })?;
     Ok((policy, text))
+}
+
+/// Every problem of the policy file `path`: a grading or a curation policy,
+/// told apart by its `schema`; none when it is valid.
+///
+/// # Errors
+/// It cannot be read, is not YAML, or names neither schema.
+pub fn policy_problems(path: &Path) -> Result<Vec<String>, CurateError> {
+    use crate::curation::grading::GRADING_POLICY_SCHEMA;
+    use crate::curation::policy::CURATION_POLICY_SCHEMA;
+    let text = read_text(path)?;
+    let doc: serde_yaml::Value = serde_yaml::from_str(&text)
+        .map_err(|e| CurateError::one(format!("{}: {e}", path.display())))?;
+    Ok(
+        match doc.get("schema").and_then(serde_yaml::Value::as_str) {
+            Some(GRADING_POLICY_SCHEMA) => GradingPolicy::parse(&text).err().unwrap_or_default(),
+            Some(CURATION_POLICY_SCHEMA) => CurationPolicy::parse(&text).err().unwrap_or_default(),
+            other => {
+                return Err(CurateError::one(format!(
+                    "{}: schema {} is neither {GRADING_POLICY_SCHEMA} nor {CURATION_POLICY_SCHEMA}",
+                    path.display(),
+                    other.unwrap_or("(none)")
+                )))
+            }
+        },
+    )
 }

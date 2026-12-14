@@ -68,6 +68,7 @@
 pub mod authoring;
 pub mod capabilities;
 pub mod compute;
+pub mod curation;
 pub mod dataset_specs;
 pub mod device;
 pub mod endpoint;

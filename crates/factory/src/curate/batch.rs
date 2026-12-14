@@ -42,6 +42,8 @@ use crate::task_run::{map, value, yaml};
 
 /// The directory of a project its batches' inputs are kept in.
 pub const BATCHES_DIR: &str = "curation/batches";
+/// How many trajectories a batch asks about at once unless it says.
+pub const DEFAULT_CONCURRENCY: usize = 4;
 /// The directory of a project its batches' runs go in unless a batch says.
 pub const BATCH_RUNS_DIR: &str = "runs/curation";
 

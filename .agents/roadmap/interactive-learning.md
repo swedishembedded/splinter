@@ -134,6 +134,18 @@ In order; each is usable on its own and ends in its acceptance.
   written through the review and annotation writers. Verified with the
   scripted worker and decision model (`splinter-factory/it/curation`: ten
   reviews, calibration, a hundred more stopped and continued, corrections).
+  `splinter curation grade|person-grade|grades|disagreements|example|
+  examples|check|propose|calibrate|queue|accept|reject|change|dataset|
+  compare` over `splinter_sdk::curation` (`splinter/it/curation_cli`); a
+  decision model's training set projected from reviewed examples (calibrated
+  traces left out) and a candidate held to the policy's criteria on unseen
+  trajectories. What remains: the Curation view and grading UI; the
+  acceptance run on a served model and the worker; a generated training
+  recipe (`dataset.import`, `model.train`) for the decision model and its
+  adapter served as the decision role, so a candidate is calibrated and
+  released end to end (today a person writes that recipe and serves it);
+  a `splinter curation propose` spec against a live endpoint (the CLI spec
+  covers the verbs that ask no model).
 - **IL-5 Interactive datasets.** A builder over sources, revisions,
   annotations, policies and objective with a preview; mandatory checks
   (schema, template, length, mask, duplicates, sensitive data, evaluation

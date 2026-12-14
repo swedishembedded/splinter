@@ -34,6 +34,7 @@ mod config_session;
 mod consolidate_output;
 mod conversation_dataset;
 mod corrections_session;
+mod curation_session;
 mod curriculum_output;
 mod dataset_output;
 mod dataset_spec_session;

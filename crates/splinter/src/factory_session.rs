@@ -75,6 +75,7 @@ pub fn route(
         Command::Trajectories(command) => {
             crate::trajectories_session::trajectories(config, format, command)
         }
+        Command::Curation(command) => crate::curation_session::curation(config, format, command),
         Command::Query(command) => crate::query_session::query(splinter, config, format, command),
         Command::Report(args) => report(&args.run),
         Command::Export(args) => export(&args),

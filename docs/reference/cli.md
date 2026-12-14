@@ -132,6 +132,22 @@ Every command takes these.
   - [splinter trajectories preview](#splinter-trajectories-preview) - Project a trial's trajectory (as recorded, its draft, or a derived one) as the dataset build projects it
   - [splinter trajectories validate](#splinter-trajectories-validate) - The validation of a preview alone
   - [splinter trajectories replay](#splinter-trajectories-replay) - Replay a derived trajectory in a fork of its trial's run
+- [splinter curation](#splinter-curation) - Grade and curate the working directory's project's recorded trajectories
+  - [splinter curation grade](#splinter-curation-grade) - Grade trajectories under a grading policy (`policies/NAME.yaml`)
+  - [splinter curation person-grade](#splinter-curation-person-grade) - Record a person's grade of a trajectory, kept apart from the model's
+  - [splinter curation grades](#splinter-curation-grades) - Every grade of the project, of one trace when given
+  - [splinter curation disagreements](#splinter-curation-disagreements) - Where a person's and the model's latest grades under a grading policy disagree beyond its tolerance
+  - [splinter curation example](#splinter-curation-example) - Keep a person's review of a trajectory (its latest approval or rejection and its messages' dispositions) as a curation example
+  - [splinter curation examples](#splinter-curation-examples) - Every curation example of the project
+  - [splinter curation check](#splinter-curation-check) - Check a grading or curation policy file, every problem named
+  - [splinter curation propose](#splinter-curation-propose) - Propose a decision for each selected trajectory by the curation policy's decision model
+  - [splinter curation calibrate](#splinter-curation-calibrate) - Calibrate a curation policy's decision model on a labelled collection none of its examples come from
+  - [splinter curation queue](#splinter-curation-queue) - The review queue of a curation policy, by group
+  - [splinter curation accept](#splinter-curation-accept) - Accept a proposal, written through the review and annotation files
+  - [splinter curation reject](#splinter-curation-reject) - Reject a proposal
+  - [splinter curation change](#splinter-curation-change) - Change a proposal
+  - [splinter curation dataset](#splinter-curation-dataset) - Project a policy's reviewed examples into chat records that train a separate decision model through brain (`dataset.import`, then `model.train`)
+  - [splinter curation compare](#splinter-curation-compare) - Hold a candidate decision model's calibration to a policy's criteria beside the current model's
 - [splinter query](#splinter-query) - Read factory runs as typed, paginated data
   - [splinter query project](#splinter-query-project) - The project in a directory (default
   - [splinter query runs](#splinter-query-runs) - The run directories under the given roots (default
@@ -335,6 +351,7 @@ Subcommands:
 - [`probe`](#splinter-probe) - Turn one knob a factory run's recipe declares (`knobs:`) to another value, run the recipe so changed as a fork of the run, and report whether the state variable the knob says it moves did, and whether held-out capability followed, with intervals
 - [`derive`](#splinter-derive) - Derive from a run's trials through the factory's own mechanisms, leaving the trials and their run as they are
 - [`trajectories`](#splinter-trajectories) - Refine a run's recorded trajectories message by message in the working directory's project
+- [`curation`](#splinter-curation) - Grade and curate the working directory's project's recorded trajectories
 - [`query`](#splinter-query) - Read factory runs as typed, paginated data
 - [`report`](#splinter-report) - Print a factory run's report
 - [`export`](#splinter-export) - Write a factory run's products as a portable bundle
@@ -1080,6 +1097,269 @@ Options:
 - `--model <ROLE>`: The model role that continues (default: the trial's stage's)
 - `--seed <N>`: The replay attempt's seed; a fresh one is drawn and printed when none is given.
 - `--author <NAME>`: Who asks for it (default: this controller's owner name)
+
+### splinter curation
+
+Grade and curate the working directory's project's recorded trajectories: grades apart from verification, curation examples from reviews, a decision model's proposals checked and kept until a person accepts them, its calibration on a labelled collection, and the review queue
+
+```text
+splinter curation [OPTIONS] <COMMAND>
+```
+
+Subcommands:
+
+- [`grade`](#splinter-curation-grade) - Grade trajectories under a grading policy (`policies/NAME.yaml`)
+- [`person-grade`](#splinter-curation-person-grade) - Record a person's grade of a trajectory, kept apart from the model's
+- [`grades`](#splinter-curation-grades) - Every grade of the project, of one trace when given
+- [`disagreements`](#splinter-curation-disagreements) - Where a person's and the model's latest grades under a grading policy disagree beyond its tolerance
+- [`example`](#splinter-curation-example) - Keep a person's review of a trajectory (its latest approval or rejection and its messages' dispositions) as a curation example
+- [`examples`](#splinter-curation-examples) - Every curation example of the project
+- [`check`](#splinter-curation-check) - Check a grading or curation policy file, every problem named
+- [`propose`](#splinter-curation-propose) - Propose a decision for each selected trajectory by the curation policy's decision model
+- [`calibrate`](#splinter-curation-calibrate) - Calibrate a curation policy's decision model on a labelled collection none of its examples come from
+- [`queue`](#splinter-curation-queue) - The review queue of a curation policy, by group
+- [`accept`](#splinter-curation-accept) - Accept a proposal, written through the review and annotation files
+- [`reject`](#splinter-curation-reject) - Reject a proposal
+- [`change`](#splinter-curation-change) - Change a proposal
+- [`dataset`](#splinter-curation-dataset) - Project a policy's reviewed examples into chat records that train a separate decision model through brain (`dataset.import`, then `model.train`)
+- [`compare`](#splinter-curation-compare) - Hold a candidate decision model's calibration to a policy's criteria beside the current model's
+
+#### splinter curation grade
+
+Grade trajectories under a grading policy (`policies/NAME.yaml`): the verifier and code criteria directly, or, when the policy grades a criterion by its model, a batch asking the model about each trajectory. Grades are appended to `curation/grades.jsonl`, never over an earlier one
+
+```text
+splinter curation grade [OPTIONS] --policy <POLICY> --run <RUN> --stage <STAGE>
+```
+
+Options:
+
+- `--policy <POLICY>` (required): The grading policy, by name or path.
+- `--run <RUN>` (required): The run directory.
+- `--stage <STAGE>` (required): The attempt stage.
+- `--filter <EXPR>`: Only the trials this filter matches, in `query trials`' grammar (`passed=true task~vim`)
+- `--slot <SLOT>...`: Only this slot (`pass/task/index`); repeat for more.
+- `--model <REF>`: The model reference the policy's role is bound to (a policy with model criteria needs one)
+- `--concurrency <N>`: How many trajectories are asked about at once. Default: `4`.
+- `--out <DIR>`: The batch's run directory, relative to the project.
+
+#### splinter curation person-grade
+
+Record a person's grade of a trajectory, kept apart from the model's
+
+```text
+splinter curation person-grade [OPTIONS] --policy <POLICY> --stage <STAGE> --slot <SLOT> --score <CRITERION=VALUE> --evidence <TEXT> <RUN>
+```
+
+Arguments:
+
+- `<RUN>` (required): The run directory.
+
+Options:
+
+- `--policy <POLICY>` (required): The grading policy, by name or path.
+- `--stage <STAGE>` (required): The attempt stage.
+- `--slot <SLOT>` (required): The slot, as a trial names it (`pass/task/index`)
+- `--score <CRITERION=VALUE>...` (required): A criterion's score, `CRITERION=VALUE`; repeat for more.
+- `--evidence <TEXT>` (required): What the scores rest on.
+- `--author <NAME>`: Who grades (default: this controller's owner name)
+
+#### splinter curation grades
+
+Every grade of the project, of one trace when given
+
+```text
+splinter curation grades [OPTIONS]
+```
+
+Options:
+
+- `--trace <DIGEST>`: The trace's digest.
+
+#### splinter curation disagreements
+
+Where a person's and the model's latest grades under a grading policy disagree beyond its tolerance
+
+```text
+splinter curation disagreements [OPTIONS] --policy <POLICY>
+```
+
+Options:
+
+- `--policy <POLICY>` (required): The grading policy, by name or path.
+
+#### splinter curation example
+
+Keep a person's review of a trajectory (its latest approval or rejection and its messages' dispositions) as a curation example
+
+```text
+splinter curation example [OPTIONS] --stage <STAGE> --slot <SLOT> <RUN>
+```
+
+Arguments:
+
+- `<RUN>` (required): The run directory.
+
+Options:
+
+- `--stage <STAGE>` (required): The attempt stage.
+- `--slot <SLOT>` (required): The slot, as a trial names it (`pass/task/index`)
+- `--objective <OBJECTIVE>...`: An objective an approved trajectory suits (`sft`); repeat for more.
+- `--grading <POLICY>`: The grading policy it was graded under.
+- `--author <NAME>`: Who decided (default: this controller's owner name)
+
+#### splinter curation examples
+
+Every curation example of the project
+
+```text
+splinter curation examples [OPTIONS]
+```
+
+#### splinter curation check
+
+Check a grading or curation policy file, every problem named
+
+```text
+splinter curation check [OPTIONS] <FILE>
+```
+
+Arguments:
+
+- `<FILE>` (required): The policy file.
+
+#### splinter curation propose
+
+Propose a decision for each selected trajectory by the curation policy's decision model: a batch, stored as each completes, that a run again continues without asking about a trajectory twice
+
+```text
+splinter curation propose [OPTIONS] --policy <POLICY> --run <RUN> --stage <STAGE> --model <REF>
+```
+
+Options:
+
+- `--policy <POLICY>` (required): The curation policy, by name or path.
+- `--run <RUN>` (required): The run directory.
+- `--stage <STAGE>` (required): The attempt stage.
+- `--filter <EXPR>`: Only the trials this filter matches, in `query trials`' grammar (`passed=true task~vim`)
+- `--slot <SLOT>...`: Only this slot (`pass/task/index`); repeat for more.
+- `--model <REF>` (required): The model reference the policy's role is bound to (`brain:Qwen/Qwen3-4B`, `hosted:org/name`)
+- `--concurrency <N>`: How many trajectories are asked about at once. Default: `4`.
+- `--out <DIR>`: The batch's run directory, relative to the project (default: `runs/curation/ID`)
+
+#### splinter curation calibrate
+
+Calibrate a curation policy's decision model on a labelled collection none of its examples come from: false acceptance and false rejection apart, agreement on admission and dispositions, each with its interval, held to the policy's criteria
+
+```text
+splinter curation calibrate [OPTIONS] --policy <POLICY> --run <RUN> --stage <STAGE> --model <REF>
+```
+
+Options:
+
+- `--policy <POLICY>` (required): The curation policy, by name or path.
+- `--run <RUN>` (required): The run directory.
+- `--stage <STAGE>` (required): The attempt stage.
+- `--filter <EXPR>`: Only the trials this filter matches, in `query trials`' grammar (`passed=true task~vim`)
+- `--slot <SLOT>...`: Only this slot (`pass/task/index`); repeat for more.
+- `--model <REF>` (required): The model reference the policy's role is bound to (`brain:Qwen/Qwen3-4B`, `hosted:org/name`)
+- `--concurrency <N>`: How many trajectories are asked about at once. Default: `4`.
+- `--out <DIR>`: The batch's run directory, relative to the project (default: `runs/curation/ID`)
+
+#### splinter curation queue
+
+The review queue of a curation policy, by group
+
+```text
+splinter curation queue [OPTIONS] --policy <POLICY>
+```
+
+Options:
+
+- `--policy <POLICY>` (required): The curation policy, by name or path.
+- `--group <GROUP>`: Only this group. Values: `unreviewed`, `approved`, `rejected`, `needs-replay`, `needs-person`, `conflicting`.
+
+#### splinter curation accept
+
+Accept a proposal, written through the review and annotation files; or, with --routine, every proposal of a policy no person must review
+
+```text
+splinter curation accept [OPTIONS] [PROPOSAL]
+```
+
+Arguments:
+
+- `<PROPOSAL>`: The proposal's identity.
+
+Options:
+
+- `--routine`: Accept every proposal no person must review.
+- `--policy <POLICY>`: The curation policy, for --routine.
+- `--author <NAME>`: Who accepts (default: this controller's owner name)
+
+#### splinter curation reject
+
+Reject a proposal: the other admission is written as the person's decision and kept as a curation example
+
+```text
+splinter curation reject [OPTIONS] --reason <TEXT> <PROPOSAL>
+```
+
+Arguments:
+
+- `<PROPOSAL>` (required): The proposal's identity.
+
+Options:
+
+- `--reason <TEXT>` (required): Why.
+- `--author <NAME>`: Who rejects (default: this controller's owner name)
+
+#### splinter curation change
+
+Change a proposal: the person's own decision (a YAML or JSON file of `{admission: {decision, objectives}, messages: [{message, disposition, reason}], reason, needs_person}`) is written and kept as a curation example
+
+```text
+splinter curation change [OPTIONS] --decision <FILE> <PROPOSAL>
+```
+
+Arguments:
+
+- `<PROPOSAL>` (required): The proposal's identity.
+
+Options:
+
+- `--decision <FILE>` (required): The decision file.
+- `--author <NAME>`: Who changes it (default: this controller's owner name)
+
+#### splinter curation dataset
+
+Project a policy's reviewed examples into chat records that train a separate decision model through brain (`dataset.import`, then `model.train`); trajectories a calibration measured are left out
+
+```text
+splinter curation dataset [OPTIONS] --policy <POLICY> --out <DIR>
+```
+
+Options:
+
+- `--policy <POLICY>` (required): The curation policy, by name or path.
+- `--out <DIR>` (required): The directory the records are written to, relative to the project; it must not exist.
+- `--validation-share <SHARE>`: The share of examples held for validation. Default: `0.1`.
+- `--seed <N>`: The seed of the split (drawn and printed when not given)
+
+#### splinter curation compare
+
+Hold a candidate decision model's calibration to a policy's criteria beside the current model's: released only when it meets them all on trajectories outside its training set
+
+```text
+splinter curation compare [OPTIONS] --policy <POLICY> --current <REF> --candidate <REF> --dataset <DIR>
+```
+
+Options:
+
+- `--policy <POLICY>` (required): The curation policy, by name or path.
+- `--current <REF>` (required): The current model's reference.
+- `--candidate <REF>` (required): The candidate's reference.
+- `--dataset <DIR>` (required): The candidate's training set (a directory `curation dataset` wrote)
 
 ### splinter query
 

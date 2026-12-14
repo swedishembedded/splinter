@@ -55,6 +55,7 @@ navigation:
       - docs/reference/endpoint.md
       - docs/reference/tasks.md
       - docs/reference/datasets.md
+      - docs/reference/curation.md
       - docs/reference/evaluation.md
       - docs/reference/storage.md
       - docs/reference/sdk.md

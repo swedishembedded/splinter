@@ -147,6 +147,13 @@ pub enum Command {
     /// never changed.
     #[command(subcommand)]
     Trajectories(trajectories::TrajectoriesCommand),
+    /// Grade and curate the working directory's project's recorded
+    /// trajectories: grades apart from verification, curation examples
+    /// from reviews, a decision model's proposals checked and kept until a
+    /// person accepts them, its calibration on a labelled collection, and
+    /// the review queue.
+    #[command(subcommand)]
+    Curation(curation::CurationCommand),
     /// Read factory runs as typed, paginated data: runs, stages, trials,
     /// one trial with its trace, dataset records, training progress,
     /// evaluations and events. With --json or --yaml, what a script or an
@@ -644,6 +651,7 @@ mod carried;
 pub mod config;
 mod consolidate;
 mod corrections;
+pub mod curation;
 mod dataset;
 mod derive;
 mod env;
