@@ -693,3 +693,68 @@ fn screenshots_of_the_demo_are_written_as_html_pages() {
     }
     assert_eq!(written, 18);
 }
+
+/// The views the workbench guide shows, each with the keys that reach it:
+/// the runs list, the finished run's release among its models and its
+/// dataset's records.
+const GUIDE_SCREENS: [(&str, &[Key]); 3] = [
+    ("runs", &[Key::ch('1')]),
+    ("models", &[Key::ch('G'), Key::ch('7'), Key::ch('j')]),
+    ("datasets", &[Key::ch('G'), Key::ch('9')]),
+];
+
+/// The workbench guide, which shows the demo's views as drawn.
+fn guide_path() -> std::path::PathBuf {
+    // doc-reference: the guide's screens are held to the views as drawn.
+    std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../docs/guides/workbench.md")
+}
+
+/// A view of the demo at 100x30 as the guide shows it: each line without
+/// trailing blanks, the mark of a cut-off cell as `~` (the manual's
+/// punctuation is ASCII, and one cell keeps the columns aligned).
+fn guide_screen(keys: &[Key]) -> String {
+    let mut s = Screen::new(100, 30);
+    s.keys(keys);
+    s.lines
+        .iter()
+        .map(|l| l.trim_end().replace('\u{2026}', "~"))
+        .collect::<Vec<_>>()
+        .join("\n")
+}
+
+/// The block of the guide marked `<!-- screen: NAME -->`, and where it is.
+fn guide_block(guide: &str, name: &str) -> (usize, usize) {
+    let marker = format!("<!-- screen: {name} -->\n```text\n");
+    let start = guide
+        .find(&marker)
+        .unwrap_or_else(|| panic!("the guide shows no {name} screen"))
+        + marker.len();
+    let end = start + guide[start..].find("\n```").expect("the block ends");
+    (start, end)
+}
+
+#[test]
+fn the_workbench_guide_shows_the_views_as_they_are_drawn() {
+    let guide = std::fs::read_to_string(guide_path()).unwrap();
+    for (name, keys) in GUIDE_SCREENS {
+        let (start, end) = guide_block(&guide, name);
+        assert_eq!(
+            &guide[start..end],
+            guide_screen(keys),
+            "the guide's {name} screen is not the view as drawn; after a deliberate change \
+             `cargo test -p splinter-tui --test render guide_screens -- --ignored` rewrites it"
+        );
+    }
+}
+
+#[test]
+#[ignore = "rewrites the workbench guide's screens; run only after a deliberate change to a view"]
+fn guide_screens_are_rewritten_from_the_views() {
+    let path = guide_path();
+    let mut guide = std::fs::read_to_string(&path).unwrap();
+    for (name, keys) in GUIDE_SCREENS {
+        let (start, end) = guide_block(&guide, name);
+        guide.replace_range(start..end, &guide_screen(keys));
+    }
+    std::fs::write(path, guide).unwrap();
+}

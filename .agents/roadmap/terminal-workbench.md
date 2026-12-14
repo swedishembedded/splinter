@@ -245,6 +245,13 @@ their supervised messages, and marks each step a supervised message renders
 (`supervised in DATASET SPLIT#LINE` on its heading, from the data layer's
 `supervised_steps` below) (`crates/app/tests/spec/datasets.rs`).
 
+Built: **TW-7 screens in the manual.** The workbench guide shows the
+demo's runs, models (the release with what trained it) and datasets views
+at 100x30 as text, redrawn by a render test that fails when a view changes
+(an ignored companion rewrites them; `crates/tui/tests/render.rs`). No
+image is committed: `make docs/screenshots` draws every view at two sizes
+as HTML pages under `target/screenshots`.
+
 Built: **TW-7 rendering budget.** `crates/tui/tests/budget.rs` reduces and
 draws every view of a synthetic project far larger than a screen (hundreds
 of runs, tens of thousands of trials, thousands of steps and findings, a
@@ -527,28 +534,16 @@ system with its local and Slurm launchers (`splinter-sandbox::job`),
 `--detach-on-interrupt` and the trainer's resume key, `play`, and the
 `splinter.review/v1` review file `splinter view` writes.
 
-## Finish for release
+## Needs a GPU run or hardware
 
 - **A disk that fills inside a commit.** The fault suite fills the disk at
   the run state's event line only. SQLite's own commit and the product
   store's blob writes take the file system as it is, so a full disk there
-  needs a small file system mounted for the run, which the test suite has no
-  privilege to mount. Acceptance: a controller whose database commit or blob
-  write fails for space stops with the error named and resumes once space is
-  freed, repeating no committed stage.
-
-## Needs a GPU run or hardware
-
+  needs a small file system mounted for the run, which needs a privilege
+  (mounting) the test suite does not have. Acceptance: a controller whose
+  database commit or blob write fails for space stops with the error named
+  and resumes once space is freed, repeating no committed stage.
 - The TW-2 matrix on a real Slurm cluster (allocation expiry, a node lost
   mid-training) and in a container restarted on a persistent volume.
 - A long training run watched, left and reattached from another host
   (TW-4, TW-6).
-
-## Not started (outside this release)
-
-In order; each is usable on its own.
-
-- **TW-7 (rest).** Screenshots in the manual itself: `make
-  docs/screenshots` draws the demo's views at two sizes as HTML pages in
-  `target/screenshots` (an ignored render test, each page checked to show
-  its view), but the manual embeds none, and no binary image is committed.

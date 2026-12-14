@@ -62,6 +62,116 @@ keeps its selection, scroll, sort and filter for what it shows, so going
 back finds it as it was left. `?` lists every key; the list and the hints on
 the status bar come from the same table the keys are read through.
 
+## What it looks like
+
+The demo project (`splinter tui --demo`) in a terminal of 100 by 30: the
+runs and the selected run's stages, the finished run's release among its
+models with what it was trained from, and its dataset's waterfall and
+records (`~` marks a cut-off cell). A test redraws these from the demo and
+fails when a view changes.
+
+<!-- screen: runs -->
+```text
+ splinter │ 0 Overview │ 1 Runs │ 2 Trials │ 3 Conversation │ 4 Events │ 5 Training │ 6 Evaluations
+┌ Runs (4) ─────────────────────────────────┐┌ Stages of runs/fork-r16 ────────────────────────────┐
+│run               state      stages  failed││  tasks                    done     forked from runs~│
+│runs/fork-r16     finished   10/10   0     ││  local *                  done     forked from runs~│
+│runs/interrupted  failed     2/7     1     ││  remote *                 done     forked from runs~│
+│runs/played       finished   2/2     0     ││  sft                      done     forked from runs~│
+│runs/vim          finished   10/10   0     ││  lora-r16                 done     computed         │
+│                                           ││▸ eval-lora-r16            done     computed         │
+│                                           ││  release                  done     computed         │
+│                                           ││                                                     │
+│                                           ││                                                     │
+│                                           ││                                                     │
+│                                           ││                                                     │
+│                                           ││                                                     │
+│                                           ││                                                     │
+│                                           ││                                                     │
+│                                           ││                                                     │
+│                                           ││                                                     │
+│                                           ││                                                     │
+│                                           ││                                                     │
+│                                           ││                                                     │
+│                                           ││                                                     │
+│                                           ││                                                     │
+│                                           ││                                                     │
+│                                           ││                                                     │
+│                                           ││                                                     │
+│                                           ││                                                     │
+│                                           ││                                                     │
+└───────────────────────────────────────────┘└─────────────────────────────────────────────────────┘
+ NORMAL                 Enter open  C-o back  m menu  + new run  / search  f filter  ? help  q quit
+```
+
+<!-- screen: models -->
+```text
+ splinter │ 0 Overview │ 1 Runs │ 2 Trials │ 3 Conversation │ 4 Events │ 5 Training │ 6 Evaluations
+┌ Candidates and releases of runs/vim (2) ─────────────────────────────────────────────────────────┐
+│gen kind      stage            summary                                                            │
+│1   candidate lora-r8          step 30 selected, 6.00 epochs at the selected step, validation los~│
+│1   release   release          promoted lora-r8                                                   │
+│                                                                                                  │
+│                                                                                                  │
+│                                                                                                  │
+│                                                                                                  │
+│                                                                                                  │
+│                                                                                                  │
+│                                                                                                  │
+│                                                                                                  │
+│                                                                                                  │
+└──────────────────────────────────────────────────────────────────────────────────────────────────┘
+┌ Lineage ─────────────────────────────────────────────────────────────────────────────────────────┐
+│release: promoted lora-r8                                                                         │
+│trained by lora-r8 on sft (product 38f5364237e5)                                                  │
+│lora-r8 (target): improved, difference +0.7500; gates retention missing, target improved, transfe~│
+│the champion in use is lora-r8                                                                    │
+│lora-r8 trained on sft                                                                            │
+│sft holds 5 training and 0 validation records for brain:Qwen/Qwen3-4B                             │
+│sft drew 4 records from local (the target's own: brain:Qwen/Qwen3-4B)                             │
+│sft drew 1 records from remote (another model's: hosted:deepseek/deepseek-v4.1-flash)             │
+│                                                                                                  │
+│                                                                                                  │
+│                                                                                                  │
+│                                                                                                  │
+└──────────────────────────────────────────────────────────────────────────────────────────────────┘
+ NORMAL                 Enter open  C-o back  m menu  + new run  / search  f filter  ? help  q quit
+```
+
+<!-- screen: datasets -->
+```text
+ splinter │ 0 Overview │ 1 Runs │ 2 Trials │ 3 Conversation │ 4 Events │ 5 Training │ 6 Evaluations
+┌ Datasets of runs/vim (1) ────────────────────────────────────────────────────────────────────────┐
+│dataset                                   objective  train   valid   excluded target              │
+│sft                                       sft        5       0       6        brain:Qwen/Qwen3-4B │
+│                                                                                                  │
+│                                                                                                  │
+│                                                                                                  │
+│                                                                                                  │
+└──────────────────────────────────────────────────────────────────────────────────────────────────┘
+┌ Waterfall (5) Enter unfolds a reason,┐┌ Records (5) train 0-5 of 5 ([ ] page, v split) approved: ┐
+│what                          count   ││line   task               supervised   review   request   │
+│raw_trials                    11      ││0      train/001-first    msgs 2,4,6,~ approved # Replace~│
+│verified_successes            5       ││1      train/001-first    msgs 2,4,6,~ none     # Replace~│
+│projected                     5       ││2      train/003-third    msgs 2,4,6,~ none     # Replace~│
+│accepted                      5       ││3      train/003-third    msgs 2,4,6,~ none     # Replace~│
+│+ excluded: not_a_success:gr~ 6       ││4      train/002-second   msgs 2,4,6,~ none     # Replace~│
+│                                      ││                                                          │
+│                                      ││                                                          │
+│                                      ││                                                          │
+│                                      ││                                                          │
+│                                      ││                                                          │
+│                                      ││                                                          │
+│                                      ││                                                          │
+│                                      ││                                                          │
+│                                      ││                                                          │
+│                                      ││                                                          │
+│                                      ││                                                          │
+│                                      ││                                                          │
+└──────────────────────────────────────┘└──────────────────────────────────────────────────────────┘
+ NORMAL                 Enter open  C-o back  m menu  + new run  / search  f filter  ? help  q quit
+```
+
 ## Where a run is read from
 
 A run whose controller runs on this host is read from its database; one
