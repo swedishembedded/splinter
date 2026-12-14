@@ -299,9 +299,12 @@ In order; each is usable on its own and ends in its acceptance.
   promoted release (`release.json`) goes the same way: one
   `release::adapter::AdapterRelease` read from either kind, which export,
   merge and publication take (`splinter_factory::promoted` reads the run's
-  side; `release_tools`, `hub_model`). What
-  remains: the Models view's release actions; the base model's own licence (Splinter records the data's
-  terms, not the base's), stated by the person with `--license`.
+  side; `release_tools`, `hub_model`).
+  The base's licence is read from its checkpoint's metadata
+  (`splinter_model::licence`) and recorded with the release
+  (`provenance.base_license`); public publication needs `--license` only
+  when the base states none (`hub_model`). What remains: the Models
+  view's release actions.
 - **IL-8 Qualification.** The end-to-end procedure of the requirements,
   the fault tests they list, the research series, and the product
   measurements taken before the work as the reference; carried out with

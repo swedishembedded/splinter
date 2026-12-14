@@ -55,6 +55,7 @@ pub mod exam;
 pub mod fixture;
 mod fleet_launch;
 pub mod fleet_tls;
+pub mod licence;
 pub mod local;
 pub mod manifest;
 pub mod measure;

@@ -3998,7 +3998,7 @@ Arguments:
 Options:
 
 - `--repo <OWNER/NAME>` (required): The model repository, `owner/name`; created private when missing.
-- `--license <LICENSE>`: The model's licence for its card (an SPDX id, or `other`); required with --public.
+- `--license <LICENSE>`: The model's licence for its card (an SPDX id, or `other`); the base's own licence from its model metadata when left out. --public needs one of the two.
 - `--public`: Make the repository public once the release is committed; asks for confirmation at a terminal, and needs --yes otherwise. Only a release made for unrestricted distribution is published public.
 - `--yes`: Approve --public without being asked.
 - `--hub-endpoint <URL>`: The Hub to talk to (a local emulator's `http://127.0.0.1:PORT` in a test) Default: `https://huggingface.co`.

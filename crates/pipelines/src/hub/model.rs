@@ -18,7 +18,8 @@
 //! 2. Its terms are checked: a model is published only from data whose
 //!    terms allow training on it and do not forbid passing it on; a public
 //!    one only from a release made for unrestricted distribution, with a
-//!    model licence named.
+//!    model licence: the one named, else the base's own as its model
+//!    metadata states it (recorded with the release).
 //! 3. It is staged as the standalone directory plain brain serves
 //!    ([`crate::release::standalone`]), with a model card generated from the
 //!    recorded evidence: training, datasets and their terms, every gate
@@ -59,7 +60,8 @@ pub struct ModelPublishRequest {
     /// The model repository, `owner/name`.
     pub repo: String,
     /// The model's licence, as the Hub's card names it (an SPDX id, or
-    /// `other`); required for a public publication.
+    /// `other`); the base's own licence from its model metadata when not
+    /// named. A public publication needs one of the two.
     pub license: Option<String>,
     /// Publish it public: approved by the person, never a default.
     pub public: bool,
@@ -89,6 +91,16 @@ fn refused(why: impl Into<String>) -> OrchestratorError {
     OrchestratorError::Refused(why.into())
 }
 
+/// The model's licence: the one the person named, else the base's own as
+/// its model metadata states it; `None` when neither says.
+fn licence_of(release: &AdapterRelease, request: &ModelPublishRequest) -> Option<String> {
+    request
+        .license
+        .clone()
+        .filter(|l| !l.trim().is_empty())
+        .or_else(|| release.base_license.clone())
+}
+
 /// Why the terms of `release` do not allow the publication asked for.
 fn terms_problems(release: &AdapterRelease, request: &ModelPublishRequest) -> Vec<String> {
     let terms = &release.terms;
@@ -114,8 +126,12 @@ fn terms_problems(release: &AdapterRelease, request: &ModelPublishRequest) -> Ve
                     .into(),
             );
         }
-        if request.license.as_deref().is_none_or(str::is_empty) {
-            out.push("a public model names its licence (--license)".into());
+        if licence_of(release, request).is_none() {
+            out.push(
+                "a public model names its licence: the base's model metadata states none, so \
+                 name it (--license)"
+                    .into(),
+            );
         }
     }
     out
@@ -123,7 +139,7 @@ fn terms_problems(release: &AdapterRelease, request: &ModelPublishRequest) -> Ve
 
 /// The model card of `release`, from what it recorded.
 fn card(release: &AdapterRelease, request: &ModelPublishRequest) -> String {
-    let license = request.license.clone().unwrap_or_else(|| "other".into());
+    let license = licence_of(release, request).unwrap_or_else(|| "other".into());
     let mut text = format!(
         "---\nlicense: {license}\nbase_model: {base_model}\ntags:\n- lora\n- brain\n---\n\n\
          # {repo}\n\nA LoRA adapter on `{base_model}` (base checkpoint {base_digest}), release \
@@ -144,6 +160,12 @@ fn card(release: &AdapterRelease, request: &ModelPublishRequest) -> String {
             text.push('\n');
         }
     };
+    text.push_str(&match &release.base_license {
+        Some(licence) => {
+            format!("The base model's licence, as its metadata states it: {licence}.\n\n")
+        }
+        None => "The base model's metadata states no licence.\n\n".to_owned(),
+    });
     section(&mut text, "Training", &release.card.training);
     text.push('\n');
     section(&mut text, "Datasets", &release.card.datasets);

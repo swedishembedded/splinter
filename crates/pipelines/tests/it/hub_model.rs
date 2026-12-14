@@ -13,7 +13,9 @@
 //!   a card generated from its evidence (base, training, datasets and their
 //!   terms, every gate check); publishing it again commits nothing.
 //! * Public publication needs approval, a licence and a release made for
-//!   unrestricted distribution; refused, nothing reaches the Hub.
+//!   unrestricted distribution; refused, nothing reaches the Hub. The
+//!   licence is the base's own when its model metadata stated one, recorded
+//!   with the release; else the person names it.
 //! * Terms that do not allow passing on what was built refuse even a
 //!   private publication.
 //! * A recognised secret, or item-level evaluation material, in what would
@@ -234,4 +236,47 @@ fn a_runs_promoted_release_is_published_by_the_same_function() {
         emulator.file(KEPT, "adapter.safetensors").unwrap(),
         b"weights of lora"
     );
+}
+
+#[test]
+fn the_bases_own_licence_lets_a_release_go_public_without_one_named() {
+    let scratch = Scratch::new("hub-model-licence");
+    let ctx = context(&scratch);
+    let licensed = release_with(
+        &ctx,
+        "licensed",
+        None,
+        false,
+        UsagePolicy::Redistributable.terms("apache-2.0"),
+        Distribution::Unrestricted,
+        json!({ "trainer": "spec", "base_license": "mit" }),
+    );
+    let emulator = Emulator::start(Quirks::default());
+    let public = publish_model(
+        &ctx,
+        &hub(&emulator),
+        &request(&licensed.0.hex()[..12], None, true),
+    )
+    .unwrap();
+    assert!(!public.private);
+    let card = String::from_utf8(emulator.file(KEPT, "README.md").unwrap()).unwrap();
+    assert!(card.contains("license: mit"), "{card}");
+    assert!(card.contains("its metadata states it: mit"), "{card}");
+
+    // A run's release reads its base's licence from the model store.
+    let run = run_release(
+        &scratch.0.join("runs/vim"),
+        &UsagePolicy::Redistributable.terms("apache-2.0"),
+        true,
+    );
+    let base = scratch.0.join("models/Qwen/Qwen3-0.6B");
+    std::fs::create_dir_all(&base).unwrap();
+    std::fs::write(base.join("README.md"), "---\nlicense: apache-2.0\n---\n").unwrap();
+    let other = Emulator::start(Quirks::default());
+    publish_model(&ctx, &hub(&other), &request(&run, None, true)).unwrap();
+    let card = String::from_utf8(other.file(KEPT, "README.md").unwrap()).unwrap();
+    assert!(card.contains("license: apache-2.0"), "{card}");
+    let released: serde_json::Value =
+        serde_json::from_slice(&other.file(KEPT, "release.json").unwrap()).unwrap();
+    assert_eq!(released["base_license"], "apache-2.0");
 }

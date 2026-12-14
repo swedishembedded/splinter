@@ -204,20 +204,27 @@ splinter publish model default --repo OWNER/NAME --license apache-2.0 --public -
 The revision holds what [`release export`](../guides/releases.md#serve-a-release-without-splinter) writes
 (`adapter.safetensors`, `adapter-manifest.json`, `release.json`, `evaluation.json`), served as it is by plain
 `brain serve --serve-adapters`, and a model card (`README.md`) generated from the recorded evidence: the licence and
-base model in its front matter, the base checkpoint and adapter digests, the training (regime, base, steps, rank,
+base model in its front matter, the base's own licence as its metadata states it, the base checkpoint and adapter digests, the training (regime, base, steps, rank,
 records, the release it continues), the datasets by id with the combined terms they came under, every check of the
 release gate as it was decided with what it measured (an unmeasured check is said to be one), the metrics with
 their intervals, and the limits.
 
 In order, nothing sent before the step that needs it: the release's artifact is verified (a full checkpoint is
 refused); its terms must allow training on the data and not forbid passing on what was built from it; a public
-publication also needs a release made for unrestricted distribution and a `--license`, and is approved with `--yes`
+publication also needs a release made for unrestricted distribution and a licence, and is approved with `--yes`
 or at a terminal; every file but the weights is screened for recognised secrets (private keys, credentials, bearer
 and shaped tokens, named by kind and never repeated) and for item-level evaluation material (`items`, `trials`,
 `answers`, `per_item`, `responses`), and one finding refuses it. The repository is created private when it is
 missing and its flag read back; one not stated private is refused unless public publication was approved. One
-commit is tagged `splinter-release-<first 20 hex digits of the release id>`; publishing the release again commits
+commit is tagged `splinter-release-<first 20 hex digits of the release id>` (of a run's release, of its record and
+adapter's digest); publishing the release again commits
 nothing. Only after the commit, and only when approved, is the repository made public.
+
+The licence is `--license` when given, else the base model's own: a release records the licence its base
+checkpoint's metadata states when it is made (`provenance.base_license`: the `license` brain's model card carries in
+the safetensors `__metadata__`, else the top-level `license:` of the checkpoint's `README.md` front matter), and a
+run's release reads it from the base in the model store as it leaves (`release.json`'s `base_license`). A base that
+states none has an unknown licence: a public publication then needs `--license`.
 
 ## Related
 

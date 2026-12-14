@@ -82,7 +82,8 @@ pub(crate) fn release(
 }
 
 /// Releases candidate `name` as [`release`] does, under `terms`, released
-/// for `distribution`, with `record` as its trainer's record.
+/// for `distribution`, with `record` as its trainer's record; a
+/// `base_license` in `record` is the licence the base's metadata stated.
 pub(crate) fn release_with(
     ctx: &Context,
     name: &str,
@@ -92,6 +93,7 @@ pub(crate) fn release_with(
     distribution: Distribution,
     record: Value,
 ) -> ReleaseId {
+    let base_license = record["base_license"].as_str().map(str::to_owned);
     let dataset = Digest::of(format!("dataset of {name}").as_bytes());
     ctx.workspace()
         .record_dataset(
@@ -172,7 +174,10 @@ pub(crate) fn release_with(
         metrics: None,
         terms,
         distribution,
-        provenance: Provenance::default(),
+        provenance: Provenance {
+            base_license,
+            ..Provenance::default()
+        },
         generation: None,
         created_at: format!("2026-12-14T12:00:0{}.000Z", name.len() % 10),
     };

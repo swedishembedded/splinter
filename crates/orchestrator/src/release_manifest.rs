@@ -236,6 +236,10 @@ pub struct Provenance {
     /// The commit of sven that ran the agents.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub sven_commit: Option<String>,
+    /// The base model's licence, as the base checkpoint's own metadata
+    /// states it; absent when it states none (unknown, never a default).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub base_license: Option<String>,
 }
 
 impl Provenance {

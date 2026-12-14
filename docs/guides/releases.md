@@ -38,7 +38,8 @@ splinter publish model default --repo OWNER/NAME --token-file ~/.cache/huggingfa
 ```
 
 `publish model` puts a release in a private Hugging Face model repository with a card generated from its
-evidence; public only with `--public`, a licence and approval
+evidence; public only with `--public`, a licence (the base's own from its model metadata, recorded with the
+release, unless `--license` names another) and approval
 ([storage reference](../reference/storage.md#a-release-in-a-model-repository)).
 
 A factory candidate that does not meet its gates is not promoted, and `report` names each gate it

@@ -72,6 +72,9 @@ pub struct AdapterRelease {
     pub base: BaseCheckpoint,
     /// The digest of the base checkpoint file it was trained against.
     pub base_digest: Digest,
+    /// The base model's licence, as its checkpoint's metadata states it;
+    /// `None` when it states none.
+    pub base_license: Option<String>,
     /// The adapter file.
     pub adapter: PathBuf,
     /// The adapter's digest (SHA-256 of its file).
@@ -189,6 +192,7 @@ impl AdapterRelease {
             base_model: base_model.clone(),
             base: BaseCheckpoint::Generation(release.base_release()),
             base_digest: base_digest.clone(),
+            base_license: m.provenance.base_license.clone(),
             adapter: release.artifact.clone(),
             adapter_digest: adapter_digest.clone(),
             terms: m.terms.clone(),
@@ -205,11 +209,14 @@ impl AdapterRelease {
     }
 
     /// The release a factory run's promotion stage made, read by
-    /// [`promoted`].
+    /// [`promoted`], on a base whose metadata states `base_license`.
     ///
     /// # Errors
     /// The release records no adapter digest.
-    pub fn from_run(release: &PromotedRelease) -> Result<Self, OrchestratorError> {
+    pub fn from_run(
+        release: &PromotedRelease,
+        base_license: Option<String>,
+    ) -> Result<Self, OrchestratorError> {
         let adapter = release
             .adapter()
             .ok_or_else(|| refused(format!("{} records no adapter", release.name)))?;
@@ -298,13 +305,15 @@ impl AdapterRelease {
             base_model: release.base().model.clone(),
             base: BaseCheckpoint::Named(release.base().model.clone()),
             base_digest: release.base_digest.clone(),
+            base_license: base_license.clone(),
             adapter: adapter.to_path_buf(),
             adapter_digest,
             terms,
             distribution,
             created_at,
             record: json!({ "id": id, "run": release.run, "stage": release.stage,
-                            "release": release.record, "candidate": candidate }),
+                            "release": release.record, "candidate": candidate,
+                            "base_license": base_license }),
             evaluation: json!({ "release": id, "candidates": judged }),
             card: CardEvidence {
                 training,
@@ -366,7 +375,13 @@ pub fn named(ctx: &Context, wanted: &str) -> Result<AdapterRelease, Orchestrator
     if names_a_run(working_dir, wanted) {
         let read = promoted(working_dir, wanted, &splinter_factory::builtins::registry())
             .map_err(refused)?;
-        return AdapterRelease::from_run(&read);
+        // The run records no licence of its base: it is read from the
+        // base's own metadata in the model store, and recorded with the
+        // release as it leaves.
+        let base =
+            splinter_orchestrator::model_ref::checkpoint_path(ctx.config(), &read.base().model);
+        let licence = splinter_model::licence::checkpoint_licence(&base);
+        return AdapterRelease::from_run(&read, licence);
     }
     AdapterRelease::from_store(&super::standalone::named_release(ctx, wanted)?)
 }

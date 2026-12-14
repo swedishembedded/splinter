@@ -128,6 +128,7 @@ pub(crate) fn manifest(
             brain_commit: revisions.brain.clone(),
             splinter_commit: revisions.splinter.clone(),
             sven_commit: revisions.sven.clone(),
+            base_license: splinter_model::licence::checkpoint_licence(&candidate.base),
             ..Provenance::default()
         },
         generation: None,

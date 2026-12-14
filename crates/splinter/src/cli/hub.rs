@@ -86,8 +86,9 @@ pub struct ModelPublishArgs {
     /// The model repository, `owner/name`; created private when missing.
     #[arg(long, value_name = "OWNER/NAME")]
     pub repo: String,
-    /// The model's licence for its card (an SPDX id, or `other`); required
-    /// with --public.
+    /// The model's licence for its card (an SPDX id, or `other`); the base's
+    /// own licence from its model metadata when left out. --public needs one
+    /// of the two.
     #[arg(long, value_name = "LICENSE")]
     pub license: Option<String>,
     /// Make the repository public once the release is committed; asks for
