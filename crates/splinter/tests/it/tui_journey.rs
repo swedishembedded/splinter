@@ -11,7 +11,9 @@
 //! runs; a person goes to the finished run's attempt stage, opens a trial's
 //! conversation, goes back and quits; the terminal is given back (the
 //! alternate screen left, the cursor shown, the mouse released) and the
-//! demo project is removed.
+//! demo project is removed. The mouse does the same by clicks the terminal
+//! reports, Ctrl+Z hands the terminal back and takes it again, and
+//! `--no-mouse` leaves the mouse to the terminal.
 
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 
@@ -118,6 +120,23 @@ impl Session {
         self.screen.lock().unwrap().screen().contents()
     }
 
+    /// The cell where `needle` is drawn, from 1 as the terminal counts.
+    fn cell_of(&self, needle: &str) -> (usize, usize) {
+        let text = self.text();
+        text.lines()
+            .enumerate()
+            .find_map(|(row, line)| {
+                line.find(needle)
+                    .map(|byte| (line[..byte].chars().count() + 1, row + 1))
+            })
+            .unwrap_or_else(|| panic!("{needle:?} is not on the screen:\n{text}"))
+    }
+
+    /// A left click at a cell, as an SGR mouse report.
+    fn click(&mut self, (column, row): (usize, usize)) {
+        self.press(format!("\x1b[<0;{column};{row}M\x1b[<0;{column};{row}m").as_bytes());
+    }
+
     /// Waits until the screen shows `needle`, failing with the screen.
     fn wait_for(&self, needle: &str, within: Duration) {
         let until = Instant::now() + within;
@@ -216,4 +235,57 @@ fn without_a_terminal_it_refuses_and_says_what_prints_instead() {
     assert_eq!(output.status.code(), Some(2));
     let text = String::from_utf8_lossy(&output.stderr);
     assert!(text.contains("standard output is not one"), "{text}");
+}
+
+#[test]
+fn the_mouse_opens_what_it_clicks_and_ctrl_z_hands_the_terminal_back() {
+    let mut s = Session::launch(&["tui", "--demo"]);
+    s.wait_for("Stages of runs/fork-r16", Duration::from_secs(300));
+    // A click on a run, a click and a double click on a stage of trials.
+    let run = s.cell_of("runs/vim ");
+    s.click(run);
+    s.wait_for("Stages of runs/vim", Duration::from_secs(10));
+    // Its stages show once read; until then the pane says it is reading.
+    s.wait_for("local *", Duration::from_secs(10));
+    let stage = s.cell_of("local *");
+    s.click(stage);
+    s.click(stage);
+    s.wait_for("Trials of local", Duration::from_secs(10));
+    // A click on a tab.
+    let tab = s.cell_of("4 Events");
+    s.click(tab);
+    s.wait_for("Events of runs/vim", Duration::from_secs(10));
+
+    // Ctrl+Z gives the terminal back, stops, and takes the terminal again
+    // once continued. The process here leads its own session, a process
+    // group the kernel never stops on SIGTSTP, so it continues at once: what
+    // is seen is the terminal given back and taken again.
+    let before = s.raw.lock().unwrap().len();
+    s.press(b"\x1a");
+    let until = Instant::now() + Duration::from_secs(10);
+    let taken_again = loop {
+        let after = String::from_utf8_lossy(&s.raw.lock().unwrap()[before..]).into_owned();
+        match (after.find("\x1b[?1049l"), after.rfind("\x1b[?1049h")) {
+            (Some(left), Some(entered)) if entered > left => break true,
+            _ if Instant::now() > until => break false,
+            _ => std::thread::sleep(Duration::from_millis(20)),
+        }
+    };
+    assert!(taken_again, "the terminal was given back and taken again");
+    s.wait_for("Events of runs/vim", Duration::from_secs(10));
+    s.press(b"q");
+    assert!(s.exit(Duration::from_secs(20)).success());
+}
+
+#[test]
+fn without_the_mouse_the_terminal_keeps_it() {
+    let mut s = Session::launch(&["tui", "--demo", "--no-mouse"]);
+    s.wait_for("Stages of runs/fork-r16", Duration::from_secs(300));
+    s.press(b"q");
+    assert!(s.exit(Duration::from_secs(20)).success());
+    let raw = String::from_utf8_lossy(&s.raw.lock().unwrap()).into_owned();
+    assert!(
+        !raw.contains("\x1b[?1000h"),
+        "the mouse was never asked for"
+    );
 }
