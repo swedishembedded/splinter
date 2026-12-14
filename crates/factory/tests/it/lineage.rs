@@ -255,6 +255,41 @@ fn a_lineage_runs_generation_after_generation_each_a_fork_of_the_one_before() {
         ["forget-g3-1", "forget-g3-2"],
         "generation 3 is held to both earlier held-out sets"
     );
+
+    // A generation's own held-out measurement lies inside its workflow
+    // stage; it is observed under its expanded key, of the candidate the
+    // workflow trained, and the loop reader reads it.
+    let own = generations[1]
+        .measurement
+        .as_ref()
+        .expect("generation 2's own evaluation is observed");
+    assert_eq!(
+        (
+            own.stage.as_str(),
+            own.candidate.as_str(),
+            own.purpose.as_deref()
+        ),
+        ("g2.measured", "g2.train", Some("target"))
+    );
+    assert!(own.candidate_arm.pass_rate.is_some(), "{own:?}");
+    assert!(generations[1]
+        .evaluations
+        .iter()
+        .any(|e| e.stage == "g2.measured"));
+    let listed: Vec<String> = splinter_factory::query::evaluations(&runs[&2], 3)
+        .unwrap()
+        .into_iter()
+        .map(|e| e.stage)
+        .collect();
+    assert!(listed.contains(&"g2.measured".to_owned()), "{listed:?}");
+    let compared =
+        splinter_factory::query::compare::runs(&[runs[&2].clone(), runs[&3].clone()], 3).unwrap();
+    let nested = compared
+        .evaluations
+        .iter()
+        .find(|e| e.stage == "g2.measured")
+        .expect("the nested evaluation is compared");
+    assert!(nested.sides.iter().all(|s| s.evaluation.is_some()));
 }
 
 fn released(dir: &Path, n: u32) -> Value {

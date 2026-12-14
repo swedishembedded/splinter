@@ -281,11 +281,13 @@ evaluations; a study's cells in its order with their axis values
 (`Study::cell_values`), run and evaluations; a probe run compared again with
 the run it forked on the one knob whose value differs (`knobs::value_of`)
 (`crates/factory/tests/it/lineage.rs`, `study.rs`, `observe.rs`, the CLI
-query spec). Open from it: `observe` reads only top-level recipe stages, so
-an evaluation inside a workflow stage (a lineage generation's own
-`gN.measured`) is not observed; the loop reader shows its release's
-reading instead. Reading it needs the expanded plan's port bindings, which
-a run keeps only by resolving its recipe again.
+query spec). A recipe with workflow stages is observed through its compiled
+graph (the workflows read from the run's recorded repository, the recipe's
+own stages when they no longer compile there), so an evaluation inside a
+workflow (a lineage generation's own `gN.measured`) is observed under its
+expanded key, compared and listed, and the loop reader carries it as the
+generation's `measurement` in place of its release's reading
+(`crates/factory/tests/it/lineage.rs`).
 
 Built: **TW-10 corrected and counterfactual continuations.**
 `derive::corrections` (`splinter derive corrections`): a fork correction

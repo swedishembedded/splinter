@@ -61,7 +61,10 @@ splinter --json query probe runs/vim-g1-epochs
   report records (step, training and monitoring loss) and the `selected_step` that became the candidate; it is `null`
   before then and for a trainer that monitored nothing.
 - `evaluations RUN [--seed N]`: each evaluation's decision, arms, paired outcomes and the interval of the per-task
-  difference, bootstrapped from the seed (drawn and printed when not given).
+  difference, bootstrapped from the seed (drawn and printed when not given). An evaluation inside a workflow stage is
+  listed under its expanded key (`g2.measured`, as `splinter plan --expanded` names it), of the candidate the workflow
+  trained; the workflows are read from the task repository the run was started in, and when they no longer compile
+  there only the recipe's own stages are read.
 - `compare RUN RUN... [--seed N]`: the runs side by side, evaluation by evaluation (matched by stage id). Each run's
   side is the evaluation as `evaluations` reads it. Every pair of runs is either `comparable`, with its candidates'
   pass rates and the paired bootstrap interval of the mean per-task difference (right minus left) over the tasks both
@@ -73,9 +76,10 @@ splinter --json query probe runs/vim-g1-epochs
 - `loop DIR [--seed N]`: a loop's generations (`splinter loop run --out DIR`), by number: each `gN` run, whether it
   finished, its release (what it promoted, the champion it leaves, why), the release's `readings` (per candidate and
   purpose, its decision and difference: `target` is the generation's own held-out measurement, `retention` an
-  earlier generation's held-out tasks) and the evaluations `evaluations` reads for it. An evaluation inside a
-  workflow stage, as a lineage generation's own measurement is, is not among those evaluations yet; its release's
-  reading is.
+  earlier generation's held-out tasks), the evaluations `evaluations` reads for it, and its own held-out
+  measurement as observed (`measurement`: the evaluation its release reads as `target`, a lineage generation's
+  `gN.measured`). The text form prints that measurement, with its interval, in place of the release's `target`
+  reading; where none is located, `measurement` is `null` and the reading stands.
 - `study STUDY --out DIR [--seed N]`: a study's arms in its order, each cell with the axis values that make it, its
   run (`DIR/CELL`) once run, whether it finished, and its evaluations; a cell not run yet has no run.
 - `probe RUN [--seed N]`: a probe's result read again from its run and the run it forked: the one knob whose value

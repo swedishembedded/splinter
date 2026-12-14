@@ -11,6 +11,15 @@
 //! committed product (its view's manifest, or any product by the digest of
 //! its manifest, the way an evaluation names its arms), and when each stage
 //! ran (`state/events.jsonl`).
+//!
+//! A recipe with workflow (subrecipe) stages is related through its
+//! compiled graph: each workflow's stages under their expanded keys
+//! (`g2.measured`), every port bound to the stage it reads in the end (a
+//! workflow's output resolves to the inner stage that makes it), as the
+//! controller ran them. The workflows are read from the task repository the
+//! run records; when they no longer compile there (moved, changed into
+//! something invalid), the recipe's own stages relate the records and a
+//! workflow's inner stages are not seen.
 
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
@@ -20,7 +29,7 @@ use serde_json::Value;
 use splinter_core::factory::product::TrialResult;
 use splinter_store::factory::products::ProductManifest;
 
-use crate::graph::{self, Binding, RecipeV2, StageSpec};
+use crate::graph::{self, Binding, Source, StageSpec, SUBRECIPE};
 
 use super::ObserveError;
 
@@ -47,6 +56,14 @@ pub(super) enum Reference {
 }
 
 impl Reference {
+    fn of(source: &Source) -> Self {
+        match source {
+            Source::Stage { stage, .. } => Self::Stage(stage.clone()),
+            Source::Input(name) => Self::Input(name.clone()),
+            Source::Item => Self::Other(source.reference()),
+        }
+    }
+
     fn parse(text: &str) -> Self {
         if let Some(rest) = text.strip_prefix("$stages.") {
             let id = rest.rsplit_once('.').map_or(rest, |(id, _)| id);
@@ -56,6 +73,79 @@ impl Reference {
             return Self::Input(rest.to_owned());
         }
         Self::Other(text.to_owned())
+    }
+}
+
+/// One stage of the graph that relates a run's records.
+pub(super) struct GraphStage {
+    /// Its key in the run (its view's directory).
+    pub(super) id: String,
+    /// The operation it runs.
+    pub(super) uses: String,
+    /// The references bound to each input port, in order.
+    inputs: BTreeMap<String, Vec<Reference>>,
+    /// Its parameters.
+    params: Value,
+}
+
+impl GraphStage {
+    fn of_recipe(stage: &StageSpec) -> Self {
+        let inputs = stage
+            .inputs
+            .iter()
+            .map(|(port, binding)| {
+                let references = match binding {
+                    Binding::One(r) => vec![Reference::parse(r)],
+                    Binding::Many(rs) => rs.iter().map(|r| Reference::parse(r)).collect(),
+                };
+                (port.clone(), references)
+            })
+            .collect();
+        Self {
+            id: stage.id.clone(),
+            uses: stage.uses.clone(),
+            inputs,
+            params: stage.params.clone(),
+        }
+    }
+
+    fn of_compiled(stage: &graph::CompiledStage) -> Self {
+        Self {
+            id: stage.id.clone(),
+            uses: stage.operation.clone(),
+            inputs: stage
+                .inputs
+                .iter()
+                .map(|(port, sources)| (port.clone(), sources.iter().map(Reference::of).collect()))
+                .collect(),
+            params: stage.params.clone(),
+        }
+    }
+}
+
+/// The stages that relate the records of the run at `root` whose recipe is
+/// `text`: the compiled graph when the recipe has workflow stages and they
+/// compile in the run's repository, else the recipe's own stages.
+fn graph_of(root: &Path, text: &str, recipe: &graph::RecipeV2) -> Vec<GraphStage> {
+    let own = || recipe.stages.iter().map(GraphStage::of_recipe).collect();
+    if !recipe.stages.iter().any(|s| s.uses == SUBRECIPE) {
+        return own();
+    }
+    let Some(repository) = std::fs::read(root.join(crate::run::ORIGIN_FILE))
+        .ok()
+        .and_then(|b| serde_json::from_slice::<crate::run::RunOrigin>(&b).ok())
+        .map(|o| o.repository)
+    else {
+        return own();
+    };
+    let load = |path: &str| crate::resolve::workflow_text(&repository, path);
+    match graph::compile(text, &crate::builtins::registry(), &load) {
+        Ok(compiled) => compiled
+            .stages
+            .iter()
+            .map(GraphStage::of_compiled)
+            .collect(),
+        Err(_) => own(),
     }
 }
 
@@ -115,7 +205,8 @@ impl Product {
 /// One run directory's records.
 pub(super) struct RunRecords {
     root: PathBuf,
-    recipe: RecipeV2,
+    /// The stages, in an order in which each comes after what it reads.
+    stages: Vec<GraphStage>,
     /// Every committed product's manifest by the digest of the manifest,
     /// read on first need.
     by_manifest: std::sync::OnceLock<BTreeMap<String, ProductManifest>>,
@@ -135,30 +226,27 @@ impl RunRecords {
         })?;
         Ok(Self {
             root: root.to_path_buf(),
-            recipe,
+            stages: graph_of(root, &text, &recipe),
             by_manifest: std::sync::OnceLock::new(),
         })
     }
 
-    /// The recipe's stages, in its order.
-    pub(super) fn stages(&self) -> &[StageSpec] {
-        &self.recipe.stages
+    /// The graph's stages, each after what it reads.
+    pub(super) fn stages(&self) -> &[GraphStage] {
+        &self.stages
     }
 
-    /// The stage `id` of the recipe.
-    pub(super) fn stage(&self, id: &str) -> Option<&StageSpec> {
-        self.recipe.stages.iter().find(|s| s.id == id)
+    /// The stage of key `id`.
+    fn stage(&self, id: &str) -> Option<&GraphStage> {
+        self.stages.iter().find(|s| s.id == id)
     }
 
     /// The references bound to the port `port` of the stage `id`, in order.
     pub(super) fn references(&self, id: &str, port: &str) -> Vec<Reference> {
-        let Some(binding) = self.stage(id).and_then(|s| s.inputs.get(port)) else {
-            return Vec::new();
-        };
-        match binding {
-            Binding::One(r) => vec![Reference::parse(r)],
-            Binding::Many(rs) => rs.iter().map(|r| Reference::parse(r)).collect(),
-        }
+        self.stage(id)
+            .and_then(|s| s.inputs.get(port))
+            .cloned()
+            .unwrap_or_default()
     }
 
     /// The stages bound to the port `port` of the stage `id`, in order.
@@ -176,9 +264,9 @@ impl RunRecords {
     /// others.
     pub(super) fn downstream(&self, id: &str) -> std::collections::BTreeSet<String> {
         let mut out = std::collections::BTreeSet::from([id.to_owned()]);
-        // A stage reads only stages declared above it, so one pass in order
+        // A stage comes after every stage it reads, so one pass in order
         // closes the set.
-        for stage in &self.recipe.stages {
+        for stage in &self.stages {
             let reads = stage.inputs.keys().any(|port| {
                 self.upstream(&stage.id, port)
                     .iter()

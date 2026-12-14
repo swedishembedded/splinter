@@ -100,7 +100,29 @@ impl Report for Generations {
                 or_dash(release.and_then(|r| r.promoted.as_deref()).map(clean)),
                 or_dash(release.and_then(|r| r.champion.as_deref()).map(clean)),
             );
-            for r in &g.readings {
+            // The generation's own measurement as observed stands for its
+            // release's reading of it.
+            if let Some(e) = &g.measurement {
+                let _ = writeln!(
+                    out,
+                    "      {} ({}) measured by {}: {}, difference {}, interval {}",
+                    clean(&e.candidate),
+                    e.purpose.as_deref().unwrap_or("-"),
+                    clean(&e.stage),
+                    e.decision.as_deref().unwrap_or("-"),
+                    or_dash(e.difference.map(|d| format!("{d:+.4}"))),
+                    or_dash(
+                        e.interval
+                            .map(|i| format!("[{:+.4}, {:+.4}]", i.low, i.high))
+                    ),
+                );
+            }
+            let read = |r: &&splinter_sdk::query::campaign::CandidateReading| {
+                g.measurement.as_ref().is_none_or(|e| {
+                    e.candidate != r.candidate || e.purpose.as_deref() != r.purpose.as_deref()
+                })
+            };
+            for r in g.readings.iter().filter(read) {
                 let _ = writeln!(
                     out,
                     "      {} ({}): {}, difference {}",

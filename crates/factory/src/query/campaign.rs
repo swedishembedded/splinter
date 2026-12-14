@@ -11,7 +11,8 @@
 //! - [`loop_generations`]: a `splinter loop run` directory, one run per
 //!   generation (`gN`), each with its release (what it promoted, the
 //!   champion it leaves, and what it decided about each candidate on its own
-//!   held-out tasks and on retention) and its observed evaluations;
+//!   held-out tasks and on retention), its observed evaluations and its own
+//!   held-out measurement among them;
 //! - [`study_arms`]: a `splinter study run` directory, one run per cell, in
 //!   the study's order, each with the axis values that make it and its
 //!   evaluations; a cell not run yet is listed without a run;
@@ -64,11 +65,18 @@ pub struct LoopGeneration {
     /// own held-out measurement (`target`) included.
     pub readings: Vec<CandidateReading>,
     /// The evaluations of its candidates the observation reads, each with
-    /// its purpose and intervals. An evaluation inside a workflow stage (a
-    /// lineage generation's own measurement) is not among them; its
-    /// release's reading is in [`Self::readings`].
+    /// its purpose and intervals, one inside a workflow stage under its
+    /// expanded key (`g2.measured`).
     pub evaluations: Vec<Evaluation>,
+    /// Its own held-out measurement as observed: the evaluation its release
+    /// reads with the purpose `target`. Absent when none is located (the
+    /// run's workflows no longer compile in its repository); its release's
+    /// reading in [`Self::readings`] then stands for it.
+    pub measurement: Option<Evaluation>,
 }
+
+/// The purpose of a generation's own held-out measurement.
+const TARGET: &str = "target";
 
 /// The readings of the release committed at `view`, none before it is.
 fn readings(view: &Path) -> Vec<CandidateReading> {
@@ -133,14 +141,19 @@ pub fn loop_generations(dir: &Path, seed: u64) -> Result<Vec<LoopGeneration>, Qu
                 .and_then(|g| crate::view::confined(&run, &g.release.stage).ok())
                 .map(|view| readings(&view))
                 .unwrap_or_default();
+            let evaluations = last
+                .as_ref()
+                .map(|g| g.evaluations.clone())
+                .unwrap_or_default();
             Ok(LoopGeneration {
                 number,
                 finished: finished(&run),
                 readings,
-                evaluations: last
-                    .as_ref()
-                    .map(|g| g.evaluations.clone())
-                    .unwrap_or_default(),
+                measurement: evaluations
+                    .iter()
+                    .find(|e| e.purpose.as_deref() == Some(TARGET))
+                    .cloned(),
+                evaluations,
                 release: last.map(|g| g.release),
                 run,
             })

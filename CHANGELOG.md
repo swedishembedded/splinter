@@ -12,6 +12,9 @@ What is versioned: the `splinter` command line and its machine configuration fil
 
 ## [Unreleased]
 
+### Fixed (evaluations inside workflow stages observed)
+- `splinter observe`, `query evaluations`, `query compare` and `query loop` read a recipe with workflow stages through its compiled graph, so an evaluation inside a workflow (a lineage generation's own `gN.measured`) is found under its expanded key, of the candidate the workflow trained; before, such an evaluation was not seen and a candidate a workflow trained was named by the workflow stage. `query loop` adds each generation's `measurement`, the observed evaluation its release reads as `target`, and its text form prints it in place of the release's reading.
+
 ### Changed (corrections locate only the chosen trials)
 - `attempts.failures` takes `tasks: [ID, ...]`, collecting only those tasks' failures; a stage without it collects every failure and keeps its identity. `splinter derive corrections` names the chosen trials' tasks there, so the teacher that locates fork points runs over the chosen trials alone instead of every failure of the stage.
 
