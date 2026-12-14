@@ -92,6 +92,18 @@ trials, read from the product the evaluation's result names (as `splinter
 query trials --arm` reads them), each opening its conversation; the
 candidate's pass rate by task is listed below it.
 
+## Comparing runs
+
+`c` on a run of the runs list marks it (a second `c` unmarks it), and `C`
+compares the marked runs evaluation by evaluation, as `splinter query
+compare` does, with the seed the views' intervals are drawn with. Two runs'
+sides of an evaluation are put side by side only when nothing makes them
+incomparable: then their candidates' pass rates and the interval of the
+per-task difference are shown; otherwise every aspect in which they differ
+(task set, plan, seed, baseline, the candidate's base, protocol, a missing
+evaluation) is listed, with no number beside another. Comparing changes
+nothing, so a read-only session compares too.
+
 ## Datasets and where a record came from
 
 `Enter` on an exclusion reason of the waterfall lists the trials it

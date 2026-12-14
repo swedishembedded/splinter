@@ -18,6 +18,7 @@
 //! the workbench never stops work. The reducer only emits requests; the
 //! event loop performs them off its thread and hands each [`Outcome`] back.
 
+pub mod compare;
 mod sdk;
 
 pub use sdk::SdkControl;
@@ -123,6 +124,12 @@ pub enum Request {
     /// `jobs retry`: every failed or lost job its retry policy allows
     /// another attempt.
     Retry,
+    /// Runs compared evaluation by evaluation (`splinter query compare`);
+    /// it changes nothing.
+    Compare {
+        /// The runs, in the order compared.
+        runs: Vec<RunId>,
+    },
     /// A trial rejected and so excluded from every later dataset that
     /// reads the project's review file: the rejection names its trace
     /// (`splinter derive exclude`).
@@ -163,6 +170,7 @@ impl Request {
             Request::Retry => "retrying the failed jobs".into(),
             Request::Review { target, .. } => format!("recording a decision on {target}"),
             Request::Exclude { trial, .. } => format!("excluding {}", trial.label()),
+            Request::Compare { runs } => format!("comparing {} runs", runs.len()),
         }
     }
 }

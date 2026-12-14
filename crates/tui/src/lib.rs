@@ -96,12 +96,7 @@ pub fn run(options: &Options) -> Result<(), String> {
     }
     // Held for the session: the demo is removed when it ends.
     let mut kept = None;
-    let mut control: Option<Arc<dyn ProjectControl>> = options.control.as_ref().map(|c| {
-        Arc::new(SdkControl::new(
-            Arc::clone(&c.splinter),
-            c.controller.clone(),
-        )) as Arc<dyn ProjectControl>
-    });
+    let mut demo_root = None;
     let (directories, services) = if options.demo {
         let dir = tempfile::Builder::new()
             .prefix("splinter-demo-")
@@ -113,14 +108,7 @@ pub fn run(options: &Options) -> Result<(), String> {
         );
         let project = demo::build(dir.path())?;
         let services = demo::services(&project.root)?;
-        control = match &options.control {
-            Some(c) => Some(demo::control(
-                &project.root,
-                c.splinter.runtime().config(),
-                c.controller.as_ref(),
-            )?),
-            None => None,
-        };
+        demo_root = Some(project.root.clone());
         kept = Some(dir);
         (RunDirectories::discover(&project.root), Some(services))
     } else if let Some(run) = &options.run {
@@ -144,6 +132,21 @@ pub fn run(options: &Options) -> Result<(), String> {
             );
             directories
         }
+    };
+    // Comparisons the workbench asks for draw their intervals with the
+    // seed the views' intervals are drawn with.
+    let seed = directories.seed();
+    let control: Option<Arc<dyn ProjectControl>> = match (&options.control, demo_root) {
+        (Some(c), Some(root)) => Some(demo::control(
+            &root,
+            c.splinter.runtime().config(),
+            c.controller.as_ref(),
+            seed,
+        )?),
+        (Some(c), None) => Some(Arc::new(
+            SdkControl::new(Arc::clone(&c.splinter), c.controller.clone()).with_seed(seed),
+        )),
+        (None, _) => None,
     };
     let source: Arc<dyn ProjectSource> = Arc::new(match services {
         Some(services) => directories.with_services(services),

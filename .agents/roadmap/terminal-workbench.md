@@ -265,6 +265,10 @@ and protocol read from the stage identities, else every difference is listed
 and nothing is paired; a comparable pair is the probe's paired per-task
 bootstrap (`crates/factory/tests/it/compare.rs`, the CLI shape in
 `crates/splinter/tests/it/factory_cli.rs`, a row in the validation map).
+The workbench marks runs (`c`) and compares them (`C`, `Request::Compare`,
+read-only, with the views' seed) into a report: per evaluation each pair
+comparable with its numbers or every differing aspect and none
+(`crates/app/tests/spec/compare.rs`).
 
 Built: **TW-10 saved views.** `query::views` (`splinter query view
 save|list|show|run`): `splinter.view/v1` YAML in the project's `views/`

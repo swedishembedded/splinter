@@ -7,6 +7,7 @@ use std::time::Instant;
 
 use super::{control, focusable, menu, page, NOTICE_FOR};
 use crate::bindings::Cmd;
+use crate::control::Request;
 use crate::form::Purpose;
 use crate::ids::{Pane, RowId, View};
 use crate::model::{Evidence, Model, ModelKind, RecordSplit, RunId};
@@ -104,6 +105,28 @@ pub(super) fn run(
         }
         Cmd::Menu => menu::open(state, model, now),
         Cmd::NewRun => control::open_form(state, model, Purpose::New, now, effects),
+        Cmd::Mark => {
+            if let (Pane::Runs, Some(RowId::Run(run))) =
+                (state.focus, state.pane(Pane::Runs).selected)
+            {
+                if !state.marked.remove(&run) {
+                    state.marked.insert(run);
+                }
+            }
+        }
+        Cmd::Compare => {
+            if state.marked.len() < 2 {
+                state.notify(
+                    "mark two runs or more with c to compare them",
+                    false,
+                    now + NOTICE_FOR,
+                );
+            } else {
+                effects.push(Effect::Control(Request::Compare {
+                    runs: state.marked.iter().cloned().collect(),
+                }));
+            }
+        }
         Cmd::Search => {
             state.mode = Mode::Search {
                 text: String::new(),

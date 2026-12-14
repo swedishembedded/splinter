@@ -349,7 +349,7 @@ fn a_conversation_draws_steps_as_rows_and_tool_calls_folded_until_opened() {
 
 #[test]
 fn the_help_screen_lists_the_bindings_and_a_menu_says_why_an_action_is_disabled() {
-    let mut s = Screen::new(100, 52);
+    let mut s = Screen::new(100, 56);
     s.keys(&[Key::ch('?')]);
     let text = s.text();
     assert!(

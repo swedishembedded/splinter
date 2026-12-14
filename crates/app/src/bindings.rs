@@ -67,6 +67,10 @@ pub enum Cmd {
     Menu,
     /// The form a new run is started from.
     NewRun,
+    /// Runs: mark or unmark the selected run for a comparison.
+    Mark,
+    /// Compare the marked runs.
+    Compare,
     /// Search the pane.
     Search,
     /// Next match of the search.
@@ -305,6 +309,18 @@ pub const BINDINGS: &[Binding] = &[
         "Inspect",
         "Actions of the selection (or right click)",
         "menu",
+    ),
+    b(
+        &[Key::ch('c')],
+        Cmd::Mark,
+        "Act",
+        "Runs: mark or unmark the run for a comparison",
+    ),
+    b(
+        &[Key::ch('C')],
+        Cmd::Compare,
+        "Act",
+        "Compare the marked runs evaluation by evaluation",
     ),
     h(
         &[Key::ch('+')],

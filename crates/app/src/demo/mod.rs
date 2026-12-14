@@ -294,7 +294,8 @@ pub fn services(root: &Path) -> Result<Arc<dyn ProjectServices>, String> {
 /// The control of the demo project in `root`: `base`'s machine settings
 /// (its execution worker, its connections) over the demo's own state root,
 /// each run's controller started as `controller` says with that state root,
-/// so the demo's status reads the jobs its controls submit.
+/// so the demo's status reads the jobs its controls submit; comparisons
+/// draw their intervals with `seed`.
 ///
 /// # Errors
 /// The handle cannot be built.
@@ -302,6 +303,7 @@ pub fn control(
     root: &Path,
     base: &Config,
     controller: Option<&ControllerCommand>,
+    seed: u64,
 ) -> Result<Arc<dyn ProjectControl>, String> {
     let demo = config(root);
     let mut config = base.clone();
@@ -312,7 +314,9 @@ pub fn control(
     let splinter = Splinter::builder(config)
         .build()
         .map_err(|e| format!("the demo's Splinter handle: {e}"))?;
-    Ok(Arc::new(SdkControl::new(Arc::new(splinter), controller)))
+    Ok(Arc::new(
+        SdkControl::new(Arc::new(splinter), controller).with_seed(seed),
+    ))
 }
 
 /// Builds the demo project in `root` (an empty or new directory): the

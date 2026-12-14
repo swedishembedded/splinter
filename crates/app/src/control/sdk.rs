@@ -36,6 +36,8 @@ const RECIPES: &str = "recipes";
 pub struct SdkControl {
     splinter: Arc<Splinter>,
     controller: Option<ControllerCommand>,
+    /// The seed comparisons draw their intervals with.
+    seed: u64,
 }
 
 impl SdkControl {
@@ -47,7 +49,17 @@ impl SdkControl {
         Self {
             splinter,
             controller,
+            seed: splinter_sdk::model::seed::draw().value(),
         }
+    }
+
+    /// This control, drawing comparisons' intervals with `seed` (the seed
+    /// the views' intervals are drawn with) instead of one drawn when it was
+    /// made.
+    #[must_use]
+    pub fn with_seed(mut self, seed: u64) -> Self {
+        self.seed = seed;
+        self
     }
 
     fn config(&self) -> &Config {
@@ -428,6 +440,22 @@ impl SdkControl {
                 note,
             } => self.review(run, target, *decision, note)?,
             Request::Exclude { trial, reason } => self.exclude(trial, reason)?,
+            Request::Compare { runs } => {
+                let dirs: Vec<PathBuf> = runs.iter().map(|r| self.dir(r)).collect();
+                let compared = query::compare::runs(&dirs, self.seed).map_err(|e| e.to_string())?;
+                Outcome::Report {
+                    title: format!(
+                        "{} compared (intervals drawn with seed {})",
+                        runs.iter()
+                            .map(|r| r.0.as_str())
+                            .collect::<Vec<_>>()
+                            .join(", "),
+                        self.seed
+                    ),
+                    lines: super::compare::lines(&compared, runs),
+                    failed: false,
+                }
+            }
         })
     }
 }

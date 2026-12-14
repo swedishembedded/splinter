@@ -237,6 +237,8 @@ pub struct State {
     /// The text last cut or copied in an editor of the workbench, what a
     /// paste puts in; it never leaves the process.
     pub clipboard: String,
+    /// The runs marked for a comparison.
+    pub marked: BTreeSet<RunId>,
 }
 
 impl State {
@@ -263,6 +265,7 @@ impl State {
             awaiting: None,
             dirty: true,
             clipboard: String::new(),
+            marked: BTreeSet::new(),
         }
     }
 

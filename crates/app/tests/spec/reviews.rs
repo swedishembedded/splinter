@@ -214,7 +214,8 @@ fn a_trial_rejected_in_the_workbench_is_excluded_by_its_trace_from_later_dataset
         .find(|t| t.has_trace)
         .unwrap();
     let base = splinter_sdk::Config::from_vars(|_| None, &project.root.join(".home"));
-    let control = demo::control(&project.root, &base, None).unwrap();
+    // seed: the comparisons' seed; nothing here compares.
+    let control = demo::control(&project.root, &base, None, 1).unwrap();
     let outcome = control.perform(&Request::Exclude {
         trial: trial.key.clone(),
         reason: "edits the wrong file".into(),

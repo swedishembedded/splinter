@@ -76,7 +76,15 @@ pub(super) fn runs(
         columns: RUN_COLUMNS,
         rows: &rows,
         id: &|r: &&RunSummary| RowId::Run(r.id.clone()),
-        cell: &|r: &&RunSummary, c, _| cells::run_cell(r, c),
+        cell: &|r: &&RunSummary, c, _| {
+            let cell = cells::run_cell(r, c);
+            // A run marked for a comparison says so before its name.
+            if c == "run" && state.marked.contains(&r.id) {
+                Cell::new(format!("+ {}", cell.text), Tone::Accent)
+            } else {
+                cell
+            }
+        },
         empty,
     };
     let title = title("Runs".into(), rows.len(), Some(&model.runs), &ps);
