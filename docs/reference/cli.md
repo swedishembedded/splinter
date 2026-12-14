@@ -95,6 +95,10 @@ Every command takes these.
 - [splinter status](#splinter-status) - Show the policy in use, recent runs and what the stores hold
 - [splinter init](#splinter-init) - Write an empty project into a directory, or with --template a template, a task repository that works as written
 - [splinter templates](#splinter-templates) - List the templates `init` writes
+- [splinter capability](#splinter-capability) - What a model should learn
+  - [splinter capability list](#splinter-capability-list) - List the project's capabilities (capabilities/NAME.yaml), each read and checked
+  - [splinter capability show](#splinter-capability-show) - Show a capability as it is read
+  - [splinter capability status](#splinter-capability-status) - Where capabilities stand, judged by the project's evaluations and never by a training loss
 - [splinter operator-sdk](#splinter-operator-sdk) - Print the operator SDK Splinter puts on every operator's import path (`import splinter_operator`), or write it into a directory, to run or test an operator outside Splinter
 - [splinter workflows](#splinter-workflows) - List the standard workflows a recipe instantiates as `std:NAME@VERSION`
 - [splinter validate](#splinter-validate) - Check a factory recipe and everything it names, reporting every problem at once
@@ -288,6 +292,7 @@ Subcommands:
 - [`status`](#splinter-status) - Show the policy in use, recent runs and what the stores hold
 - [`init`](#splinter-init) - Write an empty project into a directory, or with --template a template, a task repository that works as written
 - [`templates`](#splinter-templates) - List the templates `init` writes
+- [`capability`](#splinter-capability) - What a model should learn
 - [`operator-sdk`](#splinter-operator-sdk) - Print the operator SDK Splinter puts on every operator's import path (`import splinter_operator`), or write it into a directory, to run or test an operator outside Splinter
 - [`workflows`](#splinter-workflows) - List the standard workflows a recipe instantiates as `std:NAME@VERSION`
 - [`validate`](#splinter-validate) - Check a factory recipe and everything it names, reporting every problem at once
@@ -417,6 +422,56 @@ List the templates `init` writes
 ```text
 splinter templates [OPTIONS]
 ```
+
+### splinter capability
+
+What a model should learn: the project's capabilities (capabilities/NAME.yaml), listed, shown and judged by its evaluations
+
+```text
+splinter capability [OPTIONS] <COMMAND>
+```
+
+Subcommands:
+
+- [`list`](#splinter-capability-list) - List the project's capabilities (capabilities/NAME.yaml), each read and checked
+- [`show`](#splinter-capability-show) - Show a capability as it is read
+- [`status`](#splinter-capability-status) - Where capabilities stand, judged by the project's evaluations and never by a training loss
+
+#### splinter capability list
+
+List the project's capabilities (capabilities/NAME.yaml), each read and checked; one that is not valid is listed with why
+
+```text
+splinter capability list [OPTIONS]
+```
+
+#### splinter capability show
+
+Show a capability as it is read: its description, the collections it is learned from and measured on, its objectives, acceptance criteria and retention requirements
+
+```text
+splinter capability show [OPTIONS] <NAME>
+```
+
+Arguments:
+
+- `<NAME>` (required): Its name.
+
+#### splinter capability status
+
+Where capabilities stand, judged by the project's evaluations and never by a training loss: not measured, baseline measured, in development, improvement measured, acceptance criteria met or regression found, each with its evidence
+
+```text
+splinter capability status [OPTIONS] [NAME]...
+```
+
+Arguments:
+
+- `<NAME>...`: The capabilities; every one when none is named.
+
+Options:
+
+- `--seed <N>`: The seed of the evaluations' bootstrap intervals (drawn and printed when not given)
 
 ### splinter operator-sdk
 

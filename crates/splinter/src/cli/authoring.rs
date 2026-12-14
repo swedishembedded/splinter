@@ -7,11 +7,41 @@
 // can procure our services by sending an email to info@swedishembedded.com.
 
 //! `tasks new`, `tasks validate` and `tasks run`: a project's own tasks,
-//! written, checked and run without a recipe.
+//! written, checked and run without a recipe; and `capability`, what a
+//! model should learn.
 
 use std::path::PathBuf;
 
-use clap::Args;
+use clap::{Args, Subcommand};
+
+/// `capability ...`.
+#[derive(Debug, Subcommand)]
+pub enum CapabilityCommand {
+    /// List the project's capabilities (capabilities/NAME.yaml), each read
+    /// and checked; one that is not valid is listed with why.
+    List,
+    /// Show a capability as it is read: its description, the collections
+    /// it is learned from and measured on, its objectives, acceptance
+    /// criteria and retention requirements.
+    Show {
+        /// Its name.
+        #[arg(value_name = "NAME")]
+        name: String,
+    },
+    /// Where capabilities stand, judged by the project's evaluations and
+    /// never by a training loss: not measured, baseline measured, in
+    /// development, improvement measured, acceptance criteria met or
+    /// regression found, each with its evidence.
+    Status {
+        /// The capabilities; every one when none is named.
+        #[arg(value_name = "NAME")]
+        names: Vec<String>,
+        /// The seed of the evaluations' bootstrap intervals (drawn and
+        /// printed when not given).
+        #[arg(long, value_name = "N")]
+        seed: Option<u64>,
+    },
+}
 
 /// `tasks new`.
 #[derive(Debug, Args)]

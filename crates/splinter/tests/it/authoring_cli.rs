@@ -388,3 +388,45 @@ fn chosen_tasks_run_without_a_recipe_and_the_run_keeps_the_one_generated() {
     assert_ne!(code, 0, "{text}");
     assert!(text.contains("train/404"), "{text}");
 }
+
+#[test]
+fn capabilities_are_listed_shown_and_unmeasured_until_evaluated() {
+    let home = Home::new("capability");
+    let project = empty_project(&home);
+    let (code, out) = home.json_in(&project, &["capability", "list"]);
+    assert_eq!((code, out), (0, serde_json::json!([])));
+    std::fs::write(
+        project.join("capabilities/greeting.yaml"),
+        "schema: splinter.capability/v1\ndescription: Greet as asked.\n\
+         tasks: [collections/tasks.yaml]\nobjectives: [sft]\nevaluations: [collections/tasks.yaml]\n\
+         acceptance: { min_pass_rate: 0.9 }\n",
+    )
+    .unwrap();
+    std::fs::write(
+        project.join("capabilities/odd.yaml"),
+        "schema: splinter.capability/v1\ndescription: Odd.\nevaluations: [collections/none.yaml]\n",
+    )
+    .unwrap();
+    let (code, listed) = home.json_in(&project, &["capability", "list"]);
+    assert_eq!(code, 0, "{listed}");
+    assert_eq!(listed[0]["name"], "greeting");
+    assert_eq!(listed[1]["name"], "odd");
+    assert!(
+        listed[1]["error"].as_str().unwrap().contains("none.yaml"),
+        "{listed}"
+    );
+    let (code, shown) = home.run_in(&project, &["capability", "show", "greeting"]);
+    assert_eq!(code, 0, "{shown}");
+    assert!(shown.contains("at least 0.9"), "{shown}");
+
+    // seed: no evaluation exists to draw from it.
+    let (code, status) = home.json_in(
+        &project,
+        &["capability", "status", "greeting", "--seed", "2"],
+    );
+    assert_eq!(code, 0, "{status}");
+    assert_eq!(status[0]["status"], "not-measured", "{status}");
+    assert_eq!(status[0]["seed"], 2);
+    let (code, text) = home.run_in(&project, &["capability", "status", "odd"]);
+    assert_ne!(code, 0, "{text}");
+}

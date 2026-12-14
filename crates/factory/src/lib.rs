@@ -34,6 +34,8 @@
 //! * [`run`] - the controller over one run directory, and every stage.
 //! * [`backend`] and [`training`] - the seams to the execution worker and
 //!   the training engine.
+//! * [`capability`] - what a model should learn, stated in a project, and
+//!   where it stands by the project's evaluations.
 //! * [`champion`] - the model a finished run leaves in use, as a later
 //!   recipe's `champion:RUN`.
 //! * [`hint`] - hinted passes: tasks worked with their reference solution
@@ -52,6 +54,7 @@ pub mod binding_form;
 pub mod bindings;
 pub mod budget;
 pub mod builtins;
+pub mod capability;
 pub mod champion;
 pub mod collection;
 pub mod collection_ops;

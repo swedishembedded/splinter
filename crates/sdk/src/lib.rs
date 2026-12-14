@@ -37,7 +37,8 @@
 //!
 //! * The jobs a process submits to run outside it ([`jobs`]), the
 //!   project a researcher works in ([`project`]), its own tasks written,
-//!   validated and run without a recipe ([`authoring`]), and the decisions
+//!   validated and run without a recipe ([`authoring`]), what a model
+//!   should learn and where that stands ([`capabilities`]), and the decisions
 //!   a person records about what its runs hold ([`review`]).
 //! * The commands, one module each - [`ask`],
 //!   [`sources`], [`sessions`], [`claims`], [`absorb`], [`tasks`], [`timeline`],
@@ -62,6 +63,7 @@
 #![warn(missing_docs)]
 
 pub mod authoring;
+pub mod capabilities;
 pub mod compute;
 pub mod device;
 pub mod endpoint;

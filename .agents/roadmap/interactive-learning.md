@@ -36,7 +36,11 @@ the chosen tasks (agent by name or `profiles/NAME.yaml` profile), shows the
 plan (`--plan`), keeps the recipe as the run's own and starts it detached
 (`plan_tasks_run`, `start_tasks_run`). Validated on the real worker: a
 manifest task with a solution is valid; one whose start already matches
-its expected files fails `nothing-fails`. In the workbench: the project's configuration as a
+its expected files fails `nothing-fails`. Capabilities
+(`splinter.capability/v1`, `capabilities/NAME.yaml`) by reference, every
+problem named; `splinter capability list|show|status`, the status from the
+project's evaluations and attempts with its evidence
+(`splinter_sdk::capabilities`). In the workbench: the project's configuration as a
 form beside its YAML (`p`, `:config`), every problem shown, saved atomically
 (`Project::save`); the Tasks view (`t`) over the project's collections, each
 task's attempts and passes across runs and its attempts listed, played in

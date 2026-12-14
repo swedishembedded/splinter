@@ -6,17 +6,21 @@
 // needs expertise in authoring tasks for agent training and evaluation, you
 // can procure our services by sending an email to info@swedishembedded.com.
 
-//! `tasks new`, `tasks validate` and `tasks run`: argument handling and
-//! output only; the work is `splinter_sdk::authoring`'s.
+//! `tasks new`, `tasks validate`, `tasks run` and `capability`: argument
+//! handling and output only; the work is `splinter_sdk::authoring`'s and
+//! `splinter_sdk::capabilities`'.
 
 use serde::Serialize;
 use splinter_sdk::authoring::{
     self, Authored, Launch, RunPlan, RunRequest, Started, TaskDraft, ValidateRequest, Validated,
 };
-use splinter_sdk::project::ControllerCommand;
+use splinter_sdk::capabilities;
+use splinter_sdk::project::{ControllerCommand, Project};
 use splinter_sdk::{Config, Error, Splinter};
 
-use crate::cli::{Command, NewTaskArgs, RunTasksArgs, TasksCommand, ValidateTasksArgs};
+use crate::cli::{
+    CapabilityCommand, Command, NewTaskArgs, RunTasksArgs, TasksCommand, ValidateTasksArgs,
+};
 use crate::exit::Exit;
 use crate::output::{emit, Format, Report};
 
@@ -30,6 +34,7 @@ pub fn route(
     command: Command,
 ) -> Result<Result<Exit, Error>, Box<Command>> {
     Ok(match command {
+        Command::Capability(command) => capability(config, format, command),
         Command::Tasks(TasksCommand::Run(args)) => run(splinter, config, format, controller, *args),
         Command::Tasks(TasksCommand::New(args)) => new_task(config, format, &args),
         Command::Tasks(TasksCommand::Validate(args)) => validate(config, format, args),
@@ -218,6 +223,180 @@ impl Report for RunReport {
                     plan.run.display()
                 ));
             }
+        }
+        out
+    }
+}
+
+fn capability(config: &Config, format: Format, command: CapabilityCommand) -> Result<Exit, Error> {
+    let project = &config.working_dir;
+    match command {
+        CapabilityCommand::List => emit(format, &Capabilities(capabilities::list(project))),
+        CapabilityCommand::Show { name } => {
+            emit(format, &Shown(capabilities::show(project, &name)?))
+        }
+        CapabilityCommand::Status { names, seed } => {
+            let loaded = Project::load(project).map_err(|e| Error::Refused(e.to_string()))?;
+            let names = if names.is_empty() {
+                capabilities::list(project)
+                    .into_iter()
+                    .map(|c| c.name)
+                    .collect()
+            } else {
+                names
+            };
+            if names.is_empty() {
+                return Err(Error::Refused(format!(
+                    "the project has no capability (write one as {}/NAME.yaml)",
+                    capabilities::CAPABILITIES_DIR
+                )));
+            }
+            let seed = seed.unwrap_or_else(|| splinter_sdk::model::seed::draw().value());
+            let statuses = names
+                .iter()
+                .map(|name| capabilities::status(config, &loaded, name, seed))
+                .collect::<Result<Vec<_>, _>>()?;
+            emit(format, &Statuses(statuses));
+        }
+    }
+    Ok(Exit::Ok)
+}
+
+/// What `capability list` shows.
+#[derive(Serialize)]
+#[serde(transparent)]
+struct Capabilities(Vec<capabilities::Listed>);
+
+impl Report for Capabilities {
+    fn human(&self) -> String {
+        if self.0.is_empty() {
+            return format!(
+                "no capability; write one as {}/NAME.yaml\n",
+                capabilities::CAPABILITIES_DIR
+            );
+        }
+        self.0
+            .iter()
+            .map(|c| match (&c.capability, &c.error) {
+                (Some(capability), _) => {
+                    format!("{:<24} {}\n", c.name, capability.file.description.trim())
+                }
+                (None, Some(error)) => format!("{:<24} INVALID: {error}\n", c.name),
+                (None, None) => format!("{}\n", c.name),
+            })
+            .collect()
+    }
+}
+
+/// What `capability show` shows.
+#[derive(Serialize)]
+#[serde(transparent)]
+struct Shown(capabilities::Capability);
+
+impl Report for Shown {
+    fn human(&self) -> String {
+        let c = &self.0;
+        let list = |items: &[String]| {
+            if items.is_empty() {
+                "(none)".to_owned()
+            } else {
+                items.join(", ")
+            }
+        };
+        let mut out = format!(
+            "{} ({})\n  {}\n  tasks        {}\n  objectives   {}\n  evaluations  {}\n",
+            c.name,
+            c.path.display(),
+            c.file.description.trim(),
+            list(&c.file.tasks),
+            list(&c.file.objectives),
+            list(&c.file.evaluations)
+        );
+        let acceptance = &c.file.acceptance;
+        let mut criteria = vec!["the evaluation's decision is improved".to_owned()];
+        criteria.extend(
+            acceptance
+                .min_pass_rate
+                .map(|r| format!("the candidate's pass rate is at least {r}")),
+        );
+        criteria.extend(
+            acceptance
+                .min_difference
+                .map(|d| format!("it beats the baseline by at least {d}")),
+        );
+        out.push_str(&format!("  acceptance   {}\n", criteria.join("; ")));
+        if let Some(retention) = &c.file.retention {
+            out.push_str(&format!(
+                "  retention    {} (the pass rate falls by at most {})\n",
+                list(&retention.collections),
+                retention.max_drop
+            ));
+        }
+        if !c.file.experiments.is_empty() {
+            out.push_str(&format!("  experiments  {}\n", list(&c.file.experiments)));
+        }
+        out
+    }
+}
+
+/// What `capability status` shows.
+#[derive(Serialize)]
+#[serde(transparent)]
+struct Statuses(Vec<capabilities::CapabilityStatus>);
+
+impl Report for Statuses {
+    fn human(&self) -> String {
+        let rate = |r: Option<f64>| r.map_or_else(|| "-".to_owned(), |r| format!("{r:.3}"));
+        let mut out = String::new();
+        for s in &self.0 {
+            let status = serde_json::to_value(s.status)
+                .ok()
+                .and_then(|v| v.as_str().map(str::to_owned))
+                .unwrap_or_default();
+            out.push_str(&format!("{}: {status}\n  {}\n", s.capability, s.reason));
+            for c in &s.candidates {
+                out.push_str(&format!(
+                    "  candidate {} of {}: {}\n",
+                    c.candidate,
+                    c.run.display(),
+                    c.why
+                ));
+                for e in &c.evaluations {
+                    out.push_str(&format!(
+                        "    {} ({}, {} tasks): {} baseline {} candidate {} difference {}\n",
+                        e.stage,
+                        e.purpose,
+                        e.tasks,
+                        e.decision.as_deref().unwrap_or("undecided"),
+                        rate(e.baseline_pass_rate),
+                        rate(e.candidate_pass_rate),
+                        rate(e.difference)
+                    ));
+                }
+            }
+            for t in &s.in_development {
+                out.push_str(&format!(
+                    "  trained, not evaluated: {} of {}\n",
+                    t.candidate,
+                    t.run.display()
+                ));
+            }
+            for b in &s.baselines {
+                out.push_str(&format!(
+                    "  baseline {} of {}: {} of {} counted attempts passed ({})\n",
+                    b.stage,
+                    b.run.display(),
+                    b.passed,
+                    b.counted,
+                    b.models.join(", ")
+                ));
+            }
+            for unread in &s.unread {
+                out.push_str(&format!("  not read: {unread}\n"));
+            }
+        }
+        if let Some(first) = self.0.first() {
+            out.push_str(&format!("bootstrap seed {}\n", first.seed));
         }
         out
     }

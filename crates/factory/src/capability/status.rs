@@ -1,0 +1,463 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright (c) 2026 Martin Schröder <info@swedishembedded.com>
+//
+// Swedish Embedded AB implements learning goals stated as capabilities a
+// model is held to by evaluations, never by its training loss, for its
+// clients. If your team needs expertise in capability-oriented evaluation of
+// fine-tuned models, you can procure our services by sending an email to
+// info@swedishembedded.com.
+
+//! Where a capability stands, read from the project's runs: their
+//! evaluations, their attempts and their training stages. A training loss is
+//! never read.
+//!
+//! | Status | When |
+//! |---|---|
+//! | `not-measured` | no run measured a model on its evaluation collections |
+//! | `baseline-measured` | an attempt stage or an evaluation measured a model on them, and no candidate improved |
+//! | `in-development` | a candidate was trained on its task collections after the newest evaluation of one, and not evaluated on them yet |
+//! | `improvement-measured` | the newest evaluated candidate improved on its evaluation collections (the evaluation's paired decision) |
+//! | `acceptance-criteria-met` | and its pass rate and difference meet the acceptance criteria, and an evaluation on each retention requirement shows nothing lost |
+//! | `regression-found` | an evaluation of the newest candidate shows it worse than its baseline: the per-task difference's interval wholly below zero, or a retention collection's pass rate down by more than `max_drop` |
+//!
+//! An evaluation belongs to the capability when every task it ran is a task
+//! of the capability's evaluation collections (or of its retention
+//! collections), by id; a training stage, when its run pinned a task of the
+//! capability's task collections. Each status comes with its evidence: every
+//! candidate with its evaluations and verdict, every baseline measurement,
+//! every candidate still unevaluated, and every run that could not be read.
+
+use std::collections::{BTreeMap, BTreeSet};
+use std::path::{Path, PathBuf};
+
+use serde::Serialize;
+use splinter_model::stats::Interval;
+
+use super::Capability;
+use crate::collection;
+use crate::ops::names;
+use crate::query::{self, Evaluation};
+
+/// Where a capability stands.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum Status {
+    /// Nothing measured it.
+    NotMeasured,
+    /// A model was measured on it; no candidate improved.
+    BaselineMeasured,
+    /// A candidate was trained for it and not evaluated yet.
+    InDevelopment,
+    /// The newest evaluated candidate improved on it.
+    ImprovementMeasured,
+    /// And met the acceptance criteria and the retention requirements.
+    AcceptanceCriteriaMet,
+    /// The newest evaluated candidate is worse than its baseline.
+    RegressionFound,
+}
+
+/// What an evaluation measured of a candidate on the capability.
+#[derive(Clone, Debug, PartialEq, Serialize)]
+pub struct EvaluationEvidence {
+    /// The evaluation stage.
+    pub stage: String,
+    /// `evaluation` (on its evaluation collections) or `retention`.
+    pub purpose: &'static str,
+    /// How many tasks it ran.
+    pub tasks: usize,
+    /// Its paired decision (`improved`, `not_improved`, `inconclusive`).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub decision: Option<String>,
+    /// The baseline's pass rate.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub baseline_pass_rate: Option<f64>,
+    /// The candidate's pass rate.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub candidate_pass_rate: Option<f64>,
+    /// The candidate's pass rate minus the baseline's.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub difference: Option<f64>,
+    /// The interval of the mean per-task difference.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub interval: Option<Interval>,
+}
+
+/// A candidate evaluated on the capability, and what that shows.
+#[derive(Clone, Debug, PartialEq, Serialize)]
+pub struct CandidateEvidence {
+    /// Its run.
+    pub run: PathBuf,
+    /// Its training stage.
+    pub candidate: String,
+    /// What its evaluations show.
+    pub verdict: Status,
+    /// Why, in words.
+    pub why: String,
+    /// When its newest evaluation finished (Unix seconds), when known.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub finished_at: Option<u64>,
+    /// Its evaluations on the capability.
+    pub evaluations: Vec<EvaluationEvidence>,
+}
+
+/// A model measured on the capability's evaluation collections by an
+/// attempt stage.
+#[derive(Clone, Debug, PartialEq, Serialize)]
+pub struct BaselineEvidence {
+    /// Its run.
+    pub run: PathBuf,
+    /// The attempt stage.
+    pub stage: String,
+    /// The models that made the attempts.
+    pub models: Vec<String>,
+    /// How many of the capability's tasks it attempted.
+    pub tasks: usize,
+    /// Its counted attempts.
+    pub counted: usize,
+    /// Of those, the passed.
+    pub passed: usize,
+}
+
+/// A candidate trained for the capability and not evaluated on it.
+#[derive(Clone, Debug, PartialEq, Serialize)]
+pub struct TrainingEvidence {
+    /// Its run.
+    pub run: PathBuf,
+    /// Its training stage.
+    pub candidate: String,
+    /// When it finished (Unix seconds), when known.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub finished_at: Option<u64>,
+}
+
+/// Where a capability stands, with its evidence.
+#[derive(Clone, Debug, PartialEq, Serialize)]
+pub struct CapabilityStatus {
+    /// The capability.
+    pub capability: String,
+    /// Where it stands.
+    pub status: Status,
+    /// Why, in words.
+    pub reason: String,
+    /// Every candidate evaluated on it, newest last.
+    pub candidates: Vec<CandidateEvidence>,
+    /// Every baseline measurement on its evaluation collections.
+    pub baselines: Vec<BaselineEvidence>,
+    /// Every candidate trained for it and not evaluated on it.
+    pub in_development: Vec<TrainingEvidence>,
+    /// Every run that could not be read, with why.
+    pub unread: Vec<String>,
+    /// The seed of the evaluations' bootstrap intervals.
+    pub seed: u64,
+}
+
+/// The task ids of the collection files `files` of `project`.
+fn ids_of(project: &Path, files: &[String]) -> BTreeSet<String> {
+    files
+        .iter()
+        .filter_map(|f| collection::task_sources(project, f).ok())
+        .flatten()
+        .map(|s| s.id)
+        .collect()
+}
+
+/// Where `capability` (of `project`) stands, read from `runs` (the
+/// project's run directories; its `experiments` alone when it names them),
+/// as a reader on `host` reads them; `seed` is the seed of the evaluations'
+/// bootstrap intervals.
+#[must_use]
+pub fn status(
+    project: &Path,
+    capability: &Capability,
+    runs: &[PathBuf],
+    host: &str,
+    seed: u64,
+) -> CapabilityStatus {
+    let file = &capability.file;
+    let evaluation_ids = ids_of(project, &file.evaluations);
+    let retention_ids = file
+        .retention
+        .as_ref()
+        .map(|r| ids_of(project, &r.collections))
+        .unwrap_or_default();
+    let task_ids = ids_of(project, &file.tasks);
+    let runs: Vec<PathBuf> = if file.experiments.is_empty() {
+        runs.to_vec()
+    } else {
+        file.experiments.iter().map(|r| project.join(r)).collect()
+    };
+    let mut candidates: BTreeMap<(PathBuf, String), CandidateEvidence> = BTreeMap::new();
+    let mut baselines = Vec::new();
+    let mut trainings = Vec::new();
+    let mut unread = Vec::new();
+    for run in &runs {
+        let rows = match query::stages(run, host, None) {
+            Ok(rows) => rows,
+            Err(e) => {
+                unread.push(format!("{}: {e}", run.display()));
+                continue;
+            }
+        };
+        let completed = |op: &'static str| {
+            rows.iter()
+                .filter(move |r| r.operation == op && r.state == "completed")
+        };
+        let finished: BTreeMap<&str, Option<u64>> = rows
+            .iter()
+            .map(|r| (r.key.as_str(), r.finished_at))
+            .collect();
+        let pins: BTreeMap<String, BTreeSet<String>> = completed(names::PIN)
+            .filter_map(|r| {
+                let view = crate::view::confined(run, &r.key).ok()?;
+                let pinned = crate::view::tasks_of(&view).ok()?;
+                Some((
+                    r.key.clone(),
+                    pinned.tasks.into_iter().map(|t| t.id).collect(),
+                ))
+            })
+            .collect();
+        let evaluations = match query::evaluations(run, seed) {
+            Ok(evaluations) => evaluations,
+            Err(e) => {
+                unread.push(format!("{}: {e}", run.display()));
+                Vec::new()
+            }
+        };
+        for evaluation in &evaluations {
+            let ids: BTreeSet<String> = evaluation
+                .task_set
+                .stage
+                .as_ref()
+                .and_then(|stage| pins.get(stage).cloned())
+                .unwrap_or_else(|| evaluation.candidate_tasks.keys().cloned().collect());
+            let purpose = if !ids.is_empty() && ids.is_subset(&evaluation_ids) {
+                "evaluation"
+            } else if !ids.is_empty() && ids.is_subset(&retention_ids) {
+                "retention"
+            } else {
+                continue;
+            };
+            let entry = candidates
+                .entry((run.clone(), evaluation.candidate.clone()))
+                .or_insert_with(|| CandidateEvidence {
+                    run: run.clone(),
+                    candidate: evaluation.candidate.clone(),
+                    verdict: Status::BaselineMeasured,
+                    why: String::new(),
+                    finished_at: None,
+                    evaluations: Vec::new(),
+                });
+            let at = finished.get(evaluation.stage.as_str()).copied().flatten();
+            entry.finished_at = entry.finished_at.max(at);
+            entry
+                .evaluations
+                .push(evidence(evaluation, purpose, ids.len()));
+        }
+        for row in completed(names::ATTEMPTS) {
+            if let Some(baseline) = baseline(run, &row.key, &evaluation_ids) {
+                baselines.push(baseline);
+            }
+        }
+        let trained_for_it = pins.values().any(|ids| !ids.is_disjoint(&task_ids));
+        for row in completed(names::TRAIN).filter(|_| trained_for_it) {
+            if !candidates.contains_key(&(run.clone(), row.key.clone())) {
+                trainings.push(TrainingEvidence {
+                    run: run.clone(),
+                    candidate: row.key.clone(),
+                    finished_at: row.finished_at,
+                });
+            }
+        }
+    }
+    let mut candidates: Vec<CandidateEvidence> = candidates
+        .into_values()
+        .map(|mut c| {
+            (c.verdict, c.why) = verdict(capability, &c.evaluations);
+            c
+        })
+        .collect();
+    candidates.sort_by_key(|c| c.finished_at);
+    trainings.retain(|t| {
+        !candidates
+            .iter()
+            .any(|c| c.run == t.run && c.candidate == t.candidate)
+    });
+    let (status, reason) = overall(&candidates, &trainings, &baselines);
+    CapabilityStatus {
+        capability: capability.name.clone(),
+        status,
+        reason,
+        candidates,
+        baselines,
+        in_development: trainings,
+        unread,
+        seed,
+    }
+}
+
+fn evidence(evaluation: &Evaluation, purpose: &'static str, tasks: usize) -> EvaluationEvidence {
+    EvaluationEvidence {
+        stage: evaluation.stage.clone(),
+        purpose,
+        tasks,
+        decision: evaluation.decision.clone(),
+        baseline_pass_rate: evaluation.baseline.pass_rate.as_ref().map(|s| s.value),
+        candidate_pass_rate: evaluation.candidate_arm.pass_rate.as_ref().map(|s| s.value),
+        difference: evaluation.difference,
+        interval: evaluation.interval,
+    }
+}
+
+/// What the attempt stage `stage` of `run` measured on the tasks `ids`;
+/// none when it attempted none of them.
+fn baseline(run: &Path, stage: &str, ids: &BTreeSet<String>) -> Option<BaselineEvidence> {
+    let view = crate::view::confined(run, stage).ok()?;
+    let mut tasks = BTreeSet::new();
+    let mut models = BTreeSet::new();
+    let (mut counted, mut passed) = (0, 0);
+    for trial in crate::view::read_trials(&view).ok()?.flatten() {
+        if !ids.contains(&trial.task) || !trial.grade.counted {
+            continue;
+        }
+        tasks.insert(trial.task.clone());
+        models.extend(trial.model.clone());
+        counted += 1;
+        passed += usize::from(trial.grade.passed == Some(true));
+    }
+    (counted > 0).then(|| BaselineEvidence {
+        run: run.to_path_buf(),
+        stage: stage.to_owned(),
+        models: models.into_iter().collect(),
+        tasks: tasks.len(),
+        counted,
+        passed,
+    })
+}
+
+/// What a candidate's evaluations on the capability show.
+fn verdict(capability: &Capability, evaluations: &[EvaluationEvidence]) -> (Status, String) {
+    let file = &capability.file;
+    let max_drop = file.retention.as_ref().map_or(0.0, |r| r.max_drop);
+    let below_zero = |e: &EvaluationEvidence| e.interval.as_ref().is_some_and(|i| i.high < 0.0);
+    if let Some(e) = evaluations.iter().find(|e| below_zero(e)) {
+        return (
+            Status::RegressionFound,
+            format!(
+                "{}: the per-task difference lies wholly below zero",
+                e.stage
+            ),
+        );
+    }
+    if let Some(e) = evaluations
+        .iter()
+        .find(|e| e.purpose == "retention" && e.difference.is_some_and(|d| d < -max_drop))
+    {
+        return (
+            Status::RegressionFound,
+            format!(
+                "{}: the pass rate on a retention collection fell by {:.3}, more than {max_drop}",
+                e.stage,
+                -e.difference.unwrap_or_default()
+            ),
+        );
+    }
+    let improved: Vec<&EvaluationEvidence> = evaluations
+        .iter()
+        .filter(|e| e.purpose == "evaluation" && e.decision.as_deref() == Some("improved"))
+        .collect();
+    if improved.is_empty() {
+        return (
+            Status::BaselineMeasured,
+            "evaluated on its collections, and not improved".into(),
+        );
+    }
+    let meets = |e: &&&EvaluationEvidence| {
+        let rate = file
+            .acceptance
+            .min_pass_rate
+            .is_none_or(|min| e.candidate_pass_rate.is_some_and(|r| r >= min));
+        let difference = file
+            .acceptance
+            .min_difference
+            .is_none_or(|min| e.difference.is_some_and(|d| d >= min));
+        rate && difference
+    };
+    let Some(accepted) = improved.iter().find(meets) else {
+        return (
+            Status::ImprovementMeasured,
+            format!(
+                "{} improved, below the acceptance criteria",
+                improved[0].stage
+            ),
+        );
+    };
+    if file.retention.is_some() && !evaluations.iter().any(|e| e.purpose == "retention") {
+        return (
+            Status::ImprovementMeasured,
+            format!(
+                "{} meets the acceptance criteria; retention is not measured",
+                accepted.stage
+            ),
+        );
+    }
+    (
+        Status::AcceptanceCriteriaMet,
+        format!(
+            "{} improved and meets the acceptance criteria{}",
+            accepted.stage,
+            if file.retention.is_some() {
+                ", and retention holds"
+            } else {
+                ""
+            }
+        ),
+    )
+}
+
+/// Where the capability stands from its newest candidate, a newer training
+/// not yet evaluated, or its baselines.
+fn overall(
+    candidates: &[CandidateEvidence],
+    trainings: &[TrainingEvidence],
+    baselines: &[BaselineEvidence],
+) -> (Status, String) {
+    let newest_training = trainings.iter().max_by_key(|t| t.finished_at);
+    match (candidates.last(), newest_training) {
+        (Some(c), Some(t)) if t.finished_at > c.finished_at => (
+            Status::InDevelopment,
+            format!(
+                "{} of {} is trained and not evaluated on its collections yet",
+                t.candidate,
+                t.run.display()
+            ),
+        ),
+        (Some(c), _) => (
+            c.verdict,
+            format!(
+                "newest candidate {} of {}: {}",
+                c.candidate,
+                c.run.display(),
+                c.why
+            ),
+        ),
+        (None, Some(t)) => (
+            Status::InDevelopment,
+            format!(
+                "{} of {} is trained and not evaluated on its collections yet",
+                t.candidate,
+                t.run.display()
+            ),
+        ),
+        (None, None) if !baselines.is_empty() => (
+            Status::BaselineMeasured,
+            format!(
+                "{} attempt stage(s) measured a model on its evaluation collections",
+                baselines.len()
+            ),
+        ),
+        (None, None) => (
+            Status::NotMeasured,
+            "no run measured a model on its evaluation collections".into(),
+        ),
+    }
+}

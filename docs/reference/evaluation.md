@@ -32,6 +32,43 @@ A release made before these rules carries the report of the earlier graded-answe
 (improvement, retention, anchor and serve checks, and its promotion record); such releases still
 load, and `release list` and their reports show those numbers as recorded.
 
+## Capabilities
+
+A capability states what a model should learn, in a project's `capabilities/NAME.yaml`. It refers to the project's
+collections and runs by their paths and copies none of them:
+
+```yaml
+schema: splinter.capability/v1
+description: Edit configuration files with sed, keeping comments.
+tasks: [collections/sed.yaml]            # the task collections it is learned from
+objectives: [sft]                        # the training objectives that may teach it
+evaluations: [collections/sed-held.yaml] # the collections it is measured on (at least one)
+acceptance: { min_pass_rate: 0.8, min_difference: 0.1 }
+retention: { collections: [collections/basics.yaml], max_drop: 0.05 }
+experiments: [runs/sed-sft]              # its runs (default: every run of the project)
+```
+
+`splinter capability list` reads every capability and names every problem of one that is not valid (a collection that
+is not there, an objective Splinter does not train, a limit out of range, no evaluation collection);
+`splinter capability show NAME` shows one as it is read. `splinter capability status [NAME...]` says where each stands,
+judged by the project's runs and never by a training loss:
+
+| Status | When |
+|---|---|
+| `not-measured` | no run measured a model on its evaluation collections |
+| `baseline-measured` | an attempt stage or an evaluation measured a model on them, and no candidate improved |
+| `in-development` | a candidate was trained on its task collections after the newest evaluated one, and is not evaluated on them yet |
+| `improvement-measured` | the newest evaluated candidate improved on its evaluation collections (the evaluation's paired decision is `improved`) |
+| `acceptance-criteria-met` | and its pass rate and its difference over the baseline meet `acceptance`, and an evaluation on the retention collections shows nothing lost |
+| `regression-found` | an evaluation of the newest candidate shows it worse than its baseline: the per-task difference's interval wholly below zero, or a retention collection's pass rate down by more than `max_drop` |
+
+An evaluation belongs to a capability when every task it ran is a task of the capability's evaluation collections (or
+of its retention collections), by id; a training stage, when its run pinned a task of the capability's task
+collections. A retention requirement no evaluation measured accepts nothing. The status comes with its evidence: every
+candidate with its evaluations (decision, both pass rates, the difference and its interval) and its verdict, every
+attempt stage that measured a baseline, every candidate trained and not evaluated, and every run that could not be
+read. `--seed N` is the seed of the evaluations' bootstrap intervals (drawn and printed when not given).
+
 ## Training warnings
 
 The warnings a training run reports about its curve (a large generalisation gap at the step

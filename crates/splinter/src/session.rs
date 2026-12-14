@@ -282,6 +282,7 @@ impl Session {
             }
             Command::Init(_)
             | Command::Templates
+            | Command::Capability(_)
             | Command::Workflows(_)
             | Command::OperatorSdk(_)
             | Command::Study(_)

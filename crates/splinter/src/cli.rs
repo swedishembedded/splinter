@@ -68,6 +68,11 @@ pub enum Command {
     Init(InitArgs),
     /// List the templates `init` writes.
     Templates,
+    /// What a model should learn: the project's capabilities
+    /// (capabilities/NAME.yaml), listed, shown and judged by its
+    /// evaluations.
+    #[command(subcommand)]
+    Capability(CapabilityCommand),
     /// Print the operator SDK Splinter puts on every operator's import path
     /// (`import splinter_operator`), or write it into a directory, to run or
     /// test an operator outside Splinter.
@@ -634,7 +639,7 @@ mod state;
 mod tasks;
 mod train;
 pub use absorb::{AbsorbArgs, ClaimsCommand, SessionCommand};
-pub use authoring::{NewTaskArgs, RunTasksArgs, ValidateTasksArgs};
+pub use authoring::{CapabilityCommand, NewTaskArgs, RunTasksArgs, ValidateTasksArgs};
 pub use baseline::BaselineArgs;
 pub use bench::BenchSplit;
 pub use carried::controller_flags;
