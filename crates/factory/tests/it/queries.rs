@@ -17,7 +17,7 @@
 
 use serde_json::json;
 use splinter_factory::query::{self, Page, QueryError, Split, StageOrigin, TrialFilter};
-use splinter_factory::run::fork;
+use splinter_factory::run::{fork, RunError};
 
 use crate::factory_run::{decisive, resolved, run};
 use crate::fakes::{FakeBackend, FakeTrainer, Outcome};
@@ -61,7 +61,7 @@ fn a_script_reads_a_whole_run_through_the_query_verbs() {
     assert_eq!(runs[0].stages.completed, runs[0].stages.total);
 
     // Every stage ran here, with its operation, timings and product.
-    let stages = query::stages(&dir).unwrap();
+    let stages = query::stages(&dir, Some(&resolved.plan)).unwrap();
     let local = stages.iter().find(|s| s.key == "local").unwrap();
     assert_eq!(local.operation, "attempt.collect");
     assert_eq!(local.origin, StageOrigin::Ran);
@@ -138,7 +138,7 @@ fn a_script_reads_a_whole_run_through_the_query_verbs() {
     let forked = root.path().join("project/runs/forked");
     fork(&dir, &forked).unwrap();
     run(&resolved, &forked, &backend(), &trainer()).unwrap();
-    let stages = query::stages(&forked).unwrap();
+    let stages = query::stages(&forked, Some(&resolved.plan)).unwrap();
     assert!(stages
         .iter()
         .all(|s| matches!(&s.origin, StageOrigin::ImportedByFork { source } if *source == dir.canonicalize().unwrap())),
@@ -195,4 +195,67 @@ fn confined_and_sealed(dir: &std::path::Path) {
         );
     }
     assert!(matches!(Page::new(0, 0), Err(QueryError::Refused(_))));
+}
+
+// seed: a recipe states every pass's seed; the fake backend draws nothing from it.
+const SUBRECIPE: &str = "schema: splinter.recipe/v2
+name: frontier
+inputs: { course: { kind: files, path: collections/vim.yaml } }
+models: { student: \"brain:Qwen/Qwen3-4B\" }
+agents: { chat: { agent: sven } }
+stages:
+  - id: frontier
+    uses: recipe
+    inputs: { collection: $inputs.course }
+    with:
+      recipe: std:curriculum.frontier@1
+      models: { model: student }
+      agents: { agent: chat }
+      params: { environment: environments/vim.yaml, probe_seed: 1 }
+";
+
+#[test]
+fn a_stage_not_begun_is_listed_by_the_keys_it_expands_to() {
+    let repo = Repo::new();
+    let resolved = resolved(&repo, SUBRECIPE);
+    let planned: Vec<String> = resolved.plan.stages.iter().map(|s| s.key.clone()).collect();
+    assert!(
+        planned.iter().all(|k| k != "frontier") && planned.len() > 1,
+        "a subrecipe expands into stages of its own: {planned:?}"
+    );
+    let dir = tempfile::tempdir().unwrap();
+    let backend = FakeBackend::with(Outcome::Fail);
+    backend.script("train/001-first", &[Outcome::Pass; 4]);
+    backend.script(
+        "train/002-second",
+        &[Outcome::Pass, Outcome::Fail, Outcome::Fail, Outcome::Fail],
+    );
+    *backend.crash_after.lock().unwrap() = Some(1);
+    let crashed = run(&resolved, dir.path(), &backend, &FakeTrainer::default());
+    assert!(matches!(crashed, Err(RunError::Backend(_))), "{crashed:?}");
+
+    let keys = |rows: &[query::StageRow]| rows.iter().map(|r| r.key.clone()).collect::<Vec<_>>();
+    let before = query::stages(dir.path(), Some(&resolved.plan)).unwrap();
+    assert!(before.iter().any(|r| r.state == "planned"), "{before:?}");
+    assert!(
+        keys(&before).iter().all(|k| planned.contains(k)),
+        "{before:?}"
+    );
+
+    // Finished, every row still carries its key.
+    run(&resolved, dir.path(), &backend, &FakeTrainer::default()).unwrap();
+    let after = keys(&query::stages(dir.path(), Some(&resolved.plan)).unwrap());
+    for key in keys(&before) {
+        assert!(after.contains(&key), "{key} vanished: {after:?}");
+    }
+
+    // Without a plan the recipe's own ids stand in.
+    let bare = tempfile::tempdir().unwrap();
+    *backend.crash_after.lock().unwrap() = Some(1);
+    let _ = run(&resolved, bare.path(), &backend, &FakeTrainer::default());
+    let fallback = query::stages(bare.path(), None).unwrap();
+    assert!(
+        keys(&fallback).contains(&"frontier".to_owned()),
+        "{fallback:?}"
+    );
 }

@@ -12,6 +12,9 @@ What is versioned: the `splinter` command line and its machine configuration fil
 
 ## [Unreleased]
 
+### Changed (a stage not begun is listed by its keys)
+- `splinter query stages` listed a stage the run had not begun by its recipe id, so a subrecipe's stages changed name when they started. It now lists them by the keys `splinter plan --expanded` computes. `splinter_sdk::query::stages` takes the run's plan (`None` lists recipe ids as before).
+
 ### Added (a terminal workbench over a project's runs)
 - `splinter tui` opens the runs below the working directory (or one run, `--run DIR`) in the terminal: each run's stages as a tree with their state and where their product came from (computed, reused, forked from a named run, halted), an attempt stage's trials, a trial's conversation as a chat with its tool calls folded and as raw JSON or YAML, and a run's events. Keyboard (vim keys and arrows, `Ctrl+o` back) and mouse do the same things; a filter applies as it is typed and says where it is wrong; a value nobody measured is drawn `n/m`, never `0`. `--demo` opens a demo project of real runs made on a scripted worker and trainer. It reads only; the actions a run supports are listed with the command that performs them.
 

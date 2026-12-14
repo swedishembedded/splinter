@@ -19,7 +19,7 @@ use splinter_sdk::query::{
     self, Events, Page, Paged, QueryError, Record, RunSummary, Split, StageOrigin, StageRow,
     TrialDetail, TrialFilter, TrialRow,
 };
-use splinter_sdk::Error;
+use splinter_sdk::{Config, Error};
 
 use crate::cli::{PageArgs, QueryCommand};
 use crate::exit::Exit;
@@ -38,7 +38,7 @@ fn queried(e: QueryError) -> Error {
 }
 
 /// Runs one `query` verb.
-pub fn query(format: Format, command: QueryCommand) -> Result<Exit, Error> {
+pub fn query(config: &Config, format: Format, command: QueryCommand) -> Result<Exit, Error> {
     match command {
         QueryCommand::Runs { roots } => {
             let roots = if roots.is_empty() {
@@ -49,7 +49,14 @@ pub fn query(format: Format, command: QueryCommand) -> Result<Exit, Error> {
             emit(format, &Runs(query::runs(&roots).map_err(queried)?));
         }
         QueryCommand::Stages { run } => {
-            emit(format, &Stages(query::stages(&run).map_err(queried)?));
+            // A recipe that does not resolve here lists its unbegun stages by id.
+            let plan = splinter_sdk::factory::resolve_run(config, &run)
+                .ok()
+                .map(|resolved| resolved.plan);
+            emit(
+                format,
+                &Stages(query::stages(&run, plan.as_ref()).map_err(queried)?),
+            );
         }
         QueryCommand::Trials {
             run,

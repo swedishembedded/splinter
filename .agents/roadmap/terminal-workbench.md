@@ -41,10 +41,11 @@ the run (`view::confined`), a protected evaluation refused as sealed
 (`crates/factory/tests/it/queries.rs`,
 `crates/splinter/tests/it/factory_cli.rs`). `view::read_trials` streams
 trials for the readers that walk them once.
+A stage the run state never began is listed by the keys `splinter plan
+--expanded` computes for it, so a row keeps its key when its stage starts
+(`crates/factory/tests/it/queries.rs`).
 Open: a project snapshot verb (on the project file of TW-1) and lineage
-as a query (`splinter lineage --json` reads it today); a stage the run
-state never began is listed from the recipe by its id, not by the keys
-it expands to.
+as a query (`splinter lineage --json` reads it today).
 
 Built: **TW-1, a project that restarts where it stopped.** `splinter.yaml`
 (`splinter_orchestrator::project`) pins the state root, the attempt root and

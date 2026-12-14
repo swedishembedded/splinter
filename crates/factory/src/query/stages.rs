@@ -20,6 +20,7 @@ use serde_json::Value;
 use splinter_store::factory::runstate::RunState;
 
 use super::QueryError;
+use crate::plan::Plan;
 use crate::run::{ForkOrigin, FORK_FILE};
 
 /// Where a stage's product came from, or why it has none.
@@ -116,11 +117,17 @@ fn windows(run: &Path) -> Result<Windows, QueryError> {
 }
 
 /// The stages of the run `run`: every stage its run state knows, in the
-/// order it began them, then every stage of its recipe not begun.
+/// order it began them, then every stage not begun.
+///
+/// A stage not begun is listed by the keys it will run under, as `plan` (the
+/// run's recipe resolved, as `splinter plan --expanded` compiles it) names
+/// them, so a row keeps its key when its stage starts. Without a plan (the
+/// recipe does not resolve here) the recipe's stage ids stand in, and a
+/// stage that expands into several keys is listed once, by its id.
 ///
 /// # Errors
 /// The run is not a run, or its state cannot be read.
-pub fn stages(run: &Path) -> Result<Vec<StageRow>, QueryError> {
+pub fn stages(run: &Path, plan: Option<&Plan>) -> Result<Vec<StageRow>, QueryError> {
     super::require(run)?;
     let windows = windows(run)?;
     let forked: BTreeMap<String, PathBuf> = std::fs::read(run.join(FORK_FILE))
@@ -170,31 +177,46 @@ pub fn stages(run: &Path) -> Result<Vec<StageRow>, QueryError> {
             });
         }
     }
-    // The recipe's stages not begun: each is a key, or the prefix of the
-    // keys it expands to (`eval/_arms/baseline`).
     let begun: BTreeSet<String> = rows.iter().map(|r| r.key.clone()).collect();
-    let recipe = std::fs::read_to_string(run.join(crate::run::RECIPE_FILE))
-        .ok()
-        .and_then(|text| crate::graph::parse(&text).ok());
-    for spec in recipe.map(|r| r.stages).unwrap_or_default() {
-        let prefix = format!("{}/", spec.id);
-        if begun.contains(&spec.id) || begun.iter().any(|k| k.starts_with(&prefix)) {
-            continue;
+    for (key, operation) in graph_stages(run, plan) {
+        let prefix = format!("{key}/");
+        if !begun.contains(&key) && !begun.iter().any(|k| k.starts_with(&prefix)) {
+            rows.push(planned_row(key, operation));
         }
-        rows.push(StageRow {
-            key: spec.id.clone(),
-            stage_id: None,
-            operation: spec.uses.clone(),
-            state: "planned".into(),
-            origin: StageOrigin::Waiting,
-            started_at: None,
-            finished_at: None,
-            product: None,
-            error: None,
-            slots: BTreeMap::new(),
-        });
     }
     Ok(rows)
+}
+
+/// The `(key, operation)` of every stage the run's graph names, begun or not:
+/// the plan's keys, or the recipe's ids when there is no plan.
+fn graph_stages(run: &Path, plan: Option<&Plan>) -> Vec<(String, String)> {
+    if let Some(plan) = plan {
+        return plan
+            .stages
+            .iter()
+            .map(|s| (s.key.clone(), s.operation.clone()))
+            .collect();
+    }
+    std::fs::read_to_string(run.join(crate::run::RECIPE_FILE))
+        .ok()
+        .and_then(|text| crate::graph::parse(&text).ok())
+        .map(|recipe| recipe.stages.into_iter().map(|s| (s.id, s.uses)).collect())
+        .unwrap_or_default()
+}
+
+fn planned_row(key: String, operation: String) -> StageRow {
+    StageRow {
+        key,
+        stage_id: None,
+        operation,
+        state: "planned".into(),
+        origin: StageOrigin::Waiting,
+        started_at: None,
+        finished_at: None,
+        product: None,
+        error: None,
+        slots: BTreeMap::new(),
+    }
 }
 
 fn committed_origin(
