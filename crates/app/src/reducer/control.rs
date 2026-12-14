@@ -448,6 +448,17 @@ pub(super) fn outcome(
             state.focus = Pane::Runs;
             state.notify(notice, false, now + NOTICE_FOR);
         }
+        Outcome::Trial {
+            run,
+            stage,
+            task,
+            slot,
+            notice,
+        } => {
+            normal(state);
+            commands::show_trial_of(state, run, stage, &task, slot.as_deref());
+            state.notify(notice, false, now + NOTICE_FOR);
+        }
         Outcome::Done(notice) => state.notify(notice, false, now + NOTICE_FOR),
         Outcome::Report {
             title,

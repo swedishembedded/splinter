@@ -17,7 +17,10 @@
 //! workbench on a terminal inside a task repository and the REPL anywhere
 //! else, and `splinter repl` the REPL everywhere. Playing an interactive
 //! stage hands the terminal to the session and takes it back, and the run
-//! resumed after it lists the new session among the stage's trials.
+//! resumed after it lists the new session among the stage's trials. The
+//! dataset builder opens from a run's datasets on the run as its source,
+//! each field typed is checked and the check's refusal is shown whole, and
+//! the project's snapshots are listed.
 
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 
@@ -350,4 +353,42 @@ fn bare_splinter_without_a_terminal_starts_the_repl_even_in_a_task_repository() 
         !shown.contains("\x1b[?1049h"),
         "no terminal is taken over: {shown}"
     );
+}
+
+#[test]
+fn the_dataset_builder_opens_on_a_run_and_checks_every_edit() {
+    let mut s = Session::launch(&["tui", "--demo"]);
+    s.wait_for("Stages of runs/fork-r16", Duration::from_secs(300));
+    s.press(b"G");
+    s.wait_for("Stages of runs/vim", Duration::from_secs(10));
+    s.press(b"9");
+    s.wait_for("Datasets", Duration::from_secs(20));
+    s.wait_for("sft", Duration::from_secs(20));
+    s.press(b"m");
+    s.wait_for(
+        "Build a dataset across runs from this run",
+        Duration::from_secs(10),
+    );
+    s.press(b"j\r");
+    s.wait_for("New dataset across runs", Duration::from_secs(10));
+    s.wait_for("run: \"runs/vim\"", Duration::from_secs(10));
+    // Checked on its own first: no name, no target.
+    s.wait_for("is not a letter or digit", Duration::from_secs(30));
+    s.press(b"\r");
+    s.press(b"vim-sft\r");
+    s.wait_for("name: vim-sft", Duration::from_secs(10));
+    s.press(b"jj\r");
+    s.press(b"brain:Qwen/Qwen3-4B\r");
+    // The preview needs brain to read the records with the target's
+    // template: without one it is refused, and says how to give one.
+    s.wait_for("no brain service", Duration::from_secs(60));
+    // Leaving the field, then the form: nothing was written.
+    s.press(b"\x1b");
+    s.press(b"\x1b");
+    s.wait_for("Datasets of", Duration::from_secs(10));
+    s.press(b":snapshots\r");
+    s.wait_for("no snapshot yet", Duration::from_secs(20));
+    s.press(b"q");
+    s.press(b"q");
+    assert!(s.exit(Duration::from_secs(20)).success());
 }

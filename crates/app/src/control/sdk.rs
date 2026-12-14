@@ -618,6 +618,33 @@ impl SdkControl {
                 self.controller(),
                 text,
             )?,
+            Request::Snapshots { id } => Outcome::Report {
+                title: match id {
+                    Some(id) => format!("the snapshot {}", clean_line(id)),
+                    None => "the project's dataset snapshots".into(),
+                },
+                lines: match id {
+                    Some(id) => super::datasets::snapshot_lines(self.config(), id)?,
+                    None => super::datasets::listing(self.config())?,
+                },
+                failed: false,
+            },
+            Request::ExportSnapshot { id, out } => {
+                Outcome::Done(super::datasets::export(self.config(), id, out)?)
+            }
+            Request::SnapshotRecord { id, split, line } => {
+                let (run, stage, task, slot) =
+                    super::datasets::record_trial(self.config(), id, split, *line)?;
+                Outcome::Trial {
+                    notice: clean_line(&format!(
+                        "{split} record {line} of {id} was made from {task} of {run}/{stage}"
+                    )),
+                    run: RunId(run),
+                    stage,
+                    task,
+                    slot,
+                }
+            }
             Request::ListViews => Outcome::Report {
                 title: format!("the views of {}", views::VIEWS_DIR),
                 lines: super::saved::listing(&views::list(self.root()).map_err(|e| e.to_string())?),

@@ -240,6 +240,26 @@ fn execute(state: &mut State, model: &Model, c: Command, now: Instant, effects: 
             now + NOTICE_FOR,
         ),
         Command::Sentence(text) => effects.push(Effect::Control(Request::Sentence { text })),
+        Command::Dataset(file) => super::document::open(
+            state,
+            crate::document::DocumentKind::DatasetSpec {
+                file,
+                sources: Vec::new(),
+            },
+            effects,
+        ),
+        Command::Snapshots(id) => effects.push(Effect::Control(Request::Snapshots { id })),
+        Command::ExportSnapshot { .. } if state.read_only => state.notify(
+            "read-only session; `splinter dataset snapshot export ID --out DIR` exports it",
+            false,
+            now + NOTICE_FOR,
+        ),
+        Command::ExportSnapshot { id, out } => {
+            effects.push(Effect::Control(Request::ExportSnapshot { id, out }));
+        }
+        Command::Record { id, split, line } => {
+            effects.push(Effect::Control(Request::SnapshotRecord { id, split, line }));
+        }
         Command::Steer(text) => super::attempts::steer(state, model, text, now, effects),
         Command::Compute => match state.location.run.clone() {
             Some(run) => effects.push(Effect::Control(Request::Compute { run })),

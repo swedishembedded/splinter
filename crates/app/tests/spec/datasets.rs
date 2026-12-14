@@ -7,7 +7,10 @@
 //! page with their provenance; a trial names the records it became and the
 //! messages of each that are supervised. Through the reducer a reason
 //! unfolds into its trials, an excluded trial or a record leads to the
-//! trials it came from, and the records page on and back.
+//! trials it came from, and the records page on and back. The dataset
+//! builder opens on the run in focus, or on the trials marked, as a
+//! specification beside its YAML; a snapshot's record leads to the trial
+//! it was made from in its own run.
 
 use splinter_app::demo;
 use splinter_app::ids::{Pane, RowId, View};
@@ -276,5 +279,94 @@ fn a_dataset_opens_the_training_form_a_fork_of_its_run_is_started_from() {
             run: "runs/alpha".into(),
             dataset: "sft".into(),
         }]
+    );
+}
+
+fn opened_documents(s: &Session) -> Vec<splinter_app::document::DocumentKind> {
+    s.effects
+        .iter()
+        .filter_map(|e| match e {
+            splinter_app::Effect::Control(splinter_app::control::Request::OpenDocument(kind)) => {
+                Some(kind.clone())
+            }
+            _ => None,
+        })
+        .collect()
+}
+
+#[test]
+fn the_dataset_builder_opens_on_the_run_or_the_marked_trials_and_a_record_leads_to_its_trial() {
+    use splinter_app::document::{DocumentKind, SpecSourceAsk};
+    let mut fixture = model();
+    fixture
+        .datasets
+        .insert(run_id(), Slot::Ready(vec![dataset()]));
+    let mut s = Session::new(fixture);
+    s.state.read_only = false;
+    s.keys(&[Key::ch('9'), Key::ch('m'), Key::ch('j'), ENTER]);
+    assert_eq!(
+        opened_documents(&s),
+        [DocumentKind::DatasetSpec {
+            file: None,
+            sources: vec![SpecSourceAsk {
+                run: "runs/alpha".into(),
+                stage: None,
+                slots: Vec::new(),
+            }],
+        }]
+    );
+
+    // From the trials: the marked ones, by their slots.
+    s.effects.clear();
+    s.state.mode = splinter_app::state::Mode::Normal;
+    s.keys(&[Key::ch('2')]);
+    s.state.focus = Pane::Trials;
+    s.event(Event::Data);
+    s.keys(&[Key::ch('c'), Key::ch('j'), Key::ch('c'), Key::ch('m')]);
+    let splinter_app::state::Mode::Menu(menu) = &s.state.mode else {
+        panic!("no menu: {:?}", s.state.mode);
+    };
+    let at = menu
+        .items
+        .iter()
+        .position(|i| i.action == splinter_app::menu::MenuAction::BuildDataset)
+        .unwrap();
+    for _ in 0..at {
+        s.keys(&[Key::ch('j')]);
+    }
+    s.keys(&[ENTER]);
+    let opened = opened_documents(&s);
+    let [DocumentKind::DatasetSpec { sources, .. }] = opened.as_slice() else {
+        panic!("{:?}", opened_documents(&s));
+    };
+    assert_eq!(sources.len(), 1);
+    assert_eq!(sources[0].stage.as_deref(), Some(STAGE));
+    assert_eq!(sources[0].slots.len(), 2);
+    assert!(sources[0].slots[0].starts_with(&format!("{STAGE}/")));
+
+    // A snapshot's record goes to the trial it was made from.
+    s.state.mode = splinter_app::state::Mode::Normal;
+    s.keys(&[Key::ch(':')]);
+    s.typed("record 3f9a1c train 0");
+    s.keys(&[ENTER]);
+    assert!(s.effects.iter().any(|e| matches!(
+        e,
+        splinter_app::Effect::Control(splinter_app::control::Request::SnapshotRecord {
+            line: 0,
+            ..
+        })
+    )));
+    s.event(Event::Controlled(splinter_app::control::Outcome::Trial {
+        run: run_id(),
+        stage: STAGE.into(),
+        task: "train/a".into(),
+        slot: Some("0".into()),
+        notice: "made from train/a".into(),
+    }));
+    assert_eq!(s.state.view(), View::Trials);
+    assert_eq!(s.state.location.run, Some(run_id()));
+    assert_eq!(
+        s.state.pane(Pane::Trials).filter.as_deref(),
+        Some("task=train/a slot=0")
     );
 }

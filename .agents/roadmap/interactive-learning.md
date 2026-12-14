@@ -246,9 +246,15 @@ In order; each is usable on its own and ends in its acceptance.
   sources as a value): a pair joins a pass and a fail of one task in two
   runs, trials named by `RUN/STAGE`; brain reads a pair as its two
   conversations; policy gradient (one policy's samples) and retrieval
-  (answers' passages) are refused with why. What remains: the
-  workbench's dataset builder form and record inspection; the acceptance
-  run on a served model with brain's real dataset check.
+  (answers' passages) are refused with why. The workbench's dataset
+  builder (`control::datasets`): the specification as a form beside its
+  YAML, opened on a run or the marked trials, every edit previewed, saved
+  once its snapshot is built; `:snapshots`, `:record` (to the trial),
+  `:snapshot-export` (`splinter-app` spec `datasets`, the
+  `tui_journey` pseudo-terminal journey). What remains: the acceptance
+  run on a served model with brain's real dataset check (the journey and
+  specs stop at the refusal without brain); snapshots as rows of the
+  Datasets view with their records paged there (today a report).
 - **IL-6 Training and capability evaluation.** Built: a training
   configuration over `model.train` as a form beside its YAML (the Datasets
   view's Train a candidate on it) and `splinter dataset train`, a fork of

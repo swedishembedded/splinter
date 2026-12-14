@@ -19,6 +19,7 @@
 //! event loop performs them off its thread and hands each [`Outcome`] back.
 
 mod curation;
+pub mod datasets;
 mod derived;
 mod documents;
 mod proposals;
@@ -224,6 +225,30 @@ pub enum Request {
         /// The curation policy.
         policy: String,
     },
+    /// The project's dataset snapshots with their provenance
+    /// (`splinter dataset snapshot list`); one snapshot with its records
+    /// when `id` names it.
+    Snapshots {
+        /// The snapshot, by its id, identity or a unique prefix.
+        id: Option<String>,
+    },
+    /// A snapshot exported for brain and other readers (`splinter dataset
+    /// snapshot export ID --out DIR`).
+    ExportSnapshot {
+        /// The snapshot.
+        id: String,
+        /// A new or empty directory, relative to the project.
+        out: String,
+    },
+    /// The trial a snapshot's record was made from, gone to.
+    SnapshotRecord {
+        /// The snapshot.
+        id: String,
+        /// `train` or `validation`.
+        split: String,
+        /// The record's line, from 0.
+        line: usize,
+    },
     /// A decision appended to the project's review file.
     Review {
         /// The run it concerns.
@@ -284,6 +309,12 @@ impl Request {
             }
             Request::SaveDocument { kind, .. } => {
                 format!("saving the {}", kind.title().to_lowercase())
+            }
+            Request::Snapshots { id: None } => "listing the dataset snapshots".into(),
+            Request::Snapshots { id: Some(id) } => format!("reading the snapshot {id}"),
+            Request::ExportSnapshot { id, out } => format!("exporting the snapshot {id} to {out}"),
+            Request::SnapshotRecord { id, split, line } => {
+                format!("finding the trial of {split} record {line} of {id}")
             }
         }
     }
@@ -426,6 +457,19 @@ pub enum Outcome {
     Started {
         /// The new run, named as the project lists it.
         run: RunId,
+        /// What was done, in words.
+        notice: String,
+    },
+    /// A trial to go to: its run, attempt stage, task and slot index.
+    Trial {
+        /// The run, as the project names it.
+        run: RunId,
+        /// The attempt stage.
+        stage: String,
+        /// The task.
+        task: String,
+        /// The slot's index among the task's attempts, when known.
+        slot: Option<String>,
         /// What was done, in words.
         notice: String,
     },

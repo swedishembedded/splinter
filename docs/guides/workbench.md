@@ -357,6 +357,31 @@ names the records it became and which of their messages are supervised,
 and marks each step a supervised message renders (`supervised in DATASET
 SPLIT#LINE` beside its heading).
 
+## The dataset builder
+
+A dataset built across runs is a [dataset specification](../reference/datasets.md#dataset-specifications-and-snapshots)
+edited as a form beside its YAML. `m` on a dataset of the Datasets view offers *Build a dataset across runs from
+this run*, which opens one on the run; on a trial of the Trials view it opens on the trials marked (`c`), else the
+selected one, each by its slot. `:dataset FILE` opens a specification of the project, `:dataset` a new one. The
+form's fields are the specification's: name, objective (`sft`, `preference`, `feedback` or `distill`), target,
+sources, curation policy, annotation and review files, the evidence classes admitted, collections, the longest
+record, the validation split, `per_task` and `prefer`, and the seed (drawn and shown when the form opens).
+
+Every edit is checked on its own first, then previewed as `splinter dataset spec preview` previews it: the
+records of each split and the groups held out, the waterfall of trials, every trial admitted and excluded with its
+reason (the first twenty of each, the rest counted), the records of each task and family, the tokens brain counted
+(absent when not counted), the curation policy's acceptances, every mandatory check with its problems, and sample
+records. The preview needs a brain service to read the records with the target's template; without one it is
+refused and says how to give one. Saving builds the snapshot: a failing check names every problem and nothing is
+written or committed; a build that passes is committed and the specification saved in `datasets/` (a new one
+never over another one's file).
+
+`:snapshots` lists the project's snapshots with their provenance (every source with its product digest, the
+annotation and review digests, the curation policy, the groups held out, the checks); `:snapshot ID` reads one
+with each record and the trial it was made from, and `:record ID SPLIT LINE` goes to that trial in its own run,
+its task's trials in its attempt stage with the slot picked out. `:snapshot-export ID DIR` exports one as `splinter
+dataset snapshot export` does, after brain read every record.
+
 ## Acting on the project
 
 Nothing that carries a run out runs inside the workbench: a run is started,
@@ -616,7 +641,8 @@ moved since. `--no-mouse` leaves the mouse to the terminal.
 
 `:` takes a command: `:sort reward desc`, `:filter passed:yes`, `:search
 vim`, `:new` (the new-run form), `:task` (the new-task form), `:import` (the import form), `:config` (the project's configuration), a view's name (`:capabilities`, `:tasks`, `:runs`, `:trials`, `:conversation`, `:events`,
-`:training`, `:overview`, `:evaluations`, `:models`, `:jobs`, `:datasets`), `:back`,
+`:training`, `:overview`, `:evaluations`, `:models`, `:jobs`, `:datasets`), `:dataset [FILE]`, `:snapshots
+[ID]`, `:snapshot-export ID DIR`, `:record ID SPLIT LINE` (the [dataset builder](#the-dataset-builder)), `:back`,
 `:forward`, `:raw`, `:axis`, `:help`, `:q`.
 
 A line of several words whose first is no command is a sentence, read as

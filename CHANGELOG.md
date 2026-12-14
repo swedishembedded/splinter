@@ -28,6 +28,8 @@ What is versioned: the `splinter` command line and its machine configuration fil
 
 - A release records its base model's licence as the base checkpoint's own metadata states it (`provenance.base_license`: brain's model card in the safetensors `__metadata__`, else the `README.md` front matter; `splinter_model::licence::checkpoint_licence`); a run's release reads it from the base in the model store as it leaves. `publish model` uses it when `--license` is not given, the card states it, and a public publication needs `--license` only when the base states none.
 
+- The workbench's dataset builder: a dataset specification as a form beside its YAML, opened from a run's datasets on the run or from the Trials view on the trials marked; every edit checked and previewed (records, admitted and excluded with each reason, tasks and families, tokens, curation, every mandatory check, samples), saved in `datasets/` once its snapshot is built, nothing written or committed on a failing check. `:snapshots [ID]` lists snapshots with their provenance and records, `:record ID SPLIT LINE` goes to the trial a record was made from, `:snapshot-export ID DIR` exports one.
+
 ### Changed (interactive datasets and releases)
 - **BREAKING** `splinter_sdk::release::standalone::export_release(&StoredRelease, ..)` is `export(&AdapterRelease, ..)` (`AdapterRelease::from_store` reads a stored one), and `StandaloneExport::release` and `Merged::release` are the release's name as a string (a store id, or `RUN#STAGE`); their JSON is unchanged for a store release.
 

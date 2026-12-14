@@ -106,6 +106,20 @@ pub(super) fn open(config: &Config, kind: &DocumentKind) -> Outcome {
             origin: "a batch run under runs/curation/, as `splinter curation propose` runs one"
                 .into(),
         },
+        DocumentKind::DatasetSpec { file, sources } => Outcome::DocumentOpened {
+            kind: kind.clone(),
+            text: match file {
+                Some(file) => super::datasets::read(root, file),
+                None => Ok(super::datasets::starter(sources)),
+            },
+            fields: super::datasets::fields(),
+            origin: match file {
+                Some(file) => clean_line(file),
+                None => "a dataset across runs, saved in datasets/ when it is built, as \
+                         `splinter dataset spec build` builds one"
+                    .into(),
+            },
+        },
         DocumentKind::NewTask(_) => Outcome::DocumentOpened {
             kind: kind.clone(),
             text: Ok(super::tasks::starter()),
@@ -177,6 +191,7 @@ pub(super) fn check(config: &Config, kind: &DocumentKind, text: &str, generation
         DocumentKind::TaskRun { .. } => super::tasks::run_check(config, text),
         DocumentKind::ImportTasks => super::proposals::import_check(root, text),
         DocumentKind::Training { run, .. } => super::training::check(config, run, text),
+        DocumentKind::DatasetSpec { .. } => super::datasets::check(config, text),
         DocumentKind::TaskVariants { task } => super::proposals::variants_check(config, task, text),
         DocumentKind::Proposal { proposal, .. } => {
             super::proposals::decision_check(root, proposal, text)
@@ -230,6 +245,9 @@ pub(super) fn save(config: &Config, kind: &DocumentKind, text: &str) -> Result<O
         | DocumentKind::CurationBatch(_)
         | DocumentKind::Training { .. } => {
             Err("a run is started as a detached job, not saved".into())
+        }
+        DocumentKind::DatasetSpec { file, .. } => {
+            written(super::datasets::save(config, file.as_deref(), text)?)
         }
         DocumentKind::ImportTasks => written(super::proposals::import_save(root, text)?),
         DocumentKind::Proposal { proposal, .. } => {

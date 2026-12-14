@@ -50,13 +50,35 @@ pub enum Command {
     Compute,
     /// Read what a loop, a study or a probe left behind.
     Campaign(crate::control::CampaignRead),
+    /// Open the dataset builder on a specification file of the project, or
+    /// on a new one.
+    Dataset(Option<String>),
+    /// List the project's dataset snapshots, or read the one named with its
+    /// records.
+    Snapshots(Option<String>),
+    /// Export a snapshot into a new or empty directory of the project.
+    ExportSnapshot {
+        /// The snapshot.
+        id: String,
+        /// The directory.
+        out: String,
+    },
+    /// Go to the trial a snapshot's record was made from.
+    Record {
+        /// The snapshot.
+        id: String,
+        /// `train` or `validation`.
+        split: String,
+        /// The record's line, from 0.
+        line: usize,
+    },
     /// A sentence, routed as `splinter "SENTENCE"` routes it: a line of
     /// several words whose first names no command.
     Sentence(String),
 }
 
 /// What every command is called, for the error that lists them.
-const NAMES: &str = "q, quit, help, new, task, config, view NAME, a view's name, sort COLUMN [asc|desc], filter [EXPR], search TEXT, save NAME, saved [NAME], compute, loop DIR, study STUDY DIR, probe RUN, accept-routine, batch, steer TEXT, correct TEACHER INSTRUCTION SCHEMA, back, forward, raw, axis";
+const NAMES: &str = "q, quit, help, new, task, config, view NAME, a view's name, sort COLUMN [asc|desc], filter [EXPR], search TEXT, save NAME, saved [NAME], compute, loop DIR, study STUDY DIR, probe RUN, accept-routine, batch, steer TEXT, correct TEACHER INSTRUCTION SCHEMA, dataset [FILE], snapshots [ID], snapshot-export ID DIR, record ID SPLIT LINE, back, forward, raw, axis";
 
 /// `line` (without the `:`) as a command.
 ///
@@ -113,6 +135,29 @@ pub fn parse(line: &str) -> Result<Command, String> {
             run: rest.to_owned(),
         }),
         "compute" => Command::Compute,
+        "dataset" => Command::Dataset((!rest.is_empty()).then(|| rest.to_owned())),
+        "snapshots" | "snapshot" => Command::Snapshots((!rest.is_empty()).then(|| rest.to_owned())),
+        "snapshot-export" => match rest.split_whitespace().collect::<Vec<_>>().as_slice() {
+            [id, out] => Command::ExportSnapshot {
+                id: (*id).to_owned(),
+                out: (*out).to_owned(),
+            },
+            _ => return Err("snapshot-export ID DIR: the snapshot and a new directory".into()),
+        },
+        "record" => match rest.split_whitespace().collect::<Vec<_>>().as_slice() {
+            [id, split, line] => Command::Record {
+                id: (*id).to_owned(),
+                split: (*split).to_owned(),
+                line: line
+                    .parse()
+                    .map_err(|_| format!("record: {line} is no line number"))?,
+            },
+            _ => {
+                return Err(
+                    "record ID SPLIT LINE: the snapshot, train or validation, the line".into(),
+                )
+            }
+        },
         "steer" if rest.is_empty() => {
             return Err("steer TEXT: the correction, one line".into());
         }

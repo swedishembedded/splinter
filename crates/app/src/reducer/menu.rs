@@ -99,6 +99,15 @@ fn build(state: &State, model: &Model) -> Option<Menu> {
             items.extend(control::trial_items(
                 state, model, &key.run, stage, &key.task,
             ));
+            items.push(control::item(
+                state,
+                "Build a dataset from the marked trials (else this one)",
+                MenuAction::BuildDataset,
+                "splinter dataset spec build datasets/NAME.yaml",
+                stage
+                    .is_some_and(|s| s.sealed)
+                    .then(|| crate::model::SEALED.to_owned()),
+            ));
             Some(Menu {
                 title: format!("trial {}", key.label()),
                 items,
@@ -107,13 +116,22 @@ fn build(state: &State, model: &Model) -> Option<Menu> {
         }
         (Pane::Datasets, RowId::Dataset(stage)) => Some(Menu {
             title: format!("dataset {stage}"),
-            items: vec![control::item(
-                state,
-                "Train a candidate on it",
-                MenuAction::Train,
-                &format!("splinter dataset train {run} {stage} --base REF"),
-                None,
-            )],
+            items: vec![
+                control::item(
+                    state,
+                    "Train a candidate on it",
+                    MenuAction::Train,
+                    &format!("splinter dataset train {run} {stage} --base REF"),
+                    None,
+                ),
+                control::item(
+                    state,
+                    "Build a dataset across runs from this run",
+                    MenuAction::BuildDataset,
+                    "splinter dataset spec build datasets/NAME.yaml",
+                    None,
+                ),
+            ],
             selected: 0,
         }),
         (Pane::Records, RowId::Record(line)) => {
@@ -251,6 +269,17 @@ pub(super) fn activate(
                 );
             }
         }
+        MenuAction::BuildDataset => {
+            let sources = dataset_sources(state);
+            super::document::open(
+                state,
+                crate::document::DocumentKind::DatasetSpec {
+                    file: None,
+                    sources,
+                },
+                effects,
+            );
+        }
         MenuAction::Attach => super::attempts::attach(state, model, now, effects),
         MenuAction::Steer => super::attempts::open_steer(state, model, now),
         MenuAction::AcceptProposal
@@ -275,4 +304,46 @@ pub(super) fn activate(
         | MenuAction::Play
         | MenuAction::NewRun => control::activate(state, model, chosen.action, now, effects),
     }
+}
+
+/// The sources the dataset builder opens on: the trials marked in the run
+/// in focus (else the selected trial), by stage; or the run itself.
+fn dataset_sources(state: &State) -> Vec<crate::document::SpecSourceAsk> {
+    let Some(run) = state.location.run.clone() else {
+        return Vec::new();
+    };
+    let mut trials: Vec<crate::model::TrialKey> = state
+        .marked_trials
+        .iter()
+        .filter(|k| k.run == run)
+        .cloned()
+        .collect();
+    if trials.is_empty() && state.focus == Pane::Trials {
+        if let Some(RowId::Trial(key)) = state.pane(Pane::Trials).selected {
+            trials.push(key);
+        }
+    }
+    if trials.is_empty() {
+        return vec![crate::document::SpecSourceAsk {
+            run: run.0,
+            stage: None,
+            slots: Vec::new(),
+        }];
+    }
+    let mut by_stage: std::collections::BTreeMap<String, Vec<String>> =
+        std::collections::BTreeMap::new();
+    for key in trials {
+        by_stage
+            .entry(key.stage.clone())
+            .or_default()
+            .push(format!("{}/{}/{}", key.stage, key.task, key.slot));
+    }
+    by_stage
+        .into_iter()
+        .map(|(stage, slots)| crate::document::SpecSourceAsk {
+            run: run.0.clone(),
+            stage: Some(stage),
+            slots,
+        })
+        .collect()
 }

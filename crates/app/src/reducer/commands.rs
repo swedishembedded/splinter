@@ -512,6 +512,26 @@ fn show_trials(state: &mut State, stage: String) {
 
 /// Shows the trials of `pass` filtered to `task` (and the slot `index` when
 /// it is a number), where a record or an exclusion came from.
+/// Shows the trials of `task` (its slot `index` when known) in the attempt
+/// stage `stage` of the run `run`.
+pub(super) fn show_trial_of(
+    state: &mut State,
+    run: RunId,
+    stage: String,
+    task: &str,
+    index: Option<&str>,
+) {
+    let to = crate::nav::Location {
+        view: View::Runs,
+        run: Some(run),
+        stage: None,
+        trial: None,
+        training: None,
+    };
+    navigate(state, to);
+    show_task_trials(state, stage, task, index);
+}
+
 fn show_task_trials(state: &mut State, pass: String, task: &str, index: Option<&str>) {
     show_trials(state, pass);
     let mut filter = format!("task={task}");

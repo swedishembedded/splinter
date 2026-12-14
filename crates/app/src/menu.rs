@@ -70,6 +70,9 @@ pub enum MenuAction {
     Vary,
     /// Train a candidate on the selected dataset, from a form.
     Train,
+    /// Build a dataset across runs from the run, or the trials marked or
+    /// selected, in the dataset builder.
+    BuildDataset,
     /// Attach to the selected running attempt in sven's own interface.
     Attach,
     /// Type a correction for the selected running attempt.

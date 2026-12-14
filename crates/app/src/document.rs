@@ -67,6 +67,17 @@ pub enum DocumentKind {
         /// Its dataset stage the form opened on.
         dataset: String,
     },
+    /// A dataset built across runs (`splinter.dataset-spec/v1`), its
+    /// specification as a document: every edit previewed, saved into the
+    /// project's `datasets/` and built into an immutable snapshot.
+    DatasetSpec {
+        /// The specification's file in the project, when it was opened
+        /// from one.
+        file: Option<String>,
+        /// The sources it was opened on (the Datasets view's run, the
+        /// trials marked or selected).
+        sources: Vec<SpecSourceAsk>,
+    },
     /// A decision on a proposed task (`splinter tasks admit|reject`): admit
     /// it as a task, or reject it with the reason.
     Proposal {
@@ -118,6 +129,18 @@ pub struct BatchScope {
     pub slots: Vec<String>,
 }
 
+/// A source a dataset specification is opened on: a run, one of its
+/// attempt stages, some of its trials.
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct SpecSourceAsk {
+    /// The run, as the project names it.
+    pub run: String,
+    /// Its attempt stage; every one when `None`.
+    pub stage: Option<String>,
+    /// Its trials (`pass/task/index`); every one when empty.
+    pub slots: Vec<String>,
+}
+
 impl DocumentKind {
     /// What the form is titled.
     #[must_use]
@@ -138,6 +161,10 @@ impl DocumentKind {
             DocumentKind::Policy { file } => format!("Policy {file}"),
             DocumentKind::PersonGrade { slot, .. } => format!("Grade {slot}"),
             DocumentKind::CurationBatch(_) => "Curation batch".into(),
+            DocumentKind::DatasetSpec {
+                file: Some(file), ..
+            } => format!("Dataset {file}"),
+            DocumentKind::DatasetSpec { file: None, .. } => "New dataset across runs".into(),
         }
     }
 
@@ -164,6 +191,9 @@ impl DocumentKind {
             DocumentKind::PersonGrade { .. } => "Record the person's grade (Enter)",
             DocumentKind::CurationBatch(_) => {
                 "Start it as a detached job and go to its run (Enter)"
+            }
+            DocumentKind::DatasetSpec { .. } => {
+                "Save it in datasets/ and build a snapshot if every check passes (Enter)"
             }
         }
     }
@@ -200,6 +230,10 @@ impl DocumentKind {
             DocumentKind::CurationBatch(_) => {
                 "`splinter curation propose --policy POLICY --run RUN --stage STAGE` starts it".into()
             }
+            DocumentKind::DatasetSpec { file, .. } => format!(
+                "`splinter dataset spec build {}` builds it",
+                file.as_deref().unwrap_or("datasets/NAME.yaml")
+            ),
         }
     }
 
