@@ -71,6 +71,7 @@ pub fn route(
         Command::Fork(args) => fork(config, format, &args),
         Command::Observe(args) => observe(format, &args),
         Command::Probe(args) => probe(config, format, &args),
+        Command::Derive(command) => crate::derive_session::derive(config, format, command),
         Command::Query(command) => crate::query_session::query(splinter, config, format, command),
         Command::Report(args) => report(&args.run),
         Command::Export(args) => export(&args),

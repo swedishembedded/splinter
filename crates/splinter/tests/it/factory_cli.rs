@@ -679,6 +679,21 @@ fn a_run_reads_back_through_query_as_json_and_yaml() {
     assert_eq!(arms["arms"][1]["run"], serde_json::Value::Null);
     let (code, text) = repo.run(&["query", "probe", run]);
     assert_ne!(code, 0, "a run that forked nothing is not a probe: {text}");
+
+    // Nothing is excluded that the run does not hold as a trial.
+    let (code, text) = repo.run(&[
+        "derive",
+        "exclude",
+        run,
+        "--stage",
+        "tasks",
+        "--slot",
+        "tasks/x/0",
+        "--reason",
+        "r",
+    ]);
+    assert_ne!(code, 0, "{text}");
+    assert!(!repo.root.join("reviews/decisions.jsonl").exists());
 }
 
 /// A run carried out with `--serve-status` serves its state while its

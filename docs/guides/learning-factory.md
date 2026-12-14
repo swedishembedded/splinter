@@ -1941,6 +1941,27 @@ with `agent: oracle` runs each task's reference solution against its own
 verifier, and a hinted stage given `solved_by: [$stages.oracle.attempts]` runs
 only the tasks the oracle solved.
 
+## Excluding a trial
+
+A trial a person finds unfit (it solved the task by an accident, edited the wrong file, leaked something) is left
+out of later datasets without changing the run it is in. `splinter derive exclude` appends a rejection to the task
+repository's `reviews/decisions.jsonl`, naming the trial and the digest of its trace, with the reason; a dataset that
+names the file leaves the trial out as `rejected_in_review`:
+
+```bash
+splinter derive exclude runs/vim-g1 --stage local --slot local/train/001-first/0 --reason "edited the wrong file"
+```
+
+```yaml
+  - id: sft
+    uses: dataset.project
+    inputs: { attempts: [$stages.local.attempts] }
+    with: { target: student, seed: 13, reviews: reviews/decisions.jsonl }
+```
+
+The run it came from keeps its datasets as they are; a fork of it, or the next generation, computes its dataset again
+because the review file is pinned like any input. An approval of the same trial later admits it again.
+
 ## Generations
 
 A campaign of generations is a chain of forked runs, each held to the champion

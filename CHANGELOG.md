@@ -12,6 +12,9 @@ What is versioned: the `splinter` command line and its machine configuration fil
 
 ## [Unreleased]
 
+### Added (a trial excluded from later datasets)
+- `splinter derive exclude RUN --stage STAGE --slot SLOT --reason TEXT` (and `splinter_sdk::factory::derive::exclude`) appends a rejection to the task repository's `reviews/decisions.jsonl` naming the trial and its trace's digest; a `dataset.project` stage given `reviews: reviews/decisions.jsonl` leaves such a trial out as `rejected_in_review`, and a later approval admits it again. The review format, writer and readers are `splinter_factory::review`, which `splinter_sdk::review` re-exports.
+
 ### Added (a supervised message names the trace step it renders)
 - An `sft` dataset's `supervision.jsonl` names, for each supervised message of a record, the step of the trial's trace it renders (`supervised_steps`), so a record leads to the step, its tool calls and the grade it came from; `splinter query records` returns it. A dataset committed before has none and is not recomputed for it: its stage identity is unchanged.
 

@@ -35,6 +35,7 @@ mod corrections_session;
 mod curriculum_output;
 mod dataset_output;
 mod decision_fixtures_dataset;
+mod derive_session;
 mod diagnosis_output;
 mod doctor_output;
 mod entry;

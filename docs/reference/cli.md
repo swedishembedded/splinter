@@ -116,6 +116,8 @@ Every command takes these.
 - [splinter fork](#splinter-fork) - Start a factory run on a changed recipe, reusing the products of one or more earlier runs that the change leaves unchanged
 - [splinter observe](#splinter-observe) - Read a factory run's generational state from its records alone
 - [splinter probe](#splinter-probe) - Turn one knob a factory run's recipe declares (`knobs:`) to another value, run the recipe so changed as a fork of the run, and report whether the state variable the knob says it moves did, and whether held-out capability followed, with intervals
+- [splinter derive](#splinter-derive) - Derive from a run's trials through the factory's own mechanisms, leaving the trials and their run as they are
+  - [splinter derive exclude](#splinter-derive-exclude) - Exclude a trial from every later dataset that reads the project's review file (`reviews
 - [splinter query](#splinter-query) - Read factory runs as typed, paginated data
   - [splinter query project](#splinter-query-project) - The project in a directory (default
   - [splinter query runs](#splinter-query-runs) - The run directories under the given roots (default
@@ -298,6 +300,7 @@ Subcommands:
 - [`fork`](#splinter-fork) - Start a factory run on a changed recipe, reusing the products of one or more earlier runs that the change leaves unchanged
 - [`observe`](#splinter-observe) - Read a factory run's generational state from its records alone
 - [`probe`](#splinter-probe) - Turn one knob a factory run's recipe declares (`knobs:`) to another value, run the recipe so changed as a fork of the run, and report whether the state variable the knob says it moves did, and whether held-out capability followed, with intervals
+- [`derive`](#splinter-derive) - Derive from a run's trials through the factory's own mechanisms, leaving the trials and their run as they are
 - [`query`](#splinter-query) - Read factory runs as typed, paginated data
 - [`report`](#splinter-report) - Print a factory run's report
 - [`export`](#splinter-export) - Write a factory run's products as a portable bundle
@@ -756,6 +759,37 @@ Options:
 - `--knob <NAME=VALUE>` (required): The knob and the value to set it to, `NAME=VALUE` (the value read as YAML); every other parameter stays as the run has it.
 - `--out <DIR>` (required): The probe's run directory.
 - `--seed <N>`: The seed of the capability intervals; a fresh one is drawn and printed when none is given.
+
+### splinter derive
+
+Derive from a run's trials through the factory's own mechanisms, leaving the trials and their run as they are: exclude a trial from later datasets
+
+```text
+splinter derive [OPTIONS] <COMMAND>
+```
+
+Subcommands:
+
+- [`exclude`](#splinter-derive-exclude) - Exclude a trial from every later dataset that reads the project's review file (`reviews
+
+#### splinter derive exclude
+
+Exclude a trial from every later dataset that reads the project's review file (`reviews: reviews/decisions.jsonl` on a dataset): a rejection naming the trial and its trace, appended to that file. The run and its datasets are not changed; an approval of the same trial admits it again
+
+```text
+splinter derive exclude [OPTIONS] --stage <STAGE> --slot <SLOT> --reason <TEXT> <RUN>
+```
+
+Arguments:
+
+- `<RUN>` (required): The run directory.
+
+Options:
+
+- `--stage <STAGE>` (required): The attempt stage.
+- `--slot <SLOT>` (required): The trial's slot (`pass/task/index`)
+- `--reason <TEXT>` (required): Why, in the reviewer's words.
+- `--reviewer <NAME>`: Who decided (default: this controller's owner name)
 
 ### splinter query
 

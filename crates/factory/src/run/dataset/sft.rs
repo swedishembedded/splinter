@@ -95,6 +95,28 @@ fn project(
     ))
 }
 
+/// The trials the dataset's review file rejects, by target and trace
+/// digest, each with the reviewer's note; none when it reads no review file. The file is read
+/// from the task repository and must be the one the run pinned.
+fn rejected_in_review(
+    factory: &Factory<'_>,
+    dataset: &Dataset,
+) -> Result<BTreeMap<(String, String), String>, String> {
+    let Some((path, pinned)) = &dataset.reviews else {
+        return Ok(BTreeMap::new());
+    };
+    let file = factory.resolved.repository.join(path);
+    let bytes = std::fs::read(&file).map_err(|e| format!("{}: {e}", file.display()))?;
+    if &splinter_core::digest::Digest::of(&bytes) != pinned {
+        return Err(format!(
+            "{path} changed since the run pinned it; resolve the recipe again to read the new decisions"
+        ));
+    }
+    Ok(crate::review::rejected_trials(&String::from_utf8_lossy(
+        &bytes,
+    )))
+}
+
 /// The first message of `body` that holds a tool call whose arguments are
 /// not JSON: a call the model wrote so and the agent sent back as written.
 fn unreadable_call(body: &RecordBody) -> Option<usize> {
@@ -156,6 +178,7 @@ pub(super) fn produce(
             }
         }
     }
+    let rejected = rejected_in_review(factory, dataset).map_err(|e| stage_error(&stage.key, e))?;
     let mut in_tasks = 0u64;
     for source in &dataset.sources {
         sources.push(factory.product(source)?.1.digest());
@@ -184,6 +207,16 @@ pub(super) fn produce(
                 }
             }
             in_tasks += 1;
+            let target =
+                crate::review::trial_target(source, &trial.task, trial.slot.slot, trial.attempt);
+            if let Some(note) = trial
+                .trace
+                .as_ref()
+                .and_then(|t| rejected.get(&(target, t.digest.to_string())))
+            {
+                excluded.push(exclude("rejected_in_review".into(), note.clone()));
+                continue;
+            }
             if !trial.verified_success() {
                 let status = serde_json::to_value(trial.grade.status)
                     .ok()

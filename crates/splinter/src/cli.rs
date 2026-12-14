@@ -127,6 +127,11 @@ pub enum Command {
     /// held-out capability followed, with intervals. Exits 1 when the knob
     /// did not move its variable.
     Probe(ProbeArgs),
+    /// Derive from a run's trials through the factory's own mechanisms,
+    /// leaving the trials and their run as they are: exclude a trial from
+    /// later datasets.
+    #[command(subcommand)]
+    Derive(DeriveCommand),
     /// Read factory runs as typed, paginated data: runs, stages, trials,
     /// one trial with its trace, dataset records, training progress,
     /// evaluations and events. With --json or --yaml, what a script or an
@@ -604,6 +609,7 @@ pub mod config;
 mod consolidate;
 mod corrections;
 mod dataset;
+mod derive;
 mod env;
 mod eval;
 mod exam;
@@ -632,6 +638,7 @@ pub use config::ConfigCommand;
 pub use consolidate::ConsolidateArgs;
 pub use corrections::CorrectionsArgs;
 pub use dataset::{CheckArgs, ConversationsArgs, DecisionFixturesArgs, VerifySpeechArgs};
+pub use derive::DeriveCommand;
 pub use env::{EnvCommand, ObjectiveArgs};
 pub use eval::{EvalArgs, EvalCommand, ExperimentCommand, LineageArgs, ReleaseCommand};
 pub use exam::{ExamArgs, ExamReportCommand, ExamSetArgs, ExamSetCommand, PowerArgs, SelectArgs};

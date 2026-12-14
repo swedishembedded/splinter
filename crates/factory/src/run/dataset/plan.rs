@@ -32,6 +32,13 @@ pub(crate) fn check(c: &mut StageCheck<'_, '_>) {
     for text in projection_problems(stage, &params, compiled) {
         c.problem(&text);
     }
+    if let Some(reviews) = &params.reviews {
+        if params.objective != "sft" {
+            c.problem("reviews is read only by an sft dataset");
+        }
+        // Pinned into the run: a decision added later is a changed input.
+        c.read(reviews);
+    }
 }
 
 /// Which records of which attempts it makes, for which model.

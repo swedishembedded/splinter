@@ -288,6 +288,17 @@ an evaluation inside a workflow stage (a lineage generation's own
 reading instead. Reading it needs the expanded plan's port bindings, which
 a run keeps only by resolving its recipe again.
 
+Built: **TW-10 trial exclusion through the review file.** The review
+format (`splinter.review/v1`, its writer and readers) is
+`splinter_factory::review`, re-exported as `splinter_sdk::review`;
+`derive::exclude` (`splinter derive exclude RUN --stage --slot --reason`)
+appends a rejection naming the trial's target and trace digest
+(`review::append_trial`), and `dataset.project` with `reviews: FILE` (pinned
+like any input, `sft` only) leaves such a trial out as `rejected_in_review`
+until a later approval of the target (`crates/factory/tests/it/trial_exclusion.rs`,
+the review unit tests). The workbench's own review action writes no trace
+digest, so its rejections exclude nothing until it calls `derive::exclude`.
+
 Built: **TW-8 data layer, an evaluation's arm trials.** An arm is
 committed to the run's product store and never viewed in the run;
 `query::arm_trials` and `arm_trial` (`splinter query trials|trial --stage

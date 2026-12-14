@@ -1141,6 +1141,13 @@
               "description": "The projection of an SFT dataset.",
               "type": "string"
             },
+            "reviews": {
+              "description": "A `splinter.review/v1` review file of the task repository, pinned\ninto the run: a trial it rejects by its trace's digest is left out\n(`rejected_in_review`). Only an `sft` dataset reads it.",
+              "type": [
+                "string",
+                "null"
+              ]
+            },
             "reward": {
               "anyOf": [
                 {

@@ -57,6 +57,7 @@ pub(crate) use crate::holdout::held_out;
 
 use serde::{Deserialize, Serialize};
 use serde_json::json;
+use splinter_core::digest::Digest;
 use splinter_core::factory::identity::StageIdentity;
 use splinter_data::{Record, RecordBody};
 use splinter_store::factory::products::Staging;
@@ -150,6 +151,8 @@ struct Dataset {
     continued: Continued,
     /// The attempt stages that ran each continued task's later steps alone.
     solved_alone: Vec<String>,
+    /// The review file it reads, with its pinned digest.
+    reviews: Option<(String, Digest)>,
     seed: u64,
 }
 
@@ -201,6 +204,21 @@ fn section(factory: &Factory<'_>, stage: &PlannedStage) -> Result<Dataset, RunEr
             .into_iter()
             .map(str::to_owned)
             .collect(),
+        reviews: match params.reviews {
+            None => None,
+            Some(path) => {
+                let digest = factory
+                    .resolved
+                    .lock
+                    .files
+                    .get(&path)
+                    .cloned()
+                    .ok_or_else(|| {
+                        stage_error(&stage.key, format!("{path} is not pinned in the lock"))
+                    })?;
+                Some((path, digest))
+            }
+        },
         seed: params.seed,
     })
 }
@@ -296,6 +314,9 @@ pub(crate) fn identity(
     }
     if dataset.continued != Continued::Context {
         parameters["continued"] = json!(dataset.continued);
+    }
+    if let Some((_, digest)) = &dataset.reviews {
+        parameters["reviews"] = json!(digest);
     }
     Ok(factory.identity_of(
         &stage.versioned_operation(),

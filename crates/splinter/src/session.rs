@@ -289,6 +289,7 @@ impl Session {
             | Command::Fork(_)
             | Command::Observe(_)
             | Command::Probe(_)
+            | Command::Derive(_)
             | Command::Query(_)
             | Command::Report(_)
             | Command::Export(_)

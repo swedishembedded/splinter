@@ -367,6 +367,11 @@ pub struct ProjectParams {
     /// How a continued attempt (a fork correction) is written.
     #[serde(default)]
     pub continued: Continued,
+    /// A `splinter.review/v1` review file of the task repository, pinned
+    /// into the run: a trial it rejects by its trace's digest is left out
+    /// (`rejected_in_review`). Only an `sft` dataset reads it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub reviews: Option<String>,
     /// The seed of the split and of every draw the projection makes.
     pub seed: u64,
 }

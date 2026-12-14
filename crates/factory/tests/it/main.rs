@@ -95,5 +95,6 @@ mod templates;
 mod text_dataset;
 mod thinking;
 mod training_progress;
+mod trial_exclusion;
 mod window_refusals;
 mod worker_credentials;

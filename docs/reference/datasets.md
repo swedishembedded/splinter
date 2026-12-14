@@ -51,6 +51,11 @@ held-out tasks out of a dataset built from attempts that cover all of them. Its 
   alone.
 - `allow_empty`: a projection that leaves no record is an empty dataset instead of a failure (default false). A
   `model.train` stage that rehearses an empty dataset trains without it and its report says `replay: none`.
+- `reviews`: an `sft` dataset's only: a review file of the task repository (`reviews/decisions.jsonl`, as
+  `splinter derive exclude` and the workbench write it), pinned into the run. A trial whose last approval or rejection
+  there is a rejection naming its trace's digest is excluded as `rejected_in_review`, the reviewer's note as the
+  detail; a later approval admits it again. A decision added to the file is a changed input: the dataset is computed
+  again on the next run of the recipe. The file must exist when the recipe is resolved.
 - `max_block`: the longest record in the target's tokens; a longer one is excluded and listed.
 - `thinking`: train the target to reason before it answers; off means no-think mode.
 - `validation`: `{group_by, percent}` holds out whole groups for validation, so that no group is in both files.
