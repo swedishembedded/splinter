@@ -14,7 +14,7 @@ use std::fmt::Write as _;
 
 use serde::Serialize;
 use splinter_sdk::dataset_specs::{
-    self, Built, CheckResult, DatasetPreview, DatasetSpec, Snapshot, SnapshotExport,
+    self, Built, CheckResult, CurationSource, DatasetPreview, DatasetSpec, Snapshot, SnapshotExport,
 };
 use splinter_sdk::{Config, Error};
 
@@ -120,6 +120,9 @@ impl Report for DatasetPreview {
         for source in &self.sources {
             let _ = writeln!(out, "source {} ({})", source.pass, source.product);
         }
+        if let Some(c) = &self.curation {
+            curation(&mut out, c);
+        }
         let steps: Vec<String> = self
             .waterfall
             .iter()
@@ -173,6 +176,17 @@ impl Report for DatasetPreview {
     }
 }
 
+fn curation(out: &mut String, c: &CurationSource) {
+    let _ = writeln!(
+        out,
+        "curation {} v{} ({}): {} accepted trajectories",
+        c.policy.name,
+        c.policy.version,
+        c.policy.digest,
+        c.accepted.len()
+    );
+}
+
 fn describe(out: &mut String, snapshot: &Snapshot) {
     let r = &snapshot.record;
     let _ = writeln!(
@@ -223,6 +237,9 @@ impl Report for Snapshot {
         }
         if let Some(digest) = &r.reviews {
             let _ = writeln!(out, "reviews {digest}");
+        }
+        if let Some(c) = &r.curation {
+            curation(&mut out, c);
         }
         if !r.held_out.is_empty() {
             let _ = writeln!(out, "held out {}", r.held_out.join(", "));

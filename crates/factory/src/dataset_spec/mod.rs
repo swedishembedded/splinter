@@ -33,6 +33,7 @@
 
 mod build;
 mod checks;
+mod curated;
 mod export;
 mod gather;
 mod store;
@@ -43,6 +44,7 @@ use serde::{Deserialize, Serialize};
 
 pub use build::{build, preview, BuildContext, Built, DatasetPreview, SourceSummary, TokenTotals};
 pub use checks::{CheckResult, CHECKS};
+pub use curated::CurationSource;
 pub use export::{export, SnapshotExport, EXPORT_FILE, PORTABLE_DIR};
 pub use gather::PinnedFile;
 pub use store::{snapshot, snapshots, Snapshot, SnapshotRecord, SnapshotSource, SNAPSHOT_FILE};
@@ -120,6 +122,12 @@ pub struct DatasetSpec {
     /// The project's review file whose rejections are excluded.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub reviews: Option<String>,
+    /// A curation policy of the project (`policies/NAME.yaml`, by name):
+    /// only the trials its review queue accepted are admitted (approved by
+    /// a person, or by a proposal a person accepted); every other trial is
+    /// excluded as `not_accepted_by_curation`, with where it stands.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub curation: Option<String>,
     /// The evidence classes a record may have; `original` and
     /// `verified-derived` when unset.
     #[serde(default, skip_serializing_if = "Option::is_none")]

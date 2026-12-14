@@ -27,8 +27,8 @@ use super::records::{
 };
 use super::trial_record::{project_trial, Attempted, Refining, Settings};
 use super::{
-    composition, control, group_of, held_out, provenance, report, selection, Accepted, Dataset,
-    Excluded, COMPOSITION_FILE,
+    composition, control, group_of, held_out, provenance, report, screen, selection, Accepted,
+    Dataset, Excluded, COMPOSITION_FILE,
 };
 use crate::ops::{Control, Supervise};
 use crate::refine::{AnnotationLog, DerivedTrajectory, EvidenceClass};
@@ -180,6 +180,8 @@ pub(crate) struct Sources<'a> {
     pub(crate) attempts: Vec<AttemptSource<'a>>,
     /// The tasks whose trials alone are admitted, and what names them.
     pub(crate) tasks: Option<(String, BTreeSet<String>)>,
+    /// The curation policy whose accepted trials alone are admitted.
+    pub(crate) curated: Option<screen::Curated>,
     /// The products that ran continued tasks' later steps alone, and the
     /// tasks they solved.
     pub(crate) solved_alone: (Vec<Digest>, BTreeSet<String>),
@@ -242,6 +244,7 @@ pub(super) fn produce(
     let sources = Sources {
         attempts,
         tasks,
+        curated: None,
         solved_alone: (alone_digests, solved_alone),
         repository: &factory.resolved.repository,
         trainer: factory
@@ -301,28 +304,18 @@ pub(crate) fn project(
                 reason,
                 detail,
             };
-            if let Some((named, tasks)) = &sources.tasks {
-                if !tasks.contains(&trial.task) {
-                    excluded.push(exclude(
-                        "not_in_tasks".into(),
-                        format!("{} is not a task of {named}", trial.task),
-                    ));
-                    continue;
-                }
+            if let Some((reason, detail)) = screen::outside_tasks(&trial, sources.tasks.as_ref()) {
+                excluded.push(exclude(reason, detail));
+                continue;
             }
             in_tasks += 1;
-            let target = crate::review::trial_target(
+            if let Some((reason, detail)) = screen::refused_by_people(
+                &trial,
                 attempted.stage,
-                &trial.task,
-                trial.slot.slot,
-                trial.attempt,
-            );
-            if let Some(note) = trial
-                .trace
-                .as_ref()
-                .and_then(|t| rejected.get(&(target, t.digest.to_string())))
-            {
-                excluded.push(exclude("rejected_in_review".into(), note.clone()));
+                sources.curated.as_ref(),
+                &rejected,
+            ) {
+                excluded.push(exclude(reason, detail));
                 continue;
             }
             let derived = match (&annotations, &trial.trace) {

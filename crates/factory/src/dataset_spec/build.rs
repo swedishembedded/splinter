@@ -22,6 +22,7 @@ use splinter_core::factory::product::{DatasetProduct, WaterfallStep};
 use splinter_store::factory::products::Staging;
 
 use super::checks::{self, CheckResult, Line};
+use super::curated::CurationSource;
 use super::gather::{gather, Gathered};
 use super::store::{self, Snapshot, SnapshotRecord, SnapshotSource, SNAPSHOT_SCHEMA};
 use super::{DatasetSpec, SpecError, SNAPSHOT_FILE};
@@ -86,6 +87,8 @@ pub struct DatasetPreview {
     pub target: String,
     /// The attempt stages learned from.
     pub sources: Vec<SourceSummary>,
+    /// The curation policy admitted by, and what it accepted.
+    pub curation: Option<CurationSource>,
     /// How many trials remained after each step.
     pub waterfall: Vec<WaterfallStep>,
     /// The exclusions by reason.
@@ -241,6 +244,7 @@ fn stage(
                 })
             })
             .collect(),
+        curation: gathered.curated.as_ref().map(|(_, s)| s.clone()),
         waterfall: product.waterfall,
         exclusions: product.exclusions,
         accepted,
@@ -328,6 +332,7 @@ pub fn build(ctx: &BuildContext<'_>, spec: &DatasetSpec) -> Result<Built, SpecEr
                 .as_ref()
                 .map(|(_, d)| d.clone()),
             reviews: gathered.dataset.reviews.as_ref().map(|(_, d)| d.clone()),
+            curation: gathered.curated.as_ref().map(|(_, s)| s.clone()),
             transfer: gathered.transfer.iter().map(|(f, _)| f.clone()).collect(),
             trainer: gathered.trainer.clone(),
             seed: spec.seed,

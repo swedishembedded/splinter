@@ -12,6 +12,9 @@ What is versioned: the `splinter` command line and its machine configuration fil
 
 ## [Unreleased]
 
+### Added (interactive datasets and releases)
+- A dataset specification admits by a curation policy (`curation: NAME`): only the trajectories its review queue accepted (a person's approval, or a proposal a person accepted) are admitted, every other trial excluded as `not_accepted_by_curation` with where it stands; the snapshot records the policy's name, version and digest and every accepted trace, and `preview` and `snapshot show` print them (`splinter_sdk::dataset_specs::CurationSource`).
+
 ### Added (capability acceptance in the promotion gate)
 - A `promotion` stage that names a project capability (`capability: NAME`) holds every candidate to its acceptance criteria and retention limits beside the purpose gates; a candidate failing one, or with one unmeasured, is not promoted, and `release.json` records each requirement with the evaluation and value that decided it (`requirements`), a table in the run's report. A capability whose limits no evaluation of the recipe measures is refused when it resolves.
 - `splinter capability status` judges each evaluated candidate against every requirement (`acceptance.min_pass_rate`, `acceptance.min_difference`, `retention.max_drop`: met, failed or unmeasured, never met without an evaluation) and names the learning operation that answers one not met (`evaluate`, `teach`, `retain`); the workbench's Capabilities view lists them, and opening one not met goes to the run's datasets. `splinter_sdk::capabilities::RequirementEvidence` is the API.

@@ -22,6 +22,7 @@ use splinter_core::digest::Digest;
 use splinter_store::factory::products::{ProductManifest, ProductStore, Staging};
 
 use super::checks::CheckResult;
+use super::curated::CurationSource;
 use super::gather::PinnedFile;
 use super::{DatasetSpec, SpecError, SNAPSHOTS_DIR};
 use crate::ops::ValidationSplit;
@@ -76,6 +77,10 @@ pub struct SnapshotRecord {
     /// The review revision honoured: the review file's digest.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub reviews: Option<Digest>,
+    /// The curation policy admitted by, with its version and every trace
+    /// its review queue accepted.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub curation: Option<CurationSource>,
     /// The transfer plans checked against.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub transfer: Vec<PinnedFile>,

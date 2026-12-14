@@ -28,10 +28,10 @@
 use std::path::Path;
 
 pub use splinter_factory::dataset_spec::{
-    compatible, projections_of, Built, CheckResult, DatasetPreview, DatasetSpec, PinnedFile,
-    Snapshot, SnapshotExport, SnapshotRecord, SnapshotSource, SourceSummary, SpecError, SpecSource,
-    TokenTotals, CHECKS, EXPORT_FILE, PORTABLE_DIR, SNAPSHOTS_DIR, SNAPSHOT_FILE, SPECS_DIR,
-    SPEC_SCHEMA,
+    compatible, projections_of, Built, CheckResult, CurationSource, DatasetPreview, DatasetSpec,
+    PinnedFile, Snapshot, SnapshotExport, SnapshotRecord, SnapshotSource, SourceSummary, SpecError,
+    SpecSource, TokenTotals, CHECKS, EXPORT_FILE, PORTABLE_DIR, SNAPSHOTS_DIR, SNAPSHOT_FILE,
+    SPECS_DIR, SPEC_SCHEMA,
 };
 
 use splinter_factory::dataset_spec::{self as spec, BuildContext};

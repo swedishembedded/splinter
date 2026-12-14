@@ -173,6 +173,10 @@ annotation. Rejecting writes the other admission; changing writes the person's o
 curation example of the correction. Every verdict is a `splinter.curation-decision/v1` line in
 `curation/decisions.jsonl`. `accept --routine` accepts every proposal no person must review.
 
+A dataset specification that names the policy (`curation: vim-sft`) admits the trajectories in its `approved` group
+alone, and its snapshot records the policy's version and every trace it accepted
+([dataset specifications](datasets.md#dataset-specifications-and-snapshots)).
+
 ## A specialised decision model
 
 ```bash

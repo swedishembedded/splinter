@@ -21,6 +21,7 @@ use splinter_core::clock::SystemClock;
 use splinter_core::digest::{digest_of, Digest};
 use splinter_store::factory::products::{ProductManifest, ProductStore, VIEW_MANIFEST};
 
+use super::curated::{curated, CurationSource};
 use super::{DatasetSpec, SpecError};
 use crate::collection::LoadedCollection;
 use crate::eval_plan::EvalPlan;
@@ -28,6 +29,7 @@ use crate::ops::{names, Continued, MinStrength, Sessions};
 use crate::recipe::ModelRef;
 use crate::refine::EvidenceClass;
 use crate::resolve::Resolved;
+use crate::run::dataset::screen::Curated;
 use crate::run::dataset::sft::{AttemptSource, Sources};
 use crate::run::dataset::trial_record::Attempted;
 use crate::run::dataset::{Dataset, RunPlan};
@@ -75,6 +77,8 @@ pub(super) struct Gathered {
     pub(super) families: BTreeMap<String, String>,
     /// Who checks the records, when any.
     pub(super) trainer: Option<String>,
+    /// The curation policy whose accepted trials alone are admitted.
+    pub(super) curated: Option<(Curated, CurationSource)>,
 }
 
 fn read_pinned(project: &Path, path: &str) -> Result<PinnedFile, String> {
@@ -252,6 +256,16 @@ pub(super) fn gather(
             Err(e) => problems.push(format!("transfer plan {e}")),
         }
     }
+    let curated = match &spec.curation {
+        Some(policy) if problems.is_empty() => match curated(project, policy, &runs) {
+            Ok(found) => Some(found),
+            Err(e) => {
+                problems.push(e);
+                None
+            }
+        },
+        _ => None,
+    };
     if trainer.is_none() {
         problems.push(
             "no brain service to check the records with the target's tokenizer and chat \
@@ -318,6 +332,7 @@ pub(super) fn gather(
         transfer,
         families,
         trainer: trainer.map(Trainer::identity),
+        curated,
     })
 }
 
@@ -384,6 +399,7 @@ impl Gathered {
         Sources {
             attempts,
             tasks: self.tasks.clone(),
+            curated: self.curated.as_ref().map(|(c, _)| c.clone()),
             solved_alone: (Vec::new(), BTreeSet::new()),
             repository,
             trainer: trainer.filter(|_| self.dataset.max_block.is_some()),
@@ -413,6 +429,7 @@ impl Gathered {
             "reviews": self.dataset.reviews.as_ref().map(|(_, d)| d),
             "transfer": self.transfer.iter().map(|(f, _)| f).collect::<Vec<_>>(),
             "trainer": self.trainer,
+            "curation": self.curated.as_ref().map(|(_, s)| s),
         }))
     }
 

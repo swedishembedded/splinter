@@ -418,6 +418,7 @@ sources:
 collections: [collections/tasks.yaml]  # only trials of these tasks (others: not_in_tasks)
 annotations: annotations/messages.jsonl
 reviews: reviews/decisions.jsonl
+curation: vim-sft                 # only the trials this policy's review queue accepted
 admit: [original, verified-derived]
 max_seq_len: 8192
 validation: { group_by: task_family, percent: 20 }
@@ -432,6 +433,11 @@ seed: 13
 - `annotations`, `reviews`, `admit`, `supervise`, `thinking`, `per_task` and `prefer` mean what they mean on
   `dataset.project`; `max_seq_len` is its `max_block`. The annotation and review files are read as they are when
   the build runs, and the snapshot records their digests.
+- `curation` names a curation policy of the project (`policies/NAME.yaml`): its review queue is read over every
+  trial of the sources, and only the trials it accepted are admitted (approved by a person, or by a proposal a
+  person accepted, which records an approval). Every other trial is excluded as `not_accepted_by_curation` with
+  where it stands in the queue (`needs-person`, `conflicting`, `needs-replay`, ...). The snapshot records the
+  policy's name, version and digest and every trace it accepted, so a new decision is a new snapshot.
 - `transfer` names evaluation plans of the project that measure transfer: no task family they examine may be in
   the training records.
 - Each objective is made by its own projection: an `sft` dataset by `native-sft` or `portable-sft`, every other
@@ -465,7 +471,7 @@ needs a brain service (`--brain-endpoint`, or brain on `PATH`); without one a pr
 `validation.jsonl`), `accepted.jsonl`, `excluded.jsonl`, `supervision.jsonl`, `composition.json`, `dataset.json` and
 `report.md` as `dataset.project` writes them, and `snapshot.json` (`splinter.dataset-snapshot/v1`): the
 specification, every source stage with its product digest, the collections, annotation and review digests, the
-transfer plans, the trainer that checked it, the seed, the split and the groups held out, and every check. Its
+curation policy with every trace it accepted, the transfer plans, the trainer that checked it, the seed, the split and the groups held out, and every check. Its
 identity is the digest of all of those inputs and of the build's version; its id is its content address. The same
 inputs give the snapshot already there, a changed input (an annotation added, a decision recorded, a run continued)
 gives a new one, and a committed snapshot never changes: it is verified against its files whenever it is read.

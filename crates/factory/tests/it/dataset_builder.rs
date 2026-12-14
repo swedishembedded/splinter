@@ -23,6 +23,9 @@
 //!   committed.
 //! * An export holds brain's records, the manifest, supervision and every
 //!   admission and exclusion, and the portable formats, and brain read it.
+//! * A curation policy is a source: only the trials its review queue
+//!   accepted are admitted, and the snapshot names the policy's version and
+//!   every trace it accepted; a new acceptance is a new snapshot.
 
 use std::path::{Path, PathBuf};
 
@@ -394,4 +397,92 @@ fn an_export_holds_brain_records_manifest_and_admissions_and_brain_read_it() {
         Some(&p.trainer),
     );
     assert!(refused.is_err());
+}
+
+const POLICY: &str = "schema: splinter.curation-policy/v1
+name: vim-sft
+version: 3
+objectives: [sft]
+admission: { verified: true }
+rules: Keep what the agent used.
+model: curator
+calibration:
+  min_labelled: 20
+  max_false_acceptance: 0.45
+  max_false_rejection: 0.35
+  min_admission_agreement: 0.7
+examples: 10
+";
+
+/// A person's approval of the trial `slot` of `run`'s `local` stage.
+fn approve(p: &Project, run: &Path, slot: &str) {
+    let trial = TrialName {
+        run: run.to_path_buf(),
+        stage: "local".into(),
+        slot: slot.into(),
+    };
+    let item = splinter_factory::curate::item_of(&p.repo.root, &trial).unwrap();
+    splinter_factory::review::append_trial(
+        &p.repo.root.join(splinter_factory::review::PROJECT_REVIEWS),
+        &splinter_factory::review::Review {
+            run: Some(run.display().to_string()),
+            target: splinter_factory::review::trial_target(
+                "local",
+                &item.task,
+                item.index,
+                item.attempt,
+            ),
+            decision: splinter_factory::review::Decision::Approved,
+            note: "kept".into(),
+            reviewer: "ann".into(),
+        },
+        item.trace.as_str(),
+    )
+    .unwrap();
+}
+
+#[test]
+fn a_curation_policy_admits_only_what_its_review_queue_accepted_and_the_snapshot_names_it() {
+    let p = Project::new();
+    p.repo.write("policies/vim-sft.yaml", POLICY);
+    let first = p.run("first", &attempts_of("train/001-first"));
+    let second = p.run("second", &attempts_of("train/002-second"));
+    approve(&p, &first, "local/train/001-first/0");
+    let resolve_run = resolve_run;
+    let ctx = p.context(&resolve_run);
+    let spec = p.spec(&[&first, &second], "curation: vim-sft\n");
+    let shown = preview(&ctx, &spec, 0).unwrap();
+    // The queue decides by trace: the approved trial alone of its run's
+    // task is admitted, and both trials of the other run are excluded.
+    assert_eq!(shown.accepted.len(), 1, "{:?}", shown.excluded);
+    assert_eq!(shown.accepted[0].task, "train/001-first");
+    let refused: Vec<_> = shown
+        .excluded
+        .iter()
+        .filter(|e| e.reason == "not_accepted_by_curation")
+        .collect();
+    assert_eq!(refused.len(), 2, "{refused:?}");
+    assert!(refused
+        .iter()
+        .all(|e| e.task == "train/002-second" && e.detail.contains("vim-sft v3")));
+
+    let one = build(&ctx, &spec).unwrap().snapshot;
+    let curation = one.record.curation.clone().unwrap();
+    assert_eq!(
+        (curation.policy.name.as_str(), curation.policy.version),
+        ("vim-sft", 3)
+    );
+    assert_eq!(curation.accepted.len(), 1);
+    let before = std::fs::read(one.dir.join("train.jsonl")).unwrap();
+
+    // A new acceptance is a new snapshot; the first is left as it was.
+    approve(&p, &second, "local/train/002-second/1");
+    let two = build(&ctx, &spec).unwrap();
+    assert!(!two.reused);
+    assert_eq!(two.snapshot.record.curation.unwrap().accepted.len(), 2);
+    assert_eq!(std::fs::read(one.dir.join("train.jsonl")).unwrap(), before);
+
+    // A policy the project does not hold is refused, nothing built.
+    let SpecError(problems) = build(&ctx, &p.spec(&[&first], "curation: nobody\n")).unwrap_err();
+    assert!(problems.join("; ").contains("nobody"), "{problems:?}");
 }
