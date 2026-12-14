@@ -48,7 +48,7 @@ use crate::fakes::{FakeBackend, FakeTrainer, Outcome};
 use crate::repo::{connections, Repo, DATASET, RECIPE};
 
 /// The reference recipe's attempts, over the training tasks `ids`.
-fn attempts_of(ids: &str) -> String {
+pub(crate) fn attempts_of(ids: &str) -> String {
     let attempts = RECIPE[..RECIPE.find(DATASET).unwrap()].to_owned();
     attempts.replace(
         "    with: { split: train }\n",
@@ -56,15 +56,15 @@ fn attempts_of(ids: &str) -> String {
     )
 }
 
-struct Project {
-    repo: Repo,
+pub(crate) struct Project {
+    pub(crate) repo: Repo,
     trainer: FakeTrainer,
     backend: FakeBackend,
     runs: tempfile::TempDir,
 }
 
 impl Project {
-    fn new() -> Self {
+    pub(crate) fn new() -> Self {
         Self {
             repo: Repo::new(),
             trainer: FakeTrainer::default(),
@@ -78,7 +78,7 @@ impl Project {
     }
 
     /// A run of `recipe` in the run directory `name`.
-    fn run(&self, name: &str, recipe: &str) -> PathBuf {
+    pub(crate) fn run(&self, name: &str, recipe: &str) -> PathBuf {
         let dir = self.runs.path().join(name);
         run(
             &resolved(&self.repo, recipe),
@@ -102,21 +102,25 @@ impl Project {
     }
 
     fn spec(&self, runs: &[&Path], extra: &str) -> DatasetSpec {
+        DatasetSpec::parse(&self.spec_text(runs, extra)).unwrap()
+    }
+
+    /// The text of a specification over the trials of `runs`, with `extra`.
+    pub(crate) fn spec_text(&self, runs: &[&Path], extra: &str) -> String {
         let sources: String = runs
             .iter()
             .map(|r| format!("  - run: {}\n", r.display()))
             .collect();
         // seed: a specification states its seed; the split it draws is not what these tests check.
-        DatasetSpec::parse(&format!(
+        format!(
             "schema: splinter.dataset-spec/v1\nname: both\ntarget: \"brain:Qwen/Qwen3-4B\"\n\
              sources:\n{sources}per_task: 1\nseed: 13\n{extra}"
-        ))
-        .unwrap()
+        )
     }
 }
 
 /// A run resolved again from the repository and recipe it started with.
-fn resolve_run(run: &Path) -> Result<Resolved, String> {
+pub(crate) fn resolve_run(run: &Path) -> Result<Resolved, String> {
     let started = started_with(run).map_err(|e| e.to_string())?;
     resolve(&started.repository, &started.recipe, connections()).map_err(|e| e.to_string())
 }

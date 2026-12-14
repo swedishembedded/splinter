@@ -316,6 +316,7 @@ pub fn build(ctx: &BuildContext<'_>, spec: &DatasetSpec) -> Result<Built, SpecEr
     }
     let staging = store::begin(ctx.project)?;
     let committed = stage(ctx, spec, &gathered, &identity, &staging, 0).and_then(|preview| {
+        splinter_store::faults::crash_point("dataset build: records and checks written");
         let problems = preview.problems();
         if !problems.is_empty() {
             return Err(SpecError(problems));
@@ -360,7 +361,10 @@ pub fn build(ctx: &BuildContext<'_>, spec: &DatasetSpec) -> Result<Built, SpecEr
         };
         let path = staging.path().join(SNAPSHOT_FILE);
         let text = serde_json::to_vec_pretty(&record).map_err(|e| SpecError::one(e.to_string()))?;
-        std::fs::write(&path, text).map_err(|e| SpecError::one(format!("{}: {e}", path.display())))
+        std::fs::write(&path, text)
+            .map_err(|e| SpecError::one(format!("{}: {e}", path.display())))?;
+        splinter_store::faults::crash_point("dataset build: snapshot record written");
+        Ok(())
     });
     match committed {
         Ok(()) => Ok(Built {

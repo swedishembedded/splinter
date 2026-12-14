@@ -375,6 +375,12 @@ In order; each is usable on its own and ends in its acceptance.
     smaller batch next and asked again about what the first run had
     decided (the run is now named among the batch's inputs until its
     results are stored, and the next batch stores them first).
+  - Interrupted dataset build (`splinter-factory/it/dataset_faults`, a
+    child killed at each crash point of a specification's build: records
+    and checks written, snapshot record written, the snapshot's first blob
+    and every step of its commit): no partial snapshot is ever listed, the
+    next build completes once (reusing a snapshot committed before the
+    crash) and an identical build reuses it. No defect found.
   Remaining: container loss on a persistent volume (hardware).
 
 ## Needs a GPU run or hardware
