@@ -110,6 +110,7 @@ pub(super) fn run(
         Cmd::Mark => match (state.focus, state.pane(state.focus).selected) {
             (Pane::Runs, Some(RowId::Run(run))) => toggle(&mut state.marked, run),
             (Pane::Trials, Some(RowId::Trial(trial))) => toggle(&mut state.marked_trials, trial),
+            (Pane::Tasks, Some(task @ RowId::Task(..))) => toggle(&mut state.marked_tasks, task),
             _ => {}
         },
         Cmd::Compare => {
@@ -323,6 +324,9 @@ fn open(state: &mut State, model: &Model, now: Instant) {
             }
         }
         (Pane::Conversation, Some(_)) => toggle_fold(state, model, now),
+        (Pane::Tasks | Pane::TaskAttempts, _) => {
+            super::tasks::open(state, model, now);
+        }
         (Pane::Verdicts, Some(RowId::Run(run))) => show_run(state, run),
         (Pane::Findings, Some(RowId::Finding(run, rule, stage))) => {
             let evidence = project::overview(model).and_then(|o| {

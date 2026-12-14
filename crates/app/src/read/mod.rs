@@ -18,18 +18,22 @@
 mod arms;
 mod datasets;
 mod events;
+mod inventory;
 mod project;
 mod remote;
 mod reviews;
 mod stages;
 mod training;
 mod trajectory;
+mod trials;
 
 use arms::arm_of;
 use reviews::ProjectReviews;
 use stages::{named, recipe_name, stage_list};
+use trials::trial_row;
 
 pub use datasets::{MAX_EXCLUDED, MAX_SEARCHED, RECORD_PAGE};
+pub use inventory::COLLECTIONS_DIR;
 pub use project::{
     job_row, stored_release, verdict, ProjectServices, SdkServices, RELEASE_LINEAGE_DEPTH,
     STORED_NAMES_NO_RUN,
@@ -48,13 +52,12 @@ use splinter_sdk::factory::view;
 use splinter_sdk::project::{discover, Project};
 use splinter_sdk::query;
 use splinter_sdk::store::factory::runstate::EVENTS_FILE;
-use splinter_sdk::vocabulary::clock::parse_utc;
 use splinter_sdk::vocabulary::factory::product::TrialResult;
 
 use crate::model::{
-    DatasetSummary, EventRow, JobRow, Observation, Overview, ReadSource, RecordPage, RecordsAt,
-    RunId, RunProgress, RunStatus, RunSummary, RunningStage, Stage, StageCounts, StageProgress,
-    StageState, Step, TrainingCurves, TrialKey, TrialRecords, TrialRow,
+    DatasetSummary, EventRow, Inventory, JobRow, Observation, Overview, ReadSource, RecordPage,
+    RecordsAt, RunId, RunProgress, RunStatus, RunSummary, RunningStage, Stage, StageCounts,
+    StageProgress, StageState, Step, TrainingCurves, TrialKey, TrialRecords, TrialRow,
 };
 use crate::sanitize::clean_line;
 use crate::value::Reading;
@@ -144,6 +147,12 @@ pub trait ProjectSource: Send + Sync {
     /// # Errors
     /// The run is not the project's, or its records cannot be read.
     fn trial_records(&self, trial: &TrialKey) -> Result<TrialRecords, String>;
+    /// The project's inventory: its collections and tasks, each task's
+    /// attempts across runs, the trajectories awaiting a decision.
+    ///
+    /// # Errors
+    /// The project cannot be listed.
+    fn inventory(&self) -> Result<Inventory, String>;
 }
 
 /// The run directories of a project.
@@ -174,10 +183,19 @@ pub struct RunDirectories {
     /// each was made with: a restarted controller serves with a new token
     /// (and maybe at the same address), so it is read anew.
     remote: Mutex<BTreeMap<RunId, (Client, Arc<EndpointRun>)>>,
+    /// Each run's attempts as the inventory last read them.
+    inventoried: Mutex<inventory::Read>,
 }
 
 /// The length and modification time of a run's event trail.
 type EventMark = Option<(u64, std::time::SystemTime)>;
+
+/// The event trail's mark of the run in `dir`.
+fn event_mark(dir: &Path) -> EventMark {
+    std::fs::metadata(dir.join(EVENTS_FILE))
+        .ok()
+        .and_then(|m| Some((m.len(), m.modified().ok()?)))
+}
 
 impl RunDirectories {
     /// The runs of the project in `root`: those under the run roots its
@@ -195,6 +213,7 @@ impl RunDirectories {
             observed: Mutex::new(BTreeMap::new()),
             host: String::new(),
             remote: Mutex::new(BTreeMap::new()),
+            inventoried: Mutex::new(BTreeMap::new()),
         }
     }
 
@@ -242,16 +261,8 @@ impl RunDirectories {
     pub fn single(run: &Path) -> Result<Self, String> {
         run::require_run(run).map_err(|e| e.to_string())?;
         Ok(Self {
-            root: run.to_path_buf(),
             only: Some(run.to_path_buf()),
-            parsed: Mutex::new(None),
-            followed: Mutex::new(BTreeMap::new()),
-            looks: std::sync::atomic::AtomicU64::new(0),
-            services: None,
-            seed: splinter_sdk::model::seed::draw().value(),
-            observed: Mutex::new(BTreeMap::new()),
-            host: String::new(),
-            remote: Mutex::new(BTreeMap::new()),
+            ..Self::discover(run)
         })
     }
 
@@ -587,9 +598,7 @@ impl ProjectSource for RunDirectories {
 
     fn observation(&self, run: &RunId) -> Result<Observation, String> {
         let dir = self.dir(run)?;
-        let mark: EventMark = std::fs::metadata(dir.join(EVENTS_FILE))
-            .ok()
-            .and_then(|m| Some((m.len(), m.modified().ok()?)));
+        let mark = event_mark(&dir);
         if let Ok(held) = self.observed.lock() {
             if let Some((at, observed)) = held.get(run) {
                 if mark.is_some() && *at == mark {
@@ -648,6 +657,10 @@ impl ProjectSource for RunDirectories {
         let read = datasets::records_in(&dir);
         let found = datasets::trial_records(&keys, &read, trial);
         Ok(found)
+    }
+
+    fn inventory(&self) -> Result<Inventory, String> {
+        inventory::inventory(self)
     }
 
     fn jobs(&self) -> Result<Vec<JobRow>, String> {
@@ -745,55 +758,5 @@ fn inside(base: &Path, run: &Path, relative: &str) -> Result<PathBuf, String> {
             "{}: a path that leaves its run",
             clean_line(relative)
         ))
-    }
-}
-
-fn trial_row(run: &RunId, stage: &str, t: TrialResult) -> TrialRow {
-    let seconds = match (
-        t.started_at.as_deref().and_then(parse_utc),
-        t.finished_at.as_deref().and_then(parse_utc),
-    ) {
-        (Some(start), Some(end)) if end >= start => Reading::Measured(end - start),
-        (Some(_), Some(_)) => Reading::Unknown("it finished before it started".into()),
-        _ => Reading::Unmeasured,
-    };
-    let tokens = match (t.usage.prompt_tokens, t.usage.completion_tokens) {
-        (None, None) => Reading::Unmeasured,
-        (p, c) => Reading::Measured(p.unwrap_or(0) + c.unwrap_or(0)),
-    };
-    let status = serde_json::to_value(t.grade.status)
-        .ok()
-        .and_then(|v| v.as_str().map(str::to_owned))
-        .unwrap_or_else(|| format!("{:?}", t.grade.status));
-    TrialRow {
-        key: TrialKey {
-            run: run.clone(),
-            stage: stage.to_owned(),
-            task: clean_line(&t.task),
-            slot: t.slot.slot,
-            attempt: t.attempt,
-        },
-        status: clean_line(&status),
-        passed: t.grade.passed,
-        score: Reading::from_option(t.grade.score),
-        seconds,
-        tokens,
-        model: t.model.map(|m| clean_line(&m)),
-        agent: clean_line(&match &t.agent.version {
-            Some(v) => format!("{} {v}", t.agent.name),
-            None => t.agent.name.clone(),
-        }),
-        started: t.started_at.map(|s| clean_line(&s)),
-        vetoes: t.grade.vetoes.iter().map(|v| clean_line(v)).collect(),
-        files: [
-            Some(t.native_dir.as_str()).filter(|d| !d.is_empty()),
-            t.trace.as_ref().map(|trace| trace.path.as_str()),
-        ]
-        .into_iter()
-        .flatten()
-        .map(|file| clean_line(&format!("{stage}/{}", file.trim_end_matches('/'))))
-        .collect(),
-        has_trace: t.trace.is_some(),
-        reviews: Vec::new(),
     }
 }

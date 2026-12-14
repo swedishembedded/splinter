@@ -136,6 +136,12 @@ fn build(state: &State, model: &Model) -> Option<Menu> {
                 selected: 0,
             })
         }
+        (Pane::Tasks, RowId::Task(..)) => super::tasks::menu(state, model),
+        (Pane::TaskAttempts, RowId::Trial(key)) => Some(Menu {
+            title: format!("attempt {} of {}", key.label(), key.run.0),
+            items: vec![item("Open its conversation", MenuAction::Open)],
+            selected: 0,
+        }),
         (Pane::Series, RowId::Series(name)) => Some(Menu {
             title: format!("series {name}"),
             items: vec![item("Plot by step or by wall clock", MenuAction::CycleAxis)],
@@ -201,6 +207,9 @@ pub(super) fn activate(
         MenuAction::CycleRaw => commands::run(state, model, Cmd::CycleRaw, now, effects),
         MenuAction::CycleAxis => commands::run(state, model, Cmd::CycleAxis, now, effects),
         MenuAction::ToggleFold => commands::toggle_fold(state, model, now),
+        MenuAction::Play if state.focus == Pane::Tasks => {
+            super::tasks::play(state, model, now, effects);
+        }
         MenuAction::Resume
         | MenuAction::Cancel
         | MenuAction::Fork

@@ -12,7 +12,8 @@
 //!
 //! A list (runs, stages, trials, events, a training stage's curves, a run's
 //! observation) is read again every [`REFRESH`], what reads the whole
-//! project every [`PROJECT_REFRESH`], each delivered only when it changed; a conversation is read
+//! project (its status, the job records, the inventory of its tasks) every
+//! [`PROJECT_REFRESH`], each delivered only when it changed; a conversation is read
 //! once, part by part, so the first steps show while the rest is read. A
 //! reader whose subscription ends stops at its next check; one whose
 //! delivery would block waits for room, never for longer than its
@@ -142,7 +143,7 @@ fn pause(stop: &AtomicBool, for_: Duration) -> bool {
 /// How often `sub` is read again.
 fn refresh(sub: &Subscription) -> Duration {
     match sub {
-        Subscription::Overview | Subscription::Jobs => PROJECT_REFRESH,
+        Subscription::Overview | Subscription::Jobs | Subscription::Inventory => PROJECT_REFRESH,
         _ => REFRESH,
     }
 }
@@ -203,6 +204,7 @@ fn read(
             Subscription::TrialRecords(key) => {
                 Update::TrialRecords(key.clone(), source.trial_records(key))
             }
+            Subscription::Inventory => Update::Inventory(source.inventory()),
             Subscription::Conversation(_) => return,
         };
         if last.as_ref() != Some(&update) {

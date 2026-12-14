@@ -46,6 +46,7 @@ listed disabled, with why and the command that performs it.
 | Key | View | What it shows |
 |---|---|---|
 | `0` | Overview | each run's verdict as `splinter project status` gives it (complete, running, resumable, changed, cancelled, attention) with why, its committed stages and how far its running stages got; below, the findings of every run, problems first |
+| `t` | Tasks | the project's tasks independently of runs: each collection's tasks with family, split, revision (the digest of its content), and its attempts and passes across every run; below, the selected task's attempts, run by run, each opening its conversation |
 | `1` | Runs | the runs, and the selected run's stages: done, running, failed or waiting, and whether each was computed, reused, forked from another run (named) or halted; a stage marked `*` holds trials |
 | `2` | Trials | the attempt stage's trials: task, slot, status, passed, reward, time, tokens, model, start; the selected trial's summary below |
 | `3` | Conversation | the trial's trajectory as a chat: who spoke, what was said, reasoning, each tool call folded (`Space` or a click unfolds its arguments and result); `r` shows every step as recorded, as JSON, then as YAML |
@@ -66,14 +67,15 @@ the status bar come from the same table the keys are read through.
 ## What it looks like
 
 The demo project (`splinter tui --demo`) in a terminal of 100 by 30: the
-runs and the selected run's stages, the finished run's release among its
+runs and the selected run's stages, its tasks with one task's attempts across
+the runs, the finished run's release among its
 models with what it was trained from, and its dataset's waterfall and
 records (`~` marks a cut-off cell). A test redraws these from the demo and
 fails when a view changes.
 
 <!-- screen: runs -->
 ```text
- splinter │ 0 Overview │ 1 Runs │ 2 Trials │ 3 Conversation │ 4 Events │ 5 Training │ 6 Evaluations
+ splinter │ 0 Overview │ t Tasks │ 1 Runs │ 2 Trials │ 3 Conversation │ 4 Events │ 5 Training
 ┌ Runs (4) ─────────────────────────────────┐┌ Stages of runs/fork-r16 ────────────────────────────┐
 │run               state      stages  failed││  tasks                    done     forked from runs~│
 │runs/fork-r16     finished   10/10   0     ││  local *                  done     forked from runs~│
@@ -105,9 +107,43 @@ fails when a view changes.
  NORMAL                 Enter open  C-o back  m menu  + new run  / search  f filter  ? help  q quit
 ```
 
+<!-- screen: tasks -->
+```text
+ splinter │ 0 Overview │ t Tasks │ 1 Runs │ 2 Trials │ 3 Conversation │ 4 Events │ 5 Training
+┌ Tasks (5) ───────────────────────────────────────────────────────────────────────────────────────┐
+│task                                       family     split  collection revision     tries  passed│
+│eval/001-held                              editing    eval   vim        146edc9ccc0a 16     10    │
+│eval/002-held                              editing    eval   vim        3a7487a682bb 16     10    │
+│train/001-first                            editing    train  vim        17d430f32658 10     7     │
+│train/002-second                           editing    train  vim        4ce8c7afb624 13     2     │
+│train/003-third                            editing    train  vim        91e8e4847fdd 9      6     │
+│                                                                                                  │
+│                                                                                                  │
+│                                                                                                  │
+│                                                                                                  │
+│                                                                                                  │
+│                                                                                                  │
+│                                                                                                  │
+│                                                                                                  │
+│                                                                                                  │
+└──────────────────────────────────────────────────────────────────────────────────────────────────┘
+┌ Attempts at train/001-first across runs (10) ────────────────────────────────────────────────────┐
+│run                                               stage          slot   status       pass review  │
+│runs/fork-r16                                     local          #0.0   graded       yes  none    │
+│runs/fork-r16                                     local          #1.0   graded       yes  none    │
+│runs/fork-r16                                     local          #2.0   graded       no   none    │
+│runs/interrupted                                  local          #0.0   graded       yes  none    │
+│runs/interrupted                                  local          #1.0   graded       yes  none    │
+│runs/interrupted                                  local          #2.0   graded       no   none    │
+│runs/played                                       played (playe~ #0.0   graded       yes  none    │
+│runs/vim                                          local          #0.0   graded       yes  rejected│
+└──────────────────────────────────────────────────────────────────────────────────────────────────┘
+ NORMAL                 Enter open  C-o back  m menu  + new run  / search  f filter  ? help  q quit
+```
+
 <!-- screen: models -->
 ```text
- splinter │ 0 Overview │ 1 Runs │ 2 Trials │ 3 Conversation │ 4 Events │ 5 Training │ 6 Evaluations
+ splinter │ 0 Overview │ t Tasks │ 1 Runs │ 2 Trials │ 3 Conversation │ 4 Events │ 5 Training
 ┌ Candidates and releases of runs/vim (2) ─────────────────────────────────────────────────────────┐
 │gen kind      stage            summary                                                            │
 │1   candidate lora-r8          step 30 selected, 40 of 40 steps, 6.00 epochs at the selected step~│
@@ -141,7 +177,7 @@ fails when a view changes.
 
 <!-- screen: datasets -->
 ```text
- splinter │ 0 Overview │ 1 Runs │ 2 Trials │ 3 Conversation │ 4 Events │ 5 Training │ 6 Evaluations
+ splinter │ 0 Overview │ t Tasks │ 1 Runs │ 2 Trials │ 3 Conversation │ 4 Events │ 5 Training
 ┌ Datasets of runs/vim (1) ────────────────────────────────────────────────────────────────────────┐
 │dataset                                   objective  train   valid   excluded target              │
 │sft                                       sft        5       0       6        brain:Qwen/Qwen3-4B │
@@ -260,7 +296,7 @@ command that takes it.
 | Reject | a trial | `splinter derive exclude RUN --stage STAGE --slot SLOT`: a rejection naming the trial's trace, so every later dataset that reads `reviews/decisions.jsonl` leaves it out |
 | Approve, reject, note | a trial, its task, a dataset record | a `splinter.review/v1` line appended to `reviews/decisions.jsonl` |
 | Correct (`:correct ROLE INSTRUCTION SCHEMA`) | the trials marked with `c` (else the selected one), each its task's last failed attempt | `splinter derive corrections --detach`: a fork of the run in which the teacher role locates where each went wrong and the agent continues from there, carried out as a detached job (`RUN-corrected`) |
-| Play | a trial of an interactive stage | the terminal handed to `splinter play RUN --stage STAGE --task TASK --no-run`, taken back when the session ends, then the run resumed as a detached job |
+| Play | a trial of an interactive stage, or a task one holds | the terminal handed to `splinter play RUN --stage STAGE --task TASK --no-run`, taken back when the session ends, then the run resumed as a detached job |
 
 A sealed stage (a protected evaluation) is neither reviewed nor played, and
 a session is played only while no controller holds the run. A run read
@@ -298,6 +334,22 @@ recipe, the fields, the document, the run's directory, whether the bindings
 are written to `bindings/RECIPE.yaml` first, and the button that starts the
 run; the workbench then goes to the run. A seed the bindings leave unstated
 is drawn when the run starts and said on the status bar.
+
+## Tasks
+
+`t` shows the project's tasks independently of runs: every collection file
+under `collections/` loaded as a run loads it, each task with its family,
+its split, its revision (the digest of its content, which changes with any
+file of the task) and how often it was attempted and passed across every
+run the project lists. A collection that does not load is named with why
+in the table's title. `Enter` on a task lists its attempts below it: every
+trial of it in the runs' attempt stages and evaluation arms (a sealed
+stage's are never read), with its run, stage, slot, status, pass and review;
+`Enter` on one opens its conversation, and back returns to the task. When a
+run's attempts cannot be read, the run is named and the counts are unknown
+rather than partial. `c` marks a task (a second `c` unmarks it). Play in Sven
+(`m` on a task) plays the task where a run's interactive stage holds it, as
+Play on a trial does, and says why it cannot otherwise.
 
 ## Training curves
 
@@ -355,7 +407,7 @@ moved since. `--no-mouse` leaves the mouse to the terminal.
 ## Commands
 
 `:` takes a command: `:sort reward desc`, `:filter passed:yes`, `:search
-vim`, `:new` (the new-run form), `:config` (the project's configuration), a view's name (`:runs`, `:trials`, `:conversation`, `:events`,
+vim`, `:new` (the new-run form), `:config` (the project's configuration), a view's name (`:tasks`, `:runs`, `:trials`, `:conversation`, `:events`,
 `:training`, `:overview`, `:evaluations`, `:models`, `:jobs`, `:datasets`), `:back`,
 `:forward`, `:raw`, `:axis`, `:help`, `:q`.
 

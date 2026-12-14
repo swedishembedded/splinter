@@ -23,6 +23,7 @@ mod form;
 mod keys;
 mod menu;
 mod mouse;
+mod tasks;
 
 use std::collections::BTreeSet;
 use std::time::{Duration, Instant};
@@ -95,6 +96,14 @@ pub fn subscriptions(state: &State, model: &Model) -> BTreeSet<Subscription> {
         }
         View::Jobs => {
             wanted.insert(Subscription::Jobs);
+        }
+        // A task is played where a run's interactive stage holds it, while
+        // no controller runs that run.
+        View::Tasks => {
+            wanted.insert(Subscription::Inventory);
+            if !state.read_only {
+                wanted.insert(Subscription::Overview);
+            }
         }
         View::Evaluations | View::Models => {
             if let Some(run) = &loc.run {

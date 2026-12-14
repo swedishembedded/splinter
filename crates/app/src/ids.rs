@@ -18,6 +18,9 @@ pub enum View {
     /// The project: what each run needs, and the findings with their
     /// evidence.
     Overview,
+    /// The project's tasks, independently of runs, and each one's attempts
+    /// across runs.
+    Tasks,
     /// The project's runs and the selected run's stages.
     Runs,
     /// One attempt stage's trials.
@@ -40,8 +43,9 @@ pub enum View {
 
 impl View {
     /// Every view, in tab order.
-    pub const ALL: [View; 10] = [
+    pub const ALL: [View; 11] = [
         View::Overview,
+        View::Tasks,
         View::Runs,
         View::Trials,
         View::Conversation,
@@ -58,6 +62,7 @@ impl View {
     pub fn key(self) -> char {
         match self {
             View::Overview => '0',
+            View::Tasks => 't',
             View::Runs => '1',
             View::Trials => '2',
             View::Conversation => '3',
@@ -80,6 +85,7 @@ impl View {
             View::Events => "Events",
             View::Training => "Training",
             View::Overview => "Overview",
+            View::Tasks => "Tasks",
             View::Evaluations => "Evaluations",
             View::Models => "Models",
             View::Jobs => "Jobs",
@@ -97,6 +103,7 @@ impl View {
             View::Events => "events",
             View::Training => "training",
             View::Overview => "overview",
+            View::Tasks => "tasks",
             View::Evaluations => "evaluations",
             View::Models => "models",
             View::Jobs => "jobs",
@@ -115,6 +122,7 @@ impl View {
             View::Events => &[Pane::Events],
             View::Training => &[Pane::Series],
             View::Overview => &[Pane::Verdicts, Pane::Findings],
+            View::Tasks => &[Pane::Tasks, Pane::TaskAttempts],
             View::Evaluations => &[Pane::Evaluations],
             View::Models => &[Pane::Models],
             View::Jobs => &[Pane::Jobs],
@@ -164,6 +172,10 @@ pub enum Pane {
     Waterfall,
     /// A page of the selected dataset's records.
     Records,
+    /// The project's tasks.
+    Tasks,
+    /// The selected task's attempts across runs.
+    TaskAttempts,
 }
 
 impl Pane {
@@ -190,6 +202,8 @@ impl Pane {
             Pane::Datasets => "Datasets",
             Pane::Waterfall => "Waterfall",
             Pane::Records => "Records",
+            Pane::Tasks => "Tasks",
+            Pane::TaskAttempts => "Attempts",
         }
     }
 }
@@ -227,6 +241,8 @@ pub enum RowId {
     Excluded(String),
     /// A dataset's record, by its line.
     Record(u64),
+    /// A task: its collection and its identifier there.
+    Task(String, String),
     /// A line of a pane that holds text, not objects.
     Line(usize),
 }
@@ -250,6 +266,8 @@ pub enum SplitId {
     Jobs,
     /// Between the datasets and the selected one's waterfall and records.
     Datasets,
+    /// Between the tasks and the selected one's attempts.
+    Tasks,
 }
 
 impl SplitId {
@@ -264,6 +282,7 @@ impl SplitId {
             SplitId::Evaluations | SplitId::Models => 500,
             SplitId::Jobs => 650,
             SplitId::Datasets => 300,
+            SplitId::Tasks => 600,
         }
     }
 }

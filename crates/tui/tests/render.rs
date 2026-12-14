@@ -98,6 +98,7 @@ fn model() -> &'static Model {
         }
         model.apply(Update::Overview(source.overview()));
         model.apply(Update::Jobs(source.jobs()));
+        model.apply(Update::Inventory(source.inventory()));
         let vim = RunId(demo::RUN.into());
         model.apply(Update::Datasets(vim.clone(), source.datasets(&vim)));
         let at = splinter_app::model::RecordsAt {
@@ -200,10 +201,10 @@ fn the_runs_view_at_each_size_registers_what_it_drew() {
         let s = Screen::new(width, height);
         let text = s.text();
         // A tab is clicked where its title is drawn.
-        let (x, y) = s.find("Trials").unwrap();
+        let (x, y) = s.find("1 Runs").unwrap();
         assert_eq!(
             s.hits.at(x, y),
-            Some(&Hit::Tab(View::Trials)),
+            Some(&Hit::Tab(View::Runs)),
             "{width}x{height}"
         );
         // Each run's row is where its name is, at the run list's border.
@@ -697,8 +698,9 @@ fn screenshots_of_the_demo_are_written_as_html_pages() {
 /// The views the workbench guide shows, each with the keys that reach it:
 /// the runs list, the finished run's release among its models and its
 /// dataset's records.
-const GUIDE_SCREENS: [(&str, &[Key]); 3] = [
+const GUIDE_SCREENS: [(&str, &[Key]); 4] = [
     ("runs", &[Key::ch('1')]),
+    ("tasks", &[Key::ch('t'), Key::ch('j'), Key::ch('j')]),
     ("models", &[Key::ch('G'), Key::ch('7'), Key::ch('j')]),
     ("datasets", &[Key::ch('G'), Key::ch('9')]),
 ];

@@ -155,6 +155,12 @@ pub const BINDINGS: &[Binding] = &[
         "Overview: what each run needs, and the findings",
     ),
     b(
+        &[Key::ch('t')],
+        Cmd::View(View::Tasks),
+        "Views",
+        "Tasks of the project, and each one's attempts across runs",
+    ),
+    b(
         &[Key::ch('1')],
         Cmd::View(View::Runs),
         "Views",
@@ -316,7 +322,7 @@ pub const BINDINGS: &[Binding] = &[
         &[Key::ch('c')],
         Cmd::Mark,
         "Act",
-        "Mark or unmark the run (to compare) or the trial (to correct)",
+        "Mark or unmark the run (to compare), the trial (to correct) or the task",
     ),
     b(
         &[Key::ch('C')],

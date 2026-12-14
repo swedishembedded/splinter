@@ -1,0 +1,206 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright (c) 2026 Martin Schröder <info@swedishembedded.com>
+//
+// Swedish Embedded AB implements research workbenches that show what a
+// project teaches beside what its runs did with it, for its clients. If your
+// team needs expertise in authoring agent tasks and their evaluation, you
+// can procure our services by sending an email to info@swedishembedded.com.
+
+//! The project's inventory: every collection file under `collections/`
+//! loaded as a run loads it (its tasks, each with its family, split and the
+//! digest of its content), each task's attempts across every run the
+//! project lists (an attempt stage's trials and an evaluation arm's; a
+//! sealed stage's are never read), and the attempt trajectories no decision
+//! stands on yet.
+//!
+//! A run's attempts are read again only when its event trail or the
+//! project's review file changed since they were last read.
+
+use std::collections::BTreeMap;
+use std::path::Path;
+use std::time::SystemTime;
+
+use splinter_sdk::factory::collection::{self, LoadError};
+use splinter_sdk::review::PROJECT_REVIEWS;
+use splinter_sdk::vocabulary::factory::task::CollectionError;
+
+use super::{arm_of, event_mark, EventMark, ProjectSource, RunDirectories};
+use crate::model::{
+    CollectionRow, Inventory, RunId, StageState, TaskAttempt, TaskRow, MAX_TASK_ATTEMPTS,
+};
+use crate::sanitize::clean_line;
+use crate::value::Reading;
+
+/// Where a project keeps its collection files.
+pub const COLLECTIONS_DIR: &str = "collections";
+/// How much of a task's digest its revision shows.
+const REVISION_CHARS: usize = 12;
+
+/// What a run's attempts were read at: its event trail and the review file.
+type Marks = (EventMark, Option<SystemTime>);
+
+/// Each run's attempts as last read, with what they were read at.
+pub(super) type Read = BTreeMap<RunId, (Marks, Vec<TaskAttempt>)>;
+
+/// The collection files of the project in `root`, each with its tasks.
+fn collections(root: &Path) -> (Vec<CollectionRow>, Vec<TaskRow>) {
+    let mut files: Vec<String> = std::fs::read_dir(root.join(COLLECTIONS_DIR))
+        .into_iter()
+        .flatten()
+        .flatten()
+        .filter(|e| {
+            let path = e.path();
+            path.is_file() && path.extension().is_some_and(|x| x == "yaml" || x == "yml")
+        })
+        .map(|e| format!("{COLLECTIONS_DIR}/{}", e.file_name().to_string_lossy()))
+        .collect();
+    files.sort();
+    let mut rows = Vec::new();
+    let mut tasks = Vec::new();
+    for file in files {
+        let shown = clean_line(&file);
+        match collection::load(root, &file) {
+            Ok(loaded) => {
+                let name = clean_line(&loaded.collection.name);
+                rows.push(CollectionRow {
+                    file: shown,
+                    name: Some(name.clone()),
+                    tasks: loaded.collection.tasks.len(),
+                    error: None,
+                });
+                tasks.extend(loaded.collection.tasks.iter().map(|t| TaskRow {
+                    collection: name.clone(),
+                    id: clean_line(&t.id),
+                    name: clean_line(&t.name),
+                    family: t.family.as_deref().map(clean_line),
+                    split: t.split.as_deref().map(clean_line),
+                    revision: t.digest.hex().chars().take(REVISION_CHARS).collect(),
+                    attempts: Reading::Unmeasured,
+                    passes: Reading::Unmeasured,
+                }));
+            }
+            // A collection a first task has not joined yet.
+            Err(LoadError::Collection(CollectionError::Empty(name))) => rows.push(CollectionRow {
+                file: shown,
+                name: Some(clean_line(&name)),
+                tasks: 0,
+                error: None,
+            }),
+            Err(e) => rows.push(CollectionRow {
+                file: shown,
+                name: None,
+                tasks: 0,
+                error: Some(clean_line(&e.to_string())),
+            }),
+        }
+    }
+    (rows, tasks)
+}
+
+/// The attempts of every attempt stage and evaluation arm of `run` that is
+/// not sealed.
+fn attempts_of(dirs: &RunDirectories, run: &RunId) -> Result<Vec<TaskAttempt>, String> {
+    let stages = dirs.stages(run)?;
+    let sealed = |key: &str| stages.iter().any(|s| s.key == key && s.sealed);
+    let mut parts: Vec<(String, bool)> = stages
+        .iter()
+        .filter(|s| s.has_trials && !s.sealed)
+        .map(|s| (s.key.clone(), s.interactive))
+        .collect();
+    if stages
+        .iter()
+        .any(|s| !s.has_trials && s.state == StageState::Completed)
+    {
+        for evaluation in dirs.observation(run)?.evaluations {
+            if !sealed(&evaluation.stage) {
+                parts.extend(evaluation.arms.into_iter().map(|arm| (arm, false)));
+            }
+        }
+    }
+    let mut found = Vec::new();
+    for (part, interactive) in parts {
+        found.extend(dirs.trials(run, &part)?.into_iter().map(|t| TaskAttempt {
+            review: t.standing(),
+            status: t.status,
+            passed: t.passed,
+            has_trace: t.has_trace,
+            interactive,
+            trial: t.key,
+        }));
+    }
+    Ok(found)
+}
+
+/// The project's inventory, as `dirs` reads it.
+pub(super) fn inventory(dirs: &RunDirectories) -> Result<Inventory, String> {
+    let (collections, mut tasks) = collections(&dirs.root);
+    let reviews = std::fs::metadata(dirs.root.join(PROJECT_REVIEWS))
+        .and_then(|m| m.modified())
+        .ok();
+    let mut attempts: Vec<TaskAttempt> = Vec::new();
+    let mut unread = Vec::new();
+    let mut held = dirs
+        .inventoried
+        .lock()
+        .map_err(|_| "the inventory's reader failed before".to_owned())?;
+    let listed = dirs.listed()?;
+    held.retain(|run, _| listed.iter().any(|(id, _)| id == run));
+    for (run, dir) in listed {
+        let marks: Marks = (event_mark(&dir), reviews);
+        match held.get(&run) {
+            Some((at, read)) if marks.0.is_some() && *at == marks => {
+                attempts.extend(read.iter().cloned());
+            }
+            _ => match attempts_of(dirs, &run) {
+                Ok(read) => {
+                    attempts.extend(read.iter().cloned());
+                    held.insert(run, (marks, read));
+                }
+                Err(e) => unread.push((run, e)),
+            },
+        }
+    }
+    drop(held);
+    // Partial counts are no counts: a run that could not be read may hold
+    // more attempts.
+    let count = |n: u64| {
+        if unread.is_empty() {
+            Reading::Measured(n)
+        } else {
+            Reading::Unknown("a run's attempts could not be read".into())
+        }
+    };
+    let mut by_task: BTreeMap<String, Vec<TaskAttempt>> = BTreeMap::new();
+    for attempt in &attempts {
+        by_task
+            .entry(attempt.trial.task.clone())
+            .or_default()
+            .push(attempt.clone());
+    }
+    for task in &mut tasks {
+        let of = by_task.get(&task.id).map_or(&[][..], Vec::as_slice);
+        task.attempts = count(of.len() as u64);
+        task.passes = count(of.iter().filter(|a| a.passed == Some(true)).count() as u64);
+    }
+    for kept in by_task.values_mut() {
+        let over = kept.len().saturating_sub(MAX_TASK_ATTEMPTS);
+        kept.drain(..over);
+    }
+    // An evaluation arm's trials measure a candidate; they are no training
+    // material to decide on.
+    let awaiting = attempts
+        .iter()
+        .filter(|a| a.has_trace && a.review.is_none() && arm_of(&a.trial.stage).is_none())
+        .count();
+    Ok(Inventory {
+        collections,
+        tasks,
+        attempts: by_task,
+        awaiting_review: if unread.is_empty() {
+            Reading::Measured(awaiting)
+        } else {
+            Reading::Unknown("a run's attempts could not be read".into())
+        },
+        unread,
+    })
+}

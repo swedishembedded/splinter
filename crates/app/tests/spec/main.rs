@@ -33,4 +33,5 @@ mod reviews;
 mod saved_views;
 mod selection;
 mod sentences;
+mod tasks;
 mod training;

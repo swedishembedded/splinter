@@ -28,21 +28,23 @@ use crate::hits::HitMap;
 use crate::theme;
 
 /// What a table pane shows.
-struct TablePane<'a, T: 'static, S> {
+pub(super) struct TablePane<'a, T: 'static, S> {
     /// The table.
-    spec: &'a Spec<T>,
+    pub(super) spec: &'a Spec<T>,
     /// Its rows (none while `slot` is not delivered).
-    items: &'a [T],
+    pub(super) items: &'a [T],
     /// What delivered them, for its pending, failed or stale marker.
-    slot: Option<&'a Slot<S>>,
+    pub(super) slot: Option<&'a Slot<S>>,
     /// The title.
-    title: &'a str,
+    pub(super) title: &'a str,
     /// Notes after the title.
-    notes: Vec<Span<'static>>,
+    pub(super) notes: Vec<Span<'static>>,
+    /// Whether a row is marked: its first column says so.
+    pub(super) marked: Option<&'a dyn Fn(&T) -> bool>,
 }
 
 /// Draws a table pane.
-fn draw<T, S>(
+pub(super) fn draw<T, S>(
     frame: &mut Frame<'_>,
     state: &State,
     pane: TablePane<'_, T, S>,
@@ -56,11 +58,21 @@ fn draw<T, S>(
         slot,
         title,
         notes,
+        marked,
     } = pane;
     let ps = state.pane(spec.pane);
     let rows = tables::rows(spec, items, &ps);
     let empty = cells::slot_marker(slot).or_else(|| Some(Cell::new("none", Tone::Dim)));
-    let cell = |item: &&T, column: &str, _: u16| (spec.cell)(item, column);
+    let first = spec.columns.first().map(|c| c.id);
+    let cell = |item: &&T, column: &str, _: u16| {
+        let cell = (spec.cell)(item, column);
+        match marked {
+            Some(marked) if Some(column) == first && marked(item) => {
+                Cell::new(format!("+ {}", cell.text), Tone::Accent)
+            }
+            _ => cell,
+        }
+    };
     let id = |item: &&T| (spec.id)(item);
     let table = Table {
         pane: spec.pane,
@@ -114,7 +126,7 @@ fn detail(frame: &mut Frame<'_>, title: &str, lines: &[Cell], area: Area) {
     frame.render_widget(Paragraph::new(shown), rect(inner));
 }
 
-fn note(text: String, tone: Tone) -> Span<'static> {
+pub(super) fn note(text: String, tone: Tone) -> Span<'static> {
     Span::styled(format!("{text} "), theme::tone(tone))
 }
 
@@ -141,6 +153,7 @@ pub(super) fn verdicts(
             slot: Some(&model.overview),
             title: "Runs and what each needs",
             notes,
+            marked: None,
         },
         area,
         focused,
@@ -179,6 +192,7 @@ pub(super) fn findings(
             slot: Some(&model.overview),
             title: "Findings",
             notes,
+            marked: None,
         },
         area,
         focused,
@@ -213,6 +227,7 @@ pub(super) fn evaluations(
             slot: observation_slot(state, model),
             title: &format!("Evaluations of {run}"),
             notes: Vec::new(),
+            marked: None,
         },
         area,
         focused,
@@ -255,6 +270,7 @@ pub(super) fn models(
             slot: observation_slot(state, model),
             title: &format!("Candidates and releases of {run}"),
             notes: Vec::new(),
+            marked: None,
         },
         area,
         focused,
@@ -295,6 +311,7 @@ pub(super) fn jobs(
             slot: Some(&model.jobs),
             title: "Jobs",
             notes: Vec::new(),
+            marked: None,
         },
         area,
         focused,
@@ -332,6 +349,7 @@ pub(super) fn datasets(
             slot,
             title: &format!("Datasets of {run}"),
             notes: Vec::new(),
+            marked: None,
         },
         area,
         focused,
@@ -370,6 +388,7 @@ pub(super) fn waterfall(
             slot: datasets::datasets(state, model),
             title: "Waterfall",
             notes,
+            marked: None,
         },
         area,
         focused,
@@ -421,6 +440,7 @@ pub(super) fn records(
             slot,
             title: "Records",
             notes,
+            marked: None,
         },
         area,
         focused,

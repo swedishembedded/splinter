@@ -26,7 +26,11 @@ project (`splinter.yaml`, `collections/tasks.yaml` over `tasks/`,
 `splinter.task/v1` file (flags or `--spec`, never over a task), each
 revision recorded by the digest the lock pins with the one it replaced and
 each collection change as a content-addressed snapshot in `records/`
-(`splinter_sdk::authoring`).
+(`splinter_sdk::authoring`). In the workbench: the project's configuration as a
+form beside its YAML (`p`, `:config`), every problem shown, saved atomically
+(`Project::save`); the Tasks view (`t`) over the project's collections, each
+task's attempts and passes across runs and its attempts listed, played in
+Sven where an interactive stage holds it.
 
 ## Not started (outside this release)
 
@@ -40,9 +44,6 @@ In order; each is usable on its own and ends in its acceptance.
   verifier runs, reference passes, doing nothing fails); running selected
   tasks from a form that generates and keeps the recipe. Acceptance: create
   and run a task from an empty project without writing a recipe.
-  - Workbench, done: the project's configuration as a form beside its
-    YAML (`p`, `:config`), every problem shown at once, saved atomically
-    (`Project::save`).
 - **IL-2 Live attempts and intervention through Sven.** Live attempt events
   in an Attempts view; attaching to a running attempt's session, correcting
   and detaching through Sven (one session, a durable identifier, recovery);

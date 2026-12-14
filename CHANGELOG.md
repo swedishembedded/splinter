@@ -12,6 +12,9 @@ What is versioned: the `splinter` command line and its machine configuration fil
 
 ## [Unreleased]
 
+### Added (the workbench's Tasks view)
+- `t` (or `:tasks`) shows the project's tasks independently of runs: each collection's tasks with family, split, revision and their attempts and passes across every run, filtered and sorted as every table is, a task marked with `c`; below, the selected task's attempts run by run (attempt stages and evaluation arms, never a sealed stage's), each opening its conversation. A task is played in Sven where a run's interactive stage holds it.
+
 ### Added (tasks written without a recipe)
 - `splinter tasks new ID` writes a project task as one `splinter.task/v1` file in a collection, from flags (instruction, family, environment, workspace files, expected files or a verify command with its files, a reference solution, tools, time limits) or a whole `--spec FILE`, checked to compile first and never over a task. Its revision (the digest a run's lock pins) and the collection's new content-addressed snapshot are appended to `records/task-revisions.jsonl` and `records/collection-snapshots.jsonl`; a revision made through `splinter_sdk::authoring` names the one it replaced.
 - A task manifest takes `tools:`, MCP servers offered at that task beside its environment's.

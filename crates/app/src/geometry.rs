@@ -185,6 +185,7 @@ pub fn panes(view: View, size: (u16, u16), split: impl Fn(SplitId) -> u16) -> Ve
         ),
         View::Models => stacked(body, split(SplitId::Models), Pane::Models, Pane::Lineage),
         View::Jobs => stacked(body, split(SplitId::Jobs), Pane::Jobs, Pane::Job),
+        View::Tasks => stacked(body, split(SplitId::Tasks), Pane::Tasks, Pane::TaskAttempts),
         View::Datasets => {
             let mut panes = stacked(
                 body,
@@ -262,6 +263,8 @@ pub fn has_header(pane: Pane) -> bool {
             | Pane::Datasets
             | Pane::Waterfall
             | Pane::Records
+            | Pane::Tasks
+            | Pane::TaskAttempts
     )
 }
 
@@ -307,6 +310,7 @@ pub fn splitter(view: View, size: (u16, u16), split: impl Fn(SplitId) -> u16) ->
         | View::Evaluations
         | View::Models
         | View::Jobs
+        | View::Tasks
         | View::Datasets => {
             let bottom = panes.get(1)?.1;
             Some(Splitter {
@@ -317,6 +321,7 @@ pub fn splitter(view: View, size: (u16, u16), split: impl Fn(SplitId) -> u16) ->
                     View::Evaluations => SplitId::Evaluations,
                     View::Models => SplitId::Models,
                     View::Datasets => SplitId::Datasets,
+                    View::Tasks => SplitId::Tasks,
                     _ => SplitId::Jobs,
                 },
                 axis: Axis::Vertical,

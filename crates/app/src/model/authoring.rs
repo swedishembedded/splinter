@@ -1,0 +1,109 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright (c) 2026 Martin Schröder <info@swedishembedded.com>
+//
+// Swedish Embedded AB implements research workbenches that show what a
+// project teaches beside what its runs did with it, for its clients. If your
+// team needs expertise in authoring agent tasks and their evaluation, you
+// can procure our services by sending an email to info@swedishembedded.com.
+
+//! The project's inventory, independent of any one run: its task
+//! collections and their tasks, each task's attempts across every run, and
+//! the trajectories still awaiting a person's decision. Every value is as
+//! the SDK reported it; what nothing measured is absent.
+
+use std::collections::BTreeMap;
+
+use super::{Decision, RunId, TrialKey};
+use crate::value::Reading;
+
+/// The most attempts of one task kept for its attempts pane; the counts
+/// cover every attempt.
+pub const MAX_TASK_ATTEMPTS: usize = 500;
+
+/// A task of one of the project's collections.
+#[derive(Clone, Debug, PartialEq)]
+pub struct TaskRow {
+    /// The collection it is in, by name.
+    pub collection: String,
+    /// Its identifier in the collection (its directory below the root).
+    pub id: String,
+    /// Its own name.
+    pub name: String,
+    /// Its family, when it names one.
+    pub family: Option<String>,
+    /// Its split (the first segment of its identifier), when it has one.
+    pub split: Option<String>,
+    /// Its revision: the digest of its content, shortened.
+    pub revision: String,
+    /// Its attempts across every run read; unmeasured until they are.
+    pub attempts: Reading<u64>,
+    /// Those that passed.
+    pub passes: Reading<u64>,
+}
+
+/// One collection file of the project.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct CollectionRow {
+    /// The file, relative to the project.
+    pub file: String,
+    /// Its name, once it loads.
+    pub name: Option<String>,
+    /// How many tasks it holds.
+    pub tasks: usize,
+    /// Why it does not load.
+    pub error: Option<String>,
+}
+
+/// One attempt at a task, in a run's attempt stage.
+#[derive(Clone, Debug, PartialEq)]
+pub struct TaskAttempt {
+    /// The trial.
+    pub trial: TrialKey,
+    /// How it ended.
+    pub status: String,
+    /// Passed, failed, or not counted.
+    pub passed: Option<bool>,
+    /// Whether it recorded a trajectory.
+    pub has_trace: bool,
+    /// The decision that stands on it.
+    pub review: Option<Decision>,
+    /// Whether its stage is one a person plays.
+    pub interactive: bool,
+}
+
+/// The project's inventory.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Inventory {
+    /// The collection files, by path.
+    pub collections: Vec<CollectionRow>,
+    /// Every task of every collection that loads, by collection and id.
+    pub tasks: Vec<TaskRow>,
+    /// Each task's attempts by its identifier, the most recent
+    /// [`MAX_TASK_ATTEMPTS`] kept.
+    pub attempts: BTreeMap<String, Vec<TaskAttempt>>,
+    /// Trajectories of finished attempts no decision stands on yet;
+    /// unmeasured when a run could not be read.
+    pub awaiting_review: Reading<usize>,
+    /// Runs whose attempts could not be read, and why.
+    pub unread: Vec<(RunId, String)>,
+}
+
+impl Default for Inventory {
+    fn default() -> Self {
+        Self {
+            collections: Vec::new(),
+            tasks: Vec::new(),
+            attempts: BTreeMap::new(),
+            awaiting_review: Reading::Unmeasured,
+            unread: Vec::new(),
+        }
+    }
+}
+
+impl Inventory {
+    /// The attempts at the task `id`, as kept.
+    #[must_use]
+    pub fn attempts_of(&self, id: &str) -> &[TaskAttempt] {
+        self.attempts.get(id).map_or(&[], Vec::as_slice)
+    }
+}

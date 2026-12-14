@@ -9,7 +9,8 @@
 //! Spec: a frame costs what is on screen, not what the project holds. Over
 //! a synthetic project far larger than a screen (hundreds of runs, a stage
 //! of tens of thousands of trials, a conversation of thousands of steps, a
-//! training stage of a hundred thousand steps, thousands of findings), every
+//! training stage of a hundred thousand steps, thousands of findings, ten
+//! thousand tasks with the most attempts one keeps), every
 //! view is reduced and drawn within a budget a person does not notice; the
 //! median of several frames is held to it, so one slow frame on a shared
 //! machine does not decide. Timing holds only in the release profile.
@@ -24,9 +25,9 @@ use splinter_app::history::Sample;
 use splinter_app::ids::View;
 use splinter_app::input::Key;
 use splinter_app::model::{
-    Conversation, CurveSource, Evidence, Finding, Origin, Overview, ReadSource, Role, RunId,
-    RunProgress, RunStatus, RunSummary, Series, Severity, Stage, StageCounts, StageState, Step,
-    TrainingCurves, TrialKey, TrialRow, Verdict,
+    Conversation, CurveSource, Evidence, Finding, Inventory, Origin, Overview, ReadSource, Role,
+    RunId, RunProgress, RunStatus, RunSummary, Series, Severity, Stage, StageCounts, StageState,
+    Step, TaskAttempt, TaskRow, TrainingCurves, TrialKey, TrialRow, Verdict, MAX_TASK_ATTEMPTS,
 };
 use splinter_app::value::{Reading, Slot};
 use splinter_app::{reduce, Event, Model, State};
@@ -39,6 +40,7 @@ const TRIALS: u32 = 20_000;
 const STEPS: usize = 4_000;
 const TRAINING_STEPS: u64 = 100_000;
 const FINDINGS: usize = 4_000;
+const TASKS: usize = 10_000;
 
 fn run(i: usize) -> RunId {
     RunId(format!("runs/r{i:04}"))
@@ -186,6 +188,39 @@ fn model() -> Model {
             .collect(),
         ..Overview::default()
     });
+    let tasks: Vec<TaskRow> = (0..TASKS)
+        .map(|i| TaskRow {
+            collection: "tasks".into(),
+            id: format!("train/{i:05}"),
+            name: format!("task {i}"),
+            family: Some(format!("family-{}", i % 40)),
+            split: Some("train".into()),
+            revision: "0123456789ab".into(),
+            attempts: Reading::Measured(i as u64 % 7),
+            passes: Reading::Measured(i as u64 % 3),
+        })
+        .collect();
+    let attempts = (0..MAX_TASK_ATTEMPTS)
+        .map(|i| TaskAttempt {
+            trial: TrialKey {
+                run: run(i % RUNS),
+                stage: "local".into(),
+                task: tasks[0].id.clone(),
+                slot: i as u32,
+                attempt: 0,
+            },
+            status: "graded".into(),
+            passed: Some(i % 2 == 0),
+            has_trace: true,
+            review: None,
+            interactive: false,
+        })
+        .collect();
+    model.inventory = Slot::Ready(Inventory {
+        attempts: [(tasks[0].id.clone(), attempts)].into_iter().collect(),
+        tasks,
+        ..Inventory::default()
+    });
     model
 }
 
@@ -246,6 +281,7 @@ fn every_view_of_a_large_project_draws_within_its_budget() {
     );
     for (view, key) in [
         (View::Overview, Key::ch('0')),
+        (View::Tasks, Key::ch('t')),
         (View::Runs, Key::ch('1')),
         (View::Trials, Key::ch('2')),
         (View::Conversation, Key::ch('3')),

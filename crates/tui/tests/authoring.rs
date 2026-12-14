@@ -8,8 +8,9 @@
 
 //! Spec: what the authoring views draw, cell by cell, on a test backend: the
 //! project's configuration as a form beside its YAML with every problem of
-//! its check, at small, medium and wide sizes, and the hit map naming the
-//! document's text where it was drawn.
+//! its check, and the Tasks view with the selected task's attempts across
+//! runs, at small, medium and wide sizes, with columns dropped by priority;
+//! and the hit map naming what was drawn where.
 
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 
@@ -19,6 +20,7 @@ use ratatui::backend::TestBackend;
 use ratatui::Terminal;
 use splinter_app::control::Outcome;
 use splinter_app::document::{DocField, DocumentKind};
+use splinter_app::ids::{Pane, RowId, View};
 use splinter_app::input::{Hit, Key};
 use splinter_app::value::Slot;
 use splinter_app::{reduce, Event, Model, State};
@@ -130,6 +132,99 @@ fn the_configuration_form_draws_its_fields_beside_the_document_and_every_problem
             s.hits.at(x, y),
             Some(&Hit::Text { line: 0, column: 0 }),
             "{width}x{height}"
+        );
+    }
+}
+
+fn tasks_project() -> Model {
+    use splinter_app::model::{CollectionRow, Inventory, RunId, TaskAttempt, TaskRow, TrialKey};
+    use splinter_app::value::Reading;
+    let task = |id: &str, family: Option<&str>, tried: u64| TaskRow {
+        collection: "vim".into(),
+        id: id.into(),
+        name: id.into(),
+        family: family.map(str::to_owned),
+        split: Some("train".into()),
+        revision: "0123456789ab".into(),
+        attempts: Reading::Measured(tried),
+        passes: Reading::Measured(tried / 2),
+    };
+    let attempt = |slot: u32, passed: bool| TaskAttempt {
+        trial: TrialKey {
+            run: RunId("runs/vim".into()),
+            stage: "local".into(),
+            task: "train/a".into(),
+            slot,
+            attempt: 0,
+        },
+        status: "graded".into(),
+        passed: Some(passed),
+        has_trace: true,
+        review: None,
+        interactive: false,
+    };
+    Model {
+        runs: Slot::Ready(Vec::new()),
+        inventory: Slot::Ready(Inventory {
+            collections: vec![CollectionRow {
+                file: "collections/vim.yaml".into(),
+                name: Some("vim".into()),
+                tasks: 2,
+                error: None,
+            }],
+            tasks: vec![task("train/a", Some("files"), 2), task("train/b", None, 0)],
+            attempts: [(
+                "train/a".to_owned(),
+                vec![attempt(0, true), attempt(1, false)],
+            )]
+            .into_iter()
+            .collect(),
+            awaiting_review: Reading::Measured(2),
+            unread: Vec::new(),
+        }),
+        ..Model::default()
+    }
+}
+
+#[test]
+fn the_tasks_view_lists_tasks_and_the_selected_ones_attempts_across_runs() {
+    for (width, height) in [(50, 14), (100, 30), (180, 45)] {
+        let mut s = Screen::new(tasks_project(), width, height);
+        s.event(Event::Key(Key::ch('t')));
+        s.event(Event::Key(Key::ch('c')));
+        assert_eq!(s.state.view(), View::Tasks);
+        let text = s.text();
+        for shown in [
+            "Tasks (2)",
+            "+ train/a",
+            "train/b",
+            "tries",
+            "Attempts at train/a",
+        ] {
+            assert!(text.contains(shown), "{width}x{height}: {shown}\n{text}");
+        }
+        // Columns go by priority as the terminal narrows.
+        assert_eq!(text.contains("revision"), width >= 100, "{width}: {text}");
+        assert_eq!(text.contains("collection"), width >= 100, "{width}: {text}");
+        let (x, y) = s.find("train/b").unwrap();
+        assert_eq!(
+            s.hits.at(x, y),
+            Some(&Hit::Row {
+                pane: Pane::Tasks,
+                row: RowId::Task("vim".into(), "train/b".into()),
+            }),
+            "{width}x{height}"
+        );
+        let (x, y) = s
+            .find("#1.0")
+            .unwrap_or_else(|| s.find("runs/vim").unwrap());
+        assert!(
+            matches!(
+                s.hits.at(x, y),
+                Some(Hit::Row { pane: Pane::TaskAttempts, row: RowId::Trial(t) }) if t.task == "train/a"
+            ),
+            "{width}x{height}: {:?}",
+            s.hits.at(x, y)
         );
     }
 }

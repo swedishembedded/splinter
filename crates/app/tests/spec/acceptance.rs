@@ -27,7 +27,7 @@ use crate::fixture::{Session, ENTER};
 
 /// Answers every read the session subscribes to from `source`, as the
 /// workbench's readers do, until the subscriptions settle.
-fn read_all(s: &mut Session, source: &RunDirectories) {
+pub(crate) fn read_all(s: &mut Session, source: &RunDirectories) {
     for _ in 0..4 {
         for sub in s.subscribed() {
             let update = match &sub {
@@ -45,6 +45,7 @@ fn read_all(s: &mut Session, source: &RunDirectories) {
                     Update::Observation(run.clone(), source.observation(run))
                 }
                 Subscription::Jobs => Update::Jobs(source.jobs()),
+                Subscription::Inventory => Update::Inventory(source.inventory()),
                 Subscription::Datasets(run) => Update::Datasets(run.clone(), source.datasets(run)),
                 Subscription::Records(at) => Update::Records(at.clone(), source.records(at)),
                 Subscription::TrialRecords(key) => {

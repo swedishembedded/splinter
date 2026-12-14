@@ -14,6 +14,7 @@ pub mod cells;
 pub mod conversation;
 pub mod datasets;
 pub mod tables;
+pub mod tasks;
 pub mod training;
 pub mod views;
 
@@ -498,6 +499,9 @@ pub fn row_ids(state: &State, model: &Model, pane: Pane) -> Vec<RowId> {
             .map_or_else(Vec::new, |p| {
                 tables::ids(&datasets::RECORDS, &p.records, &ps)
             }),
+        Pane::Tasks => tasks::inventory(model)
+            .map_or_else(Vec::new, |i| tables::ids(&tasks::TASKS, &i.tasks, &ps)),
+        Pane::TaskAttempts => tables::ids(&tasks::ATTEMPTS, tasks::attempts(state, model), &ps),
     }
 }
 
@@ -518,6 +522,12 @@ pub fn row_text(model: &Model, state: &State, row: &RowId) -> String {
             .map(Filterable::haystack)
             .unwrap_or_default(),
         RowId::Stage(key) | RowId::Slots(key, _) => key.clone(),
+        RowId::Trial(_) if state.view() == crate::ids::View::Tasks => {
+            tables::text_of(&tasks::ATTEMPTS, tasks::attempts(state, model), row)
+        }
+        RowId::Task(..) => tasks::inventory(model).map_or_else(String::new, |i| {
+            tables::text_of(&tasks::TASKS, &i.tasks, row)
+        }),
         RowId::Trial(key) => match (&state.location.run, &state.location.stage) {
             (Some(run), Some(stage)) => model
                 .trials_of(run, stage)

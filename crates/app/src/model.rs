@@ -11,6 +11,7 @@
 //! built it; the reducer only reads it, and [`Model::apply`] is the one way
 //! it changes.
 
+mod authoring;
 mod datasets;
 mod project;
 mod reviews;
@@ -22,6 +23,7 @@ use splinter_sdk::factory::ops::names;
 use crate::history::Tiered;
 use crate::value::{Reading, Slot};
 
+pub use authoring::{CollectionRow, Inventory, TaskAttempt, TaskRow, MAX_TASK_ATTEMPTS};
 pub use datasets::{
     DatasetSummary, ExcludedTrial, RecordLink, RecordPage, RecordRow, RecordSplit, RecordsAt,
     TrialRecords,
@@ -414,6 +416,9 @@ pub enum Subscription {
     Records(RecordsAt),
     /// The records one trial became.
     TrialRecords(TrialKey),
+    /// The project's inventory: its tasks, their attempts across runs, the
+    /// trajectories awaiting review.
+    Inventory,
 }
 
 /// What a reader delivers.
@@ -454,6 +459,8 @@ pub enum Update {
     Records(RecordsAt, Result<RecordPage, String>),
     /// The records one trial became.
     TrialRecords(TrialKey, Result<TrialRecords, String>),
+    /// The project's inventory.
+    Inventory(Result<Inventory, String>),
 }
 
 /// Everything delivered, by what it was delivered for.
@@ -483,6 +490,8 @@ pub struct Model {
     pub records: BTreeMap<RecordsAt, Slot<RecordPage>>,
     /// The records trials became.
     pub trial_records: BTreeMap<TrialKey, Slot<TrialRecords>>,
+    /// The project's inventory.
+    pub inventory: Slot<Inventory>,
 }
 
 impl Model {
@@ -549,12 +558,15 @@ impl Model {
                 let slot = self.trial_records.remove(&key).unwrap_or_default();
                 self.trial_records.insert(key, slot.after(result));
             }
+            Update::Inventory(result) => {
+                self.inventory = std::mem::take(&mut self.inventory).after(result);
+            }
         }
     }
 
     /// Drops what no subscription in `kept` reads any more, so memory is
-    /// bounded by what is on screen. The run list, the overview and the jobs
-    /// stay.
+    /// bounded by what is on screen. The run list, the overview, the jobs
+    /// and the inventory stay.
     pub fn retain(&mut self, kept: &BTreeSet<Subscription>) {
         self.stages
             .retain(|run, _| kept.contains(&Subscription::Stages(run.clone())));

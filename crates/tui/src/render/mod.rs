@@ -17,6 +17,7 @@ mod overlay;
 mod panes;
 mod project;
 mod table;
+mod tasks;
 mod training;
 
 use ratatui::layout::Rect;
@@ -72,6 +73,8 @@ pub fn render(frame: &mut Frame<'_>, state: &State, model: &Model, hits: &mut Hi
             Pane::Datasets => project::datasets(frame, state, model, area, focused, hits),
             Pane::Waterfall => project::waterfall(frame, state, model, area, focused, hits),
             Pane::Records => project::records(frame, state, model, area, focused, hits),
+            Pane::Tasks => tasks::tasks(frame, state, model, area, focused, hits),
+            Pane::TaskAttempts => tasks::attempts(frame, state, model, area, focused, hits),
         }
     }
     if let Some(splitter) = geometry::splitter(state.view(), size, split) {

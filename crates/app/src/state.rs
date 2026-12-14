@@ -183,6 +183,8 @@ pub enum Subject {
     Trial(TrialKey),
     /// A training stage of a run.
     Training(RunId, String),
+    /// A task of the project, by its row.
+    Task(RowId),
     /// Nothing chosen yet.
     Nothing,
 }
@@ -244,6 +246,8 @@ pub struct State {
     pub marked: BTreeSet<RunId>,
     /// The trials marked for a derivation.
     pub marked_trials: BTreeSet<TrialKey>,
+    /// The tasks marked to run together, by their rows.
+    pub marked_tasks: BTreeSet<RowId>,
 }
 
 impl State {
@@ -272,6 +276,7 @@ impl State {
             clipboard: String::new(),
             marked: BTreeSet::new(),
             marked_trials: BTreeSet::new(),
+            marked_tasks: BTreeSet::new(),
         }
     }
 
@@ -286,9 +291,15 @@ impl State {
     pub fn subject(&self, pane: Pane) -> Subject {
         let loc = &self.location;
         match pane {
-            Pane::Runs | Pane::Verdicts | Pane::Findings | Pane::Jobs | Pane::Job => {
+            Pane::Runs | Pane::Verdicts | Pane::Findings | Pane::Jobs | Pane::Job | Pane::Tasks => {
                 Subject::Project
             }
+            // The selected task's: each keeps its own selection and scroll.
+            Pane::TaskAttempts => self
+                .panes
+                .get(&(Pane::Tasks, Subject::Project))
+                .and_then(|p| p.selected.clone())
+                .map_or(Subject::Nothing, Subject::Task),
             Pane::Evaluations
             | Pane::Evaluation
             | Pane::Models
