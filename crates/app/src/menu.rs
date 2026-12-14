@@ -83,6 +83,8 @@ pub enum MenuAction {
     ReleaseExport,
     /// Merge the selected release into its base through brain.
     ReleaseMerge,
+    /// Export the selected release as a quantized GGUF through brain.
+    ReleaseGguf,
     /// Publish the selected release to a model repository.
     ReleasePublish,
     /// Roll an alias back to the selected stored release.

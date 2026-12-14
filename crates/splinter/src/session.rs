@@ -546,10 +546,27 @@ impl Session {
                 lineage: true,
                 depth,
             }) => emit(format, &lineages::releases(ctx, depth)?),
-            Command::Release(ReleaseCommand::Export { release, out }) => {
+            Command::Release(ReleaseCommand::Export {
+                release,
+                out,
+                gguf: None,
+            }) => {
                 emit(
                     format,
                     &release::standalone::export_adapter(ctx, &release, &out)?,
+                );
+            }
+            Command::Release(ReleaseCommand::Export {
+                release,
+                out,
+                gguf: Some(tier),
+            }) => {
+                return crate::release_session::export_gguf(
+                    ctx,
+                    self.splinter.trainer(),
+                    format,
+                    (&release, &tier),
+                    &out,
                 );
             }
             Command::Release(ReleaseCommand::Merge { release, out }) => {

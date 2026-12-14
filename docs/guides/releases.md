@@ -34,6 +34,7 @@ splinter release list --lineage  # each release with what it came from, as linea
 splinter rollback default        # move an alias back (below)
 splinter release export default --out exports/default   # a directory plain brain serves
 splinter release merge default --out merged/default     # folded into its base by brain
+splinter release export default --out exports/q8 --gguf Q8_0   # one quantized GGUF, through brain
 splinter publish model default --repo OWNER/NAME --token-file ~/.cache/huggingface/token
 ```
 
@@ -117,8 +118,27 @@ are checked against the digest brain reports, and `DIR/merged.json` relates the 
 release, candidate, base and adapter. `merged.json` is written last: a `DIR` without it is an
 interrupted merge, which the same command carries on (following brain's job when brain still holds it,
 never asking for a second), and a `DIR` with it is answered from the record, its weights checked,
-without merging again. Converting a checkpoint to another format (a quantized GGUF) is
-brain's `brain quantize`, which its API does not offer yet.
+without merging again. What brain's merge job answered is kept in `DIR` before brain forgets the job, so a
+merge whose job ended before `merged.json` was written adopts the checkpoint installed under its name, its weights
+checked against the digest brain reported, instead of merging again.
+
+## One quantized GGUF
+
+`splinter release export RELEASE --out DIR --gguf TIER` writes an adapter release as one quantized GGUF a runtime
+loads on its own: the release merged into its base by brain as `release merge` does (into `DIR/merge`), that merged
+checkpoint written as a GGUF by brain's `export` job (the conversion `brain quantize` runs; brain needs its artifact
+store), the file fetched into `DIR` and checked against the digest brain reported, and `DIR/exported.json`
+relating it to the release, its candidate, the merge and its weights' digest, with brain's account of the file (its
+tier, architecture, tensors and how many were quantized). `TIER` is one brain's export takes: `Q8_0`, `Q4_0`, `Q4_1`,
+`Q5_0`, `Q5_1`, `Q2_K`, `Q3_K`, `Q4_K`, `Q5_K`, `Q6_K` or `Q8_K`. `exported.json` is written last: a `DIR` without it
+is carried on by the same command (a recorded merge is not merged again; brain's export job is followed, or answered
+from what it made, never asked for twice), and a `DIR` with it is answered from the record, the file checked. Another
+release or tier is another directory. The workbench's Models view offers it as Export it as one quantized GGUF
+(`:release-gguf TIER DIR`).
+
+```bash
+splinter release export default --out exports/default-q4 --gguf Q4_K
+```
 
 ## A run's release
 

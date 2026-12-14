@@ -41,11 +41,13 @@ use splinter_core::release::ReleaseId;
 use splinter_core::terms::{Distribution, Terms, UsagePolicy};
 use splinter_core::training::{Regime, TrainingSummary};
 use splinter_eval::gate::{Check, GateConfig, GateReport};
+use splinter_model::served_train::{ExportSource, ExportedGguf, GgufExport};
 use splinter_model::train::{Trained, TrainedPreference};
 use splinter_orchestrator::releases::{
     Provenance, ReleaseGate, ReleaseManifest, ReleasedArtifact, RELEASE_FORMAT,
 };
 use splinter_orchestrator::{Context, OrchestratorError};
+use splinter_pipelines::release::gguf::{export_gguf, EXPORTED_FILE, MERGE_DIR};
 use splinter_pipelines::release::merge::{merge, MERGED_FILE};
 use splinter_pipelines::release::standalone::{
     export_adapter, ADAPTER_FILE, ADAPTER_MANIFEST_FILE, EVALUATION_FILE, RELEASE_FILE,
@@ -294,10 +296,25 @@ fn an_adapter_release_is_written_as_a_directory_brain_serves_alone() {
 }
 
 /// A trainer that merges by writing a checkpoint of the adapter's bytes,
-/// and reports a digest of them, or a wrong one.
+/// and reports a digest of them, or a wrong one; and exports a checkpoint as
+/// a GGUF of its name and tier, as brain's export publishes and the client
+/// fetches it.
 pub(crate) struct Merging {
     pub(crate) honest: bool,
     pub(crate) asked: Mutex<Vec<(std::path::PathBuf, std::path::PathBuf)>>,
+    /// The checkpoints it was asked to export, by the name brain's store gives them.
+    pub(crate) exported: Mutex<Vec<String>>,
+}
+
+impl Merging {
+    /// A trainer that reports the merged weights' own digest when `honest`.
+    pub(crate) fn new(honest: bool) -> Self {
+        Self {
+            honest,
+            asked: Mutex::new(Vec::new()),
+            exported: Mutex::new(Vec::new()),
+        }
+    }
 }
 
 impl Trainer for Merging {
@@ -350,6 +367,118 @@ impl Trainer for Merging {
             parallel: None,
         })
     }
+
+    fn export_gguf(
+        &self,
+        _: &Context,
+        request: &GgufExport,
+        work_dir: &Path,
+        out: &Path,
+        _: &CancelToken,
+    ) -> Result<ExportedGguf, OrchestratorError> {
+        let ExportSource::Model(source) = &request.source else {
+            return Err(OrchestratorError::Refused("exports a model by name".into()));
+        };
+        self.exported.lock().unwrap().push(source.clone());
+        std::fs::create_dir_all(work_dir).unwrap();
+        let tier = request.tier.clone().unwrap_or_else(|| "Q8_0".into());
+        let bytes = format!("GGUF of {source} at {tier}").into_bytes();
+        std::fs::write(out, &bytes).unwrap();
+        Ok(ExportedGguf {
+            file: out.to_path_buf(),
+            artifact_digest: Digest::of(&bytes),
+            bytes: bytes.len() as u64,
+            format: "gguf".into(),
+            tier,
+            architecture: "qwen3".into(),
+            tensors: 3,
+            quantized: 2,
+            kept: 1,
+            quantized_params: 4096,
+            source: source.clone(),
+        })
+    }
+}
+
+#[test]
+fn a_release_exports_as_one_gguf_of_its_merge_related_to_its_candidate() {
+    let scratch = Scratch::new("release-gguf");
+    let ctx = context(&scratch);
+    let [first, _, third] = lineage(&ctx);
+    let trainer = Merging::new(true);
+    let out = scratch.0.join("gguf");
+    let exported =
+        export_gguf(&ctx, &trainer, ALIAS, "Q4_K", &out, &CancelToken::default()).unwrap();
+    assert_eq!(
+        (
+            exported.release.as_str(),
+            exported.candidate.as_str(),
+            exported.tier.as_str()
+        ),
+        (third.to_string().as_str(), "third", "Q4_K")
+    );
+    // The merged checkpoint, by the name brain's model store gives it.
+    let merged = read_json(&out.join(MERGE_DIR).join(MERGED_FILE));
+    assert_eq!(merged["release"], json!(third));
+    assert_eq!(
+        *trainer.exported.lock().unwrap(),
+        vec!["merge/checkpoint".to_owned()]
+    );
+    assert_eq!(
+        merged["weights_digest"],
+        json!(exported.merged_weights_digest)
+    );
+    let bytes = std::fs::read(&exported.file).unwrap();
+    assert_eq!(Digest::of(&bytes), exported.artifact_digest);
+    assert!(exported.file.starts_with(&out));
+    let record = read_json(&out.join(EXPORTED_FILE));
+    assert_eq!(
+        (
+            &record["release"],
+            &record["candidate"],
+            &record["artifact_digest"]
+        ),
+        (
+            &json!(third),
+            &json!("third"),
+            &json!(exported.artifact_digest)
+        )
+    );
+
+    // Asked again: answered from its record, nothing merged or exported again.
+    assert_eq!(
+        export_gguf(&ctx, &trainer, ALIAS, "Q4_K", &out, &CancelToken::default()).unwrap(),
+        exported
+    );
+    assert_eq!(
+        (
+            trainer.asked.lock().unwrap().len(),
+            trainer.exported.lock().unwrap().len()
+        ),
+        (1, 1)
+    );
+    // Another tier or another release is another directory; a changed file is refused.
+    for (release, tier) in [
+        (ALIAS.to_owned(), "Q8_0"),
+        (first.0.hex()[..12].to_owned(), "Q4_K"),
+    ] {
+        let refused = export_gguf(
+            &ctx,
+            &trainer,
+            &release,
+            tier,
+            &out,
+            &CancelToken::default(),
+        )
+        .unwrap_err()
+        .to_string();
+        assert!(refused.contains("a new directory"), "{refused}");
+    }
+    std::fs::write(&exported.file, b"changed").unwrap();
+    let refused = export_gguf(&ctx, &trainer, ALIAS, "Q4_K", &out, &CancelToken::default())
+        .unwrap_err()
+        .to_string();
+    assert!(refused.contains("hashes to"), "{refused}");
 }
 
 #[test]
@@ -357,10 +486,7 @@ fn a_merge_goes_through_the_trainer_and_is_related_to_its_release() {
     let scratch = Scratch::new("release-merge");
     let ctx = context(&scratch);
     let [first, _, third] = lineage(&ctx);
-    let trainer = Merging {
-        honest: true,
-        asked: Mutex::new(Vec::new()),
-    };
+    let trainer = Merging::new(true);
     let out = scratch.0.join("merged");
     let merged = merge(&ctx, &trainer, ALIAS, &out, &CancelToken::default()).unwrap();
     assert_eq!(merged.release, third.to_string());
@@ -372,10 +498,7 @@ fn a_merge_goes_through_the_trainer_and_is_related_to_its_release() {
     assert_eq!(record["release"], json!(third));
     assert_eq!(record["weights_digest"], json!(merged.weights_digest));
 
-    let lying = Merging {
-        honest: false,
-        asked: Mutex::new(Vec::new()),
-    };
+    let lying = Merging::new(false);
     let refused = merge(
         &ctx,
         &lying,
@@ -488,10 +611,7 @@ fn a_runs_promoted_release_is_exported_and_merged_by_the_same_functions() {
     let evaluation = read_json(&out.join(EVALUATION_FILE));
     assert_eq!(evaluation["candidates"][0]["decision"], "improved");
 
-    let trainer = Merging {
-        honest: true,
-        asked: Mutex::new(Vec::new()),
-    };
+    let trainer = Merging::new(true);
     let named = format!("{run}#release");
     let merged = merge(
         &ctx,

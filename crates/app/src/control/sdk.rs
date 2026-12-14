@@ -654,7 +654,8 @@ impl SdkControl {
             Request::Release(ask) => {
                 let out = match ask.as_ref() {
                     super::releases::ReleaseAsk::Export { out, .. }
-                    | super::releases::ReleaseAsk::Merge { out, .. } => Some(self.inside(out)?),
+                    | super::releases::ReleaseAsk::Merge { out, .. }
+                    | super::releases::ReleaseAsk::Gguf { out, .. } => Some(self.inside(out)?),
                     _ => None,
                 };
                 super::releases::perform(&self.splinter, self.root(), out, ask)?

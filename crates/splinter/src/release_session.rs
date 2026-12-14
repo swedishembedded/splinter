@@ -7,13 +7,15 @@
 // local models, you can procure our services by sending an email to
 // info@swedishembedded.com.
 
-//! `rollback`, `release export` and `release merge`: argument handling,
-//! approval and output only; the work is `splinter_sdk::release`'s.
+//! `rollback`, `release export` (an adapter directory, or a GGUF with
+//! `--gguf`) and `release merge`: argument handling, approval and output
+//! only; the work is `splinter_sdk::release`'s.
 
 use std::io::{BufRead, IsTerminal, Write};
 use std::path::Path;
 
 use serde_json::json;
+use splinter_sdk::release::gguf::GgufRelease;
 use splinter_sdk::release::merge::Merged;
 use splinter_sdk::release::standalone::StandaloneExport;
 use splinter_sdk::release::{self, RollbackRequest, RolledBack};
@@ -94,6 +96,23 @@ pub fn merge(
     Ok(Exit::Ok)
 }
 
+/// `release export RELEASE --out DIR --gguf TIER`, through the trainer the
+/// session has.
+pub fn export_gguf(
+    ctx: &Context,
+    trainer: &dyn Trainer,
+    format: Format,
+    (wanted, tier): (&str, &str),
+    out: &Path,
+) -> Result<Exit, Error> {
+    let arguments = json!({ "release": wanted, "out": out, "gguf": tier });
+    let exported = record(ctx, "release export", &arguments, |run| {
+        release::gguf::export_gguf(ctx, trainer, wanted, tier, out, &run.cancel_token())
+    })?;
+    emit(format, &exported);
+    Ok(Exit::Ok)
+}
+
 impl Report for RolledBack {
     fn human(&self) -> String {
         if self.moved {
@@ -133,6 +152,26 @@ impl Report for Merged {
             self.base_model,
             self.checkpoint.display(),
             self.weights_digest,
+            self.record.display()
+        )
+    }
+}
+
+impl Report for GgufRelease {
+    fn human(&self) -> String {
+        format!(
+            "release {} ({}) written by brain as {} ({} GGUF, {} of {} tensors quantized, {} bytes, \
+             {}), merged into {} first ({}); recorded in {}\n",
+            self.release,
+            self.candidate,
+            self.file.display(),
+            self.tier,
+            self.quantized,
+            self.tensors,
+            self.bytes,
+            self.artifact_digest,
+            self.base_model,
+            self.merged.display(),
             self.record.display()
         )
     }

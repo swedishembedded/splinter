@@ -127,6 +127,25 @@ fn a_release_is_exported_merged_and_published_by_name_and_a_candidate_says_why_n
             out: "merged/vim".into(),
         })
     );
+    // A quantized GGUF through brain's merge and export, at the tier named.
+    command(&mut s, "release-gguf Q4_K exports/vim-q4");
+    assert_eq!(
+        asked(&s),
+        Some(ReleaseAsk::Gguf {
+            release: "3f9a1c2b4d5e".into(),
+            tier: "Q4_K".into(),
+            out: "exports/vim-q4".into(),
+        })
+    );
+    command(&mut s, "release-gguf exports/vim-q4");
+    assert!(
+        s.state
+            .notice
+            .as_ref()
+            .is_some_and(|n| n.text.contains("release-gguf TIER DIR")),
+        "a tier and a directory are named: {:?}",
+        s.state.notice
+    );
     command(&mut s, "publish lab/vim token=.secrets/hf");
     assert_eq!(
         asked(&s),

@@ -9,7 +9,8 @@
 
 //! The Models view's release actions: the release a selected row names (a
 //! run's release stage as `RUN#STAGE`, a stored release by its id), its
-//! menu, and the commands that export, merge, publish and roll back.
+//! menu, and the commands that export, merge, export as a GGUF, publish and
+//! roll back.
 
 use std::time::Instant;
 
@@ -117,6 +118,7 @@ pub(super) fn open_command(state: &mut State, action: MenuAction) {
     let text = match action {
         MenuAction::ReleaseExport => "release-export ",
         MenuAction::ReleaseMerge => "release-merge ",
+        MenuAction::ReleaseGguf => "release-gguf Q8_0 ",
         MenuAction::ReleasePublish => "publish ",
         _ => "rollback ",
     };
@@ -144,6 +146,7 @@ pub(super) fn run(
     let ask = match cmd {
         ReleaseCmd::Export(out) => ReleaseAsk::Export { release, out },
         ReleaseCmd::Merge(out) => ReleaseAsk::Merge { release, out },
+        ReleaseCmd::Gguf { tier, out } => ReleaseAsk::Gguf { release, tier, out },
         ReleaseCmd::Publish {
             repo,
             public,

@@ -333,6 +333,7 @@ pub(super) fn activate(
         }
         MenuAction::ReleaseExport
         | MenuAction::ReleaseMerge
+        | MenuAction::ReleaseGguf
         | MenuAction::ReleasePublish
         | MenuAction::ReleaseRollback => super::releases::open_command(state, chosen.action),
         MenuAction::BuildDataset => {

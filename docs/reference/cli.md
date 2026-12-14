@@ -3371,7 +3371,7 @@ Options:
 
 #### splinter release export
 
-Write an adapter release as a directory plain brain serves without Splinter (`brain serve --checkpoint BASE --serve-adapters DIR`): the adapter checked against the release, its manifest for `--adapter-manifest`, the release's manifest and evaluation report, and a card
+Write an adapter release as a directory plain brain serves without Splinter (`brain serve --checkpoint BASE --serve-adapters DIR`): the adapter checked against the release, its manifest for `--adapter-manifest`, the release's manifest and evaluation report, and a card. With `--gguf TIER`, the release as one quantized GGUF instead: merged into its base by brain, the merge exported by brain's export job, the file checked against brain's digest, and `exported.json` relating it to the release, candidate and merge
 
 ```text
 splinter release export [OPTIONS] --out <DIR> <RELEASE>
@@ -3383,7 +3383,8 @@ Arguments:
 
 Options:
 
-- `--out <DIR>` (required): A new or empty directory to write into; one already holding this release's whole export is left as it is.
+- `--out <DIR>` (required): A new or empty directory to write into; one already holding this release's whole export is left as it is, and one holding an interrupted GGUF export of it carries it on.
+- `--gguf <TIER>`: Export a quantized GGUF at this tier (`Q8_0`, `Q4_0`, `Q4_1`, `Q5_0`, `Q5_1`, `Q2_K`, `Q3_K`, `Q4_K`, `Q5_K`, `Q6_K`, `Q8_K`, as brain's export takes them)
 
 #### splinter release merge
 

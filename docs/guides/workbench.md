@@ -459,6 +459,8 @@ offers none, saying it is released by a promotion first.
 - `:release-export DIR` writes its adapter as a directory plain brain serves without Splinter, as `splinter release
   export` does (the adapter verified against its digest, its record and evaluations beside it).
 - `:release-merge DIR` folds it into its base through brain's merge job, as `splinter release merge` does.
+- `:release-gguf TIER DIR` writes it as one quantized GGUF through brain's merge and export jobs, as
+  `splinter release export --gguf TIER` does.
 - `:publish REPO [public] [license=SPDX] [token=FILE] [hub=URL]` publishes it to a model repository as `splinter
   publish model` does, private unless `public`. A public publication is first checked as it would be sent and
   shown for a yes: the licence (named, else the base's own from its model metadata), the data's terms, the files
@@ -853,7 +855,7 @@ moved since. `--no-mouse` leaves the mouse to the terminal.
 vim`, `:new` (the new-run form), `:task` (the new-task form), `:import` (the import form), `:config` (the project's configuration), a view's name (`:capabilities`, `:tasks`, `:runs`, `:trials`, `:conversation`, `:events`,
 `:training`, `:overview`, `:evaluations`, `:models`, `:jobs`, `:datasets`), `:dataset [FILE]`, `:snapshots
 [ID]`, `:snapshot-export ID DIR`, `:record ID SPLIT LINE` (the [dataset builder](#the-dataset-builder)),
-`:release-export DIR`, `:release-merge DIR`, `:publish REPO`, `:rollback ALIAS` ([releasing](#releasing-from-the-models-view)), `:back`,
+`:release-export DIR`, `:release-merge DIR`, `:release-gguf TIER DIR`, `:publish REPO`, `:rollback ALIAS` ([releasing](#releasing-from-the-models-view)), `:back`,
 `:forward`, `:raw`, `:axis`, `:help`, `:q`.
 
 A line of several words whose first is no command is a sentence, read as

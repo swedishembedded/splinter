@@ -12,7 +12,9 @@ Splinter has no in-process fallback, and a concurrency gap is fixed in brain.
 Done: generation, training (`sft`, `policy_gradient`, `dpo`, `full_train`,
 `merge`), a run checked before it is queued (`train` with `validate_only`),
 dataset checks (`check_dataset` with per-record counts, and each record
-rendered by its chat template with the per-token loss mask), scoring
+rendered by its chat template with the per-token loss mask), a checkpoint
+exported as a quantized GGUF (`export`, `splinter release export --gguf`),
+scoring
 (`/v1/run`), embeddings, speech (`/v1/audio/*`), the device inventory
 (`/v1/devices`) and toy checkpoints all go through a served brain, either
 given (`--brain-endpoint`) or started and owned by Splinter (`ManagedBrain`).
@@ -35,9 +37,3 @@ Nothing is open for the release.
 - `/v1/audio/speech` `seed` and reference voice (a speaker profile's voice);
   defaults of the `policy_gradient` params in `GET /v1/capabilities`; which
   stored chat model fits which card at which context (brain gaps).
-- A model export job (brain gap): `brain quantize SRC` writes a quantized
-  GGUF of a checkpoint from the command line only; `/v1/jobs` has `merge`
-  (wired: `splinter release merge`) but no export or quantize action that
-  takes a checkpoint by digest and returns the file with its digest and
-  format. Splinter's side is the merged checkpoint and its `merged.json`;
-  an export action is called on it once brain offers one.

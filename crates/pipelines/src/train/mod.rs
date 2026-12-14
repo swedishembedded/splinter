@@ -51,6 +51,7 @@
 //! it close to what came before, and the gate's retention check measures
 //! whether it did.
 
+mod brain;
 mod candidate;
 mod full;
 mod identified;
@@ -67,6 +68,7 @@ pub mod sizing;
 mod supervised;
 mod tuning;
 
+pub use brain::BrainTrainer;
 pub use candidate::{
     adopt_candidate, adopt_checkpoint, candidate_count, candidate_ids, candidate_record,
     load_candidate, Candidate, Checkpoint,
@@ -100,6 +102,7 @@ use splinter_core::digest::Digest;
 use splinter_core::training::{Regime, ReplaySample, ReplaySource};
 use splinter_data::{select_replay, Format, Fraction, Objective, ReplayPolicy, StoredDataset};
 use splinter_model::policy_gradient::TrainedPolicyGradient;
+use splinter_model::served_train::{ExportedGguf, GgufExport};
 use splinter_model::train::{Trained, TrainedFeedback, TrainedPreference};
 use splinter_model::PolicyError;
 
@@ -337,72 +340,22 @@ pub trait Trainer {
             "this trainer trains adapters only: it cannot merge one into a base".into(),
         ))
     }
-}
 
-/// Trains with brain's LoRA fine-tunes: chat fine-tuning for the
-/// supervised regime, preference fine-tuning for DPO.
-#[derive(Clone, Copy, Debug, Default)]
-pub struct BrainTrainer;
-
-impl Trainer for BrainTrainer {
-    fn holds_out_by_group(&self) -> bool {
-        true
-    }
-
-    fn train(
+    /// Writes the checkpoint `request` names as a quantized GGUF, fetched
+    /// to `out` verified by digest; the job is recorded in `work_dir`, so an
+    /// export carried on there is never asked for twice. A trainer that
+    /// converts no checkpoint refuses.
+    fn export_gguf(
         &self,
-        ctx: &Context,
-        plan: &TrainPlan,
-        cancel: &CancelToken,
-    ) -> Result<Trained, OrchestratorError> {
-        supervised::train(ctx, plan, cancel)
-    }
-
-    fn train_preference(
-        &self,
-        ctx: &Context,
-        plan: &TrainPlan,
-        cancel: &CancelToken,
-    ) -> Result<TrainedPreference, OrchestratorError> {
-        pairs::train_preference(ctx, plan, cancel)
-    }
-
-    fn train_feedback(
-        &self,
-        ctx: &Context,
-        plan: &TrainPlan,
-        cancel: &CancelToken,
-    ) -> Result<TrainedFeedback, OrchestratorError> {
-        pairs::train_feedback(ctx, plan, cancel)
-    }
-
-    fn train_policy_gradient(
-        &self,
-        ctx: &Context,
-        plan: &TrainPlan,
-        cancel: &CancelToken,
-    ) -> Result<TrainedPolicyGradient, OrchestratorError> {
-        policy_gradient::train(ctx, plan, cancel)
-    }
-
-    fn train_full(
-        &self,
-        ctx: &Context,
-        plan: &TrainPlan,
-        cancel: &CancelToken,
-    ) -> Result<ModelCheckpoint, OrchestratorError> {
-        full::train_full(ctx, plan, cancel)
-    }
-
-    fn merge(
-        &self,
-        ctx: &Context,
-        base: &Path,
-        adapter: &Path,
-        out_dir: &Path,
-        cancel: &CancelToken,
-    ) -> Result<ModelCheckpoint, OrchestratorError> {
-        full::merge_into(ctx, base, adapter, out_dir, cancel)
+        _ctx: &Context,
+        _request: &GgufExport,
+        _work_dir: &Path,
+        _out: &Path,
+        _cancel: &CancelToken,
+    ) -> Result<ExportedGguf, OrchestratorError> {
+        Err(OrchestratorError::Refused(
+            "this trainer converts no checkpoint: a GGUF is brain's export".into(),
+        ))
     }
 }
 

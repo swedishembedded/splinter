@@ -458,6 +458,12 @@ fn a_release_is_published_to_a_model_repository_public_only_when_approved() {
         panic!("release export");
     };
     assert_eq!(release, "default");
+    let Command::Release(ReleaseCommand::Export { gguf, .. }) = command(&[
+        "release", "export", "default", "--out", "dir", "--gguf", "Q4_K",
+    ]) else {
+        panic!("release export --gguf");
+    };
+    assert_eq!(gguf.as_deref(), Some("Q4_K"));
     assert!(matches!(
         command(&["rollback", "default", "--to", "abc", "--yes"]),
         Command::Rollback {

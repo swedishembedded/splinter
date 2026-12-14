@@ -375,8 +375,13 @@ In order; each is usable on its own and ends in its acceptance.
   through brain's `merge` job, the weights checked against brain's digest
   and related to the release and candidate (`merged.json`); `rollback
   --to`, the artifact verified, moving on approval with the history kept
-  (`splinter-pipelines/it/release_tools`). Brain requirement: a model export
-  (quantize) job over `/v1/jobs` (`api-only-brain.md`). `splinter publish
+  (`splinter-pipelines/it/release_tools`); `splinter release export --gguf
+  TIER` (`release::gguf`): the release merged by brain, the merge written
+  as a quantized GGUF by brain's `export` job, fetched and checked against
+  brain's digest, related to release, candidate and merge
+  (`exported.json`), an interrupted export carried on without merging or
+  exporting twice (`release_tools`, `release_faults`,
+  `splinter-model/served_train_jobs` against the stand-in brain). `splinter publish
   model`: a release in a Hugging Face model repository, private by default,
   terms, secrets and item-level material checked, a card from the recorded
   evidence, public only on approval with a licence
@@ -389,11 +394,15 @@ In order; each is usable on its own and ends in its acceptance.
   (`splinter_model::licence`) and recorded with the release
   (`provenance.base_license`); public publication needs `--license` only
   when the base states none (`hub_model`). The Models view's release
-  actions (`control::releases`): export, merge, publication (public ones
+  actions (`control::releases`): export, merge, a GGUF export
+  (`:release-gguf TIER DIR`), publication (public ones
   planned by `hub::plan_model_publication` and confirmed against the
   drawn identity) and rollback (confirmed against the alias's release)
   on `RUN#STAGE` or a stored id (`splinter-app` spec `releases`, the
-  `tui_journey` export journey on the demo). What remains: serving an
+  `tui_journey` export journey on the demo). What remains: a GGUF export
+  against a started brain on the toy base, beside the store's release in
+  `splinter-pipelines/methods/release` (verified with the stand-in brain);
+  serving an
   exported factory-run adapter on brain in a test (the store's release is
   shown serving in `splinter-pipelines/methods/release`; a factory run on
   the CPU toy base is not in the test kit). The Models view's candidate

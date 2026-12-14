@@ -35,16 +35,25 @@ pub enum ReleaseCommand {
     /// Splinter (`brain serve --checkpoint BASE --serve-adapters DIR`): the
     /// adapter checked against the release, its manifest for
     /// `--adapter-manifest`, the release's manifest and evaluation report,
-    /// and a card.
+    /// and a card. With `--gguf TIER`, the release as one quantized GGUF
+    /// instead: merged into its base by brain, the merge exported by brain's
+    /// export job, the file checked against brain's digest, and
+    /// `exported.json` relating it to the release, candidate and merge.
     Export {
         /// The release: an alias, its id, or a unique prefix of its digits;
         /// or a run directory (its champion's release), or `RUN#STAGE`.
         #[arg(value_name = "RELEASE")]
         release: String,
         /// A new or empty directory to write into; one already holding this
-        /// release's whole export is left as it is.
+        /// release's whole export is left as it is, and one holding an
+        /// interrupted GGUF export of it carries it on.
         #[arg(long, required = true, value_name = "DIR")]
         out: PathBuf,
+        /// Export a quantized GGUF at this tier (`Q8_0`, `Q4_0`, `Q4_1`,
+        /// `Q5_0`, `Q5_1`, `Q2_K`, `Q3_K`, `Q4_K`, `Q5_K`, `Q6_K`, `Q8_K`, as
+        /// brain's export takes them).
+        #[arg(long, value_name = "TIER")]
+        gguf: Option<String>,
     },
     /// Fold an adapter release into its base through brain's merge job; the
     /// merged checkpoint's weights are checked against the digest brain

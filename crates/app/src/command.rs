@@ -86,6 +86,13 @@ pub enum ReleaseCmd {
     Export(String),
     /// `release-merge DIR`.
     Merge(String),
+    /// `release-gguf TIER DIR`.
+    Gguf {
+        /// The quantized tier.
+        tier: String,
+        /// A new directory inside the project.
+        out: String,
+    },
     /// `publish REPO [public] [license=SPDX] [token=FILE] [hub=URL]`.
     Publish {
         /// The model repository.
@@ -137,7 +144,7 @@ fn publish(rest: &str) -> Result<ReleaseCmd, String> {
 }
 
 /// What every command is called, for the error that lists them.
-const NAMES: &str = "q, quit, help, new, task, config, view NAME, a view's name, sort COLUMN [asc|desc], filter [EXPR], search TEXT, save NAME, saved [NAME], compute, loop DIR, study STUDY DIR, probe RUN, accept-routine, batch, steer TEXT, correct TEACHER INSTRUCTION SCHEMA, dataset [FILE], snapshots [ID], snapshot-export ID DIR, record ID SPLIT LINE, release-export DIR, release-merge DIR, publish REPO [public] [license=SPDX] [token=FILE] [hub=URL], rollback ALIAS, back, forward, raw, axis";
+const NAMES: &str = "q, quit, help, new, task, config, view NAME, a view's name, sort COLUMN [asc|desc], filter [EXPR], search TEXT, save NAME, saved [NAME], compute, loop DIR, study STUDY DIR, probe RUN, accept-routine, batch, steer TEXT, correct TEACHER INSTRUCTION SCHEMA, dataset [FILE], snapshots [ID], snapshot-export ID DIR, record ID SPLIT LINE, release-export DIR, release-merge DIR, release-gguf TIER DIR, publish REPO [public] [license=SPDX] [token=FILE] [hub=URL], rollback ALIAS, back, forward, raw, axis";
 
 /// `line` (without the `:`) as a command.
 ///
@@ -201,6 +208,19 @@ pub fn parse(line: &str) -> Result<Command, String> {
         "release-export" | "release-merge" => {
             return Err(format!("{name} DIR: a new directory inside the project"))
         }
+        "release-gguf" => match rest.split_whitespace().collect::<Vec<_>>().as_slice() {
+            [tier, out] => Command::Release(ReleaseCmd::Gguf {
+                tier: (*tier).to_owned(),
+                out: (*out).to_owned(),
+            }),
+            _ => {
+                return Err(
+                    "release-gguf TIER DIR: the quantized tier (Q8_0, Q4_K, ...) and a new \
+                     directory inside the project"
+                        .into(),
+                )
+            }
+        },
         "publish" => Command::Release(publish(rest)?),
         "rollback" if !rest.is_empty() && !rest.contains(' ') => {
             Command::Release(ReleaseCmd::Rollback {

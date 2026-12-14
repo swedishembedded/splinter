@@ -17,18 +17,22 @@
 //! * After a merge is killed, a record beside it is whole and its weights
 //!   hash to the digest it names; a retry completes; a merge already
 //!   recorded is answered from its record without asking the trainer again.
+//! * After a GGUF export is killed, a record in its directory is whole and
+//!   its file hashes to the digest it names; a retry completes, merging
+//!   again only when no merge was recorded, and a recorded export is
+//!   answered from its record without asking the trainer again.
 
 #![allow(clippy::unwrap_used)]
 
 use std::mem::ManuallyDrop;
 use std::path::{Path, PathBuf};
 use std::process::Command;
-use std::sync::Mutex;
 
 use serde_json::Value;
 use splinter_agent::CancelToken;
 use splinter_core::digest::Digest;
 use splinter_core::release::ReleaseId;
+use splinter_pipelines::release::gguf::{export_gguf, EXPORTED_FILE, MERGE_DIR};
 use splinter_pipelines::release::merge::{merge, MERGED_FILE};
 use splinter_pipelines::release::standalone::{
     export_adapter, ADAPTER_FILE, ADAPTER_MANIFEST_FILE, EVALUATION_FILE, RELEASE_FILE,
@@ -43,6 +47,8 @@ const SCRATCH_ARG: &str = "release-faults-scratch=";
 const OP_ARG: &str = "release-faults-op=";
 const OUT_ARG: &str = "release-faults-out=";
 const AT_ARG: &str = "release-faults-at=";
+/// The tier the GGUF exports are written at.
+const TIER: &str = "Q4_K";
 /// What the recording child writes the crash points it passed to.
 const POINTS: &str = "points.txt";
 
@@ -71,6 +77,9 @@ fn probe() {
         "export" => {
             export_adapter(&ctx, ALIAS, &out).unwrap();
         }
+        "gguf" => {
+            export_gguf(&ctx, &honest(), ALIAS, TIER, &out, &CancelToken::default()).unwrap();
+        }
         _ => {
             merge(&ctx, &honest(), ALIAS, &out, &CancelToken::default()).unwrap();
         }
@@ -82,10 +91,7 @@ fn probe() {
 }
 
 fn honest() -> Merging {
-    Merging {
-        honest: true,
-        asked: Mutex::new(Vec::new()),
-    }
+    Merging::new(true)
 }
 
 /// The child run of `op` into `out`: its exit code and stderr.
@@ -245,6 +251,48 @@ fn a_merge_killed_at_any_step_completes_on_retry_and_a_recorded_one_is_not_merge
             trainer.asked.lock().unwrap().len(),
             asked,
             "{crash}: a recorded merge is not merged again"
+        );
+    }
+}
+
+#[test]
+fn a_gguf_export_killed_at_any_step_completes_on_retry_and_a_recorded_one_is_not_asked_again() {
+    let scratch = Scratch::new("release-gguf-faults");
+    let ctx = context(&scratch);
+    let [_, _, third] = lineage(&ctx);
+    for (at, name) in crash_points(&scratch, "gguf", "release ") {
+        let crash = format!("crash point {at} ({name})");
+        let out = scratch.0.join(format!("ggufs/{at}"));
+        let (code, stderr) = child(&scratch, "gguf", &out, &at.to_string());
+        assert_eq!(code, Some(injection::CRASHED), "{crash}: {stderr}");
+
+        let recorded = out.join(EXPORTED_FILE);
+        let committed = recorded.is_file();
+        if committed {
+            let record = json(&recorded);
+            let file = PathBuf::from(record["file"].as_str().unwrap());
+            let digest = Digest::of(&std::fs::read(&file).unwrap());
+            assert_eq!(record["artifact_digest"], digest.as_str(), "{crash}");
+        }
+        let merge_recorded = out.join(MERGE_DIR).join(MERGED_FILE).is_file();
+        let trainer = honest();
+        let exported = export_gguf(&ctx, &trainer, ALIAS, TIER, &out, &CancelToken::default())
+            .unwrap_or_else(|e| panic!("{crash}: the retry: {e}"));
+        assert_eq!(exported.release, third.to_string(), "{crash}");
+        assert_eq!(
+            Digest::of(&std::fs::read(&exported.file).unwrap()),
+            exported.artifact_digest,
+            "{crash}"
+        );
+        assert_eq!(
+            trainer.asked.lock().unwrap().len(),
+            usize::from(!merge_recorded),
+            "{crash}: a recorded merge is not merged again"
+        );
+        assert_eq!(
+            trainer.exported.lock().unwrap().len(),
+            usize::from(!committed),
+            "{crash}: a recorded export is not exported again"
         );
     }
 }

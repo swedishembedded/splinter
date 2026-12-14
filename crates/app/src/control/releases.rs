@@ -10,7 +10,8 @@
 //! The Models view's release actions, through the SDK's release tools: an
 //! adapter exported as a directory plain brain serves
 //! (`release::standalone::export_adapter`), merged into its base through
-//! brain (`release::merge::merge`), published to a model repository
+//! brain (`release::merge::merge`), written as one quantized GGUF of that
+//! merge by brain's export job (`release::gguf::export_gguf`), published to a model repository
 //! (`hub::publish_model`, private unless approved public) and an alias
 //! rolled back (`release::rollback`). A run's promoted release is named
 //! `RUN#STAGE`, a stored one by its id. A public publication and a rollback
@@ -41,6 +42,15 @@ pub enum ReleaseAsk {
     Merge {
         /// The release.
         release: String,
+        /// A new directory inside the project.
+        out: String,
+    },
+    /// The release merged and written as one quantized GGUF through brain.
+    Gguf {
+        /// The release.
+        release: String,
+        /// The quantized tier (`Q8_0`, `Q4_K`, ...).
+        tier: String,
         /// A new directory inside the project.
         out: String,
     },
@@ -82,6 +92,9 @@ impl ReleaseAsk {
         match self {
             ReleaseAsk::Export { release, out } => format!("exporting {release} into {out}"),
             ReleaseAsk::Merge { release, out } => format!("merging {release} into {out}"),
+            ReleaseAsk::Gguf { release, tier, out } => {
+                format!("exporting {release} as a {tier} GGUF into {out}")
+            }
             ReleaseAsk::Publish { release, repo, .. } => format!("publishing {release} to {repo}"),
             ReleaseAsk::Rollback { alias, .. } => format!("rolling {alias} back"),
         }
@@ -97,6 +110,9 @@ impl ReleaseAsk {
             ReleaseAsk::Merge { release, out } => {
                 format!("`splinter release merge '{release}' --out {out}` merges it")
             }
+            ReleaseAsk::Gguf { release, tier, out } => format!(
+                "`splinter release export '{release}' --out {out} --gguf {tier}` exports it"
+            ),
             ReleaseAsk::Publish { release, repo, .. } => {
                 format!("`splinter publish model '{release}' --repo {repo}` publishes it")
             }
@@ -148,6 +164,26 @@ pub(super) fn perform(
                 merged.base_model,
                 merged.weights.display(),
                 merged.weights_digest
+            ))))
+        }
+        ReleaseAsk::Gguf { release, tier, .. } => {
+            let dir = out.ok_or("an export names a directory")?;
+            let done = release::gguf::export_gguf(
+                &ctx,
+                splinter.trainer(),
+                release,
+                tier,
+                &dir,
+                &splinter_sdk::agent::CancelToken::new(),
+            )
+            .map_err(text)?;
+            Ok(Outcome::Done(clean_line(&format!(
+                "exported {} as {} through brain: {} bytes ({}), its merge into {} recorded beside it",
+                done.release,
+                done.file.strip_prefix(root).unwrap_or(&done.file).display(),
+                done.bytes,
+                done.artifact_digest,
+                done.base_model
             ))))
         }
         ReleaseAsk::Publish {
