@@ -30,7 +30,7 @@ use splinter_sdk::project::ControllerCommand;
 use splinter_sdk::review::Decision;
 use splinter_sdk::Splinter;
 
-use crate::model::RunId;
+use crate::model::{RunId, TrialKey};
 
 /// What the workbench acts on the project with: a handle whose working
 /// directory is the project and whose configuration is this machine's, and
@@ -123,6 +123,15 @@ pub enum Request {
     /// `jobs retry`: every failed or lost job its retry policy allows
     /// another attempt.
     Retry,
+    /// A trial rejected and so excluded from every later dataset that
+    /// reads the project's review file: the rejection names its trace
+    /// (`splinter derive exclude`).
+    Exclude {
+        /// The trial.
+        trial: TrialKey,
+        /// Why; may be empty.
+        reason: String,
+    },
     /// A decision appended to the project's review file.
     Review {
         /// The run it concerns.
@@ -153,6 +162,7 @@ impl Request {
             Request::Export { run, out } => format!("exporting {} to {out}", run.0),
             Request::Retry => "retrying the failed jobs".into(),
             Request::Review { target, .. } => format!("recording a decision on {target}"),
+            Request::Exclude { trial, .. } => format!("excluding {}", trial.label()),
         }
     }
 }

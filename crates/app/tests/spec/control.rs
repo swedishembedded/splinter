@@ -309,7 +309,7 @@ fn a_trials_actions_are_enabled_by_its_stage_as_the_run_lists_it() {
 }
 
 #[test]
-fn review_decisions_name_the_trial_or_its_task_and_a_note_is_typed() {
+fn a_rejected_trial_is_excluded_a_task_is_reviewed_and_a_note_is_typed() {
     let mut s = on_trials(false, false, Verdict::Complete);
     let trial = match s.selected(Pane::Trials) {
         Some(RowId::Trial(key)) => key,
@@ -329,11 +329,9 @@ fn review_decisions_name_the_trial_or_its_task_and_a_note_is_typed() {
     assert_eq!(
         requests(&s, before),
         [
-            Request::Review {
-                run: run_id(),
-                target: target.clone(),
-                decision: Decision::Rejected,
-                note: String::new(),
+            Request::Exclude {
+                trial: trial.clone(),
+                reason: String::new(),
             },
             Request::Review {
                 run: run_id(),

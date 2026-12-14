@@ -14,14 +14,17 @@ use std::path::{Component, Path, PathBuf};
 use std::sync::Arc;
 
 use splinter_sdk::factory::bindings::Bindings;
-use splinter_sdk::factory::{binding_form, builtins, resolve_recipe, resolve_run, run, stdlib};
+use splinter_sdk::factory::{
+    binding_form, builtins, derive, resolve_recipe, resolve_run, run, stdlib,
+};
 use splinter_sdk::factory::{plan::ExpandedStage, SetupError};
 use splinter_sdk::project::{self, ControllerCommand, Detached, Project};
+use splinter_sdk::query;
 use splinter_sdk::review::{self, Review, PROJECT_REVIEWS};
 use splinter_sdk::{Config, Error, Splinter};
 
 use super::{Launch, Outcome, ProjectControl, RecipeEntry, Request};
-use crate::model::RunId;
+use crate::model::{RunId, TrialKey};
 use crate::sanitize::{clean, clean_line};
 
 /// Where the project keeps its recipes.
@@ -332,6 +335,39 @@ impl SdkControl {
         )))
     }
 
+    /// Rejects `trial` naming its trace, so every later dataset that reads
+    /// the project's review file leaves it out.
+    fn exclude(&self, trial: &TrialKey, reason: &str) -> Result<Outcome, String> {
+        let dir = self.dir(&trial.run);
+        // The slot as the run names it holds the pass, which the key does
+        // not: the trial is found among its task's.
+        let filter: query::TrialFilter = format!("task={}", trial.task)
+            .parse()
+            .map_err(|e: query::FilterError| e.to_string())?;
+        let page = query::Page::new(0, query::MAX_PAGE_SIZE).map_err(|e| e.to_string())?;
+        let slot = query::trials(&dir, &trial.stage, page, &filter)
+            .map_err(|e| e.to_string())?
+            .items
+            .into_iter()
+            .map(|t| t.trial)
+            .find(|t| t.slot.slot == trial.slot && t.attempt == trial.attempt)
+            .map(|t| t.slot.to_string())
+            .ok_or_else(|| format!("no trial {} in {}", trial.label(), trial.stage))?;
+        let excluded = derive::exclude(
+            self.root(),
+            &dir,
+            &trial.stage,
+            &slot,
+            reason,
+            &self.config().jobs.owner,
+        )
+        .map_err(|e| e.to_string())?;
+        Ok(Outcome::Done(format!(
+            "rejected {}; later datasets leave it out ({PROJECT_REVIEWS})",
+            clean_line(&excluded.target)
+        )))
+    }
+
     fn act(&self, request: &Request) -> Result<Outcome, String> {
         let text = |e: Error| e.to_string();
         Ok(match request {
@@ -391,6 +427,7 @@ impl SdkControl {
                 decision,
                 note,
             } => self.review(run, target, *decision, note)?,
+            Request::Exclude { trial, reason } => self.exclude(trial, reason)?,
         })
     }
 }

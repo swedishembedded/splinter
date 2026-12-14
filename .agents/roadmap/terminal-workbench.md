@@ -399,6 +399,10 @@ workbench's own clipboard (`crates/app/tests/spec/editor.rs`, the form's hit
 regions in `crates/tui/tests/render.rs`). Nothing reaches the system
 clipboard: the terminal layer writes no OSC 52 sequence, and the workbench
 spawns no program to copy.
+Rejecting a trial in the workbench is `derive::exclude` (a rejection naming
+its trace, which `dataset.project`'s `reviews:` honours), task and record
+decisions the shared review writer (`crates/app/tests/spec/reviews.rs`,
+`crates/app/tests/spec/control.rs`).
 
 Decisions:
 

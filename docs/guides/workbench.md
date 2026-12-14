@@ -120,6 +120,7 @@ command that takes it.
 | Verify | a run | `splinter verify RUN`, the result shown whole |
 | Export | a run | asks first, then `splinter export RUN --out exports/NAME.tar.zst` |
 | Retry | a failed stage, a failed or lost job | the stage's run resumed; `splinter jobs retry` for the jobs |
+| Reject | a trial | `splinter derive exclude RUN --stage STAGE --slot SLOT`: a rejection naming the trial's trace, so every later dataset that reads `reviews/decisions.jsonl` leaves it out |
 | Approve, reject, note | a trial, its task, a dataset record | a `splinter.review/v1` line appended to `reviews/decisions.jsonl` |
 | Play | a trial of an interactive stage | the terminal handed to `splinter play RUN --stage STAGE --task TASK --no-run`, taken back when the session ends, then the run resumed as a detached job |
 

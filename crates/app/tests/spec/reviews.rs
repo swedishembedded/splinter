@@ -198,3 +198,43 @@ fn decisions_in_the_review_file_appear_on_the_trials_tasks_and_records_they_conc
     assert_eq!(kept.len(), 1);
     assert_eq!(kept[0].line, 0);
 }
+
+#[test]
+fn a_trial_rejected_in_the_workbench_is_excluded_by_its_trace_from_later_datasets() {
+    use splinter_app::control::{Outcome, Request};
+
+    let dir = tempfile::tempdir().unwrap();
+    let project = demo::build(dir.path()).unwrap();
+    let source = RunDirectories::discover(&project.root);
+    let run = RunId(demo::RUN.into());
+    let trial = source
+        .trials(&run, "local")
+        .unwrap()
+        .into_iter()
+        .find(|t| t.has_trace)
+        .unwrap();
+    let base = splinter_sdk::Config::from_vars(|_| None, &project.root.join(".home"));
+    let control = demo::control(&project.root, &base, None).unwrap();
+    let outcome = control.perform(&Request::Exclude {
+        trial: trial.key.clone(),
+        reason: "edits the wrong file".into(),
+    });
+    assert!(matches!(outcome, Outcome::Done(_)), "{outcome:?}");
+
+    // The line names the trial's trace, as dataset.project's reviews read it.
+    let lines = splinter_sdk::review::decisions(&project.root.join(PROJECT_REVIEWS));
+    assert_eq!(lines.len(), 1, "{lines:?}");
+    assert_eq!(lines[0]["decision"], "rejected");
+    assert!(
+        lines[0]["trace"].as_str().is_some_and(|t| !t.is_empty()),
+        "{lines:?}"
+    );
+    let shown = source
+        .trials(&run, "local")
+        .unwrap()
+        .into_iter()
+        .find(|t| t.key == trial.key)
+        .unwrap();
+    assert_eq!(shown.standing(), Some(Decision::Rejected));
+    assert_eq!(shown.reviews[0].note, "edits the wrong file");
+}

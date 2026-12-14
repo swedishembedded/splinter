@@ -359,6 +359,16 @@ fn review(
     let Some(target) = target(state, model, task) else {
         return;
     };
+    // A rejected trial is excluded from later datasets by its trace.
+    if let (MenuAction::Reject, Pane::Trials, Some(RowId::Trial(trial))) =
+        (action, state.focus, state.pane(state.focus).selected)
+    {
+        effects.push(Effect::Control(Request::Exclude {
+            trial,
+            reason: String::new(),
+        }));
+        return;
+    }
     let decision = match action {
         MenuAction::Approve | MenuAction::ApproveTask => Decision::Approved,
         MenuAction::Reject | MenuAction::RejectTask => Decision::Rejected,
