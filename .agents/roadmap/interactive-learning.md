@@ -413,7 +413,23 @@ In order; each is usable on its own and ends in its acceptance.
     records stay unfinished with nothing serving their sessions (the SDK
     lists them gone with why), and a resume attempts each lost slot once
     and completes. No defect found.
-  Remaining: container loss on a persistent volume (hardware).
+  - Workbench termination mid-edit (`splinter/it/tui_faults`, the real
+    binary on a pseudo-terminal SIGKILLed with the configuration form
+    edited and with the new-task form filled in, neither saved): the
+    project's files are byte for byte the committed ones (the task
+    committed before, its revision and snapshot records), and reopened the
+    workbench lists the committed task, holds no form and quits cleanly.
+    Draft semantics: an open form, with its undo, is held in the
+    workbench's memory and is lost with it; nothing of it reaches the
+    project until saved. A message disposition or note is an append-only
+    event in `annotations/messages.jsonl` from the moment it is applied
+    (CLI, or a Curation verdict accepted), so everything applied before a
+    kill is kept and a derived trajectory exists only once committed
+    (written whole and renamed). No defect found.
+  Remaining: container loss on a persistent volume (hardware); the
+  workbench's message editor once it exists (its drafts then need the
+  same test); a process-level kill of a brain job's own process (the
+  stand-in brain's outage covers the client's side only).
 
 ## Needs a GPU run or hardware
 
