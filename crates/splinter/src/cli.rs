@@ -62,8 +62,9 @@ pub enum Command {
     /// Show the policy in use, recent runs and what the stores hold; with a
     /// factory run directory, the run's stages and slots.
     Status(RunStatusArgs),
-    /// Write a template, a task repository that works as written, into a
-    /// directory; writes over no file.
+    /// Write an empty project into a directory, or with --template a
+    /// template, a task repository that works as written; writes over no
+    /// file.
     Init(InitArgs),
     /// List the templates `init` writes.
     Templates,

@@ -22,6 +22,20 @@ splinter verify runs/vim-hosted-sft
 splinter report runs/vim-hosted-sft
 ```
 
+## Starting from an empty project
+
+`splinter init DIR` writes an empty project into a directory: its `splinter.yaml`, the task
+collection its tasks join (`collections/tasks.yaml`, over `tasks/`), the environment they run in
+(`environments/default.yaml` and the Dockerfile of its image), and the empty `capabilities/` and
+`tasks/` directories. It writes no recipe: a task is added, checked and run without one (see
+[Tasks](../reference/tasks.md#project-tasks)). Like a template, it writes over no file. `splinter`
+alone opens the workbench there.
+
+```sh
+splinter init my-project
+cd my-project && splinter project status
+```
+
 ## Starting from a template
 
 `splinter templates` lists the task repositories Splinter can write as a

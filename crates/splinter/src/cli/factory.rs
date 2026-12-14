@@ -173,9 +173,12 @@ pub struct PlanArgs {
 /// `init`.
 #[derive(Debug, Args)]
 pub struct InitArgs {
-    /// The template (`splinter templates` lists them).
+    /// The template (`splinter templates` lists them); without one, an
+    /// empty project: its `splinter.yaml`, the task collection and the
+    /// environment a first task needs, and the `capabilities/` and `tasks/`
+    /// directories.
     #[arg(long, value_name = "NAME")]
-    pub template: String,
+    pub template: Option<String>,
     /// The directory to write it into; created when missing.
     #[arg(value_name = "DIR", default_value = ".")]
     pub dir: PathBuf,

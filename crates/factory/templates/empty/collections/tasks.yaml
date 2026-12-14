@@ -1,0 +1,8 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright (c) 2026 Martin Schröder <info@swedishembedded.com>
+# Written by `splinter init`; yours to change.
+# The project's tasks: under tasks/, each a task written as one file (tasks/SPLIT/ID.yaml,
+# `splinter tasks new` writes one) or a Harbor task folder (tasks/SPLIT/ID/).
+schema: splinter.collection/v1
+name: tasks
+root: tasks

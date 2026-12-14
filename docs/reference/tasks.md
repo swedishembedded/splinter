@@ -10,6 +10,15 @@ makes them, `tasks list` and `tasks show` read them. The kinds a stage may ask f
 each is graded by; the checks themselves are described in
 [verification](../concepts/verification.md).
 
+## Project tasks
+
+A project's own tasks are the tasks of its collections (`collections/NAME.yaml`, `splinter.collection/v1`): under a
+collection's `root`, each directory holding a `task.toml` is a Harbor task folder and each `.yaml` file naming
+`splinter.task/v1` is a task written as one file, which is compiled into the Harbor task it stands for when it is pinned.
+A task's id is its path below the root (`train/001-first`), its split the first segment of the id, and its revision the
+digest of the Harbor task it is: the digest a run's lock pins, so a changed task is a new revision. An empty project
+(`splinter init DIR`) has one collection, `collections/tasks.yaml` over `tasks/`.
+
 ## Task kinds
 
 

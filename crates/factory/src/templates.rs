@@ -7,7 +7,8 @@
 // info@swedishembedded.com.
 
 //! Templates: task repositories that work as written, which `splinter init
-//! --template NAME DIR` writes.
+//! --template NAME DIR` writes, and the empty project `splinter init DIR`
+//! writes without one.
 //!
 //! Each template is the files of one: its recipes, the collection, tasks,
 //! environment and plans they name, and nothing a run would make. Every
@@ -22,6 +23,11 @@
 //! in the recipe. [`init`] writes a
 //! template into a directory and never writes over a file already there:
 //! it refuses, naming the files, before writing any.
+//!
+//! [`init_empty`] writes an empty project: its `splinter.yaml`, the task
+//! collection a first task joins and the environment it runs in, and the
+//! directories capabilities and tasks are written into. Nothing a run makes
+//! and no recipe: a task is run without one.
 
 use std::path::{Path, PathBuf};
 
@@ -116,6 +122,30 @@ const COMMON: &[TemplateFile] = &[
         include_str!("../templates/common/tasks/train/001-hello/tests/test.sh"),
     ),
 ];
+
+/// The files of an empty project.
+pub const EMPTY: &[TemplateFile] = &[
+    file(
+        "splinter.yaml",
+        include_str!("../templates/empty/splinter.yaml"),
+    ),
+    file(
+        "collections/tasks.yaml",
+        include_str!("../templates/empty/collections/tasks.yaml"),
+    ),
+    file(
+        "environments/default.yaml",
+        include_str!("../templates/empty/environments/default.yaml"),
+    ),
+    file(
+        "environments/Dockerfile",
+        include_str!("../templates/empty/environments/Dockerfile"),
+    ),
+];
+
+/// The directories an empty project holds before it holds anything: where
+/// capabilities (`capabilities/NAME.yaml`) and tasks are written.
+pub const EMPTY_DIRECTORIES: &[&str] = &["capabilities", "tasks"];
 
 /// Every template.
 pub const TEMPLATES: &[Template] = &[
@@ -368,7 +398,7 @@ pub enum InitError {
 
 impl Template {
     /// Every file the template writes, its shared ones first.
-    pub fn all_files(&self) -> impl Iterator<Item = &'static TemplateFile> {
+    pub fn all_files(&self) -> impl Iterator<Item = &'static TemplateFile> + Clone {
         let shared = self.shared;
         COMMON
             .iter()
@@ -398,35 +428,7 @@ pub fn init(name: &str, dir: &Path) -> Result<Vec<PathBuf>, InitError> {
             .collect::<Vec<_>>()
             .join(", "),
     })?;
-    let there: Vec<&str> = template
-        .all_files()
-        .filter(|f| dir.join(f.path).exists())
-        .map(|f| f.path)
-        .collect();
-    if !there.is_empty() {
-        return Err(InitError::Exists {
-            dir: dir.display().to_string(),
-            files: there.join(", "),
-        });
-    }
-    let mut written = Vec::new();
-    for file in template.all_files() {
-        let path = dir.join(file.path);
-        let fail = |source| InitError::Write {
-            path: path.display().to_string(),
-            source,
-        };
-        if let Some(parent) = path.parent() {
-            std::fs::create_dir_all(parent).map_err(fail)?;
-        }
-        std::fs::write(&path, file.text).map_err(fail)?;
-        if file.path.ends_with(".sh") {
-            use std::os::unix::fs::PermissionsExt;
-            std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o755))
-                .map_err(fail)?;
-        }
-        written.push(path);
-    }
+    let written = write_new(dir, template.all_files(), &[])?;
     if let Some(project) = template.repository {
         let commit = commit(&dir.join(project))?;
         for path in written
@@ -444,6 +446,64 @@ pub fn init(name: &str, dir: &Path) -> Result<Vec<PathBuf>, InitError> {
                 }
             })?;
         }
+    }
+    Ok(written)
+}
+
+/// Writes an empty project into `dir` (created when missing): the files of
+/// [`EMPTY`] and the directories of [`EMPTY_DIRECTORIES`]. Returns the files
+/// written.
+///
+/// # Errors
+/// A file it writes is already there (then nothing is written), or a file
+/// or directory cannot be written.
+pub fn init_empty(dir: &Path) -> Result<Vec<PathBuf>, InitError> {
+    write_new(dir, EMPTY.iter(), EMPTY_DIRECTORIES)
+}
+
+/// Writes `files` and makes `directories` under `dir`, refusing before
+/// writing anything when a file is already there. A verifier
+/// (`tests/*.sh`) is written executable.
+fn write_new<'f>(
+    dir: &Path,
+    files: impl Iterator<Item = &'f TemplateFile> + Clone,
+    directories: &[&str],
+) -> Result<Vec<PathBuf>, InitError> {
+    let there: Vec<&str> = files
+        .clone()
+        .filter(|f| dir.join(f.path).exists())
+        .map(|f| f.path)
+        .collect();
+    if !there.is_empty() {
+        return Err(InitError::Exists {
+            dir: dir.display().to_string(),
+            files: there.join(", "),
+        });
+    }
+    let mut written = Vec::new();
+    for file in files {
+        let path = dir.join(file.path);
+        let fail = |source| InitError::Write {
+            path: path.display().to_string(),
+            source,
+        };
+        if let Some(parent) = path.parent() {
+            std::fs::create_dir_all(parent).map_err(fail)?;
+        }
+        std::fs::write(&path, file.text).map_err(fail)?;
+        if file.path.ends_with(".sh") {
+            use std::os::unix::fs::PermissionsExt;
+            std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o755))
+                .map_err(fail)?;
+        }
+        written.push(path);
+    }
+    for directory in directories {
+        let path = dir.join(directory);
+        std::fs::create_dir_all(&path).map_err(|source| InitError::Write {
+            path: path.display().to_string(),
+            source,
+        })?;
     }
     Ok(written)
 }

@@ -116,13 +116,24 @@ impl Report for Templates {
 /// What `init` wrote.
 #[derive(Serialize)]
 struct Initialised {
-    template: String,
+    /// The template written; `None` for an empty project.
+    template: Option<String>,
     dir: PathBuf,
     files: Vec<PathBuf>,
 }
 
 impl Report for Initialised {
     fn human(&self) -> String {
+        let Some(template) = &self.template else {
+            return format!(
+                "{}: an empty project ({} files). From there:\n  \
+                 splinter tasks new train/001-first --instruction TEXT ...   add a task\n  \
+                 splinter tasks validate                                    check it\n  \
+                 splinter                                                   open the workbench\n",
+                self.dir.display(),
+                self.files.len()
+            );
+        };
         let recipes: Vec<String> = self
             .files
             .iter()
@@ -131,19 +142,22 @@ impl Report for Initialised {
             .map(|f| format!("  splinter validate {}\n", f.display()))
             .collect();
         format!(
-            "{}: wrote {} files of the {} template; its models are reached through the \
+            "{}: wrote {} files of the {template} template; its models are reached through the \
              connections of connections.yaml there or the machine's `splinter config`. \
              From there:\n{}",
             self.dir.display(),
             self.files.len(),
-            self.template,
             recipes.concat()
         )
     }
 }
 
 fn init(format: Format, args: &InitArgs) -> Result<Exit, Error> {
-    let files = templates::init(&args.template, &args.dir).map_err(refused)?;
+    let files = match &args.template {
+        Some(name) => templates::init(name, &args.dir),
+        None => splinter_sdk::project::init(&args.dir),
+    }
+    .map_err(refused)?;
     emit(
         format,
         &Initialised {

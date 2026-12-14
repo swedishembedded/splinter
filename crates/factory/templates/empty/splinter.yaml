@@ -1,0 +1,6 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright (c) 2026 Martin Schröder <info@swedishembedded.com>
+# Written by `splinter init`; yours to change.
+# A Splinter project: `splinter` opens the workbench here. Every setting is optional (runs,
+# state, job_attempt_root, bindings); without one, runs are found in this directory.
+schema: splinter.project/v1

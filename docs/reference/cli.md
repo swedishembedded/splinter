@@ -93,7 +93,7 @@ Every command takes these.
 - [splinter corrections](#splinter-corrections) - Continue the attempts that failed or got stuck of an existing experience set with a teacher, from the state the student actually reached, and keep the continuations the task's own hidden checks verify as an experience set a dataset can be built from
 - [splinter ask](#splinter-ask) - Answer a question with a model, closed-book unless --open-book
 - [splinter status](#splinter-status) - Show the policy in use, recent runs and what the stores hold
-- [splinter init](#splinter-init) - Write a template, a task repository that works as written, into a directory
+- [splinter init](#splinter-init) - Write an empty project into a directory, or with --template a template, a task repository that works as written
 - [splinter templates](#splinter-templates) - List the templates `init` writes
 - [splinter operator-sdk](#splinter-operator-sdk) - Print the operator SDK Splinter puts on every operator's import path (`import splinter_operator`), or write it into a directory, to run or test an operator outside Splinter
 - [splinter workflows](#splinter-workflows) - List the standard workflows a recipe instantiates as `std:NAME@VERSION`
@@ -283,7 +283,7 @@ Subcommands:
 - [`corrections`](#splinter-corrections) - Continue the attempts that failed or got stuck of an existing experience set with a teacher, from the state the student actually reached, and keep the continuations the task's own hidden checks verify as an experience set a dataset can be built from
 - [`ask`](#splinter-ask) - Answer a question with a model, closed-book unless --open-book
 - [`status`](#splinter-status) - Show the policy in use, recent runs and what the stores hold
-- [`init`](#splinter-init) - Write a template, a task repository that works as written, into a directory
+- [`init`](#splinter-init) - Write an empty project into a directory, or with --template a template, a task repository that works as written
 - [`templates`](#splinter-templates) - List the templates `init` writes
 - [`operator-sdk`](#splinter-operator-sdk) - Print the operator SDK Splinter puts on every operator's import path (`import splinter_operator`), or write it into a directory, to run or test an operator outside Splinter
 - [`workflows`](#splinter-workflows) - List the standard workflows a recipe instantiates as `std:NAME@VERSION`
@@ -393,10 +393,10 @@ Arguments:
 
 ### splinter init
 
-Write a template, a task repository that works as written, into a directory; writes over no file
+Write an empty project into a directory, or with --template a template, a task repository that works as written; writes over no file
 
 ```text
-splinter init [OPTIONS] --template <NAME> [DIR]
+splinter init [OPTIONS] [DIR]
 ```
 
 Arguments:
@@ -405,7 +405,7 @@ Arguments:
 
 Options:
 
-- `--template <NAME>` (required): The template (`splinter templates` lists them)
+- `--template <NAME>`: The template (`splinter templates` lists them); without one, an empty project: its `splinter.yaml`, the task collection and the environment a first task needs, and the `capabilities/` and `tasks/` directories.
 
 ### splinter templates
 

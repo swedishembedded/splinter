@@ -15,7 +15,8 @@
 //! a person (`changed`, `cancelled`, `attention`). [`recover`] restarts
 //! every resumable run's controller once and lists the rest with why.
 //! [`detach`] starts one run's controller as a job, [`fork`] and
-//! [`replicate`] a new run's that reuses another's products.
+//! [`replicate`] a new run's that reuses another's products. [`init`] writes
+//! an empty project.
 
 mod controller;
 mod fork;
@@ -149,6 +150,22 @@ pub fn snapshot(
         state,
         runs,
     })
+}
+
+pub use splinter_factory::templates::InitError;
+
+/// Writes an empty project into `dir` (created when missing) and returns the
+/// files written: its [`PROJECT_FILE`], the task collection `tasks/` holds
+/// (`collections/tasks.yaml`) and the environment its tasks run in
+/// (`environments/default.yaml` and its Dockerfile), with the empty
+/// `capabilities/` and `tasks/` directories. Bare `splinter` opens the
+/// workbench there.
+///
+/// # Errors
+/// A file it writes is already there (then nothing is written), or a file
+/// cannot be written.
+pub fn init(dir: &Path) -> Result<Vec<PathBuf>, InitError> {
+    splinter_factory::templates::init_empty(dir)
 }
 
 /// Whether `dir` is a task repository: it holds a project file or a
@@ -388,4 +405,21 @@ fn judge(
         "unfinished, and no controller runs it".into(),
         Some("`splinter project recover --apply` restarts its controller".into()),
     )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn an_empty_project_is_a_task_repository_whose_file_pins_nothing() {
+        let dir = tempfile::tempdir().unwrap();
+        let written = init(dir.path()).unwrap();
+        assert!(written.contains(&dir.path().join(PROJECT_FILE)));
+        assert!(is_task_repository(dir.path()));
+        let project = Project::load(dir.path()).unwrap();
+        assert_eq!(project.runs, [dir.path().to_path_buf()]);
+        assert_eq!((project.state, project.bindings), (None, None));
+        assert!(matches!(init(dir.path()), Err(InitError::Exists { .. })));
+    }
 }

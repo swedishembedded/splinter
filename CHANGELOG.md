@@ -12,6 +12,9 @@ What is versioned: the `splinter` command line and its machine configuration fil
 
 ## [Unreleased]
 
+### Added (an empty project)
+- `splinter init DIR` without `--template` writes an empty project: `splinter.yaml` (`splinter.project/v1`), the task collection `collections/tasks.yaml` over `tasks/`, the environment `environments/default.yaml` with the Dockerfile of its image, and the empty `capabilities/` and `tasks/` directories; bare `splinter` opens the workbench there. It writes over no file, and `init --template NAME` is unchanged (`splinter_sdk::project::init`).
+
 ### Added (sentences on the workbench's command line)
 - The workbench's `:` line takes a sentence, as `splinter "SENTENCE"` does: a line of several words whose first is no command is routed by the model playing the router role, a command it settles on runs as a detached job of the state root, and a reading it is unsure of is asked back with each candidate's command. A read-only session routes none.
 

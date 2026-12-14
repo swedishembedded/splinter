@@ -19,6 +19,11 @@ progress kept, evaluation plans and `query compare`, releases, aliases and
 `publish` (a private dataset repository). Training-set fit is labelled apart
 from validation loss.
 
+IL-1, built so far: `splinter init DIR` without a template writes an empty
+project (`splinter.yaml`, `collections/tasks.yaml` over `tasks/`,
+`environments/default.yaml` with its Dockerfile, `capabilities/`, `tasks/`;
+`splinter_sdk::project::init`).
+
 ## Not started (outside this release)
 
 In order; each is usable on its own and ends in its acceptance.
