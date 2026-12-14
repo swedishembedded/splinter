@@ -367,6 +367,7 @@ fn a_refined_trajectory_previews_as_the_build_writes_it_and_never_changes_the_or
         // seed: nothing runs; the check reads no seed.
         seed: 1,
         author: "reviewer".into(),
+        teacher: None,
     };
     let unneeded = trajectories::check_replay(&p.repo.root, &ask(&first.id))
         .unwrap_err()
@@ -442,6 +443,7 @@ fn a_refined_trajectory_previews_as_the_build_writes_it_and_never_changes_the_or
             model: None,
             seed: 7,
             author: "reviewer".into(),
+            teacher: None,
         },
         |root, text, _| resolve(root, text, connections()).map_err(|e| e.0.join("; ")),
         |resolved, dir| {

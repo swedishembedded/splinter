@@ -13,7 +13,8 @@
 //! derived trajectory up to its last action that a model turn can follow (a
 //! final answer is the agent's to give again); the worker runs its tool
 //! calls again in a fresh sandbox through sven, so the environment is what
-//! those actions make of it, and the agent goes on with no added turn. The
+//! those actions make of it, and the agent goes on: with no added turn, or
+//! after the one a counterfactual adds (an injected fault's notice). The
 //! task's verifier grades the end, as for every attempt.
 
 use std::collections::BTreeMap;
@@ -69,22 +70,17 @@ pub(crate) fn continuations(
     }
     let derived: DerivedTrajectory = serde_json::from_slice(&bytes)
         .map_err(|e| stage_error(key, format!("{path}: not a derived trajectory: {e}")))?;
-    let last = derived
-        .trajectory
-        .steps
-        .iter()
-        .map(|s| s.step_id)
-        .max()
-        .unwrap_or(0);
-    let kept = (0..=last)
-        .rev()
-        .find_map(|step| splinter_agent::fork_at::kept_prefix(&derived.trajectory, step).ok())
-        .ok_or_else(|| {
-            stage_error(
-                key,
-                format!("{path}: no step of the derived trajectory can be continued"),
-            )
-        })?;
+    let kept = crate::refine::counterfactual::continued(&derived.trajectory).map_err(|_| {
+        stage_error(
+            key,
+            format!("{path}: no step of the derived trajectory can be continued"),
+        )
+    })?;
+    let turn = derived
+        .counterfactual
+        .as_ref()
+        .and_then(|c| c.turn.clone())
+        .unwrap_or_default();
     let bytes = serde_json::to_vec_pretty(&kept).map_err(|e| stage_error(key, e))?;
     let relative = format!("{REPLAYS}/{}.json", derived.id().hex());
     let written = files.join(&relative);
@@ -111,7 +107,7 @@ pub(crate) fn continuations(
                     path: relative.clone(),
                     digest: digest.clone(),
                 },
-                prompt: String::new(),
+                prompt: turn.clone(),
             },
         );
     }

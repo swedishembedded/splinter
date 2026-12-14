@@ -1109,7 +1109,7 @@ Options:
 
 #### splinter trajectories replay
 
-Replay a derived trajectory in a fork of its trial's run: its tool calls run again through sven in a fresh sandbox, the agent goes on, the task's verifier grades the end; the verdict is recorded. Carried out in this process
+Replay a derived trajectory in a fork of its trial's run: its tool calls run again through sven in a fresh sandbox, the agent goes on (from a counterfactual's branch point, after the turn it adds), the task's verifier grades the end; the verdict is recorded. A generated correction runs as a fork correction of its trial, its teacher writing the guidance at its branch point. Carried out in this process
 
 ```text
 splinter trajectories replay [OPTIONS] --out <DIR> <ID>
@@ -1123,6 +1123,7 @@ Options:
 
 - `--out <DIR>` (required): The replay's run directory.
 - `--model <ROLE>`: The model role that continues (default: the trial's stage's)
+- `--teacher <ROLE>`: The model role that writes a generated correction's guidance.
 - `--seed <N>`: The replay attempt's seed; a fresh one is drawn and printed when none is given.
 - `--author <NAME>`: Who asks for it (default: this controller's owner name)
 - `--project <DIR>`: The project the derived trajectory is kept in (default: the working directory); a replay started as a detached job names it, as a job runs in its own directory.

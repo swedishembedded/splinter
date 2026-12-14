@@ -30,12 +30,18 @@
 //!   which a dataset admits by.
 //! - [`replay`]: what a replay run records, and the check a dataset makes
 //!   of a replay before it trusts it.
+//! - [`counterfactual`]: a derived trajectory transformed at a branch point
+//!   (branch, a corrected action, a removed action or instruction, an
+//!   injected fault, ...) and continued by a run, which alone verifies it;
+//!   [`transformation`] names the transformations and the steps each takes.
 
 pub mod annotations;
 pub mod causal;
+pub mod counterfactual;
 pub mod derived;
 pub mod evidence;
 pub mod replay;
+pub mod transformation;
 
 use std::fmt;
 use std::path::PathBuf;
@@ -48,9 +54,11 @@ pub use annotations::{
     Annotation, AnnotationEvent, AnnotationLog, Marking, ANNOTATIONS_FILE, ANNOTATION_SCHEMA,
 };
 pub use causal::{CausalFinding, CausalReport};
+pub use counterfactual::Counterfactual;
 pub use derived::{DerivedTrajectory, SourceTrial, DERIVED_DIR, DERIVED_SCHEMA};
 pub use evidence::EvidenceClass;
 pub use splinter_data::refine::{Disposition, Edit, NewCall, NewMessage, Origin, Refinement};
+pub use transformation::{Arity, Transformation, TransformationKind};
 
 /// A trial of a run, by the names the query verbs use.
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]

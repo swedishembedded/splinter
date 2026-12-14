@@ -119,17 +119,7 @@ impl From<RefineError> for CurateError {
 /// # Errors
 /// The trial cannot be read or recorded no trajectory.
 pub fn item_of(project: &Path, trial: &TrialName) -> Result<CurationItem, CurateError> {
-    let recorded = trajectories::recorded(trial)?;
-    let name = TrialName {
-        run: trajectories::run_name(project, &trial.run).into(),
-        ..trial.clone()
-    };
-    Ok(CurationItem::new(
-        name,
-        &recorded.trial,
-        recorded.trace,
-        recorded.trajectory,
-    ))
+    Ok(trajectories::item_of(project, trial)?)
 }
 
 /// The trial `name` names in `project`, with a run named relative to the

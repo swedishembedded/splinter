@@ -22,6 +22,7 @@ mod compute;
 mod concurrent_passes;
 mod corpus;
 mod corpus_terms;
+mod counterfactuals;
 mod crash_points;
 mod curation;
 mod curation_faults;

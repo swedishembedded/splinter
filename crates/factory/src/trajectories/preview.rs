@@ -307,6 +307,14 @@ pub fn preview(
                 ))
                 .into());
             }
+            if derived.counterfactual.is_some() {
+                return Err(RefineError::one(format!(
+                    "{id} is a counterfactual: it trains as the record of its run, not as a \
+                     refinement of this trial (compare it with its source, or preview the trial its \
+                     run made)"
+                ))
+                .into());
+            }
             let passed = log
                 .replays(id)
                 .any(|event| replay::verified(project, event).is_ok_and(|ok| ok));

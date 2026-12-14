@@ -200,6 +200,7 @@ pub fn trajectories(
             id,
             out,
             model,
+            teacher,
             seed,
             author: by,
             project: elsewhere,
@@ -210,6 +211,7 @@ pub fn trajectories(
                 model,
                 seed: splinter_sdk::seed::resolve("seed", seed),
                 author: author(by),
+                teacher,
             };
             let replayed = match elsewhere {
                 Some(dir) => {
@@ -315,6 +317,11 @@ impl Report for Annotations {
                     "replay of {derived}: {}",
                     if *passed { "passed" } else { "not passed" }
                 ),
+                Annotation::Counterfactual {
+                    derived,
+                    transformation,
+                    ..
+                } => format!("counterfactual {derived} ({transformation})"),
             };
             let _ = writeln!(out, "  {} {}  {what}", event.at, event.author);
         }

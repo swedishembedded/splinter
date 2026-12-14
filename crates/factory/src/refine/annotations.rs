@@ -20,7 +20,10 @@
 //! - `commit`: the trace's annotations committed as the derived trajectory
 //!   `derived`, made from the annotation revision `revision`;
 //! - `replay`: a derived trajectory replayed, with the replay's run, stage
-//!   and slot, its trace, and whether the verifier passed it.
+//!   and slot, its trace, and whether the verifier passed it;
+//! - `counterfactual`: a counterfactual derived from the trace, with its
+//!   transformation, branch point and reason. It is not a commit: a dataset
+//!   never applies it to the recorded trial's record.
 //!
 //! The effective disposition of a message is its latest `disposition`
 //! event's (none after a `restore`); every earlier one stays in the history.
@@ -33,7 +36,7 @@ use std::path::Path;
 use serde::{Deserialize, Serialize};
 use splinter_core::digest::{digest_of, Digest};
 
-use super::{Disposition, MessageId};
+use super::{Disposition, MessageId, TransformationKind};
 use crate::project_records::{self, RecordError};
 
 /// The schema of an annotation line.
@@ -112,6 +115,17 @@ pub enum Annotation {
         /// How it ended, for a person.
         detail: String,
     },
+    /// A counterfactual derived from the trace.
+    Counterfactual {
+        /// The derived trajectory's content identifier.
+        derived: Digest,
+        /// What was done.
+        transformation: TransformationKind,
+        /// The last recorded step it keeps, when it cuts the rest.
+        branch_point: Option<u64>,
+        /// Why, in the author's words.
+        reason: String,
+    },
 }
 
 /// One line of the annotation file.
@@ -153,7 +167,9 @@ impl AnnotationEvent {
             Annotation::Disposition { messages, .. } | Annotation::Note { messages, .. } => {
                 messages
             }
-            Annotation::Commit { .. } | Annotation::Replay { .. } => &[],
+            Annotation::Commit { .. }
+            | Annotation::Replay { .. }
+            | Annotation::Counterfactual { .. } => &[],
         }
     }
 
@@ -287,6 +303,19 @@ impl AnnotationLog {
                 _ => None,
             })
             .last()
+    }
+
+    /// The counterfactuals derived from `trace`, in the order made: each
+    /// derived trajectory once, at its first event.
+    #[must_use]
+    pub fn counterfactuals<'a>(&'a self, trace: &'a Digest) -> Vec<&'a AnnotationEvent> {
+        let mut seen = std::collections::BTreeSet::new();
+        self.of_trace(trace)
+            .filter(|e| match &e.annotation {
+                Annotation::Counterfactual { derived, .. } => seen.insert(derived.clone()),
+                _ => false,
+            })
+            .collect()
     }
 
     /// The replays recorded of the derived trajectory `derived`, in order.

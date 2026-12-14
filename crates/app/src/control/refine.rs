@@ -493,6 +493,7 @@ pub(super) fn replay(
         model: None,
         seed,
         author: config.jobs.owner.clone(),
+        teacher: None,
     };
     let submitted = trajectories::start_replay(config, jobs, controller, &request).map_err(text)?;
     let shown = out

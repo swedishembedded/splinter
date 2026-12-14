@@ -10,6 +10,14 @@
 //! Replaying a derived trajectory: a fork of its trial's run with one
 //! attempt stage added that replays it (`replay:`), carried out, its trial
 //! read back and recorded as a `replay` annotation event.
+//!
+//! A counterfactual is run the same way: its kept steps' tool calls run
+//! again in the task's environment, the agent goes on (after the turn the
+//! counterfactual adds, when it adds one), the task's verifier grades the
+//! end. A generated correction is run as a fork correction instead
+//! ([`crate::derive::corrections`] restricted to its trial): a teacher
+//! writes the guidance at its branch point, held to that point by the
+//! schema it answers, and the continuation goes on from there.
 
 use std::path::{Path, PathBuf};
 
@@ -18,10 +26,15 @@ use serde_yaml::{Mapping, Value as Yaml};
 use splinter_core::digest::Digest;
 
 use super::{annotation_file, RefineError};
+use crate::derive::CorrectionRequest;
 use crate::external_input::BoundInputs;
 use crate::refine::annotations::{self, Annotation, AnnotationEvent};
 use crate::refine::replay::{run_dir, ReplayOf, REPLAY_FILE};
-use crate::refine::DerivedTrajectory;
+use crate::refine::{DerivedTrajectory, Transformation};
+
+/// The directory of a project the files a generated correction's teacher
+/// is held by are kept in.
+pub const CORRECTIONS_DIR: &str = "trajectories/corrections";
 
 /// A replay to make.
 #[derive(Clone, Debug, PartialEq, Eq, serde::Deserialize, Serialize)]
@@ -36,6 +49,10 @@ pub struct ReplayRequest {
     pub seed: u64,
     /// Who asked for it, as the annotation names them.
     pub author: String,
+    /// The model role that writes a generated correction's guidance; only
+    /// a generated correction takes one.
+    #[serde(default)]
+    pub teacher: Option<String>,
 }
 
 /// A replay made and recorded.
@@ -170,21 +187,30 @@ fn with_replay(
     ))
 }
 
+/// How a planned run carries a derived trajectory on.
+enum How {
+    /// A replay stage added to the run's recipe.
+    Replay { recipe: String, stage: String },
+    /// A fork correction of its trial, the teacher's guidance held to the
+    /// step `keep`.
+    Correct { at: u64, keep: u64, teacher: String },
+}
+
 /// A replay checked and laid out: the derived trajectory, the run it
-/// forks, and the recipe with its replay stage.
+/// forks, and how the run carries it on.
 struct Planned {
     derived: DerivedTrajectory,
     source: PathBuf,
     started: crate::run::Started,
-    recipe: String,
-    stage: String,
+    how: How,
 }
 
 /// What `replay` of `request` would carry out, every refusal it can know
 /// before anything runs: the derived trajectory or its run cannot be read,
 /// the run was started from another task repository, the recipe cannot
-/// take the replay stage, or nothing the refinement changed altered what
-/// ran (its causal validation needs no replay).
+/// take the replay stage, nothing the refinement changed altered what ran
+/// (its causal validation needs no replay), or a generated correction names
+/// no teacher.
 fn plan(project: &Path, request: &ReplayRequest) -> Result<Planned, RefineError> {
     let derived = DerivedTrajectory::load(project, &request.derived).map_err(refused)?;
     let source = run_dir(project, &derived.source.run);
@@ -204,23 +230,47 @@ fn plan(project: &Path, request: &ReplayRequest) -> Result<Planned, RefineError>
         stage: derived.source.stage.clone(),
         slot: derived.source.slot.clone(),
     })?;
-    if !crate::refine::causal::analyse(&original.trajectory, &derived.refinement).replay_required {
+    if derived.counterfactual.is_none()
+        && !crate::refine::causal::analyse(&original.trajectory, &derived.refinement)
+            .replay_required
+    {
         return Err(refused(format!(
             "{} needs no replay: nothing its refinement changed altered what ran, so its record is \
              the original recorded execution",
             request.derived
         )));
     }
-    let path = DerivedTrajectory::path(Path::new(""), &request.derived)
-        .to_string_lossy()
-        .into_owned();
-    let (recipe, stage) = with_replay(&started.recipe, &derived, &path, request)?;
+    let correction = derived
+        .counterfactual
+        .as_ref()
+        .and_then(|c| match c.transformation {
+            Transformation::GenerateCorrection { at } => Some((at, c.branch_point.unwrap_or(at))),
+            _ => None,
+        });
+    let how = match correction {
+        Some((at, keep)) => How::Correct {
+            at,
+            keep,
+            teacher: request.teacher.clone().ok_or_else(|| {
+                refused(
+                    "a generated correction is written by a teacher: name the model role that \
+                     writes it",
+                )
+            })?,
+        },
+        None => {
+            let path = DerivedTrajectory::path(Path::new(""), &request.derived)
+                .to_string_lossy()
+                .into_owned();
+            let (recipe, stage) = with_replay(&started.recipe, &derived, &path, request)?;
+            How::Replay { recipe, stage }
+        }
+    };
     Ok(Planned {
         derived,
         source,
         started,
-        recipe,
-        stage,
+        how,
     })
 }
 
@@ -237,15 +287,18 @@ pub fn check_replay(project: &Path, request: &ReplayRequest) -> Result<(), Refin
 /// of its trial's run at `request.out`: the run's recipe with a replay
 /// stage added, resolved by `resolve`, forked so every stage it holds is
 /// reused, carried out by `execute`; the replay's trial is read back and
-/// recorded as a `replay` event in the project's annotation file. The
-/// source run is not changed.
+/// recorded as a `replay` event in the project's annotation file. A
+/// generated correction is carried out as a fork correction of its trial
+/// whose teacher (`request.teacher`) writes the guidance at its branch
+/// point. The source run is not changed.
 ///
 /// # Errors
 /// The derived trajectory or its run cannot be read; the run's task
 /// repository is not `project` (where the derived trajectory is kept); the
 /// refinement changed nothing that ran, so it needs no replay; the recipe
-/// cannot take the stage; resolving, forking or carrying out fails; the
-/// event cannot be written.
+/// cannot take the stage; a generated correction names no teacher, or its
+/// trial is not the last failed attempt of its task; resolving, forking or
+/// carrying out fails; the event cannot be written.
 pub fn replay<R>(
     project: &Path,
     request: &ReplayRequest,
@@ -256,20 +309,110 @@ pub fn replay<R>(
         derived,
         source,
         started,
-        recipe,
-        stage,
+        how,
     } = plan(project, request)?;
-    let resolved = resolve(&started.repository, &recipe, &started.bound).map_err(refused)?;
-    crate::run::fork(&source, &request.out).map_err(|e| refused(e.to_string()))?;
+    let (recipe, stage) = match how {
+        How::Replay { recipe, stage } => {
+            let resolved =
+                resolve(&started.repository, &recipe, &started.bound).map_err(refused)?;
+            crate::run::fork(&source, &request.out).map_err(|e| refused(e.to_string()))?;
+            write_replay_of(request, &derived, &stage)?;
+            execute(&resolved, &request.out).map_err(refused)?;
+            (recipe, stage)
+        }
+        How::Correct { at, keep, teacher } => {
+            let (instruction, output_schema) = correction_files(project, request, at, keep)?;
+            let made = crate::derive::corrections(
+                &source,
+                &request.out,
+                &CorrectionRequest {
+                    stage: derived.source.stage.clone(),
+                    slots: vec![derived.source.slot.clone()],
+                    teacher,
+                    instruction,
+                    output_schema,
+                    model: request.model.clone(),
+                    seed: request.seed,
+                    counterfactual: None,
+                },
+                resolve,
+                execute,
+            )
+            .map_err(|e| refused(e.to_string()))?;
+            write_replay_of(request, &derived, &made.stage)?;
+            (made.recipe, made.stage)
+        }
+    };
+    record(project, request, &derived, recipe, stage)
+}
+
+/// Names, in the run at `request.out`, the derived trajectory its stage
+/// `stage` carries on: what a dataset reads before it trusts the run.
+fn write_replay_of(
+    request: &ReplayRequest,
+    derived: &DerivedTrajectory,
+    stage: &str,
+) -> Result<(), RefineError> {
     let of = ReplayOf {
         derived: request.derived.clone(),
-        stage: stage.clone(),
+        stage: stage.to_owned(),
         source: derived.source.run.clone(),
     };
     let record = request.out.join(REPLAY_FILE);
     let bytes = serde_json::to_vec_pretty(&of).map_err(|e| refused(e.to_string()))?;
-    std::fs::write(&record, bytes).map_err(|e| refused(format!("{}: {e}", record.display())))?;
-    execute(&resolved, &request.out).map_err(refused)?;
+    std::fs::write(&record, bytes).map_err(|e| refused(format!("{}: {e}", record.display())))
+}
+
+/// The instruction and the schema, files of `project`, that hold the
+/// teacher of the generated correction `request` runs to its failed step
+/// `at`: it keeps the steps through `keep` and writes the guidance that
+/// follows them.
+fn correction_files(
+    project: &Path,
+    request: &ReplayRequest,
+    at: u64,
+    keep: u64,
+) -> Result<(String, String), RefineError> {
+    let dir = Path::new(CORRECTIONS_DIR).join(&request.derived.hex()[..16]);
+    let instruction = format!(
+        "The attempt shown failed its task. It went wrong at step {at}. Keep every step through \
+         step {keep}, and write the guidance a reviewer would give the agent at that point so \
+         that it completes the task correctly from there: what to do instead, in one or two \
+         sentences. Answer with keep_through {keep} and the guidance.\n"
+    );
+    let schema = serde_json::json!({
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["keep_through", "guidance"],
+        "properties": {
+            "keep_through": {"type": "integer", "const": keep},
+            "guidance": {"type": "string", "minLength": 1},
+        },
+    });
+    let write = |name: &str, text: &str| -> Result<String, RefineError> {
+        let path = project.join(&dir).join(name);
+        if let Some(parent) = path.parent() {
+            std::fs::create_dir_all(parent)
+                .map_err(|e| refused(format!("{}: {e}", parent.display())))?;
+        }
+        std::fs::write(&path, text).map_err(|e| refused(format!("{}: {e}", path.display())))?;
+        Ok(dir.join(name).to_string_lossy().into_owned())
+    };
+    Ok((
+        write("locate.md", &instruction)?,
+        write("fork.json", &format!("{schema:#}\n"))?,
+    ))
+}
+
+/// The trial the run at `request.out` made in `stage` for the derived
+/// trajectory's task, read back and recorded as a `replay` event.
+fn record(
+    project: &Path,
+    request: &ReplayRequest,
+    derived: &DerivedTrajectory,
+    recipe: String,
+    stage: String,
+) -> Result<Replayed, RefineError> {
     let trial = crate::view::read_trials(&request.out.join(&stage))
         .map_err(|e| refused(e.to_string()))?
         .flatten()

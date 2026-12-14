@@ -28,6 +28,7 @@ use std::path::{Path, PathBuf};
 use serde::{Deserialize, Serialize};
 use splinter_core::digest::{digest_of, Digest};
 
+use super::counterfactual::Counterfactual;
 use super::{Disposition, Edit, NewMessage, Refinement};
 
 /// The schema of a derived trajectory.
@@ -67,6 +68,11 @@ pub struct DerivedTrajectory {
     /// For each step of [`Self::trajectory`], the recorded step it is; none
     /// for a message a person wrote.
     pub steps_from: Vec<Option<u64>>,
+    /// What makes it a counterfactual, when it is one: the transformation
+    /// made at its branch point, continued by a run rather than trained on
+    /// as the recorded trial's record.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub counterfactual: Option<Counterfactual>,
 }
 
 impl DerivedTrajectory {
@@ -94,6 +100,7 @@ impl DerivedTrajectory {
             refinement,
             trajectory,
             steps_from,
+            counterfactual: None,
         })
     }
 
@@ -156,7 +163,7 @@ impl DerivedTrajectory {
 
 /// Whether `step` says or calls something: an agent step with neither
 /// records only results of earlier calls, which are shown with the calls.
-fn holds_message(step: &atif::TraceStep) -> bool {
+pub(crate) fn holds_message(step: &atif::TraceStep) -> bool {
     step.message.as_text().is_none_or(|t| !t.trim().is_empty())
         || step.tool_calls.as_ref().is_some_and(|c| !c.is_empty())
 }

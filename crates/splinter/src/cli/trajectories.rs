@@ -192,9 +192,12 @@ pub enum TrajectoriesCommand {
         dataset: DatasetArgs,
     },
     /// Replay a derived trajectory in a fork of its trial's run: its tool
-    /// calls run again through sven in a fresh sandbox, the agent goes on,
-    /// the task's verifier grades the end; the verdict is recorded. Carried
-    /// out in this process.
+    /// calls run again through sven in a fresh sandbox, the agent goes on
+    /// (from a counterfactual's branch point, after the turn it adds), the
+    /// task's verifier grades the end; the verdict is recorded. A generated
+    /// correction runs as a fork correction of its trial, its teacher
+    /// writing the guidance at its branch point. Carried out in this
+    /// process.
     Replay {
         /// The derived trajectory's content identifier.
         #[arg(value_name = "ID")]
@@ -205,6 +208,9 @@ pub enum TrajectoriesCommand {
         /// The model role that continues (default: the trial's stage's).
         #[arg(long, value_name = "ROLE")]
         model: Option<String>,
+        /// The model role that writes a generated correction's guidance.
+        #[arg(long, value_name = "ROLE")]
+        teacher: Option<String>,
         /// The replay attempt's seed; a fresh one is drawn and printed when
         /// none is given.
         #[arg(long, value_name = "N")]

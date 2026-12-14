@@ -387,6 +387,9 @@ pub fn replay_job(
     if let Some(model) = &request.model {
         command.extend(["--model".to_owned(), model.clone()]);
     }
+    if let Some(teacher) = &request.teacher {
+        command.extend(["--teacher".to_owned(), teacher.clone()]);
+    }
     splinter_core::job::JobSpec::single(command)
 }
 
@@ -428,6 +431,7 @@ mod tests {
             // seed: a stated seed is passed on as given.
             seed: 9,
             author: "reviewer".into(),
+            teacher: Some("teacher".into()),
         };
         let command = replay_job(&config, &controller, &request).command;
         let after = |flag: &str| {
@@ -445,6 +449,7 @@ mod tests {
             dir.path().join("runs/vim-replay").to_string_lossy()
         );
         assert_eq!(after("--seed"), "9");
+        assert_eq!(after("--teacher"), "teacher");
         assert!(command.iter().any(|a| a.starts_with("--state=")));
     }
 }

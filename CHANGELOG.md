@@ -12,6 +12,11 @@ What is versioned: the `splinter` command line and its machine configuration fil
 
 ## [Unreleased]
 
+### Added (counterfactual trajectories)
+- A recorded trajectory transformed at a branch point into a counterfactual, a derived trajectory of its own that names its source, branch point, transformation, reason and the proposal it applies (`splinter_factory::refine::counterfactual`, `::transformation`): branch, correct-action, replace-tool-call, remove-redundant, remove-instructions, alternative-solution, inject-fault, shorten, generate-correction. It is named by a `counterfactual` annotation event, never a commit, so no dataset applies it to the recorded trial; the original is not changed.
+- `splinter trajectories replay` runs a counterfactual: the kept steps' tool calls again in the task's environment, the agent on from the branch point (an injected fault's notice as the turn the continuation adds), the task's verifier on the end; a generated correction runs as a fork correction of its trial alone, the teacher (`--teacher ROLE`) held to the branch point by a generated schema. Only a pass its run backs makes a counterfactual verified derived execution.
+- `splinter_factory::trajectories::{derive, counterfactuals, counterfactual, compare, choose}`: counterfactuals made and listed with their runs and evidence class, set beside their source (actions, messages, tokens, verification), and chosen to train (original, derived or both) as review decisions of both trials; the derived side only once a run of it passed.
+
 ### Added (a previewed record rendered by brain, token by token)
 - `splinter trajectories preview` and the workbench's projected record (`P` in the conversation viewer, reached from the dataset builder's `:record` too) show the record as brain trains on it: rendered by brain's dataset check (`render`) with the target's chat template and tokenizer in the dataset's reasoning mode, each example's runs of one loss-mask value with their text and tokens, which expand to the trainer's exact per-token mask (`Preview::rendered`). Without a brain service, or from one that renders nothing, `template_unavailable` says why and the mask is the per-message one. `splinter_factory::training::Trainer::render_lines` is the seam.
 

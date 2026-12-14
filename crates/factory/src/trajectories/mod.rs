@@ -26,10 +26,16 @@
 //!   and paged, with its verification, review, datasets and refinement.
 //! - [`replay`]: a derived trajectory replayed through the continuation
 //!   machinery and the task's verifier, the result recorded.
+//! - [`derive`], [`counterfactuals`], [`compare`] and [`choose`]:
+//!   counterfactuals of a trial (a branch, a corrected action, a removed
+//!   action or instruction, an injected fault, a generated correction, ...)
+//!   made at a branch point, run by [`replay`], set beside their source, and
+//!   chosen to train or not.
 //!
 //! A trial is named as the query verbs name it: its run, attempt stage and
 //! slot. Its recorded trajectory and run are never changed.
 
+mod counterfactual;
 mod list;
 mod preview;
 mod replay;
@@ -41,12 +47,16 @@ use serde::Serialize;
 use splinter_core::digest::Digest;
 use splinter_core::factory::product::TrialResult;
 
+pub use counterfactual::{
+    choose, compare, counterfactual, counterfactuals, derive, Choice, Comparison,
+    CounterfactualRequest, CounterfactualStatus, Execution, Side, SideMessage, Trains,
+};
 pub use list::{list, RefinementState, TrajectoryFilter, TrajectoryRow, FILTER_KEYS};
 pub use preview::{
     preview, Preview, PreviewCall, PreviewError, PreviewMessage, PreviewRequest, PreviewSettings,
     Subject, TokenCounts, Validation,
 };
-pub use replay::{check_replay, replay, ReplayRequest, Replayed};
+pub use replay::{check_replay, replay, ReplayRequest, Replayed, CORRECTIONS_DIR};
 
 use crate::query::{self, Page, QueryError};
 use crate::refine::annotations::{self, Annotation, AnnotationEvent, AnnotationLog, Marking};
@@ -104,6 +114,29 @@ pub(crate) fn recorded(name: &TrialName) -> Result<Recorded, RefineError> {
         trial,
         trajectory,
     })
+}
+
+/// The item of the trial `trial` of `project`, as a model is shown it: its
+/// recorded trajectory read whole and checked against its digest, its run
+/// named relative to the project.
+///
+/// # Errors
+/// The trial cannot be read or recorded no trajectory.
+pub fn item_of(
+    project: &Path,
+    trial: &TrialName,
+) -> Result<crate::curation::item::CurationItem, RefineError> {
+    let found = recorded(trial)?;
+    let name = TrialName {
+        run: run_name(project, &trial.run).into(),
+        ..trial.clone()
+    };
+    Ok(crate::curation::item::CurationItem::new(
+        name,
+        &found.trial,
+        found.trace,
+        found.trajectory,
+    ))
 }
 
 /// The project's annotation file.

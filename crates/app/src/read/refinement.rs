@@ -81,6 +81,19 @@ fn history_line(annotation: &Annotation) -> String {
             if *passed { "passed" } else { "failed" },
             clean_line(detail)
         ),
+        Annotation::Counterfactual {
+            derived,
+            transformation,
+            branch_point,
+            reason,
+        } => format!(
+            "counterfactual {} ({transformation}{}): {}",
+            short(&derived.to_string()),
+            branch_point
+                .map(|s| format!(" at step {s}"))
+                .unwrap_or_default(),
+            clean_line(reason)
+        ),
     }
 }
 

@@ -187,9 +187,31 @@ In order; each is usable on its own and ends in its acceptance.
   a brain, or from one that renders nothing, the per-message mask with why
   (`Trainer::render_lines`; `splinter-factory/it/trajectory_refinement`,
   `brain_trainer`, the app's refinement spec, `splinter/it/trajectories_cli`
-  against the stand-in brain). What remains: the acceptance run on a
-  served model and the real worker; branching and generated corrections
-  from the editor.
+  against the stand-in brain).
+  Counterfactual trajectories (requirements section 10, with branching and
+  generated corrections from section 7), domain built
+  (`splinter_factory::refine::counterfactual`, `::transformation`,
+  `trajectories::{derive, counterfactuals, compare, choose}`): a
+  counterfactual is a derived trajectory carrying its transformation
+  (branch, correct-action, replace-tool-call, remove-redundant,
+  remove-instructions, alternative-solution, inject-fault, shorten,
+  generate-correction), branch point, the turn its continuation adds, the
+  reason and the proposal it applies, named by a `counterfactual`
+  annotation event, never a `commit` (no dataset applies it to the
+  recorded trial). `replay` runs it: the kept steps' tool calls again, the
+  agent on from the branch point (an injected fault's notice as the
+  continuation's turn); a generated correction runs as
+  `derive::corrections` restricted to its trial, the teacher held to the
+  branch point by a generated schema (`keep_through` constant), its
+  guidance the continuation's turn. Evidence: verified derived only once a
+  run its trial backs passes; `compare` sets the original beside the
+  derived execution (actions, messages, tokens, verification); `choose`
+  writes which side trains as review decisions of both trials (the derived
+  side only once verified). Verified with the scripted worker and teacher
+  (`splinter-factory/it/counterfactuals`). What remains: the acceptance
+  run on a served model and the real worker; model-proposed and batch
+  transformations, the SDK and CLI verbs, and the editor's counterfactual
+  actions.
 - **IL-4 Graded, calibrated curation.** Grading policies apart from task
   verification; curation examples and policies; a structured decision
   model; calibration on a separate labelled collection (false acceptance and
