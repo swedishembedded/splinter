@@ -121,7 +121,7 @@ impl View {
             View::Conversation => &[Pane::Conversation],
             View::Events => &[Pane::Events],
             View::Training => &[Pane::Series],
-            View::Overview => &[Pane::Verdicts, Pane::Findings],
+            View::Overview => &[Pane::Verdicts, Pane::Findings, Pane::Next],
             View::Tasks => &[Pane::Tasks, Pane::TaskAttempts],
             View::Evaluations => &[Pane::Evaluations],
             View::Models => &[Pane::Models],
@@ -176,6 +176,8 @@ pub enum Pane {
     Tasks,
     /// The selected task's attempts across runs.
     TaskAttempts,
+    /// The overview's project: what it holds and what can be done next.
+    Next,
 }
 
 impl Pane {
@@ -204,6 +206,7 @@ impl Pane {
             Pane::Records => "Records",
             Pane::Tasks => "Tasks",
             Pane::TaskAttempts => "Attempts",
+            Pane::Next => "Project",
         }
     }
 }
@@ -243,6 +246,8 @@ pub enum RowId {
     Record(u64),
     /// A task: its collection and its identifier there.
     Task(String, String),
+    /// A line of the overview's project, by its name.
+    Next(&'static str),
     /// A line of a pane that holds text, not objects.
     Line(usize),
 }

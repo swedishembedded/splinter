@@ -92,6 +92,9 @@ pub struct RunForm {
     pub recipes: Slot<Vec<RecipeEntry>>,
     /// The chosen recipe, by index.
     pub recipe: usize,
+    /// The recipe to choose once the recipes are listed (`std:NAME@N`, or a
+    /// path of the project), when one was asked for.
+    pub wanted: Option<String>,
     /// What the chosen recipe leaves to its runner.
     pub fields: Slot<Vec<BindingField>>,
     /// The selected field, by index.
@@ -123,6 +126,7 @@ impl RunForm {
             purpose,
             recipes: Slot::Pending,
             recipe: 0,
+            wanted: None,
             fields: Slot::Pending,
             field: 0,
             editing: None,

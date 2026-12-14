@@ -291,9 +291,13 @@ impl State {
     pub fn subject(&self, pane: Pane) -> Subject {
         let loc = &self.location;
         match pane {
-            Pane::Runs | Pane::Verdicts | Pane::Findings | Pane::Jobs | Pane::Job | Pane::Tasks => {
-                Subject::Project
-            }
+            Pane::Runs
+            | Pane::Verdicts
+            | Pane::Findings
+            | Pane::Jobs
+            | Pane::Job
+            | Pane::Tasks
+            | Pane::Next => Subject::Project,
             // The selected task's: each keeps its own selection and scroll.
             Pane::TaskAttempts => self
                 .panes

@@ -26,6 +26,7 @@ mod filter;
 mod fixture;
 mod mouse;
 mod navigation;
+mod next;
 mod project;
 mod readers;
 mod remote;

@@ -33,6 +33,11 @@ pub(super) fn run(
                 ..state.location.clone()
             };
             navigate(state, to);
+            // The overview opens on its runs, or on what can be done next in
+            // a project that has none.
+            if view == View::Overview && !has_runs(model) {
+                state.focus = Pane::Next;
+            }
         }
         Cmd::Down => step(state, model, focus, 1),
         Cmd::Up => step(state, model, focus, -1),
@@ -58,7 +63,7 @@ pub(super) fn run(
                 state.focus = panes[(at + by) % panes.len()];
             }
         }
-        Cmd::Open => open(state, model, now),
+        Cmd::Open => open(state, model, now, effects),
         Cmd::ToggleFold => toggle_fold(state, model, now),
         Cmd::UnfoldAll => fold_all(state, model, true),
         Cmd::FoldAll => fold_all(state, model, false),
@@ -241,6 +246,11 @@ pub(super) fn navigate(state: &mut State, to: Location) {
     }
 }
 
+/// Whether the project lists a run.
+pub(super) fn has_runs(model: &Model) -> bool {
+    model.runs.value().is_some_and(|runs| !runs.is_empty())
+}
+
 /// Shows `to`, the focus on its first pane unless it is one of its own.
 fn arrive(state: &mut State, to: Location) {
     state.location = to;
@@ -304,7 +314,7 @@ pub(super) fn scroll(state: &mut State, model: &Model, pane: Pane, lines: i32) {
 }
 
 /// Inspects the selection of the focused pane.
-fn open(state: &mut State, model: &Model, now: Instant) {
+fn open(state: &mut State, model: &Model, now: Instant, effects: &mut Vec<Effect>) {
     let focus = state.focus;
     let selected = state.pane(focus).selected;
     match (focus, selected) {
@@ -326,6 +336,7 @@ fn open(state: &mut State, model: &Model, now: Instant) {
             }
         }
         (Pane::Conversation, Some(_)) => toggle_fold(state, model, now),
+        (Pane::Next, Some(RowId::Next(_))) => super::next::open(state, model, now, effects),
         (Pane::Tasks | Pane::TaskAttempts, _) => {
             super::tasks::open(state, model, now);
         }

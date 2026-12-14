@@ -139,7 +139,10 @@ pub fn body(size: (u16, u16)) -> Area {
 /// Where the boundary of a split falls along a layout of `len` cells.
 fn cut(len: u16, permille: u16) -> u16 {
     let at = (u32::from(len) * u32::from(clamp_permille(permille)) + 500) / 1000;
-    (at as u16).clamp(MIN_PANE.min(len), len.saturating_sub(MIN_PANE.min(len)))
+    // Neither pane is squeezed below its least, nor past half when the
+    // layout is too short for both to have it.
+    let least = MIN_PANE.min(len / 2);
+    (at as u16).clamp(least, len - least)
 }
 
 /// The panes of `view`, with their areas (borders included).
@@ -171,12 +174,17 @@ pub fn panes(view: View, size: (u16, u16), split: impl Fn(SplitId) -> u16) -> Ve
         View::Conversation => vec![(Pane::Conversation, body)],
         View::Events => vec![(Pane::Events, body)],
         View::Training => stacked(body, split(SplitId::Training), Pane::Series, Pane::Plot),
-        View::Overview => stacked(
-            body,
-            split(SplitId::Overview),
-            Pane::Verdicts,
-            Pane::Findings,
-        ),
+        View::Overview => {
+            let (next, rest) = overview_top(body);
+            let mut panes = vec![(Pane::Next, next)];
+            panes.extend(stacked(
+                rest,
+                split(SplitId::Overview),
+                Pane::Verdicts,
+                Pane::Findings,
+            ));
+            panes
+        }
         View::Evaluations => stacked(
             body,
             split(SplitId::Evaluations),
@@ -215,6 +223,20 @@ pub fn panes(view: View, size: (u16, u16), split: impl Fn(SplitId) -> u16) -> Ve
             panes
         }
     }
+}
+
+/// The overview's project pane (its seven lines, header and border, at
+/// most half the body) and what is left below it for the runs and findings.
+fn overview_top(body: Area) -> (Area, Area) {
+    let height = (body.height / 2).clamp(MIN_PANE.min(body.height), 10);
+    (
+        Area { height, ..body },
+        Area {
+            y: body.y + height,
+            height: body.height - height,
+            ..body
+        },
+    )
 }
 
 /// `top` above `bottom` in `body`, the border at `permille`.
@@ -265,6 +287,7 @@ pub fn has_header(pane: Pane) -> bool {
             | Pane::Records
             | Pane::Tasks
             | Pane::TaskAttempts
+            | Pane::Next
     )
 }
 
@@ -312,7 +335,11 @@ pub fn splitter(view: View, size: (u16, u16), split: impl Fn(SplitId) -> u16) ->
         | View::Jobs
         | View::Tasks
         | View::Datasets => {
-            let bottom = panes.get(1)?.1;
+            // The overview's border divides what its project pane leaves.
+            let (bottom, layout) = match view {
+                View::Overview => (panes.get(2)?.1, overview_top(body).1),
+                _ => (panes.get(1)?.1, body),
+            };
             Some(Splitter {
                 id: match view {
                     View::Trials => SplitId::Trials,
@@ -331,8 +358,8 @@ pub fn splitter(view: View, size: (u16, u16), split: impl Fn(SplitId) -> u16) ->
                     width: body.width,
                     height: 2,
                 },
-                start: body.y,
-                len: body.height,
+                start: layout.y,
+                len: layout.height,
             })
         }
         View::Conversation | View::Events => None,

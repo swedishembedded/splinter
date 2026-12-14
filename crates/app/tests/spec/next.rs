@@ -1,0 +1,153 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright (c) 2026 Martin Schröder <info@swedishembedded.com>
+//
+// Swedish Embedded AB implements research workbenches that tell a person
+// what a project holds and what can be done next, for its clients. If your
+// team needs expertise in operator interfaces for learning pipelines, you
+// can procure our services by sending an email to info@swedishembedded.com.
+
+//! Spec: the overview opens on the project and what can be done next: its
+//! tasks, the trajectories awaiting review and its configuration, each
+//! leading where it is kept, then the next steps (create a task, import
+//! tasks, learn from a recorded session, learn from documents), each an
+//! action that is taken or says why it cannot be. An empty project opens
+//! on them.
+
+use splinter_app::control::{Outcome, RecipeEntry, Request};
+use splinter_app::document::DocumentKind;
+use splinter_app::form::Purpose;
+use splinter_app::ids::{Pane, RowId, View};
+use splinter_app::input::Key;
+use splinter_app::model::{Inventory, Model, Overview};
+use splinter_app::state::Mode;
+use splinter_app::value::{Reading, Slot};
+use splinter_app::{Effect, Event, Subscription};
+
+use crate::fixture::{Session, ENTER};
+use crate::tasks::with_tasks;
+
+fn empty_project() -> Model {
+    Model {
+        runs: Slot::Ready(Vec::new()),
+        overview: Slot::Ready(Overview::default()),
+        inventory: Slot::Ready(Inventory {
+            awaiting_review: Reading::Measured(0),
+            ..Inventory::default()
+        }),
+        ..Model::default()
+    }
+}
+
+fn requests(s: &Session, from: usize) -> Vec<Request> {
+    s.effects[from..]
+        .iter()
+        .filter_map(|e| match e {
+            Effect::Control(r) => Some(r.clone()),
+            _ => None,
+        })
+        .collect()
+}
+
+/// Selects the overview's row `name` and opens it.
+fn open(s: &mut Session, name: &'static str) {
+    s.state.focus = Pane::Next;
+    s.state.pane_mut(Pane::Next).selected = Some(RowId::Next(name));
+    s.keys(&[ENTER]);
+}
+
+#[test]
+fn an_empty_project_opens_on_what_can_be_done_next() {
+    let mut s = Session::new(empty_project());
+    s.state.read_only = false;
+    // A session over a project without runs opens on the overview.
+    assert_eq!(s.state.view(), View::Overview);
+    assert_eq!(s.state.focus, Pane::Next);
+    s.keys(&[Key::ch('1'), Key::ch('0')]);
+    assert_eq!(s.state.view(), View::Overview);
+    assert!(s.subscribed().contains(&Subscription::Inventory));
+    assert_eq!(s.state.focus, Pane::Next);
+    let rows = splinter_app::project::row_ids(&s.state, &s.model, Pane::Next);
+    assert_eq!(
+        rows,
+        [
+            "tasks",
+            "review",
+            "configuration",
+            "create-task",
+            "import-tasks",
+            "learn-sessions",
+            "learn-documents"
+        ]
+        .map(RowId::Next)
+    );
+    let shown = splinter_app::project::next::rows(&s.state, &s.model);
+    assert!(shown[0].state.contains("no task yet"), "{shown:?}");
+    let import = shown.iter().find(|r| r.id == "import-tasks").unwrap();
+    assert!(import.disabled.is_some(), "{import:?}");
+
+    // Create a task: the new-task form.
+    let before = s.effects.len();
+    open(&mut s, "create-task");
+    assert_eq!(
+        requests(&s, before),
+        [Request::OpenDocument(DocumentKind::NewTask(String::new()))]
+    );
+    s.keys(&[Key::plain(splinter_app::input::KeyCode::Esc)]);
+
+    // Learn from documents: the new-run form on the standard workflow.
+    let before = s.effects.len();
+    open(&mut s, "learn-documents");
+    assert_eq!(requests(&s, before), [Request::Recipes]);
+    let Mode::Form(form) = &s.state.mode else {
+        panic!("no form: {:?}", s.state.mode);
+    };
+    assert_eq!(form.purpose, Purpose::New);
+    let listed = vec![
+        RecipeEntry {
+            path: "std:learning.sessions@1".into(),
+            name: None,
+        },
+        RecipeEntry {
+            path: "std:learning.documents@1".into(),
+            name: None,
+        },
+    ];
+    let before = s.effects.len();
+    s.event(Event::Controlled(Outcome::Recipes(Ok(listed))));
+    assert_eq!(
+        requests(&s, before),
+        [Request::Describe {
+            recipe: "std:learning.documents@1".into()
+        }]
+    );
+    s.keys(&[Key::plain(splinter_app::input::KeyCode::Esc)]);
+
+    // Import tasks says why it is not done here.
+    let before = s.effects.len();
+    open(&mut s, "import-tasks");
+    assert!(requests(&s, before).is_empty());
+    assert!(s.state.notice.as_ref().unwrap().text.contains("Harbor"));
+}
+
+#[test]
+fn the_overview_leads_to_the_tasks_and_a_read_only_session_takes_no_next_step() {
+    let mut s = Session::new(with_tasks());
+    s.keys(&[Key::ch('0')]);
+    let shown = splinter_app::project::next::rows(&s.state, &s.model);
+    assert!(
+        shown[0].state.contains("3 tasks in 1 collection"),
+        "{shown:?}"
+    );
+    assert!(shown[1].state.contains("3 trajectories"), "{shown:?}");
+    let create = shown.iter().find(|r| r.id == "create-task").unwrap();
+    assert!(
+        create
+            .disabled
+            .as_deref()
+            .unwrap()
+            .starts_with("read-only session"),
+        "{create:?}"
+    );
+    open(&mut s, "tasks");
+    assert_eq!(s.state.view(), View::Tasks);
+}

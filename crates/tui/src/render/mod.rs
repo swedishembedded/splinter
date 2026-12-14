@@ -75,6 +75,7 @@ pub fn render(frame: &mut Frame<'_>, state: &State, model: &Model, hits: &mut Hi
             Pane::Records => project::records(frame, state, model, area, focused, hits),
             Pane::Tasks => tasks::tasks(frame, state, model, area, focused, hits),
             Pane::TaskAttempts => tasks::attempts(frame, state, model, area, focused, hits),
+            Pane::Next => tasks::next(frame, state, model, area, focused, hits),
         }
     }
     if let Some(splitter) = geometry::splitter(state.view(), size, split) {

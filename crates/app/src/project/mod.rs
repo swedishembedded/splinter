@@ -13,6 +13,7 @@
 pub mod cells;
 pub mod conversation;
 pub mod datasets;
+pub mod next;
 pub mod tables;
 pub mod tasks;
 pub mod training;
@@ -502,6 +503,7 @@ pub fn row_ids(state: &State, model: &Model, pane: Pane) -> Vec<RowId> {
         Pane::Tasks => tasks::inventory(model)
             .map_or_else(Vec::new, |i| tables::ids(&tasks::TASKS, &i.tasks, &ps)),
         Pane::TaskAttempts => tables::ids(&tasks::ATTEMPTS, tasks::attempts(state, model), &ps),
+        Pane::Next => tables::ids(&next::NEXT, &next::rows(state, model), &ps),
     }
 }
 
@@ -525,6 +527,7 @@ pub fn row_text(model: &Model, state: &State, row: &RowId) -> String {
         RowId::Trial(_) if state.view() == crate::ids::View::Tasks => {
             tables::text_of(&tasks::ATTEMPTS, tasks::attempts(state, model), row)
         }
+        RowId::Next(_) => tables::text_of(&next::NEXT, &next::rows(state, model), row),
         RowId::Task(..) => tasks::inventory(model).map_or_else(String::new, |i| {
             tables::text_of(&tasks::TASKS, &i.tasks, row)
         }),

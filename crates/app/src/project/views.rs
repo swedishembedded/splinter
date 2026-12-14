@@ -426,6 +426,7 @@ pub fn columns(pane: Pane) -> Option<&'static [Column]> {
         Pane::Records => super::datasets::RECORDS.columns,
         Pane::Tasks => super::tasks::TASKS.columns,
         Pane::TaskAttempts => super::tasks::ATTEMPTS.columns,
+        Pane::Next => super::next::NEXT.columns,
         _ => return None,
     })
 }
@@ -444,6 +445,7 @@ pub fn fields(pane: Pane) -> Option<&'static [Field]> {
         Pane::Records => super::datasets::RECORDS.fields,
         Pane::Tasks => super::tasks::TASKS.fields,
         Pane::TaskAttempts => super::tasks::ATTEMPTS.fields,
+        Pane::Next => super::next::NEXT.fields,
         _ => return None,
     })
 }

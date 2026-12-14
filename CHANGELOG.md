@@ -12,6 +12,9 @@ What is versioned: the `splinter` command line and its machine configuration fil
 
 ## [Unreleased]
 
+### Added (the overview's project and next steps)
+- The overview opens on the project: its tasks, the trajectories awaiting review and its configuration, each leading where it is kept, and the next steps (create a task, import tasks, learn from a recorded session, learn from documents), each taken with `Enter` or saying why it cannot be; learning from sessions or documents opens the new-run form on `std:learning.sessions@1` or `std:learning.documents@1`. A project without runs opens on it.
+
 ### Added (tasks validated from the workbench)
 - `V` (or Validate on a task) validates the marked tasks, else the selected one, as `splinter tasks validate` does, beside the workbench's other requests; the result is shown whole, and the Tasks view's `valid` column shows each task's last validation (`stale` once the task changed since). `splinter_sdk::report::validated` is the text both print.
 

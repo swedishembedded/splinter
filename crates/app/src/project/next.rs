@@ -1,0 +1,206 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright (c) 2026 Martin Schröder <info@swedishembedded.com>
+//
+// Swedish Embedded AB implements research workbenches that tell a person
+// what a project holds and what can be done next, for its clients. If your
+// team needs expertise in operator interfaces for learning pipelines, you
+// can procure our services by sending an email to info@swedishembedded.com.
+
+//! The overview's project: what it holds (its tasks, the trajectories
+//! awaiting a decision, its configuration), each leading where it is kept,
+//! and the next steps a person can take from an empty project on (create a
+//! task, import tasks, learn from a recorded session, learn from
+//! documents), each enabled or saying why it is not.
+
+use splinter_sdk::factory::stdlib;
+
+use super::cells::{Cell, Tone, PENDING, UNMEASURED};
+use super::tables::Spec;
+use super::{col, flex};
+use crate::filter::{Field, FieldKind};
+use crate::ids::{Pane, RowId};
+use crate::model::Model;
+use crate::state::State;
+use crate::value::{Reading, Slot};
+
+/// The standard workflow that learns from recorded sessions.
+pub const SESSIONS_WORKFLOW: &str = "learning.sessions@1";
+/// The standard workflow that learns from documents.
+pub const DOCUMENTS_WORKFLOW: &str = "learning.documents@1";
+
+/// One line of the overview's project.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct NextRow {
+    /// Its name.
+    pub id: &'static str,
+    /// What it is.
+    pub what: &'static str,
+    /// What it holds, or what taking it does.
+    pub state: String,
+    /// How its state reads.
+    pub tone: Tone,
+    /// Why it cannot be taken here, when it cannot.
+    pub disabled: Option<String>,
+}
+
+fn row(id: &'static str, what: &'static str, state: String, tone: Tone) -> NextRow {
+    NextRow {
+        id,
+        what,
+        state,
+        tone,
+        disabled: None,
+    }
+}
+
+/// `row`, refused in a read-only session with the command that does it.
+fn acting(state: &State, mut row: NextRow, command: &str) -> NextRow {
+    if state.read_only {
+        row.disabled = Some(format!("read-only session; {command}"));
+    }
+    row
+}
+
+/// The new-run form on the standard workflow `name`, or why there is none.
+fn workflow(state: &State, id: &'static str, what: &'static str, name: &str) -> NextRow {
+    let started = row(
+        id,
+        what,
+        format!(
+            "the new-run form on {}{name}: its inputs, models and parameters",
+            stdlib::PREFIX
+        ),
+        Tone::Plain,
+    );
+    let mut row = acting(
+        state,
+        started,
+        &format!(
+            "`splinter run {}{name} --out DIR --detach` starts it",
+            stdlib::PREFIX
+        ),
+    );
+    if stdlib::workflow(name).is_none() {
+        row.disabled = Some(format!("this build has no {}{name}", stdlib::PREFIX));
+    }
+    row
+}
+
+/// The overview's project lines.
+#[must_use]
+pub fn rows(state: &State, model: &Model) -> Vec<NextRow> {
+    let tasks = match &model.inventory {
+        Slot::Pending => row("tasks", "Tasks", PENDING.into(), Tone::Missing),
+        Slot::Failed(why) => row("tasks", "Tasks", why.clone(), Tone::Bad),
+        Slot::Ready(i) | Slot::Stale(i, _) if i.tasks.is_empty() => row(
+            "tasks",
+            "Tasks",
+            "no task yet: create one, or import them".into(),
+            Tone::Warn,
+        ),
+        Slot::Ready(i) | Slot::Stale(i, _) => {
+            let valid = i
+                .tasks
+                .iter()
+                .filter(|t| t.validation.as_ref().is_some_and(|v| v.valid && v.current))
+                .count();
+            row(
+                "tasks",
+                "Tasks",
+                format!(
+                    "{} tasks in {} collection{}, {valid} valid (t shows them)",
+                    i.tasks.len(),
+                    i.collections.len(),
+                    if i.collections.len() == 1 { "" } else { "s" }
+                ),
+                Tone::Plain,
+            )
+        }
+    };
+    let review = match model.inventory.value().map(|i| &i.awaiting_review) {
+        None => row("review", "Awaiting review", PENDING.into(), Tone::Missing),
+        Some(Reading::Measured(n)) => row(
+            "review",
+            "Awaiting review",
+            format!("{n} trajectories of attempts no decision stands on"),
+            if *n == 0 { Tone::Dim } else { Tone::Accent },
+        ),
+        Some(Reading::Unknown(why)) => row("review", "Awaiting review", why.clone(), Tone::Missing),
+        Some(_) => row(
+            "review",
+            "Awaiting review",
+            UNMEASURED.into(),
+            Tone::Missing,
+        ),
+    };
+    vec![
+        tasks,
+        review,
+        row(
+            "configuration",
+            "Configuration",
+            "splinter.yaml as a form beside its YAML (p)".into(),
+            Tone::Plain,
+        ),
+        acting(
+            state,
+            row(
+                "create-task",
+                "Create a task",
+                "its splinter.task/v1 document as a form beside its YAML (T)".into(),
+                Tone::Plain,
+            ),
+            "`splinter tasks new ID --spec FILE` writes one",
+        ),
+        NextRow {
+            disabled: Some(
+                "a Harbor task folder copied under a collection's root (tasks/) is a task of \
+                 the project; `splinter tasks harbor import DIR` imports folders into the state \
+                 root's task sets"
+                    .into(),
+            ),
+            ..row("import-tasks", "Import tasks", String::new(), Tone::Dim)
+        },
+        workflow(
+            state,
+            "learn-sessions",
+            "Learn from a recorded session",
+            SESSIONS_WORKFLOW,
+        ),
+        workflow(
+            state,
+            "learn-documents",
+            "Learn from documents",
+            DOCUMENTS_WORKFLOW,
+        ),
+    ]
+}
+
+fn next_cell(r: &NextRow, column: &str) -> Cell {
+    match (column, &r.disabled) {
+        ("what", None) => Cell::new(r.what, Tone::Plain),
+        ("what", Some(_)) => Cell::new(r.what, Tone::Dim),
+        ("state", None) => Cell::new(r.state.clone(), r.tone),
+        ("state", Some(why)) => Cell::new(why.clone(), Tone::Dim),
+        _ => Cell::new("", Tone::Plain),
+    }
+}
+
+/// The overview's project lines, as a table.
+pub const NEXT: Spec<NextRow> = Spec {
+    pane: Pane::Next,
+    columns: &[col("what", "what", 30, 0), flex("state", "", 20)],
+    fields: &[
+        Field {
+            name: "what",
+            kind: FieldKind::Text,
+        },
+        Field {
+            name: "state",
+            kind: FieldKind::Text,
+        },
+    ],
+    id: |r| RowId::Next(r.id),
+    cell: next_cell,
+    number: |_, _| None,
+};

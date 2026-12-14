@@ -23,6 +23,7 @@ mod form;
 mod keys;
 mod menu;
 mod mouse;
+mod next;
 mod tasks;
 
 use std::collections::BTreeSet;
@@ -88,6 +89,7 @@ pub fn subscriptions(state: &State, model: &Model) -> BTreeSet<Subscription> {
     match loc.view {
         View::Overview => {
             wanted.insert(Subscription::Overview);
+            wanted.insert(Subscription::Inventory);
         }
         // A session that may act enables a run's actions by what the
         // project's status says of it.
@@ -153,6 +155,7 @@ pub fn subscriptions(state: &State, model: &Model) -> BTreeSet<Subscription> {
 /// its selection.
 fn settle(state: &mut State, model: &Model) {
     control::select_awaited(state, model);
+    open_on_next_steps(state, model);
     default_run(state, model);
     default_stage(state, model);
     default_training(state, model);
@@ -164,6 +167,17 @@ fn settle(state: &mut State, model: &Model) {
         if let Some(RowId::Run(id)) = state.pane(Pane::Runs).selected {
             focus_run(state, model, id);
         }
+    }
+}
+
+/// A session that has gone nowhere yet, over a project found to hold no
+/// run, shows the overview's next steps instead of an empty run list.
+fn open_on_next_steps(state: &mut State, model: &Model) {
+    let untouched =
+        state.history.depth() == (0, 0) && state.location == crate::nav::Location::start();
+    if untouched && model.runs.value().is_some_and(Vec::is_empty) {
+        state.location.view = View::Overview;
+        state.focus = Pane::Next;
     }
 }
 

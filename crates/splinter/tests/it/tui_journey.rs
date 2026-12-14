@@ -493,6 +493,9 @@ fn bare_splinter_on_a_terminal_in_a_task_repository_opens_the_workbench() {
     for marker in ["recipes", "project file"] {
         let project = repository(marker);
         let mut s = Session::launch_in(project.path(), &[]);
+        // A project without runs opens on what can be done next.
+        s.wait_for("Project and what can be done next", Duration::from_secs(30));
+        s.press(b"1");
         s.wait_for("no runs under the project", Duration::from_secs(30));
         s.press(b"q");
         assert!(s.exit(Duration::from_secs(20)).success(), "{marker}");

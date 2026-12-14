@@ -68,6 +68,9 @@ pub(super) fn outcome(
     match outcome {
         Outcome::Recipes(listed) => {
             form.recipes = Slot::Pending.after(listed);
+            if let (Some(wanted), Some(recipes)) = (&form.wanted, form.recipes.value()) {
+                form.recipe = recipes.iter().position(|r| &r.path == wanted).unwrap_or(0);
+            }
             if let Purpose::Fork(from) = &form.purpose {
                 let name = model
                     .runs

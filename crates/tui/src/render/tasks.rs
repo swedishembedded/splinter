@@ -9,13 +9,14 @@
 
 //! The Tasks view: the project's tasks independently of runs, a marked
 //! task's first column saying so, and the selected task's attempts across
-//! runs below.
+//! runs below; and the overview's project, what it holds and what can be
+//! done next.
 
 use ratatui::Frame;
 use splinter_app::geometry::Area;
 use splinter_app::model::{Model, TaskRow};
 use splinter_app::project::cells::Tone;
-use splinter_app::project::tasks;
+use splinter_app::project::{next, tasks};
 
 use super::project::{draw, note, TablePane};
 use crate::hits::HitMap;
@@ -104,6 +105,32 @@ pub(super) fn attempts(
             slot: Some(&model.inventory),
             title: &title,
             notes,
+            marked: None,
+        },
+        area,
+        focused,
+        hits,
+    );
+}
+
+pub(super) fn next(
+    frame: &mut Frame<'_>,
+    state: &splinter_app::state::State,
+    model: &Model,
+    area: Area,
+    focused: bool,
+    hits: &mut HitMap,
+) {
+    let rows = next::rows(state, model);
+    draw(
+        frame,
+        state,
+        TablePane {
+            spec: &next::NEXT,
+            items: &rows,
+            slot: Some(&model.inventory),
+            title: "Project and what can be done next",
+            notes: vec![note("Enter takes it".to_owned(), Tone::Dim)],
             marked: None,
         },
         area,

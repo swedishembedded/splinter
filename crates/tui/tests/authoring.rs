@@ -281,3 +281,46 @@ fn the_new_task_form_draws_the_id_above_its_fields_and_document() {
         assert_eq!(s.hits.at(x, y), Some(&Hit::Text { line: 0, column: 0 }));
     }
 }
+
+#[test]
+fn an_empty_project_opens_on_its_overview_and_what_can_be_done_next() {
+    use splinter_app::model::{Inventory, Overview};
+    use splinter_app::value::Reading;
+    for (width, height) in [(60, 20), (100, 30), (180, 45)] {
+        let model = Model {
+            runs: Slot::Ready(Vec::new()),
+            overview: Slot::Ready(Overview::default()),
+            inventory: Slot::Ready(Inventory {
+                awaiting_review: Reading::Measured(0),
+                ..Inventory::default()
+            }),
+            ..Model::default()
+        };
+        let s = Screen::new(model, width, height);
+        assert_eq!(s.state.view(), View::Overview);
+        let text = s.text();
+        for shown in [
+            "Project and what can be done next",
+            "no task yet",
+            "Create a task",
+        ] {
+            assert!(text.contains(shown), "{width}x{height}: {shown}\n{text}");
+        }
+        assert_eq!(
+            text.contains("Learn from documents"),
+            height >= 30,
+            "{text}"
+        );
+        let (x, y) = s.find("Create a task").unwrap();
+        assert_eq!(
+            s.hits.at(x, y),
+            Some(&Hit::Row {
+                pane: Pane::Next,
+                row: RowId::Next("create-task"),
+            }),
+            "{width}x{height}"
+        );
+        // The runs and findings keep their border below it.
+        assert_eq!(s.hits.splitters().count(), 1);
+    }
+}

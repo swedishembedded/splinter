@@ -45,7 +45,7 @@ listed disabled, with why and the command that performs it.
 
 | Key | View | What it shows |
 |---|---|---|
-| `0` | Overview | each run's verdict as `splinter project status` gives it (complete, running, resumable, changed, cancelled, attention) with why, its committed stages and how far its running stages got; below, the findings of every run, problems first |
+| `0` | Overview | the project and what can be done next: its tasks, the trajectories awaiting review and its configuration, each opening where it is kept, then the next steps (create a task, import tasks, learn from a recorded session, learn from documents), each taken by `Enter` or saying why it cannot be; below, each run's verdict as `splinter project status` gives it (complete, running, resumable, changed, cancelled, attention) with why, its committed stages and how far its running stages got; below, the findings of every run, problems first |
 | `t` | Tasks | the project's tasks independently of runs: each collection's tasks with family, split, revision (the digest of its content), its last validation, and its attempts and passes across every run; below, the selected task's attempts, run by run, each opening its conversation |
 | `1` | Runs | the runs, and the selected run's stages: done, running, failed or waiting, and whether each was computed, reused, forked from another run (named) or halted; a stage marked `*` holds trials |
 | `2` | Trials | the attempt stage's trials: task, slot, status, passed, reward, time, tokens, model, start; the selected trial's summary below |
@@ -222,6 +222,14 @@ shown, with the endpoint's address: `run runs/vim (from endpoint
 n442:7480)`. An endpoint that stops answering is read from the files again.
 
 ## Overview and findings
+
+A project without runs opens on its overview, the project's lines in
+focus. Create a task opens the new-task form (`T`); learn from a recorded
+session and learn from documents open the new-run form on the standard
+workflows `std:learning.sessions@1` and `std:learning.documents@1`, whose
+inputs, models and parameters it lists; import tasks says how Harbor task
+folders join the project, which the workbench does not do. A project with
+runs opens on them, and `0` focuses the runs' verdicts.
 
 The overview reads the project's status as `splinter project status` does,
 without writing to any run, and asks every run's records what the factory's
