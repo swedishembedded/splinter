@@ -22,6 +22,8 @@ mod jobs_slurm_cli;
 mod json_output;
 mod project_cli;
 mod project_recovery;
+mod pty;
 mod report_text;
+mod tui_authoring;
 mod tui_journey;
 mod workbench_control;
