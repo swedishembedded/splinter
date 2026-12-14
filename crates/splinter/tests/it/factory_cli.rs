@@ -443,14 +443,12 @@ fn a_recipe_is_bound_at_the_command_line_and_every_missing_binding_is_reported_t
 
     let (code, text) = repo.run(&["validate", "recipes/read.yaml"]);
     assert_ne!(code, 0, "{text}");
-    for missing in [
-        "parameter passages has no value",
-        "input docs is not bound",
-        "model role judge is not bound",
-    ] {
+    for missing in ["parameter passages has no value", "input docs is not bound"] {
         assert!(text.contains(missing), "{missing:?} in {text}");
     }
 
+    // A role needs a model only when a stage that runs uses it: no stage here
+    // uses `judge`, so the plan needs only the parameter and the input.
     let docs = docs.to_string_lossy().into_owned();
     let input = format!("docs={docs}");
     let by_flags = [
@@ -459,8 +457,6 @@ fn a_recipe_is_bound_at_the_command_line_and_every_missing_binding_is_reported_t
         "--expanded",
         "--input",
         input.as_str(),
-        "--model",
-        "judge=hosted:some/model",
         "--param",
         "passages=2",
     ];
