@@ -10,8 +10,9 @@
 //! screen subscribes to it, each delivering over one bounded channel to the
 //! thread that owns the state.
 //!
-//! A list (runs, stages, trials, events) is read again every
-//! [`REFRESH`] and delivered only when it changed; a conversation is read
+//! A list (runs, stages, trials, events, a training stage's curves, a run's
+//! observation) is read again every [`REFRESH`], what reads the whole
+//! project every [`PROJECT_REFRESH`], each delivered only when it changed; a conversation is read
 //! once, part by part, so the first steps show while the rest is read. A
 //! reader whose subscription ends stops at its next check; one whose
 //! delivery would block waits for room, never for longer than its
@@ -28,6 +29,9 @@ use splinter_app::{Subscription, Update};
 
 /// How often a list is read again.
 pub const REFRESH: Duration = Duration::from_secs(2);
+/// How often what reads the whole project (its status, every run's
+/// observation, the job records) is read again.
+pub const PROJECT_REFRESH: Duration = Duration::from_secs(5);
 /// How many steps of a conversation one part holds.
 pub const PART: usize = 64;
 /// How many events of a run are read.
@@ -135,6 +139,14 @@ fn pause(stop: &AtomicBool, for_: Duration) -> bool {
     !stop.load(Ordering::Relaxed)
 }
 
+/// How often `sub` is read again.
+fn refresh(sub: &Subscription) -> Duration {
+    match sub {
+        Subscription::Overview | Subscription::Jobs => PROJECT_REFRESH,
+        _ => REFRESH,
+    }
+}
+
 fn read(
     sub: &Subscription,
     source: &dyn ProjectSource,
@@ -181,6 +193,11 @@ fn read(
             Subscription::Training(run, stage) => {
                 Update::Training(run.clone(), stage.clone(), source.training(run, stage))
             }
+            Subscription::Overview => Update::Overview(source.overview()),
+            Subscription::Observation(run) => {
+                Update::Observation(run.clone(), source.observation(run))
+            }
+            Subscription::Jobs => Update::Jobs(source.jobs()),
             Subscription::Conversation(_) => return,
         };
         if last.as_ref() != Some(&update) {
@@ -189,7 +206,7 @@ fn read(
             }
             last = Some(update);
         }
-        if !pause(stop, REFRESH) {
+        if !pause(stop, refresh(sub)) {
             return;
         }
     }

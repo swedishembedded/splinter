@@ -11,12 +11,19 @@
 //! built it; the reducer only reads it, and [`Model::apply`] is the one way
 //! it changes.
 
+mod project;
+
 use std::collections::{BTreeMap, BTreeSet};
 
 use splinter_sdk::factory::ops::names;
 
 use crate::history::Tiered;
 use crate::value::{Reading, Slot};
+
+pub use project::{
+    Arm, EvaluationRow, Evidence, Finding, JobRow, ModelKind, ModelRow, Observation, Overview,
+    RunStatus, RunningStage, Severity, Share, StageProgress, Verdict,
+};
 
 /// A run, named by its directory as the project lists it.
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
@@ -324,6 +331,12 @@ pub enum Subscription {
     Events(RunId),
     /// One training stage's curves.
     Training(RunId, String),
+    /// The project: what each run needs, and every run's findings.
+    Overview,
+    /// One run's observation: evaluations, candidates and releases.
+    Observation(RunId),
+    /// The state root's jobs.
+    Jobs,
 }
 
 /// What a reader delivers.
@@ -352,6 +365,12 @@ pub enum Update {
     ConversationFailed(TrialKey, String),
     /// One training stage's curves.
     Training(RunId, String, Result<TrainingCurves, String>),
+    /// The project's overview.
+    Overview(Result<Overview, String>),
+    /// One run's observation.
+    Observation(RunId, Result<Observation, String>),
+    /// The state root's jobs.
+    Jobs(Result<Vec<JobRow>, String>),
 }
 
 /// Everything delivered, by what it was delivered for.
@@ -369,6 +388,12 @@ pub struct Model {
     pub events: BTreeMap<RunId, Slot<Vec<EventRow>>>,
     /// Each training stage's curves.
     pub trainings: BTreeMap<(RunId, String), Slot<TrainingCurves>>,
+    /// The project's overview.
+    pub overview: Slot<Overview>,
+    /// Each run's observation.
+    pub observations: BTreeMap<RunId, Slot<Observation>>,
+    /// The state root's jobs.
+    pub jobs: Slot<Vec<JobRow>>,
 }
 
 impl Model {
@@ -415,11 +440,20 @@ impl Model {
                 let slot = self.trainings.remove(&key).unwrap_or_default();
                 self.trainings.insert(key, slot.after(result));
             }
+            Update::Overview(result) => {
+                self.overview = std::mem::take(&mut self.overview).after(result);
+            }
+            Update::Observation(run, result) => {
+                let slot = self.observations.remove(&run).unwrap_or_default();
+                self.observations.insert(run, slot.after(result));
+            }
+            Update::Jobs(result) => self.jobs = std::mem::take(&mut self.jobs).after(result),
         }
     }
 
     /// Drops what no subscription in `kept` reads any more, so memory is
-    /// bounded by what is on screen. The run list stays.
+    /// bounded by what is on screen. The run list, the overview and the jobs
+    /// stay.
     pub fn retain(&mut self, kept: &BTreeSet<Subscription>) {
         self.stages
             .retain(|run, _| kept.contains(&Subscription::Stages(run.clone())));
@@ -433,6 +467,8 @@ impl Model {
         self.trainings.retain(|(run, stage), _| {
             kept.contains(&Subscription::Training(run.clone(), stage.clone()))
         });
+        self.observations
+            .retain(|run, _| kept.contains(&Subscription::Observation(run.clone())));
     }
 
     /// The curves of the training stage `stage` in `run`, as delivered.

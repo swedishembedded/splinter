@@ -28,7 +28,7 @@ pub(crate) struct Table<'r, T> {
     /// Every row, in order (only those on screen are drawn).
     pub rows: &'r [T],
     /// A row's identity.
-    pub id: fn(&T) -> RowId,
+    pub id: &'r dyn Fn(&T) -> RowId,
     /// A row's cell in a column drawn `width` cells wide.
     pub cell: &'r dyn Fn(&T, &str, u16) -> Cell,
     /// What the pane shows when it has no rows.

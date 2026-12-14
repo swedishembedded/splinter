@@ -42,13 +42,14 @@ use std::path::PathBuf;
 use std::sync::Arc;
 
 use splinter_app::demo;
-use splinter_app::read::{ProjectSource, RunDirectories};
+use splinter_app::read::{ProjectServices, ProjectSource, RunDirectories};
 
 pub use hits::HitMap;
 pub use render::render;
+pub use splinter_app::read::SdkServices;
 
 /// How the workbench is opened.
-#[derive(Clone, Debug)]
+#[derive(Clone)]
 pub struct Options {
     /// The project: the directory whose runs are listed.
     pub project: PathBuf,
@@ -60,6 +61,11 @@ pub struct Options {
     pub read_only: bool,
     /// Open the demo project instead, built for the session.
     pub demo: bool,
+    /// What answers the project's status and jobs; the demo brings its own.
+    pub services: Option<Arc<dyn ProjectServices>>,
+    /// The seed of the observations' bootstrap intervals; one is drawn and
+    /// printed when none is given.
+    pub seed: Option<u64>,
 }
 
 /// Opens the workbench on this terminal until it is quit.
@@ -77,7 +83,7 @@ pub fn run(options: &Options) -> Result<(), String> {
     }
     // Held for the session: the demo is removed when it ends.
     let mut kept = None;
-    let source: Arc<dyn ProjectSource> = if options.demo {
+    let (directories, services) = if options.demo {
         let dir = tempfile::Builder::new()
             .prefix("splinter-demo-")
             .tempdir()
@@ -87,13 +93,32 @@ pub fn run(options: &Options) -> Result<(), String> {
             dir.path().display()
         );
         let project = demo::build(dir.path())?;
+        let services = demo::services(&project.root)?;
         kept = Some(dir);
-        Arc::new(RunDirectories::discover(&project.root))
+        (RunDirectories::discover(&project.root), Some(services))
     } else if let Some(run) = &options.run {
-        Arc::new(RunDirectories::single(run)?)
+        (RunDirectories::single(run)?, options.services.clone())
     } else {
-        Arc::new(RunDirectories::discover(&options.project))
+        (
+            RunDirectories::discover(&options.project),
+            options.services.clone(),
+        )
     };
+    let directories = match options.seed {
+        Some(seed) => directories.with_seed(seed),
+        None => {
+            let seed = directories.seed();
+            eprintln!(
+                "splinter tui: evaluation intervals are drawn with seed {seed} \
+                 (pass --seed {seed} to reproduce)"
+            );
+            directories
+        }
+    };
+    let source: Arc<dyn ProjectSource> = Arc::new(match services {
+        Some(services) => directories.with_services(services),
+        None => directories,
+    });
     let result = event_loop::run(source, options.mouse, options.read_only)
         .map_err(|e| format!("the terminal failed: {e}"));
     drop(kept);

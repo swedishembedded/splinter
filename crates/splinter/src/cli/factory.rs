@@ -270,6 +270,10 @@ pub struct TuiArgs {
     /// scripted worker and trainer in a temporary directory, removed on exit.
     #[arg(long)]
     pub demo: bool,
+    /// The seed of the evaluations' bootstrap intervals; one is drawn and
+    /// printed when none is given.
+    #[arg(long, value_name = "N")]
+    pub seed: Option<u64>,
 }
 
 /// `fork`.

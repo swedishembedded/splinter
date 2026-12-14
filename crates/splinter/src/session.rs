@@ -47,7 +47,7 @@ use crate::tasks_session;
 
 /// See the module documentation.
 pub struct Session {
-    splinter: Splinter,
+    splinter: Arc<Splinter>,
     global: Global,
     /// What this binary was built from, for `baseline`.
     build: BuildInfo,
@@ -80,7 +80,7 @@ impl Session {
             }))
             .build()?;
         Ok(Self {
-            splinter,
+            splinter: Arc::new(splinter),
             global,
             build,
             controller,
@@ -214,6 +214,9 @@ impl Session {
         let context = self.context();
         let ctx = &context;
         let format = self.global.format();
+        if let Command::Tui(args) = &command {
+            return crate::tui_session::tui(Arc::clone(&self.splinter), args);
+        }
         let command = match crate::project_session::route(
             &self.splinter,
             ctx.config(),

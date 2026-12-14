@@ -210,6 +210,10 @@ fn a_trial_conversation_is_reached_and_left_and_the_terminal_is_given_back() {
     s.wait_for("selected step 30", Duration::from_secs(10));
     s.press(b"x");
     s.wait_for("loss by wall clock", Duration::from_secs(10));
+    // The overview: what each run needs, as `project status` says.
+    s.press(b"0");
+    s.wait_for("Runs and what each needs", Duration::from_secs(20));
+    s.wait_for("attention", Duration::from_secs(20));
     s.press(b"q");
     assert!(s.exit(Duration::from_secs(20)).success());
 

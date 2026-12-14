@@ -171,6 +171,20 @@ pub fn panes(view: View, size: (u16, u16), split: impl Fn(SplitId) -> u16) -> Ve
         View::Conversation => vec![(Pane::Conversation, body)],
         View::Events => vec![(Pane::Events, body)],
         View::Training => stacked(body, split(SplitId::Training), Pane::Series, Pane::Plot),
+        View::Overview => stacked(
+            body,
+            split(SplitId::Overview),
+            Pane::Verdicts,
+            Pane::Findings,
+        ),
+        View::Evaluations => stacked(
+            body,
+            split(SplitId::Evaluations),
+            Pane::Evaluations,
+            Pane::Evaluation,
+        ),
+        View::Models => stacked(body, split(SplitId::Models), Pane::Models, Pane::Lineage),
+        View::Jobs => stacked(body, split(SplitId::Jobs), Pane::Jobs, Pane::Job),
     }
 }
 
@@ -248,13 +262,21 @@ pub fn splitter(view: View, size: (u16, u16), split: impl Fn(SplitId) -> u16) ->
                 len: body.width,
             })
         }
-        View::Trials | View::Training => {
+        View::Trials
+        | View::Training
+        | View::Overview
+        | View::Evaluations
+        | View::Models
+        | View::Jobs => {
             let bottom = panes.get(1)?.1;
             Some(Splitter {
-                id: if view == View::Trials {
-                    SplitId::Trials
-                } else {
-                    SplitId::Training
+                id: match view {
+                    View::Trials => SplitId::Trials,
+                    View::Training => SplitId::Training,
+                    View::Overview => SplitId::Overview,
+                    View::Evaluations => SplitId::Evaluations,
+                    View::Models => SplitId::Models,
+                    _ => SplitId::Jobs,
                 },
                 axis: Axis::Vertical,
                 line: Area {

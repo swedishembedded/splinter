@@ -9,25 +9,30 @@
 //! `splinter tui`: the terminal workbench over the project in the working
 //! directory, one run, or the demo project.
 
-use splinter_sdk::Error;
+use std::sync::Arc;
+
+use splinter_sdk::{Error, Splinter};
+use splinter_tui::SdkServices;
 
 use crate::cli::TuiArgs;
 use crate::exit::Exit;
 
-/// Opens the workbench until it is quit.
+/// Opens the workbench until it is quit, the project's status and jobs
+/// read through `splinter`.
 ///
 /// # Errors
 /// Standard output is not a terminal, the run cannot be opened, or the
 /// terminal fails.
-pub fn tui(args: &TuiArgs) -> Result<Exit, Error> {
-    let project = std::env::current_dir()
-        .map_err(|e| Error::Refused(format!("the working directory: {e}")))?;
+pub fn tui(splinter: Arc<Splinter>, args: &TuiArgs) -> Result<Exit, Error> {
+    let project = splinter.runtime().config().working_dir.clone();
     let options = splinter_tui::Options {
+        services: Some(Arc::new(SdkServices::new(splinter, project.clone()))),
         project,
         run: args.run.clone(),
         mouse: !args.no_mouse,
         read_only: args.read_only,
         demo: args.demo,
+        seed: args.seed,
     };
     splinter_tui::run(&options).map_err(Error::Refused)?;
     Ok(Exit::Ok)

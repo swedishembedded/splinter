@@ -12,7 +12,9 @@
 
 pub mod cells;
 pub mod conversation;
+pub mod tables;
 pub mod training;
+pub mod views;
 
 use std::cmp::Ordering;
 
@@ -96,7 +98,7 @@ pub fn columns(pane: Pane) -> &'static [Column] {
         Pane::Trials => TRIAL_COLUMNS,
         Pane::Events => EVENT_COLUMNS,
         Pane::Series => training::SERIES_COLUMNS,
-        Pane::Stages | Pane::Preview | Pane::Conversation | Pane::Plot => &[],
+        other => views::columns(other).unwrap_or(&[]),
     }
 }
 
@@ -162,7 +164,7 @@ pub fn fields(pane: Pane) -> &'static [Field] {
         Pane::Stages => STAGE_FIELDS,
         Pane::Events => EVENT_FIELDS,
         Pane::Series | Pane::Plot => training::SERIES_FIELDS,
-        Pane::Conversation => &[],
+        other => views::fields(other).unwrap_or(&[]),
     }
 }
 
@@ -447,6 +449,27 @@ pub fn row_ids(state: &State, model: &Model, pane: Pane) -> Vec<RowId> {
                 .collect(),
             _ => Vec::new(),
         },
+        Pane::Verdicts => {
+            overview(model).map_or_else(Vec::new, |o| tables::ids(&views::STATUS, &o.runs, &ps))
+        }
+        Pane::Findings => overview(model).map_or_else(Vec::new, |o| {
+            tables::ids(&views::FINDINGS, &o.findings, &ps)
+        }),
+        Pane::Evaluations | Pane::Evaluation => {
+            observation(state, model).map_or_else(Vec::new, |o| {
+                tables::ids(
+                    &views::EVALUATIONS,
+                    &o.evaluations,
+                    &state.pane(Pane::Evaluations),
+                )
+            })
+        }
+        Pane::Models | Pane::Lineage => observation(state, model).map_or_else(Vec::new, |o| {
+            tables::ids(&views::MODELS, &o.models, &state.pane(Pane::Models))
+        }),
+        Pane::Jobs | Pane::Job => model.jobs.value().map_or_else(Vec::new, |jobs| {
+            tables::ids(&views::JOBS, jobs, &state.pane(Pane::Jobs))
+        }),
     }
 }
 
@@ -454,6 +477,12 @@ pub fn row_ids(state: &State, model: &Model, pane: Pane) -> Vec<RowId> {
 #[must_use]
 pub fn row_text(model: &Model, state: &State, row: &RowId) -> String {
     match row {
+        RowId::Run(_) | RowId::Finding(..) if state.view() == crate::ids::View::Overview => {
+            overview(model).map_or_else(String::new, |o| match row {
+                RowId::Run(_) => tables::text_of(&views::STATUS, &o.runs, row),
+                _ => tables::text_of(&views::FINDINGS, &o.findings, row),
+            })
+        }
         RowId::Run(id) => model
             .runs
             .value()
@@ -491,8 +520,46 @@ pub fn row_text(model: &Model, state: &State, row: &RowId) -> String {
             })
             .unwrap_or_default(),
         RowId::Series(name) => name.clone(),
+        RowId::Finding(..) => String::new(),
+        RowId::Evaluation(_) => observation(state, model).map_or_else(String::new, |o| {
+            tables::text_of(&views::EVALUATIONS, &o.evaluations, row)
+        }),
+        RowId::Model(_) => observation(state, model).map_or_else(String::new, |o| {
+            tables::text_of(&views::MODELS, &o.models, row)
+        }),
+        RowId::Job(_) => model
+            .jobs
+            .value()
+            .map_or_else(String::new, |jobs| tables::text_of(&views::JOBS, jobs, row)),
         RowId::Line(_) => String::new(),
     }
+}
+
+/// The project's overview, as delivered.
+#[must_use]
+pub fn overview(model: &Model) -> Option<&crate::model::Overview> {
+    model.overview.value()
+}
+
+/// The observation of the run in focus, as delivered.
+#[must_use]
+pub fn observation<'a>(state: &State, model: &'a Model) -> Option<&'a crate::model::Observation> {
+    model
+        .observations
+        .get(state.location.run.as_ref()?)?
+        .value()
+}
+
+/// The row of `items` selected in `pane`, by `spec`'s identity.
+#[must_use]
+pub fn selected_in<'a, T>(
+    state: &State,
+    pane: Pane,
+    spec: &tables::Spec<T>,
+    items: &'a [T],
+) -> Option<&'a T> {
+    let id = state.pane(pane).selected?;
+    items.iter().find(|item| (spec.id)(item) == id)
 }
 
 /// The trial `state` has selected in the trials table.

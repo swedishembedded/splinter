@@ -24,11 +24,15 @@
 pub mod worker;
 
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 
-use splinter_sdk::factory::connections::Connections;
+use splinter_sdk::factory::connections_of;
 use splinter_sdk::factory::resolution::{resolve, Resolved};
 use splinter_sdk::factory::run::{fork, Factory, Services};
 use splinter_sdk::vocabulary::build::BuildInfo;
+use splinter_sdk::{Config, Splinter};
+
+use crate::read::{ProjectServices, SdkServices};
 
 use worker::{DemoTrainer, DemoWorker};
 
@@ -78,6 +82,10 @@ stages:
     uses: evaluation
     inputs: { candidate: $stages.lora-r8.model }
     with: { plan: eval/dev.yaml, agent: sven, baseline: student }
+  - id: release
+    uses: promotion
+    inputs: { evaluations: [$stages.eval-lora-r8.evaluation] }
+    with: { promote: true, requires: [target] }
 "#;
 
 const CONNECTIONS: &str = r#"connections:
@@ -153,8 +161,18 @@ fn repository(root: &Path) -> Result<(), String> {
     write(root, "connections.yaml", CONNECTIONS)
 }
 
+/// The configuration of a machine whose home is the project's hidden
+/// `.home`: nothing configured beyond the repository's own connections.
+fn config(root: &Path) -> Config {
+    let mut config = Config::from_vars(|_| None, &root.join(".home"));
+    config.working_dir = root.to_path_buf();
+    config
+}
+
+/// `recipe` resolved as `splinter run` resolves it on that machine, so
+/// `project status` finds each run's lock as it made it.
 fn resolved(root: &Path, recipe: &str) -> Result<Resolved, String> {
-    let connections = Connections::parse(CONNECTIONS).map_err(|e| e.to_string())?;
+    let connections = connections_of(&config(root), root).map_err(|e| e.to_string())?;
     resolve(root, recipe, connections).map_err(|e| format!("the demo recipe does not resolve: {e}"))
 }
 
@@ -176,6 +194,22 @@ fn run(resolved: &Resolved, run: &Path, worker: &DemoWorker) -> Result<(), Strin
         .run()
         .map(|_| ())
         .map_err(|e| format!("{}: {e}", run.display()))
+}
+
+/// The project status and jobs of the demo project in `root`, answered by a
+/// Splinter handle whose state root is the project's own hidden `.home`
+/// (no job ran there, so every run's verdict is read from its records).
+///
+/// # Errors
+/// The handle cannot be built.
+pub fn services(root: &Path) -> Result<Arc<dyn ProjectServices>, String> {
+    let splinter = Splinter::builder(config(root))
+        .build()
+        .map_err(|e| format!("the demo's Splinter handle: {e}"))?;
+    Ok(Arc::new(SdkServices::new(
+        Arc::new(splinter),
+        root.to_path_buf(),
+    )))
 }
 
 /// Builds the demo project in `root` (an empty or new directory): the

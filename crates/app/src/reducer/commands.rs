@@ -8,10 +8,10 @@ use std::time::Instant;
 use super::{focusable, menu, page, NOTICE_FOR};
 use crate::bindings::Cmd;
 use crate::ids::{Pane, RowId, View};
-use crate::model::Model;
+use crate::model::{Evidence, Model, ModelKind, RunId};
 use crate::nav::Location;
 use crate::project;
-use crate::state::{Mode, Sort, State};
+use crate::state::{Mode, Sort, State, Subject};
 use crate::value::Slot;
 use crate::Effect;
 
@@ -282,8 +282,129 @@ fn open(state: &mut State, model: &Model, now: Instant) {
             }
         }
         (Pane::Conversation, Some(_)) => toggle_fold(state, model, now),
+        (Pane::Verdicts, Some(RowId::Run(run))) => show_run(state, run),
+        (Pane::Findings, Some(RowId::Finding(run, rule, stage))) => {
+            let evidence = project::overview(model).and_then(|o| {
+                o.findings
+                    .iter()
+                    .find(|f| f.run == run && f.rule == rule && f.evidence.stage() == stage)
+                    .map(|f| f.evidence.clone())
+            });
+            match evidence {
+                Some(evidence) => follow(state, run, &evidence),
+                None => state.notify("the finding is gone", false, now + NOTICE_FOR),
+            }
+        }
+        (Pane::Evaluations, Some(RowId::Evaluation(stage))) => {
+            let arms = project::observation(state, model)
+                .and_then(|o| o.evaluations.iter().find(|e| e.stage == stage))
+                .map(|e| e.arms.clone())
+                .unwrap_or_default();
+            // The candidate's arm first: its trials are what was decided on.
+            let arm = arms
+                .iter()
+                .find(|a| a.ends_with("candidate"))
+                .or_else(|| arms.first());
+            match arm {
+                Some(arm) => show_trials(state, arm.clone()),
+                None => state.notify(
+                    format!(
+                        "{stage} keeps its arms' trials in its product, which the trials view \
+                         does not read; its tasks are listed below it"
+                    ),
+                    false,
+                    now + NOTICE_FOR,
+                ),
+            }
+        }
+        (Pane::Models, Some(RowId::Model(stage))) => {
+            let kind = project::observation(state, model)
+                .and_then(|o| o.models.iter().find(|m| m.stage == stage))
+                .map(|m| m.kind);
+            if kind == Some(ModelKind::Candidate) {
+                open_training(state, &stage);
+            } else {
+                state.notify(
+                    "a release's lineage is shown below it",
+                    false,
+                    now + NOTICE_FOR,
+                );
+            }
+        }
         _ => {}
     }
+}
+
+/// Shows the runs view with `run` selected.
+fn show_run(state: &mut State, run: RunId) {
+    state
+        .panes
+        .entry((Pane::Runs, Subject::Project))
+        .or_default()
+        .selected = Some(RowId::Run(run.clone()));
+    let to = Location {
+        view: View::Runs,
+        run: Some(run),
+        stage: None,
+        trial: None,
+        training: None,
+    };
+    navigate(state, to);
+}
+
+/// Shows the trials of the stage `stage` of the run in focus.
+fn show_trials(state: &mut State, stage: String) {
+    let to = Location {
+        view: View::Trials,
+        stage: Some(stage),
+        trial: None,
+        ..state.location.clone()
+    };
+    navigate(state, to);
+}
+
+/// Shows where the evidence of a finding of `run` is.
+fn follow(state: &mut State, run: RunId, evidence: &Evidence) {
+    let at = Location {
+        run: Some(run.clone()),
+        stage: None,
+        trial: None,
+        training: None,
+        ..state.location.clone()
+    };
+    let (view, row) = match evidence {
+        Evidence::Attempts(stage) => {
+            let to = Location {
+                view: View::Trials,
+                stage: Some(stage.clone()),
+                ..at
+            };
+            navigate(state, to);
+            return;
+        }
+        Evidence::Training(stage) => {
+            let to = Location {
+                view: View::Training,
+                training: Some(stage.clone()),
+                ..at
+            };
+            navigate(state, to);
+            return;
+        }
+        Evidence::Evaluation(stage) => (View::Evaluations, RowId::Evaluation(stage.clone())),
+        Evidence::Release(stage) => (View::Models, RowId::Model(stage.clone())),
+    };
+    let pane = if view == View::Evaluations {
+        Pane::Evaluations
+    } else {
+        Pane::Models
+    };
+    state
+        .panes
+        .entry((pane, Subject::Run(run)))
+        .or_default()
+        .selected = Some(row);
+    navigate(state, Location { view, ..at });
 }
 
 /// Shows the trials of stage `key`, the curves of a training stage, or says

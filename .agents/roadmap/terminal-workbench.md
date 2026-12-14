@@ -135,6 +135,28 @@ on). The reader follows the progress file with the factory's
 trainer writes frames and a curve (`crates/app/tests/spec/training.rs`,
 `crates/tui/tests/render.rs`, the journey).
 
+Built: **TW-8 overview, evaluations, models and jobs.** View `0`: each run's
+verdict, reason and action from `project status` (behind
+`read::ProjectServices`, answered by the session's `Splinter` handle; the
+demo builds its own over a hidden `.home`), committed stages and running
+stages' progress (training step, rollout slots); below, every run's findings
+from `observe::findings` (deterministic rules over the observation, problems
+first), `Enter` leading to the evidence (trials, curves, evaluation,
+release). `6` evaluations (decision, difference, interval, paired outcome,
+both arms' Wilson intervals, the candidate's pass rate per task, the
+interval seed: drawn and printed, `--seed`); `7` candidates and releases
+with the chain from the recipe graph (training, dataset, the attempt stages
+it drew from); `8` jobs from the state root's records. Observations are
+remade only when a run's event trail changes. The demo recipe ends in a
+release (`crates/app/tests/spec/project.rs`, `crates/tui/tests/render.rs`,
+the journey).
+
+Open from it: an evaluation's arms keep their trials in the product store,
+not in a view `RunDirectories` reads, so `Enter` on an evaluation lists the
+candidate's per-task rates instead of opening the arm's trials; the state
+root's releases and their store lineage (`splinter lineage`) are not listed
+beside a run's factory candidates.
+
 Decisions:
 
 - **The project is the task repository**, the working directory `init`
@@ -218,13 +240,11 @@ In order; each is usable on its own.
   database. The same endpoint is the later remote-project surface.
 - **TW-7 (rest).** A release-only rendering budget; screenshots from
   the demo project.
-- **TW-8 Read-only workbench (rest).** Overview (what runs, what
-  progresses, the findings `observe` makes, each linked to its evidence),
-  the conversation's timeline and which steps became which dataset records
-  and with what supervision, the evaluation arms' trials, datasets
-  (filtering waterfall with each exclusion's records), evaluations (paired
-  outcomes and intervals, drilled down to tasks), models and lineage,
-  compute and jobs, events. Acceptance: from a release, reach the dataset
+- **TW-8 Read-only workbench (rest).** The conversation's timeline and
+  which steps became which dataset records and with what supervision, the
+  evaluation arms' trials (read from the product store), datasets
+  (filtering waterfall with each exclusion's records), the state root's
+  releases with their store lineage, compute. Acceptance: from a release, reach the dataset
   record, the trace step, the tool call and the grade it came from.
 - **TW-9 Control.** Run (recipe, bindings form generated from the operation
   registry and the raw YAML side by side, validate, plan preview), resume,

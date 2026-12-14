@@ -77,6 +77,20 @@ pub fn reduce(
 pub fn subscriptions(state: &State) -> BTreeSet<Subscription> {
     let loc = &state.location;
     let mut wanted = BTreeSet::from([Subscription::Runs]);
+    match loc.view {
+        View::Overview => {
+            wanted.insert(Subscription::Overview);
+        }
+        View::Jobs => {
+            wanted.insert(Subscription::Jobs);
+        }
+        View::Evaluations | View::Models => {
+            if let Some(run) = &loc.run {
+                wanted.insert(Subscription::Observation(run.clone()));
+            }
+        }
+        _ => {}
+    }
     if let Some(run) = &loc.run {
         if loc.view == View::Runs {
             wanted.insert(Subscription::Stages(run.clone()));

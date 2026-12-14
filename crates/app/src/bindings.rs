@@ -135,6 +135,12 @@ const fn p(code: KeyCode) -> Key {
 /// Every binding, in help-screen order.
 pub const BINDINGS: &[Binding] = &[
     b(
+        &[Key::ch('0')],
+        Cmd::View(View::Overview),
+        "Views",
+        "Overview: what each run needs, and the findings",
+    ),
+    b(
         &[Key::ch('1')],
         Cmd::View(View::Runs),
         "Views",
@@ -163,6 +169,24 @@ pub const BINDINGS: &[Binding] = &[
         Cmd::View(View::Training),
         "Views",
         "Training curves of the stage",
+    ),
+    b(
+        &[Key::ch('6')],
+        Cmd::View(View::Evaluations),
+        "Views",
+        "Evaluations of the run",
+    ),
+    b(
+        &[Key::ch('7')],
+        Cmd::View(View::Models),
+        "Views",
+        "Candidates and releases of the run, with their lineage",
+    ),
+    b(
+        &[Key::ch('8')],
+        Cmd::View(View::Jobs),
+        "Views",
+        "Jobs of the state root",
     ),
     b(&[Key::ch('j')], Cmd::Down, "Move", "Down"),
     b(&[p(KeyCode::Down)], Cmd::Down, "Move", "Down"),

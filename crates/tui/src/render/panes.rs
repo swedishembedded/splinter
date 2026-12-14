@@ -75,7 +75,7 @@ pub(super) fn runs(
         pane: Pane::Runs,
         columns: RUN_COLUMNS,
         rows: &rows,
-        id: |r: &&RunSummary| RowId::Run(r.id.clone()),
+        id: &|r: &&RunSummary| RowId::Run(r.id.clone()),
         cell: &|r: &&RunSummary, c, _| cells::run_cell(r, c),
         empty,
     };
@@ -219,7 +219,7 @@ pub(super) fn trials(
         pane: Pane::Trials,
         columns: TRIAL_COLUMNS,
         rows: &rows,
-        id: |t: &&TrialRow| RowId::Trial(t.key.clone()),
+        id: &|t: &&TrialRow| RowId::Trial(t.key.clone()),
         cell: &|t: &&TrialRow, c, _| cells::trial_cell(t, c),
         empty,
     };
@@ -382,7 +382,7 @@ pub(super) fn events(
         pane: Pane::Events,
         columns: EVENT_COLUMNS,
         rows: &rows,
-        id: |(i, _): &(usize, &EventRow)| RowId::Event(*i),
+        id: &|(i, _): &(usize, &EventRow)| RowId::Event(*i),
         cell: &|(_, e): &(usize, &EventRow), c, _| cells::event_cell(e, c),
         empty,
     };

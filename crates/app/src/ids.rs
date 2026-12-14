@@ -15,6 +15,9 @@ use crate::model::{RunId, TrialKey};
 /// A top-level view, one tab of the header.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum View {
+    /// The project: what each run needs, and the findings with their
+    /// evidence.
+    Overview,
     /// The project's runs and the selected run's stages.
     Runs,
     /// One attempt stage's trials.
@@ -25,17 +28,43 @@ pub enum View {
     Events,
     /// One training stage's curves.
     Training,
+    /// One run's evaluations.
+    Evaluations,
+    /// One run's candidates and releases, with their lineage.
+    Models,
+    /// The state root's jobs.
+    Jobs,
 }
 
 impl View {
     /// Every view, in tab order.
-    pub const ALL: [View; 5] = [
+    pub const ALL: [View; 9] = [
+        View::Overview,
         View::Runs,
         View::Trials,
         View::Conversation,
         View::Events,
         View::Training,
+        View::Evaluations,
+        View::Models,
+        View::Jobs,
     ];
+
+    /// The key that shows it, as its tab is labelled.
+    #[must_use]
+    pub fn key(self) -> char {
+        match self {
+            View::Overview => '0',
+            View::Runs => '1',
+            View::Trials => '2',
+            View::Conversation => '3',
+            View::Events => '4',
+            View::Training => '5',
+            View::Evaluations => '6',
+            View::Models => '7',
+            View::Jobs => '8',
+        }
+    }
 
     /// The tab's title.
     #[must_use]
@@ -46,6 +75,10 @@ impl View {
             View::Conversation => "Conversation",
             View::Events => "Events",
             View::Training => "Training",
+            View::Overview => "Overview",
+            View::Evaluations => "Evaluations",
+            View::Models => "Models",
+            View::Jobs => "Jobs",
         }
     }
 
@@ -58,6 +91,10 @@ impl View {
             View::Conversation => "conversation",
             View::Events => "events",
             View::Training => "training",
+            View::Overview => "overview",
+            View::Evaluations => "evaluations",
+            View::Models => "models",
+            View::Jobs => "jobs",
         }
     }
 
@@ -71,6 +108,10 @@ impl View {
             View::Conversation => &[Pane::Conversation],
             View::Events => &[Pane::Events],
             View::Training => &[Pane::Series],
+            View::Overview => &[Pane::Verdicts, Pane::Findings],
+            View::Evaluations => &[Pane::Evaluations],
+            View::Models => &[Pane::Models],
+            View::Jobs => &[Pane::Jobs],
         }
     }
 }
@@ -94,6 +135,22 @@ pub enum Pane {
     Series,
     /// The selected series, plotted.
     Plot,
+    /// The overview's runs and what each needs.
+    Verdicts,
+    /// The overview's findings.
+    Findings,
+    /// A run's evaluations.
+    Evaluations,
+    /// The selected evaluation in detail.
+    Evaluation,
+    /// A run's candidates and releases.
+    Models,
+    /// The selected model's lineage.
+    Lineage,
+    /// The state root's jobs.
+    Jobs,
+    /// The selected job in detail.
+    Job,
 }
 
 impl Pane {
@@ -109,6 +166,14 @@ impl Pane {
             Pane::Events => "Events",
             Pane::Series => "Series",
             Pane::Plot => "Plot",
+            Pane::Verdicts => "Runs",
+            Pane::Findings => "Findings",
+            Pane::Evaluations => "Evaluations",
+            Pane::Evaluation => "Evaluation",
+            Pane::Models => "Candidates and releases",
+            Pane::Lineage => "Lineage",
+            Pane::Jobs => "Jobs",
+            Pane::Job => "Job",
         }
     }
 }
@@ -130,6 +195,14 @@ pub enum RowId {
     Event(usize),
     /// A training series, by name.
     Series(String),
+    /// A finding: its run, its rule, the stage of its evidence.
+    Finding(RunId, String, String),
+    /// An evaluation stage.
+    Evaluation(String),
+    /// A candidate's or a release's stage.
+    Model(String),
+    /// A job, by its identity.
+    Job(String),
     /// A line of a pane that holds text, not objects.
     Line(usize),
 }
@@ -143,6 +216,14 @@ pub enum SplitId {
     Trials,
     /// Between the series table and the plot.
     Training,
+    /// Between the overview's runs and its findings.
+    Overview,
+    /// Between the evaluations and the one in detail.
+    Evaluations,
+    /// Between the models and the lineage.
+    Models,
+    /// Between the jobs and the one in detail.
+    Jobs,
 }
 
 impl SplitId {
@@ -153,6 +234,9 @@ impl SplitId {
             SplitId::Runs => 450,
             SplitId::Trials => 700,
             SplitId::Training => 450,
+            SplitId::Overview => 400,
+            SplitId::Evaluations | SplitId::Models => 500,
+            SplitId::Jobs => 650,
         }
     }
 }

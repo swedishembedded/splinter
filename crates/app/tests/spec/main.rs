@@ -18,6 +18,7 @@ mod filter;
 mod fixture;
 mod mouse;
 mod navigation;
+mod project;
 mod readers;
 mod selection;
 mod training;

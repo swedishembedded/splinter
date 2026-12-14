@@ -215,7 +215,12 @@ impl State {
     pub fn subject(&self, pane: Pane) -> Subject {
         let loc = &self.location;
         match pane {
-            Pane::Runs => Subject::Project,
+            Pane::Runs | Pane::Verdicts | Pane::Findings | Pane::Jobs | Pane::Job => {
+                Subject::Project
+            }
+            Pane::Evaluations | Pane::Evaluation | Pane::Models | Pane::Lineage => {
+                loc.run.clone().map_or(Subject::Nothing, Subject::Run)
+            }
             Pane::Stages | Pane::Events => loc.run.clone().map_or(Subject::Nothing, Subject::Run),
             Pane::Trials | Pane::Preview => match (&loc.run, &loc.stage) {
                 (Some(run), Some(stage)) => Subject::Stage(run.clone(), stage.clone()),

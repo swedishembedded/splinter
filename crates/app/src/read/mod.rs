@@ -15,9 +15,14 @@
 //! file it reads whole is bounded. A paged query interface replaces it by
 //! implementing the same trait.
 
+mod project;
+mod stages;
 mod training;
 mod trajectory;
 
+use stages::{named, recipe_name, stage_list};
+
+pub use project::{job_row, verdict, ProjectServices, SdkServices};
 pub use training::{LOSS, MAX_SERIES};
 
 use std::collections::BTreeMap;
@@ -26,18 +31,17 @@ use std::path::{Component, Path, PathBuf};
 use std::sync::{Arc, Mutex};
 
 use serde_json::Value;
-use splinter_sdk::factory::run::{
-    self, ForkOrigin, RunManifest, FORK_FILE, RECIPE_FILE, RUN_MANIFEST,
-};
-use splinter_sdk::factory::view::{self, TRIALS_FILE};
-use splinter_sdk::project::{self, Project};
+use splinter_sdk::factory::run;
+use splinter_sdk::factory::view;
+use splinter_sdk::project::{discover, Project};
 use splinter_sdk::store::factory::runstate::EVENTS_FILE;
 use splinter_sdk::vocabulary::clock::parse_utc;
 use splinter_sdk::vocabulary::factory::product::TrialResult;
 
 use crate::model::{
-    EventRow, Origin, RunId, RunProgress, RunSummary, Stage, StageCounts, StageState, Step,
-    TrainingCurves, TrialKey, TrialRow,
+    EventRow, JobRow, Observation, Overview, RunId, RunProgress, RunStatus, RunSummary,
+    RunningStage, Stage, StageCounts, StageProgress, StageState, Step, TrainingCurves, TrialKey,
+    TrialRow,
 };
 use crate::sanitize::clean_line;
 use crate::value::Reading;
@@ -98,6 +102,23 @@ pub trait ProjectSource: Send + Sync {
     /// # Errors
     /// The run is not the project's, or the stage's progress cannot be read.
     fn training(&self, run: &RunId, stage: &str) -> Result<TrainingCurves, String>;
+    /// The project: each run, what it needs and how far its running stages
+    /// got, and every run's findings.
+    ///
+    /// # Errors
+    /// The project cannot be listed.
+    fn overview(&self) -> Result<Overview, String>;
+    /// One run's observation by the factory: its evaluations, candidates,
+    /// releases and findings.
+    ///
+    /// # Errors
+    /// The run is not the project's, or its records cannot be observed.
+    fn observation(&self, run: &RunId) -> Result<Observation, String>;
+    /// The state root's jobs.
+    ///
+    /// # Errors
+    /// The job records cannot be read, or this project has no state root.
+    fn jobs(&self) -> Result<Vec<JobRow>, String>;
 }
 
 /// The run directories of a project.
@@ -112,7 +133,18 @@ pub struct RunDirectories {
     followed: Mutex<BTreeMap<(RunId, String), (u64, training::Follower)>>,
     /// Looks at training stages so far: orders them by recency.
     looks: std::sync::atomic::AtomicU64,
+    /// The project's status and jobs, when the machine's configuration is
+    /// at hand.
+    services: Option<Arc<dyn ProjectServices>>,
+    /// The seed of the observations' bootstrap intervals.
+    seed: u64,
+    /// Each run's last observation, with the state of its event trail it
+    /// was made at: a run whose trail did not change is not observed again.
+    observed: Mutex<BTreeMap<RunId, (EventMark, Observation)>>,
 }
+
+/// The length and modification time of a run's event trail.
+type EventMark = Option<(u64, std::time::SystemTime)>;
 
 impl RunDirectories {
     /// The runs of the project in `root`: those under the run roots its
@@ -125,6 +157,9 @@ impl RunDirectories {
             parsed: Mutex::new(None),
             followed: Mutex::new(BTreeMap::new()),
             looks: std::sync::atomic::AtomicU64::new(0),
+            services: None,
+            seed: splinter_sdk::model::seed::draw().value(),
+            observed: Mutex::new(BTreeMap::new()),
         }
     }
 
@@ -140,7 +175,32 @@ impl RunDirectories {
             parsed: Mutex::new(None),
             followed: Mutex::new(BTreeMap::new()),
             looks: std::sync::atomic::AtomicU64::new(0),
+            services: None,
+            seed: splinter_sdk::model::seed::draw().value(),
+            observed: Mutex::new(BTreeMap::new()),
         })
+    }
+
+    /// These readers, answering the project's status and jobs with
+    /// `services`.
+    #[must_use]
+    pub fn with_services(mut self, services: Arc<dyn ProjectServices>) -> Self {
+        self.services = Some(services);
+        self
+    }
+
+    /// These readers, drawing the observations' bootstrap intervals with
+    /// `seed` instead of the one drawn when they were made.
+    #[must_use]
+    pub fn with_seed(mut self, seed: u64) -> Self {
+        self.seed = seed;
+        self
+    }
+
+    /// The seed the observations' intervals are drawn with.
+    #[must_use]
+    pub fn seed(&self) -> u64 {
+        self.seed
     }
 
     /// Every run, by identity (its directory as the project names it),
@@ -153,7 +213,7 @@ impl RunDirectories {
             return Ok(vec![(RunId(only.display().to_string()), only.clone())]);
         }
         let project = Project::load(&self.root).map_err(|e| clean_line(&e.to_string()))?;
-        let mut found: Vec<(RunId, PathBuf)> = project::discover(&project)
+        let mut found: Vec<(RunId, PathBuf)> = discover(&project)
             .into_iter()
             .map(|dir| {
                 let name = named(&dir, &self.root);
@@ -354,6 +414,123 @@ impl ProjectSource for RunDirectories {
         }
         curves
     }
+
+    fn overview(&self) -> Result<Overview, String> {
+        let listed = self.listed()?;
+        let (status, verdicts_unread) = match &self.services {
+            Some(services) => match services.status() {
+                Ok(status) => (Some(status), None),
+                Err(e) => (None, Some(clean_line(&e))),
+            },
+            None => (
+                None,
+                Some("no machine configuration is at hand to read the project's status".into()),
+            ),
+        };
+        let mut overview = Overview {
+            verdicts_unread,
+            ..Overview::default()
+        };
+        for (id, dir) in listed {
+            let found = status.as_ref().and_then(|s| {
+                let canonical = dir.canonicalize().ok()?;
+                s.runs.iter().find(|r| r.run == canonical)
+            });
+            let stages = stage_list(&dir, &self.root).map(|(stages, _)| stages);
+            let (committed, total, running) = match &stages {
+                Ok(stages) => (
+                    stages
+                        .iter()
+                        .filter(|s| s.state == StageState::Completed)
+                        .count(),
+                    stages.len(),
+                    stages
+                        .iter()
+                        .filter(|s| s.state == StageState::Running)
+                        .map(|s| RunningStage {
+                            key: s.key.clone(),
+                            progress: self.progress_of(&id, s),
+                        })
+                        .collect(),
+                ),
+                Err(_) => (0, 0, Vec::new()),
+            };
+            overview.runs.push(RunStatus {
+                id: id.clone(),
+                verdict: found.map(|r| verdict(r.verdict)),
+                reason: found.map(|r| clean_line(&r.reason)),
+                action: found.and_then(|r| r.action.as_deref().map(clean_line)),
+                committed,
+                total,
+                running,
+            });
+            match self.observation(&id) {
+                Ok(observed) => overview.findings.extend(observed.findings),
+                Err(e) => overview.unobserved.push((id, e)),
+            }
+        }
+        // By severity; within one, by run and then as the run found them.
+        overview
+            .findings
+            .sort_by(|a, b| (a.severity, &a.run).cmp(&(b.severity, &b.run)));
+        Ok(overview)
+    }
+
+    fn observation(&self, run: &RunId) -> Result<Observation, String> {
+        let dir = self.dir(run)?;
+        let mark: EventMark = std::fs::metadata(dir.join(EVENTS_FILE))
+            .ok()
+            .and_then(|m| Some((m.len(), m.modified().ok()?)));
+        if let Ok(held) = self.observed.lock() {
+            if let Some((at, observed)) = held.get(run) {
+                if mark.is_some() && *at == mark {
+                    return Ok(observed.clone());
+                }
+            }
+        }
+        let (stages, _) = stage_list(&dir, &self.root)?;
+        let observed = project::observation(run, &dir, &stages, self.seed)?;
+        if let Ok(mut held) = self.observed.lock() {
+            held.insert(run.clone(), (mark, observed.clone()));
+        }
+        Ok(observed)
+    }
+
+    fn jobs(&self) -> Result<Vec<JobRow>, String> {
+        let services = self.services.as_ref().ok_or_else(|| {
+            "no machine configuration is at hand to read the job records".to_owned()
+        })?;
+        Ok(services
+            .jobs()?
+            .iter()
+            .map(|(record, spec)| job_row(record, spec.as_ref()))
+            .collect())
+    }
+}
+
+impl RunDirectories {
+    /// How far the running stage `stage` of `run` got: a training stage's
+    /// last step, a rollout stage's slots.
+    fn progress_of(&self, run: &RunId, stage: &Stage) -> StageProgress {
+        if stage.trains() {
+            return match self.training(run, &stage.key) {
+                Ok(curves) => {
+                    curves
+                        .last_step
+                        .map_or(StageProgress::Unknown, |at| StageProgress::Steps {
+                            at,
+                            of: curves.steps,
+                        })
+                }
+                Err(_) => StageProgress::Unknown,
+            };
+        }
+        if stage.slots.is_empty() {
+            StageProgress::Unknown
+        } else {
+            StageProgress::Slots(stage.slots.clone())
+        }
+    }
 }
 
 /// `relative` as a path of plain components, or `None` when it could reach
@@ -384,168 +561,6 @@ fn inside(base: &Path, run: &Path, relative: &str) -> Result<PathBuf, String> {
             clean_line(relative)
         ))
     }
-}
-
-/// A run directory as the project names it: relative to the project root
-/// when it is below it, as recorded otherwise.
-fn named(run: &Path, root: &Path) -> String {
-    let root = root.canonicalize().unwrap_or_else(|_| root.to_path_buf());
-    let run = run.canonicalize().unwrap_or_else(|_| run.to_path_buf());
-    run.strip_prefix(&root)
-        .map_or_else(|_| run.display().to_string(), |r| r.display().to_string())
-}
-
-/// The recipe's name, from the run's manifest or its recipe.
-fn recipe_name(dir: &Path) -> Option<String> {
-    if let Some(manifest) = manifest(dir) {
-        return Some(clean_line(&manifest.recipe));
-    }
-    let text = std::fs::read_to_string(dir.join(RECIPE_FILE)).ok()?;
-    let value: serde_yaml::Value = serde_yaml::from_str(&text).ok()?;
-    value.get("name")?.as_str().map(clean_line)
-}
-
-fn manifest(dir: &Path) -> Option<RunManifest> {
-    let bytes = std::fs::read(dir.join(RUN_MANIFEST)).ok()?;
-    serde_json::from_slice(&bytes).ok()
-}
-
-/// The recipe's stages in order: id and operation.
-fn planned(dir: &Path) -> Vec<(String, String)> {
-    let Ok(text) = std::fs::read_to_string(dir.join(RECIPE_FILE)) else {
-        return Vec::new();
-    };
-    let Ok(value) = serde_yaml::from_str::<serde_yaml::Value>(&text) else {
-        return Vec::new();
-    };
-    value
-        .get("stages")
-        .and_then(serde_yaml::Value::as_sequence)
-        .map(|stages| {
-            stages
-                .iter()
-                .filter_map(|s| {
-                    let id = s.get("id")?.as_str()?;
-                    let uses = s
-                        .get("uses")
-                        .and_then(serde_yaml::Value::as_str)
-                        .unwrap_or("");
-                    Some((id.to_owned(), uses.to_owned()))
-                })
-                .collect()
-        })
-        .unwrap_or_default()
-}
-
-/// Every stage the run knows, recorded or planned, with its origin (a run a
-/// product was forked from named as the project names it); and the
-/// manifest when the run has one.
-fn stage_list(dir: &Path, root: &Path) -> Result<(Vec<Stage>, Option<RunManifest>), String> {
-    // No host is named, so the run is read from its plain files, which is
-    // right on any host.
-    let status = run::status(dir, "").map_err(|e| e.to_string())?;
-    let manifest = manifest(dir);
-    let forked: Option<ForkOrigin> = std::fs::read(dir.join(FORK_FILE))
-        .ok()
-        .and_then(|b| serde_json::from_slice(&b).ok());
-    let plan = planned(dir);
-    let operations: BTreeMap<&str, &str> = plan
-        .iter()
-        .map(|(id, uses)| (id.as_str(), uses.as_str()))
-        .collect();
-    let mut stages: Vec<Stage> = status
-        .into_iter()
-        .map(|s| {
-            let entry = manifest
-                .as_ref()
-                .and_then(|m| m.stages.iter().find(|e| e.key == s.key));
-            let halted = manifest
-                .as_ref()
-                .and_then(|m| m.halted.iter().find(|h| h.stage == s.key));
-            let fork_source = forked.as_ref().and_then(|f| {
-                f.products
-                    .iter()
-                    .find(|p| {
-                        entry.is_some_and(|e| e.stage == p.stage)
-                            || (entry.is_none() && p.name == s.key)
-                    })
-                    .map(|p| named(&p.source, root))
-            });
-            let origin = match (&s.product, halted, fork_source, entry) {
-                (_, Some(h), _, _) => Origin::Halted(clean_line(&h.reason)),
-                (None, ..) => Origin::None,
-                (Some(_), None, Some(source), _) => Origin::Forked(clean_line(&source)),
-                (Some(_), None, None, Some(e)) if e.computed => Origin::Computed,
-                (Some(_), None, None, Some(_)) => Origin::Reused,
-                (Some(_), None, None, None) => Origin::Unknown,
-            };
-            let state = match s.state.as_str() {
-                "completed" => StageState::Completed,
-                "running" => StageState::Running,
-                "failed" => StageState::Failed,
-                "pending" => StageState::Waiting,
-                other => StageState::Other(clean_line(other)),
-            };
-            let operation = entry
-                .map(|e| e.operation.clone())
-                .or_else(|| operations.get(s.key.as_str()).map(|o| (*o).to_owned()))
-                .filter(|o| !o.is_empty())
-                .map(|o| clean_line(&o));
-            let has_trials =
-                confined(&s.key).is_some_and(|k| dir.join(k).join(TRIALS_FILE).is_file());
-            Stage {
-                key: clean_line(&s.key),
-                operation,
-                state,
-                origin,
-                product: s.product.map(|d| d.hex().chars().take(12).collect()),
-                error: s.error.map(|e| clean_line(&e)),
-                slots: s
-                    .slots
-                    .into_iter()
-                    .map(|(k, n)| (clean_line(&k), n))
-                    .collect(),
-                has_trials,
-            }
-        })
-        .collect();
-    // A stage's own parts (`eval/_arms/baseline`) are not in the manifest:
-    // their product came from where their stage's did.
-    let roots: BTreeMap<String, Origin> = stages
-        .iter()
-        .filter(|s| !s.key.contains('/'))
-        .map(|s| (s.key.clone(), s.origin.clone()))
-        .collect();
-    for stage in &mut stages {
-        if let (Origin::Unknown, Some((root, _))) = (&stage.origin, stage.key.split_once('/')) {
-            if let Some(origin) = roots.get(root) {
-                stage.origin = origin.clone();
-            }
-        }
-    }
-    for (id, uses) in &plan {
-        if !stages.iter().any(|s| &s.key == id) {
-            stages.push(Stage {
-                key: clean_line(id),
-                operation: (!uses.is_empty()).then(|| clean_line(uses)),
-                state: StageState::Waiting,
-                origin: Origin::None,
-                product: None,
-                error: None,
-                slots: Vec::new(),
-                has_trials: false,
-            });
-        }
-    }
-    // Plan order, each stage's parts after it.
-    let rank = |key: &str| {
-        let root = key.split_once('/').map_or(key, |(r, _)| r);
-        plan.iter()
-            .position(|(id, _)| id == root)
-            .unwrap_or(plan.len())
-    };
-    stages.sort_by(|a, b| (rank(&a.key), &a.key).cmp(&(rank(&b.key), &b.key)));
-    Ok((stages, manifest))
 }
 
 fn trial_row(run: &RunId, stage: &str, t: TrialResult) -> TrialRow {

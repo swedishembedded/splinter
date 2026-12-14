@@ -113,7 +113,7 @@ pub(super) fn series(
         pane: Pane::Series,
         columns: SERIES_COLUMNS,
         rows: &rows,
-        id: |s: &&Series| RowId::Series(s.name.clone()),
+        id: &|s: &&Series| RowId::Series(s.name.clone()),
         cell: &cell,
         empty,
     };

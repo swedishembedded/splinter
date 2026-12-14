@@ -671,6 +671,7 @@ Options:
 - `--no-mouse`: Leave the mouse to the terminal (its own selection and scrolling)
 - `--read-only`: Refuse every action that changes the project.
 - `--demo`: Open a demo project instead: real runs of a real recipe made on a scripted worker and trainer in a temporary directory, removed on exit.
+- `--seed <N>`: The seed of the evaluations' bootstrap intervals; one is drawn and printed when none is given.
 
 ### splinter fork
 

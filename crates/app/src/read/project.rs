@@ -1,0 +1,318 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright (c) 2026 Martin Schröder <info@swedishembedded.com>
+//
+// Swedish Embedded AB implements research workbenches that answer what a
+// project holds and what needs a person from the records alone, for its
+// clients. If your team needs expertise in operating learning pipelines,
+// you can procure our services by sending an email to
+// info@swedishembedded.com.
+
+//! What the project-wide views read beyond run directories: the project's
+//! status and its jobs (behind [`ProjectServices`], which the SDK's
+//! [`Splinter`] handle answers), and each run's observation by the
+//! factory, turned into the read model's rows.
+
+use std::path::PathBuf;
+use std::sync::Arc;
+
+use splinter_sdk::factory::observe::findings::{self, Evidence as FoundIn, Severity as Found};
+use splinter_sdk::factory::observe::{self, capability, RunObservation};
+use splinter_sdk::project::{self as sdk_project, Project, ProjectStatus, Verdict as SdkVerdict};
+use splinter_sdk::store::jobs::JobRecord;
+use splinter_sdk::vocabulary::clock::parse_utc;
+use splinter_sdk::vocabulary::job::JobSpec;
+use splinter_sdk::Splinter;
+
+use crate::model::{
+    Arm, EvaluationRow, Evidence, Finding, JobRow, ModelKind, ModelRow, Observation, RunId,
+    Severity, Share, Stage, Verdict,
+};
+use crate::sanitize::clean_line;
+
+/// What only the machine's Splinter configuration can answer.
+pub trait ProjectServices: Send + Sync {
+    /// The project's runs and what each needs (`splinter project status`).
+    ///
+    /// # Errors
+    /// The project file or the job records cannot be read.
+    fn status(&self) -> Result<ProjectStatus, String>;
+    /// The jobs of the state root, newest change first, each with the
+    /// specification it runs when stored (`splinter jobs list`).
+    ///
+    /// # Errors
+    /// The job records cannot be read.
+    fn jobs(&self) -> Result<Vec<(JobRecord, Option<JobSpec>)>, String>;
+}
+
+/// The services of a [`Splinter`] handle, over the project in `project`.
+pub struct SdkServices {
+    splinter: Arc<Splinter>,
+    project: PathBuf,
+}
+
+impl SdkServices {
+    /// The services `splinter` answers, for the project in `project`.
+    #[must_use]
+    pub fn new(splinter: Arc<Splinter>, project: PathBuf) -> Self {
+        Self { splinter, project }
+    }
+}
+
+impl ProjectServices for SdkServices {
+    fn status(&self) -> Result<ProjectStatus, String> {
+        let project = Project::load(&self.project).map_err(|e| e.to_string())?;
+        sdk_project::status(
+            self.splinter.runtime().config(),
+            &self.splinter.jobs(),
+            &project,
+        )
+        .map_err(|e| e.to_string())
+    }
+
+    fn jobs(&self) -> Result<Vec<(JobRecord, Option<JobSpec>)>, String> {
+        let jobs = self.splinter.jobs();
+        let mut records = jobs.list().map_err(|e| e.to_string())?;
+        records.sort_by(|a, b| b.updated_at.cmp(&a.updated_at));
+        Ok(records
+            .into_iter()
+            .map(|record| {
+                // A record whose specification is not stored is still listed.
+                let spec = jobs.spec(&record.spec).ok().flatten();
+                (record, spec)
+            })
+            .collect())
+    }
+}
+
+/// A verdict of the SDK, in the read model's words.
+#[must_use]
+pub fn verdict(v: SdkVerdict) -> Verdict {
+    match v {
+        SdkVerdict::Complete => Verdict::Complete,
+        SdkVerdict::Running => Verdict::Running,
+        SdkVerdict::Resumable => Verdict::Resumable,
+        SdkVerdict::Changed => Verdict::Changed,
+        SdkVerdict::Cancelled => Verdict::Cancelled,
+        SdkVerdict::Attention => Verdict::Attention,
+    }
+}
+
+/// One job as the jobs view lists it.
+#[must_use]
+pub fn job_row(record: &JobRecord, spec: Option<&JobSpec>) -> JobRow {
+    let label = spec.map_or_else(
+        || "its specification is not stored".to_owned(),
+        |s| clean_line(&s.command.join(" ")),
+    );
+    let mut detail = Vec::new();
+    if let Some(launch) = &record.launch {
+        detail.push(format!("launch: {}", clean_line(launch)));
+    }
+    if let Some(code) = record.exit_code {
+        detail.push(format!("exit code: {code}"));
+    }
+    if let Some(d) = &record.detail {
+        detail.push(clean_line(d));
+    }
+    if let Some(lease) = &record.lease {
+        detail.push(format!("held by {}", clean_line(&lease.owner)));
+    }
+    JobRow {
+        id: clean_line(record.spec.as_str()),
+        label,
+        state: clean_line(record.state.as_str()),
+        attempts: record.attempt,
+        launcher: clean_line(&record.launcher),
+        updated: parse_utc(&record.updated_at).map(|s| s as u64),
+        detail,
+    }
+}
+
+/// The run in `dir` observed with `seed`, as the read model's rows; `stages`
+/// are its stages, which name each evaluation's arms.
+///
+/// # Errors
+/// The run's recipe or records cannot be read.
+pub fn observation(
+    run: &RunId,
+    dir: &std::path::Path,
+    stages: &[Stage],
+    seed: u64,
+) -> Result<Observation, String> {
+    let observed = observe::observe(
+        dir,
+        &observe::Options {
+            seed,
+            utilisation: None,
+        },
+    )
+    .map_err(|e| clean_line(&e.to_string()))?;
+    Ok(Observation {
+        seed,
+        evaluations: evaluations(&observed, stages),
+        models: models(&observed),
+        findings: findings::findings(&observed)
+            .into_iter()
+            .map(|f| Finding {
+                run: run.clone(),
+                severity: match f.severity {
+                    Found::Problem => Severity::Problem,
+                    Found::Warning => Severity::Warning,
+                    Found::Note => Severity::Note,
+                },
+                rule: f.rule.to_owned(),
+                text: clean_line(&f.text),
+                evidence: match f.evidence {
+                    FoundIn::Evaluation(s) => Evidence::Evaluation(clean_line(&s)),
+                    FoundIn::Release(s) => Evidence::Release(clean_line(&s)),
+                    FoundIn::Training(s) => Evidence::Training(clean_line(&s)),
+                    FoundIn::Attempts(s) => Evidence::Attempts(clean_line(&s)),
+                },
+            })
+            .collect(),
+    })
+}
+
+fn share(s: &observe::Share) -> Share {
+    Share {
+        successes: s.successes,
+        total: s.total,
+        value: s.value,
+        low: s.low,
+        high: s.high,
+    }
+}
+
+fn arm(a: &capability::Arm) -> Arm {
+    Arm {
+        model: a.model.as_deref().map(clean_line),
+        pass_rate: a.pass_rate.as_ref().map(share),
+        trials: a.trials,
+    }
+}
+
+fn evaluations(observed: &RunObservation, stages: &[Stage]) -> Vec<EvaluationRow> {
+    observed
+        .generations
+        .iter()
+        .flat_map(|g| g.evaluations.iter().map(move |e| (g.number, e)))
+        .map(|(generation, e)| EvaluationRow {
+            stage: clean_line(&e.stage),
+            candidate: clean_line(&e.candidate),
+            generation,
+            purpose: e.purpose.as_deref().map(clean_line),
+            task_set: clean_line(&e.task_set.label),
+            tasks: e.task_set.tasks,
+            decision: e.decision.as_deref().map(clean_line),
+            baseline: arm(&e.baseline),
+            candidate_arm: arm(&e.candidate_arm),
+            wins: e.wins,
+            losses: e.losses,
+            pairs: e.pairs,
+            p: e.p,
+            difference: e.difference,
+            interval: e.interval.as_ref().map(|i| (i.low, i.high)),
+            interval_tasks: e.interval_tasks,
+            uncounted_share: e.uncounted_share,
+            task_rates: e
+                .candidate_tasks
+                .iter()
+                .map(|(task, rate)| (clean_line(task), *rate))
+                .collect(),
+            arms: stages
+                .iter()
+                .filter(|s| s.has_trials && s.key.starts_with(&format!("{}/", e.stage)))
+                .map(|s| s.key.clone())
+                .collect(),
+        })
+        .collect()
+}
+
+fn models(observed: &RunObservation) -> Vec<ModelRow> {
+    let mut out = Vec::new();
+    for generation in &observed.generations {
+        let mut chains: Vec<(String, Vec<String>)> = Vec::new();
+        for candidate in &generation.candidates {
+            let mut summary = Vec::new();
+            let mut lineage = Vec::new();
+            if let Some(t) = &candidate.training {
+                let mut trained = format!("{} trained on {}", t.stage, t.dataset);
+                if !t.replay.is_empty() {
+                    trained.push_str(&format!(", replaying {}", t.replay.join(", ")));
+                }
+                lineage.push(trained);
+                if let Some(step) = t.selected_step {
+                    summary.push(format!("step {step} selected"));
+                }
+                if let (Some(done), Some(of)) = (t.steps_completed, t.steps) {
+                    summary.push(format!("{done} of {of} steps"));
+                }
+                if let Some(e) = t.epochs_at_selected {
+                    summary.push(format!("{e:.2} epochs at the selected step"));
+                }
+                if let Some(v) = t.validation_loss_selected {
+                    let base = t
+                        .validation_loss_base
+                        .map_or(String::new(), |b| format!(" (base {b:.4})"));
+                    summary.push(format!("validation loss {v:.4}{base}"));
+                }
+            }
+            if let Some(d) = &candidate.data {
+                lineage.push(format!(
+                    "{} holds {} training and {} validation records for {}",
+                    d.stage, d.train.records, d.validation.records, d.target
+                ));
+                for source in &d.sources {
+                    let policy = match source.policy {
+                        observe::data::Policy::Own => "the target's own",
+                        observe::data::Policy::Other => "another model's",
+                    };
+                    lineage.push(format!(
+                        "{} drew {} records from {} ({policy}: {})",
+                        d.stage,
+                        source.train.records + source.validation.records,
+                        source.stage,
+                        source.models.join(", ")
+                    ));
+                }
+            }
+            let lineage: Vec<String> = lineage.iter().map(|l| clean_line(l)).collect();
+            chains.push((candidate.stage.clone(), lineage.clone()));
+            out.push(ModelRow {
+                kind: ModelKind::Candidate,
+                stage: clean_line(&candidate.stage),
+                generation: generation.number,
+                summary: clean_line(&if summary.is_empty() {
+                    "its training was not recorded".to_owned()
+                } else {
+                    summary.join(", ")
+                }),
+                lineage,
+            });
+        }
+        let release = &generation.release;
+        let summary = match &release.promoted {
+            Some(c) => format!("promoted {c}"),
+            None => "promoted no candidate".to_owned(),
+        };
+        let mut lineage: Vec<String> = release.why.iter().map(|w| clean_line(w)).collect();
+        if let Some(champion) = &release.champion {
+            lineage.push(format!("the champion in use is {}", clean_line(champion)));
+        }
+        if let Some((_, chain)) = release
+            .promoted
+            .as_ref()
+            .and_then(|p| chains.iter().find(|(stage, _)| p.contains(stage.as_str())))
+        {
+            lineage.extend(chain.iter().cloned());
+        }
+        out.push(ModelRow {
+            kind: ModelKind::Release,
+            stage: clean_line(&release.stage),
+            generation: generation.number,
+            summary: clean_line(&summary),
+            lineage,
+        });
+    }
+    out
+}

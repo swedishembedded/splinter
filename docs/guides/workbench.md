@@ -3,10 +3,11 @@
 
 # The terminal workbench
 
-`splinter tui` opens a project's runs in the terminal: every run of the
-project, each run's stages as a tree with what each did, an attempt stage's
-trials, a trial's conversation, a run's event trail, and a training stage's
-curves. It reads what the runs recorded and changes nothing; keyboard and
+`splinter tui` opens a project in the terminal: what each run needs and
+what the runs found, every run's stages as a tree with what each did, an
+attempt stage's trials, a trial's conversation, a run's event trail, a
+training stage's curves, a run's evaluations, its candidates and releases,
+and the jobs. It reads what the runs recorded and changes nothing; keyboard and
 mouse do the same things.
 
 ```sh
@@ -15,6 +16,7 @@ splinter tui
 splinter tui --run runs/vim-hosted-sft
 splinter tui --demo               # a demo project, removed on exit
 splinter tui --no-mouse           # leave selection and scrolling to the terminal
+splinter tui --seed "$SEED"       # the evaluations' intervals drawn again as printed
 ```
 
 Runs are looked for where `splinter project status` looks: under the run
@@ -23,8 +25,8 @@ two levels below it (`runs/NAME`) without one; `--run DIR` opens one run
 alone. `--demo` builds a demo
 project in a temporary directory first: real runs of a real recipe, made by
 the learning factory's controller on a scripted worker and trainer (one run
-to the end, a fork of it with another adapter rank, and one whose teacher
-pass lost its worker). It needs no model, GPU or worker. `--read-only` refuses
+to the end and released, a fork of it with another adapter rank, and one
+whose teacher pass lost its worker). It needs no model, GPU or worker. `--read-only` refuses
 every action that would change the project; the workbench performs none yet,
 and lists them disabled with the command that does.
 
@@ -32,17 +34,38 @@ and lists them disabled with the command that does.
 
 | Key | View | What it shows |
 |---|---|---|
+| `0` | Overview | each run's verdict as `splinter project status` gives it (complete, running, resumable, changed, cancelled, attention) with why, its committed stages and how far its running stages got; below, the findings of every run, problems first |
 | `1` | Runs | the runs, and the selected run's stages: done, running, failed or waiting, and whether each was computed, reused, forked from another run (named) or halted; a stage marked `*` holds trials |
 | `2` | Trials | the attempt stage's trials: task, slot, status, passed, reward, time, tokens, model, start; the selected trial's summary below |
 | `3` | Conversation | the trial's trajectory as a chat: who spoke, what was said, reasoning, each tool call folded (`Space` or a click unfolds its arguments and result); `r` shows every step as recorded, as JSON, then as YAML |
 | `4` | Events | the run's event trail, newest last |
 | `5` | Training | a training stage's curves: every numeric series brain sent (the loss first, then the learning rate and the rest), each with its last value, range, gaps and trend; the selected series plotted below |
+| `6` | Evaluations | the run's evaluations: candidate, purpose, decision, difference, the interval of the per-task difference and the paired wins and losses; below, both arms' pass rates with their intervals and the candidate's pass rate by task |
+| `7` | Models | the run's candidates (the step selected, the steps run, the passes over the data, the validation loss beside the base's) and releases (what was promoted and why); below, the chain each came from: the training, the dataset and the attempt stages it drew records from |
+| `8` | Jobs | the state root's jobs (`splinter jobs list`): state, attempts, launcher, last change and command; below, the selected job's launch, exit and what happened |
 
 `Enter` opens the selection (a run's stages, a stage's trials, a trial's
 conversation), `Ctrl+o` goes back and `Tab` (`Ctrl+i`) forward; each view
 keeps its selection, scroll, sort and filter for what it shows, so going
 back finds it as it was left. `?` lists every key; the list and the hints on
 the status bar come from the same table the keys are read through.
+
+## Overview and findings
+
+The overview reads the project's status as `splinter project status` does,
+without writing to any run, and asks every run's records what the factory's
+observation finds (`splinter observe`): a reference solution its own
+verifier refused, attempts the infrastructure decided, a candidate whose
+selected checkpoint is worse than the base on the validation records, an
+evaluation's decision with its interval, slots one arm never counted, a
+release that promoted nothing. Each finding is a fixed rule over a
+measurement, never an estimate, and names the stage its evidence is in:
+`Enter` on it shows that stage's trials, curves, evaluation or release. The
+intervals are bootstrap intervals; the seed they are drawn with is printed
+when the workbench opens and shown with each interval, and `--seed` draws
+them again the same way. An evaluation keeps its arms' trials in its
+product, not in a view the trials table reads; the candidate's pass rate by
+task is listed below it.
 
 ## Training curves
 
@@ -99,7 +122,8 @@ moved since. `--no-mouse` leaves the mouse to the terminal.
 
 `:` takes a command: `:sort reward desc`, `:filter passed:yes`, `:search
 vim`, a view's name (`:runs`, `:trials`, `:conversation`, `:events`,
-`:training`), `:back`, `:forward`, `:raw`, `:axis`, `:help`, `:q`.
+`:training`, `:overview`, `:evaluations`, `:models`, `:jobs`), `:back`,
+`:forward`, `:raw`, `:axis`, `:help`, `:q`.
 
 ## Terminals
 

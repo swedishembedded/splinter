@@ -35,7 +35,10 @@ fn model() -> &'static Model {
         // The model is read whole into memory, so the runs can go after.
         let dir = tempfile::tempdir().unwrap();
         let project = demo::build(dir.path()).unwrap();
-        let source = RunDirectories::discover(&project.root);
+        // seed: the evaluation intervals' seed; nothing drawn depends on it.
+        let source = RunDirectories::discover(&project.root)
+            .with_seed(3)
+            .with_services(demo::services(&project.root).unwrap());
         let mut model = Model::default();
         let runs = source.runs().unwrap();
         for run in &runs {
@@ -64,6 +67,14 @@ fn model() -> &'static Model {
             model.apply(Update::Stages(run.id.clone(), Ok(stages)));
             model.apply(Update::Events(run.id.clone(), source.events(&run.id, 100)));
         }
+        for run in &runs {
+            model.apply(Update::Observation(
+                run.id.clone(),
+                source.observation(&run.id),
+            ));
+        }
+        model.apply(Update::Overview(source.overview()));
+        model.apply(Update::Jobs(source.jobs()));
         model.apply(Update::Runs(Ok(runs)));
         model
     })
@@ -294,7 +305,7 @@ fn a_conversation_draws_steps_as_rows_and_tool_calls_folded_until_opened() {
 
 #[test]
 fn the_help_screen_lists_the_bindings_and_a_menu_says_why_an_action_is_disabled() {
-    let mut s = Screen::new(100, 44);
+    let mut s = Screen::new(100, 52);
     s.keys(&[Key::ch('?')]);
     let text = s.text();
     assert!(
@@ -365,4 +376,50 @@ fn the_training_view_draws_trends_and_a_plot_with_its_gap_checkpoints_and_select
             "{text}"
         );
     }
+}
+
+#[test]
+fn the_overview_shows_verdicts_and_findings_and_a_finding_opens_its_evidence() {
+    let mut s = Screen::new(120, 34);
+    s.keys(&[Key::ch('0')]);
+    assert_eq!(s.state.view(), View::Overview);
+    let text = s.text();
+    assert!(text.contains("Runs and what each needs"), "{text}");
+    assert!(
+        text.contains("complete") && text.contains("attention"),
+        "{text}"
+    );
+    assert!(
+        text.contains("Findings") && text.contains("Enter shows the evidence"),
+        "{text}"
+    );
+    let (x, y) = s.find("promoted").unwrap();
+    assert!(
+        matches!(
+            s.hits.at(x, y),
+            Some(Hit::Row {
+                pane: Pane::Findings,
+                ..
+            })
+        ),
+        "{text}"
+    );
+
+    // The evaluations of the finished run, with their intervals and seed.
+    s.keys(&[Key::ch('1'), Key::ch('G'), Key::ch('6')]);
+    assert_eq!(s.state.view(), View::Evaluations);
+    let text = s.text();
+    assert!(text.contains("eval-lora-r8"), "{text}");
+    assert!(text.contains("bootstrap seed 3"), "{text}");
+    assert!(text.contains("candidate pass rate by task"), "{text}");
+
+    // Its candidate and release, the release's lineage below.
+    s.keys(&[Key::ch('7'), Key::ch('G')]);
+    let text = s.text();
+    assert!(text.contains("Candidates and releases"), "{text}");
+    assert!(text.contains("trained on sft"), "{text}");
+
+    // No job ran in the demo: the jobs view says none.
+    s.keys(&[Key::ch('8')]);
+    assert!(s.text().contains("Jobs (0)"), "{}", s.text());
 }
