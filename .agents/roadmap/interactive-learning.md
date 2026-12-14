@@ -285,16 +285,16 @@ In order; each is usable on its own and ends in its acceptance.
   view's Train a candidate on it) and `splinter dataset train`, a fork of
   the dataset's run with one more training stage, resolved and held to the
   contract brain publishes for its training action
-  (`GET /v1/capabilities`), started detached. Brain requirement: its LoRA
-  `train` action takes no `validate_only` (only `full_train` does), so
-  whether the method trains the base's architecture, the precision and
-  the memory a run needs cannot be checked before a job is queued; a
-  checkpoint interval is a `full_train` setting only (with `resume_key`),
-  and the devices are the server's. Remaining: asking `full_train`'s
-  `validate_only` for the full method (it needs the dataset published to
-  the artifact store first); a pseudo-terminal journey of the training
-  form against a started brain (verified so far with a stand-in brain
-  publishing the contract). Evaluation collections by kind are built: a
+  (`GET /v1/capabilities`), started detached. brain's `train` action now
+  answers `validate_only` for every regime, and `splinter-model` asks it
+  for a run (`served_train::validate_fine_tune` and its siblings: the
+  datasets published to the artifact store first, the run's own request
+  sent). Remaining: the training form asking it, which needs the
+  factory's training stage to build its trainer request (variant,
+  budgeted params, the dataset product's files) outside a run, through
+  the `Trainer` seam; a pseudo-terminal journey of the training form
+  against a started brain on the CPU toy base (verified so far with a
+  stand-in brain publishing the contract). Evaluation collections by kind are built: a
   capability's `collections:` (baseline, transfer, negative control,
   efficiency) beside `evaluations` and `retention`, and `final:` a
   collection that says `sealed: true` with the protected plan examining
@@ -304,10 +304,12 @@ In order; each is usable on its own and ends in its acceptance.
   and `query::sealed` refuses every stage of a run that read it before
   it was sealed (queries, saved views, the endpoint); baselines record
   their configuration (models, agents, sandboxes) and each candidate is
-  compared with them (`splinter-factory/it/sealed_collections`). Not yet:
-  the final evaluation's signed verdict labelled `final` in
-  `capability status` (a protected evaluation has no tasks to match by;
-  it would match by its plan). Capability
+  compared with them (`splinter-factory/it/sealed_collections`). The
+  final collection's signed examination is labelled `final` in
+  `capability status`, matched by the content of the capability's final
+  plan (an observed evaluation carries its plan's digest), verified on a
+  protected evaluation with a signing examiner in
+  `splinter-factory/it/sealed_collections`. Capability
   acceptance is built: `splinter_factory::capability::acceptance::judge`
   judges each requirement (`acceptance.min_pass_rate`,
   `acceptance.min_difference`, `retention.max_drop`; met, failed or

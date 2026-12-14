@@ -32,7 +32,9 @@ A capability names each kind of collection it is measured on, apart from what it
 is measured on before training, the held-out collections, transfer (unseen tasks of the same procedure), retention,
 a negative control and efficiency, and a final collection that is sealed. Mark the final collection `sealed: true` and
 examine it only through a protected plan, whose examiner holds its tasks and signs the verdict; nothing else in the
-project reads them, so it is never trained on, curated, or used to choose a parameter.
+project reads them, so it is never trained on, curated, or used to choose a parameter. `splinter capability status`
+labels each evaluation of a candidate with the kind of collection it ran on; the examination of the final collection
+names no tasks, so it is labelled `final` when it ran under the capability's final plan (by the plan's content).
 
 ```yaml
 evaluations: [collections/sed-held.yaml]

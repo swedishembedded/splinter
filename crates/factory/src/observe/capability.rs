@@ -110,6 +110,10 @@ pub struct Evaluation {
     pub measurement_only: bool,
     /// The tasks it ran on.
     pub task_set: TaskSet,
+    /// The content digest of the plan it ran under, as its run pinned it: a
+    /// protected plan names no tasks, so it is known by its plan.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub plan: Option<String>,
     /// Its decision (`improved`, `inconclusive`, ...).
     pub decision: Option<String>,
     /// The baseline arm.
@@ -315,6 +319,7 @@ pub(super) fn observe(
             tasks: task_ids.len(),
             solvability: Solvability::of(&task_ids, cx.witnesses),
         },
+        plan: stage["parameters"]["plan"].as_str().map(str::to_owned),
         decision: result["decision"].as_str().map(str::to_owned),
         baseline,
         candidate_arm,

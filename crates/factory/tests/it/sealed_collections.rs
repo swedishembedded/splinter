@@ -339,3 +339,67 @@ fn a_baseline_is_compared_with_the_configuration_its_candidate_is_evaluated_unde
         Some(true)
     );
 }
+
+#[test]
+fn the_final_collections_signed_verdict_is_labelled_final_by_its_plan() {
+    let dir = sealed_project();
+    let root = dir.path();
+    let recipe = std::fs::read_to_string(root.join("recipes/agent-sft.yaml")).unwrap();
+    let trained = root.join("runs/a-trained");
+    run_text(
+        root,
+        &recipe,
+        &trained,
+        &Fakes::new(&["train/001-hello"], 4),
+    );
+    // The examiner holds the sealed tasks and signs its verdict about the
+    // candidate it is handed.
+    let candidate = splinter_factory::run::training::candidate_of(&trained.join("lora")).unwrap();
+    let digest = candidate
+        .artifacts
+        .iter()
+        .find(|a| a.path.ends_with(".safetensors"))
+        .unwrap()
+        .digest
+        .to_string();
+    // seed: the examiner's test key; the evaluation checks a signature under it.
+    let signer = ed25519_dalek::SigningKey::from_bytes(&[5; 32]);
+    let public: String = signer
+        .verifying_key()
+        .to_bytes()
+        .iter()
+        .map(|b| format!("{b:02x}"))
+        .collect();
+    write(&root.join("eval/examiner.pub"), &public);
+    write(
+        &root.join("eval/verdict.json"),
+        &crate::factory_run::signed_verdict(&signer, &digest, None, 0.05, true),
+    );
+    write(
+        &root.join("eval/examine.sh"),
+        "#!/bin/sh\n# --candidate FILE --out FILE\ncp eval/verdict.json \"$4\"\n",
+    );
+    let examined = recipe.replace(
+        "  - id: release\n",
+        "  - id: eval-final\n    uses: evaluation\n    inputs: { candidate: $stages.lora.model }\n    \
+         with: { plan: eval/final.yaml, agent: sven, baseline: student }\n  - id: release\n",
+    );
+    let out = root.join("runs/b-examined");
+    splinter_factory::run::fork(&trained, &out).unwrap();
+    run_text(root, &examined, &out, &Fakes::new(&["train/001-hello"], 4));
+
+    let greeting = capability::load(root, "greeting").unwrap();
+    // seed: the evaluations' intervals; the label reads none.
+    let status = capability_status::status(root, &greeting, &[out], "test-host", 3);
+    let labelled: Vec<(&str, &str)> = status
+        .candidates
+        .iter()
+        .flat_map(|c| c.evaluations.iter())
+        .map(|e| (e.stage.as_str(), e.purpose))
+        .collect();
+    assert!(
+        labelled.contains(&("eval-final", "final")),
+        "{labelled:?} {status:#?}"
+    );
+    assert!(labelled.contains(&("eval", "evaluation")), "{labelled:?}");
+}

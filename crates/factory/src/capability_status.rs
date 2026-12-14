@@ -23,7 +23,10 @@
 //! An evaluation belongs to the capability when every task it ran is a task
 //! of one kind of its evaluation collections, by id, and is labelled with
 //! that kind (`evaluation` for its held-out collections, `retention`,
-//! `transfer`, `negative-control`, `efficiency`); a training stage, when its
+//! `transfer`, `negative-control`, `efficiency`); the final collection's
+//! examination, which names no tasks (its examiner holds them), when it ran
+//! under the capability's final plan, by the plan's content, labelled
+//! `final`; a training stage, when its
 //! run pinned a task of the capability's task collections. An attempt stage
 //! on its held-out or baseline collections is a baseline measurement, with
 //! the configuration it ran under (models, agents, sandboxes), and each
@@ -56,6 +59,9 @@ use crate::ops::names;
 use crate::query::{self, Evaluation};
 pub use configuration::{BaselineCheck, Configuration};
 
+/// The label of the final collection's examination.
+pub const ON_FINAL: &str = "final";
+
 /// Where a capability stands.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize)]
 #[serde(rename_all = "kebab-case")]
@@ -79,7 +85,10 @@ pub enum Status {
 pub struct EvaluationEvidence {
     /// The evaluation stage.
     pub stage: String,
-    /// `evaluation` (on its evaluation collections) or `retention`.
+    /// The kind of collection it ran on: `evaluation` (its held-out
+    /// collections), `retention`, `transfer`, `negative-control`,
+    /// `efficiency`, or `final` (the sealed final collection's signed
+    /// examination).
     pub purpose: &'static str,
     /// How many tasks it ran.
     pub tasks: usize,
@@ -258,6 +267,12 @@ pub fn status(
         ),
         ("efficiency", ids_of(project, &file.collections.efficiency)),
     ];
+    // The final collection's examination is known by its plan.
+    let final_plan = file
+        .final_collection
+        .as_ref()
+        .and_then(|f| std::fs::read(project.join(&f.plan)).ok())
+        .map(|bytes| splinter_core::digest::Digest::of(&bytes).to_string());
     let baseline_ids: BTreeSet<String> = evaluation_ids
         .iter()
         .cloned()
@@ -326,11 +341,13 @@ pub fn status(
                 .as_ref()
                 .and_then(|stage| pins.get(stage).cloned())
                 .unwrap_or_else(|| evaluation.candidate_tasks.keys().cloned().collect());
-            let Some(purpose) = purposes
-                .iter()
-                .find(|(_, of)| !ids.is_empty() && ids.is_subset(of))
-                .map(|(purpose, _)| *purpose)
-            else {
+            let examined = final_plan.is_some() && evaluation.plan == final_plan;
+            let Some(purpose) = examined.then_some(ON_FINAL).or_else(|| {
+                purposes
+                    .iter()
+                    .find(|(_, of)| !ids.is_empty() && ids.is_subset(of))
+                    .map(|(purpose, _)| *purpose)
+            }) else {
                 continue;
             };
             let entry = candidates

@@ -12,6 +12,9 @@ What is versioned: the `splinter` command line and its machine configuration fil
 
 ## [Unreleased]
 
+### Added (the final collection's verdict in capability status)
+- `splinter capability status` labels the final collection's signed examination `final`: a protected evaluation names no tasks, so it is matched by the content of the capability's final plan; an observed evaluation carries its plan's digest (`plan` in `query evaluations` and the observation).
+
 ### Added (the conversation viewer refines a trajectory)
 - The workbench's conversation viewer refines the trajectory it shows, message by message, by stable message identifier: `c` marks a message, `J` and shift with the arrows a range, ctrl and shift with a click do the same; `S`, `X`, `D` and `U` set the marked messages (else the selected one) to supervise, context only, omit or restore after a reason is typed, and `i` writes a note, each through `splinter_sdk::trajectories::annotate`/`note` with the machine configuration's owner as author and refused with the SDK's reason; `Z` undoes the last disposition before a commit by appending the reverse marking. Each message's heading names its disposition, an omitted one struck.
 - `P` shows the projected record the SDK makes of it under the run's own dataset (the draft, or the latest commit when it holds every disposition since): message counts, tokens (absent with why when not counted), the loss mask by message, structural problems, causal findings, the evidence class, revisions, replays and the record line. `W` commits it as a derived trajectory, `=` compares revisions message by message, `E` and `b` replace an agent message or add one in the editor (saving commits it), and `@` replays the committed derived trajectory as a detached job, refused with why when it needs no replay.
