@@ -115,6 +115,15 @@ Every command takes these.
 - [splinter fork](#splinter-fork) - Start a factory run on a changed recipe, reusing the products of one or more earlier runs that the change leaves unchanged
 - [splinter observe](#splinter-observe) - Read a factory run's generational state from its records alone
 - [splinter probe](#splinter-probe) - Turn one knob a factory run's recipe declares (`knobs:`) to another value, run the recipe so changed as a fork of the run, and report whether the state variable the knob says it moves did, and whether held-out capability followed, with intervals
+- [splinter query](#splinter-query) - Read factory runs as typed, paginated data
+  - [splinter query runs](#splinter-query-runs) - The run directories under the given roots (default
+  - [splinter query stages](#splinter-query-stages) - A run's stages
+  - [splinter query trials](#splinter-query-trials) - An attempt stage's trials, by page, filtered
+  - [splinter query trial](#splinter-query-trial) - One trial with its trace read into steps
+  - [splinter query records](#splinter-query-records) - A dataset stage's records, by page, each with the trial, slot and trace it was made from and which messages it supervises
+  - [splinter query progress](#splinter-query-progress) - A training stage's progress
+  - [splinter query evaluations](#splinter-query-evaluations) - A run's evaluations
+  - [splinter query events](#splinter-query-events) - A run's event log from a line on
 - [splinter report](#splinter-report) - Print a factory run's report
 - [splinter export](#splinter-export) - Write a factory run's products as a portable bundle
 - [splinter index](#splinter-index) - File a factory run's trials in the experience database (an optional index across runs
@@ -276,6 +285,7 @@ Subcommands:
 - [`fork`](#splinter-fork) - Start a factory run on a changed recipe, reusing the products of one or more earlier runs that the change leaves unchanged
 - [`observe`](#splinter-observe) - Read a factory run's generational state from its records alone
 - [`probe`](#splinter-probe) - Turn one knob a factory run's recipe declares (`knobs:`) to another value, run the recipe so changed as a fork of the run, and report whether the state variable the knob says it moves did, and whether held-out capability followed, with intervals
+- [`query`](#splinter-query) - Read factory runs as typed, paginated data
 - [`report`](#splinter-report) - Print a factory run's report
 - [`export`](#splinter-export) - Write a factory run's products as a portable bundle
 - [`index`](#splinter-index) - File a factory run's trials in the experience database (an optional index across runs
@@ -717,6 +727,158 @@ Options:
 - `--knob <NAME=VALUE>` (required): The knob and the value to set it to, `NAME=VALUE` (the value read as YAML); every other parameter stays as the run has it.
 - `--out <DIR>` (required): The probe's run directory.
 - `--seed <N>`: The seed of the capability intervals; a fresh one is drawn and printed when none is given.
+
+### splinter query
+
+Read factory runs as typed, paginated data: runs, stages, trials, one trial with its trace, dataset records, training progress, evaluations and events. With --json or --yaml, what a script or an agent reads a run's state with
+
+```text
+splinter query [OPTIONS] <COMMAND>
+```
+
+Subcommands:
+
+- [`runs`](#splinter-query-runs) - The run directories under the given roots (default
+- [`stages`](#splinter-query-stages) - A run's stages
+- [`trials`](#splinter-query-trials) - An attempt stage's trials, by page, filtered
+- [`trial`](#splinter-query-trial) - One trial with its trace read into steps
+- [`records`](#splinter-query-records) - A dataset stage's records, by page, each with the trial, slot and trace it was made from and which messages it supervises
+- [`progress`](#splinter-query-progress) - A training stage's progress
+- [`evaluations`](#splinter-query-evaluations) - A run's evaluations
+- [`events`](#splinter-query-events) - A run's event log from a line on
+
+#### splinter query runs
+
+The run directories under the given roots (default: the working directory), each with its recipe, its stages by state, when it last changed and its controller lease
+
+```text
+splinter query runs [OPTIONS] [DIR]...
+```
+
+Arguments:
+
+- `<DIR>...`: The roots searched, each to a few levels deep.
+
+#### splinter query stages
+
+A run's stages: each with its operation, state, where its product came from (ran, reused, imported by fork, halted, waiting, running, failed), timings and product digest
+
+```text
+splinter query stages [OPTIONS] <RUN>
+```
+
+Arguments:
+
+- `<RUN>` (required): The run directory.
+
+#### splinter query trials
+
+An attempt stage's trials, by page, filtered: terms separated by spaces, all of which hold, each FIELD OP VALUE with fields grade (passed, failed, uncounted), status, task, model (= != ~), guided (true, false), duration (seconds, or with s, m or h) and tokens (= != \< \<= \> \>=), for example 'grade=failed duration\>5m'
+
+```text
+splinter query trials [OPTIONS] --stage <STAGE> <RUN>
+```
+
+Arguments:
+
+- `<RUN>` (required): The run directory.
+
+Options:
+
+- `--stage <STAGE>` (required): The attempt stage (or evaluation arm, `eval-x/_arms/candidate`)
+- `--filter <EXPR>`: Which trials.
+- `--page <N>`: The page, from 1. Default: `1`.
+- `--page-size <K>`: Items per page. Default: `50`.
+
+#### splinter query trial
+
+One trial with its trace read into steps: role, content, tool calls with arguments and results, timestamps and usage
+
+```text
+splinter query trial [OPTIONS] --stage <STAGE> --slot <SLOT> <RUN>
+```
+
+Arguments:
+
+- `<RUN>` (required): The run directory.
+
+Options:
+
+- `--stage <STAGE>` (required): The attempt stage.
+- `--slot <SLOT>` (required): The slot, as a trial names it (`pass/task/index`)
+- `--attempt <N>`: An earlier attempt at the slot (default: the one that finished it)
+- `--page <N>`: The page, from 1. Default: `1`.
+- `--page-size <K>`: Items per page. Default: `50`.
+
+#### splinter query records
+
+A dataset stage's records, by page, each with the trial, slot and trace it was made from and which messages it supervises
+
+```text
+splinter query records [OPTIONS] --dataset <NAME> <RUN>
+```
+
+Arguments:
+
+- `<RUN>` (required): The run directory.
+
+Options:
+
+- `--dataset <NAME>` (required): The dataset stage.
+- `--validation`: The validation records instead of the training records.
+- `--page <N>`: The page, from 1. Default: `1`.
+- `--page-size <K>`: Items per page. Default: `50`.
+
+#### splinter query progress
+
+A training stage's progress: each step brain reported, committed or still training
+
+```text
+splinter query progress [OPTIONS] --stage <STAGE> <RUN>
+```
+
+Arguments:
+
+- `<RUN>` (required): The run directory.
+
+Options:
+
+- `--stage <STAGE>` (required): The training stage.
+- `--page <N>`: The page, from 1. Default: `1`.
+- `--page-size <K>`: Items per page. Default: `50`.
+
+#### splinter query evaluations
+
+A run's evaluations: decision, arms, paired outcomes and the interval of the per-task difference (a protected one's signed aggregate)
+
+```text
+splinter query evaluations [OPTIONS] <RUN>
+```
+
+Arguments:
+
+- `<RUN>` (required): The run directory.
+
+Options:
+
+- `--seed <N>`: The seed of the bootstrap intervals; a fresh one is drawn and printed when none is given.
+
+#### splinter query events
+
+A run's event log from a line on; pass back the `next` line printed to follow it
+
+```text
+splinter query events [OPTIONS] <RUN>
+```
+
+Arguments:
+
+- `<RUN>` (required): The run directory.
+
+Options:
+
+- `--since <N>`: The first line to read, from 0. Default: `0`.
+- `--limit <K>`: The most events to read. Default: `50`.
 
 ### splinter report
 

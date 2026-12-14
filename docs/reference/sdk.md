@@ -37,6 +37,13 @@ specification's digest: resubmitting the same specification names the same job
 and starts nothing twice. What each call returns is the durable job record
 (`store::jobs::JobRecord`), not a process handle.
 
+## Reading runs
+
+`splinter_sdk::query` reads factory run directories as typed, serialisable values without the database schema:
+`runs`, `stages`, `trials` and `trial` (with its trace in steps), `records` (with their provenance), `progress`,
+`evaluations` and `events`, each listing by `Page`. `splinter query` prints the same values; see
+[Querying runs](query.md).
+
 ## What a caller works with
 
 - **The commands**, one module each, with their requests and reports: `ask`, `sources`,

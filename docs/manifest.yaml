@@ -51,6 +51,7 @@ navigation:
     pages:
       - docs/reference/cli.md
       - docs/reference/output.md
+      - docs/reference/query.md
       - docs/reference/tasks.md
       - docs/reference/datasets.md
       - docs/reference/evaluation.md

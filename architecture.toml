@@ -556,6 +556,7 @@ resolve = "controller"
 run = "controller"
 lineage = "entry"
 observe = "entry"
+query = "entry"
 study = "entry"
 
 [module_tiers.splinter-pipelines]

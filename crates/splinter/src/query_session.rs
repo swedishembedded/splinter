@@ -1,0 +1,441 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright (c) 2026 Martin Schröder <info@swedishembedded.com>
+//
+// Swedish Embedded AB implements command-line tools that a script or an agent
+// drives as surely as a person, for its clients. If your team needs
+// expertise in machine-readable interfaces to learning systems, you can
+// procure our services by sending an email to info@swedishembedded.com.
+
+//! `splinter query`: each read of the SDK's `query`, printed as the value
+//! itself with `--json` or `--yaml`, or as text for a person. Text read from
+//! a run (task ids, trace content, tool output) is untrusted: the text form
+//! prints it with control characters replaced, so it cannot drive the
+//! terminal.
+
+use std::fmt::Write as _;
+
+use serde::Serialize;
+use splinter_sdk::query::{
+    self, Events, Page, Paged, QueryError, Record, RunSummary, Split, StageOrigin, StageRow,
+    TrialDetail, TrialFilter, TrialRow,
+};
+use splinter_sdk::Error;
+
+use crate::cli::{PageArgs, QueryCommand};
+use crate::exit::Exit;
+use crate::output::{emit, Format, Report};
+
+fn refused(e: impl ToString) -> Error {
+    Error::Refused(e.to_string())
+}
+
+fn page(args: PageArgs) -> Result<Page, Error> {
+    Page::numbered(args.page, args.page_size).map_err(refused)
+}
+
+fn queried(e: QueryError) -> Error {
+    refused(e)
+}
+
+/// Runs one `query` verb.
+pub fn query(format: Format, command: QueryCommand) -> Result<Exit, Error> {
+    match command {
+        QueryCommand::Runs { roots } => {
+            let roots = if roots.is_empty() {
+                vec![std::env::current_dir().map_err(refused)?]
+            } else {
+                roots
+            };
+            emit(format, &Runs(query::runs(&roots).map_err(queried)?));
+        }
+        QueryCommand::Stages { run } => {
+            emit(format, &Stages(query::stages(&run).map_err(queried)?));
+        }
+        QueryCommand::Trials {
+            run,
+            stage,
+            filter,
+            page: at,
+        } => {
+            let filter: TrialFilter = filter
+                .as_deref()
+                .unwrap_or_default()
+                .parse()
+                .map_err(refused)?;
+            let trials = query::trials(&run, &stage, page(at)?, &filter).map_err(queried)?;
+            emit(format, &Trials(trials));
+        }
+        QueryCommand::Trial {
+            run,
+            stage,
+            slot,
+            attempt,
+            page: at,
+        } => {
+            let trial = query::trial(&run, &stage, &slot, attempt, page(at)?).map_err(queried)?;
+            emit(format, &Trial(trial));
+        }
+        QueryCommand::Records {
+            run,
+            dataset,
+            validation,
+            page: at,
+        } => {
+            let split = if validation {
+                Split::Validation
+            } else {
+                Split::Train
+            };
+            let records = query::records(&run, &dataset, split, page(at)?).map_err(queried)?;
+            emit(format, &Records(records));
+        }
+        QueryCommand::Progress {
+            run,
+            stage,
+            page: at,
+        } => {
+            let (progress, points) = query::progress(&run, &stage, page(at)?).map_err(queried)?;
+            emit(
+                format,
+                &Progress {
+                    stage: progress.stage,
+                    source: progress.source,
+                    file: progress.file,
+                    frames: progress.frames,
+                    unreadable: progress.unreadable,
+                    points,
+                },
+            );
+        }
+        QueryCommand::Evaluations { run, seed } => {
+            let seed = splinter_sdk::seed::resolve("seed", seed);
+            let evaluations = query::evaluations(&run, seed).map_err(queried)?;
+            emit(format, &Evaluations { seed, evaluations });
+        }
+        QueryCommand::Events { run, since, limit } => {
+            let events = query::events(&run, since, Page::new(0, limit).map_err(refused)?)
+                .map_err(queried)?;
+            emit(format, &EventsReport(events));
+        }
+    }
+    Ok(Exit::Ok)
+}
+
+/// `text` safe to print: every control character but a newline or a tab
+/// shown as a space.
+fn clean(text: &str) -> String {
+    text.chars()
+        .map(|c| {
+            if c.is_control() && c != '\n' && c != '\t' {
+                ' '
+            } else {
+                c
+            }
+        })
+        .collect()
+}
+
+/// `text` on one line, cut to `chars`.
+fn line(text: &str, chars: usize) -> String {
+    let flat: String = clean(text).split_whitespace().collect::<Vec<_>>().join(" ");
+    if flat.chars().count() > chars {
+        format!("{}...", flat.chars().take(chars).collect::<String>())
+    } else {
+        flat
+    }
+}
+
+fn or_dash<T: std::fmt::Display>(value: Option<T>) -> String {
+    value.map_or_else(|| "-".to_owned(), |v| v.to_string())
+}
+
+fn footer<T>(paged: &Paged<T>) -> String {
+    let shown = paged.items.len() as u64;
+    let first = if shown == 0 { 0 } else { paged.offset + 1 };
+    let mut out = format!("{first}-{} of {}", paged.offset + shown, paged.total);
+    if let Some(next) = paged.next {
+        let _ = write!(out, " (next page from {})", next + 1);
+    }
+    out.push('\n');
+    out
+}
+
+#[derive(Serialize)]
+#[serde(transparent)]
+struct Runs(Vec<RunSummary>);
+
+impl Report for Runs {
+    fn human(&self) -> String {
+        if self.0.is_empty() {
+            return "no run directories found\n".into();
+        }
+        let mut out = String::new();
+        for run in &self.0 {
+            let s = &run.stages;
+            let _ = writeln!(
+                out,
+                "{}  {}  {} stages: {} completed, {} running, {} pending, {} failed{}",
+                run.path.display(),
+                clean(run.recipe.as_deref().unwrap_or("?")),
+                s.total,
+                s.completed,
+                s.running,
+                s.pending,
+                s.failed,
+                if run.finished { ", finished" } else { "" }
+            );
+        }
+        out
+    }
+}
+
+fn origin(row: &StageRow) -> String {
+    match &row.origin {
+        StageOrigin::Ran => "ran".into(),
+        StageOrigin::Reused => "reused".into(),
+        StageOrigin::ImportedByFork { source } => format!("forked from {}", source.display()),
+        StageOrigin::Halted { reason } => format!("halted: {}", line(reason, 80)),
+        StageOrigin::Waiting => "waiting".into(),
+        StageOrigin::Running => "running".into(),
+        StageOrigin::Failed => format!("failed: {}", line(row.error.as_deref().unwrap_or("?"), 80)),
+    }
+}
+
+#[derive(Serialize)]
+#[serde(transparent)]
+struct Stages(Vec<StageRow>);
+
+impl Report for Stages {
+    fn human(&self) -> String {
+        let mut out = String::new();
+        for row in &self.0 {
+            let seconds = row
+                .started_at
+                .zip(row.finished_at)
+                .map(|(start, end)| format!("{}s", end.saturating_sub(start)));
+            let product = row
+                .product
+                .as_deref()
+                .map(|p| p.rsplit(':').next().unwrap_or(p));
+            let _ = writeln!(
+                out,
+                "{:<32} {:<20} {:<10} {:>7}  {:<12}  {}",
+                clean(&row.key),
+                row.operation,
+                row.state,
+                or_dash(seconds),
+                product.map_or_else(|| "-".to_owned(), |p| p.chars().take(12).collect()),
+                origin(row)
+            );
+        }
+        out
+    }
+}
+
+fn grade(row: &TrialRow) -> &'static str {
+    match (row.trial.grade.counted, row.trial.grade.passed) {
+        (false, _) => "uncounted",
+        (true, Some(true)) => "passed",
+        (true, _) => "failed",
+    }
+}
+
+#[derive(Serialize)]
+#[serde(transparent)]
+struct Trials(Paged<TrialRow>);
+
+impl Report for Trials {
+    fn human(&self) -> String {
+        let mut out = String::new();
+        for row in &self.0.items {
+            let _ = writeln!(
+                out,
+                "{:<48} a{}  {:<9} {:>8} {:>9}  {}{}",
+                line(&row.trial.slot.to_string(), 48),
+                row.trial.attempt,
+                grade(row),
+                or_dash(row.seconds.map(|s| format!("{s:.0}s"))),
+                or_dash(row.tokens.map(|t| format!("{t}tok"))),
+                line(row.trial.model.as_deref().unwrap_or("-"), 40),
+                if row.trial.guided { " guided" } else { "" }
+            );
+        }
+        out + &footer(&self.0)
+    }
+}
+
+#[derive(Serialize)]
+#[serde(transparent)]
+struct Trial(TrialDetail);
+
+impl Report for Trial {
+    fn human(&self) -> String {
+        let row = &self.0.row;
+        let mut out = format!(
+            "{} attempt {} (kept: {:?}): {}, {}, {}\n",
+            line(&row.trial.slot.to_string(), 80),
+            row.trial.attempt,
+            self.0.attempts,
+            grade(row),
+            or_dash(row.seconds.map(|s| format!("{s:.0}s"))),
+            line(row.trial.model.as_deref().unwrap_or("no model"), 60),
+        );
+        if let Some(why) = &self.0.trace_unreadable {
+            let _ = writeln!(out, "trace unreadable: {}", line(why, 200));
+        }
+        let Some(trace) = &self.0.trace else {
+            return out + "no trace\n";
+        };
+        for step in &trace.steps.items {
+            let _ = writeln!(
+                out,
+                "\n[{}] {}{} {}",
+                step.step_id,
+                step.role,
+                if step.copied_context { " (copied)" } else { "" },
+                step.timestamp.as_deref().unwrap_or("")
+            );
+            if !step.content.is_empty() {
+                let _ = writeln!(out, "{}", clean(&step.content));
+            }
+            for call in &step.tool_calls {
+                let _ = writeln!(
+                    out,
+                    "  -> {}({})",
+                    clean(&call.name),
+                    line(&call.arguments.to_string(), 300)
+                );
+                if let Some(result) = &call.result {
+                    let _ = writeln!(out, "  <- {}", line(result, 300));
+                }
+            }
+            for observation in &step.observations {
+                let _ = writeln!(out, "  <- {}", line(observation, 300));
+            }
+        }
+        out + "\nsteps " + &footer(&trace.steps)
+    }
+}
+
+#[derive(Serialize)]
+#[serde(transparent)]
+struct Records(Paged<Record>);
+
+impl Report for Records {
+    fn human(&self) -> String {
+        let mut out = String::new();
+        for record in &self.0.items {
+            let from = record.provenance.as_ref().map_or_else(
+                || "(no provenance)".to_owned(),
+                |p| {
+                    format!(
+                        "{} supervised {:?}",
+                        line(p.slot.as_deref().or(p.task.as_deref()).unwrap_or("?"), 60),
+                        p.supervised_messages
+                    )
+                },
+            );
+            let _ = writeln!(
+                out,
+                "{:>6}  {}  {}",
+                record.line,
+                from,
+                line(&record.record.to_string(), 80)
+            );
+        }
+        out + &footer(&self.0)
+    }
+}
+
+#[derive(Serialize)]
+struct Progress {
+    stage: String,
+    source: query::ProgressSource,
+    file: Option<String>,
+    frames: u64,
+    unreadable: u64,
+    points: Paged<query::ProgressPoint>,
+}
+
+impl Report for Progress {
+    fn human(&self) -> String {
+        let Some(file) = &self.file else {
+            return format!("{}: no progress kept\n", clean(&self.stage));
+        };
+        let mut out = format!(
+            "{} ({}): {} frames, {} unreadable\n",
+            clean(file),
+            crate::output::word(&self.source),
+            self.frames,
+            self.unreadable
+        );
+        for point in &self.points.items {
+            let _ = writeln!(
+                out,
+                "  seg {} step {}/{}  loss {}  {}",
+                point.segment,
+                point.step,
+                or_dash(point.steps),
+                or_dash(point.loss.map(|l| format!("{l:.4}"))),
+                or_dash(point.seconds.map(|s| format!("{s:.0}s")))
+            );
+        }
+        out + &footer(&self.points)
+    }
+}
+
+#[derive(Serialize)]
+struct Evaluations {
+    seed: u64,
+    evaluations: Vec<query::Evaluation>,
+}
+
+impl Report for Evaluations {
+    fn human(&self) -> String {
+        let mut out = format!("intervals bootstrapped from seed {}\n", self.seed);
+        if self.evaluations.is_empty() {
+            out.push_str("no evaluations\n");
+        }
+        for e in &self.evaluations {
+            let _ = writeln!(
+                out,
+                "{:<28} {:<20} {:<14} difference {}  p {}  pairs {}",
+                clean(&e.stage),
+                clean(&e.candidate),
+                e.decision.as_deref().unwrap_or("-"),
+                or_dash(e.difference.map(|d| format!("{d:+.4}"))),
+                or_dash(e.p.map(|p| format!("{p:.4}"))),
+                or_dash(e.pairs)
+            );
+        }
+        out
+    }
+}
+
+#[derive(Serialize)]
+#[serde(transparent)]
+struct EventsReport(Events);
+
+impl Report for EventsReport {
+    fn human(&self) -> String {
+        let mut out = String::new();
+        for event in &self.0.items {
+            let _ = writeln!(
+                out,
+                "{:>6} {} {:<20} {} {}",
+                event.line,
+                or_dash(event.at),
+                event.kind.as_deref().map_or_else(|| "?".to_owned(), clean),
+                line(event.subject.as_deref().unwrap_or(""), 30),
+                line(&event.detail.to_string(), 120)
+            );
+        }
+        let _ = writeln!(
+            out,
+            "next line {}{}",
+            self.0.next,
+            if self.0.more { " (more follow)" } else { "" }
+        );
+        out
+    }
+}

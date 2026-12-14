@@ -91,6 +91,10 @@ pub use splinter_pipelines::{
     timeline, train, variants, verify,
 };
 
+// Typed, paginated reads of factory runs: what a script, an agent runtime
+// or a terminal interface reads a run's state with.
+pub use splinter_factory::query;
+
 // The layers, each under one name.
 pub use splinter_agent as agent;
 pub use splinter_core as vocabulary;

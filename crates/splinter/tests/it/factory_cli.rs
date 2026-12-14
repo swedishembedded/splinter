@@ -531,3 +531,53 @@ fn a_plan_does_not_claim_a_seed_the_run_will_not_use() {
         assert!(!text.contains("using seed"), "{text}");
     }
 }
+
+#[test]
+fn a_run_reads_back_through_query_as_json_and_yaml() {
+    let repo = Repository::new("query");
+    write(
+        &repo.root.join("recipes/pin.yaml"),
+        "schema: splinter.recipe/v2\nname: pin\n\
+         inputs: { course: { kind: files, path: collections/demo.yaml } }\nstages:\n\
+         \x20 - { id: tasks, uses: tasks.pin, inputs: { collection: $inputs.course }, with: { split: train } }\n",
+    );
+    let out = repo.home.join("runs/pin");
+    let run = out.to_str().unwrap();
+    let (code, text) = repo.run(&["run", "recipes/pin.yaml", "--out", run]);
+    assert_eq!(code, 0, "{text}");
+
+    let runs_root = repo.home.join("runs");
+    let (code, text) = repo.run(&["--json", "query", "runs", runs_root.to_str().unwrap()]);
+    assert_eq!(code, 0, "{text}");
+    let runs: serde_json::Value = serde_json::from_str(&text).unwrap();
+    assert_eq!(runs[0]["recipe"], "pin");
+    assert_eq!(runs[0]["stages"]["completed"], 1);
+
+    let (code, text) = repo.run(&["--yaml", "query", "stages", run]);
+    assert_eq!(code, 0, "{text}");
+    let stages: serde_json::Value = serde_yaml::from_str(&text).unwrap();
+    assert_eq!(stages[0]["key"], "tasks");
+    assert_eq!(stages[0]["origin"]["origin"], "ran");
+
+    // Not an attempt stage, a path outside the run, a filter that does not
+    // parse: each refused, never an empty answer.
+    for args in [
+        vec!["query", "trials", run, "--stage", "tasks"],
+        vec!["query", "trials", run, "--stage", "../pin"],
+        vec![
+            "query",
+            "trials",
+            run,
+            "--stage",
+            "tasks",
+            "--filter",
+            "grade=maybe",
+        ],
+    ] {
+        let (code, text) = repo.run(&args);
+        assert_ne!(code, 0, "{args:?}: {text}");
+    }
+    let (code, text) = repo.run(&["query", "events", run, "--limit", "2"]);
+    assert_eq!(code, 0, "{text}");
+    assert!(text.contains("next line 2"), "{text}");
+}

@@ -122,6 +122,12 @@ pub enum Command {
     /// held-out capability followed, with intervals. Exits 1 when the knob
     /// did not move its variable.
     Probe(ProbeArgs),
+    /// Read factory runs as typed, paginated data: runs, stages, trials,
+    /// one trial with its trace, dataset records, training progress,
+    /// evaluations and events. With --json or --yaml, what a script or an
+    /// agent reads a run's state with.
+    #[command(subcommand)]
+    Query(QueryCommand),
     /// Print a factory run's report.
     Report(RunDirArgs),
     /// Write a factory run's products as a portable bundle.
@@ -607,6 +613,7 @@ mod invocations;
 mod jobs;
 mod objects;
 mod project;
+mod query;
 pub mod reference;
 mod review;
 mod state;
@@ -637,6 +644,7 @@ pub use improve::ImproveArgs;
 pub use jobs::{help as jobs_help, JobsArgs, JobsCommand, RunServedArgs};
 pub use objects::ObjectsCommand;
 pub use project::ProjectCommand;
+pub use query::{PageArgs, QueryCommand};
 pub use reference::CliReferenceArgs;
 pub use review::{CritiqueArgs, VerifyArgs};
 pub use state::{RunsCommand, StateCommand};

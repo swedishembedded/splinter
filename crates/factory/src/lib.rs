@@ -77,6 +77,7 @@ pub mod ops;
 pub mod plan;
 pub mod practice_forward;
 pub mod practice_ops;
+pub mod query;
 pub mod recipe;
 pub mod registry;
 pub mod resolve;

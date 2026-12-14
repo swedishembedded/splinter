@@ -32,6 +32,20 @@ Open: an online training stage keeps its own per-step health (`observe::online`)
 and writes no `progress.jsonl`; the in-process `brain/train` scratch jobs
 (`splinter-model::scratch`) keep none either.
 
+Built: **TW-5, query verbs.** `splinter_factory::query` (the SDK's
+`query`, the CLI's `splinter query`) reads runs, stages with their
+origin, trials by page under a typed filter, one trial with its ATIF
+trace in steps, dataset records with provenance, training progress,
+evaluations and events, line by line and paged; every path confined to
+the run (`view::confined`), a protected evaluation refused as sealed
+(`crates/factory/tests/it/queries.rs`,
+`crates/splinter/tests/it/factory_cli.rs`). `view::read_trials` streams
+trials for the readers that walk them once.
+Open: a project snapshot verb (on the project file of TW-1) and lineage
+as a query (`splinter lineage --json` reads it today); a stage the run
+state never began is listed from the recipe by its id, not by the keys
+it expands to.
+
 Built: **TW-1, a project that restarts where it stopped.** `splinter.yaml`
 (`splinter_orchestrator::project`) pins the state root, the attempt root and
 default bindings under the flags (`crates/splinter/tests/it/project_cli.rs`).
@@ -177,13 +191,6 @@ system with its local and Slurm launchers (`splinter-sandbox::job`),
 
 In order; each is usable on its own.
 
-- **TW-5 Query verbs.** Paginated, bounded, typed reads through the SDK,
-  each with a CLI verb and `--yaml`: project snapshot, runs, a run's stages
-  with their states and reuse origin, trials (by page, filtered), one trial
-  with its trace, dataset records (by page) with their provenance, training
-  progress, evaluations, lineage. `view::trials_of` reads a whole file and is
-  replaced by a paged reader. Acceptance: a script reconstructs a project's
-  state with neither the text output nor the database schema.
 - **TW-6 Reading a run across hosts.** SQLite in WAL mode shares its index
   in memory, so a reader on another host than the writer (a login node
   watching a controller in a Slurm job) is unsupported on any network

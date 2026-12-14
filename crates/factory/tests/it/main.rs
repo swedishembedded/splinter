@@ -68,6 +68,7 @@ mod practice;
 mod projections;
 mod promotion;
 mod qualify;
+mod queries;
 mod recompute;
 mod registry;
 mod repo;
