@@ -98,10 +98,11 @@ pub fn query(
             let plan = splinter_sdk::factory::resolve_run(config, &run)
                 .ok()
                 .map(|resolved| resolved.plan);
-            emit(
-                format,
-                &Stages(query::stages(&run, &config.jobs.owner, plan.as_ref()).map_err(queried)?),
-            );
+            emit(format, &{
+                let (read_from, rows) =
+                    query::stages_read(&run, &config.jobs.owner, plan.as_ref()).map_err(queried)?;
+                Stages { rows, read_from }
+            });
         }
         QueryCommand::Trials {
             run,
@@ -280,14 +281,23 @@ fn origin(row: &StageRow) -> String {
     }
 }
 
+/// The rows are the machine-readable value; where they were read from is
+/// said in the text, as `query runs` says it.
 #[derive(Serialize)]
 #[serde(transparent)]
-struct Stages(Vec<StageRow>);
+struct Stages {
+    rows: Vec<StageRow>,
+    #[serde(skip)]
+    read_from: ReadFrom,
+}
 
 impl Report for Stages {
     fn human(&self) -> String {
         let mut out = String::new();
-        for row in &self.0 {
+        if matches!(self.read_from, ReadFrom::Files) {
+            out.push_str("(read from its files: its controller runs on another host)\n");
+        }
+        for row in &self.rows {
             let seconds = row
                 .started_at
                 .zip(row.finished_at)

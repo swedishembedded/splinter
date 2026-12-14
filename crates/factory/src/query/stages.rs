@@ -139,6 +139,19 @@ fn windows(run: &Path) -> Result<Windows, QueryError> {
 /// # Errors
 /// The run is not a run, or its state cannot be read.
 pub fn stages(run: &Path, host: &str, plan: Option<&Plan>) -> Result<Vec<StageRow>, QueryError> {
+    stages_read(run, host, plan).map(|(_, rows)| rows)
+}
+
+/// [`stages`], with where the run state was read from: its database or, on
+/// another host than its controller's, its plain files.
+///
+/// # Errors
+/// The run is not a run, or its state cannot be read.
+pub fn stages_read(
+    run: &Path,
+    host: &str,
+    plan: Option<&Plan>,
+) -> Result<(crate::run::ReadFrom, Vec<StageRow>), QueryError> {
     super::require(run)?;
     let windows = windows(run)?;
     let forked: BTreeMap<String, PathBuf> = std::fs::read(run.join(FORK_FILE))
@@ -154,8 +167,9 @@ pub fn stages(run: &Path, host: &str, plan: Option<&Plan>) -> Result<Vec<StageRo
         .unwrap_or_default();
     let played = interactive_stages(run, plan);
     let mut rows = Vec::new();
-    let (_, snapshot) = crate::run::snapshot_of(run, host, splinter_core::clock::unix_now())
-        .map_err(|e| QueryError::read(run, e))?;
+    let (read_from, snapshot) =
+        crate::run::snapshot_of(run, host, splinter_core::clock::unix_now())
+            .map_err(|e| QueryError::read(run, e))?;
     for stage in snapshot.map(|s| s.stages).unwrap_or_default() {
         let record = stage.record;
         let id = record.stage_id.to_string();
@@ -190,7 +204,7 @@ pub fn stages(run: &Path, host: &str, plan: Option<&Plan>) -> Result<Vec<StageRo
             rows.push(row);
         }
     }
-    Ok(rows)
+    Ok((read_from, rows))
 }
 
 /// The keys of the stages of the run `run` that people play (`interactive:

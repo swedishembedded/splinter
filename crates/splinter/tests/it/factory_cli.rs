@@ -559,6 +559,10 @@ fn a_run_reads_back_through_query_as_json_and_yaml() {
     let stages: serde_json::Value = serde_yaml::from_str(&text).unwrap();
     assert_eq!(stages[0]["key"], "tasks");
     assert_eq!(stages[0]["origin"]["origin"], "ran");
+    // A reader on another host reads the run's files, and says so.
+    let (code, text) = repo.run(&["--job-owner", "elsewhere", "query", "stages", run]);
+    assert_eq!(code, 0, "{text}");
+    assert!(text.starts_with("(read from its files"), "{text}");
 
     // Not an attempt stage, a path outside the run, a filter that does not
     // parse: each refused, never an empty answer.

@@ -43,6 +43,7 @@ splinter --json query probe runs/vim-g1-epochs
   `imported_by_fork` (with the `source` run), or `halted` (with the `reason`). A stage without a product is
   `waiting`, `running` or `failed`. `sealed` says the stage, or one it is part of, is a protected evaluation whose
   items every other verb refuses; `interactive` says people play it (`interactive: true`, `splinter play`).
+  Read on another host than its controller's, the text form says first that it was read from the run's files.
 - `trials RUN --stage STAGE [--arm baseline|candidate]`: an attempt stage's trials, by page, under `--filter`. Each
   item is the trial as committed, with its `seconds` and `tokens`. With `--arm`, `STAGE` is an evaluation and the
   trials are its arm's, read from the run's product store by the digest the evaluation's result names (an arm is not
