@@ -52,7 +52,10 @@ A stage the run state never began is listed by the keys `splinter plan
 `query project [DIR]` is the project snapshot: the project file as resolved,
 and every discovered run with `project status`' verdict, reason and
 controller job (`crates/splinter/tests/it/project_cli.rs`).
-Open: lineage as a query (`splinter lineage --json` reads it today).
+Lineage is not a query verb: `splinter lineage ID [--up|--down] [--depth N]`
+with `--json` or `--yaml` already prints the typed walk of what an artifact
+came from and what came from it, and it reads the state root through the
+context rather than a run directory, so a `query lineage` would only repeat it.
 
 Built: **TW-1, a project that restarts where it stopped.** `splinter.yaml`
 (`splinter_orchestrator::project`) pins the state root, the attempt root and
