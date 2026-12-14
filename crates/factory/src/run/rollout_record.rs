@@ -74,16 +74,9 @@ pub(super) fn record(
                 unix_now(),
             )?;
         } else {
-            factory.state.record_attempt(
-                &factory.fence,
-                attempt.id,
-                AttemptState::Succeeded,
-                Some(digest.clone()),
-                unix_now(),
-            )?;
             factory
                 .state
-                .finish_slot(&factory.fence, &attempt.slot, &digest, unix_now())?;
+                .succeed_attempt(&factory.fence, attempt.id, &digest, unix_now())?;
         }
         entries.push(AttemptEntry {
             batch,

@@ -22,7 +22,9 @@
 //! A run-state commit that fails as SQLite's does on a full disk rolls its
 //! transaction back: the lease, its fence and every stage's version stay as
 //! they were, no event line claims the change, and the same change succeeds
-//! once space returns.
+//! once space returns. An attempt that succeeds finishes its slot in the
+//! same commit, so a failed one leaves the attempt unfinished for a resume
+//! to reconcile, never a running slot no resume claims again.
 
 #![allow(clippy::unwrap_used)]
 
@@ -34,7 +36,7 @@ use splinter_core::clock::FixedClock;
 use splinter_core::digest::Digest;
 use splinter_store::factory::products::{ProductError, ProductStore};
 use splinter_store::factory::runstate::{
-    RunState, RunStateError, StageOutcome, StageState, EVENTS_FILE,
+    AttemptState, RunState, RunStateError, SlotState, StageOutcome, StageState, EVENTS_FILE,
 };
 use splinter_store::faults::injection;
 
@@ -185,16 +187,8 @@ fn a_run_state_commit_that_fails_for_space_rolls_back_and_the_same_change_succee
     // token: that commit fails too.
     let taken = state.take_over("beta", "alpha", 10, 103);
     injection::free_disk();
-    for (what, result) in [
-        ("the transition", refused.map(|_| ())),
-        ("the take-over", taken.map(|_| ())),
-    ] {
-        match result {
-            Err(RunStateError::Sqlite(rusqlite::Error::SqliteFailure(e, _)))
-                if e.code == rusqlite::ErrorCode::DiskFull => {}
-            other => panic!("{what} did not fail as SQLite does on a full disk: {other:?}"),
-        }
-    }
+    full_disk_refusal("the transition", refused);
+    full_disk_refusal("the take-over", taken);
     assert_eq!(
         injection::writes(),
         ["run state: commit", "run state: commit"],
@@ -224,4 +218,52 @@ fn a_run_state_commit_that_fails_for_space_rolls_back_and_the_same_change_succee
         .unwrap();
     assert_eq!(running.version, pending.version + 1);
     assert_eq!(running.state, StageState::Running);
+}
+
+fn full_disk_refusal<T: std::fmt::Debug>(what: &str, result: Result<T, RunStateError>) {
+    match result {
+        Err(RunStateError::Sqlite(rusqlite::Error::SqliteFailure(e, _)))
+            if e.code == rusqlite::ErrorCode::DiskFull => {}
+        other => panic!("{what} did not fail as SQLite does on a full disk: {other:?}"),
+    }
+}
+
+#[test]
+fn an_attempt_that_succeeds_finishes_its_slot_in_the_same_commit() {
+    let dir = tempfile::tempdir().unwrap();
+    let state = RunState::open(dir.path()).unwrap();
+    let fence = state.acquire("alpha", 10, 100).unwrap();
+    state
+        .ensure_slots(&fence, &stage("s"), "pass", &["t".into()], 1, 101)
+        .unwrap();
+    let attempt = state
+        .claim_next(&fence, "pass", "{}", 102)
+        .unwrap()
+        .unwrap();
+    let trial = stage("trial");
+
+    injection::fill_disk(0);
+    full_disk_refusal(
+        "the success",
+        state.succeed_attempt(&fence, attempt.id, &trial, 103),
+    );
+    injection::free_disk();
+    assert_eq!(
+        state.unfinished_attempts().unwrap(),
+        std::slice::from_ref(&attempt),
+        "the attempt is left for a resume to reconcile"
+    );
+    assert_eq!(
+        state.slot(&attempt.slot).unwrap().unwrap().state,
+        SlotState::Running
+    );
+
+    let slot = state
+        .succeed_attempt(&fence, attempt.id, &trial, 104)
+        .unwrap();
+    assert_eq!((slot.state, slot.trial), (SlotState::Finished, Some(trial)));
+    let attempts = state.attempts(&attempt.slot).unwrap();
+    assert_eq!(attempts.len(), 1);
+    assert_eq!(attempts[0].state, AttemptState::Succeeded);
+    assert!(state.unfinished_attempts().unwrap().is_empty());
 }

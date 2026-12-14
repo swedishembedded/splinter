@@ -125,6 +125,89 @@ fn illegal(subject: String, from: impl ToString, to: impl ToString) -> RunStateE
     }
 }
 
+/// Moves `attempt` forward to `state` inside `tx` (a failed or lost one
+/// returns its slot to pending): the state it moved from, and the attempt as
+/// stored.
+fn move_attempt(
+    tx: &Connection,
+    attempt: AttemptId,
+    state: AttemptState,
+    result: Option<&Digest>,
+    now: u64,
+) -> Result<(AttemptState, AttemptRecord), RunStateError> {
+    if (state == AttemptState::Succeeded) != result.is_some() {
+        return Err(RunStateError::InvalidOutcome {
+            state: state.to_string(),
+            reason: "a result digest goes with exactly the succeeded state".to_string(),
+        });
+    }
+    let current = fetch_attempt(tx, attempt)?.ok_or(RunStateError::UnknownAttempt(attempt))?;
+    let forward = match current.state {
+        AttemptState::Launched => state != AttemptState::Launched,
+        AttemptState::Running => state.is_terminal(),
+        _ => false,
+    };
+    if !forward {
+        return Err(illegal(format!("attempt {attempt}"), current.state, state));
+    }
+    let finished_at = state.is_terminal().then_some(now);
+    tx.execute(
+        "UPDATE attempts SET state = ?2, finished_at = ?3, result = ?4 WHERE id = ?1",
+        params![
+            attempt.0,
+            state.as_str(),
+            finished_at,
+            result.map(Digest::as_str)
+        ],
+    )?;
+    if matches!(state, AttemptState::Failed | AttemptState::Lost) {
+        let key = &current.slot;
+        tx.execute(
+            "UPDATE slots SET state = 'pending', updated_at = ?4
+             WHERE pass = ?1 AND task = ?2 AND idx = ?3 AND state = 'running'",
+            params![key.pass, key.task, key.slot, now],
+        )?;
+    }
+    let stored = fetch_attempt(tx, attempt)?.ok_or(RunStateError::UnknownAttempt(attempt))?;
+    Ok((current.state, stored))
+}
+
+/// Finishes slot `key` with `trial` inside `tx`: the slot as stored, and
+/// whether this changed it (false when it was finished with `trial`).
+fn finish(
+    tx: &Connection,
+    key: &SlotKey,
+    trial: &Digest,
+    now: u64,
+) -> Result<(SlotRecord, bool), RunStateError> {
+    let current = fetch_slot(tx, key)?.ok_or_else(|| RunStateError::UnknownSlot(key.clone()))?;
+    match (current.state, &current.trial) {
+        (SlotState::Finished, Some(existing)) if existing == trial => return Ok((current, false)),
+        (SlotState::Finished, Some(existing)) => {
+            return Err(RunStateError::SlotFinished {
+                slot: key.clone(),
+                existing: existing.clone(),
+                attempted: trial.clone(),
+            });
+        }
+        (SlotState::Abandoned, _) => {
+            return Err(illegal(
+                format!("slot {key}"),
+                current.state,
+                SlotState::Finished,
+            ));
+        }
+        _ => {}
+    }
+    tx.execute(
+        "UPDATE slots SET state = 'finished', trial = ?4, updated_at = ?5
+         WHERE pass = ?1 AND task = ?2 AND idx = ?3",
+        params![key.pass, key.task, key.slot, trial.as_str(), now],
+    )?;
+    let stored = fetch_slot(tx, key)?.ok_or_else(|| RunStateError::UnknownSlot(key.clone()))?;
+    Ok((stored, true))
+}
+
 impl RunState {
     /// Makes sure `pass` has `slots_per_task` slots for each of `tasks`,
     /// creating the missing ones as pending, and returns how many it created.
@@ -235,57 +318,35 @@ impl RunState {
         result: Option<Digest>,
         now: u64,
     ) -> Result<AttemptRecord, RunStateError> {
-        let succeeded = state == AttemptState::Succeeded;
-        if succeeded != result.is_some() {
-            return Err(RunStateError::InvalidOutcome {
-                state: state.to_string(),
-                reason: "a result digest goes with exactly the succeeded state".to_string(),
-            });
-        }
         let conn = self.conn();
         let tx = super::begin_fenced(&conn, fence)?;
-        let current = fetch_attempt(&tx, attempt)?.ok_or(RunStateError::UnknownAttempt(attempt))?;
-        let forward = match current.state {
-            AttemptState::Launched => state != AttemptState::Launched,
-            AttemptState::Running => state.is_terminal(),
-            _ => false,
-        };
-        if !forward {
-            return Err(illegal(format!("attempt {attempt}"), current.state, state));
-        }
-        let finished_at = state.is_terminal().then_some(now);
-        tx.execute(
-            "UPDATE attempts SET state = ?2, finished_at = ?3, result = ?4 WHERE id = ?1",
-            params![
-                attempt.0,
-                state.as_str(),
-                finished_at,
-                result.as_ref().map(Digest::as_str)
-            ],
-        )?;
-        if matches!(state, AttemptState::Failed | AttemptState::Lost) {
-            let key = &current.slot;
-            tx.execute(
-                "UPDATE slots SET state = 'pending', updated_at = ?4
-                 WHERE pass = ?1 AND task = ?2 AND idx = ?3 AND state = 'running'",
-                params![key.pass, key.task, key.slot, now],
-            )?;
-        }
-        let stored = fetch_attempt(&tx, attempt)?.ok_or(RunStateError::UnknownAttempt(attempt))?;
+        let (from, stored) = move_attempt(&tx, attempt, state, result.as_ref(), now)?;
         super::commit(tx)?;
-        self.emit(
-            &conn,
-            now,
-            "attempt.transition",
-            current.slot.to_string(),
-            serde_json::json!({
-                "attempt": attempt.0,
-                "from": current.state.as_str(),
-                "to": state.as_str(),
-                "result": result.map(|d| d.to_string()),
-            }),
-        )?;
+        self.emit_attempt(&conn, now, &stored, from)?;
         Ok(stored)
+    }
+
+    /// Records `attempt` succeeded with `trial` and commits `trial` as its
+    /// slot's result, in one transaction: a slot is never left running
+    /// behind an attempt that succeeded, which no resume would claim again.
+    /// The refusals are [`Self::record_attempt`]'s and [`Self::finish_slot`]'s.
+    pub fn succeed_attempt(
+        &self,
+        fence: &Fence,
+        attempt: AttemptId,
+        trial: &Digest,
+        now: u64,
+    ) -> Result<SlotRecord, RunStateError> {
+        let conn = self.conn();
+        let tx = super::begin_fenced(&conn, fence)?;
+        let (from, stored) = move_attempt(&tx, attempt, AttemptState::Succeeded, Some(trial), now)?;
+        let (slot, finished) = finish(&tx, &stored.slot, trial, now)?;
+        super::commit(tx)?;
+        self.emit_attempt(&conn, now, &stored, from)?;
+        if finished {
+            self.emit_finished(&conn, now, &slot)?;
+        }
+        Ok(slot)
     }
 
     /// Commits `trial` as the slot's result. Finishing a finished slot with
@@ -300,42 +361,49 @@ impl RunState {
     ) -> Result<SlotRecord, RunStateError> {
         let conn = self.conn();
         let tx = super::begin_fenced(&conn, fence)?;
-        let current =
-            fetch_slot(&tx, key)?.ok_or_else(|| RunStateError::UnknownSlot(key.clone()))?;
-        match (current.state, &current.trial) {
-            (SlotState::Finished, Some(existing)) if existing == trial => return Ok(current),
-            (SlotState::Finished, Some(existing)) => {
-                return Err(RunStateError::SlotFinished {
-                    slot: key.clone(),
-                    existing: existing.clone(),
-                    attempted: trial.clone(),
-                });
-            }
-            (SlotState::Abandoned, _) => {
-                return Err(illegal(
-                    format!("slot {key}"),
-                    current.state,
-                    SlotState::Finished,
-                ));
-            }
-            _ => {}
+        let (slot, finished) = finish(&tx, key, trial, now)?;
+        if !finished {
+            return Ok(slot);
         }
-        tx.execute(
-            "UPDATE slots SET state = 'finished', trial = ?4, updated_at = ?5
-             WHERE pass = ?1 AND task = ?2 AND idx = ?3",
-            params![key.pass, key.task, key.slot, trial.as_str(), now],
-        )?;
-        let stored =
-            fetch_slot(&tx, key)?.ok_or_else(|| RunStateError::UnknownSlot(key.clone()))?;
         super::commit(tx)?;
+        self.emit_finished(&conn, now, &slot)?;
+        Ok(slot)
+    }
+
+    fn emit_attempt(
+        &self,
+        conn: &Connection,
+        now: u64,
+        stored: &AttemptRecord,
+        from: AttemptState,
+    ) -> Result<(), RunStateError> {
         self.emit(
-            &conn,
+            conn,
+            now,
+            "attempt.transition",
+            stored.slot.to_string(),
+            serde_json::json!({
+                "attempt": stored.id.0,
+                "from": from.as_str(),
+                "to": stored.state.as_str(),
+                "result": stored.result.as_ref().map(ToString::to_string),
+            }),
+        )
+    }
+
+    fn emit_finished(
+        &self,
+        conn: &Connection,
+        now: u64,
+        slot: &SlotRecord,
+    ) -> Result<(), RunStateError> {
+        self.emit(
+            conn,
             now,
             "slot.finished",
-            key.to_string(),
-            serde_json::json!({ "trial": trial.as_str() }),
-        )?;
-        Ok(stored)
+            slot.key.to_string(),
+            serde_json::json!({ "trial": slot.trial.as_ref().map(Digest::as_str) }),
+        )
     }
 
     /// Gives up on a slot that is not finished. Abandoning an abandoned slot
