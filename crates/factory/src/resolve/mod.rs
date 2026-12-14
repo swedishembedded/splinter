@@ -247,6 +247,21 @@ pub fn resolve_with(
     )
 }
 
+/// The text of the workflow `path` names in the task repository
+/// `repository`, as a recipe's subrecipe stage loads it.
+///
+/// # Errors
+/// `path` is not a plain path relative to the repository, or the file cannot
+/// be read.
+pub(crate) fn workflow_text(repository: &Path, path: &str) -> Result<String, String> {
+    if !plain_relative(path) {
+        return Err(format!(
+            "{path:?} is not a plain path relative to the repository"
+        ));
+    }
+    std::fs::read_to_string(repository.join(path)).map_err(|e| e.to_string())
+}
+
 /// [`resolve_with`], each stage's concurrency defaulted from `execution`
 /// where its recipe states none.
 pub(super) fn resolve_scheduled(
@@ -258,14 +273,7 @@ pub(super) fn resolve_scheduled(
     mounts: &BTreeMap<String, crate::machine_config::MountGrant>,
     bound: &BoundInputs,
 ) -> Result<Resolved, RecipeError> {
-    let load = |path: &str| -> Result<String, String> {
-        if !plain_relative(path) {
-            return Err(format!(
-                "{path:?} is not a plain path relative to the repository"
-            ));
-        }
-        std::fs::read_to_string(repository.join(path)).map_err(|e| e.to_string())
-    };
+    let load = |path: &str| workflow_text(repository, path);
     // What compiled is checked further, so every problem is reported at once.
     let (compiled, problems) = graph::compile_partly(recipe_text, &registry, &load)?;
     let mut reader = Reader {

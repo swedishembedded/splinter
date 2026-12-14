@@ -216,7 +216,7 @@ fn declared_release(run: &Path, registry: &Registry) -> Result<Option<String>, S
         let root = repository
             .as_deref()
             .ok_or("the run records no repository")?;
-        std::fs::read_to_string(root.join(path)).map_err(|e| e.to_string())
+        crate::resolve::workflow_text(root, path)
     };
     let (compiled, _) = crate::graph::compile_partly(&text, registry, &load)
         .map_err(|e| format!("{}: {e}", run.display()))?;
