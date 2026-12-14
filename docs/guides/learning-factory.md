@@ -2068,7 +2068,10 @@ a bundle that `splinter verify` checks on another machine.
 `splinter run RECIPE --out RUN --detach` checks the run here exactly as `run` does (the recipe resolved, a
 run already in `RUN` compared with the repository, the trainer and its servers asked), then carries it out
 as a detached job, `splinter resume RUN` with the command's own global flags, and returns once the job is
-launched, printing the run and the job. `splinter resume RUN --detach` does the same for a run that exists.
+launched, printing the run and the job. `splinter resume RUN --detach` does the same for a run that exists,
+and `splinter fork ... --detach` for a fork. `splinter fork RUN --replicate --out DIR` runs the source run's own
+recipe again with every seed it states drawn anew (its seed parameters and each stage's `seed:`, each printed):
+the stages a seed reaches are new work, never reused from the source, and the rest is reused.
 The job outlives the terminal; detaching a run whose controller job is running already starts nothing, and
 the run's lease keeps any second controller from advancing it.
 
@@ -2094,6 +2097,7 @@ scheduler whose fate is unknown is listed, never submitted again.
 
 ```bash
 splinter run recipes/learn.yaml --out runs/learn --detach
+splinter fork runs/learn --replicate --out runs/learn-again --detach
 splinter project status
 splinter project recover --apply
 ```
