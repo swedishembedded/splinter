@@ -240,6 +240,9 @@ pub struct State {
     /// A task just written, as its collection (file or name) and id,
     /// selected in the Tasks view once the inventory lists it.
     pub awaiting_task: Option<(String, String)>,
+    /// A row a view was opened on, selected in its pane once the pane
+    /// lists it (its read may still be under way).
+    pub awaiting_row: Option<(Pane, RowId)>,
     /// Something changed since the last frame.
     pub dirty: bool,
     /// The text last cut or copied in an editor of the workbench, what a
@@ -276,6 +279,7 @@ impl State {
             read_only,
             awaiting: None,
             awaiting_task: None,
+            awaiting_row: None,
             dirty: true,
             clipboard: String::new(),
             marked: BTreeSet::new(),

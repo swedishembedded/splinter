@@ -92,7 +92,7 @@ fn evidence_cell(row: &EvidenceRow, column: &str) -> Cell {
         "kind" => Cell::new(
             e.kind.as_str(),
             match e.kind {
-                EvidenceKind::Candidate => Tone::Accent,
+                EvidenceKind::Candidate | EvidenceKind::Release => Tone::Accent,
                 EvidenceKind::Unread => Tone::Bad,
                 _ => Tone::Plain,
             },

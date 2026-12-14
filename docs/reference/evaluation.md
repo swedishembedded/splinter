@@ -35,7 +35,8 @@ load, and `release list` and their reports show those numbers as recorded.
 ## Capabilities
 
 A capability states what a model should learn, in a project's `capabilities/NAME.yaml`. It refers to the project's
-collections and runs by their paths and copies none of them:
+collections, runs, datasets and releases by their paths and copies none of them (a dataset or a release as the
+committed stage of a run that made it, `RUN#STAGE`):
 
 ```yaml
 schema: splinter.capability/v1
@@ -46,10 +47,13 @@ evaluations: [collections/sed-held.yaml] # the collections it is measured on (at
 acceptance: { min_pass_rate: 0.8, min_difference: 0.1 }
 retention: { collections: [collections/basics.yaml], max_drop: 0.05 }
 experiments: [runs/sed-sft]              # its runs (default: every run of the project)
+datasets: [runs/sed-sft#sft]             # the datasets that teach it
+releases: [runs/sed-sft#release]         # the releases it is compared across (default: every release of its runs)
 ```
 
 `splinter capability list` reads every capability and names every problem of one that is not valid (a collection that
-is not there, an objective Splinter does not train, a limit out of range, no evaluation collection);
+is not there, an objective Splinter does not train, a limit out of range, no evaluation collection, a dataset or
+release that is not a committed stage of that kind);
 `splinter capability show NAME` shows one as it is read. `splinter capability status [NAME...]` says where each stands,
 judged by the project's runs and never by a training loss:
 
@@ -67,7 +71,10 @@ of its retention collections), by id; a training stage, when its run pinned a ta
 collections. A retention requirement no evaluation measured accepts nothing. The status comes with its evidence: every
 candidate with its evaluations (decision, both pass rates, the difference and its interval) and its verdict, every
 attempt stage that measured a baseline, every candidate trained and not evaluated, and every run that could not be
-read. `--seed N` is the seed of the evaluations' bootstrap intervals (drawn and printed when not given).
+read. The capability is compared across releases: every release stage of its runs (or each release it names), oldest
+first, with the candidate it promoted and what that candidate's evaluations on the capability show (its verdict and
+each evaluation); a release that promoted nothing, or whose candidate no evaluation measured on the capability, says
+so and has no verdict. `--seed N` is the seed of the evaluations' bootstrap intervals (drawn and printed when not given).
 
 ## Training warnings
 

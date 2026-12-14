@@ -18,11 +18,11 @@ use std::path::Path;
 use serde::Serialize;
 
 pub use splinter_factory::capability::status::{
-    BaselineEvidence, CandidateEvidence, EvaluationEvidence, TrainingEvidence,
+    BaselineEvidence, CandidateEvidence, EvaluationEvidence, ReleaseEvidence, TrainingEvidence,
 };
 pub use splinter_factory::capability::{
-    Acceptance, Capability, CapabilityError, CapabilityFile, CapabilityStatus, Retention, Status,
-    CAPABILITIES_DIR, CAPABILITY_SCHEMA,
+    stage_reference, Acceptance, Capability, CapabilityError, CapabilityFile, CapabilityStatus,
+    Retention, Status, CAPABILITIES_DIR, CAPABILITY_SCHEMA,
 };
 
 use crate::project::{discover, Project};

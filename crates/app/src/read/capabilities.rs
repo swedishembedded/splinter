@@ -15,7 +15,7 @@
 
 use std::path::Path;
 
-use splinter_sdk::capabilities::{CapabilityStatus, Listed};
+use splinter_sdk::capabilities::{stage_reference, Capability, CapabilityStatus, Listed};
 
 use crate::model::{CapabilityEvidence, CapabilityRow, EvidenceKind, RunId};
 use crate::sanitize::clean_line;
@@ -90,6 +90,40 @@ fn evidence(root: &Path, status: &CapabilityStatus) -> Vec<CapabilityEvidence> {
         stage: clean_line(&t.candidate),
         text: "trained for it, not evaluated on it yet".to_owned(),
     }));
+    found.extend(status.releases.iter().map(|r| {
+        let measured: Vec<String> = r
+            .evaluations
+            .iter()
+            .map(|e| {
+                format!(
+                    "{} {} against {}",
+                    e.purpose,
+                    percent(e.candidate_pass_rate),
+                    percent(e.baseline_pass_rate)
+                )
+            })
+            .collect();
+        CapabilityEvidence {
+            kind: EvidenceKind::Release,
+            run: Some(named(root, &r.run)),
+            stage: clean_line(&r.release),
+            text: clean_line(&format!(
+                "{}: {}{}",
+                r.promoted
+                    .as_deref()
+                    .map_or_else(|| "promoted none".to_owned(), |p| format!("promoted {p}")),
+                r.verdict
+                    .and_then(|v| serde_json::to_value(v).ok())
+                    .and_then(|v| v.as_str().map(str::to_owned))
+                    .map_or_else(|| r.why.clone(), |v| format!("{v}, {}", r.why)),
+                if measured.is_empty() {
+                    String::new()
+                } else {
+                    format!(" ({})", measured.join("; "))
+                }
+            )),
+        }
+    }));
     found.extend(status.unread.iter().map(|why| CapabilityEvidence {
         kind: EvidenceKind::Unread,
         run: None,
@@ -97,6 +131,22 @@ fn evidence(root: &Path, status: &CapabilityStatus) -> Vec<CapabilityEvidence> {
         text: clean_line(why),
     }));
     found
+}
+
+/// The datasets `capability` refers to, each in its run.
+fn datasets(root: &Path, capability: &Capability) -> Vec<CapabilityEvidence> {
+    capability
+        .file
+        .datasets
+        .iter()
+        .filter_map(|reference| stage_reference(reference))
+        .map(|(run, stage)| CapabilityEvidence {
+            kind: EvidenceKind::Dataset,
+            run: Some(named(root, &root.join(run))),
+            stage: clean_line(stage),
+            text: "a dataset that teaches it, referred to".to_owned(),
+        })
+        .collect()
 }
 
 /// The row of the capability `listed` of the project in `root`, with where
@@ -120,6 +170,10 @@ pub fn row(root: &Path, listed: &Listed, status: Option<&CapabilityStatus>) -> C
             (None, Some(error)) => clean_line(error),
             (None, None) => "not judged".to_owned(),
         },
-        evidence: status.map(|s| evidence(root, s)).unwrap_or_default(),
+        evidence: {
+            let mut found = status.map(|s| evidence(root, s)).unwrap_or_default();
+            found.extend(capability.into_iter().flat_map(|c| datasets(root, c)));
+            found
+        },
     }
 }

@@ -198,6 +198,11 @@ pub enum EvidenceKind {
     Baseline,
     /// A candidate trained for it and not evaluated yet.
     Training,
+    /// A release, and what its candidate's evaluations on it show: the
+    /// capability compared across releases.
+    Release,
+    /// A dataset it refers to.
+    Dataset,
     /// A run that could not be read.
     Unread,
 }
@@ -211,6 +216,8 @@ impl EvidenceKind {
             EvidenceKind::Evaluation => "evaluation",
             EvidenceKind::Baseline => "baseline",
             EvidenceKind::Training => "training",
+            EvidenceKind::Release => "release",
+            EvidenceKind::Dataset => "dataset",
             EvidenceKind::Unread => "unread",
         }
     }

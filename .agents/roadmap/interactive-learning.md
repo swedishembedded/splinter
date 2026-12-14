@@ -57,7 +57,11 @@ copy named by its pinned digest, inspected, then admitted into a collection
 task's variants from a recipe whose product is proposed; in the workbench
 the import form (`I`), the proposed tasks beside a task's attempts with the
 decision form, and Generate variants on a task; the
-Capabilities view (`a`) with each status and its evidence; the
+Capabilities view (`a`) with each status and its evidence; a capability
+naming its datasets and releases by reference (`RUN#STAGE`) and compared
+across releases (each release's promoted candidate judged by its
+evaluations on the capability), in `capability status` and the
+Capabilities view; the
 overview's project lines and next steps, which a project without runs opens
 on.
 
@@ -68,9 +72,8 @@ In order; each is usable on its own and ends in its acceptance.
 - **IL-1 Project and task authoring.** Built (see Status); what remains:
   validation's adversarial probes on project tasks (the knowledge
   factory's attacks run generated environments on the host, not a Harbor
-  task in its sandbox, so they need a worker-side form first); capability
-  references to datasets and releases and their comparison across
-  releases; the acceptance run with a real model (create and run a task
+  task in its sandbox, so they need a worker-side form first); the
+  acceptance run with a real model (create and run a task
   from an empty project without writing a recipe: `tasks run` has been
   planned and started against the worker, its attempts not made on a
   served model yet; generating ten variants with a served author model

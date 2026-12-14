@@ -165,6 +165,7 @@ pub fn subscriptions(state: &State, model: &Model) -> BTreeSet<Subscription> {
 fn settle(state: &mut State, model: &Model) {
     control::select_awaited(state, model);
     tasks::select_awaited(state, model);
+    select_awaited_row(state, model);
     open_on_next_steps(state, model);
     default_run(state, model);
     default_stage(state, model);
@@ -177,6 +178,19 @@ fn settle(state: &mut State, model: &Model) {
         if let Some(RowId::Run(id)) = state.pane(Pane::Runs).selected {
             focus_run(state, model, id);
         }
+    }
+}
+
+/// Selects the row a view was opened on once its pane lists it.
+fn select_awaited_row(state: &mut State, model: &Model) {
+    let Some((pane, row)) = state.awaiting_row.clone() else {
+        return;
+    };
+    if !state.view().panes().contains(&pane) {
+        state.awaiting_row = None;
+    } else if project::row_ids(state, model, pane).contains(&row) {
+        state.pane_mut(pane).selected = Some(row);
+        state.awaiting_row = None;
     }
 }
 

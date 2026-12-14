@@ -19,10 +19,13 @@
 //! acceptance: { min_pass_rate: 0.8, min_difference: 0.1 }
 //! retention: { collections: [collections/basics.yaml], max_drop: 0.05 }
 //! experiments: [runs/sed-sft]              # the runs that are its experiments (default: every run)
+//! datasets: [runs/sed-sft#sft]             # the datasets that teach it, each RUN#STAGE
+//! releases: [runs/sed-sft#release]         # the releases it is compared across (default: every release of its runs)
 //! ```
 //!
-//! A capability refers to collections and runs by their paths in the
-//! project; it copies none. [`load`] reads one and checks every reference;
+//! A capability refers to collections, runs, datasets and releases by their
+//! paths in the project (a dataset or a release as the committed stage
+//! `RUN#STAGE` that made it); it copies none. [`load`] reads one and checks every reference;
 //! [`list`] reads every capability of a project. Its status comes from the
 //! project's evaluations ([`status`]), never from a training loss.
 
@@ -75,6 +78,48 @@ pub struct CapabilityFile {
     /// project when none is named.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub experiments: Vec<String>,
+    /// The datasets that teach it, each the committed dataset stage
+    /// `RUN#STAGE` that made it.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub datasets: Vec<String>,
+    /// The releases it is compared across, each the committed release
+    /// stage `RUN#STAGE`; every release of its runs when none is named.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub releases: Vec<String>,
+}
+
+/// The run and the stage a dataset or release reference (`RUN#STAGE`)
+/// names.
+#[must_use]
+pub fn stage_reference(reference: &str) -> Option<(&str, &str)> {
+    reference
+        .split_once('#')
+        .filter(|(run, stage)| !run.is_empty() && !stage.is_empty())
+}
+
+/// The file a committed dataset stage's product holds.
+const DATASET_FILE: &str = "dataset.json";
+
+/// Why the reference `reference` of `field` is not a committed stage of a
+/// run of `project` whose product holds `file`; none when it is.
+fn reference_problem(project: &Path, field: &str, reference: &str, file: &str) -> Option<String> {
+    let what = if file == DATASET_FILE {
+        "dataset"
+    } else {
+        "release"
+    };
+    match stage_reference(reference) {
+        None => Some(format!(
+            "{field}: {reference} is not RUN#STAGE, the committed {what} stage of a run"
+        )),
+        Some((run, _)) if !crate::run::is_run(&project.join(run)) => Some(format!(
+            "{field}: {reference} names {run}, which is not a run directory"
+        )),
+        Some((run, stage)) if !project.join(run).join(stage).join(file).is_file() => Some(format!(
+            "{field}: {reference} is not a committed {what} stage of {run}"
+        )),
+        Some(_) => None,
+    }
 }
 
 /// What an evaluation on the capability's collections must show, beyond the
@@ -253,6 +298,22 @@ pub fn parse(project: &Path, text: &str) -> Result<CapabilityFile, Vec<String>> 
         if !crate::run::is_run(&project.join(run)) {
             problems.push(format!("experiments: {run} is not a run directory"));
         }
+    }
+    for dataset in &file.datasets {
+        problems.extend(reference_problem(
+            project,
+            "datasets",
+            dataset,
+            DATASET_FILE,
+        ));
+    }
+    for release in &file.releases {
+        problems.extend(reference_problem(
+            project,
+            "releases",
+            release,
+            crate::champion::RELEASE_FILE,
+        ));
     }
     let fraction = |name: &str, value: Option<f64>, low: f64| {
         value

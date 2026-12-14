@@ -384,7 +384,10 @@ never from a training loss. A capability whose file is refused says why.
 `Enter` on a capability lists its evidence below it; `Enter` on an
 evaluation shows it among its run's evaluations, on a candidate (or one not
 evaluated yet) its training curves, and on a baseline measurement its
-trials. The overview counts the capabilities and those meeting their
+trials. Each release is a row of its own, the capability compared across
+releases: the candidate it promoted and what its evaluations on the
+capability show, opening the release among its run's models; each dataset
+the capability refers to opens among its run's datasets. The overview counts the capabilities and those meeting their
 acceptance criteria.
 
 ## Training curves

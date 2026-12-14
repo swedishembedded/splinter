@@ -151,7 +151,12 @@ fn a_capabilitys_status_follows_its_evaluations_and_never_a_training_loss() {
     assert_eq!(status.status, Status::InDevelopment, "{status:#?}");
     assert_eq!(status.in_development[0].candidate, "lora");
 
-    // Evaluated: it improved and meets the acceptance criteria.
+    // Evaluated: it improved and meets the acceptance criteria. Its release
+    // promotes it.
+    let recipe = recipe.replace(
+        "with: { promote: false }",
+        "with: { promote: true, requires: [target] }",
+    );
     run_text(
         root,
         &recipe,
@@ -197,4 +202,63 @@ fn a_capabilitys_status_follows_its_evaluations_and_never_a_training_loss() {
         .iter()
         .any(|e| e.purpose == "retention" && e.difference == Some(-1.0)));
     assert!(status.unread.is_empty(), "{:?}", status.unread);
+
+    // Compared across releases: each release judged by its candidate's
+    // evaluations on the capability, oldest first.
+    let compared: Vec<(String, Option<Status>)> = status
+        .releases
+        .iter()
+        .map(|r| {
+            (
+                r.run.file_name().unwrap().to_string_lossy().into_owned(),
+                r.verdict,
+            )
+        })
+        .collect();
+    assert_eq!(
+        compared,
+        [
+            ("c-evaluated".to_owned(), Some(Status::ImprovementMeasured)),
+            ("d-regressed".to_owned(), Some(Status::RegressionFound)),
+        ],
+        "{:#?}",
+        status.releases
+    );
+    assert_eq!(status.releases[0].promoted.as_deref(), Some("lora"));
+    assert!(status.releases[0]
+        .evaluations
+        .iter()
+        .all(|e| e.purpose == "evaluation"));
+
+    // A capability refers to datasets and releases (never copies them),
+    // each a committed stage of a run; naming releases compares those alone.
+    write(
+        &root.join("capabilities/greeting.yaml"),
+        &format!(
+            "{CAPABILITY}datasets: [runs/c-evaluated#sft]
+releases: [runs/d-regressed#release]
+"
+        ),
+    );
+    let named = capability::load(root, "greeting").unwrap();
+    assert_eq!(named.file.datasets, ["runs/c-evaluated#sft"]);
+    let status = status_of(root);
+    assert_eq!(status.releases.len(), 1, "{:#?}", status.releases);
+    assert_eq!(status.releases[0].release, "release");
+    write(
+        &root.join("capabilities/greeting.yaml"),
+        &format!(
+            "{CAPABILITY}datasets: [runs/c-evaluated#lora, nowhere]\n\
+             releases: [runs/c-evaluated#sft, runs/none#release]\n"
+        ),
+    );
+    let error = capability::load(root, "greeting").unwrap_err().to_string();
+    for problem in [
+        "datasets: runs/c-evaluated#lora",
+        "datasets: nowhere",
+        "releases: runs/c-evaluated#sft",
+        "releases: runs/none#release",
+    ] {
+        assert!(error.contains(problem), "{problem}: {error}");
+    }
 }

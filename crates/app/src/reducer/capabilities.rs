@@ -14,9 +14,10 @@
 use std::time::Instant;
 
 use super::{commands, NOTICE_FOR};
-use crate::ids::{Pane, RowId};
+use crate::ids::{Pane, RowId, View};
 use crate::menu::{Menu, MenuAction, MenuItem};
 use crate::model::{Evidence, EvidenceKind, Model};
+use crate::nav::Location;
 use crate::project::capabilities;
 use crate::state::State;
 
@@ -37,6 +38,22 @@ pub(super) fn open(state: &mut State, model: &Model, now: Instant) {
                 EvidenceKind::Evaluation => Evidence::Evaluation(stage),
                 EvidenceKind::Candidate | EvidenceKind::Training => Evidence::Training(stage),
                 EvidenceKind::Baseline => Evidence::Attempts(stage),
+                EvidenceKind::Release => Evidence::Release(stage),
+                EvidenceKind::Dataset => {
+                    if let Some(run) = found.run {
+                        let to = Location {
+                            view: View::Datasets,
+                            run: Some(run),
+                            stage: None,
+                            trial: None,
+                            training: None,
+                        };
+                        commands::navigate(state, to);
+                        state.focus = Pane::Datasets;
+                        state.awaiting_row = Some((Pane::Datasets, RowId::Dataset(stage)));
+                    }
+                    return;
+                }
                 EvidenceKind::Unread => {
                     state.notify(found.text, false, now + NOTICE_FOR);
                     return;

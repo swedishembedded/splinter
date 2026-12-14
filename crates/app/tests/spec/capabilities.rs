@@ -11,13 +11,17 @@
 //! stands and why, judged by the project's evaluations; a refused file says
 //! why. The selected capability's evidence is listed below it, and each
 //! piece opens the stage it is in: an evaluation among its run's, a
-//! candidate's curves, a baseline's trials; back returns to it. The
-//! overview counts them. The readers judge the demo project's capability
+//! candidate's curves, a baseline's trials, a release among its run's
+//! models, a dataset it refers to among its run's datasets; back returns to
+//! it. The capability is compared across releases: each release's row says
+//! what its candidate's evaluations on it show. The overview counts them. The readers judge the demo project's capability
 //! from its real runs.
 
 use splinter_app::ids::{Pane, RowId, View};
 use splinter_app::input::Key;
-use splinter_app::model::{CapabilityEvidence, CapabilityRow, EvidenceKind, Model, RunId};
+use splinter_app::model::{
+    CapabilityEvidence, CapabilityRow, EvidenceKind, Model, ModelKind, ModelRow, RunId,
+};
 use splinter_app::value::Slot;
 use splinter_app::Subscription;
 
@@ -34,9 +38,18 @@ fn evidence(kind: EvidenceKind, stage: &str) -> CapabilityEvidence {
 
 fn with_capabilities() -> Model {
     let mut model = fixture::model();
+    let mut observed = crate::project::observed();
+    observed.models.push(ModelRow {
+        kind: ModelKind::Release,
+        stage: "release".into(),
+        generation: 1,
+        summary: "promoted lora".into(),
+        lineage: Vec::new(),
+        trained: None,
+    });
     model
         .observations
-        .insert(fixture::run_id(), Slot::Ready(crate::project::observed()));
+        .insert(fixture::run_id(), Slot::Ready(observed));
     model.capabilities = Slot::Ready(vec![
         CapabilityRow {
             name: "greet".into(),
@@ -48,6 +61,8 @@ fn with_capabilities() -> Model {
                 evidence(EvidenceKind::Candidate, "sft"),
                 evidence(EvidenceKind::Evaluation, "eval"),
                 evidence(EvidenceKind::Baseline, STAGE),
+                evidence(EvidenceKind::Release, "release"),
+                evidence(EvidenceKind::Dataset, "sft-data"),
             ],
         },
         CapabilityRow {
@@ -81,7 +96,7 @@ fn a_capabilitys_evidence_leads_to_the_stages_it_is_in_and_back() {
     );
     s.keys(&[ENTER]);
     assert_eq!(s.state.focus, Pane::Evidence);
-    assert_eq!(ids(&s, Pane::Evidence).len(), 3);
+    assert_eq!(ids(&s, Pane::Evidence).len(), 5);
 
     // The evaluation, selected among its run's.
     s.keys(&[Key::ch('j'), ENTER]);
@@ -102,6 +117,33 @@ fn a_capabilitys_evidence_leads_to_the_stages_it_is_in_and_back() {
     s.keys(&[BACK, Key::ch('l'), Key::ch('g'), Key::ch('g'), ENTER]);
     assert_eq!(s.state.view(), View::Training);
     assert_eq!(s.state.location.training.as_deref(), Some("sft"));
+
+    // The release among its run's models, the dataset among its datasets.
+    s.keys(&[BACK, Key::ch('l'), Key::ch('G'), Key::ch('k'), ENTER]);
+    assert_eq!(s.state.view(), View::Models);
+    assert_eq!(
+        s.selected(Pane::Models),
+        Some(RowId::Model("release".into()))
+    );
+    s.keys(&[BACK, Key::ch('l'), Key::ch('G'), ENTER]);
+    assert_eq!(s.state.view(), View::Datasets);
+    assert_eq!(s.state.location.run, Some(fixture::run_id()));
+    // Selected once the run's datasets are read.
+    s.model.datasets.insert(
+        fixture::run_id(),
+        Slot::Ready(vec![
+            crate::datasets::dataset(),
+            splinter_app::model::DatasetSummary {
+                stage: "sft-data".into(),
+                ..crate::datasets::dataset()
+            },
+        ]),
+    );
+    s.event(splinter_app::Event::Data);
+    assert_eq!(
+        s.state.pane(Pane::Datasets).selected,
+        Some(RowId::Dataset("sft-data".into()))
+    );
 
     // The overview counts them.
     s.keys(&[Key::ch('0')]);
@@ -138,6 +180,11 @@ fn the_demo_projects_capability_is_judged_by_its_evaluations() {
         vim.evidence
             .iter()
             .any(|e| e.kind == EvidenceKind::Evaluation && e.run == Some(RunId(demo::RUN.into()))),
+        "{vim:#?}"
+    );
+    // Compared across the demo's releases.
+    assert!(
+        vim.evidence.iter().any(|e| e.kind == EvidenceKind::Release),
         "{vim:#?}"
     );
 

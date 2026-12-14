@@ -12,6 +12,9 @@ What is versioned: the `splinter` command line and its machine configuration fil
 
 ## [Unreleased]
 
+### Added (capabilities by reference, compared across releases)
+- A capability names the datasets that teach it and the releases it is compared across (`datasets:`, `releases:`, each the committed stage `RUN#STAGE` that made it, referred to and never copied); `splinter capability status` compares it across releases (every release of its runs, or those it names), each with the candidate it promoted and what that candidate's evaluations on the capability show, and the Capabilities view lists each release and dataset beside the rest of the evidence.
+
 ### Added (tasks imported, generated and admitted)
 - `splinter tasks import DIR...` (or `--run RUN --stage STAGE`, a generator stage's product) proposes tasks to the project from Harbor task folders, task manifests, or what a repository, documents, sessions or a task's variants were made into; each is kept as a copy named by the digest a collection would pin and joins no collection until `splinter tasks admit` copies it in (its revision and the collection's new snapshot recorded); `splinter tasks reject` records why one is turned down, and `splinter tasks proposals` lists them. `splinter_sdk::authoring::proposals` is the API.
 - In the workbench, `I` (or `:import`, Import tasks on a task, or the overview's next step) imports tasks from a form beside its YAML, each edit showing what would be proposed; the Tasks view shows the proposed tasks beside the attempts, and `Enter` on one shows the task as proposed beside the decision (admit under an id, or reject with a reason). Generate variants on a task starts a run of variants from a form whose plan is shown.

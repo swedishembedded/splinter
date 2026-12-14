@@ -351,6 +351,12 @@ impl Report for Shown {
         if !c.file.experiments.is_empty() {
             out.push_str(&format!("  experiments  {}\n", list(&c.file.experiments)));
         }
+        if !c.file.datasets.is_empty() {
+            out.push_str(&format!("  datasets     {}\n", list(&c.file.datasets)));
+        }
+        if !c.file.releases.is_empty() {
+            out.push_str(&format!("  releases     {}\n", list(&c.file.releases)));
+        }
         out
     }
 }
@@ -405,6 +411,22 @@ impl Report for Statuses {
                     b.passed,
                     b.counted,
                     b.models.join(", ")
+                ));
+            }
+            for r in &s.releases {
+                let verdict = r
+                    .verdict
+                    .and_then(|v| serde_json::to_value(v).ok())
+                    .and_then(|v| v.as_str().map(str::to_owned))
+                    .unwrap_or_else(|| "not measured".to_owned());
+                out.push_str(&format!(
+                    "  release {} of {} ({}): {verdict}, {}\n",
+                    r.release,
+                    r.run.display(),
+                    r.promoted
+                        .as_deref()
+                        .map_or_else(|| "promoted none".to_owned(), |p| format!("promoted {p}")),
+                    r.why
                 ));
             }
             for unread in &s.unread {

@@ -113,7 +113,7 @@ fn a_dataset_reads_as_its_waterfall_exclusions_and_records_with_provenance() {
     assert_eq!(marked, want);
 }
 
-fn dataset() -> DatasetSummary {
+pub fn dataset() -> DatasetSummary {
     DatasetSummary {
         stage: "sft".into(),
         objective: "sft".into(),

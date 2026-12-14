@@ -26,6 +26,12 @@
 //! capability's task collections. Each status comes with its evidence: every
 //! candidate with its evaluations and verdict, every baseline measurement,
 //! every candidate still unevaluated, and every run that could not be read.
+//!
+//! The capability is compared across releases: each release stage of its
+//! runs (or each release it names), oldest first, with the candidate it
+//! promoted and what that candidate's evaluations on the capability show;
+//! a release whose candidate was never evaluated on it says so, and has no
+//! verdict.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
@@ -130,6 +136,30 @@ pub struct TrainingEvidence {
     pub finished_at: Option<u64>,
 }
 
+/// A release, and what its promoted candidate's evaluations on the
+/// capability show.
+#[derive(Clone, Debug, PartialEq, Serialize)]
+pub struct ReleaseEvidence {
+    /// Its run.
+    pub run: PathBuf,
+    /// The release stage.
+    pub release: String,
+    /// The candidate it promoted; none when it promoted none.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub promoted: Option<String>,
+    /// What that candidate's evaluations on the capability show; none when
+    /// nothing evaluated it there.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub verdict: Option<Status>,
+    /// Why, in words.
+    pub why: String,
+    /// When the release stage finished (Unix seconds), when known.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub finished_at: Option<u64>,
+    /// Its candidate's evaluations on the capability.
+    pub evaluations: Vec<EvaluationEvidence>,
+}
+
 /// Where a capability stands, with its evidence.
 #[derive(Clone, Debug, PartialEq, Serialize)]
 pub struct CapabilityStatus {
@@ -145,6 +175,8 @@ pub struct CapabilityStatus {
     pub baselines: Vec<BaselineEvidence>,
     /// Every candidate trained for it and not evaluated on it.
     pub in_development: Vec<TrainingEvidence>,
+    /// Every release it is compared across, oldest first.
+    pub releases: Vec<ReleaseEvidence>,
     /// Every run that could not be read, with why.
     pub unread: Vec<String>,
     /// The seed of the evaluations' bootstrap intervals.
@@ -181,11 +213,24 @@ pub fn status(
         .map(|r| ids_of(project, &r.collections))
         .unwrap_or_default();
     let task_ids = ids_of(project, &file.tasks);
-    let runs: Vec<PathBuf> = if file.experiments.is_empty() {
+    let mut runs: Vec<PathBuf> = if file.experiments.is_empty() {
         runs.to_vec()
     } else {
         file.experiments.iter().map(|r| project.join(r)).collect()
     };
+    // The releases it names, by run and stage; their runs are read too.
+    let named: BTreeSet<(PathBuf, String)> = file
+        .releases
+        .iter()
+        .filter_map(|r| super::stage_reference(r))
+        .map(|(run, stage)| (project.join(run), stage.to_owned()))
+        .collect();
+    for (run, _) in &named {
+        if !runs.contains(run) {
+            runs.push(run.clone());
+        }
+    }
+    let mut releases = Vec::new();
     let mut candidates: BTreeMap<(PathBuf, String), CandidateEvidence> = BTreeMap::new();
     let mut baselines = Vec::new();
     let mut trainings = Vec::new();
@@ -258,6 +303,16 @@ pub fn status(
                 baselines.push(baseline);
             }
         }
+        for row in completed(names::PROMOTION) {
+            let wanted = named.is_empty() || named.contains(&(run.clone(), row.key.clone()));
+            if !wanted {
+                continue;
+            }
+            match query::release(run, &row.key, host) {
+                Ok(origin) => releases.push((origin, row.finished_at)),
+                Err(e) => unread.push(format!("{}: {}: {e}", run.display(), row.key)),
+            }
+        }
         let trained_for_it = pins.values().any(|ids| !ids.is_disjoint(&task_ids));
         for row in completed(names::TRAIN).filter(|_| trained_for_it) {
             if !candidates.contains_key(&(run.clone(), row.key.clone())) {
@@ -283,6 +338,11 @@ pub fn status(
             .any(|c| c.run == t.run && c.candidate == t.candidate)
     });
     let (status, reason) = overall(&candidates, &trainings, &baselines);
+    let mut releases: Vec<ReleaseEvidence> = releases
+        .into_iter()
+        .map(|(origin, finished_at)| compared(origin, finished_at, &candidates))
+        .collect();
+    releases.sort_by_key(|r| r.finished_at);
     CapabilityStatus {
         capability: capability.name.clone(),
         status,
@@ -290,8 +350,43 @@ pub fn status(
         candidates,
         baselines,
         in_development: trainings,
+        releases,
         unread,
         seed,
+    }
+}
+
+/// The release `origin` (finished at `finished_at`) as the evaluations of
+/// the candidate it promoted, among `candidates`, show it.
+fn compared(
+    origin: query::ReleaseOrigin,
+    finished_at: Option<u64>,
+    candidates: &[CandidateEvidence],
+) -> ReleaseEvidence {
+    let evaluated = origin.promoted.as_ref().and_then(|promoted| {
+        candidates
+            .iter()
+            .find(|c| c.run == origin.run && &c.candidate == promoted)
+    });
+    let (verdict, why, evaluations) = match (&origin.promoted, evaluated) {
+        (None, _) => (None, "it promoted no candidate".to_owned(), Vec::new()),
+        (Some(promoted), None) => (
+            None,
+            format!(
+                "{promoted}, which it promoted, was not evaluated on the capability's collections"
+            ),
+            Vec::new(),
+        ),
+        (Some(_), Some(c)) => (Some(c.verdict), c.why.clone(), c.evaluations.clone()),
+    };
+    ReleaseEvidence {
+        run: origin.run,
+        release: origin.release,
+        promoted: origin.promoted,
+        verdict,
+        why,
+        finished_at,
+        evaluations,
     }
 }
 
