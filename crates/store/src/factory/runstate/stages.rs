@@ -159,6 +159,7 @@ impl RunState {
         let stored =
             fetch(&tx, stage_id)?.ok_or_else(|| RunStateError::UnknownStage(stage_id.clone()))?;
         tx.commit()?;
+        crate::faults::boundary("run state: stage transition committed");
         self.emit(
             now,
             "stage.transition",

@@ -46,7 +46,24 @@ or submits one for a run no job ran (`splinter_sdk::project`,
 `crates/splinter/tests/it/project_recovery.rs`). Documented in the learning
 factory guide and the configuration page.
 
-Decisions made while building it:
+Built: **TW-2, faults at the persistence and submission boundaries.** A
+controller is ended in a child process at each crash point of every stage
+(each run-state commit, a product's first blob, a product committed before
+the run state records it; `splinter_store::faults::injection::arm_process`)
+and resumed: no committed stage is computed again, the run state is never
+ahead of the products, and a crash between a run-state commit and its event
+line loses only the line (`crates/factory/tests/it/crash_points.rs`); a full
+disk at the event line does the same (`crates/store/tests/it/factory_runstate.rs`).
+The real binary's detached controller is killed at its attempt stage, through
+a stand-in worker that reports over a FIFO: `project status` says
+`resumable`, `recover --apply` restarts it once and the restart repeats no
+committed stage, a second detach or a controller of another process never
+runs beside it, a changed pinned task makes it `changed` and refuses resume,
+and the project's pinned state root survives the home directory
+(`crates/splinter/tests/it/project_recovery.rs`). A scheduler accepting a job
+before its id is recorded is covered by TW-3.
+
+Decisions made while building TW-1:
 
 - A sixth verdict, `cancelled`: a run a person stopped (`splinter cancel`,
   or its controller job cancelled) is never restarted by `recover`.
@@ -146,18 +163,20 @@ system with its local and Slurm launchers (`splinter-sandbox::job`),
 `--detach-on-interrupt` and the trainer's resume key, `play`, and the
 `splinter.review/v1` review file `splinter view` writes.
 
+## Finish for release
+
+- **A disk that fills inside a commit.** The fault suite fills the disk at
+  the run state's event line only. SQLite's own commit and the product
+  store's blob writes take the file system as it is, so a full disk there
+  needs a small file system mounted for the run, which the test suite has no
+  privilege to mount. Acceptance: a controller whose database commit or blob
+  write fails for space stops with the error named and resumes once space is
+  freed, repeating no committed stage.
+
 ## Not started (outside this release)
 
 In order; each is usable on its own.
 
-- **TW-2 Fault-injection suite at the persistence and submission
-  boundaries.** Kill the controller before a stage commit, after it, between
-  the database commit and the event line, and between a scheduler accepting
-  a job and the job id being recorded; start two controllers; change the
-  pinned recipe; fill the disk during a commit; restart with the home
-  directory gone. Each case: no committed stage repeated, no duplicate
-  external job, a changed recipe refused with a fork offered. Runs with the
-  stand-in scheduler programs and the stub worker and trainer.
 - **TW-5 Query verbs.** Paginated, bounded, typed reads through the SDK,
   each with a CLI verb and `--yaml`: project snapshot, runs, a run's stages
   with their states and reuse origin, trials (by page, filtered), one trial

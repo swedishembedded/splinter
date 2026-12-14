@@ -17,6 +17,7 @@ mod completes;
 mod concurrent_passes;
 mod corpus;
 mod corpus_terms;
+mod crash_points;
 mod curriculum;
 mod dataset_extend;
 mod dataset_import;

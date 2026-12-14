@@ -32,6 +32,8 @@ toml = { workspace = true }
 thiserror = { workspace = true }
 
 [dev-dependencies]
+# The store's durability boundaries, for the controller's crash enumeration.
+splinter-store = { workspace = true, features = ["fault-injection"] }
 proptest = { workspace = true }
 splinter-conformance = { workspace = true }
 anyhow = { workspace = true }

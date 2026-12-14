@@ -14,6 +14,7 @@
 use splinter_core::digest::Digest;
 use splinter_store::factory::runstate::{
     AttemptState, RunState, RunStateError, SlotKey, SlotState, StageOutcome, StageState, DB_FILE,
+    EVENTS_FILE,
 };
 
 fn digest(label: &str) -> Digest {
@@ -332,4 +333,46 @@ fn the_run_state_is_read_without_creating_or_writing_anything() {
     );
     drop(reader);
     assert_eq!(std::fs::read(dir.path().join(DB_FILE)).unwrap(), before);
+}
+
+/// The event line is appended after the commit: a disk that is full when it
+/// is written (or a controller killed before it) loses the line, never the
+/// change, and the run state read afterwards says what was committed.
+#[test]
+fn a_change_whose_event_line_was_lost_is_still_the_runs_state() {
+    let dir = tempfile::tempdir().unwrap();
+    let state = RunState::open(dir.path()).unwrap();
+    let fence = state.acquire("alpha", 10, 100).unwrap();
+    let stage = digest("s");
+    let pending = state
+        .upsert_pending(&fence, &stage, "s", "train", 101)
+        .unwrap();
+    let events = dir.path().join(EVENTS_FILE);
+    let trail = std::fs::read_to_string(&events).unwrap();
+    std::fs::remove_file(&events).unwrap();
+    std::os::unix::fs::symlink("/dev/full", &events).unwrap();
+    let refused = state.transition(
+        &fence,
+        &stage,
+        pending.version,
+        StageState::Running,
+        StageOutcome::None,
+        102,
+    );
+    assert!(
+        matches!(&refused, Err(RunStateError::Io { .. })),
+        "the lost line is reported: {refused:?}"
+    );
+    drop(state);
+    std::fs::remove_file(&events).unwrap();
+    std::fs::write(&events, &trail).unwrap();
+    let reader = RunState::open_read_only(dir.path()).unwrap().unwrap();
+    assert_eq!(
+        reader.get(&stage).unwrap().unwrap().state,
+        StageState::Running,
+        "the change is committed though its line is missing"
+    );
+    assert!(!std::fs::read_to_string(&events)
+        .unwrap()
+        .contains("stage.transition"));
 }
