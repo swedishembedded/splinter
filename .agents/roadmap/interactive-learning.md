@@ -387,6 +387,15 @@ In order; each is usable on its own and ends in its acceptance.
     and every step of its commit): no partial snapshot is ever listed, the
     next build completes once (reusing a snapshot committed before the
     crash) and an identical build reuses it. No defect found.
+  - Network failure for remote reading (`splinter-app/spec/remote_faults`,
+    the reader on another host behind a relay that drops every answer
+    mid-body; the endpoint stopping whole is `remote` and
+    `remote_attempts`): a cut answer is never taken (the reader says it was
+    cut off), the run is listed from its files and says so, the running
+    attempts and a live session are reported unreadable and the
+    workbench keeps what it read before as stale with why, and the
+    endpoint is read again once the network is back. Fixed on the way: a
+    cut answer was reported as one that is not JSON, blaming the server.
   Remaining: container loss on a persistent volume (hardware).
 
 ## Needs a GPU run or hardware

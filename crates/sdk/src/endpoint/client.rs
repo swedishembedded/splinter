@@ -9,7 +9,8 @@
 
 //! A reader of a status endpoint: one `GET` per request, with the bearer
 //! token, over TLS verified under the endpoint's authority when it serves
-//! TLS, the answer bounded and parsed as JSON.
+//! TLS, the answer bounded, read whole (one cut off is an error, never an
+//! answer) and parsed as JSON.
 
 use std::io::{BufRead, BufReader, Read, Write};
 use std::net::{TcpStream, ToSocketAddrs};
@@ -103,8 +104,9 @@ impl Client {
     /// The answer to `GET path?query`, parsed as `T`.
     ///
     /// # Errors
-    /// The endpoint cannot be reached, refuses (with its reason), or
-    /// answers with something that is not a `T`.
+    /// The endpoint cannot be reached, refuses (with its reason), its
+    /// answer is cut off before its length, or it answers with something
+    /// that is not a `T`.
     pub fn get<T: DeserializeOwned>(
         &self,
         path: &str,
@@ -174,6 +176,15 @@ impl Client {
             .take(length.unwrap_or(MAX_ANSWER_BYTES))
             .read_to_end(&mut body)
             .map_err(at)?;
+        // A connection that drops mid-answer ends the body early: what came
+        // is never taken for the answer.
+        if let Some(expected) = length.filter(|n| (body.len() as u64) < *n) {
+            return Err(format!(
+                "{}{path}: the answer was cut off after {} of its {expected} bytes",
+                self.reach,
+                body.len()
+            ));
+        }
         let value: Value = serde_json::from_slice(&body)
             .map_err(|e| format!("{}{path}: the answer is not JSON: {e}", self.reach))?;
         if status == 200 {
