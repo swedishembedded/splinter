@@ -33,9 +33,10 @@ database, files, or the endpoint with its address) in the runs list's
 `query progress` (and so `/v1/run/progress`) carries a committed
 stage's checkpoints and selected step, which the endpoint reader places
 on its curves as the local reader does (`crates/app/tests/spec/remote.rs`).
-Open: a trial's conversation read through an endpoint
-looks its slot up among its task's trials on every part, as the
-workbench's trial key holds no pass.
+A trial's conversation read through an endpoint looks its slot up among
+its task's trials once and remembers it (the workbench's trial key holds
+no pass), so later parts ask only for the trial
+(`crates/app/tests/spec/remote.rs`).
 
 Built: **TW-6 (endpoint) and TW-12, a run's and a project's state served
 read-only.** `splinter_sdk::endpoint`: a hand-rolled HTTP/1.1 server

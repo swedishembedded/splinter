@@ -13,6 +13,7 @@
 //! the query verbs' JSON, turned into the model and sanitised as the run
 //! directory readers' is.
 
+use std::collections::BTreeMap;
 use std::sync::Mutex;
 
 use splinter_sdk::endpoint::Client;
@@ -36,6 +37,10 @@ const MAX_PAGES: u64 = 20;
 /// How many of a run's events are kept between reads.
 const KEPT_EVENTS: usize = 10_000;
 
+/// How many trials' slots are remembered; past it, they are forgotten and
+/// looked up again.
+const KEPT_SLOTS: usize = 1024;
+
 /// One run, read through its endpoint.
 pub struct EndpointRun {
     id: RunId,
@@ -43,6 +48,9 @@ pub struct EndpointRun {
     /// The events read so far (the last [`KEPT_EVENTS`]) and the line to
     /// read from next: the log is followed, not read again.
     events: Mutex<(Vec<EventRow>, u64)>,
+    /// The slot each trial looked up so far is named by: a conversation is
+    /// read part by part, and its trial is looked up once.
+    slots: Mutex<BTreeMap<TrialKey, String>>,
 }
 
 impl EndpointRun {
@@ -53,6 +61,7 @@ impl EndpointRun {
             id,
             client,
             events: Mutex::new((Vec::new(), 0)),
+            slots: Mutex::new(BTreeMap::new()),
         }
     }
 
@@ -72,8 +81,30 @@ impl EndpointRun {
 
     /// The slot of the trial `key` names, as the endpoint names a slot
     /// (`pass/task/index`): the key holds no pass, so the trial is looked
-    /// up among its task's.
+    /// up among its task's, once.
     fn slot_of(&self, key: &TrialKey) -> Result<String, String> {
+        let known = self
+            .slots
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .get(key)
+            .cloned();
+        if let Some(slot) = known {
+            return Ok(slot);
+        }
+        let slot = self.look_up_slot(key)?;
+        let mut slots = self
+            .slots
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        if slots.len() >= KEPT_SLOTS {
+            slots.clear();
+        }
+        slots.insert(key.clone(), slot.clone());
+        Ok(slot)
+    }
+
+    fn look_up_slot(&self, key: &TrialKey) -> Result<String, String> {
         let paged: Paged<QueryTrial> = self.client.get(
             "/v1/run/trials",
             &[

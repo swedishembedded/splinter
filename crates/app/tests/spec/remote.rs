@@ -150,3 +150,66 @@ fn training_curves_read_through_an_endpoint_carry_checkpoints_and_the_selected_s
     assert_eq!(through.checkpoints, from_files.checkpoints);
     assert_eq!(through.last_step, from_files.last_step);
 }
+
+/// Counts the requests of each route the endpoint is asked.
+struct Counting {
+    routes: splinter_sdk::endpoint::Routes<'static>,
+    asked: std::sync::Mutex<std::collections::BTreeMap<String, usize>>,
+}
+
+impl splinter_sdk::endpoint::Handler for Counting {
+    fn answer(&self, request: &splinter_sdk::endpoint::Request) -> splinter_sdk::endpoint::Answer {
+        *self
+            .asked
+            .lock()
+            .unwrap()
+            .entry(request.path.clone())
+            .or_default() += 1;
+        self.routes.answer(request)
+    }
+}
+
+#[test]
+fn a_conversation_read_through_an_endpoint_looks_its_trial_up_once() {
+    use std::sync::Arc;
+
+    use splinter_app::read::EndpointRun;
+    use splinter_sdk::endpoint::{start, Client, Routes, Token};
+
+    let dir = tempfile::tempdir().unwrap();
+    let project = demo::build(dir.path()).unwrap();
+    let run = project.root.join(demo::RUN);
+    let id = splinter_app::model::RunId(demo::RUN.to_owned());
+    let counting = Arc::new(Counting {
+        routes: Routes::run(&run, "controller-host", None),
+        asked: std::sync::Mutex::new(std::collections::BTreeMap::new()),
+    });
+    let token = Token::generate().unwrap();
+    let server = start(Bind::loopback(), None, token.clone(), counting.clone()).unwrap();
+    let remote = EndpointRun::new(
+        id.clone(),
+        Client::new(&server.address().to_string(), token),
+    );
+    let attempts = remote
+        .stages(&id)
+        .unwrap()
+        .into_iter()
+        .find(|s| s.has_trials && s.operation.as_deref() == Some("attempt.collect"))
+        .expect("an attempt stage");
+    let trials = remote.trials(&id, &attempts.key).unwrap();
+    let traced = trials.iter().find(|t| t.has_trace).expect("a traced trial");
+    counting.asked.lock().unwrap().clear();
+
+    let first = remote.conversation(&traced.key, 0, 1).unwrap();
+    assert!(first.total >= 2, "{}", first.total);
+    for from in 1..first.total.min(4) {
+        let part = remote.conversation(&traced.key, from, 1).unwrap();
+        assert_eq!(part.steps[0].index, from);
+    }
+    let asked = counting.asked.lock().unwrap().clone();
+    assert_eq!(asked.get("/v1/run/trials"), Some(&1), "{asked:?}");
+    assert!(
+        asked.get("/v1/run/trial").is_some_and(|n| *n >= 2),
+        "{asked:?}"
+    );
+}
