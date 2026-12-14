@@ -30,6 +30,17 @@
       ],
       "default": null
     },
+    "live": {
+      "description": "The live session the agent served while it ran; `None` from a worker\nthat does not say.",
+      "anyOf": [
+        {
+          "$ref": "#/$defs/LiveSession"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
     "native_dir": {
       "description": "The backend's own trial directory, relative to the worker's output\ndirectory.",
       "type": "string"
@@ -96,6 +107,43 @@
     "native_dir"
   ],
   "$defs": {
+    "LiveSession": {
+      "description": "The session an attempt's agent served live while it ran, for a person to\nfollow and correct: where it was served and the session's durable id, or\nwhy it was not.",
+      "type": "object",
+      "properties": {
+        "interventions": {
+          "description": "How many steps of its trajectory are a person's intervention through\nthe session (a correction sent while it ran); absent without a\ntrajectory to count them in.",
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "uint32",
+          "minimum": 0
+        },
+        "session_id": {
+          "description": "The agent's session id (sven's, the id its trajectory records),\nwhen it served one.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "socket": {
+          "description": "Its control socket, relative to the worker's output directory, when\nit served one.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "unavailable": {
+          "description": "Why there is no live view of it (the agent, its version, the\nsandbox, or the socket refusing the worker), when there is none.",
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "additionalProperties": false
+    },
     "ModelRequest": {
       "description": "One model request the gateway logged for a trial.",
       "type": "object",

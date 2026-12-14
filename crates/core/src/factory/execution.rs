@@ -107,6 +107,21 @@ pub struct AgentInvocation {
     /// afresh (sven only): a fork correction.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub continuation: Option<Continuation>,
+    /// Whether the agent serves its session live, for a person to follow
+    /// and correct while it runs (sven's control socket). On unless turned
+    /// off; an agent or sandbox that cannot serve one runs without it, and
+    /// its attempt says why ([`super::attempt::LiveSession`]).
+    #[serde(default = "live_by_default", skip_serializing_if = "is_live")]
+    pub live: bool,
+}
+
+fn live_by_default() -> bool {
+    true
+}
+
+#[allow(clippy::trivially_copy_pass_by_ref)] // serde's skip_serializing_if signature
+fn is_live(live: &bool) -> bool {
+    *live
 }
 
 /// An earlier attempt's conversation, cut at a kept step, that an attempt

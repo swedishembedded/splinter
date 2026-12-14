@@ -126,6 +126,7 @@ class AgentInvocation(_Strict):
     system_prompt: FileRef | None = None
     harness: FileRef | None = None  # a sven harness run in place of the agent's conversation
     continuation: Continuation | None = None  # a conversation continued (a fork correction)
+    live: bool = True  # serve the session live for a person to follow and correct, where the agent can (live.py)
 
 
 # The agent's own headers the gateway passes on to an Anthropic upstream; a connection may drop any of them.

@@ -161,6 +161,7 @@ impl OnlineAgent {
             retries: 0,
             seed,
             interactive: false,
+            live: true,
             hint: None,
             harness: None,
             made_harness: None,

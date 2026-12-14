@@ -31,6 +31,7 @@ from harbor.trial.hooks import TrialEvent, TrialHookEvent
 from splinter_harbor_worker import runtime
 from splinter_harbor_worker.errors import UsageError, WorkerError
 from splinter_harbor_worker.events import EventLog
+from splinter_harbor_worker import live
 from splinter_harbor_worker.evidence import build_report, finished_trial
 from splinter_harbor_worker.gateway import REQUEST_LOG, GatewayServer, ModelGateway, Upstream, processes_for
 from splinter_harbor_worker.host import HostTools
@@ -259,6 +260,7 @@ async def run_job(specs, tasks_root, files_root, out, concurrency, image_cache, 
 
         async def ended(event: TrialHookEvent) -> None:
             spec = by_trial[event.trial_name]
+            live.remove_socket_dir(trial_dir(out, spec))  # the sandbox is gone, and its socket with it
             if await asyncio.to_thread(write_report, out, spec, events):
                 _announce_finished(events, spec)
 
@@ -282,6 +284,7 @@ def remove_sandboxes(trial: Path) -> None:
     if trial.is_dir():
         for sandbox in trial.glob("sandbox-*"):
             remove_tree(sandbox)
+    live.remove_socket_dir(trial)  # a killed agent's socket, outside the trial directory
 
 
 def reconcile(out: Path) -> int:

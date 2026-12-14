@@ -311,6 +311,7 @@ fn trial(
         usage: report.usage.clone(),
         guided: guided(report),
         sandbox: report.sandbox.clone(),
+        live: report.live.clone(),
         imported: Some(imported),
     })
 }

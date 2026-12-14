@@ -60,4 +60,33 @@ pub struct AttemptReport {
     /// The sandbox it ran in; `None` from a worker that does not say.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub sandbox: Option<super::execution::SandboxRecord>,
+    /// The live session the agent served while it ran; `None` from a worker
+    /// that does not say.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub live: Option<LiveSession>,
+}
+
+/// The session an attempt's agent served live while it ran, for a person to
+/// follow and correct: where it was served and the session's durable id, or
+/// why it was not.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct LiveSession {
+    /// The agent's session id (sven's, the id its trajectory records),
+    /// when it served one.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub session_id: Option<String>,
+    /// Its control socket, relative to the worker's output directory, when
+    /// it served one.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub socket: Option<String>,
+    /// Why there is no live view of it (the agent, its version, the
+    /// sandbox, or the socket refusing the worker), when there is none.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub unavailable: Option<String>,
+    /// How many steps of its trajectory are a person's intervention through
+    /// the session (a correction sent while it ran); absent without a
+    /// trajectory to count them in.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub interventions: Option<u32>,
 }

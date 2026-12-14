@@ -20,6 +20,7 @@ import re
 from dataclasses import dataclass, field
 from pathlib import Path
 
+from splinter_harbor_worker import live
 from splinter_harbor_worker.audit import audit_trajectory, reference_packages
 from splinter_harbor_worker.gateway import REQUEST_LOG
 from splinter_harbor_worker.sandbox.choice import GUARANTEES
@@ -197,5 +198,9 @@ def build_report(out: Path, trial: Path, slot: dict, attempt: int, task_dir: Pat
         "usage": _usage(requests, result),
         # The provider the trial ran on and what it enforced (sandbox/choice.py).
         "sandbox": None if sandbox is None else {"provider": sandbox, "guarantees": list(GUARANTEES[sandbox])},
+        # The live session the agent served, or why it served none (live.py); absent when the trial says nothing.
+        "live": live.report_entry(trial),
     }
+    if report["live"] is None:
+        del report["live"]
     return Attempt(report, warnings)

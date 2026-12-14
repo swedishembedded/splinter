@@ -262,6 +262,7 @@ impl Arm<'_> {
             system_prompt,
             harness,
             continuation: None,
+            live: self.pass.live,
         })
     }
 
@@ -269,8 +270,16 @@ impl Arm<'_> {
     pub(crate) fn parameters(&self, factory: &Factory<'_>) -> Result<Value, RunError> {
         let (sandbox, environment) = self.sandbox(factory)?;
         let tasks: Vec<_> = self.tasks.iter().map(|t| json!([t.id, t.digest])).collect();
+        // Serving the session live changes nothing an attempt does by itself
+        // (a correction is recorded in its trajectory), so it is no part of
+        // the arm's identity.
+        let mut agent = serde_json::to_value(self.invocation(factory)?)
+            .map_err(|e| stage_error(&self.key, e.to_string()))?;
+        if let Some(fields) = agent.as_object_mut() {
+            fields.remove("live");
+        }
         let mut parameters = json!({
-            "agent": self.invocation(factory)?,
+            "agent": agent,
             "model": self.model,
             "environment": environment,
             "sandbox": sandbox,
@@ -511,6 +520,7 @@ impl Running<'_, '_> {
             usage: report.usage.clone(),
             guided: guided(report),
             sandbox: report.sandbox.clone(),
+            live: report.live.clone(),
             imported: None,
         })
     }

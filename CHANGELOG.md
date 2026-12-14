@@ -12,6 +12,9 @@ What is versioned: the `splinter` command line and its machine configuration fil
 
 ## [Unreleased]
 
+### Added (live attempts)
+- An attempt in which sven works on its own serves its session on a control socket the host reaches (`--control-socket`); the execution worker records the session's durable id, its socket, the slot, start and identities in the trial's `agent/live.json` before the agent starts, and the attempt's report and graded trial carry it as `live` with the number of interventions its trajectory records. An attempt that cannot serve one (another agent, a harness, a played session, a sven without `sven attach`, `live: false`, a socket the host cannot reach) says why. `attempt.collect` takes `live` (on by default); an evaluation's arms never serve one.
+
 ### Added (graded, calibrated curation)
 - Grading policies (`splinter.grading-policy/v1`, `policies/NAME.yaml`) grade a trajectory apart from its verification: correctness by the verifier, measures by code (tool calls, failed calls, repeated calls, tokens, duration, a person's intervention; unrecorded values absent), the rest by a model role whose every answer is checked against the policy's output schema. Grades (`splinter.grade/v1`, `curation/grades.jsonl`) are appended with the policy's version and digest, the grader's identity and the input's digest; a person's are kept apart and `splinter curation disagreements` reads where they differ.
 - Curation examples (`splinter.curation-example/v1`) from a person's review or correction, and curation policies (`splinter.curation-policy/v1`): objectives, admission and grading requirements, rules, the decision model's role, review and calibration criteria, examples shown.

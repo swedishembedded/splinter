@@ -221,6 +221,7 @@ pub(crate) const KEPT: &[&str] = &[
     "retries",
     "concurrency",
     "harness",
+    "live",
 ];
 
 fn refused(why: impl Into<String>) -> DeriveError {

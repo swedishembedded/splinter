@@ -278,6 +278,7 @@ fn trial(
         },
         guided: false,
         sandbox: None,
+        live: None,
         imported: None,
     }
 }

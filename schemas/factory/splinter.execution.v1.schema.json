@@ -131,6 +131,10 @@
             }
           ]
         },
+        "live": {
+          "description": "Whether the agent serves its session live, for a person to follow\nand correct while it runs (sven's control socket). On unless turned\noff; an agent or sandbox that cannot serve one runs without it, and\nits attempt says why ([`super::attempt::LiveSession`]).",
+          "type": "boolean"
+        },
         "name": {
           "description": "The agent adapter, by the name the execution worker knows it by.",
           "type": "string"

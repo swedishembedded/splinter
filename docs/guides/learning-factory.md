@@ -247,7 +247,10 @@ wrong kind, a credential written as a literal.
   prompt, environment variables (`env:NAME` passes this machine's variable), a
   model role or none (the agent's own provider), attempts, retries and seed. A
   stage given `unsolved_by` runs only the tasks those stages left unsolved, frozen
-  when it starts. A pass with `interactive: true` is played by people (below). A pass
+  when it starts. A pass with `interactive: true` is played by people (below). Each
+  attempt of sven's conversation serves its session live, for a person to follow
+  and correct while it runs ([below](#live-attempts)); `live: false` turns that
+  off, and an evaluation's arms never serve one. A pass
   with `hint: solution` works each task from the run's own copy of it whose
   instruction carries the task's reference solution (`solution/solve.sh`), in
   the task's own sandbox and graded by its own verifier (below).
@@ -2293,3 +2296,20 @@ splinter play runs/vim-hosted-sft --stage guided --task train/019-move-backward-
 
 `--continue N` continues session N's conversation as a new session; the earlier
 one is left as it is.
+
+## Live attempts
+
+An attempt in which sven works a task on its own serves its session live: sven
+runs with a control socket the host reaches, so a person can follow it and
+correct it while it runs, through sven. Before the agent starts, the execution
+worker records the session in the attempt's trial directory (`agent/live.json`):
+the slot and attempt, when it started, the agent, model, sandbox and image, and
+the session's durable id with its socket, so whoever restarts (the controller, the
+workbench) finds a running attempt again. The attempt's report and its graded
+trial keep the same record (`live`), with how many times a person intervened.
+
+Where an attempt cannot serve its session, it says why instead of failing: an
+agent other than sven, a harness run, a played session, a sven without
+`sven attach`, a stage with `live: false`, or a socket the host cannot reach (an
+agent running as another user). An evaluation's arms never serve one: a
+measurement is not corrected while it runs.

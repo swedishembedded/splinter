@@ -113,6 +113,15 @@ Running `run` again on the same `OUT_DIR` resumes the Harbor job: a trial that f
   from its environment besides `PATH`, `TERM` and `XDG_CACHE_HOME`). A literal under a credential-like
   name is refused. The attempt's seed is given as `SPLINTER_SEED`, not as a flag (Sven refuses a sampling seed a model
   cannot honour; a recipe that wants one passes it in `args`).
+* **Live sessions.** Unless `agent.live` is `false`, a headless Sven conversation serves its session on a control
+  socket (`--control-socket /splinter/live/control.sock`), a bind of a short host directory of its own (a socket's
+  address holds about a hundred bytes; the directory is removed when the trial ends). The worker names the session
+  (Sven names it after its trace's file stem, so the trace is written under the session's id and renamed to
+  `trajectory.json` when the agent ends), records it in `agent/live.json` (`splinter.live/1`: slot, attempt,
+  `started_at`, `identity`, `session_id` and `socket`, or `unavailable` with the reason) before the agent starts, then
+  connects to the socket from the host and records why when it cannot. The report's `live` repeats the record with the
+  number of interventions the trajectory records. A harness, a played session, another agent or a Sven without
+  `sven attach` serves none and says so.
 * **Model.** With `model`, the worker runs one gateway for the job, in processes of its own (one per 128 trials the job
   runs at once) so relaying never waits for the job's own interpreter. The agent gets the trial's HMAC token as its only
   credential; the gateway forwards to `model.url` with the token read from the file `model.token_file` names (its first word; a file that

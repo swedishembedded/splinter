@@ -252,6 +252,8 @@ fn arm_pass(section: &Evaluation, plan: &EvalPlan, name: &str) -> RolloutPass {
         retries: 2,
         seed: plan.seed,
         interactive: false,
+        // A measurement is never steered: nobody corrects an evaluated attempt.
+        live: false,
         hint: None,
         harness: None,
         made_harness: None,

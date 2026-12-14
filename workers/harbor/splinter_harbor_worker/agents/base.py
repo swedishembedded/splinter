@@ -20,7 +20,10 @@ the ``ExecutionSpec`` (``AgentConfig.kwargs``, written to the trial's ``config.j
 ``system_prompt``  text appended to the agent's own system prompt;
 ``gateway_url``, ``protocol``, ``model``  the model, when the worker routes it through its gateway;
 ``driver``         the agent's driver for that model when it is not the protocol's generic one (``brain``);
-``timeout_sec``    the agent's wall-clock limit.
+``timeout_sec``    the agent's wall-clock limit;
+``live``           the attempt's ``slot`` and ``attempt``, whether it is asked to serve its session live (``on``)
+                   and the host directory bound for its socket (``socket_dir``, ``live.py``); an agent that cannot
+                   serve one records why.
 
 Per trial an adapter gives the agent an isolated HOME (no user configuration leaks in), the trial's gateway token as its
 only model credential (never a provider key), and the task workspace as its working directory. The agent's standard
@@ -30,6 +33,7 @@ output, standard error and exit code always land in ``/logs/agent``; a non-zero 
 
 from __future__ import annotations
 
+import asyncio
 import json
 import shlex
 import tempfile
@@ -38,7 +42,7 @@ from pathlib import Path
 
 from harbor.agents.installed.base import BaseInstalledAgent
 
-from splinter_harbor_worker import runtime
+from splinter_harbor_worker import live, runtime
 from splinter_harbor_worker.continuation import mark_copied_context
 from splinter_harbor_worker.guidance import GUIDANCE_FILE, guidance_record, restore_human_marks
 from splinter_harbor_worker.process_environment import host_variables
@@ -107,6 +111,10 @@ class SplinterAgent(BaseInstalledAgent):
         self._human_guided = bool(human_guided)
         self._command = f"{TOOLS_DIR}/{self.BINARY}"
         self._certificates = {}
+        # Whether the staged binary can serve a live session, probed at install when one is asked for.
+        self._live_supported: bool | None = None
+        # The session id of the live session this run serves, once decided.
+        self._live_session: str | None = None
 
     def get_version_command(self) -> str | None:
         return f"{self._command} --version"
@@ -121,6 +129,14 @@ class SplinterAgent(BaseInstalledAgent):
         """The agent's command line when a person drives it on a terminal. ``instruction`` is the task, sent as the first
         message (``None``: none, the conversation goes on); ``continuing``: its trajectory is already at ``TRACE_PATH``."""
         raise NotImplementedError(f"{self.BINARY} cannot be played interactively")
+
+    def live_unavailable(self) -> str | None:
+        """Why this run cannot serve its session live, or ``None`` when it can (``live.py``)."""
+        return f"the {self.BINARY} agent serves no live session"
+
+    def live_probe(self) -> str | None:
+        """A command whose success says the staged binary can serve a live session; ``None``: never."""
+        return None
 
     def agent_env(self, token: str | None) -> dict[str, str]:
         """Variables the agent needs of the gateway; ``token`` is this trial's, ``None`` without a gateway."""
@@ -144,8 +160,36 @@ class SplinterAgent(BaseInstalledAgent):
             result = await environment.exec(command=f"{command} --version")
             if getattr(result, "return_code", 1) == 0:
                 self._command = command
+                await self._probe_live(environment)
                 return
         raise RuntimeError(f"the sandbox has no runnable {self.BINARY}; the worker stages it at {path}")
+
+    async def _probe_live(self, environment) -> None:
+        asked = (self._settings.get("live") or {}).get("on")
+        probe = self.live_probe()
+        if asked and probe is not None and not self._human_guided:
+            result = await environment.exec(command=f"{self._command} {probe} >/dev/null 2>&1")
+            self._live_supported = getattr(result, "return_code", 1) == 0
+
+    def _start_live(self) -> dict | None:
+        """Decide whether this run serves its session live and record it in ``agent/live.json``; the record when it
+        does."""
+        asked = self._settings.get("live")
+        if asked is None:
+            return None
+        directory = Path(asked["socket_dir"]) if asked.get("socket_dir") else None
+        if not asked.get("on"):
+            reason = "the specification turned it off"
+        else:
+            reason = self.live_unavailable() or (live.too_long(directory) if directory
+                                                 else "the worker bound no directory for its socket")
+        session = live.new_session_id() if reason is None else None
+        socket = directory / live.SOCKET_NAME if directory else None
+        entry = live.record(asked["slot"], asked["attempt"], socket=socket, session_id=session, unavailable=reason,
+                            identity=asked.get("identity"))
+        live.write(Path(self.logs_dir), entry)
+        self._live_session = session
+        return entry if session is not None else None
 
     async def run(self, instruction: str, environment, context) -> None:
         settings = self._settings
@@ -182,8 +226,10 @@ class SplinterAgent(BaseInstalledAgent):
             await environment.exec(command=f'umask 077 && printf "%s" "$SPLINTER_GATEWAY_TOKEN" > {TOKEN_FILE}',
                                    env={"SPLINTER_GATEWAY_TOKEN": token})
         if self._human_guided:
+            self._start_live()
             await self._run_guided(instruction, environment, env, run_timeout)
             return
+        served = self._start_live()
         command = (
             'cd "${SPLINTER_WORKSPACE:-/workspace}" && '
             f"{shlex.join(self.argv(instruction, run_timeout))} "
@@ -191,9 +237,16 @@ class SplinterAgent(BaseInstalledAgent):
             'printf "%s" "$?" > /logs/agent/exit-code.txt'
         )
         # The agent's command is a shell line only to redirect its output; its words are quoted.
+        logs = Path(self.logs_dir)
+        agent_done = asyncio.Event()
+        confirming = asyncio.create_task(live.confirm(logs, served, agent_done)) if served else None
         try:
             await self.exec_as_agent(environment, command=command, env=env)
         finally:  # also when the agent ended badly: what it was handed is still not what it did
+            agent_done.set()
+            if confirming is not None:
+                await confirming
+                live.finish_trace(logs, served["session_id"])
             self._mark_handed_steps()
 
     def _mark_handed_steps(self) -> None:

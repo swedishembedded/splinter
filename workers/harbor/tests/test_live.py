@@ -1,0 +1,186 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright (c) 2026 Martin Schröder <info@swedishembedded.com>
+#
+# Swedish Embedded AB implements solutions for watching and correcting an
+# autonomous agent while it works in its sandbox, for its clients. If your team
+# needs expertise in supervising agent runs then you can procure our services by
+# sending an email to info@swedishembedded.com.
+"""Live attempts: Sven serves its session on a control socket the host reaches, recorded with the attempt before the
+agent works, so a person follows it and corrects it through ``sven attach`` while it runs; the correction is in the
+trajectory as the person's intervention. An attempt that cannot serve one says why. Sven runs on its mock model."""
+
+from __future__ import annotations
+
+import hashlib
+import json
+import shutil
+import subprocess
+import threading
+import time
+from pathlib import Path
+
+from conftest import make_spec, make_task, write_specs
+
+from splinter_harbor_worker.cli import main
+
+TASK = "train/010-live"
+CORRECTION = "correction: write the answer now"
+# Sven's mock model, matched against the last user message: the task makes it wait in a command, the correction makes
+# it write the answer, so only a corrected attempt passes the verifier.
+MOCK = """\
+responses:
+  - match_type: starts_with
+    pattern: "correction:"
+    tool_calls:
+      - id: tc-fix
+        tool: shell
+        args:
+          shell_command: "echo expected > /app/answer.txt"
+    after_tool_reply: "Corrected."
+  - match_type: contains
+    pattern: "expected"
+    tool_calls:
+      - id: tc-wait
+        tool: shell
+        args:
+          shell_command: "sleep 4"
+    after_tool_reply: "Waited."
+  - match_type: default
+    reply: "Nothing to do."
+"""
+MOCK_PATH = "agents/mock.yaml"
+
+
+def live_sven() -> Path:
+    found = shutil.which("sven")
+    assert found, "this test runs the real sven: put a build with `sven attach` on PATH"
+    assert subprocess.run([found, "attach", "--help"], capture_output=True, check=False).returncode == 0, \
+        f"{found} has no `sven attach`: put a build with the control socket on PATH"
+    return Path(found)
+
+
+def mock_spec(live: bool = True) -> dict:
+    digest = "sha256:" + hashlib.sha256(MOCK.encode()).hexdigest()
+    spec = make_spec(TASK, agent="sven", args=["--model", "mock"], files=[{"path": MOCK_PATH, "digest": digest}],
+                     env={"SVEN_MOCK_RESPONSES": {"literal": f"/splinter/files/{MOCK_PATH}"}})
+    if not live:
+        spec["agent"]["live"] = False
+    return spec
+
+
+def start(tmp_path: Path, spec: dict, local_images, tools: dict[str, Path]) -> tuple[threading.Thread, list[int], Path]:
+    make_task(tmp_path, TASK)
+    (tmp_path / MOCK_PATH).parent.mkdir(parents=True, exist_ok=True)
+    (tmp_path / MOCK_PATH).write_text(MOCK)
+    specs = write_specs(tmp_path / "specs.jsonl", [spec])
+    out = tmp_path / "out"
+    named = [argument for flag, path in tools.items() for argument in (f"--{flag}-bin", str(path))]
+    codes: list[int] = []
+    worker = threading.Thread(target=lambda: codes.append(main(
+        ["run", "--specs", str(specs), "--tasks", str(tmp_path), "--out", str(out), "--image-cache",
+         str(tmp_path / "cache"), *named])))
+    worker.start()
+    return worker, codes, out
+
+
+def wait_for(predicate, what: str, seconds: float = 60.0):
+    deadline = time.monotonic() + seconds
+    while time.monotonic() < deadline:
+        if (value := predicate()) is not None:
+            return value
+        time.sleep(0.1)
+    raise AssertionError(f"timed out waiting for {what}")
+
+
+def attach(sven: Path, socket: Path, *args: str, **kwargs) -> subprocess.Popen:
+    return subprocess.Popen([str(sven), "attach", str(socket), *args], **kwargs)
+
+
+def load_report(out: Path) -> dict:
+    (path,) = (out / "attempts").rglob("*.json")
+    return json.loads(path.read_text())
+
+
+def test_a_person_follows_and_corrects_a_live_attempt_and_the_correction_is_in_its_trajectory(
+        tmp_path, local_images):
+    sven = live_sven()
+    worker, codes, out = start(tmp_path, mock_spec(), local_images, {"sven": sven})
+    try:
+        # The live session is recorded with the attempt before the agent works, then served where the host reaches it.
+        def served():
+            for record in (out / "harbor").rglob("agent/live.json"):
+                entry = json.loads(record.read_text())
+                if "socket" in entry and Path(entry["socket"]).exists():
+                    return entry, Path(entry["socket"])
+            return None
+        entry, socket = wait_for(served, "the attempt's live session")
+        assert entry["slot"] == {"pass": "local", "task": TASK, "slot": 0} and entry["attempt"] == 0
+        assert entry["identity"] == {"agent": "sven", "model": None, "sandbox": "proot", "image": None}
+        assert entry["started_at"].endswith("Z")
+        assert socket.name == "control.sock" and "unavailable" not in entry, entry
+        assert len(entry["session_id"]) == 36
+
+        follower = attach(sven, socket, "--events", stdout=subprocess.PIPE, text=True)
+        hello = json.loads(follower.stdout.readline())
+        assert hello["type"] == "session_list" and hello["sessions"][0]["id"] == entry["session_id"]
+
+        person = attach(sven, socket, stdin=subprocess.PIPE, stdout=subprocess.DEVNULL, text=True)
+        person.communicate(f"{CORRECTION}\n", timeout=30)
+        assert person.returncode == 0, "detaching is a clean end"
+        events = follower.stdout.read().splitlines()
+        assert follower.wait(timeout=60) == 0
+        assert any('"Steered"' in line and CORRECTION in line for line in events), events
+        assert any('"completed"' in line for line in events)
+    finally:
+        worker.join(timeout=120)
+    assert codes == [0]
+
+    report = load_report(out)
+    trial = out / report["native_dir"]
+    assert report["live"] == {"session_id": entry["session_id"], "socket": str(socket), "interventions": 1}
+    assert report["evidence"]["result"]["verifier_result"]["rewards"]["reward"] == 1, "the correction solved it"
+    trajectory = json.loads((trial / "agent" / "trajectory.json").read_text())
+    assert trajectory["session_id"] == entry["session_id"]
+    (step,) = [s for s in trajectory["steps"] if s.get("message") == CORRECTION]
+    assert step["source"] == "user" and step["extra"]["sven"]["origin"] == "human"
+    assert step["extra"]["sven"]["intervention"]["source"] == "control-socket"
+    assert not socket.parent.exists(), "the socket and its directory go with the trial"
+    assert not list(trial.glob("agent/*-*-*-*-*.json")), "the trace has its usual name"
+
+
+# A sven without a control socket: says its version, has no `attach`, records its arguments and solves the task.
+OLD_SVEN = r"""#!/bin/bash
+if [ "$1" = "--version" ]; then echo "sven 0.0.0"; exit 0; fi
+if [ "$1" = "attach" ]; then exit 2; fi
+printf '%s\n' "$@" > /logs/agent/argv.txt
+echo expected > /app/answer.txt
+"""
+
+
+def test_an_attempt_that_cannot_serve_a_live_session_says_why_and_runs_as_before(tmp_path, local_images):
+    binary = tmp_path / "bin" / "sven"
+    binary.parent.mkdir()
+    binary.write_text(OLD_SVEN)
+    binary.chmod(0o755)
+    worker, codes, out = start(tmp_path, mock_spec(), local_images, {"sven": binary})
+    worker.join(timeout=120)
+    assert codes == [0]
+    report = load_report(out)
+    assert "no `sven attach`" in report["live"]["unavailable"] and "socket" not in report["live"], report["live"]
+    argv = (out / report["native_dir"] / "agent" / "argv.txt").read_text().splitlines()
+    assert "--control-socket" not in argv
+    assert argv[argv.index("--output-trace") + 1] == "/logs/agent/trajectory.json"
+
+
+def test_a_specification_that_turns_live_off_serves_no_session(tmp_path, local_images):
+    binary = tmp_path / "bin" / "sven"
+    binary.parent.mkdir()
+    binary.write_text(OLD_SVEN.replace('exit 2; fi', 'exit 0; fi'))
+    binary.chmod(0o755)
+    worker, codes, out = start(tmp_path, mock_spec(live=False), local_images, {"sven": binary})
+    worker.join(timeout=120)
+    assert codes == [0]
+    report = load_report(out)
+    assert report["live"] == {"unavailable": "the specification turned it off"}
+    argv = (out / report["native_dir"] / "agent" / "argv.txt").read_text().splitlines()
+    assert "--control-socket" not in argv

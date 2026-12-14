@@ -79,6 +79,8 @@ pub struct RolloutPass {
     pub seed: u64,
     /// Played by people.
     pub interactive: bool,
+    /// Each attempt serves its agent's session live, where it can.
+    pub live: bool,
     /// A hinted pass.
     pub hint: Option<Hint>,
     /// The harness every attempt runs, when not the agent's conversation.
@@ -157,6 +159,7 @@ pub(crate) fn pass(factory: &Factory<'_>, stage: &PlannedStage) -> Result<Rollou
         retries: params.retries,
         seed: params.seed,
         interactive: params.interactive,
+        live: params.live,
         hint: params.hint,
         harness: params.harness,
         made_harness: None,

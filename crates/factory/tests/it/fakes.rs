@@ -354,6 +354,7 @@ fn attempt_as(
         finished_at: None,
         usage: TrialUsage::default(),
         // As the worker does: `auto` resolved to a provider, and what it enforced.
+        live: None,
         sandbox: Some(SandboxRecord {
             provider: if spec.sandbox.provider == "auto" {
                 "docker".into()
@@ -506,6 +507,7 @@ impl ExecutionBackend for FakeBackend {
                     finished_at: None,
                     usage: TrialUsage::default(),
                     sandbox: None,
+                    live: None,
                 };
                 *slot += 1;
                 let path = import

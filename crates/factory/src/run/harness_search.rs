@@ -92,6 +92,7 @@ fn arm<'r>(
             retries: 2,
             seed: params.seed,
             interactive: false,
+            live: true,
             hint: None,
             harness: Some(params.harness.clone()),
             made_harness: made,

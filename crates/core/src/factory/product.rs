@@ -103,6 +103,11 @@ pub struct TrialResult {
     /// The sandbox it ran in, as its worker reported it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub sandbox: Option<super::execution::SandboxRecord>,
+    /// The live session its agent served, as its worker reported it: the
+    /// session's id and socket, or why it served none, and how many times a
+    /// person intervened.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub live: Option<super::attempt::LiveSession>,
     /// Where the trial was run, when the run imported it instead of running
     /// it.
     #[serde(default, skip_serializing_if = "Option::is_none")]

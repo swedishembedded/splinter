@@ -10,7 +10,8 @@
 The Sven binary is staged by the worker at ``/splinter/bin/sven`` (see ``agents.base``). Sven runs from the task
 workspace with an isolated HOME holding the configuration that points it at the worker's gateway, the trial's gateway
 token as its API key file, and the spec's own arguments. Its trace (ATIF ``trajectory.json``) and its own request log
-(``requests.jsonl``) land in ``/logs/agent``, where the worker's evidence reads them.
+(``requests.jsonl``) land in ``/logs/agent``, where the worker's evidence reads them. Unless the specification turns it
+off, a headless conversation serves its session live on a control socket (``live.py``).
 """
 
 from __future__ import annotations
@@ -19,6 +20,7 @@ import json
 
 import yaml
 
+from splinter_harbor_worker import live
 from splinter_harbor_worker.agents.base import FILES_DIR, TOKEN_FILE, SplinterAgent, sandbox_args
 
 TRACE = "/logs/agent/trajectory.json"
@@ -34,6 +36,19 @@ class SvenAgent(SplinterAgent):
     @staticmethod
     def name() -> str:
         return "sven"
+
+    def live_probe(self) -> str | None:
+        # `sven attach` came with the control socket: a build that has one can serve a live session.
+        return "attach --help"
+
+    def live_unavailable(self) -> str | None:
+        if self._settings.get("harness"):
+            return "a harness run serves no live session"
+        if self._human_guided:
+            return "a played session is on a person's terminal already"
+        if not self._live_supported:
+            return "this sven cannot serve a live session (it has no `sven attach`)"
+        return None
 
     def parse_version(self, stdout: str) -> str:
         return stdout.strip().removeprefix("sven ").strip()
@@ -56,8 +71,12 @@ class SvenAgent(SplinterAgent):
         settings = self._settings
         if settings.get("harness"):
             return self.harness_argv(instruction, run_timeout_sec)
+        # A live run writes its trace under its session id, which Sven names the session after (``live.py``).
+        trace = TRACE if self._live_session is None else f"{live.TRACE_DIR}/{self._live_session}.json"
         parts = [*self._command.split(), "--headless", "--output-format", "compact",
-                 "--run-timeout", str(run_timeout_sec), "--output-trace", TRACE, "--record-requests", REQUEST_LOG]
+                 "--run-timeout", str(run_timeout_sec), "--output-trace", trace, "--record-requests", REQUEST_LOG]
+        if self._live_session is not None:
+            parts += ["--control-socket", f"{live.SANDBOX_DIR}/{live.SOCKET_NAME}"]
         if settings.get("system_prompt"):
             parts += ["--append-system-prompt", settings["system_prompt"]]
         parts += sandbox_args(settings.get("args", []), settings.get("files", []))

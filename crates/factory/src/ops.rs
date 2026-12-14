@@ -133,6 +133,15 @@ pub enum Hint {
     Brief,
 }
 
+fn live_by_default() -> bool {
+    true
+}
+
+#[allow(clippy::trivially_copy_pass_by_ref)] // serde's skip_serializing_if signature
+fn is_live(live: &bool) -> bool {
+    *live
+}
+
 fn one() -> u32 {
     1
 }
@@ -195,6 +204,12 @@ pub struct AttemptParams {
     /// Played by people (`splinter play`), never run unattended.
     #[serde(default)]
     pub interactive: bool,
+    /// Whether each attempt serves its agent's session live, for a person
+    /// to follow and correct while it runs (sven's control socket); on
+    /// unless turned off. An agent or sandbox that cannot serve one runs
+    /// without it, and its attempt says why.
+    #[serde(default = "live_by_default", skip_serializing_if = "is_live")]
+    pub live: bool,
     /// A hinted pass ([`crate::hint`]).
     #[serde(default)]
     pub hint: Option<Hint>,

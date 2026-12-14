@@ -413,6 +413,10 @@
               "description": "Played by people (`splinter play`), never run unattended.",
               "type": "boolean"
             },
+            "live": {
+              "description": "Whether each attempt serves its agent's session live, for a person\nto follow and correct while it runs (sven's control socket); on\nunless turned off. An agent or sandbox that cannot serve one runs\nwithout it, and its attempt says why.",
+              "type": "boolean"
+            },
             "model": {
               "default": null,
               "description": "The model role, unless the agent brings its own model.",

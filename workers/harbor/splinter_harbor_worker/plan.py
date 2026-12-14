@@ -40,6 +40,7 @@ from harbor.models.job.config import JobConfig, RetryConfig
 from harbor.models.task.config import NetworkMode, TaskConfig as TaskToml
 from harbor.models.trial.config import AgentConfig, EnvironmentConfig, TaskConfig, TrialConfig
 
+from splinter_harbor_worker import live
 from splinter_harbor_worker.agents.base import TOOLS_DIR
 from splinter_harbor_worker.agents.claude_code import ClaudeCodeAgent
 from splinter_harbor_worker.agents.codex import CodexAgent
@@ -61,6 +62,8 @@ AGENT_CLASSES = {
     "codex": "splinter_harbor_worker.agents.codex:CodexAgent",
 }
 # The executable each staged agent runs, as its adapter names it; ``--<executable>-bin`` may point at it.
+# The agents that can serve their session live (``live.py``).
+LIVE_AGENTS = ("sven",)
 AGENT_BINARIES = {"sven": SvenAgent.BINARY, "claude-code": ClaudeCodeAgent.BINARY, "codex": CodexAgent.BINARY}
 _IPV4 = re.compile(r"^\d{1,3}(\.\d{1,3}){3}$")
 
@@ -269,7 +272,7 @@ class Guided:
 
 
 def _agent_config(spec: ExecutionSpec, files_root: Path, gateway: GatewayAddress | None, timeout: float,
-                  guided: Guided | None) -> AgentConfig:
+                  guided: Guided | None, socket_dir: Path | None) -> AgentConfig:
     model_name = f"{spec.model.connection}/{spec.model.model}" if spec.model else None
     override = float(spec.sandbox.timeout_seconds) if spec.sandbox.timeout_seconds is not None else None
     hosts = [gateway.host] if gateway and spec.sandbox.network == "model-gateway-only" else []
@@ -295,6 +298,10 @@ def _agent_config(spec: ExecutionSpec, files_root: Path, gateway: GatewayAddress
         "protocol": spec.model.protocol if spec.model else None,
         "driver": spec.model.driver if spec.model else None,
         "model": spec.model.model if spec.model else None,
+        "live": {"on": spec.agent.live, "slot": spec.slot.as_json(), "attempt": spec.attempt,
+                 "socket_dir": str(socket_dir) if socket_dir else None,
+                 "identity": {"agent": spec.agent.name, "model": model_name, "sandbox": spec.sandbox.provider,
+                              "image": spec.sandbox.image}},
     }
     kwargs: dict = {"splinter": settings}
     if guided is not None:
@@ -313,7 +320,18 @@ def _mounts(spec: ExecutionSpec, files_root: Path, out: Path) -> list[dict]:
     if spec.agent.name in AGENT_BINARIES:
         mounts.append({"type": "bind", "source": str(tool_dir(out, spec.agent.name)), "target": TOOLS_DIR,
                        "read_only": True})
+    if (directory := live_socket_dir(spec, out)) is not None:
+        directory.mkdir(mode=0o700, parents=True, exist_ok=True)
+        mounts.append({"type": "bind", "source": str(directory), "target": live.SANDBOX_DIR})
     return mounts
+
+
+def live_socket_dir(spec: ExecutionSpec, out: Path) -> Path | None:
+    """The host directory bound for the attempt's control socket (``live.py``): for a live specification of an agent
+    that can serve its session (Sven's conversation; a harness serves none), else ``None``."""
+    if spec.agent.live and spec.agent.name in LIVE_AGENTS and spec.agent.harness is None:
+        return live.socket_dir(out / "harbor" / JOB_NAME / trial_name(spec))
+    return None
 
 
 def _environment_config(spec: ExecutionSpec, files_root: Path, out: Path, image_cache: Path,
@@ -356,7 +374,7 @@ def trial_config(spec: ExecutionSpec, *, out: Path, staged: Path, files_root: Pa
         task=TaskConfig(path=staged),
         trial_name=trial_name(spec),
         trials_dir=out / "harbor" / JOB_NAME,
-        agent=_agent_config(spec, files_root, gateway, timeout, guided),
+        agent=_agent_config(spec, files_root, gateway, timeout, guided, live_socket_dir(spec, out)),
         environment=_environment_config(spec, files_root, out, image_cache, gateway, tools),
         job_id=job_id,
     )

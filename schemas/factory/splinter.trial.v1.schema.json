@@ -42,6 +42,17 @@
         }
       ]
     },
+    "live": {
+      "description": "The live session its agent served, as its worker reported it: the\nsession's id and socket, or why it served none, and how many times a\nperson intervened.",
+      "anyOf": [
+        {
+          "$ref": "#/$defs/LiveSession"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
     "model": {
       "description": "The model, `connection:model`, when the recipe bound one.",
       "type": [
@@ -287,6 +298,43 @@
         "harbor_job",
         "trial"
       ]
+    },
+    "LiveSession": {
+      "description": "The session an attempt's agent served live while it ran, for a person to\nfollow and correct: where it was served and the session's durable id, or\nwhy it was not.",
+      "type": "object",
+      "properties": {
+        "interventions": {
+          "description": "How many steps of its trajectory are a person's intervention through\nthe session (a correction sent while it ran); absent without a\ntrajectory to count them in.",
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "uint32",
+          "minimum": 0
+        },
+        "session_id": {
+          "description": "The agent's session id (sven's, the id its trajectory records),\nwhen it served one.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "socket": {
+          "description": "Its control socket, relative to the worker's output directory, when\nit served one.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "unavailable": {
+          "description": "Why there is no live view of it (the agent, its version, the\nsandbox, or the socket refusing the worker), when there is none.",
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "additionalProperties": false
     },
     "SandboxRecord": {
       "description": "The sandbox an attempt ran in, as its worker chose it.",

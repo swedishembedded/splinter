@@ -172,6 +172,7 @@ fn attempt(
         started_at: Some(stamp(started)),
         finished_at: Some(stamp(finished)),
         usage,
+        live: None,
         sandbox: Some(SandboxRecord {
             provider: "proot".into(),
             guarantees: vec!["network-policy".into()],
