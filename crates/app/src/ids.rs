@@ -26,6 +26,9 @@ pub enum View {
     /// The attempts running now across runs, and the selected one followed
     /// live.
     Attempts,
+    /// Every recorded trajectory of the project, across runs, filtered and
+    /// paged.
+    Trajectories,
     /// The project's runs and the selected run's stages.
     Runs,
     /// One attempt stage's trials.
@@ -48,11 +51,12 @@ pub enum View {
 
 impl View {
     /// Every view, in tab order.
-    pub const ALL: [View; 13] = [
+    pub const ALL: [View; 14] = [
         View::Overview,
         View::Capabilities,
         View::Tasks,
         View::Attempts,
+        View::Trajectories,
         View::Runs,
         View::Trials,
         View::Conversation,
@@ -72,6 +76,7 @@ impl View {
             View::Tasks => 't',
             View::Capabilities => 'a',
             View::Attempts => 'A',
+            View::Trajectories => 'y',
             View::Runs => '1',
             View::Trials => '2',
             View::Conversation => '3',
@@ -97,6 +102,7 @@ impl View {
             View::Tasks => "Tasks",
             View::Capabilities => "Capabilities",
             View::Attempts => "Attempts",
+            View::Trajectories => "Trajectories",
             View::Evaluations => "Evaluations",
             View::Models => "Models",
             View::Jobs => "Jobs",
@@ -117,6 +123,7 @@ impl View {
             View::Tasks => "tasks",
             View::Capabilities => "capabilities",
             View::Attempts => "attempts",
+            View::Trajectories => "trajectories",
             View::Evaluations => "evaluations",
             View::Models => "models",
             View::Jobs => "jobs",
@@ -138,6 +145,7 @@ impl View {
             View::Tasks => &[Pane::Tasks, Pane::TaskAttempts, Pane::Proposals],
             View::Capabilities => &[Pane::Capabilities, Pane::Evidence],
             View::Attempts => &[Pane::Attempts, Pane::Live],
+            View::Trajectories => &[Pane::Trajectories],
             View::Evaluations => &[Pane::Evaluations],
             View::Models => &[Pane::Models],
             View::Jobs => &[Pane::Jobs],
@@ -204,6 +212,8 @@ pub enum Pane {
     Attempts,
     /// The selected running attempt's session, followed live.
     Live,
+    /// The project's recorded trajectories.
+    Trajectories,
 }
 
 impl Pane {
@@ -238,6 +248,7 @@ impl Pane {
             Pane::Evidence => "Evidence",
             Pane::Attempts => "Running attempts",
             Pane::Live => "Live session",
+            Pane::Trajectories => "Trajectories",
         }
     }
 }

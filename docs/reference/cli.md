@@ -124,6 +124,7 @@ Every command takes these.
   - [splinter derive exclude](#splinter-derive-exclude) - Exclude a trial from every later dataset that reads the project's review file (`reviews
   - [splinter derive corrections](#splinter-derive-corrections) - Continue chosen failed trials from where they went wrong, in a fork of their run
 - [splinter trajectories](#splinter-trajectories) - Refine a run's recorded trajectories message by message in the working directory's project
+  - [splinter trajectories list](#splinter-trajectories-list) - Every recorded trajectory of the project's runs, one per trial of a committed attempt stage
   - [splinter trajectories annotate](#splinter-trajectories-annotate) - Set messages of a trial's trajectory to a disposition (supervise, context-only, omit, restore), appended to the project's annotation file (`annotations/messages.jsonl`)
   - [splinter trajectories note](#splinter-trajectories-note) - Write a note about messages of a trial's trajectory
   - [splinter trajectories annotations](#splinter-trajectories-annotations) - A trial's trajectory's annotations
@@ -941,6 +942,7 @@ splinter trajectories [OPTIONS] <COMMAND>
 
 Subcommands:
 
+- [`list`](#splinter-trajectories-list) - Every recorded trajectory of the project's runs, one per trial of a committed attempt stage
 - [`annotate`](#splinter-trajectories-annotate) - Set messages of a trial's trajectory to a disposition (supervise, context-only, omit, restore), appended to the project's annotation file (`annotations/messages.jsonl`)
 - [`note`](#splinter-trajectories-note) - Write a note about messages of a trial's trajectory
 - [`annotations`](#splinter-trajectories-annotations) - A trial's trajectory's annotations
@@ -949,6 +951,20 @@ Subcommands:
 - [`preview`](#splinter-trajectories-preview) - Project a trial's trajectory (as recorded, its draft, or a derived one) as the dataset build projects it
 - [`validate`](#splinter-trajectories-validate) - The validation of a preview alone
 - [`replay`](#splinter-trajectories-replay) - Replay a derived trajectory in a fork of its trial's run
+
+#### splinter trajectories list
+
+Every recorded trajectory of the project's runs, one per trial of a committed attempt stage: task, family, capabilities, agent, model, status, verification, review, the datasets that admitted it, interventions and where its refinement stands
+
+```text
+splinter trajectories list [OPTIONS]
+```
+
+Options:
+
+- `--filter <TERMS>`: Keep those whose fields match: `KEY=VALUE` terms (task, family, capability, agent, model, status, verification, review, dataset, intervention, refinement), all of which must hold; a task ending in `/` is a prefix.
+- `--offset <N>`: How many matching trajectories to skip. Default: `0`.
+- `--limit <N>`: How many to show. Default: `50`.
 
 #### splinter trajectories annotate
 

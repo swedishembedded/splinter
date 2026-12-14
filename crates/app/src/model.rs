@@ -16,6 +16,7 @@ mod authoring;
 mod datasets;
 mod project;
 mod reviews;
+mod trajectories;
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -38,6 +39,7 @@ pub use project::{
     RunStatus, RunningStage, Severity, Share, StageProgress, TrainedLink, Verdict,
 };
 pub use reviews::{standing, standing_word, Decision, ReviewMark, Reviewed};
+pub use trajectories::{TrajectoriesAt, TrajectoryPage, TrajectoryRow};
 
 /// A run, named by its directory as the project lists it.
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
@@ -437,6 +439,8 @@ pub enum Subscription {
     Attempts,
     /// One running attempt's session, followed live.
     Live(LiveKey),
+    /// A page of the project's recorded trajectories.
+    Trajectories(TrajectoriesAt),
 }
 
 /// What a reader delivers.
@@ -485,6 +489,8 @@ pub enum Update {
     Attempts(Result<Vec<AttemptRow>, String>),
     /// A followed attempt's session.
     Live(LiveKey, Result<LiveView, String>),
+    /// A page of the project's recorded trajectories.
+    Trajectories(TrajectoriesAt, Result<TrajectoryPage, String>),
 }
 
 /// Everything delivered, by what it was delivered for.
@@ -522,6 +528,8 @@ pub struct Model {
     pub attempts: Slot<Vec<AttemptRow>>,
     /// The followed attempts' sessions.
     pub live: BTreeMap<LiveKey, Slot<LiveView>>,
+    /// Pages of the project's recorded trajectories.
+    pub trajectories: BTreeMap<TrajectoriesAt, Slot<TrajectoryPage>>,
 }
 
 impl Model {
@@ -601,6 +609,10 @@ impl Model {
                 let slot = self.live.remove(&key).unwrap_or_default();
                 self.live.insert(key, slot.after(result));
             }
+            Update::Trajectories(at, result) => {
+                let slot = self.trajectories.remove(&at).unwrap_or_default();
+                self.trajectories.insert(at, slot.after(result));
+            }
         }
     }
 
@@ -630,6 +642,8 @@ impl Model {
             .retain(|key, _| kept.contains(&Subscription::TrialRecords(key.clone())));
         self.live
             .retain(|key, _| kept.contains(&Subscription::Live(key.clone())));
+        self.trajectories
+            .retain(|at, _| kept.contains(&Subscription::Trajectories(at.clone())));
     }
 
     /// The curves of the training stage `stage` in `run`, as delivered.

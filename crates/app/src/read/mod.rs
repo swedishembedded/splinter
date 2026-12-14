@@ -26,6 +26,7 @@ mod remote;
 mod reviews;
 mod stages;
 mod training;
+mod trajectories;
 mod trajectory;
 mod trials;
 
@@ -61,7 +62,7 @@ use crate::model::{
     AttemptRow, CapabilityRow, DatasetSummary, EventRow, Inventory, JobRow, LiveKey, LiveView,
     Observation, Overview, ReadSource, RecordPage, RecordsAt, RunId, RunProgress, RunStatus,
     RunSummary, RunningStage, Stage, StageCounts, StageProgress, StageState, Step, TrainingCurves,
-    TrialKey, TrialRecords, TrialRow,
+    TrajectoriesAt, TrajectoryPage, TrialKey, TrialRecords, TrialRow,
 };
 use crate::sanitize::clean_line;
 use crate::value::Reading;
@@ -176,6 +177,14 @@ pub trait ProjectSource: Send + Sync {
     /// No machine configuration (for a run read from its files), a run not
     /// the project's, or why it is gone.
     fn live(&self, key: &LiveKey) -> Result<LiveView, String>;
+
+    /// A page of the project's recorded trajectories, across runs, as the
+    /// SDK filters and pages them (`splinter trajectories list`).
+    ///
+    /// # Errors
+    /// No machine configuration is at hand, the filter does not parse, or
+    /// the runs cannot be read.
+    fn trajectories(&self, at: &TrajectoriesAt) -> Result<TrajectoryPage, String>;
 }
 
 /// The run directories of a project.
@@ -668,6 +677,10 @@ impl ProjectSource for RunDirectories {
 
     fn live(&self, key: &LiveKey) -> Result<LiveView, String> {
         attempts::follow(self, key)
+    }
+
+    fn trajectories(&self, at: &TrajectoriesAt) -> Result<TrajectoryPage, String> {
+        trajectories::page(self, at)
     }
 
     fn capabilities(&self) -> Result<Vec<CapabilityRow>, String> {

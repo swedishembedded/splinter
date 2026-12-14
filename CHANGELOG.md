@@ -12,6 +12,10 @@ What is versioned: the `splinter` command line and its machine configuration fil
 
 ## [Unreleased]
 
+### Added (a project-wide Trajectories view)
+- `splinter trajectories list` lists every recorded trajectory of the project's runs, one per trial of a committed, unsealed attempt stage: task, family, the capabilities whose collections hold it, agent, model, status, verification, the last review decision, the datasets that admitted it, interventions and where its refinement stands (`original`, `draft`, `committed`, `stale`, `replayed`, `verified`); `--filter` takes `KEY=VALUE` terms over those fields, applied before paging (`--offset`, `--limit`). `splinter_sdk::trajectories::list` is the API.
+- The workbench's Trajectories view (`y`) shows them a page at a time with where the page lies among them; its filter is the listing's, `]` and `[` page, and `Enter` opens a trajectory in the conversation.
+
 ### Added (evaluation collections by kind, the final one sealed)
 - A capability names its evaluation collections by kind: `collections:` (`baseline`, `transfer`, `negative-control`, `efficiency`) beside `evaluations` (held out) and `retention`, and `final:` the sealed final collection with the protected plan whose examiner holds it; `capability show` lists them, and an evaluation is labelled with the kind of collection it ran on.
 - A collection that says `sealed: true` is read by nothing in the project: a recipe that pins, attempts, projects a dataset from, evaluates on (under a development plan) or searches parameters on it, or binds folders reaching its tasks, is refused when it resolves; a run that read it before it was sealed is refused to `query`, saved views and the endpoint item by item. A capability whose final collection is not sealed, is also measured in the open, shares a task with an open collection, or is examined by an unprotected plan is refused.

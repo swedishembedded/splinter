@@ -196,6 +196,10 @@ fn apply_filter(state: &mut State, text: &str) -> Option<filter::FilterError> {
     let focus = state.focus;
     match filter::parse(text, project::fields(focus)) {
         Ok(_) => {
+            // A new filter of the trajectories starts at their first page.
+            if focus == crate::ids::Pane::Trajectories {
+                state.trajectory_offset = 0;
+            }
             let ps = state.pane_mut(focus);
             ps.filter = (!text.trim().is_empty()).then(|| text.to_owned());
             None

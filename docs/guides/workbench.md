@@ -49,6 +49,7 @@ listed disabled, with why and the command that performs it.
 | `a` | Capabilities | the project's capabilities (`capabilities/NAME.yaml`): where each stands (not measured, baseline measured, in development, improvement measured, acceptance criteria met, regression found), judged by the project's evaluations as `splinter capability status` judges it, and why; below, the selected one's evidence (each candidate with its verdict, each of its evaluations, each baseline measurement, each candidate not evaluated yet), each opening the stage it is in |
 | `t` | Tasks | the project's tasks independently of runs: each collection's tasks with family, split, revision (the digest of its content), its last validation, and its attempts and passes across every run; below, the selected task's attempts, run by run, each opening its conversation, beside the tasks proposed to the project (imported or generated), each waiting to be admitted or rejected |
 | `A` | Attempts | the attempts running now across the project's runs, as their worker recorded them: each with its state (running, idle, gone with why, no live view with why), elapsed time, model and environment; below, the selected one's session followed live: its messages, tool calls with their results and errors, the answer being written, tokens and corrections, marked incomplete when events were lost |
+| `y` | Trajectories | every recorded trajectory of the project across runs, a page at a time: the trial, its run, whether it was verified, where its refinement stands (original, draft, committed, stale, replayed, verified), the last review decision, the datasets that admitted it, model, agent, family, capabilities, interventions and status; `Enter` opens it in the conversation |
 | `1` | Runs | the runs, and the selected run's stages: done, running, failed or waiting, and whether each was computed, reused, forked from another run (named) or halted; a stage marked `*` holds trials |
 | `2` | Trials | the attempt stage's trials: task, slot, status, passed, reward, time, tokens, model, start; the selected trial's summary below |
 | `3` | Conversation | the trial's trajectory as a chat: who spoke, what was said, reasoning, each tool call folded (`Space` or a click unfolds its arguments and result), a person's intervention (a correction sent while the attempt ran) marked as one with the steps after it saying so; `r` shows every step as recorded, as JSON, then as YAML |
@@ -81,7 +82,7 @@ fails when a view changes.
 
 <!-- screen: runs -->
 ```text
- splinter │ 0 │ a │ t │ A │ 1 Runs │ 2 │ 3 │ 4 │ 5 │ 6 │ 7 │ 8 │ 9   run runs/fork-r16 (from files)
+ splinter │ 0 │ a │ t │ A │ y │ 1 Runs │ 2 │ 3 │ 4 │ 5 │ 6 │ 7 │ 8 │ 9  run runs/fork-r16 (from fi~
 ┌ Runs (4) ─────────────────────────────────┐┌ Stages of runs/fork-r16 ────────────────────────────┐
 │run               state      stages  failed││  tasks                    done     forked from runs~│
 │runs/fork-r16     finished   10/10   0     ││  local *                  done     forked from runs~│
@@ -115,7 +116,7 @@ fails when a view changes.
 
 <!-- screen: tasks -->
 ```text
- splinter │ 0 │ a │ t Tasks │ A │ 1 │ 2 │ 3 │ 4 │ 5 │ 6 │ 7 │ 8 │ 9  run runs/fork-r16 (from files)
+ splinter │ 0 │ a │ t Tasks │ A │ y │ 1 │ 2 │ 3 │ 4 │ 5 │ 6 │ 7 │ 8 │ 9  run runs/fork-r16 (from f~
 ┌ Tasks (5) ───────────────────────────────────────────────────────────────────────────────────────┐
 │task                                 family     split  collection revision     valid tries  passed│
 │eval/001-held                        editing    eval   vim        146edc9ccc0a none  16     10    │
@@ -147,9 +148,43 @@ fails when a view changes.
  NORMAL                 Enter open  C-o back  m menu  + new run  / search  f filter  ? help  q quit
 ```
 
+<!-- screen: trajectories -->
+```text
+ splinter │ 0 │ a │ t │ A │ y Trajectories │ 1 │ 2 │ 3 │ 4 │ 5 │ 6 │ 7 │ 8 │ 9  run runs/fork-r16 ~
+┌ Trajectories (32) 1-32 of 32; Enter opens, ] and [ page, f filters by KEY=VALUE ─────────────────┐
+│trial              run          verified   refinement review     dataset    model          interv.│
+│train/001-first#0~ runs/fork-r~ passed     original   unreviewed sft        brain:Qwen/Qw~ ?      │
+│train/001-first#1~ runs/fork-r~ passed     original   unreviewed sft        brain:Qwen/Qw~ ?      │
+│train/001-first#2~ runs/fork-r~ failed     original   unreviewed none       brain:Qwen/Qw~ ?      │
+│train/002-second#~ runs/fork-r~ failed     original   unreviewed none       brain:Qwen/Qw~ ?      │
+│train/002-second#~ runs/fork-r~ failed     original   unreviewed none       brain:Qwen/Qw~ ?      │
+│train/002-second#~ runs/fork-r~ failed     original   unreviewed none       brain:Qwen/Qw~ ?      │
+│train/003-third#0~ runs/fork-r~ failed     original   unreviewed none       brain:Qwen/Qw~ ?      │
+│train/003-third#1~ runs/fork-r~ passed     original   unreviewed sft        brain:Qwen/Qw~ ?      │
+│train/003-third#2~ runs/fork-r~ passed     original   unreviewed sft        brain:Qwen/Qw~ ?      │
+│train/002-second#~ runs/fork-r~ passed     original   unreviewed sft        hosted:deepse~ ?      │
+│train/002-second#~ runs/fork-r~ failed     original   unreviewed none       hosted:deepse~ ?      │
+│train/001-first#0~ runs/interr~ passed     original   unreviewed none       brain:Qwen/Qw~ ?      │
+│train/001-first#1~ runs/interr~ passed     original   unreviewed none       brain:Qwen/Qw~ ?      │
+│train/001-first#2~ runs/interr~ failed     original   unreviewed none       brain:Qwen/Qw~ ?      │
+│train/002-second#~ runs/interr~ failed     original   unreviewed none       brain:Qwen/Qw~ ?      │
+│train/002-second#~ runs/interr~ failed     original   unreviewed none       brain:Qwen/Qw~ ?      │
+│train/002-second#~ runs/interr~ failed     original   unreviewed none       brain:Qwen/Qw~ ?      │
+│train/003-third#0~ runs/interr~ failed     original   unreviewed none       brain:Qwen/Qw~ ?      │
+│train/003-third#1~ runs/interr~ passed     original   unreviewed none       brain:Qwen/Qw~ ?      │
+│train/003-third#2~ runs/interr~ passed     original   unreviewed none       brain:Qwen/Qw~ ?      │
+│train/001-first#0~ runs/played  passed     original   unreviewed none       hosted:deepse~ ?      │
+│train/001-first#0~ runs/vim     passed     original   rejected   sft        brain:Qwen/Qw~ ?      │
+│train/001-first#1~ runs/vim     passed     original   unreviewed sft        brain:Qwen/Qw~ ?      │
+│train/001-first#2~ runs/vim     failed     original   unreviewed none       brain:Qwen/Qw~ ?      │
+│train/002-second#~ runs/vim     failed     original   unreviewed none       brain:Qwen/Qw~ ?      │
+└──────────────────────────────────────────────────────────────────────────────────────────────────┘
+ NORMAL                 Enter open  C-o back  m menu  + new run  / search  f filter  ? help  q quit
+```
+
 <!-- screen: models -->
 ```text
- splinter │ 0 │ a │ t │ A │ 1 │ 2 │ 3 │ 4 │ 5 │ 6 │ 7 Models │ 8 │ 9      run runs/vim (from files)
+ splinter │ 0 │ a │ t │ A │ y │ 1 │ 2 │ 3 │ 4 │ 5 │ 6 │ 7 Models │ 8 │ 9  run runs/vim (from files)
 ┌ Candidates and releases of runs/vim (2) ─────────────────────────────────────────────────────────┐
 │gen kind      stage            summary                                                            │
 │1   candidate lora-r8          step 30 selected, 40 of 40 steps, 6.00 epochs at the selected step~│
@@ -183,7 +218,7 @@ fails when a view changes.
 
 <!-- screen: datasets -->
 ```text
- splinter │ 0 │ a │ t │ A │ 1 │ 2 │ 3 │ 4 │ 5 │ 6 │ 7 │ 8 │ 9 Datasets    run runs/vim (from files)
+ splinter │ 0 │ a │ t │ A │ y │ 1 │ 2 │ 3 │ 4 │ 5 │ 6 │ 7 │ 8 │ 9 Datasets  run runs/vim (from fil~
 ┌ Datasets of runs/vim (1) ────────────────────────────────────────────────────────────────────────┐
 │dataset                                   objective  train   valid   excluded target              │
 │sft                                       sft        5       0       6        brain:Qwen/Qwen3-4B │
@@ -410,6 +445,25 @@ listed and followed through it: its attempts appear beside the others with the e
 followed live as the endpoint reads their sessions. The endpoint only reads, so such an attempt refuses `e` and `s`
 with the reason; correct it, or attach to it, with `splinter attempts correct` or `attach` on the host it runs on.
 An endpoint that does not answer is said in the view, never shown as no attempts.
+
+## Trajectories
+
+`y` lists every recorded trajectory of the project, one per trial of a committed attempt stage of any run (a sealed
+stage is never listed), as `splinter trajectories list` lists them: the trial and its run, whether its verifier passed
+it, where its refinement stands (`original`; `draft` when annotated; `committed`, `stale` when annotated again since,
+`replayed`, `verified` when a replay passed), the last review decision, the datasets of its run that admitted it, the
+model and agent, the task's family and the capabilities whose collections hold it, the person's interventions and how
+it ended. The title says where the page lies among them (`1-200 of 950`); `]` and `[` move a page.
+
+Its filter (`f`) is the listing's own, applied to the whole project before paging: `KEY=VALUE` terms, all of which must
+hold, over `task` (a prefix when it ends in `/`), `family`, `capability`, `agent`, `model`, `status`, `verification`
+(`passed`, `failed`, `unverified`), `review` (or `unreviewed`), `dataset` (or `none`), `intervention` (`yes`, `no`)
+and `refinement`, such as `verification=failed refinement=original`. `Enter` opens the selected trajectory in the
+conversation.
+
+```bash
+splinter trajectories list --filter "verification=failed dataset=none"
+```
 
 ## Capabilities
 

@@ -22,12 +22,15 @@
 //! - [`preview`]: a trajectory (original, its draft annotations, or a
 //!   derived trajectory) projected by the dataset's own projection, with its
 //!   validation and evidence class.
+//! - [`list`]: every recorded trajectory of the project's runs, filtered
+//!   and paged, with its verification, review, datasets and refinement.
 //! - [`replay`]: a derived trajectory replayed through the continuation
 //!   machinery and the task's verifier, the result recorded.
 //!
 //! A trial is named as the query verbs name it: its run, attempt stage and
 //! slot. Its recorded trajectory and run are never changed.
 
+mod list;
 mod preview;
 mod replay;
 
@@ -38,6 +41,7 @@ use serde::Serialize;
 use splinter_core::digest::Digest;
 use splinter_core::factory::product::TrialResult;
 
+pub use list::{list, RefinementState, TrajectoryFilter, TrajectoryRow, FILTER_KEYS};
 pub use preview::{
     preview, Preview, PreviewError, PreviewMessage, PreviewRequest, PreviewSettings, Subject,
     TokenCounts, Validation, TEMPLATE_UNAVAILABLE,

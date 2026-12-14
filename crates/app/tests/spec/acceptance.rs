@@ -49,6 +49,9 @@ pub(crate) fn read_all(s: &mut Session, source: &RunDirectories) {
                 Subscription::Capabilities => Update::Capabilities(source.capabilities()),
                 Subscription::Attempts => Update::Attempts(source.attempts()),
                 Subscription::Live(key) => Update::Live(key.clone(), source.live(key)),
+                Subscription::Trajectories(at) => {
+                    Update::Trajectories(at.clone(), source.trajectories(at))
+                }
                 Subscription::Datasets(run) => Update::Datasets(run.clone(), source.datasets(run)),
                 Subscription::Records(at) => Update::Records(at.clone(), source.records(at)),
                 Subscription::TrialRecords(key) => {

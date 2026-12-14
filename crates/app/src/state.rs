@@ -227,6 +227,8 @@ pub struct State {
     pub record_split: RecordSplit,
     /// The offset of the page of records shown, per dataset.
     pub record_offsets: BTreeMap<(RunId, String), u64>,
+    /// The offset of the Trajectories view's page.
+    pub trajectory_offset: u64,
     /// The status bar's message.
     pub notice: Option<Notice>,
     /// The last search.
@@ -273,6 +275,7 @@ impl State {
             axis: XAxis::Step,
             record_split: RecordSplit::Train,
             record_offsets: BTreeMap::new(),
+            trajectory_offset: 0,
             notice: None,
             search: None,
             subscriptions: BTreeSet::new(),
@@ -308,6 +311,7 @@ impl State {
             | Pane::Proposals
             | Pane::Capabilities
             | Pane::Attempts
+            | Pane::Trajectories
             | Pane::Next => Subject::Project,
             // The selected task's or capability's: each keeps its own
             // selection and scroll.

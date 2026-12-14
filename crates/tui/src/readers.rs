@@ -148,7 +148,8 @@ fn refresh(sub: &Subscription) -> Duration {
         Subscription::Overview
         | Subscription::Jobs
         | Subscription::Inventory
-        | Subscription::Capabilities => PROJECT_REFRESH,
+        | Subscription::Capabilities
+        | Subscription::Trajectories(_) => PROJECT_REFRESH,
         // A followed session is shown as it goes.
         Subscription::Live(_) => LIVE_REFRESH,
         _ => REFRESH,
@@ -213,6 +214,9 @@ fn read(
             }
             Subscription::Inventory => Update::Inventory(source.inventory()),
             Subscription::Capabilities => Update::Capabilities(source.capabilities()),
+            Subscription::Trajectories(at) => {
+                Update::Trajectories(at.clone(), source.trajectories(at))
+            }
             Subscription::Attempts => Update::Attempts(source.attempts()),
             Subscription::Live(key) => Update::Live(key.clone(), source.live(key)),
             Subscription::Conversation(_) => return,

@@ -173,6 +173,7 @@ pub fn panes(view: View, size: (u16, u16), split: impl Fn(SplitId) -> u16) -> Ve
         View::Trials => stacked(body, split(SplitId::Trials), Pane::Trials, Pane::Preview),
         View::Conversation => vec![(Pane::Conversation, body)],
         View::Events => vec![(Pane::Events, body)],
+        View::Trajectories => vec![(Pane::Trajectories, body)],
         View::Training => stacked(body, split(SplitId::Training), Pane::Series, Pane::Plot),
         View::Overview => {
             let (next, rest) = overview_top(body);
@@ -323,6 +324,7 @@ pub fn has_header(pane: Pane) -> bool {
             | Pane::Evidence
             | Pane::Attempts
             | Pane::Live
+            | Pane::Trajectories
     )
 }
 
@@ -401,6 +403,6 @@ pub fn splitter(view: View, size: (u16, u16), split: impl Fn(SplitId) -> u16) ->
                 len: layout.height,
             })
         }
-        View::Conversation | View::Events => None,
+        View::Conversation | View::Events | View::Trajectories => None,
     }
 }

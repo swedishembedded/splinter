@@ -42,3 +42,4 @@ mod task_form;
 mod task_runs;
 mod tasks;
 mod training;
+mod trajectories;

@@ -21,6 +21,7 @@ mod project;
 mod table;
 mod tasks;
 mod training;
+mod trajectories;
 
 use ratatui::layout::Rect;
 use ratatui::style::Style;
@@ -85,6 +86,9 @@ pub fn render(frame: &mut Frame<'_>, state: &State, model: &Model, hits: &mut Hi
             Pane::Evidence => capabilities::evidence(frame, state, model, area, focused, hits),
             Pane::Attempts => attempts::attempts(frame, state, model, area, focused, hits),
             Pane::Live => attempts::live(frame, state, model, area, focused, hits),
+            Pane::Trajectories => {
+                trajectories::trajectories(frame, state, model, area, focused, hits);
+            }
         }
     }
     if let Some(splitter) = geometry::splitter(state.view(), size, split) {

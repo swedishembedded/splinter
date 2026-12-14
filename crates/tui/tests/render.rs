@@ -108,6 +108,11 @@ fn model() -> &'static Model {
             offset: 0,
         };
         model.apply(Update::Records(at.clone(), source.records(&at)));
+        let every = splinter_app::model::TrajectoriesAt::default();
+        model.apply(Update::Trajectories(
+            every.clone(),
+            source.trajectories(&every),
+        ));
         model.apply(Update::Runs(Ok(runs)));
         model
     })
@@ -696,11 +701,12 @@ fn screenshots_of_the_demo_are_written_as_html_pages() {
 }
 
 /// The views the workbench guide shows, each with the keys that reach it:
-/// the runs list, the finished run's release among its models and its
-/// dataset's records.
-const GUIDE_SCREENS: [(&str, &[Key]); 4] = [
+/// the runs list, the tasks, every recorded trajectory, the finished run's
+/// release among its models and its dataset's records.
+const GUIDE_SCREENS: [(&str, &[Key]); 5] = [
     ("runs", &[Key::ch('1')]),
     ("tasks", &[Key::ch('t'), Key::ch('j'), Key::ch('j')]),
+    ("trajectories", &[Key::ch('y')]),
     ("models", &[Key::ch('G'), Key::ch('7'), Key::ch('j')]),
     ("datasets", &[Key::ch('G'), Key::ch('9')]),
 ];

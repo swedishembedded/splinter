@@ -151,8 +151,14 @@ In order; each is usable on its own and ends in its acceptance.
   `annotations:` and `admit:`; `splinter trajectories` over
   `splinter_sdk::trajectories`. Verified on recorded traces with the
   scripted worker and trainer (`splinter-factory/it/trajectory_refinement`,
-  `splinter/it/trajectories_cli`). What remains: the Trajectories view and
-  editor;
+  `splinter/it/trajectories_cli`). The Trajectories view is built:
+  `splinter_factory::trajectories::list` (every trial of the project's
+  committed, unsealed attempt stages with family, capabilities, agent,
+  model, status, verification, review, admitting datasets, interventions
+  and refinement state; `KEY=VALUE` filter before paging), `splinter
+  trajectories list`, and the workbench's `y` view paging it and opening
+  the conversation (app reducer and render specs, the guide's screen).
+  What remains: the message-level editor in the conversation viewer;
   the template-rendered record and per-token mask (a brain gap, in
   `api-only-brain.md`); the acceptance run on a served model and the
   worker.

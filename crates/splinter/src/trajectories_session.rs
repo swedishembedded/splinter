@@ -95,6 +95,17 @@ pub fn trajectories(
     let project = config.working_dir.as_path();
     let author = |given: Option<String>| given.unwrap_or_else(|| config.jobs.owner.clone());
     match command {
+        TrajectoriesCommand::List {
+            filter,
+            offset,
+            limit,
+        } => {
+            let loaded = splinter_sdk::project::Project::load(project).map_err(refused)?;
+            let filter: trajectories::TrajectoryFilter = filter.parse().map_err(refused)?;
+            let page = trajectories::Page::new(offset, limit).map_err(refused)?;
+            let listed = trajectories::list(config, &loaded, &filter, page)?;
+            emit(format, &Listed(listed));
+        }
         TrajectoriesCommand::Annotate {
             trial: args,
             messages: named,
@@ -221,6 +232,50 @@ fn named(value: impl Serialize) -> String {
 fn steps(messages: &[MessageId]) -> String {
     let steps: Vec<String> = messages.iter().map(|m| m.step.to_string()).collect();
     format!("step {}", steps.join(", "))
+}
+
+#[derive(Serialize)]
+#[serde(transparent)]
+struct Listed(trajectories::Paged<trajectories::TrajectoryRow>);
+
+impl Report for Listed {
+    fn human(&self) -> String {
+        let page = &self.0;
+        let mut out = String::new();
+        for row in &page.items {
+            let _ = writeln!(
+                out,
+                "{} {} {} {} {} review={} datasets={} refinement={}{}",
+                row.run.display(),
+                row.stage,
+                row.slot(),
+                row.verification,
+                row.trial.model.as_deref().unwrap_or("-"),
+                row.review.as_deref().unwrap_or("unreviewed"),
+                if row.datasets.is_empty() {
+                    "none".to_owned()
+                } else {
+                    row.datasets.join(",")
+                },
+                row.refinement.name(),
+                row.interventions
+                    .filter(|n| *n > 0)
+                    .map(|n| format!(" interventions={n}"))
+                    .unwrap_or_default()
+            );
+        }
+        let _ = writeln!(
+            out,
+            "{} to {} of {}{}",
+            page.offset,
+            page.offset + page.items.len() as u64,
+            page.total,
+            page.next
+                .map(|n| format!("; --offset {n} for more"))
+                .unwrap_or_default()
+        );
+        out
+    }
 }
 
 #[derive(Serialize)]

@@ -27,9 +27,12 @@
 //!   projection, with its validation and evidence class.
 //! - [`replay`] replays a derived trajectory and records the verifier's
 //!   verdict.
+//! - [`list`] lists every recorded trajectory of the project's runs,
+//!   filtered and paged: what the Trajectories view shows.
 
 use std::path::Path;
 
+pub use splinter_factory::query::{Page, Paged};
 pub use splinter_factory::refine::annotations::{Annotation, AnnotationEvent, Marking};
 pub use splinter_factory::refine::causal::{CausalFinding, CausalReport, FindingKind};
 pub use splinter_factory::refine::{
@@ -40,14 +43,45 @@ pub use splinter_factory::training::TokenCount;
 pub use splinter_factory::trajectories::{
     annotate, annotation_file, annotations, commit, message_ids, note, refinement_status,
     AnnotateRequest, CommitRequest, Committed, Preview, PreviewError, PreviewMessage,
-    PreviewRequest, PreviewSettings, RefineError, RefinementStatus, ReplayRequest, Replayed,
-    Subject, TokenCounts, TrajectoryAnnotations, TrialName, Validation, TEMPLATE_UNAVAILABLE,
+    PreviewRequest, PreviewSettings, RefineError, RefinementState, RefinementStatus, ReplayRequest,
+    Replayed, Subject, TokenCounts, TrajectoryAnnotations, TrajectoryFilter, TrajectoryRow,
+    TrialName, Validation, FILTER_KEYS, TEMPLATE_UNAVAILABLE,
 };
 
 use splinter_factory::recipe::ModelRef;
 use splinter_factory::resolve::Resolved;
 
+use crate::project::{discover, Project};
 use crate::{Config, Error};
+
+/// Every recorded trajectory of the runs of `project` (those under its run
+/// roots) that `filter` keeps, by `page`, read as `config` reads runs.
+///
+/// # Errors
+/// The annotation file does not read; a run's stages or trials do not.
+pub fn list(
+    config: &Config,
+    project: &Project,
+    filter: &TrajectoryFilter,
+    page: Page,
+) -> Result<Paged<TrajectoryRow>, Error> {
+    list_runs(config, &project.dir, &discover(project), filter, page)
+}
+
+/// [`list`] over the runs `runs` of the project in `project`.
+///
+/// # Errors
+/// As [`list`].
+pub fn list_runs(
+    config: &Config,
+    project: &Path,
+    runs: &[std::path::PathBuf],
+    filter: &TrajectoryFilter,
+    page: Page,
+) -> Result<Paged<TrajectoryRow>, Error> {
+    splinter_factory::trajectories::list(project, runs, &config.jobs.owner, filter, page)
+        .map_err(refused)
+}
 
 /// The derived trajectory `id` of `project`, checked to be what its
 /// identifier names.

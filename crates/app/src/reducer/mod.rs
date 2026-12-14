@@ -27,6 +27,7 @@ mod menu;
 mod mouse;
 mod next;
 mod tasks;
+mod trajectories;
 
 use std::collections::BTreeSet;
 use std::time::{Duration, Instant};
@@ -116,6 +117,11 @@ pub fn subscriptions(state: &State, model: &Model) -> BTreeSet<Subscription> {
         }
         View::Jobs => {
             wanted.insert(Subscription::Jobs);
+        }
+        View::Trajectories => {
+            wanted.insert(Subscription::Trajectories(
+                crate::project::trajectories::at(state),
+            ));
         }
         // A task is played where a run's interactive stage holds it, while
         // no controller runs that run.

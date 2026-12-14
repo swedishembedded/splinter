@@ -75,6 +75,9 @@ pub(super) fn run(
                 now + NOTICE_FOR,
             );
         }
+        Cmd::NextPage | Cmd::PrevPage if focus == Pane::Trajectories => {
+            super::trajectories::page(state, model, cmd == Cmd::NextPage, now);
+        }
         Cmd::NextPage | Cmd::PrevPage => page_records(state, model, cmd == Cmd::NextPage, now),
         Cmd::CycleSplit => {
             state.record_split = match state.record_split {
@@ -343,6 +346,9 @@ fn open(state: &mut State, model: &Model, now: Instant, effects: &mut Vec<Effect
         (Pane::Next, Some(RowId::Next(_))) => super::next::open(state, model, now, effects),
         (Pane::Capabilities | Pane::Evidence, _) => super::capabilities::open(state, model, now),
         (Pane::Attempts, Some(RowId::Attempt(..))) => state.focus = Pane::Live,
+        (Pane::Trajectories, Some(RowId::Trial(_))) => {
+            super::trajectories::open(state, model, now);
+        }
         (Pane::Tasks | Pane::TaskAttempts | Pane::Proposals, _) => {
             super::tasks::open(state, model, now, effects);
         }

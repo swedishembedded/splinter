@@ -36,7 +36,7 @@ use splinter_factory::resolve::resolve;
 use splinter_factory::run::{fork, verify, Factory, Services};
 use splinter_factory::trajectories::{
     self, annotate, commit, preview, replay, AnnotateRequest, CommitRequest, PreviewRequest,
-    PreviewSettings, ReplayRequest, Subject, TrialName,
+    PreviewSettings, RefinementState, ReplayRequest, Subject, TrajectoryFilter, TrialName,
 };
 
 use crate::factory_run::{resolved, run};
@@ -398,4 +398,62 @@ fn a_refined_trajectory_previews_as_the_build_writes_it_and_never_changes_the_or
     let admitted = p.build(ANNOTATED);
     assert_eq!(line_of(admitted.path()).unwrap(), verified.line);
     assert_eq!(std::fs::read(&trace_file).unwrap(), recorded);
+}
+
+/// Every recorded trajectory of the project's runs is listed with how it
+/// was verified, the datasets that admitted it and where its refinement
+/// stands; a filter keeps those whose fields match, and the listing pages.
+#[test]
+fn every_recorded_trajectory_is_listed_filtered_and_paged() {
+    let p = project();
+    let runs = [p.first.path().to_path_buf()];
+    let list = |filter: &str, page: Page| {
+        trajectories::list(
+            &p.repo.root,
+            &runs,
+            "test-host",
+            &filter.parse::<TrajectoryFilter>().unwrap(),
+            page,
+        )
+        .unwrap()
+    };
+    let all = list("", Page::default());
+    assert!(all.total > 1, "{all:#?}");
+    assert!(all
+        .items
+        .iter()
+        .all(|r| r.refinement == RefinementState::Original && r.verification == "passed"));
+    assert!(
+        all.items.iter().all(|r| r.datasets == ["sft"]),
+        "{:#?}",
+        all.items
+    );
+
+    p.annotate(4, Marking::ContextOnly);
+    // Every trial that recorded the annotated trace is that trajectory.
+    let drafted = list("refinement=draft", Page::default());
+    assert!(
+        drafted.items.iter().any(|r| r.slot() == SLOT),
+        "{drafted:#?}"
+    );
+    assert!(drafted
+        .items
+        .iter()
+        .all(|r| r.trial.task == "train/001-first"));
+    assert_eq!(
+        list("refinement=original", Page::default()).total,
+        all.total - drafted.total
+    );
+    assert_eq!(
+        list("task=train/ verification=passed", Page::default()).total,
+        all.total
+    );
+    assert_eq!(list("verification=failed", Page::default()).total, 0);
+
+    let first = list("", Page::new(0, 1).unwrap());
+    assert_eq!(
+        (first.items.len(), first.total, first.next),
+        (1, all.total, Some(1))
+    );
+    assert!("colour=blue".parse::<TrajectoryFilter>().is_err());
 }

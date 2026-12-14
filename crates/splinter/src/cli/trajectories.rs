@@ -92,6 +92,24 @@ pub struct SubjectArgs {
 /// `trajectories ...`.
 #[derive(Debug, Subcommand)]
 pub enum TrajectoriesCommand {
+    /// Every recorded trajectory of the project's runs, one per trial of a
+    /// committed attempt stage: task, family, capabilities, agent, model,
+    /// status, verification, review, the datasets that admitted it,
+    /// interventions and where its refinement stands.
+    List {
+        /// Keep those whose fields match: `KEY=VALUE` terms (task, family,
+        /// capability, agent, model, status, verification, review, dataset,
+        /// intervention, refinement), all of which must hold; a task ending
+        /// in `/` is a prefix.
+        #[arg(long, value_name = "TERMS", default_value = "")]
+        filter: String,
+        /// How many matching trajectories to skip.
+        #[arg(long, value_name = "N", default_value_t = 0)]
+        offset: u64,
+        /// How many to show.
+        #[arg(long, value_name = "N", default_value_t = splinter_sdk::query::DEFAULT_PAGE_SIZE)]
+        limit: u64,
+    },
     /// Set messages of a trial's trajectory to a disposition (supervise,
     /// context-only, omit, restore), appended to the project's annotation
     /// file (`annotations/messages.jsonl`); a later disposition supersedes an

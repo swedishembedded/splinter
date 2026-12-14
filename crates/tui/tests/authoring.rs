@@ -411,3 +411,73 @@ fn the_capabilities_view_shows_each_status_and_the_selected_ones_evidence() {
         );
     }
 }
+
+fn trajectories_project() -> Model {
+    use splinter_app::model::{RunId, TrajectoriesAt, TrajectoryPage, TrajectoryRow, TrialKey};
+    let row = |task: &str, verification: &str, refinement: &str| TrajectoryRow {
+        key: TrialKey {
+            run: RunId("runs/vim".into()),
+            stage: "attempts".into(),
+            task: task.into(),
+            slot: 0,
+            attempt: 0,
+        },
+        slot: format!("attempts/{task}/0"),
+        family: Some("edit".into()),
+        capabilities: vec!["vim".into()],
+        agent: "sven".into(),
+        model: Some("brain:Qwen/Qwen3-4B".into()),
+        status: "passed".into(),
+        verification: verification.into(),
+        review: Some("approved".into()),
+        datasets: vec!["sft".into()],
+        interventions: Some(1),
+        refinement: refinement.into(),
+        has_trace: true,
+    };
+    let mut model = Model::default();
+    model.trajectories.insert(
+        TrajectoriesAt::default(),
+        Slot::Ready(TrajectoryPage {
+            rows: vec![
+                row("train/a", "passed", "verified"),
+                row("train/b", "failed", "draft"),
+            ],
+            offset: 0,
+            total: 2,
+        }),
+    );
+    model
+}
+
+#[test]
+fn the_trajectories_view_lists_every_trajectory_with_where_its_page_lies() {
+    for (width, height) in [(50, 14), (100, 30), (180, 45)] {
+        let mut s = Screen::new(trajectories_project(), width, height);
+        s.event(Event::Key(Key::ch('y')));
+        assert_eq!(s.state.view(), View::Trajectories);
+        let text = s.text();
+        for shown in [
+            "Trajectories (2) 1-2 of 2",
+            "train/a#0.0",
+            "train/b#0.0",
+            "refinement",
+            "verified",
+            "draft",
+        ] {
+            assert!(text.contains(shown), "{width}x{height}: {shown}\n{text}");
+        }
+        // Columns go by priority as the terminal narrows.
+        assert_eq!(text.contains("runs/vim"), width >= 100, "{width}: {text}");
+        assert_eq!(text.contains("capability"), width >= 180, "{width}: {text}");
+        let (x, y) = s.find("train/b#0.0").unwrap();
+        assert!(
+            matches!(
+                s.hits.at(x, y),
+                Some(Hit::Row { pane: Pane::Trajectories, row: RowId::Trial(t) }) if t.task == "train/b"
+            ),
+            "{width}x{height}: {:?}",
+            s.hits.at(x, y)
+        );
+    }
+}

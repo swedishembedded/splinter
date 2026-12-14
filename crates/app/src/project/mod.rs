@@ -19,6 +19,7 @@ pub mod next;
 pub mod tables;
 pub mod tasks;
 pub mod training;
+pub mod trajectories;
 pub mod views;
 
 use std::cmp::Ordering;
@@ -211,6 +212,11 @@ pub fn fit(columns: &'static [Column], width: u16) -> Vec<(Column, u16)> {
 /// The filter `state` holds, parsed; a filter that no longer parses keeps
 /// everything.
 pub(crate) fn filter_of(pane: Pane, state: &PaneState) -> Option<Filter> {
+    // The SDK applies the Trajectories view's filter to the whole project
+    // before paging; its rows are already the ones it keeps.
+    if pane == Pane::Trajectories {
+        return None;
+    }
     let text = state.filter.as_deref()?;
     filter::parse(text, fields(pane)).ok()
 }
@@ -488,6 +494,11 @@ pub fn row_ids(state: &State, model: &Model, pane: Pane) -> Vec<RowId> {
         Pane::Models | Pane::Lineage => observation(state, model).map_or_else(Vec::new, |o| {
             tables::ids(&views::MODELS, &o.models, &state.pane(Pane::Models))
         }),
+        Pane::Trajectories => tables::ids(
+            &trajectories::TRAJECTORIES,
+            trajectories::rows(state, model),
+            &ps,
+        ),
         Pane::Jobs | Pane::Job => model.jobs.value().map_or_else(Vec::new, |jobs| {
             tables::ids(&views::JOBS, jobs, &state.pane(Pane::Jobs))
         }),
@@ -541,6 +552,11 @@ pub fn row_text(model: &Model, state: &State, row: &RowId) -> String {
             .map(Filterable::haystack)
             .unwrap_or_default(),
         RowId::Stage(key) | RowId::Slots(key, _) => key.clone(),
+        RowId::Trial(_) if state.view() == crate::ids::View::Trajectories => tables::text_of(
+            &trajectories::TRAJECTORIES,
+            trajectories::rows(state, model),
+            row,
+        ),
         RowId::Trial(_) if state.view() == crate::ids::View::Tasks => {
             tables::text_of(&tasks::ATTEMPTS, tasks::attempts(state, model), row)
         }

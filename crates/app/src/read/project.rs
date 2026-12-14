@@ -22,7 +22,7 @@ use splinter_sdk::query::{self, compute::Recorded};
 use splinter_sdk::store::jobs::JobRecord;
 use splinter_sdk::vocabulary::clock::parse_utc;
 use splinter_sdk::vocabulary::job::JobSpec;
-use splinter_sdk::{attempts, capabilities, lineage, Splinter};
+use splinter_sdk::{attempts, capabilities, lineage, trajectories, Splinter};
 
 use crate::model::{
     Arm, CapabilityRow, EvaluationRow, Evidence, Finding, JobRow, ModelKind, ModelRow, Observation,
@@ -65,6 +65,19 @@ pub trait ProjectServices: Send + Sync {
     /// # Errors
     /// It is not running, has no live session, or cannot be reached.
     fn follow(&self, run: &Path, name: &str) -> Result<attempts::Follower, String>;
+    /// A page of the recorded trajectories of the runs in `runs` that
+    /// `filter` keeps (`splinter trajectories list`).
+    ///
+    /// # Errors
+    /// The filter does not parse; the annotation file, a run's stages or
+    /// trials do not read.
+    fn trajectories(
+        &self,
+        runs: &[PathBuf],
+        filter: &str,
+        offset: u64,
+        limit: u64,
+    ) -> Result<trajectories::Paged<trajectories::TrajectoryRow>, String>;
 }
 
 /// The services of a [`Splinter`] handle, over the project in `project`.
@@ -123,6 +136,28 @@ impl ProjectServices for SdkServices {
 
     fn running(&self, runs: &[PathBuf]) -> Vec<attempts::RunningAttempt> {
         attempts::live_attempts(self.splinter.runtime().config(), runs)
+    }
+
+    fn trajectories(
+        &self,
+        runs: &[PathBuf],
+        filter: &str,
+        offset: u64,
+        limit: u64,
+    ) -> Result<trajectories::Paged<trajectories::TrajectoryRow>, String> {
+        let filter: trajectories::TrajectoryFilter = filter
+            .parse()
+            .map_err(|e: splinter_sdk::query::QueryError| clean_line(&e.to_string()))?;
+        let page =
+            trajectories::Page::new(offset, limit).map_err(|e| clean_line(&e.to_string()))?;
+        trajectories::list_runs(
+            self.splinter.runtime().config(),
+            &self.project,
+            runs,
+            &filter,
+            page,
+        )
+        .map_err(|e| clean_line(&e.to_string()))
     }
 
     fn follow(&self, run: &Path, name: &str) -> Result<attempts::Follower, String> {

@@ -126,6 +126,17 @@ fn a_trajectory_is_refined_previewed_and_committed_from_the_command_line() {
     let (code, annotated) = annotate(&step, "context-only");
     assert_eq!(code, 0, "{annotated}");
     assert_eq!(annotated["effective"].as_object().unwrap().len(), 1);
+    // Listed across the project's runs as a draft.
+    let (code, drafts) = run(&["trajectories", "list", "--filter", "refinement=draft"]);
+    assert_eq!(code, 0, "{drafts}");
+    assert!(
+        drafts["items"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|r| r["stage"] == "local" && r["refinement"] == "draft"),
+        "{drafts}"
+    );
 
     let preview = |subject: &[&str]| {
         run(&[

@@ -291,6 +291,7 @@ fn every_view_of_a_large_project_draws_within_its_budget() {
         (View::Trials, Key::ch('2')),
         (View::Conversation, Key::ch('3')),
         (View::Training, Key::ch('5')),
+        (View::Trajectories, Key::ch('y')),
     ] {
         reduce(
             &mut state,

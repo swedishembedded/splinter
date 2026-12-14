@@ -181,6 +181,12 @@ pub const BINDINGS: &[Binding] = &[
         "Attempts running now across runs: follow one live, attach, correct",
     ),
     b(
+        &[Key::ch('y')],
+        Cmd::View(View::Trajectories),
+        "Views",
+        "Every recorded trajectory across runs, filtered and paged: open one in the conversation",
+    ),
+    b(
         &[Key::ch('t')],
         Cmd::View(View::Tasks),
         "Views",
@@ -310,13 +316,13 @@ pub const BINDINGS: &[Binding] = &[
         &[Key::ch(']')],
         Cmd::NextPage,
         "Inspect",
-        "Records: the next page",
+        "Records or trajectories: the next page",
     ),
     b(
         &[Key::ch('[')],
         Cmd::PrevPage,
         "Inspect",
-        "Records: the previous page",
+        "Records or trajectories: the previous page",
     ),
     b(
         &[Key::ch('v')],
