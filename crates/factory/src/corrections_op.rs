@@ -40,7 +40,7 @@ use splinter_data::observed::{corrections, decided_steps, state_reason, ReasonRe
 
 use crate::execute::{Call, Execute, Outcome};
 use crate::registry::{params, Contract, OperationSpec};
-use crate::session_files::{bound_files, read_session, session_files};
+use crate::session_files::{bound_files, read_session, secrets, session_files};
 
 /// The operation's name.
 pub const CORRECTIONS: &str = "sessions.corrections";
@@ -52,10 +52,15 @@ const REASONS_FILE: &str = "output.json";
 /// The most characters of one tool result shown to the writer.
 const RESULT_CHARS: usize = 2000;
 
-/// `sessions.corrections`' parameters: none.
+/// `sessions.corrections`' parameters.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
-pub struct CorrectionsParams {}
+pub struct CorrectionsParams {
+    /// Remove the secrets recognised in the sessions before they are read,
+    /// as the `dataset.sessions` stage that takes the reasons does.
+    #[serde(default)]
+    pub redact: bool,
+}
 
 /// The `sessions.corrections` operation.
 pub struct Corrections;
@@ -64,7 +69,7 @@ impl OperationSpec for Corrections {
     fn descriptor(&self) -> OperationDescriptor {
         Contract {
             name: CORRECTIONS,
-            revision: 2,
+            revision: 3,
             summary: "the corrections of recorded sessions whose answer acted on what the agent \
                       saw, for a writer of the reasons",
             inputs: vec![Port::new("sessions", ArtifactKind::Files)],
@@ -86,17 +91,19 @@ impl OperationSpec for Corrections {
 
 impl Execute for Corrections {
     fn implementation(&self) -> String {
-        format!("{CORRECTIONS} 2")
+        format!("{CORRECTIONS} 3")
     }
 
     fn execute(&self, call: &Call<'_>) -> Result<Outcome, String> {
+        let secrets = secrets(params::<CorrectionsParams>(call.params)?.redact);
         let root = call.inputs["sessions"]
             .first()
             .ok_or("no sessions are bound")?;
         let mut items = Vec::new();
         for (name, file) in session_files(root)? {
             // A file that is not read as a session is `dataset.sessions`' to list.
-            let Ok(session) = read_session(&file).map_err(|e| format!("{name}: {e}"))? else {
+            let Ok(session) = read_session(&file, secrets).map_err(|e| format!("{name}: {e}"))?
+            else {
                 continue;
             };
             for correction in corrections(&session) {

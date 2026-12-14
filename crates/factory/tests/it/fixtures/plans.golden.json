@@ -1423,6 +1423,11 @@
                 "null"
               ]
             },
+            "redact": {
+              "default": false,
+              "description": "Remove the secrets recognised in the sessions before anything is made\nof them ([`splinter_knowledge::redact`]). Off unless asked for: the\nfilter recognises shapes, and takes ordinary words about a password\nfor one.",
+              "type": "boolean"
+            },
             "seed": {
               "description": "The seed of the project hash that puts a session on its side.",
               "format": "uint64",
@@ -1469,7 +1474,7 @@
           "type": "object"
         },
         "reproducibility": "seeded",
-        "revision": 4,
+        "revision": 5,
         "schema": "splinter.operation/1",
         "summary": "a developer's recorded sven sessions as supervised records of the agent's good actions, one side of them"
       },
@@ -3020,17 +3025,24 @@
         "parameters": {
           "$schema": "https://json-schema.org/draft/2020-12/schema",
           "additionalProperties": false,
-          "description": "`sessions.corrections`' parameters: none.",
+          "description": "`sessions.corrections`' parameters.",
+          "properties": {
+            "redact": {
+              "default": false,
+              "description": "Remove the secrets recognised in the sessions before they are read,\nas the `dataset.sessions` stage that takes the reasons does.",
+              "type": "boolean"
+            }
+          },
           "title": "CorrectionsParams",
           "type": "object"
         },
         "reproducibility": "deterministic",
-        "revision": 2,
+        "revision": 3,
         "schema": "splinter.operation/1",
         "summary": "the corrections of recorded sessions whose answer acted on what the agent saw, for a writer of the reasons"
       },
       "traits": {
-        "computes": "sessions.corrections 2",
+        "computes": "sessions.corrections 3",
         "may_halt": false,
         "sends_document_text": false
       }

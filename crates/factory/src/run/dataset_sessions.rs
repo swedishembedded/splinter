@@ -11,8 +11,8 @@
 //!
 //! Every `*.json` under the stage's input (a recipe input bound to sven's
 //! session store or a copy of it, or another stage's product) is read as a
-//! session: validated and redacted by the one reader of sessions
-//! ([`splinter_knowledge::capture::redact_session`]); a file that is not a
+//! session: validated by the one reader of sessions, its recognised secrets
+//! removed with `redact: true` ([`crate::session_files`]); a file that is not a
 //! session is left out and listed. A session is put on its side by its
 //! project and start ([`splinter_data::observed::side`]); only the stage's
 //! side is read further. Each stretch between compactions
@@ -65,7 +65,7 @@ use crate::ops::{SessionControl, SessionCorrections, SessionSide, SessionsDatase
 use crate::plan::PlannedStage;
 use crate::recipe::ModelRef;
 use crate::resolve::StageCheck;
-use crate::session_files::{read_session, session_files, Unread};
+use crate::session_files::{read_session, secrets, session_files, Unread};
 use crate::view::DATASET_FILE;
 
 /// The share of the room a cut leaves unused, in percent, for the error of a
@@ -160,7 +160,7 @@ pub(crate) fn identity(
         "sessions": digest, "target": r.target, "side": p.side,
         "development_percent": p.development_percent, "exam_percent": p.exam_percent,
         "development_from": p.development_from, "exam_from": p.exam_from, "validation": p.validation,
-        "control": p.control, "corrections": p.corrections,
+        "control": p.control, "corrections": p.corrections, "redact": p.redact,
         "validation_records": p.validation_records,
     });
     if let Some(reasons) = reasons {
@@ -411,7 +411,9 @@ fn read_sessions(
     let mut read = Read::default();
     for (name, file) in session_files(root)? {
         read.files += 1;
-        let session = match read_session(&file).map_err(|e| format!("{name}: {e}"))? {
+        let session = match read_session(&file, secrets(params.redact))
+            .map_err(|e| format!("{name}: {e}"))?
+        {
             Ok(session) => session,
             Err(unread) => {
                 let (reason, detail) = match unread {

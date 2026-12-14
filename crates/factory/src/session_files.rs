@@ -8,8 +8,9 @@
 
 //! A sessions input as every stage that reads one sees it: which files it
 //! holds ([`session_files`]) and each file as a session ([`read_session`]),
-//! validated and redacted by the one reader of sessions
-//! ([`splinter_knowledge::capture::redact_session`]) and completed from the
+//! validated by the one reader of sessions
+//! ([`splinter_knowledge::capture::read_session`]), its recognised secrets
+//! removed when the stage asks (`redact: true`), and completed from the
 //! request log beside it. Two stages that read the same input name the same
 //! step of the same session alike only because they read it here.
 
@@ -17,7 +18,7 @@ use std::path::{Path, PathBuf};
 
 use atif::Trajectory;
 use splinter_core::factory::items::ITEMS_FILE;
-use splinter_knowledge::capture::redact_session;
+use splinter_knowledge::capture::Secrets;
 
 /// Why a file of a sessions input is not read as a session.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -29,14 +30,25 @@ pub enum Unread {
     RequestLogUnreadable(String),
 }
 
-/// The session in `file`, secrets removed, with what its request log says
-/// the model was shown.
+/// What a stage does with the secrets it recognises in a session, from its
+/// `redact` parameter.
+#[must_use]
+pub fn secrets(redact: bool) -> Secrets {
+    if redact {
+        Secrets::Removed
+    } else {
+        Secrets::Kept
+    }
+}
+
+/// The session in `file`, with what its request log says the model was
+/// shown.
 ///
 /// # Errors
 /// The file cannot be read at all.
-pub fn read_session(file: &Path) -> std::io::Result<Result<Trajectory, Unread>> {
+pub fn read_session(file: &Path, secrets: Secrets) -> std::io::Result<Result<Trajectory, Unread>> {
     let bytes = std::fs::read(file)?;
-    let mut session = match redact_session(&bytes) {
+    let mut session = match splinter_knowledge::capture::read_session(&bytes, secrets) {
         Ok(session) => session.trajectory,
         Err(refusal) => return Ok(Err(Unread::NotASession(refusal.to_string()))),
     };

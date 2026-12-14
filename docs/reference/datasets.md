@@ -172,7 +172,7 @@ shows what the trainer reads before a device is claimed.
 ### dataset.sessions
 
 `dataset.sessions` reads every `*.json` of its `sessions` input (sven's session store, or a copy of it, bound with
-`--input sessions=DIR`) as a recorded session, validated and redacted as `session add` reads one; a file that is not a
+`--input sessions=DIR`) as a recorded session, validated as `session add` validates one; a file that is not a
 session is left out and counted as `not_a_session`. A session is put on a side by its project and start, exactly as
 `experiences ingest-sessions` puts it (see Learn from your own agent sessions), and only the stage's `side` is read:
 the others are counted as `other_side`. Each stretch between compactions is an experience of an observed task whose
@@ -198,6 +198,11 @@ there. A log that cannot be read leaves its session out as `request_log_unreadab
   record (a cycle drawn by `seed`, so none stays in its own conversation) and the turns after it are dropped; the
   validation records stay real. The same actions are learned, none where it was taken, so what training on the real
   records gains over the control on the validation records is what the conversations taught, not the actions' form.
+- `redact: true`: the secrets recognised in the sessions are removed before anything is made of them, as `session add`
+  removes them (private key blocks, values assigned to secret names, tokens known by their shape). It is off unless
+  asked for: the filter recognises shapes, so ordinary words have one too ("the password is the name reversed" loses
+  "the"), and a session is otherwise learned as it was said. Turn it on for sessions that may hold a credential; a
+  `sessions.corrections` stage over the same sessions takes the same parameter.
 - `corrections: counterfactual`: the dataset holds only the corrections that worked, each written as what should have
   happened: what came before the request as context (never supervised), the request, and what the agent did once
   corrected, with neither the attempt the person refused nor their correction. Nobody verified a session, so a

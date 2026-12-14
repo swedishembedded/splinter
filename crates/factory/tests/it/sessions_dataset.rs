@@ -659,6 +659,37 @@ fn a_written_reason_is_the_words_of_its_action_and_a_refused_one_is_listed() {
 }
 
 #[test]
+fn a_session_is_learned_as_it_was_said_unless_secrets_are_asked_to_be_removed() {
+    let repo = repo();
+    // Ordinary words about a password are not a secret, and a filter that
+    // takes them for one removes the lesson: nothing is removed unless asked.
+    repo.write(
+        "sessions/g.json",
+        &session(
+            "g",
+            "2026-11-05T10:00:00Z",
+            vec![
+                person(
+                    1,
+                    "For these files the password is the name reversed. Open the vault.",
+                ),
+                say(2, "Opened with the name reversed."),
+            ],
+        ),
+    );
+    let said = |recipe: &str| -> String {
+        let dir = run(&repo, recipe);
+        std::fs::read_to_string(dir.path().join("train/train.jsonl")).unwrap()
+    };
+    let kept = said(&recipe(""));
+    assert!(kept.contains("the password is the name reversed"));
+    assert!(!kept.contains("[REDACTED"));
+    let removed = said(&recipe(", redact: true"));
+    assert!(removed.contains("the password is [REDACTED:credential]"));
+    assert!(!removed.contains("the password is the name reversed"));
+}
+
+#[test]
 fn a_request_log_beside_a_session_says_what_the_model_was_shown() {
     let repo = repo();
     // sven's trace of a session holds neither the system prompt nor the tools

@@ -20,7 +20,7 @@ a line budget and checks that every path it names exists.
 - Dependencies, images and downloads are pinned (version plus checksum or digest); TLS is always verified; nothing unpinned is piped to a shell.
 - Production is never a test target: only read-only, non-disruptive checks there; it changes only through the repository that configures it.
 - A security finding is fixed in the same change or recorded in this repository's ledger, never left silently.
-- Sessions, experience and datasets may hold secrets or customer data: scrub before anything becomes training material; a release never carries them.
+- Sessions, experience and datasets may hold secrets or customer data: a release never carries them. Removing recognised secrets is an explicit option of what reads them (`redact: true` on the session stages), off unless asked for; turn it on for material that may hold a credential.
 
 ## Repository scope
 

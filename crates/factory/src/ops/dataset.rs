@@ -172,6 +172,12 @@ pub struct SessionsDatasetParams {
     /// not given.
     #[serde(default)]
     pub corrections: Option<SessionCorrections>,
+    /// Remove the secrets recognised in the sessions before anything is made
+    /// of them ([`splinter_knowledge::redact`]). Off unless asked for: the
+    /// filter recognises shapes, and takes ordinary words about a password
+    /// for one.
+    #[serde(default)]
+    pub redact: bool,
 }
 
 fn sft() -> String {

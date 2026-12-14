@@ -559,7 +559,7 @@ pub(crate) fn register(registry: Registry) -> Registry {
         .with(Builtin::<SessionsDatasetParams> {
             contract: || Contract {
                 name: names::SESSIONS_DATASET,
-                revision: 4,
+                revision: 5,
                 summary:
                     "a developer's recorded sven sessions as supervised records of the agent's \
                     good actions, one side of them",

@@ -119,6 +119,22 @@ pub struct RedactedSession {
 /// session its own way removes secrets exactly as a captured one has them
 /// removed.
 pub fn redact_session(bytes: &[u8]) -> Result<RedactedSession, SessionRefusal> {
+    read_session(bytes, Secrets::Removed)
+}
+
+/// What a reader of a session does with the secrets it recognises.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Secrets {
+    /// Left as written: the filter recognises shapes, and ordinary words
+    /// about a password have the shape of one.
+    Kept,
+    /// Replaced ([`crate::redact::redact`]).
+    Removed,
+}
+
+/// Reads the ATIF trajectory `bytes` as [`redact_session`] does, its secrets
+/// removed or kept as `secrets` says; kept, it lists no redaction.
+pub fn read_session(bytes: &[u8], secrets: Secrets) -> Result<RedactedSession, SessionRefusal> {
     let document: Value =
         serde_json::from_slice(bytes).map_err(|e| SessionRefusal::NotATrajectory(e.to_string()))?;
     if let Some(path) = unknown_key(&document) {
@@ -131,6 +147,13 @@ pub fn redact_session(bytes: &[u8]) -> Result<RedactedSession, SessionRefusal> {
     })?;
     if !raw.steps.iter().any(|s| s.source == StepOrigin::User) {
         return Err(SessionRefusal::NoUserStep);
+    }
+    if secrets == Secrets::Kept {
+        return Ok(RedactedSession {
+            trajectory: raw,
+            redactions: Vec::new(),
+            source_sha256: Digest::sha256_of(bytes),
+        });
     }
     let mut value = serde_json::to_value(&raw).map_err(SessionRefusal::Write)?;
     let mut found = Found::default();
