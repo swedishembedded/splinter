@@ -33,7 +33,7 @@ use splinter_data::RecordBody;
 
 use super::{io, stage_error, RunError};
 use crate::hint::brief_item;
-use crate::view::trials_of;
+use crate::view::read_trials;
 
 /// Where a stage keeps the kept conversations it continues, below its
 /// pinned files.
@@ -93,7 +93,8 @@ pub(crate) fn continuations(
     files: &Path,
 ) -> Result<BTreeMap<String, Continuation>, RunError> {
     let mut last_failed = BTreeMap::new();
-    for trial in trials_of(from)? {
+    for trial in read_trials(from)? {
+        let trial = trial?;
         if !trial.verified_success() && trial.trace.is_some() {
             last_failed.insert(trial.task.clone(), trial);
         }

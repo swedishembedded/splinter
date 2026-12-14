@@ -32,7 +32,7 @@ use super::{
 };
 use crate::ops::{Continued, Control, Supervise};
 use crate::plan::PlannedStage;
-use crate::view::{trials_of, DATASET_FILE};
+use crate::view::{read_trials, DATASET_FILE};
 
 /// A trial's record, the actions it supervises, their tools and the calls
 /// answered with an error.
@@ -139,7 +139,8 @@ pub(super) fn produce(
     let mut solved_alone: BTreeSet<String> = BTreeSet::new();
     for source in &dataset.solved_alone {
         sources.push(factory.product(source)?.1.digest());
-        for trial in trials_of(&factory.view(source))? {
+        for trial in read_trials(&factory.view(source))? {
+            let trial = trial?;
             if trial.verified_success() {
                 solved_alone.insert(trial.task);
             }
@@ -149,7 +150,8 @@ pub(super) fn produce(
     for source in &dataset.sources {
         sources.push(factory.product(source)?.1.digest());
         let view = factory.view(source);
-        for trial in trials_of(&view)? {
+        for trial in read_trials(&view)? {
+            let trial = trial?;
             raw += 1;
             let exclude = |reason: String, detail: String| Excluded {
                 pass: source.clone(),

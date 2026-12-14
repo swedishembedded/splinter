@@ -27,8 +27,8 @@ use splinter_core::factory::operation::{ArtifactKind, OperationDescriptor, Port,
 use crate::execute::{Call, Execute, Outcome};
 use crate::online::frontier::Posterior;
 use crate::registry::{params, Contract, OperationSpec};
+use crate::view::read_trials;
 use crate::view::tasks_of;
-use crate::view::trials_of;
 
 /// The operation's name.
 pub const SELECT: &str = "tasks.select";
@@ -120,7 +120,8 @@ impl Execute for Select {
         let collection = tasks_of(tasks).map_err(|e| e.to_string())?;
         let mut evidence: BTreeMap<String, Posterior> = BTreeMap::new();
         for view in &call.inputs["attempts"] {
-            for trial in trials_of(view).map_err(|e| e.to_string())? {
+            for trial in read_trials(view).map_err(|e| e.to_string())? {
+                let trial = trial.map_err(|e| e.to_string())?;
                 let posterior = evidence.entry(trial.task.clone()).or_default();
                 if trial.verified_success() {
                     posterior.passes += 1.0;

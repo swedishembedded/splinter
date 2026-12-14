@@ -45,7 +45,7 @@ use splinter_core::factory::operation::{ArtifactKind, OperationDescriptor, Port,
 
 use crate::execute::{write_json, Call, Execute, Outcome};
 use crate::registry::{params, Contract, OperationSpec};
-use crate::view::trials_of;
+use crate::view::read_trials;
 
 /// The operation that makes reproduce tasks of proposed outcomes.
 pub const REPRODUCE: &str = "practice.reproduce";
@@ -395,7 +395,8 @@ impl Execute for Describe {
             .ok_or("reproduce is not bound")?;
         let mut reached = BTreeSet::new();
         for view in &call.inputs["attempts"] {
-            for trial in trials_of(view).map_err(|e| e.to_string())? {
+            for trial in read_trials(view).map_err(|e| e.to_string())? {
+                let trial = trial.map_err(|e| e.to_string())?;
                 if trial.verified_success() {
                     reached.insert(trial.task.clone());
                 }

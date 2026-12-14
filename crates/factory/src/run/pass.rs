@@ -16,7 +16,7 @@ use super::{stage_error, Factory, RunError};
 use crate::ops::{AttemptParams, Hint};
 use crate::plan::PlannedStage;
 use crate::recipe::ModelRef;
-use crate::view::trials_of;
+use crate::view::{read_trials, trials_of};
 
 /// Which tasks a pass takes.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize)]
@@ -251,7 +251,8 @@ pub(crate) fn select<'t>(
         let mut solved = BTreeSet::new();
         for upstream in stages {
             factory.product(upstream)?;
-            for trial in trials_of(&factory.view(upstream))? {
+            for trial in read_trials(&factory.view(upstream))? {
+                let trial = trial?;
                 if trial.verified_success() {
                     solved.insert(trial.task);
                 }

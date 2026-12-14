@@ -32,8 +32,8 @@ use splinter_core::factory::operation::{ArtifactKind, OperationDescriptor, Port,
 use crate::execute::{Call, Execute, Outcome};
 use crate::registry::{params, Contract, OperationSpec};
 use crate::tree::link_tree;
+use crate::view::read_trials;
 use crate::view::tasks_of;
-use crate::view::trials_of;
 
 /// The operation's name.
 pub const RLVR: &str = "dataset.rlvr";
@@ -127,7 +127,8 @@ impl Execute for Rlvr {
         let collection = tasks_of(tasks).map_err(|e| e.to_string())?;
         let mut counts: BTreeMap<String, (u32, u32)> = BTreeMap::new();
         for view in &call.inputs["attempts"] {
-            for trial in trials_of(view).map_err(|e| e.to_string())? {
+            for trial in read_trials(view).map_err(|e| e.to_string())? {
+                let trial = trial.map_err(|e| e.to_string())?;
                 // An attempt the infrastructure decided says nothing of the
                 // policy.
                 if !trial.grade.counted {

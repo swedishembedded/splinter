@@ -6,11 +6,13 @@
 // expertise in reproducible machine-learning data factories, you can procure
 // our services by sending an email to info@swedishembedded.com.
 
-//! Reading a committed stage's view: the trials of an attempt stage, the
-//! tasks a pin took, a dataset's description and how many records a file
-//! holds. An operation reads the products bound to it through these, never
+//! Reading a committed stage's view: the trials of an attempt stage (whole,
+//! or streamed a line at a time), the tasks a pin took, a dataset's
+//! description and how many records a file holds, and a path confined to
+//! the run. An operation reads the products bound to it through these, never
 //! through the controller that made them.
 
+use std::io::BufRead as _;
 use std::path::{Path, PathBuf};
 
 use serde::de::DeserializeOwned;
@@ -44,17 +46,51 @@ fn read_error(path: &Path) -> impl Fn(String) -> ReadError + '_ {
     }
 }
 
-/// The trials of the attempt stage whose view is `view`.
+/// The trials of the attempt stage whose view is `view`, all at once.
 ///
 /// # Errors
 /// The file is missing or a line is not a trial.
 pub fn trials_of(view: &Path) -> Result<Vec<TrialResult>, ReadError> {
+    read_trials(view)?.collect()
+}
+
+/// The trials of the attempt stage whose view is `view`, read one line at a
+/// time, so a reader that filters or pages them holds one trial at a time.
+///
+/// # Errors
+/// The file cannot be opened; each item, a line that cannot be read or is
+/// not a trial.
+pub fn read_trials(view: &Path) -> Result<Trials, ReadError> {
     let path = view.join(TRIALS_FILE);
-    let text = std::fs::read_to_string(&path).map_err(|e| read_error(&path)(e.to_string()))?;
-    text.lines()
-        .filter(|l| !l.trim().is_empty())
-        .map(|l| serde_json::from_str(l).map_err(|e| read_error(&path)(e.to_string())))
-        .collect()
+    let file = std::fs::File::open(&path).map_err(|e| read_error(&path)(e.to_string()))?;
+    Ok(Trials {
+        lines: std::io::BufReader::new(file).lines(),
+        path,
+    })
+}
+
+/// The trials of an attempt stage's view, line by line ([`read_trials`]).
+pub struct Trials {
+    lines: std::io::Lines<std::io::BufReader<std::fs::File>>,
+    path: PathBuf,
+}
+
+impl Iterator for Trials {
+    type Item = Result<TrialResult, ReadError>;
+
+    fn next(&mut self) -> Option<Self::Item> {
+        loop {
+            let line = match self.lines.next()? {
+                Ok(line) => line,
+                Err(e) => return Some(Err(read_error(&self.path)(e.to_string()))),
+            };
+            if !line.trim().is_empty() {
+                return Some(
+                    serde_json::from_str(&line).map_err(|e| read_error(&self.path)(e.to_string())),
+                );
+            }
+        }
+    }
 }
 
 /// The tasks the `tasks.pin` stage whose view is `view` took.
