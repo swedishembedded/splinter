@@ -18,7 +18,7 @@ use splinter_app::document::DocumentKind;
 use splinter_app::form::Purpose;
 use splinter_app::ids::{Pane, RowId, View};
 use splinter_app::input::Key;
-use splinter_app::model::{Inventory, Model, Overview};
+use splinter_app::model::{AttemptRow, Inventory, LiveState, Model, Overview};
 use splinter_app::state::Mode;
 use splinter_app::value::{Reading, Slot};
 use splinter_app::{Effect, Event, Subscription};
@@ -74,6 +74,7 @@ fn an_empty_project_opens_on_what_can_be_done_next() {
             "capabilities",
             "tasks",
             "review",
+            "attempts",
             "configuration",
             "create-task",
             "import-tasks",
@@ -156,4 +157,68 @@ fn the_overview_leads_to_the_tasks_and_a_read_only_session_takes_no_next_step() 
     );
     open(&mut s, "tasks");
     assert_eq!(s.state.view(), View::Tasks);
+}
+
+fn attempt(name: &str, state: LiveState, reason: Option<&str>) -> AttemptRow {
+    AttemptRow {
+        run: crate::fixture::run_id(),
+        name: name.into(),
+        stage: "attempts".into(),
+        task: name.into(),
+        state,
+        reason: reason.map(str::to_owned),
+        agent: None,
+        model: None,
+        environment: None,
+        elapsed: Reading::Unmeasured,
+        session_id: None,
+        endpoint: None,
+    }
+}
+
+#[test]
+fn the_overview_counts_the_attempts_running_now_and_leads_to_them() {
+    let mut model = empty_project();
+    model.attempts = Slot::Ready(Vec::new());
+    let mut s = Session::new(model);
+    s.state.read_only = false;
+    assert!(s.subscribed().contains(&Subscription::Attempts));
+    let line = |s: &Session| {
+        splinter_app::project::next::rows(&s.state, &s.model)
+            .into_iter()
+            .find(|r| r.id == "attempts")
+            .unwrap()
+    };
+    assert!(line(&s).state.contains("none running"), "{:?}", line(&s));
+
+    s.model.attempts = Slot::Ready(vec![
+        attempt("attempts/a#0.0", LiveState::Running, None),
+        attempt("attempts/b#0.0", LiveState::Idle, None),
+        attempt(
+            "attempts/c#0.0",
+            LiveState::Gone,
+            Some("the socket is gone"),
+        ),
+        attempt(
+            "attempts/d#0.0",
+            LiveState::Unavailable,
+            Some("another agent"),
+        ),
+    ]);
+    let said = line(&s).state;
+    for part in [
+        "4 running",
+        "2 live",
+        "1 gone (the socket is gone)",
+        "1 no live view (another agent)",
+        "A shows them",
+    ] {
+        assert!(said.contains(part), "{part}: {said}");
+    }
+
+    s.model.attempts = Slot::Failed("no machine configuration".into());
+    assert!(line(&s).state.contains("no machine configuration"));
+
+    open(&mut s, "attempts");
+    assert_eq!(s.state.view(), View::Attempts);
 }

@@ -38,6 +38,7 @@ fn row(name: &str, state: LiveState, reason: Option<&str>) -> AttemptRow {
         environment: Some("proot".into()),
         elapsed: Reading::Measured(75.0),
         session_id: Some("s-1".into()),
+        endpoint: None,
     }
 }
 

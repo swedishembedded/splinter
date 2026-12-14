@@ -97,6 +97,7 @@ pub fn subscriptions(state: &State, model: &Model) -> BTreeSet<Subscription> {
             wanted.insert(Subscription::Overview);
             wanted.insert(Subscription::Inventory);
             wanted.insert(Subscription::Capabilities);
+            wanted.insert(Subscription::Attempts);
         }
         View::Capabilities => {
             wanted.insert(Subscription::Capabilities);

@@ -19,7 +19,7 @@ use super::tables::Spec;
 use super::{col, flex};
 use crate::filter::{Field, FieldKind};
 use crate::ids::{Pane, RowId};
-use crate::model::Model;
+use crate::model::{AttemptRow, LiveState, Model};
 use crate::state::State;
 use crate::value::{Reading, Slot};
 
@@ -101,6 +101,54 @@ fn waiting(inventory: &crate::model::Inventory) -> String {
     }
 }
 
+/// `what` of the attempts in `state` with their distinct reasons, as a
+/// clause; nothing when there are none.
+fn clause(attempts: &[AttemptRow], what: &str, state: LiveState) -> Option<String> {
+    let of: Vec<&AttemptRow> = attempts.iter().filter(|a| a.state == state).collect();
+    if of.is_empty() {
+        return None;
+    }
+    let mut reasons: Vec<&str> = of.iter().filter_map(|a| a.reason.as_deref()).collect();
+    reasons.sort_unstable();
+    reasons.dedup();
+    Some(if reasons.is_empty() {
+        format!("{} {what}", of.len())
+    } else {
+        format!("{} {what} ({})", of.len(), reasons.join("; "))
+    })
+}
+
+/// The overview's line of the attempts running now: how many, how many
+/// can be followed, and the ones gone or without a live view, each with why.
+fn running(attempts: &[AttemptRow]) -> NextRow {
+    if attempts.is_empty() {
+        return row(
+            "attempts",
+            "Running attempts",
+            "none running (A shows them)".into(),
+            Tone::Dim,
+        );
+    }
+    let followable = attempts.iter().filter(|a| a.state.reachable()).count();
+    let mut parts = vec![format!("{followable} live")];
+    parts.extend(clause(attempts, "gone", LiveState::Gone));
+    parts.extend(clause(attempts, "no live view", LiveState::Unavailable));
+    row(
+        "attempts",
+        "Running attempts",
+        format!(
+            "{} running: {} (A shows them)",
+            attempts.len(),
+            parts.join(", ")
+        ),
+        if attempts.iter().any(|a| a.state == LiveState::Gone) {
+            Tone::Warn
+        } else {
+            Tone::Accent
+        },
+    )
+}
+
 /// The overview's project lines.
 #[must_use]
 pub fn rows(state: &State, model: &Model) -> Vec<NextRow> {
@@ -149,6 +197,16 @@ pub fn rows(state: &State, model: &Model) -> Vec<NextRow> {
             Tone::Missing,
         ),
     };
+    let attempts = match &model.attempts {
+        Slot::Pending => row(
+            "attempts",
+            "Running attempts",
+            PENDING.into(),
+            Tone::Missing,
+        ),
+        Slot::Failed(why) => row("attempts", "Running attempts", why.clone(), Tone::Missing),
+        Slot::Ready(a) | Slot::Stale(a, _) => running(a),
+    };
     let capabilities = match &model.capabilities {
         Slot::Pending => row(
             "capabilities",
@@ -183,6 +241,7 @@ pub fn rows(state: &State, model: &Model) -> Vec<NextRow> {
         capabilities,
         tasks,
         review,
+        attempts,
         row(
             "configuration",
             "Configuration",

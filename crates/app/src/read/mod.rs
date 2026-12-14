@@ -163,15 +163,18 @@ pub trait ProjectSource: Send + Sync {
     /// No machine configuration is at hand to judge them, or the project
     /// cannot be read.
     fn capabilities(&self) -> Result<Vec<CapabilityRow>, String>;
-    /// The attempts running now across the project's runs.
+    /// The attempts running now across the project's runs: a run read
+    /// through its status endpoint is asked there.
     ///
     /// # Errors
-    /// No machine configuration is at hand, or the project cannot be listed.
+    /// No machine configuration is at hand for a run read from its files,
+    /// an endpoint does not answer, or the project cannot be listed.
     fn attempts(&self) -> Result<Vec<AttemptRow>, String>;
     /// A running attempt's session as far as followed (from the first read).
     ///
     /// # Errors
-    /// No machine configuration, a run not the project's, or why it is gone.
+    /// No machine configuration (for a run read from its files), a run not
+    /// the project's, or why it is gone.
     fn live(&self, key: &LiveKey) -> Result<LiveView, String>;
 }
 
@@ -248,33 +251,6 @@ impl RunDirectories {
     pub fn on_host(mut self, host: &str) -> Self {
         host.clone_into(&mut self.host);
         self
-    }
-
-    /// The endpoint the run `id` in `dir` is read through: its controller
-    /// runs on another host and it records an endpoint that serves it.
-    fn endpoint(&self, id: &RunId, dir: &Path) -> Option<Arc<EndpointRun>> {
-        if !matches!(run::source_for(dir, &self.host), Ok(run::ReadFrom::Files)) {
-            return None;
-        }
-        let client = Client::of_run(dir).ok()??;
-        let mut held = self
-            .remote
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner);
-        match held.get(id) {
-            Some((known, run)) if *known == client => Some(Arc::clone(run)),
-            _ => {
-                let fresh = Arc::new(EndpointRun::new(id.clone(), client.clone()));
-                held.insert(id.clone(), (client, Arc::clone(&fresh)));
-                Some(fresh)
-            }
-        }
-    }
-
-    /// The endpoint the project's run `run` is read through, when it is.
-    fn endpoint_of(&self, run: &RunId) -> Option<Arc<EndpointRun>> {
-        let dir = self.dir(run).ok()?;
-        self.endpoint(run, &dir)
     }
 
     /// The one run in `run`.

@@ -255,10 +255,10 @@ pub fn panes(view: View, size: (u16, u16), split: impl Fn(SplitId) -> u16) -> Ve
     }
 }
 
-/// The overview's project pane (its eight lines, header and border, at
+/// The overview's project pane (its nine lines, header and border, at
 /// most half the body) and what is left below it for the runs and findings.
 fn overview_top(body: Area) -> (Area, Area) {
-    let height = (body.height / 2).clamp(MIN_PANE.min(body.height), 11);
+    let height = (body.height / 2).clamp(MIN_PANE.min(body.height), 12);
     (
         Area { height, ..body },
         Area {

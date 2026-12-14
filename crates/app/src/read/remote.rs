@@ -14,9 +14,12 @@
 //! directory readers' is.
 
 use std::collections::BTreeMap;
-use std::sync::Mutex;
+use std::path::Path;
+use std::sync::{Arc, Mutex};
 
+use splinter_sdk::attempts::{AttemptSummary, LiveSnapshot};
 use splinter_sdk::endpoint::Client;
+use splinter_sdk::factory::run;
 use splinter_sdk::query::{
     Event, Events, Page, Paged, ProgressPage, Record, RunSummary as QueryRun, StageOrigin,
     StageRow, TraceStep, TrialDetail, TrialRow as QueryTrial, MAX_PAGE_SIZE,
@@ -158,6 +161,35 @@ impl EndpointRun {
             stages: counts,
             source: Reading::Measured(ReadSource::Endpoint(clean_line(self.reach()))),
         })
+    }
+}
+
+impl super::RunDirectories {
+    /// The endpoint the run `id` in `dir` is read through: its controller
+    /// runs on another host and it records an endpoint that serves it.
+    pub(super) fn endpoint(&self, id: &RunId, dir: &Path) -> Option<Arc<EndpointRun>> {
+        if !matches!(run::source_for(dir, &self.host), Ok(run::ReadFrom::Files)) {
+            return None;
+        }
+        let client = Client::of_run(dir).ok()??;
+        let mut held = self
+            .remote
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        match held.get(id) {
+            Some((known, run)) if *known == client => Some(Arc::clone(run)),
+            _ => {
+                let fresh = Arc::new(EndpointRun::new(id.clone(), client.clone()));
+                held.insert(id.clone(), (client, Arc::clone(&fresh)));
+                Some(fresh)
+            }
+        }
+    }
+
+    /// The endpoint the project's run `run` is read through, when it is.
+    pub(super) fn endpoint_of(&self, run: &RunId) -> Option<Arc<EndpointRun>> {
+        let dir = self.dir(run).ok()?;
+        self.endpoint(run, &dir)
     }
 }
 
@@ -322,6 +354,28 @@ impl EndpointRun {
         );
         super::training::mark(&mut curves, read.checkpoints);
         Ok(curves)
+    }
+}
+
+impl EndpointRun {
+    /// The attempts running now in its run, as its controller's host sees
+    /// them.
+    ///
+    /// # Errors
+    /// The endpoint does not answer.
+    pub(super) fn attempts(&self) -> Result<Vec<AttemptSummary>, String> {
+        let answer = self.client.get_value("/v1/run/attempts", &[])?;
+        serde_json::from_value(answer["attempts"].clone())
+            .map_err(|e| format!("{}/v1/run/attempts: {e}", self.reach()))
+    }
+
+    /// The session of the running attempt `name`, read now.
+    ///
+    /// # Errors
+    /// The endpoint does not answer, or says why the session cannot be read.
+    pub(super) fn snapshot(&self, name: &str) -> Result<LiveSnapshot, String> {
+        self.client
+            .get("/v1/run/attempt", &[("name", name.to_owned())])
     }
 }
 

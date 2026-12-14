@@ -7,15 +7,17 @@
 // sending an email to info@swedishembedded.com.
 
 //! The attempts running now and the ones followed live, read into the
-//! model: each string sanitised, a followed session held to the bounded
-//! transcript the SDK folds it into, at most [`FOLLOWED_LIVE`] followed at
-//! once (the one looked at least recently is let go first).
+//! model (from the run's files, or through its status endpoint when its
+//! controller is on another host): each string sanitised, a followed
+//! session held to the bounded transcript the SDK folds it into, at most
+//! [`FOLLOWED_LIVE`] followed at once (the one looked at least recently is
+//! let go first).
 
 use std::collections::BTreeMap;
 use std::time::Duration;
 
 use splinter_sdk::attempts::{
-    Entry, Follower, LiveStatus, Next, RunningAttempt, SessionState, Transcript,
+    AttemptState, AttemptSummary, Entry, Follower, LiveSnapshot, Next, Transcript,
 };
 use splinter_sdk::vocabulary::clock::parse_utc;
 
@@ -145,70 +147,118 @@ pub fn view(transcript: &Transcript, ended: Option<String>) -> LiveView {
     }
 }
 
-/// `attempt` of the run `run` as a row, `now` seconds since the epoch.
+/// A session read through a status endpoint, as the model holds it.
+fn view_of(snapshot: LiveSnapshot) -> LiveView {
+    let transcript = Transcript {
+        session_id: snapshot.session_id,
+        state: snapshot.state,
+        entries: snapshot.entries.into(),
+        earlier: snapshot.earlier,
+        writing: snapshot.writing.unwrap_or_default(),
+        input_tokens: snapshot.input_tokens,
+        output_tokens: snapshot.output_tokens,
+        incomplete: snapshot.incomplete,
+        corrections: snapshot.corrections,
+    };
+    view(&transcript, snapshot.ended.as_deref().map(clean_line))
+}
+
+/// `attempt` of the run `run` as a row, `now` seconds since the epoch;
+/// `endpoint` is where it is read through, when it is.
 #[must_use]
-pub fn row(run: &RunId, attempt: &RunningAttempt, now: f64) -> AttemptRow {
-    let a = &attempt.attempt;
-    let (state, reason) = match &attempt.status {
-        LiveStatus::Live(Some(SessionState::Running)) => (LiveState::Running, None),
-        LiveStatus::Live(Some(SessionState::Idle)) => (LiveState::Idle, None),
-        LiveStatus::Live(_) => (LiveState::Live, None),
-        LiveStatus::Gone(why) => (LiveState::Gone, Some(clean_line(why))),
-        LiveStatus::Unavailable(why) => (LiveState::Unavailable, Some(clean_line(why))),
-        LiveStatus::Finished => (
+pub fn row(run: &RunId, attempt: &AttemptSummary, now: f64, endpoint: Option<&str>) -> AttemptRow {
+    let (state, reason) = match attempt.state {
+        AttemptState::Running => (LiveState::Running, None),
+        AttemptState::Idle => (LiveState::Idle, None),
+        AttemptState::Live => (LiveState::Live, None),
+        AttemptState::Gone => (LiveState::Gone, attempt.reason.as_deref().map(clean_line)),
+        AttemptState::Unavailable => (
+            LiveState::Unavailable,
+            attempt.reason.as_deref().map(clean_line),
+        ),
+        AttemptState::Finished => (
             LiveState::Gone,
             Some("its trial finished; its stage grades it".to_owned()),
         ),
     };
-    let environment = a.identity.sandbox.as_deref().map(|sandbox| {
-        a.identity.image.as_deref().map_or_else(
+    let identity = &attempt.identity;
+    let environment = identity.sandbox.as_deref().map(|sandbox| {
+        identity.image.as_deref().map_or_else(
             || clean_line(sandbox),
             |image| format!("{} {}", clean_line(sandbox), clean_line(image)),
         )
     });
     AttemptRow {
         run: run.clone(),
-        name: clean_line(&a.name()),
-        stage: clean_line(&a.slot.pass),
-        task: clean_line(&a.slot.task),
+        name: clean_line(&attempt.name),
+        stage: clean_line(&attempt.stage),
+        task: clean_line(&attempt.task),
         state,
         reason,
-        agent: a.identity.agent.as_deref().map(clean_line),
-        model: a.identity.model.as_deref().map(clean_line),
+        agent: identity.agent.as_deref().map(clean_line),
+        model: identity.model.as_deref().map(clean_line),
         environment,
-        elapsed: a
+        elapsed: attempt
             .started_at
             .as_deref()
             .and_then(parse_utc)
             .map_or(Reading::Unmeasured, |start| {
                 Reading::Measured((now - start).max(0.0))
             }),
-        session_id: a.session_id.as_deref().map(clean_line),
+        session_id: attempt.session_id.as_deref().map(clean_line),
+        endpoint: endpoint.map(clean_line),
     }
 }
 
-/// The attempts running now across the runs `dirs` lists.
+/// The attempts running now across the runs `dirs` lists: a run whose
+/// controller is on another host is asked through its status endpoint, any
+/// other is read from what its worker recorded.
 pub(super) fn running(dirs: &super::RunDirectories) -> Result<Vec<AttemptRow>, String> {
-    let services = dirs.services.as_ref().ok_or_else(|| {
-        "no machine configuration is at hand to find the running attempts".to_owned()
-    })?;
     let listed = dirs.listed()?;
-    let paths: Vec<std::path::PathBuf> = listed.iter().map(|(_, dir)| dir.clone()).collect();
     let now = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .map_or(0.0, |d| d.as_secs_f64());
-    Ok(services
-        .running(&paths)
-        .iter()
-        .filter_map(|running| {
-            let (run, _) = listed.iter().find(|(_, dir)| *dir == running.run)?;
-            Some(row(run, running, now))
-        })
-        .collect())
+    let mut rows = Vec::new();
+    let mut local = Vec::new();
+    let mut unread = Vec::new();
+    for (id, dir) in listed {
+        match dirs.endpoint(&id, &dir) {
+            Some(remote) => match remote.attempts() {
+                Ok(found) => {
+                    rows.extend(found.iter().map(|a| row(&id, a, now, Some(remote.reach()))))
+                }
+                Err(why) => unread.push(format!("{}: {}", clean_line(&id.0), clean_line(&why))),
+            },
+            None => local.push((id, dir)),
+        }
+    }
+    if !unread.is_empty() {
+        return Err(format!(
+            "the running attempts of a run read through its endpoint cannot be listed: {}",
+            unread.join("; ")
+        ));
+    }
+    if !local.is_empty() {
+        let services = dirs.services.as_ref().ok_or_else(|| {
+            "no machine configuration is at hand to find the running attempts".to_owned()
+        })?;
+        let paths: Vec<std::path::PathBuf> = local.iter().map(|(_, dir)| dir.clone()).collect();
+        rows.extend(services.running(&paths).iter().filter_map(|running| {
+            let (run, _) = local.iter().find(|(_, dir)| *dir == running.run)?;
+            Some(row(run, &AttemptSummary::from(running), now, None))
+        }));
+    }
+    Ok(rows)
 }
 
 /// The session of the running attempt `key`, followed from its first read.
 pub(super) fn follow(dirs: &super::RunDirectories, key: &LiveKey) -> Result<LiveView, String> {
+    if let Some(remote) = dirs.endpoint_of(&key.run) {
+        let snapshot = remote
+            .snapshot(&key.attempt)
+            .map_err(|why| clean_line(&why))?;
+        return Ok(view_of(snapshot));
+    }
     let services = dirs
         .services
         .as_ref()

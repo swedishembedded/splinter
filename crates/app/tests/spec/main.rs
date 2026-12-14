@@ -33,6 +33,7 @@ mod project;
 mod proposals;
 mod readers;
 mod remote;
+mod remote_attempts;
 mod reviews;
 mod saved_views;
 mod selection;

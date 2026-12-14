@@ -46,6 +46,7 @@ pub(super) fn open(state: &mut State, model: &Model, now: Instant, effects: &mut
     match row.id {
         "tasks" | "review" => commands::run(state, model, Cmd::View(View::Tasks), now, effects),
         "capabilities" => commands::run(state, model, Cmd::View(View::Capabilities), now, effects),
+        "attempts" => commands::run(state, model, Cmd::View(View::Attempts), now, effects),
         "configuration" => super::document::open(state, DocumentKind::ProjectConfig, effects),
         "create-task" => super::tasks::new_task(state, now, effects),
         "import-tasks" => super::tasks::import_tasks(state, now, effects),

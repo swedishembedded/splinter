@@ -89,6 +89,16 @@ and report record it), the adapter against real sven, app specs; by hand,
 the same attempt on the real worker listed, followed, attached to
 (`splinter attempts attach`, left with sven's `/quit`), corrected and finished
 through the `splinter` binary, its report counting the intervention.
+A run's status endpoint serves its running attempts read-only
+(`/v1/run/attempts`, and `/v1/run/attempt` for one session's bounded
+transcript read through `sven attach --events`; token required, a protected
+evaluation's stage never listed or read; correction and attach stay with the
+attempt's host); the workbench lists and follows the attempts of a run read
+through its endpoint (they name it and refuse `e` and `s` with why; an endpoint
+that does not answer is said), and the overview counts the running attempts
+(live, gone and without a live view, each with why) and opens the Attempts
+view. Verified with a stand-in sven and control socket (sdk endpoint tests, app
+specs); not with a controller on a second machine.
 
 ## Not started (outside this release)
 
@@ -112,9 +122,8 @@ In order; each is usable on its own and ends in its acceptance.
   `attempt.collect` on the worker, corrected through `splinter attempts`, the
   correction found by `query trial` on the committed stage) automated, which
   the test kit cannot do offline (the worker builds the task's image from a
-  registry); live attempts of a run read through its status endpoint from
-  another host; the overview counting running attempts; a docker sandbox's
-  socket checked under a container user other than the worker's.
+  registry); a docker sandbox's socket checked under a container user other
+  than the worker's.
 - **IL-3 Trajectory refinement.** A project-wide Trajectories view; stable
   message identifiers; message dispositions (supervise, context only,
   omit) as append-only annotations; derived trajectories by content

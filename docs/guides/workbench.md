@@ -45,7 +45,7 @@ listed disabled, with why and the command that performs it.
 
 | Key | View | What it shows |
 |---|---|---|
-| `0` | Overview | the project and what can be done next: its tasks, the trajectories awaiting review and its configuration, each opening where it is kept, then the next steps (create a task, import tasks, learn from a recorded session, learn from documents), each taken by `Enter` or saying why it cannot be; below, each run's verdict as `splinter project status` gives it (complete, running, resumable, changed, cancelled, attention) with why, its committed stages and how far its running stages got; below, the findings of every run, problems first |
+| `0` | Overview | the project and what can be done next: its tasks, the trajectories awaiting review, the attempts running now (how many can be followed live, how many are gone or have no live view, each with why; `Enter` opens the Attempts view) and its configuration, each opening where it is kept, then the next steps (create a task, import tasks, learn from a recorded session, learn from documents), each taken by `Enter` or saying why it cannot be; below, each run's verdict as `splinter project status` gives it (complete, running, resumable, changed, cancelled, attention) with why, its committed stages and how far its running stages got; below, the findings of every run, problems first |
 | `a` | Capabilities | the project's capabilities (`capabilities/NAME.yaml`): where each stands (not measured, baseline measured, in development, improvement measured, acceptance criteria met, regression found), judged by the project's evaluations as `splinter capability status` judges it, and why; below, the selected one's evidence (each candidate with its verdict, each of its evaluations, each baseline measurement, each candidate not evaluated yet), each opening the stage it is in |
 | `t` | Tasks | the project's tasks independently of runs: each collection's tasks with family, split, revision (the digest of its content), its last validation, and its attempts and passes across every run; below, the selected task's attempts, run by run, each opening its conversation, beside the tasks proposed to the project (imported or generated), each waiting to be admitted or rejected |
 | `A` | Attempts | the attempts running now across the project's runs, as their worker recorded them: each with its state (running, idle, gone with why, no live view with why), elapsed time, model and environment; below, the selected one's session followed live: its messages, tool calls with their results and errors, the answer being written, tokens and corrections, marked incomplete when events were lost |
@@ -404,6 +404,12 @@ second agent. An attempt that cannot be reached refuses both with the
 reason. Once the attempt finishes, its trial is graded as any other and its
 conversation (Tasks or Trials view) shows each correction as a person's
 intervention, every later step saying it came after it.
+
+A run whose controller is on another host and serves a [status endpoint](../reference/endpoint.md) is
+listed and followed through it: its attempts appear beside the others with the endpoint they are read through,
+followed live as the endpoint reads their sessions. The endpoint only reads, so such an attempt refuses `e` and `s`
+with the reason; correct it, or attach to it, with `splinter attempts correct` or `attach` on the host it runs on.
+An endpoint that does not answer is said in the view, never shown as no attempts.
 
 ## Capabilities
 

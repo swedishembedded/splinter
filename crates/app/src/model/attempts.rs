@@ -74,6 +74,10 @@ pub struct AttemptRow {
     pub elapsed: Reading<f64>,
     /// Its session's durable id, when it served one.
     pub session_id: Option<String>,
+    /// Where the status endpoint it is read through answers, when its run's
+    /// controller is on another host: the endpoint only reads, so such an
+    /// attempt is followed here but corrected and attached to on its host.
+    pub endpoint: Option<String>,
 }
 
 /// The key of a followed attempt.
