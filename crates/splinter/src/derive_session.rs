@@ -11,9 +11,10 @@
 //! SDK's `factory::derive`, printed as the value with `--json` or `--yaml`.
 
 use splinter_sdk::factory::derive::{
-    self, CorrectionRequest, Corrections, Counterfactual, Exclusion,
+    self, CorrectionRequest, Corrections, Counterfactual, TrialReview,
 };
 use splinter_sdk::project::{self, ControllerCommand, Detached};
+use splinter_sdk::review::Decision;
 use splinter_sdk::{Config, Error, Splinter};
 
 use crate::cli::{DeriveCommand, DeriveCorrectionsArgs};
@@ -33,16 +34,71 @@ pub fn derive(config: &Config, format: Format, command: DeriveCommand) -> Result
             slot,
             reason,
             reviewer,
-        } => {
-            let reviewer = reviewer.unwrap_or_else(|| config.jobs.owner.clone());
-            let exclusion =
-                derive::exclude(&config.working_dir, &run, &stage, &slot, &reason, &reviewer)
-                    .map_err(refused)?;
-            emit(format, &Excluded(exclusion));
-        }
+        } => review(
+            config,
+            format,
+            Decided {
+                run,
+                stage,
+                slot,
+                reason,
+                reviewer,
+            },
+            Decision::Rejected,
+        )?,
+        DeriveCommand::Approve {
+            run,
+            stage,
+            slot,
+            reason,
+            reviewer,
+        } => review(
+            config,
+            format,
+            Decided {
+                run,
+                stage,
+                slot,
+                reason,
+                reviewer,
+            },
+            Decision::Approved,
+        )?,
         DeriveCommand::Corrections(args) => return corrections(config, format, *args),
     }
     Ok(Exit::Ok)
+}
+
+/// The trial a person decides about, and why.
+struct Decided {
+    run: std::path::PathBuf,
+    stage: String,
+    slot: String,
+    reason: String,
+    reviewer: Option<String>,
+}
+
+/// `derive exclude` and `derive approve`: the decision appended to the
+/// project's review file.
+fn review(
+    config: &Config,
+    format: Format,
+    asked: Decided,
+    decision: Decision,
+) -> Result<(), Error> {
+    let reviewer = asked.reviewer.unwrap_or_else(|| config.jobs.owner.clone());
+    let reviewed = derive::review_trial(
+        &config.working_dir,
+        &asked.run,
+        &asked.stage,
+        &asked.slot,
+        decision,
+        &asked.reason,
+        &reviewer,
+    )
+    .map_err(refused)?;
+    emit(format, &Reviewed(reviewed));
+    Ok(())
 }
 
 /// `derive corrections`: the fork made, its stages carried out.
@@ -194,12 +250,17 @@ impl Report for CorrectedDetached {
 
 #[derive(serde::Serialize)]
 #[serde(transparent)]
-struct Excluded(Exclusion);
+struct Reviewed(TrialReview);
 
-impl Report for Excluded {
+impl Report for Reviewed {
     fn human(&self) -> String {
+        let done = if self.0.decision == Decision::Approved.as_str() {
+            "approved"
+        } else {
+            "excluded"
+        };
         format!(
-            "excluded {} from datasets that read {} (exclusion {})\n",
+            "{done} {} in {} (review {})\n",
             self.0.target,
             self.0.review.display(),
             self.0.id

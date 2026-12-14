@@ -64,7 +64,7 @@ A curation example (`splinter.curation-example/v1`, `curation/examples.jsonl`) i
 admission (approved or rejected) and the objectives it suits, each message's disposition with its reason, the grading
 policy it was graded under, and the derived trajectory its dispositions were committed as. `example` keeps a person's
 review as one: their latest approval or rejection of the trial in `reviews/decisions.jsonl` (the trace named, as
-`derive exclude` and the workbench write it) and the effective dispositions of its messages
+`derive approve`, `derive exclude` and the workbench write it) and the effective dispositions of its messages
 ([Datasets](datasets.md#trajectory-refinement)).
 
 ```bash

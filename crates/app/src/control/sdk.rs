@@ -365,11 +365,12 @@ impl SdkControl {
     fn exclude(&self, trial: &TrialKey, reason: &str) -> Result<Outcome, String> {
         let dir = self.dir(&trial.run);
         let slot = super::derived::slot_of(&dir, trial)?;
-        let excluded = derive::exclude(
+        let excluded = derive::review_trial(
             self.root(),
             &dir,
             &trial.stage,
             &slot,
+            review::Decision::Rejected,
             reason,
             &self.config().jobs.owner,
         )

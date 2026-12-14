@@ -11,11 +11,11 @@
 //! project's review file, naming the trial by its trace's digest. A dataset
 //! that reads the review file leaves the trial out with the reviewer's
 //! reason; the run it came from, and its dataset, are not touched; a later
-//! approval of the same trial admits it again.
+//! approval of the same trial, naming the same trace, admits it again.
 
 use splinter_factory::derive;
 use splinter_factory::query::{self, Page, Split};
-use splinter_factory::review::{self, Decision, Review};
+use splinter_factory::review::{self, Decision};
 use splinter_factory::run::fork;
 
 use crate::factory_run::{resolved, run};
@@ -55,15 +55,17 @@ fn a_trial_rejected_in_review_is_left_out_of_every_later_dataset_that_reads_the_
 
     // Excluded through the project's review file, with its provenance.
     let slot = "local/train/001-first/0";
-    let exclusion = derive::exclude(
+    let exclusion = derive::review_trial(
         &repo.root,
         first.path(),
         "local",
         slot,
+        Decision::Rejected,
         "it edited the wrong file",
         "reviewer",
     )
     .unwrap();
+    assert_eq!(exclusion.decision, "rejected");
     assert_eq!(exclusion.review, repo.root.join(REVIEWS));
     assert_eq!(exclusion.trial.slot, slot);
     assert_eq!(exclusion.target, "trial:local:train/001-first#0.0");
@@ -99,18 +101,21 @@ fn a_trial_rejected_in_review_is_left_out_of_every_later_dataset_that_reads_the_
         dataset_before
     );
 
-    // Approved later, it is admitted again.
-    review::append(
-        &exclusion.review,
-        &Review {
-            run: None,
-            target: exclusion.target.clone(),
-            decision: Decision::Approved,
-            note: "on a second look, fine".into(),
-            reviewer: "reviewer".into(),
-        },
+    // Approved later, naming the same trace, it is admitted again.
+    let approval = derive::review_trial(
+        &repo.root,
+        first.path(),
+        "local",
+        slot,
+        Decision::Approved,
+        "on a second look, fine",
+        "reviewer",
     )
     .unwrap();
+    assert_eq!(approval.target, exclusion.target);
+    let lines = review::decisions(&exclusion.review);
+    assert_eq!(lines[1]["decision"], "approved");
+    assert_eq!(lines[1]["trace"], exclusion.trial.trace.as_str());
     let third = tempfile::tempdir().unwrap();
     fork(first.path(), third.path()).unwrap();
     run(
@@ -122,7 +127,11 @@ fn a_trial_rejected_in_review_is_left_out_of_every_later_dataset_that_reads_the_
     .unwrap();
     assert_eq!(records(third.path()), before);
 
-    // Nothing is excluded that the run does not hold.
-    assert!(derive::exclude(&repo.root, first.path(), "local", "local/nope/0", "x", "r").is_err());
-    assert!(derive::exclude(&repo.root, first.path(), "../x", slot, "x", "r").is_err());
+    // Nothing is decided that the run does not hold, and a note decides nothing.
+    let decide = |stage: &str, slot: &str, decision| {
+        derive::review_trial(&repo.root, first.path(), stage, slot, decision, "x", "r")
+    };
+    assert!(decide("local", "local/nope/0", Decision::Rejected).is_err());
+    assert!(decide("../x", slot, Decision::Rejected).is_err());
+    assert!(decide("local", slot, Decision::Note).is_err());
 }

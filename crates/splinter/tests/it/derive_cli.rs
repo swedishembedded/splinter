@@ -6,9 +6,10 @@
 // learning from failed agent trajectories, you can procure our services by
 // sending an email to info@swedishembedded.com.
 
-//! Spec: `derive corrections --detach` makes the fork of the run here and
-//! returns once the fork's controller is launched as a detached job, as
-//! `run --detach` does (the workbench's `:correct` does the same): the fork
+//! Spec: `derive approve` and `derive exclude` record a person's decision
+//! about a trial, naming its trace. `derive corrections --detach` makes the
+//! fork of the run here and returns once the fork's controller is launched
+//! as a detached job, as `run --detach` does (the workbench's `:correct` does the same): the fork
 //! names the trials it continues, the source run is left as it was, and
 //! `project status` follows the fork by its job.
 
@@ -145,4 +146,58 @@ fn a_correction_with_detach_is_carried_out_by_a_controller_job() {
         followed["job"]["record"]["spec"], made["job"]["job"]["spec"],
         "{status}"
     );
+}
+
+#[test]
+fn a_trial_is_approved_or_excluded_from_the_command_line_naming_its_trace() {
+    let dir = tempfile::tempdir().unwrap();
+    let project = demo::build(&dir.path().join("demo")).unwrap();
+    let (root, home) = (project.root.clone(), project.root.join(".home"));
+    let decide = |verb: &str, slot: &str| {
+        json(
+            &root,
+            &home,
+            &[
+                "derive",
+                verb,
+                demo::RUN,
+                "--stage",
+                "local",
+                "--slot",
+                slot,
+                "--reason",
+                "read it through",
+            ],
+        )
+    };
+    let (code, approved) = decide("approve", "local/train/001-first/0");
+    assert_eq!(code, 0, "{approved}");
+    assert_eq!(approved["decision"], "approved", "{approved}");
+    let (code, excluded) = decide("exclude", "local/train/001-first/1");
+    assert_eq!(code, 0, "{excluded}");
+    assert_eq!(excluded["decision"], "rejected", "{excluded}");
+
+    let lines: Vec<Value> = std::fs::read_to_string(root.join("reviews/decisions.jsonl"))
+        .unwrap()
+        .lines()
+        .map(|l| serde_json::from_str(l).unwrap())
+        .collect();
+    let decided: Vec<(&str, &str)> = lines
+        .iter()
+        .map(|l| {
+            (
+                l["decision"].as_str().unwrap(),
+                l["trace"].as_str().unwrap(),
+            )
+        })
+        .collect();
+    assert_eq!(
+        decided,
+        [
+            ("approved", approved["trial"]["trace"].as_str().unwrap()),
+            ("rejected", excluded["trial"]["trace"].as_str().unwrap())
+        ]
+    );
+    let (code, refused) = decide("approve", "local/train/nope/0");
+    assert_eq!(code, 2, "{refused}");
 }

@@ -39,6 +39,27 @@ pub enum DeriveCommand {
         #[arg(long, value_name = "NAME")]
         reviewer: Option<String>,
     },
+    /// Approve a trial in the project's review file: an approval naming the
+    /// trial and its trace, which admits a trial an earlier rejection
+    /// excluded and is the person's label curation reads. The run and its
+    /// datasets are not changed.
+    Approve {
+        /// The run directory.
+        #[arg(value_name = "RUN")]
+        run: PathBuf,
+        /// The attempt stage.
+        #[arg(long, value_name = "STAGE")]
+        stage: String,
+        /// The trial's slot (`pass/task/index`).
+        #[arg(long, value_name = "SLOT")]
+        slot: String,
+        /// Why, in the reviewer's words.
+        #[arg(long, value_name = "TEXT")]
+        reason: String,
+        /// Who decided (default: this controller's owner name).
+        #[arg(long, value_name = "NAME")]
+        reviewer: Option<String>,
+    },
     /// Continue chosen failed trials from where they went wrong, in a fork of
     /// their run: the recipe with the fork-correction stages added for those
     /// trials' tasks (attempts.failures, an agent stage that locates each fork

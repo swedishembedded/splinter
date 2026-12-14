@@ -10,10 +10,11 @@
 //! What is derived from a run's trials, through the factory's own
 //! mechanisms; the trials and their run are never changed.
 //!
-//! - [`exclude`]: a trial left out of every later dataset that reads the
-//!   project's review file, by a rejection naming its trace's digest
-//!   ([`crate::review::append_trial`]); a dataset honours it through its
-//!   `reviews` parameter.
+//! - [`review_trial`]: a person's approval or rejection of a trial, naming
+//!   its trace's digest ([`crate::review::append_trial`]): a rejected trial
+//!   is left out of every later dataset that reads the project's review file
+//!   (its `reviews` parameter), and the person's decision is what curation
+//!   reads as the trial's label.
 //! - [`corrections`]: chosen failed trials continued from where they went
 //!   wrong. A fork correction exists only as recipe stages (an
 //!   `attempts.failures` stage, an `agent` stage that locates each fork
@@ -50,16 +51,18 @@ pub struct TrialRef {
     pub trace: String,
 }
 
-/// A trial excluded from later datasets.
+/// A person's decision about a trial, appended to the project's review file.
 #[derive(Clone, Debug, PartialEq, Serialize)]
-pub struct Exclusion {
-    /// The exclusion's own identity: the digest of the review line.
+pub struct TrialReview {
+    /// The decision's own identity: the digest of the review line.
     pub id: String,
-    /// The review file the rejection was appended to.
+    /// The review file the decision was appended to.
     pub review: PathBuf,
     /// The review target it names (`trial:STAGE:TASK#INDEX.ATTEMPT`).
     pub target: String,
-    /// The trial it excludes.
+    /// What was decided: `approved` or `rejected`.
+    pub decision: &'static str,
+    /// The trial it decides.
     pub trial: TrialRef,
     /// The review line written.
     pub line: serde_json::Value,
@@ -98,23 +101,30 @@ pub fn trial_ref(run: &Path, stage: &str, slot: &str) -> Result<TrialRef, Derive
     })
 }
 
-/// Excludes the trial of `slot` of the attempt stage `stage` of `run` from
-/// every later dataset that reads the review file of the task repository
-/// `project` (`reviews/decisions.jsonl`): a rejection by `reviewer` naming
-/// its trace, with `reason`. The run and its datasets are unchanged; an
-/// approval of the same target later admits it again.
+/// Appends a person's decision about the trial of `slot` of the attempt
+/// stage `stage` of `run` to the review file of the task repository
+/// `project` (`reviews/decisions.jsonl`): `decision` by `reviewer`, naming
+/// the trial's trace, with `note`. A rejection leaves the trial out of every
+/// later dataset that reads the file; a later approval of the same target
+/// admits it again. The run and its datasets are unchanged.
 ///
 /// # Errors
-/// The trial cannot be read or has no trace; the review file cannot be
-/// written.
-pub fn exclude(
+/// The trial cannot be read or has no trace; the decision is a note, which
+/// decides nothing about a trial; the review file cannot be written.
+pub fn review_trial(
     project: &Path,
     run: &Path,
     stage: &str,
     slot: &str,
-    reason: &str,
+    decision: Decision,
+    note: &str,
     reviewer: &str,
-) -> Result<Exclusion, DeriveError> {
+) -> Result<TrialReview, DeriveError> {
+    if decision == Decision::Note {
+        return Err(DeriveError::Refused(
+            "a trial is approved or rejected; a note decides nothing".into(),
+        ));
+    }
     let trial = trial_ref(run, stage, slot)?;
     let index = slot
         .rsplit('/')
@@ -128,17 +138,18 @@ pub fn exclude(
         &Review {
             run: run.file_name().map(|n| n.to_string_lossy().into_owned()),
             target: target.clone(),
-            decision: Decision::Rejected,
-            note: reason.to_owned(),
+            decision,
+            note: note.to_owned(),
             reviewer: reviewer.to_owned(),
         },
         &trial.trace,
     )
     .map_err(DeriveError::Refused)?;
-    Ok(Exclusion {
+    Ok(TrialReview {
         id: digest_of(&line).to_string(),
         review: file,
         target,
+        decision: decision.as_str(),
         trial,
         line,
     })

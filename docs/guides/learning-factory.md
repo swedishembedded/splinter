@@ -2009,6 +2009,13 @@ splinter derive exclude runs/vim-g1 --stage local --slot local/train/001-first/0
     with: { target: student, seed: 13, reviews: reviews/decisions.jsonl }
 ```
 
+`splinter derive approve` appends an approval the same way: it admits a trial an earlier rejection left out, and it is
+the person's label a curation example or a calibration reads ([Curation](../reference/curation.md)).
+
+```bash
+splinter derive approve runs/vim-g1 --stage local --slot local/train/001-first/1 --reason "solved it as asked"
+```
+
 The run it came from keeps its datasets as they are; a fork of it, or the next generation, computes its dataset again
 because the review file is pinned like any input. An approval of the same trial later admits it again.
 

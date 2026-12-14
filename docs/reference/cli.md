@@ -122,6 +122,7 @@ Every command takes these.
 - [splinter probe](#splinter-probe) - Turn one knob a factory run's recipe declares (`knobs:`) to another value, run the recipe so changed as a fork of the run, and report whether the state variable the knob says it moves did, and whether held-out capability followed, with intervals
 - [splinter derive](#splinter-derive) - Derive from a run's trials through the factory's own mechanisms, leaving the trials and their run as they are
   - [splinter derive exclude](#splinter-derive-exclude) - Exclude a trial from every later dataset that reads the project's review file (`reviews
+  - [splinter derive approve](#splinter-derive-approve) - Approve a trial in the project's review file
   - [splinter derive corrections](#splinter-derive-corrections) - Continue chosen failed trials from where they went wrong, in a fork of their run
 - [splinter trajectories](#splinter-trajectories) - Refine a run's recorded trajectories message by message in the working directory's project
   - [splinter trajectories list](#splinter-trajectories-list) - Every recorded trajectory of the project's runs, one per trial of a committed attempt stage
@@ -891,6 +892,7 @@ splinter derive [OPTIONS] <COMMAND>
 Subcommands:
 
 - [`exclude`](#splinter-derive-exclude) - Exclude a trial from every later dataset that reads the project's review file (`reviews
+- [`approve`](#splinter-derive-approve) - Approve a trial in the project's review file
 - [`corrections`](#splinter-derive-corrections) - Continue chosen failed trials from where they went wrong, in a fork of their run
 
 #### splinter derive exclude
@@ -899,6 +901,25 @@ Exclude a trial from every later dataset that reads the project's review file (`
 
 ```text
 splinter derive exclude [OPTIONS] --stage <STAGE> --slot <SLOT> --reason <TEXT> <RUN>
+```
+
+Arguments:
+
+- `<RUN>` (required): The run directory.
+
+Options:
+
+- `--stage <STAGE>` (required): The attempt stage.
+- `--slot <SLOT>` (required): The trial's slot (`pass/task/index`)
+- `--reason <TEXT>` (required): Why, in the reviewer's words.
+- `--reviewer <NAME>`: Who decided (default: this controller's owner name)
+
+#### splinter derive approve
+
+Approve a trial in the project's review file: an approval naming the trial and its trace, which admits a trial an earlier rejection excluded and is the person's label curation reads. The run and its datasets are not changed
+
+```text
+splinter derive approve [OPTIONS] --stage <STAGE> --slot <SLOT> --reason <TEXT> <RUN>
 ```
 
 Arguments:
