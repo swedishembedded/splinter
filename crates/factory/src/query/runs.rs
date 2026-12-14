@@ -13,9 +13,9 @@
 use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
-use splinter_store::factory::runstate::RunState;
 
 use super::QueryError;
+use crate::run::ReadFrom;
 
 /// How deep under a root a run directory is looked for; a run directory is
 /// not looked into.
@@ -60,14 +60,18 @@ pub struct RunSummary {
     pub lease: Option<Lease>,
     /// Whether it finished (its run manifest is written).
     pub finished: bool,
+    /// Where its state was read from: its database on its controller's
+    /// host, its plain files on any other.
+    pub read_from: ReadFrom,
 }
 
 /// The run directories under `roots` (each root itself included), down to
-/// [`MAX_RUN_DEPTH`] levels, in path order.
+/// [`MAX_RUN_DEPTH`] levels, in path order, each read by a reader on the
+/// host `host` (`crate::run::read_run`).
 ///
 /// # Errors
 /// A root cannot be read, or a run's state cannot.
-pub fn runs(roots: &[PathBuf]) -> Result<Vec<RunSummary>, QueryError> {
+pub fn runs(roots: &[PathBuf], host: &str) -> Result<Vec<RunSummary>, QueryError> {
     let mut found = Vec::new();
     for root in roots {
         if !root.is_dir() {
@@ -80,7 +84,7 @@ pub fn runs(roots: &[PathBuf]) -> Result<Vec<RunSummary>, QueryError> {
     }
     found.sort();
     found.dedup();
-    found.iter().map(|run| summary(run)).collect()
+    found.iter().map(|run| summary(run, host)).collect()
 }
 
 fn find(dir: &Path, depth: usize, found: &mut Vec<PathBuf>) -> Result<(), QueryError> {
@@ -101,33 +105,33 @@ fn find(dir: &Path, depth: usize, found: &mut Vec<PathBuf>) -> Result<(), QueryE
     Ok(())
 }
 
-fn summary(run: &Path) -> Result<RunSummary, QueryError> {
+fn summary(run: &Path, host: &str) -> Result<RunSummary, QueryError> {
     let recipe = std::fs::read_to_string(run.join(crate::run::RECIPE_FILE))
         .ok()
         .and_then(|text| crate::graph::parse(&text).ok())
         .map(|recipe| recipe.name);
     let mut stages = StageCounts::default();
     let mut updated_at = None;
-    let mut lease = None;
-    let state = RunState::open_read_only(run).map_err(|e| QueryError::read(run, e))?;
-    if let Some(state) = state {
-        for record in state.list().map_err(|e| QueryError::read(run, e))? {
-            stages.total += 1;
-            match record.state.as_str() {
-                "completed" => stages.completed += 1,
-                "running" => stages.running += 1,
-                "failed" => stages.failed += 1,
-                _ => stages.pending += 1,
-            }
-            updated_at = updated_at.max(Some(record.updated_at));
+    let (read_from, snapshot) =
+        crate::run::snapshot_of(run, host, splinter_core::clock::unix_now())
+            .map_err(|e| QueryError::read(run, e))?;
+    let lease = snapshot
+        .as_ref()
+        .and_then(|s| s.lease.clone())
+        .map(|l| Lease {
+            owner: l.owner,
+            expires_at: l.expires_at,
+        });
+    for stage in snapshot.map(|s| s.stages).unwrap_or_default() {
+        let record = stage.record;
+        stages.total += 1;
+        match record.state.as_str() {
+            "completed" => stages.completed += 1,
+            "running" => stages.running += 1,
+            "failed" => stages.failed += 1,
+            _ => stages.pending += 1,
         }
-        lease = state
-            .lease()
-            .map_err(|e| QueryError::read(run, e))?
-            .map(|l| Lease {
-                owner: l.owner,
-                expires_at: l.expires_at,
-            });
+        updated_at = updated_at.max(Some(record.updated_at));
     }
     Ok(RunSummary {
         path: run.to_path_buf(),
@@ -136,5 +140,6 @@ fn summary(run: &Path) -> Result<RunSummary, QueryError> {
         updated_at,
         lease,
         finished: run.join(crate::run::RUN_MANIFEST).is_file(),
+        read_from,
     })
 }

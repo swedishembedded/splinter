@@ -16,6 +16,7 @@ use std::fmt::Write as _;
 use std::path::PathBuf;
 
 use serde::Serialize;
+use splinter_sdk::factory::run::ReadFrom;
 use splinter_sdk::project::{self, Project, ProjectSnapshot};
 use splinter_sdk::query::{
     self, Events, Page, Paged, QueryError, Record, RunSummary, Split, StageOrigin, StageRow,
@@ -80,7 +81,10 @@ pub fn query(
             } else {
                 roots
             };
-            emit(format, &Runs(query::runs(&roots).map_err(queried)?));
+            emit(
+                format,
+                &Runs(query::runs(&roots, &config.jobs.owner).map_err(queried)?),
+            );
         }
         QueryCommand::Stages { run } => {
             // A recipe that does not resolve here lists its unbegun stages by id.
@@ -89,7 +93,7 @@ pub fn query(
                 .map(|resolved| resolved.plan);
             emit(
                 format,
-                &Stages(query::stages(&run, plan.as_ref()).map_err(queried)?),
+                &Stages(query::stages(&run, &config.jobs.owner, plan.as_ref()).map_err(queried)?),
             );
         }
         QueryCommand::Trials {
@@ -215,7 +219,7 @@ impl Report for Runs {
             let s = &run.stages;
             let _ = writeln!(
                 out,
-                "{}  {}  {} stages: {} completed, {} running, {} pending, {} failed{}",
+                "{}  {}  {} stages: {} completed, {} running, {} pending, {} failed{}{}",
                 run.path.display(),
                 clean(run.recipe.as_deref().unwrap_or("?")),
                 s.total,
@@ -223,7 +227,11 @@ impl Report for Runs {
                 s.running,
                 s.pending,
                 s.failed,
-                if run.finished { ", finished" } else { "" }
+                if run.finished { ", finished" } else { "" },
+                match run.read_from {
+                    ReadFrom::Files => " (read from its files)",
+                    ReadFrom::Database => "",
+                }
             );
         }
         out

@@ -29,8 +29,9 @@ splinter --json query events runs/vim-g1 --since 120
   its controller. A project in another directory cannot pin a state root other than the one in effect: run from that
   directory instead.
 - `runs [DIR...]`: each run directory under the roots (default: the working directory), searched a few levels
-  deep. Each run lists its recipe, its stages by state, when a stage last changed, its controller lease and whether
-  it finished.
+  deep. Each run lists its recipe, its stages by state, when a stage last changed, its controller lease, whether
+  it finished, and `read_from`: `database` when its controller runs on this host, `files` when it runs on another
+  (or none ever did), as `stages` reads it too.
 - `stages RUN`: each stage with its operation, its state (`planned`, `pending`, `running`, `completed`, `failed`),
   its `origin`, its start and end (Unix seconds, from the event log), its product digest and its rollout slots by
   state. `origin` says where the product came from: `ran` here, `reused` (already committed under its identity),

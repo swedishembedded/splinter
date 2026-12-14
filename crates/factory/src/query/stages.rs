@@ -17,7 +17,6 @@ use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
-use splinter_store::factory::runstate::RunState;
 
 use super::QueryError;
 use crate::plan::Plan;
@@ -125,9 +124,13 @@ fn windows(run: &Path) -> Result<Windows, QueryError> {
 /// recipe does not resolve here) the recipe's stage ids stand in, and a
 /// stage that expands into several keys is listed once, by its id.
 ///
+/// The run state is read by a reader on the host `host`
+/// (`crate::run::read_run`): its database on its controller's host, its
+/// plain files on any other.
+///
 /// # Errors
 /// The run is not a run, or its state cannot be read.
-pub fn stages(run: &Path, plan: Option<&Plan>) -> Result<Vec<StageRow>, QueryError> {
+pub fn stages(run: &Path, host: &str, plan: Option<&Plan>) -> Result<Vec<StageRow>, QueryError> {
     super::require(run)?;
     let windows = windows(run)?;
     let forked: BTreeMap<String, PathBuf> = std::fs::read(run.join(FORK_FILE))
@@ -142,40 +145,29 @@ pub fn stages(run: &Path, plan: Option<&Plan>) -> Result<Vec<StageRow>, QueryErr
         })
         .unwrap_or_default();
     let mut rows = Vec::new();
-    if let Some(state) = RunState::open_read_only(run).map_err(|e| QueryError::read(run, e))? {
-        for record in state.list().map_err(|e| QueryError::read(run, e))? {
-            let id = record.stage_id.to_string();
-            let mut slots = BTreeMap::new();
-            for pass in state
-                .slot_namespaces(&record.stage_id)
-                .map_err(|e| QueryError::read(run, e))?
-            {
-                for slot in state
-                    .list_slots(&pass)
-                    .map_err(|e| QueryError::read(run, e))?
-                {
-                    *slots.entry(slot.state.to_string()).or_default() += 1;
-                }
-            }
-            let origin = match record.state.as_str() {
-                "completed" => committed_origin(run, &record.name, &id, &windows, &forked),
-                "running" => StageOrigin::Running,
-                "failed" => StageOrigin::Failed,
-                _ => StageOrigin::Waiting,
-            };
-            rows.push(StageRow {
-                key: record.name.clone(),
-                started_at: windows.started.get(&id).copied(),
-                finished_at: windows.ended.get(&id).copied(),
-                stage_id: Some(id),
-                operation: record.kind.clone(),
-                state: record.state.to_string(),
-                origin,
-                product: record.product.as_ref().map(ToString::to_string),
-                error: record.error.clone(),
-                slots,
-            });
-        }
+    let (_, snapshot) = crate::run::snapshot_of(run, host, splinter_core::clock::unix_now())
+        .map_err(|e| QueryError::read(run, e))?;
+    for stage in snapshot.map(|s| s.stages).unwrap_or_default() {
+        let record = stage.record;
+        let id = record.stage_id.to_string();
+        let origin = match record.state.as_str() {
+            "completed" => committed_origin(run, &record.name, &id, &windows, &forked),
+            "running" => StageOrigin::Running,
+            "failed" => StageOrigin::Failed,
+            _ => StageOrigin::Waiting,
+        };
+        rows.push(StageRow {
+            key: record.name.clone(),
+            started_at: windows.started.get(&id).copied(),
+            finished_at: windows.ended.get(&id).copied(),
+            stage_id: Some(id),
+            operation: record.kind.clone(),
+            state: record.state.to_string(),
+            origin,
+            product: record.product.as_ref().map(ToString::to_string),
+            error: record.error.clone(),
+            slots: stage.slots,
+        });
     }
     let begun: BTreeSet<String> = rows.iter().map(|r| r.key.clone()).collect();
     for (key, operation) in graph_stages(run, plan) {

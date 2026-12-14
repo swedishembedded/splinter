@@ -53,15 +53,20 @@ fn a_script_reads_a_whole_run_through_the_query_verbs() {
     run(&resolved, &dir, &backend(), &trainer()).unwrap();
 
     // Found under its root, summarised from its own records.
-    let runs = query::runs(&[root.path().to_path_buf()]).unwrap();
+    let runs = query::runs(&[root.path().to_path_buf()], "elsewhere").unwrap();
     assert_eq!(runs.len(), 1);
     assert_eq!(runs[0].path, dir);
+    assert_eq!(
+        runs[0].read_from,
+        splinter_factory::run::ReadFrom::Files,
+        "its controller is not of this host: its files are read"
+    );
     assert_eq!(runs[0].recipe.as_deref(), Some("vim-mastery"));
     assert!(runs[0].finished);
     assert_eq!(runs[0].stages.completed, runs[0].stages.total);
 
     // Every stage ran here, with its operation, timings and product.
-    let stages = query::stages(&dir, Some(&resolved.plan)).unwrap();
+    let stages = query::stages(&dir, "elsewhere", Some(&resolved.plan)).unwrap();
     let local = stages.iter().find(|s| s.key == "local").unwrap();
     assert_eq!(local.operation, "attempt.collect");
     assert_eq!(local.origin, StageOrigin::Ran);
@@ -138,12 +143,17 @@ fn a_script_reads_a_whole_run_through_the_query_verbs() {
     let forked = root.path().join("project/runs/forked");
     fork(&dir, &forked).unwrap();
     run(&resolved, &forked, &backend(), &trainer()).unwrap();
-    let stages = query::stages(&forked, Some(&resolved.plan)).unwrap();
+    let stages = query::stages(&forked, "elsewhere", Some(&resolved.plan)).unwrap();
     assert!(stages
         .iter()
         .all(|s| matches!(&s.origin, StageOrigin::ImportedByFork { source } if *source == dir.canonicalize().unwrap())),
         "{stages:?}");
-    assert_eq!(query::runs(&[root.path().to_path_buf()]).unwrap().len(), 2);
+    assert_eq!(
+        query::runs(&[root.path().to_path_buf()], "elsewhere")
+            .unwrap()
+            .len(),
+        2
+    );
 }
 
 /// Every path a query reads stays inside the run `dir`, and a protected
@@ -235,7 +245,7 @@ fn a_stage_not_begun_is_listed_by_the_keys_it_expands_to() {
     assert!(matches!(crashed, Err(RunError::Backend(_))), "{crashed:?}");
 
     let keys = |rows: &[query::StageRow]| rows.iter().map(|r| r.key.clone()).collect::<Vec<_>>();
-    let before = query::stages(dir.path(), Some(&resolved.plan)).unwrap();
+    let before = query::stages(dir.path(), "elsewhere", Some(&resolved.plan)).unwrap();
     assert!(before.iter().any(|r| r.state == "planned"), "{before:?}");
     assert!(
         keys(&before).iter().all(|k| planned.contains(k)),
@@ -244,7 +254,7 @@ fn a_stage_not_begun_is_listed_by_the_keys_it_expands_to() {
 
     // Finished, every row still carries its key.
     run(&resolved, dir.path(), &backend, &FakeTrainer::default()).unwrap();
-    let after = keys(&query::stages(dir.path(), Some(&resolved.plan)).unwrap());
+    let after = keys(&query::stages(dir.path(), "elsewhere", Some(&resolved.plan)).unwrap());
     for key in keys(&before) {
         assert!(after.contains(&key), "{key} vanished: {after:?}");
     }
@@ -253,7 +263,7 @@ fn a_stage_not_begun_is_listed_by_the_keys_it_expands_to() {
     let bare = tempfile::tempdir().unwrap();
     *backend.crash_after.lock().unwrap() = Some(1);
     let _ = run(&resolved, bare.path(), &backend, &FakeTrainer::default());
-    let fallback = query::stages(bare.path(), None).unwrap();
+    let fallback = query::stages(bare.path(), "elsewhere", None).unwrap();
     assert!(
         keys(&fallback).contains(&"frontier".to_owned()),
         "{fallback:?}"
