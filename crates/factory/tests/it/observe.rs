@@ -18,6 +18,7 @@ use splinter_factory::observe::conduct::FailureClass;
 use splinter_factory::observe::data::Policy;
 use splinter_factory::observe::findings::{findings, Evidence, Severity};
 use splinter_factory::observe::probe::{probe, Verdict};
+use splinter_factory::observe::training::Parent;
 use splinter_factory::observe::{observe, Options};
 
 use crate::factory_run::{decisive, resolved, run};
@@ -274,6 +275,69 @@ fn a_generations_state_is_read_back_from_its_records_alone() {
     );
     assert!(found.windows(2).all(|w| w[0].severity <= w[1].severity));
     assert_eq!(findings(&observed), found, "the same run finds the same");
+}
+
+/// A candidate's training configuration as its stage resolved it, and what
+/// it continued: the base, or another candidate of the run.
+#[test]
+fn a_candidates_configuration_and_parent_are_read_back_as_the_stage_resolved_them() {
+    let repo = Repo::new();
+    decisive(&repo);
+    // The second candidate continues the first, with more of the settings
+    // stated; the first states only its rank.
+    // seed: a recipe states every stage's seed; the fake backend draws nothing from it.
+    let text = recipe(&repo).replace(
+        "  - id: lora-r16\n    uses: model.train\n    inputs: { dataset: $stages.sft.dataset }\n    \
+         with: { base: student, method: lora, params: { rank: 16 }, seed: 1 }",
+        "  - id: lora-r16\n    uses: model.train\n    \
+         inputs: { dataset: $stages.sft.dataset, start: $stages.lora-r8.model }\n    \
+         with: { base: student, method: lora, params: { rank: 8, learning_rate: 0.0002, base_precision: bf16 }, seed: 2 }",
+    );
+    assert_ne!(text, recipe(&repo), "the recipe was changed");
+    let dir = tempfile::tempdir().unwrap();
+    run(
+        &resolved(&repo, &text),
+        dir.path(),
+        &FakeBackend::with(Outcome::Pass),
+        &FakeTrainer::default(),
+    )
+    .unwrap();
+    // seed: the interval's seed; no interval is read here.
+    let observed = observe(
+        dir.path(),
+        &Options {
+            seed: 3,
+            utilisation: None,
+        },
+    )
+    .unwrap();
+    let training = |stage: &str| {
+        observed.generations[0]
+            .candidates
+            .iter()
+            .find(|c| c.stage == stage)
+            .and_then(|c| c.training.clone())
+            .unwrap_or_else(|| panic!("{stage} was trained"))
+    };
+
+    let first = training("lora-r8");
+    assert_eq!(first.parent, Parent::Base);
+    let c = &first.configuration;
+    assert_eq!(c.base.as_deref(), Some("brain:Qwen/Qwen3-4B"));
+    assert_eq!(c.method.as_deref(), Some("lora"));
+    assert_eq!((c.rank, c.seed), (Some(8), Some(1)));
+    assert_eq!(
+        (c.learning_rate, c.precision.as_deref(), c.grad_accum),
+        (None, None, None),
+        "a setting the stage neither stated nor resolved is absent"
+    );
+
+    let second = training("lora-r16");
+    assert_eq!(second.parent, Parent::Candidate("lora-r8".into()));
+    let c = &second.configuration;
+    assert_eq!((c.rank, c.seed), (Some(8), Some(2)));
+    assert_eq!(c.learning_rate, Some(0.0002));
+    assert_eq!(c.precision.as_deref(), Some("bf16"));
 }
 
 /// The reference recipe with a step budget on `lora-r8` and two knobs that

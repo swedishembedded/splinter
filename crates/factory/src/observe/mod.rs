@@ -66,6 +66,7 @@ use self::data::{tasks_of, Data};
 use self::records::RunRecords;
 use self::system::{pace, CardUse, Pace, Utilisation};
 use self::training::Training;
+use crate::capability::RequirementEvidence;
 
 /// The operation of a release stage.
 const PROMOTION: &str = "promotion";
@@ -113,6 +114,32 @@ pub struct Candidate {
     pub online: Option<online::OnlineStage>,
 }
 
+/// What a release decided about one candidate, as the release recorded it:
+/// its evaluation's decision and the gate each purpose reached, and, when
+/// the release promotes by a capability, each of the capability's
+/// requirements judged.
+#[derive(Clone, Debug, PartialEq, Serialize)]
+pub struct Decision {
+    /// The candidate's training stage.
+    pub candidate: String,
+    /// The purpose of the evaluation the decision rests on.
+    pub purpose: Option<String>,
+    /// That evaluation's decision.
+    pub decision: Option<String>,
+    /// The candidate's pass rate minus the baseline's.
+    pub difference: Option<f64>,
+    /// The gate each purpose reached, by purpose.
+    pub gates: Vec<(String, String)>,
+    /// Whether the candidate could be promoted.
+    pub eligible: Option<bool>,
+    /// The divergence alarm's reading, when the release drew one.
+    pub divergence: Option<String>,
+    /// The capability whose requirements were judged, when one was named.
+    pub capability: Option<String>,
+    /// Its requirements, each judged on the candidate's evaluations.
+    pub requirements: Vec<RequirementEvidence>,
+}
+
 /// The release of a generation and why it decided as it did.
 #[derive(Clone, Debug, PartialEq, Serialize)]
 pub struct Release {
@@ -126,6 +153,8 @@ pub struct Release {
     pub requires: Vec<String>,
     /// Each candidate's reading, as one line.
     pub why: Vec<String>,
+    /// What it decided about each candidate.
+    pub decisions: Vec<Decision>,
 }
 
 /// One generation's state.
@@ -233,6 +262,27 @@ fn released(records: &RunRecords, release: &str) -> Vec<(String, String)> {
         .collect()
 }
 
+/// One candidate's entry of a release's record (`release.json`).
+fn decision_of(entry: &Value) -> Decision {
+    let text = |name: &str| entry[name].as_str().map(str::to_owned);
+    Decision {
+        candidate: text("candidate").unwrap_or_default(),
+        purpose: text("purpose"),
+        decision: text("decision"),
+        difference: entry["difference"].as_f64(),
+        gates: entry["gates"]
+            .as_object()
+            .into_iter()
+            .flatten()
+            .filter_map(|(purpose, state)| Some((purpose.clone(), state.as_str()?.to_owned())))
+            .collect(),
+        eligible: entry["eligible"].as_bool(),
+        divergence: text("divergence"),
+        capability: text("capability"),
+        requirements: serde_json::from_value(entry["requirements"].clone()).unwrap_or_default(),
+    }
+}
+
 fn release_of(records: &RunRecords, id: &str) -> Release {
     let release: Value = records
         .product(id)
@@ -263,7 +313,14 @@ fn release_of(records: &RunRecords, id: &str) -> Release {
             )
         })
         .collect();
+    let decisions = release["candidates"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .map(decision_of)
+        .collect();
     Release {
+        decisions,
         stage: id.to_owned(),
         promoted: release["promoted"].as_str().map(str::to_owned),
         champion: release["champion"]["candidate"].as_str().map(str::to_owned),

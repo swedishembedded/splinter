@@ -15,6 +15,8 @@
 use std::path::Path;
 
 use serde_json::Value;
+use splinter_factory::capability::RequirementState;
+use splinter_factory::observe::{observe, Options};
 use splinter_factory::resolve::resolve;
 
 use crate::capabilities::{project, write, CAPABILITY};
@@ -72,6 +74,35 @@ fn a_candidate_below_its_capabilitys_acceptance_criteria_is_not_promoted() {
     assert_eq!(requirement["next"], "teach");
     let report = std::fs::read_to_string(root.join("runs/short/release/report.md")).unwrap();
     assert!(report.contains("Capability greeting"), "{report}");
+
+    // The observation of the run reads the same judgement back: the
+    // decision about the candidate, and each requirement with what decided it.
+    // seed: the interval's seed; the decision read back does not depend on it.
+    let observed = observe(
+        &root.join("runs/short"),
+        &Options {
+            seed: 3,
+            utilisation: None,
+        },
+    )
+    .unwrap();
+    let decisions = &observed.generations[0].release.decisions;
+    let [decision] = decisions.as_slice() else {
+        panic!("one candidate was decided: {decisions:?}");
+    };
+    assert_eq!(decision.candidate, "lora");
+    assert_eq!(decision.eligible, Some(false));
+    assert_eq!(decision.capability.as_deref(), Some("greeting"));
+    assert!(decision
+        .gates
+        .contains(&("target".to_owned(), "improved".to_owned())));
+    let [requirement] = decision.requirements.as_slice() else {
+        panic!("one requirement was judged: {decision:?}");
+    };
+    assert_eq!(requirement.requirement, "acceptance.min_pass_rate");
+    assert_eq!(requirement.state, RequirementState::Failed);
+    assert_eq!(requirement.measured, Some(0.75));
+    assert_eq!(requirement.evaluation.as_deref(), Some("eval"));
 
     // Every slot passed: the requirement is met and the candidate promoted.
     run_text(

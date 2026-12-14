@@ -6,7 +6,9 @@
 // expertise in observing and steering agent training loops, you can procure
 // our services by sending an email to info@swedishembedded.com.
 
-//! The budget a candidate was actually trained with: the passes over its
+//! How a candidate was trained: its configuration as the stage resolved it
+//! and the parent it continued, and the budget it was actually trained
+//! with: the passes over its
 //! data at the step its checkpoint was selected, the steps it ran, the tokens
 //! it read, its validation curve's ends and whether it stopped early.
 //!
@@ -26,11 +28,62 @@ use crate::budget::Draws;
 use super::data::train_records;
 use super::records::RunRecords;
 
+/// A candidate's training configuration as its stage resolved it: every
+/// default the trainer applied is written in, and a setting the stage did
+/// not state or resolve is absent.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct Configuration {
+    /// The training engine.
+    pub engine: Option<String>,
+    /// The base model, as its reference resolved.
+    pub base: Option<String>,
+    /// The method (`lora`, `full`).
+    pub method: Option<String>,
+    /// The adapter's rank.
+    pub rank: Option<u64>,
+    /// The peak learning rate.
+    pub learning_rate: Option<f64>,
+    /// What the base is held in while it trains.
+    pub precision: Option<String>,
+    /// The longest training row, in tokens.
+    pub max_block: Option<u64>,
+    /// Records averaged into one optimiser step.
+    pub grad_accum: Option<u64>,
+    /// Optimiser steps between evaluations of the monitoring records.
+    pub eval_every: Option<u64>,
+    /// The training seed.
+    pub seed: Option<u64>,
+}
+
+/// What a candidate's training started from.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub enum Parent {
+    /// A fresh adapter, or the weights, of the base.
+    #[default]
+    Base,
+    /// The adapter of another candidate of the run, continued.
+    Candidate(String),
+    /// The adapter of a champion, continued.
+    Champion {
+        /// The adapter's digest, as hexadecimal digits.
+        adapter: String,
+        /// The release stage of this run that made it the champion, when
+        /// this run's own release did.
+        release: Option<String>,
+    },
+}
+
 /// The training a candidate had.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Training {
     /// The training stage.
     pub stage: String,
+    /// Its configuration as resolved.
+    #[serde(default)]
+    pub configuration: Configuration,
+    /// What it started from.
+    #[serde(default)]
+    pub parent: Parent,
     /// The dataset trained.
     pub dataset: String,
     /// The datasets replayed beside it.
@@ -108,6 +161,58 @@ impl Losses {
     }
 }
 
+/// The configuration `stage` (its `stage.json`) resolved.
+fn configuration_of(stage: &Value) -> Configuration {
+    let parameters = &stage["parameters"];
+    let params = &parameters["params"];
+    let text = |v: &Value| v.as_str().map(str::to_owned);
+    Configuration {
+        engine: text(&parameters["engine"]),
+        base: text(&parameters["base"]),
+        method: text(&parameters["method"]),
+        rank: params["rank"].as_u64(),
+        learning_rate: params["learning_rate"].as_f64(),
+        precision: text(&params["base_precision"]),
+        max_block: params["max_block"].as_u64(),
+        grad_accum: params["grad_accum"].as_u64(),
+        eval_every: params["eval_every"].as_u64(),
+        seed: stage["seed"].as_u64(),
+    }
+}
+
+/// What the training stage `id` (its `stage.json`) continued: a candidate
+/// of the run its `start` input names, or the champion adapter its
+/// parameters pin (and the release of this run that made it the
+/// champion, when one did).
+fn parent_of(records: &RunRecords, id: &str, stage: &Value) -> Parent {
+    if let Some(candidate) = records.upstream(id, "start").into_iter().next() {
+        return Parent::Candidate(candidate);
+    }
+    let Some(adapter) = stage["parameters"]["start"].as_str() else {
+        return Parent::Base;
+    };
+    let release = records
+        .stages()
+        .iter()
+        .filter(|s| s.uses == super::PROMOTION)
+        .find(|s| {
+            records
+                .product(&s.id)
+                .and_then(|p| p.json::<Value>("release.json"))
+                .and_then(|r| {
+                    r["champion"]["adapter_digest"]
+                        .as_str()
+                        .map(|d| d.ends_with(adapter))
+                })
+                .unwrap_or(false)
+        })
+        .map(|s| s.id.clone());
+    Parent::Champion {
+        adapter: adapter.to_owned(),
+        release,
+    }
+}
+
 /// The training of the stage `id`.
 pub(super) fn observe(records: &RunRecords, id: &str) -> Option<Training> {
     let product = records.product(id)?;
@@ -115,6 +220,8 @@ pub(super) fn observe(records: &RunRecords, id: &str) -> Option<Training> {
     let stage: Value = product.json("stage.json").unwrap_or(Value::Null);
     let params = &stage["parameters"]["params"];
     let curve = &report["curve"];
+    let configuration = configuration_of(&stage);
+    let parent = parent_of(records, id, &stage);
     let dataset = records.upstream(id, "dataset").into_iter().next()?;
     let replay = records.upstream(id, "replay");
     let budget = &report["budget"];
@@ -163,6 +270,8 @@ pub(super) fn observe(records: &RunRecords, id: &str) -> Option<Training> {
     let steps_completed = curve["steps_completed"].as_u64();
     Some(Training {
         stage: id.to_owned(),
+        configuration,
+        parent,
         dataset,
         replay,
         epochs_asked: budget["epochs"]
