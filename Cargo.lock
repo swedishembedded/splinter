@@ -4129,6 +4129,7 @@ dependencies = [
  "serde",
  "serde_json",
  "serde_yaml",
+ "splinter-app",
  "splinter-core",
  "splinter-knowledge",
  "splinter-model",

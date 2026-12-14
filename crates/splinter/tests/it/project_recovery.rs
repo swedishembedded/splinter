@@ -10,7 +10,10 @@
 //! `project status` and restarted by `project recover` after its controller
 //! is killed: once, with no committed stage computed again, never beside a
 //! live controller, never on a changed recipe, and with the home directory's
-//! state gone as long as the project pins its own.
+//! state gone as long as the project pins its own. A run served while it
+//! is carried out is served again by the restarted controller, at the
+//! address and with the token its record names, and the workbench's reader
+//! follows it there.
 //!
 //! The controller is the real binary in a real job; the execution worker is
 //! a stand-in program that tells the test through a FIFO when the run has
@@ -25,6 +28,10 @@ use std::sync::mpsc;
 use std::time::{Duration, Instant};
 
 use serde_json::Value;
+use splinter_app::model::{ReadSource, RunId, StageState};
+use splinter_app::read::{ProjectSource, RunDirectories};
+use splinter_app::value::Reading;
+use splinter_sdk::endpoint::{Client, EndpointRecord, Serving, Token, TOKEN_FILE};
 
 use crate::project_cli::{write, Project};
 
@@ -40,7 +47,19 @@ struct Detachable {
 }
 
 impl Detachable {
+    /// The first batch waits to be killed; every later one fails, so a
+    /// restarted controller ends on its own.
     fn new(name: &str) -> Self {
+        Self::with_worker(name, false)
+    }
+
+    /// Every batch waits to be killed, so a restarted controller keeps
+    /// running too.
+    fn every_batch_waits(name: &str) -> Self {
+        Self::with_worker(name, true)
+    }
+
+    fn with_worker(name: &str, every_batch_waits: bool) -> Self {
         let project = Project::new(name);
         write(
             &project.root.join("connections.yaml"),
@@ -65,14 +84,18 @@ impl Detachable {
         assert!(status.success(), "mkfifo");
         let count = project.home.join("batches");
         let worker = project.home.join("worker.sh");
-        // The first batch says where it runs and waits to be killed; every
-        // later one fails, so a restarted controller ends on its own.
+        // A waiting batch says where it runs and waits to be killed.
+        let waits = if every_batch_waits {
+            "true"
+        } else {
+            "[ \"$n\" = 1 ]"
+        };
         write(
             &worker,
             &format!(
                 "#!/bin/sh\n[ \"$1\" = --version ] && {{ echo stand-in 1; exit 0; }}\n\
                  n=$(/bin/cat '{count}' 2>/dev/null || echo 0); n=$((n + 1)); echo $n > '{count}'\n\
-                 if [ \"$n\" = 1 ]; then echo \"$PPID $$\" > '{started}'; exec /bin/sleep 600; fi\n\
+                 if {waits}; then echo \"$PPID $$\" > '{started}'; exec /bin/sleep 600; fi\n\
                  exit 3\n",
                 count = count.display(),
                 started = started.display(),
@@ -94,9 +117,9 @@ impl Detachable {
         self.project.json(&all)
     }
 
-    /// The controller's and the stand-in worker's pids, once the first batch
-    /// starts: the first stage is committed by then.
-    fn first_batch(&self) -> (u32, u32) {
+    /// The controller's and the stand-in worker's pids, once the next
+    /// waiting batch starts: the first stage is committed by then.
+    fn next_batch(&self) -> (u32, u32) {
         let fifo = self.started.clone();
         let (sent, received) = mpsc::channel();
         std::thread::spawn(move || {
@@ -190,7 +213,7 @@ fn a_detached_runs_dead_controller_is_restarted_once_and_repeats_no_committed_st
     assert_eq!(detached["launched"], true, "{detached}");
     let job = detached["job"]["spec"].as_str().unwrap().to_owned();
     let run = PathBuf::from(detached["run"].as_str().unwrap());
-    let (controller, worker) = detachable.first_batch();
+    let (controller, worker) = detachable.next_batch();
 
     let status = until_verdict(&detachable, "running");
     assert_eq!(only_run(&status)["job"]["record"]["spec"], job.as_str());
@@ -260,7 +283,7 @@ fn a_changed_recipe_is_never_restarted_and_a_lost_home_keeps_the_projects_state(
     let (code, detached) =
         detachable.json(&["run", "recipes/hosted.yaml", "--out", "runs/a", "--detach"]);
     assert_eq!(code, 0, "{detached}");
-    let (controller, worker) = detachable.first_batch();
+    let (controller, worker) = detachable.next_batch();
     kill(controller, false);
     kill(worker, true);
 
@@ -305,4 +328,100 @@ fn a_changed_recipe_is_never_restarted_and_a_lost_home_keeps_the_projects_state(
     assert_eq!(code, 0, "{recovered}");
     assert_eq!(recovered["restarted"][0]["launched"], true, "{recovered}");
     until_verdict(&detachable, "attention");
+}
+
+/// The endpoint the run in `run` records as served by the controller
+/// `pid`, once that controller records it.
+fn served_by(run: &Path, pid: u32) -> Serving {
+    let began = Instant::now();
+    loop {
+        if let Some(serving) = EndpointRecord::read(run)
+            .unwrap()
+            .and_then(|record| record.serving)
+            .filter(|serving| serving.pid == pid)
+        {
+            return serving;
+        }
+        assert!(
+            began.elapsed() < BOUND,
+            "controller {pid} never recorded its endpoint"
+        );
+        std::thread::yield_now();
+    }
+}
+
+#[test]
+fn a_served_controller_restarted_by_recover_serves_again_and_its_reader_follows() {
+    let detachable = Detachable::every_batch_waits("served");
+    let (code, detached) = detachable.json(&[
+        "run",
+        "recipes/hosted.yaml",
+        "--out",
+        "runs/a",
+        "--detach",
+        "--serve-status",
+    ]);
+    assert_eq!(code, 0, "{detached}");
+    let run = PathBuf::from(detached["run"].as_str().unwrap());
+    let (controller, worker) = detachable.next_batch();
+    let first = served_by(&run, controller);
+    let first_token = Token::read(&run.join(TOKEN_FILE)).unwrap();
+
+    // The workbench on another host than the controller's reads the run
+    // through its endpoint.
+    let reader = RunDirectories::discover(&detachable.project.root).on_host("reader-host");
+    let id = RunId("runs/a".into());
+    let source_of = |reader: &RunDirectories| {
+        reader
+            .runs()
+            .unwrap()
+            .into_iter()
+            .find(|r| r.id == id)
+            .unwrap()
+            .source
+    };
+    assert_eq!(
+        source_of(&reader),
+        Reading::Measured(ReadSource::Endpoint(first.reach()))
+    );
+    let tasks_committed = |reader: &RunDirectories| {
+        reader
+            .stages(&id)
+            .unwrap()
+            .iter()
+            .any(|s| s.key == "tasks" && s.state == StageState::Completed)
+    };
+    assert!(tasks_committed(&reader));
+
+    // Killed, its record still names an address nothing answers on: the
+    // run's files are read.
+    kill(controller, false);
+    kill(worker, true);
+    until_verdict(&detachable, "resumable");
+    assert_eq!(source_of(&reader), Reading::Measured(ReadSource::Files));
+    assert!(tasks_committed(&reader));
+
+    // Restarted by recover, the controller serves the run again, under a
+    // new token recorded where the reader finds it.
+    let (code, applied) = detachable.json(&["project", "recover", "--apply"]);
+    assert_eq!(code, 0, "{applied}");
+    assert_eq!(applied["restarted"][0]["launched"], true, "{applied}");
+    let (controller, worker) = detachable.next_batch();
+    let second = served_by(&run, controller);
+    assert_eq!(second.address.ip(), first.address.ip());
+    assert_ne!(Token::read(&run.join(TOKEN_FILE)).unwrap(), first_token);
+    assert_eq!(
+        source_of(&reader),
+        Reading::Measured(ReadSource::Endpoint(second.reach()))
+    );
+    assert!(tasks_committed(&reader));
+    let api: Value = Client::of_run(&run)
+        .unwrap()
+        .expect("served")
+        .get("/v1", &[])
+        .unwrap();
+    assert_eq!(api["scope"], "run", "{api}");
+
+    kill(controller, false);
+    kill(worker, true);
 }

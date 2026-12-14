@@ -76,9 +76,12 @@ Decisions:
   confirmation against the identity a client drew (TW-9), an audit line
   per request in the run's event log, and TLS before it is offered beyond
   loopback.
-Open: an end-to-end check of a detached controller serving while
-`project recover` restarts it (the record is honoured by `resume`, tested;
-the restart itself is not).
+A detached controller started with `--serve-status`, killed and
+restarted by `project recover --apply`, serves the run again under a new
+token recorded beside the run; the workbench's reader reads the files
+while nothing answers and follows the new endpoint (a reader is renewed
+whenever the record's token changes, even at the same address)
+(`crates/splinter/tests/it/project_recovery.rs`).
 
 Built: **TW-3, a job handed over before its controller crashed is adopted,
 never launched again.** `JobLauncher::recover` finds the launch of a claimed

@@ -24,6 +24,8 @@ serde_json = { workspace = true }
 serde_yaml = { workspace = true }
 
 [dev-dependencies]
+# The workbench's readers, which the recovery spec follows a served run with.
+splinter-app = { workspace = true }
 # The scripted OpenAI-compatible endpoint and training service the document tests run the binary against.
 splinter-core = { workspace = true }
 splinter-knowledge = { workspace = true }
