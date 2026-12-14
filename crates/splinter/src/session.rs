@@ -301,6 +301,7 @@ impl Session {
             | Command::Observe(_)
             | Command::Probe(_)
             | Command::Derive(_)
+            | Command::Trajectories(_)
             | Command::Query(_)
             | Command::Report(_)
             | Command::Export(_)

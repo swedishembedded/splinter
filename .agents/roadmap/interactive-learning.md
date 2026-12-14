@@ -87,9 +87,11 @@ In order; each is usable on its own and ends in its acceptance.
   projection (`run::dataset::trial_record`), tokens counted by brain's
   dataset check; `attempt.collect` `replay:` and a replay recorded as an
   event a dataset checks against the replay's trial; `dataset.project`
-  `annotations:` and `admit:`. Verified on recorded traces with the
-  scripted worker and trainer (`splinter-factory/it/trajectory_refinement`).
-  What remains: the SDK and CLI verbs; the Trajectories view and editor;
+  `annotations:` and `admit:`; `splinter trajectories` over
+  `splinter_sdk::trajectories`. Verified on recorded traces with the
+  scripted worker and trainer (`splinter-factory/it/trajectory_refinement`,
+  `splinter/it/trajectories_cli`). What remains: the Trajectories view and
+  editor;
   the template-rendered record and per-token mask (a brain gap, in
   `api-only-brain.md`); the acceptance run on a served model and the
   worker.

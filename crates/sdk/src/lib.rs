@@ -38,8 +38,9 @@
 //! * The jobs a process submits to run outside it ([`jobs`]), the
 //!   project a researcher works in ([`project`]), its own tasks written,
 //!   validated and run without a recipe ([`authoring`]), what a model
-//!   should learn and where that stands ([`capabilities`]), and the decisions
-//!   a person records about what its runs hold ([`review`]).
+//!   should learn and where that stands ([`capabilities`]), the decisions
+//!   a person records about what its runs hold ([`review`]), and its
+//!   recorded trajectories refined message by message ([`trajectories`]).
 //! * The commands, one module each - [`ask`],
 //!   [`sources`], [`sessions`], [`claims`], [`absorb`], [`tasks`], [`timeline`],
 //!   [`solving`], [`verify`], [`critique`], [`datasets`],
@@ -75,6 +76,7 @@ pub mod review;
 pub mod seed;
 pub mod served_host;
 mod splinter;
+pub mod trajectories;
 
 pub use crate::jobs::{JobSubmission, JobView, Jobs};
 pub use crate::splinter::{Progress, Splinter, SplinterBuilder};

@@ -15,7 +15,8 @@
 //!   messages of a trial's trajectory, appended to the annotation file;
 //!   a disposition the trajectory cannot honour is refused with the reason.
 //! - [`annotations`]: a trajectory's effective dispositions, with every
-//!   event about it in order.
+//!   event about it in order; [`refinement_status`]: where every annotated
+//!   trajectory of the project stands, for a listing.
 //! - [`commit`]: the effective dispositions, and messages replaced or
 //!   added, committed as a derived trajectory.
 //! - [`preview`]: a trajectory (original, its draft annotations, or a
@@ -136,6 +137,95 @@ fn steps_of(trace: &Digest, messages: &[MessageId]) -> Result<Vec<u64>, RefineEr
         return Err(RefineError::Refused(foreign));
     }
     Ok(messages.iter().map(|m| m.step).collect())
+}
+
+/// The identifiers of the messages of steps `steps` of the trial `trial`'s
+/// trajectory.
+///
+/// # Errors
+/// The trial cannot be read, or its trajectory has no such step.
+pub fn message_ids(trial: &TrialName, steps: &[u64]) -> Result<Vec<MessageId>, RefineError> {
+    let recorded = recorded(trial)?;
+    let missing: Vec<String> = steps
+        .iter()
+        .filter(|s| !recorded.trajectory.steps.iter().any(|t| t.step_id == **s))
+        .map(|s| format!("the trajectory has no step {s}"))
+        .collect();
+    if !missing.is_empty() {
+        return Err(RefineError::Refused(missing));
+    }
+    Ok(steps
+        .iter()
+        .map(|s| MessageId::new(recorded.trace.clone(), *s))
+        .collect())
+}
+
+/// Where a trajectory's refinement stands, as the annotation file says.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize)]
+pub struct RefinementStatus {
+    /// Messages with an effective disposition.
+    pub dispositions: usize,
+    /// Notes written about its messages.
+    pub notes: usize,
+    /// The annotation revision, when it has dispositions or notes.
+    pub revision: Option<Digest>,
+    /// The derived trajectory it was last committed as.
+    pub committed: Option<Digest>,
+    /// Whether that commit was made from the current revision (no
+    /// disposition or note since).
+    pub committed_current: bool,
+    /// Replays recorded of the committed derived trajectory.
+    pub replays: usize,
+    /// Of them, the passes a replay run backs.
+    pub verified_replays: usize,
+}
+
+/// Where the refinement of every trace the project's annotation file names
+/// stands, by trace digest: one read of the file for a listing of many
+/// trajectories.
+///
+/// # Errors
+/// The annotation file holds a line that is not an event.
+pub fn refinement_status(
+    project: &Path,
+) -> Result<BTreeMap<Digest, RefinementStatus>, RefineError> {
+    let log = read_log(project)?;
+    let mut out: BTreeMap<Digest, RefinementStatus> = BTreeMap::new();
+    for trace in log.events.iter().map(|e| &e.trace) {
+        if out.contains_key(trace) {
+            continue;
+        }
+        let revision = log.revision(trace);
+        let committed = log
+            .latest_commit(trace)
+            .map(|(d, r)| (d.clone(), r.clone()));
+        let (replays, verified_replays) = committed.as_ref().map_or((0, 0), |(id, _)| {
+            let replays: Vec<&AnnotationEvent> = log.replays(id).collect();
+            let verified = replays
+                .iter()
+                .filter(|e| crate::refine::replay::verified(project, e).is_ok_and(|ok| ok))
+                .count();
+            (replays.len(), verified)
+        });
+        out.insert(
+            trace.clone(),
+            RefinementStatus {
+                dispositions: log.effective(trace).len(),
+                notes: log
+                    .of_trace(trace)
+                    .filter(|e| matches!(e.annotation, Annotation::Note { .. }))
+                    .count(),
+                committed_current: committed
+                    .as_ref()
+                    .is_some_and(|(_, r)| Some(r) == revision.as_ref()),
+                committed: committed.map(|(d, _)| d),
+                revision,
+                replays,
+                verified_replays,
+            },
+        );
+    }
+    Ok(out)
 }
 
 /// A disposition of messages of a trial's trajectory.

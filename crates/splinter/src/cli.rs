@@ -139,6 +139,14 @@ pub enum Command {
     /// run.
     #[command(subcommand)]
     Derive(DeriveCommand),
+    /// Refine a run's recorded trajectories message by message in the
+    /// working directory's project: dispositions (supervise, context-only,
+    /// omit) and notes appended to its annotation file, derived trajectories
+    /// committed by content, a preview through the dataset's own projection,
+    /// and a replay with the task's verifier. The recorded trajectory is
+    /// never changed.
+    #[command(subcommand)]
+    Trajectories(trajectories::TrajectoriesCommand),
     /// Read factory runs as typed, paginated data: runs, stages, trials,
     /// one trial with its trace, dataset records, training progress,
     /// evaluations and events. With --json or --yaml, what a script or an
@@ -642,6 +650,7 @@ mod review;
 mod state;
 mod tasks;
 mod train;
+pub mod trajectories;
 pub use absorb::{AbsorbArgs, ClaimsCommand, SessionCommand};
 pub use authoring::{CapabilityCommand, NewTaskArgs, RunTasksArgs, ValidateTasksArgs};
 pub use baseline::BaselineArgs;

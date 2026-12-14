@@ -69,6 +69,7 @@ mod state_output;
 mod tasks_output;
 mod tasks_session;
 mod train_output;
+mod trajectories_session;
 mod tui_session;
 mod view_session;
 

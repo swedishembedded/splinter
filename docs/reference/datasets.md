@@ -373,6 +373,31 @@ changed. `splinter trajectories` and the workbench do it through `splinter_sdk::
   the validation, the evidence class, and what the dataset would exclude it for. The chat template's rendered
   text and per-token mask are brain's, and its dataset check does not return them.
 
+```bash
+splinter trajectories annotate runs/vim --stage local --slot local/train/001-first/0 \
+  --step 4 --disposition context-only --reason "the call failed"
+splinter trajectories annotate runs/vim --stage local --slot local/train/001-first/0 \
+  --step 2 --disposition omit --reason "not needed"
+splinter trajectories preview runs/vim --stage local --slot local/train/001-first/0 --draft --dataset sft
+splinter trajectories commit runs/vim --stage local --slot local/train/001-first/0
+splinter trajectories validate runs/vim --stage local --slot local/train/001-first/0 \
+  --derived blake3:... --dataset sft
+splinter trajectories replay blake3:... --out runs/vim-replay
+```
+
+`--step N` names a message by its step, `--message DIGEST#STEP` by its identifier; `annotations` shows a
+trajectory's effective dispositions and history, `note` writes a note, `show` prints a derived trajectory, and
+`commit --edits FILE` adds replaced or inserted messages (a YAML list of `{replace: {step, message}}` and
+`{insert: {after, message}}`, a message `{role, content, tool_calls: [{name, arguments, result}]}`). A dataset
+then reads the annotations:
+
+```yaml
+  - id: sft
+    uses: dataset.project
+    inputs: { attempts: [$stages.local.attempts] }
+    with: { target: student, seed: 13, annotations: annotations/messages.jsonl }
+```
+
 ## The `dataset` command
 
 `splinter dataset` has four subcommands:

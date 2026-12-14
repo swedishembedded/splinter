@@ -123,6 +123,15 @@ Every command takes these.
 - [splinter derive](#splinter-derive) - Derive from a run's trials through the factory's own mechanisms, leaving the trials and their run as they are
   - [splinter derive exclude](#splinter-derive-exclude) - Exclude a trial from every later dataset that reads the project's review file (`reviews
   - [splinter derive corrections](#splinter-derive-corrections) - Continue chosen failed trials from where they went wrong, in a fork of their run
+- [splinter trajectories](#splinter-trajectories) - Refine a run's recorded trajectories message by message in the working directory's project
+  - [splinter trajectories annotate](#splinter-trajectories-annotate) - Set messages of a trial's trajectory to a disposition (supervise, context-only, omit, restore), appended to the project's annotation file (`annotations/messages.jsonl`)
+  - [splinter trajectories note](#splinter-trajectories-note) - Write a note about messages of a trial's trajectory
+  - [splinter trajectories annotations](#splinter-trajectories-annotations) - A trial's trajectory's annotations
+  - [splinter trajectories commit](#splinter-trajectories-commit) - Commit a trial's trajectory's dispositions, with messages replaced or added, as a derived trajectory (`trajectories/HEX.json`)
+  - [splinter trajectories show](#splinter-trajectories-show) - Show a derived trajectory
+  - [splinter trajectories preview](#splinter-trajectories-preview) - Project a trial's trajectory (as recorded, its draft, or a derived one) as the dataset build projects it
+  - [splinter trajectories validate](#splinter-trajectories-validate) - The validation of a preview alone
+  - [splinter trajectories replay](#splinter-trajectories-replay) - Replay a derived trajectory in a fork of its trial's run
 - [splinter query](#splinter-query) - Read factory runs as typed, paginated data
   - [splinter query project](#splinter-query-project) - The project in a directory (default
   - [splinter query runs](#splinter-query-runs) - The run directories under the given roots (default
@@ -311,6 +320,7 @@ Subcommands:
 - [`observe`](#splinter-observe) - Read a factory run's generational state from its records alone
 - [`probe`](#splinter-probe) - Turn one knob a factory run's recipe declares (`knobs:`) to another value, run the recipe so changed as a fork of the run, and report whether the state variable the knob says it moves did, and whether held-out capability followed, with intervals
 - [`derive`](#splinter-derive) - Derive from a run's trials through the factory's own mechanisms, leaving the trials and their run as they are
+- [`trajectories`](#splinter-trajectories) - Refine a run's recorded trajectories message by message in the working directory's project
 - [`query`](#splinter-query) - Read factory runs as typed, paginated data
 - [`report`](#splinter-report) - Print a factory run's report
 - [`export`](#splinter-export) - Write a factory run's products as a portable bundle
@@ -877,6 +887,185 @@ Options:
 - `--target <ROLE>`: With --solved-alone: the model role the counterfactual records are for (default: the stage's model)
 - `--out <DIR>` (required): The derived run's directory.
 - `--detach`: Make the fork here, then carry it out as a detached job (`splinter resume DIR` with this command's global flags) and return once it is launched, as `run --detach` does; `splinter project status` follows it, and `splinter project recover` restarts it if it dies.
+
+### splinter trajectories
+
+Refine a run's recorded trajectories message by message in the working directory's project: dispositions (supervise, context-only, omit) and notes appended to its annotation file, derived trajectories committed by content, a preview through the dataset's own projection, and a replay with the task's verifier. The recorded trajectory is never changed
+
+```text
+splinter trajectories [OPTIONS] <COMMAND>
+```
+
+Subcommands:
+
+- [`annotate`](#splinter-trajectories-annotate) - Set messages of a trial's trajectory to a disposition (supervise, context-only, omit, restore), appended to the project's annotation file (`annotations/messages.jsonl`)
+- [`note`](#splinter-trajectories-note) - Write a note about messages of a trial's trajectory
+- [`annotations`](#splinter-trajectories-annotations) - A trial's trajectory's annotations
+- [`commit`](#splinter-trajectories-commit) - Commit a trial's trajectory's dispositions, with messages replaced or added, as a derived trajectory (`trajectories/HEX.json`)
+- [`show`](#splinter-trajectories-show) - Show a derived trajectory
+- [`preview`](#splinter-trajectories-preview) - Project a trial's trajectory (as recorded, its draft, or a derived one) as the dataset build projects it
+- [`validate`](#splinter-trajectories-validate) - The validation of a preview alone
+- [`replay`](#splinter-trajectories-replay) - Replay a derived trajectory in a fork of its trial's run
+
+#### splinter trajectories annotate
+
+Set messages of a trial's trajectory to a disposition (supervise, context-only, omit, restore), appended to the project's annotation file (`annotations/messages.jsonl`); a later disposition supersedes an earlier one, which stays. Prints the trajectory's annotations after
+
+```text
+splinter trajectories annotate [OPTIONS] --stage <STAGE> --slot <SLOT> --disposition <DISPOSITION> --reason <TEXT> <RUN>
+```
+
+Arguments:
+
+- `<RUN>` (required): The run directory.
+
+Options:
+
+- `--stage <STAGE>` (required): The attempt stage.
+- `--slot <SLOT>` (required): The slot, as a trial names it (`pass/task/index`)
+- `--message <ID>...`: A message by its identifier (`DIGEST#STEP`, as `query trial` shows it); repeat for more.
+- `--step <N>...`: A message by its step id in the trial's trajectory; repeat for more.
+- `--disposition <DISPOSITION>` (required): What they are set to. Values: `supervise`, `context-only`, `omit`, `restore`.
+- `--reason <TEXT>` (required): Why.
+- `--author <NAME>`: Who decides (default: this controller's owner name)
+
+#### splinter trajectories note
+
+Write a note about messages of a trial's trajectory
+
+```text
+splinter trajectories note [OPTIONS] --stage <STAGE> --slot <SLOT> --text <TEXT> <RUN>
+```
+
+Arguments:
+
+- `<RUN>` (required): The run directory.
+
+Options:
+
+- `--stage <STAGE>` (required): The attempt stage.
+- `--slot <SLOT>` (required): The slot, as a trial names it (`pass/task/index`)
+- `--message <ID>...`: A message by its identifier (`DIGEST#STEP`, as `query trial` shows it); repeat for more.
+- `--step <N>...`: A message by its step id in the trial's trajectory; repeat for more.
+- `--text <TEXT>` (required): The note.
+- `--author <NAME>`: Who writes it (default: this controller's owner name)
+
+#### splinter trajectories annotations
+
+A trial's trajectory's annotations: each message's effective disposition, every event in order, its revision and last commit
+
+```text
+splinter trajectories annotations [OPTIONS] --stage <STAGE> --slot <SLOT> <RUN>
+```
+
+Arguments:
+
+- `<RUN>` (required): The run directory.
+
+Options:
+
+- `--stage <STAGE>` (required): The attempt stage.
+- `--slot <SLOT>` (required): The slot, as a trial names it (`pass/task/index`)
+
+#### splinter trajectories commit
+
+Commit a trial's trajectory's dispositions, with messages replaced or added, as a derived trajectory (`trajectories/HEX.json`); the recorded trajectory is not changed
+
+```text
+splinter trajectories commit [OPTIONS] --stage <STAGE> --slot <SLOT> <RUN>
+```
+
+Arguments:
+
+- `<RUN>` (required): The run directory.
+
+Options:
+
+- `--stage <STAGE>` (required): The attempt stage.
+- `--slot <SLOT>` (required): The slot, as a trial names it (`pass/task/index`)
+- `--edits <FILE>`: A YAML or JSON list of edits: `{replace: {step, message}}` or `{insert: {after, message}}`, a message being `{role, content, tool_calls: [{name, arguments, result}]}`.
+- `--author <NAME>`: Who commits (default: this controller's owner name)
+
+#### splinter trajectories show
+
+Show a derived trajectory
+
+```text
+splinter trajectories show [OPTIONS] <ID>
+```
+
+Arguments:
+
+- `<ID>` (required): Its content identifier.
+
+#### splinter trajectories preview
+
+Project a trial's trajectory (as recorded, its draft, or a derived one) as the dataset build projects it: the training record, each message's supervision, the message and token counts, the validation, the evidence class and what the dataset would exclude it for
+
+```text
+splinter trajectories preview [OPTIONS] --stage <STAGE> --slot <SLOT> <RUN>
+```
+
+Arguments:
+
+- `<RUN>` (required): The run directory.
+
+Options:
+
+- `--stage <STAGE>` (required): The attempt stage.
+- `--slot <SLOT>` (required): The slot, as a trial names it (`pass/task/index`)
+- `--draft`: The trajectory under its dispositions, before they are committed.
+- `--derived <ID>`: A derived trajectory of the trial, by its content identifier.
+- `--dataset <STAGE>`: A `dataset.project` stage of the trial's run whose settings are used.
+- `--target <ROLE>`: The model the record is for: a role of the run's recipe or a model reference (`brain:Qwen/Qwen3-4B`), with the other settings below.
+- `--projection <NAME>`: The projection (default `native-sft`)
+- `--productive`: Supervise as `supervise: productive` does: an action made only of failed calls is context.
+- `--thinking`: Keep the target's reasoning (default: no-think mode)
+- `--max-block <N>`: The longest record the dataset keeps, in the target's tokens.
+
+#### splinter trajectories validate
+
+The validation of a preview alone: structural problems, causal findings and the evidence class. Exits 1 when the record is invalid
+
+```text
+splinter trajectories validate [OPTIONS] --stage <STAGE> --slot <SLOT> <RUN>
+```
+
+Arguments:
+
+- `<RUN>` (required): The run directory.
+
+Options:
+
+- `--stage <STAGE>` (required): The attempt stage.
+- `--slot <SLOT>` (required): The slot, as a trial names it (`pass/task/index`)
+- `--draft`: The trajectory under its dispositions, before they are committed.
+- `--derived <ID>`: A derived trajectory of the trial, by its content identifier.
+- `--dataset <STAGE>`: A `dataset.project` stage of the trial's run whose settings are used.
+- `--target <ROLE>`: The model the record is for: a role of the run's recipe or a model reference (`brain:Qwen/Qwen3-4B`), with the other settings below.
+- `--projection <NAME>`: The projection (default `native-sft`)
+- `--productive`: Supervise as `supervise: productive` does: an action made only of failed calls is context.
+- `--thinking`: Keep the target's reasoning (default: no-think mode)
+- `--max-block <N>`: The longest record the dataset keeps, in the target's tokens.
+
+#### splinter trajectories replay
+
+Replay a derived trajectory in a fork of its trial's run: its tool calls run again through sven in a fresh sandbox, the agent goes on, the task's verifier grades the end; the verdict is recorded. Carried out in this process
+
+```text
+splinter trajectories replay [OPTIONS] --out <DIR> <ID>
+```
+
+Arguments:
+
+- `<ID>` (required): The derived trajectory's content identifier.
+
+Options:
+
+- `--out <DIR>` (required): The replay's run directory.
+- `--model <ROLE>`: The model role that continues (default: the trial's stage's)
+- `--seed <N>`: The replay attempt's seed; a fresh one is drawn and printed when none is given.
+- `--author <NAME>`: Who asks for it (default: this controller's owner name)
 
 ### splinter query
 
