@@ -212,5 +212,10 @@ pub enum TrajectoriesCommand {
         /// Who asks for it (default: this controller's owner name).
         #[arg(long, value_name = "NAME")]
         author: Option<String>,
+        /// The project the derived trajectory is kept in (default: the
+        /// working directory); a replay started as a detached job names it,
+        /// as a job runs in its own directory.
+        #[arg(long, value_name = "DIR")]
+        project: Option<PathBuf>,
     },
 }

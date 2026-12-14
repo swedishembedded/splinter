@@ -64,6 +64,9 @@ pub(super) fn outcome(
         match &kind {
             DocumentKind::NewTask(reference) => super::tasks::show_written(state, reference),
             DocumentKind::ImportTasks => super::tasks::show_proposed(state),
+            // A message written into a derived trajectory commits it:
+            // what came before may no longer be undone.
+            DocumentKind::Message { trial, .. } => state.undo.retain(|u| u.trial != **trial),
             _ => {}
         }
         return;

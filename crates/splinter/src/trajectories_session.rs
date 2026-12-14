@@ -202,6 +202,7 @@ pub fn trajectories(
             model,
             seed,
             author: by,
+            project: elsewhere,
         } => {
             let request = ReplayRequest {
                 derived: digest(&id)?,
@@ -210,7 +211,14 @@ pub fn trajectories(
                 seed: splinter_sdk::seed::resolve("seed", seed),
                 author: author(by),
             };
-            let replayed = trajectories::replay(config, &request)?;
+            let replayed = match elsewhere {
+                Some(dir) => {
+                    let mut config = config.clone();
+                    config.working_dir = dir;
+                    trajectories::replay(&config, &request)?
+                }
+                None => trajectories::replay(config, &request)?,
+            };
             let passed = replayed.passed;
             emit(format, &ReplayReport(replayed));
             if !passed {

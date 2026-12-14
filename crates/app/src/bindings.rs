@@ -93,6 +93,8 @@ pub enum Cmd {
     Mark,
     /// Compare the marked runs.
     Compare,
+    /// Conversation: refine the trajectory shown.
+    Refine(RefineCmd),
     /// Search the pane.
     Search,
     /// Next match of the search.
@@ -119,6 +121,39 @@ pub enum Cmd {
     ForceQuit,
     /// Hand the terminal back to the shell until resumed.
     Suspend,
+}
+
+/// What the conversation viewer does to refine the trajectory it shows.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum RefineCmd {
+    /// Mark the selected message and move down, a range.
+    ExtendDown,
+    /// Mark the selected message and move up, a range.
+    ExtendUp,
+    /// Supervise the marked messages, else the selected one.
+    Supervise,
+    /// Keep them as context, out of the loss.
+    ContextOnly,
+    /// Omit them from the record.
+    Omit,
+    /// Restore the projection's own decision for them.
+    Restore,
+    /// Write a note about them.
+    Note,
+    /// Undo the last disposition made in this session.
+    Undo,
+    /// The recorded trajectory or the projected record.
+    ToggleProjection,
+    /// Replace the selected agent message in a derived trajectory.
+    ReplaceMessage,
+    /// Add a message after the selected one in a derived trajectory.
+    AddMessage,
+    /// Commit the dispositions as a derived trajectory.
+    Commit,
+    /// Replay the committed derived trajectory.
+    Replay,
+    /// Compare the current revision with the one before.
+    CompareRevisions,
 }
 
 /// Keys bound to a command.
@@ -366,7 +401,7 @@ pub const BINDINGS: &[Binding] = &[
         &[Key::ch('c')],
         Cmd::Mark,
         "Act",
-        "Mark or unmark the run (to compare), the trial (to correct or curate) or the task",
+        "Mark or unmark the run (to compare), the trial (to correct or curate), the task or the message",
     ),
     b(
         &[Key::ch('C')],
@@ -502,6 +537,96 @@ pub const BINDINGS: &[Binding] = &[
         Cmd::Suspend,
         "General",
         "Suspend to the shell",
+    ),
+    b(
+        &[Key::ch('J')],
+        Cmd::Refine(RefineCmd::ExtendDown),
+        "Refine",
+        "Mark the message and the next one: a range of messages",
+    ),
+    b(
+        &[Key::shift(KeyCode::Down)],
+        Cmd::Refine(RefineCmd::ExtendDown),
+        "Refine",
+        "Mark the message and the next one: a range of messages",
+    ),
+    b(
+        &[Key::shift(KeyCode::Up)],
+        Cmd::Refine(RefineCmd::ExtendUp),
+        "Refine",
+        "Mark the message and the one before: a range of messages",
+    ),
+    b(
+        &[Key::ch('S')],
+        Cmd::Refine(RefineCmd::Supervise),
+        "Refine",
+        "Supervise the marked messages (else the selected one), with a reason",
+    ),
+    b(
+        &[Key::ch('X')],
+        Cmd::Refine(RefineCmd::ContextOnly),
+        "Refine",
+        "Keep them as context only, out of the loss, with a reason",
+    ),
+    b(
+        &[Key::ch('D')],
+        Cmd::Refine(RefineCmd::Omit),
+        "Refine",
+        "Omit them from the record, with a reason",
+    ),
+    b(
+        &[Key::ch('U')],
+        Cmd::Refine(RefineCmd::Restore),
+        "Refine",
+        "Restore the projection's own decision for them, with a reason",
+    ),
+    b(
+        &[Key::ch('i')],
+        Cmd::Refine(RefineCmd::Note),
+        "Refine",
+        "Write a note about them",
+    ),
+    b(
+        &[Key::ch('Z')],
+        Cmd::Refine(RefineCmd::Undo),
+        "Refine",
+        "Undo the last disposition made here before it is committed (appends the reverse)",
+    ),
+    b(
+        &[Key::ch('P')],
+        Cmd::Refine(RefineCmd::ToggleProjection),
+        "Refine",
+        "The recorded trajectory, or the projected record with its tokens, loss mask and validation",
+    ),
+    b(
+        &[Key::ch('E')],
+        Cmd::Refine(RefineCmd::ReplaceMessage),
+        "Refine",
+        "Replace the agent message in a derived trajectory, in the editor",
+    ),
+    b(
+        &[Key::ch('b')],
+        Cmd::Refine(RefineCmd::AddMessage),
+        "Refine",
+        "Add a message after this one in a derived trajectory, in the editor",
+    ),
+    b(
+        &[Key::ch('W')],
+        Cmd::Refine(RefineCmd::Commit),
+        "Refine",
+        "Commit the dispositions as a derived trajectory, named by its content",
+    ),
+    b(
+        &[Key::ch('@')],
+        Cmd::Refine(RefineCmd::Replay),
+        "Refine",
+        "Replay the committed derived trajectory as a detached job, verified by the task",
+    ),
+    b(
+        &[Key::ch('=')],
+        Cmd::Refine(RefineCmd::CompareRevisions),
+        "Refine",
+        "Compare this revision with the one before, message by message",
     ),
 ];
 

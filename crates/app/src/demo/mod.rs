@@ -21,6 +21,9 @@
 //! - [`PLAYED_RUN`]: a recipe whose attempt stage people play
 //!   (`interactive: true`), with one session played.
 //!
+//! Its trajectories start as recorded; [`refine`] refines one of [`RUN`]'s
+//! ([`REFINED_SLOT`]) as the workbench guide shows it.
+//!
 //! The repository also holds a recipe of the teacher's attempts alone,
 //! which needs no trainer, to start a new run from.
 //!
@@ -38,6 +41,7 @@ use splinter_sdk::vocabulary::build::BuildInfo;
 use splinter_sdk::{Config, Splinter};
 
 use splinter_sdk::project::ControllerCommand;
+use splinter_sdk::trajectories::Marking;
 
 use crate::control::{ProjectControl, SdkControl};
 use crate::read::{ProjectServices, SdkServices};
@@ -61,6 +65,13 @@ pub const PLAYED_STAGE: &str = "played";
 pub const PLAYED_TASK: &str = "train/001-first";
 /// The recipe's name.
 pub const RECIPE_NAME: &str = "vim-mastery";
+/// The trial of [`RUN`]'s student attempts whose trajectory the demo
+/// refined, as the SDK names its slot.
+pub const REFINED_SLOT: &str = "local/train/001-first/1";
+/// The steps of the refined trajectory set to a disposition: its failed
+/// action (the character under the cursor replaced instead of the one
+/// meant) kept as context only, and a check that changed nothing omitted.
+pub const REFINED_STEPS: [(u64, Marking); 2] = [(2, Marking::ContextOnly), (7, Marking::Omit)];
 
 /// Who holds the demo runs' leases.
 const OWNER: &str = "splinter-demo";
@@ -278,6 +289,53 @@ fn played(resolved: &Resolved, run: &Path, worker: &DemoWorker) -> Result<(), St
     factory.run().map(|_| ()).map_err(failed)
 }
 
+/// Refines [`REFINED_SLOT`] of [`RUN`] in the demo project in `root` as
+/// [`REFINED_STEPS`] say (its failed action kept as context only, a check
+/// the record does not need omitted) and commits it as a derived
+/// trajectory that needs a replay, through the SDK's own refinement
+/// operations.
+///
+/// # Errors
+/// The trial cannot be read, or the annotation file or the derived
+/// trajectory cannot be written.
+pub fn refine(root: &Path) -> Result<(), String> {
+    use splinter_sdk::trajectories::{self, AnnotateRequest, CommitRequest};
+    let failed = |e: trajectories::RefineError| format!("refining the demo trajectory: {e}");
+    let trial = trajectories::TrialName {
+        run: root.join(RUN),
+        stage: "local".into(),
+        slot: REFINED_SLOT.into(),
+    };
+    for (step, marking) in REFINED_STEPS {
+        let messages = trajectories::message_ids(&trial, &[step]).map_err(failed)?;
+        trajectories::annotate(
+            root,
+            &AnnotateRequest {
+                trial: trial.clone(),
+                messages,
+                disposition: marking,
+                reason: match step {
+                    2 => "the action replaced the character under the cursor, not the one meant",
+                    _ => "a check that changed nothing: the record needs no place for it",
+                }
+                .into(),
+                author: OWNER.into(),
+            },
+        )
+        .map_err(failed)?;
+    }
+    trajectories::commit(
+        root,
+        &CommitRequest {
+            trial,
+            edits: Vec::new(),
+            author: OWNER.into(),
+        },
+    )
+    .map(|_| ())
+    .map_err(failed)
+}
+
 /// The project status and jobs of the demo project in `root`, answered by a
 /// Splinter handle whose state root is the project's own hidden `.home`
 /// (no job ran there, so every run's verdict is read from its records).
@@ -323,7 +381,7 @@ pub fn control(
 }
 
 /// Builds the demo project in `root` (an empty or new directory): the
-/// repository, then its four runs.
+/// repository, then its runs.
 ///
 /// # Errors
 /// A file cannot be written, or a run fails other than as scripted.

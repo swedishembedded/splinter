@@ -12,7 +12,7 @@
 //! The worker writes each attempt as the execution worker does (a Harbor
 //! trial directory and an attempt report); a trial carries a recorded sven
 //! trial's request log and trajectory, so the conversation the workbench
-//! shows is a real agent's. Which attempts pass is decided by the task, the
+//! shows is a real agent's, under a session id of its own. Which attempts pass is decided by the task, the
 //! slot, the attempt and whether a trained candidate acts. The trainer
 //! "trains" by writing its parameters into an adapter file.
 
@@ -140,7 +140,14 @@ fn attempt(
         Outcome::Fail | Outcome::ModelError => (SHORT_TRAJECTORY, SHORT_REQUESTS),
     };
     write(&dir.join("agent/requests.jsonl"), requests.as_bytes())?;
-    write(&dir.join("agent/trajectory.json"), trajectory.as_bytes())?;
+    // Each attempt is its own session: its trace is told apart from every
+    // other attempt's that recorded the same conversation.
+    let mut session: Value = serde_json::from_str(trajectory)
+        .map_err(|e| BackendError::Worker(format!("the recorded trajectory: {e}")))?;
+    session["session_id"] = json!(format!("{}-{name}", spec.slot.pass));
+    let trajectory =
+        serde_json::to_vec_pretty(&session).map_err(|e| BackendError::Worker(e.to_string()))?;
+    write(&dir.join("agent/trajectory.json"), &trajectory)?;
     // Every other attempt reports what its requests consumed; the rest
     // leave it unmeasured, as a worker that cannot read usage does.
     let usage = if ordinal.is_multiple_of(2) {

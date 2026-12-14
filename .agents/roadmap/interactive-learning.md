@@ -158,10 +158,31 @@ In order; each is usable on its own and ends in its acceptance.
   and refinement state; `KEY=VALUE` filter before paging), `splinter
   trajectories list`, and the workbench's `y` view paging it and opening
   the conversation (app reducer and render specs, the guide's screen).
-  What remains: the message-level editor in the conversation viewer;
-  the template-rendered record and per-token mask (a brain gap, in
-  `api-only-brain.md`); the acceptance run on a served model and the
-  worker.
+  The message-level editor is built in the conversation viewer: messages
+  marked by `MessageId` (`c`, `J` and shift-arrow ranges, ctrl/shift-click);
+  supervise, context only, omit and restore with a typed reason, and
+  notes, through `annotate`/`note` (author: the configuration's owner),
+  refused in the SDK's words; undo before a commit appends the reverse
+  marking; the recorded view names each disposition (omitted struck) and
+  `P` shows the projected record from `preview` (draft, or the current
+  commit): counts, tokens (absent with why), per-message loss mask,
+  structural and causal findings, evidence class, revisions, replays and
+  the record line; `E`/`b` replace or add a message in the editor and
+  commit it (earlier edits carried on); `W` commits, `=` compares
+  revisions message by message; `@` starts `start_replay` as a detached
+  job (`splinter trajectories replay --project`), refused when not needed
+  (`check_replay`); the replay's fork keeps only the stages its tasks come
+  from. `demo::refine` refines one demo trajectory for the guide's
+  screens, and every demo attempt records its own session id. Verified: app reducer specs, `TestBackend`
+  render specs at three sizes with hit maps, the guide's screens, and the
+  acceptance as a pseudo-terminal journey on the demo
+  (`splinter/it/tui_refinement`: a failed action context only, a check
+  omitted, the projected record with tokens and loss mask inspected,
+  committed, replayed as a detached job on a stand-in worker, verified
+  derived, the recorded run unchanged). What remains: the
+  template-rendered record and per-token mask (a brain gap, in
+  `api-only-brain.md`); the acceptance run on a served model and the real
+  worker; branching and generated corrections from the editor.
 - **IL-4 Graded, calibrated curation.** Grading policies apart from task
   verification; curation examples and policies; a structured decision
   model; calibration on a separate labelled collection (false acceptance and

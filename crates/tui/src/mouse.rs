@@ -84,6 +84,12 @@ impl MouseTracker {
                     }
                 }
                 let hit = hits.at(x, y)?.clone();
+                if event.modifiers.contains(KeyModifiers::CONTROL) {
+                    return Some(MouseAction::MarkToggle(hit));
+                }
+                if event.modifiers.contains(KeyModifiers::SHIFT) {
+                    return Some(MouseAction::MarkRange(hit));
+                }
                 let double = self.last_click.as_ref().is_some_and(|(at, last)| {
                     *last == hit && now.duration_since(*at) < DOUBLE_CLICK
                 });

@@ -14,28 +14,11 @@ use std::path::Path;
 
 use splinter_sdk::factory::derive::{self, CorrectionRequest};
 use splinter_sdk::project::{self, ControllerCommand, Detached};
-use splinter_sdk::trajectories;
 use splinter_sdk::{Config, Splinter};
 
 use super::CorrectionAsk;
-use crate::model::TrialKey;
 
-/// The slot (`pass/task/index`) the run in `dir` records `trial` in.
-///
-/// # Errors
-/// The stage cannot be read, or holds no such trial.
-pub(super) fn slot_of(dir: &Path, trial: &TrialKey) -> Result<String, String> {
-    trajectories::slot_of(
-        dir,
-        &trial.stage,
-        &trial.pass,
-        &trial.task,
-        trial.slot,
-        trial.attempt,
-    )
-    .map(|slot| slot.to_string())
-    .map_err(|e| e.to_string())
-}
+pub(super) use crate::slots::slot_of;
 
 /// Corrects the trials `ask` names in a fork of the run in `dir` written to
 /// `out`, its continuations' seed `seed`, and carries the fork out as a

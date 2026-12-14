@@ -182,6 +182,11 @@ pub enum MouseAction {
     DoubleClick(Hit),
     /// A right click.
     RightClick(Hit),
+    /// A left click with ctrl held: marks or unmarks what it hits.
+    MarkToggle(Hit),
+    /// A left click with shift held: marks everything from the selection
+    /// to what it hits.
+    MarkRange(Hit),
     /// The wheel over a pane: lines down (positive) or up.
     Scroll {
         /// The pane under the pointer, if any.

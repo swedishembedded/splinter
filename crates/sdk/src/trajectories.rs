@@ -26,7 +26,9 @@
 //! - [`preview`] projects a trajectory through the dataset build's own
 //!   projection, with its validation and evidence class.
 //! - [`replay`] replays a derived trajectory and records the verifier's
-//!   verdict.
+//!   verdict; [`start_replay`] checks one and starts it as a detached job
+//!   (`splinter trajectories replay` run by the job launcher), so it goes
+//!   on when the caller ends.
 //! - [`slot_of`] resolves a trial named as the trials table names it to the
 //!   slot its run recorded, the one resolution every action on a chosen
 //!   trial uses.
@@ -39,23 +41,24 @@ pub use splinter_factory::query::{Page, Paged};
 pub use splinter_factory::refine::annotations::{Annotation, AnnotationEvent, Marking};
 pub use splinter_factory::refine::causal::{CausalFinding, CausalReport, FindingKind};
 pub use splinter_factory::refine::{
-    DerivedTrajectory, Disposition, Edit, EvidenceClass, MessageId, NewCall, NewMessage,
+    DerivedTrajectory, Disposition, Edit, EvidenceClass, MessageId, NewCall, NewMessage, Origin,
     Refinement, SourceTrial, ANNOTATIONS_FILE, ANNOTATION_SCHEMA, DERIVED_DIR, DERIVED_SCHEMA,
 };
 pub use splinter_factory::training::TokenCount;
 pub use splinter_factory::trajectories::{
-    annotate, annotation_file, annotations, commit, message_ids, note, refinement_status,
-    AnnotateRequest, CommitRequest, Committed, Preview, PreviewError, PreviewMessage,
-    PreviewRequest, PreviewSettings, RefineError, RefinementState, RefinementStatus, ReplayRequest,
-    Replayed, Subject, TokenCounts, TrajectoryAnnotations, TrajectoryFilter, TrajectoryRow,
-    TrialName, Validation, FILTER_KEYS, TEMPLATE_UNAVAILABLE,
+    annotate, annotation_file, annotations, check_replay, commit, message_ids, note,
+    refinement_status, AnnotateRequest, CommitRequest, Committed, Preview, PreviewCall,
+    PreviewError, PreviewMessage, PreviewRequest, PreviewSettings, RefineError, RefinementState,
+    RefinementStatus, ReplayRequest, Replayed, Subject, TokenCounts, TrajectoryAnnotations,
+    TrajectoryFilter, TrajectoryRow, TrialName, Validation, FILTER_KEYS, TEMPLATE_UNAVAILABLE,
 };
 
 pub use splinter_core::factory::execution::SlotKey;
 use splinter_factory::recipe::ModelRef;
 use splinter_factory::resolve::Resolved;
 
-use crate::project::{discover, Project};
+use crate::jobs::{JobSubmission, Jobs};
+use crate::project::{discover, ControllerCommand, Project};
 use crate::{Config, Error};
 
 /// Every recorded trajectory of the runs of `project` (those under its run
@@ -273,4 +276,171 @@ pub fn replay(config: &Config, request: &ReplayRequest) -> Result<Replayed, Erro
         },
     )
     .map_err(refused)
+}
+
+/// The dataset a preview of a trial of the attempt stage `stage` of
+/// `resolved` is made under when none is named: the run's first
+/// `dataset.project` stage that previews (a supervised dataset of that
+/// stage's attempts, no negative control), else a dataset for the model
+/// role the stage's attempts were made with.
+///
+/// # Errors
+/// No dataset of the run reads the stage and the stage names no model.
+pub fn default_dataset(resolved: &Resolved, stage: &str) -> Result<PreviewDataset, Error> {
+    let built = resolved.plan.stages.iter().find(|s| {
+        s.operation == "dataset.project"
+            && s.sources("attempts").contains(&stage)
+            && PreviewSettings::of_dataset(resolved, &s.key).is_ok()
+    });
+    if let Some(dataset) = built {
+        return Ok(PreviewDataset::Stage(dataset.key.clone()));
+    }
+    let model = resolved
+        .plan
+        .stage(stage)
+        .and_then(|s| s.params.get("model"))
+        .and_then(serde_json::Value::as_str)
+        .ok_or_else(|| {
+            refused(format!(
+                "no dataset of the run reads {stage}, and {stage} names no model to preview a \
+                 record for"
+            ))
+        })?;
+    Ok(PreviewDataset::Target {
+        target: model.to_owned(),
+        projection: None,
+        productive: false,
+        thinking: false,
+        max_block: None,
+    })
+}
+
+/// [`preview`] under the run's [`default_dataset`] for the trial's stage:
+/// the dataset chosen, and the preview.
+///
+/// # Errors
+/// As [`preview`] and [`default_dataset`].
+pub fn preview_as_built(
+    config: &Config,
+    trial: &TrialName,
+    subject: Subject,
+) -> Result<(PreviewDataset, Preview), Error> {
+    let resolved = resolved_run(config, &trial.run)?;
+    let dataset = default_dataset(&resolved, &trial.stage)?;
+    let settings = preview_settings(&resolved, &dataset)?;
+    let trainer = crate::factory::trainer(config);
+    let preview = splinter_factory::trajectories::preview(
+        &resolved,
+        &config.working_dir,
+        &PreviewRequest {
+            trial: trial.clone(),
+            subject,
+            settings,
+        },
+        trainer
+            .as_ref()
+            .map(|t| t as &dyn splinter_factory::training::Trainer),
+    )
+    .map_err(refused)?;
+    Ok((dataset, preview))
+}
+
+/// The job that replays `request` in the project of `config` (its working
+/// directory): `splinter trajectories replay` run by `controller`'s
+/// program with the state and job roots of `config`, naming the project
+/// and the replay's run by absolute path, as a job runs in its own
+/// attempt directory.
+#[must_use]
+pub fn replay_job(
+    config: &Config,
+    controller: &ControllerCommand,
+    request: &ReplayRequest,
+) -> splinter_core::job::JobSpec {
+    let rooted = controller.rooted(config);
+    let absolute = |p: &Path| {
+        let p = if p.is_absolute() {
+            p.to_path_buf()
+        } else {
+            config.working_dir.join(p)
+        };
+        p.to_string_lossy().into_owned()
+    };
+    let mut command = vec![rooted.program.to_string_lossy().into_owned()];
+    command.extend(rooted.flags);
+    command.extend([
+        "trajectories".to_owned(),
+        "replay".to_owned(),
+        request.derived.to_string(),
+        "--out".to_owned(),
+        absolute(&request.out),
+        "--seed".to_owned(),
+        request.seed.to_string(),
+        "--author".to_owned(),
+        request.author.clone(),
+        "--project".to_owned(),
+        absolute(&config.working_dir),
+    ]);
+    if let Some(model) = &request.model {
+        command.extend(["--model".to_owned(), model.clone()]);
+    }
+    splinter_core::job::JobSpec::single(command)
+}
+
+/// Checks `request` as [`check_replay`] does and starts it as a detached
+/// job of `controller` ([`replay_job`]): the replay goes on when the caller
+/// ends, and its verdict is recorded as the annotation file's `replay`
+/// event when it does.
+///
+/// # Errors
+/// The replay is refused ([`check_replay`]), or the job cannot be
+/// submitted.
+pub fn start_replay(
+    config: &Config,
+    jobs: &Jobs<'_>,
+    controller: &ControllerCommand,
+    request: &ReplayRequest,
+) -> Result<JobSubmission, Error> {
+    check_replay(&config.working_dir, request).map_err(refused)?;
+    jobs.submit(&replay_job(config, controller, request))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_replay_job_names_the_project_and_its_run_absolutely() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut config = Config::from_vars(|_| None, &dir.path().join("home"));
+        config.working_dir = dir.path().to_path_buf();
+        let controller = ControllerCommand {
+            program: "/bin/splinter".into(),
+            flags: vec!["--harbor-worker=/bin/worker".into()],
+        };
+        let request = ReplayRequest {
+            derived: splinter_core::digest::Digest::of(b"derived"),
+            out: "runs/vim-replay".into(),
+            model: None,
+            // seed: a stated seed is passed on as given.
+            seed: 9,
+            author: "reviewer".into(),
+        };
+        let command = replay_job(&config, &controller, &request).command;
+        let after = |flag: &str| {
+            let at = command.iter().position(|a| a == flag).unwrap();
+            command[at + 1].clone()
+        };
+        assert_eq!(command[0], "/bin/splinter");
+        assert!(command.contains(&"--harbor-worker=/bin/worker".to_owned()));
+        assert_eq!(
+            after("--project"),
+            dir.path().to_string_lossy().into_owned()
+        );
+        assert_eq!(
+            after("--out"),
+            dir.path().join("runs/vim-replay").to_string_lossy()
+        );
+        assert_eq!(after("--seed"), "9");
+        assert!(command.iter().any(|a| a.starts_with("--state=")));
+    }
 }

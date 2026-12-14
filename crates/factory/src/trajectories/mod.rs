@@ -43,10 +43,10 @@ use splinter_core::factory::product::TrialResult;
 
 pub use list::{list, RefinementState, TrajectoryFilter, TrajectoryRow, FILTER_KEYS};
 pub use preview::{
-    preview, Preview, PreviewError, PreviewMessage, PreviewRequest, PreviewSettings, Subject,
-    TokenCounts, Validation, TEMPLATE_UNAVAILABLE,
+    preview, Preview, PreviewCall, PreviewError, PreviewMessage, PreviewRequest, PreviewSettings,
+    Subject, TokenCounts, Validation, TEMPLATE_UNAVAILABLE,
 };
-pub use replay::{replay, ReplayRequest, Replayed};
+pub use replay::{check_replay, replay, ReplayRequest, Replayed};
 
 use crate::query::{self, Page, QueryError};
 use crate::refine::annotations::{self, Annotation, AnnotationEvent, AnnotationLog, Marking};

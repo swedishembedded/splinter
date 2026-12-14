@@ -63,8 +63,28 @@ fn refused(why: impl Into<String>) -> RefineError {
     RefineError::one(why)
 }
 
+/// The stages `value` (a stage's inputs or ordering) names: every
+/// `$stages.ID.PORT` reference and every bare id of an `after` list.
+fn named_stages(value: &Yaml, into: &mut Vec<String>) {
+    match value {
+        Yaml::String(text) => {
+            if let Some(id) = text
+                .strip_prefix("$stages.")
+                .and_then(|r| r.split('.').next())
+            {
+                into.push(id.to_owned());
+            }
+        }
+        Yaml::Sequence(items) => items.iter().for_each(|v| named_stages(v, into)),
+        Yaml::Mapping(map) => map.values().for_each(|v| named_stages(v, into)),
+        _ => {}
+    }
+}
+
 /// The recipe `text` with the replay stage of `derived` (kept at `path` in
-/// the task repository) added; the stage's id.
+/// the task repository) added, and only the stages it needs kept: those
+/// its tasks come from, transitively, so the replay neither trains nor
+/// evaluates; the stage's id.
 fn with_replay(
     text: &str,
     derived: &DerivedTrajectory,
@@ -124,30 +144,48 @@ fn with_replay(
     added["inputs"] = Yaml::Mapping(inputs);
     added["with"] = Yaml::Mapping(replayed);
     stages.push(added);
+    let mut needed = vec![id.clone()];
+    let mut at = 0;
+    while let Some(wanted) = needed.get(at).cloned() {
+        at += 1;
+        let Some(stage) = stages.iter().find(|s| id_of(s).as_deref() == Some(&wanted)) else {
+            continue;
+        };
+        let mut names = Vec::new();
+        for key in ["inputs", "after"] {
+            if let Some(value) = stage.get(key) {
+                named_stages(value, &mut names);
+            }
+        }
+        for name in names {
+            if !needed.contains(&name) {
+                needed.push(name);
+            }
+        }
+    }
+    stages.retain(|s| id_of(s).is_some_and(|i| needed.contains(&i)));
     Ok((
         serde_yaml::to_string(&doc).map_err(|e| refused(e.to_string()))?,
         id,
     ))
 }
 
-/// Replays the derived trajectory `request.derived` of `project` in a fork
-/// of its trial's run at `request.out`: the run's recipe with a replay
-/// stage added, resolved by `resolve`, forked so every stage it holds is
-/// reused, carried out by `execute`; the replay's trial is read back and
-/// recorded as a `replay` event in the project's annotation file. The
-/// source run is not changed.
-///
-/// # Errors
-/// The derived trajectory or its run cannot be read; the run's task
-/// repository is not `project` (where the derived trajectory is kept); the
-/// recipe cannot take the stage; resolving, forking or carrying out fails;
-/// the event cannot be written.
-pub fn replay<R>(
-    project: &Path,
-    request: &ReplayRequest,
-    resolve: impl FnOnce(&Path, &str, &BoundInputs) -> Result<R, String>,
-    execute: impl FnOnce(&R, &Path) -> Result<(), String>,
-) -> Result<Replayed, RefineError> {
+/// A replay checked and laid out: the derived trajectory, the run it
+/// forks, and the recipe with its replay stage.
+struct Planned {
+    derived: DerivedTrajectory,
+    source: PathBuf,
+    started: crate::run::Started,
+    recipe: String,
+    stage: String,
+}
+
+/// What `replay` of `request` would carry out, every refusal it can know
+/// before anything runs: the derived trajectory or its run cannot be read,
+/// the run was started from another task repository, the recipe cannot
+/// take the replay stage, or nothing the refinement changed altered what
+/// ran (its causal validation needs no replay).
+fn plan(project: &Path, request: &ReplayRequest) -> Result<Planned, RefineError> {
     let derived = DerivedTrajectory::load(project, &request.derived).map_err(refused)?;
     let source = run_dir(project, &derived.source.run);
     let started = crate::run::started_with(&source).map_err(|e| refused(e.to_string()))?;
@@ -161,10 +199,66 @@ pub fn replay<R>(
             project.display()
         )));
     }
+    let original = super::recorded(&super::TrialName {
+        run: source.clone(),
+        stage: derived.source.stage.clone(),
+        slot: derived.source.slot.clone(),
+    })?;
+    if !crate::refine::causal::analyse(&original.trajectory, &derived.refinement).replay_required {
+        return Err(refused(format!(
+            "{} needs no replay: nothing its refinement changed altered what ran, so its record is \
+             the original recorded execution",
+            request.derived
+        )));
+    }
     let path = DerivedTrajectory::path(Path::new(""), &request.derived)
         .to_string_lossy()
         .into_owned();
     let (recipe, stage) = with_replay(&started.recipe, &derived, &path, request)?;
+    Ok(Planned {
+        derived,
+        source,
+        started,
+        recipe,
+        stage,
+    })
+}
+
+/// Whether `request` can be replayed, refused with every reason known
+/// before anything runs (see [`replay`]); nothing is written.
+///
+/// # Errors
+/// As [`replay`]'s refusals before it resolves the recipe.
+pub fn check_replay(project: &Path, request: &ReplayRequest) -> Result<(), RefineError> {
+    plan(project, request).map(|_| ())
+}
+
+/// Replays the derived trajectory `request.derived` of `project` in a fork
+/// of its trial's run at `request.out`: the run's recipe with a replay
+/// stage added, resolved by `resolve`, forked so every stage it holds is
+/// reused, carried out by `execute`; the replay's trial is read back and
+/// recorded as a `replay` event in the project's annotation file. The
+/// source run is not changed.
+///
+/// # Errors
+/// The derived trajectory or its run cannot be read; the run's task
+/// repository is not `project` (where the derived trajectory is kept); the
+/// refinement changed nothing that ran, so it needs no replay; the recipe
+/// cannot take the stage; resolving, forking or carrying out fails; the
+/// event cannot be written.
+pub fn replay<R>(
+    project: &Path,
+    request: &ReplayRequest,
+    resolve: impl FnOnce(&Path, &str, &BoundInputs) -> Result<R, String>,
+    execute: impl FnOnce(&R, &Path) -> Result<(), String>,
+) -> Result<Replayed, RefineError> {
+    let Planned {
+        derived,
+        source,
+        started,
+        recipe,
+        stage,
+    } = plan(project, request)?;
     let resolved = resolve(&started.repository, &recipe, &started.bound).map_err(refused)?;
     crate::run::fork(&source, &request.out).map_err(|e| refused(e.to_string()))?;
     let of = ReplayOf {

@@ -37,6 +37,8 @@ pub enum Tone {
     Missing,
     /// A value whose last refresh failed.
     Stale,
+    /// What a refinement leaves out: drawn struck through.
+    Struck,
 }
 
 /// The marker of a value being read.

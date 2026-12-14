@@ -130,8 +130,10 @@ pub(super) fn run(
                 toggle(&mut state.marked_trials, trial);
             }
             (Pane::Tasks, Some(task @ RowId::Task(..))) => toggle(&mut state.marked_tasks, task),
+            (Pane::Conversation, Some(RowId::Step(_))) => super::refine::mark(state, model, now),
             _ => {}
         },
+        Cmd::Refine(cmd) => super::refine::run(state, model, cmd, now, effects),
         Cmd::Compare => {
             if state.marked.len() < 2 {
                 state.notify(

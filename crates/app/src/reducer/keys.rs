@@ -174,6 +174,11 @@ pub(super) fn key(
             }
             Edit::Cancel => normal(state),
         },
+        Mode::Reason(mut reason) => match edit(&mut reason.text, key) {
+            Edit::Changed | Edit::Unchanged => state.mode = Mode::Reason(reason),
+            Edit::Submit => super::refine::submit_reason(state, reason, now, effects),
+            Edit::Cancel => normal(state),
+        },
         Mode::Report(mut report) => match resolve(&[], key) {
             Resolution::Cmd(Cmd::Down) => {
                 report.scroll += 1;

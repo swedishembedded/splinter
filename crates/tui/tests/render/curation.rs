@@ -21,8 +21,6 @@ use splinter_app::model::{
 use splinter_app::value::Slot;
 use splinter_app::Model;
 
-use super::Screen;
-
 /// A curation policy whose decision model proposed about the first two
 /// trials of the finished run's attempt stage, neither calibrated yet.
 pub(super) fn of(model: &Model) -> Curation {
@@ -94,7 +92,7 @@ pub(super) fn of(model: &Model) -> Curation {
 
 #[test]
 fn the_curation_view_draws_the_queue_beside_the_policies_and_a_proposal_beside_its_trajectory() {
-    let mut s = Screen::new(120, 32);
+    let mut s = super::screen(120, 32);
     s.keys(&[Key::ch('u'), Key::ch('l')]);
     assert_eq!(s.state.view(), View::Curation);
     let text = s.text();

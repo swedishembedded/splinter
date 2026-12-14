@@ -481,6 +481,19 @@ pub(super) fn outcome(
             commands::show_trial_of(state, run, stage, &task, slot.as_deref());
             state.notify(notice, false, now + NOTICE_FOR);
         }
+        Outcome::Refined {
+            trial,
+            notice,
+            undo,
+            committed,
+        } => {
+            if committed {
+                state.undo.retain(|u| u.trial != trial);
+                state.marked_messages.clear();
+            }
+            state.undo.extend(undo);
+            state.notify(notice, false, now + NOTICE_FOR);
+        }
         Outcome::Done(notice) => state.notify(notice, false, now + NOTICE_FOR),
         Outcome::Report {
             title,

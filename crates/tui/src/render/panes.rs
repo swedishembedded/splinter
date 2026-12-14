@@ -365,6 +365,14 @@ pub(super) fn conversation(
             };
             lead = format!("{}{marker} ", " ".repeat(indent.saturating_sub(2)));
         }
+        // A marked message's lines carry the mark in their first cell.
+        if line.marked {
+            lead = if lead.is_empty() {
+                format!("{} ", glyphs::MARKED)
+            } else {
+                format!("{}{}", glyphs::MARKED, &lead[1..])
+            };
+        }
         let spans = vec![
             Span::raw(lead),
             Span::styled(line.text.clone(), theme::tone(line.tone)),

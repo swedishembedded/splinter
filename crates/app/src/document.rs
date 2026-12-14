@@ -115,6 +115,18 @@ pub enum DocumentKind {
     /// A batch of grades or proposals over chosen trajectories (`splinter
     /// curation grade|propose`), started as a detached job.
     CurationBatch(Box<BatchScope>),
+    /// A message of a trial's trajectory replaced, or one added after it,
+    /// as a person writes it: saving commits a derived trajectory with it
+    /// (`splinter trajectories commit --edits`), the recorded one unchanged.
+    Message {
+        /// The trial.
+        trial: Box<TrialKey>,
+        /// The step replaced, or the step the message follows.
+        step: u64,
+        /// Whether the message is added after the step instead of
+        /// replacing it.
+        insert: bool,
+    },
 }
 
 /// What a batch's form starts from: the policy and the trajectories chosen.
@@ -167,6 +179,14 @@ impl DocumentKind {
                 file: Some(file), ..
             } => format!("Dataset {file}"),
             DocumentKind::DatasetSpec { file: None, .. } => "New dataset across runs".into(),
+            DocumentKind::Message {
+                trial,
+                step,
+                insert: false,
+            } => format!("Step {step} of {}, replaced", trial.label()),
+            DocumentKind::Message { trial, step, .. } => {
+                format!("A message after step {step} of {}", trial.label())
+            }
         }
     }
 
@@ -196,6 +216,9 @@ impl DocumentKind {
             }
             DocumentKind::DatasetSpec { .. } => {
                 "Save it in datasets/ and build a snapshot if every check passes (Enter)"
+            }
+            DocumentKind::Message { .. } => {
+                "Commit it as a derived trajectory, the recorded one unchanged (Enter)"
             }
         }
     }
@@ -235,6 +258,10 @@ impl DocumentKind {
             DocumentKind::DatasetSpec { file, .. } => format!(
                 "`splinter dataset spec build {}` builds it",
                 file.as_deref().unwrap_or("datasets/NAME.yaml")
+            ),
+            DocumentKind::Message { trial, .. } => format!(
+                "`splinter trajectories commit {} --stage {} --slot SLOT --edits FILE` commits it",
+                trial.run.0, trial.stage
             ),
         }
     }

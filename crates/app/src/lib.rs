@@ -61,6 +61,7 @@ pub mod project;
 pub mod read;
 pub mod reducer;
 pub mod sanitize;
+pub mod slots;
 pub mod state;
 pub mod value;
 

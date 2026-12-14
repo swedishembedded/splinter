@@ -477,6 +477,24 @@ impl SdkControl {
                 note,
             } => self.review(run, target, *decision, note)?,
             Request::Exclude { trial, reason } => self.exclude(trial, reason)?,
+            Request::Annotate(ask) => super::refine::annotate(self.config(), ask)?,
+            Request::NoteMessages(ask) => {
+                super::refine::note(self.config(), &ask.trial, &ask.messages, &ask.text)?
+            }
+            Request::CommitRefinement { trial } => super::refine::commit(self.config(), trial)?,
+            Request::CompareRevisions(revisions) => super::refine::compare(
+                self.config(),
+                &revisions.trial,
+                revisions.from.as_deref(),
+                revisions.to.as_deref(),
+            )?,
+            Request::Replay { trial, derived } => super::refine::replay(
+                self.config(),
+                &self.splinter.jobs(),
+                self.controller()?,
+                trial,
+                derived,
+            )?,
             Request::SaveView(to_save) => {
                 let super::ViewToSave {
                     name,

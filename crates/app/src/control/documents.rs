@@ -121,6 +121,18 @@ pub(super) fn open(config: &Config, kind: &DocumentKind) -> Outcome {
                     .into(),
             },
         },
+        DocumentKind::Message {
+            trial,
+            step,
+            insert,
+        } => Outcome::DocumentOpened {
+            kind: kind.clone(),
+            text: super::refine::message_starter(root, trial, *step, *insert),
+            fields: super::refine::message_fields(),
+            origin: "a message of a derived trajectory, committed as `splinter trajectories \
+                     commit --edits` commits it; the recorded trajectory is unchanged"
+                .into(),
+        },
         DocumentKind::NewTask(_) => Outcome::DocumentOpened {
             kind: kind.clone(),
             text: Ok(super::tasks::starter()),
@@ -205,6 +217,11 @@ pub(super) fn check(config: &Config, kind: &DocumentKind, text: &str, generation
             super::curation::grade_check(root, run, stage, slot, text)
         }
         DocumentKind::CurationBatch(_) => super::curation::batch_check(config, text),
+        DocumentKind::Message {
+            trial,
+            step,
+            insert,
+        } => super::refine::message_check(root, trial, *step, *insert, text),
         DocumentKind::NewTask(reference) => {
             let (collection, id) = super::tasks::named(reference);
             super::tasks::check(root, collection, id, text, false)
@@ -261,6 +278,13 @@ pub(super) fn save(config: &Config, kind: &DocumentKind, text: &str) -> Result<O
         DocumentKind::PersonGrade { run, stage, slot } => {
             written(super::curation::grade_save(config, run, stage, slot, text)?)
         }
+        DocumentKind::Message {
+            trial,
+            step,
+            insert,
+        } => written(super::refine::message_save(
+            config, trial, *step, *insert, text,
+        )?),
         DocumentKind::NewTask(reference) => {
             let (collection, id) = super::tasks::named(reference);
             written(super::tasks::write(root, collection, id, text, false)?)

@@ -65,7 +65,7 @@ pub(super) fn mouse(
             super::document::mouse(state, action);
             return;
         }
-        (Mode::Confirm(_) | Mode::Note(_), _) => return,
+        (Mode::Confirm(_) | Mode::Note(_) | Mode::Reason(_), _) => return,
         (Mode::Normal, _) => {}
     }
     match action {
@@ -92,6 +92,24 @@ pub(super) fn mouse(
         }
         MouseAction::ResetSplit(split) => {
             state.splits.remove(&split);
+        }
+        MouseAction::MarkToggle(Hit::Row {
+            pane: Pane::Conversation,
+            row: RowId::Step(index),
+        }) if focusable(state, Pane::Conversation) => {
+            state.focus = Pane::Conversation;
+            super::refine::toggle_at(state, model, index, now);
+        }
+        MouseAction::MarkRange(Hit::Row {
+            pane: Pane::Conversation,
+            row: RowId::Step(index),
+        }) if focusable(state, Pane::Conversation) => {
+            state.focus = Pane::Conversation;
+            super::refine::mark_range(state, model, index, now);
+        }
+        // Elsewhere a click with ctrl or shift is a click.
+        MouseAction::MarkToggle(hit) | MouseAction::MarkRange(hit) => {
+            click(state, model, hit, now, effects);
         }
         MouseAction::Drag(_) | MouseAction::Dismiss => {}
     }

@@ -12,6 +12,15 @@ What is versioned: the `splinter` command line and its machine configuration fil
 
 ## [Unreleased]
 
+### Added (the conversation viewer refines a trajectory)
+- The workbench's conversation viewer refines the trajectory it shows, message by message, by stable message identifier: `c` marks a message, `J` and shift with the arrows a range, ctrl and shift with a click do the same; `S`, `X`, `D` and `U` set the marked messages (else the selected one) to supervise, context only, omit or restore after a reason is typed, and `i` writes a note, each through `splinter_sdk::trajectories::annotate`/`note` with the machine configuration's owner as author and refused with the SDK's reason; `Z` undoes the last disposition before a commit by appending the reverse marking. Each message's heading names its disposition, an omitted one struck.
+- `P` shows the projected record the SDK makes of it under the run's own dataset (the draft, or the latest commit when it holds every disposition since): message counts, tokens (absent with why when not counted), the loss mask by message, structural problems, causal findings, the evidence class, revisions, replays and the record line. `W` commits it as a derived trajectory, `=` compares revisions message by message, `E` and `b` replace an agent message or add one in the editor (saving commits it), and `@` replays the committed derived trajectory as a detached job, refused with why when it needs no replay.
+- `splinter_sdk::trajectories::{start_replay, replay_job, check_replay, preview_as_built, default_dataset}`; `splinter trajectories replay --project DIR`; a preview's messages carry their text and tool calls (`PreviewMessage::{content, tool_calls}`).
+- `splinter_app::demo::refine` refines one of the demo's trajectories as the workbench guide shows it (a failed action kept as context only, a check omitted, committed), and each demo attempt records its own session id, so its trace is its own.
+
+### Changed (the conversation viewer refines a trajectory)
+- A replay's fork keeps only the stages its tasks come from (no dataset, training or evaluation runs), and a replay the derived trajectory does not need is refused before anything runs.
+
 ### Fixed (a curation batch over marked trials)
 - A batch the workbench opens over marked trials names each trial by the slot its own pass recorded it in (`pass/task/index`), never as `stage/task/index`: a stage that ran several passes holds the same tasks and indexes once in each, and a trial the pass did not record is refused by name. A trial of the workbench carries its pass; `splinter_sdk::trajectories::slot_of` is the one resolution that a batch, a correction and a rejection use.
 

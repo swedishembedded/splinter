@@ -26,7 +26,7 @@ use splinter_sdk::{attempts, capabilities, lineage, trajectories, Splinter};
 
 use crate::model::{
     Arm, CapabilityRow, EvaluationRow, Evidence, Finding, JobRow, ModelKind, ModelRow, Observation,
-    RunId, Severity, Share, Stage, TrainedLink, Verdict,
+    Refinement, RunId, Severity, Share, Stage, TrainedLink, Verdict,
 };
 use crate::sanitize::clean_line;
 
@@ -78,6 +78,13 @@ pub trait ProjectServices: Send + Sync {
         offset: u64,
         limit: u64,
     ) -> Result<trajectories::Paged<trajectories::TrajectoryRow>, String>;
+    /// The refinement of `trial`: its annotations, and its current record
+    /// projected under the run's own dataset (`splinter trajectories
+    /// annotations` and `preview`), or why that record cannot be made.
+    ///
+    /// # Errors
+    /// The trial or the annotation file cannot be read.
+    fn refinement(&self, trial: &trajectories::TrialName) -> Result<Refinement, String>;
 }
 
 /// The services of a [`Splinter`] handle, over the project in `project`.
@@ -158,6 +165,16 @@ impl ProjectServices for SdkServices {
             page,
         )
         .map_err(|e| clean_line(&e.to_string()))
+    }
+
+    fn refinement(&self, trial: &trajectories::TrialName) -> Result<Refinement, String> {
+        let annotations = trajectories::annotations(&self.project, trial)
+            .map_err(|e| clean_line(&e.to_string()))?;
+        let subject = super::refinement::current_subject(&annotations);
+        let projected =
+            trajectories::preview_as_built(self.splinter.runtime().config(), trial, subject)
+                .map_err(|e| e.to_string());
+        Ok(super::refinement::refinement(&annotations, projected))
     }
 
     fn follow(&self, run: &Path, name: &str) -> Result<attempts::Follower, String> {

@@ -22,6 +22,7 @@ mod datasets;
 mod events;
 mod inventory;
 mod project;
+mod refinement;
 mod remote;
 mod reviews;
 mod stages;
@@ -42,6 +43,7 @@ pub use project::{
     job_row, stored_release, verdict, ProjectServices, SdkServices, RELEASE_LINEAGE_DEPTH,
     STORED_NAMES_NO_RUN,
 };
+pub use refinement::RefinementSource;
 pub use remote::EndpointRun;
 pub use training::{LOSS, MAX_SERIES};
 pub use trajectory::steps as trajectory_steps;
@@ -83,7 +85,7 @@ pub struct ConversationPage {
 }
 
 /// Where the workbench's data comes from.
-pub trait ProjectSource: CurationSource + Send + Sync {
+pub trait ProjectSource: CurationSource + RefinementSource + Send + Sync {
     /// The project's runs.
     ///
     /// # Errors

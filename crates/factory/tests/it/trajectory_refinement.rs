@@ -22,7 +22,8 @@
 //!   record out by its evidence class.
 //! * A changed annotation makes a new dataset; the earlier one is unchanged
 //!   and still verifies.
-//! * A replay runs the derived trajectory through the continuation, and only
+//! * A replay runs the derived trajectory through the continuation in a run
+//!   that keeps only the stages its tasks come from, and only
 //!   the verifier's pass upgrades it to verified derived execution; a replay
 //!   event the replay run does not back is not trusted.
 
@@ -244,6 +245,17 @@ fn a_refined_trajectory_previews_as_the_build_writes_it_and_never_changes_the_or
             .unwrap()
     };
     assert!(mask_of(&original, 4));
+    // Each message carries what the record renders: its text and calls.
+    let action = original
+        .messages
+        .iter()
+        .find(|m| m.message_id.as_ref().is_some_and(|id| id.step == 4) && m.role == "assistant")
+        .unwrap();
+    assert!(
+        !action.tool_calls.is_empty() || !action.content.is_empty(),
+        "{action:?}"
+    );
+    assert!(action.tool_calls.iter().all(|c| !c.name.is_empty()));
     assert!(!mask_of(&draft, 4));
     assert!(mask_of(&draft, 2));
     assert_eq!(draft.loss_mask.len(), original.loss_mask.len());
@@ -305,6 +317,22 @@ fn a_refined_trajectory_previews_as_the_build_writes_it_and_never_changes_the_or
     );
     assert!(omitted.omitted_messages >= 2, "the action and its result");
     assert!(omitted.validation.structural.is_empty());
+    // A replay is refused where it is not needed, and checked before it
+    // runs where it is.
+    let ask = |derived: &splinter_core::digest::Digest| ReplayRequest {
+        derived: derived.clone(),
+        out: p.repo.root.join("runs/replay-check"),
+        model: None,
+        // seed: nothing runs; the check reads no seed.
+        seed: 1,
+        author: "reviewer".into(),
+    };
+    let unneeded = trajectories::check_replay(&p.repo.root, &ask(&first.id))
+        .unwrap_err()
+        .to_string();
+    assert!(unneeded.contains("needs no replay"), "{unneeded}");
+    trajectories::check_replay(&p.repo.root, &ask(&second.id)).unwrap();
+    assert!(!p.repo.root.join("runs/replay-check").exists());
     let rebuilt = p.build(ANNOTATED);
     assert_eq!(
         exclusion_of(rebuilt.path()).as_deref(),
@@ -384,6 +412,13 @@ fn a_refined_trajectory_previews_as_the_build_writes_it_and_never_changes_the_or
     )
     .unwrap();
     assert!(replayed.passed, "{}", replayed.detail);
+    // The replay's recipe keeps only what its tasks come from: it builds
+    // no dataset, trains and evaluates nothing.
+    assert!(
+        !replayed.recipe.contains("dataset.project"),
+        "{}",
+        replayed.recipe
+    );
     let continued = p
         .backend
         .executed()

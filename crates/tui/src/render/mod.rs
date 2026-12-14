@@ -33,7 +33,7 @@ use splinter_app::bindings::hints;
 use splinter_app::geometry::{self, Area};
 use splinter_app::ids::{Pane, View};
 use splinter_app::input::Hit;
-use splinter_app::state::{Mode, State};
+use splinter_app::state::{Mode, ReasonFor, State};
 use splinter_app::Model;
 use unicode_width::{UnicodeWidthChar, UnicodeWidthStr};
 
@@ -257,6 +257,23 @@ fn status(frame: &mut Frame<'_>, state: &State, size: (u16, u16)) {
             "NOTE",
             Some(format!("note on {}: {}", note.target, note.text)),
         ),
+        Mode::Reason(reason) => {
+            let what = match reason.purpose {
+                ReasonFor::Disposition(marking) => {
+                    format!("why {}", splinter_app::model::marking_word(marking))
+                }
+                ReasonFor::Note => "note".to_owned(),
+            };
+            let steps = reason.messages.len();
+            (
+                "REASON",
+                Some(format!(
+                    "{what} ({steps} message{}): {}",
+                    if steps == 1 { "" } else { "s" },
+                    reason.text
+                )),
+            )
+        }
         Mode::Report(_) => ("REPORT", None),
     };
     let mut spans = vec![

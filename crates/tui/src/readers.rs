@@ -221,6 +221,9 @@ fn read(
             Subscription::Attempts => Update::Attempts(source.attempts()),
             Subscription::Live(key) => Update::Live(key.clone(), source.live(key)),
             Subscription::Curation => Update::Curation(source.curation()),
+            Subscription::Refinement(key) => {
+                Update::Refinement(key.clone(), source.refinement(key))
+            }
             Subscription::Conversation(_) => return,
         };
         if last.as_ref() != Some(&update) {

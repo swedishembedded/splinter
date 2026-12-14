@@ -15,8 +15,9 @@
 
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 
+mod screen;
+
 use std::sync::OnceLock;
-use std::time::Instant;
 
 use ratatui::backend::TestBackend;
 use ratatui::Terminal;
@@ -24,12 +25,14 @@ use splinter_app::demo;
 use splinter_app::ids::{Pane, RowId, View};
 use splinter_app::input::{Hit, Key, KeyCode};
 use splinter_app::model::{RunId, TrialKey};
-use splinter_app::read::{ProjectSource, RunDirectories};
-use splinter_app::{reduce, Event, Model, State, Update};
+use splinter_app::read::{ProjectSource, RefinementSource, RunDirectories};
+use splinter_app::{Event, Model, Update};
 use splinter_tui::{glyphs, render, HitMap};
 
 #[path = "render/curation.rs"]
 mod curation;
+
+use screen::Screen;
 
 /// The demo project, read whole into a model once.
 fn model() -> &'static Model {
@@ -38,6 +41,7 @@ fn model() -> &'static Model {
         // The model is read whole into memory, so the runs can go after.
         let dir = tempfile::tempdir().unwrap();
         let project = demo::build(dir.path()).unwrap();
+        demo::refine(&project.root).unwrap();
         // A decision about the attempt stage's first trial, and one about
         // the dataset's first record, as the review file holds them.
         let first = RunDirectories::discover(&project.root)
@@ -103,6 +107,14 @@ fn model() -> &'static Model {
         model.apply(Update::Jobs(source.jobs()));
         model.apply(Update::Inventory(source.inventory()));
         let vim = RunId(demo::RUN.into());
+        let refined = source
+            .trials(&vim, "local")
+            .unwrap()
+            .into_iter()
+            .find(|t| t.key.task == "train/001-first" && t.key.slot == 1)
+            .unwrap()
+            .key;
+        model.apply(Update::Refinement(refined.clone(), source.refinement(&refined)));
         model.apply(Update::Datasets(vim.clone(), source.datasets(&vim)));
         let at = splinter_app::model::RecordsAt {
             run: vim,
@@ -122,74 +134,16 @@ fn model() -> &'static Model {
     })
 }
 
-struct Screen {
-    state: State,
-    hits: HitMap,
-    lines: Vec<String>,
-}
-
-impl Screen {
-    fn new(width: u16, height: u16) -> Self {
-        let mut screen = Self {
-            state: State::new(true),
-            hits: HitMap::default(),
-            lines: Vec::new(),
-        };
-        screen.event(Event::Resize { width, height });
-        screen.event(Event::Data);
-        screen
-    }
-
-    fn event(&mut self, event: Event) {
-        reduce(
-            &mut self.state,
-            model(),
-            event,
-            Instant::now(),
-            &mut Vec::new(),
-        );
-        self.draw();
-    }
-
-    fn keys(&mut self, keys: &[Key]) {
-        for k in keys {
-            self.event(Event::Key(*k));
-        }
-    }
-
-    fn draw(&mut self) {
-        let (width, height) = self.state.size;
-        let mut terminal = Terminal::new(TestBackend::new(width, height)).unwrap();
-        let (state, hits) = (&self.state, &mut self.hits);
-        terminal.draw(|f| render(f, state, model(), hits)).unwrap();
-        let buffer = terminal.backend().buffer();
-        self.lines = (0..height)
-            .map(|y| {
-                (0..width)
-                    .map(|x| buffer[(x, y)].symbol().to_owned())
-                    .collect()
-            })
-            .collect();
-    }
-
-    fn text(&self) -> String {
-        self.lines.join("\n")
-    }
-
-    /// Where `needle` is drawn: (column, row).
-    fn find(&self, needle: &str) -> Option<(u16, u16)> {
-        self.lines.iter().enumerate().find_map(|(y, line)| {
-            line.find(needle)
-                .map(|byte| (line[..byte].chars().count() as u16, y as u16))
-        })
-    }
+/// The demo's model on a screen of `width` by `height`.
+fn screen(width: u16, height: u16) -> Screen {
+    Screen::new(model(), width, height)
 }
 
 const ENTER: Key = Key::plain(KeyCode::Enter);
 
 /// The demo run made to the end, its attempt stage's trials on screen.
 fn trials_of_the_finished_run(width: u16, height: u16) -> Screen {
-    let mut s = Screen::new(width, height);
+    let mut s = screen(width, height);
     s.keys(&[Key::ch('G'), Key::ch('l'), Key::ch('j'), ENTER]);
     assert_eq!(s.state.view(), View::Trials, "{}", s.text());
     assert_eq!(s.state.location.run, Some(RunId(demo::RUN.into())));
@@ -198,7 +152,7 @@ fn trials_of_the_finished_run(width: u16, height: u16) -> Screen {
 
 #[test]
 fn a_terminal_too_small_shows_why_and_nothing_to_click() {
-    let s = Screen::new(30, 8);
+    let s = screen(30, 8);
     let text = s.text().split_whitespace().collect::<Vec<_>>().join(" ");
     assert!(text.contains("needs at least 40x10"), "{text}");
     assert_eq!(s.hits.iter().count(), 0);
@@ -207,7 +161,7 @@ fn a_terminal_too_small_shows_why_and_nothing_to_click() {
 #[test]
 fn the_runs_view_at_each_size_registers_what_it_drew() {
     for (width, height) in [(50, 14), (100, 30), (180, 45)] {
-        let s = Screen::new(width, height);
+        let s = screen(width, height);
         let text = s.text();
         // A tab is clicked where its title is drawn.
         let (x, y) = s.find("1 Runs").unwrap();
@@ -250,7 +204,7 @@ fn the_runs_view_at_each_size_registers_what_it_drew() {
 
 #[test]
 fn the_stage_tree_shows_state_and_reuse_origin_and_a_fork_names_its_source() {
-    let mut s = Screen::new(120, 30);
+    let mut s = screen(120, 30);
     // The fork is listed first.
     assert_eq!(s.state.location.run, Some(RunId(demo::FORKED_RUN.into())));
     let text = s.text();
@@ -269,7 +223,7 @@ fn the_stage_tree_shows_state_and_reuse_origin_and_a_fork_names_its_source() {
 
 #[test]
 fn the_header_says_where_the_run_shown_was_read_from() {
-    let s = Screen::new(180, 30);
+    let s = screen(180, 30);
     let text = s.text();
     let header = text.lines().next().unwrap();
     // The demo is read as a reader on no controller's host reads it.
@@ -359,7 +313,7 @@ fn a_conversation_draws_steps_as_rows_and_tool_calls_folded_until_opened() {
 
 #[test]
 fn the_help_screen_lists_the_bindings_and_a_menu_says_why_an_action_is_disabled() {
-    let mut s = Screen::new(100, 72);
+    let mut s = screen(100, 72);
     s.keys(&[Key::ch('?')]);
     let text = s.text();
     assert!(
@@ -367,7 +321,7 @@ fn the_help_screen_lists_the_bindings_and_a_menu_says_why_an_action_is_disabled(
         "{text}"
     );
     assert!(s.hits.modal.is_some());
-    s.keys(&[Key::ctrl('d'), Key::ctrl('d'), Key::ctrl('d')]);
+    s.keys(&[Key::ctrl('d'); 6]);
     assert!(s.text().contains("not measured"), "{}", s.text());
     s.keys(&[Key::ch('q'), Key::ch('m'), Key::ch('j'), Key::ch('j')]);
     let text = s.text();
@@ -382,7 +336,7 @@ fn the_help_screen_lists_the_bindings_and_a_menu_says_why_an_action_is_disabled(
 #[test]
 fn the_training_view_draws_trends_and_a_plot_with_its_gap_checkpoints_and_selected_step() {
     for (width, height) in [(60, 18), (120, 34)] {
-        let mut s = Screen::new(width, height);
+        let mut s = screen(width, height);
         // The finished run's stages, its training stage opened.
         s.keys(&[Key::ch('G'), Key::ch('l'), Key::ch('G')]);
         while s.state.pane(Pane::Stages).selected != Some(RowId::Stage("lora-r8".into())) {
@@ -434,7 +388,7 @@ fn the_training_view_draws_trends_and_a_plot_with_its_gap_checkpoints_and_select
 
 #[test]
 fn the_overview_shows_verdicts_and_findings_and_a_finding_opens_its_evidence() {
-    let mut s = Screen::new(120, 34);
+    let mut s = screen(120, 34);
     s.keys(&[Key::ch('0')]);
     assert_eq!(s.state.view(), View::Overview);
     let text = s.text();
@@ -511,7 +465,7 @@ fn the_new_run_form_draws_its_fields_beside_the_document_and_the_check_below() {
         used_by: vec!["remote.attempts".into()],
     };
 
-    let mut s = Screen::new(120, 40);
+    let mut s = screen(120, 40);
     s.state.read_only = false;
     s.keys(&[Key::ch('+')]);
     s.event(Event::Controlled(Outcome::Recipes(Ok(vec![RecipeEntry {
@@ -571,7 +525,7 @@ fn a_review_decision_is_drawn_on_its_trial_and_its_record_with_its_note() {
         "{text}"
     );
 
-    let mut s = Screen::new(180, 40);
+    let mut s = screen(180, 40);
     s.keys(&[Key::ch('G'), Key::ch('9')]);
     s.state.focus = Pane::Records;
     s.event(Event::Data);
@@ -692,7 +646,7 @@ fn screenshots_of_the_demo_are_written_as_html_pages() {
             ("help", &[Key::ch('?')], "Views"),
         ];
         for (name, keys, shows) in views {
-            let mut s = Screen::new(width, height);
+            let mut s = screen(width, height);
             s.keys(keys);
             assert!(s.text().contains(shows), "{name}: {}", s.text());
             let title = format!("splinter tui: {name} at {width}x{height}");
@@ -704,14 +658,24 @@ fn screenshots_of_the_demo_are_written_as_html_pages() {
     assert_eq!(written, 18);
 }
 
+/// The demo's refined trajectory in the conversation, its failed action
+/// selected; and its projected record.
+const REFINED: &[Key] = &[G, L, J, ENTER, J, ENTER, J];
+const PROJECTED: &[Key] = &[G, L, J, ENTER, J, ENTER, Key::ch('P')];
+const G: Key = Key::ch('G');
+const L: Key = Key::ch('l');
+const J: Key = Key::ch('j');
+
 /// The views the workbench guide shows, each with the keys that reach it:
-/// the runs list, the tasks, every recorded trajectory, the finished run's
-/// release among its models and its dataset's records, and a curation
-/// policy's review queue.
-const GUIDE_SCREENS: [(&str, &[Key]); 6] = [
+/// the runs list, the tasks, every recorded trajectory, a refined one and
+/// its projected record, the finished run's release among its models and
+/// its dataset's records, and a curation policy's review queue.
+const GUIDE_SCREENS: [(&str, &[Key]); 8] = [
     ("runs", &[Key::ch('1')]),
     ("tasks", &[Key::ch('t'), Key::ch('j'), Key::ch('j')]),
     ("trajectories", &[Key::ch('y')]),
+    ("refinement", REFINED),
+    ("projected", PROJECTED),
     ("models", &[Key::ch('G'), Key::ch('7'), Key::ch('j')]),
     ("datasets", &[Key::ch('G'), Key::ch('9')]),
     ("curation", &[Key::ch('u'), Key::ch('l')]),
@@ -725,13 +689,29 @@ fn guide_path() -> std::path::PathBuf {
 
 /// A view of the demo at 100x30 as the guide shows it: each line without
 /// trailing blanks, the mark of a cut-off cell as `~` (the manual's
-/// punctuation is ASCII, and one cell keeps the columns aligned).
+/// punctuation is ASCII, and one cell keeps the columns aligned), and a
+/// derived trajectory's identifier, which names the moment its annotations
+/// were written, as `x`s.
 fn guide_screen(keys: &[Key]) -> String {
-    let mut s = Screen::new(100, 30);
+    let mut s = screen(100, 30);
     s.keys(keys);
+    let derived: Vec<String> = model()
+        .refinements
+        .values()
+        .filter_map(|r| r.value()?.committed.clone())
+        .map(|id| {
+            id.split_once(':')
+                .map_or(id.clone(), |(_, h)| h[..12].to_owned())
+        })
+        .collect();
     s.lines
         .iter()
-        .map(|l| l.trim_end().replace('\u{2026}', "~"))
+        .map(|l| {
+            let line = l.trim_end().replace('\u{2026}', "~");
+            derived
+                .iter()
+                .fold(line, |l, id| l.replace(id, &"x".repeat(12)))
+        })
         .collect::<Vec<_>>()
         .join("\n")
 }

@@ -29,6 +29,9 @@ pub fn tone(tone: Tone) -> Style {
         Tone::Stale => Style::default()
             .fg(Color::Yellow)
             .add_modifier(Modifier::ITALIC),
+        Tone::Struck => Style::default()
+            .fg(Color::DarkGray)
+            .add_modifier(Modifier::CROSSED_OUT),
     }
 }
 

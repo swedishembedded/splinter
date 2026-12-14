@@ -52,7 +52,7 @@ listed disabled, with why and the command that performs it.
 | `y` | Trajectories | every recorded trajectory of the project across runs, a page at a time: the trial, its run, whether it was verified, where its refinement stands (original, draft, committed, stale, replayed, verified), the last review decision, the datasets that admitted it, model, agent, family, capabilities, interventions and status; `Enter` opens it in the conversation |
 | `1` | Runs | the runs, and the selected run's stages: done, running, failed or waiting, and whether each was computed, reused, forked from another run (named) or halted; a stage marked `*` holds trials |
 | `2` | Trials | the attempt stage's trials: task, slot, status, passed, reward, time, tokens, model, start; the selected trial's summary below |
-| `3` | Conversation | the trial's trajectory as a chat: who spoke, what was said, reasoning, each tool call folded (`Space` or a click unfolds its arguments and result), a person's intervention (a correction sent while the attempt ran) marked as one with the steps after it saying so; `r` shows every step as recorded, as JSON, then as YAML |
+| `3` | Conversation | the trial's trajectory as a chat: who spoke, what was said, reasoning, each tool call folded (`Space` or a click unfolds its arguments and result), a person's intervention (a correction sent while the attempt ran) marked as one with the steps after it saying so; `r` shows every step as recorded, as JSON, then as YAML; each message's disposition, and `P` the projected record ([Refining a trajectory](#refining-a-trajectory)) |
 | `4` | Events | the run's event trail, newest last |
 | `5` | Training | a training stage's curves: every numeric series brain sent (the loss first, then the learning rate and the rest), each with its last value, range, gaps and trend; the selected series plotted below |
 | `6` | Evaluations | the run's evaluations: candidate, purpose, decision, difference, the interval of the per-task difference and the paired wins and losses; below, both arms' pass rates with their intervals and the candidate's pass rate by task |
@@ -78,9 +78,11 @@ The demo project (`splinter tui --demo`) in a terminal of 100 by 30: the
 runs and the selected run's stages, its tasks with one task's attempts across
 the runs, the finished run's release among its
 models with what it was trained from, its dataset's waterfall and
-records (`~` marks a cut-off cell), and a curation policy's review queue
-with a proposal beside its trajectory. A test redraws these from the demo
-and fails when a view changes.
+records, a curation policy's review queue with a proposal beside its
+trajectory, and a refined trajectory with its projected record (`~` marks a
+cut-off cell, `x`s a derived trajectory's identifier, which differs with
+every build of the demo). A test redraws these from the demo and fails when a
+view changes.
 
 <!-- screen: runs -->
 ```text
@@ -156,7 +158,7 @@ and fails when a view changes.
 ┌ Trajectories (32) 1-32 of 32; Enter opens, ] and [ page, f filters by KEY=VALUE ─────────────────┐
 │trial              run          verified   refinement review     dataset    model          interv.│
 │train/001-first#0~ runs/fork-r~ passed     original   unreviewed sft        brain:Qwen/Qw~ ?      │
-│train/001-first#1~ runs/fork-r~ passed     original   unreviewed sft        brain:Qwen/Qw~ ?      │
+│train/001-first#1~ runs/fork-r~ passed     committed  unreviewed sft        brain:Qwen/Qw~ ?      │
 │train/001-first#2~ runs/fork-r~ failed     original   unreviewed none       brain:Qwen/Qw~ ?      │
 │train/002-second#~ runs/fork-r~ failed     original   unreviewed none       brain:Qwen/Qw~ ?      │
 │train/002-second#~ runs/fork-r~ failed     original   unreviewed none       brain:Qwen/Qw~ ?      │
@@ -167,7 +169,7 @@ and fails when a view changes.
 │train/002-second#~ runs/fork-r~ passed     original   unreviewed sft        hosted:deepse~ ?      │
 │train/002-second#~ runs/fork-r~ failed     original   unreviewed none       hosted:deepse~ ?      │
 │train/001-first#0~ runs/interr~ passed     original   unreviewed none       brain:Qwen/Qw~ ?      │
-│train/001-first#1~ runs/interr~ passed     original   unreviewed none       brain:Qwen/Qw~ ?      │
+│train/001-first#1~ runs/interr~ passed     committed  unreviewed none       brain:Qwen/Qw~ ?      │
 │train/001-first#2~ runs/interr~ failed     original   unreviewed none       brain:Qwen/Qw~ ?      │
 │train/002-second#~ runs/interr~ failed     original   unreviewed none       brain:Qwen/Qw~ ?      │
 │train/002-second#~ runs/interr~ failed     original   unreviewed none       brain:Qwen/Qw~ ?      │
@@ -177,7 +179,7 @@ and fails when a view changes.
 │train/003-third#2~ runs/interr~ passed     original   unreviewed none       brain:Qwen/Qw~ ?      │
 │train/001-first#0~ runs/played  passed     original   unreviewed none       hosted:deepse~ ?      │
 │train/001-first#0~ runs/vim     passed     original   rejected   sft        brain:Qwen/Qw~ ?      │
-│train/001-first#1~ runs/vim     passed     original   unreviewed sft        brain:Qwen/Qw~ ?      │
+│train/001-first#1~ runs/vim     passed     committed  unreviewed sft        brain:Qwen/Qw~ ?      │
 │train/001-first#2~ runs/vim     failed     original   unreviewed none       brain:Qwen/Qw~ ?      │
 │train/002-second#~ runs/vim     failed     original   unreviewed none       brain:Qwen/Qw~ ?      │
 └──────────────────────────────────────────────────────────────────────────────────────────────────┘
@@ -203,7 +205,7 @@ and fails when a view changes.
 └──────────────────────────────────────────────────────────────────────────────────────────────────┘
 ┌ Lineage ─────────────────────────────────────────────────────────────────────────────────────────┐
 │release: promoted lora-r8                                                                         │
-│trained by lora-r8 on sft (product 38f5364237e5)                                                  │
+│trained by lora-r8 on sft (product feec990ce852)                                                  │
 │lora-r8 (target): improved, difference +0.7500; gates retention missing, target improved, transfe~│
 │the champion in use is lora-r8                                                                    │
 │lora-r8 trained on sft                                                                            │
@@ -544,6 +546,116 @@ conversation.
 
 ```bash
 splinter trajectories list --filter "verification=failed dataset=none"
+```
+
+## Refining a trajectory
+
+The conversation viewer refines the trajectory it shows, message by message, through `splinter trajectories`; the
+recorded trajectory and its run are never changed. Its first line says where the refinement stands: original, a draft
+of dispositions not committed yet, or committed as a derived trajectory (its content identifier).
+
+- **Selecting.** `c` marks or unmarks the selected message, `J` (or shift and down) and shift and up mark it and the next or the
+  one before (a range); ctrl and a click marks one, shift and a click every message from the selection to the one clicked. A message
+  is marked by its identifier (`DIGEST#STEP`), so the marks hold whatever is shown.
+- **Dispositions and notes.** `S` (supervise), `X` (context only), `D` (omit) and `U` (restore the projection's own
+  decision) set the marked messages, else the selected one, after a reason is typed (an empty one is asked for again);
+  `i` writes a note. Each is appended to the project's annotation file with the machine configuration's owner name as
+  its author, and refused with the reason where the record cannot honour it (supervising a request, or omitting a step
+  that says and calls nothing). The heading of each message names its disposition; an omitted message is struck.
+- **Undo.** The annotation file is append-only, so `Z` undoes the last disposition made in the workbench by appending
+  the reverse marking (what each message was set to before, or restore); both stay in the history. A commit ends what
+  may be undone.
+- **The projected record.** `P` shows the record the run's own dataset writes of the trajectory (the latest commit when
+  it holds every disposition since, else the draft): which dataset's settings and model it is projected for, its
+  messages (recorded, omitted, supervised, context), its length in the target's tokens (original, projected,
+  supervised, context; not counted, with why, without a brain service), the loss mask by message, its structural
+  problems, the causal findings (which changed step a later kept one depends on), its evidence class, its revisions and
+  replays, then each message with its supervision and where it came from, and the record line exactly as the dataset
+  writes it. `P` again shows the recorded trajectory.
+- **Editing.** `E` replaces the selected agent message, and `b` adds a message after the selected one, in the editor
+  (role, content and tool calls, each call with the result it is answered with); saving commits a derived trajectory
+  with it, the messages earlier commits replaced or added carried on.
+- **Committing and comparing.** `W` commits the dispositions as a derived trajectory, named by its content, the edits of
+  the latest commit carried on. `=` compares the current revision with the one before (the latest commit with the
+  recorded trajectory, the draft with the latest commit), message by message: each added, left out, or changed in its
+  supervision, disposition or text.
+- **Replaying.** `@` replays the committed derived trajectory as a detached job (`splinter trajectories replay`, in a run
+  beside the trial's that keeps only the stages its tasks come from), so it goes on when the workbench closes; it is
+  refused, with why, before anything is committed, when nothing the refinement changed altered what ran, or when the
+  run was started from another repository. When the task's verifier passes the replay, the projected record's evidence
+  becomes verified derived execution.
+
+<!-- screen: refinement -->
+```text
+ splinter │ 0 │ a │ t │ A │ y │ 1 │ 2 │ 3 Conversation │ 4 │ 5 │ 6 │ 7 │ 8 │ 9 │ u  run runs/vim (~
+┌ Conversation of train/001-first#1.0 (chat) 8 of 8 steps ─────────────────────────────────────────┐
+│refinement: committed as xxxxxxxxxxxx; 2 dispositions, 0 marked; P shows the projected record     │
+│user - step 1                                                                                     │
+│  # Replace one character                                                                         │
+│                                                                                                  │
+│  **New idea:** `r{char}`: replace the character under the cursor.                                │
+│                                                                                                  │
+│  **Task:** Correct `cot` to `cat`.                                                               │
+│                                                                                                  │
+│  **Starter - `main.txt`**                                                                        │
+│                                                                                                  │
+│  ```text                                                                                         │
+│  cot                                                                                             │
+│  ```                                                                                             │
+│                                                                                                  │
+│  **Expected - `main.txt`**                                                                       │
+│                                                                                                  │
+│  ```text                                                                                         │
+│  cat                                                                                             │
+│  ```                                                                                             │
+│                                                                                                  │
+│agent - step 2 (deepseek/deepseek-v4.1-flash)  [context only]                                     │
+│  I'll open main.txt and use `r` to replace `o` with `a`.                                         │
+│  ▸ tool vim-vim (call_de01edfe6dd94b92ba12a09923d01212)                                          │
+│                                                                                                  │
+│agent - step 3 (deepseek/deepseek-v4.1-flash)                                                     │
+│  The cursor was on `c`, so `r` replaced that instead. I need to move right first, then replace   │
+└──────────────────────────────────────────────────────────────────────────────────────────────────┘
+ NORMAL                 Enter open  C-o back  m menu  + new run  / search  f filter  ? help  q quit
+```
+
+<!-- screen: projected -->
+```text
+ splinter │ 0 │ a │ t │ A │ y │ 1 │ 2 │ 3 Conversation │ 4 │ 5 │ 6 │ 7 │ 8 │ 9 │ u  run runs/vim (~
+┌ Conversation of train/001-first#1.0 (chat) 8 of 8 steps ─────────────────────────────────────────┐
+│projected record of the derived trajectory xxxxxxxxxxxx, under the dataset sft for                │
+│brain:Qwen/Qwen3-4B                                                                               │
+│messages: 13 of 15 recorded, 2 omitted, 5 supervised, 8 context                                   │
+│tokens: not counted (no brain service is configured to count the target's tokens)                 │
+│loss mask by message (s supervised, c context): c c c c s c s c s c s c s                         │
+│per-token mask: the chat template is rendered by brain, whose dataset check returns a record's    │
+│context and supervised token counts but not the rendered text or a per-token mask; the mask is    │
+│given per message                                                                                 │
+│evidence: unverified-synthetic (unverified: it needs a replay (@ replays it))                     │
+│structure: sound                                                                                  │
+│causal: step 7 changes the environment: it ran vim-vim and is omitted                             │
+│causal: step 7 may have written a path; step 8 depends on it: main.txt                            │
+│the dataset leaves it out: not_admitted:unverified-synthetic: its evidence class is               │
+│unverified-synthetic                                                                              │
+│revisions: xxxxxxxxxxxx (latest)                                                                  │
+│                                                                                                  │
+│#0 system  context  from the projection                                                           │
+│  You are Sven, an autonomous software engineering agent working in a real development            │
+│  environment.                                                                                    │
+│                                                                                                  │
+│  Operating Mode: `agent`                                                                         │
+│                                                                                                  │
+│  You are a capable coding agent.  Complete the task the user asked for, including every todo you │
+│  created, before ending your turn.                                                               │
+│                                                                                                  │
+│  ## Project Context                                                                              │
+└──────────────────────────────────────────────────────────────────────────────────────────────────┘
+ NORMAL    the projected record, as the dataset writes it Enter open  C-o back  m menu  + new run ~
+```
+
+```bash
+splinter trajectories annotate runs/vim --stage local --slot local/train/001-first/0 --step 2 --disposition context-only --reason "replaced the wrong character"
+splinter trajectories preview runs/vim --stage local --slot local/train/001-first/0 --draft --dataset sft
 ```
 
 ## Capabilities

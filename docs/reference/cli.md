@@ -1125,6 +1125,7 @@ Options:
 - `--model <ROLE>`: The model role that continues (default: the trial's stage's)
 - `--seed <N>`: The replay attempt's seed; a fresh one is drawn and printed when none is given.
 - `--author <NAME>`: Who asks for it (default: this controller's owner name)
+- `--project <DIR>`: The project the derived trajectory is kept in (default: the working directory); a replay started as a detached job names it, as a job runs in its own directory.
 
 ### splinter curation
 

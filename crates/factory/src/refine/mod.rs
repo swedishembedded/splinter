@@ -50,7 +50,7 @@ pub use annotations::{
 pub use causal::{CausalFinding, CausalReport};
 pub use derived::{DerivedTrajectory, SourceTrial, DERIVED_DIR, DERIVED_SCHEMA};
 pub use evidence::EvidenceClass;
-pub use splinter_data::refine::{Disposition, Edit, NewCall, NewMessage, Refinement};
+pub use splinter_data::refine::{Disposition, Edit, NewCall, NewMessage, Origin, Refinement};
 
 /// A trial of a run, by the names the query verbs use.
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]

@@ -32,4 +32,5 @@ mod tui_authoring;
 mod tui_curation;
 mod tui_faults;
 mod tui_journey;
+mod tui_refinement;
 mod workbench_control;

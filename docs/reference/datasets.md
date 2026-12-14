@@ -364,9 +364,16 @@ changed. `splinter trajectories` and the workbench do it through `splinter_sdk::
 - **Replay.** A replay forks the trial's run with an `attempt.collect` stage given `replay:
   trajectories/HEX.json` (sven only, never hinted, interactive, a harness or with `continue_from`): the worker
   runs the derived trajectory's tool calls again in a fresh sandbox through sven, the agent goes on with no added
-  turn, and the task's verifier grades the end. The replay run names what it replayed in `replay.json`, and a
-  `replay` event records the result. A dataset trusts the event only after reading the replay's trial again: it
-  must be a verified success of that derived trajectory with the trace the event names.
+  turn, and the task's verifier grades the end. The fork keeps only the stages the replay's tasks come from, so it
+  builds no dataset and trains and evaluates nothing. A replay is refused before anything runs when the derived
+  trajectory needs none (nothing its refinement changed altered what ran), when the run was started from another
+  repository than the project that keeps the derived trajectory, or when its stage is not an attempt stage. The
+  replay run names what it replayed in `replay.json`, and a `replay` event records the result. A dataset trusts
+  the event only after reading the replay's trial again: it must be a verified success of that derived trajectory
+  with the trace the event names. `--project DIR` names the project when the command runs elsewhere, as the
+  workbench's detached replay job does.
+- **Preview messages.** Each message of a preview carries its role, where it came from (a step, an edit, the
+  projection), its supervision and disposition, and its text and tool calls as the record holds them.
 - **Preview.** `splinter trajectories preview` projects the original, its uncommitted dispositions (`--draft`)
   or a derived trajectory through the dataset build's own projection: the training record exactly as the
   dataset writes it, each message's supervision (the loss mask, per message), the counts of original, omitted,

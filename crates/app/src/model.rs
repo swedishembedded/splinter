@@ -16,6 +16,7 @@ mod authoring;
 mod curation;
 mod datasets;
 mod project;
+mod refinement;
 mod reviews;
 mod trajectories;
 
@@ -42,6 +43,10 @@ pub use datasets::{
 pub use project::{
     Arm, EvaluationRow, Evidence, Finding, JobRow, ModelKind, ModelRow, Observation, Overview,
     RunStatus, RunningStage, Severity, Share, StageProgress, TrainedLink, Verdict,
+};
+pub use refinement::{
+    disposition_word, marking_word, Disposition, HistoryLine, Marking, MessageId, ProjectedMessage,
+    ProjectedRecord, Refinement, ReplayLine, Tokens,
 };
 pub use reviews::{standing, standing_word, Decision, ReviewMark, Reviewed};
 pub use trajectories::{TrajectoriesAt, TrajectoryPage, TrajectoryRow};
@@ -457,6 +462,8 @@ pub enum Subscription {
     Trajectories(TrajectoriesAt),
     /// The project's curation: its policies and their review queues.
     Curation,
+    /// One trial's refinement: its annotations and its projected record.
+    Refinement(TrialKey),
 }
 
 /// What a reader delivers.
@@ -509,6 +516,8 @@ pub enum Update {
     Trajectories(TrajectoriesAt, Result<TrajectoryPage, String>),
     /// The project's curation.
     Curation(Result<Curation, String>),
+    /// One trial's refinement.
+    Refinement(TrialKey, Result<Refinement, String>),
 }
 
 /// Everything delivered, by what it was delivered for.
@@ -550,6 +559,8 @@ pub struct Model {
     pub trajectories: BTreeMap<TrajectoriesAt, Slot<TrajectoryPage>>,
     /// The project's curation.
     pub curation: Slot<Curation>,
+    /// Trials' refinements.
+    pub refinements: BTreeMap<TrialKey, Slot<Refinement>>,
 }
 
 impl Model {
@@ -636,6 +647,10 @@ impl Model {
             Update::Curation(result) => {
                 self.curation = std::mem::take(&mut self.curation).after(result);
             }
+            Update::Refinement(key, result) => {
+                let slot = self.refinements.remove(&key).unwrap_or_default();
+                self.refinements.insert(key, slot.after(result));
+            }
         }
     }
 
@@ -667,6 +682,8 @@ impl Model {
             .retain(|key, _| kept.contains(&Subscription::Live(key.clone())));
         self.trajectories
             .retain(|at, _| kept.contains(&Subscription::Trajectories(at.clone())));
+        self.refinements
+            .retain(|key, _| kept.contains(&Subscription::Refinement(key.clone())));
     }
 
     /// The curves of the training stage `stage` in `run`, as delivered.

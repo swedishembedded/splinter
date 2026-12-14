@@ -23,6 +23,7 @@ pub mod datasets;
 mod derived;
 mod documents;
 mod proposals;
+mod refine;
 pub mod releases;
 pub mod saved;
 mod sdk;
@@ -41,7 +42,7 @@ use splinter_sdk::review::Decision;
 use splinter_sdk::Splinter;
 
 use crate::document::{DocField, DocumentKind};
-use crate::model::{RunId, TrialKey};
+use crate::model::{Marking, MessageId, RunId, TrialKey};
 
 /// What the workbench acts on the project with: a handle whose working
 /// directory is the project and whose configuration is this machine's, and
@@ -253,6 +254,33 @@ pub enum Request {
         /// The record's line, from 0.
         line: usize,
     },
+    /// Messages of a trial's trajectory set to a disposition, or restored
+    /// (`splinter trajectories annotate`): appended to the project's
+    /// annotation file, refused with the SDK's reason where the record
+    /// cannot honour it.
+    Annotate(Box<AnnotateAsk>),
+    /// A note about messages of a trial's trajectory (`splinter
+    /// trajectories note`).
+    NoteMessages(Box<NoteAsk>),
+    /// A trial's effective dispositions committed as a derived trajectory
+    /// (`splinter trajectories commit`), the messages its latest commit
+    /// replaced or added carried on.
+    CommitRefinement {
+        /// The trial.
+        trial: TrialKey,
+    },
+    /// Two revisions of a trial's record compared message by message, each
+    /// projected by the SDK; it changes nothing.
+    CompareRevisions(Box<Revisions>),
+    /// A derived trajectory of a trial replayed as a detached job
+    /// (`splinter trajectories replay`): its verdict is recorded when it
+    /// ends.
+    Replay {
+        /// The trial.
+        trial: Box<TrialKey>,
+        /// The derived trajectory's digest.
+        derived: String,
+    },
     /// A decision appended to the project's review file.
     Review {
         /// The run it concerns.
@@ -322,6 +350,18 @@ impl Request {
             Request::SnapshotRecord { id, split, line } => {
                 format!("finding the trial of {split} record {line} of {id}")
             }
+            Request::Annotate(ask) => format!(
+                "setting {} messages of {} to {}",
+                ask.messages.len(),
+                ask.trial.label(),
+                crate::model::marking_word(ask.marking)
+            ),
+            Request::NoteMessages(ask) => format!("writing a note on {}", ask.trial.label()),
+            Request::CommitRefinement { trial } => format!("committing {}", trial.label()),
+            Request::CompareRevisions(revisions) => {
+                format!("comparing revisions of {}", revisions.trial.label())
+            }
+            Request::Replay { trial, .. } => format!("replaying {}", trial.label()),
         }
     }
 }
@@ -362,6 +402,56 @@ pub struct CorrectionAsk {
     pub output_schema: String,
     /// The derived run's directory, relative to the project.
     pub out: String,
+}
+
+/// Messages of one trial to set to a disposition.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct AnnotateAsk {
+    /// The trial.
+    pub trial: TrialKey,
+    /// The messages.
+    pub messages: Vec<MessageId>,
+    /// What they are set to.
+    pub marking: Marking,
+    /// Why, in the person's words.
+    pub reason: String,
+    /// Whether it undoes an earlier disposition, which is then not undone
+    /// again.
+    pub undoing: bool,
+}
+
+/// A note about messages of one trial.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct NoteAsk {
+    /// The trial.
+    pub trial: TrialKey,
+    /// The messages.
+    pub messages: Vec<MessageId>,
+    /// The note.
+    pub text: String,
+}
+
+/// Two revisions of one trial's record.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Revisions {
+    /// The trial.
+    pub trial: TrialKey,
+    /// The earlier: a derived trajectory's digest, or the recorded
+    /// trajectory when `None`.
+    pub from: Option<String>,
+    /// The later: a derived trajectory's digest, or the draft when `None`.
+    pub to: Option<String>,
+}
+
+/// What undoes one disposition: the reverse markings, appended as new
+/// annotation events (the history keeps both).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Undo {
+    /// The trial.
+    pub trial: TrialKey,
+    /// Each marking that restores what messages were set to before, with
+    /// the messages it applies to.
+    pub reverse: Vec<(Marking, Vec<MessageId>)>,
 }
 
 /// A campaign's record to read, by its paths in the project.
@@ -489,6 +579,18 @@ pub enum Outcome {
         lines: Vec<String>,
         /// What is done on yes.
         request: Request,
+    },
+    /// A trial's refinement changed.
+    Refined {
+        /// The trial.
+        trial: TrialKey,
+        /// What was done, in words.
+        notice: String,
+        /// What undoes it, when it is a disposition that may be undone.
+        undo: Option<Undo>,
+        /// Whether it was committed: what came before may no longer be
+        /// undone.
+        committed: bool,
     },
     /// Done; what happened, in words.
     Done(String),

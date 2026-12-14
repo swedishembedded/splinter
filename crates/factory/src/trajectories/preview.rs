@@ -168,6 +168,19 @@ pub struct PreviewMessage {
     pub supervised: bool,
     /// The disposition a person gave the message, when one did.
     pub disposition: Option<Disposition>,
+    /// What it says, as the record renders it.
+    pub content: String,
+    /// The tool calls it makes, in order.
+    pub tool_calls: Vec<PreviewCall>,
+}
+
+/// A tool call of a previewed message.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct PreviewCall {
+    /// The tool called.
+    pub name: String,
+    /// Its arguments, the JSON text the record holds.
+    pub arguments: String,
 }
 
 /// A record's length in the target's tokens, as brain counts it.
@@ -377,6 +390,15 @@ pub fn preview(
                 message_id: step.map(|s| MessageId::new(found.trace.clone(), s)),
                 supervised: m.train,
                 disposition: step.and_then(|s| dispositions.get(&s).copied()),
+                content: m.content.clone(),
+                tool_calls: m
+                    .tool_calls
+                    .iter()
+                    .map(|c| PreviewCall {
+                        name: c.function.name.clone(),
+                        arguments: c.function.arguments.clone(),
+                    })
+                    .collect(),
             }
         })
         .collect();

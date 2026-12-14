@@ -59,10 +59,12 @@ pub struct Line {
     pub text: String,
     /// How it is drawn.
     pub tone: Tone,
+    /// Whether its message is marked for an action on several at once.
+    pub marked: bool,
 }
 
-const TEXT_INDENT: u16 = 2;
-const BODY_INDENT: u16 = 6;
+pub(crate) const TEXT_INDENT: u16 = 2;
+pub(crate) const BODY_INDENT: u16 = 6;
 
 /// Marks the heading of each step a record's supervised message renders:
 /// `supervised in DATASET SPLIT#LINE`, drawn as a success.
@@ -138,6 +140,7 @@ pub fn lines(
             indent: 0,
             text: String::new(),
             tone: Tone::Plain,
+            marked: false,
         });
     }
     if let Some(error) = &conversation.error {
@@ -160,13 +163,14 @@ pub fn lines(
     out
 }
 
-fn notice(text: String, tone: Tone) -> Line {
+pub(crate) fn notice(text: String, tone: Tone) -> Line {
     Line {
         step: usize::MAX,
         kind: LineKind::Notice,
         indent: 0,
         text,
         tone,
+        marked: false,
     }
 }
 
@@ -293,7 +297,7 @@ fn chat(step: &Step, unfolded: &BTreeSet<(usize, usize)>, width: u16, out: &mut 
     }
 }
 
-fn push(
+pub(crate) fn push(
     out: &mut Vec<Line>,
     step: usize,
     kind: LineKind,
@@ -311,6 +315,7 @@ fn push(
                 indent,
                 text: piece,
                 tone,
+                marked: false,
             });
             // A wrapped call heading continues as plain body lines.
             if matches!(kind, LineKind::Call { .. }) {

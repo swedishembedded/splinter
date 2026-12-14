@@ -42,3 +42,5 @@ pub const SELECTED: &str = "\u{250a}";
 pub const CHECKPOINT: &str = "\u{25b2}";
 /// The plot's x axis.
 pub const AXIS: &str = "\u{2500}";
+/// A message marked for an action on several at once.
+pub const MARKED: &str = "\u{25c6}";

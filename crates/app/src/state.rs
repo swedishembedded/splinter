@@ -12,7 +12,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::time::Instant;
 
-use crate::control::Request;
+use crate::control::{Request, Undo};
 use crate::document::DocumentForm;
 use crate::event::Subscription;
 use crate::filter::FilterError;
@@ -21,7 +21,7 @@ use crate::history::XAxis;
 use crate::ids::{ColumnId, Pane, RowId, SplitId, View};
 use crate::input::Key;
 use crate::menu::Menu;
-use crate::model::{RecordSplit, RunId, TrialKey};
+use crate::model::{Marking, MessageId, RecordSplit, RunId, TrialKey};
 use crate::nav::{History, Location};
 
 /// What the keyboard is doing.
@@ -63,6 +63,9 @@ pub enum Mode {
     Confirm(Confirm),
     /// A review decision's note being typed.
     Note(Note),
+    /// The reason for a disposition of messages, or a note about them,
+    /// being typed.
+    Reason(Reason),
     /// A result read whole.
     Report(Report),
 }
@@ -90,6 +93,28 @@ pub struct Note {
     /// What it concerns.
     pub target: String,
     /// The note so far.
+    pub text: String,
+}
+
+/// What a typed reason is for.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ReasonFor {
+    /// Setting the messages to a disposition, or restoring them.
+    Disposition(Marking),
+    /// A note about the messages.
+    Note,
+}
+
+/// A disposition or a note of messages of one trial waiting for its text.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Reason {
+    /// The trial.
+    pub trial: TrialKey,
+    /// The messages, by identifier.
+    pub messages: Vec<MessageId>,
+    /// What the text is for.
+    pub purpose: ReasonFor,
+    /// The text so far.
     pub text: String,
 }
 
@@ -256,6 +281,14 @@ pub struct State {
     pub marked_trials: BTreeSet<TrialKey>,
     /// The tasks marked to run together, by their rows.
     pub marked_tasks: BTreeSet<RowId>,
+    /// The messages marked in the conversation viewer, by identifier.
+    pub marked_messages: BTreeSet<MessageId>,
+    /// Whether the conversation viewer shows the projected record instead
+    /// of the recorded trajectory.
+    pub projected: bool,
+    /// The dispositions made in this session that undo can still reverse,
+    /// latest last; a trial's go when it is committed.
+    pub undo: Vec<Undo>,
 }
 
 impl State {
@@ -288,6 +321,9 @@ impl State {
             marked: BTreeSet::new(),
             marked_trials: BTreeSet::new(),
             marked_tasks: BTreeSet::new(),
+            marked_messages: BTreeSet::new(),
+            projected: false,
+            undo: Vec::new(),
         }
     }
 

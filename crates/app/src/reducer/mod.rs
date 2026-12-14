@@ -27,6 +27,7 @@ mod keys;
 mod menu;
 mod mouse;
 mod next;
+mod refine;
 mod releases;
 mod tasks;
 mod trajectories;
@@ -37,7 +38,8 @@ use std::time::{Duration, Instant};
 use crate::geometry;
 use crate::ids::{Pane, RowId, View};
 use crate::model::RunId;
-use crate::project::{self, conversation};
+use crate::project;
+use crate::project::conversation::{self, LineKind};
 use crate::state::{Mode, State};
 use crate::value::Slot;
 use crate::{Effect, Event, Model, Subscription};
@@ -178,6 +180,7 @@ pub fn subscriptions(state: &State, model: &Model) -> BTreeSet<Subscription> {
     }
     if let (View::Conversation, Some(trial)) = (loc.view, &loc.trial) {
         wanted.insert(Subscription::TrialRecords(trial.clone()));
+        wanted.insert(Subscription::Refinement(trial.clone()));
         wanted.insert(Subscription::Conversation(trial.clone()));
         wanted.insert(Subscription::Trials(trial.run.clone(), trial.stage.clone()));
     }
@@ -292,7 +295,13 @@ fn resolve(state: &mut State, model: &Model, pane: Pane) {
     let rows = project::row_ids(state, model, pane);
     let page = page(state, pane);
     let lines = (pane == Pane::Conversation).then(|| project::conversation_view(state, model));
+    // The projected record opens on its summary, nothing selected, until a
+    // key or a click selects a message.
+    let unselected = pane == Pane::Conversation && state.projected;
     let ps = state.pane_mut(pane);
+    if unselected && ps.selected.is_none() {
+        return;
+    }
     match ps
         .selected
         .as_ref()
@@ -318,6 +327,10 @@ fn resolve(state: &mut State, model: &Model, pane: Pane) {
                     .find(|(s, _)| s == step)
                 {
                     let end = lines.iter().rposition(|l| l.step == *step).unwrap_or(start);
+                    // The lines above the first step (where a refinement
+                    // stands) show with it when they fit.
+                    let leading = lines[..start].iter().all(|l| l.kind == LineKind::Notice);
+                    let start = if leading && start < page { 0 } else { start };
                     if start < ps.offset || start >= ps.offset + page {
                         // Show the step from its heading, unless the view was
                         // scrolled inside it.
