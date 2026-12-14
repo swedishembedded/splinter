@@ -14,6 +14,7 @@
 //! One fake server, its parts routing to one another.
 
 mod check;
+mod checkpoint;
 pub mod endpoint;
 mod export;
 pub mod jobs;

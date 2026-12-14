@@ -634,6 +634,9 @@ fn a_full_parameter_run_and_a_merge_are_installed_checkpoints_fetched_by_manifes
         thinking: false,
         cancel: None,
         on_step: None,
+        max_block: None,
+        resume_key: None,
+        checkpoint_every: None,
     };
     let install = Install {
         models_dir: &models,

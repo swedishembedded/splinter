@@ -288,6 +288,18 @@ impl DatasetReport {
         u32::try_from(self.tokens.max).unwrap_or(u32::MAX)
     }
 
+    /// The dataset's counts as a checked run states each of its datasets.
+    #[must_use]
+    pub fn counts(&self) -> super::validate::DatasetCounts {
+        super::validate::DatasetCounts {
+            records: self.records as u64,
+            examples: self.examples as u64,
+            max_tokens: self.tokens.max,
+            supervised_tokens: self.supervised_tokens.total,
+            examples_without_supervision: self.examples_without_supervision as u64,
+        }
+    }
+
     /// The tokens of the record on `line`, when it is valid and was listed.
     #[must_use]
     pub fn tokens_at(&self, line: usize) -> Option<usize> {

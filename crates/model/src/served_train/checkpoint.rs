@@ -21,6 +21,7 @@
 //! it there, and its files are fetched from the artifact store into the same
 //! place, each checked against its digest.
 
+use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
 use serde_json::{Map, Value};
@@ -28,11 +29,15 @@ use serde_json::{Map, Value};
 use super::check::{check_dataset, CheckSpec};
 use super::checks::MIN_BLOCK;
 use super::request::{set, source};
+use super::validate::{DatasetCounts, TrainCheck};
 use crate::artifacts::ListedFile;
 use crate::consolidate::{Checkpoint, FullTune};
 use crate::endpoint::local_model_name;
 use crate::endpoint::BrainEndpoints;
 use crate::error::PolicyError;
+
+/// The format of the manifest a checkpoint leaves the artifact store as.
+pub const CHECKPOINT_MANIFEST_FORMAT: &str = "brain-checkpoint-manifest-v1";
 
 /// Where a job installs the checkpoint it makes.
 #[derive(Clone, Debug)]
@@ -74,25 +79,37 @@ impl Install<'_> {
     }
 }
 
-/// Trains every weight of `request.model_dir` on `request.train` as a
-/// `full_train` job, and installs the checkpoint as `install` says.
-///
-/// # Errors
-/// A record is refused, no artifact store is configured, the job was
-/// refused, failed or cancelled, or the checkpoint's files do not arrive.
-pub fn full_fine_tune_served(
+/// The `full_train` request a run of `request` sends, installing as
+/// `install` says: every dataset read as brain's trainer reads it first (a
+/// refused record named by its dataset and line), each published to the
+/// artifact store and named by digest. Returns the request and each
+/// dataset's counts by its name in the run (`train`, `replay[0]`, ...).
+fn full_request(
     brain: &BrainEndpoints,
     request: &FullTune<'_>,
     install: &Install<'_>,
-) -> Result<Checkpoint, PolicyError> {
+) -> Result<(Value, BTreeMap<String, DatasetCounts>), PolicyError> {
     install.checked(request.attempt_dir)?;
     let base = local_model_name(request.model_dir);
     let spec = CheckSpec::chat(&base, request.thinking, false);
     let mut block = MIN_BLOCK;
-    let datasets = std::iter::once(request.train)
-        .chain(request.replay.iter().map(PathBuf::as_path))
-        .chain(request.weighted_replay.iter().map(|(p, _)| p.as_path()));
-    for dataset in datasets {
+    let mut counted = BTreeMap::new();
+    let datasets = std::iter::once(("train".to_owned(), request.train))
+        .chain(
+            request
+                .replay
+                .iter()
+                .enumerate()
+                .map(|(i, p)| (format!("replay[{i}]"), p.as_path())),
+        )
+        .chain(
+            request
+                .weighted_replay
+                .iter()
+                .enumerate()
+                .map(|(i, (p, _))| (format!("weighted_replay[{i}]"), p.as_path())),
+        );
+    for (name, dataset) in datasets {
         let report = check_dataset(
             brain,
             dataset,
@@ -103,6 +120,7 @@ pub fn full_fine_tune_served(
         )?;
         report.refuse_invalid(dataset)?;
         block = block.max(report.longest());
+        counted.insert(name, report.counts());
     }
     let mut data = Map::new();
     set(&mut data, "train", source(brain, request.train)?);
@@ -127,7 +145,7 @@ pub fn full_fine_tune_served(
     set(&mut params, "weight_decay", request.weight_decay);
     set(&mut params, "grad_accum", request.grad_accum);
     set(&mut params, "seed", request.seed);
-    set(&mut params, "max_block", block);
+    set(&mut params, "max_block", request.max_block.unwrap_or(block));
     set(&mut params, "thinking", request.thinking);
     set(&mut params, "install_as", install.name);
     if let Some(lr) = request.learning_rate {
@@ -139,6 +157,57 @@ pub fn full_fine_tune_served(
     if let Some(precision) = request.train_precision {
         set(&mut params, "train_precision", precision);
     }
+    if let Some(key) = request.resume_key {
+        set(&mut params, "resume_key", key);
+    }
+    if let Some(every) = request.checkpoint_every {
+        set(&mut params, "checkpoint_every", every);
+    }
+    Ok((Value::Object(params), counted))
+}
+
+/// Checks the full fine-tune `request` with brain without queuing it: every
+/// dataset read as the run reads it, then the run's own `full_train`
+/// request (resume key, install name and all) asked with `validate_only`.
+/// brain answers the plan the run would train with (its sharding, the bytes
+/// each card is charged) and installs nothing; the counts are the dataset
+/// checks'.
+///
+/// # Errors
+/// A record is refused (named by its dataset and line), a setting is
+/// refused, no artifact store is configured, or brain cannot be reached.
+pub fn validate_full_fine_tune(
+    brain: &BrainEndpoints,
+    request: &FullTune<'_>,
+    install: &Install<'_>,
+) -> Result<TrainCheck, PolicyError> {
+    let (params, counted) = full_request(brain, request, install)?;
+    let mut check = super::validate::checked(
+        brain,
+        request.attempt_dir,
+        request.seed,
+        super::JobTarget::train("full_train"),
+        params,
+    )?;
+    check.datasets = counted;
+    Ok(check)
+}
+
+/// Trains every weight of `request.model_dir` on `request.train` as a
+/// `full_train` job, and installs the checkpoint as `install` says. Under a
+/// resume key, a run asked again continues from brain's last saved state,
+/// and a completed one is answered from its record with the checkpoint it
+/// installed.
+///
+/// # Errors
+/// A record is refused, no artifact store is configured, the job was
+/// refused, failed or cancelled, or the checkpoint's files do not arrive.
+pub fn full_fine_tune_served(
+    brain: &BrainEndpoints,
+    request: &FullTune<'_>,
+    install: &Install<'_>,
+) -> Result<Checkpoint, PolicyError> {
+    let (params, _) = full_request(brain, request, install)?;
     // brain trains a full fine-tune as ranks, as it does `train`: spread over
     // the cards and servers the endpoints say, and checked against them.
     let report = super::run_spread_action(
@@ -146,7 +215,7 @@ pub fn full_fine_tune_served(
         request.attempt_dir,
         request.seed,
         super::JobTarget::train("full_train"),
-        &Value::Object(params),
+        &params,
         request.cancel,
         &mut |frame| {
             if let Some(step) = super::step_of(frame) {
@@ -285,4 +354,77 @@ fn received(
         final_loss: report["final_loss"].as_f64().map(|v| v as f32),
         parallel: None,
     })
+}
+
+/// Publishes the checkpoint directory `dir` to the artifact store as a job
+/// leaves one: every file by its digest, then a manifest naming each by its
+/// path relative to `dir` (`/`-separated), whose digest names the checkpoint
+/// to a later job (`checkpoint_digest`). Publishing is by content, so the
+/// same files publish to the same manifest.
+///
+/// # Errors
+/// No artifact store is configured, `dir` holds something that is not a
+/// file or a directory, or a file cannot be read.
+pub fn publish_checkpoint(
+    brain: &BrainEndpoints,
+    dir: &Path,
+) -> Result<splinter_core::digest::Digest, PolicyError> {
+    let store = brain.artifact_store()?;
+    let mut files = Vec::new();
+    collect_files(dir, dir, &mut files)?;
+    files.sort();
+    let mut listed = Vec::with_capacity(files.len());
+    for (name, path) in &files {
+        let bytes = std::fs::metadata(path)
+            .map_err(|source| PolicyError::Io {
+                path: path.clone(),
+                source,
+            })?
+            .len();
+        let digest = store.publish(path)?;
+        listed.push(serde_json::json!({"name": name, "digest": digest.hex(), "bytes": bytes}));
+    }
+    let manifest = serde_json::json!({"format": CHECKPOINT_MANIFEST_FORMAT, "files": listed});
+    store.publish_bytes(manifest.to_string().as_bytes())
+}
+
+/// Every file under `dir`, by its path relative to `root`.
+fn collect_files(
+    root: &Path,
+    dir: &Path,
+    out: &mut Vec<(String, PathBuf)>,
+) -> Result<(), PolicyError> {
+    let io = |path: &Path| {
+        let path = path.to_path_buf();
+        move |source| PolicyError::Io { path, source }
+    };
+    for entry in std::fs::read_dir(dir).map_err(io(dir))? {
+        let entry = entry.map_err(io(dir))?;
+        let path = entry.path();
+        let kind = entry.file_type().map_err(io(&path))?;
+        if kind.is_dir() {
+            collect_files(root, &path, out)?;
+        } else if kind.is_file() {
+            let relative = path
+                .strip_prefix(root)
+                .map_err(|e| PolicyError::Train {
+                    dir: root.to_path_buf(),
+                    reason: format!("{}: {e}", path.display()),
+                })?
+                .components()
+                .map(|c| c.as_os_str().to_string_lossy().into_owned())
+                .collect::<Vec<_>>()
+                .join("/");
+            out.push((relative, path));
+        } else {
+            return Err(PolicyError::Train {
+                dir: root.to_path_buf(),
+                reason: format!(
+                    "{} is neither a file nor a directory: a checkpoint holds files",
+                    path.display()
+                ),
+            });
+        }
+    }
+    Ok(())
 }

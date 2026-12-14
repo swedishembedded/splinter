@@ -270,6 +270,9 @@ pub(super) fn train_full(
             thinking: false,
             cancel: Some(cancel),
             on_step: None,
+            max_block: None,
+            resume_key: None,
+            checkpoint_every: None,
         },
         &install,
     )

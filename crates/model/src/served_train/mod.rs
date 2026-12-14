@@ -59,7 +59,10 @@ pub use check::{
     check_dataset, check_published, CheckSpec, DatasetKind, DatasetReport, Distribution,
     RecordLength, Refusal, RenderedExample, RenderedRecord, RenderedSegment, MAX_BLOCK,
 };
-pub use checkpoint::{full_fine_tune_served, merge_served, Install};
+pub use checkpoint::{
+    full_fine_tune_served, merge_served, publish_checkpoint, validate_full_fine_tune, Install,
+    CHECKPOINT_MANIFEST_FORMAT,
+};
 pub use export::{export_served, ExportSource, ExportedGguf, GgufExport, DEFAULT_GGUF_TIER};
 pub use feedback::train_feedback_served;
 pub use job_record::{JOB_RECORD_FILE, OUTCOME_FILE};

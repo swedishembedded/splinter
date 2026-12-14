@@ -711,7 +711,7 @@ pub(crate) fn route(
         // As brain: a weights run's outputs are a checkpoint, an adapter run's an adapter.
         match &durable.last_weights {
             Some(weights) if published(&run.doc).is_some_and(|(_, w)| w) => {
-                let checkpoint = crate::scripted::jobs::publish_checkpoint(store, weights);
+                let checkpoint = crate::scripted::checkpoint::publish_checkpoint(store, weights);
                 outputs["checkpoint_digest"] = json!(checkpoint.manifest.hex());
                 outputs["weights_sha256"] = json!(Digest::sha256_of(weights).as_str());
                 outputs["files"] = json!(checkpoint.listed);

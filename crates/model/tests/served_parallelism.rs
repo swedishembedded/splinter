@@ -117,6 +117,9 @@ fn a_full_fine_tune_spreads_over_the_cards_asked_for_and_records_its_parallelism
         thinking: false,
         cancel: None,
         on_step: None,
+        max_block: None,
+        resume_key: None,
+        checkpoint_every: None,
     };
     let install = Install {
         models_dir: &models,

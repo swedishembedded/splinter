@@ -58,6 +58,16 @@ pub struct FullTune<'a> {
     pub cancel: Option<&'a sven_sdk::CancelToken>,
     /// Told after every optimizer step.
     pub on_step: Option<StepHook<'a>>,
+    /// The longest training row in tokens; `None` sizes it to the longest
+    /// record of the datasets as brain reads them.
+    pub max_block: Option<u32>,
+    /// The run's durable identity at brain: asked again under it, an
+    /// interrupted run continues from its last saved state and a completed
+    /// one is answered from its record. `None` runs once.
+    pub resume_key: Option<&'a str>,
+    /// With `resume_key`: optimizer steps between the saved states; brain's
+    /// interval when `None`.
+    pub checkpoint_every: Option<u32>,
 }
 
 /// A checkpoint directory brain wrote.

@@ -50,7 +50,8 @@ pub struct DatasetCounts {
 /// would train with. A field brain did not state is absent.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct TrainCheck {
-    /// The objective (`sft`, `policy_gradient`, `preference`, `feedback`).
+    /// The objective (`sft`, `policy_gradient`, `preference`, `feedback`;
+    /// `full_sft` for a full fine-tune).
     pub objective: String,
     /// The policy-gradient algorithm, for a policy-gradient run.
     #[serde(default)]
@@ -75,6 +76,13 @@ pub struct TrainCheck {
     /// What the base is held in on a card.
     #[serde(default)]
     pub base_tier: Option<String>,
+    /// How a full fine-tune's ranks split the weights, gradients and
+    /// optimiser state (`replicated`, `gradients`, ...).
+    #[serde(default)]
+    pub sharding: Option<String>,
+    /// What each trainable parameter of a full fine-tune is stored as.
+    #[serde(default)]
+    pub train_precision: Option<String>,
     /// What each card would be charged, in bytes.
     #[serde(default)]
     pub device_bytes: Option<u64>,
@@ -87,13 +95,14 @@ pub struct TrainCheck {
     pub datasets: BTreeMap<String, DatasetCounts>,
 }
 
-/// Sends `params` (a run's `train` request; `seed` picks the endpoint asked
-/// first) with `validate_only` and reads brain's answer; `dir` names the run
-/// in an error.
-fn checked(
+/// Sends `params` (a run's request to `target`; `seed` picks the endpoint
+/// asked first) with `validate_only` and reads brain's answer; `dir` names
+/// the run in an error.
+pub(super) fn checked(
     brain: &BrainEndpoints,
     dir: &Path,
     seed: u64,
+    target: JobTarget<'_>,
     mut params: Value,
 ) -> Result<TrainCheck, PolicyError> {
     let Some(map) = params.as_object_mut() else {
@@ -105,15 +114,7 @@ fn checked(
     // The run's own request, resume key and all: brain answers a check before
     // it reads a run record, and holds the settings that need a key to it.
     map.insert("validate_only".into(), Value::Bool(true));
-    let answer = super::run_action(
-        brain,
-        dir,
-        seed,
-        JobTarget::train("train"),
-        &params,
-        None,
-        &mut |_| {},
-    )?;
+    let answer = super::run_action(brain, dir, seed, target, &params, None, &mut |_| {})?;
     if answer["status"] != "valid" {
         return Err(PolicyError::Train {
             dir: dir.to_path_buf(),
@@ -139,7 +140,13 @@ pub fn validate_fine_tune(
 ) -> Result<TrainCheck, PolicyError> {
     let block = check_request(brain, request)?.block;
     let params = request::fine_tune_params(brain, request, block)?;
-    checked(brain, request.attempt_dir, request.seed, params)
+    checked(
+        brain,
+        request.attempt_dir,
+        request.seed,
+        JobTarget::train("train"),
+        params,
+    )
 }
 
 /// Checks the policy-gradient run `request` with brain without queuing it.
@@ -151,7 +158,13 @@ pub fn validate_policy_gradient(
     request: &PolicyGradientTune<'_>,
 ) -> Result<TrainCheck, PolicyError> {
     let (params, _) = request::policy_gradient_params(brain, request)?;
-    checked(brain, request.attempt_dir, request.seed, params)
+    checked(
+        brain,
+        request.attempt_dir,
+        request.seed,
+        JobTarget::train("train"),
+        params,
+    )
 }
 
 /// Checks the preference run `request` with brain without queuing it.
@@ -163,7 +176,13 @@ pub fn validate_preference(
     request: &PreferenceTune<'_>,
 ) -> Result<TrainCheck, PolicyError> {
     let (params, _) = super::preference::preference_request(brain, request)?;
-    checked(brain, request.attempt_dir, request.seed, params)
+    checked(
+        brain,
+        request.attempt_dir,
+        request.seed,
+        JobTarget::train("train"),
+        params,
+    )
 }
 
 /// Checks the KTO run `request` with brain without queuing it.
@@ -175,5 +194,11 @@ pub fn validate_feedback(
     request: &FeedbackTune<'_>,
 ) -> Result<TrainCheck, PolicyError> {
     let params = super::feedback::feedback_request(brain, request)?;
-    checked(brain, request.attempt_dir, request.seed, params)
+    checked(
+        brain,
+        request.attempt_dir,
+        request.seed,
+        JobTarget::train("train"),
+        params,
+    )
 }

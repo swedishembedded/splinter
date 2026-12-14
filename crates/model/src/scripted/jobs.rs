@@ -12,13 +12,16 @@
 //! model or a device: the actions `train` (objectives `sft`,
 //! `policy_gradient`, `dpo`; with `validate_only`, the plan a run would
 //! train with and each dataset's counts, nothing trained), `check_dataset`,
-//! `full_train`, `merge` and `export` (a GGUF published to the store).
+//! `full_train` (with `validate_only`, the plan brain would train with),
+//! `merge` and `export` (a GGUF published to the store, of a model or a
+//! checkpoint the store holds).
 //!
 //! A job reads its datasets from the artifact store by digest and refuses a
 //! digest the store does not hold or whose file does not hash to its name; it
 //! "trains" by publishing an adapter and a training record to the store (a
 //! checkpoint job publishes two files and their manifest, and installs them
-//! in the model store when the script names one) and streams the frames a
+//! in the model store when the script names one, where the endpoint lists
+//! them by name) and streams the frames a
 //! run would. `check_dataset` counts a record's characters as its tokens: the
 //! prompt is its untrained messages, the trained part its supervised ones, and
 //! a raw-text record (`text`) is its characters and a separator token, all
@@ -162,6 +165,18 @@ pub struct Jobs {
 }
 
 impl Jobs {
+    /// The checkpoints jobs installed in the script's model store, as brain
+    /// serves them: `local/<name>`, in name order.
+    pub(crate) fn installed(&self) -> Vec<String> {
+        let models = self
+            .script
+            .lock()
+            .unwrap()
+            .as_ref()
+            .and_then(|script| script.models.clone());
+        models.map_or_else(Vec::new, |m| crate::scripted::checkpoint::installed(&m))
+    }
+
     /// How long the server lets a connection idle between calls before it
     /// closes it, when the script keeps connections open.
     pub(crate) fn idle_close(&self) -> Option<std::time::Duration> {
@@ -370,7 +385,8 @@ fn create(stream: &mut TcpStream, jobs: &Jobs, script: &JobScript, body: &[u8]) 
         return;
     }
     let checking = action == "check_dataset";
-    let validating = action == "train" && call["params"]["validate_only"] == true;
+    let validating = matches!(action.as_str(), "train" | "full_train")
+        && call["params"]["validate_only"] == true;
     if script
         .max_held
         .is_some_and(|max| jobs.held.load(Ordering::SeqCst) >= max)
@@ -437,9 +453,14 @@ fn create(stream: &mut TcpStream, jobs: &Jobs, script: &JobScript, body: &[u8]) 
     let data: Value =
         serde_json::from_str(params["data"].as_str().unwrap_or("{}")).unwrap_or_default();
     // brain resolves each digest in its store and verifies the file against it.
-    let named = ["dataset_digest", "held_out_digest", "adapter_digest"]
-        .iter()
-        .filter_map(|name| params[*name].as_str().map(str::to_string));
+    let named = [
+        "dataset_digest",
+        "held_out_digest",
+        "adapter_digest",
+        "checkpoint_digest",
+    ]
+    .iter()
+    .filter_map(|name| params[*name].as_str().map(str::to_string));
     for hex in digests_of(&data).into_iter().chain(named) {
         let digest = Digest::from_content_hex(&hex);
         let file = script.store.join(&hex);
@@ -495,12 +516,29 @@ fn create(stream: &mut TcpStream, jobs: &Jobs, script: &JobScript, body: &[u8]) 
             return;
         }
         (None, "check_dataset") => (Vec::new(), crate::scripted::check::check(script, &params)),
+        (None, "full_train") if validating => (
+            Vec::new(),
+            crate::scripted::checkpoint::validated_full(&params),
+        ),
         (None, _) if validating => (Vec::new(), validated(script, &params, &data)),
         (None, "export") => (
             Vec::new(),
             crate::scripted::export::exported(script, &params),
         ),
-        (None, "full_train" | "merge" | "speech_sft") => checkpoint(script, &action, &params),
+        (None, "full_train" | "merge" | "speech_sft") => {
+            if action == "full_train" {
+                jobs.trained.fetch_add(1, Ordering::SeqCst);
+            }
+            let (frames, report) =
+                crate::scripted::checkpoint::checkpoint(script, &action, &params);
+            if let Some(key) = &resume {
+                jobs.runs
+                    .lock()
+                    .unwrap()
+                    .insert(key.clone(), (identity, report.clone()));
+            }
+            (frames, report)
+        }
         (None, _) => {
             jobs.trained.fetch_add(1, Ordering::SeqCst);
             let (frames, report) = train(script, &params);
@@ -598,86 +636,6 @@ fn train(script: &JobScript, params: &Value) -> (Vec<(u64, String, Value)>, Valu
     }
     if kto {
         crate::scripted::monitoring::feedback_fields(&mut report, params);
-    }
-    (frames, report)
-}
-
-/// A checkpoint published to the artifact store.
-pub(crate) struct PublishedCheckpoint {
-    /// Its files, by name.
-    pub files: Vec<(&'static str, Vec<u8>)>,
-    /// The files as a report lists them.
-    pub listed: Vec<Value>,
-    /// The digest its manifest is stored under.
-    pub manifest: Digest,
-}
-
-/// Publishes a checkpoint of two files, one holding `weights`, and its manifest to `store`.
-pub(crate) fn publish_checkpoint(store: &std::path::Path, weights: &[u8]) -> PublishedCheckpoint {
-    let publish = |bytes: &[u8]| {
-        let digest = Digest::of(bytes);
-        std::fs::write(store.join(digest.hex()), bytes).unwrap();
-        digest
-    };
-    let files = vec![
-        ("config.json", b"{\"model_type\": \"qwen3\"}".to_vec()),
-        ("model.safetensors", weights.to_vec()),
-    ];
-    let listed: Vec<Value> = files
-        .iter()
-        .map(|(name, bytes)| json!({"name": name, "digest": publish(bytes).hex(), "bytes": bytes.len()}))
-        .collect();
-    let manifest = json!({"format": "brain-checkpoint-manifest-v1", "files": listed});
-    let manifest = publish(manifest.to_string().as_bytes());
-    PublishedCheckpoint {
-        files,
-        listed,
-        manifest,
-    }
-}
-
-/// A checkpoint job (`full_train`, `speech_sft` or `merge`): two files and
-/// their manifest published to the store, installed in the model store when
-/// the script names one.
-fn checkpoint(
-    script: &JobScript,
-    action: &str,
-    params: &Value,
-) -> (Vec<(u64, String, Value)>, Value) {
-    let weights = format!("scripted {action} weights, seed {}", params["seed"]).into_bytes();
-    let PublishedCheckpoint {
-        files,
-        listed,
-        manifest: manifest_digest,
-    } = publish_checkpoint(&script.store, &weights);
-    let name = params["install_as"].as_str().unwrap_or_default();
-    if let (Some(models), false) = (&script.models, name.is_empty()) {
-        let dir = models.join("local").join(name);
-        std::fs::create_dir_all(&dir).unwrap();
-        for (file, bytes) in files {
-            std::fs::write(dir.join(file), bytes).unwrap();
-        }
-    }
-    // Every checkpoint job but a merge trains, in steps, as ranks.
-    let full = action != "merge";
-    let steps = if full { script.steps } else { 0 };
-    let frames = (1..=steps)
-        .map(|s| (u64::from(s), "frame".to_string(), json!({"type": "step", "step": s, "steps": steps, "loss": 1.0 / f64::from(s), "seconds": f64::from(s)})))
-        .collect();
-    let report = json!({
-        "status": "completed",
-        "objective": match action { "full_train" => "full_sft", other => other },
-        "weights_sha256": Digest::sha256_of(&weights).as_str(),
-        "steps_completed": steps,
-        "initial_loss": if full { json!(2.0) } else { Value::Null },
-        "final_loss": if full { json!(1.0) } else { Value::Null },
-        "checkpoint_digest": manifest_digest.hex(),
-        "files": listed,
-        "installed_as": if name.is_empty() { Value::Null } else { json!(format!("local/{name}")) },
-    });
-    let mut report = report;
-    if let (true, Some(parallel)) = (full, &script.parallel) {
-        report["parallel"] = parallel.clone();
     }
     (frames, report)
 }

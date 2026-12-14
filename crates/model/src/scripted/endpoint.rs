@@ -357,6 +357,14 @@ const SERVED_POLICY_DIGEST: &str =
 /// manifest names, and the policy a streaming run serves.
 fn listed(shared: &Shared) -> Vec<Card> {
     let mut cards = shared.models.lock().unwrap().clone();
+    // brain serves a checkpoint a job installed in its model store by name.
+    cards.extend(
+        shared
+            .jobs
+            .installed()
+            .into_iter()
+            .map(|id| Card::base(&id)),
+    );
     if let Some(policy) = shared.jobs.stream_runs.served_policy() {
         cards.push(Card::adapter(&policy, SERVED_POLICY_DIGEST));
     }

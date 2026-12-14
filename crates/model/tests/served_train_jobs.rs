@@ -289,7 +289,12 @@ fn a_checkpoint_exports_as_a_gguf_fetched_by_digest_and_an_interrupted_export_is
     // An export whose process died while brain exported is followed on.
     let apart = ScriptedEndpoint::start(vec![]).with_training(JobScript::over(rig.store.clone()));
     let brain = endpoints(&apart, &rig);
-    let digest = Digest::of(b"checkpoint manifest");
+    // brain exports a checkpoint its artifact store holds.
+    let digest = brain
+        .artifact_store()
+        .unwrap()
+        .publish_bytes(b"checkpoint manifest")
+        .unwrap();
     create_job(
         &brain.urls()[0],
         &serde_json::json!({"model": "brain/train", "action": "export",
