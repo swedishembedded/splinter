@@ -465,11 +465,10 @@ pub(super) fn record_trial(
     Ok((run.to_owned(), stage.to_owned(), trial.task, index))
 }
 
-/// Exports the snapshot `id` into `out` (relative to the project); what was
-/// done.
-pub(super) fn export(config: &Config, id: &str, out: &str) -> Result<String, String> {
-    let dir = config.working_dir.join(out);
-    let export = dataset_specs::export(config, id, &dir).map_err(|e| clean_line(&e.to_string()))?;
+/// Exports the snapshot `id` into `dir` (`out` as the person named it, a
+/// path inside the project); what was done.
+pub(super) fn export(config: &Config, id: &str, dir: &Path, out: &str) -> Result<String, String> {
+    let export = dataset_specs::export(config, id, dir).map_err(|e| clean_line(&e.to_string()))?;
     Ok(clean_line(&format!(
         "exported snapshot {} into {out}: {} records read by brain for {}{}",
         export.snapshot,

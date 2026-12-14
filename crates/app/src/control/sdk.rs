@@ -630,7 +630,8 @@ impl SdkControl {
                 failed: false,
             },
             Request::ExportSnapshot { id, out } => {
-                Outcome::Done(super::datasets::export(self.config(), id, out)?)
+                let dir = self.inside(out)?;
+                Outcome::Done(super::datasets::export(self.config(), id, &dir, out)?)
             }
             Request::SnapshotRecord { id, split, line } => {
                 let (run, stage, task, slot) =
