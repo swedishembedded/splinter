@@ -118,6 +118,22 @@ In order; each is usable on its own and ends in its acceptance.
   rejection apart); resumable batch curation; a Curation view with the
   review queue. Acceptance: apply ten reviewed decisions to a hundred more
   trajectories with measured decision quality, interrupted and continued.
+  Domain built (`splinter_factory::curation`, `::curate`, the
+  `curation.grade` and `curation.propose` operations): grading policies
+  (`splinter.grading-policy/v1`, criteria by verifier, code measures or a
+  schema-checked model role) and append-only grades with policy version,
+  model identity and input digest, a person's apart, disagreements read
+  back; curation policies (`splinter.curation-policy/v1`) and examples from
+  reviews and corrections; proposals checked against the schema, the
+  trajectory and the policy, kept and never applied until a person accepts;
+  calibration on a labelled collection disjoint by trace from the examples
+  (false acceptance and rejection apart, admission and disposition
+  agreement, Wilson intervals), routing every proposal to a person below the
+  policy's criteria; batches as factory runs with one item per trajectory,
+  resumed without asking twice; the review queue's groups and verdicts
+  written through the review and annotation writers. Verified with the
+  scripted worker and decision model (`splinter-factory/it/curation`: ten
+  reviews, calibration, a hundred more stopped and continued, corrections).
 - **IL-5 Interactive datasets.** A builder over sources, revisions,
   annotations, policies and objective with a preview; mandatory checks
   (schema, template, length, mask, duplicates, sensitive data, evaluation

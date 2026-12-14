@@ -650,6 +650,166 @@
         "sends_document_text": false
       }
     },
+    "curation.grade": {
+      "descriptor": {
+        "inputs": [
+          {
+            "kind": "files",
+            "name": "trajectory"
+          }
+        ],
+        "isolation": "any",
+        "name": "curation.grade",
+        "outputs": [
+          {
+            "kind": "files",
+            "name": "grade"
+          }
+        ],
+        "parameters": {
+          "$schema": "https://json-schema.org/draft/2020-12/schema",
+          "additionalProperties": false,
+          "description": "The parameters both operations take.",
+          "properties": {
+            "deadline_seconds": {
+              "default": 300,
+              "description": "How long one call may take, every correction included, in seconds.",
+              "format": "uint64",
+              "minimum": 0,
+              "type": "integer"
+            },
+            "examples": {
+              "default": null,
+              "description": "The examples file (`curation.propose`): one example input per JSON\nline, relative to the task repository.",
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "max_output_tokens": {
+              "default": null,
+              "description": "Output tokens one call may generate.",
+              "format": "uint64",
+              "minimum": 0,
+              "type": [
+                "integer",
+                "null"
+              ]
+            },
+            "model": {
+              "description": "The model role; the policy's own.",
+              "type": "string"
+            },
+            "policy": {
+              "description": "The policy file (YAML), relative to the task repository: a grading\npolicy for `curation.grade`, a curation policy for\n`curation.propose`.",
+              "type": "string"
+            },
+            "repairs": {
+              "default": 2,
+              "description": "Replies outside the schema sent back for correction.",
+              "format": "uint32",
+              "minimum": 0,
+              "type": "integer"
+            }
+          },
+          "required": [
+            "policy",
+            "model"
+          ],
+          "title": "CurationParams",
+          "type": "object"
+        },
+        "reproducibility": "nondeterministic",
+        "revision": 1,
+        "schema": "splinter.operation/1",
+        "summary": "a trajectory graded by a grading policy's criteria, its model's answer checked against the policy's schema"
+      },
+      "traits": {
+        "computes": "curation.grade 1",
+        "may_halt": false,
+        "sends_document_text": true
+      }
+    },
+    "curation.propose": {
+      "descriptor": {
+        "inputs": [
+          {
+            "kind": "files",
+            "name": "trajectory"
+          }
+        ],
+        "isolation": "any",
+        "name": "curation.propose",
+        "outputs": [
+          {
+            "kind": "files",
+            "name": "proposal"
+          }
+        ],
+        "parameters": {
+          "$schema": "https://json-schema.org/draft/2020-12/schema",
+          "additionalProperties": false,
+          "description": "The parameters both operations take.",
+          "properties": {
+            "deadline_seconds": {
+              "default": 300,
+              "description": "How long one call may take, every correction included, in seconds.",
+              "format": "uint64",
+              "minimum": 0,
+              "type": "integer"
+            },
+            "examples": {
+              "default": null,
+              "description": "The examples file (`curation.propose`): one example input per JSON\nline, relative to the task repository.",
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "max_output_tokens": {
+              "default": null,
+              "description": "Output tokens one call may generate.",
+              "format": "uint64",
+              "minimum": 0,
+              "type": [
+                "integer",
+                "null"
+              ]
+            },
+            "model": {
+              "description": "The model role; the policy's own.",
+              "type": "string"
+            },
+            "policy": {
+              "description": "The policy file (YAML), relative to the task repository: a grading\npolicy for `curation.grade`, a curation policy for\n`curation.propose`.",
+              "type": "string"
+            },
+            "repairs": {
+              "default": 2,
+              "description": "Replies outside the schema sent back for correction.",
+              "format": "uint32",
+              "minimum": 0,
+              "type": "integer"
+            }
+          },
+          "required": [
+            "policy",
+            "model"
+          ],
+          "title": "CurationParams",
+          "type": "object"
+        },
+        "reproducibility": "nondeterministic",
+        "revision": 1,
+        "schema": "splinter.operation/1",
+        "summary": "a curation decision proposed for a trajectory by a policy's decision model, checked and kept as a proposal"
+      },
+      "traits": {
+        "computes": "curation.propose 1",
+        "may_halt": false,
+        "sends_document_text": true
+      }
+    },
     "dataset.export": {
       "descriptor": {
         "inputs": [

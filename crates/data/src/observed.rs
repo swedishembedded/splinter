@@ -151,7 +151,10 @@ fn acts(step: &TraceStep) -> bool {
         || step.message.as_text().is_some_and(|t| !t.trim().is_empty())
 }
 
-fn tool_failed(step: &TraceStep) -> bool {
+/// Whether one of `step`'s tool calls came back as an error (`extra.is_error`
+/// on its result).
+#[must_use]
+pub fn tool_failed(step: &TraceStep) -> bool {
     step.observation.iter().flat_map(|o| &o.results).any(|r| {
         r.extra
             .as_ref()
@@ -181,7 +184,10 @@ fn origin(step: &TraceStep) -> Option<&str> {
         .and_then(Value::as_str)
 }
 
-fn is_person(step: &TraceStep) -> bool {
+/// Whether `step` is a person speaking: a user step that is not a harness
+/// notice (`extra.sven.origin` `notice`).
+#[must_use]
+pub fn is_person(step: &TraceStep) -> bool {
     step.source == StepOrigin::User && origin(step) != Some("notice")
 }
 

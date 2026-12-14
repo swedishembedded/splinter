@@ -193,6 +193,8 @@ outputs: { dataset: $stages.sft.dataset }
 | `answer.collect` | `task`, `calibration` (optional), `candidate` (a model, optional), `completes` (optional) | `answers` |
 | `task.gradable` | `tasks`, `calibration` (optional) | `tasks` |
 | `judge.calibrate` | `answers` (one or more) | `calibration` |
+| `curation.grade` | `trajectory` (one curation item per `foreach` item) | `grade` |
+| `curation.propose` | `trajectory` (one curation item per `foreach` item) | `proposal` |
 | `environment.build` | `documents` (optional) | `environments` |
 | `environment.qualify` | `environments`, `attempts` | `environments` |
 | `tasks.select` | `tasks`, `attempts` (one or more) | `selected` |

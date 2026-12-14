@@ -51,6 +51,8 @@ pub fn registry() -> Registry {
             .with(crate::task_ops::Answer)
             .with(crate::task_ops::Gradable)
             .with(crate::judge_ops::Calibrate)
+            .with(crate::curation_ops::CurationOp::Grade)
+            .with(crate::curation_ops::CurationOp::Propose)
             .with(crate::export_op::Export)
             .with(crate::env_ops::Build)
             .with(crate::env_ops::Qualify),

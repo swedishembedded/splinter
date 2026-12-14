@@ -47,6 +47,7 @@ pub use replay::{replay, ReplayRequest, Replayed};
 use crate::query::{self, Page, QueryError};
 use crate::refine::annotations::{self, Annotation, AnnotationEvent, AnnotationLog, Marking};
 use crate::refine::derived::{self, DerivedTrajectory, SourceTrial};
+pub use crate::refine::TrialName;
 use crate::refine::{Disposition, Edit, MessageId, Refinement, ANNOTATIONS_FILE};
 
 /// Why a refinement operation is refused.
@@ -64,17 +65,6 @@ impl RefineError {
     fn one(why: impl Into<String>) -> Self {
         Self::Refused(vec![why.into()])
     }
-}
-
-/// A trial of a run, by the names the query verbs use.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, serde::Deserialize)]
-pub struct TrialName {
-    /// The run directory.
-    pub run: PathBuf,
-    /// The attempt stage.
-    pub stage: String,
-    /// The slot (`pass/task/index`).
-    pub slot: String,
 }
 
 /// A trial with its recorded trajectory, read whole.
@@ -380,7 +370,7 @@ pub struct Committed {
 
 /// The name a derived trajectory gives the run `run` of `project`: relative
 /// to the project when inside it.
-fn run_name(project: &Path, run: &Path) -> String {
+pub(crate) fn run_name(project: &Path, run: &Path) -> String {
     let absolute = |p: &Path| std::fs::canonicalize(p).unwrap_or_else(|_| p.to_path_buf());
     let (project, run) = (absolute(project), absolute(run));
     run.strip_prefix(&project)

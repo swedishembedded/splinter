@@ -38,6 +38,7 @@ pub mod evidence;
 pub mod replay;
 
 use std::fmt;
+use std::path::PathBuf;
 use std::str::FromStr;
 
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
@@ -50,6 +51,17 @@ pub use causal::{CausalFinding, CausalReport};
 pub use derived::{DerivedTrajectory, SourceTrial, DERIVED_DIR, DERIVED_SCHEMA};
 pub use evidence::EvidenceClass;
 pub use splinter_data::refine::{Disposition, Edit, NewCall, NewMessage, Refinement};
+
+/// A trial of a run, by the names the query verbs use.
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
+pub struct TrialName {
+    /// The run directory.
+    pub run: PathBuf,
+    /// The attempt stage.
+    pub stage: String,
+    /// The slot (`pass/task/index`).
+    pub slot: String,
+}
 
 /// A message of a recorded trajectory: its trace's digest and its ATIF step
 /// id, written `DIGEST#STEP`. The trace is immutable, so the name holds on
