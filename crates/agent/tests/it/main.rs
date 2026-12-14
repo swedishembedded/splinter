@@ -24,6 +24,7 @@ mod harness_edit;
 mod harness_work;
 mod judge;
 mod knowledge;
+mod live;
 mod mapper;
 mod model_tasks;
 mod object_proposer;

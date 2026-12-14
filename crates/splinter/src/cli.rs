@@ -171,6 +171,10 @@ pub enum Command {
     /// terminal; the run is then continued, so the session reaches the
     /// dataset and what is trained on it.
     Play(PlayArgs),
+    /// The attempts running now: listed with their live sessions, followed,
+    /// corrected and attached to through sven.
+    #[command(subcommand)]
+    Attempts(AttemptsCommand),
     /// Check that a run can start here: the state root is writable with room
     /// to spare, the policy's weights fit on a GPU, and every role's model
     /// resolves to weights on disk. Loads no model and uses no network. Exits 1
@@ -653,6 +657,7 @@ pub struct RunStatusArgs {
 }
 
 mod absorb;
+mod attempts;
 mod authoring;
 mod baseline;
 mod bench;
@@ -686,6 +691,7 @@ mod tasks;
 mod train;
 pub mod trajectories;
 pub use absorb::{AbsorbArgs, ClaimsCommand, SessionCommand};
+pub use attempts::{AttemptArgs, AttemptsCommand, CorrectArgs, LiveArgs};
 pub use authoring::{CapabilityCommand, NewTaskArgs, RunTasksArgs, ValidateTasksArgs};
 pub use baseline::BaselineArgs;
 pub use bench::BenchSplit;

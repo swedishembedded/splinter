@@ -47,6 +47,8 @@
 //! * [`view`] - reading a committed stage's view: its trials, tasks, dataset.
 //! * [`dataset_spec`] - datasets defined once and built across runs into
 //!   immutable, checked snapshots.
+//! * [`live`] - the attempts of a run that serve their session live, found
+//!   again from what their worker recorded.
 
 #![warn(missing_docs)]
 
@@ -90,6 +92,7 @@ pub mod judge_ops;
 pub mod knobs;
 pub mod knowledge_ops;
 pub mod lineage;
+pub mod live;
 pub mod machine_config;
 pub mod model_job;
 pub mod observe;

@@ -63,6 +63,9 @@
 //!   from one that did a lot.
 //! * [`limit`] - how many requests one server is asked at once, shared by
 //!   every stage of a run that asks it.
+//! * [`live`] - a running attempt's session through the `sven` executable:
+//!   followed as a bounded stream of events, corrected with one line that
+//!   steers the turn running, attached to in sven's own interface.
 
 #![warn(missing_docs)]
 
@@ -87,6 +90,7 @@ pub mod harness_work;
 pub mod judge;
 pub mod knowledge;
 pub mod limit;
+pub mod live;
 pub mod mapper;
 pub mod mcp_stdio;
 pub mod object_proposer;

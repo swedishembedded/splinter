@@ -2313,3 +2313,26 @@ agent other than sven, a harness run, a played session, a sven without
 `sven attach`, a stage with `live: false`, or a socket the host cannot reach (an
 agent running as another user). An evaluation's arms never serve one: a
 measurement is not corrected while it runs.
+
+`splinter attempts` reaches a running attempt through sven, the same session
+every time:
+
+```sh
+splinter attempts live                                   # every run of the project
+splinter attempts follow runs/edit attempts/train/dedupe#0.0
+splinter attempts correct runs/edit attempts/train/dedupe#0 "run the tests before you finish"
+splinter attempts attach runs/edit attempts/train/dedupe#0
+```
+
+`live` lists the attempts running now, each live (with its state), gone (with
+why; it has no result, so it is not a success) or without a live view (with
+why). `follow` prints the session's messages, tool calls and results, tokens and
+state until its run ends. `correct` sends one line that steers the turn running
+(or is the next message when none runs). `attach` hands this terminal to sven's
+own interface on the session; detaching gives it back and the attempt goes on.
+The workbench does the same from its Attempts view. A correction is recorded in
+the trajectory as a person's intervention: `splinter query trial` shows it on
+its step (`intervention`) and relates every later step to it
+(`after_intervention`), and `interventions>0` filters the trials a person
+corrected. The correction's step carries sven's mark of a person's turn
+(`extra.sven.origin: human`), as a played session's turns do.

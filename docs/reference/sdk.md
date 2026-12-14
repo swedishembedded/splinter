@@ -71,6 +71,11 @@ product (`import_tasks` with an `ImportSource`), lists them (`proposals`), and a
 the run's `variants` stage once it ends. See [Tasks](tasks.md#project-tasks). `splinter_sdk::capabilities` lists, shows and judges a
 project's capabilities (`list`, `show`, `status`, returning a `CapabilityStatus` with its evidence), as
 `splinter capability` does; see [Capabilities](evaluation.md#capabilities).
+`splinter_sdk::attempts` finds the attempts running now from what their worker recorded (`live_attempts`, each
+with a `LiveStatus`: live, gone with why, no live view with why), and reaches one through sven: `follow` (a bounded
+stream of `LiveEvent`s a `Transcript` folds), `correct` (one line that steers its turn) and `attach` (sven's own
+interface on this terminal), as `splinter attempts` does; see
+[Live attempts](../guides/learning-factory.md#live-attempts).
 
 `splinter_sdk::endpoint` serves those values read-only over HTTP and reads them back: `serve_run` beside a
 controller (`carry_out_served`), `Routes::project` with `serve_until` for a whole project, and `Client` (found

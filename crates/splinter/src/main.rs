@@ -22,6 +22,7 @@ mod absorb_output;
 mod absorb_session;
 mod arms_output;
 mod ask_session;
+mod attempts_session;
 mod authoring_session;
 mod baseline_report;
 mod build_info;

@@ -172,6 +172,11 @@ Every command takes these.
 - [splinter export](#splinter-export) - Write a factory run's products as a portable bundle
 - [splinter index](#splinter-index) - File a factory run's trials in the experience database (an optional index across runs
 - [splinter play](#splinter-play) - Play one session of a factory run's interactive pass on this terminal
+- [splinter attempts](#splinter-attempts) - The attempts running now
+  - [splinter attempts live](#splinter-attempts-live) - The attempts running now in the given runs (else every run of the project), as their worker recorded them
+  - [splinter attempts follow](#splinter-attempts-follow) - Follow one running attempt's session until its run ends
+  - [splinter attempts correct](#splinter-attempts-correct) - Send a correction to one running attempt
+  - [splinter attempts attach](#splinter-attempts-attach) - Hand this terminal to one running attempt's session in sven's full-screen interface (`sven attach --tui`)
 - [splinter doctor](#splinter-doctor) - Check that a run can start here
 - [splinter serve](#splinter-serve) - Start the brain servers (one per usable node of a multi-node allocation, else one here), print where they are and keep them until interrupted
 - [splinter baseline](#splinter-baseline) - Print the `baseline-v1` record of what a registered run runs on
@@ -359,6 +364,7 @@ Subcommands:
 - [`export`](#splinter-export) - Write a factory run's products as a portable bundle
 - [`index`](#splinter-index) - File a factory run's trials in the experience database (an optional index across runs
 - [`play`](#splinter-play) - Play one session of a factory run's interactive pass on this terminal
+- [`attempts`](#splinter-attempts) - The attempts running now
 - [`doctor`](#splinter-doctor) - Check that a run can start here
 - [`serve`](#splinter-serve) - Start the brain servers (one per usable node of a multi-node allocation, else one here), print where they are and keep them until interrupted
 - [`baseline`](#splinter-baseline) - Print the `baseline-v1` record of what a registered run runs on
@@ -1427,7 +1433,7 @@ Arguments:
 
 #### splinter query trials
 
-An attempt stage's trials, by page, filtered: terms separated by spaces, all of which hold, each FIELD OP VALUE with fields grade (passed, failed, uncounted), status, task, model (= != ~), guided (true, false), duration (seconds, or with s, m or h) and tokens (= != \< \<= \> \>=), for example 'grade=failed duration\>5m'
+An attempt stage's trials, by page, filtered: terms separated by spaces, all of which hold, each FIELD OP VALUE with fields grade (passed, failed, uncounted), status, task, model (= != ~), guided (true, false), duration (seconds, or with s, m or h), tokens and interventions (corrections a person sent while it ran) (= != \< \<= \> \>=), for example 'grade=failed duration\>5m' or 'interventions\>0'
 
 ```text
 splinter query trials [OPTIONS] --stage <STAGE> <RUN>
@@ -1747,6 +1753,73 @@ Options:
 - `--task <TASK>` (required): The task to play, by its id in the collection.
 - `--continue <SESSION>`: Continue the conversation of this earlier session of the stage (its number); the earlier session is left as it is.
 - `--no-run`: Only play: do not run the recipe again afterwards (the next `resume` takes the session in)
+
+### splinter attempts
+
+The attempts running now: listed with their live sessions, followed, corrected and attached to through sven
+
+```text
+splinter attempts [OPTIONS] <COMMAND>
+```
+
+Subcommands:
+
+- [`live`](#splinter-attempts-live) - The attempts running now in the given runs (else every run of the project), as their worker recorded them
+- [`follow`](#splinter-attempts-follow) - Follow one running attempt's session until its run ends
+- [`correct`](#splinter-attempts-correct) - Send a correction to one running attempt
+- [`attach`](#splinter-attempts-attach) - Hand this terminal to one running attempt's session in sven's full-screen interface (`sven attach --tui`)
+
+#### splinter attempts live
+
+The attempts running now in the given runs (else every run of the project), as their worker recorded them: each with its session's id and socket and whether it is live, gone (with why) or never served a live session (with why). An attempt without a result is never shown as a success
+
+```text
+splinter attempts live [OPTIONS] [RUN]...
+```
+
+Arguments:
+
+- `<RUN>...`: The run directories; none: every run of the project.
+
+#### splinter attempts follow
+
+Follow one running attempt's session until its run ends: its messages, tool calls and results, tokens and state, one line each. Read-only; Ctrl-C stops following and the attempt goes on
+
+```text
+splinter attempts follow [OPTIONS] <RUN> <ATTEMPT>
+```
+
+Arguments:
+
+- `<RUN>` (required): The run directory.
+- `<ATTEMPT>` (required): The attempt, as `attempts live` names it (`stage/task#slot.attempt`, or `stage/task#slot` for the slot's latest attempt)
+
+#### splinter attempts correct
+
+Send a correction to one running attempt: one line that steers the turn it is running (or is its next message when none runs). Sven records it in the attempt's trajectory as a person's intervention
+
+```text
+splinter attempts correct [OPTIONS] <RUN> <ATTEMPT> <TEXT>
+```
+
+Arguments:
+
+- `<RUN>` (required): The run directory.
+- `<ATTEMPT>` (required): The attempt, as `attempts live` names it (`stage/task#slot.attempt`, or `stage/task#slot` for the slot's latest attempt)
+- `<TEXT>` (required): The correction: one line.
+
+#### splinter attempts attach
+
+Hand this terminal to one running attempt's session in sven's full-screen interface (`sven attach --tui`); detaching gives it back and the attempt goes on. The same session: never a second agent
+
+```text
+splinter attempts attach [OPTIONS] <RUN> <ATTEMPT>
+```
+
+Arguments:
+
+- `<RUN>` (required): The run directory.
+- `<ATTEMPT>` (required): The attempt, as `attempts live` names it (`stage/task#slot.attempt`, or `stage/task#slot` for the slot's latest attempt)
 
 ### splinter doctor
 

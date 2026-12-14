@@ -57,8 +57,9 @@ pub enum QueryCommand {
     /// An attempt stage's trials, by page, filtered: terms separated by
     /// spaces, all of which hold, each FIELD OP VALUE with fields grade
     /// (passed, failed, uncounted), status, task, model (= != ~), guided
-    /// (true, false), duration (seconds, or with s, m or h) and tokens (= !=
-    /// < <= > >=), for example 'grade=failed duration>5m'.
+    /// (true, false), duration (seconds, or with s, m or h), tokens and
+    /// interventions (corrections a person sent while it ran) (= != < <= >
+    /// >=), for example 'grade=failed duration>5m' or 'interventions>0'.
     Trials {
         /// The run directory.
         #[arg(value_name = "RUN")]

@@ -247,6 +247,10 @@ impl Session {
             Ok(done) => return done,
             Err(other) => *other,
         };
+        let command = match crate::attempts_session::route(ctx.config(), format, command) {
+            Ok(done) => return done,
+            Err(other) => *other,
+        };
         let command = match crate::authoring_session::route(
             &self.splinter,
             ctx.config(),
@@ -307,7 +311,8 @@ impl Session {
             | Command::Report(_)
             | Command::Export(_)
             | Command::Verify(_)
-            | Command::Play(_) => {
+            | Command::Play(_)
+            | Command::Attempts(_) => {
                 unreachable!("the factory's commands and `repl` are routed before this match")
             }
             Command::Serve => {

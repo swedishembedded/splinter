@@ -38,11 +38,12 @@
 //! * The jobs a process submits to run outside it ([`jobs`]), the
 //!   project a researcher works in ([`project`]), its own tasks written,
 //!   validated and run without a recipe ([`authoring`]), what a model
-//!   should learn and where that stands ([`capabilities`]), the decisions
-//!   a person records about what its runs hold ([`review`]), and its
-//!   recorded trajectories refined message by message ([`trajectories`]),
-//!   and datasets defined once and built across its runs into immutable,
-//!   checked snapshots ([`dataset_specs`]).
+//!   should learn and where that stands ([`capabilities`]), the attempts
+//!   running now, followed and corrected live through sven ([`attempts`]),
+//!   the decisions a person records about what its runs hold ([`review`]),
+//!   its recorded trajectories refined message by message
+//!   ([`trajectories`]), and datasets defined once and built across its runs
+//!   into immutable, checked snapshots ([`dataset_specs`]).
 //! * The commands, one module each - [`ask`],
 //!   [`sources`], [`sessions`], [`claims`], [`absorb`], [`tasks`], [`timeline`],
 //!   [`solving`], [`verify`], [`critique`], [`datasets`],
@@ -65,6 +66,7 @@
 
 #![warn(missing_docs)]
 
+pub mod attempts;
 pub mod authoring;
 pub mod capabilities;
 pub mod compute;
