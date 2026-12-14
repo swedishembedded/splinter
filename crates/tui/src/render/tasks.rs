@@ -39,10 +39,7 @@ pub(super) fn tasks(
         }
         if inventory.collections.is_empty() {
             notes.push(note(
-                format!(
-                    "no collection under {}/",
-                    splinter_app::read::COLLECTIONS_DIR
-                ),
+                "the project has no task collection".to_owned(),
                 Tone::Missing,
             ));
         }

@@ -141,6 +141,8 @@ fn tasks_project() -> Model {
     use splinter_app::value::Reading;
     let task = |id: &str, family: Option<&str>, tried: u64| TaskRow {
         collection: "vim".into(),
+        collection_file: "collections/vim.yaml".into(),
+        manifest: None,
         id: id.into(),
         name: id.into(),
         family: family.map(str::to_owned),

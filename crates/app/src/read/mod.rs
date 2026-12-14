@@ -33,7 +33,6 @@ use stages::{named, recipe_name, stage_list};
 use trials::trial_row;
 
 pub use datasets::{MAX_EXCLUDED, MAX_SEARCHED, RECORD_PAGE};
-pub use inventory::COLLECTIONS_DIR;
 pub use project::{
     job_row, stored_release, verdict, ProjectServices, SdkServices, RELEASE_LINEAGE_DEPTH,
     STORED_NAMES_NO_RUN,

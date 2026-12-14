@@ -6,8 +6,8 @@
 // team needs expertise in authoring agent tasks and their evaluation, you
 // can procure our services by sending an email to info@swedishembedded.com.
 
-//! The project's inventory: every collection file under `collections/`
-//! loaded as a run loads it (its tasks, each with its family, split and the
+//! The project's inventory: every collection file of the project (as the
+//! SDK's authoring lists them) loaded as a run loads it (its tasks, each with its family, split and the
 //! digest of its content), each task's attempts across every run the
 //! project lists (an attempt stage's trials and an evaluation arm's; a
 //! sealed stage's are never read), and the attempt trajectories no decision
@@ -20,6 +20,7 @@ use std::collections::BTreeMap;
 use std::path::Path;
 use std::time::SystemTime;
 
+use splinter_sdk::authoring;
 use splinter_sdk::factory::collection::{self, LoadError};
 use splinter_sdk::review::PROJECT_REVIEWS;
 use splinter_sdk::vocabulary::factory::task::CollectionError;
@@ -31,8 +32,6 @@ use crate::model::{
 use crate::sanitize::clean_line;
 use crate::value::Reading;
 
-/// Where a project keeps its collection files.
-pub const COLLECTIONS_DIR: &str = "collections";
 /// How much of a task's digest its revision shows.
 const REVISION_CHARS: usize = 12;
 
@@ -42,19 +41,21 @@ type Marks = (EventMark, Option<SystemTime>);
 /// Each run's attempts as last read, with what they were read at.
 pub(super) type Read = BTreeMap<RunId, (Marks, Vec<TaskAttempt>)>;
 
-/// The collection files of the project in `root`, each with its tasks.
+/// The collection files of the project in `root` (those that read as one),
+/// each with its tasks.
 fn collections(root: &Path) -> (Vec<CollectionRow>, Vec<TaskRow>) {
-    let mut files: Vec<String> = std::fs::read_dir(root.join(COLLECTIONS_DIR))
-        .into_iter()
-        .flatten()
-        .flatten()
-        .filter(|e| {
-            let path = e.path();
-            path.is_file() && path.extension().is_some_and(|x| x == "yaml" || x == "yml")
-        })
-        .map(|e| format!("{COLLECTIONS_DIR}/{}", e.file_name().to_string_lossy()))
-        .collect();
-    files.sort();
+    let files = match authoring::collection_files(root) {
+        Ok(files) => files,
+        Err(e) => {
+            let row = CollectionRow {
+                file: String::new(),
+                name: None,
+                tasks: 0,
+                error: Some(clean_line(&e.to_string())),
+            };
+            return (vec![row], Vec::new());
+        }
+    };
     let mut rows = Vec::new();
     let mut tasks = Vec::new();
     for file in files {
@@ -63,13 +64,27 @@ fn collections(root: &Path) -> (Vec<CollectionRow>, Vec<TaskRow>) {
             Ok(loaded) => {
                 let name = clean_line(&loaded.collection.name);
                 rows.push(CollectionRow {
-                    file: shown,
+                    file: shown.clone(),
                     name: Some(name.clone()),
                     tasks: loaded.collection.tasks.len(),
                     error: None,
                 });
+                let written = |id: &str| {
+                    let manifest = loaded.root.join(format!("{id}.yaml"));
+                    manifest.is_file().then(|| {
+                        clean_line(
+                            &manifest
+                                .strip_prefix(root)
+                                .unwrap_or(&manifest)
+                                .display()
+                                .to_string(),
+                        )
+                    })
+                };
                 tasks.extend(loaded.collection.tasks.iter().map(|t| TaskRow {
                     collection: name.clone(),
+                    collection_file: shown.clone(),
+                    manifest: written(&t.id),
                     id: clean_line(&t.id),
                     name: clean_line(&t.name),
                     family: t.family.as_deref().map(clean_line),

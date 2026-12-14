@@ -191,6 +191,8 @@ fn model() -> Model {
     let tasks: Vec<TaskRow> = (0..TASKS)
         .map(|i| TaskRow {
             collection: "tasks".into(),
+            collection_file: "collections/tasks.yaml".into(),
+            manifest: None,
             id: format!("train/{i:05}"),
             name: format!("task {i}"),
             family: Some(format!("family-{}", i % 40)),

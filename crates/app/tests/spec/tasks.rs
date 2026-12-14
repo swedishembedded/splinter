@@ -29,6 +29,8 @@ use crate::fixture::{self, Session, BACK, ENTER, RUN, STAGE};
 fn task(id: &str, family: Option<&str>, attempts: u64, passes: u64) -> TaskRow {
     TaskRow {
         collection: "vim".into(),
+        collection_file: "collections/vim.yaml".into(),
+        manifest: None,
         id: id.into(),
         name: format!("vim/{id}"),
         family: family.map(str::to_owned),
@@ -226,6 +228,11 @@ fn the_demo_project_inventories_its_tasks_with_their_attempts_across_runs() {
     )
     .unwrap();
     std::fs::write(project.root.join("collections/broken.yaml"), "name: [\n").unwrap();
+    std::fs::write(
+        project.root.join("collections/rootless.yaml"),
+        "schema: splinter.collection/v1\nname: rootless\nroot: tasks/none\n",
+    )
+    .unwrap();
     let source = RunDirectories::discover(&project.root);
     let inventory = source.inventory().unwrap();
 
@@ -234,8 +241,9 @@ fn the_demo_project_inventories_its_tasks_with_their_attempts_across_runs() {
         .iter()
         .map(|c| (c.file.as_str(), c.tasks, c.error.is_some()))
         .collect();
+    // A file that is no collection is none; one that does not load says why.
     assert_eq!(files.len(), 3, "{files:?}");
-    assert!(files.contains(&("collections/broken.yaml", 0, true)));
+    assert!(files.contains(&("collections/rootless.yaml", 0, true)));
     assert!(files.contains(&("collections/empty.yaml", 0, false)));
     let vim = inventory
         .collections

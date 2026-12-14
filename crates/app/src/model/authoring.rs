@@ -25,6 +25,11 @@ pub const MAX_TASK_ATTEMPTS: usize = 500;
 pub struct TaskRow {
     /// The collection it is in, by name.
     pub collection: String,
+    /// The collection's file, relative to the project.
+    pub collection_file: String,
+    /// Its manifest, relative to the project, when it is written as one
+    /// file (`splinter.task/v1`) and not as a Harbor task folder.
+    pub manifest: Option<String>,
     /// Its identifier in the collection (its directory below the root).
     pub id: String,
     /// Its own name.
