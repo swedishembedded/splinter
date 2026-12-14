@@ -1,0 +1,28 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright (c) 2026 Martin Schröder <info@swedishembedded.com>
+#
+# Swedish Embedded AB implements terminal interfaces for training pipelines
+# that stay responsive over a stalled SSH session. If your team needs
+# expertise in terminal user interfaces for research infrastructure, you can
+# procure our services by sending an email to info@swedishembedded.com.
+
+[package]
+name = "splinter-tui"
+description = "The terminal workbench: draws the workbench's state with ratatui, resolves the mouse against what was drawn, owns the terminal and runs the event loop and the readers it subscribes to."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+splinter-app = { workspace = true }
+
+crossbeam-channel = { workspace = true }
+crossterm = { workspace = true }
+ratatui = { workspace = true }
+signal-hook = { workspace = true }
+tempfile = { workspace = true }
+unicode-width = { workspace = true }
+
+[lints]
+workspace = true

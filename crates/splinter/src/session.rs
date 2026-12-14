@@ -260,6 +260,7 @@ impl Session {
             | Command::Cancel(_)
             | Command::Inspect(_)
             | Command::View(_)
+            | Command::Tui(_)
             | Command::Fork(_)
             | Command::Observe(_)
             | Command::Probe(_)

@@ -70,6 +70,7 @@ splinter-goal = "workflow"
 splinter-sdk = "sdk"
 splinter-app = "interaction"
 splinter = "surface"
+splinter-tui = "surface"
 splinter-tool-syntax = "sample"
 splinter-repo-replay = "sample"
 splinter-model-check = "sample"
@@ -109,6 +110,11 @@ allowed = ["splinter-agent", "splinter-model"]
 # through the SDK alone.
 tiers = ["interaction", "surface", "sample"]
 only = "splinter-sdk"
+
+[[same_layer]]
+from = "splinter"
+to = "splinter-tui"
+why = "the binary's `tui` command opens the terminal workbench, a surface of its own so the command-line grammar links no terminal code beyond that one call; both are held to the surface rule"
 
 [limits]
 # A source file larger than this is split; a file that must stay larger for a

@@ -111,6 +111,7 @@ Every command takes these.
 - [splinter cancel](#splinter-cancel) - Ask a running factory run to stop, killing the attempts it runs
 - [splinter inspect](#splinter-inspect) - Show a factory run's products and reports, or open its trials
 - [splinter view](#splinter-view) - Open a factory run in the browser
+- [splinter tui](#splinter-tui) - Open the terminal workbench on the project's runs (the run directories below the working directory), or on one run
 - [splinter fork](#splinter-fork) - Start a factory run on a changed recipe, reusing the products of one or more earlier runs that the change leaves unchanged
 - [splinter observe](#splinter-observe) - Read a factory run's generational state from its records alone
 - [splinter probe](#splinter-probe) - Turn one knob a factory run's recipe declares (`knobs:`) to another value, run the recipe so changed as a fork of the run, and report whether the state variable the knob says it moves did, and whether held-out capability followed, with intervals
@@ -271,6 +272,7 @@ Subcommands:
 - [`cancel`](#splinter-cancel) - Ask a running factory run to stop, killing the attempts it runs
 - [`inspect`](#splinter-inspect) - Show a factory run's products and reports, or open its trials
 - [`view`](#splinter-view) - Open a factory run in the browser
+- [`tui`](#splinter-tui) - Open the terminal workbench on the project's runs (the run directories below the working directory), or on one run
 - [`fork`](#splinter-fork) - Start a factory run on a changed recipe, reusing the products of one or more earlier runs that the change leaves unchanged
 - [`observe`](#splinter-observe) - Read a factory run's generational state from its records alone
 - [`probe`](#splinter-probe) - Turn one knob a factory run's recipe declares (`knobs:`) to another value, run the recipe so changed as a fork of the run, and report whether the state variable the knob says it moves did, and whether held-out capability followed, with intervals
@@ -643,6 +645,21 @@ Options:
 
 - `--reviews <FILE>`: The file decisions are appended to, one JSON line each (a repository's review file); without it the view only reads.
 - `--port <PORT>`: The loopback port to serve on; any free one when 0. Default: `0`.
+
+### splinter tui
+
+Open the terminal workbench on the project's runs (the run directories below the working directory), or on one run: the runs, each run's stages, an attempt stage's trials, a trial's conversation and a run's events, by keyboard and mouse
+
+```text
+splinter tui [OPTIONS]
+```
+
+Options:
+
+- `--run <DIR>`: Open this run directory alone instead of the project's runs.
+- `--no-mouse`: Leave the mouse to the terminal (its own selection and scrolling)
+- `--read-only`: Refuse every action that changes the project.
+- `--demo`: Open a demo project instead: real runs of a real recipe made on a scripted worker and trainer in a temporary directory, removed on exit.
 
 ### splinter fork
 

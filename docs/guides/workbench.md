@@ -1,0 +1,92 @@
+<!-- SPDX-License-Identifier: CC-BY-4.0 -->
+<!-- Copyright (c) 2026 Martin Schröder <info@swedishembedded.com> -->
+
+# The terminal workbench
+
+`splinter tui` opens a project's runs in the terminal: every run below the
+working directory, each run's stages as a tree with what each did, an
+attempt stage's trials, a trial's conversation, and a run's event trail. It
+reads what the runs recorded and changes nothing; keyboard and mouse do the
+same things.
+
+```sh
+cd bench                          # a task repository with runs below it
+splinter tui
+splinter tui --run runs/vim-hosted-sft
+splinter tui --demo               # a demo project, removed on exit
+splinter tui --no-mouse           # leave selection and scrolling to the terminal
+```
+
+Runs are looked for in the working directory and two levels below it
+(`runs/NAME`); `--run DIR` opens one run alone. `--demo` builds a demo
+project in a temporary directory first: real runs of a real recipe, made by
+the learning factory's controller on a scripted worker and trainer (one run
+to the end, a fork of it with another adapter rank, and one whose teacher
+pass lost its worker). It needs no model, GPU or worker. `--read-only` refuses
+every action that would change the project; the workbench performs none yet,
+and lists them disabled with the command that does.
+
+## Views
+
+| Key | View | What it shows |
+|---|---|---|
+| `1` | Runs | the runs, and the selected run's stages: done, running, failed or waiting, and whether each was computed, reused, forked from another run (named) or halted; a stage marked `*` holds trials |
+| `2` | Trials | the attempt stage's trials: task, slot, status, passed, reward, time, tokens, model, start; the selected trial's summary below |
+| `3` | Conversation | the trial's trajectory as a chat: who spoke, what was said, reasoning, each tool call folded (`Space` or a click unfolds its arguments and result); `r` shows every step as recorded, as JSON, then as YAML |
+| `4` | Events | the run's event trail, newest last |
+
+`Enter` opens the selection (a run's stages, a stage's trials, a trial's
+conversation), `Ctrl+o` goes back and `Tab` (`Ctrl+i`) forward; each view
+keeps its selection, scroll, sort and filter for what it shows, so going
+back finds it as it was left. `?` lists every key; the list and the hints on
+the status bar come from the same table the keys are read through.
+
+A long conversation is read part by part and drawn by viewport, so its
+first steps show while the rest is read. A value nobody measured is drawn
+`n/m`, one being read `...`, one that cannot be known `?`, and one whose
+last refresh failed carries `~`; none is ever drawn as `0`. Text from a
+trajectory or a tool is drawn with its escape and control sequences
+removed.
+
+## Finding and filtering
+
+`/` searches the focused pane as you type, `n` and `N` go to the next and
+previous match. `f` filters its rows as the filter parses, and says where
+it does not (`Esc` puts back the filter that was in force). A filter is
+terms that must all hold: a word the row contains, or `field OP value` with
+`:` (contains), `=`, `!=`, `>`, `>=`, `<`, `<=`, a leading `!` negating it.
+Durations take `ms`, `s`, `m` or `h`, counts `k` or `M`:
+
+```text
+passed:no status:graded
+reward>=0.5 duration<2m !model:teacher
+```
+
+A trial without the value (an ungraded trial's reward) satisfies no
+comparison. `o` sorts by the next column and `O` reverses; a click on a
+column's header sorts by it, a second click reverses. Values that are
+absent sort last either way.
+
+## The mouse
+
+A click selects, a double click opens, a right click (or `m`) lists what
+the selection supports, the wheel scrolls the pane under the pointer. The
+border between two panes can be dragged; a double click puts it back. A
+click acts on what was drawn where it landed, never on a row that has
+moved since. `--no-mouse` leaves the mouse to the terminal.
+
+## Commands
+
+`:` takes a command: `:sort reward desc`, `:filter passed:yes`, `:search
+vim`, `:runs`, `:trials`, `:conversation`, `:events`, `:back`, `:forward`,
+`:raw`, `:help`, `:q`.
+
+## Terminals
+
+The workbench needs a terminal of at least 40 columns and 10 rows, and says
+so on a smaller one; columns that do not fit are left out, the least
+important first. A terminal that stops reading (a stalled SSH session)
+stalls nothing else: frames are dropped, and the next is drawn whole.
+`Ctrl+z` suspends it to the shell. The terminal is given back on exit, on a
+crash and on `SIGTERM`. Standard output must be a terminal; `splinter status
+RUN` prints a run's stages anywhere.

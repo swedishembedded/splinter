@@ -16,6 +16,7 @@ publish.workspace = true
 
 [dependencies]
 splinter-sdk = { workspace = true }
+splinter-tui = { workspace = true }
 
 clap = { workspace = true }
 serde = { workspace = true }
@@ -28,6 +29,10 @@ splinter-core = { workspace = true }
 splinter-knowledge = { workspace = true }
 splinter-model = { workspace = true, features = ["scripted"] }
 tempfile = { workspace = true }
+# The pseudo-terminal and the terminal emulator the workbench's journey test
+# drives the binary in.
+libc = { workspace = true }
+vt100 = { workspace = true }
 
 [lints]
 workspace = true

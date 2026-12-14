@@ -1,0 +1,101 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright (c) 2026 Martin Schröder <info@swedishembedded.com>
+//
+// Swedish Embedded AB implements terminal interfaces for training pipelines
+// that stay responsive over a stalled SSH session, for its clients. If your
+// team needs expertise in terminal user interfaces for research
+// infrastructure, you can procure our services by sending an email to
+// info@swedishembedded.com.
+
+//! The terminal workbench: the state `splinter-app` holds, drawn on a
+//! terminal.
+//!
+//! This crate owns:
+//!
+//! - **drawing** ([`render`]): a frame from the state and the model, every
+//!   pane drawn by viewport from the projections the reducer pages over,
+//!   with the frame's [`hits::HitMap`] of what was drawn where; every glyph
+//!   outside ASCII is in [`glyphs`], every style in [`theme`];
+//! - **the mouse** ([`mouse`]): raw events resolved against the last frame's
+//!   hit map into clicks, double clicks, right clicks, the wheel and
+//!   splitter drags;
+//! - **the terminal** ([`terminal`]): raw mode, the alternate screen, an
+//!   input thread and a writer thread, restored on exit, panic and Ctrl+Z;
+//! - **the event loop** ([`event_loop`]) and the **readers** it runs for the
+//!   views on screen ([`readers`]).
+//!
+//! [`run`] opens it; the `splinter tui` command is its only caller.
+
+#![warn(missing_docs)]
+
+pub mod event_loop;
+pub mod glyphs;
+pub mod hits;
+pub mod mouse;
+pub mod readers;
+pub mod render;
+pub mod terminal;
+pub mod theme;
+
+use std::io::IsTerminal;
+use std::path::PathBuf;
+use std::sync::Arc;
+
+use splinter_app::demo;
+use splinter_app::read::{ProjectSource, RunDirectories};
+
+pub use hits::HitMap;
+pub use render::render;
+
+/// How the workbench is opened.
+#[derive(Clone, Debug)]
+pub struct Options {
+    /// The project: the directory whose runs are listed.
+    pub project: PathBuf,
+    /// One run to open instead of the project's.
+    pub run: Option<PathBuf>,
+    /// Whether the mouse is used.
+    pub mouse: bool,
+    /// Whether actions that change the project are refused.
+    pub read_only: bool,
+    /// Open the demo project instead, built for the session.
+    pub demo: bool,
+}
+
+/// Opens the workbench on this terminal until it is quit.
+///
+/// # Errors
+/// Standard output is not a terminal, the run or the demo cannot be opened,
+/// or the terminal fails.
+pub fn run(options: &Options) -> Result<(), String> {
+    if !std::io::stdout().is_terminal() {
+        return Err(
+            "the workbench draws on a terminal, and standard output is not one; \
+                    `splinter status RUN` prints a run's stages"
+                .into(),
+        );
+    }
+    // Held for the session: the demo is removed when it ends.
+    let mut kept = None;
+    let source: Arc<dyn ProjectSource> = if options.demo {
+        let dir = tempfile::Builder::new()
+            .prefix("splinter-demo-")
+            .tempdir()
+            .map_err(|e| format!("a directory for the demo project: {e}"))?;
+        eprintln!(
+            "splinter tui: building the demo project in {}",
+            dir.path().display()
+        );
+        let project = demo::build(dir.path())?;
+        kept = Some(dir);
+        Arc::new(RunDirectories::discover(&project.root))
+    } else if let Some(run) = &options.run {
+        Arc::new(RunDirectories::single(run)?)
+    } else {
+        Arc::new(RunDirectories::discover(&options.project))
+    };
+    let result = event_loop::run(source, options.mouse, options.read_only)
+        .map_err(|e| format!("the terminal failed: {e}"));
+    drop(kept);
+    result
+}

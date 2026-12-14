@@ -66,6 +66,7 @@ pub fn route(
         Command::Cancel(args) => cancel(&args.run),
         Command::Inspect(args) => inspect(config, &args),
         Command::View(args) => crate::view_session::view(&args),
+        Command::Tui(args) => crate::tui_session::tui(&args),
         Command::Fork(args) => fork(config, format, &args),
         Command::Observe(args) => observe(format, &args),
         Command::Probe(args) => probe(config, format, &args),

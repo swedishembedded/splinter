@@ -254,6 +254,24 @@ pub struct ViewArgs {
     pub port: u16,
 }
 
+/// `tui`.
+#[derive(Debug, Args)]
+pub struct TuiArgs {
+    /// Open this run directory alone instead of the project's runs.
+    #[arg(long, value_name = "DIR", conflicts_with = "demo")]
+    pub run: Option<PathBuf>,
+    /// Leave the mouse to the terminal (its own selection and scrolling).
+    #[arg(long)]
+    pub no_mouse: bool,
+    /// Refuse every action that changes the project.
+    #[arg(long)]
+    pub read_only: bool,
+    /// Open a demo project instead: real runs of a real recipe made on a
+    /// scripted worker and trainer in a temporary directory, removed on exit.
+    #[arg(long)]
+    pub demo: bool,
+}
+
 /// `fork`.
 #[derive(Debug, Args)]
 pub struct ForkArgs {

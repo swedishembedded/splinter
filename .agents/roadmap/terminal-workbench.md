@@ -60,6 +60,33 @@ Decisions made while building it:
   that ran it, not the flags of the invocation that recovers, so a run keeps
   the machine settings it was started with.
 
+Built: **TW-7, the application core and renderer, with the first read-only
+views of TW-8.** `splinter-app` (tier `interaction`, on the SDK alone): the
+read model and its readers behind `read::ProjectSource` (runs, stages with
+state and reuse origin, trials, a conversation by part, events; paths
+confined to a listed run, strings sanitised, trajectories bounded), one
+`BINDINGS` table (help screen and status hints), the pure reducer,
+back/forward with per-subject memory of selection, scroll, sort and filter,
+the filter language with units and live parse errors, column priorities,
+pane geometry shared by drawing, paging and the mouse, and the demo project
+(`demo::build`: the vim recipe run to the end, forked, and interrupted by a
+lost worker, on the factory's controller with a scripted worker and trainer
+that write the factory fixtures' recorded sven trials). `splinter-tui`
+(surface): renderer and per-frame hit map, mouse (click, double click, right
+click menu, wheel, splitter drag and reset), terminal with input and writer
+threads (no frame drawn while the writer is busy; restored on exit, panic,
+SIGTERM and Ctrl+Z), the event loop, readers run per subscription.
+`splinter tui [--run DIR] [--no-mouse] [--read-only] [--demo]`. Views: runs
+and stage trees, trials with a summary, the conversation (chat with folded
+tool calls, raw JSON, YAML), events; context menus list control actions
+disabled with the command that performs them. Tests: reducer specs and
+property tests of selection, scroll, wrap and filter
+(`crates/app/tests/spec`), rendered buffers and hit regions at three sizes
+(`crates/tui/tests/render.rs`), a pseudo-terminal journey of the binary
+(`crates/splinter/tests/it/tui_journey.rs`). The readers read run
+directories; when the paged query verbs of TW-5 land they implement
+`ProjectSource` instead.
+
 Decisions:
 
 - **The project is the task repository**, the working directory `init`
@@ -146,23 +173,14 @@ In order; each is usable on its own.
   `pending/`; the event log) and a read-only status endpoint the controller
   serves on request, with a token; on the controller's host it may read the
   database. The same endpoint is the later remote-project surface.
-- **TW-7 Application core and renderer.** `splinter-app` (state, commands,
-  bindings table, filter language with units and live parse errors,
-  navigation history with per-view memory of sort, filter and selection,
-  effects) and `splinter-tui` (layout with priority-ranked columns and a
-  too-small floor, panels, tables drawn by viewport, sparklines and line
-  plots over a tiered history whose coarse buckets keep min, max and gaps,
-  draggable splitters stored as fractions, modals, terminal restore on exit,
-  panic and suspend). The demo project is real run directories made by real
-  recipes on the stub worker and trainer, used by `--demo`, the tests and the
-  screenshots alike. Tests: reducer specifications, rendered-buffer
-  assertions on a test backend, a pseudo-terminal journey suite, property
-  tests of filter, scroll and selection, a release-only rendering budget.
-- **TW-8 Read-only workbench.** Overview (what runs, what progresses, the
-  findings `observe` makes, each linked to its evidence), runs as stage
-  trees, trials, the conversation view (chat, timeline, tool calls,
-  raw ATIF, YAML; long transcripts folded and loaded by part; which steps
-  became which dataset records and with what supervision), datasets
+- **TW-7 (rest).** Sparklines and line plots over a tiered history whose
+  coarse buckets keep min, max and gaps, built with the training view of
+  TW-8 that draws them; a release-only rendering budget; screenshots from
+  the demo project.
+- **TW-8 Read-only workbench (rest).** Overview (what runs, what
+  progresses, the findings `observe` makes, each linked to its evidence),
+  the conversation's timeline and which steps became which dataset records
+  and with what supervision, the evaluation arms' trials, datasets
   (filtering waterfall with each exclusion's records), training (curves by
   step or wall clock, checkpoints, the selected step), evaluations (paired
   outcomes and intervals, drilled down to tasks), models and lineage,

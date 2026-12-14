@@ -102,6 +102,11 @@ pub enum Command {
     /// Open a factory run in the browser: every stage's product, item and file, and decisions written to
     /// a review file (--reviews)
     View(ViewArgs),
+    /// Open the terminal workbench on the project's runs (the run
+    /// directories below the working directory), or on one run: the runs,
+    /// each run's stages, an attempt stage's trials, a trial's conversation
+    /// and a run's events, by keyboard and mouse.
+    Tui(TuiArgs),
     /// Start a factory run on a changed recipe, reusing the products of one
     /// or more earlier runs that the change leaves unchanged.
     Fork(ForkArgs),
@@ -622,7 +627,7 @@ pub use experiences::{CapabilitiesArgs, CompareArmsArgs, DiagnoseArgs, ImportArg
 pub use factory::{
     BindingArgs, ExportArgs, ForkArgs, GenerateArgs, InitArgs, InspectArgs, LoopCommand,
     ObserveArgs, OperatorSdkArgs, PlanArgs, PlayArgs, ProbeArgs, RecipeArgs, ResumeArgs, RunArgs,
-    RunDirArgs, StudyCommand, ViewArgs, WorkflowsArgs,
+    RunDirArgs, StudyCommand, TuiArgs, ViewArgs, WorkflowsArgs,
 };
 pub use global::Global;
 pub use goal::GoalCommand;

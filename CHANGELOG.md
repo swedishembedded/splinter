@@ -12,6 +12,9 @@ What is versioned: the `splinter` command line and its machine configuration fil
 
 ## [Unreleased]
 
+### Added (a terminal workbench over a project's runs)
+- `splinter tui` opens the runs below the working directory (or one run, `--run DIR`) in the terminal: each run's stages as a tree with their state and where their product came from (computed, reused, forked from a named run, halted), an attempt stage's trials, a trial's conversation as a chat with its tool calls folded and as raw JSON or YAML, and a run's events. Keyboard (vim keys and arrows, `Ctrl+o` back) and mouse do the same things; a filter applies as it is typed and says where it is wrong; a value nobody measured is drawn `n/m`, never `0`. `--demo` opens a demo project of real runs made on a scripted worker and trainer. It reads only; the actions a run supports are listed with the command that performs them.
+
 ### Added (a run carried out as a detached job, and a project that restarts it)
 - `splinter run --detach` and `splinter resume --detach` check a run as `run` does, then carry it out as a detached job (`splinter resume RUN` with the command's global flags) and return once it is launched; a run whose controller job is running is not started twice. `splinter project status` reads every run of the project without writing to it and says what each needs (`complete`, `running`, `resumable`, `changed`, `cancelled`, `attention`), and `splinter project recover --apply` restarts the controller of every resumable run once and lists the rest with why; without `--apply` it changes nothing. `splinter status RUN` no longer creates a run state in a run that has none.
 

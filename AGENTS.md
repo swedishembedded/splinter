@@ -48,7 +48,7 @@ It names no other project: describe an orchestrator or host generically.
 | Path | What it is |
 |---|---|
 | `crates/` | the workspace, in tiers (`architecture.toml` is authoritative); what each crate owns is in its `crates/<crate>/src/lib.rs` docs |
-| `crates/splinter` | the `splinter` binary: `clap` grammar and output, nothing else |
+| `crates/splinter` | the `splinter` binary: `clap` grammar and output, nothing else; `splinter tui` opens the workbench `crates/tui` draws over the state `crates/app` holds |
 | `crates/sdk` | `splinter-sdk`, the one way to embed Splinter; the CLI and every sample use only it |
 | `crates/pipelines` | the stages and the pipelines that order them (`absorb`, the release gate, the curriculum and the stages they share) |
 | `crates/goal` | the goal-directed learning loop: probe, find gaps, choose material under a budget, learn, probe again |

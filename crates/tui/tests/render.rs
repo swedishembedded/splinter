@@ -1,0 +1,311 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright (c) 2026 Martin Schröder <info@swedishembedded.com>
+//
+// Swedish Embedded AB implements terminal interfaces verified cell by cell,
+// for its clients. If your team needs expertise in testing terminal
+// software, you can procure our services by sending an email to
+// info@swedishembedded.com.
+
+//! Spec: what a frame draws, cell by cell, on a test backend, over the demo
+//! project's real runs: the floor message of a terminal too small, the
+//! views at small, medium and wide sizes with columns dropped by priority,
+//! values nobody measured drawn as unmeasured, the conversation's folded
+//! tool calls, the help screen and a context menu; and the hit map naming
+//! exactly what was drawn where.
+
+#![allow(clippy::unwrap_used, clippy::expect_used)]
+
+use std::sync::OnceLock;
+use std::time::Instant;
+
+use ratatui::backend::TestBackend;
+use ratatui::Terminal;
+use splinter_app::demo;
+use splinter_app::ids::{Pane, RowId, View};
+use splinter_app::input::{Hit, Key, KeyCode};
+use splinter_app::model::{RunId, TrialKey};
+use splinter_app::read::{ProjectSource, RunDirectories};
+use splinter_app::{reduce, Event, Model, State, Update};
+use splinter_tui::{render, HitMap};
+
+/// The demo project, read whole into a model once.
+fn model() -> &'static Model {
+    static MODEL: OnceLock<Model> = OnceLock::new();
+    MODEL.get_or_init(|| {
+        // The model is read whole into memory, so the runs can go after.
+        let dir = tempfile::tempdir().unwrap();
+        let project = demo::build(dir.path()).unwrap();
+        let source = RunDirectories::discover(&project.root);
+        let mut model = Model::default();
+        let runs = source.runs().unwrap();
+        for run in &runs {
+            let stages = source.stages(&run.id).unwrap();
+            for stage in stages.iter().filter(|s| s.has_trials) {
+                let trials = source.trials(&run.id, &stage.key).unwrap();
+                for trial in &trials {
+                    let page = source.conversation(&trial.key, 0, 10_000).unwrap();
+                    model.apply(Update::ConversationPart {
+                        key: trial.key.clone(),
+                        from: 0,
+                        steps: page.steps,
+                        total: page.total,
+                    });
+                }
+                model.apply(Update::Trials(
+                    run.id.clone(),
+                    stage.key.clone(),
+                    Ok(trials),
+                ));
+            }
+            model.apply(Update::Stages(run.id.clone(), Ok(stages)));
+            model.apply(Update::Events(run.id.clone(), source.events(&run.id, 100)));
+        }
+        model.apply(Update::Runs(Ok(runs)));
+        model
+    })
+}
+
+struct Screen {
+    state: State,
+    hits: HitMap,
+    lines: Vec<String>,
+}
+
+impl Screen {
+    fn new(width: u16, height: u16) -> Self {
+        let mut screen = Self {
+            state: State::new(true),
+            hits: HitMap::default(),
+            lines: Vec::new(),
+        };
+        screen.event(Event::Resize { width, height });
+        screen.event(Event::Data);
+        screen
+    }
+
+    fn event(&mut self, event: Event) {
+        reduce(
+            &mut self.state,
+            model(),
+            event,
+            Instant::now(),
+            &mut Vec::new(),
+        );
+        self.draw();
+    }
+
+    fn keys(&mut self, keys: &[Key]) {
+        for k in keys {
+            self.event(Event::Key(*k));
+        }
+    }
+
+    fn draw(&mut self) {
+        let (width, height) = self.state.size;
+        let mut terminal = Terminal::new(TestBackend::new(width, height)).unwrap();
+        let (state, hits) = (&self.state, &mut self.hits);
+        terminal.draw(|f| render(f, state, model(), hits)).unwrap();
+        let buffer = terminal.backend().buffer();
+        self.lines = (0..height)
+            .map(|y| {
+                (0..width)
+                    .map(|x| buffer[(x, y)].symbol().to_owned())
+                    .collect()
+            })
+            .collect();
+    }
+
+    fn text(&self) -> String {
+        self.lines.join("\n")
+    }
+
+    /// Where `needle` is drawn: (column, row).
+    fn find(&self, needle: &str) -> Option<(u16, u16)> {
+        self.lines.iter().enumerate().find_map(|(y, line)| {
+            line.find(needle)
+                .map(|byte| (line[..byte].chars().count() as u16, y as u16))
+        })
+    }
+}
+
+const ENTER: Key = Key::plain(KeyCode::Enter);
+
+/// The demo run made to the end, its attempt stage's trials on screen.
+fn trials_of_the_finished_run(width: u16, height: u16) -> Screen {
+    let mut s = Screen::new(width, height);
+    s.keys(&[Key::ch('G'), Key::ch('l'), Key::ch('j'), ENTER]);
+    assert_eq!(s.state.view(), View::Trials, "{}", s.text());
+    assert_eq!(s.state.location.run, Some(RunId(demo::RUN.into())));
+    s
+}
+
+#[test]
+fn a_terminal_too_small_shows_why_and_nothing_to_click() {
+    let s = Screen::new(30, 8);
+    let text = s.text().split_whitespace().collect::<Vec<_>>().join(" ");
+    assert!(text.contains("needs at least 40x10"), "{text}");
+    assert_eq!(s.hits.iter().count(), 0);
+}
+
+#[test]
+fn the_runs_view_at_each_size_registers_what_it_drew() {
+    for (width, height) in [(50, 14), (100, 30), (180, 45)] {
+        let s = Screen::new(width, height);
+        let text = s.text();
+        // A tab is clicked where its title is drawn.
+        let (x, y) = s.find("Trials").unwrap();
+        assert_eq!(
+            s.hits.at(x, y),
+            Some(&Hit::Tab(View::Trials)),
+            "{width}x{height}"
+        );
+        // Each run's row is where its name is, at the run list's border.
+        let (x, y) = s.find(&format!("\u{2502}{} ", demo::RUN)).unwrap();
+        assert_eq!(
+            s.hits.at(x + 1, y),
+            Some(&Hit::Row {
+                pane: Pane::Runs,
+                row: RowId::Run(RunId(demo::RUN.into()))
+            }),
+            "{text}"
+        );
+        if width >= 100 {
+            assert!(text.contains(demo::FAILED_RUN), "{text}");
+        }
+        if width >= 180 {
+            assert!(
+                text.contains("recipe") && text.contains(demo::RECIPE_NAME),
+                "{text}"
+            );
+        } else {
+            assert!(
+                !text.contains("recipe"),
+                "the recipe column goes first: {text}"
+            );
+        }
+        assert_eq!(s.hits.splitters().count(), 1);
+        assert!(
+            text.contains("failed"),
+            "the interrupted run says it failed: {text}"
+        );
+    }
+}
+
+#[test]
+fn the_stage_tree_shows_state_and_reuse_origin_and_a_fork_names_its_source() {
+    let mut s = Screen::new(120, 30);
+    // The fork is listed first.
+    assert_eq!(s.state.location.run, Some(RunId(demo::FORKED_RUN.into())));
+    let text = s.text();
+    assert!(text.contains("forked from"), "{text}");
+    assert!(
+        text.contains("lora-r16") && text.contains("computed"),
+        "{text}"
+    );
+    s.keys(&[Key::ch('j')]);
+    let text = s.text();
+    assert!(
+        text.contains("failed") && text.contains("waiting"),
+        "{text}"
+    );
+}
+
+#[test]
+fn the_trials_table_drops_columns_by_priority_as_the_terminal_narrows() {
+    let narrow = trials_of_the_finished_run(50, 16);
+    let header = narrow
+        .lines
+        .iter()
+        .find(|l| l.contains("status"))
+        .unwrap()
+        .clone();
+    assert!(
+        header.contains("task") && header.contains("pass"),
+        "{header}"
+    );
+    assert!(
+        !header.contains("started") && !header.contains("model"),
+        "{header}"
+    );
+
+    let wide = trials_of_the_finished_run(180, 30);
+    let header = wide
+        .lines
+        .iter()
+        .find(|l| l.contains("status"))
+        .unwrap()
+        .clone();
+    assert!(
+        header.contains("started") && header.contains("model") && header.contains("tokens"),
+        "{header}"
+    );
+    // A header is clicked where it is drawn.
+    let (x, y) = wide.find("reward").unwrap();
+    assert_eq!(
+        wide.hits.at(x, y),
+        Some(&Hit::Header {
+            pane: Pane::Trials,
+            column: "reward"
+        })
+    );
+    // A trial the worker reported no usage for says so; none says 0.
+    assert!(wide.text().contains("n/m"), "{}", wide.text());
+    let tokens_at = header.find("tokens").unwrap();
+    for line in wide.lines.iter().filter(|l| l.contains("train/")) {
+        let cell: String = line
+            .chars()
+            .skip(header[..tokens_at].chars().count())
+            .take(7)
+            .collect();
+        assert_ne!(cell.trim(), "0", "{line}");
+    }
+}
+
+#[test]
+fn a_conversation_draws_steps_as_rows_and_tool_calls_folded_until_opened() {
+    let mut s = trials_of_the_finished_run(110, 40);
+    s.keys(&[ENTER]);
+    assert_eq!(s.state.view(), View::Conversation);
+    let key: &TrialKey = s.state.location.trial.as_ref().unwrap();
+    assert_eq!(key.task, "train/001-first");
+    let text = s.text();
+    assert!(text.contains("user - step 1"), "{text}");
+    let (x, y) = s.find("tool vim-vim").unwrap();
+    assert!(
+        matches!(s.hits.at(x, y), Some(Hit::Fold { call: 0, .. })),
+        "{:?}",
+        s.hits.at(x, y)
+    );
+    assert!(!text.contains("arguments:"));
+    s.keys(&[Key::ch('z'), Key::ch('R')]);
+    assert!(
+        s.text().contains("arguments:") && s.text().contains("result:"),
+        "{}",
+        s.text()
+    );
+    // Back to the table, the trial still selected.
+    s.keys(&[Key::ctrl('o')]);
+    assert_eq!(s.state.view(), View::Trials);
+}
+
+#[test]
+fn the_help_screen_lists_the_bindings_and_a_menu_says_why_an_action_is_disabled() {
+    let mut s = Screen::new(100, 40);
+    s.keys(&[Key::ch('?')]);
+    let text = s.text();
+    assert!(
+        text.contains("Filter rows") && text.contains("C-o"),
+        "{text}"
+    );
+    assert!(s.hits.modal.is_some());
+    s.keys(&[Key::ctrl('d'), Key::ctrl('d'), Key::ctrl('d')]);
+    assert!(s.text().contains("not measured"), "{}", s.text());
+    s.keys(&[Key::ch('q'), Key::ch('m'), Key::ch('j'), Key::ch('j')]);
+    let text = s.text();
+    assert!(
+        text.contains("Resume") && text.contains("splinter resume"),
+        "{text}"
+    );
+    let (x, y) = s.find("Resume").unwrap();
+    assert_eq!(s.hits.at(x, y), Some(&Hit::MenuItem(2)));
+}

@@ -1,0 +1,232 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright (c) 2026 Martin Schröder <info@swedishembedded.com>
+//
+// Swedish Embedded AB implements terminal interfaces for training pipelines
+// that draw thousands of rows at the cost of a screenful, for its clients.
+// If your team needs expertise in terminal user interfaces, you can procure
+// our services by sending an email to info@swedishembedded.com.
+
+//! Drawing a frame: the state and the model in, cells and the frame's hit
+//! map out. Nothing here reads a file or the clock; every pane draws only
+//! the rows in its viewport, from the same projections the reducer pages
+//! over.
+
+mod overlay;
+mod panes;
+mod table;
+
+use ratatui::layout::Rect;
+use ratatui::style::Style;
+use ratatui::text::{Line, Span};
+use ratatui::widgets::{Block, Paragraph};
+use ratatui::Frame;
+use splinter_app::bindings::hints;
+use splinter_app::geometry::{self, Area};
+use splinter_app::ids::{Pane, View};
+use splinter_app::input::Hit;
+use splinter_app::state::{Mode, State};
+use splinter_app::Model;
+use unicode_width::{UnicodeWidthChar, UnicodeWidthStr};
+
+use crate::glyphs;
+use crate::hits::HitMap;
+use crate::theme;
+
+/// Draws the state into `frame` and records what was drawn where in
+/// `hits`.
+pub fn render(frame: &mut Frame<'_>, state: &State, model: &Model, hits: &mut HitMap) {
+    hits.clear();
+    let full = frame.area();
+    let size = (full.width, full.height);
+    if geometry::too_small(size) {
+        overlay::floor(frame, size);
+        return;
+    }
+    header(frame, state, size, hits);
+    let split = |id| state.split(id);
+    for (pane, area) in geometry::panes(state.view(), size, split) {
+        hits.pane(area, pane);
+        hits.push(area, Hit::Pane(pane));
+        let focused = state.focus == pane;
+        match pane {
+            Pane::Runs => panes::runs(frame, state, model, area, focused, hits),
+            Pane::Stages => panes::stages(frame, state, model, area, focused, hits),
+            Pane::Trials => panes::trials(frame, state, model, area, focused, hits),
+            Pane::Preview => panes::preview(frame, state, model, area),
+            Pane::Conversation => panes::conversation(frame, state, model, area, focused, hits),
+            Pane::Events => panes::events(frame, state, model, area, focused, hits),
+        }
+    }
+    if let Some(splitter) = geometry::splitter(state.view(), size, split) {
+        hits.splitter(splitter);
+    }
+    status(frame, state, size);
+    match &state.mode {
+        Mode::Help { scroll } => overlay::help(frame, *scroll, size, hits),
+        Mode::Menu(menu) => overlay::menu(frame, menu, size, hits),
+        _ => {}
+    }
+}
+
+/// The ratatui rectangle of an area.
+pub(crate) fn rect(area: Area) -> Rect {
+    Rect::new(area.x, area.y, area.width, area.height)
+}
+
+/// `text` cut to `width` cells, an ellipsis marking the cut.
+pub(crate) fn fit(text: &str, width: usize) -> String {
+    if text.width() <= width {
+        return text.to_owned();
+    }
+    if width == 0 {
+        return String::new();
+    }
+    let mut out = String::new();
+    let mut used = 0;
+    for c in text.chars() {
+        let w = c.width().unwrap_or(0);
+        if used + w + 1 > width {
+            break;
+        }
+        out.push(c);
+        used += w;
+    }
+    out.push_str(glyphs::ELLIPSIS);
+    out
+}
+
+/// `text` cut or padded to exactly `width` cells.
+pub(crate) fn pad(text: &str, width: usize) -> String {
+    let cut = fit(text, width);
+    let w = cut.width();
+    format!("{cut}{}", " ".repeat(width.saturating_sub(w)))
+}
+
+/// A pane's border with its title.
+pub(crate) fn block(title: Line<'static>, focused: bool) -> Block<'static> {
+    Block::bordered()
+        .title(title)
+        .border_style(theme::border(focused))
+}
+
+fn header(frame: &mut Frame<'_>, state: &State, size: (u16, u16), hits: &mut HitMap) {
+    let area = geometry::header(size);
+    let mut spans = vec![Span::styled(" splinter ", theme::header())];
+    let mut x = " splinter ".width() as u16;
+    for (i, view) in View::ALL.iter().enumerate() {
+        let label = format!(" {} {} ", i + 1, view.title());
+        let width = label.width() as u16;
+        if x + width + 1 > area.width {
+            break;
+        }
+        spans.push(Span::raw(glyphs::TAB_SEPARATOR));
+        x += 1;
+        hits.push(
+            Area {
+                x,
+                y: area.y,
+                width,
+                height: 1,
+            },
+            Hit::Tab(*view),
+        );
+        spans.push(Span::styled(label, theme::tab(state.view() == *view)));
+        x += width;
+    }
+    let loc = &state.location;
+    let mut place = Vec::new();
+    if let Some(run) = &loc.run {
+        place.push(format!("run {}", run.0));
+    }
+    if let (View::Trials | View::Conversation, Some(stage)) = (loc.view, &loc.stage) {
+        place.push(format!("stage {stage}"));
+    }
+    if let (View::Conversation, Some(trial)) = (loc.view, &loc.trial) {
+        place.push(format!("trial {}", trial.label()));
+    }
+    let room = usize::from(area.width.saturating_sub(x + 2));
+    if room > 8 && !place.is_empty() {
+        let text = fit(&place.join(" > "), room);
+        let gap = room.saturating_sub(text.width());
+        spans.push(Span::raw(" ".repeat(gap + 1)));
+        spans.push(Span::styled(
+            text,
+            theme::tone(splinter_app::project::cells::Tone::Dim),
+        ));
+    }
+    frame.render_widget(Paragraph::new(Line::from(spans)), rect(area));
+}
+
+fn status(frame: &mut Frame<'_>, state: &State, size: (u16, u16)) {
+    let area = geometry::status(size);
+    let width = usize::from(area.width);
+    let (label, prompt): (&str, Option<String>) = match &state.mode {
+        Mode::Normal => ("NORMAL", None),
+        Mode::Search { text } => ("SEARCH", Some(format!("/{text}"))),
+        Mode::Filter { text, .. } => ("FILTER", Some(format!("filter: {text}"))),
+        Mode::Command { text } => ("COMMAND", Some(format!(":{text}"))),
+        Mode::Help { .. } => ("HELP", None),
+        Mode::Menu(_) => ("MENU", None),
+    };
+    let mut spans = vec![
+        Span::styled(format!(" {label} "), theme::tab(true)),
+        Span::raw(" "),
+    ];
+    let mut used = label.width() + 3;
+    if let Some(prompt) = &prompt {
+        let shown = fit(prompt, width.saturating_sub(used + 1));
+        let cursor = area.x + (used + shown.width()) as u16;
+        used += shown.width();
+        spans.push(Span::raw(shown));
+        frame.set_cursor_position((cursor.min(area.width.saturating_sub(1)), area.y));
+    }
+    let message: Option<(String, Style)> = match &state.mode {
+        Mode::Filter { error: Some(e), .. } => Some((e.to_string(), theme::error())),
+        Mode::Help { .. } => Some(("j/k scroll, q or Esc closes".into(), Style::default())),
+        Mode::Menu(_) => Some((
+            "j/k choose, Enter runs, Esc closes".into(),
+            Style::default(),
+        )),
+        _ if !state.pending.is_empty() => Some((
+            format!(
+                "keys: {}",
+                state.pending.iter().map(|k| k.label()).collect::<String>()
+            ),
+            Style::default(),
+        )),
+        _ => state.notice.as_ref().map(|n| {
+            let style = if n.error {
+                theme::error()
+            } else {
+                Style::default()
+            };
+            (n.text.clone(), style)
+        }),
+    };
+    if let Some((text, style)) = message {
+        let shown = fit(&text, width.saturating_sub(used + 2));
+        used += shown.width() + 2;
+        spans.push(Span::raw("  "));
+        spans.push(Span::styled(shown, style));
+    }
+    if state.mode == Mode::Normal {
+        let hint_text = hints()
+            .into_iter()
+            .map(|(k, label)| format!("{k} {label}"))
+            .collect::<Vec<_>>()
+            .join("  ");
+        let room = width.saturating_sub(used + 2);
+        if room > 10 {
+            let shown = fit(&hint_text, room);
+            spans.push(Span::raw(" ".repeat(room - shown.width() + 1)));
+            spans.push(Span::styled(
+                shown,
+                theme::tone(splinter_app::project::cells::Tone::Dim),
+            ));
+        }
+    }
+    frame.render_widget(
+        Paragraph::new(Line::from(spans)).style(theme::status()),
+        rect(area),
+    );
+}

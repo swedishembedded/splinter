@@ -61,7 +61,9 @@ Dependencies flow down; a crate depends only on lower tiers, except for the
 same-tier pairs `architecture.toml` lists with their reasons.
 
 ```text
-sample, surface   splinter (CLI) and samples/*: depend on the SDK and nothing else
+sample, surface   splinter (CLI), splinter-tui (the terminal workbench) and
+                  samples/*: depend on the SDK and nothing else (the workbench
+                  also on its interaction state, held to the same rule)
 interaction       splinter-app: terminal-independent interface state, commands,
                   bindings, reducer, read model and readers, over the SDK alone
 sdk               splinter-sdk: the one way to embed Splinter
@@ -105,6 +107,7 @@ dependency in test code does not count.
 | A public type or entry point for callers | `splinter-sdk` |
 | Command-line grammar or output | `splinter` |
 | Interface state, a command or key binding, a view's projection, a reader of what the interface shows | `splinter-app` |
+| Drawing, the terminal, mouse hit-testing, the workbench's event loop | `splinter-tui` |
 | A controlled learning sample | `samples/<name>`, on the SDK alone |
 
 Two questions before adding anything:

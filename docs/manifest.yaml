@@ -22,6 +22,7 @@ navigation:
     pages:
       - docs/guides/recipe-repositories.md
       - docs/guides/learning-factory.md
+      - docs/guides/workbench.md
       - docs/guides/workspace.md
       - docs/guides/documents.md
       - docs/guides/repositories.md
