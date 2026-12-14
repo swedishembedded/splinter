@@ -1,0 +1,80 @@
+<!-- SPDX-License-Identifier: CC-BY-4.0 -->
+<!-- Copyright (c) 2026 Martin Schröder <info@swedishembedded.com> -->
+
+# Interactive learning: teaching a model a capability from an empty project
+
+Scope: the workbench path from an empty project to a released, verified model improvement - project and task authoring, live and corrected agent attempts through Sven, message-level trajectory refinement with replay, graded and calibrated semi-autonomous curation, interactive datasets, capability-oriented evaluation and model release - as required in `.agents/research/interactive-learning-workbench.md` (items IL-1 to IL-8).
+
+## Status
+
+Specified 2026-12-14. Built on the terminal workbench
+(`.agents/roadmap/terminal-workbench.md`): projects that restart where they
+stopped, the query and endpoint surfaces, the workbench's views and control.
+Already in place and reused: `splinter init --template`, `splinter play`
+(Sven in the task's sandbox, `guided` sessions), review decisions with
+`derive exclude` feeding `dataset.project` (supervised fine-tuning only),
+`derive corrections` and `continued: counterfactual`, the dataset objectives
+and projections with supervision provenance, `model.train` through brain with
+progress kept, evaluation plans and `query compare`, releases, aliases and
+`publish` (a private dataset repository). Training-set fit is labelled apart
+from validation loss.
+
+## Not started (outside this release)
+
+In order; each is usable on its own and ends in its acceptance.
+
+- **IL-1 Project and task authoring.** `splinter init DIR` without a
+  template makes an empty project; capabilities (`splinter.capability/v1`)
+  with status computed from evaluations; a Tasks view and a task editor in
+  the existing task format; task revisions by content identifier and
+  collection snapshots; `splinter tasks validate` (environment, files,
+  verifier runs, reference passes, doing nothing fails); running selected
+  tasks from a form that generates and keeps the recipe. Acceptance: create
+  and run a task from an empty project without writing a recipe.
+- **IL-2 Live attempts and intervention through Sven.** Live attempt events
+  in an Attempts view; attaching to a running attempt's session, correcting
+  and detaching through Sven (one session, a durable identifier, recovery);
+  interventions recorded in the trajectory. Needs Sven: durable session
+  identifiers, live events, attach and detach. Acceptance: correct a
+  running agent through Sven and find the correction in the trajectory.
+- **IL-3 Trajectory refinement.** A project-wide Trajectories view; stable
+  message identifiers; message dispositions (supervise, context only,
+  omit) as append-only annotations; derived trajectories by content
+  identifier; a projection preview through the dataset's own projection
+  (tokens by the target tokenizer, rendered record, loss mask); structural
+  and causal validation with evidence classes; replay of a derived
+  trajectory with the verifier. Acceptance: refine a trajectory into a
+  valid training record, replay it, and find the original unchanged.
+- **IL-4 Graded, calibrated curation.** Grading policies apart from task
+  verification; curation examples and policies; a structured decision
+  model; calibration on a separate labelled collection (false acceptance and
+  rejection apart); resumable batch curation; a Curation view with the
+  review queue. Acceptance: apply ten reviewed decisions to a hundred more
+  trajectories with measured decision quality, interrupted and continued.
+- **IL-5 Interactive datasets.** A builder over sources, revisions,
+  annotations, policies and objective with a preview; mandatory checks
+  (schema, template, length, mask, duplicates, sensitive data, evaluation
+  leakage, family separation); immutable snapshots and revisions; export
+  checked by brain. Acceptance: build, inspect and export a dataset from
+  reviewed trajectories of several runs; a changed annotation makes a new
+  revision and leaves the first unchanged.
+- **IL-6 Training and capability evaluation.** A training form validated
+  through brain; evaluation collections by kind (baseline, held out,
+  transfer, retention, negative control, efficiency) with the final one
+  sealed; capability acceptance with evidence. Acceptance: train a
+  candidate and measure its improvement on unseen tasks and its retention.
+- **IL-7 Release.** The Models view with parentage and decisions;
+  standalone adapter export shown to serve on brain; merge and export
+  through brain; publication to a Hugging Face model repository (private by
+  default, licences and sensitive data checked, a model card from
+  evidence); rollback. Acceptance: export and serve a validated model
+  without Splinter.
+- **IL-8 Qualification.** The end-to-end procedure of the requirements,
+  the fault tests they list, the research series, and the product
+  measurements taken before the work as the reference; carried out with
+  each item, not after the last.
+
+## Needs a GPU run or hardware
+
+- The research series on the hash-transformation benchmark (IL-8), with
+  Qwen3-8B as the target.
