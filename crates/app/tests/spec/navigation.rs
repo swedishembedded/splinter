@@ -11,7 +11,7 @@ use splinter_app::ids::{Pane, RowId, View};
 use splinter_app::input::Key;
 use splinter_app::{Effect, Subscription};
 
-use crate::fixture::{key, model, run_id, Session, BACK, ENTER, FORWARD, STAGE};
+use crate::fixture::{key, model, run_id, Session, BACK, ENTER, ESC, FORWARD, STAGE};
 
 #[test]
 fn a_stage_then_a_trial_opens_and_back_and_forward_find_each_location_as_left() {
@@ -41,6 +41,31 @@ fn a_stage_then_a_trial_opens_and_back_and_forward_find_each_location_as_left() 
     s.keys(&[FORWARD, FORWARD]);
     assert_eq!(s.state.view(), View::Conversation);
     assert_eq!(s.state.location.trial, Some(key("train/b", 0)));
+}
+
+/// Esc goes back as `Ctrl+o` does, once what it closes first is closed: an
+/// overlay, then a key sequence begun.
+#[test]
+fn esc_goes_back_once_an_overlay_and_a_begun_key_sequence_are_closed() {
+    let mut s = Session::new(model());
+    s.keys(&[Key::ch('l'), Key::ch('j'), ENTER]);
+    s.keys(&[Key::ch('j'), Key::ch('j'), ENTER]);
+    assert_eq!(s.state.view(), View::Conversation);
+    // The help overlay closes; the conversation stays.
+    s.keys(&[Key::ch('?'), ESC]);
+    assert_eq!(s.state.view(), View::Conversation);
+    // A begun `gg` is dropped; the conversation stays.
+    s.keys(&[Key::ch('g'), ESC]);
+    assert_eq!(s.state.view(), View::Conversation);
+    // Then Esc steps back, the trial still selected, as `Ctrl+o` would.
+    s.keys(&[ESC]);
+    assert_eq!(s.state.view(), View::Trials);
+    assert_eq!(
+        s.selected(Pane::Trials),
+        Some(RowId::Trial(key("train/b", 0)))
+    );
+    s.keys(&[ESC]);
+    assert_eq!(s.state.view(), View::Runs);
 }
 
 #[test]

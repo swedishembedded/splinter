@@ -187,9 +187,15 @@ pub(super) fn run(
             }
         }
         Cmd::Help => state.mode = Mode::Help { scroll: 0 },
-        Cmd::Cancel => {
+        // A key sequence begun is dropped first; with none, Esc goes back as
+        // `Ctrl+o` does (an overlay or a prompt closes in its own mode).
+        Cmd::Cancel if !state.pending.is_empty() => {
             state.pending.clear();
             state.notice = None;
+        }
+        Cmd::Cancel => {
+            state.notice = None;
+            run(state, model, Cmd::Back, now, effects);
         }
         Cmd::Quit | Cmd::ForceQuit => effects.push(Effect::Quit),
         Cmd::Suspend => effects.push(Effect::Suspend),

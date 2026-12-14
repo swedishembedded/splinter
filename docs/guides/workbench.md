@@ -57,7 +57,8 @@ listed disabled, with why and the command that performs it.
 | `9` | Datasets | the run's datasets (objective, records, excluded); below, the selected one's filtering waterfall, each exclusion reason unfolding into the trials it excluded, and its records by page with the task, pass and supervised messages each came from |
 
 `Enter` opens the selection (a run's stages, a stage's trials, a trial's
-conversation), `Ctrl+o` goes back and `Tab` (`Ctrl+i`) forward; each view
+conversation), `Ctrl+o` or `Esc` goes back (`Esc` first closes an overlay or
+drops a key sequence begun) and `Tab` (`Ctrl+i`) forward; each view
 keeps its selection, scroll, sort and filter for what it shows, so going
 back finds it as it was left. `?` lists every key; the list and the hints on
 the status bar come from the same table the keys are read through.

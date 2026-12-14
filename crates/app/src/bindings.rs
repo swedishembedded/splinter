@@ -375,7 +375,7 @@ pub const BINDINGS: &[Binding] = &[
         &[p(KeyCode::Esc)],
         Cmd::Cancel,
         "General",
-        "Close, cancel, clear",
+        "Close, cancel, or back as Ctrl+o",
     ),
     h(
         &[Key::ch('q')],
