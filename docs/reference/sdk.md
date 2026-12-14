@@ -77,6 +77,17 @@ stream of `LiveEvent`s a `Transcript` folds), `correct` (one line that steers it
 interface on this terminal), as `splinter attempts` does; see
 [Live attempts](../guides/learning-factory.md#live-attempts).
 
+`splinter_sdk::dataset_specs` builds datasets across a project's runs, as `splinter dataset spec` and
+`splinter dataset snapshot` do: `load` reads a `DatasetSpec` (`splinter.dataset-spec/v1`) and `DatasetSpec::problems`
+checks it alone (`compatible` says which projection an objective is made by); `preview` returns a `DatasetPreview`
+(sources, waterfall, every admitted and excluded trial, tasks and families, tokens, samples and every `CheckResult`)
+and keeps nothing; `build` returns a `Built` snapshot (new, or the one the same inputs made); `snapshots`, `snapshot`
+and `export` (a `SnapshotExport`, read by brain first) read and write them; see
+[Datasets](datasets.md#dataset-specifications-and-snapshots). A release leaves the release store through
+`release::standalone::export_adapter` (a directory plain brain serves), `release::merge::merge` (folded into its base
+by brain) and `hub::publish_model` (a model repository, private unless approved public); `release::rollback` takes a
+`RollbackRequest` (alias, earlier release, approval); see [Releases](../guides/releases.md).
+
 `splinter_sdk::endpoint` serves those values read-only over HTTP and reads them back: `serve_run` beside a
 controller (`carry_out_served`), `Routes::project` with `serve_until` for a whole project, and `Client` (found
 through a run's record by `Client::of_run`, verifying TLS against the authority the run publishes) for a reader;
