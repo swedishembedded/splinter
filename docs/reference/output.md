@@ -55,9 +55,11 @@ made. `claims ledger` adds `"stance"`: per release that absorbed a claim, the
 directory, whether a controller was started (false when its controller job
 was running already) and the controller job. `project status`: `{"project",
 "file", "state", "runs": [...]}`, each run `{"run", "verdict", "reason",
-"action", "stages", "lease", "job"}`: a verdict of `complete`, `running`,
+"action", "read_from", "stages", "lease", "job"}`: a verdict of `complete`, `running`,
 `resumable`, `changed`, `cancelled` or `attention`, why, what a person can do
-(when the verdict asks for one), the stages as `status RUN` gives them, the
+(when the verdict asks for one), where its state was read from (`database` on
+its controller's host, `files` elsewhere), the stages as `status RUN` gives them (a
+stage whose product is being committed adds `"committing": true`), the
 lease (`{"owner", "token", "expires_at", "live"}`) and the latest controller
 job (`{"record", "live"}`, `record` a job as below). `project recover`:
 `{"applied", "reconciled", "restarted": [{"run", "how", "launched", "job"}],

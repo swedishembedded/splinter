@@ -112,7 +112,7 @@ fn stages_of(text: &str) -> Vec<(String, String)> {
 /// product, the run verifies on its own, and what each kind of stage makes
 /// is there to be read.
 pub(crate) fn assert_run_of(recipe: &str, out: &Path) {
-    let report = status(out).unwrap();
+    let report = status(out, "host").unwrap();
     for (id, uses) in stages_of(recipe) {
         let committed = report
             .iter()

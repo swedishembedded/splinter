@@ -12,6 +12,9 @@ What is versioned: the `splinter` command line and its machine configuration fil
 
 ## [Unreleased]
 
+### Added (a run read from another host)
+- A reader on another host than a run's controller (a login node watching a controller inside a cluster job, over a network file system) no longer opens the run's database, which SQLite in WAL mode supports only where it is written. The controller rewrites `state/status.json` after its commits, a derived view of its stages, slot counts and lease, and such a reader reads it with the event log and the committed product manifests; on the controller's own host the database is read as before. `splinter project status` (`read_from` in its JSON) and `splinter status RUN` say when they read a run's files, and a stage whose product is being committed is marked `committing`.
+
 ### Added (the project as one query)
 - `splinter query project [DIR]` (and `splinter_sdk::project::snapshot`) reads a project whole: what its `splinter.yaml` pins with every path resolved, and every run under its run roots with the verdict, reason and controller job `project status` gives it. Add `--json` or `--yaml` for a script or an agent.
 

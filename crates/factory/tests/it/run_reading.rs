@@ -9,7 +9,7 @@
 //! A run read by someone other than its controller: its stages and its
 //! lease, with nothing written.
 
-use splinter_factory::run::{Factory, Services};
+use splinter_factory::run::{read_run, Factory, ReadFrom, Services};
 
 use crate::factory_run::resolved;
 use crate::fakes::{FakeBackend, FakeTrainer, Outcome};
@@ -76,7 +76,7 @@ fn a_run_and_its_lease_are_read_without_writing_anything() {
 
     let db = dir.path().join(splinter_store::factory::runstate::DB_FILE);
     let before = std::fs::metadata(&db).unwrap().modified().unwrap();
-    splinter_factory::run::status(dir.path()).unwrap();
+    splinter_factory::run::status(dir.path(), "host").unwrap();
     assert_eq!(std::fs::metadata(&db).unwrap().modified().unwrap(), before);
 
     // A run directory with a lock and no state yet gains none.
@@ -86,7 +86,7 @@ fn a_run_and_its_lease_are_read_without_writing_anything() {
         fresh.path().join(splinter_factory::run::LOCK_FILE),
     )
     .unwrap();
-    assert!(splinter_factory::run::status(fresh.path())
+    assert!(splinter_factory::run::status(fresh.path(), "host")
         .unwrap()
         .is_empty());
     assert!(splinter_factory::run::lease_status(
@@ -97,4 +97,57 @@ fn a_run_and_its_lease_are_read_without_writing_anything() {
     .unwrap()
     .is_none());
     assert!(!fresh.path().join("state").exists());
+}
+
+/// A reader on the controller's host reads the database; one on any other
+/// host reads only the run's plain files (the status the controller
+/// publishes, the event log, the committed products), never the database,
+/// and both say the same of every stage and of the lease.
+#[test]
+fn a_reader_on_another_host_reads_the_files_and_they_agree_with_the_database() {
+    let repo = Repo::new();
+    let recipe = RECIPE.split(DATASET).next().unwrap();
+    let resolved = resolved(&repo, recipe);
+    let backend = FakeBackend::with(Outcome::Pass);
+    let trainer = FakeTrainer::default();
+    let dir = tempfile::tempdir().unwrap();
+    let services = Services {
+        backend: &backend,
+        trainer: Some(&trainer),
+        models: None,
+        variables: None,
+        online: None,
+        build: splinter_core::build::BuildInfo::this_executable(),
+    };
+    let me = splinter_factory::run::controller_owner("host");
+    Factory::open(&resolved, dir.path(), services, &me)
+        .unwrap()
+        .run()
+        .unwrap();
+    let now = splinter_core::clock::unix_now();
+    let here = read_run(dir.path(), "host", now).unwrap();
+    let elsewhere = read_run(dir.path(), "other", now).unwrap();
+    assert_eq!(here.source, ReadFrom::Database);
+    assert_eq!(elsewhere.source, ReadFrom::Files);
+    assert!(!here.stages.is_empty());
+    assert!(
+        here.stages.iter().any(|s| !s.slots.is_empty()),
+        "{:?}",
+        here.stages
+    );
+    assert_eq!(elsewhere.stages, here.stages);
+    assert_eq!(elsewhere.lease, here.lease);
+
+    // A database the other host could not read (as over a network file
+    // system) does not matter to it: it never opens it.
+    let db = dir.path().join(splinter_store::factory::runstate::DB_FILE);
+    std::fs::write(&db, b"not a database").unwrap();
+    for sidecar in ["-wal", "-shm"] {
+        let _ = std::fs::remove_file(format!("{}{sidecar}", db.display()));
+    }
+    assert_eq!(
+        read_run(dir.path(), "other", now).unwrap().stages,
+        here.stages
+    );
+    assert!(read_run(dir.path(), "host", now).is_err());
 }

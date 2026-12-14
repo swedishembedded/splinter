@@ -441,7 +441,9 @@ fn planned(dir: &Path) -> Vec<(String, String)> {
 /// product was forked from named as the project names it); and the
 /// manifest when the run has one.
 fn stage_list(dir: &Path, root: &Path) -> Result<(Vec<Stage>, Option<RunManifest>), String> {
-    let status = run::status(dir).map_err(|e| e.to_string())?;
+    // No host is named, so the run is read from its plain files, which is
+    // right on any host.
+    let status = run::status(dir, "").map_err(|e| e.to_string())?;
     let manifest = manifest(dir);
     let forked: Option<ForkOrigin> = std::fs::read(dir.join(FORK_FILE))
         .ok()

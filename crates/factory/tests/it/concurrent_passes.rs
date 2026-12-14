@@ -100,7 +100,7 @@ impl ExecutionBackend for Interrupting {
                 "the other stage's batch never ran beside this one".into(),
             ));
         }
-        for stage in status(&self.run).unwrap() {
+        for stage in status(&self.run, "host").unwrap() {
             if stage.state == "running" {
                 self.seen_running.lock().unwrap().insert(stage.key);
             }

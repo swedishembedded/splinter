@@ -50,9 +50,13 @@ mod online_eval;
 mod online_policy;
 mod online_train;
 pub mod online_worker;
-pub use lease::{controller_owner, lease_status, LeaseStatus};
+pub use lease::{controller_owner, LeaseStatus};
 mod models;
 mod pass;
+mod reading;
+pub use reading::{
+    lease_status, read_run, snapshot_of, source_for, status, ReadFrom, RunReading, StageStatus,
+};
 pub mod play;
 pub mod release;
 mod revisions;
@@ -93,8 +97,7 @@ pub use schedule::DEFAULT_CONCURRENT_STAGES;
 
 use directory::changes_from;
 pub use directory::{
-    fork, fork_from, lock_changes, report_of, status, verify, ForkOrigin, Forked, ForkedProduct,
-    StageStatus, FORK_FILE,
+    fork, fork_from, lock_changes, report_of, verify, ForkOrigin, Forked, ForkedProduct, FORK_FILE,
 };
 
 /// The file a run's lock is kept in.

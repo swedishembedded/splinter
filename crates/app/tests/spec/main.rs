@@ -13,6 +13,7 @@
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 
 mod conversation;
+mod cross_host;
 mod filter;
 mod fixture;
 mod mouse;

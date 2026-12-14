@@ -2096,6 +2096,14 @@ splinter project status
 splinter project recover --apply
 ```
 
+A run reads the same from every host that shares its files. On the host its controller runs on (the
+lease's host name is this machine's `--job-owner`) a reader opens the run's database; on any other, a
+login node watching a controller inside a cluster job over a network file system, it reads only the run's
+plain files, because SQLite shares its write-ahead index through memory and is read where it is written:
+the status the controller rewrites after its commits (`state/status.json`, a derived view that lags the
+database by at most one lease heartbeat for slot counts), the event log, and the committed product
+manifests, which win over both. `project status` and `status RUN` say when they read a run's files.
+
 ## Observing a loop
 
 A generational loop is a control system: each generation's state is decided by its

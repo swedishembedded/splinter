@@ -391,7 +391,7 @@ fn a_failure_starts_no_new_stage_lets_the_running_ones_commit_and_every_failure_
     for never in ["c", "d", "gathered"] {
         assert_eq!(log.runs(never), 0, "{never} started after the failure");
     }
-    let states: BTreeMap<String, String> = status(dir.path())
+    let states: BTreeMap<String, String> = status(dir.path(), "host")
         .unwrap()
         .into_iter()
         .map(|s| (s.key, s.state))

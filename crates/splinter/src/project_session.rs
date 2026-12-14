@@ -10,6 +10,7 @@
 //! output only; the work is `splinter_sdk::project`'s.
 
 use splinter_sdk::factory::resolve_run;
+use splinter_sdk::factory::run::ReadFrom;
 use splinter_sdk::project::{
     self, ControllerCommand, Detached, ProjectStatus, Recovery, RunSummary, Verdict,
 };
@@ -104,8 +105,12 @@ fn run_lines(run: &RunSummary) -> String {
         .filter(|stage| stage.state == "completed")
         .count();
     if !run.stages.is_empty() {
+        let from = match run.read_from {
+            Some(ReadFrom::Files) => " (read from its files)",
+            _ => "",
+        };
         out.push_str(&format!(
-            "           {committed} of {} recorded stages committed\n",
+            "           {committed} of {} recorded stages committed{from}\n",
             run.stages.len()
         ));
     }

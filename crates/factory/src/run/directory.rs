@@ -16,7 +16,6 @@ use serde::{Deserialize, Serialize};
 use splinter_core::clock::SystemClock;
 use splinter_core::digest::Digest;
 use splinter_store::factory::products::{ProductManifest, ProductStore};
-use splinter_store::factory::runstate::RunState;
 
 use super::{io, read_json, require_run, write_json, RunError, RunManifest, LOCK_FILE};
 use crate::resolve::{Lock, Resolved};
@@ -164,51 +163,6 @@ pub fn verify(run: &Path) -> Result<Vec<String>, RunError> {
         }
     }
     Ok(problems)
-}
-
-/// One stage's state as the run state records it.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
-pub struct StageStatus {
-    /// The stage key.
-    pub key: String,
-    /// Its state.
-    pub state: String,
-    /// Its product, when committed.
-    pub product: Option<Digest>,
-    /// Why it failed, when it did.
-    pub error: Option<String>,
-    /// Its rollout slots by state, for a rollout or eval arm.
-    pub slots: BTreeMap<String, usize>,
-}
-
-/// What the run in `run` has done, stage by stage, from its run state alone,
-/// read without writing anything (no stage when the run holds no state yet).
-///
-/// # Errors
-/// The run state cannot be read.
-pub fn status(run: &Path) -> Result<Vec<StageStatus>, RunError> {
-    require_run(run)?;
-    // A reader is not the controller: it creates nothing in the run.
-    let Some(state) = RunState::open_read_only(run)? else {
-        return Ok(Vec::new());
-    };
-    let mut out = Vec::new();
-    for record in state.list()? {
-        let mut slots = BTreeMap::new();
-        for pass in state.slot_namespaces(&record.stage_id)? {
-            for slot in state.list_slots(&pass)? {
-                *slots.entry(slot.state.to_string()).or_default() += 1;
-            }
-        }
-        out.push(StageStatus {
-            key: record.name.clone(),
-            state: record.state.to_string(),
-            product: record.product.clone(),
-            error: record.error.clone(),
-            slots,
-        });
-    }
-    Ok(out)
 }
 
 /// The run's report: every stage with its product, then each stage's own

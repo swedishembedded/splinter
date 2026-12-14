@@ -22,7 +22,9 @@ mod recover;
 use std::path::{Path, PathBuf};
 
 use serde::Serialize;
-use splinter_factory::run::{self, LeaseStatus, StageStatus, CANCEL_FILE, LOCK_FILE, RUN_MANIFEST};
+use splinter_factory::run::{
+    self, LeaseStatus, ReadFrom, StageStatus, CANCEL_FILE, LOCK_FILE, RUN_MANIFEST,
+};
 use splinter_store::factory::runstate::DB_FILE;
 
 pub use controller::{
@@ -85,6 +87,10 @@ pub struct RunSummary {
     /// What a person can do, when the verdict asks for one.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub action: Option<String>,
+    /// Where its state was read from: its database on its controller's
+    /// host, its plain files anywhere else; absent when it was not read.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub read_from: Option<ReadFrom>,
     /// Its stages as its run state records them.
     pub stages: Vec<StageStatus>,
     /// Its controller lease, when a controller ever took it.
@@ -220,6 +226,7 @@ fn summarize(config: &Config, run: &Path, jobs: &[&ControllerJob], now: u64) -> 
         verdict,
         reason,
         action,
+        read_from: None,
         stages: Vec::new(),
         lease: None,
         job: latest.clone(),
@@ -231,11 +238,8 @@ fn summarize(config: &Config, run: &Path, jobs: &[&ControllerJob], now: u64) -> 
             Some("restore the lock from a copy of the run, or remove the directory".into()),
         );
     }
-    let read = run::status(run).and_then(|stages| {
-        run::lease_status(run, &config.jobs.owner, now).map(|lease| (stages, lease))
-    });
-    let (stages, lease) = match read {
-        Ok(read) => read,
+    let (source, stages, lease) = match run::read_run(run, &config.jobs.owner, now) {
+        Ok(read) => (read.source, read.stages, read.lease),
         Err(e) => {
             return summary(
                 Verdict::Attention,
@@ -246,6 +250,7 @@ fn summarize(config: &Config, run: &Path, jobs: &[&ControllerJob], now: u64) -> 
     };
     let (verdict, reason, action) = judge(config, run, jobs, &stages, lease.as_ref());
     RunSummary {
+        read_from: Some(source),
         stages,
         lease,
         ..summary(verdict, reason, action)

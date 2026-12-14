@@ -42,6 +42,9 @@ const REVIEW_SCHEMA: &str = "splinter.review/v1";
 /// What the server holds: the run and, when given, the review file.
 pub struct View {
     run: PathBuf,
+    /// This host's name, which decides whether the run's database or its
+    /// files are read.
+    host: String,
     reviews: Option<PathBuf>,
     writing: Mutex<()>,
 }
@@ -71,9 +74,13 @@ impl Answer {
 ///
 /// # Errors
 /// The run is not a run directory, or no loopback port can be bound.
-pub fn view(args: &ViewArgs) -> Result<Exit, Error> {
+pub fn view(config: &splinter_sdk::Config, args: &ViewArgs) -> Result<Exit, Error> {
     run::require_run(&args.run).map_err(|e| Error::Refused(e.to_string()))?;
-    let view = Arc::new(View::new(&args.run, args.reviews.as_deref())?);
+    let view = Arc::new(View::new(
+        &args.run,
+        args.reviews.as_deref(),
+        &config.jobs.owner,
+    )?);
     let listener = TcpListener::bind(("127.0.0.1", args.port))
         .map_err(|e| Error::Refused(format!("cannot listen on 127.0.0.1:{}: {e}", args.port)))?;
     let address = listener
@@ -129,16 +136,17 @@ fn serve(view: &View, mut stream: TcpStream) -> std::io::Result<()> {
 }
 
 impl View {
-    /// A view of `run`, deciding into `reviews`.
+    /// A view of `run` from the host `host`, deciding into `reviews`.
     ///
     /// # Errors
     /// The run directory cannot be resolved.
-    pub fn new(run: &Path, reviews: Option<&Path>) -> Result<Self, Error> {
+    pub fn new(run: &Path, reviews: Option<&Path>, host: &str) -> Result<Self, Error> {
         let run = run
             .canonicalize()
             .map_err(|e| Error::Refused(format!("{}: {e}", run.display())))?;
         Ok(Self {
             run,
+            host: host.to_owned(),
             reviews: reviews.map(Path::to_path_buf),
             writing: Mutex::new(()),
         })
@@ -164,7 +172,7 @@ impl View {
     }
 
     fn summary(&self) -> Answer {
-        let stages = match run::status(&self.run) {
+        let stages = match run::status(&self.run, &self.host) {
             Ok(stages) => stages
                 .into_iter()
                 .map(|s| {
@@ -377,7 +385,7 @@ mod tests {
         )
         .unwrap();
         std::fs::write(dir.path().join("secret.txt"), "not served").unwrap();
-        let view = View::new(&run, Some(&dir.path().join("reviews.jsonl"))).unwrap();
+        let view = View::new(&run, Some(&dir.path().join("reviews.jsonl")), "host").unwrap();
         (dir, view)
     }
 
@@ -456,7 +464,7 @@ mod tests {
     fn a_view_without_a_review_file_refuses_decisions() {
         let dir = tempfile::tempdir().unwrap();
         std::fs::create_dir(dir.path().join("run")).unwrap();
-        let view = View::new(&dir.path().join("run"), None).unwrap();
+        let view = View::new(&dir.path().join("run"), None, "host").unwrap();
         assert_eq!(
             view.answer(
                 "POST",

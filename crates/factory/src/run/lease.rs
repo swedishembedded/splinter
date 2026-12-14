@@ -165,26 +165,6 @@ pub struct LeaseStatus {
     pub live: bool,
 }
 
-/// The controller lease of the run in `run` as of `now` (Unix seconds),
-/// judged by a reader on the host `host` (the name its controllers give
-/// [`controller_owner`]), read without writing anything; `None` when no
-/// controller ever took it.
-///
-/// # Errors
-/// The run state cannot be read.
-pub fn lease_status(run: &Path, host: &str, now: u64) -> Result<Option<LeaseStatus>, RunError> {
-    let Some(state) = RunState::open_read_only(run)? else {
-        return Ok(None);
-    };
-    let me = controller_owner(host);
-    Ok(state.lease()?.map(|lease| LeaseStatus {
-        live: lease.expires_at > now && !holder_gone(&me, &lease.owner),
-        owner: lease.owner,
-        token: lease.token,
-        expires_at: lease.expires_at,
-    }))
-}
-
 /// This controller's name on a lease: `host:pid@pidns:start`, the host the
 /// caller names, this process, the pid namespace it is numbered in and when
 /// it started (clock ticks since boot): what a later controller needs to
@@ -216,6 +196,12 @@ fn start_of(pid: u32) -> Option<u64> {
     // from after its closing parenthesis (field 3 onwards).
     let after = stat.rsplit_once(')')?.1;
     after.split_whitespace().nth(19)?.parse().ok()
+}
+
+/// The host a lease owner names, when it is of the form
+/// [`controller_owner`] gives.
+pub(crate) fn host_of(owner: &str) -> Option<&str> {
+    parts(owner).map(|(host, ..)| host)
 }
 
 /// A lease owner's parts: host, pid, pid namespace, start.

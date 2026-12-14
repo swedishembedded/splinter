@@ -184,7 +184,7 @@ fn a_recipe_runs_every_stage_once_and_a_second_run_reuses_every_product() {
     assert_eq!(trainer.trained.lock().unwrap().len(), 2);
     let problems = verify(dir.path()).unwrap();
     assert!(problems.is_empty(), "{problems:?}");
-    let stages = status(dir.path()).unwrap();
+    let stages = status(dir.path(), "host").unwrap();
     assert!(stages.iter().all(|s| s.state == "completed"));
     // Every attempt stage and evaluation arm reports its slots, all finished.
     for key in [
@@ -771,7 +771,7 @@ fn a_directory_that_is_not_a_run_is_refused_and_left_untouched() {
     std::fs::create_dir(&empty).unwrap();
     for target in [&missing, &empty] {
         let errors = [
-            status(target).unwrap_err().to_string(),
+            status(target, "host").unwrap_err().to_string(),
             verify(target).unwrap_err().to_string(),
             started_with(target).unwrap_err().to_string(),
             request_cancel(target).unwrap_err().to_string(),

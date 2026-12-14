@@ -46,7 +46,7 @@ pub fn route(
     command: Command,
 ) -> Result<Result<Exit, Error>, Box<Command>> {
     Ok(match command {
-        Command::Status(RunStatusArgs { run: Some(run) }) => status(format, &run),
+        Command::Status(RunStatusArgs { run: Some(run) }) => status(config, format, &run),
         Command::Init(args) => init(format, &args),
         Command::Templates => {
             emit(format, &Templates(templates::TEMPLATES));
@@ -66,7 +66,7 @@ pub fn route(
         Command::Resume(args) => resume(config, format, &args.run),
         Command::Cancel(args) => cancel(&args.run),
         Command::Inspect(args) => inspect(config, &args),
-        Command::View(args) => crate::view_session::view(&args),
+        Command::View(args) => crate::view_session::view(config, &args),
         Command::Tui(args) => crate::tui_session::tui(&args),
         Command::Fork(args) => fork(config, format, &args),
         Command::Observe(args) => observe(format, &args),
@@ -319,14 +319,20 @@ pub fn eval(
     execute(config, format, &resolved, out)
 }
 
-/// A run's stages as the run state records them.
-#[derive(Serialize)]
-struct StatusReport(Vec<run::StageStatus>);
+/// A run's stages as the run state records them; its JSON is the stages
+/// alone, its text also says where they were read from.
+struct StatusReport(run::RunReading);
+
+impl Serialize for StatusReport {
+    fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        self.0.stages.serialize(serializer)
+    }
+}
 
 impl Report for StatusReport {
     fn human(&self) -> String {
         let mut out = String::new();
-        for stage in &self.0 {
+        for stage in &self.0.stages {
             out.push_str(&format!("{:<30} {}", stage.key, stage.state));
             if !stage.slots.is_empty() {
                 let slots: Vec<String> = stage
@@ -341,13 +347,18 @@ impl Report for StatusReport {
             }
             out.push('\n');
         }
+        if self.0.source == run::ReadFrom::Files {
+            out.push_str("(read from the run's files: its controller runs on another host)\n");
+        }
         out
     }
 }
 
 /// `status RUN`.
-pub fn status(format: Format, dir: &Path) -> Result<Exit, Error> {
-    emit(format, &StatusReport(run::status(dir).map_err(refused)?));
+pub fn status(config: &Config, format: Format, dir: &Path) -> Result<Exit, Error> {
+    let now = splinter_sdk::vocabulary::clock::unix_now();
+    let reading = run::read_run(dir, &config.jobs.owner, now).map_err(refused)?;
+    emit(format, &StatusReport(reading));
     Ok(Exit::Ok)
 }
 
@@ -453,7 +464,7 @@ pub fn report(dir: &Path) -> Result<Exit, Error> {
 
 /// `inspect`.
 pub fn inspect(config: &Config, args: &InspectArgs) -> Result<Exit, Error> {
-    let all = run::status(&args.run).map_err(refused)?;
+    let all = run::status(&args.run, &config.jobs.owner).map_err(refused)?;
     let keys: Vec<String> = all.iter().map(|s| s.key.clone()).collect();
     let stages: Vec<run::StageStatus> = all
         .into_iter()

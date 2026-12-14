@@ -107,6 +107,8 @@ its subdirectories and theirs), and nothing is pinned. `splinter project status`
 
 `--job-owner NAME` is the controller name recorded with each job this process
 submits and with the claim it takes on one (default: this machine's host name).
+A reader compares it with the host a run's controller lease names: only there
+is the run's database read, elsewhere its files.
 `--job-attempt-root DIR` writes a job's attempt directories under `DIR`
 (default: `jobs` under the state root).
 
