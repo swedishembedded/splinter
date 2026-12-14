@@ -255,17 +255,64 @@ pub(crate) fn fresh(base: &str, taken: &[String]) -> String {
         .unwrap_or_else(|| base.to_owned())
 }
 
+/// The stages `value` (a stage's inputs or ordering) names: every
+/// `$stages.ID.PORT` reference and every bare id of an `after` list.
+fn named_stages(value: &Yaml, into: &mut Vec<String>) {
+    match value {
+        Yaml::String(text) => {
+            if let Some(id) = text
+                .strip_prefix("$stages.")
+                .and_then(|r| r.split('.').next())
+            {
+                into.push(id.to_owned());
+            }
+        }
+        Yaml::Sequence(items) => items.iter().for_each(|v| named_stages(v, into)),
+        Yaml::Mapping(map) => map.values().for_each(|v| named_stages(v, into)),
+        _ => {}
+    }
+}
+
+/// `stages` cut to `roots` and the stages they need, transitively (what
+/// their inputs and orderings name): a derived run of them neither trains
+/// nor evaluates what nothing of them needs.
+pub(crate) fn keep_needed(stages: &mut Vec<Yaml>, roots: &[String]) {
+    let id_of = |s: &Yaml| s.get("id").and_then(Yaml::as_str).map(str::to_owned);
+    let mut needed = roots.to_vec();
+    let mut at = 0;
+    while let Some(wanted) = needed.get(at).cloned() {
+        at += 1;
+        let Some(stage) = stages.iter().find(|s| id_of(s).as_deref() == Some(&wanted)) else {
+            continue;
+        };
+        let mut names = Vec::new();
+        for key in ["inputs", "after"] {
+            if let Some(value) = stage.get(key) {
+                named_stages(value, &mut names);
+            }
+        }
+        for name in names {
+            if !needed.contains(&name) {
+                needed.push(name);
+            }
+        }
+    }
+    stages.retain(|s| id_of(s).is_some_and(|i| needed.contains(&i)));
+}
+
 fn yaml(text: &str) -> Yaml {
     serde_yaml::from_str(text).unwrap_or(Yaml::Null)
 }
 
 /// The recipe `text` with the fork-correction stages of `request` added,
-/// continuing the tasks `tasks`; the ids of the stages added, the
-/// continuation's first, and the counterfactual dataset's.
+/// continuing the tasks `tasks` (and, when `alone`, only the stages they
+/// need kept); the ids of the stages added, the continuation's first, and
+/// the counterfactual dataset's.
 fn corrected(
     text: &str,
     request: &CorrectionRequest,
     tasks: &[String],
+    alone: bool,
 ) -> Result<(String, Vec<String>, Option<String>), DeriveError> {
     let mut doc: Yaml = serde_yaml::from_str(text).map_err(|e| refused(e.to_string()))?;
     let stages = doc
@@ -385,9 +432,12 @@ fn corrected(
         dataset = Some(id);
     }
     stages.extend(added);
-    let text = serde_yaml::to_string(&doc).map_err(|e| refused(e.to_string()))?;
     let mut ids = vec![forked, failures, located];
     ids.extend(dataset.clone());
+    if alone {
+        keep_needed(stages, &ids);
+    }
+    let text = serde_yaml::to_string(&doc).map_err(|e| refused(e.to_string()))?;
     Ok((text, ids, dataset))
 }
 
@@ -407,6 +457,23 @@ pub fn corrections<R>(
     run: &Path,
     out: &Path,
     request: &CorrectionRequest,
+    resolve: impl FnOnce(&Path, &str, &crate::external_input::BoundInputs) -> Result<R, String>,
+    execute: impl FnOnce(&R, &Path) -> Result<(), String>,
+) -> Result<Corrections, DeriveError> {
+    corrections_of(run, out, request, false, resolve, execute)
+}
+
+/// [`corrections`] of a fork that keeps only the stages the continuation
+/// needs (`alone`), so it builds no dataset and trains and evaluates
+/// nothing: the run of one counterfactual.
+///
+/// # Errors
+/// As [`corrections`].
+pub(crate) fn corrections_of<R>(
+    run: &Path,
+    out: &Path,
+    request: &CorrectionRequest,
+    alone: bool,
     resolve: impl FnOnce(&Path, &str, &crate::external_input::BoundInputs) -> Result<R, String>,
     execute: impl FnOnce(&R, &Path) -> Result<(), String>,
 ) -> Result<Corrections, DeriveError> {
@@ -450,7 +517,7 @@ pub fn corrections<R>(
     }
     let started = crate::run::started_with(run).map_err(|e| refused(e.to_string()))?;
     let tasks: Vec<String> = trials.iter().map(|t| t.task.clone()).collect();
-    let (recipe, stages, dataset) = corrected(&started.recipe, request, &tasks)?;
+    let (recipe, stages, dataset) = corrected(&started.recipe, request, &tasks, alone)?;
     let resolved = resolve(&started.repository, &recipe, &started.bound).map_err(refused)?;
     crate::run::fork(run, out).map_err(|e| refused(e.to_string()))?;
     let made = Corrections {

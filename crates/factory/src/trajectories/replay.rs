@@ -80,24 +80,6 @@ fn refused(why: impl Into<String>) -> RefineError {
     RefineError::one(why)
 }
 
-/// The stages `value` (a stage's inputs or ordering) names: every
-/// `$stages.ID.PORT` reference and every bare id of an `after` list.
-fn named_stages(value: &Yaml, into: &mut Vec<String>) {
-    match value {
-        Yaml::String(text) => {
-            if let Some(id) = text
-                .strip_prefix("$stages.")
-                .and_then(|r| r.split('.').next())
-            {
-                into.push(id.to_owned());
-            }
-        }
-        Yaml::Sequence(items) => items.iter().for_each(|v| named_stages(v, into)),
-        Yaml::Mapping(map) => map.values().for_each(|v| named_stages(v, into)),
-        _ => {}
-    }
-}
-
 /// The recipe `text` with the replay stage of `derived` (kept at `path` in
 /// the task repository) added, and only the stages it needs kept: those
 /// its tasks come from, transitively, so the replay neither trains nor
@@ -164,26 +146,7 @@ fn with_replay(
     added["inputs"] = Yaml::Mapping(inputs);
     added["with"] = Yaml::Mapping(replayed);
     stages.push(added);
-    let mut needed = vec![id.clone()];
-    let mut at = 0;
-    while let Some(wanted) = needed.get(at).cloned() {
-        at += 1;
-        let Some(stage) = stages.iter().find(|s| id_of(s).as_deref() == Some(&wanted)) else {
-            continue;
-        };
-        let mut names = Vec::new();
-        for key in ["inputs", "after"] {
-            if let Some(value) = stage.get(key) {
-                named_stages(value, &mut names);
-            }
-        }
-        for name in names {
-            if !needed.contains(&name) {
-                needed.push(name);
-            }
-        }
-    }
-    stages.retain(|s| id_of(s).is_some_and(|i| needed.contains(&i)));
+    crate::derive::keep_needed(stages, std::slice::from_ref(&id));
     Ok((
         serde_yaml::to_string(&doc).map_err(|e| refused(e.to_string()))?,
         id,
@@ -325,7 +288,7 @@ pub fn replay<R>(
         }
         How::Correct { at, keep, teacher } => {
             let (instruction, output_schema) = correction_files(project, request, at, keep)?;
-            let made = crate::derive::corrections(
+            let made = crate::derive::corrections_of(
                 &source,
                 &request.out,
                 &CorrectionRequest {
@@ -338,6 +301,7 @@ pub fn replay<R>(
                     seed: request.seed,
                     counterfactual: None,
                 },
+                true,
                 resolve,
                 execute,
             )

@@ -41,7 +41,7 @@ use sven_sdk::model::{CompletionRequest, ModelProvider, ResponseEvent, ResponseS
 
 use crate::factory_run::{resolved, run};
 use crate::fakes::{FakeBackend, FakeTrainer, Outcome};
-use crate::repo::{connections, Repo, RECIPE};
+use crate::repo::{connections, Repo, RECIPE, TRAINING};
 
 const TASK: &str = "train/001-first";
 
@@ -55,9 +55,18 @@ struct Project {
 
 /// The recipe's attempts alone, every one ending as `outcome`.
 fn project(outcome: Outcome) -> Project {
+    project_of(outcome, "  - id: remote", &[])
+}
+
+/// The recipe up to the stage `end` begins with, every attempt ending as
+/// `outcome` but the tasks `scripted` names, which end as it says.
+fn project_of(outcome: Outcome, end: &str, scripted: &[(&str, &[Outcome])]) -> Project {
     let repo = Repo::new();
-    let recipe = RECIPE[..RECIPE.find("  - id: remote").unwrap()].to_owned();
+    let recipe = RECIPE[..RECIPE.find(end).unwrap()].to_owned();
     let backend = FakeBackend::with(outcome);
+    for (task, outcomes) in scripted {
+        backend.script(task, outcomes);
+    }
     let trainer = FakeTrainer::default();
     let first = tempfile::tempdir().unwrap();
     run(&resolved(&repo, &recipe), first.path(), &backend, &trainer).unwrap();
@@ -319,7 +328,17 @@ fn a_successful_original_never_implies_a_successful_derivation() {
 
 #[test]
 fn a_generated_correction_is_written_by_the_teacher_at_its_branch_point_and_verified() {
-    let p = project(Outcome::Fail);
+    // The run builds a dataset of what the teacher's attempts solved; the
+    // correction's fork keeps only what its continuation needs.
+    let solved_remotely: &[Outcome] = &[Outcome::Fail, Outcome::Fail, Outcome::Pass];
+    let p = project_of(
+        Outcome::Fail,
+        TRAINING,
+        &[
+            (TASK, solved_remotely),
+            ("train/002-second", solved_remotely),
+        ],
+    );
     // The last failed attempt of the task: the one a fork correction
     // continues.
     let id = p.derive("1", Transformation::GenerateCorrection { at: 4 });
@@ -339,6 +358,11 @@ fn a_generated_correction_is_written_by_the_teacher_at_its_branch_point_and_veri
     assert_eq!(asked.len(), 1, "{asked:?}");
     assert!(asked[0].contains("step 4") && asked[0].contains("keep_through 3"));
     assert!(replayed.recipe.contains("attempts.failures"));
+    assert!(
+        !replayed.recipe.contains("dataset.project"),
+        "{}",
+        replayed.recipe
+    );
     let status = trajectories::counterfactual(&p.repo.root, &id).unwrap();
     assert_eq!(status.evidence, EvidenceClass::VerifiedDerived);
 }
