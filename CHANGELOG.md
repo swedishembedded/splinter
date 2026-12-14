@@ -12,6 +12,11 @@ What is versioned: the `splinter` command line and its machine configuration fil
 
 ## [Unreleased]
 
+### Added (evaluation collections by kind, the final one sealed)
+- A capability names its evaluation collections by kind: `collections:` (`baseline`, `transfer`, `negative-control`, `efficiency`) beside `evaluations` (held out) and `retention`, and `final:` the sealed final collection with the protected plan whose examiner holds it; `capability show` lists them, and an evaluation is labelled with the kind of collection it ran on.
+- A collection that says `sealed: true` is read by nothing in the project: a recipe that pins, attempts, projects a dataset from, evaluates on (under a development plan) or searches parameters on it, or binds folders reaching its tasks, is refused when it resolves; a run that read it before it was sealed is refused to `query`, saved views and the endpoint item by item. A capability whose final collection is not sealed, is also measured in the open, shares a task with an open collection, or is examined by an unprotected plan is refused.
+- A baseline measurement records the configuration it ran under (models, agents, sandboxes), and `capability status` says for each evaluated candidate whether a baseline was measured under the configuration of its evaluation's baseline arm, and what differs.
+
 ### Added (interactive datasets and releases)
 - A dataset specification admits by a curation policy (`curation: NAME`): only the trajectories its review queue accepted (a person's approval, or a proposal a person accepted) are admitted, every other trial excluded as `not_accepted_by_curation` with where it stands; the snapshot records the policy's name, version and digest and every accepted trace, and `preview` and `snapshot show` print them (`splinter_sdk::dataset_specs::CurationSource`).
 

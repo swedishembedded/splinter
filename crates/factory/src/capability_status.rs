@@ -21,9 +21,14 @@
 //! | `regression-found` | an evaluation of the newest candidate shows it worse than its baseline: the per-task difference's interval wholly below zero, or a retention collection's pass rate down by more than `max_drop` |
 //!
 //! An evaluation belongs to the capability when every task it ran is a task
-//! of the capability's evaluation collections (or of its retention
-//! collections), by id; a training stage, when its run pinned a task of the
-//! capability's task collections. Each status comes with its evidence: every
+//! of one kind of its evaluation collections, by id, and is labelled with
+//! that kind (`evaluation` for its held-out collections, `retention`,
+//! `transfer`, `negative-control`, `efficiency`); a training stage, when its
+//! run pinned a task of the capability's task collections. An attempt stage
+//! on its held-out or baseline collections is a baseline measurement, with
+//! the configuration it ran under (models, agents, sandboxes), and each
+//! candidate says whether one was measured under the configuration its
+//! evaluation ran the baseline arm under, and what differs. Each status comes with its evidence: every
 //! candidate with its evaluations and verdict, every baseline measurement,
 //! every candidate still unevaluated, and every run that could not be read.
 //!
@@ -43,9 +48,13 @@ use crate::capability::acceptance::{
     self, Measured, RequirementEvidence, RequirementState, ON_EVALUATION,
 };
 use crate::capability::Capability;
+
+mod configuration;
+
 use crate::collection;
 use crate::ops::names;
 use crate::query::{self, Evaluation};
+pub use configuration::{BaselineCheck, Configuration};
 
 /// Where a capability stands.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize)]
@@ -122,6 +131,11 @@ pub struct CandidateEvidence {
     pub evaluations: Vec<EvaluationEvidence>,
     /// Each requirement of the capability, judged on those evaluations.
     pub requirements: Vec<RequirementEvidence>,
+    /// Whether a baseline was measured under the configuration its
+    /// evaluation ran the baseline arm under; none when that cannot be
+    /// read.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub baseline_configuration: Option<BaselineCheck>,
 }
 
 /// A model measured on the capability's evaluation collections by an
@@ -140,6 +154,8 @@ pub struct BaselineEvidence {
     pub counted: usize,
     /// Of those, the passed.
     pub passed: usize,
+    /// What it ran under.
+    pub configuration: Configuration,
 }
 
 /// A candidate trained for the capability and not evaluated on it.
@@ -230,6 +246,23 @@ pub fn status(
         .as_ref()
         .map(|r| ids_of(project, &r.collections))
         .unwrap_or_default();
+    // What an evaluation measured a candidate on, by the kind of the
+    // collection holding every task it ran.
+    let purposes: [(&'static str, BTreeSet<String>); 5] = [
+        (ON_EVALUATION, evaluation_ids.clone()),
+        (acceptance::ON_RETENTION, retention_ids),
+        ("transfer", ids_of(project, &file.collections.transfer)),
+        (
+            "negative-control",
+            ids_of(project, &file.collections.negative_control),
+        ),
+        ("efficiency", ids_of(project, &file.collections.efficiency)),
+    ];
+    let baseline_ids: BTreeSet<String> = evaluation_ids
+        .iter()
+        .cloned()
+        .chain(ids_of(project, &file.collections.baseline))
+        .collect();
     let task_ids = ids_of(project, &file.tasks);
     let mut runs: Vec<PathBuf> = if file.experiments.is_empty() {
         runs.to_vec()
@@ -293,11 +326,11 @@ pub fn status(
                 .as_ref()
                 .and_then(|stage| pins.get(stage).cloned())
                 .unwrap_or_else(|| evaluation.candidate_tasks.keys().cloned().collect());
-            let purpose = if !ids.is_empty() && ids.is_subset(&evaluation_ids) {
-                ON_EVALUATION
-            } else if !ids.is_empty() && ids.is_subset(&retention_ids) {
-                acceptance::ON_RETENTION
-            } else {
+            let Some(purpose) = purposes
+                .iter()
+                .find(|(_, of)| !ids.is_empty() && ids.is_subset(of))
+                .map(|(purpose, _)| *purpose)
+            else {
                 continue;
             };
             let entry = candidates
@@ -310,6 +343,7 @@ pub fn status(
                     finished_at: None,
                     evaluations: Vec::new(),
                     requirements: Vec::new(),
+                    baseline_configuration: None,
                 });
             let at = finished.get(evaluation.stage.as_str()).copied().flatten();
             entry.finished_at = entry.finished_at.max(at);
@@ -318,7 +352,7 @@ pub fn status(
                 .push(evidence(evaluation, purpose, ids.len()));
         }
         for row in completed(names::ATTEMPTS) {
-            if let Some(baseline) = baseline(run, &row.key, &evaluation_ids) {
+            if let Some(baseline) = baseline(run, &row.key, &baseline_ids) {
                 baselines.push(baseline);
             }
         }
@@ -347,6 +381,7 @@ pub fn status(
         .into_values()
         .map(|mut c| {
             (c.verdict, c.why, c.requirements) = verdict(capability, &c.evaluations);
+            c.baseline_configuration = baseline_check(&c, &baselines);
             c
         })
         .collect();
@@ -428,6 +463,7 @@ fn baseline(run: &Path, stage: &str, ids: &BTreeSet<String>) -> Option<BaselineE
     let view = crate::view::confined(run, stage).ok()?;
     let mut tasks = BTreeSet::new();
     let mut models = BTreeSet::new();
+    let mut configuration = Configuration::default();
     let (mut counted, mut passed) = (0, 0);
     for trial in crate::view::read_trials(&view).ok()?.flatten() {
         if !ids.contains(&trial.task) || !trial.grade.counted {
@@ -435,6 +471,7 @@ fn baseline(run: &Path, stage: &str, ids: &BTreeSet<String>) -> Option<BaselineE
         }
         tasks.insert(trial.task.clone());
         models.extend(trial.model.clone());
+        configuration.add(&trial);
         counted += 1;
         passed += usize::from(trial.grade.passed == Some(true));
     }
@@ -445,7 +482,25 @@ fn baseline(run: &Path, stage: &str, ids: &BTreeSet<String>) -> Option<BaselineE
         tasks: tasks.len(),
         counted,
         passed,
+        configuration,
     })
+}
+
+/// How the candidate `c`'s first evaluation on its evaluation collections
+/// ran its baseline arm, against the capability's baseline measurements;
+/// none when it has no such evaluation, or its arm cannot be read.
+fn baseline_check(c: &CandidateEvidence, baselines: &[BaselineEvidence]) -> Option<BaselineCheck> {
+    let evaluation = c.evaluations.iter().find(|e| e.purpose == ON_EVALUATION)?;
+    let evaluated = configuration::of_baseline_arm(&c.run, &evaluation.stage)?;
+    let measured: Vec<(String, &Configuration)> = baselines
+        .iter()
+        .map(|b| (format!("{}#{}", b.run.display(), b.stage), &b.configuration))
+        .collect();
+    Some(configuration::compare(
+        &evaluation.stage,
+        &evaluated,
+        &measured,
+    ))
 }
 
 /// What a candidate's evaluations on the capability show, and each of its

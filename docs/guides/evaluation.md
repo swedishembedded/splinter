@@ -26,6 +26,30 @@ splinter exam-set create ./letters --families 50
 splinter exam-set power --families 50 --tasks-per-family 8 --effect 0.1
 ```
 
+## Name a capability's evaluation collections
+
+A capability names each kind of collection it is measured on, apart from what it is trained on: the baseline the base
+is measured on before training, the held-out collections, transfer (unseen tasks of the same procedure), retention,
+a negative control and efficiency, and a final collection that is sealed. Mark the final collection `sealed: true` and
+examine it only through a protected plan, whose examiner holds its tasks and signs the verdict; nothing else in the
+project reads them, so it is never trained on, curated, or used to choose a parameter.
+
+```yaml
+evaluations: [collections/sed-held.yaml]
+collections: { baseline: [collections/sed-held.yaml], transfer: [collections/sed-other.yaml] }
+final: { collection: collections/sed-final.yaml, plan: eval/sed-final.yaml }
+```
+
+Measure the baseline before training under the configuration the candidate will be evaluated under: the same model,
+agent and sandbox as the evaluation's baseline arm. `splinter capability status` records each baseline's
+configuration and says, for every evaluated candidate, whether one matched and what differed. The fields are in the
+[evaluation reference](../reference/evaluation.md#capabilities).
+
+```bash
+splinter tasks run collections/sed-held.yaml:001-edit --model student=brain:Qwen/Qwen3-4B --agent sven
+splinter capability status sed
+```
+
 ## Evaluate a run's candidates under another plan
 
 `splinter eval RUN --plan PLAN --out DIR` runs every candidate of the run RUN under the

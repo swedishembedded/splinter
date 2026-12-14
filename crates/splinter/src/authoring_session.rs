@@ -331,6 +331,9 @@ impl Report for Shown {
             list(&c.file.objectives),
             list(&c.file.evaluations)
         );
+        for (kind, collection) in c.file.kinds() {
+            out.push_str(&format!("  {:<17}{collection}\n", kind.name()));
+        }
         let acceptance = &c.file.acceptance;
         let mut criteria = vec!["the evaluation's decision is improved".to_owned()];
         criteria.extend(
@@ -397,6 +400,21 @@ impl Report for Statuses {
                         rate(e.candidate_pass_rate),
                         rate(e.difference)
                     ));
+                }
+                if let Some(check) = &c.baseline_configuration {
+                    let against = check.baseline.as_deref().unwrap_or("no baseline");
+                    if check.matches {
+                        out.push_str(&format!(
+                            "    baseline {against} ran under {}'s configuration\n",
+                            check.evaluation
+                        ));
+                    } else {
+                        out.push_str(&format!(
+                            "    no baseline ran under {}'s configuration ({against}: {})\n",
+                            check.evaluation,
+                            check.differences.join("; ")
+                        ));
+                    }
                 }
                 for r in &c.requirements {
                     let state = serde_json::to_value(r.state)

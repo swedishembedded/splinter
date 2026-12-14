@@ -55,6 +55,12 @@ pub struct CollectionFile {
     /// it wrote.
     #[serde(default)]
     pub generate: Option<Vec<String>>,
+    /// A final evaluation collection: only a protected evaluation plan's
+    /// examiner reads its tasks. [`load`] and [`task_sources`] refuse it,
+    /// so no stage pins, attempts, curates, builds a dataset from or tunes
+    /// on it.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub sealed: bool,
 }
 
 /// Why a collection cannot be loaded.
@@ -77,6 +83,12 @@ pub enum LoadError {
     /// The collection is refused.
     #[error(transparent)]
     Collection(#[from] splinter_core::factory::task::CollectionError),
+    /// The collection is sealed: its tasks are its examiner's alone.
+    #[error(
+        "{0} is sealed: only a protected evaluation plan's examiner reads its tasks, so nothing pins, \
+         attempts, curates, builds a dataset from or tunes on it"
+    )]
+    Sealed(String),
 }
 
 /// A loaded collection: the pinned tasks and where their directories are.
@@ -129,9 +141,10 @@ impl LoadedCollection {
 /// the repository `root`.
 ///
 /// # Errors
-/// The file or a task is unreadable, or the collection is empty.
+/// The file or a task is unreadable, the collection is empty, or it is
+/// sealed.
 pub fn load(repository: &Path, relative: &str) -> Result<LoadedCollection, LoadError> {
-    let file = read_file(repository, relative)?;
+    let file = open_file(repository, relative)?;
     let root = repository.join(&file.root);
     if !root.is_dir() {
         let hint = match &file.generate {
@@ -174,6 +187,16 @@ pub fn read_file(repository: &Path, relative: &str) -> Result<CollectionFile, Lo
             file.root
         )])
         .into());
+    }
+    Ok(file)
+}
+
+/// The collection file at `relative`, read and checked, refused when it is
+/// sealed: what reads its tasks goes through here.
+fn open_file(repository: &Path, relative: &str) -> Result<CollectionFile, LoadError> {
+    let file = read_file(repository, relative)?;
+    if file.sealed {
+        return Err(LoadError::Sealed(relative.to_owned()));
     }
     Ok(file)
 }
@@ -263,14 +286,32 @@ pub struct TaskSource {
 /// cannot compile.
 ///
 /// # Errors
-/// The collection file, or a directory under its root, cannot be read.
+/// The collection file, or a directory under its root, cannot be read, or
+/// the collection is sealed.
 pub fn task_sources(repository: &Path, relative: &str) -> Result<Vec<TaskSource>, LoadError> {
-    let file = read_file(repository, relative)?;
+    let file = open_file(repository, relative)?;
     let root = repository.join(&file.root);
     if !root.is_dir() {
         return Ok(Vec::new());
     }
     sources_under(&root, &file.include)
+}
+
+/// Where the tasks of the sealed collection `relative` are written, none of
+/// them read: what keeps everything else away from them, for its examiner.
+///
+/// # Errors
+/// The collection file, or a directory under its root, cannot be read.
+pub fn sealed_task_paths(repository: &Path, relative: &str) -> Result<Vec<PathBuf>, LoadError> {
+    let file = read_file(repository, relative)?;
+    let root = repository.join(&file.root);
+    if !root.is_dir() {
+        return Ok(Vec::new());
+    }
+    Ok(sources_under(&root, &file.include)?
+        .into_iter()
+        .map(|s| s.path)
+        .collect())
 }
 
 /// Every task under the directory `root` (a directory holding a

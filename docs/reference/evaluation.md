@@ -49,7 +49,22 @@ retention: { collections: [collections/basics.yaml], max_drop: 0.05 }
 experiments: [runs/sed-sft]              # its runs (default: every run of the project)
 datasets: [runs/sed-sft#sft]             # the datasets that teach it
 releases: [runs/sed-sft#release]         # the releases it is compared across (default: every release of its runs)
+collections:                             # its further evaluation collections, by kind
+  baseline: [collections/sed-base.yaml]  # what the base is measured on before training
+  transfer: [collections/sed-other.yaml] # unseen tasks: other instructions, values, families
+  negative-control: [collections/unrelated.yaml] # what training should leave unchanged
+  efficiency: [collections/sed-cost.yaml] # what a candidate is measured on for its cost
+final:                                   # the sealed final collection
+  collection: collections/sed-final.yaml # says `sealed: true`
+  plan: eval/sed-final.yaml              # the protected plan whose examiner holds its tasks
 ```
+
+Every kind of evaluation collection is named: `evaluations` are its held-out collections, `retention.collections`
+its retention collections, `collections` the baseline, transfer, negative-control and efficiency ones, and `final` the
+sealed final collection, examined only by a protected plan's examiner ([sealed collections](tasks.md#project-tasks)).
+`capability show` lists them by kind. A capability is refused when its final collection is not sealed, is also named
+for training or open evaluation, or has a task an open collection of it holds, or when its plan is not protected; and
+when any other collection it names is sealed.
 
 `splinter capability list` reads every capability and names every problem of one that is not valid (a collection that
 is not there, an objective Splinter does not train, a limit out of range, no evaluation collection, a dataset or
@@ -66,9 +81,13 @@ judged by the project's runs and never by a training loss:
 | `acceptance-criteria-met` | and its pass rate and its difference over the baseline meet `acceptance`, and an evaluation on the retention collections shows nothing lost |
 | `regression-found` | an evaluation of the newest candidate shows it worse than its baseline: the per-task difference's interval wholly below zero, or a retention collection's pass rate down by more than `max_drop` |
 
-An evaluation belongs to a capability when every task it ran is a task of the capability's evaluation collections (or
-of its retention collections), by id; a training stage, when its run pinned a task of the capability's task
-collections. A retention requirement no evaluation measured accepts nothing. The status comes with its evidence: every
+An evaluation belongs to a capability when every task it ran is a task of one kind of its evaluation collections, by
+id, and is labelled with the kind (`evaluation` for the held-out collections, `retention`, `transfer`,
+`negative-control`, `efficiency`); a training stage, when its run pinned a task of the capability's task collections.
+An attempt stage on its held-out or baseline collections is a baseline measurement, recorded with the configuration it
+ran under (the models, the agents with the version each reported, the sandboxes). Each evaluated candidate says
+whether a baseline was measured under the configuration its evaluation ran the baseline arm under, and what differs
+when none was: a baseline measured under another model or agent is not the candidate's baseline. A retention requirement no evaluation measured accepts nothing. The status comes with its evidence: every
 candidate with its evaluations (decision, both pass rates, the difference and its interval) and its verdict, every
 attempt stage that measured a baseline, every candidate trained and not evaluated, and every run that could not be
 read. The capability is compared across releases: every release stage of its runs (or each release it names), oldest

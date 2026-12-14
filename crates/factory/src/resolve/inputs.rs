@@ -60,11 +60,46 @@ fn pin_bound(name: &str, reader: &mut Reader<'_>) {
     }
     match reader.bound.pin(name, reader.repository) {
         Ok(pinned) => {
+            if let Some(why) = sealed_reach(reader.repository, &pinned.paths) {
+                reader.problems.push(format!("input {name}: {why}"));
+                return;
+            }
             reader.files.insert(key, pinned.digest);
             reader.external.insert(name.to_owned(), pinned.paths);
         }
         Err(why) => reader.problems.push(format!("input {name}: {why}")),
     }
+}
+
+/// Why host paths bound to an input may not be read: one of them is, holds
+/// or lies within the task directory of a sealed final collection of the
+/// repository's capabilities, whose tasks its examiner alone reads.
+fn sealed_reach(repository: &std::path::Path, paths: &[std::path::PathBuf]) -> Option<String> {
+    let canonical = |p: &std::path::Path| p.canonicalize().unwrap_or_else(|_| p.to_path_buf());
+    for (capability, last) in crate::capability::final_collections(repository) {
+        let Ok(sealed) = crate::collection::sealed_task_paths(repository, &last.collection) else {
+            continue;
+        };
+        let sealed: Vec<std::path::PathBuf> = sealed
+            .iter()
+            .map(|p| canonical(p))
+            .chain(std::iter::once(canonical(
+                &repository.join(&last.collection),
+            )))
+            .collect();
+        let reaches = paths
+            .iter()
+            .map(|p| canonical(p))
+            .any(|p| sealed.iter().any(|s| p.starts_with(s) || s.starts_with(&p)));
+        if reaches {
+            return Some(format!(
+                "it reaches the tasks of {}, the sealed final collection of capability {capability}; \
+                 only its examiner reads them",
+                last.collection
+            ));
+        }
+    }
+    None
 }
 
 /// Why `stage` cannot be given the inputs it is bound to: it reads a path

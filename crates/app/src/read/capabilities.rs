@@ -47,12 +47,29 @@ fn evidence(root: &Path, status: &CapabilityStatus) -> Vec<CapabilityEvidence> {
             run: Some(run.clone()),
             stage: clean_line(&candidate.candidate),
             text: clean_line(&format!(
-                "{}: {}",
+                "{}: {}{}",
                 serde_json::to_value(candidate.verdict)
                     .ok()
                     .and_then(|v| v.as_str().map(str::to_owned))
                     .unwrap_or_default(),
-                candidate.why
+                candidate.why,
+                candidate
+                    .baseline_configuration
+                    .as_ref()
+                    .map(|check| if check.matches {
+                        format!(
+                            "; baseline {} ran under {}'s configuration",
+                            check.baseline.as_deref().unwrap_or_default(),
+                            check.evaluation
+                        )
+                    } else {
+                        format!(
+                            "; no baseline ran under {}'s configuration ({}): measure the base again under it",
+                            check.evaluation,
+                            check.differences.join("; ")
+                        )
+                    })
+                    .unwrap_or_default()
             )),
         });
         found.extend(candidate.evaluations.iter().map(|e| CapabilityEvidence {

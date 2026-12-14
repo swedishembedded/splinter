@@ -241,11 +241,20 @@ In order; each is usable on its own and ends in its acceptance.
   `validate_only` for the full method (it needs the dataset published to
   the artifact store first); a pseudo-terminal journey of the training
   form against a started brain (verified so far with a stand-in brain
-  publishing the contract); evaluation collections by kind (baseline,
-  held out, transfer, retention, negative control, efficiency) with the
-  final one sealed (the sealed machinery today is the protected plan's
-  examiner, `query::sealed`; a project collection has no sealed form
-  yet, so dataset builds and saved views cannot refuse one). Capability
+  publishing the contract). Evaluation collections by kind are built: a
+  capability's `collections:` (baseline, transfer, negative control,
+  efficiency) beside `evaluations` and `retention`, and `final:` a
+  collection that says `sealed: true` with the protected plan examining
+  it; `collection::load` and `task_sources` refuse a sealed collection
+  (so resolve refuses pins, attempts, dataset projection, development
+  plans and harness search on it, and bound folders reaching its tasks),
+  and `query::sealed` refuses every stage of a run that read it before
+  it was sealed (queries, saved views, the endpoint); baselines record
+  their configuration (models, agents, sandboxes) and each candidate is
+  compared with them (`splinter-factory/it/sealed_collections`). Not yet:
+  the final evaluation's signed verdict labelled `final` in
+  `capability status` (a protected evaluation has no tasks to match by;
+  it would match by its plan). Capability
   acceptance is built: `splinter_factory::capability::acceptance::judge`
   judges each requirement (`acceptance.min_pass_rate`,
   `acceptance.min_difference`, `retention.max_drop`; met, failed or

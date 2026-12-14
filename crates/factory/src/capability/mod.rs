@@ -21,7 +21,23 @@
 //! experiments: [runs/sed-sft]              # the runs that are its experiments (default: every run)
 //! datasets: [runs/sed-sft#sft]             # the datasets that teach it, each RUN#STAGE
 //! releases: [runs/sed-sft#release]         # the releases it is compared across (default: every release of its runs)
+//! collections:                             # further evaluation collections, by kind
+//!   baseline: [collections/sed-base.yaml]  # what the base is measured on before training
+//!   transfer: [collections/sed-other.yaml] # unseen tasks: other instructions, values, families
+//!   negative-control: [collections/unrelated.yaml] # what training should not change
+//!   efficiency: [collections/sed-cost.yaml] # what is measured for its cost (tokens, time)
+//! final:                                   # the sealed final collection
+//!   collection: collections/sed-final.yaml # `sealed: true`: only its examiner reads it
+//!   plan: eval/sed-final.yaml              # the protected plan whose examiner holds it
 //! ```
+//!
+//! `evaluations` are its held-out collections and `retention.collections`
+//! its retention collections; with `collections` and `final` every kind of
+//! evaluation collection is named ([`Capability::kinds`]). The final
+//! collection is sealed: its file says `sealed: true`, so nothing in the
+//! project reads its tasks ([`crate::collection::load`] refuses it), and it
+//! is examined only through a protected evaluation plan, whose examiner
+//! alone holds the tasks and signs the verdict.
 //!
 //! A capability refers to collections, runs, datasets and releases by their
 //! paths in the project (a dataset or a release as the committed stage
@@ -33,6 +49,7 @@
 
 pub mod acceptance;
 
+use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
@@ -89,6 +106,118 @@ pub struct CapabilityFile {
     /// stage `RUN#STAGE`; every release of its runs when none is named.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub releases: Vec<String>,
+    /// Its further evaluation collections, by kind.
+    #[serde(default, skip_serializing_if = "EvaluationCollections::is_empty")]
+    pub collections: EvaluationCollections,
+    /// Its sealed final collection and the protected plan that examines it.
+    #[serde(default, rename = "final", skip_serializing_if = "Option::is_none")]
+    pub final_collection: Option<FinalCollection>,
+}
+
+/// A capability's evaluation collections beside its held-out
+/// (`evaluations`) and retention ones, each kept apart from what it is
+/// trained on.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields, rename_all = "kebab-case")]
+pub struct EvaluationCollections {
+    /// What the base model is measured on before training, under the
+    /// configuration a candidate is evaluated under.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub baseline: Vec<String>,
+    /// Unseen tasks of the same procedure: other instructions, other
+    /// values, other families.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub transfer: Vec<String>,
+    /// What training for it should leave unchanged.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub negative_control: Vec<String>,
+    /// What a candidate is measured on for its cost.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub efficiency: Vec<String>,
+}
+
+impl EvaluationCollections {
+    /// Whether it names none.
+    #[must_use]
+    pub fn is_empty(&self) -> bool {
+        self.baseline.is_empty()
+            && self.transfer.is_empty()
+            && self.negative_control.is_empty()
+            && self.efficiency.is_empty()
+    }
+}
+
+/// The sealed final collection of a capability.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct FinalCollection {
+    /// The collection file; it says `sealed: true`.
+    pub collection: String,
+    /// The protected evaluation plan whose examiner holds its tasks.
+    pub plan: String,
+}
+
+/// A kind of evaluation collection.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum EvaluationKind {
+    /// What the base is measured on before training.
+    Baseline,
+    /// Held out from training: its `evaluations`.
+    HeldOut,
+    /// Unseen tasks of the same procedure.
+    Transfer,
+    /// What it must keep: its `retention.collections`.
+    Retention,
+    /// What training should leave unchanged.
+    NegativeControl,
+    /// What it is measured on for its cost.
+    Efficiency,
+    /// The sealed final collection.
+    Final,
+}
+
+impl EvaluationKind {
+    /// Its name, as a capability spells it.
+    #[must_use]
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::Baseline => "baseline",
+            Self::HeldOut => "held-out",
+            Self::Transfer => "transfer",
+            Self::Retention => "retention",
+            Self::NegativeControl => "negative-control",
+            Self::Efficiency => "efficiency",
+            Self::Final => "final",
+        }
+    }
+}
+
+impl CapabilityFile {
+    /// Every evaluation collection it names, with its kind, in kind order.
+    #[must_use]
+    pub fn kinds(&self) -> Vec<(EvaluationKind, &str)> {
+        let kinds = &self.collections;
+        let retention = self.retention.iter().flat_map(|r| &r.collections);
+        let mut out: Vec<(EvaluationKind, &str)> = [
+            (EvaluationKind::Baseline, &kinds.baseline),
+            (EvaluationKind::HeldOut, &self.evaluations),
+            (EvaluationKind::Transfer, &kinds.transfer),
+            (EvaluationKind::NegativeControl, &kinds.negative_control),
+            (EvaluationKind::Efficiency, &kinds.efficiency),
+        ]
+        .into_iter()
+        .flat_map(|(kind, files)| files.iter().map(move |f| (kind, f.as_str())))
+        .chain(retention.map(|f| (EvaluationKind::Retention, f.as_str())))
+        .chain(
+            self.final_collection
+                .iter()
+                .map(|f| (EvaluationKind::Final, f.collection.as_str())),
+        )
+        .collect();
+        out.sort_by_key(|(kind, _)| *kind);
+        out
+    }
 }
 
 /// The run and the stage a dataset or release reference (`RUN#STAGE`)
@@ -254,6 +383,91 @@ fn plain_name(name: &str) -> bool {
         && !name.starts_with('.')
 }
 
+/// What is wrong with the final collection `file` names: a collection
+/// that is not sealed, one also named for training or open evaluation, a
+/// plan that is not protected.
+fn final_problems(project: &Path, file: &CapabilityFile) -> Vec<String> {
+    let Some(last) = &file.final_collection else {
+        return Vec::new();
+    };
+    let mut out = Vec::new();
+    match collection::read_file(project, &last.collection) {
+        Err(e) => out.push(format!("final: {e}")),
+        Ok(found) if !found.sealed => out.push(format!(
+            "final: {} is not sealed; say `sealed: true` in it so that nothing but its examiner reads its tasks",
+            last.collection
+        )),
+        Ok(_) => {}
+    }
+    let open = file.tasks.iter().map(String::as_str).chain(
+        file.kinds()
+            .into_iter()
+            .filter(|(kind, _)| *kind != EvaluationKind::Final)
+            .map(|(_, p)| p),
+    );
+    let open: Vec<&str> = open.collect();
+    if open.iter().any(|p| same_path(p, &last.collection)) {
+        out.push(format!(
+            "final: {} is also named for training or open evaluation; the final collection is used for neither",
+            last.collection
+        ));
+    }
+    // An open collection that holds a sealed task would show it to
+    // everything the seal keeps away.
+    let sealed: BTreeSet<PathBuf> = collection::sealed_task_paths(project, &last.collection)
+        .unwrap_or_default()
+        .into_iter()
+        .collect();
+    for path in open {
+        let held = collection::task_sources(project, path)
+            .unwrap_or_default()
+            .into_iter()
+            .filter(|s| sealed.contains(&s.path))
+            .map(|s| s.id)
+            .collect::<Vec<_>>();
+        if !held.is_empty() {
+            out.push(format!(
+                "final: {path} holds tasks of the sealed {} ({}); narrow its include",
+                last.collection,
+                held.join(", ")
+            ));
+        }
+    }
+    match std::fs::read_to_string(project.join(&last.plan)) {
+        Err(e) => out.push(format!("final: {}: {e}", last.plan)),
+        Ok(text) => match crate::eval_plan::EvalPlan::parse(&text) {
+            Err(e) => out.push(format!("final: {}: {e}", last.plan)),
+            Ok(plan) if !plan.protected() => out.push(format!(
+                "final: {} is not a protected plan; the final collection is examined only by an examiner that holds it and signs its verdict",
+                last.plan
+            )),
+            Ok(_) => {}
+        },
+    }
+    out
+}
+
+/// Whether two repository-relative paths name the same file.
+fn same_path(a: &str, b: &str) -> bool {
+    Path::new(a).components().eq(Path::new(b).components())
+}
+
+/// The final collections the capabilities of `project` seal, each with the
+/// capability that names it; a capability that does not read is passed
+/// over, its own problems are `list`'s.
+#[must_use]
+pub fn final_collections(project: &Path) -> Vec<(String, FinalCollection)> {
+    names(project)
+        .into_iter()
+        .filter_map(|name| {
+            let path = project.join(CAPABILITIES_DIR).join(format!("{name}.yaml"));
+            let text = std::fs::read_to_string(path).ok()?;
+            let file: CapabilityFile = serde_yaml::from_str(&text).ok()?;
+            Some((name, file.final_collection?))
+        })
+        .collect()
+}
+
 /// The capability `text` states, checked against `project`: its schema, a
 /// description, at least one collection to measure it on, every collection
 /// and run it names there, its objectives known, its limits in range.
@@ -275,18 +489,26 @@ pub fn parse(project: &Path, text: &str) -> Result<CapabilityFile, Vec<String>> 
     if file.evaluations.is_empty() {
         problems.push("it names no evaluation collection, so nothing could ever measure it".into());
     }
-    let retention = file.retention.iter().flat_map(|r| &r.collections);
-    for (field, path) in file
+    let open = file
         .tasks
         .iter()
-        .map(|p| ("tasks", p))
-        .chain(file.evaluations.iter().map(|p| ("evaluations", p)))
-        .chain(retention.map(|p| ("retention", p)))
-    {
-        if let Err(e) = collection::read_file(project, path) {
-            problems.push(format!("{field}: {e}"));
+        .map(|p| ("tasks".to_owned(), p.as_str()))
+        .chain(
+            file.kinds()
+                .into_iter()
+                .filter(|(kind, _)| *kind != EvaluationKind::Final)
+                .map(|(kind, p)| (kind.name().to_owned(), p)),
+        );
+    for (field, path) in open {
+        match collection::read_file(project, path) {
+            Err(e) => problems.push(format!("{field}: {e}")),
+            Ok(found) if found.sealed => problems.push(format!(
+                "{field}: {path} is sealed; only the final collection's examiner reads a sealed collection"
+            )),
+            Ok(_) => {}
         }
     }
+    problems.extend(final_problems(project, &file));
     for objective in &file.objectives {
         if !known_objective(objective) {
             problems.push(format!(

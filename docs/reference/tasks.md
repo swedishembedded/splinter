@@ -19,6 +19,15 @@ A task's id is its path below the root (`train/001-first`), its split the first 
 digest of the Harbor task it is: the digest a run's lock pins, so a changed task is a new revision. An empty project
 (`splinter init DIR`) has one collection, `collections/tasks.yaml` over `tasks/`.
 
+A collection that says `sealed: true` is a capability's final evaluation collection: only a protected evaluation
+plan's examiner reads its tasks. Nothing in the project does: a recipe that pins it, attempts it, projects a dataset
+from it, evaluates on it under a development plan or searches parameters on it is refused when it resolves (so are
+host folders bound to an input that reach its tasks), `tasks validate`, the Tasks view and dataset specifications are
+refused its tasks, and every stage of a run that read it before it was sealed is refused to `query`, saved views and
+the endpoint item by item (its aggregates, `query evaluations`, are still read). Keep its tasks out of every other
+collection: a capability whose open collection holds one is refused
+([evaluation reference](evaluation.md#capabilities)).
+
 ### Writing a task
 
 `tasks new ID` writes a new task as one `splinter.task/v1` file, `ROOT/ID.yaml` of the collection `--collection`
