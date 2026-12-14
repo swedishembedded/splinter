@@ -294,6 +294,37 @@ In order; each is usable on its own and ends in its acceptance.
   the fault tests they list, the research series, and the product
   measurements taken before the work as the reference; carried out with
   each item, not after the last.
+  Fault matrix (requirements section 17): each condition, the test that
+  covers it, and what it shows (committed artifacts verify, completed
+  operations do not run again, what cannot be recovered is reported).
+  Covered before IL-8 (`terminal-workbench.md`, TW-2 to TW-4):
+  - Controller termination at every durability boundary:
+    `splinter-factory/it/crash_points` (child killed at each run-state
+    commit, first blob and product commit; resume repeats nothing) and
+    `splinter/it/project_recovery` (the real detached controller and its
+    worker SIGKILLed; `recover --apply` restarts once).
+  - Disk exhaustion at every write: `splinter-store/it/disk_full`,
+    `crash_points` (full disk), `factory_runstate` (event line).
+  - Incomplete writes: a product killed at its first blob (`crash_points`);
+    a torn progress line (`served_train::job_record` specs); a torn record
+    line is reported, never skipped (`project_records`).
+  - Controller killed mid-training: the job adopted from `brain-job.json`,
+    every frame once (`served_train::job_record` specs; gpu0 run).
+  - Scheduler job accepted before its id was recorded:
+    `splinter-sandbox/it/slurm`, `splinter-orchestrator/it/controller`.
+  - Curation batch stopped by its model server going away, continued
+    without asking twice: `splinter-factory/it/curation` (in process).
+  Added for IL-8:
+  - Brain server termination during training
+    (`served_train::job_record` specs, a stand-in brain that dies mid-stream):
+    back with the job, it is followed on with no second job and every
+    frame once; back without it (restarted), the job is reported lost
+    with brain's words, never a success, and a resume asks for it once,
+    the curve continuing; unreachable past the reconnects, the job stays
+    recorded and a resume adopts it. Fixed on the way: a job whose brain
+    could not be reached lost its record, so the resume asked for a second
+    job beside one that may still train.
+  Remaining: container loss on a persistent volume (hardware).
 
 ## Needs a GPU run or hardware
 

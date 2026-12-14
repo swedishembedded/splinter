@@ -22,7 +22,10 @@
 //! for again under the run's resume key, as before the record existed.
 //!
 //! The record is written (atomically) as soon as a job is created and removed
-//! once the job has been followed to its end, whatever the end.
+//! once the job has been followed to its end, whatever the end. A job whose
+//! end is unknown, because its brain could not be reached for longer than
+//! the stream is reopened, keeps its record: its state is unknown, so it is
+//! followed again, never replaced by a second job.
 
 use std::path::{Path, PathBuf};
 

@@ -6,7 +6,10 @@
 //! before it ended) is followed to its end by the next one, each of its
 //! frames logged once and no run asked for again; a recorded job the server
 //! no longer knows is asked for again, the record naming the new job while it
-//! is followed.
+//! is followed. A brain that dies mid-job and comes back is followed on when
+//! it kept the job, the job reported lost (never a success) when it did not,
+//! and a job whose brain stayed unreachable stays recorded until a resume
+//! adopts it: no job is asked for twice and the curve is whole.
 
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 
@@ -44,11 +47,37 @@ struct Asked {
     recorded_while_followed: Vec<(String, bool)>,
 }
 
+/// How the stand-in brain goes away in the middle of a job and comes back.
+#[derive(Clone, Copy)]
+struct Outage {
+    /// The created job's first event stream breaks off after this many
+    /// frames: the server died.
+    cut_after: usize,
+    /// The connections after that are closed unanswered: the server is down.
+    down_for: usize,
+    /// Whether it comes back knowing its jobs (they outlived the outage) or
+    /// not (it restarted and lost them).
+    keeps_jobs: bool,
+}
+
+/// Where an outage stands.
+#[derive(Default)]
+struct Phase {
+    cut: bool,
+    down_left: usize,
+}
+
 /// A stand-in brain at `/v1` that knows the jobs `known` (and the one it
 /// creates, `j-new`): each streams [`frames`], a progress event beside each,
-/// then succeeds with `{"outputs": {"job": ID}}`. A job it does not know is
-/// answered 404.
-fn stand_in(known: &[&str], record: PathBuf) -> (String, Arc<Mutex<Asked>>) {
+/// resumed after the `last-event-id` asked for, then succeeds with
+/// `{"outputs": {"job": ID}}`. A job it does not know is answered 404. With
+/// an `outage`, the created job's stream breaks off, the server is down for
+/// a while, and it comes back with or without its jobs.
+fn stand_in(
+    known: &[&str],
+    record: PathBuf,
+    outage: Option<Outage>,
+) -> (String, Arc<Mutex<Asked>>) {
     let listener = TcpListener::bind("127.0.0.1:0").unwrap();
     let url = format!("http://{}/v1", listener.local_addr().unwrap());
     let asked = Arc::new(Mutex::new(Asked::default()));
@@ -56,11 +85,17 @@ fn stand_in(known: &[&str], record: PathBuf) -> (String, Arc<Mutex<Asked>>) {
         Arc::new(Mutex::new(known.iter().map(|j| (*j).to_owned()).collect()));
     let seen = Arc::clone(&asked);
     std::thread::spawn(move || {
+        let mut phase = Phase::default();
         for stream in listener.incoming() {
             let mut stream = stream.unwrap();
             let head = read_head(&mut stream);
+            if phase.down_left > 0 {
+                phase.down_left -= 1;
+                continue;
+            }
             let line = head.lines().next().unwrap_or_default().to_owned();
             let job_of = |rest: &str| rest.split(['/', ' ']).next().unwrap_or_default().to_owned();
+            let mut cut_at = None;
             let (status, kind, body) = if line.starts_with("POST /v1/jobs ") {
                 seen.lock().unwrap().created += 1;
                 jobs.lock().unwrap().push("j-new".into());
@@ -83,17 +118,24 @@ fn stand_in(known: &[&str], record: PathBuf) -> (String, Arc<Mutex<Asked>>) {
                     seen.lock()
                         .unwrap()
                         .recorded_while_followed
-                        .push((job, named));
+                        .push((job.clone(), named));
+                    let after = last_event_id(&head);
                     let mut sse = String::new();
                     for (i, frame) in frames().iter().enumerate() {
-                        sse.push_str(&format!(
-                            "id: {}\nevent: progress\ndata: {{}}\n\n",
-                            2 * i + 1
-                        ));
-                        sse.push_str(&format!(
-                            "id: {}\nevent: frame\ndata: {frame}\n\n",
-                            2 * i + 2
-                        ));
+                        let id = 2 * i as u64 + 1;
+                        if id > after {
+                            sse.push_str(&format!("id: {id}\nevent: progress\ndata: {{}}\n\n"));
+                            sse.push_str(&format!(
+                                "id: {}\nevent: frame\ndata: {frame}\n\n",
+                                id + 1
+                            ));
+                        }
+                        if job == "j-new"
+                            && i + 1 == outage.map_or(0, |o| o.cut_after)
+                            && !phase.cut
+                        {
+                            cut_at = Some(sse.len());
+                        }
                     }
                     sse.push_str("id: 99\nevent: done\ndata: {\"status\":\"succeeded\"}\n\n");
                     ("200 OK", "text/event-stream", sse)
@@ -116,14 +158,34 @@ fn stand_in(known: &[&str], record: PathBuf) -> (String, Arc<Mutex<Asked>>) {
             } else {
                 ("404 Not Found", "application/json", "{}".to_owned())
             };
+            let sent = cut_at.map_or(body.as_str(), |at| &body[..at]);
             let _ = write!(
                 stream,
-                "HTTP/1.1 {status}\r\ncontent-type: {kind}\r\ncontent-length: {}\r\nconnection: close\r\n\r\n{body}",
+                "HTTP/1.1 {status}\r\ncontent-type: {kind}\r\ncontent-length: {}\r\nconnection: close\r\n\r\n{sent}",
                 body.len()
             );
+            if let (Some(_), Some(outage)) = (cut_at, outage) {
+                // The server dies with the stream, and comes back after a while.
+                phase.cut = true;
+                phase.down_left = outage.down_for;
+                if !outage.keeps_jobs {
+                    jobs.lock().unwrap().clear();
+                }
+            }
         }
     });
     (url, asked)
+}
+
+/// The `last-event-id` a request head asks to resume after; 0 for none.
+fn last_event_id(head: &str) -> u64 {
+    head.lines()
+        .find_map(|l| {
+            l.to_ascii_lowercase()
+                .strip_prefix("last-event-id:")
+                .and_then(|n| n.trim().parse().ok())
+        })
+        .unwrap_or(0)
 }
 
 /// The request head, and its body read past (a creation's).
@@ -148,6 +210,10 @@ fn read_head(stream: &mut std::net::TcpStream) -> String {
 }
 
 fn train(url: &str, dir: &Path) -> Value {
+    try_train(url, dir).unwrap()
+}
+
+fn try_train(url: &str, dir: &Path) -> Result<Value, crate::PolicyError> {
     let brain = BrainEndpoints::new(vec![url.to_owned()], KEY).unwrap();
     run_logged_action(
         &brain,
@@ -158,7 +224,6 @@ fn train(url: &str, dir: &Path) -> Value {
         None,
         &mut |_| {},
     )
-    .unwrap()
 }
 
 fn logged(dir: &Path) -> Vec<Value> {
@@ -173,7 +238,7 @@ fn logged(dir: &Path) -> Vec<Value> {
 fn a_job_an_earlier_controller_left_is_followed_to_its_end_each_frame_logged_once() {
     let dir = tempfile::tempdir().unwrap();
     let record = dir.path().join(JOB_RECORD_FILE);
-    let (url, asked) = stand_in(&["j-left"], record.clone());
+    let (url, asked) = stand_in(&["j-left"], record.clone(), None);
     // The killed controller logged two of its job's frames and was cut off
     // writing the third.
     let all = frames();
@@ -206,7 +271,7 @@ fn a_job_an_earlier_controller_left_is_followed_to_its_end_each_frame_logged_onc
 fn a_recorded_job_the_server_forgot_is_asked_for_again_and_recorded_while_followed() {
     let dir = tempfile::tempdir().unwrap();
     let record = dir.path().join(JOB_RECORD_FILE);
-    let (url, asked) = stand_in(&[], record.clone());
+    let (url, asked) = stand_in(&[], record.clone(), None);
     let all = frames();
     std::fs::write(dir.path().join(PROGRESS_FILE), format!("{}\n", all[0])).unwrap();
     std::fs::write(
@@ -228,5 +293,89 @@ fn a_recorded_job_the_server_forgot_is_asked_for_again_and_recorded_while_follow
     let asked = asked.lock().unwrap();
     assert_eq!(asked.created, 1);
     assert_eq!(asked.recorded_while_followed, [("j-new".to_owned(), true)]);
+    assert!(!record.exists());
+}
+
+#[test]
+fn a_job_on_a_brain_that_went_down_and_came_back_with_it_is_followed_on_never_asked_again() {
+    let dir = tempfile::tempdir().unwrap();
+    let outage = Outage {
+        cut_after: 2,
+        down_for: 3,
+        keeps_jobs: true,
+    };
+    let (url, asked) = stand_in(&[], dir.path().join(JOB_RECORD_FILE), Some(outage));
+
+    let outputs = train(&url, dir.path());
+
+    assert_eq!(outputs["job"], "j-new");
+    assert_eq!(
+        logged(dir.path()),
+        frames(),
+        "the whole curve, each frame once"
+    );
+    assert_eq!(asked.lock().unwrap().created, 1, "no second job");
+    assert!(!dir.path().join(JOB_RECORD_FILE).exists());
+}
+
+#[test]
+fn a_job_a_restarted_brain_lost_is_reported_lost_and_a_resume_asks_for_it_once() {
+    let dir = tempfile::tempdir().unwrap();
+    let record = dir.path().join(JOB_RECORD_FILE);
+    let outage = Outage {
+        cut_after: 2,
+        down_for: 3,
+        keeps_jobs: false,
+    };
+    let (url, asked) = stand_in(&[], record.clone(), Some(outage));
+
+    let lost = try_train(&url, dir.path()).unwrap_err().to_string();
+
+    assert!(lost.contains("no longer knows job j-new"), "{lost}");
+    let all = frames();
+    assert_eq!(logged(dir.path()), all[..2], "the frames it sent are kept");
+    assert!(!record.exists(), "a lost job is not followed again");
+
+    // The resume asks for the run once more; its curve follows the lost one's.
+    let outputs = train(&url, dir.path());
+    assert_eq!(outputs["job"], "j-new");
+    let mut expected = all[..2].to_vec();
+    expected.extend(all.iter().cloned());
+    assert_eq!(logged(dir.path()), expected);
+    assert_eq!(asked.lock().unwrap().created, 2);
+}
+
+#[test]
+fn a_job_whose_brain_stayed_unreachable_stays_recorded_and_a_resume_adopts_it() {
+    let dir = tempfile::tempdir().unwrap();
+    let record = dir.path().join(JOB_RECORD_FILE);
+    let outage = Outage {
+        cut_after: 2,
+        down_for: super::super::job::RECONNECTS as usize + 8,
+        keeps_jobs: true,
+    };
+    let (url, asked) = stand_in(&[], record.clone(), Some(outage));
+
+    let unknown = try_train(&url, dir.path()).unwrap_err().to_string();
+
+    assert!(
+        unknown.contains(&url),
+        "the unreachable brain is named: {unknown}"
+    );
+    assert!(
+        std::fs::read_to_string(&record).is_ok_and(|r| r.contains("j-new")),
+        "a job whose end is unknown stays recorded"
+    );
+
+    // Back with the job: the resume follows it to its end, asks for no run.
+    let outputs = train(&url, dir.path());
+    assert_eq!(outputs["job"], "j-new");
+    assert_eq!(
+        logged(dir.path()),
+        frames(),
+        "the whole curve, each frame once"
+    );
+    let asked = asked.lock().unwrap();
+    assert_eq!(asked.created, 1, "the job was not asked for again");
     assert!(!record.exists());
 }

@@ -57,6 +57,15 @@ pub const REFUSED_ROUNDS: u32 = 120;
 /// is given up on.
 pub const RECONNECTS: u32 = 20;
 
+/// How long a broken event stream is waited out before it is reopened; the
+/// crate's own specifications wait a moment, so an outage of every reconnect
+/// takes no minute to stage.
+const REOPEN_PAUSE: Duration = if cfg!(test) {
+    Duration::from_millis(20)
+} else {
+    Duration::from_secs(2)
+};
+
 /// How long a connection may be silent: brain sends a comment every 15
 /// seconds.
 const SILENCE: Duration = Duration::from_secs(120);
@@ -319,16 +328,15 @@ fn drive(
             match followed {
                 Ok(()) => {
                     let outcome = api.outcome(&prior.url, &prior.id).await;
-                    api.forget(&prior.url, &prior.id).await;
-                    if let Some(record) = record {
-                        record.remove();
-                    }
-                    return outcome;
+                    return settle(&api, record, (&prior.url, &prior.id), outcome).await;
                 }
                 Err(JobError::Cancelled(_)) if cancel.is_some_and(Cancel::cancelled) => {
                     return Err(JobError::Cancelled(Some(
                         api.cancel(&prior.url, &prior.id).await,
                     )));
+                }
+                Err(unknown @ JobError::Transport(..)) => {
+                    return settle(&api, record, (&prior.url, &prior.id), Err(unknown)).await;
                 }
                 Err(e) => {
                     eprintln!(
@@ -354,12 +362,33 @@ fn drive(
             }
             Err(other) => Err(other),
         };
-        api.forget(&url, &id).await;
-        if let Some(record) = record {
-            record.remove();
-        }
-        outcome
+        settle(&api, record, (&url, &id), outcome).await
     })
+}
+
+/// Ends the follow of job `id` on `url` with `outcome`: a job that ended
+/// (succeeded, failed, cancelled or forgotten by brain) is forgotten and its
+/// record removed; a recorded one whose end is unknown because brain could
+/// not be reached stays recorded and held, so the next controller of the
+/// attempt follows it instead of asking for the run again beside it.
+async fn settle(
+    api: &Api<'_>,
+    record: Option<&JobRecord>,
+    (url, id): (&str, &str),
+    outcome: Result<Value, JobError>,
+) -> Result<Value, JobError> {
+    if let (Err(JobError::Transport(at, why)), Some(_)) = (&outcome, record) {
+        eprintln!(
+            "brain: job {id} on {url} could not be followed to its end ({at}: {why}); it stays \
+             recorded, and the next run of this attempt follows it instead of asking again"
+        );
+        return outcome;
+    }
+    api.forget(url, id).await;
+    if let Some(record) = record {
+        record.remove();
+    }
+    outcome
 }
 
 /// Where a finished job's outputs carry brain's account of it.
@@ -574,7 +603,7 @@ impl Api<'_> {
                     }
                 }
             }
-            self.unless_cancelled(tokio::time::sleep(Duration::from_secs(2)))
+            self.unless_cancelled(tokio::time::sleep(REOPEN_PAUSE))
                 .await?;
         }
     }
