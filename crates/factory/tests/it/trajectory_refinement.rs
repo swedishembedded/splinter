@@ -535,3 +535,85 @@ fn every_recorded_trajectory_is_listed_filtered_and_paged() {
     );
     assert!("colour=blue".parse::<TrajectoryFilter>().is_err());
 }
+
+/// A trajectory of an agent that brings its own model, run from a profile
+/// (no model role on its stage), replays under the same profile: the
+/// replay names no model, as its stage named none.
+#[test]
+fn a_trajectory_of_an_agent_with_its_own_model_replays_under_its_profile() {
+    let repo = Repo::new();
+    let truncated = RECIPE[..RECIPE.find(TRAINING).unwrap()].to_owned();
+    let own_model =
+        "    with:\n      agent: sven\n      args: [--config, presets/sven.yaml]\n      \
+                     files: [presets/sven.yaml]\n      model: student\n";
+    assert!(truncated.contains(own_model));
+    let recipe = truncated
+        .replace(own_model, "    with:\n      profile: own\n")
+        .replace(
+            "stages:\n",
+            "agents:\n  own: { agent: sven, args: [--config, presets/sven.yaml], files: [presets/sven.yaml] }\nstages:\n",
+        );
+    let backend = FakeBackend {
+        echo_instruction: true,
+        ..FakeBackend::with(Outcome::Pass)
+    };
+    let trainer = FakeTrainer::default();
+    let first = tempfile::tempdir().unwrap();
+    run(&resolved(&repo, &recipe), first.path(), &backend, &trainer).unwrap();
+    let p = Project {
+        repo,
+        recipe,
+        backend,
+        trainer,
+        first,
+    };
+    p.annotate(2, Marking::Omit);
+    let derived = commit(
+        &p.repo.root,
+        &CommitRequest {
+            trial: p.trial(),
+            edits: Vec::new(),
+            author: "reviewer".into(),
+        },
+    )
+    .unwrap();
+    let out = tempfile::tempdir().unwrap();
+    let services = || Services {
+        backend: &p.backend,
+        trainer: Some(&p.trainer),
+        models: None,
+        variables: None,
+        online: None,
+        build: splinter_core::build::BuildInfo::this_executable(),
+    };
+    // seed: the replay states its seed; the fake backend draws nothing from it.
+    let replayed = replay(
+        &p.repo.root,
+        &ReplayRequest {
+            derived: derived.id.clone(),
+            out: out.path().join("replay"),
+            model: None,
+            seed: 7,
+            author: "reviewer".into(),
+            teacher: None,
+        },
+        |root, text, _| resolve(root, text, connections()).map_err(|e| e.0.join("; ")),
+        |resolved, dir| {
+            Factory::open(resolved, dir, services(), "test")
+                .and_then(|mut f| f.run())
+                .map(|_| ())
+                .map_err(|e| e.to_string())
+        },
+    )
+    .unwrap();
+    assert!(replayed.passed, "{}", replayed.detail);
+    let continued = p
+        .backend
+        .executed()
+        .into_iter()
+        .rfind(|s| s.slot.pass == replayed.stage)
+        .unwrap();
+    assert_eq!(continued.agent.name, "sven");
+    assert!(continued.model.is_none(), "{:?}", continued.model);
+    assert!(continued.agent.continuation.is_some());
+}

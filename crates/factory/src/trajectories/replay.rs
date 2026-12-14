@@ -140,12 +140,15 @@ fn with_replay(
             replayed.insert(Yaml::from(*key), value.clone());
         }
     }
-    let model = request
+    // An agent that brings its own model (its stage names none) continues
+    // on it.
+    if let Some(model) = request
         .model
         .clone()
         .or_else(|| with.get("model").and_then(Yaml::as_str).map(str::to_owned))
-        .ok_or_else(|| refused(format!("{stage} names no model; say which continues")))?;
-    replayed.insert("model".into(), model.into());
+    {
+        replayed.insert("model".into(), model.into());
+    }
     replayed.insert("attempts".into(), 1.into());
     replayed.insert("seed".into(), request.seed.into());
     replayed.insert(

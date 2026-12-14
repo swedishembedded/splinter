@@ -217,9 +217,11 @@ pub struct Corrections {
 }
 
 /// What an attempt stage's `with` the continuation keeps: how the agent
-/// runs, never which tasks, how many attempts, or its seed.
+/// runs (its profile too), never which tasks, how many attempts, or its
+/// seed.
 pub(crate) const KEPT: &[&str] = &[
     "agent",
+    "profile",
     "args",
     "sampling",
     "thinking",
@@ -322,17 +324,15 @@ fn corrected(
             continued.insert(Yaml::from(*key), value.clone());
         }
     }
-    let model = request
+    // An agent that brings its own model (its stage names none) continues
+    // on it.
+    if let Some(model) = request
         .model
         .clone()
         .or_else(|| with.get("model").and_then(Yaml::as_str).map(str::to_owned))
-        .ok_or_else(|| {
-            refused(format!(
-                "{} names no model; say which continues",
-                request.stage
-            ))
-        })?;
-    continued.insert("model".into(), model.into());
+    {
+        continued.insert("model".into(), model.into());
+    }
     continued.insert("attempts".into(), 1.into());
     continued.insert("seed".into(), request.seed.into());
     let chosen_tasks = Yaml::Sequence(tasks.iter().map(|t| Yaml::from(t.as_str())).collect());
