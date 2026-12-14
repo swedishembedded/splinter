@@ -115,4 +115,5 @@ mod trajectory_refinement;
 mod trial_exclusion;
 mod window_refusals;
 mod worker_credentials;
+mod worker_faults;
 mod worker_play;

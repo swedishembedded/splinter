@@ -405,6 +405,14 @@ In order; each is usable on its own and ends in its acceptance.
     never graded and retried as an infrastructure failure. Fixed on the
     way: the kill was invisible in the report, so the attempt was graded a
     model's 0.
+  - Worker termination during an attempt, the controller alive
+    (`splinter-factory/it/worker_faults`, a stand-in worker process that
+    records each attempt's live session as the worker does and is then
+    SIGKILLed; `interrupted_runs` for losses that spend no retry): the run
+    stops naming the signal, no attempt of the batch is recorded, the live
+    records stay unfinished with nothing serving their sessions (the SDK
+    lists them gone with why), and a resume attempts each lost slot once
+    and completes. No defect found.
   Remaining: container loss on a persistent volume (hardware).
 
 ## Needs a GPU run or hardware
