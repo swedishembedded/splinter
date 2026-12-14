@@ -51,11 +51,18 @@ endpoint when the run records one and its controller runs on another host
 
 Decisions:
 
-- **No TLS of its own.** The repository issues certificates under a
-  generated authority for brain fleets (`splinter_model::fleet_tls`), but
-  brain serves them; Splinter serves no TLS in process. An address beyond
-  loopback is refused without `--allow-plaintext-status` (run, resume) or
-  `--allow-plaintext` (`project serve`), named after `--allow-remote`.
+- **TLS beyond loopback, under an authority per endpoint.** Each start
+  issues a fresh authority and the endpoint's certificate through
+  `splinter_model::fleet_tls::issue_for` (the fleet's issuer, generalised
+  to subjects of names and addresses), discards the authority's key at
+  once and keeps the server key in memory; the authority's certificate is
+  published beside the token (`state/endpoint.ca.pem`,
+  `project-endpoint.ca.pem`) and readers trust it alone
+  (`endpoint::{ServerTls, Authority}`, rustls with ring). A record that
+  says TLS is never read in plaintext. `--allow-plaintext-status` (run,
+  resume) and `--allow-plaintext` (`project serve`) are the explicit
+  opt-out to plain HTTP beyond loopback
+  (`crates/sdk/tests/it/endpoint_tls.rs`, `factory_cli.rs`).
 - **No control routes.** Control stays with the CLI verbs (`resume`,
   `cancel`, `fork`, `project recover`). A control surface would need: an
   authorisation model finer than one bearer token (who may cancel which
@@ -64,9 +71,7 @@ Decisions:
   confirmation against the identity a client drew (TW-9), an audit line
   per request in the run's event log, and TLS before it is offered beyond
   loopback.
-Open: TLS for an address beyond loopback, reusing the fleet's generated
-authority with a TLS server in process and the authority written beside
-the token; an end-to-end check of a detached controller serving while
+Open: an end-to-end check of a detached controller serving while
 `project recover` restarts it (the record is honoured by `resume`, tested;
 the restart itself is not).
 

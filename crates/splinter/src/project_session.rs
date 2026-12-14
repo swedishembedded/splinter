@@ -213,14 +213,20 @@ fn serve(
     listen: std::net::SocketAddr,
     allow_plaintext: bool,
 ) -> Result<Exit, Error> {
-    use splinter_sdk::endpoint::{self, Bind, Routes, Token, PROJECT_TOKEN_FILE};
+    use splinter_sdk::endpoint::{
+        self, Bind, Routes, ServerTls, Token, PROJECT_AUTHORITY_FILE, PROJECT_TOKEN_FILE,
+    };
     let project =
         project::Project::load(&config.working_dir).map_err(|e| Error::Refused(e.to_string()))?;
     let bind = Bind {
         address: listen,
         allow_plaintext,
     };
-    bind.check("--allow-plaintext").map_err(Error::Refused)?;
+    let tls = ServerTls::for_bind(&bind, &config.jobs.owner).map_err(Error::Refused)?;
+    let authority_path = config.state_root.path().join(PROJECT_AUTHORITY_FILE);
+    if let Some(tls) = &tls {
+        tls.publish(&authority_path).map_err(Error::Refused)?;
+    }
     let token = Token::generate().map_err(|e| Error::Refused(format!("a token: {e}")))?;
     let token_path = config.state_root.path().join(PROJECT_TOKEN_FILE);
     token
@@ -244,8 +250,14 @@ fn serve(
     };
     let runs = || project::discover(&project);
     let routes = Routes::project(&project.dir, &runs, &config.jobs.owner, &snapshot, &plan_of);
+    let trust = if tls.is_some() {
+        format!(", its authority {}", authority_path.display())
+    } else {
+        String::new()
+    };
     println!(
-        "splinter project serve: http://{address}/v1 (its token is {}; interrupt to stop)",
+        "splinter project serve: {}://{address}/v1 (its token is {}{trust}; interrupt to stop)",
+        if tls.is_some() { "https" } else { "http" },
         token_path.display()
     );
     endpoint::serve_until(
@@ -253,6 +265,7 @@ fn serve(
         &token,
         &routes,
         endpoint::Limits::default(),
+        tls.as_ref(),
         &std::sync::atomic::AtomicBool::new(false),
     );
     Ok(Exit::Ok)

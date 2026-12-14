@@ -22,6 +22,10 @@ pub const ENDPOINT_FILE: &str = "state/endpoint.json";
 /// The run endpoint's bearer token, below the run directory (`0600`).
 pub const TOKEN_FILE: &str = "state/endpoint.token";
 
+/// The certificate of the authority a run's endpoint serves TLS under,
+/// below the run directory: what its readers trust. It holds no secret.
+pub const AUTHORITY_FILE: &str = "state/endpoint.ca.pem";
+
 /// The schema tag of [`EndpointRecord`].
 const SCHEMA: &str = "splinter.endpoint-record/1";
 
@@ -30,8 +34,8 @@ const SCHEMA: &str = "splinter.endpoint-record/1";
 pub struct Bind {
     /// The address and port (port 0: any free one).
     pub address: SocketAddr,
-    /// Whether an address beyond loopback may be bound although the
-    /// endpoint speaks no TLS.
+    /// Whether an address beyond loopback is served in plaintext instead
+    /// of TLS.
     pub allow_plaintext: bool,
 }
 
@@ -45,22 +49,11 @@ impl Bind {
         }
     }
 
-    /// `Ok` when the address may be bound: a loopback address always, any
-    /// other only with plaintext allowed (`flag` names how it is allowed).
-    ///
-    /// # Errors
-    /// The address is not loopback and plaintext was not allowed.
-    pub fn check(&self, flag: &str) -> Result<(), String> {
-        if self.address.ip().is_loopback() || self.allow_plaintext {
-            Ok(())
-        } else {
-            Err(format!(
-                "{} is not a loopback address, and the endpoint speaks no TLS: its token \
-                 and answers would cross the network in the clear; pass {flag} to serve \
-                 it there anyway",
-                self.address
-            ))
-        }
+    /// Whether the endpoint is served over TLS: at an address beyond
+    /// loopback, unless plaintext was allowed there.
+    #[must_use]
+    pub fn tls(&self) -> bool {
+        !self.address.ip().is_loopback() && !self.allow_plaintext
     }
 }
 
@@ -75,6 +68,10 @@ pub struct Serving {
     pub pid: u32,
     /// When it started, in Unix seconds.
     pub since: u64,
+    /// Whether it serves TLS, under the authority published beside its
+    /// token.
+    #[serde(default)]
+    pub tls: bool,
 }
 
 impl Serving {

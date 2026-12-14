@@ -17,6 +17,11 @@
 //! `503` and `429`. A request without the bearer token is refused with
 //! `401` before anything is read for it; the token is compared in constant
 //! time.
+//!
+//! Over TLS ([`ServerTls`]) the handshake is part of reading the head, so
+//! it is bounded by the same time; a connection over the limit of requests
+//! at once is closed without an answer, as answering it would take a
+//! handshake on the accepting thread.
 
 use std::io::{BufRead, BufReader, Read, Write};
 use std::net::{SocketAddr, TcpListener, TcpStream};
@@ -27,6 +32,7 @@ use std::time::{Duration, Instant};
 
 use serde_json::{json, Value};
 
+use super::tls::ServerTls;
 use super::token::Token;
 
 /// How much a server accepts.
@@ -117,7 +123,8 @@ pub struct Server {
 
 impl Server {
     /// Answers requests on `listener` that carry `token`, with `handler`,
-    /// within `limits`, on a thread of its own.
+    /// within `limits`, over TLS under `tls` when given, on a thread of its
+    /// own.
     ///
     /// # Errors
     /// The listener's address cannot be read or the thread cannot start.
@@ -126,13 +133,23 @@ impl Server {
         token: Token,
         handler: Arc<dyn Handler>,
         limits: Limits,
+        tls: Option<ServerTls>,
     ) -> std::io::Result<Self> {
         let address = listener.local_addr()?;
         let stopping = Arc::new(AtomicBool::new(false));
         let stop = Arc::clone(&stopping);
         let thread = std::thread::Builder::new()
             .name("splinter-endpoint".into())
-            .spawn(move || serve_until(&listener, &token, handler.as_ref(), limits, &stop))?;
+            .spawn(move || {
+                serve_until(
+                    &listener,
+                    &token,
+                    handler.as_ref(),
+                    limits,
+                    tls.as_ref(),
+                    &stop,
+                );
+            })?;
         Ok(Self {
             address,
             stopping,
@@ -188,13 +205,15 @@ impl Bucket {
 }
 
 /// Answers requests on `listener` that carry `token`, with `handler`,
-/// within `limits`, on this thread (each request on one of its own), until
-/// `stopping` is set; returns once the requests in flight are answered.
+/// within `limits`, over TLS under `tls` when given, on this thread (each
+/// request on one of its own), until `stopping` is set; returns once the
+/// requests in flight are answered.
 pub fn serve_until(
     listener: &TcpListener,
     token: &Token,
     handler: &dyn Handler,
     limits: Limits,
+    tls: Option<&ServerTls>,
     stopping: &AtomicBool,
 ) {
     let busy = AtomicUsize::new(0);
@@ -209,14 +228,18 @@ pub fn serve_until(
             };
             if busy.fetch_add(1, Ordering::SeqCst) >= limits.concurrent {
                 busy.fetch_sub(1, Ordering::SeqCst);
-                refuse_at_once(stream, &Answer::refuse(503, "too many requests at once"));
+                if tls.is_none() {
+                    refuse_at_once(stream, &Answer::refuse(503, "too many requests at once"));
+                }
                 continue;
             }
             let (busy, bucket) = (&busy, &bucket);
             let spawned = std::thread::Builder::new()
                 .name("splinter-endpoint-request".into())
                 .spawn_scoped(scope, move || {
-                    let _ = serve(token, handler, limits, bucket, stream);
+                    if let Ok(connection) = Connection::new(stream, tls) {
+                        let _ = serve(token, handler, limits, bucket, connection);
+                    }
                     busy.fetch_sub(1, Ordering::SeqCst);
                 });
             if spawned.is_err() {
@@ -252,12 +275,15 @@ fn serve(
     handler: &dyn Handler,
     limits: Limits,
     bucket: &Mutex<Bucket>,
-    mut stream: TcpStream,
+    mut stream: Connection,
 ) -> std::io::Result<()> {
-    stream.set_write_timeout(Some(limits.read_timeout))?;
+    stream
+        .socket()
+        .tcp
+        .set_write_timeout(Some(limits.read_timeout))?;
     // The head is read before any answer, so the answer is never reset by
     // a close with the request unread.
-    let answer = match head(&stream, limits.head_bytes, limits.read_timeout) {
+    let answer = match head(&mut stream, limits.head_bytes, limits.read_timeout) {
         Ok(head) => {
             let allowed = bucket
                 .lock()
@@ -271,7 +297,8 @@ fn serve(
         }
         Err(refused) => refused,
     };
-    respond(&mut stream, &answer)
+    respond(&mut stream, &answer)?;
+    stream.close()
 }
 
 /// A request's line and headers.
@@ -282,35 +309,110 @@ struct Head {
     has_body: bool,
 }
 
-/// A connection read until a deadline: each read waits only for what is
-/// left of it, so a client that sends its head a byte at a time is cut off
-/// when the deadline passes, not when it stops sending.
-struct Deadline<'s> {
-    stream: &'s TcpStream,
-    until: Instant,
+/// A connection's socket, read until a deadline when one is set: each read
+/// waits only for what is left of it, so a client that sends its head (or
+/// its side of a handshake) a byte at a time is cut off when the deadline
+/// passes, not when it stops sending.
+struct Socket {
+    tcp: TcpStream,
+    until: Option<Instant>,
 }
 
-impl Read for Deadline<'_> {
+impl Read for Socket {
     fn read(&mut self, buf: &mut [u8]) -> std::io::Result<usize> {
-        let left = self.until.saturating_duration_since(Instant::now());
-        if left.is_zero() {
-            return Err(std::io::ErrorKind::TimedOut.into());
+        if let Some(until) = self.until {
+            let left = until.saturating_duration_since(Instant::now());
+            if left.is_zero() {
+                return Err(std::io::ErrorKind::TimedOut.into());
+            }
+            self.tcp.set_read_timeout(Some(left))?;
         }
-        self.stream.set_read_timeout(Some(left))?;
-        let mut stream = self.stream;
-        stream.read(buf)
+        self.tcp.read(buf)
+    }
+}
+
+impl Write for Socket {
+    fn write(&mut self, buf: &[u8]) -> std::io::Result<usize> {
+        self.tcp.write(buf)
+    }
+
+    fn flush(&mut self) -> std::io::Result<()> {
+        self.tcp.flush()
+    }
+}
+
+/// One request's connection: plain, or TLS over the socket.
+enum Connection {
+    Plain(Socket),
+    Tls(Box<rustls::StreamOwned<rustls::ServerConnection, Socket>>),
+}
+
+impl Connection {
+    fn new(tcp: TcpStream, tls: Option<&ServerTls>) -> std::io::Result<Self> {
+        let socket = Socket { tcp, until: None };
+        Ok(match tls {
+            None => Self::Plain(socket),
+            Some(tls) => {
+                let server = tls.accept().map_err(std::io::Error::other)?;
+                Self::Tls(Box::new(rustls::StreamOwned::new(server, socket)))
+            }
+        })
+    }
+
+    fn socket(&mut self) -> &mut Socket {
+        match self {
+            Self::Plain(socket) => socket,
+            Self::Tls(stream) => &mut stream.sock,
+        }
+    }
+
+    /// Ends the connection: over TLS, says so to the client first.
+    fn close(&mut self) -> std::io::Result<()> {
+        if let Self::Tls(stream) = self {
+            stream.conn.send_close_notify();
+            stream.flush()?;
+        }
+        Ok(())
+    }
+}
+
+impl Read for Connection {
+    fn read(&mut self, buf: &mut [u8]) -> std::io::Result<usize> {
+        match self {
+            Self::Plain(socket) => socket.read(buf),
+            Self::Tls(stream) => stream.read(buf),
+        }
+    }
+}
+
+impl Write for Connection {
+    fn write(&mut self, buf: &[u8]) -> std::io::Result<usize> {
+        match self {
+            Self::Plain(socket) => socket.write(buf),
+            Self::Tls(stream) => stream.write(buf),
+        }
+    }
+
+    fn flush(&mut self) -> std::io::Result<()> {
+        match self {
+            Self::Plain(socket) => socket.flush(),
+            Self::Tls(stream) => stream.flush(),
+        }
     }
 }
 
 /// Reads the head of a request, at most `limit` bytes of it, within
 /// `timeout`.
-fn head(stream: &TcpStream, limit: usize, timeout: Duration) -> Result<Head, Answer> {
+fn head(stream: &mut Connection, limit: usize, timeout: Duration) -> Result<Head, Answer> {
+    stream.socket().until = Some(Instant::now() + timeout);
+    let head = read_head(stream, limit);
+    stream.socket().until = None;
+    head
+}
+
+fn read_head(stream: &mut Connection, limit: usize) -> Result<Head, Answer> {
     let bound = u64::try_from(limit).unwrap_or(u64::MAX).saturating_add(1);
-    let deadline = Deadline {
-        stream,
-        until: Instant::now() + timeout,
-    };
-    let mut reader = BufReader::new(deadline.take(bound));
+    let mut reader = BufReader::new(Read::by_ref(stream).take(bound));
     let mut read = 0usize;
     let mut line = |reader: &mut BufReader<_>| -> Result<String, Answer> {
         let mut text = String::new();
@@ -395,7 +497,7 @@ fn answer(token: &Token, handler: &dyn Handler, head: &Head) -> Answer {
     handler.answer(&request)
 }
 
-fn respond(stream: &mut TcpStream, answer: &Answer) -> std::io::Result<()> {
+fn respond(stream: &mut impl Write, answer: &Answer) -> std::io::Result<()> {
     let body = answer.body.to_string();
     let reason = match answer.status {
         200 => "OK",

@@ -205,8 +205,17 @@ fn execute_served(
     endpoint: Option<splinter_sdk::endpoint::Bind>,
 ) -> Result<Exit, Error> {
     let announce = |at: &splinter_sdk::endpoint::Serving| {
+        let trust = if at.tls {
+            format!(
+                ", its authority {}",
+                dir.join(splinter_sdk::endpoint::AUTHORITY_FILE).display()
+            )
+        } else {
+            String::new()
+        };
         eprintln!(
-            "splinter: serving the run's status at http://{}/v1 (its token is {})",
+            "splinter: serving the run's status at {}://{}/v1 (its token is {}{trust})",
+            if at.tls { "https" } else { "http" },
             at.reach(),
             dir.join(splinter_sdk::endpoint::TOKEN_FILE).display()
         );
@@ -569,7 +578,7 @@ fn harbor_view(config: &Config, dir: &Path, stages: &[run::StageStatus]) -> Resu
 
 /// `export`: the run's products, views, state and record as one
 /// `tar.zst`; the unfinished work and staging areas, and the status
-/// endpoint's token and record, are left out.
+/// endpoint's token, authority and record, are left out.
 pub fn export(args: &ExportArgs) -> Result<Exit, Error> {
     run::require_run(&args.run).map_err(refused)?;
     let status = Process::new("tar")
@@ -580,7 +589,7 @@ pub fn export(args: &ExportArgs) -> Result<Exit, Error> {
         .arg("--exclude=./staging")
         .arg("--exclude=./pending")
         // The status endpoint's token is a secret of this machine's run,
-        // and its record names this machine's addresses.
+        // and its record and authority name this machine's addresses.
         .arg(format!(
             "--exclude=./{}",
             splinter_sdk::endpoint::TOKEN_FILE
@@ -588,6 +597,10 @@ pub fn export(args: &ExportArgs) -> Result<Exit, Error> {
         .arg(format!(
             "--exclude=./{}",
             splinter_sdk::endpoint::ENDPOINT_FILE
+        ))
+        .arg(format!(
+            "--exclude=./{}",
+            splinter_sdk::endpoint::AUTHORITY_FILE
         ))
         .arg("-C")
         .arg(&args.run)

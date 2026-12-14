@@ -647,9 +647,24 @@ fn a_served_run_records_its_endpoint_and_its_token_stays_home() {
     assert_eq!(code, 0, "{text}");
     assert!(text.contains("serving the run's status"), "{text}");
 
+    // Beyond loopback it serves TLS, under an authority published beside
+    // the token; plaintext there only when allowed.
     let (code, text) = repo.run(&["resume", run, "--serve-status", "0.0.0.0:0"]);
-    assert_ne!(code, 0, "{text}");
-    assert!(text.contains("--allow-plaintext-status"), "{text}");
+    assert_eq!(code, 0, "{text}");
+    assert!(text.contains("status at https://"), "{text}");
+    assert!(out.join("state/endpoint.ca.pem").is_file());
+    let (code, text) = repo.run(&[
+        "resume",
+        run,
+        "--serve-status",
+        "0.0.0.0:0",
+        "--allow-plaintext-status",
+    ]);
+    assert_eq!(code, 0, "{text}");
+    assert!(text.contains("status at http://"), "{text}");
+    assert!(!out.join("state/endpoint.ca.pem").exists());
+    let (code, text) = repo.run(&["resume", run, "--serve-status", "0.0.0.0:0"]);
+    assert_eq!(code, 0, "{text}");
 
     let bundle = repo.home.join("pin.tar.zst");
     let (code, text) = repo.run(&["export", run, "--out", bundle.to_str().unwrap()]);

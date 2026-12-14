@@ -16,11 +16,13 @@ use std::sync::Arc;
 use splinter_factory::plan::Plan;
 
 use super::http::{Handler, Limits, Server};
-use super::record::{Bind, EndpointRecord, Serving, TOKEN_FILE};
+use super::record::{Bind, EndpointRecord, Serving, AUTHORITY_FILE, TOKEN_FILE};
+use super::tls::ServerTls;
 use super::token::Token;
 use crate::Error;
 
-/// The flag that allows a run's endpoint beyond loopback.
+/// The flag that serves a run's endpoint beyond loopback in plaintext
+/// instead of TLS.
 pub const ALLOW_PLAINTEXT_STATUS: &str = "--allow-plaintext-status";
 
 /// A run's endpoint while its controller serves it; dropping it stops the
@@ -55,9 +57,8 @@ impl Drop for RunEndpoint {
 /// starts later) serves it.
 ///
 /// # Errors
-/// The address may not be bound, or the record cannot be written.
+/// The record cannot be written.
 pub fn request(run: &Path, bind: Bind) -> Result<(), Error> {
-    bind.check(ALLOW_PLAINTEXT_STATUS).map_err(Error::Refused)?;
     EndpointRecord::new(bind).write(run).map_err(Error::Refused)
 }
 
@@ -77,12 +78,14 @@ pub fn forget(run: &Path) -> Result<(), Error> {
 /// Serves the run in `run`, carried out under `plan`, while the result
 /// lives, from the controller on the host `host`: at `asked` when given
 /// (and recorded, so later controllers serve it too), else as the run's
-/// record asks; `None` when neither asks. A fresh token is written to the run's [`TOKEN_FILE`]
-/// (`0600`) and the address it answers on to its record.
+/// record asks; `None` when neither asks. A fresh token is written to the
+/// run's [`TOKEN_FILE`] (`0600`), beyond loopback the certificate of a
+/// fresh authority to its [`AUTHORITY_FILE`] (unless plaintext is allowed),
+/// and the address it answers on to its record.
 ///
 /// # Errors
-/// The address may not or cannot be bound, or the token or record cannot be
-/// written.
+/// The address cannot be bound, the certificates cannot be issued, or the
+/// token, the authority or the record cannot be written.
 pub fn serve_run(
     run: &Path,
     host: &str,
@@ -97,17 +100,21 @@ pub fn serve_run(
             None => return Ok(None),
         },
     };
-    record
-        .requested
-        .check(ALLOW_PLAINTEXT_STATUS)
-        .map_err(refused)?;
     let token = Token::generate().map_err(|e| refused(format!("a token: {e}")))?;
     let token_path = run.join(TOKEN_FILE);
     std::fs::create_dir_all(run.join("state"))
         .and_then(|()| token.write(&token_path))
         .map_err(|e| refused(format!("{}: {e}", token_path.display())))?;
+    let tls = ServerTls::for_bind(&record.requested, host).map_err(refused)?;
+    let authority = run.join(AUTHORITY_FILE);
+    match &tls {
+        Some(tls) => tls.publish(&authority).map_err(refused)?,
+        None => remove_stale(&authority).map_err(refused)?,
+    }
+    let served_tls = tls.is_some();
     let server = start(
         record.requested,
+        tls,
         token,
         Arc::new(super::routes::Routes::run(run, host, plan)),
     )?;
@@ -116,6 +123,7 @@ pub fn serve_run(
         host: host.to_owned(),
         pid: std::process::id(),
         since: splinter_core::clock::unix_now(),
+        tls: served_tls,
     });
     record.write(run).map_err(refused)?;
     Ok(Some(RunEndpoint {
@@ -125,14 +133,29 @@ pub fn serve_run(
     }))
 }
 
-/// Binds `bind` and answers with `handler` and `token`, within the default
-/// limits.
+/// Removes an authority an earlier, TLS-serving controller published: a
+/// reader of a plaintext endpoint has nothing to trust.
+fn remove_stale(path: &Path) -> Result<(), String> {
+    match std::fs::remove_file(path) {
+        Ok(()) => Ok(()),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(()),
+        Err(e) => Err(format!("{}: {e}", path.display())),
+    }
+}
+
+/// Binds `bind` and answers with `handler` and `token`, over TLS under
+/// `tls` when given, within the default limits.
 ///
 /// # Errors
 /// The address cannot be bound.
-pub fn start(bind: Bind, token: Token, handler: Arc<dyn Handler>) -> Result<Server, Error> {
+pub fn start(
+    bind: Bind,
+    tls: Option<ServerTls>,
+    token: Token,
+    handler: Arc<dyn Handler>,
+) -> Result<Server, Error> {
     let listener = TcpListener::bind(bind.address)
         .map_err(|e| Error::Refused(format!("cannot listen on {}: {e}", bind.address)))?;
-    Server::start(listener, token, handler, Limits::default())
+    Server::start(listener, token, handler, Limits::default(), tls)
         .map_err(|e| Error::Refused(format!("the endpoint on {}: {e}", bind.address)))
 }

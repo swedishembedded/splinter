@@ -31,14 +31,16 @@ pub enum ProjectCommand {
     /// Serve the project read-only over HTTP until interrupted: its status
     /// and every run's stages, trials, traces, progress and events, as the
     /// query verbs print them, behind a bearer token written (`0600`) to
-    /// `project-endpoint.token` in the state root. No route changes
+    /// `project-endpoint.token` in the state root; beyond loopback over TLS
+    /// under an authority made for it, published to
+    /// `project-endpoint.ca.pem` beside the token. No route changes
     /// anything.
     Serve {
         /// The address to listen on (default: a free port on loopback).
         #[arg(long, value_name = "ADDR", default_value = "127.0.0.1:0")]
         listen: std::net::SocketAddr,
-        /// Allow an address beyond loopback: the endpoint speaks no TLS, so
-        /// its token and answers cross the network in the clear.
+        /// Serve beyond loopback in plaintext instead of TLS: its token and
+        /// answers then cross the network in the clear.
         #[arg(long)]
         allow_plaintext: bool,
     },

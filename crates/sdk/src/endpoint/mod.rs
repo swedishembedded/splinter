@@ -20,10 +20,12 @@
 //! [`TOKEN_FILE`]); a reader that can read the file can read the endpoint.
 //! The token is compared in constant time.
 //!
-//! **Bound to loopback** unless another address is given, and to another
-//! address only with plaintext explicitly allowed: the endpoint speaks no
-//! TLS, so beyond loopback its token and answers cross the network in the
-//! clear ([`Bind::check`]).
+//! **Bound to loopback** unless another address is given, and served over
+//! TLS at any other address ([`Bind::tls`]), under an authority made for
+//! the endpoint whose certificate is published beside the token and whose
+//! key is discarded once the endpoint's certificate is issued
+//! ([`ServerTls`]); a reader trusts that authority alone ([`Authority`]).
+//! Plaintext beyond loopback is served only when it is allowed explicitly.
 //!
 //! **Bounded and confined.** The request head, the number of requests at
 //! once and per second are limited ([`Limits`]); a run is named by its
@@ -39,14 +41,20 @@ mod http;
 mod record;
 mod routes;
 mod serve;
+mod tls;
 mod token;
 
 pub use client::{Client, MAX_ANSWER_BYTES};
 pub use http::{decode, encode, serve_until, Answer, Handler, Limits, Request, Server};
-pub use record::{Bind, EndpointRecord, Serving, ENDPOINT_FILE, TOKEN_FILE};
+pub use record::{Bind, EndpointRecord, Serving, AUTHORITY_FILE, ENDPOINT_FILE, TOKEN_FILE};
 pub use routes::{PlanOf, ProjectSnapshot, Routes, RunsOf, API, ROUTES};
 pub use serve::{forget, request, serve_run, start, RunEndpoint, ALLOW_PLAINTEXT_STATUS};
+pub use tls::{Authority, ServerTls};
 pub use token::Token;
 
 /// A project endpoint's bearer token, below the state root (`0600`).
 pub const PROJECT_TOKEN_FILE: &str = "project-endpoint.token";
+
+/// The certificate of the authority a project endpoint serves TLS under,
+/// beside its token below the state root.
+pub const PROJECT_AUTHORITY_FILE: &str = "project-endpoint.ca.pem";

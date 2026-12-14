@@ -8,7 +8,8 @@
 // by sending an email to info@swedishembedded.com.
 
 //! A reader of a status endpoint: one `GET` per request, with the bearer
-//! token, the answer bounded and parsed as JSON.
+//! token, over TLS verified under the endpoint's authority when it serves
+//! TLS, the answer bounded and parsed as JSON.
 
 use std::io::{BufRead, BufReader, Read, Write};
 use std::net::{TcpStream, ToSocketAddrs};
@@ -19,7 +20,8 @@ use serde::de::DeserializeOwned;
 use serde_json::Value;
 
 use super::http::encode;
-use super::record::{EndpointRecord, TOKEN_FILE};
+use super::record::{EndpointRecord, AUTHORITY_FILE, TOKEN_FILE};
+use super::tls::Authority;
 use super::token::Token;
 
 /// The largest answer read.
@@ -33,30 +35,61 @@ const TIMEOUT: Duration = Duration::from_secs(30);
 pub struct Client {
     reach: String,
     token: Token,
+    /// The authority its TLS is verified under; `None`, plaintext.
+    authority: Option<Authority>,
 }
 
 impl Client {
-    /// A reader of the endpoint at `reach` (`host:port`) with `token`.
+    /// A reader of the plaintext endpoint at `reach` (`host:port`) with
+    /// `token`.
     #[must_use]
     pub fn new(reach: &str, token: Token) -> Self {
         Self {
             reach: reach.to_owned(),
             token,
+            authority: None,
+        }
+    }
+
+    /// A reader of the TLS endpoint at `reach` (`host:port`) with `token`,
+    /// trusting `authority` and nothing else.
+    #[must_use]
+    pub fn tls(reach: &str, token: Token, authority: Authority) -> Self {
+        Self {
+            reach: reach.to_owned(),
+            token,
+            authority: Some(authority),
         }
     }
 
     /// A reader of the endpoint the run in `run` records as serving, with
-    /// the token beside it; `None` when no controller serves one.
+    /// the token beside it and, when it serves TLS, trusting the authority
+    /// published beside that; `None` when no controller serves one.
     ///
     /// # Errors
-    /// The record or the token exists but cannot be read.
+    /// The record, the token or the authority of an endpoint that serves
+    /// TLS cannot be read: such an endpoint is never read in plaintext.
     pub fn of_run(run: &Path) -> Result<Option<Self>, String> {
         let Some(serving) = EndpointRecord::read(run)?.and_then(|record| record.serving) else {
             return Ok(None);
         };
         let path = run.join(TOKEN_FILE);
         let token = Token::read(&path).map_err(|e| format!("{}: {e}", path.display()))?;
-        Ok(Some(Self::new(&serving.reach(), token)))
+        Ok(Some(if serving.tls {
+            Self::tls(
+                &serving.reach(),
+                token,
+                Authority::read(&run.join(AUTHORITY_FILE))?,
+            )
+        } else {
+            Self::new(&serving.reach(), token)
+        }))
+    }
+
+    /// Whether it reads over TLS.
+    #[must_use]
+    pub fn is_tls(&self) -> bool {
+        self.authority.is_some()
     }
 
     /// Where it connects.
@@ -85,15 +118,16 @@ impl Client {
     /// As [`Self::get`].
     pub fn get_value(&self, path: &str, query: &[(&str, String)]) -> Result<Value, String> {
         let at = |e: std::io::Error| format!("{}: {e}", self.reach);
-        let address = self
-            .reach
-            .to_socket_addrs()
-            .map_err(at)?
-            .next()
-            .ok_or_else(|| format!("{}: names no address", self.reach))?;
-        let mut stream = TcpStream::connect_timeout(&address, TIMEOUT).map_err(at)?;
-        stream.set_read_timeout(Some(TIMEOUT)).map_err(at)?;
-        stream.set_write_timeout(Some(TIMEOUT)).map_err(at)?;
+        let tcp = self.connect()?;
+        tcp.set_read_timeout(Some(TIMEOUT)).map_err(at)?;
+        tcp.set_write_timeout(Some(TIMEOUT)).map_err(at)?;
+        let mut stream: Box<dyn ReadWrite> = match &self.authority {
+            None => Box::new(tcp),
+            Some(authority) => Box::new(rustls::StreamOwned::new(
+                authority.connect(&self.reach)?,
+                tcp,
+            )),
+        };
         let mut target = path.to_owned();
         for (i, (key, value)) in query.iter().enumerate() {
             target.push(if i == 0 { '?' } else { '&' });
@@ -106,6 +140,7 @@ impl Client {
             self.token.secret()
         )
         .map_err(at)?;
+        stream.flush().map_err(at)?;
         let mut reader = BufReader::new(stream.take(MAX_ANSWER_BYTES + 64 * 1024));
         let mut status_line = String::new();
         reader.read_line(&mut status_line).map_err(at)?;
@@ -146,4 +181,28 @@ impl Client {
             Err(format!("{}{path}: {status}: {why}", self.reach))
         }
     }
+
+    /// A connection to the first of `reach`'s addresses that answers.
+    fn connect(&self) -> Result<TcpStream, String> {
+        let mut last = None;
+        for address in self
+            .reach
+            .to_socket_addrs()
+            .map_err(|e| format!("{}: {e}", self.reach))?
+        {
+            match TcpStream::connect_timeout(&address, TIMEOUT) {
+                Ok(stream) => return Ok(stream),
+                Err(e) => last = Some(e),
+            }
+        }
+        Err(match last {
+            Some(e) => format!("{}: {e}", self.reach),
+            None => format!("{}: names no address", self.reach),
+        })
+    }
 }
+
+/// A connection's byte stream, plain or TLS.
+trait ReadWrite: Read + Write {}
+
+impl<T: Read + Write> ReadWrite for T {}

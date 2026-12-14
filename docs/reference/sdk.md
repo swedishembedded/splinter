@@ -48,7 +48,8 @@ name: a run's database is read only on its controller's host, its plain files an
 
 `splinter_sdk::endpoint` serves those values read-only over HTTP and reads them back: `serve_run` beside a
 controller (`carry_out_served`), `Routes::project` with `serve_until` for a whole project, and `Client` (found
-through a run's record by `Client::of_run`) for a reader; see [Status endpoint](endpoint.md).
+through a run's record by `Client::of_run`, verifying TLS against the authority the run publishes) for a reader;
+`ServerTls` and `Authority` are the two sides of an endpoint's TLS; see [Status endpoint](endpoint.md).
 
 ## What a caller works with
 

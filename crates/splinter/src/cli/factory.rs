@@ -213,13 +213,13 @@ pub struct StatusEndpointArgs {
     /// Serve the run's state over HTTP, read-only and behind a bearer token
     /// written to `state/endpoint.token` in the run, at ADDR (default: a
     /// free port on loopback); recorded in the run, so every later
-    /// controller of it serves it too.
+    /// controller of it serves it too. Beyond loopback it serves TLS under
+    /// an authority made for it, published to `state/endpoint.ca.pem`.
     #[arg(long, value_name = "ADDR", num_args = 0..=1,
         default_missing_value = "127.0.0.1:0")]
     pub serve_status: Option<std::net::SocketAddr>,
-    /// Allow an address beyond loopback for `--serve-status`: the endpoint
-    /// speaks no TLS, so its token and answers cross the network in the
-    /// clear.
+    /// Serve `--serve-status` beyond loopback in plaintext instead of TLS:
+    /// its token and answers then cross the network in the clear.
     #[arg(long, requires = "serve_status")]
     pub allow_plaintext_status: bool,
 }

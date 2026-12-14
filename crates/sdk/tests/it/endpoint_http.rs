@@ -9,8 +9,7 @@
 
 //! The status endpoint's server over a real socket: a request without the
 //! run's token is refused, an oversized or bodied request is refused, a
-//! burst past the rate is refused, nothing but `GET` is answered, and an
-//! address beyond loopback needs plaintext allowed.
+//! burst past the rate is refused, and nothing but `GET` is answered.
 
 #![allow(clippy::unwrap_used)]
 
@@ -20,7 +19,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use serde_json::json;
-use splinter_sdk::endpoint::{Answer, Bind, Client, Handler, Limits, Request, Server, Token};
+use splinter_sdk::endpoint::{Answer, Client, Handler, Limits, Request, Server, Token};
 
 /// Echoes the path and parameters it was asked.
 struct Echo;
@@ -34,7 +33,7 @@ impl Handler for Echo {
 fn server(limits: Limits) -> (Server, Token) {
     let token = Token::generate().unwrap();
     let listener = TcpListener::bind("127.0.0.1:0").unwrap();
-    let server = Server::start(listener, token.clone(), Arc::new(Echo), limits).unwrap();
+    let server = Server::start(listener, token.clone(), Arc::new(Echo), limits, None).unwrap();
     (server, token)
 }
 
@@ -178,17 +177,4 @@ fn a_burst_past_the_rate_is_refused() {
         .filter(|answer| answer.as_ref().is_err_and(|e| e.contains("429")))
         .count();
     assert!(refused >= 6, "{refused} of 10 refused");
-}
-
-#[test]
-fn an_address_beyond_loopback_needs_plaintext_allowed() {
-    let bind = |address: &str, allow_plaintext| Bind {
-        address: address.parse().unwrap(),
-        allow_plaintext,
-    };
-    assert!(bind("127.0.0.1:0", false).check("--allow").is_ok());
-    assert!(bind("[::1]:0", false).check("--allow").is_ok());
-    let refused = bind("0.0.0.0:8080", false).check("--allow").unwrap_err();
-    assert!(refused.contains("--allow"), "{refused}");
-    assert!(bind("0.0.0.0:8080", true).check("--allow").is_ok());
 }

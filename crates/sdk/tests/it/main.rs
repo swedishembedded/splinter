@@ -10,5 +10,6 @@
 mod embedding;
 mod endpoint_http;
 mod endpoint_routes;
+mod endpoint_tls;
 mod machine_settings;
 mod seed;
