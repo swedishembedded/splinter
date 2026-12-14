@@ -15,6 +15,7 @@
 //! file it reads whole is bounded. A paged query interface replaces it by
 //! implementing the same trait.
 
+mod datasets;
 mod project;
 mod stages;
 mod training;
@@ -22,6 +23,7 @@ mod trajectory;
 
 use stages::{named, recipe_name, stage_list};
 
+pub use datasets::{MAX_EXCLUDED, MAX_SEARCHED, RECORD_PAGE};
 pub use project::{job_row, verdict, ProjectServices, SdkServices};
 pub use training::{LOSS, MAX_SERIES};
 
@@ -39,9 +41,9 @@ use splinter_sdk::vocabulary::clock::parse_utc;
 use splinter_sdk::vocabulary::factory::product::TrialResult;
 
 use crate::model::{
-    EventRow, JobRow, Observation, Overview, RunId, RunProgress, RunStatus, RunSummary,
-    RunningStage, Stage, StageCounts, StageProgress, StageState, Step, TrainingCurves, TrialKey,
-    TrialRow,
+    DatasetSummary, EventRow, JobRow, Observation, Overview, RecordPage, RecordsAt, RunId,
+    RunProgress, RunStatus, RunSummary, RunningStage, Stage, StageCounts, StageProgress,
+    StageState, Step, TrainingCurves, TrialKey, TrialRecords, TrialRow,
 };
 use crate::sanitize::clean_line;
 use crate::value::Reading;
@@ -119,6 +121,22 @@ pub trait ProjectSource: Send + Sync {
     /// # Errors
     /// The job records cannot be read, or this project has no state root.
     fn jobs(&self) -> Result<Vec<JobRow>, String>;
+    /// One run's committed datasets: what each admitted and excluded, and
+    /// why.
+    ///
+    /// # Errors
+    /// The run is not the project's, or its records cannot be read.
+    fn datasets(&self, run: &RunId) -> Result<Vec<DatasetSummary>, String>;
+    /// A page of a dataset's records, each with its provenance.
+    ///
+    /// # Errors
+    /// The run is not the project's, or the dataset cannot be read.
+    fn records(&self, at: &RecordsAt) -> Result<RecordPage, String>;
+    /// The records a trial became, in every dataset of its run.
+    ///
+    /// # Errors
+    /// The run is not the project's, or its records cannot be read.
+    fn trial_records(&self, trial: &TrialKey) -> Result<TrialRecords, String>;
 }
 
 /// The run directories of a project.
@@ -494,6 +512,23 @@ impl ProjectSource for RunDirectories {
             held.insert(run.clone(), (mark, observed.clone()));
         }
         Ok(observed)
+    }
+
+    fn datasets(&self, run: &RunId) -> Result<Vec<DatasetSummary>, String> {
+        let dir = self.dir(run)?;
+        let (stages, _) = stage_list(&dir, &self.root)?;
+        Ok(datasets::datasets(&dir, &stages))
+    }
+
+    fn records(&self, at: &RecordsAt) -> Result<RecordPage, String> {
+        let dir = self.dir(&at.run)?;
+        datasets::records(&dir, &at.dataset, at.split, at.offset)
+    }
+
+    fn trial_records(&self, trial: &TrialKey) -> Result<TrialRecords, String> {
+        let dir = self.dir(&trial.run)?;
+        let (stages, _) = stage_list(&dir, &self.root)?;
+        Ok(datasets::trial_records(&dir, &stages, trial))
     }
 
     fn jobs(&self) -> Result<Vec<JobRow>, String> {

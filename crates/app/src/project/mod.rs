@@ -12,6 +12,7 @@
 
 pub mod cells;
 pub mod conversation;
+pub mod datasets;
 pub mod tables;
 pub mod training;
 pub mod views;
@@ -470,6 +471,17 @@ pub fn row_ids(state: &State, model: &Model, pane: Pane) -> Vec<RowId> {
         Pane::Jobs | Pane::Job => model.jobs.value().map_or_else(Vec::new, |jobs| {
             tables::ids(&views::JOBS, jobs, &state.pane(Pane::Jobs))
         }),
+        Pane::Datasets => datasets::datasets(state, model)
+            .and_then(Slot::value)
+            .map_or_else(Vec::new, |all| tables::ids(&datasets::DATASETS, all, &ps)),
+        Pane::Waterfall => datasets::selected(state, model).map_or_else(Vec::new, |d| {
+            tables::ids(&datasets::WATERFALL, &datasets::waterfall(d, &ps), &ps)
+        }),
+        Pane::Records => datasets::page(state, model)
+            .and_then(Slot::value)
+            .map_or_else(Vec::new, |p| {
+                tables::ids(&datasets::RECORDS, &p.records, &ps)
+            }),
     }
 }
 
@@ -531,6 +543,17 @@ pub fn row_text(model: &Model, state: &State, row: &RowId) -> String {
             .jobs
             .value()
             .map_or_else(String::new, |jobs| tables::text_of(&views::JOBS, jobs, row)),
+        RowId::Dataset(_) => datasets::datasets(state, model)
+            .and_then(Slot::value)
+            .map_or_else(String::new, |all| {
+                tables::text_of(&datasets::DATASETS, all, row)
+            }),
+        RowId::Exclusion(text) | RowId::Excluded(text) => text.clone(),
+        RowId::Record(_) => datasets::page(state, model)
+            .and_then(Slot::value)
+            .map_or_else(String::new, |p| {
+                tables::text_of(&datasets::RECORDS, &p.records, row)
+            }),
         RowId::Line(_) => String::new(),
     }
 }

@@ -48,6 +48,7 @@ and lists them disabled with the command that does.
 | `6` | Evaluations | the run's evaluations: candidate, purpose, decision, difference, the interval of the per-task difference and the paired wins and losses; below, both arms' pass rates with their intervals and the candidate's pass rate by task |
 | `7` | Models | the run's candidates (the step selected, the steps run, the passes over the data, the validation loss beside the base's) and releases (what was promoted and why); below, the chain each came from: the training, the dataset and the attempt stages it drew records from |
 | `8` | Jobs | the state root's jobs (`splinter jobs list`): state, attempts, launcher, last change and command; below, the selected job's launch, exit and what happened |
+| `9` | Datasets | the run's datasets (objective, records, excluded); below, the selected one's filtering waterfall, each exclusion reason unfolding into the trials it excluded, and its records by page with the task, pass and supervised messages each came from |
 
 `Enter` opens the selection (a run's stages, a stage's trials, a trial's
 conversation), `Ctrl+o` goes back and `Tab` (`Ctrl+i`) forward; each view
@@ -71,6 +72,15 @@ when the workbench opens and shown with each interval, and `--seed` draws
 them again the same way. An evaluation keeps its arms' trials in its
 product, not in a view the trials table reads; the candidate's pass rate by
 task is listed below it.
+
+## Datasets and where a record came from
+
+`Enter` on an exclusion reason of the waterfall lists the trials it
+excluded, and `Enter` on one shows its task's trials in the attempt stage
+it was recorded in, the slot picked out; `Enter` on a record does the same
+for the trial it was made from. `]` and `[` page through the records, `v`
+switches between training and validation records. A trial's conversation
+names the records it became and which of their messages are supervised.
 
 ## Training curves
 
@@ -127,7 +137,7 @@ moved since. `--no-mouse` leaves the mouse to the terminal.
 
 `:` takes a command: `:sort reward desc`, `:filter passed:yes`, `:search
 vim`, a view's name (`:runs`, `:trials`, `:conversation`, `:events`,
-`:training`, `:overview`, `:evaluations`, `:models`, `:jobs`), `:back`,
+`:training`, `:overview`, `:evaluations`, `:models`, `:jobs`, `:datasets`), `:back`,
 `:forward`, `:raw`, `:axis`, `:help`, `:q`.
 
 ## Terminals

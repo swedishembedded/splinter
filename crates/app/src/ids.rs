@@ -34,11 +34,13 @@ pub enum View {
     Models,
     /// The state root's jobs.
     Jobs,
+    /// One run's datasets: the filtering waterfall and the records.
+    Datasets,
 }
 
 impl View {
     /// Every view, in tab order.
-    pub const ALL: [View; 9] = [
+    pub const ALL: [View; 10] = [
         View::Overview,
         View::Runs,
         View::Trials,
@@ -48,6 +50,7 @@ impl View {
         View::Evaluations,
         View::Models,
         View::Jobs,
+        View::Datasets,
     ];
 
     /// The key that shows it, as its tab is labelled.
@@ -63,6 +66,7 @@ impl View {
             View::Evaluations => '6',
             View::Models => '7',
             View::Jobs => '8',
+            View::Datasets => '9',
         }
     }
 
@@ -79,6 +83,7 @@ impl View {
             View::Evaluations => "Evaluations",
             View::Models => "Models",
             View::Jobs => "Jobs",
+            View::Datasets => "Datasets",
         }
     }
 
@@ -95,6 +100,7 @@ impl View {
             View::Evaluations => "evaluations",
             View::Models => "models",
             View::Jobs => "jobs",
+            View::Datasets => "datasets",
         }
     }
 
@@ -112,6 +118,7 @@ impl View {
             View::Evaluations => &[Pane::Evaluations],
             View::Models => &[Pane::Models],
             View::Jobs => &[Pane::Jobs],
+            View::Datasets => &[Pane::Datasets, Pane::Waterfall, Pane::Records],
         }
     }
 }
@@ -151,6 +158,12 @@ pub enum Pane {
     Jobs,
     /// The selected job in detail.
     Job,
+    /// A run's datasets.
+    Datasets,
+    /// The selected dataset's filtering waterfall.
+    Waterfall,
+    /// A page of the selected dataset's records.
+    Records,
 }
 
 impl Pane {
@@ -174,6 +187,9 @@ impl Pane {
             Pane::Lineage => "Lineage",
             Pane::Jobs => "Jobs",
             Pane::Job => "Job",
+            Pane::Datasets => "Datasets",
+            Pane::Waterfall => "Waterfall",
+            Pane::Records => "Records",
         }
     }
 }
@@ -203,6 +219,14 @@ pub enum RowId {
     Model(String),
     /// A job, by its identity.
     Job(String),
+    /// A dataset stage.
+    Dataset(String),
+    /// An exclusion reason of a dataset.
+    Exclusion(String),
+    /// A trial a dataset excluded: its pass and slot.
+    Excluded(String),
+    /// A dataset's record, by its line.
+    Record(u64),
     /// A line of a pane that holds text, not objects.
     Line(usize),
 }
@@ -224,6 +248,8 @@ pub enum SplitId {
     Models,
     /// Between the jobs and the one in detail.
     Jobs,
+    /// Between the datasets and the selected one's waterfall and records.
+    Datasets,
 }
 
 impl SplitId {
@@ -237,6 +263,7 @@ impl SplitId {
             SplitId::Overview => 400,
             SplitId::Evaluations | SplitId::Models => 500,
             SplitId::Jobs => 650,
+            SplitId::Datasets => 300,
         }
     }
 }

@@ -11,6 +11,7 @@
 //! built it; the reducer only reads it, and [`Model::apply`] is the one way
 //! it changes.
 
+mod datasets;
 mod project;
 
 use std::collections::{BTreeMap, BTreeSet};
@@ -20,6 +21,10 @@ use splinter_sdk::factory::ops::names;
 use crate::history::Tiered;
 use crate::value::{Reading, Slot};
 
+pub use datasets::{
+    DatasetSummary, ExcludedTrial, RecordLink, RecordPage, RecordRow, RecordSplit, RecordsAt,
+    TrialRecords,
+};
 pub use project::{
     Arm, EvaluationRow, Evidence, Finding, JobRow, ModelKind, ModelRow, Observation, Overview,
     RunStatus, RunningStage, Severity, Share, StageProgress, Verdict,
@@ -337,6 +342,12 @@ pub enum Subscription {
     Observation(RunId),
     /// The state root's jobs.
     Jobs,
+    /// One run's datasets.
+    Datasets(RunId),
+    /// A page of a dataset's records.
+    Records(RecordsAt),
+    /// The records one trial became.
+    TrialRecords(TrialKey),
 }
 
 /// What a reader delivers.
@@ -371,6 +382,12 @@ pub enum Update {
     Observation(RunId, Result<Observation, String>),
     /// The state root's jobs.
     Jobs(Result<Vec<JobRow>, String>),
+    /// One run's datasets.
+    Datasets(RunId, Result<Vec<DatasetSummary>, String>),
+    /// A page of a dataset's records.
+    Records(RecordsAt, Result<RecordPage, String>),
+    /// The records one trial became.
+    TrialRecords(TrialKey, Result<TrialRecords, String>),
 }
 
 /// Everything delivered, by what it was delivered for.
@@ -394,6 +411,12 @@ pub struct Model {
     pub observations: BTreeMap<RunId, Slot<Observation>>,
     /// The state root's jobs.
     pub jobs: Slot<Vec<JobRow>>,
+    /// Each run's datasets.
+    pub datasets: BTreeMap<RunId, Slot<Vec<DatasetSummary>>>,
+    /// Pages of datasets' records.
+    pub records: BTreeMap<RecordsAt, Slot<RecordPage>>,
+    /// The records trials became.
+    pub trial_records: BTreeMap<TrialKey, Slot<TrialRecords>>,
 }
 
 impl Model {
@@ -448,6 +471,18 @@ impl Model {
                 self.observations.insert(run, slot.after(result));
             }
             Update::Jobs(result) => self.jobs = std::mem::take(&mut self.jobs).after(result),
+            Update::Datasets(run, result) => {
+                let slot = self.datasets.remove(&run).unwrap_or_default();
+                self.datasets.insert(run, slot.after(result));
+            }
+            Update::Records(at, result) => {
+                let slot = self.records.remove(&at).unwrap_or_default();
+                self.records.insert(at, slot.after(result));
+            }
+            Update::TrialRecords(key, result) => {
+                let slot = self.trial_records.remove(&key).unwrap_or_default();
+                self.trial_records.insert(key, slot.after(result));
+            }
         }
     }
 
@@ -469,6 +504,12 @@ impl Model {
         });
         self.observations
             .retain(|run, _| kept.contains(&Subscription::Observation(run.clone())));
+        self.datasets
+            .retain(|run, _| kept.contains(&Subscription::Datasets(run.clone())));
+        self.records
+            .retain(|at, _| kept.contains(&Subscription::Records(at.clone())));
+        self.trial_records
+            .retain(|key, _| kept.contains(&Subscription::TrialRecords(key.clone())));
     }
 
     /// The curves of the training stage `stage` in `run`, as delivered.

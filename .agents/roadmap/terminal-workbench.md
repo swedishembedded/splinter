@@ -159,6 +159,16 @@ remade only when a run's event trail changes. The demo recipe ends in a
 release (`crates/app/tests/spec/project.rs`, `crates/tui/tests/render.rs`,
 the journey).
 
+Built: **TW-8 datasets and conversation-to-record.** View `9`, on the
+SDK's `query::records` and the dataset description: a run's datasets, the
+filtering waterfall with each exclusion reason unfolding into its excluded
+trials (each opening its task's trials, slot filtered), and records by page
+(`]`/`[`, `v` for the split) with their provenance, a record opening the
+trials it came from; a trial's conversation names the records it became and
+their supervised messages (`crates/app/tests/spec/datasets.rs`). Open from
+it: a supervised message is named by its index in the record, not mapped to
+the trajectory step it renders.
+
 Built: **TW-7 rendering budget.** `crates/tui/tests/budget.rs` reduces and
 draws every view of a synthetic project far larger than a screen (hundreds
 of runs, tens of thousands of trials, thousands of steps and findings, a
@@ -264,11 +274,10 @@ In order; each is usable on its own.
 - **TW-7 (rest).** Screenshots of the demo project for the manual: the
   repository has no mechanism that renders and checks images of a page, so
   one would come with it.
-- **TW-8 Read-only workbench (rest).** The conversation's timeline and
-  which steps became which dataset records and with what supervision, the
-  evaluation arms' trials (read from the product store), datasets
-  (filtering waterfall with each exclusion's records), the state root's
-  releases with their store lineage, compute. Acceptance: from a release, reach the dataset
+- **TW-8 Read-only workbench (rest).** The conversation's timeline with
+  each supervised record message mapped to its step, the evaluation arms'
+  trials (read from the product store), the state root's releases with
+  their store lineage, compute. Acceptance: from a release, reach the dataset
   record, the trace step, the tool call and the grade it came from.
 - **TW-9 Control.** Run (recipe, bindings form generated from the operation
   registry and the raw YAML side by side, validate, plan preview), resume,

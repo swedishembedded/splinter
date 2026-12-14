@@ -8,7 +8,7 @@ use std::time::Instant;
 use super::{focusable, menu, page, NOTICE_FOR};
 use crate::bindings::Cmd;
 use crate::ids::{Pane, RowId, View};
-use crate::model::{Evidence, Model, ModelKind, RunId};
+use crate::model::{Evidence, Model, ModelKind, RecordSplit, RunId};
 use crate::nav::Location;
 use crate::project;
 use crate::state::{Mode, Sort, State, Subject};
@@ -63,6 +63,18 @@ pub(super) fn run(
             state.axis = state.axis.next();
             state.notify(
                 format!("training curves by {}", state.axis.name()),
+                false,
+                now + NOTICE_FOR,
+            );
+        }
+        Cmd::NextPage | Cmd::PrevPage => page_records(state, model, cmd == Cmd::NextPage, now),
+        Cmd::CycleSplit => {
+            state.record_split = match state.record_split {
+                RecordSplit::Train => RecordSplit::Validation,
+                RecordSplit::Validation => RecordSplit::Train,
+            };
+            state.notify(
+                format!("{} records", state.record_split.as_str()),
                 false,
                 now + NOTICE_FOR,
             );
@@ -317,6 +329,46 @@ fn open(state: &mut State, model: &Model, now: Instant) {
                 ),
             }
         }
+        (Pane::Datasets, Some(RowId::Dataset(_))) => state.focus = Pane::Waterfall,
+        (Pane::Waterfall, Some(RowId::Exclusion(reason))) => {
+            let ps = state.pane_mut(Pane::Waterfall);
+            if !ps.expanded.remove(&reason) {
+                ps.expanded.insert(reason);
+            }
+        }
+        (Pane::Waterfall, Some(RowId::Excluded(id))) => {
+            let trial = project::datasets::selected(state, model).and_then(|d| {
+                d.excluded
+                    .iter()
+                    .find(|t| format!("{}/{}", t.pass, t.slot) == id)
+                    .cloned()
+            });
+            if let Some(trial) = trial {
+                show_task_trials(
+                    state,
+                    trial.pass,
+                    &trial.task,
+                    trial.slot.rsplit('/').next(),
+                );
+            }
+        }
+        (Pane::Records, Some(RowId::Record(line))) => {
+            let record = project::datasets::page(state, model)
+                .and_then(Slot::value)
+                .and_then(|p| p.records.iter().find(|r| r.line == line))
+                .cloned();
+            match record.and_then(|r| Some((r.pass?, r.task?, r.slot))) {
+                Some((pass, task, slot)) => {
+                    let index = slot.as_deref().and_then(|s| s.rsplit('/').next());
+                    show_task_trials(state, pass, &task, index);
+                }
+                None => state.notify(
+                    "the dataset recorded no trial for this record",
+                    false,
+                    now + NOTICE_FOR,
+                ),
+            }
+        }
         (Pane::Models, Some(RowId::Model(stage))) => {
             let kind = project::observation(state, model)
                 .and_then(|o| o.models.iter().find(|m| m.stage == stage))
@@ -361,6 +413,42 @@ fn show_trials(state: &mut State, stage: String) {
         ..state.location.clone()
     };
     navigate(state, to);
+}
+
+/// Shows the trials of `pass` filtered to `task` (and the slot `index` when
+/// it is a number), where a record or an exclusion came from.
+fn show_task_trials(state: &mut State, pass: String, task: &str, index: Option<&str>) {
+    show_trials(state, pass);
+    let mut filter = format!("task={task}");
+    if let Some(slot) = index.filter(|i| i.parse::<u32>().is_ok()) {
+        filter.push_str(&format!(" slot={slot}"));
+    }
+    state.pane_mut(Pane::Trials).filter = Some(filter);
+    state.focus = Pane::Trials;
+}
+
+/// Moves the records pane a page on or back.
+fn page_records(state: &mut State, model: &Model, forward: bool, now: Instant) {
+    let Some(at) = project::datasets::records_at(state, model) else {
+        state.notify("no dataset is selected", false, now + NOTICE_FOR);
+        return;
+    };
+    let total = project::datasets::page(state, model)
+        .and_then(Slot::value)
+        .map(|p| p.total);
+    let size = crate::read::RECORD_PAGE;
+    let offset = if forward {
+        match total {
+            Some(total) if at.offset + size < total => at.offset + size,
+            _ => {
+                state.notify("the last page of records", false, now + NOTICE_FOR);
+                return;
+            }
+        }
+    } else {
+        at.offset.saturating_sub(size)
+    };
+    state.record_offsets.insert((at.run, at.dataset), offset);
 }
 
 /// Shows where the evidence of a finding of `run` is.

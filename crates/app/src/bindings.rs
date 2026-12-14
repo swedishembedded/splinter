@@ -53,6 +53,12 @@ pub enum Cmd {
     CycleRaw,
     /// Training: curves by step or by wall clock.
     CycleAxis,
+    /// Records: the next page.
+    NextPage,
+    /// Records: the previous page.
+    PrevPage,
+    /// Records: training or validation.
+    CycleSplit,
     /// Back to the previous location.
     Back,
     /// Forward again.
@@ -188,6 +194,12 @@ pub const BINDINGS: &[Binding] = &[
         "Views",
         "Jobs of the state root",
     ),
+    b(
+        &[Key::ch('9')],
+        Cmd::View(View::Datasets),
+        "Views",
+        "Datasets of the run: the filtering waterfall and the records",
+    ),
     b(&[Key::ch('j')], Cmd::Down, "Move", "Down"),
     b(&[p(KeyCode::Down)], Cmd::Down, "Move", "Down"),
     b(&[Key::ch('k')], Cmd::Up, "Move", "Up"),
@@ -253,6 +265,24 @@ pub const BINDINGS: &[Binding] = &[
         Cmd::CycleAxis,
         "Inspect",
         "Training curves by step or by wall clock",
+    ),
+    b(
+        &[Key::ch(']')],
+        Cmd::NextPage,
+        "Inspect",
+        "Records: the next page",
+    ),
+    b(
+        &[Key::ch('[')],
+        Cmd::PrevPage,
+        "Inspect",
+        "Records: the previous page",
+    ),
+    b(
+        &[Key::ch('v')],
+        Cmd::CycleSplit,
+        "Inspect",
+        "Records: training or validation",
     ),
     h(
         &[Key::ctrl('o')],

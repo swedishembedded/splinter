@@ -309,6 +309,12 @@ pub(super) fn conversation(
             .map_or_else(|| cells::UNKNOWN.to_owned(), |t| t.to_string());
         title.push(Span::raw(format!("{} of {total} steps ", c.steps.len())));
     }
+    if let Some(records) = project::datasets::became(model, key) {
+        title.push(Span::styled(
+            format!("{records} "),
+            theme::tone(Tone::Accent),
+        ));
+    }
     frame.render_widget(block(Line::from(title), focused), rect(area));
     let inner = geometry::rows_area(Pane::Conversation, area);
     let lines = project::conversation_view(state, model);

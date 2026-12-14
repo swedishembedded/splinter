@@ -185,6 +185,34 @@ pub fn panes(view: View, size: (u16, u16), split: impl Fn(SplitId) -> u16) -> Ve
         ),
         View::Models => stacked(body, split(SplitId::Models), Pane::Models, Pane::Lineage),
         View::Jobs => stacked(body, split(SplitId::Jobs), Pane::Jobs, Pane::Job),
+        View::Datasets => {
+            let mut panes = stacked(
+                body,
+                split(SplitId::Datasets),
+                Pane::Datasets,
+                Pane::Waterfall,
+            );
+            // The lower half side by side: the waterfall, then the records.
+            if let Some((_, lower)) = panes.pop() {
+                let left = lower.width * 2 / 5;
+                panes.push((
+                    Pane::Waterfall,
+                    Area {
+                        width: left,
+                        ..lower
+                    },
+                ));
+                panes.push((
+                    Pane::Records,
+                    Area {
+                        x: lower.x + left,
+                        width: lower.width - left,
+                        ..lower
+                    },
+                ));
+            }
+            panes
+        }
     }
 }
 
@@ -222,7 +250,18 @@ pub fn pane_area(
 pub fn has_header(pane: Pane) -> bool {
     matches!(
         pane,
-        Pane::Runs | Pane::Trials | Pane::Events | Pane::Series
+        Pane::Runs
+            | Pane::Trials
+            | Pane::Events
+            | Pane::Series
+            | Pane::Verdicts
+            | Pane::Findings
+            | Pane::Evaluations
+            | Pane::Models
+            | Pane::Jobs
+            | Pane::Datasets
+            | Pane::Waterfall
+            | Pane::Records
     )
 }
 
@@ -267,7 +306,8 @@ pub fn splitter(view: View, size: (u16, u16), split: impl Fn(SplitId) -> u16) ->
         | View::Overview
         | View::Evaluations
         | View::Models
-        | View::Jobs => {
+        | View::Jobs
+        | View::Datasets => {
             let bottom = panes.get(1)?.1;
             Some(Splitter {
                 id: match view {
@@ -276,6 +316,7 @@ pub fn splitter(view: View, size: (u16, u16), split: impl Fn(SplitId) -> u16) ->
                     View::Overview => SplitId::Overview,
                     View::Evaluations => SplitId::Evaluations,
                     View::Models => SplitId::Models,
+                    View::Datasets => SplitId::Datasets,
                     _ => SplitId::Jobs,
                 },
                 axis: Axis::Vertical,

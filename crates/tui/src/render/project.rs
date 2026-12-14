@@ -18,7 +18,7 @@ use splinter_app::ids::Pane;
 use splinter_app::model::Model;
 use splinter_app::project::cells::{self, Cell, Tone};
 use splinter_app::project::tables::{self, Spec};
-use splinter_app::project::{self, views};
+use splinter_app::project::{self, datasets, views};
 use splinter_app::state::State;
 use splinter_app::value::Slot;
 
@@ -310,4 +310,110 @@ pub(super) fn job(frame: &mut Frame<'_>, state: &State, model: &Model, area: Are
         .map(views::job_detail)
         .unwrap_or_default();
     detail(frame, "Job", &lines, area);
+}
+
+pub(super) fn datasets(
+    frame: &mut Frame<'_>,
+    state: &State,
+    model: &Model,
+    area: Area,
+    focused: bool,
+    hits: &mut HitMap,
+) {
+    let slot = datasets::datasets(state, model);
+    let rows = slot.and_then(Slot::value).map_or(&[][..], Vec::as_slice);
+    let run = state.location.run.as_ref().map_or("", |r| r.0.as_str());
+    draw(
+        frame,
+        state,
+        TablePane {
+            spec: &datasets::DATASETS,
+            items: rows,
+            slot,
+            title: &format!("Datasets of {run}"),
+            notes: Vec::new(),
+        },
+        area,
+        focused,
+        hits,
+    );
+}
+
+pub(super) fn waterfall(
+    frame: &mut Frame<'_>,
+    state: &State,
+    model: &Model,
+    area: Area,
+    focused: bool,
+    hits: &mut HitMap,
+) {
+    let chosen = datasets::selected(state, model);
+    let rows = chosen.map_or_else(Vec::new, |d| {
+        datasets::waterfall(d, &state.pane(Pane::Waterfall))
+    });
+    let mut notes = vec![note(
+        "Enter unfolds a reason, then opens a trial".into(),
+        Tone::Dim,
+    )];
+    if let Some(d) = chosen.filter(|d| d.excluded_unread > 0) {
+        notes.push(note(
+            format!("{} more excluded trials not read", d.excluded_unread),
+            Tone::Warn,
+        ));
+    }
+    draw(
+        frame,
+        state,
+        TablePane {
+            spec: &datasets::WATERFALL,
+            items: &rows,
+            slot: datasets::datasets(state, model),
+            title: "Waterfall",
+            notes,
+        },
+        area,
+        focused,
+        hits,
+    );
+}
+
+pub(super) fn records(
+    frame: &mut Frame<'_>,
+    state: &State,
+    model: &Model,
+    area: Area,
+    focused: bool,
+    hits: &mut HitMap,
+) {
+    let slot = datasets::page(state, model);
+    let page = slot.and_then(Slot::value);
+    let rows = page.map_or(&[][..], |p| p.records.as_slice());
+    let mut notes = Vec::new();
+    if let Some(p) = page {
+        let last = p.offset + p.records.len() as u64;
+        notes.push(note(
+            format!(
+                "{} {}-{} of {} ([ ] page, v split)",
+                state.record_split.as_str(),
+                p.offset,
+                last,
+                p.total
+            ),
+            Tone::Dim,
+        ));
+    }
+    draw(
+        frame,
+        state,
+        TablePane {
+            spec: &datasets::RECORDS,
+            items: rows,
+            slot,
+            title: "Records",
+            notes,
+        },
+        area,
+        focused,
+        hits,
+    );
 }

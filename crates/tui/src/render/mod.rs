@@ -67,6 +67,9 @@ pub fn render(frame: &mut Frame<'_>, state: &State, model: &Model, hits: &mut Hi
             Pane::Lineage => project::lineage(frame, state, model, area),
             Pane::Jobs => project::jobs(frame, state, model, area, focused, hits),
             Pane::Job => project::job(frame, state, model, area),
+            Pane::Datasets => project::datasets(frame, state, model, area, focused, hits),
+            Pane::Waterfall => project::waterfall(frame, state, model, area, focused, hits),
+            Pane::Records => project::records(frame, state, model, area, focused, hits),
         }
     }
     if let Some(splitter) = geometry::splitter(state.view(), size, split) {

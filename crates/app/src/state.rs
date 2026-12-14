@@ -18,7 +18,7 @@ use crate::history::XAxis;
 use crate::ids::{ColumnId, Pane, RowId, SplitId, View};
 use crate::input::Key;
 use crate::menu::Menu;
-use crate::model::{RunId, TrialKey};
+use crate::model::{RecordSplit, RunId, TrialKey};
 use crate::nav::{History, Location};
 
 /// What the keyboard is doing.
@@ -169,6 +169,10 @@ pub struct State {
     pub raw: RawMode,
     /// What the training view's x axis is.
     pub axis: XAxis,
+    /// Which records of a dataset are shown.
+    pub record_split: RecordSplit,
+    /// The offset of the page of records shown, per dataset.
+    pub record_offsets: BTreeMap<(RunId, String), u64>,
     /// The status bar's message.
     pub notice: Option<Notice>,
     /// The last search.
@@ -196,6 +200,8 @@ impl State {
             size: (80, 24),
             raw: RawMode::Chat,
             axis: XAxis::Step,
+            record_split: RecordSplit::Train,
+            record_offsets: BTreeMap::new(),
             notice: None,
             search: None,
             subscriptions: BTreeSet::new(),
@@ -218,9 +224,17 @@ impl State {
             Pane::Runs | Pane::Verdicts | Pane::Findings | Pane::Jobs | Pane::Job => {
                 Subject::Project
             }
-            Pane::Evaluations | Pane::Evaluation | Pane::Models | Pane::Lineage => {
-                loc.run.clone().map_or(Subject::Nothing, Subject::Run)
-            }
+            Pane::Evaluations
+            | Pane::Evaluation
+            | Pane::Models
+            | Pane::Lineage
+            | Pane::Datasets => loc.run.clone().map_or(Subject::Nothing, Subject::Run),
+            // The selected dataset's: each keeps its own unfolded reasons
+            // and scroll.
+            Pane::Waterfall | Pane::Records => match (&loc.run, self.dataset_selected()) {
+                (Some(run), Some(stage)) => Subject::Stage(run.clone(), stage),
+                _ => Subject::Nothing,
+            },
             Pane::Stages | Pane::Events => loc.run.clone().map_or(Subject::Nothing, Subject::Run),
             Pane::Trials | Pane::Preview => match (&loc.run, &loc.stage) {
                 (Some(run), Some(stage)) => Subject::Stage(run.clone(), stage.clone()),
@@ -231,6 +245,20 @@ impl State {
                 (Some(run), Some(stage)) => Subject::Training(run.clone(), stage.clone()),
                 _ => Subject::Nothing,
             },
+        }
+    }
+
+    /// The dataset selected in the datasets table of the run in focus.
+    fn dataset_selected(&self) -> Option<String> {
+        let run = self.location.run.clone()?;
+        match self
+            .panes
+            .get(&(Pane::Datasets, Subject::Run(run)))?
+            .selected
+            .as_ref()?
+        {
+            RowId::Dataset(stage) => Some(stage.clone()),
+            _ => None,
         }
     }
 

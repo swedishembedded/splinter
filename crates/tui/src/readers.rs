@@ -198,6 +198,11 @@ fn read(
                 Update::Observation(run.clone(), source.observation(run))
             }
             Subscription::Jobs => Update::Jobs(source.jobs()),
+            Subscription::Datasets(run) => Update::Datasets(run.clone(), source.datasets(run)),
+            Subscription::Records(at) => Update::Records(at.clone(), source.records(at)),
+            Subscription::TrialRecords(key) => {
+                Update::TrialRecords(key.clone(), source.trial_records(key))
+            }
             Subscription::Conversation(_) => return,
         };
         if last.as_ref() != Some(&update) {

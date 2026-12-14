@@ -75,6 +75,15 @@ fn model() -> &'static Model {
         }
         model.apply(Update::Overview(source.overview()));
         model.apply(Update::Jobs(source.jobs()));
+        let vim = RunId(demo::RUN.into());
+        model.apply(Update::Datasets(vim.clone(), source.datasets(&vim)));
+        let at = splinter_app::model::RecordsAt {
+            run: vim,
+            dataset: "sft".into(),
+            split: splinter_app::model::RecordSplit::Train,
+            offset: 0,
+        };
+        model.apply(Update::Records(at.clone(), source.records(&at)));
         model.apply(Update::Runs(Ok(runs)));
         model
     })
@@ -422,4 +431,21 @@ fn the_overview_shows_verdicts_and_findings_and_a_finding_opens_its_evidence() {
     // No job ran in the demo: the jobs view says none.
     s.keys(&[Key::ch('8')]);
     assert!(s.text().contains("Jobs (0)"), "{}", s.text());
+
+    // The dataset, its waterfall and its records, each table's header drawn
+    // above its rows.
+    s.keys(&[Key::ch('9')]);
+    let text = s.text();
+    assert!(
+        text.contains("Datasets of runs/vim") && text.contains("objective"),
+        "{text}"
+    );
+    assert!(
+        text.contains("Waterfall") && text.contains("raw_trials"),
+        "{text}"
+    );
+    assert!(
+        text.contains("Records") && text.contains("supervised"),
+        "{text}"
+    );
 }

@@ -65,7 +65,7 @@ pub fn reduce(
         }
     }
     settle(state, model);
-    let wanted = subscriptions(state);
+    let wanted = subscriptions(state, model);
     if wanted != state.subscriptions {
         state.subscriptions = wanted.clone();
         effects.push(Effect::Subscribe(wanted));
@@ -74,7 +74,7 @@ pub fn reduce(
 
 /// The reads the views on screen need.
 #[must_use]
-pub fn subscriptions(state: &State) -> BTreeSet<Subscription> {
+pub fn subscriptions(state: &State, model: &Model) -> BTreeSet<Subscription> {
     let loc = &state.location;
     let mut wanted = BTreeSet::from([Subscription::Runs]);
     match loc.view {
@@ -87,6 +87,11 @@ pub fn subscriptions(state: &State) -> BTreeSet<Subscription> {
         View::Evaluations | View::Models => {
             if let Some(run) = &loc.run {
                 wanted.insert(Subscription::Observation(run.clone()));
+            }
+        }
+        View::Datasets => {
+            if let Some(run) = &loc.run {
+                wanted.insert(Subscription::Datasets(run.clone()));
             }
         }
         _ => {}
@@ -109,7 +114,11 @@ pub fn subscriptions(state: &State) -> BTreeSet<Subscription> {
             }
         }
     }
+    if let (View::Datasets, Some(at)) = (loc.view, project::datasets::records_at(state, model)) {
+        wanted.insert(Subscription::Records(at));
+    }
     if let (View::Conversation, Some(trial)) = (loc.view, &loc.trial) {
+        wanted.insert(Subscription::TrialRecords(trial.clone()));
         wanted.insert(Subscription::Conversation(trial.clone()));
         wanted.insert(Subscription::Trials(trial.run.clone(), trial.stage.clone()));
     }

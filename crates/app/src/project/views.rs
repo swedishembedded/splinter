@@ -420,6 +420,9 @@ pub fn columns(pane: Pane) -> Option<&'static [Column]> {
         Pane::Evaluations => EVALUATIONS.columns,
         Pane::Models => MODELS.columns,
         Pane::Jobs => JOBS.columns,
+        Pane::Datasets => super::datasets::DATASETS.columns,
+        Pane::Waterfall => super::datasets::WATERFALL.columns,
+        Pane::Records => super::datasets::RECORDS.columns,
         _ => return None,
     })
 }
@@ -433,6 +436,9 @@ pub fn fields(pane: Pane) -> Option<&'static [Field]> {
         Pane::Evaluations => EVALUATIONS.fields,
         Pane::Models => MODELS.fields,
         Pane::Jobs => JOBS.fields,
+        Pane::Datasets => super::datasets::DATASETS.fields,
+        Pane::Waterfall => super::datasets::WATERFALL.fields,
+        Pane::Records => super::datasets::RECORDS.fields,
         _ => return None,
     })
 }
