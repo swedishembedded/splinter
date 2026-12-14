@@ -334,12 +334,17 @@ identities (`crates/splinter/tests/it/workbench_control.rs`), the
 replicate (`crates/splinter/tests/it/project_cli.rs`) and a pseudo-terminal
 journey: a new run on the demo project's teacher recipe, watched running,
 cancelled on a yes, resumed (`crates/splinter/tests/it/tui_journey.rs`).
+A run read through its status endpoint says which stages are sealed and
+interactive: `query stages` rows carry both (`query::is_sealed`,
+`query::interactive_stages`, the one derivation the file reader uses too),
+the endpoint refuses a sealed stage's trials, trial and progress with `403`,
+and the file readers refuse them as well, so a refused read is never
+answered from the files (`crates/sdk/tests/it/endpoint_routes.rs`,
+`crates/app/tests/spec/remote.rs`, enablement compared on both reads).
 
 Open from it: playing is specified by the reducer and the event loop's
 hand-over, not driven end to end (the demo has no interactive stage on a
-worker that plays); a run read through its status endpoint does not say
-which stages are interactive or sealed, so play is disabled there and a
-sealed stage read that way is not told apart; the decisions in the review
+worker that plays); the decisions in the review
 file are written, not shown back in a view; the bindings document is
 edited with a minimal editor (no undo, no selection).
 

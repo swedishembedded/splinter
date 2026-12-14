@@ -60,13 +60,15 @@ at once is closed without an answer.
 Every route is under `/v1`; `GET /v1` answers `{"api": "splinter.endpoint/v1", "scope": "run" | "project",
 "routes": [...]}`. A project's run is named by `run=`, its path relative to the project directory exactly as
 `GET /v1/project` lists it, and looked up among the project's runs, never opened as a path; a run endpoint takes
-no `run` (or `run=.`). Stage keys and trace paths are confined to the run by the queries themselves.
+no `run` (or `run=.`). Stage keys and trace paths are confined to the run by the queries themselves, and a
+sealed stage (a protected evaluation, or a stage under one) is refused with `403` by every route that reads its
+items (`trials`, `trial`, `progress`).
 
 | Route | Parameters | Answers |
 |---|---|---|
 | `/v1/project` | | the project as `splinter project status --json` (a project endpoint only) |
 | `/v1/run` | `run` | the run's summary, one entry of `query runs` |
-| `/v1/run/stages` | `run` | its stages, as `query stages` |
+| `/v1/run/stages` | `run` | its stages, as `query stages`, each saying whether it is `sealed` and `interactive` |
 | `/v1/run/trials` | `run`, `stage`, `filter`, `page`, `page_size` | an attempt stage's trials by page, as `query trials` |
 | `/v1/run/trial` | `run`, `stage`, `slot`, `attempt`, `page`, `page_size` | one trial with its trace's steps, as `query trial` |
 | `/v1/run/progress` | `run`, `stage`, `page`, `page_size` | a training stage's progress with its checkpoints and selected step, as `query progress` |

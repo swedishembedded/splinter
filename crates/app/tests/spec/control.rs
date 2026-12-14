@@ -245,6 +245,25 @@ fn on_trials(sealed: bool, interactive: bool, verdict: Verdict) -> Session {
     s
 }
 
+/// Whether each review and play action is enabled, and why not, on a trial
+/// of a stage `sealed` and `interactive` as given, in a run that is
+/// complete.
+pub fn trial_actions(sealed: bool, interactive: bool) -> Vec<(MenuAction, Option<String>)> {
+    let mut s = on_trials(sealed, interactive, Verdict::Complete);
+    let menu = open_menu(&mut s);
+    [
+        MenuAction::Approve,
+        MenuAction::Reject,
+        MenuAction::Note,
+        MenuAction::ApproveTask,
+        MenuAction::RejectTask,
+        MenuAction::Play,
+    ]
+    .into_iter()
+    .map(|action| (action, why(&menu, action)))
+    .collect()
+}
+
 #[test]
 fn a_sealed_stage_is_neither_reviewed_nor_played_and_only_an_interactive_one_is_played() {
     let mut s = on_trials(true, true, Verdict::Complete);

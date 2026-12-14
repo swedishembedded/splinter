@@ -361,10 +361,8 @@ fn stage(row: StageRow) -> Stage {
         }),
         error: row.error.map(|e| clean_line(&e)),
         has_trials,
-        // What the endpoint serves does not say; a session is played and a
-        // sealed stage is told apart on the controller's host.
-        interactive: false,
-        sealed: false,
+        interactive: row.interactive,
+        sealed: row.sealed,
         slots: row
             .slots
             .into_iter()

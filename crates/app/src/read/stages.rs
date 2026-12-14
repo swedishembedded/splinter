@@ -47,12 +47,10 @@ fn manifest(dir: &Path) -> Option<RunManifest> {
     serde_json::from_slice(&bytes).ok()
 }
 
-/// One stage of the recipe: its id, its operation and whether a person
-/// plays it (`with: { interactive: true }`).
+/// One stage of the recipe: its id and its operation.
 struct Planned {
     id: String,
     uses: String,
-    interactive: bool,
 }
 
 /// The recipe's stages in order.
@@ -75,15 +73,9 @@ fn planned(dir: &Path) -> Vec<Planned> {
                         .get("uses")
                         .and_then(serde_yaml::Value::as_str)
                         .unwrap_or("");
-                    let interactive = s
-                        .get("with")
-                        .and_then(|w| w.get("interactive"))
-                        .and_then(serde_yaml::Value::as_bool)
-                        .unwrap_or(false);
                     Some(Planned {
                         id: id.to_owned(),
                         uses: uses.to_owned(),
-                        interactive,
                     })
                 })
                 .collect()
@@ -112,7 +104,8 @@ pub(super) fn stage_list(
         .iter()
         .map(|p| (p.id.as_str(), p.uses.as_str()))
         .collect();
-    let interactive = |key: &str| plan.iter().any(|p| p.id == key && p.interactive);
+    let played = query::interactive_stages(dir, None);
+    let interactive = |key: &str| played.contains(key);
     let mut stages: Vec<Stage> = status
         .into_iter()
         .map(|s| {
@@ -186,18 +179,13 @@ pub(super) fn stage_list(
             }
         }
     }
-    for Planned {
-        id,
-        uses,
-        interactive,
-    } in &plan
-    {
+    for Planned { id, uses } in &plan {
         if !stages.iter().any(|s| &s.key == id) {
             stages.push(Stage {
                 key: clean_line(id),
                 operation: (!uses.is_empty()).then(|| clean_line(uses)),
-                interactive: *interactive,
-                sealed: false,
+                interactive: interactive(id),
+                sealed: query::is_sealed(dir, id),
                 state: StageState::Waiting,
                 origin: Origin::None,
                 product: None,

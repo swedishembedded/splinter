@@ -122,7 +122,10 @@ command that takes it.
 | Play | a trial of an interactive stage | the terminal handed to `splinter play RUN --stage STAGE --task TASK --no-run`, taken back when the session ends, then the run resumed as a detached job |
 
 A sealed stage (a protected evaluation) is neither reviewed nor played, and
-a session is played only while no controller holds the run. A review line
+a session is played only while no controller holds the run. A run read
+through its status endpoint says which stages are sealed and which are
+interactive as its files do, and a sealed stage's trials are refused by the
+endpoint itself. A review line
 is the one `splinter view --reviews` writes; its target names what it is
 about: `trial:STAGE:TASK#SLOT.ATTEMPT`, `task:TASK` or
 `record:DATASET:SPLIT:LINE`, and the reviewer is the machine's name.

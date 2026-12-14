@@ -74,7 +74,7 @@ pub use arms::{arm_trial, arm_trials, ArmSide, ArmTrials};
 pub use events::{events, Event, Events};
 pub use records::{records, Record, RecordProvenance, Split};
 pub use runs::{runs, Lease, RunSummary, StageCounts, MAX_RUN_DEPTH};
-pub use stages::{stages, StageOrigin, StageRow};
+pub use stages::{interactive_stages, stages, StageOrigin, StageRow};
 pub use trace::{Trace, TraceStep, TraceToolCall, TraceUsage, MAX_TRACE_BYTES};
 pub use trials::{trial, trials, FilterError, TrialDetail, TrialFilter, TrialRow};
 

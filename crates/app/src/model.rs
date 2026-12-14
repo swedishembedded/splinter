@@ -144,6 +144,10 @@ pub enum Origin {
     Unknown,
 }
 
+/// Why a protected evaluation's items are refused, wherever they are asked
+/// for.
+pub const SEALED: &str = "sealed exam material: only its signed aggregate is read, never an item";
+
 /// One stage of a run.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Stage {

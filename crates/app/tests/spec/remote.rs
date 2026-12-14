@@ -271,3 +271,88 @@ fn a_run_whose_endpoint_stopped_answering_is_listed_from_its_files() {
         Reading::Measured(ReadSource::Endpoint(address.to_string()))
     );
 }
+
+/// Each stage's key with whether it is sealed and whether it is interactive.
+fn flags(stages: &[splinter_app::model::Stage]) -> Vec<(String, bool, bool)> {
+    let mut flags: Vec<_> = stages
+        .iter()
+        .map(|s| (s.key.clone(), s.sealed, s.interactive))
+        .collect();
+    flags.sort();
+    flags
+}
+
+#[test]
+fn a_run_read_through_its_endpoint_says_which_stages_are_sealed_and_interactive() {
+    use splinter_app::model::ReadSource;
+    use splinter_app::value::Reading;
+    use splinter_sdk::endpoint::Client;
+
+    let dir = tempfile::tempdir().unwrap();
+    let project = demo::build(dir.path()).unwrap();
+    let run = project.root.join(demo::RUN);
+    let id = splinter_app::model::RunId(demo::RUN.to_owned());
+    // Its teacher pass played by people, and its evaluation protected.
+    let recipe = run.join("recipe.yaml");
+    let text = std::fs::read_to_string(&recipe).unwrap();
+    let played = text.replace("model: teacher,", "model: teacher, interactive: true,");
+    assert_ne!(played, text);
+    std::fs::write(&recipe, played).unwrap();
+    let result = run.join("eval-lora-r8/result.json");
+    let mut evaluation: serde_json::Value =
+        serde_json::from_slice(&std::fs::read(&result).unwrap()).unwrap();
+    evaluation["protected"] = true.into();
+    std::fs::write(&result, evaluation.to_string()).unwrap();
+
+    let local = RunDirectories::discover(&project.root).on_host("reader-host");
+    let from_files = local.stages(&id).unwrap();
+    let _served = serve_run(&run, "controller-host", None, Some(Bind::loopback()))
+        .unwrap()
+        .expect("asked, so served");
+    let remote = RunDirectories::discover(&project.root).on_host("reader-host");
+    let listed = remote
+        .runs()
+        .unwrap()
+        .into_iter()
+        .find(|r| r.id == id)
+        .unwrap();
+    assert!(matches!(
+        listed.source,
+        Reading::Measured(ReadSource::Endpoint(_))
+    ));
+    let through = remote.stages(&id).unwrap();
+    assert_eq!(flags(&through), flags(&from_files));
+    let sealed: Vec<_> = through
+        .iter()
+        .filter(|s| s.sealed)
+        .map(|s| s.key.as_str())
+        .collect();
+    assert!(sealed.contains(&"eval-lora-r8"), "{sealed:?}");
+    let arm = sealed
+        .iter()
+        .find(|k| k.starts_with("eval-lora-r8/"))
+        .expect("an arm sealed with its evaluation");
+    assert!(through.iter().any(|s| s.key == "remote" && s.interactive));
+    assert!(through.iter().all(|s| s.key == "remote" || !s.interactive));
+
+    // The endpoint itself refuses the sealed arm's items, and the reader
+    // does not read them from the files instead.
+    let client = Client::of_run(&run).unwrap().unwrap();
+    let refused = client
+        .get_value("/v1/run/trials", &[("stage", (*arm).to_owned())])
+        .unwrap_err();
+    assert!(refused.contains(": 403:"), "{refused}");
+    let read = remote.trials(&id, arm).unwrap_err();
+    assert!(read.contains("sealed"), "{read}");
+    let read = local.trials(&id, arm).unwrap_err();
+    assert!(read.contains("sealed"), "{read}");
+
+    // The workbench enables a trial's actions alike on both reads.
+    for key in ["remote", *arm] {
+        let of = |stages: &[splinter_app::model::Stage]| {
+            let s = stages.iter().find(|s| s.key == key).unwrap();
+            crate::control::trial_actions(s.sealed, s.interactive)
+        };
+        assert_eq!(of(&through), of(&from_files), "{key}");
+    }
+}

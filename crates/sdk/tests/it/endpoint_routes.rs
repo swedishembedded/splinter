@@ -111,3 +111,39 @@ fn a_path_out_of_the_run_or_the_project_is_refused() {
     }
     assert_eq!(ask(&routes, "/v1/run/events", &[]).status, 400);
 }
+
+#[test]
+fn a_sealed_stage_is_refused_over_http_on_every_route_that_reads_its_items() {
+    let dir = tempfile::tempdir().unwrap();
+    a_run(dir.path());
+    // A protected evaluation, with an arm's trials and progress under it.
+    let arm = dir.path().join("exam/_arms/candidate");
+    std::fs::create_dir_all(&arm).unwrap();
+    std::fs::write(
+        dir.path().join("exam/result.json"),
+        serde_json::json!({"schema": splinter_sdk::vocabulary::factory::product::EVAL_SCHEMA, "protected": true})
+            .to_string(),
+    )
+    .unwrap();
+    std::fs::write(arm.join("trials.jsonl"), "").unwrap();
+    std::fs::write(arm.join("progress.jsonl"), "{\"step\":1,\"loss\":0.5}\n").unwrap();
+    let _served = serve_run(dir.path(), "host", None, Some(Bind::loopback()))
+        .unwrap()
+        .expect("asked, so served");
+    let client = Client::of_run(dir.path()).unwrap().unwrap();
+    for stage in ["exam", "exam/_arms/candidate"] {
+        for (route, extra) in [
+            ("/v1/run/trials", vec![]),
+            ("/v1/run/trial", vec![("slot", "p/t/0".to_owned())]),
+            ("/v1/run/progress", vec![]),
+        ] {
+            let mut query = vec![("stage", stage.to_owned())];
+            query.extend(extra);
+            let refused = client.get_value(route, &query).unwrap_err();
+            assert!(
+                refused.contains(": 403:") && refused.contains("sealed"),
+                "{route} {stage}: {refused}"
+            );
+        }
+    }
+}

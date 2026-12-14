@@ -39,6 +39,7 @@ use splinter_sdk::endpoint::Client;
 use splinter_sdk::factory::run;
 use splinter_sdk::factory::view;
 use splinter_sdk::project::{discover, Project};
+use splinter_sdk::query;
 use splinter_sdk::store::factory::runstate::EVENTS_FILE;
 use splinter_sdk::vocabulary::clock::parse_utc;
 use splinter_sdk::vocabulary::factory::product::TrialResult;
@@ -307,11 +308,15 @@ impl RunDirectories {
             .ok_or_else(|| format!("{} is not a run of this project", clean_line(&run.0)))
     }
 
-    /// The view of `stage` in `run`, which must be a plain relative path.
+    /// The view of `stage` in `run`, which must be a plain relative path
+    /// and not sealed: a protected evaluation's items are never read.
     fn stage_dir(&self, run: &RunId, stage: &str) -> Result<PathBuf, String> {
         let dir = self.dir(run)?;
         let relative =
             confined(stage).ok_or_else(|| format!("{}: not a stage key", clean_line(stage)))?;
+        if query::is_sealed(&dir, stage) {
+            return Err(format!("{}: {}", clean_line(stage), crate::model::SEALED));
+        }
         Ok(dir.join(relative))
     }
 
@@ -485,6 +490,8 @@ impl ProjectSource for RunDirectories {
         if let Some(Ok(curves)) = self.endpoint_of(run).map(|r| r.training(run, stage)) {
             return Ok(curves);
         }
+        // Refused when sealed, as every read of a stage's items is.
+        self.stage_dir(run, stage)?;
         let dir = self.dir(run)?;
         let key = (run.clone(), stage.to_owned());
         let now = self

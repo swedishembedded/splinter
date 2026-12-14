@@ -75,6 +75,14 @@ pub struct StageRow {
     pub error: Option<String>,
     /// Its rollout slots by state, for an attempt stage or evaluation arm.
     pub slots: BTreeMap<String, u64>,
+    /// Whether it, or a stage it is nested under, is a protected
+    /// evaluation ([`super::is_sealed`]): no verb reads its items.
+    #[serde(default)]
+    pub sealed: bool,
+    /// Whether people play it (`interactive: true`): an attempt stage
+    /// `splinter play` records sessions of, never run unattended.
+    #[serde(default)]
+    pub interactive: bool,
 }
 
 /// When each stage identity last started and ended, by the event log.
@@ -144,6 +152,7 @@ pub fn stages(run: &Path, host: &str, plan: Option<&Plan>) -> Result<Vec<StageRo
                 .collect()
         })
         .unwrap_or_default();
+    let played = interactive_stages(run, plan);
     let mut rows = Vec::new();
     let (_, snapshot) = crate::run::snapshot_of(run, host, splinter_core::clock::unix_now())
         .map_err(|e| QueryError::read(run, e))?;
@@ -167,16 +176,49 @@ pub fn stages(run: &Path, host: &str, plan: Option<&Plan>) -> Result<Vec<StageRo
             product: record.product.as_ref().map(ToString::to_string),
             error: record.error.clone(),
             slots: stage.slots,
+            sealed: super::is_sealed(run, &record.name),
+            interactive: played.contains(&record.name),
         });
     }
     let begun: BTreeSet<String> = rows.iter().map(|r| r.key.clone()).collect();
     for (key, operation) in graph_stages(run, plan) {
         let prefix = format!("{key}/");
         if !begun.contains(&key) && !begun.iter().any(|k| k.starts_with(&prefix)) {
-            rows.push(planned_row(key, operation));
+            let mut row = planned_row(key, operation);
+            row.sealed = super::is_sealed(run, &row.key);
+            row.interactive = played.contains(&row.key);
+            rows.push(row);
         }
     }
     Ok(rows)
+}
+
+/// The keys of the stages of the run `run` that people play (`interactive:
+/// true`): the plan's stages so marked, or the recipe's when there is no
+/// plan (the recipe does not resolve here).
+#[must_use]
+pub fn interactive_stages(run: &Path, plan: Option<&Plan>) -> BTreeSet<String> {
+    let marked = |params: &Value| params.get("interactive") == Some(&Value::Bool(true));
+    if let Some(plan) = plan {
+        return plan
+            .stages
+            .iter()
+            .filter(|s| marked(&s.params))
+            .map(|s| s.key.clone())
+            .collect();
+    }
+    std::fs::read_to_string(run.join(crate::run::RECIPE_FILE))
+        .ok()
+        .and_then(|text| crate::graph::parse(&text).ok())
+        .map(|recipe| {
+            recipe
+                .stages
+                .into_iter()
+                .filter(|s| marked(&s.params))
+                .map(|s| s.id)
+                .collect()
+        })
+        .unwrap_or_default()
 }
 
 /// The `(key, operation)` of every stage the run's graph names, begun or not:
@@ -208,6 +250,8 @@ fn planned_row(key: String, operation: String) -> StageRow {
         product: None,
         error: None,
         slots: BTreeMap::new(),
+        sealed: false,
+        interactive: false,
     }
 }
 

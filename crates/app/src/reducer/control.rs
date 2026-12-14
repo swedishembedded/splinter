@@ -15,14 +15,10 @@ use crate::control::{Outcome, Request};
 use crate::form::{Purpose, RunForm};
 use crate::ids::{Pane, RowId, View};
 use crate::menu::{MenuAction, MenuItem};
-use crate::model::{RunId, RunProgress, Stage, Verdict};
+use crate::model::{RunId, RunProgress, Stage, Verdict, SEALED};
 use crate::state::{Confirm, Mode, Note, Report, State};
 use crate::value::Slot;
 use crate::{Effect, Model};
-
-/// What a protected evaluation's material is refused with.
-pub(super) const SEALED: &str =
-    "sealed exam material: only its signed aggregate is read, never an item";
 
 /// An action that changes the project, with the command that performs it.
 pub(super) fn item(
