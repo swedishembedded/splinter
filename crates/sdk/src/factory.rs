@@ -41,7 +41,7 @@ pub use splinter_factory::{
 
 mod carry_out;
 
-pub use carry_out::{carry_out, prepare};
+pub use carry_out::{carry_out, carry_out_served, prepare};
 
 /// The models a run's computed stages call in process: each binding's
 /// endpoint and model, with the credential its connection names read from

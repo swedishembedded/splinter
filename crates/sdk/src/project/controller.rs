@@ -23,6 +23,7 @@ use splinter_factory::resolve::Resolved;
 use splinter_sandbox::job::Launch;
 use splinter_store::jobs::JobRecord;
 
+use crate::endpoint::Bind;
 use crate::jobs::{JobSubmission, Jobs};
 use crate::{Config, Error};
 
@@ -138,7 +139,8 @@ pub struct Detached {
 /// changed recipe, a missing trainer or a live controller is refused here.
 /// A controller job of the run that is live already is returned and nothing
 /// starts; the job of the same specification whose controller ended is
-/// launched again as its next attempt.
+/// launched again as its next attempt. `endpoint`, when given, is recorded
+/// in the run for its controllers to serve ([`crate::endpoint::request`]).
 ///
 /// # Errors
 /// The run is refused, or the job cannot be submitted.
@@ -148,6 +150,7 @@ pub fn detach(
     controller: &ControllerCommand,
     resolved: &Resolved,
     dir: &Path,
+    endpoint: Option<Bind>,
 ) -> Result<Detached, Error> {
     if let Some(live) = live_controller(jobs, dir)? {
         return Ok(Detached {
@@ -157,6 +160,9 @@ pub fn detach(
         });
     }
     crate::factory::prepare(config, resolved, dir)?;
+    if let Some(bind) = endpoint {
+        crate::endpoint::request(dir, bind)?;
+    }
     let run = canonical(dir)?;
     let submitted = start(jobs, &controller.spec(&run))?;
     Ok(Detached {

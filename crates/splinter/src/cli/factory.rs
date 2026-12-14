@@ -202,6 +202,38 @@ pub struct RunArgs {
     /// `splinter project recover` restarts it if it dies.
     #[arg(long)]
     pub detach: bool,
+    /// Its status endpoint.
+    #[command(flatten)]
+    pub status: StatusEndpointArgs,
+}
+
+/// A run's read-only status endpoint, served by its controller.
+#[derive(Debug, Args)]
+pub struct StatusEndpointArgs {
+    /// Serve the run's state over HTTP, read-only and behind a bearer token
+    /// written to `state/endpoint.token` in the run, at ADDR (default: a
+    /// free port on loopback); recorded in the run, so every later
+    /// controller of it serves it too.
+    #[arg(long, value_name = "ADDR", num_args = 0..=1,
+        default_missing_value = "127.0.0.1:0")]
+    pub serve_status: Option<std::net::SocketAddr>,
+    /// Allow an address beyond loopback for `--serve-status`: the endpoint
+    /// speaks no TLS, so its token and answers cross the network in the
+    /// clear.
+    #[arg(long, requires = "serve_status")]
+    pub allow_plaintext_status: bool,
+}
+
+impl StatusEndpointArgs {
+    /// The address asked for, when one was.
+    #[must_use]
+    pub fn bind(&self) -> Option<splinter_sdk::endpoint::Bind> {
+        self.serve_status
+            .map(|address| splinter_sdk::endpoint::Bind {
+                address,
+                allow_plaintext: self.allow_plaintext_status,
+            })
+    }
 }
 
 /// `resume`.
@@ -215,6 +247,12 @@ pub struct ResumeArgs {
     /// already is left to run.
     #[arg(long)]
     pub detach: bool,
+    /// Its status endpoint.
+    #[command(flatten)]
+    pub status: StatusEndpointArgs,
+    /// Stop serving the run's status endpoint: forget that it was asked.
+    #[arg(long, conflicts_with = "serve_status")]
+    pub no_serve_status: bool,
 }
 
 /// `cancel`, `report`, `index`.

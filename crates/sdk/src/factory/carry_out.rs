@@ -20,6 +20,7 @@ use splinter_factory::training::BrainTrainer;
 use splinter_orchestrator::config::Config;
 
 use super::{host_variable, trainer, worker, HostModels};
+use crate::endpoint::{Bind, Serving};
 
 /// The execution worker (or, on a machine that offers none, a backend that
 /// refuses with why, for a recipe that executes no attempts) and the trainer.
@@ -47,11 +48,36 @@ pub fn carry_out(
     resolved: &Resolved,
     dir: &Path,
 ) -> Result<Result<RunManifest, RunError>, crate::Error> {
+    carry_out_served(config, resolved, dir, None, |_| {})
+}
+
+/// [`carry_out`], serving the run's read-only status endpoint while its
+/// controller runs: at `endpoint` when given (and recorded in the run, so
+/// every later controller serves it), else as the run's record asks, if it
+/// does ([`crate::endpoint::serve_run`]). `serving` is told where it
+/// answers once it does.
+///
+/// # Errors
+/// As [`carry_out`]; and the endpoint may not or cannot be bound.
+pub fn carry_out_served(
+    config: &Config,
+    resolved: &Resolved,
+    dir: &Path,
+    endpoint: Option<Bind>,
+    serving: impl FnOnce(&Serving),
+) -> Result<Result<RunManifest, RunError>, crate::Error> {
     opened(config, resolved, dir, |factory| {
+        // The run directory is prepared now (its lock written), so the
+        // endpoint's record and token join a run.
+        let plan = Some(resolved.plan.clone());
+        let served = crate::endpoint::serve_run(dir, &config.jobs.owner, plan, endpoint)?;
+        if let Some(at) = served.as_ref().and_then(|s| s.serving()) {
+            serving(at);
+        }
         let _in_progress = crate::interrupt::InProgress::enter();
         let mut factory = factory.with_cancel(crate::interrupt::interrupted);
-        factory.run()
-    })
+        Ok(factory.run())
+    })?
 }
 
 /// Prepares the run directory `dir` for `resolved` exactly as

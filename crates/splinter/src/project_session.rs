@@ -42,15 +42,32 @@ pub fn route(
             let bindings = crate::factory_session::bound(config, &args.bindings)?;
             let resolved = crate::factory_session::resolve_seeded(config, &args.recipe, &bindings)?;
             let jobs = splinter.jobs();
-            let detached = project::detach(config, &jobs, controller()?, &resolved, &args.out)?;
+            let detached = project::detach(
+                config,
+                &jobs,
+                controller()?,
+                &resolved,
+                &args.out,
+                args.status.bind(),
+            )?;
             emit(format, &detached);
             Ok(Exit::Ok)
         })(),
         Command::Resume(args) if args.detach => (|| {
             let resolved =
                 resolve_run(config, &args.run).map_err(|e| Error::Refused(e.to_string()))?;
+            if args.no_serve_status {
+                splinter_sdk::endpoint::forget(&args.run)?;
+            }
             let jobs = splinter.jobs();
-            let detached = project::detach(config, &jobs, controller()?, &resolved, &args.run)?;
+            let detached = project::detach(
+                config,
+                &jobs,
+                controller()?,
+                &resolved,
+                &args.run,
+                args.status.bind(),
+            )?;
             emit(format, &detached);
             Ok(Exit::Ok)
         })(),
@@ -63,6 +80,10 @@ pub fn route(
             );
             Ok(Exit::Ok)
         })(),
+        Command::Project(ProjectCommand::Serve {
+            listen,
+            allow_plaintext,
+        }) => serve(splinter, config, listen, allow_plaintext),
         Command::Project(ProjectCommand::Recover { apply }) => (|| {
             let project = project::Project::load(&config.working_dir)
                 .map_err(|e| Error::Refused(e.to_string()))?;
@@ -183,4 +204,56 @@ impl Report for Recovery {
         }
         out
     }
+}
+
+/// `project serve`: the project read-only over HTTP until interrupted.
+fn serve(
+    splinter: &Splinter,
+    config: &Config,
+    listen: std::net::SocketAddr,
+    allow_plaintext: bool,
+) -> Result<Exit, Error> {
+    use splinter_sdk::endpoint::{self, Bind, Routes, Token, PROJECT_TOKEN_FILE};
+    let project =
+        project::Project::load(&config.working_dir).map_err(|e| Error::Refused(e.to_string()))?;
+    let bind = Bind {
+        address: listen,
+        allow_plaintext,
+    };
+    bind.check("--allow-plaintext").map_err(Error::Refused)?;
+    let token = Token::generate().map_err(|e| Error::Refused(format!("a token: {e}")))?;
+    let token_path = config.state_root.path().join(PROJECT_TOKEN_FILE);
+    token
+        .write(&token_path)
+        .map_err(|e| Error::Refused(format!("{}: {e}", token_path.display())))?;
+    let listener = std::net::TcpListener::bind(listen)
+        .map_err(|e| Error::Refused(format!("cannot listen on {listen}: {e}")))?;
+    let address = listener
+        .local_addr()
+        .map_err(|e| Error::Refused(e.to_string()))?;
+    let snapshot = || -> Result<serde_json::Value, String> {
+        let snapshot =
+            project::snapshot(config, &splinter.jobs(), &project).map_err(|e| e.to_string())?;
+        serde_json::to_value(&snapshot).map_err(|e| e.to_string())
+    };
+    // A recipe that does not resolve here lists its unbegun stages by id.
+    let plan_of = |run: &std::path::Path| {
+        splinter_sdk::factory::resolve_run(config, run)
+            .ok()
+            .map(|resolved| resolved.plan)
+    };
+    let runs = || project::discover(&project);
+    let routes = Routes::project(&project.dir, &runs, &config.jobs.owner, &snapshot, &plan_of);
+    println!(
+        "splinter project serve: http://{address}/v1 (its token is {}; interrupt to stop)",
+        token_path.display()
+    );
+    endpoint::serve_until(
+        &listener,
+        &token,
+        &routes,
+        endpoint::Limits::default(),
+        &std::sync::atomic::AtomicBool::new(false),
+    );
+    Ok(Exit::Ok)
 }

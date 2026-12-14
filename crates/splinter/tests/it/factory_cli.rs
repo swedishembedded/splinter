@@ -552,6 +552,10 @@ fn a_run_reads_back_through_query_as_json_and_yaml() {
     let runs: serde_json::Value = serde_json::from_str(&text).unwrap();
     assert_eq!(runs[0]["recipe"], "pin");
     assert_eq!(runs[0]["stages"]["completed"], 1);
+    assert_eq!(
+        runs[0]["read_from"], "database",
+        "its controller ran on this host"
+    );
 
     let (code, text) = repo.run(&["--yaml", "query", "stages", run]);
     assert_eq!(code, 0, "{text}");
@@ -580,4 +584,64 @@ fn a_run_reads_back_through_query_as_json_and_yaml() {
     let (code, text) = repo.run(&["query", "events", run, "--limit", "2"]);
     assert_eq!(code, 0, "{text}");
     assert!(text.contains("next line 2"), "{text}");
+}
+
+/// A run carried out with `--serve-status` serves its state while its
+/// controller runs and records where; the request is kept for later
+/// controllers, an address beyond loopback needs plaintext allowed, an
+/// export leaves the token out, and `--no-serve-status` forgets it.
+#[test]
+fn a_served_run_records_its_endpoint_and_its_token_stays_home() {
+    use std::os::unix::fs::PermissionsExt;
+    let repo = Repository::new("served");
+    write(
+        &repo.root.join("recipes/pin.yaml"),
+        "schema: splinter.recipe/v2\nname: pin\n\
+         inputs: { course: { kind: files, path: collections/demo.yaml } }\nstages:\n\
+         \x20 - { id: tasks, uses: tasks.pin, inputs: { collection: $inputs.course }, with: { split: train } }\n",
+    );
+    let out = repo.home.join("runs/pin");
+    let run = out.to_str().unwrap();
+    let (code, text) = repo.run(&["run", "recipes/pin.yaml", "--out", run, "--serve-status"]);
+    assert_eq!(code, 0, "{text}");
+    assert!(
+        text.contains("serving the run's status at http://127.0.0.1:"),
+        "{text}"
+    );
+    let record: serde_json::Value =
+        serde_json::from_slice(&std::fs::read(out.join("state/endpoint.json")).unwrap()).unwrap();
+    assert_eq!(record["requested"]["address"], "127.0.0.1:0");
+    assert!(
+        record["serving"].is_null(),
+        "its controller ended: {record}"
+    );
+    let token = out.join("state/endpoint.token");
+    let mode = std::fs::metadata(&token).unwrap().permissions().mode() & 0o777;
+    assert_eq!(mode, 0o600);
+
+    // A later controller serves it without being asked.
+    let (code, text) = repo.run(&["resume", run]);
+    assert_eq!(code, 0, "{text}");
+    assert!(text.contains("serving the run's status"), "{text}");
+
+    let (code, text) = repo.run(&["resume", run, "--serve-status", "0.0.0.0:0"]);
+    assert_ne!(code, 0, "{text}");
+    assert!(text.contains("--allow-plaintext-status"), "{text}");
+
+    let bundle = repo.home.join("pin.tar.zst");
+    let (code, text) = repo.run(&["export", run, "--out", bundle.to_str().unwrap()]);
+    assert_eq!(code, 0, "{text}");
+    let listing = std::process::Command::new("tar")
+        .args(["--zstd", "-tf"])
+        .arg(&bundle)
+        .output()
+        .unwrap();
+    let listing = String::from_utf8_lossy(&listing.stdout);
+    assert!(listing.contains("state/events.jsonl"), "{listing}");
+    assert!(!listing.contains("endpoint"), "{listing}");
+
+    let (code, text) = repo.run(&["resume", run, "--no-serve-status"]);
+    assert_eq!(code, 0, "{text}");
+    assert!(!text.contains("serving the run's status"), "{text}");
+    assert!(!out.join("state/endpoint.json").exists());
 }

@@ -139,18 +139,8 @@ pub fn query(
             stage,
             page: at,
         } => {
-            let (progress, points) = query::progress(&run, &stage, page(at)?).map_err(queried)?;
-            emit(
-                format,
-                &Progress {
-                    stage: progress.stage,
-                    source: progress.source,
-                    file: progress.file,
-                    frames: progress.frames,
-                    unreadable: progress.unreadable,
-                    points,
-                },
-            );
+            let progress = query::progress(&run, &stage, page(at)?).map_err(queried)?;
+            emit(format, &Progress(progress));
         }
         QueryCommand::Evaluations { run, seed } => {
             let seed = splinter_sdk::seed::resolve("seed", seed);
@@ -397,28 +387,23 @@ impl Report for Records {
 }
 
 #[derive(Serialize)]
-struct Progress {
-    stage: String,
-    source: query::ProgressSource,
-    file: Option<String>,
-    frames: u64,
-    unreadable: u64,
-    points: Paged<query::ProgressPoint>,
-}
+#[serde(transparent)]
+struct Progress(query::ProgressPage);
 
 impl Report for Progress {
     fn human(&self) -> String {
-        let Some(file) = &self.file else {
-            return format!("{}: no progress kept\n", clean(&self.stage));
+        let page = &self.0;
+        let Some(file) = &page.file else {
+            return format!("{}: no progress kept\n", clean(&page.stage));
         };
         let mut out = format!(
             "{} ({}): {} frames, {} unreadable\n",
             clean(file),
-            crate::output::word(&self.source),
-            self.frames,
-            self.unreadable
+            crate::output::word(&page.source),
+            page.frames,
+            page.unreadable
         );
-        for point in &self.points.items {
+        for point in &page.points.items {
             let _ = writeln!(
                 out,
                 "  seg {} step {}/{}  loss {}  {}",
@@ -429,7 +414,7 @@ impl Report for Progress {
                 or_dash(point.seconds.map(|s| format!("{s:.0}s")))
             );
         }
-        out + &footer(&self.points)
+        out + &footer(&page.points)
     }
 }
 

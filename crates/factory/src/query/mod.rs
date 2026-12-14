@@ -214,6 +214,24 @@ impl<T> Pager<T> {
     }
 }
 
+/// A training stage's progress with one page of its points: what
+/// `query progress` prints.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct ProgressPage {
+    /// The stage key.
+    pub stage: String,
+    /// Where it was read from.
+    pub source: ProgressSource,
+    /// The file, relative to the run directory; absent when none is kept.
+    pub file: Option<String>,
+    /// The lines read.
+    pub frames: u64,
+    /// Lines that were not a JSON object.
+    pub unreadable: u64,
+    /// The step frames of the page, in the order sent.
+    pub points: Paged<ProgressPoint>,
+}
+
 /// The progress of the training stage `stage` of the run `run`, its points
 /// by page (`observe::progress`, read from its product or working
 /// directory).
@@ -221,18 +239,21 @@ impl<T> Pager<T> {
 /// # Errors
 /// The stage key leads outside the run or names sealed material, or its file
 /// cannot be read.
-pub fn progress(
-    run: &Path,
-    stage: &str,
-    page: Page,
-) -> Result<(Progress, Paged<ProgressPoint>), QueryError> {
+pub fn progress(run: &Path, stage: &str, page: Page) -> Result<ProgressPage, QueryError> {
     sealed::refuse(run, stage)?;
     let mut read = crate::observe::progress::progress_of(run, stage).map_err(observed)?;
     let mut pager = Pager::new(page);
     for point in std::mem::take(&mut read.points) {
         pager.push_with(|| Ok(point))?;
     }
-    Ok((read, pager.finish()))
+    Ok(ProgressPage {
+        stage: read.stage,
+        source: read.source,
+        file: read.file,
+        frames: read.frames,
+        unreadable: read.unreadable,
+        points: pager.finish(),
+    })
 }
 
 /// The evaluations of the run `run` as `observe` reads them (decision, arms,

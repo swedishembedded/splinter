@@ -22,13 +22,14 @@ use splinter_sdk::factory::resolution::Resolved;
 use splinter_sdk::factory::run::{self, Factory, RunError, RunManifest, Services, REPORT_FILE};
 use splinter_sdk::factory::templates;
 use splinter_sdk::factory::{
-    carry_out, host_variable, resolve_recipe, resolve_run, trainer, worker, HostModels,
+    carry_out, carry_out_served, host_variable, resolve_recipe, resolve_run, trainer, worker,
+    HostModels,
 };
 use splinter_sdk::{Config, Error, Splinter};
 
 use crate::cli::{
     BindingArgs, Command, EvalArgs, ExportArgs, ForkArgs, InitArgs, InspectArgs, ObserveArgs,
-    PlanArgs, PlayArgs, ProbeArgs, RunArgs, RunStatusArgs, VerifyArgs,
+    PlanArgs, PlayArgs, ProbeArgs, ResumeArgs, RunArgs, RunStatusArgs, VerifyArgs,
 };
 use crate::exit::Exit;
 use crate::output::{emit, Format, Report};
@@ -63,7 +64,7 @@ pub fn route(
         Command::Plan(args) => plan::plan(config, format, &args.recipe, true),
         Command::Generate(args) => generate(config, &args.collection),
         Command::Run(args) => run_recipe(config, format, &args),
-        Command::Resume(args) => resume(config, format, &args.run),
+        Command::Resume(args) => resume(config, format, &args),
         Command::Cancel(args) => cancel(&args.run),
         Command::Inspect(args) => inspect(config, &args),
         Command::View(args) => crate::view_session::view(config, &args),
@@ -191,7 +192,26 @@ pub(crate) fn execute(
     resolved: &Resolved,
     dir: &Path,
 ) -> Result<Exit, Error> {
-    match carry_out(config, resolved, dir)? {
+    execute_served(config, format, resolved, dir, None)
+}
+
+/// [`execute`], serving the run's status endpoint at `endpoint` when given,
+/// else as the run records it.
+fn execute_served(
+    config: &Config,
+    format: Format,
+    resolved: &Resolved,
+    dir: &Path,
+    endpoint: Option<splinter_sdk::endpoint::Bind>,
+) -> Result<Exit, Error> {
+    let announce = |at: &splinter_sdk::endpoint::Serving| {
+        eprintln!(
+            "splinter: serving the run's status at http://{}/v1 (its token is {})",
+            at.reach(),
+            dir.join(splinter_sdk::endpoint::TOKEN_FILE).display()
+        );
+    };
+    match carry_out_served(config, resolved, dir, endpoint, announce)? {
         Ok(manifest) => {
             emit(
                 format,
@@ -251,13 +271,16 @@ pub(crate) fn resolve_seeded(
 pub fn run_recipe(config: &Config, format: Format, args: &RunArgs) -> Result<Exit, Error> {
     let bindings = bound(config, &args.bindings)?;
     let resolved = resolve_seeded(config, &args.recipe, &bindings)?;
-    execute(config, format, &resolved, &args.out)
+    execute_served(config, format, &resolved, &args.out, args.status.bind())
 }
 
 /// `resume`.
-pub fn resume(config: &Config, format: Format, dir: &Path) -> Result<Exit, Error> {
-    let resolved = resolve_run(config, dir).map_err(refused)?;
-    execute(config, format, &resolved, dir)
+pub fn resume(config: &Config, format: Format, args: &ResumeArgs) -> Result<Exit, Error> {
+    let resolved = resolve_run(config, &args.run).map_err(refused)?;
+    if args.no_serve_status {
+        splinter_sdk::endpoint::forget(&args.run)?;
+    }
+    execute_served(config, format, &resolved, &args.run, args.status.bind())
 }
 
 /// `cancel`.
@@ -355,8 +378,12 @@ impl Report for StatusReport {
 
 /// `status RUN`.
 pub fn status(config: &Config, format: Format, dir: &Path) -> Result<Exit, Error> {
-    let now = splinter_sdk::vocabulary::clock::unix_now();
-    let reading = run::read_run(dir, &config.jobs.owner, now).map_err(refused)?;
+    let reading = run::read_run(
+        dir,
+        &config.jobs.owner,
+        splinter_sdk::vocabulary::clock::unix_now(),
+    )
+    .map_err(refused)?;
     emit(format, &StatusReport(reading));
     Ok(Exit::Ok)
 }
@@ -541,7 +568,8 @@ fn harbor_view(config: &Config, dir: &Path, stages: &[run::StageStatus]) -> Resu
 }
 
 /// `export`: the run's products, views, state and record as one
-/// `tar.zst`; the unfinished work and staging areas are left out.
+/// `tar.zst`; the unfinished work and staging areas, and the status
+/// endpoint's token and record, are left out.
 pub fn export(args: &ExportArgs) -> Result<Exit, Error> {
     run::require_run(&args.run).map_err(refused)?;
     let status = Process::new("tar")
@@ -551,6 +579,16 @@ pub fn export(args: &ExportArgs) -> Result<Exit, Error> {
         .arg("--exclude=./work")
         .arg("--exclude=./staging")
         .arg("--exclude=./pending")
+        // The status endpoint's token is a secret of this machine's run,
+        // and its record names this machine's addresses.
+        .arg(format!(
+            "--exclude=./{}",
+            splinter_sdk::endpoint::TOKEN_FILE
+        ))
+        .arg(format!(
+            "--exclude=./{}",
+            splinter_sdk::endpoint::ENDPOINT_FILE
+        ))
         .arg("-C")
         .arg(&args.run)
         .arg(".")

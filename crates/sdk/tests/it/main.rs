@@ -8,5 +8,7 @@
 //! others run beside it.
 
 mod embedding;
+mod endpoint_http;
+mod endpoint_routes;
 mod machine_settings;
 mod seed;

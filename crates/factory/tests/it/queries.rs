@@ -123,7 +123,8 @@ fn a_script_reads_a_whole_run_through_the_query_verbs() {
     assert!(!provenance.supervised_messages.is_empty());
 
     // A training stage's progress; the evaluations; the event log by cursor.
-    let (progress, points) = query::progress(&dir, "lora-r8", Page::default()).unwrap();
+    let progress = query::progress(&dir, "lora-r8", Page::default()).unwrap();
+    let points = &progress.points;
     assert_eq!(progress.file.as_deref(), Some("lora-r8/progress.jsonl"));
     assert_eq!(points.items[1].loss, None);
     // seed: any seed draws the same decisions; the intervals are not checked.

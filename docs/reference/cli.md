@@ -232,6 +232,7 @@ Every command takes these.
 - [splinter project](#splinter-project) - The project in the working directory (a task repository, with what its `splinter.yaml` pins)
   - [splinter project status](#splinter-project-status) - Every run under the project's run roots, read without writing to it
   - [splinter project recover](#splinter-project-recover) - Reconcile the jobs, then restart the controller of every `resumable` run once, and list every run that needs a person
+  - [splinter project serve](#splinter-project-serve) - Serve the project read-only over HTTP until interrupted
 - [splinter state](#splinter-state) - Show, maintain, verify, repair, archive and restore the state
   - [splinter state status](#splinter-state-status) - What the experience database holds, as files
   - [splinter state maintain](#splinter-state-maintain) - Merge small files, index what is not indexed and retire finished writers
@@ -596,6 +597,8 @@ Options:
 - `--bindings <FILE>`: A `splinter.bindings/v1` file (YAML or JSON) with `inputs`, `models` and `params`, relative to the task repository; the flags win over it (default: the `bindings` file the project's `splinter.yaml` names)
 - `--out <DIR>` (required): The run directory; an existing run of the same recipe is continued (`resume` needs no bindings: the run keeps the recipe as bound)
 - `--detach`: Check the run here, then carry it out as a detached job (`splinter resume RUN` with this command's global flags) and return once it is launched; `splinter project status` follows it, and `splinter project recover` restarts it if it dies.
+- `--serve-status <ADDR>`: Serve the run's state over HTTP, read-only and behind a bearer token written to `state/endpoint.token` in the run, at ADDR (default: a free port on loopback); recorded in the run, so every later controller of it serves it too.
+- `--allow-plaintext-status`: Allow an address beyond loopback for `--serve-status`: the endpoint speaks no TLS, so its token and answers cross the network in the clear.
 
 ### splinter resume
 
@@ -612,6 +615,9 @@ Arguments:
 Options:
 
 - `--detach`: Check the run here, then continue it as a detached job and return once it is launched; a controller job of the run that is running already is left to run.
+- `--serve-status <ADDR>`: Serve the run's state over HTTP, read-only and behind a bearer token written to `state/endpoint.token` in the run, at ADDR (default: a free port on loopback); recorded in the run, so every later controller of it serves it too.
+- `--allow-plaintext-status`: Allow an address beyond loopback for `--serve-status`: the endpoint speaks no TLS, so its token and answers cross the network in the clear.
+- `--no-serve-status`: Stop serving the run's status endpoint: forget that it was asked.
 
 ### splinter cancel
 
@@ -2508,6 +2514,7 @@ Subcommands:
 
 - [`status`](#splinter-project-status) - Every run under the project's run roots, read without writing to it
 - [`recover`](#splinter-project-recover) - Reconcile the jobs, then restart the controller of every `resumable` run once, and list every run that needs a person
+- [`serve`](#splinter-project-serve) - Serve the project read-only over HTTP until interrupted
 
 #### splinter project status
 
@@ -2528,6 +2535,19 @@ splinter project recover [OPTIONS]
 Options:
 
 - `--apply`: Act: reconcile the jobs and restart the controllers.
+
+#### splinter project serve
+
+Serve the project read-only over HTTP until interrupted: its status and every run's stages, trials, traces, progress and events, as the query verbs print them, behind a bearer token written (`0600`) to `project-endpoint.token` in the state root. No route changes anything
+
+```text
+splinter project serve [OPTIONS]
+```
+
+Options:
+
+- `--listen <ADDR>`: The address to listen on (default: a free port on loopback) Default: `127.0.0.1:0`.
+- `--allow-plaintext`: Allow an address beyond loopback: the endpoint speaks no TLS, so its token and answers cross the network in the clear.
 
 ### splinter state
 

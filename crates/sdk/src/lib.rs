@@ -60,6 +60,7 @@
 #![warn(missing_docs)]
 
 pub mod device;
+pub mod endpoint;
 pub mod factory;
 pub mod jobs;
 pub mod project;
