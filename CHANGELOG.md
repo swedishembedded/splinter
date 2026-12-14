@@ -18,6 +18,9 @@ What is versioned: the `splinter` command line and its machine configuration fil
 ### Added (releases listed with their lineage)
 - `splinter release list --lineage [--depth N]` (and `splinter_sdk::lineage::releases`) lists every release of the state root with its lineage walked up, as `splinter lineage ID --up` walks it: the candidate, dataset, training and sources it came from.
 
+### Added (review decisions shown back in the workbench)
+- The decisions in the project's `reviews/decisions.jsonl`, written by the workbench or by `splinter view --reviews`, appear on the trials, tasks and records they concern: a `review` column with the decision that stands, and each decision with its note and reviewer in the trial's summary and above the records. `review=approved|rejected|note|none` filters by it. `splinter_sdk::review::read` reads a review file typed, the one reader every surface shows decisions with.
+
 ### Fixed (sealed and interactive stages read through a status endpoint)
 - `query stages` (and the endpoint's `/v1/run/stages`) says of each stage whether it is `sealed` (a protected evaluation, or a stage under one) and `interactive` (`interactive: true`). The workbench reading a run through its endpoint used to treat every stage as neither, so play was never offered there and a sealed stage was not told apart; it now enables review and play exactly as it does over the run's files. A sealed stage's trials, trial and progress are refused by the endpoint with `403` and by the workbench's file readers alike, so a refusal is never answered from the files instead.
 

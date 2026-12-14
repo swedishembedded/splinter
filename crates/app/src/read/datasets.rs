@@ -163,6 +163,7 @@ pub(super) fn records(
                     messages: r.record["messages"].as_array().map_or(0, Vec::len),
                     supervised: provenance.supervised_messages,
                     request: request(&r.record),
+                    reviews: Vec::new(),
                 }
             })
             .collect(),

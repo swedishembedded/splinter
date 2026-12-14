@@ -123,6 +123,7 @@ fn page(offset: u64) -> RecordPage {
                 messages: 3,
                 supervised: vec![2],
                 request: "edit the file".into(),
+                reviews: Vec::new(),
             })
             .collect(),
         offset,

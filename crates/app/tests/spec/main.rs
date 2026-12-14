@@ -23,5 +23,6 @@ mod navigation;
 mod project;
 mod readers;
 mod remote;
+mod reviews;
 mod selection;
 mod training;

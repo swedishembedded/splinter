@@ -35,6 +35,29 @@ fn model() -> &'static Model {
         // The model is read whole into memory, so the runs can go after.
         let dir = tempfile::tempdir().unwrap();
         let project = demo::build(dir.path()).unwrap();
+        // A decision about the attempt stage's first trial, and one about
+        // the dataset's first record, as the review file holds them.
+        let first = RunDirectories::discover(&project.root)
+            .trials(&RunId(demo::RUN.into()), "local")
+            .unwrap()
+            .remove(0);
+        let reviews = project.root.join("reviews");
+        std::fs::create_dir_all(&reviews).unwrap();
+        let line = |target: &str, decision: &str, note: &str| {
+            format!(
+                "{{\"schema\":\"splinter.review/v1\",\"run\":\"vim\",\"target\":\"{target}\",\
+                 \"decision\":\"{decision}\",\"note\":\"{note}\",\"reviewer\":\"reviewer\",\"at\":1}}\n"
+            )
+        };
+        std::fs::write(
+            reviews.join("decisions.jsonl"),
+            line(
+                &format!("trial:local:{}", first.key.label()),
+                "rejected",
+                "edits the wrong file",
+            ) + &line("record:sft:train:0", "approved", "clean record"),
+        )
+        .unwrap();
         // seed: the evaluation intervals' seed; nothing drawn depends on it.
         let source = RunDirectories::discover(&project.root)
             .with_seed(3)
@@ -512,4 +535,23 @@ fn the_new_run_form_draws_its_fields_beside_the_document_and_the_check_below() {
         assert!(text.contains(shown), "{shown:?} in\n{text}");
     }
     assert!(s.hits.modal.is_some());
+}
+
+#[test]
+fn a_review_decision_is_drawn_on_its_trial_and_its_record_with_its_note() {
+    let s = trials_of_the_finished_run(180, 40);
+    let text = s.text();
+    assert!(text.contains("review"), "{text}");
+    assert!(text.contains("rejected"), "{text}");
+    assert!(
+        text.contains("rejected: edits the wrong file - reviewer"),
+        "{text}"
+    );
+
+    let mut s = Screen::new(180, 40);
+    s.keys(&[Key::ch('G'), Key::ch('9')]);
+    s.state.focus = Pane::Records;
+    s.event(Event::Data);
+    let text = s.text();
+    assert!(text.contains("approved: clean record - reviewer"), "{text}");
 }

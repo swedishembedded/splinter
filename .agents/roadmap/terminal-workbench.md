@@ -352,11 +352,17 @@ the endpoint refuses a sealed stage's trials, trial and progress with `403`,
 and the file readers refuse them as well, so a refused read is never
 answered from the files (`crates/sdk/tests/it/endpoint_routes.rs`,
 `crates/app/tests/spec/remote.rs`, enablement compared on both reads).
+The decisions of the project's review file (`review::read`, the shared
+`splinter.review/v1` reader) are shown on the trials, tasks and records they
+concern, a decision `splinter view` made about a trial's file included: a
+`review` column with the one that stands (a trial's own last approval or
+rejection over its task's, a note deciding nothing), each with its note in
+the trial's summary and above the records, and a `review=` filter term
+(`crates/app/tests/spec/reviews.rs`, `crates/tui/tests/render.rs`).
 
 Open from it: playing is specified by the reducer and the event loop's
 hand-over, not driven end to end (the demo has no interactive stage on a
-worker that plays); the decisions in the review
-file are written, not shown back in a view; the bindings document is
+worker that plays); the bindings document is
 edited with a minimal editor (no undo, no selection).
 
 Decisions:

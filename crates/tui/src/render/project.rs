@@ -14,7 +14,7 @@ use ratatui::text::{Line, Span};
 use ratatui::widgets::Paragraph;
 use ratatui::Frame;
 use splinter_app::geometry::Area;
-use splinter_app::ids::Pane;
+use splinter_app::ids::{Pane, RowId};
 use splinter_app::model::Model;
 use splinter_app::project::cells::{self, Cell, Tone};
 use splinter_app::project::tables::{self, Spec};
@@ -401,6 +401,16 @@ pub(super) fn records(
             ),
             Tone::Dim,
         ));
+    }
+    // The selected record's decisions, the last written first.
+    let selected = state.pane(Pane::Records).selected;
+    if let Some(record) = rows
+        .iter()
+        .find(|r| selected == Some(RowId::Record(r.line)))
+    {
+        if let Some(last) = cells::review_lines(&record.reviews).pop() {
+            notes.push(note(last.text, last.tone));
+        }
     }
     draw(
         frame,

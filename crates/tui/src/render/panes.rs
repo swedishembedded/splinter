@@ -255,6 +255,18 @@ pub(super) fn preview(frame: &mut Frame<'_>, state: &State, model: &Model, area:
     if !trial.vetoes.is_empty() {
         fields.push(("vetoes", Cell::new(trial.vetoes.join(", "), Tone::Bad)));
     }
+    // The decisions about it come early, where a short pane still shows
+    // them.
+    let mut reviews: Vec<(&str, Cell)> = cells::review_lines(&trial.reviews)
+        .into_iter()
+        .enumerate()
+        .map(|(i, line)| (if i == 0 { "review" } else { "" }, line))
+        .collect();
+    if reviews.is_empty() {
+        reviews.push(("review", cells::review(&trial.reviews)));
+    }
+    let at = fields.len().min(4);
+    fields.splice(at..at, reviews);
     let width = usize::from(inner.width);
     let lines: Vec<Line> = fields
         .into_iter()

@@ -18,10 +18,12 @@
 mod datasets;
 mod project;
 mod remote;
+mod reviews;
 mod stages;
 mod training;
 mod trajectory;
 
+use reviews::ProjectReviews;
 use stages::{named, recipe_name, stage_list};
 
 pub use datasets::{MAX_EXCLUDED, MAX_SEARCHED, RECORD_PAGE};
@@ -437,15 +439,19 @@ impl ProjectSource for RunDirectories {
     }
 
     fn trials(&self, run: &RunId, stage: &str) -> Result<Vec<TrialRow>, String> {
-        if let Some(Ok(trials)) = self.endpoint_of(run).map(|r| r.trials(run, stage)) {
-            return Ok(trials);
-        }
-        let view = self.stage_dir(run, stage)?;
-        let trials = view::trials_of(&view).map_err(|e| e.to_string())?;
-        Ok(trials
-            .into_iter()
-            .map(|t| trial_row(run, stage, t))
-            .collect())
+        let mut trials = match self.endpoint_of(run).map(|r| r.trials(run, stage)) {
+            Some(Ok(trials)) => trials,
+            _ => {
+                let view = self.stage_dir(run, stage)?;
+                view::trials_of(&view)
+                    .map_err(|e| e.to_string())?
+                    .into_iter()
+                    .map(|t| trial_row(run, stage, t))
+                    .collect()
+            }
+        };
+        ProjectReviews::of_project(&self.root).on_trials(run, &mut trials);
+        Ok(trials)
     }
 
     fn conversation(
@@ -610,7 +616,14 @@ impl ProjectSource for RunDirectories {
 
     fn records(&self, at: &RecordsAt) -> Result<RecordPage, String> {
         let dir = self.dir(&at.run)?;
-        datasets::records(&dir, &at.dataset, at.split, at.offset)
+        let mut page = datasets::records(&dir, &at.dataset, at.split, at.offset)?;
+        ProjectReviews::of_project(&self.root).on_records(
+            &at.run,
+            &at.dataset,
+            at.split,
+            &mut page.records,
+        );
+        Ok(page)
     }
 
     fn trial_records(&self, trial: &TrialKey) -> Result<TrialRecords, String> {
@@ -723,7 +736,16 @@ fn trial_row(run: &RunId, stage: &str, t: TrialResult) -> TrialRow {
         }),
         started: t.started_at.map(|s| clean_line(&s)),
         vetoes: t.grade.vetoes.iter().map(|v| clean_line(v)).collect(),
+        files: [
+            Some(t.native_dir.as_str()).filter(|d| !d.is_empty()),
+            t.trace.as_ref().map(|trace| trace.path.as_str()),
+        ]
+        .into_iter()
+        .flatten()
+        .map(|file| clean_line(&format!("{stage}/{}", file.trim_end_matches('/'))))
+        .collect(),
         has_trace: t.trace.is_some(),
+        reviews: Vec::new(),
     }
 }
 

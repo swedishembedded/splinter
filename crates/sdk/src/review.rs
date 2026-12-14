@@ -15,7 +15,8 @@
 //! `splinter view --reviews`, the terminal workbench) writes it through
 //! [`append`], so a file holds one format whoever wrote it. A line is
 //! appended whole under a process-wide lock and is never rewritten; a later
-//! decision about the same target supersedes an earlier one when read.
+//! decision about the same target supersedes an earlier one when read
+//! ([`read`] gives them back in the order written).
 
 use std::io::Write;
 use std::path::Path;
@@ -139,6 +140,41 @@ pub fn decisions(file: &Path) -> Vec<Value> {
         .collect()
 }
 
+/// One decision as a review file holds it.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Recorded {
+    /// What was decided, about what, by whom.
+    pub review: Review,
+    /// When, in Unix seconds, when the line says.
+    pub at: Option<u64>,
+}
+
+/// Every decision of `file` that names a target and a decision, in the
+/// order written; what [`decisions`] reads, typed. Each surface that shows
+/// decisions back reads them through this, so a decision written by any of
+/// them is read the same way.
+#[must_use]
+pub fn read(file: &Path) -> Vec<Recorded> {
+    decisions(file)
+        .iter()
+        .filter_map(|line| {
+            let text = |key: &str| line[key].as_str().unwrap_or_default().to_owned();
+            let target = text("target");
+            let decision = Decision::parse(line["decision"].as_str()?)?;
+            (!target.trim().is_empty()).then(|| Recorded {
+                review: Review {
+                    run: line["run"].as_str().map(str::to_owned),
+                    target,
+                    decision,
+                    note: text("note"),
+                    reviewer: text("reviewer"),
+                },
+                at: line["at"].as_u64(),
+            })
+        })
+        .collect()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -173,9 +209,29 @@ mod tests {
             &file,
             &Review {
                 target: " ".into(),
-                ..review
+                ..review.clone()
             }
         )
         .is_err());
+
+        // Read back typed, with a line of another schema and one that names
+        // no decision left out.
+        std::fs::OpenOptions::new()
+            .append(true)
+            .open(&file)
+            .and_then(|mut f| {
+                writeln!(f, "{{\"schema\":\"other/v1\",\"target\":\"x\"}}")?;
+                writeln!(
+                    f,
+                    "{{\"schema\":\"{REVIEW_SCHEMA}\",\"target\":\"x\",\"decision\":\"maybe\"}}"
+                )
+            })
+            .unwrap();
+        let typed = super::read(&file);
+        assert_eq!(typed.len(), 2);
+        assert_eq!(typed[0].review, review);
+        assert_eq!(typed[0].at, written["at"].as_u64());
+        assert_eq!(typed[1].review.decision, Decision::Note);
+        assert!(super::read(&dir.path().join("missing.jsonl")).is_empty());
     }
 }

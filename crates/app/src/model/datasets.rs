@@ -94,6 +94,16 @@ pub struct RecordRow {
     pub supervised: Vec<u64>,
     /// Its first message from the person or task, cut short.
     pub request: String,
+    /// The decisions about it, in the order written.
+    pub reviews: Vec<super::ReviewMark>,
+}
+
+impl RecordRow {
+    /// The decision that stands on it ([`super::standing`]).
+    #[must_use]
+    pub fn standing(&self) -> Option<super::Decision> {
+        super::standing(&self.reviews)
+    }
 }
 
 /// A page of a dataset's records.

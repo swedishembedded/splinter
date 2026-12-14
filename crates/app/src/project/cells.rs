@@ -12,7 +12,10 @@
 use splinter_sdk::vocabulary::clock::civil_from_days;
 
 use crate::filter::Filterable;
-use crate::model::{EventRow, Origin, RunProgress, RunSummary, Stage, StageState, TrialRow};
+use crate::model::{
+    standing, standing_word, Decision, EventRow, Origin, ReviewMark, Reviewed, RunProgress,
+    RunSummary, Stage, StageState, TrialRow,
+};
 use crate::value::{Reading, Slot};
 
 /// How a cell is drawn; the renderer maps a tone to a style.
@@ -143,6 +146,7 @@ pub fn trial_cell(row: &TrialRow, column: &str) -> Cell {
             None => Cell::new("n/c", Tone::Dim),
         },
         "reward" => reading(&row.score, |v| format!("{v:.2}")),
+        "review" => review(&row.reviews),
         "time" => reading(&row.seconds, |v| seconds(*v)),
         "tokens" => reading(&row.tokens, |v| count(*v)),
         "model" => row.model.clone().map_or_else(
@@ -155,6 +159,51 @@ pub fn trial_cell(row: &TrialRow, column: &str) -> Cell {
         ),
         _ => Cell::new("", Tone::Plain),
     }
+}
+
+/// The decision that stands among `marks`, with its tone: `none` (dim)
+/// when nobody decided anything.
+#[must_use]
+pub fn review(marks: &[ReviewMark]) -> Cell {
+    let tone = match standing(marks) {
+        Some(Decision::Approved) => Tone::Good,
+        Some(Decision::Rejected) => Tone::Bad,
+        Some(Decision::Note) => Tone::Accent,
+        None => Tone::Dim,
+    };
+    Cell::new(standing_word(marks), tone)
+}
+
+/// Each of `marks` in a line: the decision, what it was recorded about
+/// when not the thing itself, the note and who decided.
+#[must_use]
+pub fn review_lines(marks: &[ReviewMark]) -> Vec<Cell> {
+    marks
+        .iter()
+        .map(|m| {
+            let about = match &m.about {
+                Reviewed::Trial | Reviewed::Record => String::new(),
+                Reviewed::Task => " (its task)".to_owned(),
+                Reviewed::File(path) => format!(" ({path})"),
+            };
+            let note = if m.note.is_empty() {
+                String::new()
+            } else {
+                format!(": {}", m.note)
+            };
+            let by = if m.reviewer.is_empty() {
+                String::new()
+            } else {
+                format!(" - {}", m.reviewer)
+            };
+            let tone = match m.decision {
+                Decision::Approved => Tone::Good,
+                Decision::Rejected => Tone::Bad,
+                Decision::Note => Tone::Accent,
+            };
+            Cell::new(format!("{}{about}{note}{by}", m.decision.as_str()), tone)
+        })
+        .collect()
 }
 
 /// A run's progress in words, with its tone.
@@ -248,6 +297,7 @@ impl Filterable for TrialRow {
             "status" => Some(self.status.clone()),
             "model" => self.model.clone(),
             "agent" => Some(self.agent.clone()),
+            "review" => Some(standing_word(&self.reviews).to_owned()),
             _ => None,
         }
     }

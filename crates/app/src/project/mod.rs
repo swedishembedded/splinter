@@ -22,7 +22,9 @@ use std::cmp::Ordering;
 use crate::filter::{self, Field, FieldKind, Filter, Filterable, Unit};
 use crate::geometry;
 use crate::ids::{ColumnId, Pane, RowId};
-use crate::model::{EventRow, Model, ReadSource, RunId, RunSummary, Stage, TrialRow};
+use crate::model::{
+    standing_word, EventRow, Model, ReadSource, RunId, RunSummary, Stage, TrialRow,
+};
 use crate::state::{PaneState, Sort, State};
 use crate::value::Slot;
 
@@ -78,6 +80,7 @@ pub const TRIAL_COLUMNS: &[Column] = &[
     col("status", "status", 12, 0),
     col("passed", "pass", 4, 0),
     col("reward", "reward", 7, 1),
+    col("review", "review", 8, 2),
     col("time", "time", 8, 2),
     col("tokens", "tokens", 7, 3),
     col("model", "model", 18, 4),
@@ -136,6 +139,7 @@ const RUN_FIELDS: &[Field] = &[
 
 const TRIAL_FIELDS: &[Field] = &[
     text("task"),
+    text("review"),
     text("status"),
     text("model"),
     text("agent"),
@@ -249,6 +253,11 @@ fn sort_trials(rows: &mut [&TrialRow], sort: Sort) {
         "tokens" => by(a.tokens.value(), b.tokens.value(), d),
         "model" => by(a.model.as_ref(), b.model.as_ref(), d),
         "started" => by(a.started.as_ref(), b.started.as_ref(), d),
+        "review" => by(
+            Some(standing_word(&a.reviews)),
+            Some(standing_word(&b.reviews)),
+            d,
+        ),
         _ => Ordering::Equal,
     });
 }

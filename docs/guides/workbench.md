@@ -130,6 +130,16 @@ is the one `splinter view --reviews` writes; its target names what it is
 about: `trial:STAGE:TASK#SLOT.ATTEMPT`, `task:TASK` or
 `record:DATASET:SPLIT:LINE`, and the reviewer is the machine's name.
 
+Every decision in `reviews/decisions.jsonl` is shown back on what it
+concerns, whichever wrote it: the trials and records tables' `review`
+column says the decision that stands, and the trial's summary (or, for a
+record, the line above its table) lists each decision with its note and
+reviewer. A decision `splinter view` recorded about a file of a trial (its
+directory or its trajectory) is shown on that trial, a task's on each of
+its trials, and one naming another run on none of this run's. The last
+approval or rejection of a trial stands over its task's, and a note decides
+nothing.
+
 The new-run form lists the project's recipes (`recipes/`) and the standard
 workflows (`std:NAME@N`). Beside the fields the chosen recipe leaves to its
 runner (inputs without a path, model roles, parameters, each with its type,
@@ -183,7 +193,9 @@ reward>=0.5 duration<2m !model:teacher
 ```
 
 A trial without the value (an ungraded trial's reward) satisfies no
-comparison. `o` sorts by the next column and `O` reverses; a click on a
+comparison. `review=rejected` keeps the trials (or records) whose standing
+review decision is a rejection; `review` is `approved`, `rejected`, `note`
+or `none`. `o` sorts by the next column and `O` reverses; a click on a
 column's header sorts by it, a second click reverses. Values that are
 absent sort last either way.
 

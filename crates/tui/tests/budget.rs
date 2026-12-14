@@ -109,6 +109,8 @@ fn model() -> Model {
                     started: None,
                     vetoes: Vec::new(),
                     has_trace: true,
+                    files: Vec::new(),
+                    reviews: Vec::new(),
                 })
                 .collect(),
         ),

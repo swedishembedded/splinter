@@ -140,6 +140,7 @@ pub const RECORDS: Spec<RecordRow> = Spec {
         col("task", "task", 18, 0),
         col("pass", "pass", 10, 2),
         col("supervised", "supervised", 12, 1),
+        col("review", "review", 8, 2),
         col("messages", "msgs", 4, 3),
         flex("request", "request", 10),
     ],
@@ -147,6 +148,7 @@ pub const RECORDS: Spec<RecordRow> = Spec {
         text("task"),
         text("pass"),
         text("request"),
+        text("review"),
         count("line"),
         count("messages"),
     ],
@@ -165,6 +167,7 @@ pub const RECORDS: Spec<RecordRow> = Spec {
             "supervised" => Cell::new(supervised(r), Tone::Accent),
             "messages" => Cell::new(r.messages.to_string(), Tone::Dim),
             "request" => Cell::new(r.request.clone(), Tone::Plain),
+            "review" => super::cells::review(&r.reviews),
             _ => Cell::new("", Tone::Plain),
         }
     },

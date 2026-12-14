@@ -13,6 +13,7 @@
 
 mod datasets;
 mod project;
+mod reviews;
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -29,6 +30,7 @@ pub use project::{
     Arm, EvaluationRow, Evidence, Finding, JobRow, ModelKind, ModelRow, Observation, Overview,
     RunStatus, RunningStage, Severity, Share, StageProgress, Verdict,
 };
+pub use reviews::{standing, standing_word, Decision, ReviewMark, Reviewed};
 
 /// A run, named by its directory as the project lists it.
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
@@ -230,6 +232,19 @@ pub struct TrialRow {
     pub vetoes: Vec<String>,
     /// Whether it has a trajectory to read.
     pub has_trace: bool,
+    /// Its files by their paths in the run (its own directory, its
+    /// trajectory): what `splinter view` names it by in a decision.
+    pub files: Vec<String>,
+    /// The decisions about it and its task, in the order written.
+    pub reviews: Vec<ReviewMark>,
+}
+
+impl TrialRow {
+    /// The decision that stands on it ([`standing`]).
+    #[must_use]
+    pub fn standing(&self) -> Option<Decision> {
+        standing(&self.reviews)
+    }
 }
 
 /// Who wrote a step.

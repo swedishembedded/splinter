@@ -49,6 +49,8 @@ pub fn trial(task: &str, slot: u32, score: Option<f64>) -> TrialRow {
         started: None,
         vetoes: Vec::new(),
         has_trace: true,
+        files: Vec::new(),
+        reviews: Vec::new(),
     }
 }
 
