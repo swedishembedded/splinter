@@ -1643,7 +1643,10 @@ compiles its collection evaluates on the same compiled tasks:
   stage's parameters trains a new candidate and reuses the dataset and attempts.
   Every progress frame brain sends is appended, as one JSON line as sent (a loss brain could not represent stays
   `null`), to `progress.jsonl` in the stage's working directory; a job continued after a restart appends to it, and
-  the product commits it, so a stage's curve is read whole whether it is committed or still training.
+  the product commits it, so a stage's curve is read whole whether it is committed or still training. A controller
+  killed while the job trains leaves it running on brain: the next controller follows that job (named in
+  `brain-job.json` beside the progress file) to its end before asking for the run again, so the frames it sent while
+  no controller listened are kept too, each once.
 - **Evaluation** (`evaluation`). A development plan runs a baseline arm (once,
   shared by every evaluation with the same plan and baseline) and a candidate arm under the same agent, arguments, environment,
   tasks, attempts and seeds, and decides by the exact one-sided paired sign test

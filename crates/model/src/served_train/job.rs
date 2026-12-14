@@ -42,6 +42,7 @@ use events::brain_reason;
 pub(super) use events::message_of;
 pub use events::{Event, EventParser};
 
+use super::job_record::JobRecord;
 use super::target::JobTarget;
 
 /// How often the caller's cancel token is read.
@@ -105,19 +106,38 @@ pub fn run(
     cancel: Option<&dyn Cancel>,
     on_frame: &mut dyn FnMut(&Value),
 ) -> Result<Value, JobError> {
+    let service = Service {
+        urls,
+        key,
+        refused_wait,
+    };
+    run_recorded(&service, first, (target, params), cancel, None, on_frame)
+}
+
+/// The endpoints a job is asked of, the key they take, and how long every
+/// one refusing it for want of room is waited out.
+pub(crate) struct Service<'a> {
+    pub(crate) urls: &'a [String],
+    pub(crate) key: &'a str,
+    pub(crate) refused_wait: Duration,
+}
+
+/// [`run`] keeping `record` (the attempt's [`JobRecord`]): a job an earlier
+/// controller recorded is followed to its end first, its frames that
+/// controller logged passed over, and the job this one creates is recorded
+/// while it is followed.
+pub(crate) fn run_recorded(
+    service: &Service<'_>,
+    first: usize,
+    (target, params): (JobTarget<'_>, &Value),
+    cancel: Option<&dyn Cancel>,
+    record: Option<&JobRecord>,
+    on_frame: &mut dyn FnMut(&Value),
+) -> Result<Value, JobError> {
     let (frames, received) = channel::<Value>();
     std::thread::scope(|scope| {
-        let worker = scope.spawn(move || {
-            drive(
-                urls,
-                key,
-                refused_wait,
-                first,
-                (target, params),
-                cancel,
-                &frames,
-            )
-        });
+        let worker =
+            scope.spawn(move || drive(service, first, (target, params), cancel, record, &frames));
         for frame in received {
             on_frame(&frame);
         }
@@ -131,27 +151,49 @@ pub fn run(
 /// [`crate::endpoint::BrainEndpoints::train_span`] says: one card (as
 /// [`run`]), several cards of the server the run is placed on, or one
 /// data-parallel job over every server ([`servers`]).
-pub fn run_spread(
+pub(crate) fn run_spread(
     brain: &crate::endpoint::BrainEndpoints,
     first: usize,
     (target, params): (JobTarget<'_>, &Value),
     cancel: Option<&dyn Cancel>,
+    record: Option<&JobRecord>,
     on_frame: &mut dyn FnMut(&Value),
 ) -> Result<Value, JobError> {
     use crate::endpoint::TrainSpan;
-    let (urls, key, wait) = (brain.urls(), brain.key(), brain.refused_wait());
+    let service = Service {
+        urls: brain.urls(),
+        key: brain.key(),
+        refused_wait: brain.refused_wait(),
+    };
     match brain.train_span() {
-        TrainSpan::OneCard => run(urls, key, wait, first, (target, params), cancel, on_frame),
+        TrainSpan::OneCard => {
+            run_recorded(&service, first, (target, params), cancel, record, on_frame)
+        }
         TrainSpan::Cards(cards) => {
             let mut wide = params.clone();
             wide["cards"] = serde_json::json!(cards);
-            run(urls, key, wait, first, (target, &wide), cancel, on_frame)
+            run_recorded(&service, first, (target, &wide), cancel, record, on_frame)
         }
+        // A job over several servers is one job on each: none is recorded,
+        // and a restarted controller asks for the run again.
         TrainSpan::Servers(job) => {
             let (frames, received) = channel::<Value>();
+            let Service {
+                urls,
+                key,
+                refused_wait,
+            } = service;
             std::thread::scope(|scope| {
                 let worker = scope.spawn(move || {
-                    servers::drive(urls, key, wait, job, (target, params), cancel, &frames)
+                    servers::drive(
+                        urls,
+                        key,
+                        refused_wait,
+                        job,
+                        (target, params),
+                        cancel,
+                        &frames,
+                    )
                 });
                 for frame in received {
                     on_frame(&frame);
@@ -244,12 +286,11 @@ async fn post_run(
 }
 
 fn drive(
-    urls: &[String],
-    key: &str,
-    refused_wait: Duration,
+    service: &Service<'_>,
     first: usize,
     (target, params): (JobTarget<'_>, &Value),
     cancel: Option<&dyn Cancel>,
+    record: Option<&JobRecord>,
     frames: &Sender<Value>,
 ) -> Result<Value, JobError> {
     let runtime = tokio::runtime::Builder::new_current_thread()
@@ -264,31 +305,59 @@ fn drive(
             .map_err(|e| JobError::Failed(e.to_string()))?;
         let api = Api {
             client,
-            key,
+            key: service.key,
             cancel,
         };
-        let (url, id) = api
-            .create(urls, refused_wait, first, target, params)
-            .await?;
-        let outcome = match api.follow(&url, &id, frames).await {
-            Ok(()) => match api.result(&url, &id).await {
-                // brain's account of the job (its devices and time), beside its outputs.
-                Ok(mut outputs) => {
-                    if let (Some(account), Some(map)) =
-                        (api.account(&url, &id).await, outputs.as_object_mut())
-                    {
-                        map.insert(ACCOUNT.into(), account);
+        // The frames logged before the job this controller creates.
+        let mut logged = record.map_or(0, JobRecord::logged);
+        if let Some(prior) = record.and_then(|r| r.prior(service.urls)) {
+            let mut cursor = Cursor::skipping(prior.skip);
+            let followed = api
+                .follow_from(&prior.url, &prior.id, frames, &mut cursor)
+                .await;
+            logged += cursor.sent;
+            match followed {
+                Ok(()) => {
+                    let outcome = api.outcome(&prior.url, &prior.id).await;
+                    api.forget(&prior.url, &prior.id).await;
+                    if let Some(record) = record {
+                        record.remove();
                     }
-                    Ok(outputs)
+                    return outcome;
                 }
-                Err(e) => Err(e),
-            },
+                Err(JobError::Cancelled(_)) if cancel.is_some_and(Cancel::cancelled) => {
+                    return Err(JobError::Cancelled(Some(
+                        api.cancel(&prior.url, &prior.id).await,
+                    )));
+                }
+                Err(e) => {
+                    eprintln!(
+                        "brain: job {} on {}, which an earlier controller of this run followed, did not end well ({}); the run is asked for again",
+                        prior.id,
+                        prior.url,
+                        reason(&e)
+                    );
+                    api.forget(&prior.url, &prior.id).await;
+                }
+            }
+        }
+        let (url, id) = api
+            .create(service.urls, service.refused_wait, first, target, params)
+            .await?;
+        if let Some(record) = record {
+            record.write(&url, &id, logged);
+        }
+        let outcome = match api.follow(&url, &id, frames).await {
+            Ok(()) => api.outcome(&url, &id).await,
             Err(JobError::Cancelled(_)) if cancel.is_some_and(Cancel::cancelled) => {
                 Err(JobError::Cancelled(Some(api.cancel(&url, &id).await)))
             }
             Err(other) => Err(other),
         };
         api.forget(&url, &id).await;
+        if let Some(record) = record {
+            record.remove();
+        }
         outcome
     })
 }
@@ -461,16 +530,35 @@ impl Api<'_> {
         }
     }
 
+    /// The outputs of the job that succeeded, with brain's account of it
+    /// (its devices and time) beside them.
+    async fn outcome(&self, url: &str, id: &str) -> Result<Value, JobError> {
+        let mut outputs = self.result(url, id).await?;
+        if let (Some(account), Some(map)) = (self.account(url, id).await, outputs.as_object_mut()) {
+            map.insert(ACCOUNT.into(), account);
+        }
+        Ok(outputs)
+    }
+
     /// Follows the job's events until its `done` event; each structured
     /// frame goes to `frames`. Returns when the job succeeded; its failure or
     /// cancellation is the error.
     async fn follow(&self, url: &str, id: &str, frames: &Sender<Value>) -> Result<(), JobError> {
-        let (mut last, mut broken) = (None::<u64>, 0u32);
+        self.follow_from(url, id, frames, &mut Cursor::default())
+            .await
+    }
+
+    /// [`Self::follow`] from `cursor`, which passes over the frames it is
+    /// told to skip and counts those it sends.
+    async fn follow_from(
+        &self,
+        url: &str,
+        id: &str,
+        frames: &Sender<Value>,
+        cursor: &mut Cursor,
+    ) -> Result<(), JobError> {
         loop {
-            match self
-                .read_events(url, id, &mut last, &mut broken, frames)
-                .await?
-            {
+            match self.read_events(url, id, cursor, frames).await? {
                 Step::Ended(Ended::Succeeded) => return Ok(()),
                 Step::Ended(Ended::Cancelled) => return Err(JobError::Cancelled(None)),
                 Step::Ended(Ended::Failed(why)) => return Err(JobError::Failed(why)),
@@ -480,8 +568,8 @@ impl Api<'_> {
                     )))
                 }
                 Step::Reopen(reason) => {
-                    broken += 1;
-                    if broken > RECONNECTS {
+                    cursor.broken += 1;
+                    if cursor.broken > RECONNECTS {
                         return Err(JobError::Transport(url.to_string(), reason));
                     }
                 }
@@ -491,13 +579,13 @@ impl Api<'_> {
         }
     }
 
-    /// One connection to the job's event stream, resumed after `last`.
+    /// One connection to the job's event stream, resumed after the last
+    /// event `cursor` read.
     async fn read_events(
         &self,
         url: &str,
         id: &str,
-        last: &mut Option<u64>,
-        broken: &mut u32,
+        cursor: &mut Cursor,
         frames: &Sender<Value>,
     ) -> Result<Step, JobError> {
         // A partial event of an earlier connection is not the start of this one's.
@@ -506,7 +594,7 @@ impl Api<'_> {
             .client
             .get(format!("{url}/jobs/{id}/events"))
             .bearer_auth(self.key);
-        if let Some(seen) = last {
+        if let Some(seen) = cursor.last {
             request = request.header("last-event-id", seen.to_string());
         }
         let mut response = match self.unless_cancelled(request.send()).await? {
@@ -529,9 +617,16 @@ impl Api<'_> {
                 Ok(Ok(None)) => return Ok(Step::Reopen("the stream ended early".into())),
                 Ok(Ok(Some(chunk))) => chunk,
             };
-            *broken = 0;
+            cursor.broken = 0;
             for event in parser.feed(&chunk) {
-                *last = event.id.or(*last);
+                cursor.last = event.id.or(cursor.last);
+                if event.name == "frame" {
+                    if cursor.skip > 0 {
+                        cursor.skip -= 1;
+                        continue;
+                    }
+                    cursor.sent += 1;
+                }
                 if let Some(ended) = handle(&event, frames) {
                     return Ok(Step::Ended(ended));
                 }
@@ -607,6 +702,26 @@ impl Api<'_> {
     }
 }
 
+/// How far a job's event stream has been read: the last event's id, the
+/// connections broken in a row, the frames still to pass over (a controller
+/// before this one logged them) and the frames sent on.
+#[derive(Default)]
+struct Cursor {
+    last: Option<u64>,
+    broken: u32,
+    skip: u64,
+    sent: u64,
+}
+
+impl Cursor {
+    fn skipping(skip: u64) -> Self {
+        Self {
+            skip,
+            ..Self::default()
+        }
+    }
+}
+
 /// How a job ended.
 #[derive(Debug, PartialEq, Eq)]
 enum Ended {
@@ -640,6 +755,15 @@ fn handle(event: &Event, frames: &Sender<Value>) -> Option<Ended> {
             other => Ended::Failed(format!("it ended with the unknown status {other:?}")),
         }),
         _ => None,
+    }
+}
+
+/// Why a job ended without a result, in words.
+fn reason(error: &JobError) -> String {
+    match error {
+        JobError::Cancelled(_) => "it was cancelled".into(),
+        JobError::Failed(why) => why.clone(),
+        JobError::Transport(url, why) => format!("{url}: {why}"),
     }
 }
 

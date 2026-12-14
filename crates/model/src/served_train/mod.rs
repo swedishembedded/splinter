@@ -37,6 +37,7 @@ mod checkpoint;
 mod checks;
 mod feedback;
 mod job;
+mod job_record;
 mod parallel;
 mod preference;
 mod progress_log;
@@ -250,7 +251,9 @@ fn run(
 /// `full_train` train as ranks, as may another model's trainer - spread over the
 /// endpoints' cards and servers as [`BrainEndpoints::train_span`] says; how it
 /// ended maps to a [`PolicyError`] naming `attempt_dir`. Every frame is
-/// appended to the attempt's [`PROGRESS_FILE`] before `on_frame` sees it.
+/// appended to the attempt's [`PROGRESS_FILE`] before `on_frame` sees it, and
+/// a job an earlier controller of the attempt left running is followed to
+/// its end before the run is asked for again (the attempt's job record).
 pub(super) fn run_spread_action(
     brain: &BrainEndpoints,
     attempt_dir: &Path,
@@ -261,13 +264,14 @@ pub(super) fn run_spread_action(
     on_frame: &mut dyn FnMut(&Value),
 ) -> Result<Value, PolicyError> {
     let mut log = progress_log::ProgressLog::open(attempt_dir)?;
-    spread_unlogged(
+    let record = job_record::JobRecord::of(attempt_dir, log.frames());
+    spread(
         brain,
         attempt_dir,
         seed,
-        target,
-        params,
+        (target, params),
         cancel,
+        Some(&record),
         &mut |frame| {
             log.append(frame);
             on_frame(frame);
@@ -286,12 +290,35 @@ pub(super) fn spread_unlogged(
     cancel: Option<&sven_sdk::CancelToken>,
     on_frame: &mut dyn FnMut(&Value),
 ) -> Result<Value, PolicyError> {
+    spread(
+        brain,
+        attempt_dir,
+        seed,
+        (target, params),
+        cancel,
+        None,
+        on_frame,
+    )
+}
+
+/// The job `target` with `params`, spread as the endpoints say, keeping
+/// `record` when the attempt has one.
+fn spread(
+    brain: &BrainEndpoints,
+    attempt_dir: &Path,
+    seed: u64,
+    call: (JobTarget<'_>, &Value),
+    cancel: Option<&sven_sdk::CancelToken>,
+    record: Option<&job_record::JobRecord>,
+    on_frame: &mut dyn FnMut(&Value),
+) -> Result<Value, PolicyError> {
     let first = brain.pin(&seed.to_le_bytes());
     job::run_spread(
         brain,
         first,
-        (target, params),
+        call,
         cancel.map(|c| c as &dyn job::Cancel),
+        record,
         on_frame,
     )
     .map_err(|e| job_error(e, attempt_dir))
@@ -366,8 +393,9 @@ pub fn run_action(
 }
 
 /// [`run_action`] keeping the job's progress: every frame is appended to
-/// [`PROGRESS_FILE`] in `attempt_dir` before `on_frame` sees it, as a
-/// fine-tuning job's are.
+/// [`PROGRESS_FILE`] in `attempt_dir` before `on_frame` sees it, and a job an
+/// earlier controller of the attempt left running is followed to its end
+/// first, as a fine-tuning job's are.
 ///
 /// # Errors
 /// As [`run_action`], or the progress file cannot be opened.
@@ -381,18 +409,24 @@ pub fn run_logged_action(
     on_frame: &mut dyn FnMut(&Value),
 ) -> Result<Value, PolicyError> {
     let mut log = progress_log::ProgressLog::open(attempt_dir)?;
-    run_action(
-        brain,
-        attempt_dir,
-        seed,
-        target,
-        params,
-        cancel,
+    let record = job_record::JobRecord::of(attempt_dir, log.frames());
+    let service = job::Service {
+        urls: brain.urls(),
+        key: brain.key(),
+        refused_wait: brain.refused_wait(),
+    };
+    job::run_recorded(
+        &service,
+        brain.pin(&seed.to_le_bytes()),
+        (target, params),
+        cancel.map(|c| c as &dyn job::Cancel),
+        Some(&record),
         &mut |frame| {
             log.append(frame);
             on_frame(frame);
         },
     )
+    .map_err(|e| job_error(e, attempt_dir))
 }
 
 /// [`run_action`] for a job that draws nothing: `pin` (the model or the name
