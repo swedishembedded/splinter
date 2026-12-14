@@ -52,6 +52,9 @@ ed25519-dalek = { workspace = true }
 splinter-goal = { workspace = true }
 # The layout spec makes a state in the former loose layout to compare with.
 splinter-expdb = { workspace = true }
+# The release fault specs end a child process at an export's or a merge's
+# crash points.
+splinter-store = { workspace = true, features = ["fault-injection"] }
 
 [lints]
 workspace = true

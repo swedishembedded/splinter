@@ -97,7 +97,11 @@ release as a directory that needs nothing of Splinter: `adapter.safetensors` (th
 against the digest it was released under), `adapter-manifest.json` (the adapter, named relative to the
 manifest, and its digest, for `--adapter-manifest`), `release.json` (the release's id and manifest:
 base model and digest, parent, candidate, datasets, training, terms), `evaluation.json` (the gate it
-passed, with every number) and a `README.md`. Plain brain serves it under the adapter's card id:
+passed, with every number) and a `README.md`. The files are written beside `DIR` and renamed into
+place together, so an export that is interrupted never leaves a partial directory there; run it again
+and it completes. `DIR` must be new or empty, or already hold this release's whole export (its adapter
+hashing to the released digest), which is left as it is. Plain brain serves it under the adapter's
+card id:
 
 ```bash
 brain serve --openai --checkpoint <base checkpoint> --serve-adapters exports/default

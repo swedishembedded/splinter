@@ -17,7 +17,8 @@
 //! * An adapter release is written as a directory brain serves alone: the
 //!   adapter byte for byte, a manifest naming it relative to itself with
 //!   its digest, the release's manifest and evaluation, a card; never into
-//!   a directory that holds files, and never for a full checkpoint.
+//!   a directory that holds other files (its own complete export is
+//!   answered as it is), and never for a full checkpoint.
 //! * A merge goes through the trainer (brain's merge job), its weights are
 //!   checked against the digest the trainer reported, and its record names
 //!   the release and candidate.
@@ -254,7 +255,7 @@ fn read_json(path: &Path) -> Value {
 fn an_adapter_release_is_written_as_a_directory_brain_serves_alone() {
     let scratch = Scratch::new("release-standalone");
     let ctx = context(&scratch);
-    let [_, _, third] = lineage(&ctx);
+    let [first, _, third] = lineage(&ctx);
     let out = scratch.0.join("export");
     let export = export_adapter(&ctx, ALIAS, &out).unwrap();
     assert_eq!(export.release, third.to_string());
@@ -277,9 +278,14 @@ fn an_adapter_release_is_written_as_a_directory_brain_serves_alone() {
         .unwrap()
         .contains("--serve-adapters"));
 
+    assert_eq!(
+        export_adapter(&ctx, ALIAS, &out).unwrap(),
+        export,
+        "a complete export of the release is answered as it is"
+    );
     assert!(
-        export_adapter(&ctx, ALIAS, &out).is_err(),
-        "out holds files"
+        export_adapter(&ctx, &first.0.hex()[..12], &out).is_err(),
+        "out holds another release's files"
     );
     let full = release(&ctx, "full", None, true);
     let refused = export_adapter(&ctx, &full.0.hex()[..12], &scratch.0.join("full")).unwrap_err();

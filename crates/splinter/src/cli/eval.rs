@@ -41,7 +41,8 @@ pub enum ReleaseCommand {
         /// or a run directory (its champion's release), or `RUN#STAGE`.
         #[arg(value_name = "RELEASE")]
         release: String,
-        /// A new or empty directory to write into.
+        /// A new or empty directory to write into; one already holding this
+        /// release's whole export is left as it is.
         #[arg(long, required = true, value_name = "DIR")]
         out: PathBuf,
     },

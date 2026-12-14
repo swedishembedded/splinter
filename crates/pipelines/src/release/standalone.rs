@@ -25,7 +25,7 @@
 //! - `README.md`, what it is and how to serve it.
 //!
 //! `brain serve --openai --checkpoint <base> --serve-adapters <dir>` serves
-//! it under the adapter's card id.
+//! it under the adapter's card id. The directory appears whole or not at all.
 
 use std::path::{Path, PathBuf};
 
@@ -47,6 +47,8 @@ pub const ADAPTER_MANIFEST_FILE: &str = "adapter-manifest.json";
 pub const RELEASE_FILE: &str = "release.json";
 /// The release's gate and metrics, in an export.
 pub const EVALUATION_FILE: &str = "evaluation.json";
+/// What the export is and how to serve it, in an export.
+pub const README_FILE: &str = "README.md";
 
 /// The digest of `release`'s artifact, after its file was read and found to
 /// hash to it.
@@ -153,20 +155,48 @@ pub fn export_adapter(
 
 /// Writes the adapter release `release` into `out`, a directory that does
 /// not exist or is empty, as a directory plain brain serves without
-/// Splinter.
+/// Splinter. The files are written beside `out` and renamed into place
+/// together, so a killed export never leaves a partial one there; `out`
+/// already holding this release's whole export (every file, its record, the
+/// adapter hashing to its digest) is answered as it is, not written again.
 ///
 /// # Errors
 /// As [`export_adapter`].
 pub fn export(release: &AdapterRelease, out: &Path) -> Result<StandaloneExport, OrchestratorError> {
     release.verified()?;
+    let serve = format!(
+        "brain serve --openai --checkpoint <the {} checkpoint, {}> --serve-adapters {}",
+        release.base_model,
+        release.base_digest,
+        out.display()
+    );
+    let export = StandaloneExport {
+        release: release.id.clone(),
+        out: out.to_path_buf(),
+        base_model: release.base_model.clone(),
+        base_digest: release.base_digest.clone(),
+        adapter_digest: release.adapter_digest.clone(),
+        serve,
+    };
     if std::fs::read_dir(out).is_ok_and(|mut d| d.next().is_some()) {
+        if is_whole_export(out, release) {
+            return Ok(export);
+        }
         return Err(OrchestratorError::Refused(format!(
             "{} holds files; export into a new or empty directory",
             out.display()
         )));
     }
-    std::fs::create_dir_all(out).map_err(io(out))?;
-    let adapter = out.join(ADAPTER_FILE);
+    // Written beside `out` and renamed into place whole: a killed export
+    // leaves only its staging directory, which the next one replaces.
+    let staging = staging_of(out)?;
+    match std::fs::remove_dir_all(&staging) {
+        Ok(()) => {}
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
+        Err(e) => return Err(io(&staging)(e)),
+    }
+    std::fs::create_dir_all(&staging).map_err(io(&staging))?;
+    let adapter = staging.join(ADAPTER_FILE);
     std::fs::copy(&release.adapter, &adapter).map_err(io(&adapter))?;
     // The copy is what brain will read: it must be the bytes released.
     let copied = Digest::sha256_of_reader(std::fs::File::open(&adapter).map_err(io(&adapter))?)
@@ -177,29 +207,65 @@ pub fn export(release: &AdapterRelease, out: &Path) -> Result<StandaloneExport, 
             release.id, release.adapter_digest
         )));
     }
+    splinter_store::faults::crash_point("release export: adapter written");
     let manifest = json!({ "adapter": ADAPTER_FILE, "digest": release.adapter_digest.as_str() });
     write(
-        &out.join(ADAPTER_MANIFEST_FILE),
+        &staging.join(ADAPTER_MANIFEST_FILE),
         format!("{manifest}\n").as_bytes(),
     )?;
     let pretty = |value: &serde_json::Value| {
         serde_json::to_vec_pretty(value).map_err(|e| OrchestratorError::Refused(e.to_string()))
     };
-    write(&out.join(RELEASE_FILE), &pretty(&release.record)?)?;
-    write(&out.join(EVALUATION_FILE), &pretty(&release.evaluation)?)?;
-    let serve = format!(
-        "brain serve --openai --checkpoint <the {} checkpoint, {}> --serve-adapters {}",
-        release.base_model,
-        release.base_digest,
-        out.display()
-    );
-    write(&out.join("README.md"), card(release, &serve).as_bytes())?;
-    Ok(StandaloneExport {
-        release: release.id.clone(),
-        out: out.to_path_buf(),
-        base_model: release.base_model.clone(),
-        base_digest: release.base_digest.clone(),
-        adapter_digest: release.adapter_digest.clone(),
-        serve,
-    })
+    write(&staging.join(RELEASE_FILE), &pretty(&release.record)?)?;
+    write(
+        &staging.join(EVALUATION_FILE),
+        &pretty(&release.evaluation)?,
+    )?;
+    write(
+        &staging.join(README_FILE),
+        card(release, &export.serve).as_bytes(),
+    )?;
+    splinter_store::faults::crash_point("release export: files written");
+    // An empty `out` is replaced by the rename.
+    std::fs::rename(&staging, out).map_err(io(out))?;
+    splinter_store::faults::crash_point("release export: committed");
+    Ok(export)
+}
+
+/// Where the export into `out` is written before it is renamed into place:
+/// a hidden directory beside it.
+fn staging_of(out: &Path) -> Result<PathBuf, OrchestratorError> {
+    let name = out.file_name().ok_or_else(|| {
+        OrchestratorError::Refused(format!(
+            "{} names no directory to export into",
+            out.display()
+        ))
+    })?;
+    let parent = match out.parent() {
+        Some(parent) if !parent.as_os_str().is_empty() => parent.to_path_buf(),
+        _ => PathBuf::from("."),
+    };
+    std::fs::create_dir_all(&parent).map_err(io(&parent))?;
+    Ok(parent.join(format!(".{}.exporting", name.to_string_lossy())))
+}
+
+/// Whether `out` holds the whole export of `release`: every file there,
+/// the release's own record, and an adapter that hashes to the release's
+/// digest as its manifest says.
+fn is_whole_export(out: &Path, release: &AdapterRelease) -> bool {
+    let json = |name: &str| -> Option<serde_json::Value> {
+        serde_json::from_slice(&std::fs::read(out.join(name)).ok()?).ok()
+    };
+    let digest = &release.adapter_digest;
+    let manifest_names_it = json(ADAPTER_MANIFEST_FILE)
+        .is_some_and(|m| m["adapter"] == ADAPTER_FILE && m["digest"] == digest.as_str());
+    let releases_it = json(RELEASE_FILE).is_some_and(|r| r == release.record);
+    let adapter_is_it = std::fs::File::open(out.join(ADAPTER_FILE))
+        .and_then(Digest::sha256_of_reader)
+        .is_ok_and(|d| &d == digest);
+    manifest_names_it
+        && releases_it
+        && adapter_is_it
+        && out.join(EVALUATION_FILE).is_file()
+        && out.join(README_FILE).is_file()
 }

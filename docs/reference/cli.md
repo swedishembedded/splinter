@@ -3379,7 +3379,7 @@ Arguments:
 
 Options:
 
-- `--out <DIR>` (required): A new or empty directory to write into.
+- `--out <DIR>` (required): A new or empty directory to write into; one already holding this release's whole export is left as it is.
 
 #### splinter release merge
 

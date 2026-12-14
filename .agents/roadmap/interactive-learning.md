@@ -339,6 +339,13 @@ In order; each is usable on its own and ends in its acceptance.
     recorded and a resume adopts it. Fixed on the way: a job whose brain
     could not be reached lost its record, so the resume asked for a second
     job beside one that may still train.
+  - Interrupted model export (`splinter-pipelines/it/release_faults`, a
+    child killed at each crash point of `release export`): the directory
+    holds nothing or the whole export (adapter hashing to its manifest's
+    and the release's digest), the retry completes, a whole export is not
+    written again and a changed one is refused. Fixed on the way: a killed
+    export left a partial directory that a retry refused as holding files
+    (now written beside it and renamed into place whole).
   Remaining: container loss on a persistent volume (hardware).
 
 ## Needs a GPU run or hardware

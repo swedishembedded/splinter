@@ -56,6 +56,7 @@ mod pipeline_seeds;
 mod powered;
 mod practice_episodes;
 mod rehearsal;
+mod release_faults;
 mod release_matrix;
 mod release_predictive;
 mod release_tools;

@@ -37,6 +37,15 @@ pub(crate) fn boundary(name: &'static str) {
     let _ = name;
 }
 
+/// The end of a durability step named `name` of a crate above the store
+/// (an export written, a record committed), for the same crash tests: like
+/// the store's own steps, it does nothing unless built with the
+/// `fault-injection` feature.
+#[inline]
+pub fn crash_point(name: &'static str) {
+    boundary(name);
+}
+
 /// A write named `name` that takes space on the disk: `ENOSPC` when a test
 /// filled the disk, so the caller fails as it would on a full one.
 #[inline]
