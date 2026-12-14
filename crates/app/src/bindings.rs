@@ -51,6 +51,8 @@ pub enum Cmd {
     FoldAll,
     /// Conversation: chat, raw JSON, YAML.
     CycleRaw,
+    /// Training: curves by step or by wall clock.
+    CycleAxis,
     /// Back to the previous location.
     Back,
     /// Forward again.
@@ -156,6 +158,12 @@ pub const BINDINGS: &[Binding] = &[
         "Views",
         "Events of the run",
     ),
+    b(
+        &[Key::ch('5')],
+        Cmd::View(View::Training),
+        "Views",
+        "Training curves of the stage",
+    ),
     b(&[Key::ch('j')], Cmd::Down, "Move", "Down"),
     b(&[p(KeyCode::Down)], Cmd::Down, "Move", "Down"),
     b(&[Key::ch('k')], Cmd::Up, "Move", "Up"),
@@ -215,6 +223,12 @@ pub const BINDINGS: &[Binding] = &[
         Cmd::CycleRaw,
         "Inspect",
         "Conversation as chat, raw JSON or YAML",
+    ),
+    b(
+        &[Key::ch('x')],
+        Cmd::CycleAxis,
+        "Inspect",
+        "Training curves by step or by wall clock",
     ),
     h(
         &[Key::ctrl('o')],

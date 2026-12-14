@@ -40,6 +40,7 @@ pub mod demo;
 pub mod event;
 pub mod filter;
 pub mod geometry;
+pub mod history;
 pub mod ids;
 pub mod input;
 pub mod menu;

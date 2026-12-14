@@ -31,7 +31,7 @@ pub enum Command {
 }
 
 /// What every command is called, for the error that lists them.
-const NAMES: &str = "q, quit, help, view NAME, runs, trials, conversation, events, sort COLUMN [asc|desc], filter [EXPR], search TEXT, back, forward, raw";
+const NAMES: &str = "q, quit, help, view NAME, a view's name, sort COLUMN [asc|desc], filter [EXPR], search TEXT, back, forward, raw, axis";
 
 /// `line` (without the `:`) as a command.
 ///
@@ -42,11 +42,10 @@ pub fn parse(line: &str) -> Result<Command, String> {
     let (name, rest) = line.split_once(char::is_whitespace).unwrap_or((line, ""));
     let rest = rest.trim();
     let view = |name: &str| match name {
-        "runs" | "run" => Some(View::Runs),
-        "trials" | "trial" => Some(View::Trials),
-        "conversation" | "conv" => Some(View::Conversation),
-        "events" => Some(View::Events),
-        _ => None,
+        "run" => Some(View::Runs),
+        "trial" => Some(View::Trials),
+        "conv" => Some(View::Conversation),
+        _ => View::ALL.into_iter().find(|v| v.name() == name),
     };
     Ok(match name {
         "q" | "quit" | "q!" => Command::Run(Cmd::ForceQuit),
@@ -54,8 +53,10 @@ pub fn parse(line: &str) -> Result<Command, String> {
         "back" => Command::Run(Cmd::Back),
         "forward" => Command::Run(Cmd::Forward),
         "raw" => Command::Run(Cmd::CycleRaw),
+        "axis" => Command::Run(Cmd::CycleAxis),
         "view" => Command::Run(Cmd::View(view(rest).ok_or_else(|| {
-            format!("no view `{rest}`: runs, trials, conversation, events")
+            let names: Vec<&str> = View::ALL.iter().map(|v| v.name()).collect();
+            format!("no view `{rest}`: {}", names.join(", "))
         })?)),
         "sort" => {
             let mut words = rest.split_whitespace();

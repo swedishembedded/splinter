@@ -23,11 +23,19 @@ pub enum View {
     Conversation,
     /// One run's event trail.
     Events,
+    /// One training stage's curves.
+    Training,
 }
 
 impl View {
     /// Every view, in tab order.
-    pub const ALL: [View; 4] = [View::Runs, View::Trials, View::Conversation, View::Events];
+    pub const ALL: [View; 5] = [
+        View::Runs,
+        View::Trials,
+        View::Conversation,
+        View::Events,
+        View::Training,
+    ];
 
     /// The tab's title.
     #[must_use]
@@ -37,11 +45,24 @@ impl View {
             View::Trials => "Trials",
             View::Conversation => "Conversation",
             View::Events => "Events",
+            View::Training => "Training",
+        }
+    }
+
+    /// Its name on the command line (`:view NAME`, or the name alone).
+    #[must_use]
+    pub fn name(self) -> &'static str {
+        match self {
+            View::Runs => "runs",
+            View::Trials => "trials",
+            View::Conversation => "conversation",
+            View::Events => "events",
+            View::Training => "training",
         }
     }
 
     /// The panes that take the focus, in focus order (the trial summary
-    /// follows the trials table's selection and takes none).
+    /// and the plot follow their table's selection and take none).
     #[must_use]
     pub fn panes(self) -> &'static [Pane] {
         match self {
@@ -49,6 +70,7 @@ impl View {
             View::Trials => &[Pane::Trials],
             View::Conversation => &[Pane::Conversation],
             View::Events => &[Pane::Events],
+            View::Training => &[Pane::Series],
         }
     }
 }
@@ -68,6 +90,10 @@ pub enum Pane {
     Conversation,
     /// The event trail.
     Events,
+    /// A training stage's series.
+    Series,
+    /// The selected series, plotted.
+    Plot,
 }
 
 impl Pane {
@@ -81,6 +107,8 @@ impl Pane {
             Pane::Preview => "Trial",
             Pane::Conversation => "Conversation",
             Pane::Events => "Events",
+            Pane::Series => "Series",
+            Pane::Plot => "Plot",
         }
     }
 }
@@ -100,6 +128,8 @@ pub enum RowId {
     Step(usize),
     /// An event, by its position in the trail.
     Event(usize),
+    /// A training series, by name.
+    Series(String),
     /// A line of a pane that holds text, not objects.
     Line(usize),
 }
@@ -111,6 +141,8 @@ pub enum SplitId {
     Runs,
     /// Between the trials table and the trial summary.
     Trials,
+    /// Between the series table and the plot.
+    Training,
 }
 
 impl SplitId {
@@ -120,6 +152,7 @@ impl SplitId {
         match self {
             SplitId::Runs => 450,
             SplitId::Trials => 700,
+            SplitId::Training => 450,
         }
     }
 }

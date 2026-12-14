@@ -167,29 +167,27 @@ pub fn panes(view: View, size: (u16, u16), split: impl Fn(SplitId) -> u16) -> Ve
                 ),
             ]
         }
-        View::Trials => {
-            let top = cut(body.height, split(SplitId::Trials));
-            vec![
-                (
-                    Pane::Trials,
-                    Area {
-                        height: top,
-                        ..body
-                    },
-                ),
-                (
-                    Pane::Preview,
-                    Area {
-                        y: body.y + top,
-                        height: body.height - top,
-                        ..body
-                    },
-                ),
-            ]
-        }
+        View::Trials => stacked(body, split(SplitId::Trials), Pane::Trials, Pane::Preview),
         View::Conversation => vec![(Pane::Conversation, body)],
         View::Events => vec![(Pane::Events, body)],
+        View::Training => stacked(body, split(SplitId::Training), Pane::Series, Pane::Plot),
     }
+}
+
+/// `top` above `bottom` in `body`, the border at `permille`.
+fn stacked(body: Area, permille: u16, top: Pane, bottom: Pane) -> Vec<(Pane, Area)> {
+    let at = cut(body.height, permille);
+    vec![
+        (top, Area { height: at, ..body }),
+        (
+            bottom,
+            Area {
+                y: body.y + at,
+                height: body.height - at,
+                ..body
+            },
+        ),
+    ]
 }
 
 /// The area of `pane` in `view`, if the view shows it.
@@ -208,7 +206,10 @@ pub fn pane_area(
 /// Whether `pane` draws a column header above its rows.
 #[must_use]
 pub fn has_header(pane: Pane) -> bool {
-    matches!(pane, Pane::Runs | Pane::Trials | Pane::Events)
+    matches!(
+        pane,
+        Pane::Runs | Pane::Trials | Pane::Events | Pane::Series
+    )
 }
 
 /// Where `pane`'s rows (or lines) go inside its area.
@@ -247,10 +248,14 @@ pub fn splitter(view: View, size: (u16, u16), split: impl Fn(SplitId) -> u16) ->
                 len: body.width,
             })
         }
-        View::Trials => {
+        View::Trials | View::Training => {
             let bottom = panes.get(1)?.1;
             Some(Splitter {
-                id: SplitId::Trials,
+                id: if view == View::Trials {
+                    SplitId::Trials
+                } else {
+                    SplitId::Training
+                },
                 axis: Axis::Vertical,
                 line: Area {
                     x: body.x,

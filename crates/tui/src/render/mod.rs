@@ -14,6 +14,7 @@
 mod overlay;
 mod panes;
 mod table;
+mod training;
 
 use ratatui::layout::Rect;
 use ratatui::style::Style;
@@ -55,6 +56,8 @@ pub fn render(frame: &mut Frame<'_>, state: &State, model: &Model, hits: &mut Hi
             Pane::Preview => panes::preview(frame, state, model, area),
             Pane::Conversation => panes::conversation(frame, state, model, area, focused, hits),
             Pane::Events => panes::events(frame, state, model, area, focused, hits),
+            Pane::Series => training::series(frame, state, model, area, focused, hits),
+            Pane::Plot => training::plot(frame, state, model, area),
         }
     }
     if let Some(splitter) = geometry::splitter(state.view(), size, split) {
@@ -143,6 +146,9 @@ fn header(frame: &mut Frame<'_>, state: &State, size: (u16, u16), hits: &mut Hit
     }
     if let (View::Conversation, Some(trial)) = (loc.view, &loc.trial) {
         place.push(format!("trial {}", trial.label()));
+    }
+    if let (View::Training, Some(stage)) = (loc.view, &loc.training) {
+        place.push(format!("stage {stage}"));
     }
     let room = usize::from(area.width.saturating_sub(x + 2));
     if room > 8 && !place.is_empty() {

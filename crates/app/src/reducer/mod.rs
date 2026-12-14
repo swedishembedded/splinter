@@ -87,6 +87,13 @@ pub fn subscriptions(state: &State) -> BTreeSet<Subscription> {
         if let (View::Trials | View::Conversation, Some(stage)) = (loc.view, &loc.stage) {
             wanted.insert(Subscription::Trials(run.clone(), stage.clone()));
         }
+        if loc.view == View::Training {
+            // The stages name the training stage shown when none is chosen.
+            wanted.insert(Subscription::Stages(run.clone()));
+            if let Some(stage) = &loc.training {
+                wanted.insert(Subscription::Training(run.clone(), stage.clone()));
+            }
+        }
     }
     if let (View::Conversation, Some(trial)) = (loc.view, &loc.trial) {
         wanted.insert(Subscription::Conversation(trial.clone()));
@@ -100,6 +107,7 @@ pub fn subscriptions(state: &State) -> BTreeSet<Subscription> {
 fn settle(state: &mut State, model: &Model) {
     default_run(state, model);
     default_stage(state, model);
+    default_training(state, model);
     for &pane in state.view().panes() {
         resolve(state, model, pane);
     }
@@ -117,7 +125,9 @@ fn focus_run(state: &mut State, model: &Model, run: RunId) {
         state.location.run = Some(run);
         state.location.stage = None;
         state.location.trial = None;
+        state.location.training = None;
         default_stage(state, model);
+        default_training(state, model);
         resolve(state, model, Pane::Stages);
     }
 }
@@ -144,6 +154,18 @@ fn default_stage(state: &mut State, model: &Model) {
     };
     if let Some(stages) = model.stages_of(run).and_then(Slot::value) {
         state.location.stage = stages.iter().find(|s| s.has_trials).map(|s| s.key.clone());
+    }
+}
+
+fn default_training(state: &mut State, model: &Model) {
+    if state.location.training.is_some() {
+        return;
+    }
+    let Some(run) = &state.location.run else {
+        return;
+    };
+    if let Some(stages) = model.stages_of(run).and_then(Slot::value) {
+        state.location.training = stages.iter().find(|s| s.trains()).map(|s| s.key.clone());
     }
 }
 

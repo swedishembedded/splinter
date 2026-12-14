@@ -19,3 +19,4 @@ mod mouse;
 mod navigation;
 mod readers;
 mod selection;
+mod training;

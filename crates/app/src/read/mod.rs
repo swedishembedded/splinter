@@ -15,7 +15,10 @@
 //! file it reads whole is bounded. A paged query interface replaces it by
 //! implementing the same trait.
 
+mod training;
 mod trajectory;
+
+pub use training::{LOSS, MAX_SERIES};
 
 use std::collections::BTreeMap;
 use std::io::{Read, Seek, SeekFrom};
@@ -34,13 +37,16 @@ use splinter_sdk::vocabulary::factory::product::TrialResult;
 
 use crate::model::{
     EventRow, Origin, RunId, RunProgress, RunSummary, Stage, StageCounts, StageState, Step,
-    TrialKey, TrialRow,
+    TrainingCurves, TrialKey, TrialRow,
 };
 use crate::sanitize::clean_line;
 use crate::value::Reading;
 
 /// The largest trajectory read.
 pub const MAX_TRAJECTORY_BYTES: u64 = 64 * 1024 * 1024;
+/// How many training stages are followed at once; the one looked at least
+/// recently is let go first.
+const FOLLOWED: usize = 8;
 /// How much of the end of an event trail is read.
 const EVENT_TAIL_BYTES: u64 = 1024 * 1024;
 /// The longest event detail kept.
@@ -87,6 +93,11 @@ pub trait ProjectSource: Send + Sync {
     /// # Errors
     /// The run is not the project's, or its trail cannot be read.
     fn events(&self, run: &RunId, limit: usize) -> Result<Vec<EventRow>, String>;
+    /// One training stage's curves, as far as its progress has been written.
+    ///
+    /// # Errors
+    /// The run is not the project's, or the stage's progress cannot be read.
+    fn training(&self, run: &RunId, stage: &str) -> Result<TrainingCurves, String>;
 }
 
 /// The run directories of a project.
@@ -97,6 +108,10 @@ pub struct RunDirectories {
     /// The trajectory read last, parsed: a conversation is asked for part by
     /// part.
     parsed: Mutex<Option<(TrialKey, Arc<Vec<Step>>)>>,
+    /// The training stages followed, with when each was last looked at.
+    followed: Mutex<BTreeMap<(RunId, String), (u64, training::Follower)>>,
+    /// Looks at training stages so far: orders them by recency.
+    looks: std::sync::atomic::AtomicU64,
 }
 
 impl RunDirectories {
@@ -108,6 +123,8 @@ impl RunDirectories {
             root: root.to_path_buf(),
             only: None,
             parsed: Mutex::new(None),
+            followed: Mutex::new(BTreeMap::new()),
+            looks: std::sync::atomic::AtomicU64::new(0),
         }
     }
 
@@ -121,6 +138,8 @@ impl RunDirectories {
             root: run.to_path_buf(),
             only: Some(run.to_path_buf()),
             parsed: Mutex::new(None),
+            followed: Mutex::new(BTreeMap::new()),
+            looks: std::sync::atomic::AtomicU64::new(0),
         })
     }
 
@@ -304,6 +323,36 @@ impl ProjectSource for RunDirectories {
             .collect();
         let skip = rows.len().saturating_sub(limit);
         Ok(rows.split_off(skip))
+    }
+
+    fn training(&self, run: &RunId, stage: &str) -> Result<TrainingCurves, String> {
+        let dir = self.dir(run)?;
+        let key = (run.clone(), stage.to_owned());
+        let now = self
+            .looks
+            .fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        // Taken out while it reads, so other stages are not held up.
+        let held = self
+            .followed
+            .lock()
+            .map_err(|_| "a reader failed while it followed a training stage".to_owned())?
+            .remove(&key);
+        let mut follower = held.map(|(_, f)| f).unwrap_or_default();
+        let curves = follower.look(&dir, stage);
+        if let Ok(mut followed) = self.followed.lock() {
+            followed.insert(key, (now, follower));
+            while followed.len() > FOLLOWED {
+                let oldest = followed
+                    .iter()
+                    .min_by_key(|(_, (at, _))| *at)
+                    .map(|(k, _)| k.clone());
+                match oldest {
+                    Some(k) => followed.remove(&k),
+                    None => break,
+                };
+            }
+        }
+        curves
     }
 }
 

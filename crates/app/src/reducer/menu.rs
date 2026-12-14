@@ -90,6 +90,10 @@ fn build(state: &State, model: &Model) -> Option<Menu> {
             if !stage.has_trials {
                 trials.disabled = Some("the stage holds no trials".into());
             }
+            let mut curves = item("Show its training curves", MenuAction::ShowTraining);
+            if !stage.trains() {
+                curves.disabled = Some("the stage trains nothing".into());
+            }
             let stages = model
                 .stages_of(state.location.run.as_ref()?)
                 .and_then(Slot::value)?;
@@ -102,6 +106,7 @@ fn build(state: &State, model: &Model) -> Option<Menu> {
                 title: format!("stage {key}"),
                 items: vec![
                     trials,
+                    curves,
                     fold,
                     control(
                         state,
@@ -138,6 +143,11 @@ fn build(state: &State, model: &Model) -> Option<Menu> {
                 selected: 0,
             })
         }
+        (Pane::Series, RowId::Series(name)) => Some(Menu {
+            title: format!("series {name}"),
+            items: vec![item("Plot by step or by wall clock", MenuAction::CycleAxis)],
+            selected: 0,
+        }),
         (Pane::Conversation, RowId::Step(step)) => Some(Menu {
             title: format!("step {}", step + 1),
             items: vec![
@@ -188,7 +198,15 @@ pub(super) fn activate(
                 commands::open_stage(state, model, &key, now);
             }
         }
+        MenuAction::ShowTraining => {
+            if let Some(RowId::Stage(key) | RowId::Slots(key, _)) =
+                state.pane(Pane::Stages).selected
+            {
+                commands::open_training(state, &key);
+            }
+        }
         MenuAction::CycleRaw => commands::run(state, model, Cmd::CycleRaw, now, effects),
+        MenuAction::CycleAxis => commands::run(state, model, Cmd::CycleAxis, now, effects),
         MenuAction::ToggleFold => commands::toggle_fold(state, model, now),
         MenuAction::Resume
         | MenuAction::Cancel

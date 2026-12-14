@@ -13,6 +13,9 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
+use splinter_sdk::factory::ops::names;
+
+use crate::history::Tiered;
 use crate::value::{Reading, Slot};
 
 /// A run, named by its directory as the project lists it.
@@ -114,6 +117,14 @@ pub struct Stage {
     pub slots: Vec<(String, usize)>,
     /// Whether its view holds trials.
     pub has_trials: bool,
+}
+
+impl Stage {
+    /// Whether it trains a model: its curves are the training view's.
+    #[must_use]
+    pub fn trains(&self) -> bool {
+        self.operation.as_deref() == Some(names::TRAIN)
+    }
 }
 
 /// One trial, named by where it was recorded.
@@ -247,6 +258,57 @@ pub struct EventRow {
     pub detail: String,
 }
 
+/// Where a training stage's curves were read from.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum CurveSource {
+    /// The committed product.
+    Committed,
+    /// The working directory of a stage still training, or that died
+    /// training: what is shown may still grow.
+    Working,
+    /// Nowhere: the stage keeps no progress (it has not started, or it was
+    /// committed before progress was kept).
+    Absent,
+}
+
+/// One numeric series a trainer reported, by name.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Series {
+    /// Its name as the trainer sent it, nested names joined by `.`.
+    pub name: String,
+    /// Its samples, by step.
+    pub history: Tiered,
+}
+
+/// A training stage's curves: every numeric series of its progress frames,
+/// the loss first, and the checkpoints its report records.
+#[derive(Clone, Debug, PartialEq)]
+pub struct TrainingCurves {
+    /// Where they were read from.
+    pub source: CurveSource,
+    /// The progress file, relative to the run.
+    pub file: Option<String>,
+    /// Lines read.
+    pub frames: u64,
+    /// Lines that were not a frame (a torn last line).
+    pub unreadable: u64,
+    /// How many times the training job was started (a step that did not
+    /// follow the one before starts another).
+    pub jobs: u32,
+    /// The last step reported.
+    pub last_step: Option<u64>,
+    /// The steps the job was asked for, when it said.
+    pub steps: Option<u64>,
+    /// The series, the loss first, then by name.
+    pub series: Vec<Series>,
+    /// Series left out beyond the most kept.
+    pub dropped: usize,
+    /// The step whose checkpoint became the candidate, once committed.
+    pub selected_step: Option<u64>,
+    /// The steps of the checkpoints evaluated on the monitoring records.
+    pub checkpoints: Vec<u64>,
+}
+
 /// A read the interface needs while a view shows its result.
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum Subscription {
@@ -260,6 +322,8 @@ pub enum Subscription {
     Conversation(TrialKey),
     /// One run's latest events.
     Events(RunId),
+    /// One training stage's curves.
+    Training(RunId, String),
 }
 
 /// What a reader delivers.
@@ -286,6 +350,8 @@ pub enum Update {
     },
     /// A conversation could not be read.
     ConversationFailed(TrialKey, String),
+    /// One training stage's curves.
+    Training(RunId, String, Result<TrainingCurves, String>),
 }
 
 /// Everything delivered, by what it was delivered for.
@@ -301,6 +367,8 @@ pub struct Model {
     pub conversations: BTreeMap<TrialKey, Conversation>,
     /// Each run's latest events.
     pub events: BTreeMap<RunId, Slot<Vec<EventRow>>>,
+    /// Each training stage's curves.
+    pub trainings: BTreeMap<(RunId, String), Slot<TrainingCurves>>,
 }
 
 impl Model {
@@ -342,6 +410,11 @@ impl Model {
             Update::ConversationFailed(key, error) => {
                 self.conversations.entry(key).or_default().error = Some(error);
             }
+            Update::Training(run, stage, result) => {
+                let key = (run, stage);
+                let slot = self.trainings.remove(&key).unwrap_or_default();
+                self.trainings.insert(key, slot.after(result));
+            }
         }
     }
 
@@ -357,6 +430,15 @@ impl Model {
             .retain(|key, _| kept.contains(&Subscription::Conversation(key.clone())));
         self.events
             .retain(|run, _| kept.contains(&Subscription::Events(run.clone())));
+        self.trainings.retain(|(run, stage), _| {
+            kept.contains(&Subscription::Training(run.clone(), stage.clone()))
+        });
+    }
+
+    /// The curves of the training stage `stage` in `run`, as delivered.
+    #[must_use]
+    pub fn training_of(&self, run: &RunId, stage: &str) -> Option<&Slot<TrainingCurves>> {
+        self.trainings.get(&(run.clone(), stage.to_owned()))
     }
 
     /// The stages of `run`, as delivered.

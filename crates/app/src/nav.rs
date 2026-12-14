@@ -30,6 +30,8 @@ pub struct Location {
     pub stage: Option<String>,
     /// The trial whose conversation is shown.
     pub trial: Option<TrialKey>,
+    /// The training stage whose curves are shown.
+    pub training: Option<String>,
 }
 
 impl Location {
@@ -41,6 +43,7 @@ impl Location {
             run: None,
             stage: None,
             trial: None,
+            training: None,
         }
     }
 }

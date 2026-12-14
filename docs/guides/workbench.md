@@ -3,11 +3,11 @@
 
 # The terminal workbench
 
-`splinter tui` opens a project's runs in the terminal: every run below the
-working directory, each run's stages as a tree with what each did, an
-attempt stage's trials, a trial's conversation, and a run's event trail. It
-reads what the runs recorded and changes nothing; keyboard and mouse do the
-same things.
+`splinter tui` opens a project's runs in the terminal: every run of the
+project, each run's stages as a tree with what each did, an attempt stage's
+trials, a trial's conversation, a run's event trail, and a training stage's
+curves. It reads what the runs recorded and changes nothing; keyboard and
+mouse do the same things.
 
 ```sh
 cd bench                          # a task repository with runs below it
@@ -17,8 +17,10 @@ splinter tui --demo               # a demo project, removed on exit
 splinter tui --no-mouse           # leave selection and scrolling to the terminal
 ```
 
-Runs are looked for in the working directory and two levels below it
-(`runs/NAME`); `--run DIR` opens one run alone. `--demo` builds a demo
+Runs are looked for where `splinter project status` looks: under the run
+roots the project's `splinter.yaml` names, or in the working directory and
+two levels below it (`runs/NAME`) without one; `--run DIR` opens one run
+alone. `--demo` builds a demo
 project in a temporary directory first: real runs of a real recipe, made by
 the learning factory's controller on a scripted worker and trainer (one run
 to the end, a fork of it with another adapter rank, and one whose teacher
@@ -34,12 +36,30 @@ and lists them disabled with the command that does.
 | `2` | Trials | the attempt stage's trials: task, slot, status, passed, reward, time, tokens, model, start; the selected trial's summary below |
 | `3` | Conversation | the trial's trajectory as a chat: who spoke, what was said, reasoning, each tool call folded (`Space` or a click unfolds its arguments and result); `r` shows every step as recorded, as JSON, then as YAML |
 | `4` | Events | the run's event trail, newest last |
+| `5` | Training | a training stage's curves: every numeric series brain sent (the loss first, then the learning rate and the rest), each with its last value, range, gaps and trend; the selected series plotted below |
 
 `Enter` opens the selection (a run's stages, a stage's trials, a trial's
 conversation), `Ctrl+o` goes back and `Tab` (`Ctrl+i`) forward; each view
 keeps its selection, scroll, sort and filter for what it shows, so going
 back finds it as it was left. `?` lists every key; the list and the hints on
 the status bar come from the same table the keys are read through.
+
+## Training curves
+
+`Enter` on a training stage of the stage tree, or `5`, shows its curves; `5`
+picks the run's first training stage. They are read from the progress
+frames the stage keeps: from its product once it is committed, from its
+working directory while it trains (the view follows the file as it grows,
+reading only what was appended). The plot draws, per column, the span from
+the smallest to the largest value and the mean, so a one-step spike stays
+visible at any width; a column whose values brain could not represent
+(sent as `null`) is marked as a gap, never drawn as `0`. The checkpoints
+brain evaluated are marked on the axis and the step whose checkpoint became
+the candidate is drawn as a vertical line, once the stage is committed. `x`
+plots by wall clock instead of by step; a job restarted after a crash
+carries the clock on from where the job before it stopped. A long run is
+kept in bounded memory: the latest steps exactly, older ones folded into
+buckets that keep their minimum, maximum, mean and gaps.
 
 A long conversation is read part by part and drawn by viewport, so its
 first steps show while the rest is read. A value nobody measured is drawn
@@ -78,8 +98,8 @@ moved since. `--no-mouse` leaves the mouse to the terminal.
 ## Commands
 
 `:` takes a command: `:sort reward desc`, `:filter passed:yes`, `:search
-vim`, `:runs`, `:trials`, `:conversation`, `:events`, `:back`, `:forward`,
-`:raw`, `:help`, `:q`.
+vim`, a view's name (`:runs`, `:trials`, `:conversation`, `:events`,
+`:training`), `:back`, `:forward`, `:raw`, `:axis`, `:help`, `:q`.
 
 ## Terminals
 

@@ -12,6 +12,7 @@
 
 pub mod cells;
 pub mod conversation;
+pub mod training;
 
 use std::cmp::Ordering;
 
@@ -37,7 +38,7 @@ pub struct Column {
     pub flex: bool,
 }
 
-const fn col(id: ColumnId, title: &'static str, width: u16, priority: u8) -> Column {
+pub(crate) const fn col(id: ColumnId, title: &'static str, width: u16, priority: u8) -> Column {
     Column {
         id,
         title,
@@ -47,7 +48,7 @@ const fn col(id: ColumnId, title: &'static str, width: u16, priority: u8) -> Col
     }
 }
 
-const fn flex(id: ColumnId, title: &'static str, width: u16) -> Column {
+pub(crate) const fn flex(id: ColumnId, title: &'static str, width: u16) -> Column {
     Column {
         id,
         title,
@@ -94,7 +95,8 @@ pub fn columns(pane: Pane) -> &'static [Column] {
         Pane::Runs => RUN_COLUMNS,
         Pane::Trials => TRIAL_COLUMNS,
         Pane::Events => EVENT_COLUMNS,
-        Pane::Stages | Pane::Preview | Pane::Conversation => &[],
+        Pane::Series => training::SERIES_COLUMNS,
+        Pane::Stages | Pane::Preview | Pane::Conversation | Pane::Plot => &[],
     }
 }
 
@@ -159,6 +161,7 @@ pub fn fields(pane: Pane) -> &'static [Field] {
         Pane::Trials | Pane::Preview => TRIAL_FIELDS,
         Pane::Stages => STAGE_FIELDS,
         Pane::Events => EVENT_FIELDS,
+        Pane::Series | Pane::Plot => training::SERIES_FIELDS,
         Pane::Conversation => &[],
     }
 }
@@ -194,12 +197,12 @@ pub fn fit(columns: &'static [Column], width: u16) -> Vec<(Column, u16)> {
 
 /// The filter `state` holds, parsed; a filter that no longer parses keeps
 /// everything.
-fn filter_of(pane: Pane, state: &PaneState) -> Option<Filter> {
+pub(crate) fn filter_of(pane: Pane, state: &PaneState) -> Option<Filter> {
     let text = state.filter.as_deref()?;
     filter::parse(text, fields(pane)).ok()
 }
 
-fn kept<'a, T: Filterable>(
+pub(crate) fn kept<'a, T: Filterable>(
     items: impl Iterator<Item = &'a T>,
     filter: Option<&Filter>,
 ) -> Vec<&'a T> {
@@ -209,7 +212,7 @@ fn kept<'a, T: Filterable>(
 }
 
 /// Absent values last whatever the direction.
-fn by<T: PartialOrd>(a: Option<T>, b: Option<T>, descending: bool) -> Ordering {
+pub(crate) fn by<T: PartialOrd>(a: Option<T>, b: Option<T>, descending: bool) -> Ordering {
     match (a, b) {
         (Some(a), Some(b)) => {
             let o = a.partial_cmp(&b).unwrap_or(Ordering::Equal);
@@ -437,6 +440,13 @@ pub fn row_ids(state: &State, model: &Model, pane: Pane) -> Vec<RowId> {
             .map_or_else(Vec::new, |c| {
                 c.steps.iter().map(|s| RowId::Step(s.index)).collect()
             }),
+        Pane::Series | Pane::Plot => match (&loc.run, &loc.training) {
+            (Some(run), Some(stage)) => training::series(model, run, stage, &ps)
+                .into_iter()
+                .map(|s| RowId::Series(s.name.clone()))
+                .collect(),
+            _ => Vec::new(),
+        },
     }
 }
 
@@ -480,6 +490,7 @@ pub fn row_text(model: &Model, state: &State, row: &RowId) -> String {
                 format!("{} {}", s.text, calls.join(" "))
             })
             .unwrap_or_default(),
+        RowId::Series(name) => name.clone(),
         RowId::Line(_) => String::new(),
     }
 }

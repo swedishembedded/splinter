@@ -26,7 +26,7 @@ use splinter_app::input::{Hit, Key, KeyCode};
 use splinter_app::model::{RunId, TrialKey};
 use splinter_app::read::{ProjectSource, RunDirectories};
 use splinter_app::{reduce, Event, Model, State, Update};
-use splinter_tui::{render, HitMap};
+use splinter_tui::{glyphs, render, HitMap};
 
 /// The demo project, read whole into a model once.
 fn model() -> &'static Model {
@@ -56,6 +56,10 @@ fn model() -> &'static Model {
                     stage.key.clone(),
                     Ok(trials),
                 ));
+            }
+            for stage in stages.iter().filter(|s| s.trains()) {
+                let curves = source.training(&run.id, &stage.key);
+                model.apply(Update::Training(run.id.clone(), stage.key.clone(), curves));
             }
             model.apply(Update::Stages(run.id.clone(), Ok(stages)));
             model.apply(Update::Events(run.id.clone(), source.events(&run.id, 100)));
@@ -290,7 +294,7 @@ fn a_conversation_draws_steps_as_rows_and_tool_calls_folded_until_opened() {
 
 #[test]
 fn the_help_screen_lists_the_bindings_and_a_menu_says_why_an_action_is_disabled() {
-    let mut s = Screen::new(100, 40);
+    let mut s = Screen::new(100, 44);
     s.keys(&[Key::ch('?')]);
     let text = s.text();
     assert!(
@@ -308,4 +312,57 @@ fn the_help_screen_lists_the_bindings_and_a_menu_says_why_an_action_is_disabled(
     );
     let (x, y) = s.find("Resume").unwrap();
     assert_eq!(s.hits.at(x, y), Some(&Hit::MenuItem(2)));
+}
+
+#[test]
+fn the_training_view_draws_trends_and_a_plot_with_its_gap_checkpoints_and_selected_step() {
+    for (width, height) in [(60, 18), (120, 34)] {
+        let mut s = Screen::new(width, height);
+        // The finished run's stages, its training stage opened.
+        s.keys(&[Key::ch('G'), Key::ch('l'), Key::ch('G')]);
+        while s.state.pane(Pane::Stages).selected != Some(RowId::Stage("lora-r8".into())) {
+            s.keys(&[Key::ch('k')]);
+        }
+        s.keys(&[ENTER]);
+        assert_eq!(s.state.view(), View::Training, "{}", s.text());
+        let text = s.text();
+        assert!(text.contains("Training lora-r8"), "{text}");
+        assert!(text.contains("committed"), "{text}");
+        let (x, y) = s.find("loss").unwrap();
+        assert_eq!(
+            s.hits.at(x, y),
+            Some(&Hit::Row {
+                pane: Pane::Series,
+                row: RowId::Series("loss".into())
+            }),
+            "{text}"
+        );
+        // The trend, the plot's marks, the checkpoints on the axis.
+        assert!(text.contains('\u{2588}'), "a full trend column: {text}");
+        assert!(text.contains(glyphs::MEAN), "{text}");
+        assert!(
+            text.contains(glyphs::GAP),
+            "the null loss is marked: {text}"
+        );
+        let axis = s
+            .lines
+            .iter()
+            .find(|l| l.contains(glyphs::CHECKPOINT) && !l.contains("checkpoints ("))
+            .unwrap();
+        assert_eq!(
+            axis.matches(glyphs::CHECKPOINT).count(),
+            4,
+            "the checkpoints on the axis: {text}"
+        );
+        assert!(text.contains("selected step 30"), "{text}");
+        assert!(!text.contains("NaN") && !text.contains("inf"), "{text}");
+
+        // By wall clock: the x labels are times.
+        s.keys(&[Key::ch('x')]);
+        let text = s.text();
+        assert!(
+            text.contains("by wall clock") && text.contains("1m00s"),
+            "{text}"
+        );
+    }
 }

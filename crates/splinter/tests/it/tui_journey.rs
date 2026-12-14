@@ -202,9 +202,14 @@ fn a_trial_conversation_is_reached_and_left_and_the_terminal_is_given_back() {
     s.wait_for("user - step 1", Duration::from_secs(10));
     s.wait_for("tool vim-vim", Duration::from_secs(10));
 
-    // Back to the trials, then quit.
+    // Back to the trials; the run's training curves, by wall clock.
     s.press(b"\x0f");
     s.wait_for("Trials of local", Duration::from_secs(10));
+    s.press(b"5");
+    s.wait_for("Training lora-r8", Duration::from_secs(10));
+    s.wait_for("selected step 30", Duration::from_secs(10));
+    s.press(b"x");
+    s.wait_for("loss by wall clock", Duration::from_secs(10));
     s.press(b"q");
     assert!(s.exit(Duration::from_secs(20)).success());
 

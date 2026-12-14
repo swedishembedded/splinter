@@ -118,6 +118,20 @@ property tests of selection, scroll, wrap and filter
 directories; when the paged query verbs of TW-5 land they implement
 `ProjectSource` instead.
 
+Built: **TW-8 training view, with TW-7's tiered history and plots.** The
+workbench lists the runs `project status` lists (the SDK's discovery under
+`splinter.yaml`'s run roots). `history::Tiered` keeps a live ring of exact
+samples and a coarse ring of buckets (min, max, mean, gaps) merged in pairs
+when full, so a whole run stays in bounded memory with spikes and gaps
+intact at any width. View `5`: a training stage's series (loss first, every
+numeric field brain sent, `null` a gap) with trends, and the selected series
+plotted per column (range, mean, gap marks, checkpoints on the axis, the
+selected step), by step or wall clock (`x`; a restarted job's clock carried
+on). The reader follows the progress file with the factory's
+`ProgressCursor` (only appended whole lines) and `checkpoints_of`; the demo
+trainer writes frames and a curve (`crates/app/tests/spec/training.rs`,
+`crates/tui/tests/render.rs`, the journey).
+
 Decisions:
 
 - **The project is the task repository**, the working directory `init`
@@ -199,16 +213,13 @@ In order; each is usable on its own.
   `pending/`; the event log) and a read-only status endpoint the controller
   serves on request, with a token; on the controller's host it may read the
   database. The same endpoint is the later remote-project surface.
-- **TW-7 (rest).** Sparklines and line plots over a tiered history whose
-  coarse buckets keep min, max and gaps, built with the training view of
-  TW-8 that draws them; a release-only rendering budget; screenshots from
+- **TW-7 (rest).** A release-only rendering budget; screenshots from
   the demo project.
 - **TW-8 Read-only workbench (rest).** Overview (what runs, what
   progresses, the findings `observe` makes, each linked to its evidence),
   the conversation's timeline and which steps became which dataset records
   and with what supervision, the evaluation arms' trials, datasets
-  (filtering waterfall with each exclusion's records), training (curves by
-  step or wall clock, checkpoints, the selected step), evaluations (paired
+  (filtering waterfall with each exclusion's records), evaluations (paired
   outcomes and intervals, drilled down to tasks), models and lineage,
   compute and jobs, events. Acceptance: from a release, reach the dataset
   record, the trace step, the tool call and the grade it came from.

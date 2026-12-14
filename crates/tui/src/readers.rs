@@ -178,6 +178,9 @@ fn read(
                 Update::Trials(run.clone(), stage.clone(), source.trials(run, stage))
             }
             Subscription::Events(run) => Update::Events(run.clone(), source.events(run, EVENTS)),
+            Subscription::Training(run, stage) => {
+                Update::Training(run.clone(), stage.clone(), source.training(run, stage))
+            }
             Subscription::Conversation(_) => return,
         };
         if last.as_ref() != Some(&update) {

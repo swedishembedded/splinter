@@ -20,6 +20,7 @@ use std::path::Path;
 
 use serde_json::{json, Value};
 use splinter_sdk::factory::backend::{read_reports, BackendError, Batch, ExecutionBackend};
+use splinter_sdk::factory::observe::progress::PROGRESS_FILE;
 use splinter_sdk::factory::recipe::ModelRef;
 use splinter_sdk::factory::training::{TrainError, TrainRequest, Trained, Trainer};
 use splinter_sdk::vocabulary::digest::Digest;
@@ -209,6 +210,57 @@ impl ExecutionBackend for DemoWorker {
     }
 }
 
+/// The steps the demo trainer reports.
+pub const DEMO_STEPS: u64 = 40;
+/// The step whose loss spikes.
+pub const SPIKE_STEP: u64 = 23;
+/// The step whose loss brain could not represent (sent as `null`).
+pub const GAP_STEP: u64 = 31;
+/// The step whose checkpoint the demo selects.
+pub const SELECTED_STEP: u64 = 30;
+
+/// The frames brain would send: a falling loss with one spike and one
+/// unrepresentable value, a learning rate, a gradient norm and the seconds
+/// since the job started.
+fn progress_frames() -> String {
+    let mut out = String::from("{\"type\":\"stage\",\"stage\":\"training\"}\n");
+    for step in 1..=DEMO_STEPS {
+        let s = step as f64;
+        let loss = match step {
+            GAP_STEP => Value::Null,
+            SPIKE_STEP => json!(3.0),
+            _ => json!(2.0 / (1.0 + s / 8.0)),
+        };
+        let frame = json!({
+            "type": "step", "step": step, "steps": DEMO_STEPS, "loss": loss,
+            "seconds": s * 1.5, "lr": 0.0002 * (1.0 - s / (DEMO_STEPS as f64 + 1.0)),
+            "grad": {"norm": 1.0 + (s / 4.0).sin().abs()}
+        });
+        out.push_str(&format!("{frame}\n"));
+    }
+    out
+}
+
+/// The monitoring curve brain would report: a checkpoint every ten steps,
+/// the one at the selected step the best.
+fn curve() -> Value {
+    let points: Vec<Value> = (1..=DEMO_STEPS / 10)
+        .map(|i| {
+            let step = i * 10;
+            let monitor = if step == SELECTED_STEP {
+                0.9
+            } else {
+                1.0 + 0.01 * step as f64
+            };
+            json!({"step": step, "train_loss": 2.0 / (1.0 + step as f64 / 8.0), "monitor_loss": monitor})
+        })
+        .collect();
+    json!({
+        "points": points, "selected_step": SELECTED_STEP,
+        "steps_completed": DEMO_STEPS, "stopped_early": false
+    })
+}
+
 /// The scripted trainer: an adapter is its parameters, written to a file.
 pub struct DemoTrainer;
 
@@ -246,11 +298,12 @@ impl Trainer for DemoTrainer {
         .map_err(train_error)?;
         let record = request.out.join("training.json");
         std::fs::write(&record, json!({"records": records}).to_string()).map_err(train_error)?;
+        std::fs::write(request.out.join(PROGRESS_FILE), progress_frames()).map_err(train_error)?;
         Ok(Trained {
             files: vec![adapter.clone(), record.clone()],
             adapter: Some(adapter),
             params: request.params.clone(),
-            report: json!({"records": records}),
+            report: json!({"records": records, "curve": curve()}),
             record: Some(record),
         })
     }

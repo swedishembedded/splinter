@@ -19,6 +19,10 @@ pub enum MenuAction {
     ShowEvents,
     /// The stage's trials.
     ShowTrials,
+    /// The training stage's curves.
+    ShowTraining,
+    /// Training: curves by step or by wall clock.
+    CycleAxis,
     /// Conversation: chat, raw JSON, YAML.
     CycleRaw,
     /// Fold or unfold the selection.

@@ -59,6 +59,14 @@ pub(super) fn run(
         Cmd::ToggleFold => toggle_fold(state, model, now),
         Cmd::UnfoldAll => fold_all(state, model, true),
         Cmd::FoldAll => fold_all(state, model, false),
+        Cmd::CycleAxis => {
+            state.axis = state.axis.next();
+            state.notify(
+                format!("training curves by {}", state.axis.name()),
+                false,
+                now + NOTICE_FOR,
+            );
+        }
         Cmd::CycleRaw => {
             state.raw = state.raw.next();
             state.notify(
@@ -278,7 +286,8 @@ fn open(state: &mut State, model: &Model, now: Instant) {
     }
 }
 
-/// Shows the trials of stage `key`, or says why it has none.
+/// Shows the trials of stage `key`, the curves of a training stage, or says
+/// why it has neither.
 pub(super) fn open_stage(state: &mut State, model: &Model, key: &str, now: Instant) {
     let Some(run) = state.location.run.clone() else {
         return;
@@ -288,6 +297,7 @@ pub(super) fn open_stage(state: &mut State, model: &Model, key: &str, now: Insta
         .and_then(Slot::value)
         .and_then(|stages| stages.iter().find(|s| s.key == key));
     match stage {
+        Some(stage) if stage.trains() => open_training(state, key),
         Some(stage) if stage.has_trials => {
             let to = Location {
                 view: View::Trials,
@@ -298,11 +308,21 @@ pub(super) fn open_stage(state: &mut State, model: &Model, key: &str, now: Insta
             navigate(state, to);
         }
         _ => state.notify(
-            format!("stage {key} holds no trials"),
+            format!("stage {key} holds no trials and trains nothing"),
             false,
             now + NOTICE_FOR,
         ),
     }
+}
+
+/// Shows the curves of the training stage `key` of the run in focus.
+pub(super) fn open_training(state: &mut State, key: &str) {
+    let to = Location {
+        view: View::Training,
+        training: Some(key.to_owned()),
+        ..state.location.clone()
+    };
+    navigate(state, to);
 }
 
 /// Folds or unfolds the selection: a stage's slots, a step's tool calls.

@@ -29,8 +29,8 @@ pub(crate) struct Table<'r, T> {
     pub rows: &'r [T],
     /// A row's identity.
     pub id: fn(&T) -> RowId,
-    /// A row's cell in a column.
-    pub cell: fn(&T, &str) -> Cell,
+    /// A row's cell in a column drawn `width` cells wide.
+    pub cell: &'r dyn Fn(&T, &str, u16) -> Cell,
     /// What the pane shows when it has no rows.
     pub empty: Option<Cell>,
 }
@@ -109,7 +109,7 @@ pub(crate) fn draw<T>(
             if i > 0 {
                 spans.push(Span::raw(" "));
             }
-            let cell = (table.cell)(row, column.id);
+            let cell = (table.cell)(row, column.id, *width);
             spans.push(Span::styled(
                 pad(&cell.text, usize::from(*width)),
                 theme::tone(cell.tone),

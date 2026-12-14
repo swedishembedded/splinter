@@ -14,6 +14,7 @@ use std::time::Instant;
 
 use crate::event::Subscription;
 use crate::filter::FilterError;
+use crate::history::XAxis;
 use crate::ids::{ColumnId, Pane, RowId, SplitId, View};
 use crate::input::Key;
 use crate::menu::Menu;
@@ -128,6 +129,8 @@ pub enum Subject {
     Stage(RunId, String),
     /// A trial.
     Trial(TrialKey),
+    /// A training stage of a run.
+    Training(RunId, String),
     /// Nothing chosen yet.
     Nothing,
 }
@@ -164,6 +167,8 @@ pub struct State {
     pub size: (u16, u16),
     /// How the conversation is shown.
     pub raw: RawMode,
+    /// What the training view's x axis is.
+    pub axis: XAxis,
     /// The status bar's message.
     pub notice: Option<Notice>,
     /// The last search.
@@ -190,6 +195,7 @@ impl State {
             splits: BTreeMap::new(),
             size: (80, 24),
             raw: RawMode::Chat,
+            axis: XAxis::Step,
             notice: None,
             search: None,
             subscriptions: BTreeSet::new(),
@@ -216,6 +222,10 @@ impl State {
                 _ => Subject::Nothing,
             },
             Pane::Conversation => loc.trial.clone().map_or(Subject::Nothing, Subject::Trial),
+            Pane::Series | Pane::Plot => match (&loc.run, &loc.training) {
+                (Some(run), Some(stage)) => Subject::Training(run.clone(), stage.clone()),
+                _ => Subject::Nothing,
+            },
         }
     }
 

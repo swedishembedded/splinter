@@ -76,7 +76,7 @@ pub(super) fn runs(
         columns: RUN_COLUMNS,
         rows: &rows,
         id: |r: &&RunSummary| RowId::Run(r.id.clone()),
-        cell: |r: &&RunSummary, c| cells::run_cell(r, c),
+        cell: &|r: &&RunSummary, c, _| cells::run_cell(r, c),
         empty,
     };
     let title = title("Runs".into(), rows.len(), Some(&model.runs), &ps);
@@ -220,7 +220,7 @@ pub(super) fn trials(
         columns: TRIAL_COLUMNS,
         rows: &rows,
         id: |t: &&TrialRow| RowId::Trial(t.key.clone()),
-        cell: |t: &&TrialRow, c| cells::trial_cell(t, c),
+        cell: &|t: &&TrialRow, c, _| cells::trial_cell(t, c),
         empty,
     };
     let title = title(format!("Trials of {stage}"), rows.len(), slot, &ps);
@@ -383,7 +383,7 @@ pub(super) fn events(
         columns: EVENT_COLUMNS,
         rows: &rows,
         id: |(i, _): &(usize, &EventRow)| RowId::Event(*i),
-        cell: |(_, e): &(usize, &EventRow), c| cells::event_cell(e, c),
+        cell: &|(_, e): &(usize, &EventRow), c, _| cells::event_cell(e, c),
         empty,
     };
     let title = title(format!("Events of {}", run.0), rows.len(), slot, &ps);

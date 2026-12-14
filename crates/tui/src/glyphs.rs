@@ -25,3 +25,20 @@ pub const DESCENDING: &str = "\u{25be}";
 pub const DONE: &str = "\u{25cf}";
 /// A stage's state: not done.
 pub const OPEN: &str = "\u{25cb}";
+/// A trend column, by how full it is in eighths (0: nothing there).
+pub const SPARK: [&str; 9] = [
+    " ", "\u{2581}", "\u{2582}", "\u{2583}", "\u{2584}", "\u{2585}", "\u{2586}", "\u{2587}",
+    "\u{2588}",
+];
+/// A column whose every sample was a gap (sent unrepresentable).
+pub const GAP: &str = "\u{00b7}";
+/// The span between a plot column's smallest and largest value.
+pub const RANGE: &str = "\u{2502}";
+/// A plot column's mean.
+pub const MEAN: &str = "\u{2022}";
+/// The selected step's column.
+pub const SELECTED: &str = "\u{250a}";
+/// An evaluated checkpoint, on the axis.
+pub const CHECKPOINT: &str = "\u{25b2}";
+/// The plot's x axis.
+pub const AXIS: &str = "\u{2500}";
