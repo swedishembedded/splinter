@@ -54,7 +54,9 @@ pub enum ReleaseCommand {
         /// or a run directory (its champion's release), or `RUN#STAGE`.
         #[arg(value_name = "RELEASE")]
         release: String,
-        /// A new directory for the checkpoint and its record.
+        /// A new directory for the checkpoint and its record; the directory of
+        /// an interrupted merge of the release carries it on, and one holding
+        /// its record is answered from it.
         #[arg(long, required = true, value_name = "DIR")]
         out: PathBuf,
     },

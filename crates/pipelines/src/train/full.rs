@@ -312,7 +312,8 @@ fn trained_records(combined: &Path, dir: &Path) -> Result<PathBuf, OrchestratorE
 
 /// Folds `adapter` into `base` as a job of the brain service; the checkpoint
 /// is installed in the model store under the name of `out_dir`'s parent, the
-/// merge's own working directory, and read from there.
+/// merge's own working directory, which records brain's job while it runs
+/// (a merge carried on there adopts it), and read from there.
 pub(super) fn merge_into(
     ctx: &Context,
     base: &Path,
@@ -320,12 +321,21 @@ pub(super) fn merge_into(
     out_dir: &Path,
     cancel: &CancelToken,
 ) -> Result<Checkpoint, OrchestratorError> {
-    let name = install_name(out_dir.parent().unwrap_or(out_dir));
+    let work_dir = out_dir.parent().unwrap_or(out_dir);
+    let name = install_name(work_dir);
     let install = Install {
         models_dir: &ctx.config().model_store,
         name: &name,
     };
-    merge_served(&ctx.brain()?, base, adapter, &install, Some(cancel)).map_err(trainer_error)
+    merge_served(
+        &ctx.brain()?,
+        base,
+        adapter,
+        &install,
+        work_dir,
+        Some(cancel),
+    )
+    .map_err(trainer_error)
 }
 
 #[cfg(test)]

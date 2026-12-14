@@ -168,8 +168,11 @@ pub fn full_fine_tune_served(
 }
 
 /// Folds `adapter` into the weights of `base` it targets as a `merge` job,
-/// and installs the result as `install` says. Cancelled, the job stops at
-/// its next tensor and installs nothing.
+/// and installs the result as `install` says. The job is recorded in the
+/// merge's working directory `work_dir` while it runs, so a merge carried on
+/// there after its process died follows the job brain still holds instead
+/// of asking for a second. Cancelled, the job stops at its next tensor and
+/// installs nothing.
 ///
 /// # Errors
 /// No artifact store is configured, the job was refused, failed or
@@ -179,10 +182,14 @@ pub fn merge_served(
     base: &Path,
     adapter: &Path,
     install: &Install<'_>,
+    work_dir: &Path,
     cancel: Option<&sven_sdk::CancelToken>,
 ) -> Result<Checkpoint, PolicyError> {
-    let dir = install.dir();
-    install.checked(&dir)?;
+    install.checked(work_dir)?;
+    std::fs::create_dir_all(work_dir).map_err(|source| PolicyError::Io {
+        path: work_dir.to_path_buf(),
+        source,
+    })?;
     let mut params = Map::new();
     set(&mut params, "base", local_model_name(base));
     set(
@@ -191,16 +198,16 @@ pub fn merge_served(
         brain.artifact_store()?.publish(adapter)?.hex(),
     );
     set(&mut params, "install_as", install.name);
-    let report = super::run_action(
+    let report = super::run_logged_action(
         brain,
-        &dir,
+        work_dir,
         0,
         super::JobTarget::train("merge"),
         &Value::Object(params),
         cancel,
         &mut |_| {},
     )?;
-    received(brain, &dir, &report, install)
+    received(brain, work_dir, &report, install)
 }
 
 /// The checkpoint a job reported, read from where it was installed; its

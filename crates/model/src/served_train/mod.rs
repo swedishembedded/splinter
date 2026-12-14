@@ -58,6 +58,7 @@ pub use check::{
 };
 pub use checkpoint::{full_fine_tune_served, merge_served, Install};
 pub use feedback::train_feedback_served;
+pub use job_record::JOB_RECORD_FILE;
 pub use preference::train_preference_served;
 pub use progress_log::{ProgressLog, PROGRESS_FILE};
 pub use score::{score_chat, score_tokens};

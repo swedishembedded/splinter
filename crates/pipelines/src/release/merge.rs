@@ -12,11 +12,12 @@
 //! the adapter checked against the release, the merged checkpoint's
 //! weights checked against the digest brain reported, and a record that
 //! relates the checkpoint to its release and candidate (`merged.json`,
-//! beside it). Nothing is converted here: the weights are brain's.
+//! beside it), written last: the merge is complete once it is there.
+//! Nothing is converted here: the weights are brain's.
 
 use std::path::{Path, PathBuf};
 
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use splinter_core::digest::Digest;
 use splinter_orchestrator::context::Context;
 use splinter_orchestrator::error::{io, OrchestratorError};
@@ -29,7 +30,7 @@ use splinter_agent::CancelToken;
 pub const MERGED_FILE: &str = "merged.json";
 
 /// A release merged into its base.
-#[derive(Clone, Debug, PartialEq, Serialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Merged {
     /// The release: the release store's id, or `RUN#STAGE`.
     pub release: String,
@@ -56,13 +57,17 @@ pub struct Merged {
 /// Folds the adapter of the release `wanted` (an alias, an id or a unique
 /// prefix of the release store's; a run directory or `RUN#STAGE` for a
 /// run's release) into its base through `trainer` (brain's `merge` job),
-/// with the checkpoint under `out` (a directory that does not exist yet)
-/// and its record there.
+/// with the checkpoint under `out` and its record there. The record is
+/// written last, whole: an `out` without one is a merge that was
+/// interrupted, and is carried on (brain's job adopted where the trainer
+/// recorded it); one with the record of this release is answered from it,
+/// its weights verified, without merging again.
 ///
 /// # Errors
 /// No such release, it is not an adapter, its artifact is missing or
-/// changed, `out` exists, brain refuses or fails the merge, or the weights
-/// it wrote are not the ones it reported.
+/// changed, `out` holds another release's merge or a record whose weights
+/// changed, brain refuses or fails the merge, or the weights it wrote are
+/// not the ones it reported.
 pub fn merge(
     ctx: &Context,
     trainer: &dyn Trainer,
@@ -91,14 +96,13 @@ pub fn merge_release(
     cancel: &CancelToken,
 ) -> Result<Merged, OrchestratorError> {
     release.verified()?;
-    if out.exists() {
-        return Err(OrchestratorError::Refused(format!(
-            "{} exists; a merge writes a new directory",
-            out.display()
-        )));
+    let record = out.join(MERGED_FILE);
+    if record.exists() {
+        return recorded(&record, &release.id);
     }
     let base = release.base_checkpoint(ctx)?;
     std::fs::create_dir_all(out).map_err(io(out))?;
+    splinter_store::faults::crash_point("release merge: directory made");
     let checkpoint = trainer.merge(
         ctx,
         &base,
@@ -129,8 +133,39 @@ pub fn merge_release(
         weights_digest: actual,
         record: out.join(MERGED_FILE),
     };
+    splinter_store::faults::crash_point("release merge: checkpoint received");
     let text = serde_json::to_vec_pretty(&merged)
         .map_err(|e| OrchestratorError::Refused(e.to_string()))?;
-    std::fs::write(&merged.record, text).map_err(io(&merged.record))?;
+    // Written whole beside it and renamed: a record is never half there.
+    let partial = merged.record.with_extension("json.partial");
+    std::fs::write(&partial, text).map_err(io(&partial))?;
+    std::fs::rename(&partial, &merged.record).map_err(io(&merged.record))?;
+    splinter_store::faults::crash_point("release merge: committed");
+    Ok(merged)
+}
+
+/// The merge the record `path` holds, once it is found to be of the
+/// release `release` and its weights hash to the digest it names.
+fn recorded(path: &Path, release: &str) -> Result<Merged, OrchestratorError> {
+    let text = std::fs::read(path).map_err(io(path))?;
+    let merged: Merged = serde_json::from_slice(&text).map_err(|e| {
+        OrchestratorError::Refused(format!("the merge record {}: {e}", path.display()))
+    })?;
+    if merged.release != release {
+        return Err(OrchestratorError::Refused(format!(
+            "{} holds the merge of another release, {}; a merge writes a new directory",
+            path.parent().unwrap_or(path).display(),
+            merged.release
+        )));
+    }
+    let file = std::fs::File::open(&merged.weights).map_err(io(&merged.weights))?;
+    let actual = Digest::sha256_of_reader(file).map_err(io(&merged.weights))?;
+    if actual != merged.weights_digest {
+        return Err(OrchestratorError::Refused(format!(
+            "the merged weights {} hash to {actual}, not the {} recorded for them",
+            merged.weights.display(),
+            merged.weights_digest
+        )));
+    }
     Ok(merged)
 }

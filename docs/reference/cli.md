@@ -3395,7 +3395,7 @@ Arguments:
 
 Options:
 
-- `--out <DIR>` (required): A new directory for the checkpoint and its record.
+- `--out <DIR>` (required): A new directory for the checkpoint and its record; the directory of an interrupted merge of the release carries it on, and one holding its record is answered from it.
 
 ### splinter rollback
 

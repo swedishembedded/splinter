@@ -7,14 +7,17 @@
 // by sending an email to info@swedishembedded.com.
 
 //! A training client against a service that holds few jobs and one that never
-//! places a run: every ended job is forgotten, and refusals are bounded.
+//! places a run: every ended job is forgotten, and refusals are bounded. A
+//! merge whose process died while brain merged is followed on from its job
+//! record, never asked for again.
 
 // Helpers outside a #[test] fn unwrap too: a panic is the failure report.
 #![allow(clippy::unwrap_used)]
 
-use splinter_model::scripted::endpoint::ScriptedEndpoint;
-use splinter_model::scripted::jobs::JobScript;
-use splinter_model::served_train::fine_tune_served;
+use splinter_core::digest::Digest;
+use splinter_model::scripted::endpoint::{ScriptedEndpoint, SCRIPTED_KEY};
+use splinter_model::scripted::jobs::{JobScript, JOB_ID};
+use splinter_model::served_train::{fine_tune_served, merge_served, Install, JOB_RECORD_FILE};
 use splinter_model::PolicyError;
 
 // The served-training helpers this binary shares with `served_train`; it uses only some of them.
@@ -122,4 +125,68 @@ fn a_fine_tune_delivers_brains_account_of_its_job_beside_the_adapter() {
     assert!(!bare
         .join(splinter_model::served_train::ACCOUNT_FILE)
         .exists());
+}
+
+/// `POST /v1/jobs` of `body` to the scripted service at `url`, as a merge
+/// whose process then died sent it.
+fn create_job(url: &str, body: &serde_json::Value) {
+    use std::io::{Read, Write};
+    let address = url.trim_start_matches("http://").split('/').next().unwrap();
+    let mut stream = std::net::TcpStream::connect(address).unwrap();
+    let body = body.to_string();
+    write!(
+        stream,
+        "POST /v1/jobs HTTP/1.1\r\nhost: {address}\r\nauthorization: Bearer {SCRIPTED_KEY}\r\n\
+         content-type: application/json\r\ncontent-length: {}\r\nconnection: close\r\n\r\n{body}",
+        body.len()
+    )
+    .unwrap();
+    let mut answer = String::new();
+    stream.read_to_string(&mut answer).unwrap();
+    assert!(answer.starts_with("HTTP/1.1 202"), "{answer}");
+}
+
+#[test]
+fn a_merge_whose_process_died_while_brain_merged_is_followed_on_and_never_asked_for_again() {
+    let rig = rig();
+    let models = rig.dir.path().join("models");
+    let apart = ScriptedEndpoint::start(vec![]).with_training(JobScript::over(rig.store.clone()));
+    let brain = endpoints(&apart, &rig);
+    let adapter = rig.dir.path().join("adapter.safetensors");
+    std::fs::write(&adapter, b"lora").unwrap();
+    // The dead merge had published the adapter, asked for its job and
+    // recorded it in its working directory.
+    brain.artifact_store().unwrap().publish(&adapter).unwrap();
+    create_job(
+        &brain.urls()[0],
+        &serde_json::json!({"model": "brain/train", "action": "merge",
+            "params": {"base": "Qwen/Toy", "adapter_digest": Digest::of(b"lora").hex(),
+                       "install_as": "merged-2"}}),
+    );
+    let work = rig.dir.path().join("merge-2");
+    std::fs::create_dir_all(&work).unwrap();
+    let record = work.join(JOB_RECORD_FILE);
+    std::fs::write(
+        &record,
+        serde_json::json!({"url": brain.urls()[0], "id": JOB_ID, "frames_before": 0}).to_string(),
+    )
+    .unwrap();
+
+    let merged = merge_served(
+        &brain,
+        &rig.model_dir,
+        &adapter,
+        &Install {
+            models_dir: &models,
+            name: "merged-2",
+        },
+        &work,
+        None,
+    )
+    .unwrap();
+
+    assert_eq!(apart.jobs().actions(), vec!["merge"], "no second merge job");
+    assert_eq!(merged.dir, models.join("local/merged-2"));
+    assert!(merged.weights.is_file());
+    assert!(!record.exists(), "the followed job's record is removed");
 }

@@ -21,7 +21,8 @@
 //!   answered as it is), and never for a full checkpoint.
 //! * A merge goes through the trainer (brain's merge job), its weights are
 //!   checked against the digest the trainer reported, and its record names
-//!   the release and candidate.
+//!   the release and candidate; a recorded merge is answered from its
+//!   record, never merged again, and another release's is refused.
 //! * A release a run's promotion stage made (`release.json`) is exported
 //!   and merged by the same functions: its adapter verified, its record and
 //!   evaluations beside it, merged into the base its champion names; a
@@ -294,9 +295,9 @@ fn an_adapter_release_is_written_as_a_directory_brain_serves_alone() {
 
 /// A trainer that merges by writing a checkpoint of the adapter's bytes,
 /// and reports a digest of them, or a wrong one.
-struct Merging {
-    honest: bool,
-    asked: Mutex<Vec<(std::path::PathBuf, std::path::PathBuf)>>,
+pub(crate) struct Merging {
+    pub(crate) honest: bool,
+    pub(crate) asked: Mutex<Vec<(std::path::PathBuf, std::path::PathBuf)>>,
 }
 
 impl Trainer for Merging {
@@ -355,7 +356,7 @@ impl Trainer for Merging {
 fn a_merge_goes_through_the_trainer_and_is_related_to_its_release() {
     let scratch = Scratch::new("release-merge");
     let ctx = context(&scratch);
-    let [_, _, third] = lineage(&ctx);
+    let [first, _, third] = lineage(&ctx);
     let trainer = Merging {
         honest: true,
         asked: Mutex::new(Vec::new()),
@@ -384,10 +385,25 @@ fn a_merge_goes_through_the_trainer_and_is_related_to_its_release() {
     )
     .unwrap_err();
     assert!(refused.to_string().contains("brain reported"), "{refused}");
-    assert!(
-        merge(&ctx, &trainer, ALIAS, &out, &CancelToken::default()).is_err(),
-        "out exists"
+    assert_eq!(
+        merge(&ctx, &trainer, ALIAS, &out, &CancelToken::default()).unwrap(),
+        merged,
+        "a recorded merge is answered from its record"
     );
+    assert_eq!(
+        trainer.asked.lock().unwrap().len(),
+        1,
+        "and not merged again"
+    );
+    let refused = merge(
+        &ctx,
+        &trainer,
+        &first.0.hex()[..12],
+        &out,
+        &CancelToken::default(),
+    )
+    .unwrap_err();
+    assert!(refused.to_string().contains("another release"), "{refused}");
 }
 
 /// A run in `dir` whose promotion stage `release` promoted the candidate

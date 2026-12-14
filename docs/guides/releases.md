@@ -114,7 +114,10 @@ A full-checkpoint release is a base, served with `--checkpoint`, and is not expo
 `splinter release merge RELEASE --out DIR` folds an adapter release into the base its generation sits
 on through brain's `merge` job; brain installs the merged checkpoint in its model store. The weights
 are checked against the digest brain reports, and `DIR/merged.json` relates the checkpoint to its
-release, candidate, base and adapter. Converting a checkpoint to another format (a quantized GGUF) is
+release, candidate, base and adapter. `merged.json` is written last: a `DIR` without it is an
+interrupted merge, which the same command carries on (following brain's job when brain still holds it,
+never asking for a second), and a `DIR` with it is answered from the record, its weights checked,
+without merging again. Converting a checkpoint to another format (a quantized GGUF) is
 brain's `brain quantize`, which its API does not offer yet.
 
 ## A run's release

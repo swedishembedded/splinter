@@ -346,6 +346,14 @@ In order; each is usable on its own and ends in its acceptance.
     written again and a changed one is refused. Fixed on the way: a killed
     export left a partial directory that a retry refused as holding files
     (now written beside it and renamed into place whole).
+  - Interrupted merge (`release_faults`, a child killed at each crash
+    point of `release merge`; `splinter-model/served_train_jobs`, a merge whose
+    process died while brain merged): the retry completes, a recorded
+    merge is answered from its record (weights verified) without asking
+    the trainer, and brain's merge job is followed from its record, never
+    asked for twice. Fixed on the way: an interrupted merge's directory
+    refused every retry, its record was written in place, and brain's
+    merge job was not recorded, so a retry would have asked for a second.
   Remaining: container loss on a persistent volume (hardware).
 
 ## Needs a GPU run or hardware

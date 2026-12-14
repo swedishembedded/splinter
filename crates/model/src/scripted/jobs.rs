@@ -221,7 +221,8 @@ fn run_identity(action: &str, params: &Value) -> String {
     json!({"action": action, "params": params}).to_string()
 }
 
-const JOB_ID: &str = "11111111-2222-3333-4444-555555555555";
+/// The id the scripted service gives every job it creates.
+pub const JOB_ID: &str = "11111111-2222-3333-4444-555555555555";
 
 fn error(stream: &mut TcpStream, status: &str, message: &str) {
     let body = json!({"error": {"message": message}}).to_string();

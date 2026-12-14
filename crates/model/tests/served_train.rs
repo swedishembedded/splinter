@@ -671,6 +671,7 @@ fn a_full_parameter_run_and_a_merge_are_installed_checkpoints_fetched_by_manifes
             models_dir: &models,
             name: "merged-1",
         },
+        &rig.dir.path().join("merge-1"),
         None,
     )
     .unwrap();
@@ -694,6 +695,7 @@ fn a_full_parameter_run_and_a_merge_are_installed_checkpoints_fetched_by_manifes
             models_dir: &models,
             name: "../x",
         },
+        &rig.dir.path().join("merge-x"),
         None,
     );
     assert!(
