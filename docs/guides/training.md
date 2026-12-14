@@ -81,7 +81,9 @@ regime: an `sft` or `cpt` run trains on from it, and a preference run polishes t
 A continued adapter keeps its own rank and alpha. A stage with no `start:` does not continue any earlier
 release. The validation records are what the held-out scores and the
 step choice are read over; a dataset with none is scored on its training records, which the candidate's
-report records as `held_out`.
+report records as `held_out: train`. Those scores are a fit to what was trained on, never evidence of
+generalisation: `splinter observe` and the workbench show them as the training-set fit, apart from any
+validation loss, and flag the candidate (`scored_on_training_records`).
 
 ## Training on rollouts
 

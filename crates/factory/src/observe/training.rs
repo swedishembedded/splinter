@@ -68,6 +68,44 @@ pub struct Training {
     pub validation_loss_last: Option<f64>,
     /// The base model's loss on the validation records.
     pub validation_loss_base: Option<f64>,
+    /// With no validation records the trainer scored its training records:
+    /// the loss at the selected step on them, a fit to what it trained on,
+    /// never evidence of generalisation. Absent when validation was scored.
+    #[serde(default)]
+    pub train_fit_loss_selected: Option<f64>,
+    /// The base model's loss on those training records.
+    #[serde(default)]
+    pub train_fit_loss_base: Option<f64>,
+}
+
+/// A training's losses by the records they were read over: the validation
+/// split, or (`held_out: train` in its report) the training records.
+struct Losses {
+    /// First, selected, last and base, when validation was scored.
+    validation: [Option<f64>; 4],
+    train_fit_selected: Option<f64>,
+    train_fit_base: Option<f64>,
+}
+
+impl Losses {
+    /// `read` is the first, selected, last and base loss the report states;
+    /// a report that does not name what it scored is read as validation,
+    /// as the trainer scores it whenever the dataset has a split.
+    fn from_report(report: &Value, read: [Option<f64>; 4]) -> Self {
+        if report["held_out"].as_str() == Some("train") {
+            Self {
+                validation: [None; 4],
+                train_fit_selected: read[1],
+                train_fit_base: read[3],
+            }
+        } else {
+            Self {
+                validation: read,
+                train_fit_selected: None,
+                train_fit_base: None,
+            }
+        }
+    }
 }
 
 /// The training of the stage `id`.
@@ -86,6 +124,15 @@ pub(super) fn observe(records: &RunRecords, id: &str) -> Option<Training> {
     let loss_at = |p: Option<&Value>| p.and_then(|p| p["monitor_loss"].as_f64());
     let selected_point =
         selected_step.and_then(|s| points.iter().find(|p| p["step"].as_u64() == Some(s)));
+    let losses = Losses::from_report(
+        &report,
+        [
+            loss_at(points.first()),
+            loss_at(selected_point),
+            loss_at(points.last()),
+            report["base_score"]["loss"].as_f64(),
+        ],
+    );
 
     let world = curve["parallel"]["reported"]["world_size"]
         .as_u64()
@@ -132,9 +179,39 @@ pub(super) fn observe(records: &RunRecords, id: &str) -> Option<Training> {
         epochs_completed: epochs(steps_completed),
         tokens: curve["speed"]["row_tokens"].as_u64(),
         tokens_per_second: curve["speed"]["tokens_per_second"].as_f64(),
-        validation_loss_first: loss_at(points.first()),
-        validation_loss_selected: loss_at(selected_point),
-        validation_loss_last: loss_at(points.last()),
-        validation_loss_base: report["base_score"]["loss"].as_f64(),
+        validation_loss_first: losses.validation[0],
+        validation_loss_selected: losses.validation[1],
+        validation_loss_last: losses.validation[2],
+        validation_loss_base: losses.validation[3],
+        train_fit_loss_selected: losses.train_fit_selected,
+        train_fit_loss_base: losses.train_fit_base,
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::Losses;
+    use serde_json::json;
+
+    /// A trainer that had no validation records scored its training records;
+    /// those losses are the fit to what it trained on, never validation loss.
+    #[test]
+    fn a_loss_scored_on_the_training_records_is_a_fit_not_a_validation_loss() {
+        let read = [Some(1.0), Some(0.5), Some(0.6), Some(1.2)];
+        let fit = Losses::from_report(&json!({ "held_out": "train" }), read);
+        assert_eq!(fit.validation, [None, None, None, None]);
+        assert_eq!(
+            (fit.train_fit_selected, fit.train_fit_base),
+            (Some(0.5), Some(1.2))
+        );
+
+        for report in [json!({ "held_out": "validation" }), json!({})] {
+            let held_out = Losses::from_report(&report, read);
+            assert_eq!(held_out.validation, read, "{report}");
+            assert_eq!(
+                (held_out.train_fit_selected, held_out.train_fit_base),
+                (None, None)
+            );
+        }
+    }
 }

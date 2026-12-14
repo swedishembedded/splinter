@@ -167,6 +167,17 @@ fn attempts(out: &mut Vec<Finding>, stage: &super::AttemptStage) {
 
 fn training_findings(out: &mut Vec<Finding>, training: &super::training::Training) {
     let evidence = || Evidence::Training(training.stage.clone());
+    if training.train_fit_loss_selected.is_some() || training.train_fit_loss_base.is_some() {
+        out.push(Finding {
+            rule: "scored_on_training_records",
+            severity: Severity::Warning,
+            text: format!(
+                "{} had no validation records: its losses are a fit to what it trained on, not held-out evidence",
+                training.stage
+            ),
+            evidence: evidence(),
+        });
+    }
     if let (Some(selected), Some(base)) = (
         training.validation_loss_selected,
         training.validation_loss_base,

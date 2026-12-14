@@ -370,6 +370,12 @@ fn models(observed: &RunObservation) -> Vec<ModelRow> {
                         .map_or(String::new(), |b| format!(" (base {b:.4})"));
                     summary.push(format!("validation loss {v:.4}{base}"));
                 }
+                if let Some(v) = t.train_fit_loss_selected {
+                    let base = t
+                        .train_fit_loss_base
+                        .map_or(String::new(), |b| format!(" (base {b:.4})"));
+                    summary.push(format!("training-set fit {v:.4}{base}, not held out"));
+                }
             }
             if let Some(d) = &candidate.data {
                 lineage.push(format!(

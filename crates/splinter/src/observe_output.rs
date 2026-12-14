@@ -149,6 +149,14 @@ fn training(out: &mut String, t: &Training) {
         num(t.validation_loss_selected, 4),
         num(t.validation_loss_last, 4),
     );
+    if t.train_fit_loss_selected.is_some() || t.train_fit_loss_base.is_some() {
+        let _ = writeln!(
+            out,
+            "      no validation records: training-set fit (not held out) base {} -> selected {}",
+            num(t.train_fit_loss_base, 4),
+            num(t.train_fit_loss_selected, 4),
+        );
+    }
 }
 
 fn evaluations(out: &mut String, evaluations: &[Evaluation]) {
