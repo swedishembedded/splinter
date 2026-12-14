@@ -323,14 +323,23 @@ pub struct ForkArgs {
     pub runs: Vec<PathBuf>,
     /// The changed recipe, relative to the task repository, or a standard
     /// workflow, `std:NAME@N`.
-    #[arg(long, value_name = "RECIPE")]
-    pub recipe: PathBuf,
+    #[arg(long, value_name = "RECIPE", required_unless_present = "replicate")]
+    pub recipe: Option<PathBuf>,
     /// What the recipe leaves to its runner.
     #[command(flatten)]
     pub bindings: BindingArgs,
     /// The new run directory.
     #[arg(long, value_name = "DIR")]
     pub out: PathBuf,
+    /// Run the one source run's own recipe again with every seed it states
+    /// drawn anew (its seed parameters and its stages' seeds): the stages a
+    /// seed reaches are new work, the rest is reused.
+    #[arg(long, conflicts_with = "recipe")]
+    pub replicate: bool,
+    /// Check the new run here, then carry it out as a detached job and
+    /// return once it is launched.
+    #[arg(long)]
+    pub detach: bool,
 }
 
 /// `observe`.

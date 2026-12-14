@@ -6,7 +6,7 @@
 // in durable experiment workspaces, you can procure our services by sending
 // an email to info@swedishembedded.com.
 
-//! `run --detach`, `resume --detach` and `project ...`: argument handling and
+//! `run --detach`, `resume --detach`, `fork --detach` and `project ...`: argument handling and
 //! output only; the work is `splinter_sdk::project`'s.
 
 use splinter_sdk::factory::resolve_run;
@@ -51,6 +51,16 @@ pub fn route(
                 args.status.bind(),
             )?;
             emit(format, &detached);
+            Ok(Exit::Ok)
+        })(),
+        Command::Fork(args) if args.detach => (|| {
+            let resolved = crate::factory_session::forked_recipe(config, &args)?;
+            let sources: Vec<&std::path::Path> = args.runs.iter().map(|r| r.as_path()).collect();
+            let jobs = splinter.jobs();
+            let forked =
+                project::fork(config, &jobs, controller()?, &resolved, &sources, &args.out)?;
+            crate::factory_session::report_fork(&forked.reused, &sources);
+            emit(format, &forked.detached);
             Ok(Exit::Ok)
         })(),
         Command::Resume(args) if args.detach => (|| {

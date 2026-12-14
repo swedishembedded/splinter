@@ -14,9 +14,11 @@
 //! nothing (`complete`, `running`), a controller restarted (`resumable`), or
 //! a person (`changed`, `cancelled`, `attention`). [`recover`] restarts
 //! every resumable run's controller once and lists the rest with why.
-//! [`detach`] starts one run's controller as a job.
+//! [`detach`] starts one run's controller as a job, [`fork`] and
+//! [`replicate`] a new run's that reuses another's products.
 
 mod controller;
+mod fork;
 mod recover;
 
 use std::path::{Path, PathBuf};
@@ -30,6 +32,7 @@ use splinter_store::factory::runstate::DB_FILE;
 pub use controller::{
     controlled_run, controller_jobs, detach, ControllerCommand, ControllerJob, Detached,
 };
+pub use fork::{fork, replicate, replicated, ForkedRun};
 pub use recover::{recover, Recovery, Restart};
 pub use splinter_orchestrator::project::{Project, ProjectError, PROJECT_FILE, PROJECT_SCHEMA};
 

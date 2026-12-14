@@ -56,6 +56,36 @@ impl ControllerCommand {
     }
 }
 
+/// The global flags that name the state and attempt roots, which
+/// [`ControllerCommand::rooted`] sets.
+const ROOT_FLAGS: [&str; 2] = ["--state=", "--job-attempt-root="];
+
+impl ControllerCommand {
+    /// This command with the state root and the job attempt root of
+    /// `config` in place of any it carried, each named absolutely (the
+    /// job's working directory is its attempt directory), so the controller
+    /// records its jobs where `config` reads them.
+    #[must_use]
+    pub fn rooted(&self, config: &Config) -> ControllerCommand {
+        let mut flags: Vec<String> = self
+            .flags
+            .iter()
+            .filter(|flag| !ROOT_FLAGS.iter().any(|root| flag.starts_with(root)))
+            .cloned()
+            .collect();
+        let state = config.working_dir.join(config.state_root.path());
+        let attempts = config
+            .working_dir
+            .join(config.jobs.attempt_root(&config.state_root));
+        flags.push(format!("{}{}", ROOT_FLAGS[0], state.display()));
+        flags.push(format!("{}{}", ROOT_FLAGS[1], attempts.display()));
+        ControllerCommand {
+            program: self.program.clone(),
+            flags,
+        }
+    }
+}
+
 /// The run directory a job's specification runs the controller of, when it
 /// is a controller job (`... resume RUN` with `RUN` absolute).
 #[must_use]

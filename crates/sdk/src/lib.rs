@@ -35,8 +35,9 @@
 //!
 //! # What a caller works with
 //!
-//! * The jobs a process submits to run outside it ([`jobs`]), and the
-//!   project a researcher works in ([`project`]).
+//! * The jobs a process submits to run outside it ([`jobs`]), the
+//!   project a researcher works in ([`project`]), and the decisions a
+//!   person records about what its runs hold ([`review`]).
 //! * The commands, one module each - [`ask`],
 //!   [`sources`], [`sessions`], [`claims`], [`absorb`], [`tasks`], [`timeline`],
 //!   [`solving`], [`verify`], [`critique`], [`datasets`],
@@ -64,6 +65,7 @@ pub mod endpoint;
 pub mod factory;
 pub mod jobs;
 pub mod project;
+pub mod review;
 pub mod seed;
 pub mod served_host;
 mod splinter;

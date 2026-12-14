@@ -212,16 +212,8 @@ fn controller_command(
     matches: &clap::ArgMatches,
 ) -> Option<splinter_sdk::project::ControllerCommand> {
     let program = std::env::current_exe().ok()?;
-    let mut flags = cli::controller_flags(matches, &config.working_dir);
-    // The job's working directory is its attempt directory: a root given
-    // relative to this one is named absolutely.
-    let state = config.working_dir.join(config.state_root.path());
-    let attempts = config
-        .working_dir
-        .join(config.jobs.attempt_root(&config.state_root));
-    flags.push(format!("--state={}", state.display()));
-    flags.push(format!("--job-attempt-root={}", attempts.display()));
-    Some(splinter_sdk::project::ControllerCommand { program, flags })
+    let flags = cli::controller_flags(matches, &config.working_dir);
+    Some(splinter_sdk::project::ControllerCommand { program, flags }.rooted(config))
 }
 
 /// Ctrl-C and SIGTERM cancel the runs in progress and their brain jobs, or,

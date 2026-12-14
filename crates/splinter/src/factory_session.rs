@@ -302,10 +302,30 @@ pub fn cancel(dir: &Path) -> Result<Exit, Error> {
     Ok(Exit::Ok)
 }
 
+/// What `fork` runs: the changed recipe bound by the command line, or
+/// with `--replicate` the one source's own recipe with every seed drawn
+/// again (each said, so passing it back reproduces the run).
+pub(crate) fn forked_recipe(config: &Config, args: &ForkArgs) -> Result<Resolved, Error> {
+    match (&args.recipe, args.replicate, args.runs.as_slice()) {
+        (_, true, [source]) => {
+            let (resolved, drawn) = splinter_sdk::project::replicated(config, source)?;
+            for (name, seed) in drawn {
+                eprintln!("replicate: drew {name} = {seed}");
+            }
+            Ok(resolved)
+        }
+        (_, true, _) => Err(refused("--replicate takes exactly one run")),
+        (Some(recipe), false, _) => {
+            let bindings = bound(config, &args.bindings)?;
+            resolve_seeded(config, recipe, &bindings)
+        }
+        (None, false, _) => Err(refused("give the changed recipe with --recipe RECIPE")),
+    }
+}
+
 /// `fork`.
 pub fn fork(config: &Config, format: Format, args: &ForkArgs) -> Result<Exit, Error> {
-    let bindings = bound(config, &args.bindings)?;
-    let resolved = resolve_seeded(config, &args.recipe, &bindings)?;
+    let resolved = forked_recipe(config, args)?;
     let sources: Vec<&Path> = args.runs.iter().map(PathBuf::as_path).collect();
     let forked = run::fork_from(&sources, &args.out).map_err(refused)?;
     report_fork(&forked, &sources);
@@ -580,36 +600,7 @@ fn harbor_view(config: &Config, dir: &Path, stages: &[run::StageStatus]) -> Resu
 /// `tar.zst`; the unfinished work and staging areas, and the status
 /// endpoint's token, authority and record, are left out.
 pub fn export(args: &ExportArgs) -> Result<Exit, Error> {
-    run::require_run(&args.run).map_err(refused)?;
-    let status = Process::new("tar")
-        .arg("--zstd")
-        .arg("-cf")
-        .arg(&args.out)
-        .arg("--exclude=./work")
-        .arg("--exclude=./staging")
-        .arg("--exclude=./pending")
-        // The status endpoint's token is a secret of this machine's run,
-        // and its record and authority name this machine's addresses.
-        .arg(format!(
-            "--exclude=./{}",
-            splinter_sdk::endpoint::TOKEN_FILE
-        ))
-        .arg(format!(
-            "--exclude=./{}",
-            splinter_sdk::endpoint::ENDPOINT_FILE
-        ))
-        .arg(format!(
-            "--exclude=./{}",
-            splinter_sdk::endpoint::AUTHORITY_FILE
-        ))
-        .arg("-C")
-        .arg(&args.run)
-        .arg(".")
-        .status()
-        .map_err(|e| refused(format!("tar: {e}")))?;
-    if !status.success() {
-        return Ok(Exit::Failed);
-    }
+    splinter_sdk::factory::export(&args.run, &args.out)?;
     eprintln!(
         "wrote {}; `splinter verify` checks it once unpacked",
         args.out.display()

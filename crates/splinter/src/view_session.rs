@@ -22,11 +22,11 @@
 use std::io::{BufRead, BufReader, Read, Write};
 use std::net::{TcpListener, TcpStream};
 use std::path::{Component, Path, PathBuf};
-use std::sync::{Arc, Mutex};
-use std::time::{SystemTime, UNIX_EPOCH};
+use std::sync::Arc;
 
 use serde_json::{json, Value};
 use splinter_sdk::factory::run;
+use splinter_sdk::review::{self, Decision, Review};
 use splinter_sdk::Error;
 
 use crate::cli::ViewArgs;
@@ -37,7 +37,6 @@ const PAGE: &str = include_str!("view/index.html");
 const MAX_FILE: u64 = 2 * 1024 * 1024;
 /// The largest request body (a decision) accepted.
 const MAX_BODY: usize = 64 * 1024;
-const REVIEW_SCHEMA: &str = "splinter.review/v1";
 
 /// What the server holds: the run and, when given, the review file.
 pub struct View {
@@ -46,7 +45,6 @@ pub struct View {
     /// files are read.
     host: String,
     reviews: Option<PathBuf>,
-    writing: Mutex<()>,
 }
 
 /// An HTTP answer.
@@ -148,7 +146,6 @@ impl View {
             run,
             host: host.to_owned(),
             reviews: reviews.map(Path::to_path_buf),
-            writing: Mutex::new(()),
         })
     }
 
@@ -282,15 +279,9 @@ impl View {
         let Some(reviews) = &self.reviews else {
             return Answer::json(200, &json!({ "reviews": null, "decisions": [] }));
         };
-        let decisions: Vec<Value> = std::fs::read_to_string(reviews)
-            .unwrap_or_default()
-            .lines()
-            .filter_map(|l| serde_json::from_str::<Value>(l).ok())
-            .filter(|d| d["schema"] == REVIEW_SCHEMA)
-            .collect();
         Answer::json(
             200,
-            &json!({ "reviews": reviews.display().to_string(), "decisions": decisions }),
+            &json!({ "reviews": reviews.display().to_string(), "decisions": review::decisions(reviews) }),
         )
     }
 
@@ -302,36 +293,29 @@ impl View {
             return Answer::refuse(400, "a decision is a JSON object");
         };
         let target = request["target"].as_str().unwrap_or_default();
-        let decision = request["decision"].as_str().unwrap_or_default();
-        if target.is_empty() || !matches!(decision, "approved" | "rejected" | "note") {
+        let decision = request["decision"].as_str().and_then(Decision::parse);
+        let Some(decision) = decision.filter(|_| !target.is_empty()) else {
             return Answer::refuse(
                 400,
                 "a decision names a target and is approved, rejected or note",
             );
-        }
+        };
         if let Err(answer) = self.inside(target) {
             return answer;
         }
-        let record = json!({
-            "schema": REVIEW_SCHEMA,
-            "run": self.run.file_name().map(|n| n.to_string_lossy().to_string()),
-            "target": target, "decision": decision,
-            "note": request["note"].as_str().unwrap_or_default(),
-            "reviewer": request["reviewer"].as_str().unwrap_or_default(),
-            "at": SystemTime::now().duration_since(UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0),
-        });
-        let _held = self
-            .writing
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner);
-        let written = std::fs::OpenOptions::new()
-            .create(true)
-            .append(true)
-            .open(reviews)
-            .and_then(|mut f| writeln!(f, "{record}"));
-        match written {
-            Ok(()) => Answer::json(200, &record),
-            Err(e) => Answer::refuse(500, &format!("cannot write {}: {e}", reviews.display())),
+        let decided = Review {
+            run: self
+                .run
+                .file_name()
+                .map(|n| n.to_string_lossy().to_string()),
+            target: target.to_owned(),
+            decision,
+            note: request["note"].as_str().unwrap_or_default().to_owned(),
+            reviewer: request["reviewer"].as_str().unwrap_or_default().to_owned(),
+        };
+        match review::append(reviews, &decided) {
+            Ok(line) => Answer::json(200, &line),
+            Err(e) => Answer::refuse(500, &e),
         }
     }
 }
@@ -434,7 +418,11 @@ mod tests {
                 record["target"].as_str(),
                 record["decision"].as_str()
             ),
-            (Some(REVIEW_SCHEMA), Some("units/u1"), Some("approved"))
+            (
+                Some(review::REVIEW_SCHEMA),
+                Some("units/u1"),
+                Some("approved")
+            )
         );
         assert_eq!(
             body(&view.answer("GET", "/api/reviews", b""))["decisions"][0]["note"],

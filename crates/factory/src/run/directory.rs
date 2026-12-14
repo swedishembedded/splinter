@@ -25,7 +25,7 @@ use crate::resolve::{Lock, Resolved};
 pub const FORK_FILE: &str = "fork.json";
 
 /// What [`fork_from`] brought over.
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize)]
 pub struct Forked {
     /// Products now committed in the new run.
     pub products: usize,

@@ -695,7 +695,7 @@ splinter repl [OPTIONS]
 Start a factory run on a changed recipe, reusing the products of one or more earlier runs that the change leaves unchanged
 
 ```text
-splinter fork [OPTIONS] --recipe <RECIPE> --out <DIR> <RUN>...
+splinter fork [OPTIONS] --out <DIR> <RUN>...
 ```
 
 Arguments:
@@ -704,12 +704,14 @@ Arguments:
 
 Options:
 
-- `--recipe <RECIPE>` (required): The changed recipe, relative to the task repository, or a standard workflow, `std:NAME@N`.
+- `--recipe <RECIPE>`: The changed recipe, relative to the task repository, or a standard workflow, `std:NAME@N`.
 - `--input <NAME=PATH>...`: Bind an input the recipe declares without a path to a file or directory of this machine, NAME=PATH; repeat for more paths. It is copied into the run, never read in place.
 - `--model <ROLE=REF>...`: Bind a model role the recipe leaves open, ROLE=CONNECTION:MODEL (`student=brain:Qwen/Qwen3-4B`)
 - `--param <NAME=VALUE>...`: Set a recipe parameter, NAME=VALUE, the value read as YAML and checked against the parameter's declared type (`train=false`)
 - `--bindings <FILE>`: A `splinter.bindings/v1` file (YAML or JSON) with `inputs`, `models` and `params`, relative to the task repository; the flags win over it (default: the `bindings` file the project's `splinter.yaml` names)
 - `--out <DIR>` (required): The new run directory.
+- `--replicate`: Run the one source run's own recipe again with every seed it states drawn anew (its seed parameters and its stages' seeds): the stages a seed reaches are new work, the rest is reused.
+- `--detach`: Check the new run here, then carry it out as a detached job and return once it is launched.
 
 ### splinter observe
 

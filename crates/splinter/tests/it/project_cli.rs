@@ -199,3 +199,81 @@ fn query_project_is_the_project_file_and_every_runs_verdict() {
     assert_ne!(code, 0, "{text}");
     assert!(text.contains(".other-state"), "{text}");
 }
+
+/// The run in `run` once `project status` says it is complete.
+pub(crate) fn completed(project: &Project, run: &Path) -> Value {
+    let began = std::time::Instant::now();
+    loop {
+        let (code, status) = project.json(&["project", "status"]);
+        assert_eq!(code, 0, "{status}");
+        let found = status["runs"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|r| Path::new(r["run"].as_str().unwrap()) == run)
+            .cloned();
+        if let Some(found) = found.filter(|r| r["verdict"] == "complete") {
+            return found;
+        }
+        assert!(
+            began.elapsed() < std::time::Duration::from_secs(60),
+            "{} never completed: {status}",
+            run.display()
+        );
+        std::thread::sleep(std::time::Duration::from_millis(100));
+    }
+}
+
+#[test]
+fn a_replicate_is_a_detached_fork_with_every_seed_drawn_again() {
+    let project = Project::new("replicate");
+    // seed: the recipe states a seed so that a replicate has one to draw again.
+    write(
+        &project.root.join("recipes/seeded.yaml"),
+        "schema: splinter.recipe/v2\nname: seeded\nparams: { seed: { type: integer, default: 3 } }\n\
+         inputs: { course: { kind: files, path: collections/demo.yaml } }\nstages:\n\
+         \x20 - { id: tasks, uses: tasks.pin, inputs: { collection: $inputs.course }, with: { split: train } }\n",
+    );
+    let source = project.root.join("runs/seeded");
+    let (code, _, text) = project.run(&["run", "recipes/seeded.yaml", "--out", "runs/seeded"]);
+    assert_eq!(code, 0, "{text}");
+
+    let (code, _, text) = project.run(&[
+        "fork",
+        "runs/seeded",
+        "--replicate",
+        "--recipe",
+        "recipes/seeded.yaml",
+        "--out",
+        "runs/again",
+    ]);
+    assert_ne!(code, 0, "a replicate runs the source's own recipe: {text}");
+
+    let (code, detached) = project.json(&[
+        "fork",
+        "runs/seeded",
+        "--replicate",
+        "--detach",
+        "--out",
+        "runs/again",
+    ]);
+    assert_eq!(code, 0, "{detached}");
+    let again = project.root.join("runs/again").canonicalize().unwrap();
+    assert_eq!(detached["run"], again.to_str().unwrap());
+    assert_eq!(detached["launched"], true, "{detached}");
+    completed(&project, &again);
+
+    let seed = |run: &Path| -> Value {
+        let text = std::fs::read_to_string(run.join("recipe.yaml")).unwrap();
+        let recipe: serde_yaml::Value = serde_yaml::from_str(&text).unwrap();
+        serde_json::to_value(&recipe["params"]["seed"]["default"]).unwrap()
+    };
+    assert_eq!(seed(&source), 3);
+    assert_ne!(seed(&again), 3, "the seed is drawn again");
+    let fork: Value =
+        serde_json::from_slice(&std::fs::read(again.join("fork.json")).unwrap()).unwrap();
+    assert_eq!(
+        fork["products"][0]["name"], "tasks",
+        "what no seed reaches is reused: {fork}"
+    );
+}

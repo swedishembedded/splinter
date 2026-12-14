@@ -12,6 +12,9 @@ What is versioned: the `splinter` command line and its machine configuration fil
 
 ## [Unreleased]
 
+### Added (a fork carried out as a detached job, and a replicate)
+- `splinter fork --detach` checks the new run here, then carries it out as a detached job, as `run --detach` does. `splinter fork RUN --replicate --out DIR` runs the source run's own recipe again with every seed it states drawn anew (its seed parameters and its stages' `seed:`), each said on stderr: what a seed reaches is new work, never reused from the source, and the rest is. The SDK offers both (`splinter_sdk::project::fork`, `replicate`), with `splinter_sdk::review` (the `splinter.review/v1` writer `splinter view --reviews` uses) and `splinter_sdk::factory::export`. A failed `tar` in `splinter export` is now reported as an error naming the bundle.
+
 ### Added (runs compared, and told apart when they cannot be)
 - `splinter query compare RUN RUN...` (and `splinter_sdk::query::compare::runs`) puts two or more runs side by side, evaluation by evaluation: each run's measures with their intervals as `query evaluations` reads them, and for each pair of runs either the candidates paired per task with the interval of their difference, or every difference that makes the numbers incomparable (task set, plan, seed, baseline, the candidate's base, protocol, a missing evaluation), with no number put side by side.
 
