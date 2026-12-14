@@ -527,6 +527,129 @@ fn a_correction_answered_in_several_actions_is_one_record_supervising_them_all()
     );
 }
 
+/// A session whose correction says when a rule applies: the agent then
+/// looks, and acts on what it sees.
+fn corrected_by_a_rule(id: &str) -> String {
+    session(
+        id,
+        "2026-11-04T10:00:00Z",
+        vec![
+            person(1, "Open the vault file"),
+            say(2, "I cannot open it."),
+            person(
+                3,
+                "No. List the directory: with a file called mode-b, open it with the name in upper case.",
+            ),
+            json!({"step_id": 4, "source": "agent", "message": "",
+                "tool_calls": [{"tool_call_id": "c1", "function_name": "shell",
+                                "arguments": {"cmd": "ls"}}],
+                "observation": {"results": [{"source_call_id": "c1", "content": "vault mode-b"}]}}),
+            json!({"step_id": 5, "source": "agent", "message": "",
+                "tool_calls": [{"tool_call_id": "c2", "function_name": "shell",
+                                "arguments": {"cmd": "open --password-in-upper-case vault"}}],
+                "observation": {"results": [{"source_call_id": "c2", "content": "opened"}]}}),
+            say(6, "Opened."),
+        ],
+    )
+}
+
+const REASONED: &str = "schema: splinter.recipe/v2
+name: sessions
+inputs:
+  sessions: { kind: files, path: sessions }
+  reasons: { kind: files, path: reasons }
+models:
+  student: \"brain:org/student\"
+stages:
+  - id: corrected
+    uses: sessions.corrections
+    inputs: { sessions: $inputs.sessions }
+  - id: train
+    uses: dataset.sessions
+    inputs: { sessions: $inputs.sessions, reasons: $inputs.reasons }
+    # seed: no project share is set, so the hash decides no side.
+    with: { target: student, side: train, seed: 1, corrections: counterfactual }
+";
+
+#[test]
+fn a_correction_whose_action_follows_what_the_agent_saw_is_given_to_a_writer_of_its_reason() {
+    let repo = repo();
+    repo.write("sessions/e.json", &corrected_by_a_rule("e"));
+    repo.write("reasons/none/output.json", "{}");
+    let dir = run(&repo, REASONED);
+    let index: Value = serde_json::from_str(
+        &std::fs::read_to_string(dir.path().join("corrected/items.json")).unwrap(),
+    )
+    .unwrap();
+    // The corrections of a.json and b.json were answered in one action,
+    // which follows nothing the agent saw: there is no reason to write.
+    let ids: Vec<&str> = index["items"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|i| i["id"].as_str().unwrap())
+        .collect();
+    assert_eq!(ids, ["e-3"]);
+    let shown = std::fs::read_to_string(dir.path().join("corrected/e-3/correction.md")).unwrap();
+    for part in [
+        "Open the vault file",
+        "with a file called mode-b, open it with the name in upper case",
+        "ls",
+        "vault mode-b",
+        "open --password-in-upper-case vault",
+        "step 3",
+    ] {
+        assert!(shown.contains(part), "{part} is not in:\n{shown}");
+    }
+    // The attempt the person refused teaches the writer nothing it may say.
+    assert!(!shown.contains("I cannot open it."));
+}
+
+#[test]
+fn a_written_reason_is_the_words_of_its_action_and_a_refused_one_is_listed() {
+    let reason = "The listing shows mode-b, so the password is the name in upper case.";
+    let repo = repo();
+    repo.write("sessions/e.json", &corrected_by_a_rule("e"));
+    repo.write("sessions/f.json", &corrected_by_a_rule("f"));
+    repo.write(
+        "reasons/e-3/output.json",
+        &json!({"reasons": [{"step": 3, "reason": reason}]}).to_string(),
+    );
+    repo.write(
+        "reasons/f-3/output.json",
+        &json!({"reasons": [{"step": 3, "reason": "The user told me mode-b means upper case."}]})
+            .to_string(),
+    );
+    let dir = run(&repo, REASONED);
+    let train = jsonl(&dir.path().join("train/train.jsonl"));
+    let of = |file: &str| -> Vec<String> {
+        let accepted = jsonl(&dir.path().join("train/accepted.jsonl"));
+        let line = accepted.iter().position(|a| a["task"] == file).unwrap();
+        supervised(&train[line])
+    };
+    assert_eq!(of("e.json"), ["", reason, "Opened."]);
+    // A refused reason leaves the correction as it happened, still learned.
+    assert_eq!(of("f.json"), ["", "", "Opened."]);
+    let excluded = jsonl(&dir.path().join("train/excluded.jsonl"));
+    let refused: Vec<&Value> = excluded
+        .iter()
+        .filter(|e| e["reason"] == "reason_names_the_correction")
+        .collect();
+    assert_eq!(refused.len(), 1);
+    assert_eq!(refused[0]["task"], "f.json");
+    // Written again with another reason, it is another dataset.
+    repo.write(
+        "reasons/e-3/output.json",
+        &json!({"reasons": [{"step": 3, "reason": "There is a mode-b file, so upper case."}]})
+            .to_string(),
+    );
+    let again = run(&repo, REASONED);
+    assert_ne!(
+        std::fs::read_to_string(again.path().join("train/train.jsonl")).unwrap(),
+        std::fs::read_to_string(dir.path().join("train/train.jsonl")).unwrap()
+    );
+}
+
 #[test]
 fn a_request_log_beside_a_session_says_what_the_model_was_shown() {
     let repo = repo();

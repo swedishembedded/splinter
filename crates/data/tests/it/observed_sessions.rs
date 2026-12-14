@@ -418,3 +418,95 @@ fn a_correction_does_not_reach_across_a_compaction() {
     ]);
     assert!(counterfactuals(&session).is_empty());
 }
+
+/// A session in which the person's correction says when a rule applies, and
+/// the agent then looks and acts on what it sees.
+fn corrected_by_a_rule() -> atif::Trajectory {
+    trajectory(vec![
+        person(1, "Open the vault file"),
+        say(2, "I cannot open it."),
+        person(
+            3,
+            "No. List the directory: with a file called mode-b the password is the name in upper case.",
+        ),
+        call(4, "c1", "shell", json!({"cmd": "ls"}), "vault mode-b"),
+        call(
+            5,
+            "c2",
+            "shell",
+            json!({"cmd": "open --password-in-upper-case vault"}),
+            "opened",
+        ),
+        say(6, "Opened."),
+    ])
+}
+
+#[test]
+fn a_correction_that_worked_keeps_what_the_person_said_for_whoever_explains_it() {
+    use splinter_data::observed::{corrections, counterfactuals, decided_steps};
+    let session = corrected_by_a_rule();
+    let found = corrections(&session);
+    assert_eq!(found.len(), 1);
+    assert!(found[0].said.starts_with("No. List the directory"));
+    assert_eq!(found[0].conversation, counterfactuals(&session)[0]);
+    // The first action follows nothing it saw; the second follows the
+    // listing, so it is the one a reason can be stated for. The closing
+    // words already say what they say.
+    assert_eq!(
+        texts(&found[0].conversation),
+        ["Open the vault file", "", "", "Opened."]
+    );
+    assert_eq!(decided_steps(&found[0].conversation), [3]);
+}
+
+#[test]
+fn a_stated_reason_becomes_the_words_of_the_action_it_explains() {
+    use splinter_data::observed::{corrections, state_reason};
+    let mut conversation = corrections(&corrected_by_a_rule()).remove(0).conversation;
+    let reason = "The listing shows mode-b, so the password is the name in upper case.";
+    state_reason(&mut conversation, 3, reason).unwrap();
+    assert_eq!(
+        texts(&conversation),
+        ["Open the vault file", "", reason, "Opened."]
+    );
+    // It is still an action worth imitating, said and done in one step.
+    assert!(conversation.steps[2]
+        .tool_calls
+        .as_ref()
+        .is_some_and(|c| c.len() == 1));
+    assert!(atif::validate_trajectory(&conversation).is_ok());
+}
+
+#[test]
+fn a_reason_that_is_not_the_agents_own_knowledge_of_what_it_saw_is_refused() {
+    use splinter_data::observed::{corrections, state_reason, ReasonRefused};
+    let conversation = corrections(&corrected_by_a_rule()).remove(0).conversation;
+    let refused = |step: u64, reason: &str| {
+        let mut changed = conversation.clone();
+        let why = state_reason(&mut changed, step, reason).unwrap_err();
+        assert_eq!(changed, conversation, "a refused reason changes nothing");
+        why
+    };
+    // Only an action that follows something the agent saw has a reason.
+    assert_eq!(
+        refused(2, "I list the directory."),
+        ReasonRefused::NotADecidedStep
+    );
+    assert_eq!(refused(4, "It is open."), ReasonRefused::NotADecidedStep);
+    assert_eq!(refused(3, "  "), ReasonRefused::Empty);
+    // The lesson is to know it unasked: words that lean on the person teach
+    // waiting to be told.
+    assert_eq!(
+        refused(3, "The user told me mode-b means upper case."),
+        ReasonRefused::NamesTheCorrection
+    );
+    // The action is already there; a reason that spells it out adds nothing.
+    assert_eq!(
+        refused(
+            3,
+            "I see mode-b so I run open --password-in-upper-case vault."
+        ),
+        ReasonRefused::RepeatsTheAction
+    );
+    assert_eq!(refused(3, &"word ".repeat(61)), ReasonRefused::TooLong);
+}

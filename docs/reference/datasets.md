@@ -207,6 +207,32 @@ there. A log that cannot be read leaves its session out as `request_log_unreadab
   written as it happened, in the conversation that holds it, teaches the corrected behaviour only with the correction
   in view; this form teaches it unasked. Each correction is one record supervising every action that followed it,
   not one record an action: learned apart, the first action is taken without the ones that finish the work.
+- `reasons` (an input, optional, with `corrections: counterfactual`): the reasons written for the corrections whose
+  answer acted on something the agent saw. A person's correction often says when a rule applies; the conversation that
+  should have happened leaves the correction out, so its record shows which action followed what the agent saw and never
+  why, and a learner shown a few such records learns the actions without their condition. `sessions.corrections` gives
+  each such correction as an item (`correction.md`: the request, what the person said, the steps the agent then took
+  with their results, the steps to explain marked: every tool call of the answer that follows a result of the answer);
+  an `agent` stage over it with `std:prompts/reasons@1.md` and `std:schemas/reasons@1.json` writes one sentence a marked
+  step; and `dataset.sessions` given that stage's product makes each sentence the words of its action, supervised with
+  it. A reason is refused, and its action left as it happened, when it is empty (`reason_empty`), longer than 60 words
+  (`reason_too_long`), leans on the person or on having been told (`reason_names_the_correction`), holds an argument of
+  its action word for word (`reason_repeats_the_action`) or names a step that has none
+  (`reason_not_a_decided_step`); each is listed among the exclusions. The checks are of form: whether a reason is true
+  of its session is not decided, so the candidate trained on it is measured like any other.
+
+  ```yaml
+  - { id: corrected, uses: sessions.corrections, inputs: { sessions: $inputs.sessions } }
+  - id: reasons
+    uses: agent
+    foreach: $stages.corrected.corrections
+    inputs: { input: $item }
+    with: { instruction: "std:prompts/reasons@1.md", output_schema: "std:schemas/reasons@1.json", model: student }
+  - id: records
+    uses: dataset.sessions
+    inputs: { sessions: $inputs.sessions, reasons: $stages.reasons.output }
+    with: { target: student, side: train, seed: 1, corrections: counterfactual }
+  ```
 - `development_percent`, `exam_percent`, `development_from` and `exam_from` place the sessions on their sides; give
   every stage of a recipe the same values, so that its sides are one partition.
 - `max_block`: the longest record in the target's tokens. A longer conversation is cut into windows that each keep

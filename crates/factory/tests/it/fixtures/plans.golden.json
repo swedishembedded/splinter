@@ -1295,6 +1295,11 @@
           {
             "kind": "files",
             "name": "sessions"
+          },
+          {
+            "kind": "files",
+            "name": "reasons",
+            "optional": true
           }
         ],
         "isolation": "any",
@@ -1464,7 +1469,7 @@
           "type": "object"
         },
         "reproducibility": "seeded",
-        "revision": 2,
+        "revision": 3,
         "schema": "splinter.operation/1",
         "summary": "a developer's recorded sven sessions as supervised records of the agent's good actions, one side of them"
       },
@@ -2992,6 +2997,40 @@
       },
       "traits": {
         "computes": null,
+        "may_halt": false,
+        "sends_document_text": false
+      }
+    },
+    "sessions.corrections": {
+      "descriptor": {
+        "inputs": [
+          {
+            "kind": "files",
+            "name": "sessions"
+          }
+        ],
+        "isolation": "any",
+        "name": "sessions.corrections",
+        "outputs": [
+          {
+            "kind": "files",
+            "name": "corrections"
+          }
+        ],
+        "parameters": {
+          "$schema": "https://json-schema.org/draft/2020-12/schema",
+          "additionalProperties": false,
+          "description": "`sessions.corrections`' parameters: none.",
+          "title": "CorrectionsParams",
+          "type": "object"
+        },
+        "reproducibility": "deterministic",
+        "revision": 1,
+        "schema": "splinter.operation/1",
+        "summary": "the corrections of recorded sessions whose answer acted on what the agent saw, for a writer of the reasons"
+      },
+      "traits": {
+        "computes": "sessions.corrections 1",
         "may_halt": false,
         "sends_document_text": false
       }

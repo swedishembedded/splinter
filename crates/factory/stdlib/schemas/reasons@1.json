@@ -1,0 +1,20 @@
+{
+  "type": "object",
+  "properties": {
+    "reasons": {
+      "type": "array",
+      "maxItems": 32,
+      "items": {
+        "type": "object",
+        "properties": {
+          "step": { "type": "integer", "minimum": 1 },
+          "reason": { "type": "string", "minLength": 8, "maxLength": 600 }
+        },
+        "required": ["step", "reason"],
+        "additionalProperties": false
+      }
+    }
+  },
+  "required": ["reasons"],
+  "additionalProperties": false
+}

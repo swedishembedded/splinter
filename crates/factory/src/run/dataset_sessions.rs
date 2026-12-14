@@ -40,12 +40,11 @@
 //! learned from.
 
 use std::collections::BTreeMap;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 
 use serde_json::json;
 use splinter_core::annotation::Strength;
 use splinter_core::factory::identity::StageIdentity;
-use splinter_core::factory::items::ITEMS_FILE;
 use splinter_core::factory::product::{BlockReport, DatasetProduct, WaterfallStep, DATASET_SCHEMA};
 use splinter_data::observed::{
     counterfactuals, experiences, project, side, started, Side, SidePolicy,
@@ -60,6 +59,7 @@ use super::dataset::{
     RecordFiles, TRAIN_FILE, VALIDATION_FILE,
 };
 use super::{io, stage_error, write_json, Factory, RunError};
+use crate::corrections_op::{session_files, state_reasons};
 use crate::describe::Describing;
 use crate::graph::Source;
 use crate::ops::{SessionControl, SessionCorrections, SessionSide, SessionsDatasetParams};
@@ -87,6 +87,9 @@ struct Resolved {
     params: SessionsDatasetParams,
     target: ModelRef,
     sessions: Source,
+    /// The reasons written for the corrections, when the stage is given any
+    /// ([`crate::corrections_op`]).
+    reasons: Option<Source>,
 }
 
 fn resolved(factory: &Factory<'_>, stage: &PlannedStage) -> Result<Resolved, RunError> {
@@ -107,10 +110,16 @@ fn resolved(factory: &Factory<'_>, stage: &PlannedStage) -> Result<Resolved, Run
         .and_then(|sources| sources.first())
         .cloned()
         .ok_or_else(|| stage_error(&stage.key, "reads no sessions"))?;
+    let reasons = stage
+        .inputs
+        .get("reasons")
+        .and_then(|sources| sources.first())
+        .cloned();
     Ok(Resolved {
         params,
         target,
         sessions,
+        reasons,
     })
 }
 
@@ -142,6 +151,10 @@ pub(crate) fn identity(
 ) -> Result<StageIdentity, RunError> {
     let r = resolved(factory, stage)?;
     let (_, digest) = product_of(factory, &r.sessions)?;
+    let reasons = match &r.reasons {
+        Some(source) => Some(product_of(factory, source)?.1),
+        None => None,
+    };
     let p = &r.params;
     let mut parameters = json!({
         "sessions": digest, "target": r.target, "side": p.side,
@@ -150,6 +163,9 @@ pub(crate) fn identity(
         "control": p.control, "corrections": p.corrections,
         "validation_records": p.validation_records,
     });
+    if let Some(reasons) = reasons {
+        parameters["reasons"] = json!(reasons);
+    }
     if let Some(limit) = p.max_block {
         parameters["max_block"] = json!(limit);
         parameters["counted_by"] = json!(counted_by(factory));
@@ -196,7 +212,12 @@ pub(crate) fn produce(
     let fail = |why: String| stage_error(&stage.key, why);
     let r = resolved(factory, stage)?;
     let (root, _) = product_of(factory, &r.sessions)?;
-    let mut read = read_sessions(&stage.key, &root, &r.params).map_err(&fail)?;
+    let reasons = match &r.reasons {
+        Some(source) => Some(product_of(factory, source)?.0),
+        None => None,
+    };
+    let mut read =
+        read_sessions(&stage.key, &root, reasons.as_deref(), &r.params).map_err(&fail)?;
     let corpus = std::mem::take(&mut read.corpus);
     let validation_corpus = std::mem::take(&mut read.validation);
     // The target is trained without thinking, so it is shown no reasoning:
@@ -364,7 +385,12 @@ fn wanted(side: SessionSide) -> Side {
 
 /// Every session file under `root` on the stage's side, as experiences with
 /// their step labels.
-fn read_sessions(key: &str, root: &Path, params: &SessionsDatasetParams) -> Result<Read, String> {
+fn read_sessions(
+    key: &str,
+    root: &Path,
+    reasons: Option<&Path>,
+    params: &SessionsDatasetParams,
+) -> Result<Read, String> {
     let policy = SidePolicy {
         seed: params.seed,
         development_percent: params.development_percent,
@@ -372,25 +398,9 @@ fn read_sessions(key: &str, root: &Path, params: &SessionsDatasetParams) -> Resu
         development_from: params.development_from.clone(),
         exam_from: params.exam_from.clone(),
     };
-    // A pinned input keeps the files it was bound to under `files/`, beside
-    // its own item index.
-    let root = if root.join(ITEMS_FILE).is_file() && root.join("files").is_dir() {
-        root.join("files")
-    } else {
-        root.to_path_buf()
-    };
-    let root = root.as_path();
-    let mut files = Vec::new();
-    collect(root, &mut files).map_err(|e| format!("{}: {e}", root.display()))?;
-    files.sort();
     let mut read = Read::default();
-    for file in files {
+    for (name, file) in session_files(root)? {
         read.files += 1;
-        let name = file
-            .strip_prefix(root)
-            .unwrap_or(&file)
-            .display()
-            .to_string();
         let bytes = std::fs::read(&file).map_err(|e| format!("{name}: {e}"))?;
         let mut session = match redact_session(&bytes) {
             Ok(session) => session.trajectory,
@@ -433,8 +443,20 @@ fn read_sessions(key: &str, root: &Path, params: &SessionsDatasetParams) -> Resu
         // should have happened, each an experience of its own.
         let conversations = match params.corrections {
             Some(SessionCorrections::Counterfactual) => {
-                let found = counterfactuals(&session);
+                let mut found = counterfactuals(&session);
                 *read.without_correction.get_or_insert(0) += u64::from(found.is_empty());
+                for conversation in found.iter_mut() {
+                    let Some(reasons) = reasons else { continue };
+                    for (step, why) in state_reasons(reasons, &name, conversation) {
+                        read.excluded.push(Excluded {
+                            pass: key.to_owned(),
+                            slot: String::new(),
+                            task: name.clone(),
+                            reason: format!("reason_{}", reason_name(&why)),
+                            detail: format!("the reason written for step {step}"),
+                        });
+                    }
+                }
                 found
             }
             None => vec![session],
@@ -672,18 +694,6 @@ impl Shown {
             }
         }
     }
-}
-
-fn collect(dir: &Path, files: &mut Vec<PathBuf>) -> std::io::Result<()> {
-    for entry in std::fs::read_dir(dir)? {
-        let path = entry?.path();
-        if path.is_dir() {
-            collect(&path, files)?;
-        } else if path.extension().is_some_and(|e| e == "json") {
-            files.push(path);
-        }
-    }
-    Ok(())
 }
 
 /// The shuffled-targets control: every record's supervised turn moved into

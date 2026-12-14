@@ -204,10 +204,154 @@ fn is_correction(step: &TraceStep) -> bool {
 /// request, so only the last of them is learned.
 #[must_use]
 pub fn counterfactuals(session: &Trajectory) -> Vec<Trajectory> {
+    corrections(session)
+        .into_iter()
+        .map(|c| c.conversation)
+        .collect()
+}
+
+/// A correction that worked.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Correction {
+    /// The conversation that should have happened ([`counterfactuals`]).
+    pub conversation: Trajectory,
+    /// What the person said to correct the agent. It is in no step of the
+    /// conversation: it is kept for whoever states the reason of an action
+    /// that followed it ([`state_reason`]).
+    pub said: String,
+}
+
+/// The corrections of `session` that worked ([`counterfactuals`]), each with
+/// what the person said.
+#[must_use]
+pub fn corrections(session: &Trajectory) -> Vec<Correction> {
     segments(session)
         .iter()
-        .flat_map(|part| (0..part.steps.len()).filter_map(move |at| counterfactual(part, at)))
+        .flat_map(|part| (0..part.steps.len()).filter_map(move |at| correction(part, at)))
         .collect()
+}
+
+fn correction(part: &Trajectory, at: usize) -> Option<Correction> {
+    Some(Correction {
+        conversation: counterfactual(part, at)?,
+        said: part.steps[at].message.as_text()?.to_owned(),
+    })
+}
+
+/// The steps of a counterfactual `conversation` a reason can be stated for:
+/// the agent's tool calls that follow a result of an earlier step of the
+/// corrected answer. The first action of the answer follows nothing the
+/// agent saw there, and a step that only speaks already says what it says.
+#[must_use]
+pub fn decided_steps(conversation: &Trajectory) -> Vec<u64> {
+    let mut saw_a_result = false;
+    let mut decided = Vec::new();
+    for step in conversation
+        .steps
+        .iter()
+        .filter(|s| !s.is_excluded_from_sft() && s.source == StepOrigin::Agent)
+    {
+        let calls = step.tool_calls.as_ref().is_some_and(|c| !c.is_empty());
+        let silent = step.message.as_text().is_none_or(|t| t.trim().is_empty());
+        if calls && silent && saw_a_result {
+            decided.push(step.step_id);
+        }
+        saw_a_result |= step.observation.iter().any(|o| !o.results.is_empty());
+    }
+    decided
+}
+
+/// Why a stated reason was not taken ([`state_reason`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ReasonRefused {
+    /// The step is not one of [`decided_steps`].
+    NotADecidedStep,
+    /// It says nothing.
+    Empty,
+    /// It is longer than [`REASON_WORDS`] words.
+    TooLong,
+    /// It leans on the person or on having been told.
+    NamesTheCorrection,
+    /// It holds an argument of the action it explains, word for word.
+    RepeatsTheAction,
+}
+
+/// The most words a stated reason has.
+pub const REASON_WORDS: usize = 60;
+/// An argument of the action at least this long, found in a reason, is the
+/// action repeated.
+const REPEATED_ARGUMENT_CHARS: usize = 16;
+/// Words that make a reason lean on the person instead of on what was seen.
+const LEANS_ON_THE_PERSON: [&str; 10] = [
+    "the user",
+    "the person",
+    "you said",
+    "you told",
+    "was told",
+    "were told",
+    "as instructed",
+    "the instruction",
+    "the correction",
+    "corrected me",
+];
+
+/// Make `reason` the words of step `step` of a counterfactual
+/// `conversation`: what the agent saw that decides the action, and the rule
+/// that then applies, said before it acts. A person's correction often says
+/// when a rule applies; the conversation that should have happened leaves
+/// the correction out, so without these words the learner is shown which
+/// action followed and never why, and learns the action without its
+/// condition.
+///
+/// # Errors
+/// The reason is refused and the conversation is unchanged
+/// ([`ReasonRefused`]). The checks are of form only: whether a reason is
+/// true of the session is not decided here.
+pub fn state_reason(
+    conversation: &mut Trajectory,
+    step: u64,
+    reason: &str,
+) -> Result<(), ReasonRefused> {
+    if !decided_steps(conversation).contains(&step) {
+        return Err(ReasonRefused::NotADecidedStep);
+    }
+    let reason = reason.trim();
+    if reason.is_empty() {
+        return Err(ReasonRefused::Empty);
+    }
+    if reason.split_whitespace().count() > REASON_WORDS {
+        return Err(ReasonRefused::TooLong);
+    }
+    let lowered = reason.to_lowercase();
+    if LEANS_ON_THE_PERSON.iter().any(|w| lowered.contains(w)) {
+        return Err(ReasonRefused::NamesTheCorrection);
+    }
+    let Some(target) = conversation.steps.iter_mut().find(|s| s.step_id == step) else {
+        return Err(ReasonRefused::NotADecidedStep);
+    };
+    let repeats = target.tool_calls.iter().flatten().any(|call| {
+        let mut texts = Vec::new();
+        strings(&call.arguments, &mut texts);
+        texts
+            .iter()
+            .any(|t| t.len() >= REPEATED_ARGUMENT_CHARS && reason.contains(t.as_str()))
+    });
+    if repeats {
+        return Err(ReasonRefused::RepeatsTheAction);
+    }
+    target.message = reason.to_owned().into();
+    Ok(())
+}
+
+/// Every string in `value`.
+fn strings(value: &Value, out: &mut Vec<String>) {
+    match value {
+        Value::String(text) => out.push(text.clone()),
+        Value::Array(items) => items.iter().for_each(|v| strings(v, out)),
+        Value::Object(map) => map.values().for_each(|v| strings(v, out)),
+        _ => {}
+    }
 }
 
 /// The counterfactual of the correction at position `at` of `part`, if it is

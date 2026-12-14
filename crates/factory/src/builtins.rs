@@ -29,6 +29,7 @@ pub fn registry() -> Registry {
             .with(crate::vision_ops::Merge)
             .with(crate::select_op::Select)
             .with(crate::failures_op::Failures)
+            .with(crate::corrections_op::Corrections)
             .with(crate::curriculum_op::Select)
             .with(crate::practice_forward::Propose)
             .with(crate::practice_ops::Reproduce)

@@ -59,6 +59,7 @@ pub mod champion;
 pub mod collection;
 pub mod collection_ops;
 pub mod connections;
+pub mod corrections_op;
 pub mod curriculum_op;
 pub mod derive;
 mod describe;
