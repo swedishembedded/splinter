@@ -14,6 +14,7 @@ make docs          # = docs/build
 make docs/build    # build the publication into build/docs (no Rust build, no network)
 make docs/check    # build twice and compare, check links and coverage, check the generated reference and every command shown
 make docs/pdf      # the manual as one PDF, in manifest order (needs pandoc and xelatex)
+make docs/screenshots  # the workbench's demo views as HTML pages at two fixed sizes, in target/screenshots (never committed)
 make docs/clean    # remove the generated documentation
 ```
 

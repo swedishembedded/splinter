@@ -455,6 +455,10 @@ docs/check: _docs-publisher-pin docs/build
 	$(SPLINTER_BIN) cli-reference --check-invocations $(DOCS_COMMAND_PAGES)
 	python3 scripts/docs/check-site-links.py $(DOCS_OUT) $$( (git ls-files '*.md'; find docs -name '*.md') | grep -v -e '^papers/' -e '^\.agents/' | sort -u)
 
+## docs/screenshots - the workbench's demo views drawn at two fixed sizes as HTML pages in target/screenshots (a test; nothing is committed)
+docs/screenshots:
+	$(CPU_ONLY) $(CARGO) test --locked $(PROFILE) -p splinter-tui --test render screenshots -- --ignored
+
 ## docs/pdf - the manual as one PDF in the order of docs/manifest.yaml (needs pandoc and xelatex)
 docs/pdf: docs/build
 	python3 scripts/docs/pdf.py $(DOCS_OUT) $(DOCS_PDF)
@@ -698,5 +702,5 @@ help:
 	qualify qualify/list qualify/test qualify/run \
 	papers papers/pdf $(PAPER_DIRS) $(PAPER_TARGETS) $(ARXIV_TARGETS) $(ARXIV_CHECK_TARGETS) \
 	samples samples/document-learning samples/document-learning/smoke samples/document-learning/learn samples/document-learning/corpus samples/generations samples/generations/anchor-200 samples/tool-syntax samples/tool-syntax/audit samples/repo-replay samples/repo-replay/audit samples/model-check samples/model-check/audit samples/model-check/report \
-	docs docs/build docs/check docs/pdf docs/clean _docs-publisher-pin \
+	docs docs/build docs/check docs/screenshots docs/pdf docs/clean _docs-publisher-pin \
 	agents agents/roadmap agents/roadmap/index

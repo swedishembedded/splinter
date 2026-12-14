@@ -36,6 +36,9 @@ What is versioned: the `splinter` command line and its machine configuration fil
 ### Added (releases listed with their lineage)
 - `splinter release list --lineage [--depth N]` (and `splinter_sdk::lineage::releases`) lists every release of the state root with its lineage walked up, as `splinter lineage ID --up` walks it: the candidate, dataset, training and sources it came from.
 
+### Added (the workbench's demo views as HTML pages)
+- `make docs/screenshots` draws the workbench's views of the demo project (overview, runs, trials, conversation, training, evaluations, models, datasets, help) at two fixed sizes as HTML pages in `target/screenshots`, from the same frames the render tests check; nothing is committed.
+
 ### Added (a run's compute in the workbench)
 - `:compute` shows the compute of the run in focus from its records (`splinter_sdk::compute::of`): its controller's jobs and attempts, its training stages' devices, the brain servers it reached and its baseline hardware; a kind with no record says why.
 

@@ -516,9 +516,10 @@ system with its local and Slurm launchers (`splinter-sandbox::job`),
 
 In order; each is usable on its own.
 
-- **TW-7 (rest).** Screenshots of the demo project for the manual: the
-  repository has no mechanism that renders and checks images of a page, so
-  one would come with it.
+- **TW-7 (rest).** Screenshots in the manual itself: `make
+  docs/screenshots` draws the demo's views at two sizes as HTML pages in
+  `target/screenshots` (an ignored render test, each page checked to show
+  its view), but the manual embeds none, and no binary image is committed.
 - **TW-8 Read-only workbench (rest).** Acceptance: from a release, reach the dataset record, the trace
   step, the tool call and the grade it came from (a stored release lists
   its lineage, which names no factory record yet).

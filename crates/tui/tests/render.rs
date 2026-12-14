@@ -568,3 +568,128 @@ fn a_review_decision_is_drawn_on_its_trial_and_its_record_with_its_note() {
     let text = s.text();
     assert!(text.contains("approved: clean record - reviewer"), "{text}");
 }
+
+/// A ratatui colour as CSS, `None` for the terminal's own.
+fn css(color: ratatui::style::Color) -> Option<String> {
+    use ratatui::style::Color;
+    Some(
+        match color {
+            Color::Reset => return None,
+            Color::Black => "#000000",
+            Color::Red => "#cd3131",
+            Color::Green => "#0dbc79",
+            Color::Yellow => "#e5e510",
+            Color::Blue => "#2472c8",
+            Color::Magenta => "#bc3fbc",
+            Color::Cyan => "#11a8cd",
+            Color::Gray => "#e5e5e5",
+            Color::DarkGray => "#808080",
+            Color::LightRed => "#f14c4c",
+            Color::LightGreen => "#23d18b",
+            Color::LightYellow => "#f5f543",
+            Color::LightBlue => "#3b8eea",
+            Color::LightMagenta => "#d670d6",
+            Color::LightCyan => "#29b8db",
+            Color::White => "#ffffff",
+            Color::Rgb(r, g, b) => return Some(format!("#{r:02x}{g:02x}{b:02x}")),
+            Color::Indexed(i) => return Some(format!("var(--ansi-{i})")),
+        }
+        .to_owned(),
+    )
+}
+
+/// The frame `screen` last drew, as an HTML page: one `pre`, a styled
+/// `span` per run of cells that look alike.
+fn html(screen: &Screen, title: &str) -> String {
+    let (width, height) = screen.state.size;
+    let mut terminal = Terminal::new(TestBackend::new(width, height)).unwrap();
+    let mut hits = HitMap::default();
+    terminal
+        .draw(|f| render(f, &screen.state, model(), &mut hits))
+        .unwrap();
+    let buffer = terminal.backend().buffer();
+    let escape = |s: &str| {
+        s.replace('&', "&amp;")
+            .replace('<', "&lt;")
+            .replace('>', "&gt;")
+    };
+    let mut body = String::new();
+    for y in 0..height {
+        let mut run: Option<(String, String)> = None;
+        for x in 0..width {
+            let cell = &buffer[(x, y)];
+            let mut style = String::new();
+            if let Some(fg) = css(cell.fg) {
+                style.push_str(&format!("color:{fg};"));
+            }
+            if let Some(bg) = css(cell.bg) {
+                style.push_str(&format!("background:{bg};"));
+            }
+            if cell.modifier.contains(ratatui::style::Modifier::BOLD) {
+                style.push_str("font-weight:bold;");
+            }
+            match &mut run {
+                Some((held, text)) if *held == style => text.push_str(cell.symbol()),
+                _ => {
+                    if let Some((held, text)) = run.take() {
+                        body.push_str(&format!("<span style=\"{held}\">{}</span>", escape(&text)));
+                    }
+                    run = Some((style, cell.symbol().to_owned()));
+                }
+            }
+        }
+        if let Some((held, text)) = run {
+            body.push_str(&format!("<span style=\"{held}\">{}</span>", escape(&text)));
+        }
+        body.push('\n');
+    }
+    format!(
+        "<!doctype html>\n<html><head><meta charset=\"utf-8\"><title>{title}</title>\n\
+         <style>body{{background:#1e1e1e;color:#e5e5e5;margin:0}}pre{{font:13px/1.2 monospace;margin:8px}}</style>\n\
+         </head><body><pre>{body}</pre></body></html>\n"
+    )
+}
+
+#[test]
+#[ignore = "writes HTML pages of the demo's views to target/screenshots; `make docs/screenshots` runs it"]
+fn screenshots_of_the_demo_are_written_as_html_pages() {
+    let out = std::path::Path::new(env!("CARGO_TARGET_TMPDIR")).join("../screenshots");
+    std::fs::create_dir_all(&out).unwrap();
+    let mut written = 0;
+    for (width, height) in [(100, 30), (160, 45)] {
+        // Each view, the keys that reach it and what it shows.
+        let views: [(&str, &[Key], &str); 9] = [
+            ("overview", &[Key::ch('0')], "Runs and what each needs"),
+            ("runs", &[Key::ch('1')], "Stages of"),
+            (
+                "trials",
+                &[Key::ch('G'), Key::ch('l'), Key::ch('j'), ENTER],
+                "Trials of local",
+            ),
+            (
+                "conversation",
+                &[Key::ch('G'), Key::ch('l'), Key::ch('j'), ENTER, ENTER],
+                "Conversation of",
+            ),
+            (
+                "training",
+                &[Key::ch('G'), Key::ch('5')],
+                "Training lora-r8",
+            ),
+            ("evaluations", &[Key::ch('G'), Key::ch('6')], "eval-lora-r8"),
+            ("models", &[Key::ch('G'), Key::ch('7')], "lora-r8"),
+            ("datasets", &[Key::ch('G'), Key::ch('9')], "sft"),
+            ("help", &[Key::ch('?')], "Views"),
+        ];
+        for (name, keys, shows) in views {
+            let mut s = Screen::new(width, height);
+            s.keys(keys);
+            assert!(s.text().contains(shows), "{name}: {}", s.text());
+            let title = format!("splinter tui: {name} at {width}x{height}");
+            let page = html(&s, &title);
+            std::fs::write(out.join(format!("{name}-{width}x{height}.html")), page).unwrap();
+            written += 1;
+        }
+    }
+    assert_eq!(written, 18);
+}
