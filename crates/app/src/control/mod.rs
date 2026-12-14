@@ -171,9 +171,10 @@ pub enum Request {
         /// The sentence.
         text: String,
     },
-    /// The tasks named validated (`splinter tasks validate`): read from
-    /// their files, then attempted by doing nothing and by their reference
-    /// solution on the execution worker, each result recorded.
+    /// The tasks named validated by `splinter tasks validate`, run as a
+    /// process of its own: read from their files, then attempted by doing
+    /// nothing and by their reference solution on the execution worker,
+    /// each result recorded.
     Validate {
         /// The tasks, as `COLLECTION:ID`.
         tasks: Vec<String>,

@@ -11,7 +11,8 @@
 //! `splinter.task/v1` document read (a new one's starter), checked as the
 //! task it would write (`authoring::problems`), and written as a new task
 //! (`authoring::create_task`) or as a task's new revision
-//! (`authoring::revise_task`); tasks validated (`authoring::validate_tasks`);
+//! (`authoring::revise_task`); tasks validated by `splinter tasks validate`
+//! as a process of its own;
 //! chosen tasks run from a request document (`authoring::plan_tasks_run`,
 //! `authoring::start_tasks_run`), planned on every edit and started as a
 //! detached job.
@@ -19,7 +20,7 @@
 use std::path::Path;
 
 use splinter_sdk::authoring::{
-    self, Launch, RunRequest, Started, TaskManifest, ValidateRequest, DEFAULT_COLLECTION,
+    self, Launch, RunRequest, Started, TaskManifest, Validated, DEFAULT_COLLECTION,
     DEFAULT_ENVIRONMENT,
 };
 use splinter_sdk::project::{ControllerCommand, Detached};
@@ -422,17 +423,52 @@ pub(super) fn run_start(
     }
 }
 
-/// The tasks `tasks` (as `COLLECTION:ID`) validated as `splinter tasks
-/// validate` validates them, the result read whole.
-pub(super) fn validate(config: &Config, tasks: &[String]) -> Result<Outcome, String> {
-    let validated = authoring::validate_tasks(
-        config,
-        &ValidateRequest {
-            tasks: tasks.to_vec(),
-            ..ValidateRequest::default()
-        },
-    )
-    .map_err(|e| clean_line(&e.to_string()))?;
+/// The most of a validation's error output a failure quotes.
+const ERROR_TAIL: usize = 600;
+
+/// The tasks `tasks` (as `COLLECTION:ID`) validated by `splinter tasks
+/// validate` run as `controller`'s program in the project `root`, the
+/// result read whole. It runs as a process of its own, whose output is read
+/// from pipes: the attempts it makes on the execution worker write to their
+/// standard error, which must never reach the workbench's screen.
+pub(super) fn validate(
+    controller: &ControllerCommand,
+    root: &Path,
+    tasks: &[String],
+) -> Result<Outcome, String> {
+    let output = std::process::Command::new(&controller.program)
+        .args(&controller.flags)
+        .args(["--json", "tasks", "validate"])
+        .args(tasks)
+        .current_dir(root)
+        .stdin(std::process::Stdio::null())
+        .output()
+        .map_err(|e| format!("{}: {e}", controller.program.display()))?;
+    let parsed: Option<Validated> = serde_json::from_slice::<serde_json::Value>(&output.stdout)
+        .ok()
+        .and_then(|value| {
+            Some(Validated {
+                validations: serde_json::from_value(value.get("validations")?.clone()).ok()?,
+                runs: serde_json::from_value(value.get("runs")?.clone()).ok()?,
+                seed: value.get("seed").and_then(serde_json::Value::as_u64),
+            })
+        });
+    let Some(validated) = parsed else {
+        let error = String::from_utf8_lossy(&output.stderr);
+        let tail: String = error
+            .chars()
+            .rev()
+            .take(ERROR_TAIL)
+            .collect::<Vec<_>>()
+            .into_iter()
+            .rev()
+            .collect();
+        return Err(clean_line(&format!(
+            "`splinter tasks validate` ended {}: {}",
+            output.status,
+            tail.trim()
+        )));
+    };
     Ok(Outcome::Report {
         title: format!(
             "validate {}: {}",
