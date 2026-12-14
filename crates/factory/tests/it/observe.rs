@@ -16,6 +16,7 @@
 use serde_json::json;
 use splinter_factory::observe::conduct::FailureClass;
 use splinter_factory::observe::data::Policy;
+use splinter_factory::observe::findings::{findings, Evidence, Severity};
 use splinter_factory::observe::probe::{probe, Verdict};
 use splinter_factory::observe::{observe, Options};
 
@@ -249,6 +250,30 @@ fn a_generations_state_is_read_back_from_its_records_alone() {
     assert_eq!(sv.judged, 4);
     assert_eq!(sv.claimed_passed + sv.unclaimed_passed, 1);
     assert_eq!(local.pace.trials, 4);
+
+    // Findings: fixed rules over what was measured, problems first, each
+    // naming the stage its evidence is in.
+    let found = findings(&observed);
+    let rules: Vec<(&str, &str)> = found.iter().map(|f| (f.rule, f.evidence.stage())).collect();
+    assert_eq!(found[0].severity, Severity::Problem, "{rules:?}");
+    assert_eq!(
+        found[0].evidence,
+        Evidence::Attempts("oracle".into()),
+        "a refuted reference solution is a problem with the task set"
+    );
+    assert!(rules.contains(&("stopped_early", "lora-r8")), "{rules:?}");
+    assert!(
+        found
+            .iter()
+            .any(|f| matches!(&f.evidence, Evidence::Evaluation(_)) && f.text.contains("interval")),
+        "{found:#?}"
+    );
+    assert!(
+        rules.iter().any(|(r, _)| r.starts_with("release_promoted")),
+        "{rules:?}"
+    );
+    assert!(found.windows(2).all(|w| w[0].severity <= w[1].severity));
+    assert_eq!(findings(&observed), found, "the same run finds the same");
 }
 
 /// The reference recipe with a step budget on `lora-r8` and two knobs that

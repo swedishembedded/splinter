@@ -33,10 +33,16 @@
 //!   pace of every attempt stage;
 //! - **online training** ([`online`]): each online training stage's health,
 //!   per optimiser step and per policy version, live while it runs.
+//!
+//! [`findings`] states, by fixed rules over these measurements, what asks a
+//! person's attention, each finding naming the stage that is its evidence;
+//! [`progress`] reads a training stage's frames and checkpoints, live or
+//! committed.
 
 pub mod capability;
 pub mod conduct;
 pub mod data;
+pub mod findings;
 pub mod online;
 pub mod probe;
 pub mod progress;
