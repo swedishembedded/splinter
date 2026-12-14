@@ -147,6 +147,13 @@ pub fn query(
             let evaluations = query::evaluations(&run, seed).map_err(queried)?;
             emit(format, &Evaluations { seed, evaluations });
         }
+        QueryCommand::Compare { runs, seed } => {
+            let seed = splinter_sdk::seed::resolve("seed", seed);
+            emit(
+                format,
+                &Compared(query::compare::runs(&runs, seed).map_err(refused)?),
+            );
+        }
         QueryCommand::Events { run, since, limit } => {
             let events = query::events(&run, since, Page::new(0, limit).map_err(refused)?)
                 .map_err(queried)?;
@@ -441,6 +448,66 @@ impl Report for Evaluations {
                 or_dash(e.p.map(|p| format!("{p:.4}"))),
                 or_dash(e.pairs)
             );
+        }
+        out
+    }
+}
+
+#[derive(Serialize)]
+#[serde(transparent)]
+struct Compared(query::compare::RunComparison);
+
+impl Report for Compared {
+    fn human(&self) -> String {
+        let c = &self.0;
+        let mut out = format!("intervals bootstrapped from seed {}\n", c.seed);
+        for (i, run) in c.runs.iter().enumerate() {
+            let _ = writeln!(out, "  [{i}] {}", run.display());
+        }
+        if c.evaluations.is_empty() {
+            out.push_str("no evaluations\n");
+        }
+        let rate = |share: Option<splinter_sdk::measure::pilot::Share>| {
+            or_dash(share.map(|s| format!("{:.3} [{:.3}, {:.3}]", s.value, s.low, s.high)))
+        };
+        for e in &c.evaluations {
+            let _ = writeln!(out, "{}", clean(&e.stage));
+            for (i, side) in e.sides.iter().enumerate() {
+                let _ = match &side.evaluation {
+                    Some(m) => writeln!(
+                        out,
+                        "  [{i}] candidate {}  baseline {}  {}",
+                        rate(m.candidate_arm.pass_rate),
+                        rate(m.baseline.pass_rate),
+                        m.decision.as_deref().unwrap_or("-")
+                    ),
+                    None => writeln!(out, "  [{i}] no such evaluation"),
+                };
+            }
+            for pair in &e.pairs {
+                let head = format!("  [{}] vs [{}]", pair.left, pair.right);
+                match &pair.paired {
+                    Some(p) => {
+                        let interval =
+                            or_dash(p.interval.map(|i| {
+                                format!("{:+.4} [{:+.4}, {:+.4}]", i.mean, i.low, i.high)
+                            }));
+                        let _ = writeln!(
+                            out,
+                            "{head}: comparable, difference {interval} over {} tasks",
+                            p.tasks
+                        );
+                    }
+                    None => {
+                        let aspects: Vec<String> = pair
+                            .differences
+                            .iter()
+                            .map(|d| crate::output::word(&d.aspect))
+                            .collect();
+                        let _ = writeln!(out, "{head}: incomparable ({})", aspects.join(", "));
+                    }
+                }
+            }
         }
         out
     }

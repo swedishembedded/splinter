@@ -125,6 +125,7 @@ Every command takes these.
   - [splinter query records](#splinter-query-records) - A dataset stage's records, by page, each with the trial, slot and trace it was made from and which messages it supervises
   - [splinter query progress](#splinter-query-progress) - A training stage's progress
   - [splinter query evaluations](#splinter-query-evaluations) - A run's evaluations
+  - [splinter query compare](#splinter-query-compare) - Two or more runs compared evaluation by evaluation
   - [splinter query events](#splinter-query-events) - A run's event log from a line on
 - [splinter report](#splinter-report) - Print a factory run's report
 - [splinter export](#splinter-export) - Write a factory run's products as a portable bundle
@@ -764,6 +765,7 @@ Subcommands:
 - [`records`](#splinter-query-records) - A dataset stage's records, by page, each with the trial, slot and trace it was made from and which messages it supervises
 - [`progress`](#splinter-query-progress) - A training stage's progress
 - [`evaluations`](#splinter-query-evaluations) - A run's evaluations
+- [`compare`](#splinter-query-compare) - Two or more runs compared evaluation by evaluation
 - [`events`](#splinter-query-events) - A run's event log from a line on
 
 #### splinter query project
@@ -889,6 +891,22 @@ splinter query evaluations [OPTIONS] <RUN>
 Arguments:
 
 - `<RUN>` (required): The run directory.
+
+Options:
+
+- `--seed <N>`: The seed of the bootstrap intervals; a fresh one is drawn and printed when none is given.
+
+#### splinter query compare
+
+Two or more runs compared evaluation by evaluation: each run's measures with their intervals, and for every pair of runs either the candidates paired per task or every difference (task set, plan, seed, baseline, the candidate's base, protocol) that makes them incomparable
+
+```text
+splinter query compare [OPTIONS] <RUN> <RUN>...
+```
+
+Arguments:
+
+- `<RUN>...` (required): The run directories.
 
 Options:
 

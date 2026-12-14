@@ -243,6 +243,16 @@ its unit test and the journey's three bare cases). Open from it: the
 workbench's own `:` line does not take sentences yet, so the REPL is the
 sentence path inside a project.
 
+Built: **TW-10 run comparison.** `observe::compare::runs` (the SDK's
+`query::compare`, `splinter query compare RUN RUN... [--seed N]`) matches
+evaluations by stage id across runs; each side is the evaluation `query
+evaluations` reads, and each pair is comparable only with the same task set
+(ids and digests), plan digest, plan seed, baseline binding, candidate base
+and protocol read from the stage identities, else every difference is listed
+and nothing is paired; a comparable pair is the probe's paired per-task
+bootstrap (`crates/factory/tests/it/compare.rs`, the CLI shape in
+`crates/splinter/tests/it/factory_cli.rs`, a row in the validation map).
+
 Open from it: an evaluation's arms keep their trials in the product store,
 not in a view `RunDirectories` reads, so `Enter` on an evaluation lists the
 candidate's per-task rates instead of opening the arm's trials; the state

@@ -37,9 +37,10 @@
 //! [`findings`] states, by fixed rules over these measurements, what asks a
 //! person's attention, each finding naming the stage that is its evidence;
 //! [`progress`] reads a training stage's frames and checkpoints, live or
-//! committed.
+//! committed; [`compare`] holds runs' evaluations to each other.
 
 pub mod capability;
+pub mod compare;
 pub mod conduct;
 pub mod data;
 pub mod findings;

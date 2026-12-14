@@ -18,6 +18,7 @@ splinter --json query records runs/vim-g1 --dataset sft
 splinter --json query progress runs/vim-g1 --stage lora-r8
 splinter --json query evaluations runs/vim-g1
 splinter --json query events runs/vim-g1 --since 120
+splinter --json query compare runs/vim-g1 runs/vim-g1-rank16
 ```
 
 ## Verbs
@@ -50,6 +51,14 @@ splinter --json query events runs/vim-g1 --since 120
   restarted after a crash starts a new `segment`.
 - `evaluations RUN [--seed N]`: each evaluation's decision, arms, paired outcomes and the interval of the per-task
   difference, bootstrapped from the seed (drawn and printed when not given).
+- `compare RUN RUN... [--seed N]`: the runs side by side, evaluation by evaluation (matched by stage id). Each run's
+  side is the evaluation as `evaluations` reads it. Every pair of runs is either `comparable`, with its candidates'
+  pass rates and the paired bootstrap interval of the mean per-task difference (right minus left) over the tasks both
+  were measured on, or incomparable, with every `difference` and each side's value and no number paired: a run that
+  lacks the evaluation (`evaluation`) or its recorded identity (`identity`), another task set (ids and contents,
+  `task_set`), plan file (`evaluation_plan`), plan `seed`, `baseline` model or connection, base of the candidate
+  (`candidate_base`), or protocol (`agent`, `arguments`, `files`, `budget`, `comparisons`, `environment`,
+  `sandbox`, `executor`, `temperature`, `worker`).
 - `events RUN [--since N] [--limit K]`: the event log from line `N`. Pass the printed `next` back as `--since` to
   follow it.
 

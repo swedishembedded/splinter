@@ -12,6 +12,9 @@ What is versioned: the `splinter` command line and its machine configuration fil
 
 ## [Unreleased]
 
+### Added (runs compared, and told apart when they cannot be)
+- `splinter query compare RUN RUN...` (and `splinter_sdk::query::compare::runs`) puts two or more runs side by side, evaluation by evaluation: each run's measures with their intervals as `query evaluations` reads them, and for each pair of runs either the candidates paired per task with the interval of their difference, or every difference that makes the numbers incomparable (task set, plan, seed, baseline, the candidate's base, protocol, a missing evaluation), with no number put side by side.
+
 ### Added (a run's status served read-only over HTTP)
 - `splinter run --serve-status [ADDR]` and `splinter resume --serve-status [ADDR]` serve the run's state while its controller runs: summary, stages, trials by page, one trial with its trace, training progress and events, as the query verbs' JSON, read-only, behind a bearer token generated per run and written `0600` to `state/endpoint.token`. Loopback by default; another address only with `--allow-plaintext-status`, as the endpoint speaks no TLS. Bounded request heads, requests at once and per second; a run is never named by a path. The request is recorded in the run (`state/endpoint.json`, with where it answers), so a controller `project recover` restarts serves it too; `resume --no-serve-status` forgets it. `splinter export` leaves the token and the record out. The workbench reads a run through its endpoint when its controller runs on another host.
 - `splinter project serve [--listen ADDR] [--allow-plaintext]` serves the whole project the same way: `GET /v1/project` is `project status`, and every run's routes take `run=` as the project lists it. The routes are versioned (`splinter.endpoint/v1`) and documented in the manual's status endpoint reference; there are no control routes.

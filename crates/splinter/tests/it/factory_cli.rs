@@ -584,6 +584,29 @@ fn a_run_reads_back_through_query_as_json_and_yaml() {
     let (code, text) = repo.run(&["query", "events", run, "--limit", "2"]);
     assert_eq!(code, 0, "{text}");
     assert!(text.contains("next line 2"), "{text}");
+
+    // Two runs compared: the runs and the seed back, and no evaluation to
+    // pair; one run alone is refused by the grammar.
+    let again = repo.home.join("runs/pin-again");
+    let (code, text) = repo.run(&["run", "recipes/pin.yaml", "--out", again.to_str().unwrap()]);
+    assert_eq!(code, 0, "{text}");
+    // seed: the intervals' seed is echoed back; with no evaluation nothing draws from it.
+    let (code, text) = repo.run(&[
+        "--json",
+        "query",
+        "compare",
+        run,
+        again.to_str().unwrap(),
+        "--seed",
+        "4",
+    ]);
+    assert_eq!(code, 0, "{text}");
+    let compared: serde_json::Value = serde_json::from_str(&text).unwrap();
+    assert_eq!(compared["seed"], 4);
+    assert_eq!(compared["runs"][1], again.to_str().unwrap());
+    assert_eq!(compared["evaluations"], serde_json::json!([]));
+    let (code, _) = repo.run(&["query", "compare", run]);
+    assert_ne!(code, 0);
 }
 
 /// A run carried out with `--serve-status` serves its state while its

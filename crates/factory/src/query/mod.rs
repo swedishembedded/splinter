@@ -20,7 +20,9 @@
 //! - [`records`]: a dataset's records by page, each with the provenance the
 //!   dataset recorded for it;
 //! - [`progress`], [`evaluations`] and [`events`]: a training stage's
-//!   progress, a run's evaluations, and its event log after a line.
+//!   progress, a run's evaluations, and its event log after a line;
+//! - [`compare::runs`]: two or more runs' evaluations side by side, paired
+//!   per task only where nothing makes them incomparable.
 //!
 //! **Bounded.** A listing is read a line at a time and returned by
 //! [`Page`] (at most [`MAX_PAGE_SIZE`] items), with the total that matched;
@@ -54,6 +56,7 @@ use std::path::{Path, PathBuf};
 use serde::{Deserialize, Serialize};
 
 pub use crate::observe::capability::Evaluation;
+pub use crate::observe::compare;
 pub use crate::observe::progress::{Progress, ProgressPoint, ProgressSource};
 pub use events::{events, Event, Events};
 pub use records::{records, Record, RecordProvenance, Split};

@@ -133,6 +133,20 @@ pub enum QueryCommand {
         #[arg(long, value_name = "N")]
         seed: Option<u64>,
     },
+    /// Two or more runs compared evaluation by evaluation: each run's
+    /// measures with their intervals, and for every pair of runs either the
+    /// candidates paired per task or every difference (task set, plan, seed,
+    /// baseline, the candidate's base, protocol) that makes them
+    /// incomparable.
+    Compare {
+        /// The run directories.
+        #[arg(value_name = "RUN", required = true, num_args = 2..)]
+        runs: Vec<PathBuf>,
+        /// The seed of the bootstrap intervals; a fresh one is drawn and
+        /// printed when none is given.
+        #[arg(long, value_name = "N")]
+        seed: Option<u64>,
+    },
     /// A run's event log from a line on; pass back the `next` line printed to
     /// follow it.
     Events {
