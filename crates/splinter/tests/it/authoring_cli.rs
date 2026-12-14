@@ -300,6 +300,56 @@ fn a_task_is_validated_from_its_files_and_never_passed_without_its_attempts() {
 }
 
 #[test]
+fn what_the_worker_prints_never_reaches_a_json_answer() {
+    let home = Home::new("worker-noise");
+    let project = empty_project(&home);
+    std::fs::write(home.0.join("expected.txt"), "hello\n").unwrap();
+    std::fs::write(home.0.join("solve.sh"), "echo hello > hello.txt\n").unwrap();
+    let expected = format!("hello.txt={}", home.0.join("expected.txt").display());
+    let solve = home.0.join("solve.sh");
+    let (code, text) = home.run_in(
+        &project,
+        &[
+            "tasks",
+            "new",
+            "train/001-hello",
+            "--instruction",
+            "Write hello into hello.txt.",
+            "--expect",
+            &expected,
+            "--solution",
+            solve.to_str().unwrap(),
+        ],
+    );
+    assert_eq!(code, 0, "{text}");
+    // A worker that draws its progress on its standard output, as the
+    // execution worker does, and then fails.
+    let worker = home.0.join("worker.sh");
+    std::fs::write(
+        &worker,
+        "#!/bin/sh\n[ \"$1\" = --version ] && { echo stand-in 1; exit 0; }\n\
+         echo '  1/1 Mean: 0.000 progress'\nexit 3\n",
+    )
+    .unwrap();
+    std::fs::set_permissions(&worker, std::os::unix::fs::PermissionsExt::from_mode(0o755)).unwrap();
+    // seed: the stand-in worker draws nothing.
+    let (code, out) = home.json_in(
+        &project,
+        &[
+            "--harbor-worker",
+            worker.to_str().unwrap(),
+            "tasks",
+            "validate",
+            "train/001-hello",
+            "--seed",
+            "3",
+        ],
+    );
+    assert_eq!(code, 1, "{out}");
+    assert_eq!(out["validations"][0]["valid"], false, "{out}");
+}
+
+#[test]
 fn chosen_tasks_run_without_a_recipe_and_the_run_keeps_the_one_generated() {
     let home = Home::new("run");
     let project = empty_project(&home);

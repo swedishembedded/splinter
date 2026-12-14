@@ -343,6 +343,9 @@ impl HarborWorker {
 
     /// Runs the worker until it exits, or kills it (its process group and
     /// every descendant: the sandboxes of its attempts) once `cancelled`.
+    /// What the worker prints for a person (its progress) goes to this
+    /// process's standard error: the standard output carries this process's
+    /// own answer, which a `--json` caller parses.
     fn run_until(
         &self,
         command: &mut Command,
@@ -351,7 +354,11 @@ impl HarborWorker {
         use std::os::unix::process::CommandExt;
         let failed =
             |e: std::io::Error| BackendError::Worker(format!("{}: {e}", self.program.display()));
-        let mut child = command.process_group(0).spawn().map_err(failed)?;
+        let mut child = command
+            .stdout(std::io::stderr())
+            .process_group(0)
+            .spawn()
+            .map_err(failed)?;
         let status = loop {
             if let Some(status) = child.try_wait().map_err(failed)? {
                 break status;
