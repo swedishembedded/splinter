@@ -40,6 +40,7 @@ pub mod groups;
 mod model;
 mod rollouts;
 mod stages;
+mod status;
 
 pub use groups::{GroupEntry, GroupRecord, GroupRolloutRecord, NewGroup};
 pub use model::{
@@ -47,6 +48,9 @@ pub use model::{
     StageRecord, StageState,
 };
 use splinter_core::digest::Digest;
+pub use status::{
+    bounded, StageSnapshot, StatusSnapshot, MAX_STATUS_ERROR_BYTES, STATUS_FILE, STATUS_SCHEMA,
+};
 
 /// The database's path below the run directory.
 pub const DB_FILE: &str = "state/controller.db";
@@ -210,7 +214,7 @@ pub struct Fence {
 }
 
 /// The controller lease as the run state records it.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, serde::Deserialize)]
 pub struct LeaseRecord {
     /// Who holds (or last held) it.
     pub owner: String,
@@ -227,7 +231,11 @@ pub struct RunState {
     /// stages): SQLite serialises writers anyway, and a statement holds it
     /// only while it runs.
     conn: Mutex<Connection>,
+    /// The run directory.
+    root: PathBuf,
     events: PathBuf,
+    /// When the status file was last published, by the writer's clock.
+    published: Mutex<Option<u64>>,
 }
 
 /// One line of `events.jsonl`.
@@ -271,7 +279,9 @@ impl RunState {
         }
         Ok(Self {
             conn: Mutex::new(conn),
+            root: root.to_path_buf(),
             events: root.join(EVENTS_FILE),
+            published: Mutex::new(None),
         })
     }
 
@@ -303,7 +313,9 @@ impl RunState {
         }
         Ok(Some(Self {
             conn: Mutex::new(conn),
+            root: root.to_path_buf(),
             events: root.join(EVENTS_FILE),
+            published: Mutex::new(None),
         }))
     }
 
@@ -361,6 +373,7 @@ impl RunState {
         )?;
         tx.commit()?;
         self.emit(
+            &conn,
             now,
             kind,
             owner.to_string(),
@@ -387,7 +400,7 @@ impl RunState {
             params![now.saturating_add(ttl_secs)],
         )?;
         tx.commit()?;
-        Ok(())
+        self.publish(&conn, now, true)
     }
 
     /// Gives up `fence`'s lease at `now`: any controller may acquire it
@@ -404,6 +417,7 @@ impl RunState {
         )?;
         tx.commit()?;
         self.emit(
+            &conn,
             now,
             "lease.released",
             fence.owner.clone(),
@@ -452,6 +466,7 @@ impl RunState {
         )?;
         tx.commit()?;
         self.emit(
+            &conn,
             now,
             "lease.taken_over",
             owner.to_string(),
@@ -471,10 +486,12 @@ impl RunState {
         self.conn.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
-    /// Appends one event line after a commit. A failure is reported: the
-    /// change is durable in the database, only its trail line is missing.
+    /// Appends one event line after a commit, then publishes the status
+    /// file. A failure is reported: the change is durable in the database,
+    /// only its trail line or its published view is missing.
     fn emit(
         &self,
+        conn: &Connection,
         at: u64,
         kind: &str,
         subject: String,
@@ -499,7 +516,9 @@ impl RunState {
             .map_err(io_error)?;
         // One write call keeps a line whole against a concurrent appender.
         file.write_all(&line).map_err(io_error)?;
-        file.flush().map_err(io_error)
+        file.flush().map_err(io_error)?;
+        let urgent = kind.starts_with("stage.") || kind.starts_with("lease.");
+        self.publish(conn, at, urgent)
     }
 }
 

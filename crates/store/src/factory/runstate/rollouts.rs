@@ -159,6 +159,7 @@ impl RunState {
         tx.commit()?;
         if created > 0 {
             self.emit(
+                &conn,
                 now,
                 "slots.ensured",
                 pass.to_string(),
@@ -213,6 +214,7 @@ impl RunState {
         let attempt = fetch_attempt(&tx, id)?.ok_or(RunStateError::UnknownAttempt(id))?;
         tx.commit()?;
         self.emit(
+            &conn,
             now,
             "attempt.claimed",
             key.to_string(),
@@ -272,6 +274,7 @@ impl RunState {
         let stored = fetch_attempt(&tx, attempt)?.ok_or(RunStateError::UnknownAttempt(attempt))?;
         tx.commit()?;
         self.emit(
+            &conn,
             now,
             "attempt.transition",
             current.slot.to_string(),
@@ -326,6 +329,7 @@ impl RunState {
             fetch_slot(&tx, key)?.ok_or_else(|| RunStateError::UnknownSlot(key.clone()))?;
         tx.commit()?;
         self.emit(
+            &conn,
             now,
             "slot.finished",
             key.to_string(),
@@ -366,6 +370,7 @@ impl RunState {
             fetch_slot(&tx, key)?.ok_or_else(|| RunStateError::UnknownSlot(key.clone()))?;
         tx.commit()?;
         self.emit(
+            &conn,
             now,
             "slot.abandoned",
             key.to_string(),

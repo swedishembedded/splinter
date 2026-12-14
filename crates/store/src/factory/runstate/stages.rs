@@ -105,6 +105,7 @@ impl RunState {
         tx.commit()?;
         if inserted > 0 {
             self.emit(
+                &conn,
                 now,
                 "stage.pending",
                 stage_id.to_string(),
@@ -161,6 +162,7 @@ impl RunState {
         tx.commit()?;
         crate::faults::boundary("run state: stage transition committed");
         self.emit(
+            &conn,
             now,
             "stage.transition",
             stage_id.to_string(),
@@ -182,11 +184,15 @@ impl RunState {
 
     /// Every stage, ordered by name then id.
     pub fn list(&self) -> Result<Vec<StageRecord>, RunStateError> {
-        let conn = self.conn();
-        let mut statement = conn.prepare(&format!(
-            "SELECT {COLUMNS} FROM stages ORDER BY name, stage_id"
-        ))?;
-        let rows = statement.query_map([], record)?;
-        rows.map(|row| decode(row?)).collect()
+        list_in(&self.conn())
     }
+}
+
+/// Every stage behind `conn`, ordered by name then id.
+pub(super) fn list_in(conn: &Connection) -> Result<Vec<StageRecord>, RunStateError> {
+    let mut statement = conn.prepare(&format!(
+        "SELECT {COLUMNS} FROM stages ORDER BY name, stage_id"
+    ))?;
+    let rows = statement.query_map([], record)?;
+    rows.map(|row| decode(row?)).collect()
 }

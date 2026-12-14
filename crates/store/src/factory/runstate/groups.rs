@@ -281,6 +281,7 @@ impl RunState {
         }
         tx.commit()?;
         self.emit(
+            &conn,
             now,
             "group.created",
             key.to_string(),
@@ -322,6 +323,7 @@ impl RunState {
         )?;
         tx.commit()?;
         self.emit(
+            &conn,
             now,
             "group.rollout.started",
             key.to_string(),
@@ -368,6 +370,7 @@ impl RunState {
         )?;
         tx.commit()?;
         self.emit(
+            &conn,
             now,
             "group.rollout.finished",
             key.to_string(),
@@ -408,6 +411,7 @@ impl RunState {
         )?;
         tx.commit()?;
         self.emit(
+            &conn,
             now,
             "group.rollout.failed",
             key.to_string(),
@@ -450,6 +454,7 @@ impl RunState {
         }
         tx.commit()?;
         self.emit(
+            &conn,
             now,
             "group.transition",
             key.to_string(),
