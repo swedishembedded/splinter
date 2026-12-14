@@ -23,6 +23,7 @@ mod documents;
 pub mod saved;
 mod sdk;
 mod sentence;
+mod tasks;
 
 pub use sdk::SdkControl;
 

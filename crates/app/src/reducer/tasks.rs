@@ -15,6 +15,7 @@
 use std::time::Instant;
 
 use super::{commands, control, NOTICE_FOR};
+use crate::document::DocumentKind;
 use crate::ids::{Pane, RowId, View};
 use crate::menu::{Menu, MenuAction, MenuItem};
 use crate::model::{Model, TaskAttempt, Verdict};
@@ -98,10 +99,32 @@ pub(super) fn menu(state: &State, model: &Model) -> Option<Menu> {
         ),
         Err(_) => format!("splinter play RUN --stage STAGE --task {}", task.id),
     };
+    let edit_why = task.manifest.is_none().then(|| {
+        "it is a Harbor task folder: its files are changed where they are, not as one document"
+            .to_owned()
+    });
+    let reference = format!("{}:{}", task.collection_file, task.id);
     Some(Menu {
         title: format!("task {}", task.id),
         items: vec![
             open,
+            control::item(
+                state,
+                "Edit it as a new revision",
+                MenuAction::EditTask,
+                &format!(
+                    "edit {}",
+                    task.manifest.as_deref().unwrap_or(reference.as_str())
+                ),
+                edit_why,
+            ),
+            control::item(
+                state,
+                "New task",
+                MenuAction::NewTask,
+                "splinter tasks new ID --spec FILE",
+                None,
+            ),
             control::item(
                 state,
                 "Play it in Sven here",
@@ -112,6 +135,34 @@ pub(super) fn menu(state: &State, model: &Model) -> Option<Menu> {
         ],
         selected: 0,
     })
+}
+
+/// Opens the form a new task is written from.
+pub(super) fn new_task(state: &mut State, now: Instant, effects: &mut Vec<Effect>) {
+    if state.read_only {
+        state.notify(
+            "read-only session; `splinter tasks new ID --spec FILE` writes a task",
+            false,
+            now + NOTICE_FOR,
+        );
+        return;
+    }
+    super::document::open(state, DocumentKind::NewTask(String::new()), effects);
+}
+
+/// Opens the selected task's document, to write its new revision.
+pub(super) fn edit_task(state: &mut State, model: &Model, effects: &mut Vec<Effect>) {
+    let Some(task) = tasks::selected(state, model) else {
+        return;
+    };
+    if let Some(manifest) = &task.manifest {
+        let kind = DocumentKind::Task {
+            collection: task.collection_file.clone(),
+            id: task.id.clone(),
+            manifest: manifest.clone(),
+        };
+        super::document::open(state, kind, effects);
+    }
 }
 
 /// Plays the selected task where a run's interactive stage holds it.

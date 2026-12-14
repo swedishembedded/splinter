@@ -30,6 +30,18 @@ use crate::value::Slot;
 pub enum DocumentKind {
     /// The project's configuration, `splinter.yaml` (`splinter.project/v1`).
     ProjectConfig,
+    /// A new task of the project (`splinter.task/v1`), by the reference
+    /// typed so far: `ID`, or `COLLECTION:ID` with the collection's file.
+    NewTask(String),
+    /// A task written as one file, revised.
+    Task {
+        /// Its collection's file, relative to the project.
+        collection: String,
+        /// Its id there.
+        id: String,
+        /// Its manifest, relative to the project.
+        manifest: String,
+    },
 }
 
 impl DocumentKind {
@@ -38,6 +50,8 @@ impl DocumentKind {
     pub fn title(&self) -> String {
         match self {
             DocumentKind::ProjectConfig => "Project configuration".into(),
+            DocumentKind::NewTask(_) => "New task".into(),
+            DocumentKind::Task { id, .. } => format!("Task {id}, a new revision"),
         }
     }
 
@@ -46,16 +60,26 @@ impl DocumentKind {
     pub fn submit(&self) -> &'static str {
         match self {
             DocumentKind::ProjectConfig => "Save it, whole or not at all (Enter)",
+            DocumentKind::NewTask(_) => "Write it as a new task of its collection (Enter)",
+            DocumentKind::Task { .. } => "Write it as the task's new revision (Enter)",
         }
     }
 
     /// The command line that does what saving does, for a session that may
     /// not save.
     #[must_use]
-    pub fn command(&self) -> &'static str {
+    pub fn command(&self) -> String {
         match self {
-            DocumentKind::ProjectConfig => "edit splinter.yaml",
+            DocumentKind::ProjectConfig => "edit splinter.yaml".into(),
+            DocumentKind::NewTask(_) => "`splinter tasks new ID --spec FILE` writes a task".into(),
+            DocumentKind::Task { manifest, .. } => format!("edit {manifest}"),
         }
+    }
+
+    /// Whether the form takes a name above its fields (a new task's id).
+    #[must_use]
+    pub fn named(&self) -> bool {
+        matches!(self, DocumentKind::NewTask(_))
     }
 }
 
@@ -95,6 +119,8 @@ impl DocField {
 /// The part of the form keys go to.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum DocFocus {
+    /// The name, for a form that takes one.
+    Name,
     /// The fields.
     Fields,
     /// The document, as text.
@@ -105,14 +131,22 @@ pub enum DocFocus {
 
 impl DocFocus {
     /// The parts in the order Tab visits them.
-    pub const ORDER: [DocFocus; 3] = [DocFocus::Fields, DocFocus::Document, DocFocus::Submit];
+    pub const ORDER: [DocFocus; 4] = [
+        DocFocus::Name,
+        DocFocus::Fields,
+        DocFocus::Document,
+        DocFocus::Submit,
+    ];
 
-    /// The part `by` steps further, wrapping.
+    /// The part `by` steps further, wrapping; the name only when `named`.
     #[must_use]
-    pub fn step(self, by: isize) -> Self {
-        let at = Self::ORDER.iter().position(|f| *f == self).unwrap_or(0) as isize;
-        let len = Self::ORDER.len() as isize;
-        Self::ORDER[(at + by).rem_euclid(len) as usize]
+    pub fn step(self, by: isize, named: bool) -> Self {
+        let order: Vec<DocFocus> = Self::ORDER
+            .into_iter()
+            .filter(|f| named || *f != DocFocus::Name)
+            .collect();
+        let at = order.iter().position(|f| *f == self).unwrap_or(0) as isize;
+        order[(at + by).rem_euclid(order.len() as isize) as usize]
     }
 }
 
@@ -135,6 +169,8 @@ pub struct DocumentForm {
     pub kind: DocumentKind,
     /// Where it is read from and saved to, in words.
     pub origin: String,
+    /// The name typed, for a form that takes one.
+    pub name: String,
     /// Its fields, once read.
     pub fields: Slot<Vec<DocField>>,
     /// The selected field, by index.
@@ -155,14 +191,20 @@ impl DocumentForm {
     /// A form for `kind`, its document still being read.
     #[must_use]
     pub fn new(kind: DocumentKind) -> Self {
+        let focus = if kind.named() {
+            DocFocus::Name
+        } else {
+            DocFocus::Fields
+        };
         Self {
             kind,
             origin: String::new(),
+            name: String::new(),
             fields: Slot::Pending,
             field: 0,
             editing: None,
             editor: TextEditor::default(),
-            focus: DocFocus::Fields,
+            focus,
             generation: 0,
             check: DocCheck::Pending,
         }

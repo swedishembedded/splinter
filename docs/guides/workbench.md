@@ -285,6 +285,8 @@ command that takes it.
 | Action | On | What it does, as the command line does it |
 |---|---|---|
 | New run (`+`, `:new`) | anywhere | the form below, then `splinter run RECIPE --out DIR --detach` |
+| New task (`T`, `:task`) | anywhere | the task's `splinter.task/v1` document as a form beside its YAML, its id typed above (`ID`, or `COLLECTION:ID` with the collection's file); every edit is checked as the task it would write (the id, every field, its compile into the task a worker runs), then it is written as one file of its collection as `splinter tasks new ID --spec FILE` writes it, its revision and the collection's new snapshot recorded |
+| Edit | a task written as one file | the same form on its document, written as the task's new revision with the one it replaced recorded; a Harbor task folder is changed in its files instead |
 | Project configuration (`p`, `:config`) | anywhere | `splinter.yaml` as a form beside its YAML, each setting (run roots, state root, job attempt root, default bindings) a field; every edit is checked and every problem shown at once, the project it resolves to shown once it is valid, and it is saved whole or not at all; a state root or job attempt root it pins applies when the workbench is opened again |
 | Resume | a run | `splinter resume RUN --detach`; a run whose recipe or pinned tasks changed is refused and forked instead |
 | Cancel | a running run | asks first, naming the run, then `splinter cancel RUN`; if the run in focus changed before the yes, nothing is done |
@@ -407,7 +409,7 @@ moved since. `--no-mouse` leaves the mouse to the terminal.
 ## Commands
 
 `:` takes a command: `:sort reward desc`, `:filter passed:yes`, `:search
-vim`, `:new` (the new-run form), `:config` (the project's configuration), a view's name (`:tasks`, `:runs`, `:trials`, `:conversation`, `:events`,
+vim`, `:new` (the new-run form), `:task` (the new-task form), `:config` (the project's configuration), a view's name (`:tasks`, `:runs`, `:trials`, `:conversation`, `:events`,
 `:training`, `:overview`, `:evaluations`, `:models`, `:jobs`, `:datasets`), `:back`,
 `:forward`, `:raw`, `:axis`, `:help`, `:q`.
 

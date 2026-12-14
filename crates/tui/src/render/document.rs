@@ -43,7 +43,21 @@ pub(super) fn form(
     };
     frame.render_widget(Clear, rect(area));
     frame.render_widget(block(Line::from(title), true), rect(area));
-    let inner = area.inner();
+    let mut inner = area.inner();
+    if form.kind.named() {
+        let focused = form.focus == DocFocus::Name;
+        let (text, tone) = heading(
+            &format!(
+                "Task id: {}{}  (ID, or COLLECTION:ID with the collection's file)",
+                form.name,
+                if focused { "_" } else { "" }
+            ),
+            focused,
+        );
+        line(frame, inner, inner.y, &text, tone, false);
+        inner.y += 2;
+        inner.height = inner.height.saturating_sub(2);
+    }
     let below = (inner.height / 3)
         .max(3)
         .min(inner.height.saturating_sub(4));

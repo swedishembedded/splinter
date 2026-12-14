@@ -56,6 +56,10 @@ pub enum MenuAction {
     Play,
     /// Start a new run.
     NewRun,
+    /// Write a new task.
+    NewTask,
+    /// Revise the selected task.
+    EditTask,
 }
 
 /// One line of a menu.

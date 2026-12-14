@@ -34,7 +34,9 @@ appended to `records/task-validations.jsonl`; `tasks.pin` takes `ids`. In the wo
 form beside its YAML (`p`, `:config`), every problem shown, saved atomically
 (`Project::save`); the Tasks view (`t`) over the project's collections, each
 task's attempts and passes across runs and its attempts listed, played in
-Sven where an interactive stage holds it.
+Sven where an interactive stage holds it; a new task written from a form
+beside its YAML (`T`) and a task's new revision (Edit), each edit checked by
+`authoring::problems`.
 
 ## Not started (outside this release)
 

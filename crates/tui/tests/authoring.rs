@@ -230,3 +230,38 @@ fn the_tasks_view_lists_tasks_and_the_selected_ones_attempts_across_runs() {
         );
     }
 }
+
+#[test]
+fn the_new_task_form_draws_the_id_above_its_fields_and_document() {
+    for (width, height) in [(60, 20), (100, 30), (180, 45)] {
+        let mut s = Screen::new(tasks_project(), width, height);
+        s.event(Event::Key(Key::ch('t')));
+        s.event(Event::Key(Key::ch('T')));
+        s.event(Event::Controlled(Outcome::DocumentOpened {
+            kind: DocumentKind::NewTask(String::new()),
+            text: Ok("schema: splinter.task/v1\ninstruction: ''\n".into()),
+            fields: vec![DocField::new(
+                &["instruction"],
+                "text",
+                "what the agent is asked",
+                false,
+            )],
+            origin: "collections/tasks.yaml".into(),
+        }));
+        for c in "train/a".chars() {
+            s.event(Event::Key(Key::ch(c)));
+        }
+        let text = s.text();
+        for shown in [
+            "New task",
+            "Task id",
+            "train/a_",
+            "instruction: text",
+            "schema: splinter.ta",
+        ] {
+            assert!(text.contains(shown), "{width}x{height}: {shown}\n{text}");
+        }
+        let (x, y) = s.find("schema: splinter").unwrap();
+        assert_eq!(s.hits.at(x, y), Some(&Hit::Text { line: 0, column: 0 }));
+    }
+}

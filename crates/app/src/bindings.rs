@@ -69,6 +69,8 @@ pub enum Cmd {
     NewRun,
     /// The project's configuration, as a form beside its YAML.
     ProjectConfig,
+    /// A new task of the project, as a form beside its YAML.
+    NewTask,
     /// Runs: mark or unmark the selected run for a comparison.
     Mark,
     /// Compare the marked runs.
@@ -336,6 +338,12 @@ pub const BINDINGS: &[Binding] = &[
         "Act",
         "Start a new run: recipe, bindings, check, plan (:new)",
         "new run",
+    ),
+    b(
+        &[Key::ch('T')],
+        Cmd::NewTask,
+        "Act",
+        "Write a new task: its splinter.task/v1 document as a form beside its YAML (:task)",
     ),
     b(
         &[Key::ch('p')],

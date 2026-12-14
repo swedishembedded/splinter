@@ -12,6 +12,10 @@ What is versioned: the `splinter` command line and its machine configuration fil
 
 ## [Unreleased]
 
+### Added (tasks written in the workbench)
+- `T` (or `:task`, or New task on a task) opens a new task's `splinter.task/v1` document as a form beside its YAML with its id above; every edit is checked as the task it would write and every problem shown, and it is written as `splinter tasks new` writes it. Edit on a task written as one file writes its new revision the same way.
+- `splinter_sdk::authoring::problems` names every problem of a task document before it is written (the id, a task already there, its parse, each field, its compile), and `task_manifest::problems` every problem of a manifest's fields.
+
 ### Added (the workbench's Tasks view)
 - `t` (or `:tasks`) shows the project's tasks independently of runs: each collection's tasks with family, split, revision and their attempts and passes across every run, filtered and sorted as every table is, a task marked with `c`; below, the selected task's attempts run by run (attempt stages and evaluation arms, never a sealed stage's), each opening its conversation. A task is played in Sven where a run's interactive stage holds it.
 

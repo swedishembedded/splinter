@@ -37,6 +37,15 @@ fn check(form: &mut DocumentForm, effects: &mut Vec<Effect>) {
     }));
 }
 
+/// The form's name changed: the document it writes is named anew and
+/// checked again.
+fn renamed(form: &mut DocumentForm, effects: &mut Vec<Effect>) {
+    if let DocumentKind::NewTask(reference) = &mut form.kind {
+        reference.clone_from(&form.name);
+        check(form, effects);
+    }
+}
+
 /// What came of the form's requests: a save is said and closes its form; a
 /// read or a check is dropped when no form of its document is open or it
 /// answers an older edit.
@@ -58,12 +67,13 @@ pub(super) fn outcome(
         return;
     };
     match outcome {
+        // A new task's id may be typed before its document is read.
         Outcome::DocumentOpened {
             kind,
             text,
             fields,
             origin,
-        } if kind == form.kind => {
+        } if kind == form.kind || (kind.named() && form.kind.named()) => {
             form.fields = Slot::Ready(fields);
             form.origin = origin;
             match text {
@@ -162,14 +172,30 @@ pub(super) fn key(state: &mut State, key: Key, now: Instant, effects: &mut Vec<E
             return;
         }
         KeyCode::Tab => {
-            form.focus = form.focus.step(1);
+            form.focus = form.focus.step(1, form.kind.named());
             return;
         }
         KeyCode::BackTab => {
-            form.focus = form.focus.step(-1);
+            form.focus = form.focus.step(-1, form.kind.named());
             return;
         }
         _ => {}
+    }
+    // The name takes every character; each change is checked.
+    if form.focus == DocFocus::Name {
+        match key.code {
+            KeyCode::Enter => form.focus = DocFocus::Fields,
+            KeyCode::Backspace => {
+                form.name.pop();
+                renamed(form, effects);
+            }
+            KeyCode::Char(c) if !key.ctrl && !key.alt => {
+                form.name.push(c);
+                renamed(form, effects);
+            }
+            _ => {}
+        }
+        return;
     }
     let up = matches!(key.code, KeyCode::Up | KeyCode::Char('k'));
     let down = matches!(key.code, KeyCode::Down | KeyCode::Char('j'));

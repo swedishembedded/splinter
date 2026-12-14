@@ -10,7 +10,8 @@
 //! saved by the SDK operation that owns it: the project's configuration is
 //! read from `splinter.yaml` (the starter document when the project has
 //! none), checked by the project file's own problems and the project it
-//! resolves to, and saved by `Project::save`, whole or not at all.
+//! resolves to, and saved by `Project::save`, whole or not at all; a task's
+//! through the SDK's authoring.
 
 use std::path::Path;
 
@@ -38,6 +39,18 @@ fn project_fields() -> Vec<DocField> {
 /// `kind`, read with the fields its form shows.
 pub(super) fn open(root: &Path, kind: &DocumentKind) -> Outcome {
     match kind {
+        DocumentKind::NewTask(_) => Outcome::DocumentOpened {
+            kind: kind.clone(),
+            text: Ok(super::tasks::starter()),
+            fields: super::tasks::fields(),
+            origin: super::tasks::NEW_ORIGIN.to_owned(),
+        },
+        DocumentKind::Task { manifest, .. } => Outcome::DocumentOpened {
+            kind: kind.clone(),
+            text: super::tasks::read(root, manifest),
+            fields: super::tasks::fields(),
+            origin: clean_line(manifest),
+        },
         DocumentKind::ProjectConfig => {
             let file = root.join(PROJECT_FILE);
             let (text, origin) = match std::fs::read_to_string(&file) {
@@ -93,6 +106,13 @@ fn resolved(project: &Project) -> Vec<String> {
 /// `text` checked as `kind`: every problem, or what saving it makes.
 pub(super) fn check(root: &Path, kind: &DocumentKind, text: &str, generation: u64) -> Outcome {
     let (problems, preview) = match kind {
+        DocumentKind::NewTask(reference) => {
+            let (collection, id) = super::tasks::named(reference);
+            super::tasks::check(root, collection, id, text, false)
+        }
+        DocumentKind::Task { collection, id, .. } => {
+            super::tasks::check(root, collection, id, text, true)
+        }
         DocumentKind::ProjectConfig => match Project::parse(root, &root.join(PROJECT_FILE), text) {
             Ok(resolved_project) => (Vec::new(), resolved(&resolved_project)),
             Err(_) => (
@@ -113,7 +133,20 @@ pub(super) fn check(root: &Path, kind: &DocumentKind, text: &str, generation: u6
 
 /// `text` saved as `kind` once it checks.
 pub(super) fn save(root: &Path, kind: &DocumentKind, text: &str) -> Result<Outcome, String> {
+    let written = |notice| {
+        Ok(Outcome::DocumentSaved {
+            kind: kind.clone(),
+            notice,
+        })
+    };
     match kind {
+        DocumentKind::NewTask(reference) => {
+            let (collection, id) = super::tasks::named(reference);
+            written(super::tasks::write(root, collection, id, text, false)?)
+        }
+        DocumentKind::Task { collection, id, .. } => {
+            written(super::tasks::write(root, collection, id, text, true)?)
+        }
         DocumentKind::ProjectConfig => {
             Project::save(root, text).map_err(|problems| clean_line(&problems.join("; ")))?;
             Ok(Outcome::DocumentSaved {

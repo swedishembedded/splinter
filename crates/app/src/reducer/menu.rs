@@ -210,6 +210,8 @@ pub(super) fn activate(
         MenuAction::Play if state.focus == Pane::Tasks => {
             super::tasks::play(state, model, now, effects);
         }
+        MenuAction::NewTask => super::tasks::new_task(state, now, effects),
+        MenuAction::EditTask => super::tasks::edit_task(state, model, effects),
         MenuAction::Resume
         | MenuAction::Cancel
         | MenuAction::Fork
