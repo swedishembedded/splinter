@@ -227,6 +227,10 @@ fn execute(state: &mut State, model: &Model, c: Command, now: Instant, effects: 
         Command::Saved(None) => effects.push(Effect::Control(Request::ListViews)),
         Command::Saved(Some(name)) => effects.push(Effect::Control(Request::RunView { name })),
         Command::Campaign(read) => effects.push(Effect::Control(Request::Campaign(read))),
+        Command::Compute => match state.location.run.clone() {
+            Some(run) => effects.push(Effect::Control(Request::Compute { run })),
+            None => state.notify("choose a run to read its compute", true, now + NOTICE_FOR),
+        },
         Command::Correct {
             teacher,
             instruction,

@@ -251,6 +251,10 @@ and a probe left behind, as `splinter query loop`, `query study` and `query
 probe` read them: each generation with its release, champion and readings;
 each study arm with its axis values and evaluations; a probe's knob against
 the run it forked, with each evaluation's change. Paths are the project's.
+`:compute` shows the compute of the run in focus as `splinter query compute`
+reads it: the jobs that ran its controller with every attempt, its training
+stages' devices and time, the brain servers it reached and its baseline
+hardware record; a kind it has no record of says why, never `0`.
 
 ## Terminals
 

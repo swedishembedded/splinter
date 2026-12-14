@@ -357,9 +357,10 @@ stages reached from their revision manifests, and the run's `baseline-v1`
 record (`baseline.json`). Each kind is recorded or absent with why; nothing
 is sampled (`crates/factory/tests/it/compute.rs`,
 `crates/splinter/tests/it/project_cli.rs`). Open from it: no endpoint route
-serves it (the jobs are the reader's state root's, not the run's), the
-workbench has no compute view yet, and an evaluation or rollout stage
-records the servers it reached but no device time of its own.
+serves it (the jobs are the reader's state root's, not the run's), and an
+evaluation or rollout stage records the servers it reached but no device
+time of its own. The workbench shows it with `:compute` for the run in focus,
+each absent kind with why (`crates/app/tests/spec/campaign.rs`).
 
 Built: **TW-8 data layer, a supervised message mapped to its step.** The
 `sft` projection records in `supervision.jsonl`, for each supervised
@@ -518,7 +519,6 @@ In order; each is usable on its own.
 - **TW-7 (rest).** Screenshots of the demo project for the manual: the
   repository has no mechanism that renders and checks images of a page, so
   one would come with it.
-- **TW-8 Read-only workbench (rest).** Compute (its data source is built,
-  above). Acceptance: from a release, reach the dataset record, the trace
+- **TW-8 Read-only workbench (rest).** Acceptance: from a release, reach the dataset record, the trace
   step, the tool call and the grade it came from (a stored release lists
   its lineage, which names no factory record yet).

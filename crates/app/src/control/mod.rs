@@ -20,6 +20,7 @@
 
 pub mod campaign;
 pub mod compare;
+pub mod compute;
 mod derived;
 pub mod saved;
 mod sdk;
@@ -132,6 +133,12 @@ pub enum Request {
     /// Chosen trials corrected in a fork of their run, carried out as a
     /// detached job (`splinter derive corrections`).
     Correct(Box<CorrectionAsk>),
+    /// A run's compute as its records say (`splinter query compute`); it
+    /// changes nothing.
+    Compute {
+        /// The run.
+        run: RunId,
+    },
     /// What a loop, a study or a probe left behind; it changes nothing.
     Campaign(CampaignRead),
     /// The project's saved views; it changes nothing.
@@ -191,6 +198,7 @@ impl Request {
             Request::SaveView(view) => format!("saving the view {}", view.name),
             Request::ListViews => "listing the saved views".into(),
             Request::Campaign(read) => format!("reading {}", read.what()),
+            Request::Compute { run } => format!("reading the compute of {}", run.0),
             Request::Correct(ask) => {
                 format!("correcting {} trials of {}", ask.trials.len(), ask.run.0)
             }

@@ -9,7 +9,9 @@
 
 //! Spec: `:loop DIR`, `:study STUDY DIR` and `:probe RUN` read what a loop,
 //! a study and a probe left behind (`query::campaign`) into a report, also
-//! in a read-only session; a path out of the project is refused.
+//! in a read-only session; a path out of the project is refused. `:compute`
+//! reads the run in focus's compute from its records, each kind it has no
+//! record of saying why.
 
 use splinter_app::control::{CampaignRead, Outcome, Request};
 use splinter_app::demo;
@@ -83,6 +85,38 @@ fn a_loops_generations_are_read_with_their_releases() {
     }));
     match missing {
         Outcome::Failed { error, .. } => assert!(error.contains("none.yaml"), "{error}"),
+        other => panic!("{other:?}"),
+    }
+}
+
+#[test]
+fn a_runs_compute_is_read_from_its_records_and_says_what_it_has_none_of() {
+    let mut s = Session::new(fixture::model());
+    s.event(splinter_app::Event::Data);
+    assert_eq!(
+        command(&mut s, "compute"),
+        Some(Request::Compute {
+            run: crate::fixture::run_id()
+        })
+    );
+
+    let dir = tempfile::tempdir().unwrap();
+    let project = demo::build(dir.path()).unwrap();
+    let base = splinter_sdk::Config::from_vars(|_| None, &project.root.join(".home"));
+    // seed: the comparisons' seed; nothing here compares.
+    let control = demo::control(&project.root, &base, None, 1).unwrap();
+    match control.perform(&Request::Compute {
+        run: splinter_app::model::RunId(demo::RUN.into()),
+    }) {
+        Outcome::Report { lines, failed, .. } => {
+            assert!(!failed);
+            for heading in ["jobs", "training stages", "brain servers", "baseline"] {
+                assert!(lines.iter().any(|l| l == heading), "{heading}: {lines:?}");
+            }
+            // No job ran the demo's controller: that is said, not zero.
+            let jobs = lines.iter().position(|l| l == "jobs").unwrap();
+            assert!(lines[jobs + 1].starts_with("  not recorded: "), "{lines:?}");
+        }
         other => panic!("{other:?}"),
     }
 }

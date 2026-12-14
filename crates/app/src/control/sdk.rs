@@ -489,6 +489,18 @@ impl SdkControl {
                 ))
             }
             Request::Campaign(read) => self.campaign(read)?,
+            Request::Compute { run } => Outcome::Report {
+                title: format!("the compute of {}", run.0),
+                lines: super::compute::lines(
+                    &splinter_sdk::compute::of(
+                        &self.splinter.jobs(),
+                        &self.dir(run),
+                        &self.config().jobs.owner,
+                    )
+                    .map_err(|e| e.to_string())?,
+                ),
+                failed: false,
+            },
             Request::Correct(ask) => {
                 let controller = self.controller()?;
                 let out = self.inside(&ask.out)?;
