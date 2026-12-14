@@ -73,6 +73,9 @@ pub enum MenuAction {
     /// Build a dataset across runs from the run, or the trials marked or
     /// selected, in the dataset builder.
     BuildDataset,
+    /// Export the selected snapshot for brain (the command line, on its
+    /// command).
+    SnapshotExport,
     /// Export the selected release's adapter (the command line, on its
     /// command).
     ReleaseExport,

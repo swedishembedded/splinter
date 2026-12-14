@@ -134,6 +134,44 @@ fn build(state: &State, model: &Model) -> Option<Menu> {
             ],
             selected: 0,
         }),
+        (Pane::Datasets, RowId::Snapshot(id)) => {
+            let short: String = id
+                .chars()
+                .take(crate::model::SnapshotSummary::SHORT)
+                .collect();
+            Some(Menu {
+                title: format!("snapshot {short}"),
+                items: vec![
+                    item("Show its records and the trials they came from", MenuAction::Open),
+                    control::item(
+                        state,
+                        "Export it for brain, every record read by its check (:snapshot-export ID DIR)",
+                        MenuAction::SnapshotExport,
+                        &format!("splinter dataset snapshot export {short} --out DIR"),
+                        None,
+                    ),
+                    control::item(
+                        state,
+                        "Build a dataset across runs from this run",
+                        MenuAction::BuildDataset,
+                        "splinter dataset spec build datasets/NAME.yaml",
+                        None,
+                    ),
+                ],
+                selected: 0,
+            })
+        }
+        // A snapshot is immutable: its records are not reviewed, they lead
+        // to the trials they were made from.
+        (Pane::Records, RowId::Record(_))
+            if project::datasets::selected_snapshot(state, model).is_some() =>
+        {
+            Some(Menu {
+                title: "snapshot record".into(),
+                items: vec![item("Open the trial it was made from", MenuAction::Open)],
+                selected: 0,
+            })
+        }
         (Pane::Records, RowId::Record(line)) => {
             let reviews = format!("splinter view {run} --reviews reviews/decisions.jsonl");
             let review = |label: &str, action| control::item(state, label, action, &reviews, None);
@@ -268,6 +306,17 @@ pub(super) fn activate(
                     },
                     effects,
                 );
+            }
+        }
+        MenuAction::SnapshotExport => {
+            if let Some(RowId::Snapshot(id)) = state.pane(Pane::Datasets).selected {
+                let short: String = id
+                    .chars()
+                    .take(crate::model::SnapshotSummary::SHORT)
+                    .collect();
+                state.mode = Mode::Command {
+                    text: format!("snapshot-export {short} "),
+                };
             }
         }
         MenuAction::ReleaseExport

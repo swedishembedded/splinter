@@ -298,6 +298,8 @@ pub enum RowId {
     Job(String),
     /// A dataset stage.
     Dataset(String),
+    /// A dataset snapshot, by its content address.
+    Snapshot(String),
     /// An exclusion reason of a dataset.
     Exclusion(String),
     /// A trial a dataset excluded: its pass and slot.
@@ -323,6 +325,19 @@ pub enum RowId {
     Queued(String, String),
     /// A line of a pane that holds text, not objects.
     Line(usize),
+}
+
+impl RowId {
+    /// The key the waterfall and records panes keep their state under for
+    /// the dataset or snapshot this row names; `None` for any other row.
+    #[must_use]
+    pub fn dataset_key(&self) -> Option<String> {
+        match self {
+            RowId::Dataset(stage) => Some(stage.clone()),
+            RowId::Snapshot(id) => Some(format!("snapshot {id}")),
+            _ => None,
+        }
+    }
 }
 
 /// A draggable border between two panes.

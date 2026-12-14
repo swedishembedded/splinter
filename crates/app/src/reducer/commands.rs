@@ -78,7 +78,9 @@ pub(super) fn run(
         Cmd::NextPage | Cmd::PrevPage if focus == Pane::Trajectories => {
             super::trajectories::page(state, model, cmd == Cmd::NextPage, now);
         }
-        Cmd::NextPage | Cmd::PrevPage => page_records(state, model, cmd == Cmd::NextPage, now),
+        Cmd::NextPage | Cmd::PrevPage => {
+            super::datasets::page_records(state, model, cmd == Cmd::NextPage, now)
+        }
         Cmd::CycleSplit => {
             state.record_split = match state.record_split {
                 RecordSplit::Train => RecordSplit::Validation,
@@ -395,6 +397,8 @@ fn open(state: &mut State, model: &Model, now: Instant, effects: &mut Vec<Effect
             }
         }
         (Pane::Datasets, Some(RowId::Dataset(_))) => state.focus = Pane::Waterfall,
+        // A snapshot is read through its records, each leading to its trial.
+        (Pane::Datasets, Some(RowId::Snapshot(_))) => state.focus = Pane::Records,
         (Pane::Waterfall, Some(RowId::Exclusion(reason))) => {
             let ps = state.pane_mut(Pane::Waterfall);
             if !ps.expanded.remove(&reason) {
@@ -422,7 +426,18 @@ fn open(state: &mut State, model: &Model, now: Instant, effects: &mut Vec<Effect
                 .and_then(Slot::value)
                 .and_then(|p| p.records.iter().find(|r| r.line == line))
                 .cloned();
+            let from_snapshot = project::datasets::selected_snapshot(state, model).is_some();
             match record.and_then(|r| Some((r.pass?, r.task?, r.slot, r.attempt))) {
+                Some((pass, task, slot, _)) if from_snapshot => {
+                    super::datasets::show_snapshot_trial(
+                        state,
+                        model,
+                        &pass,
+                        &task,
+                        slot.as_deref(),
+                        now,
+                    );
+                }
                 Some((pass, task, slot, attempt)) => {
                     let index = slot.as_deref().and_then(|s| s.rsplit('/').next());
                     show_task_trials(state, pass, &task, index);
@@ -448,7 +463,9 @@ fn open(state: &mut State, model: &Model, now: Instant, effects: &mut Vec<Effect
                 Some((ModelKind::Candidate, _)) => open_training(state, &stage),
                 // The dataset the release names, by the stage whose product
                 // the run's dataset still is.
-                Some((_, Some(Ok(trained)))) => show_dataset(state, trained.dataset),
+                Some((_, Some(Ok(trained)))) => {
+                    super::datasets::show_dataset(state, trained.dataset)
+                }
                 Some((_, Some(Err(why)))) => state.notify(why, false, now + NOTICE_FOR),
                 _ => state.notify(
                     "a release's lineage is shown below it",
@@ -478,29 +495,6 @@ pub(super) fn show_run(state: &mut State, run: RunId) {
     navigate(state, to);
 }
 
-/// Shows the datasets of the run in focus with the dataset stage `dataset`
-/// selected and its records in focus.
-fn show_dataset(state: &mut State, dataset: String) {
-    let Some(run) = state.location.run.clone() else {
-        return;
-    };
-    state
-        .panes
-        .entry((Pane::Datasets, Subject::Run(run.clone())))
-        .or_default()
-        .selected = Some(RowId::Dataset(dataset));
-    state.record_split = RecordSplit::Train;
-    let to = Location {
-        view: View::Datasets,
-        run: Some(run),
-        stage: None,
-        trial: None,
-        training: None,
-    };
-    navigate(state, to);
-    state.focus = Pane::Records;
-}
-
 /// Shows the trials of the stage `stage` of the run in focus.
 fn show_trials(state: &mut State, stage: String) {
     let to = Location {
@@ -512,8 +506,6 @@ fn show_trials(state: &mut State, stage: String) {
     navigate(state, to);
 }
 
-/// Shows the trials of `pass` filtered to `task` (and the slot `index` when
-/// it is a number), where a record or an exclusion came from.
 /// Shows the trials of `task` (its slot `index` when known) in the attempt
 /// stage `stage` of the run `run`.
 pub(super) fn show_trial_of(
@@ -534,6 +526,8 @@ pub(super) fn show_trial_of(
     show_task_trials(state, stage, task, index);
 }
 
+/// Shows the trials of `pass` filtered to `task` (and the slot `index` when
+/// it is a number), where a record or an exclusion came from.
 fn show_task_trials(state: &mut State, pass: String, task: &str, index: Option<&str>) {
     show_trials(state, pass);
     let mut filter = format!("task={task}");
@@ -542,30 +536,6 @@ fn show_task_trials(state: &mut State, pass: String, task: &str, index: Option<&
     }
     state.pane_mut(Pane::Trials).filter = Some(filter);
     state.focus = Pane::Trials;
-}
-
-/// Moves the records pane a page on or back.
-fn page_records(state: &mut State, model: &Model, forward: bool, now: Instant) {
-    let Some(at) = project::datasets::records_at(state, model) else {
-        state.notify("no dataset is selected", false, now + NOTICE_FOR);
-        return;
-    };
-    let total = project::datasets::page(state, model)
-        .and_then(Slot::value)
-        .map(|p| p.total);
-    let size = crate::read::RECORD_PAGE;
-    let offset = if forward {
-        match total {
-            Some(total) if at.offset + size < total => at.offset + size,
-            _ => {
-                state.notify("the last page of records", false, now + NOTICE_FOR);
-                return;
-            }
-        }
-    } else {
-        at.offset.saturating_sub(size)
-    };
-    state.record_offsets.insert((at.run, at.dataset), offset);
 }
 
 /// Shows where the evidence of a finding of `run` is.

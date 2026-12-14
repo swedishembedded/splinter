@@ -400,18 +400,15 @@ impl State {
             .map_or(Subject::Nothing, Subject::Object)
     }
 
-    /// The dataset selected in the datasets table of the run in focus.
+    /// The dataset or snapshot selected in the datasets table of the run in
+    /// focus, as the key its panes keep their state under.
     fn dataset_selected(&self) -> Option<String> {
         let run = self.location.run.clone()?;
-        match self
-            .panes
+        self.panes
             .get(&(Pane::Datasets, Subject::Run(run)))?
             .selected
             .as_ref()?
-        {
-            RowId::Dataset(stage) => Some(stage.clone()),
-            _ => None,
-        }
+            .dataset_key()
     }
 
     /// What `pane` remembers for its current subject.

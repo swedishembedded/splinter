@@ -38,6 +38,7 @@ pub use curation::{
 };
 pub use datasets::{
     DatasetSummary, ExcludedTrial, RecordLink, RecordPage, RecordRow, RecordSplit, RecordsAt,
+    SnapshotCheck, SnapshotCuration, SnapshotRecordsAt, SnapshotSource, SnapshotSummary,
     TrialRecords,
 };
 pub use project::{
@@ -449,6 +450,10 @@ pub enum Subscription {
     Records(RecordsAt),
     /// The records one trial became.
     TrialRecords(TrialKey),
+    /// The project's dataset snapshots.
+    Snapshots,
+    /// A page of a snapshot's records.
+    SnapshotRecords(SnapshotRecordsAt),
     /// The project's inventory: its tasks, their attempts across runs, the
     /// trajectories awaiting review.
     Inventory,
@@ -504,6 +509,10 @@ pub enum Update {
     Records(RecordsAt, Result<RecordPage, String>),
     /// The records one trial became.
     TrialRecords(TrialKey, Result<TrialRecords, String>),
+    /// The project's dataset snapshots.
+    Snapshots(Result<Vec<SnapshotSummary>, String>),
+    /// A page of a snapshot's records.
+    SnapshotRecords(SnapshotRecordsAt, Result<RecordPage, String>),
     /// The project's inventory.
     Inventory(Result<Inventory, String>),
     /// The project's capabilities.
@@ -547,6 +556,10 @@ pub struct Model {
     pub records: BTreeMap<RecordsAt, Slot<RecordPage>>,
     /// The records trials became.
     pub trial_records: BTreeMap<TrialKey, Slot<TrialRecords>>,
+    /// The project's dataset snapshots.
+    pub snapshots: Slot<Vec<SnapshotSummary>>,
+    /// Pages of snapshots' records.
+    pub snapshot_records: BTreeMap<SnapshotRecordsAt, Slot<RecordPage>>,
     /// The project's inventory.
     pub inventory: Slot<Inventory>,
     /// The project's capabilities.
@@ -627,6 +640,13 @@ impl Model {
                 let slot = self.trial_records.remove(&key).unwrap_or_default();
                 self.trial_records.insert(key, slot.after(result));
             }
+            Update::Snapshots(result) => {
+                self.snapshots = std::mem::take(&mut self.snapshots).after(result);
+            }
+            Update::SnapshotRecords(at, result) => {
+                let slot = self.snapshot_records.remove(&at).unwrap_or_default();
+                self.snapshot_records.insert(at, slot.after(result));
+            }
             Update::Inventory(result) => {
                 self.inventory = std::mem::take(&mut self.inventory).after(result);
             }
@@ -656,7 +676,7 @@ impl Model {
 
     /// Drops what no subscription in `kept` reads any more, so memory is
     /// bounded by what is on screen. The run list, the overview, the jobs,
-    /// the inventory and the capabilities stay.
+    /// the inventory, the snapshots and the capabilities stay.
     pub fn retain(&mut self, kept: &BTreeSet<Subscription>) {
         self.stages
             .retain(|run, _| kept.contains(&Subscription::Stages(run.clone())));
@@ -678,6 +698,8 @@ impl Model {
             .retain(|at, _| kept.contains(&Subscription::Records(at.clone())));
         self.trial_records
             .retain(|key, _| kept.contains(&Subscription::TrialRecords(key.clone())));
+        self.snapshot_records
+            .retain(|at, _| kept.contains(&Subscription::SnapshotRecords(at.clone())));
         self.live
             .retain(|key, _| kept.contains(&Subscription::Live(key.clone())));
         self.trajectories

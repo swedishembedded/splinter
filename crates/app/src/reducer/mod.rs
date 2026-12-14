@@ -21,6 +21,7 @@ mod capabilities;
 mod commands;
 mod control;
 mod curation;
+mod datasets;
 mod document;
 mod form;
 mod keys;
@@ -148,6 +149,7 @@ pub fn subscriptions(state: &State, model: &Model) -> BTreeSet<Subscription> {
             }
         }
         View::Datasets => {
+            wanted.insert(Subscription::Snapshots);
             if let Some(run) = &loc.run {
                 wanted.insert(Subscription::Datasets(run.clone()));
             }
@@ -175,8 +177,13 @@ pub fn subscriptions(state: &State, model: &Model) -> BTreeSet<Subscription> {
             }
         }
     }
-    if let (View::Datasets, Some(at)) = (loc.view, project::datasets::records_at(state, model)) {
-        wanted.insert(Subscription::Records(at));
+    if loc.view == View::Datasets {
+        if let Some(at) = project::datasets::records_at(state, model) {
+            wanted.insert(Subscription::Records(at));
+        }
+        if let Some(at) = project::datasets::snapshot_records_at(state, model) {
+            wanted.insert(Subscription::SnapshotRecords(at));
+        }
     }
     if let (View::Conversation, Some(trial)) = (loc.view, &loc.trial) {
         wanted.insert(Subscription::TrialRecords(trial.clone()));

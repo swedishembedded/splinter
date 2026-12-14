@@ -25,6 +25,7 @@ mod project;
 mod refinement;
 mod remote;
 mod reviews;
+mod snapshots;
 mod stages;
 mod training;
 mod trajectories;
@@ -45,6 +46,7 @@ pub use project::{
 };
 pub use refinement::RefinementSource;
 pub use remote::EndpointRun;
+pub use snapshots::SNAPSHOT_RECORD_PAGE;
 pub use training::{LOSS, MAX_SERIES};
 pub use trajectory::steps as trajectory_steps;
 
@@ -52,20 +54,19 @@ use std::collections::BTreeMap;
 use std::path::{Component, Path, PathBuf};
 use std::sync::{Arc, Mutex};
 
-use serde_json::Value;
 use splinter_sdk::endpoint::Client;
 use splinter_sdk::factory::run;
 use splinter_sdk::factory::view;
 use splinter_sdk::project::{discover, Project};
 use splinter_sdk::query;
 use splinter_sdk::store::factory::runstate::EVENTS_FILE;
-use splinter_sdk::vocabulary::factory::product::TrialResult;
 
 use crate::model::{
     AttemptRow, CapabilityRow, DatasetSummary, EventRow, Inventory, JobRow, LiveKey, LiveView,
     Observation, Overview, ReadSource, RecordPage, RecordsAt, RunId, RunProgress, RunStatus,
-    RunSummary, RunningStage, Stage, StageCounts, StageProgress, StageState, Step, TrainingCurves,
-    TrajectoriesAt, TrajectoryPage, TrialKey, TrialRecords, TrialRow,
+    RunSummary, RunningStage, SnapshotRecordsAt, SnapshotSummary, Stage, StageCounts,
+    StageProgress, StageState, Step, TrainingCurves, TrajectoriesAt, TrajectoryPage, TrialKey,
+    TrialRecords, TrialRow,
 };
 use crate::sanitize::clean_line;
 use crate::value::Reading;
@@ -154,6 +155,20 @@ pub trait ProjectSource: CurationSource + RefinementSource + Send + Sync {
     /// # Errors
     /// The run is not the project's, or its records cannot be read.
     fn trial_records(&self, trial: &TrialKey) -> Result<TrialRecords, String>;
+    /// The project's dataset snapshots, oldest first, each verified, with
+    /// what it was built from.
+    ///
+    /// # Errors
+    /// No machine configuration is at hand, or the snapshot store cannot be
+    /// read or a snapshot does not verify.
+    fn snapshots(&self) -> Result<Vec<SnapshotSummary>, String>;
+    /// A page of a snapshot's records, each with the trial it was made
+    /// from.
+    ///
+    /// # Errors
+    /// No machine configuration is at hand, the snapshot is not one of the
+    /// project's or does not verify, or its records cannot be read.
+    fn snapshot_records(&self, at: &SnapshotRecordsAt) -> Result<RecordPage, String>;
     /// The project's inventory: its collections and tasks, each task's
     /// attempts across runs, the trajectories awaiting a decision.
     ///
@@ -389,58 +404,6 @@ impl RunDirectories {
             },
         }
     }
-
-    fn trial_of(&self, key: &TrialKey) -> Result<(PathBuf, TrialResult), String> {
-        let view = self.stage_dir(&key.run, &key.stage)?;
-        let trials = view::trials_of(&view).map_err(|e| e.to_string())?;
-        let trial = trials
-            .into_iter()
-            .find(|t| {
-                t.slot.pass == key.pass
-                    && t.task == key.task
-                    && t.slot.slot == key.slot
-                    && t.attempt == key.attempt
-            })
-            .ok_or_else(|| {
-                format!(
-                    "no trial {} in {}",
-                    clean_line(&key.label()),
-                    clean_line(&key.stage)
-                )
-            })?;
-        Ok((view, trial))
-    }
-
-    fn steps(&self, key: &TrialKey) -> Result<Arc<Vec<Step>>, String> {
-        if let Ok(guard) = self.parsed.lock() {
-            if let Some((held, steps)) = guard.as_ref() {
-                if held == key {
-                    return Ok(Arc::clone(steps));
-                }
-            }
-        }
-        let (view, trial) = self.trial_of(key)?;
-        let trace = trial
-            .trace
-            .ok_or_else(|| "the trial recorded no trajectory".to_owned())?;
-        let path = inside(&view, &self.dir(&key.run)?, &trace.path)?;
-        let size = std::fs::metadata(&path)
-            .map_err(|e| format!("{}: {e}", path.display()))?
-            .len();
-        if size > MAX_TRAJECTORY_BYTES {
-            return Err(format!(
-                "the trajectory is {size} bytes, more than the {MAX_TRAJECTORY_BYTES} read"
-            ));
-        }
-        let bytes = std::fs::read(&path).map_err(|e| format!("{}: {e}", path.display()))?;
-        let value: Value = serde_json::from_slice(&bytes)
-            .map_err(|e| format!("the trajectory is not JSON: {e}"))?;
-        let steps = Arc::new(trajectory::steps(&value)?);
-        if let Ok(mut guard) = self.parsed.lock() {
-            *guard = Some((key.clone(), Arc::clone(&steps)));
-        }
-        Ok(steps)
-    }
 }
 
 impl ProjectSource for RunDirectories {
@@ -672,6 +635,26 @@ impl ProjectSource for RunDirectories {
         let read = datasets::records_in(&dir);
         let found = datasets::trial_records(&keys, &read, trial);
         Ok(found)
+    }
+
+    fn snapshots(&self) -> Result<Vec<SnapshotSummary>, String> {
+        let services = self.services.as_ref().ok_or_else(|| {
+            "no machine configuration is at hand to read the dataset snapshots".to_owned()
+        })?;
+        Ok(services
+            .snapshots()?
+            .iter()
+            .map(|s| self.snapshot_summary(s))
+            .collect())
+    }
+
+    fn snapshot_records(&self, at: &SnapshotRecordsAt) -> Result<RecordPage, String> {
+        let services = self.services.as_ref().ok_or_else(|| {
+            "no machine configuration is at hand to read the dataset snapshots".to_owned()
+        })?;
+        let page = snapshots::page_of(at)?;
+        let paged = services.snapshot_records(&at.snapshot, snapshots::split(at.split), page)?;
+        Ok(self.snapshot_page(paged))
     }
 
     fn inventory(&self) -> Result<Inventory, String> {

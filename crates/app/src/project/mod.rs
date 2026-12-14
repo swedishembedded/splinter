@@ -504,12 +504,15 @@ pub fn row_ids(state: &State, model: &Model, pane: Pane) -> Vec<RowId> {
         Pane::Jobs | Pane::Job => model.jobs.value().map_or_else(Vec::new, |jobs| {
             tables::ids(&views::JOBS, jobs, &state.pane(Pane::Jobs))
         }),
-        Pane::Datasets => datasets::datasets(state, model)
-            .and_then(Slot::value)
-            .map_or_else(Vec::new, |all| tables::ids(&datasets::DATASETS, all, &ps)),
-        Pane::Waterfall => datasets::selected(state, model).map_or_else(Vec::new, |d| {
-            tables::ids(&datasets::WATERFALL, &datasets::waterfall(d, &ps), &ps)
-        }),
+        Pane::Datasets => tables::ids(&datasets::DATASETS, &datasets::rows(state, model), &ps),
+        Pane::Waterfall => match datasets::selected_snapshot(state, model) {
+            Some(snapshot) => {
+                tables::ids(&datasets::WATERFALL, &datasets::provenance(snapshot), &ps)
+            }
+            None => datasets::selected(state, model).map_or_else(Vec::new, |d| {
+                tables::ids(&datasets::WATERFALL, &datasets::waterfall(d, &ps), &ps)
+            }),
+        },
         Pane::Records => datasets::page(state, model)
             .and_then(Slot::value)
             .map_or_else(Vec::new, |p| {
@@ -629,11 +632,9 @@ pub fn row_text(model: &Model, state: &State, row: &RowId) -> String {
             .jobs
             .value()
             .map_or_else(String::new, |jobs| tables::text_of(&views::JOBS, jobs, row)),
-        RowId::Dataset(_) => datasets::datasets(state, model)
-            .and_then(Slot::value)
-            .map_or_else(String::new, |all| {
-                tables::text_of(&datasets::DATASETS, all, row)
-            }),
+        RowId::Dataset(_) | RowId::Snapshot(_) => {
+            tables::text_of(&datasets::DATASETS, &datasets::rows(state, model), row)
+        }
         RowId::Exclusion(text) | RowId::Excluded(text) => text.clone(),
         RowId::Record(_) => datasets::page(state, model)
             .and_then(Slot::value)

@@ -43,6 +43,7 @@ mod reviews;
 mod saved_views;
 mod selection;
 mod sentences;
+mod snapshots;
 mod task_form;
 mod task_runs;
 mod tasks;

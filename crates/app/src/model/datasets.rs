@@ -157,3 +157,99 @@ pub struct TrialRecords {
     /// Its records.
     pub records: Vec<RecordLink>,
 }
+
+/// An attempt stage of a run a snapshot learned from.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct SnapshotSource {
+    /// The run, as the project names it.
+    pub run: RunId,
+    /// Its attempt stage.
+    pub stage: String,
+    /// The digest of the stage's product, shortened.
+    pub product: String,
+    /// The trials that were sources, when not all.
+    pub slots: Vec<String>,
+}
+
+/// One check a snapshot passed when it was built.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct SnapshotCheck {
+    /// The check's name.
+    pub check: String,
+    /// Whether it passed.
+    pub passed: bool,
+    /// What it measured or could not, when it said.
+    pub note: Option<String>,
+}
+
+/// The curation policy a snapshot admitted by.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct SnapshotCuration {
+    /// The policy's name.
+    pub policy: String,
+    /// Its version.
+    pub version: u32,
+    /// How many traces its review queue accepted.
+    pub accepted: usize,
+}
+
+/// One immutable dataset snapshot of the project, with its provenance.
+#[derive(Clone, Debug, PartialEq)]
+pub struct SnapshotSummary {
+    /// Its content address, as hexadecimal digits: what names it.
+    pub id: String,
+    /// The dataset's name.
+    pub name: String,
+    /// What it trains (`sft`, `preference`, ...).
+    pub objective: String,
+    /// The projection its records were made by.
+    pub projection: String,
+    /// The model its records are rendered for.
+    pub target: String,
+    /// Training records.
+    pub train: u64,
+    /// Validation records.
+    pub validation: u64,
+    /// When it was committed (RFC 3339).
+    pub created: String,
+    /// The attempt stages it learned from.
+    pub sources: Vec<SnapshotSource>,
+    /// The curation policy it admitted by, when it did.
+    pub curation: Option<SnapshotCuration>,
+    /// The annotation revision honoured: the file's digest, shortened.
+    pub annotations: Option<String>,
+    /// The review revision honoured: the file's digest, shortened.
+    pub reviews: Option<String>,
+    /// The seed of the split and of every draw.
+    pub seed: u64,
+    /// The validation split, in words, when the specification stated one.
+    pub split: Option<String>,
+    /// The groups held out for validation.
+    pub held_out: Vec<String>,
+    /// Who checked its records.
+    pub trainer: Option<String>,
+    /// The checks it passed.
+    pub checks: Vec<SnapshotCheck>,
+}
+
+impl SnapshotSummary {
+    /// How many characters of its content address name it in a row.
+    pub const SHORT: usize = 12;
+
+    /// Its content address, shortened.
+    #[must_use]
+    pub fn short(&self) -> &str {
+        &self.id[..Self::SHORT.min(self.id.len())]
+    }
+}
+
+/// Which page of which snapshot's records.
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct SnapshotRecordsAt {
+    /// The snapshot's content address.
+    pub snapshot: String,
+    /// The split.
+    pub split: RecordSplit,
+    /// The offset of the page's first record.
+    pub offset: u64,
+}

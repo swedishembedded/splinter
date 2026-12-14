@@ -27,8 +27,11 @@
 //! The repository also holds a recipe of the teacher's attempts alone,
 //! which needs no trainer, to start a new run from.
 //!
+//! [`snapshot::snapshot`] adds a dataset snapshot built over [`RUN`].
+//!
 //! The workbench's `--demo`, its tests and its screenshots all use it.
 
+pub mod snapshot;
 pub mod worker;
 
 use std::path::{Path, PathBuf};

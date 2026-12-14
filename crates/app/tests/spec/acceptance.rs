@@ -61,6 +61,10 @@ pub(crate) fn read_all(s: &mut Session, source: &RunDirectories) {
                 Subscription::TrialRecords(key) => {
                     Update::TrialRecords(key.clone(), source.trial_records(key))
                 }
+                Subscription::Snapshots => Update::Snapshots(source.snapshots()),
+                Subscription::SnapshotRecords(at) => {
+                    Update::SnapshotRecords(at.clone(), source.snapshot_records(at))
+                }
                 Subscription::Conversation(key) => match source.conversation(key, 0, 10_000) {
                     Ok(page) => Update::ConversationPart {
                         key: key.clone(),

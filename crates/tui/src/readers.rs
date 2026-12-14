@@ -33,6 +33,10 @@ pub const REFRESH: Duration = Duration::from_secs(2);
 /// How often what reads the whole project (its status, every run's
 /// observation, the job records) is read again.
 pub const PROJECT_REFRESH: Duration = Duration::from_secs(5);
+/// How often the records of a snapshot are read again: a snapshot never
+/// changes, and each read verifies it against its files, so it is read
+/// again only to notice that it went.
+pub const SNAPSHOT_REFRESH: Duration = Duration::from_secs(60);
 /// How often a followed live session is read again.
 pub const LIVE_REFRESH: Duration = Duration::from_millis(250);
 /// How many steps of a conversation one part holds.
@@ -148,9 +152,11 @@ fn refresh(sub: &Subscription) -> Duration {
         Subscription::Overview
         | Subscription::Jobs
         | Subscription::Inventory
+        | Subscription::Snapshots
         | Subscription::Capabilities
         | Subscription::Trajectories(_) => PROJECT_REFRESH,
         Subscription::Curation => PROJECT_REFRESH,
+        Subscription::SnapshotRecords(_) => SNAPSHOT_REFRESH,
         // A followed session is shown as it goes.
         Subscription::Live(_) => LIVE_REFRESH,
         _ => REFRESH,
@@ -212,6 +218,10 @@ fn read(
             Subscription::Records(at) => Update::Records(at.clone(), source.records(at)),
             Subscription::TrialRecords(key) => {
                 Update::TrialRecords(key.clone(), source.trial_records(key))
+            }
+            Subscription::Snapshots => Update::Snapshots(source.snapshots()),
+            Subscription::SnapshotRecords(at) => {
+                Update::SnapshotRecords(at.clone(), source.snapshot_records(at))
             }
             Subscription::Inventory => Update::Inventory(source.inventory()),
             Subscription::Capabilities => Update::Capabilities(source.capabilities()),

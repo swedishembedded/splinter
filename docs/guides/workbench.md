@@ -58,7 +58,7 @@ listed disabled, with why and the command that performs it.
 | `6` | Evaluations | the run's evaluations: candidate, purpose, decision, difference, the interval of the per-task difference and the paired wins and losses; below, both arms' pass rates with their intervals and the candidate's pass rate by task |
 | `7` | Models | the run's candidates (the step selected, the steps run, the passes over the data, the validation loss beside the base's) and releases (what was promoted and why), then the state root's stored releases (`stored`: when, from which candidate, under which aliases); below, the chain each came from: the training, the dataset and the attempt stages it drew records from, or for a stored release the lineage `splinter release list --lineage` walks |
 | `8` | Jobs | the state root's jobs (`splinter jobs list`): state, attempts, launcher, last change and command; below, the selected job's launch, exit and what happened |
-| `9` | Datasets | the run's datasets (objective, records, excluded); below, the selected one's filtering waterfall, each exclusion reason unfolding into the trials it excluded, and its records by page with the task, pass and supervised messages each came from |
+| `9` | Datasets | the run's datasets (objective, records, excluded) beside the project's dataset snapshots (name, digest, objective, records, when it was committed, how many attempt stages it learned from); below, the selected dataset's filtering waterfall, each exclusion reason unfolding into the trials it excluded, or the selected snapshot's provenance, and its records by page with the task, pass and supervised messages each came from |
 | `u` | Curation | the project's grading and curation policies (`policies/NAME.yaml`), each valid or with its problems and a curation policy's calibration; beside them the selected curation policy's review queue (needs a person, conflicting, unreviewed, needs replay, approved, rejected, the counts in its title); below, the selected proposal beside its trajectory, or the selected policy's problems, calibrations and released decision model |
 
 The header names every view; when the terminal is too narrow for every
@@ -223,10 +223,10 @@ view changes.
 <!-- screen: datasets -->
 ```text
  splinter │ 0 │ a │ t │ A │ y │ 1 │ 2 │ 3 │ 4 │ 5 │ 6 │ 7 │ 8 │ 9 Datasets │ u  run runs/vim (from~
-┌ Datasets of runs/vim (1) ────────────────────────────────────────────────────────────────────────┐
-│dataset                                   objective  train   valid   excluded target              │
-│sft                                       sft        5       0       6        brain:Qwen/Qwen3-4B │
-│                                                                                                  │
+┌ Datasets of runs/vim and the project's snapshots (2) ────────────────────────────────────────────┐
+│dataset               kind     objective  train   valid   excluded digest       created    sources│
+│sft                   stage    sft        5       0       6        n/m          n/m        n/m    │
+│vim-sft               snapshot sft        1       0       n/m      d1cfbf3bb697 2026-12-14 1      │
 │                                                                                                  │
 │                                                                                                  │
 │                                                                                                  │
@@ -359,6 +359,53 @@ names the records it became and which of their messages are supervised,
 and marks each step a supervised message renders (`supervised in DATASET
 SPLIT#LINE` beside its heading).
 
+The project's [dataset snapshots](../reference/datasets.md#dataset-specifications-and-snapshots) are rows of the same
+table, after the run's own datasets, whichever run is in focus: each with its name, the first twelve digits of its
+content address, objective, records, the day it was committed and how many attempt stages it learned from; an
+exclusion count is `n/m` for a snapshot, which keeps only what it admitted. On a snapshot, the pane below the table
+names its provenance instead of a waterfall: the attempt stages it learned from (each with its run, the digest of its
+product and how many of its trials), the curation policy and version it admitted by and how many traces that
+accepted, the annotation and review revisions it honoured (or that it honoured none), its seed, its validation split
+and the groups held out, who checked its records, and every check with whether it passed. The records pane pages its
+records like a run's (`]`, `[` and `v`), each read from the verified snapshot. `Enter` on a record opens the trial it
+was made from in that trial's own run, its task's trials in its attempt stage with the slot picked out; a run the
+project no longer lists is said instead. A snapshot never changes, so its records are not reviewed: `m` on one offers
+to export it (`:snapshot-export`), and `m` on a record only the trial.
+
+<!-- screen: snapshots -->
+```text
+ splinter │ 0 │ a │ t │ A │ y │ 1 │ 2 │ 3 │ 4 │ 5 │ 6 │ 7 │ 8 │ 9 Datasets │ u  run runs/vim (from~
+┌ Datasets of runs/vim and the project's snapshots (2) ────────────────────────────────────────────┐
+│dataset               kind     objective  train   valid   excluded digest       created    sources│
+│sft                   stage    sft        5       0       6        n/m          n/m        n/m    │
+│vim-sft               snapshot sft        1       0       n/m      d1cfbf3bb697 2026-12-14 1      │
+│                                                                                                  │
+│                                                                                                  │
+│                                                                                                  │
+└──────────────────────────────────────────────────────────────────────────────────────────────────┘
+┌ Snapshot (20) Enter on a record opens┐┌ Records (1) train 0-1 of 1 ([ ] page, v split) ──────────┐
+│what                          count   ││line   task               supervised   review   request   │
+│an immutable snapshot                 ││0      train/001-first    msgs 2,4,6,~ none     # Replace~│
+│snapshot d1cfbf3bb697 (vim-s~         ││                                                          │
+│sft by native-sft for brain:~         ││                                                          │
+│1 training and 0 validation ~         ││                                                          │
+│source runs/vim/local (produ~         ││                                                          │
+│policy: none, no curation ad~         ││                                                          │
+│annotation revision: none ho~         ││                                                          │
+│review revision: none honour~         ││                                                          │
+│seed 3                                ││                                                          │
+│split: no validation split            ││                                                          │
+│records checked by splinter-~         ││                                                          │
+│checks: 8 of 8 passed                 ││                                                          │
+│  schema passed (each line a~         ││                                                          │
+│  template passed (read by b~         ││                                                          │
+│  length passed (no max_seq_~         ││                                                          │
+│  loss_mask passed                    ││                                                          │
+│  duplicates passed                   ││                                                          │
+└──────────────────────────────────────┘└──────────────────────────────────────────────────────────┘
+ NORMAL                 Enter open  C-o back  m menu  + new run  / search  f filter  ? help  q quit
+```
+
 ## The dataset builder
 
 A dataset built across runs is a [dataset specification](../reference/datasets.md#dataset-specifications-and-snapshots)
@@ -378,7 +425,7 @@ refused and says how to give one. Saving builds the snapshot: a failing check na
 written or committed; a build that passes is committed and the specification saved in `datasets/` (a new one
 never over another one's file).
 
-`:snapshots` lists the project's snapshots with their provenance (every source with its product digest, the
+`:snapshots` lists the project's snapshots (also rows of the Datasets view, `9`) with their provenance (every source with its product digest, the
 annotation and review digests, the curation policy, the groups held out, the checks); `:snapshot ID` reads one
 with each record and the trial it was made from, and `:record ID SPLIT LINE` goes to that trial in its own run,
 its task's trials in its attempt stage with the slot picked out. `:snapshot-export ID DIR` exports one as `splinter

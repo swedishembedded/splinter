@@ -338,17 +338,24 @@ pub(super) fn datasets(
     hits: &mut HitMap,
 ) {
     let slot = datasets::datasets(state, model);
-    let rows = slot.and_then(Slot::value).map_or(&[][..], Vec::as_slice);
+    let rows = datasets::rows(state, model);
     let run = state.location.run.as_ref().map_or("", |r| r.0.as_str());
+    let mut notes = Vec::new();
+    match &model.snapshots {
+        Slot::Failed(why) | Slot::Stale(_, why) => {
+            notes.push(note(format!("snapshots cannot be read: {why}"), Tone::Bad))
+        }
+        Slot::Pending | Slot::Ready(_) => {}
+    }
     draw(
         frame,
         state,
         TablePane {
             spec: &datasets::DATASETS,
-            items: rows,
+            items: &rows,
             slot,
-            title: &format!("Datasets of {run}"),
-            notes: Vec::new(),
+            title: &format!("Datasets of {run} and the project's snapshots"),
+            notes,
             marked: None,
         },
         area,
@@ -365,6 +372,25 @@ pub(super) fn waterfall(
     focused: bool,
     hits: &mut HitMap,
 ) {
+    if let Some(snapshot) = datasets::selected_snapshot(state, model) {
+        let rows = datasets::provenance(snapshot);
+        draw(
+            frame,
+            state,
+            TablePane {
+                spec: &datasets::WATERFALL,
+                items: &rows,
+                slot: Some(&model.snapshots),
+                title: "Snapshot",
+                notes: vec![note("Enter on a record opens its trial".into(), Tone::Dim)],
+                marked: None,
+            },
+            area,
+            focused,
+            hits,
+        );
+        return;
+    }
     let chosen = datasets::selected(state, model);
     let rows = chosen.map_or_else(Vec::new, |d| {
         datasets::waterfall(d, &state.pane(Pane::Waterfall))

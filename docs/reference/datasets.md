@@ -512,6 +512,12 @@ them, the manifest, supervision, admissions and exclusions), the portable format
 for the target first (a pair as its two conversations), and a record it refuses fails the export with each one
 named.
 
+The workbench's Datasets view lists the project's snapshots as rows beside a run's datasets, shows the selected
+snapshot's provenance (its sources, curation policy, annotation and review revisions, seed, split and checks) and
+pages its records, each leading to the trial it was made from in its own run
+(`splinter_sdk::dataset_specs::snapshot_records` reads a page, each record with its trial); see the
+[workbench guide](../guides/workbench.md#datasets-and-where-a-record-came-from).
+
 ## The `dataset` command
 
 `splinter dataset` has these subcommands:

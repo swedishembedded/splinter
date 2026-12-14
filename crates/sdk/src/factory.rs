@@ -34,10 +34,10 @@ use splinter_orchestrator::config::credential;
 use splinter_orchestrator::config::Config;
 
 pub use splinter_factory::{
-    backend, binding_form, bindings, builtins, collection, connections, derive, environment,
-    eval_plan, execute, external_input, external_op, graph, knobs, lineage, machine_config,
-    observe, online, ops, plan, recipe, registry, resolve as resolution, run, stdlib, study,
-    templates, training, tree, view,
+    backend, binding_form, bindings, builtins, collection, connections, dataset_spec, derive,
+    environment, eval_plan, execute, external_input, external_op, graph, knobs, lineage,
+    machine_config, observe, online, ops, plan, recipe, registry, resolve as resolution, run,
+    stdlib, study, templates, training, tree, view,
 };
 
 mod carry_out;

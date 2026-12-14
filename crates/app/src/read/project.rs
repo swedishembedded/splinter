@@ -22,7 +22,7 @@ use splinter_sdk::query::{self, compute::Recorded};
 use splinter_sdk::store::jobs::JobRecord;
 use splinter_sdk::vocabulary::clock::parse_utc;
 use splinter_sdk::vocabulary::job::JobSpec;
-use splinter_sdk::{attempts, capabilities, lineage, trajectories, Splinter};
+use splinter_sdk::{attempts, capabilities, dataset_specs, lineage, trajectories, Splinter};
 
 use crate::model::{
     Arm, CapabilityRow, EvaluationRow, Evidence, Finding, JobRow, ModelKind, ModelRow, Observation,
@@ -49,6 +49,24 @@ pub trait ProjectServices: Send + Sync {
     /// # Errors
     /// The release store cannot be read.
     fn releases(&self) -> Result<Vec<ModelRow>, String>;
+    /// The project's dataset snapshots, oldest first, each verified
+    /// (`splinter dataset snapshot list`).
+    ///
+    /// # Errors
+    /// The store cannot be read, or a snapshot does not verify.
+    fn snapshots(&self) -> Result<Vec<dataset_specs::Snapshot>, String>;
+    /// A page of the records of `split` of the snapshot `id`, each with the
+    /// trial it was made from.
+    ///
+    /// # Errors
+    /// The snapshot is not found or does not verify, or a file cannot be
+    /// read.
+    fn snapshot_records(
+        &self,
+        id: &str,
+        split: query::Split,
+        page: query::Page,
+    ) -> Result<query::Paged<query::Record>, String>;
     /// The project's capabilities, each judged by the project's evaluations
     /// (`splinter capability status`) with `seed` drawing their intervals;
     /// one whose file is refused is listed with why.
@@ -101,6 +119,15 @@ impl SdkServices {
     }
 }
 
+impl SdkServices {
+    /// The machine's configuration, working in the project.
+    fn config(&self) -> splinter_sdk::Config {
+        let mut config = self.splinter.runtime().config().clone();
+        config.working_dir.clone_from(&self.project);
+        config
+    }
+}
+
 impl ProjectServices for SdkServices {
     fn status(&self) -> Result<ProjectStatus, String> {
         let project = Project::load(&self.project).map_err(|e| e.to_string())?;
@@ -124,6 +151,20 @@ impl ProjectServices for SdkServices {
                 (record, spec)
             })
             .collect())
+    }
+
+    fn snapshots(&self) -> Result<Vec<dataset_specs::Snapshot>, String> {
+        dataset_specs::snapshots(&self.config()).map_err(|e| clean_line(&e.to_string()))
+    }
+
+    fn snapshot_records(
+        &self,
+        id: &str,
+        split: query::Split,
+        page: query::Page,
+    ) -> Result<query::Paged<query::Record>, String> {
+        dataset_specs::snapshot_records(&self.config(), id, split, page)
+            .map_err(|e| clean_line(&e.to_string()))
     }
 
     fn capabilities(&self, seed: u64) -> Result<Vec<CapabilityRow>, String> {

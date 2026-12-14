@@ -276,10 +276,17 @@ In order; each is usable on its own and ends in its acceptance.
   YAML, opened on a run or the marked trials, every edit previewed, saved
   once its snapshot is built; `:snapshots`, `:record` (to the trial),
   `:snapshot-export` (`splinter-app` spec `datasets`, the
-  `tui_journey` pseudo-terminal journey). What remains: the acceptance
+  `tui_journey` pseudo-terminal journey). The project's snapshots are rows
+  of the Datasets view beside a run's datasets (name, digest, objective,
+  records, created, sources); the selected one's provenance (sources,
+  curation policy, annotation and review revisions, seed, split, checks)
+  is its detail, its records page in the records pane
+  (`splinter_sdk::dataset_specs::snapshot_records`, each record with its
+  trial), and a record leads to its trial in its own run
+  (`splinter-app` spec `snapshots`, `splinter-tui` render spec,
+  `splinter-factory/it/dataset_builder`). What remains: the acceptance
   run on a served model with brain's real dataset check (the journey and
-  specs stop at the refusal without brain); snapshots as rows of the
-  Datasets view with their records paged there (today a report).
+  specs stop at the refusal without brain).
 - **IL-6 Training and capability evaluation.** Built: a training
   configuration over `model.train` as a form beside its YAML (the Datasets
   view's Train a candidate on it) and `splinter dataset train`, a fork of

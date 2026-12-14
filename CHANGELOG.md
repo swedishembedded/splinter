@@ -31,6 +31,9 @@ What is versioned: the `splinter` command line and its machine configuration fil
 ### Changed (the conversation viewer refines a trajectory)
 - A replay's fork keeps only the stages its tasks come from (no dataset, training or evaluation runs), and a replay the derived trajectory does not need is refused before anything runs.
 
+### Added (snapshots in the workbench's Datasets view)
+- The workbench's Datasets view lists the project's dataset snapshots as rows beside a run's datasets (name, digest, objective, records, when committed, sources). The selected snapshot's provenance (sources, curation policy, annotation and review revisions, seed, validation split, checks) is its detail, and its records page in the records pane, each leading to its trial in its own run. `splinter_sdk::dataset_specs::snapshot_records` reads a page of a snapshot's records, each with the trial it was made from.
+
 ### Fixed (a curation batch over marked trials)
 - A batch the workbench opens over marked trials names each trial by the slot its own pass recorded it in (`pass/task/index`), never as `stage/task/index`: a stage that ran several passes holds the same tasks and indexes once in each, and a trial the pass did not record is refused by name. A trial of the workbench carries its pass; `splinter_sdk::trajectories::slot_of` is the one resolution that a batch, a correction and a rejection use.
 

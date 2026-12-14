@@ -12,10 +12,70 @@
 //! so a field this build does not know is kept in the step's raw form and
 //! nothing outside the agent adapters links an agent runtime.
 
-use serde_json::Value;
+use std::path::PathBuf;
+use std::sync::Arc;
 
-use crate::model::{Role, Step, ToolCall};
+use serde_json::Value;
+use splinter_sdk::factory::view;
+use splinter_sdk::vocabulary::factory::product::TrialResult;
+
+use super::{inside, RunDirectories, MAX_TRAJECTORY_BYTES};
+use crate::model::{Role, Step, ToolCall, TrialKey};
 use crate::sanitize::{clean, clean_line};
+
+impl RunDirectories {
+    pub(super) fn trial_of(&self, key: &TrialKey) -> Result<(PathBuf, TrialResult), String> {
+        let view = self.stage_dir(&key.run, &key.stage)?;
+        let trials = view::trials_of(&view).map_err(|e| e.to_string())?;
+        let trial = trials
+            .into_iter()
+            .find(|t| {
+                t.slot.pass == key.pass
+                    && t.task == key.task
+                    && t.slot.slot == key.slot
+                    && t.attempt == key.attempt
+            })
+            .ok_or_else(|| {
+                format!(
+                    "no trial {} in {}",
+                    clean_line(&key.label()),
+                    clean_line(&key.stage)
+                )
+            })?;
+        Ok((view, trial))
+    }
+
+    pub(super) fn steps(&self, key: &TrialKey) -> Result<Arc<Vec<Step>>, String> {
+        if let Ok(guard) = self.parsed.lock() {
+            if let Some((held, steps)) = guard.as_ref() {
+                if held == key {
+                    return Ok(Arc::clone(steps));
+                }
+            }
+        }
+        let (view, trial) = self.trial_of(key)?;
+        let trace = trial
+            .trace
+            .ok_or_else(|| "the trial recorded no trajectory".to_owned())?;
+        let path = inside(&view, &self.dir(&key.run)?, &trace.path)?;
+        let size = std::fs::metadata(&path)
+            .map_err(|e| format!("{}: {e}", path.display()))?
+            .len();
+        if size > MAX_TRAJECTORY_BYTES {
+            return Err(format!(
+                "the trajectory is {size} bytes, more than the {MAX_TRAJECTORY_BYTES} read"
+            ));
+        }
+        let bytes = std::fs::read(&path).map_err(|e| format!("{}: {e}", path.display()))?;
+        let value: Value = serde_json::from_slice(&bytes)
+            .map_err(|e| format!("the trajectory is not JSON: {e}"))?;
+        let steps = Arc::new(steps(&value)?);
+        if let Ok(mut guard) = self.parsed.lock() {
+            *guard = Some((key.clone(), Arc::clone(&steps)));
+        }
+        Ok(steps)
+    }
+}
 
 /// The steps of the trajectory `value`, each person's intervention marked
 /// and every later step related to the latest one before it.

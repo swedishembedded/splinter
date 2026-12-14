@@ -31,6 +31,8 @@ use splinter_tui::{glyphs, render, HitMap};
 
 #[path = "render/curation.rs"]
 mod curation;
+#[path = "render/snapshots.rs"]
+mod snapshots;
 
 use screen::Screen;
 
@@ -42,6 +44,7 @@ fn model() -> &'static Model {
         let dir = tempfile::tempdir().unwrap();
         let project = demo::build(dir.path()).unwrap();
         demo::refine(&project.root).unwrap();
+        let snapshot = demo::snapshot::snapshot(&project).unwrap();
         // A decision about the attempt stage's first trial, and one about
         // the dataset's first record, as the review file holds them.
         let first = RunDirectories::discover(&project.root)
@@ -123,6 +126,21 @@ fn model() -> &'static Model {
             offset: 0,
         };
         model.apply(Update::Records(at.clone(), source.records(&at)));
+        model.apply(Update::Snapshots(source.snapshots()));
+        for split in [
+            splinter_app::model::RecordSplit::Train,
+            splinter_app::model::RecordSplit::Validation,
+        ] {
+            let at = splinter_app::model::SnapshotRecordsAt {
+                snapshot: snapshot.clone(),
+                split,
+                offset: 0,
+            };
+            model.apply(Update::SnapshotRecords(
+                at.clone(),
+                source.snapshot_records(&at),
+            ));
+        }
         let every = splinter_app::model::TrajectoriesAt::default();
         model.apply(Update::Trajectories(
             every.clone(),
@@ -669,8 +687,9 @@ const J: Key = Key::ch('j');
 /// The views the workbench guide shows, each with the keys that reach it:
 /// the runs list, the tasks, every recorded trajectory, a refined one and
 /// its projected record, the finished run's release among its models and
-/// its dataset's records, and a curation policy's review queue.
-const GUIDE_SCREENS: [(&str, &[Key]); 8] = [
+/// its dataset's records, a snapshot beside it, and a curation policy's
+/// review queue.
+const GUIDE_SCREENS: [(&str, &[Key]); 9] = [
     ("runs", &[Key::ch('1')]),
     ("tasks", &[Key::ch('t'), Key::ch('j'), Key::ch('j')]),
     ("trajectories", &[Key::ch('y')]),
@@ -678,6 +697,7 @@ const GUIDE_SCREENS: [(&str, &[Key]); 8] = [
     ("projected", PROJECTED),
     ("models", &[Key::ch('G'), Key::ch('7'), Key::ch('j')]),
     ("datasets", &[Key::ch('G'), Key::ch('9')]),
+    ("snapshots", &[Key::ch('G'), Key::ch('9'), Key::ch('j')]),
     ("curation", &[Key::ch('u'), Key::ch('l')]),
 ];
 

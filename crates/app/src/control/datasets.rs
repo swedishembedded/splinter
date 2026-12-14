@@ -20,10 +20,10 @@
 use std::fmt::Write as _;
 use std::path::{Path, PathBuf};
 
-use serde_json::Value;
 use splinter_sdk::dataset_specs::{
     self, DatasetPreview, DatasetSpec, Snapshot, DEFAULT_SAMPLES, SPECS_DIR, SPEC_SCHEMA,
 };
+use splinter_sdk::query::{Page, Split};
 use splinter_sdk::Config;
 
 use crate::document::{DocField, SpecSourceAsk};
@@ -391,7 +391,8 @@ pub(super) fn snapshot_lines(config: &Config, id: &str) -> Result<Vec<String>, S
     ));
     let mut listed = 0;
     for split in ["train", "validation"] {
-        for (line, trial) in record_trials(&s, split)?.into_iter().enumerate() {
+        let trials = record_trials(config, id, split, 0, RECORDS_LISTED as u64 + 1)?;
+        for (line, trial) in trials.into_iter().enumerate() {
             if listed == RECORDS_LISTED {
                 out.push(format!("... more records in {}", s.dir.display()));
                 return Ok(out);
@@ -414,27 +415,33 @@ pub(super) struct RecordTrial {
     pub(super) task: String,
 }
 
-/// Each record of `split` of `snapshot` with the trial it names first
-/// (`metadata.trial`, or a pair's first trial).
-fn record_trials(snapshot: &Snapshot, split: &str) -> Result<Vec<RecordTrial>, String> {
-    let path = snapshot.dir.join(format!("{split}.jsonl"));
-    let text = std::fs::read_to_string(&path)
-        .map_err(|e| clean_line(&format!("{}: {e}", path.display())))?;
-    Ok(text
-        .lines()
-        .filter(|l| !l.trim().is_empty())
-        .map(|l| {
-            let value: Value = serde_json::from_str(l).unwrap_or(Value::Null);
-            let meta = &value["metadata"];
-            let trial = meta
-                .get("trial")
-                .filter(|t| !t.is_null())
-                .unwrap_or(&Value::Null);
-            let field = |k: &str| trial[k].as_str().unwrap_or_default().to_owned();
+/// `limit` records of `split` of the snapshot `id` from the `offset`th,
+/// each with the trial it names first (`metadata.trial`, or a pair's first
+/// trial), as the SDK reads them.
+fn record_trials(
+    config: &Config,
+    id: &str,
+    split: &str,
+    offset: u64,
+    limit: u64,
+) -> Result<Vec<RecordTrial>, String> {
+    let which = match split {
+        "train" => Split::Train,
+        "validation" => Split::Validation,
+        _ => return Err(format!("{split} is no split: train or validation")),
+    };
+    let page = Page::new(offset, limit).map_err(|e| clean_line(&e.to_string()))?;
+    let paged = dataset_specs::snapshot_records(config, id, which, page)
+        .map_err(|e| clean_line(&e.to_string()))?;
+    Ok(paged
+        .items
+        .into_iter()
+        .map(|record| {
+            let trial = record.provenance.unwrap_or_default();
             RecordTrial {
-                pass: field("pass"),
-                slot: field("slot"),
-                task: field("task"),
+                pass: trial.pass.unwrap_or_default(),
+                slot: trial.slot.unwrap_or_default(),
+                task: trial.task.unwrap_or_default(),
             }
         })
         .collect())
@@ -448,13 +455,9 @@ pub(super) fn record_trial(
     split: &str,
     line: usize,
 ) -> Result<(String, String, String, Option<String>), String> {
-    let s = dataset_specs::snapshot(config, id).map_err(|e| clean_line(&e.to_string()))?;
-    if split != "train" && split != "validation" {
-        return Err(format!("{split} is no split: train or validation"));
-    }
-    let trial = record_trials(&s, split)?
+    let trial = record_trials(config, id, split, line as u64, 1)?
         .into_iter()
-        .nth(line)
+        .next()
         .ok_or_else(|| format!("the snapshot holds no {split} record {line}"))?;
     // A record names its trial's pass as RUN/STAGE.
     let (run, stage) = trial
