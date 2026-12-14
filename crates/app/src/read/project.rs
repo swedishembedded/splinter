@@ -12,7 +12,7 @@
 //! [`Splinter`] handle answers), and each run's observation by the
 //! factory, turned into the read model's rows.
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use splinter_sdk::factory::observe::findings::{self, Evidence as FoundIn, Severity as Found};
@@ -22,7 +22,7 @@ use splinter_sdk::query::{self, compute::Recorded};
 use splinter_sdk::store::jobs::JobRecord;
 use splinter_sdk::vocabulary::clock::parse_utc;
 use splinter_sdk::vocabulary::job::JobSpec;
-use splinter_sdk::{capabilities, lineage, Splinter};
+use splinter_sdk::{attempts, capabilities, lineage, Splinter};
 
 use crate::model::{
     Arm, CapabilityRow, EvaluationRow, Evidence, Finding, JobRow, ModelKind, ModelRow, Observation,
@@ -56,6 +56,15 @@ pub trait ProjectServices: Send + Sync {
     /// # Errors
     /// The project file cannot be read.
     fn capabilities(&self, seed: u64) -> Result<Vec<CapabilityRow>, String>;
+    /// The unfinished attempts of the runs in `runs` that recorded a live
+    /// session, each with where it stands (`splinter attempts live`).
+    fn running(&self, runs: &[PathBuf]) -> Vec<attempts::RunningAttempt>;
+    /// Follows the running attempt `name` of the run in `run`
+    /// (`splinter attempts follow`).
+    ///
+    /// # Errors
+    /// It is not running, has no live session, or cannot be reached.
+    fn follow(&self, run: &Path, name: &str) -> Result<attempts::Follower, String>;
 }
 
 /// The services of a [`Splinter`] handle, over the project in `project`.
@@ -110,6 +119,20 @@ impl ProjectServices for SdkServices {
                 super::capabilities::row(&self.project, listed, judged.as_ref())
             })
             .collect())
+    }
+
+    fn running(&self, runs: &[PathBuf]) -> Vec<attempts::RunningAttempt> {
+        attempts::live_attempts(self.splinter.runtime().config(), runs)
+    }
+
+    fn follow(&self, run: &Path, name: &str) -> Result<attempts::Follower, String> {
+        let attempt = attempts::find(run, name).map_err(|e| clean_line(&e.to_string()))?;
+        attempts::follow(
+            self.splinter.runtime().config(),
+            &attempt,
+            super::attempts::FOLLOWER_CAPACITY,
+        )
+        .map_err(|e| clean_line(&e.to_string()))
     }
 
     fn releases(&self) -> Result<Vec<ModelRow>, String> {

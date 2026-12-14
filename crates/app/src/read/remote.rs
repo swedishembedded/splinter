@@ -464,6 +464,19 @@ pub(super) fn step(index: usize, s: TraceStep) -> Step {
                 result: c.result.as_deref().map(clean),
             })
             .collect(),
+        intervention: s.intervention.as_ref().map(|mark| {
+            let at = mark
+                .sent_at
+                .first()
+                .map(|at| format!(", sent {}", clean_line(at)));
+            format!(
+                "{} through {}{}",
+                clean_line(&mark.delivery),
+                clean_line(&mark.source),
+                at.unwrap_or_default()
+            )
+        }),
+        after_intervention: s.after_intervention.map(|id| id.to_string()),
         raw_json: clean(&serde_json::to_string_pretty(&raw).unwrap_or_default()),
         raw_yaml: clean(&serde_yaml::to_string(&raw).unwrap_or_default()),
     }

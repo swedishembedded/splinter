@@ -23,6 +23,9 @@ pub enum View {
     Tasks,
     /// The project's capabilities, each with where it stands and why.
     Capabilities,
+    /// The attempts running now across runs, and the selected one followed
+    /// live.
+    Attempts,
     /// The project's runs and the selected run's stages.
     Runs,
     /// One attempt stage's trials.
@@ -45,10 +48,11 @@ pub enum View {
 
 impl View {
     /// Every view, in tab order.
-    pub const ALL: [View; 12] = [
+    pub const ALL: [View; 13] = [
         View::Overview,
         View::Capabilities,
         View::Tasks,
+        View::Attempts,
         View::Runs,
         View::Trials,
         View::Conversation,
@@ -67,6 +71,7 @@ impl View {
             View::Overview => '0',
             View::Tasks => 't',
             View::Capabilities => 'a',
+            View::Attempts => 'A',
             View::Runs => '1',
             View::Trials => '2',
             View::Conversation => '3',
@@ -91,6 +96,7 @@ impl View {
             View::Overview => "Overview",
             View::Tasks => "Tasks",
             View::Capabilities => "Capabilities",
+            View::Attempts => "Attempts",
             View::Evaluations => "Evaluations",
             View::Models => "Models",
             View::Jobs => "Jobs",
@@ -110,6 +116,7 @@ impl View {
             View::Overview => "overview",
             View::Tasks => "tasks",
             View::Capabilities => "capabilities",
+            View::Attempts => "attempts",
             View::Evaluations => "evaluations",
             View::Models => "models",
             View::Jobs => "jobs",
@@ -130,6 +137,7 @@ impl View {
             View::Overview => &[Pane::Verdicts, Pane::Findings, Pane::Next],
             View::Tasks => &[Pane::Tasks, Pane::TaskAttempts, Pane::Proposals],
             View::Capabilities => &[Pane::Capabilities, Pane::Evidence],
+            View::Attempts => &[Pane::Attempts, Pane::Live],
             View::Evaluations => &[Pane::Evaluations],
             View::Models => &[Pane::Models],
             View::Jobs => &[Pane::Jobs],
@@ -192,6 +200,10 @@ pub enum Pane {
     Capabilities,
     /// The selected capability's evidence.
     Evidence,
+    /// The attempts running now.
+    Attempts,
+    /// The selected running attempt's session, followed live.
+    Live,
 }
 
 impl Pane {
@@ -224,6 +236,8 @@ impl Pane {
             Pane::Next => "Project",
             Pane::Capabilities => "Capabilities",
             Pane::Evidence => "Evidence",
+            Pane::Attempts => "Running attempts",
+            Pane::Live => "Live session",
         }
     }
 }
@@ -271,6 +285,8 @@ pub enum RowId {
     Capability(String),
     /// A piece of a capability's evidence, by its position.
     Evidence(usize),
+    /// A running attempt: its run and its name in the run.
+    Attempt(RunId, String),
     /// A line of a pane that holds text, not objects.
     Line(usize),
 }
@@ -298,6 +314,8 @@ pub enum SplitId {
     Tasks,
     /// Between the capabilities and the selected one's evidence.
     Capabilities,
+    /// Between the running attempts and the followed session.
+    Attempts,
 }
 
 impl SplitId {
@@ -314,6 +332,7 @@ impl SplitId {
             SplitId::Datasets => 300,
             SplitId::Tasks => 600,
             SplitId::Capabilities => 450,
+            SplitId::Attempts => 400,
         }
     }
 }

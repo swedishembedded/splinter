@@ -11,6 +11,7 @@
 //! the rows in its viewport, from the same projections the reducer pages
 //! over.
 
+mod attempts;
 mod capabilities;
 mod dialogs;
 mod document;
@@ -82,6 +83,8 @@ pub fn render(frame: &mut Frame<'_>, state: &State, model: &Model, hits: &mut Hi
                 capabilities::capabilities(frame, state, model, area, focused, hits);
             }
             Pane::Evidence => capabilities::evidence(frame, state, model, area, focused, hits),
+            Pane::Attempts => attempts::attempts(frame, state, model, area, focused, hits),
+            Pane::Live => attempts::live(frame, state, model, area, focused, hits),
         }
     }
     if let Some(splitter) = geometry::splitter(state.view(), size, split) {

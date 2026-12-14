@@ -130,6 +130,8 @@ fn model() -> Model {
                         .repeat(3),
                     reasoning: None,
                     calls: Vec::new(),
+                    intervention: None,
+                    after_intervention: None,
                     raw_json: "{}".into(),
                     raw_yaml: "{}".into(),
                 })

@@ -16,6 +16,7 @@
 //! went away) and kept on screen, and the reads the views on screen need
 //! are asked for when they change.
 
+mod attempts;
 mod capabilities;
 mod commands;
 mod control;
@@ -99,6 +100,13 @@ pub fn subscriptions(state: &State, model: &Model) -> BTreeSet<Subscription> {
         }
         View::Capabilities => {
             wanted.insert(Subscription::Capabilities);
+        }
+        // The selected running attempt is followed live while it is shown.
+        View::Attempts => {
+            wanted.insert(Subscription::Attempts);
+            if let Some(key) = crate::project::attempts::followed(state, model) {
+                wanted.insert(Subscription::Live(key));
+            }
         }
         // A session that may act enables a run's actions by what the
         // project's status says of it.

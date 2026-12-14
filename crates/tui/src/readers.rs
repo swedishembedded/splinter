@@ -33,6 +33,8 @@ pub const REFRESH: Duration = Duration::from_secs(2);
 /// How often what reads the whole project (its status, every run's
 /// observation, the job records) is read again.
 pub const PROJECT_REFRESH: Duration = Duration::from_secs(5);
+/// How often a followed live session is read again.
+pub const LIVE_REFRESH: Duration = Duration::from_millis(250);
 /// How many steps of a conversation one part holds.
 pub const PART: usize = 64;
 /// How many events of a run are read.
@@ -147,6 +149,8 @@ fn refresh(sub: &Subscription) -> Duration {
         | Subscription::Jobs
         | Subscription::Inventory
         | Subscription::Capabilities => PROJECT_REFRESH,
+        // A followed session is shown as it goes.
+        Subscription::Live(_) => LIVE_REFRESH,
         _ => REFRESH,
     }
 }
@@ -209,6 +213,8 @@ fn read(
             }
             Subscription::Inventory => Update::Inventory(source.inventory()),
             Subscription::Capabilities => Update::Capabilities(source.capabilities()),
+            Subscription::Attempts => Update::Attempts(source.attempts()),
+            Subscription::Live(key) => Update::Live(key.clone(), source.live(key)),
             Subscription::Conversation(_) => return,
         };
         if last.as_ref() != Some(&update) {

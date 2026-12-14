@@ -10,6 +10,7 @@
 //! and sort, by stable identity, and the columns that fit a width. The
 //! reducer navigates over the same rows the renderer draws.
 
+pub mod attempts;
 pub mod capabilities;
 pub mod cells;
 pub mod conversation;
@@ -518,6 +519,8 @@ pub fn row_ids(state: &State, model: &Model, pane: Pane) -> Vec<RowId> {
             &capabilities::evidence(state, model),
             &ps,
         ),
+        Pane::Attempts => tables::ids(&attempts::ATTEMPTS, attempts::attempts(model), &ps),
+        Pane::Live => tables::ids(&attempts::LIVE, attempts::lines(state, model), &ps),
     }
 }
 
@@ -547,6 +550,7 @@ pub fn row_text(model: &Model, state: &State, row: &RowId) -> String {
             capabilities::capabilities(model),
             row,
         ),
+        RowId::Attempt(..) => tables::text_of(&attempts::ATTEMPTS, attempts::attempts(model), row),
         RowId::Evidence(_) => tables::text_of(
             &capabilities::EVIDENCE,
             &capabilities::evidence(state, model),

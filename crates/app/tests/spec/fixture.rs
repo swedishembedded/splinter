@@ -119,6 +119,8 @@ pub fn conversation(steps: usize) -> Conversation {
                         result: Some("main.txt".into()),
                     }]
                 },
+                intervention: None,
+                after_intervention: None,
                 raw_json: format!("{{\"step_id\": \"{}\"}}", i + 1),
                 raw_yaml: format!("step_id: '{}'", i + 1),
             })

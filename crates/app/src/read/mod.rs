@@ -16,6 +16,7 @@
 //! implementing the same trait.
 
 mod arms;
+mod attempts;
 mod capabilities;
 mod datasets;
 mod events;
@@ -33,6 +34,7 @@ use reviews::ProjectReviews;
 use stages::{named, recipe_name, stage_list};
 use trials::trial_row;
 
+pub use attempts::FOLLOWED_LIVE;
 pub use datasets::{MAX_EXCLUDED, MAX_SEARCHED, RECORD_PAGE};
 pub use project::{
     job_row, stored_release, verdict, ProjectServices, SdkServices, RELEASE_LINEAGE_DEPTH,
@@ -40,6 +42,7 @@ pub use project::{
 };
 pub use remote::EndpointRun;
 pub use training::{LOSS, MAX_SERIES};
+pub use trajectory::steps as trajectory_steps;
 
 use std::collections::BTreeMap;
 use std::path::{Component, Path, PathBuf};
@@ -55,9 +58,10 @@ use splinter_sdk::store::factory::runstate::EVENTS_FILE;
 use splinter_sdk::vocabulary::factory::product::TrialResult;
 
 use crate::model::{
-    CapabilityRow, DatasetSummary, EventRow, Inventory, JobRow, Observation, Overview, ReadSource,
-    RecordPage, RecordsAt, RunId, RunProgress, RunStatus, RunSummary, RunningStage, Stage,
-    StageCounts, StageProgress, StageState, Step, TrainingCurves, TrialKey, TrialRecords, TrialRow,
+    AttemptRow, CapabilityRow, DatasetSummary, EventRow, Inventory, JobRow, LiveKey, LiveView,
+    Observation, Overview, ReadSource, RecordPage, RecordsAt, RunId, RunProgress, RunStatus,
+    RunSummary, RunningStage, Stage, StageCounts, StageProgress, StageState, Step, TrainingCurves,
+    TrialKey, TrialRecords, TrialRow,
 };
 use crate::sanitize::clean_line;
 use crate::value::Reading;
@@ -159,6 +163,16 @@ pub trait ProjectSource: Send + Sync {
     /// No machine configuration is at hand to judge them, or the project
     /// cannot be read.
     fn capabilities(&self) -> Result<Vec<CapabilityRow>, String>;
+    /// The attempts running now across the project's runs.
+    ///
+    /// # Errors
+    /// No machine configuration is at hand, or the project cannot be listed.
+    fn attempts(&self) -> Result<Vec<AttemptRow>, String>;
+    /// A running attempt's session as far as followed (from the first read).
+    ///
+    /// # Errors
+    /// No machine configuration, a run not the project's, or why it is gone.
+    fn live(&self, key: &LiveKey) -> Result<LiveView, String>;
 }
 
 /// The run directories of a project.
@@ -191,6 +205,8 @@ pub struct RunDirectories {
     remote: Mutex<BTreeMap<RunId, (Client, Arc<EndpointRun>)>>,
     /// Each run's attempts as the inventory last read them.
     inventoried: Mutex<inventory::Read>,
+    /// The sessions followed live, with when each was last looked at.
+    following: Mutex<attempts::Following>,
 }
 
 /// The length and modification time of a run's event trail.
@@ -220,6 +236,7 @@ impl RunDirectories {
             host: String::new(),
             remote: Mutex::new(BTreeMap::new()),
             inventoried: Mutex::new(BTreeMap::new()),
+            following: Mutex::new(BTreeMap::new()),
         }
     }
 
@@ -667,6 +684,14 @@ impl ProjectSource for RunDirectories {
 
     fn inventory(&self) -> Result<Inventory, String> {
         inventory::inventory(self)
+    }
+
+    fn attempts(&self) -> Result<Vec<AttemptRow>, String> {
+        attempts::running(self)
+    }
+
+    fn live(&self, key: &LiveKey) -> Result<LiveView, String> {
+        attempts::follow(self, key)
     }
 
     fn capabilities(&self) -> Result<Vec<CapabilityRow>, String> {

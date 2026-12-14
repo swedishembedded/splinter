@@ -70,6 +70,10 @@ pub enum MenuAction {
     Vary,
     /// Train a candidate on the selected dataset, from a form.
     Train,
+    /// Attach to the selected running attempt in sven's own interface.
+    Attach,
+    /// Type a correction for the selected running attempt.
+    Steer,
 }
 
 /// One line of a menu.

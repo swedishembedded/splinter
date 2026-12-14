@@ -48,9 +48,10 @@ listed disabled, with why and the command that performs it.
 | `0` | Overview | the project and what can be done next: its tasks, the trajectories awaiting review and its configuration, each opening where it is kept, then the next steps (create a task, import tasks, learn from a recorded session, learn from documents), each taken by `Enter` or saying why it cannot be; below, each run's verdict as `splinter project status` gives it (complete, running, resumable, changed, cancelled, attention) with why, its committed stages and how far its running stages got; below, the findings of every run, problems first |
 | `a` | Capabilities | the project's capabilities (`capabilities/NAME.yaml`): where each stands (not measured, baseline measured, in development, improvement measured, acceptance criteria met, regression found), judged by the project's evaluations as `splinter capability status` judges it, and why; below, the selected one's evidence (each candidate with its verdict, each of its evaluations, each baseline measurement, each candidate not evaluated yet), each opening the stage it is in |
 | `t` | Tasks | the project's tasks independently of runs: each collection's tasks with family, split, revision (the digest of its content), its last validation, and its attempts and passes across every run; below, the selected task's attempts, run by run, each opening its conversation, beside the tasks proposed to the project (imported or generated), each waiting to be admitted or rejected |
+| `A` | Attempts | the attempts running now across the project's runs, as their worker recorded them: each with its state (running, idle, gone with why, no live view with why), elapsed time, model and environment; below, the selected one's session followed live: its messages, tool calls with their results and errors, the answer being written, tokens and corrections, marked incomplete when events were lost |
 | `1` | Runs | the runs, and the selected run's stages: done, running, failed or waiting, and whether each was computed, reused, forked from another run (named) or halted; a stage marked `*` holds trials |
 | `2` | Trials | the attempt stage's trials: task, slot, status, passed, reward, time, tokens, model, start; the selected trial's summary below |
-| `3` | Conversation | the trial's trajectory as a chat: who spoke, what was said, reasoning, each tool call folded (`Space` or a click unfolds its arguments and result); `r` shows every step as recorded, as JSON, then as YAML |
+| `3` | Conversation | the trial's trajectory as a chat: who spoke, what was said, reasoning, each tool call folded (`Space` or a click unfolds its arguments and result), a person's intervention (a correction sent while the attempt ran) marked as one with the steps after it saying so; `r` shows every step as recorded, as JSON, then as YAML |
 | `4` | Events | the run's event trail, newest last |
 | `5` | Training | a training stage's curves: every numeric series brain sent (the loss first, then the learning rate and the rest), each with its last value, range, gaps and trend; the selected series plotted below |
 | `6` | Evaluations | the run's evaluations: candidate, purpose, decision, difference, the interval of the per-task difference and the paired wins and losses; below, both arms' pass rates with their intervals and the candidate's pass rate by task |
@@ -80,7 +81,7 @@ fails when a view changes.
 
 <!-- screen: runs -->
 ```text
- splinter │ 0 │ a │ t │ 1 Runs │ 2 │ 3 │ 4 │ 5 │ 6 │ 7 │ 8 │ 9       run runs/fork-r16 (from files)
+ splinter │ 0 │ a │ t │ A │ 1 Runs │ 2 │ 3 │ 4 │ 5 │ 6 │ 7 │ 8 │ 9   run runs/fork-r16 (from files)
 ┌ Runs (4) ─────────────────────────────────┐┌ Stages of runs/fork-r16 ────────────────────────────┐
 │run               state      stages  failed││  tasks                    done     forked from runs~│
 │runs/fork-r16     finished   10/10   0     ││  local *                  done     forked from runs~│
@@ -114,7 +115,7 @@ fails when a view changes.
 
 <!-- screen: tasks -->
 ```text
- splinter │ 0 │ a │ t Tasks │ 1 │ 2 │ 3 │ 4 │ 5 │ 6 │ 7 │ 8 │ 9      run runs/fork-r16 (from files)
+ splinter │ 0 │ a │ t Tasks │ A │ 1 │ 2 │ 3 │ 4 │ 5 │ 6 │ 7 │ 8 │ 9  run runs/fork-r16 (from files)
 ┌ Tasks (5) ───────────────────────────────────────────────────────────────────────────────────────┐
 │task                                 family     split  collection revision     valid tries  passed│
 │eval/001-held                        editing    eval   vim        146edc9ccc0a none  16     10    │
@@ -148,7 +149,7 @@ fails when a view changes.
 
 <!-- screen: models -->
 ```text
- splinter │ 0 │ a │ t │ 1 │ 2 │ 3 │ 4 │ 5 │ 6 │ 7 Models │ 8 │ 9          run runs/vim (from files)
+ splinter │ 0 │ a │ t │ A │ 1 │ 2 │ 3 │ 4 │ 5 │ 6 │ 7 Models │ 8 │ 9      run runs/vim (from files)
 ┌ Candidates and releases of runs/vim (2) ─────────────────────────────────────────────────────────┐
 │gen kind      stage            summary                                                            │
 │1   candidate lora-r8          step 30 selected, 40 of 40 steps, 6.00 epochs at the selected step~│
@@ -182,7 +183,7 @@ fails when a view changes.
 
 <!-- screen: datasets -->
 ```text
- splinter │ 0 │ a │ t │ 1 │ 2 │ 3 │ 4 │ 5 │ 6 │ 7 │ 8 │ 9 Datasets        run runs/vim (from files)
+ splinter │ 0 │ a │ t │ A │ 1 │ 2 │ 3 │ 4 │ 5 │ 6 │ 7 │ 8 │ 9 Datasets    run runs/vim (from files)
 ┌ Datasets of runs/vim (1) ────────────────────────────────────────────────────────────────────────┐
 │dataset                                   objective  train   valid   excluded target              │
 │sft                                       sft        5       0       6        brain:Qwen/Qwen3-4B │
@@ -317,6 +318,8 @@ command that takes it.
 | Reject | a trial | `splinter derive exclude RUN --stage STAGE --slot SLOT`: a rejection naming the trial's trace, so every later dataset that reads `reviews/decisions.jsonl` leaves it out |
 | Approve, reject, note | a trial, its task, a dataset record | a `splinter.review/v1` line appended to `reviews/decisions.jsonl` |
 | Correct (`:correct ROLE INSTRUCTION SCHEMA`) | the trials marked with `c` (else the selected one), each its task's last failed attempt | `splinter derive corrections --detach`: a fork of the run in which the teacher role locates where each went wrong and the agent continues from there, carried out as a detached job (`RUN-corrected`) |
+| Attach (`e`) | a running attempt (Attempts view) | the terminal handed to `splinter attempts attach RUN ATTEMPT` (sven's own interface on the attempt's session), taken back when the person detaches; the attempt goes on |
+| Correct (`s`, `:steer TEXT`) | a running attempt (Attempts view) | `splinter attempts correct RUN ATTEMPT TEXT`: one line that steers the turn it runs; its trajectory records it as a person's intervention |
 | Play | a trial of an interactive stage, or a task one holds | the terminal handed to `splinter play RUN --stage STAGE --task TASK --no-run`, taken back when the session ends, then the run resumed as a detached job |
 
 A sealed stage (a protected evaluation) is neither reviewed nor played, and
@@ -376,6 +379,31 @@ digest and where it came from, those waiting first; `Enter` on one opens its
 form to inspect and decide it. `c` marks a task (a second `c` unmarks it). Play in Sven
 (`m` on a task) plays the task where a run's interactive stage holds it, as
 Play on a trial does, and says why it cannot otherwise.
+
+## Attempts
+
+`A` shows the attempts running now across the project's runs, found from
+what their execution worker recorded when each started (its session's
+durable id and control socket), so a workbench opened again, or a controller
+restarted, finds them again. Each says where it stands: running or idle (its
+socket serves the recorded session), gone with why (the session cannot be
+reached, and the attempt has no result: it is not a success), or no live
+view with why (another agent, a harness, a sandbox whose socket the host
+cannot reach). The selected one that can be reached is followed live below:
+its messages, each tool call with its result, errors, the answer being
+written, its tokens (unmeasured until a request reports some) and how many
+corrections it took; a session that lost events, or held more than the pane
+keeps, says so. `Enter` focuses it.
+
+`e` hands the terminal to the attempt's session in sven's own interface, as
+Play does for a played session; detaching gives it back and the attempt goes
+on. `s` opens the command line on `steer `: the line typed is sent as a
+correction that steers the turn running (or is its next message when none
+runs). Both go through sven, to the one session: attaching never starts a
+second agent. An attempt that cannot be reached refuses both with the
+reason. Once the attempt finishes, its trial is graded as any other and its
+conversation (Tasks or Trials view) shows each correction as a person's
+intervention, every later step saying it came after it.
 
 ## Capabilities
 

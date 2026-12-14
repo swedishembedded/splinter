@@ -77,6 +77,12 @@ pub enum Cmd {
     RunTasks,
     /// Import tasks as proposals, from a form.
     ImportTasks,
+    /// Attempts: hand the terminal to the selected running attempt's
+    /// session in sven's own interface until the person detaches.
+    Attach,
+    /// Attempts: type a correction for the selected running attempt
+    /// (the command line, opened on `steer `).
+    Steer,
     /// Runs: mark or unmark the selected run for a comparison.
     Mark,
     /// Compare the marked runs.
@@ -167,6 +173,12 @@ pub const BINDINGS: &[Binding] = &[
         Cmd::View(View::Capabilities),
         "Views",
         "Capabilities of the project: where each stands, and the evidence",
+    ),
+    b(
+        &[Key::ch('A')],
+        Cmd::View(View::Attempts),
+        "Views",
+        "Attempts running now across runs: follow one live, attach, correct",
     ),
     b(
         &[Key::ch('t')],
@@ -374,6 +386,18 @@ pub const BINDINGS: &[Binding] = &[
         Cmd::ImportTasks,
         "Act",
         "Import tasks as proposals to admit or reject: directories or a run's stage (:import)",
+    ),
+    b(
+        &[Key::ch('e')],
+        Cmd::Attach,
+        "Act",
+        "Attach to the selected running attempt in sven's own interface; detaching comes back (splinter attempts attach)",
+    ),
+    b(
+        &[Key::ch('s')],
+        Cmd::Steer,
+        "Act",
+        "Correct the selected running attempt: one line that steers its turn (:steer TEXT, splinter attempts correct)",
     ),
     b(
         &[Key::ch('p')],

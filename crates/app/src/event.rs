@@ -59,4 +59,13 @@ pub enum Effect {
         /// The task played.
         task: String,
     },
+    /// Hand the terminal to the running attempt `attempt` of `run` in
+    /// sven's own interface (`splinter attempts attach`), and take it back
+    /// when the person detaches; the attempt goes on.
+    Attach {
+        /// The run.
+        run: RunId,
+        /// The attempt, by its name in the run.
+        attempt: String,
+    },
 }

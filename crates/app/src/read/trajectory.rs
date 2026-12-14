@@ -17,7 +17,8 @@ use serde_json::Value;
 use crate::model::{Role, Step, ToolCall};
 use crate::sanitize::{clean, clean_line};
 
-/// The steps of the trajectory `value`.
+/// The steps of the trajectory `value`, each person's intervention marked
+/// and every later step related to the latest one before it.
 ///
 /// # Errors
 /// It holds no list of steps.
@@ -26,7 +27,42 @@ pub fn steps(value: &Value) -> Result<Vec<Step>, String> {
         .get("steps")
         .and_then(Value::as_array)
         .ok_or_else(|| "the trajectory holds no steps".to_owned())?;
-    Ok(steps.iter().enumerate().map(|(i, s)| step(i, s)).collect())
+    let mut latest: Option<String> = None;
+    Ok(steps
+        .iter()
+        .enumerate()
+        .map(|(i, s)| {
+            let mut step = step(i, s);
+            step.after_intervention.clone_from(&latest);
+            if step.intervention.is_some() {
+                latest = Some(step.id.clone());
+            }
+            step
+        })
+        .collect())
+}
+
+/// A person's intervention `s` records (sven's `extra.sven.intervention` on
+/// a user step), in words.
+fn intervention(s: &Value) -> Option<String> {
+    if s.get("source").and_then(Value::as_str) != Some("user") {
+        return None;
+    }
+    let mark = s.pointer("/extra/sven/intervention")?.as_object()?;
+    let delivery = match mark.get("delivery").and_then(Value::as_str) {
+        Some("steer") => "steered into the running turn".to_owned(),
+        Some("message") => "sent as the next message".to_owned(),
+        Some(other) => format!("delivered as {}", clean_line(other)),
+        None => "delivered".to_owned(),
+    };
+    let sent = mark
+        .get("sent_at")
+        .and_then(Value::as_array)
+        .and_then(|times| times.first())
+        .and_then(Value::as_str)
+        .map(|at| format!(", sent {}", clean_line(at)))
+        .unwrap_or_default();
+    Some(format!("{delivery}{sent}"))
 }
 
 fn text_of(value: &Value) -> String {
@@ -132,6 +168,8 @@ fn step(index: usize, s: &Value) -> Step {
         text: clean(&text_of(s.get("message").unwrap_or(&Value::Null))),
         reasoning,
         calls,
+        intervention: intervention(s),
+        after_intervention: None,
         raw_json: clean(&serde_json::to_string_pretty(s).unwrap_or_default()),
         raw_yaml: clean(&serde_yaml::to_string(s).unwrap_or_default()),
     }

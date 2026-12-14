@@ -11,6 +11,7 @@
 //! built it; the reducer only reads it, and [`Model::apply`] is the one way
 //! it changes.
 
+mod attempts;
 mod authoring;
 mod datasets;
 mod project;
@@ -23,6 +24,7 @@ use splinter_sdk::factory::ops::names;
 use crate::history::Tiered;
 use crate::value::{Reading, Slot};
 
+pub use attempts::{AttemptRow, LiveKey, LiveLine, LiveState, LiveView, LiveWho};
 pub use authoring::{
     CapabilityEvidence, CapabilityRow, CollectionRow, EvidenceKind, Inventory, ProposalRow,
     ProposalStanding, TaskAttempt, TaskRow, ValidationMark, MAX_TASK_ATTEMPTS,
@@ -303,6 +305,13 @@ pub struct Step {
     pub reasoning: Option<String>,
     /// Its tool calls.
     pub calls: Vec<ToolCall>,
+    /// The person's intervention this step is (a correction sent to the
+    /// running attempt through its live session): how it reached the agent
+    /// and when, in words.
+    pub intervention: Option<String>,
+    /// The id of the latest intervention before this step: it was done
+    /// after a person's correction.
+    pub after_intervention: Option<String>,
     /// The step as recorded, pretty JSON.
     pub raw_json: String,
     /// The step as YAML.
@@ -424,6 +433,10 @@ pub enum Subscription {
     Inventory,
     /// The project's capabilities, each judged by its evaluations.
     Capabilities,
+    /// The attempts running now across the project's runs.
+    Attempts,
+    /// One running attempt's session, followed live.
+    Live(LiveKey),
 }
 
 /// What a reader delivers.
@@ -468,6 +481,10 @@ pub enum Update {
     Inventory(Result<Inventory, String>),
     /// The project's capabilities.
     Capabilities(Result<Vec<CapabilityRow>, String>),
+    /// The attempts running now.
+    Attempts(Result<Vec<AttemptRow>, String>),
+    /// A followed attempt's session.
+    Live(LiveKey, Result<LiveView, String>),
 }
 
 /// Everything delivered, by what it was delivered for.
@@ -501,6 +518,10 @@ pub struct Model {
     pub inventory: Slot<Inventory>,
     /// The project's capabilities.
     pub capabilities: Slot<Vec<CapabilityRow>>,
+    /// The attempts running now.
+    pub attempts: Slot<Vec<AttemptRow>>,
+    /// The followed attempts' sessions.
+    pub live: BTreeMap<LiveKey, Slot<LiveView>>,
 }
 
 impl Model {
@@ -573,6 +594,13 @@ impl Model {
             Update::Capabilities(result) => {
                 self.capabilities = std::mem::take(&mut self.capabilities).after(result);
             }
+            Update::Attempts(result) => {
+                self.attempts = std::mem::take(&mut self.attempts).after(result);
+            }
+            Update::Live(key, result) => {
+                let slot = self.live.remove(&key).unwrap_or_default();
+                self.live.insert(key, slot.after(result));
+            }
         }
     }
 
@@ -600,6 +628,8 @@ impl Model {
             .retain(|at, _| kept.contains(&Subscription::Records(at.clone())));
         self.trial_records
             .retain(|key, _| kept.contains(&Subscription::TrialRecords(key.clone())));
+        self.live
+            .retain(|key, _| kept.contains(&Subscription::Live(key.clone())));
     }
 
     /// The curves of the training stage `stage` in `run`, as delivered.

@@ -95,3 +95,38 @@ proptest! {
         }
     }
 }
+
+#[test]
+fn a_persons_intervention_reads_as_one_and_the_steps_after_it_say_so() {
+    let trajectory = serde_json::json!({"steps": [
+        {"step_id": 1, "source": "user", "message": "go"},
+        {"step_id": 2, "source": "user", "message": "correction: stop",
+         "extra": {"sven": {"origin": "human", "intervention": {
+             "source": "control-socket", "delivery": "steer", "sent_at": ["2026-12-14T10:00:00Z"]}}}},
+        {"step_id": 3, "source": "agent", "message": "stopped"}
+    ]});
+    let steps = splinter_app::read::trajectory_steps(&trajectory).unwrap();
+    assert_eq!(steps[0].intervention, None);
+    assert!(steps[1].intervention.is_some());
+    assert_eq!(steps[2].after_intervention.as_deref(), Some("2"));
+    let conversation = Conversation {
+        total: Some(steps.len()),
+        steps,
+        error: None,
+    };
+    let headers: Vec<String> = lines(Some(&conversation), RawMode::Chat, &BTreeSet::new(), 100)
+        .into_iter()
+        .filter(|l| l.kind == LineKind::Header)
+        .map(|l| l.text)
+        .collect();
+    assert_eq!(headers[0], "user - step 1");
+    assert!(
+        headers[1].starts_with("person's intervention - step 2")
+            && headers[1].contains("steered into the running turn"),
+        "{headers:?}"
+    );
+    assert!(
+        headers[2].contains("after the intervention at step 2"),
+        "{headers:?}"
+    );
+}

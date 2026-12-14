@@ -43,6 +43,9 @@ pub enum Command {
         /// The schema file.
         output_schema: String,
     },
+    /// Correct the running attempt selected in the Attempts view: one line
+    /// that steers the turn it runs.
+    Steer(String),
     /// Read the compute of the run in focus.
     Compute,
     /// Read what a loop, a study or a probe left behind.
@@ -53,7 +56,7 @@ pub enum Command {
 }
 
 /// What every command is called, for the error that lists them.
-const NAMES: &str = "q, quit, help, new, task, config, view NAME, a view's name, sort COLUMN [asc|desc], filter [EXPR], search TEXT, save NAME, saved [NAME], compute, loop DIR, study STUDY DIR, probe RUN, correct TEACHER INSTRUCTION SCHEMA, back, forward, raw, axis";
+const NAMES: &str = "q, quit, help, new, task, config, view NAME, a view's name, sort COLUMN [asc|desc], filter [EXPR], search TEXT, save NAME, saved [NAME], compute, loop DIR, study STUDY DIR, probe RUN, steer TEXT, correct TEACHER INSTRUCTION SCHEMA, back, forward, raw, axis";
 
 /// `line` (without the `:`) as a command.
 ///
@@ -108,6 +111,10 @@ pub fn parse(line: &str) -> Result<Command, String> {
             run: rest.to_owned(),
         }),
         "compute" => Command::Compute,
+        "steer" if rest.is_empty() => {
+            return Err("steer TEXT: the correction, one line".into());
+        }
+        "steer" => Command::Steer(rest.to_owned()),
         "correct" => {
             let words: Vec<&str> = rest.split_whitespace().collect();
             match words.as_slice() {

@@ -178,6 +178,7 @@ impl Loop {
                 Effect::Quit => end = true,
                 Effect::Control(request) => self.submit(request),
                 Effect::Play { run, stage, task } => self.play(&run, &stage, &task)?,
+                Effect::Attach { run, attempt } => self.attach(&run, &attempt)?,
             }
         }
         Ok(end)
@@ -205,9 +206,61 @@ impl Loop {
             Some((control, _)) => control.play_command(run, stage, task),
             None => Err("this session cannot act on the project".into()),
         };
+        let what = format!("playing {task}");
+        let Some(status) = self.hand_over(command, &what)? else {
+            return Ok(());
+        };
+        let outcome = match status {
+            Ok(status) if status.success() => {
+                self.submit(Request::Resume { run: run.clone() });
+                Outcome::Done(format!("played {task}; continuing {}", run.0))
+            }
+            Ok(status) => Outcome::Failed {
+                what,
+                error: format!("splinter play ended with {status}"),
+            },
+            Err(error) => Outcome::Failed { what, error },
+        };
+        self.outcomes.push(outcome);
+        Ok(())
+    }
+
+    /// Hands the terminal to a running attempt's session in sven's own
+    /// interface (`splinter attempts attach`) and takes it back when the
+    /// person detaches; the attempt goes on.
+    fn attach(&mut self, run: &RunId, attempt: &str) -> io::Result<()> {
+        let command = match &self.control {
+            Some((control, _)) => control.attach_command(run, attempt),
+            None => Err("this session cannot act on the project".into()),
+        };
+        let what = format!("attaching to {attempt}");
+        let Some(status) = self.hand_over(command, &what)? else {
+            return Ok(());
+        };
+        self.outcomes.push(match status {
+            Ok(status) if status.success() => {
+                Outcome::Done(format!("detached from {attempt}; it goes on"))
+            }
+            Ok(status) => Outcome::Failed {
+                what,
+                error: format!("splinter attempts attach ended with {status}"),
+            },
+            Err(error) => Outcome::Failed { what, error },
+        });
+        Ok(())
+    }
+
+    /// Runs `command` on the terminal, holding the workbench's input until
+    /// it ends; `None` when there was no command to run (its refusal is an
+    /// outcome already), else how it ended or why it could not start.
+    fn hand_over(
+        &mut self,
+        command: Result<Vec<String>, String>,
+        what: &str,
+    ) -> io::Result<Option<Result<std::process::ExitStatus, String>>> {
         let command = command.and_then(|command| {
             if command.is_empty() {
-                Err("no command plays it".to_owned())
+                Err("no command does it".to_owned())
             } else {
                 Ok(command)
             }
@@ -216,10 +269,10 @@ impl Loop {
             Ok(command) => command,
             Err(error) => {
                 self.outcomes.push(Outcome::Failed {
-                    what: format!("playing {task}"),
+                    what: what.to_owned(),
                     error,
                 });
-                return Ok(());
+                return Ok(None);
             }
         };
         self.gate.hold();
@@ -229,26 +282,11 @@ impl Loop {
                 .status()
         });
         self.gate.release();
-        // An interrupt typed into the played session is the session's.
+        // An interrupt typed into the handed-over session is the session's.
         while self.signals.try_recv().is_ok() {}
         self.state.dirty = true;
         self.urgent = true;
-        let outcome = match ended? {
-            Ok(status) if status.success() => {
-                self.submit(Request::Resume { run: run.clone() });
-                Outcome::Done(format!("played {task}; continuing {}", run.0))
-            }
-            Ok(status) => Outcome::Failed {
-                what: format!("playing {task}"),
-                error: format!("splinter play ended with {status}"),
-            },
-            Err(e) => Outcome::Failed {
-                what: format!("playing {task}"),
-                error: format!("{}: {e}", command[0]),
-            },
-        };
-        self.outcomes.push(outcome);
-        Ok(())
+        Ok(Some(ended?.map_err(|e| format!("{}: {e}", command[0]))))
     }
 
     /// Reduces the model's changes and draws a changed state when due.

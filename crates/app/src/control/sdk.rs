@@ -22,7 +22,7 @@ use splinter_sdk::project::{self, ControllerCommand, Detached, Project};
 use splinter_sdk::query::{self, views};
 use splinter_sdk::review::{self, Review, PROJECT_REVIEWS};
 use splinter_sdk::router::{GenerativeClassifier, IntentClassifier};
-use splinter_sdk::{Config, Error, Splinter};
+use splinter_sdk::{attempts, Config, Error, Splinter};
 
 use super::{CampaignRead, Launch, Outcome, ProjectControl, RecipeEntry, Request};
 use crate::document::DocumentKind;
@@ -506,6 +506,16 @@ impl SdkControl {
                 ))
             }
             Request::Campaign(read) => self.campaign(read)?,
+            Request::Steer { run, attempt, text } => {
+                let found = attempts::find(&self.dir(run), attempt)
+                    .map_err(|e| clean_line(&e.to_string()))?;
+                attempts::correct(self.config(), &found, text)
+                    .map_err(|e| clean_line(&e.to_string()))?;
+                Outcome::Done(format!(
+                    "sent to {}; its trajectory records it as an intervention",
+                    clean_line(attempt)
+                ))
+            }
             Request::Compute { run } => {
                 let mut compute = splinter_sdk::compute::of_reader(
                     &self.splinter.jobs(),
@@ -674,6 +684,19 @@ impl ProjectControl for SdkControl {
             what: request.what(),
             error: clean_line(&error),
         })
+    }
+
+    fn attach_command(&self, run: &RunId, attempt: &str) -> Result<Vec<String>, String> {
+        let controller = self.controller()?;
+        let mut command = vec![controller.program.to_string_lossy().into_owned()];
+        command.extend(controller.flags.iter().cloned());
+        command.extend([
+            "attempts".to_owned(),
+            "attach".to_owned(),
+            self.dir(run).to_string_lossy().into_owned(),
+            attempt.to_owned(),
+        ]);
+        Ok(command)
     }
 
     fn play_command(&self, run: &RunId, stage: &str, task: &str) -> Result<Vec<String>, String> {

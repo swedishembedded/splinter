@@ -236,6 +236,7 @@ fn execute(state: &mut State, model: &Model, c: Command, now: Instant, effects: 
             now + NOTICE_FOR,
         ),
         Command::Sentence(text) => effects.push(Effect::Control(Request::Sentence { text })),
+        Command::Steer(text) => super::attempts::steer(state, model, text, now, effects),
         Command::Compute => match state.location.run.clone() {
             Some(run) => effects.push(Effect::Control(Request::Compute { run })),
             None => state.notify("choose a run to read its compute", true, now + NOTICE_FOR),

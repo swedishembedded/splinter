@@ -65,6 +65,31 @@ Capabilities view; the
 overview's project lines and next steps, which a project without runs opens
 on.
 
+IL-2, built so far: a headless sven attempt serves its session on a control
+socket the host reaches (a short host directory bound at `/splinter/live`;
+proot binds a socket with a long host path elsewhere); the worker fixes the
+session id (sven names a session after its trace's stem), records it with the
+socket, slot, start and identities in the trial's `agent/live.json` before the
+agent starts, connects from the host and records why when it cannot; the report
+and the graded trial carry `live` with the interventions counted;
+`attempt.collect` takes `live` (on by default), evaluation arms never serve one.
+`splinter_agent::live` reaches a session only through the `sven` executable
+(probe with why it is gone, a bounded follower over `sven attach --events`, a
+one-line correction, `sven attach --tui`); `splinter_sdk::attempts` and
+`splinter attempts live|follow|correct|attach` find running attempts again from
+the records after any restart (live, gone with why and never a success, or no
+live view with why). `query trial` marks `intervention` and
+`after_intervention`, the trial filter takes `interventions`; the workbench's
+Attempts view (`A`) follows the selected attempt live, attaches (`e`, the
+terminal handed over as Play does) and corrects (`s`, `:steer`), and its
+conversation marks interventions. Verified: the worker suite's corrected live
+attempt (real worker, proot, sven's mock model: followed, corrected through
+`sven attach`, the verifier passes because of the correction, the trajectory
+and report record it), the adapter against real sven, app specs; by hand,
+the same attempt on the real worker listed, followed, attached to
+(`splinter attempts attach`, left with sven's `/quit`), corrected and finished
+through the `splinter` binary, its report counting the intervention.
+
 ## Not started (outside this release)
 
 In order; each is usable on its own and ends in its acceptance.
@@ -82,12 +107,14 @@ In order; each is usable on its own and ends in its acceptance.
   documents or sessions (today: their generator recipe runs, then its
   stage's product is imported); the workbench re-reads the inventory on
   its poll, so a task just admitted is listed a moment after the notice.
-- **IL-2 Live attempts and intervention through Sven.** Live attempt events
-  in an Attempts view; attaching to a running attempt's session, correcting
-  and detaching through Sven (one session, a durable identifier, recovery);
-  interventions recorded in the trajectory. Needs Sven: durable session
-  identifiers, live events, attach and detach. Acceptance: correct a
-  running agent through Sven and find the correction in the trajectory.
+- **IL-2 Live attempts and intervention through Sven.** Built (see
+  Status); what remains: the acceptance through a factory run (an
+  `attempt.collect` on the worker, corrected through `splinter attempts`, the
+  correction found by `query trial` on the committed stage) automated, which
+  the test kit cannot do offline (the worker builds the task's image from a
+  registry); live attempts of a run read through its status endpoint from
+  another host; the overview counting running attempts; a docker sandbox's
+  socket checked under a container user other than the worker's.
 - **IL-3 Trajectory refinement.** A project-wide Trajectories view; stable
   message identifiers; message dispositions (supervise, context only,
   omit) as append-only annotations; derived trajectories by content

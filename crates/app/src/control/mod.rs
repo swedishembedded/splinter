@@ -144,6 +144,17 @@ pub enum Request {
     },
     /// What a loop, a study or a probe left behind; it changes nothing.
     Campaign(CampaignRead),
+    /// A person's correction sent to a running attempt through its live
+    /// session (`splinter attempts correct RUN ATTEMPT TEXT`): it steers the
+    /// turn running, and the trajectory records it as an intervention.
+    Steer {
+        /// The run.
+        run: RunId,
+        /// The attempt, by its name in the run.
+        attempt: String,
+        /// The correction, one line.
+        text: String,
+    },
     /// The project's saved views; it changes nothing.
     ListViews,
     /// The rows of the project's view `name`; it changes nothing.
@@ -243,6 +254,7 @@ impl Request {
             Request::ListViews => "listing the saved views".into(),
             Request::Campaign(read) => format!("reading {}", read.what()),
             Request::Compute { run } => format!("reading the compute of {}", run.0),
+            Request::Steer { attempt, .. } => format!("correcting {attempt}"),
             Request::Correct(ask) => {
                 format!("correcting {} trials of {}", ask.trials.len(), ask.run.0)
             }
@@ -432,4 +444,12 @@ pub trait ProjectControl: Send + Sync {
     /// # Errors
     /// No command can be named here.
     fn play_command(&self, run: &RunId, stage: &str, task: &str) -> Result<Vec<String>, String>;
+
+    /// The command line that gives this terminal to the running attempt
+    /// `attempt` of `run` in sven's own interface until the person detaches
+    /// (`splinter attempts attach RUN ATTEMPT`), program first.
+    ///
+    /// # Errors
+    /// No command can be named here.
+    fn attach_command(&self, run: &RunId, attempt: &str) -> Result<Vec<String>, String>;
 }

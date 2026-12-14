@@ -150,6 +150,7 @@ fn build(state: &State, model: &Model) -> Option<Menu> {
         (Pane::Tasks, RowId::Task(..)) => super::tasks::menu(state, model),
         (Pane::Proposals, RowId::Proposal(_)) => super::tasks::proposal_menu(state, model),
         (Pane::Next, RowId::Next(_)) => super::next::menu(state, model),
+        (Pane::Attempts, RowId::Attempt(..)) => super::attempts::menu(state, model),
         (Pane::Capabilities, RowId::Capability(_)) | (Pane::Evidence, RowId::Evidence(_)) => {
             super::capabilities::menu(state, model)
         }
@@ -247,6 +248,8 @@ pub(super) fn activate(
                 );
             }
         }
+        MenuAction::Attach => super::attempts::attach(state, model, now, effects),
+        MenuAction::Steer => super::attempts::open_steer(state, model, now),
         MenuAction::Resume
         | MenuAction::Cancel
         | MenuAction::Fork

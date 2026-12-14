@@ -223,6 +223,7 @@ pub fn panes(view: View, size: (u16, u16), split: impl Fn(SplitId) -> u16) -> Ve
             Pane::Capabilities,
             Pane::Evidence,
         ),
+        View::Attempts => stacked(body, split(SplitId::Attempts), Pane::Attempts, Pane::Live),
         View::Datasets => {
             let mut panes = stacked(
                 body,
@@ -320,6 +321,8 @@ pub fn has_header(pane: Pane) -> bool {
             | Pane::Next
             | Pane::Capabilities
             | Pane::Evidence
+            | Pane::Attempts
+            | Pane::Live
     )
 }
 
@@ -367,6 +370,7 @@ pub fn splitter(view: View, size: (u16, u16), split: impl Fn(SplitId) -> u16) ->
         | View::Jobs
         | View::Tasks
         | View::Capabilities
+        | View::Attempts
         | View::Datasets => {
             // The overview's border divides what its project pane leaves.
             let (bottom, layout) = match view {
@@ -383,6 +387,7 @@ pub fn splitter(view: View, size: (u16, u16), split: impl Fn(SplitId) -> u16) ->
                     View::Datasets => SplitId::Datasets,
                     View::Tasks => SplitId::Tasks,
                     View::Capabilities => SplitId::Capabilities,
+                    View::Attempts => SplitId::Attempts,
                     _ => SplitId::Jobs,
                 },
                 axis: Axis::Vertical,

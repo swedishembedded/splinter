@@ -307,11 +307,13 @@ impl State {
             | Pane::Tasks
             | Pane::Proposals
             | Pane::Capabilities
+            | Pane::Attempts
             | Pane::Next => Subject::Project,
             // The selected task's or capability's: each keeps its own
             // selection and scroll.
             Pane::TaskAttempts => self.object(Pane::Tasks),
             Pane::Evidence => self.object(Pane::Capabilities),
+            Pane::Live => self.object(Pane::Attempts),
             Pane::Evaluations
             | Pane::Evaluation
             | Pane::Models

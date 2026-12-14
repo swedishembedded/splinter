@@ -180,15 +180,26 @@ fn role_word(role: &Role) -> &str {
 }
 
 fn header(step: &Step) -> String {
-    let mut text = format!("{} - step {}", role_word(&step.role), step.id);
+    let who = if step.intervention.is_some() {
+        "person's intervention"
+    } else {
+        role_word(&step.role)
+    };
+    let mut text = format!("{who} - step {}", step.id);
     if let Some(model) = &step.model {
         text.push_str(&format!(" ({model})"));
+    }
+    if let Some(how) = &step.intervention {
+        text.push_str(&format!(" - {how}"));
+    } else if let Some(at) = &step.after_intervention {
+        text.push_str(&format!(" - after the intervention at step {at}"));
     }
     text
 }
 
 fn chat(step: &Step, unfolded: &BTreeSet<(usize, usize)>, width: u16, out: &mut Vec<Line>) {
     let tone = match step.role {
+        _ if step.intervention.is_some() => Tone::Warn,
         Role::User => Tone::Accent,
         Role::Agent => Tone::Good,
         Role::System | Role::Other(_) => Tone::Warn,

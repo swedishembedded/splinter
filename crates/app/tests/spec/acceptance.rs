@@ -47,6 +47,8 @@ pub(crate) fn read_all(s: &mut Session, source: &RunDirectories) {
                 Subscription::Jobs => Update::Jobs(source.jobs()),
                 Subscription::Inventory => Update::Inventory(source.inventory()),
                 Subscription::Capabilities => Update::Capabilities(source.capabilities()),
+                Subscription::Attempts => Update::Attempts(source.attempts()),
+                Subscription::Live(key) => Update::Live(key.clone(), source.live(key)),
                 Subscription::Datasets(run) => Update::Datasets(run.clone(), source.datasets(run)),
                 Subscription::Records(at) => Update::Records(at.clone(), source.records(at)),
                 Subscription::TrialRecords(key) => {

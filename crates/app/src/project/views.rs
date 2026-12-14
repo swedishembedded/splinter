@@ -430,6 +430,8 @@ pub fn columns(pane: Pane) -> Option<&'static [Column]> {
         Pane::Next => super::next::NEXT.columns,
         Pane::Capabilities => super::capabilities::CAPABILITIES.columns,
         Pane::Evidence => super::capabilities::EVIDENCE.columns,
+        Pane::Attempts => super::attempts::ATTEMPTS.columns,
+        Pane::Live => super::attempts::LIVE.columns,
         _ => return None,
     })
 }
@@ -452,6 +454,8 @@ pub fn fields(pane: Pane) -> Option<&'static [Field]> {
         Pane::Next => super::next::NEXT.fields,
         Pane::Capabilities => super::capabilities::CAPABILITIES.fields,
         Pane::Evidence => super::capabilities::EVIDENCE.fields,
+        Pane::Attempts => super::attempts::ATTEMPTS.fields,
+        Pane::Live => super::attempts::LIVE.fields,
         _ => return None,
     })
 }

@@ -115,6 +115,8 @@ pub(super) fn run(
         Cmd::Validate => super::tasks::validate(state, model, now, effects),
         Cmd::RunTasks => super::tasks::run_tasks(state, model, now, effects),
         Cmd::ImportTasks => super::tasks::import_tasks(state, now, effects),
+        Cmd::Attach => super::attempts::attach(state, model, now, effects),
+        Cmd::Steer => super::attempts::open_steer(state, model, now),
         Cmd::ProjectConfig => super::document::open(state, DocumentKind::ProjectConfig, effects),
         Cmd::Mark => match (state.focus, state.pane(state.focus).selected) {
             (Pane::Runs, Some(RowId::Run(run))) => toggle(&mut state.marked, run),
@@ -340,6 +342,7 @@ fn open(state: &mut State, model: &Model, now: Instant, effects: &mut Vec<Effect
         (Pane::Conversation, Some(_)) => toggle_fold(state, model, now),
         (Pane::Next, Some(RowId::Next(_))) => super::next::open(state, model, now, effects),
         (Pane::Capabilities | Pane::Evidence, _) => super::capabilities::open(state, model, now),
+        (Pane::Attempts, Some(RowId::Attempt(..))) => state.focus = Pane::Live,
         (Pane::Tasks | Pane::TaskAttempts | Pane::Proposals, _) => {
             super::tasks::open(state, model, now, effects);
         }
