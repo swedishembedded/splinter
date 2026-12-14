@@ -19,7 +19,7 @@ use splinter_app::demo;
 use splinter_app::ids::{Pane, RowId, View};
 use splinter_app::input::Key;
 use splinter_app::model::{ModelKind, RecordSplit, RunId};
-use splinter_app::read::{ProjectSource, RunDirectories};
+use splinter_app::read::{CurationSource, ProjectSource, RunDirectories};
 use splinter_app::{Event, Model, Subscription, Update};
 use splinter_sdk::query::{self, Split};
 
@@ -52,6 +52,7 @@ pub(crate) fn read_all(s: &mut Session, source: &RunDirectories) {
                 Subscription::Trajectories(at) => {
                     Update::Trajectories(at.clone(), source.trajectories(at))
                 }
+                Subscription::Curation => Update::Curation(source.curation()),
                 Subscription::Datasets(run) => Update::Datasets(run.clone(), source.datasets(run)),
                 Subscription::Records(at) => Update::Records(at.clone(), source.records(at)),
                 Subscription::TrialRecords(key) => {

@@ -312,7 +312,21 @@ impl State {
             | Pane::Capabilities
             | Pane::Attempts
             | Pane::Trajectories
+            | Pane::Policies
             | Pane::Next => Subject::Project,
+            // The selected policy's queue; below it, the selected proposal,
+            // or the policy itself while the policies have the focus.
+            Pane::Queue => self.object(Pane::Policies),
+            Pane::Curated => {
+                let queued = self
+                    .panes
+                    .get(&(Pane::Queue, self.object(Pane::Policies)))
+                    .and_then(|p| p.selected.clone());
+                match queued {
+                    Some(row) if self.focus != Pane::Policies => Subject::Object(row),
+                    _ => self.object(Pane::Policies),
+                }
+            }
             // The selected task's or capability's: each keeps its own
             // selection and scroll.
             Pane::TaskAttempts => self.object(Pane::Tasks),

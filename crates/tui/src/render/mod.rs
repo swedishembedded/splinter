@@ -13,6 +13,7 @@
 
 mod attempts;
 mod capabilities;
+mod curation;
 mod dialogs;
 mod document;
 mod overlay;
@@ -89,6 +90,9 @@ pub fn render(frame: &mut Frame<'_>, state: &State, model: &Model, hits: &mut Hi
             Pane::Trajectories => {
                 trajectories::trajectories(frame, state, model, area, focused, hits);
             }
+            Pane::Policies => curation::policies(frame, state, model, area, focused, hits),
+            Pane::Queue => curation::queue(frame, state, model, area, focused, hits),
+            Pane::Curated => curation::curated(frame, state, model, area, focused, hits),
         }
     }
     if let Some(splitter) = geometry::splitter(state.view(), size, split) {

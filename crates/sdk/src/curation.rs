@@ -43,15 +43,16 @@ use std::path::Path;
 use serde::Serialize;
 
 pub use splinter_factory::curate::{
-    accept_routine, compare_decision_models, curation_policy, decide, decision_dataset,
-    decision_models, decision_training, disagreements, examples, grade_by_code, grade_by_person,
-    grades, grading_policy, import_batch, in_project, item_of, labels, plan_batch,
-    plan_decision_training, policy_problems, queue, record_example, released_decision_model,
-    select, BatchKind, BatchPlan, BatchReport, BatchRequest, CalibrateRequest, CurateError,
-    DatasetRequest, DecisionDataset, DecisionModelOutcome, DecisionModelRelease,
-    DecisionReleaseRequest, DecisionTraining, DecisionTrainingRequest, ExampleRequest,
-    ModelComparison, PersonGrade, Queue, QueueEntry, Verdict, DECISION_MODELS_DIR,
-    DECISION_RUNS_DIR, DEFAULT_CONCURRENCY, DEFAULT_VALIDATION_SHARE,
+    accept_routine, calibrations, check_decision, compare_decision_models, curation_policy, decide,
+    decision_dataset, decision_models, decision_training, disagreements, examples, grade_by_code,
+    grade_by_person, grades, grading_policy, import_batch, import_batches, in_project, item_of,
+    labels, plan_batch, plan_decision_training, policy_files, policy_problems,
+    policy_text_problems, preview_batch, queue, record_example, released_decision_model, select,
+    BatchKind, BatchPlan, BatchReport, BatchRequest, CalibrateRequest, CurateError, DatasetRequest,
+    DecisionDataset, DecisionModelOutcome, DecisionModelRelease, DecisionReleaseRequest,
+    DecisionTraining, DecisionTrainingRequest, ExampleRequest, ModelComparison, PersonGrade,
+    PolicyFile, PolicyKind, Queue, QueueEntry, Verdict, DECISION_MODELS_DIR, DECISION_RUNS_DIR,
+    DEFAULT_CONCURRENCY, DEFAULT_VALIDATION_SHARE,
 };
 pub use splinter_factory::curation::calibration::{
     CalibrationRecord, Label, Measured, CALIBRATION_SCHEMA,
@@ -242,4 +243,33 @@ pub fn release_decision_model(
         executor(config),
     )
     .map_err(refused)
+}
+
+/// Starts the batch `request` asks of the project of `config` as `launch`
+/// says: planned (its inputs written), and its run resolved and started,
+/// detached or in this process. What a detached batch commits is stored by
+/// [`import_batches`] (the workbench's Curation view does so as it reads),
+/// or by the same request run again.
+///
+/// # Errors
+/// The batch cannot be planned or resolved; nothing is left to ask; the
+/// run cannot be started.
+pub fn start_batch(
+    config: &Config,
+    request: &BatchRequest,
+    launch: Launch<'_>,
+) -> Result<(BatchPlan, Started), Error> {
+    let project = config.working_dir.as_path();
+    let plan = plan_batch(project, request).map_err(refused)?;
+    if plan.pending.is_empty() {
+        return Err(refused(format!(
+            "every selected trajectory was decided before under the same policy and examples ({})",
+            plan.decided.len()
+        )));
+    }
+    let resolved =
+        crate::factory::resolve_text(config, project, &plan.recipe, &BoundInputs::default())
+            .map_err(refused)?;
+    let started = crate::authoring::start_run(config, &resolved, &plan.run, launch)?;
+    Ok((plan, started))
 }

@@ -594,8 +594,23 @@ impl SdkControl {
                 )?;
                 self.launched(&detached, &[], None)
             }
+            Request::SaveDocument {
+                kind: DocumentKind::CurationBatch(_),
+                text,
+            } => {
+                let jobs = self.splinter.jobs();
+                let detached =
+                    super::curation::batch_start(self.config(), &jobs, self.controller()?, text)?;
+                self.launched(&detached, &[], None)
+            }
             Request::SaveDocument { kind, text } => {
                 super::documents::save(self.config(), kind, text)?
+            }
+            Request::AcceptProposal { proposal } => {
+                Outcome::Done(super::curation::accept(self.config(), proposal)?)
+            }
+            Request::AcceptRoutine { policy } => {
+                Outcome::Done(super::curation::accept_routine(self.config(), policy)?)
             }
             Request::Sentence { text } => super::sentence::route(
                 &self.splinter,

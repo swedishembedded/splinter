@@ -439,6 +439,28 @@ pub fn decide(
     Ok(record)
 }
 
+/// Every problem the policy's checks find with `decision` as a person's
+/// decision on the proposal `id` of `project`; none when it may be
+/// written. Nothing is written.
+///
+/// # Errors
+/// No such proposal; its policy or trial cannot be read.
+pub fn check_decision(
+    project: &Path,
+    id: &Digest,
+    decision: &DecisionReply,
+) -> Result<Vec<String>, CurateError> {
+    let proposals = proposal::read(&file(project, PROPOSALS_FILE))?;
+    let found = proposals
+        .iter()
+        .rev()
+        .find(|p| &p.id == id)
+        .ok_or_else(|| CurateError::one(format!("no proposal {id}")))?;
+    let (policy, _) = curation_policy(project, &found.policy.name)?;
+    let item = item_of(project, &in_project(project, &found.trial))?;
+    Ok(proposal::check(decision, &policy, &item))
+}
+
 /// The decision written through the review and annotation writers.
 fn write_decision(
     project: &Path,

@@ -22,6 +22,8 @@ mod control;
 mod conversation;
 mod corrections;
 mod cross_host;
+mod curation;
+mod curation_control;
 mod datasets;
 mod editor;
 mod filter;

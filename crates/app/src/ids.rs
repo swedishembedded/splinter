@@ -47,11 +47,14 @@ pub enum View {
     Jobs,
     /// One run's datasets: the filtering waterfall and the records.
     Datasets,
+    /// The project's curation: its policies, each curation policy's review
+    /// queue, and the selected proposal beside its trajectory.
+    Curation,
 }
 
 impl View {
     /// Every view, in tab order.
-    pub const ALL: [View; 14] = [
+    pub const ALL: [View; 15] = [
         View::Overview,
         View::Capabilities,
         View::Tasks,
@@ -66,6 +69,7 @@ impl View {
         View::Models,
         View::Jobs,
         View::Datasets,
+        View::Curation,
     ];
 
     /// The key that shows it, as its tab is labelled.
@@ -86,6 +90,7 @@ impl View {
             View::Models => '7',
             View::Jobs => '8',
             View::Datasets => '9',
+            View::Curation => 'u',
         }
     }
 
@@ -107,6 +112,7 @@ impl View {
             View::Models => "Models",
             View::Jobs => "Jobs",
             View::Datasets => "Datasets",
+            View::Curation => "Curation",
         }
     }
 
@@ -128,6 +134,7 @@ impl View {
             View::Models => "models",
             View::Jobs => "jobs",
             View::Datasets => "datasets",
+            View::Curation => "curation",
         }
     }
 
@@ -150,6 +157,7 @@ impl View {
             View::Models => &[Pane::Models],
             View::Jobs => &[Pane::Jobs],
             View::Datasets => &[Pane::Datasets, Pane::Waterfall, Pane::Records],
+            View::Curation => &[Pane::Policies, Pane::Queue, Pane::Curated],
         }
     }
 }
@@ -214,6 +222,13 @@ pub enum Pane {
     Live,
     /// The project's recorded trajectories.
     Trajectories,
+    /// The project's grading and curation policies.
+    Policies,
+    /// The selected curation policy's review queue.
+    Queue,
+    /// The selected proposal beside its trajectory, or the selected
+    /// policy's problems and calibrations.
+    Curated,
 }
 
 impl Pane {
@@ -249,6 +264,9 @@ impl Pane {
             Pane::Attempts => "Running attempts",
             Pane::Live => "Live session",
             Pane::Trajectories => "Trajectories",
+            Pane::Policies => "Policies",
+            Pane::Queue => "Review queue",
+            Pane::Curated => "Proposal",
         }
     }
 }
@@ -298,6 +316,11 @@ pub enum RowId {
     Evidence(usize),
     /// A running attempt: its run and its name in the run.
     Attempt(RunId, String),
+    /// A policy file, by name.
+    Policy(String),
+    /// A trajectory in a curation policy's queue: the policy and the
+    /// trace's hex.
+    Queued(String, String),
     /// A line of a pane that holds text, not objects.
     Line(usize),
 }
@@ -327,6 +350,8 @@ pub enum SplitId {
     Capabilities,
     /// Between the running attempts and the followed session.
     Attempts,
+    /// Between the policies and queue and the selected proposal.
+    Curation,
 }
 
 impl SplitId {
@@ -344,6 +369,7 @@ impl SplitId {
             SplitId::Tasks => 600,
             SplitId::Capabilities => 450,
             SplitId::Attempts => 400,
+            SplitId::Curation => 450,
         }
     }
 }

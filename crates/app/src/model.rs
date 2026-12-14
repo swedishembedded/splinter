@@ -13,6 +13,7 @@
 
 mod attempts;
 mod authoring;
+mod curation;
 mod datasets;
 mod project;
 mod reviews;
@@ -29,6 +30,10 @@ pub use attempts::{AttemptRow, LiveKey, LiveLine, LiveState, LiveView, LiveWho};
 pub use authoring::{
     CapabilityEvidence, CapabilityRow, CollectionRow, EvidenceKind, Inventory, ProposalRow,
     ProposalStanding, TaskAttempt, TaskRow, ValidationMark, MAX_TASK_ATTEMPTS,
+};
+pub use curation::{
+    CalibrationRow, Curation, GradeLine, MeasuredShare, PolicyKind, PolicyRow, ProposalView,
+    ProposedMessage, QueueRow,
 };
 pub use datasets::{
     DatasetSummary, ExcludedTrial, RecordLink, RecordPage, RecordRow, RecordSplit, RecordsAt,
@@ -441,6 +446,8 @@ pub enum Subscription {
     Live(LiveKey),
     /// A page of the project's recorded trajectories.
     Trajectories(TrajectoriesAt),
+    /// The project's curation: its policies and their review queues.
+    Curation,
 }
 
 /// What a reader delivers.
@@ -491,6 +498,8 @@ pub enum Update {
     Live(LiveKey, Result<LiveView, String>),
     /// A page of the project's recorded trajectories.
     Trajectories(TrajectoriesAt, Result<TrajectoryPage, String>),
+    /// The project's curation.
+    Curation(Result<Curation, String>),
 }
 
 /// Everything delivered, by what it was delivered for.
@@ -530,6 +539,8 @@ pub struct Model {
     pub live: BTreeMap<LiveKey, Slot<LiveView>>,
     /// Pages of the project's recorded trajectories.
     pub trajectories: BTreeMap<TrajectoriesAt, Slot<TrajectoryPage>>,
+    /// The project's curation.
+    pub curation: Slot<Curation>,
 }
 
 impl Model {
@@ -612,6 +623,9 @@ impl Model {
             Update::Trajectories(at, result) => {
                 let slot = self.trajectories.remove(&at).unwrap_or_default();
                 self.trajectories.insert(at, slot.after(result));
+            }
+            Update::Curation(result) => {
+                self.curation = std::mem::take(&mut self.curation).after(result);
             }
         }
     }

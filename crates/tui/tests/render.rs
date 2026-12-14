@@ -28,6 +28,9 @@ use splinter_app::read::{ProjectSource, RunDirectories};
 use splinter_app::{reduce, Event, Model, State, Update};
 use splinter_tui::{glyphs, render, HitMap};
 
+#[path = "render/curation.rs"]
+mod curation;
+
 /// The demo project, read whole into a model once.
 fn model() -> &'static Model {
     static MODEL: OnceLock<Model> = OnceLock::new();
@@ -113,6 +116,7 @@ fn model() -> &'static Model {
             every.clone(),
             source.trajectories(&every),
         ));
+        model.apply(Update::Curation(Ok(curation::of(&model))));
         model.apply(Update::Runs(Ok(runs)));
         model
     })
@@ -355,7 +359,7 @@ fn a_conversation_draws_steps_as_rows_and_tool_calls_folded_until_opened() {
 
 #[test]
 fn the_help_screen_lists_the_bindings_and_a_menu_says_why_an_action_is_disabled() {
-    let mut s = Screen::new(100, 66);
+    let mut s = Screen::new(100, 72);
     s.keys(&[Key::ch('?')]);
     let text = s.text();
     assert!(
@@ -702,13 +706,15 @@ fn screenshots_of_the_demo_are_written_as_html_pages() {
 
 /// The views the workbench guide shows, each with the keys that reach it:
 /// the runs list, the tasks, every recorded trajectory, the finished run's
-/// release among its models and its dataset's records.
-const GUIDE_SCREENS: [(&str, &[Key]); 5] = [
+/// release among its models and its dataset's records, and a curation
+/// policy's review queue.
+const GUIDE_SCREENS: [(&str, &[Key]); 6] = [
     ("runs", &[Key::ch('1')]),
     ("tasks", &[Key::ch('t'), Key::ch('j'), Key::ch('j')]),
     ("trajectories", &[Key::ch('y')]),
     ("models", &[Key::ch('G'), Key::ch('7'), Key::ch('j')]),
     ("datasets", &[Key::ch('G'), Key::ch('9')]),
+    ("curation", &[Key::ch('u'), Key::ch('l')]),
 ];
 
 /// The workbench guide, which shows the demo's views as drawn.

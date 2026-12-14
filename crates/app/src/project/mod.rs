@@ -14,6 +14,7 @@ pub mod attempts;
 pub mod capabilities;
 pub mod cells;
 pub mod conversation;
+pub mod curation;
 pub mod datasets;
 pub mod next;
 pub mod tables;
@@ -532,6 +533,9 @@ pub fn row_ids(state: &State, model: &Model, pane: Pane) -> Vec<RowId> {
         ),
         Pane::Attempts => tables::ids(&attempts::ATTEMPTS, attempts::attempts(model), &ps),
         Pane::Live => tables::ids(&attempts::LIVE, attempts::lines(state, model), &ps),
+        Pane::Policies => tables::ids(&curation::POLICIES, curation::policies(model), &ps),
+        Pane::Queue => tables::ids(&curation::QUEUE, curation::queue(state, model), &ps),
+        Pane::Curated => tables::ids(&curation::CURATED, &curation::curated(state, model), &ps),
     }
 }
 
@@ -567,6 +571,11 @@ pub fn row_text(model: &Model, state: &State, row: &RowId) -> String {
             row,
         ),
         RowId::Attempt(..) => tables::text_of(&attempts::ATTEMPTS, attempts::attempts(model), row),
+        RowId::Policy(_) => tables::text_of(&curation::POLICIES, curation::policies(model), row),
+        RowId::Queued(..) => tables::text_of(&curation::QUEUE, curation::queue(state, model), row),
+        RowId::Line(_) if state.focus == Pane::Curated => {
+            tables::text_of(&curation::CURATED, &curation::curated(state, model), row)
+        }
         RowId::Evidence(_) => tables::text_of(
             &capabilities::EVIDENCE,
             &capabilities::evidence(state, model),

@@ -56,7 +56,7 @@ pub enum Command {
 }
 
 /// What every command is called, for the error that lists them.
-const NAMES: &str = "q, quit, help, new, task, config, view NAME, a view's name, sort COLUMN [asc|desc], filter [EXPR], search TEXT, save NAME, saved [NAME], compute, loop DIR, study STUDY DIR, probe RUN, steer TEXT, correct TEACHER INSTRUCTION SCHEMA, back, forward, raw, axis";
+const NAMES: &str = "q, quit, help, new, task, config, view NAME, a view's name, sort COLUMN [asc|desc], filter [EXPR], search TEXT, save NAME, saved [NAME], compute, loop DIR, study STUDY DIR, probe RUN, accept-routine, batch, steer TEXT, correct TEACHER INSTRUCTION SCHEMA, back, forward, raw, axis";
 
 /// `line` (without the `:`) as a command.
 ///
@@ -79,6 +79,8 @@ pub fn parse(line: &str) -> Result<Command, String> {
         "config" => Command::Run(Cmd::ProjectConfig),
         "task" => Command::Run(Cmd::NewTask),
         "import" => Command::Run(Cmd::ImportTasks),
+        "accept-routine" => Command::Run(Cmd::AcceptRoutine),
+        "batch" => Command::Run(Cmd::CurationBatch),
         "back" => Command::Run(Cmd::Back),
         "forward" => Command::Run(Cmd::Forward),
         "raw" => Command::Run(Cmd::CycleRaw),

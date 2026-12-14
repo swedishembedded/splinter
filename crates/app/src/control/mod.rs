@@ -18,6 +18,7 @@
 //! the workbench never stops work. The reducer only emits requests; the
 //! event loop performs them off its thread and hands each [`Outcome`] back.
 
+mod curation;
 mod derived;
 mod documents;
 mod proposals;
@@ -211,6 +212,18 @@ pub enum Request {
         /// Its text.
         text: String,
     },
+    /// A curation proposal accepted as it stands (`splinter curation
+    /// accept`): written through the review and annotation files.
+    AcceptProposal {
+        /// The proposal's identity.
+        proposal: String,
+    },
+    /// Every proposal of a curation policy no person must review, accepted
+    /// (`splinter curation accept --routine`).
+    AcceptRoutine {
+        /// The curation policy.
+        policy: String,
+    },
     /// A decision appended to the project's review file.
     Review {
         /// The run it concerns.
@@ -248,6 +261,10 @@ impl Request {
             Request::Export { run, out } => format!("exporting {} to {out}", run.0),
             Request::Retry => "retrying the failed jobs".into(),
             Request::Review { target, .. } => format!("recording a decision on {target}"),
+            Request::AcceptProposal { .. } => "accepting the proposal".into(),
+            Request::AcceptRoutine { policy } => {
+                format!("accepting the routine proposals of {policy}")
+            }
             Request::Exclude { trial, .. } => format!("excluding {}", trial.label()),
             Request::Compare { runs } => format!("comparing {} runs", runs.len()),
             Request::SaveView(view) => format!("saving the view {}", view.name),

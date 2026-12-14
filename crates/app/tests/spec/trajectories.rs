@@ -23,7 +23,7 @@ use splinter_app::Subscription;
 
 use crate::fixture::{self, Session, ENTER};
 
-fn row(task: &str, refinement: &str) -> TrajectoryRow {
+pub(crate) fn row(task: &str, refinement: &str) -> TrajectoryRow {
     TrajectoryRow {
         key: fixture::key(task, 0),
         slot: format!("{}/{task}/0", fixture::STAGE),
@@ -41,7 +41,12 @@ fn row(task: &str, refinement: &str) -> TrajectoryRow {
     }
 }
 
-fn delivered(model: &mut Model, at: TrajectoriesAt, rows: Vec<TrajectoryRow>, total: u64) {
+pub(crate) fn delivered(
+    model: &mut Model,
+    at: TrajectoriesAt,
+    rows: Vec<TrajectoryRow>,
+    total: u64,
+) {
     let offset = at.offset;
     model.trajectories.insert(
         at,

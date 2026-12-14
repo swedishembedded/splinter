@@ -154,3 +154,15 @@ pub fn calibrate(
     calibration::append(&file(project, CALIBRATIONS_FILE), &record)?;
     Ok(record)
 }
+
+/// Every calibration of the curation policy named `policy` in `project`,
+/// in the order made.
+///
+/// # Errors
+/// The calibration file holds a line that is not a calibration.
+pub fn calibrations(project: &Path, policy: &str) -> Result<Vec<CalibrationRecord>, CurateError> {
+    Ok(calibration::read(&file(project, CALIBRATIONS_FILE))?
+        .into_iter()
+        .filter(|c| c.policy.name == policy)
+        .collect())
+}

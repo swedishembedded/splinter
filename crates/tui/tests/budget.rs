@@ -10,7 +10,8 @@
 //! a synthetic project far larger than a screen (hundreds of runs, a stage
 //! of tens of thousands of trials, a conversation of thousands of steps, a
 //! training stage of a hundred thousand steps, thousands of findings, ten
-//! thousand tasks with the most attempts one keeps), every
+//! thousand tasks with the most attempts one keeps, a review queue of ten
+//! thousand proposals), every
 //! view is reduced and drawn within a budget a person does not notice; the
 //! median of several frames is held to it, so one slow frame on a shared
 //! machine does not decide. Timing holds only in the release profile.
@@ -25,9 +26,10 @@ use splinter_app::history::Sample;
 use splinter_app::ids::View;
 use splinter_app::input::Key;
 use splinter_app::model::{
-    Conversation, CurveSource, Evidence, Finding, Inventory, Origin, Overview, ReadSource, Role,
-    RunId, RunProgress, RunStatus, RunSummary, Series, Severity, Stage, StageCounts, StageState,
-    Step, TaskAttempt, TaskRow, TrainingCurves, TrialKey, TrialRow, Verdict, MAX_TASK_ATTEMPTS,
+    Conversation, Curation, CurveSource, Evidence, Finding, Inventory, Origin, Overview,
+    PolicyKind, PolicyRow, ProposalView, ProposedMessage, QueueRow, ReadSource, Role, RunId,
+    RunProgress, RunStatus, RunSummary, Series, Severity, Stage, StageCounts, StageState, Step,
+    TaskAttempt, TaskRow, TrainingCurves, TrialKey, TrialRow, Verdict, MAX_TASK_ATTEMPTS,
 };
 use splinter_app::value::{Reading, Slot};
 use splinter_app::{reduce, Event, Model, State};
@@ -41,6 +43,7 @@ const STEPS: usize = 4_000;
 const TRAINING_STEPS: u64 = 100_000;
 const FINDINGS: usize = 4_000;
 const TASKS: usize = 10_000;
+const QUEUED: usize = 10_000;
 
 fn run(i: usize) -> RunId {
     RunId(format!("runs/r{i:04}"))
@@ -226,7 +229,62 @@ fn model() -> Model {
         tasks,
         ..Inventory::default()
     });
+    model.curation = Slot::Ready(curation(&first));
     model
+}
+
+/// A curation policy whose queue holds [`QUEUED`] proposals.
+fn curation(run: &RunId) -> Curation {
+    let queued = (0..QUEUED)
+        .map(|i| QueueRow {
+            policy: "vim-sft".into(),
+            trace: format!("{i:064x}"),
+            trial: TrialKey {
+                run: run.clone(),
+                stage: "local".into(),
+                task: format!("train/{i:05}"),
+                slot: 0,
+                attempt: 0,
+            },
+            slot: format!("local/train/{i:05}/0"),
+            group: "needs-person".into(),
+            person: None,
+            proposal: Some(ProposalView {
+                id: format!("{i:064x}"),
+                admission: Some("approve".into()),
+                objectives: vec!["sft".into()],
+                reason: "the verifier passed it".into(),
+                needs_person: false,
+                binding: "brain:Qwen/Qwen3-4B".into(),
+                problems: Vec::new(),
+                messages: vec![ProposedMessage {
+                    step: 2,
+                    disposition: "context-only".into(),
+                    reason: "unused".into(),
+                }],
+                decision: String::new(),
+            }),
+            routing: vec!["its model is not calibrated well enough".into()],
+            grades: Vec::new(),
+        })
+        .collect();
+    Curation {
+        policies: vec![PolicyRow {
+            name: "vim-sft".into(),
+            file: "policies/vim-sft.yaml".into(),
+            kind: PolicyKind::Curation,
+            version: Some(1),
+            problems: Vec::new(),
+            counts: [("needs-person".to_owned(), QUEUED)].into_iter().collect(),
+            routine: 0,
+            calibrations: Vec::new(),
+            released: None,
+            disagreements: Vec::new(),
+        }],
+        queues: [("vim-sft".to_owned(), queued)].into_iter().collect(),
+        imported: 0,
+        problems: Vec::new(),
+    }
 }
 
 /// The median cost of `frames` frames, each one key reduced and the screen
@@ -292,6 +350,7 @@ fn every_view_of_a_large_project_draws_within_its_budget() {
         (View::Conversation, Key::ch('3')),
         (View::Training, Key::ch('5')),
         (View::Trajectories, Key::ch('y')),
+        (View::Curation, Key::ch('u')),
     ] {
         reduce(
             &mut state,
@@ -302,6 +361,9 @@ fn every_view_of_a_large_project_draws_within_its_budget() {
         );
         if view == View::Conversation {
             state.location.trial = model.conversations.keys().next().cloned();
+        }
+        if view == View::Curation {
+            state.focus = splinter_app::ids::Pane::Queue;
         }
         assert_eq!(state.view(), view);
         for (what, key) in [("moving down", Key::ch('j')), ("paging", Key::ctrl('f'))] {

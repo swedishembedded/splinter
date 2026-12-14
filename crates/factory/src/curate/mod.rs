@@ -43,13 +43,15 @@ mod decision_model;
 mod grade;
 mod review;
 
-use std::path::Path;
+use std::path::{Path, PathBuf};
+
+use serde::Serialize;
 
 pub use batch::{
-    import_batch, plan_batch, run_batch, BatchKind, BatchPlan, BatchReport, BatchRequest,
-    DEFAULT_CONCURRENCY,
+    import_batch, import_batches, plan_batch, preview_batch, run_batch, BatchKind, BatchPlan,
+    BatchReport, BatchRequest, DEFAULT_CONCURRENCY,
 };
-pub use calibrate::{calibrate, labels, CalibrateRequest};
+pub use calibrate::{calibrate, calibrations, labels, CalibrateRequest};
 pub use dataset::{
     compare_decision_models, decision_dataset, DatasetRequest, DecisionDataset, ModelComparison,
     DEFAULT_VALIDATION_SHARE,
@@ -62,8 +64,8 @@ pub use decision_model::{
 };
 pub use grade::{disagreements, grade_by_code, grade_by_person, grades, PersonGrade};
 pub use review::{
-    accept_routine, decide, examples, queue, record_example, ExampleRequest, Queue, QueueEntry,
-    Verdict,
+    accept_routine, check_decision, decide, examples, queue, record_example, ExampleRequest, Queue,
+    QueueEntry, Verdict,
 };
 
 use crate::curation::grading::GradingPolicy;
@@ -214,22 +216,101 @@ pub fn grading_policy(project: &Path, name: &str) -> Result<(GradingPolicy, Stri
 /// # Errors
 /// It cannot be read, is not YAML, or names neither schema.
 pub fn policy_problems(path: &Path) -> Result<Vec<String>, CurateError> {
+    let text = read_text(path)?;
+    policy_text_problems(&text)
+        .map_err(|why| CurateError::one(format!("{}: {why}", path.display())))
+}
+
+/// What a policy text (YAML) is: a grading or a curation policy.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum PolicyKind {
+    /// `splinter.grading-policy/v1`.
+    Grading,
+    /// `splinter.curation-policy/v1`.
+    Curation,
+}
+
+/// What the policy text `text` is, and every problem of it; none when it
+/// is valid.
+///
+/// # Errors
+/// It is not YAML, or names neither schema.
+pub fn policy_text_problems(text: &str) -> Result<Vec<String>, String> {
+    policy_text(text).map(|(_, problems)| problems)
+}
+
+fn policy_text(text: &str) -> Result<(PolicyKind, Vec<String>), String> {
     use crate::curation::grading::GRADING_POLICY_SCHEMA;
     use crate::curation::policy::CURATION_POLICY_SCHEMA;
-    let text = read_text(path)?;
-    let doc: serde_yaml::Value = serde_yaml::from_str(&text)
-        .map_err(|e| CurateError::one(format!("{}: {e}", path.display())))?;
-    Ok(
-        match doc.get("schema").and_then(serde_yaml::Value::as_str) {
-            Some(GRADING_POLICY_SCHEMA) => GradingPolicy::parse(&text).err().unwrap_or_default(),
-            Some(CURATION_POLICY_SCHEMA) => CurationPolicy::parse(&text).err().unwrap_or_default(),
-            other => {
-                return Err(CurateError::one(format!(
-                    "{}: schema {} is neither {GRADING_POLICY_SCHEMA} nor {CURATION_POLICY_SCHEMA}",
-                    path.display(),
-                    other.unwrap_or("(none)")
-                )))
+    let doc: serde_yaml::Value = serde_yaml::from_str(text).map_err(|e| e.to_string())?;
+    match doc.get("schema").and_then(serde_yaml::Value::as_str) {
+        Some(GRADING_POLICY_SCHEMA) => Ok((
+            PolicyKind::Grading,
+            GradingPolicy::parse(text).err().unwrap_or_default(),
+        )),
+        Some(CURATION_POLICY_SCHEMA) => Ok((
+            PolicyKind::Curation,
+            CurationPolicy::parse(text).err().unwrap_or_default(),
+        )),
+        other => Err(format!(
+            "schema {} is neither {GRADING_POLICY_SCHEMA} nor {CURATION_POLICY_SCHEMA}",
+            other.unwrap_or("(none)")
+        )),
+    }
+}
+
+/// A policy file of a project, as the workbench lists it.
+#[derive(Clone, Debug, PartialEq, Serialize)]
+pub struct PolicyFile {
+    /// Its name: the file's stem.
+    pub name: String,
+    /// The file, relative to the project.
+    pub file: PathBuf,
+    /// What it is, when it reads as either policy.
+    pub kind: Option<PolicyKind>,
+    /// Its version, when it states one.
+    pub version: Option<u64>,
+    /// Every problem; none when it is valid.
+    pub problems: Vec<String>,
+}
+
+/// Every policy file of `project` (`policies/*.yaml`), by name.
+#[must_use]
+pub fn policy_files(project: &Path) -> Vec<PolicyFile> {
+    let dir = project.join(crate::curation::POLICIES_DIR);
+    let mut found: Vec<PolicyFile> = std::fs::read_dir(&dir)
+        .into_iter()
+        .flatten()
+        .flatten()
+        .map(|e| e.path())
+        .filter(|p| p.is_file() && p.extension().is_some_and(|e| e == "yaml" || e == "yml"))
+        .map(|path| {
+            let name = path
+                .file_stem()
+                .map_or_else(String::new, |s| s.to_string_lossy().into_owned());
+            let file = path.strip_prefix(project).unwrap_or(&path).to_path_buf();
+            let (kind, version, problems) = match std::fs::read_to_string(&path) {
+                Err(e) => (None, None, vec![e.to_string()]),
+                Ok(text) => {
+                    let version = serde_yaml::from_str::<serde_yaml::Value>(&text)
+                        .ok()
+                        .and_then(|d| d.get("version").and_then(serde_yaml::Value::as_u64));
+                    match policy_text(&text) {
+                        Ok((kind, problems)) => (Some(kind), version, problems),
+                        Err(why) => (None, version, vec![why]),
+                    }
+                }
+            };
+            PolicyFile {
+                name,
+                file,
+                kind,
+                version,
+                problems,
             }
-        },
-    )
+        })
+        .collect();
+    found.sort_by(|a, b| a.name.cmp(&b.name));
+    found
 }

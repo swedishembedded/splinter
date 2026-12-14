@@ -83,6 +83,12 @@ pub enum Cmd {
     /// Attempts: type a correction for the selected running attempt
     /// (the command line, opened on `steer `).
     Steer,
+    /// Curation: accept the selected proposal as it stands.
+    Accept,
+    /// Curation: accept every proposal of the policy no person must review.
+    AcceptRoutine,
+    /// Curation: run a batch of proposals or grades from a form.
+    CurationBatch,
     /// Runs: mark or unmark the selected run for a comparison.
     Mark,
     /// Compare the marked runs.
@@ -246,6 +252,12 @@ pub const BINDINGS: &[Binding] = &[
         "Views",
         "Datasets of the run: the filtering waterfall and the records",
     ),
+    b(
+        &[Key::ch('u')],
+        Cmd::View(View::Curation),
+        "Views",
+        "Curation: the policies, each one's review queue, a proposal beside its trajectory",
+    ),
     b(&[Key::ch('j')], Cmd::Down, "Move", "Down"),
     b(&[p(KeyCode::Down)], Cmd::Down, "Move", "Down"),
     b(&[Key::ch('k')], Cmd::Up, "Move", "Up"),
@@ -354,7 +366,7 @@ pub const BINDINGS: &[Binding] = &[
         &[Key::ch('c')],
         Cmd::Mark,
         "Act",
-        "Mark or unmark the run (to compare), the trial (to correct) or the task",
+        "Mark or unmark the run (to compare), the trial (to correct or curate) or the task",
     ),
     b(
         &[Key::ch('C')],
@@ -404,6 +416,24 @@ pub const BINDINGS: &[Binding] = &[
         Cmd::Steer,
         "Act",
         "Correct the selected running attempt: one line that steers its turn (:steer TEXT, splinter attempts correct)",
+    ),
+    b(
+        &[Key::ch('K')],
+        Cmd::Accept,
+        "Act",
+        "Curation: accept the selected proposal as it stands (splinter curation accept)",
+    ),
+    b(
+        &[Key::ch('Y')],
+        Cmd::AcceptRoutine,
+        "Act",
+        "Curation: accept every proposal no person must review (:accept-routine)",
+    ),
+    b(
+        &[Key::ch('B')],
+        Cmd::CurationBatch,
+        "Act",
+        "Curation: a batch of proposals or grades over the marked trials, else the stage, detached (:batch)",
     ),
     b(
         &[Key::ch('p')],

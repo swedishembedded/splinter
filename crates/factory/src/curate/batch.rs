@@ -120,6 +120,19 @@ pub struct BatchReport {
 /// The policy, a trial or a record cannot be read; the selection is empty;
 /// the concurrency is 0; the inputs cannot be written.
 pub fn plan_batch(project: &Path, request: &BatchRequest) -> Result<BatchPlan, CurateError> {
+    plan(project, request, true)
+}
+
+/// The batch `request` asks of `project` as [`plan_batch`] plans it, with
+/// nothing written: what a form shows before the batch starts.
+///
+/// # Errors
+/// As [`plan_batch`], but for writing.
+pub fn preview_batch(project: &Path, request: &BatchRequest) -> Result<BatchPlan, CurateError> {
+    plan(project, request, false)
+}
+
+fn plan(project: &Path, request: &BatchRequest, write: bool) -> Result<BatchPlan, CurateError> {
     if request.selection.is_empty() {
         return Err(CurateError::one("a batch selects at least one trajectory"));
     }
@@ -193,7 +206,9 @@ pub fn plan_batch(project: &Path, request: &BatchRequest) -> Result<BatchPlan, C
     let recipe = if pending.is_empty() {
         String::new()
     } else {
-        write_inputs(project, &inputs, &policy_text, &shown, &pending)?;
+        if write {
+            write_inputs(project, &inputs, &policy_text, &shown, &pending)?;
+        }
         batch_recipe(request, &role, &inputs)
     };
     Ok(BatchPlan {
@@ -411,6 +426,31 @@ pub fn import_batch(project: &Path, run: &Path, kind: BatchKind) -> Result<usize
                     stored += 1;
                 }
             }
+        }
+    }
+    Ok(stored)
+}
+
+/// Appends what every batch run under the project's `runs/curation/`
+/// committed and the project does not hold yet (a batch started detached,
+/// finished or still running); how many records were added.
+///
+/// # Errors
+/// As [`import_batch`].
+pub fn import_batches(project: &Path) -> Result<usize, CurateError> {
+    let Ok(entries) = std::fs::read_dir(project.join(BATCH_RUNS_DIR)) else {
+        return Ok(0);
+    };
+    let mut runs: Vec<PathBuf> = entries
+        .flatten()
+        .map(|e| e.path())
+        .filter(|p| p.join("_items").is_dir())
+        .collect();
+    runs.sort();
+    let mut stored = 0;
+    for run in runs {
+        for kind in [BatchKind::Propose, BatchKind::Grade] {
+            stored += import_batch(project, &run, kind)?;
         }
     }
     Ok(stored)

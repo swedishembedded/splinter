@@ -150,6 +150,7 @@ fn refresh(sub: &Subscription) -> Duration {
         | Subscription::Inventory
         | Subscription::Capabilities
         | Subscription::Trajectories(_) => PROJECT_REFRESH,
+        Subscription::Curation => PROJECT_REFRESH,
         // A followed session is shown as it goes.
         Subscription::Live(_) => LIVE_REFRESH,
         _ => REFRESH,
@@ -219,6 +220,7 @@ fn read(
             }
             Subscription::Attempts => Update::Attempts(source.attempts()),
             Subscription::Live(key) => Update::Live(key.clone(), source.live(key)),
+            Subscription::Curation => Update::Curation(source.curation()),
             Subscription::Conversation(_) => return,
         };
         if last.as_ref() != Some(&update) {

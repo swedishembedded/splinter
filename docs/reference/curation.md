@@ -9,7 +9,9 @@ verdict) and trajectory grading (how good its actions were). A decision model pr
 the model was measured, on trajectories it was not built from, to decide as well as the policy requires.
 
 Everything here is a `splinter curation` verb (`--json`, `--yaml` or text) over `splinter_sdk::curation`, which the
-workbench calls too. Every record is appended to a file under `curation/` in the project and never rewritten; the
+workbench's Curation view (`u`, [the terminal workbench](../guides/workbench.md#curation)) calls too: the review queue,
+a proposal beside its trajectory, verdicts, a person's grade, policies edited beside their YAML, calibrations and batches
+started as detached jobs. Every record is appended to a file under `curation/` in the project and never rewritten; the
 recorded trajectories and their runs are never changed. A trajectory is named as `splinter query trial` names it: its
 run, attempt stage and slot.
 
@@ -129,7 +131,9 @@ A batch is a factory run with one `curation.propose` item per trajectory (`curat
 once as `--concurrency` allows, each committed as it completes. Its inputs are kept under `curation/batches/ID/` and its
 run under `runs/curation/ID/` (`--out` names another). A trajectory already decided under the same policy, examples and
 input is not asked again. A batch that stops (the model server goes away, the process is stopped) has stored what it
-committed; run the same command again and it continues, asking about no trajectory twice.
+committed; run the same command again and it continues, asking about no trajectory twice. A batch the workbench starts
+runs as a detached job; what it has committed is stored when the project's curation is next read
+(`splinter_sdk::curation::import_batches`).
 
 ## Calibration
 

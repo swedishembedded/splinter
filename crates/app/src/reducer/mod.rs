@@ -20,6 +20,7 @@ mod attempts;
 mod capabilities;
 mod commands;
 mod control;
+mod curation;
 mod document;
 mod form;
 mod keys;
@@ -102,6 +103,13 @@ pub fn subscriptions(state: &State, model: &Model) -> BTreeSet<Subscription> {
         }
         View::Capabilities => {
             wanted.insert(Subscription::Capabilities);
+        }
+        // The selected proposal is shown beside its trajectory.
+        View::Curation => {
+            wanted.insert(Subscription::Curation);
+            if let Some(entry) = crate::project::curation::selected_entry(state, model) {
+                wanted.insert(Subscription::Conversation(entry.trial.clone()));
+            }
         }
         // The selected running attempt is followed live while it is shown.
         View::Attempts => {

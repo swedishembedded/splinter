@@ -10,14 +10,14 @@
 //!
 //! [`RunDirectories`] reads run directories through the SDK (a run's status,
 //! its manifest and fork record, an attempt stage's trials, a trial's
-//! trajectory, the event trail). Every path it opens is resolved inside a
-//! run the project lists, every string it returns is sanitised, and every
-//! file it reads whole is bounded. A paged query interface replaces it by
-//! implementing the same trait.
+//! trajectory, the event trail, the curation records). Every path it opens
+//! is resolved inside a run the project lists, every string it returns is
+//! sanitised, and every file it reads whole is bounded.
 
 mod arms;
 mod attempts;
 mod capabilities;
+mod curation;
 mod datasets;
 mod events;
 mod inventory;
@@ -36,6 +36,7 @@ use stages::{named, recipe_name, stage_list};
 use trials::trial_row;
 
 pub use attempts::FOLLOWED_LIVE;
+pub use curation::CurationSource;
 pub use datasets::{MAX_EXCLUDED, MAX_SEARCHED, RECORD_PAGE};
 pub use project::{
     job_row, stored_release, verdict, ProjectServices, SdkServices, RELEASE_LINEAGE_DEPTH,
@@ -69,8 +70,7 @@ use crate::value::Reading;
 
 /// The largest trajectory read.
 pub const MAX_TRAJECTORY_BYTES: u64 = 64 * 1024 * 1024;
-/// How many training stages are followed at once; the one looked at least
-/// recently is let go first.
+/// Training stages followed at once; the least recently looked at goes first.
 const FOLLOWED: usize = 8;
 
 /// Part of a conversation.
@@ -83,7 +83,7 @@ pub struct ConversationPage {
 }
 
 /// Where the workbench's data comes from.
-pub trait ProjectSource: Send + Sync {
+pub trait ProjectSource: CurationSource + Send + Sync {
     /// The project's runs.
     ///
     /// # Errors

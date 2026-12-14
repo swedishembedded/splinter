@@ -574,3 +574,35 @@ fn grades_are_kept_apart_append_only_by_policy_version_and_a_person_disagreement
     assert_eq!(found.len(), 1);
     assert_eq!((found[0].person, found[0].graded), (1.0, 4.0));
 }
+
+#[test]
+fn a_batch_run_started_elsewhere_is_stored_once_and_a_preview_writes_nothing() {
+    let p = project(4);
+    let request = p.batch(1..=4);
+    let preview = curate::preview_batch(p.root(), &request).unwrap();
+    assert_eq!(preview.pending.len(), 4);
+    assert!(
+        !p.root().join(&preview.inputs).exists(),
+        "a preview writes no inputs"
+    );
+    // The batch's run carried out by itself, as a detached job does.
+    let plan = curate::plan_batch(p.root(), &request).unwrap();
+    let resolved = (p.resolve())(p.root(), &plan.recipe).unwrap();
+    (p.execute())(&resolved, &plan.run).unwrap();
+    assert_eq!(
+        curate::queue(p.root(), "vim-sft", &[])
+            .unwrap()
+            .entries
+            .len(),
+        0
+    );
+    assert_eq!(curate::import_batches(p.root()).unwrap(), 4);
+    assert_eq!(curate::import_batches(p.root()).unwrap(), 0, "stored once");
+    assert_eq!(
+        curate::queue(p.root(), "vim-sft", &[])
+            .unwrap()
+            .entries
+            .len(),
+        4
+    );
+}

@@ -59,6 +59,7 @@ listed disabled, with why and the command that performs it.
 | `7` | Models | the run's candidates (the step selected, the steps run, the passes over the data, the validation loss beside the base's) and releases (what was promoted and why), then the state root's stored releases (`stored`: when, from which candidate, under which aliases); below, the chain each came from: the training, the dataset and the attempt stages it drew records from, or for a stored release the lineage `splinter release list --lineage` walks |
 | `8` | Jobs | the state root's jobs (`splinter jobs list`): state, attempts, launcher, last change and command; below, the selected job's launch, exit and what happened |
 | `9` | Datasets | the run's datasets (objective, records, excluded); below, the selected one's filtering waterfall, each exclusion reason unfolding into the trials it excluded, and its records by page with the task, pass and supervised messages each came from |
+| `u` | Curation | the project's grading and curation policies (`policies/NAME.yaml`), each valid or with its problems and a curation policy's calibration; beside them the selected curation policy's review queue (needs a person, conflicting, unreviewed, needs replay, approved, rejected, the counts in its title); below, the selected proposal beside its trajectory, or the selected policy's problems, calibrations and released decision model |
 
 The header names every view; when the terminal is too narrow for every
 title and for where the person is, the views not shown are named by their
@@ -76,13 +77,14 @@ the status bar come from the same table the keys are read through.
 The demo project (`splinter tui --demo`) in a terminal of 100 by 30: the
 runs and the selected run's stages, its tasks with one task's attempts across
 the runs, the finished run's release among its
-models with what it was trained from, and its dataset's waterfall and
-records (`~` marks a cut-off cell). A test redraws these from the demo and
-fails when a view changes.
+models with what it was trained from, its dataset's waterfall and
+records (`~` marks a cut-off cell), and a curation policy's review queue
+with a proposal beside its trajectory. A test redraws these from the demo
+and fails when a view changes.
 
 <!-- screen: runs -->
 ```text
- splinter │ 0 │ a │ t │ A │ y │ 1 Runs │ 2 │ 3 │ 4 │ 5 │ 6 │ 7 │ 8 │ 9  run runs/fork-r16 (from fi~
+ splinter │ 0 │ a │ t │ A │ y │ 1 Runs │ 2 │ 3 │ 4 │ 5 │ 6 │ 7 │ 8 │ 9 │ u  run runs/fork-r16 (fro~
 ┌ Runs (4) ─────────────────────────────────┐┌ Stages of runs/fork-r16 ────────────────────────────┐
 │run               state      stages  failed││  tasks                    done     forked from runs~│
 │runs/fork-r16     finished   10/10   0     ││  local *                  done     forked from runs~│
@@ -116,7 +118,7 @@ fails when a view changes.
 
 <!-- screen: tasks -->
 ```text
- splinter │ 0 │ a │ t Tasks │ A │ y │ 1 │ 2 │ 3 │ 4 │ 5 │ 6 │ 7 │ 8 │ 9  run runs/fork-r16 (from f~
+ splinter │ 0 │ a │ t Tasks │ A │ y │ 1 │ 2 │ 3 │ 4 │ 5 │ 6 │ 7 │ 8 │ 9 │ u  run runs/fork-r16 (fr~
 ┌ Tasks (5) ───────────────────────────────────────────────────────────────────────────────────────┐
 │task                                 family     split  collection revision     valid tries  passed│
 │eval/001-held                        editing    eval   vim        146edc9ccc0a none  16     10    │
@@ -150,7 +152,7 @@ fails when a view changes.
 
 <!-- screen: trajectories -->
 ```text
- splinter │ 0 │ a │ t │ A │ y Trajectories │ 1 │ 2 │ 3 │ 4 │ 5 │ 6 │ 7 │ 8 │ 9  run runs/fork-r16 ~
+ splinter │ 0 │ a │ t │ A │ y Trajectories │ 1 │ 2 │ 3 │ 4 │ 5 │ 6 │ 7 │ 8 │ 9 │ u  run runs/fork-~
 ┌ Trajectories (32) 1-32 of 32; Enter opens, ] and [ page, f filters by KEY=VALUE ─────────────────┐
 │trial              run          verified   refinement review     dataset    model          interv.│
 │train/001-first#0~ runs/fork-r~ passed     original   unreviewed sft        brain:Qwen/Qw~ ?      │
@@ -184,7 +186,7 @@ fails when a view changes.
 
 <!-- screen: models -->
 ```text
- splinter │ 0 │ a │ t │ A │ y │ 1 │ 2 │ 3 │ 4 │ 5 │ 6 │ 7 Models │ 8 │ 9  run runs/vim (from files)
+ splinter │ 0 │ a │ t │ A │ y │ 1 │ 2 │ 3 │ 4 │ 5 │ 6 │ 7 Models │ 8 │ 9 │ u  run runs/vim (from f~
 ┌ Candidates and releases of runs/vim (2) ─────────────────────────────────────────────────────────┐
 │gen kind      stage            summary                                                            │
 │1   candidate lora-r8          step 30 selected, 40 of 40 steps, 6.00 epochs at the selected step~│
@@ -218,7 +220,7 @@ fails when a view changes.
 
 <!-- screen: datasets -->
 ```text
- splinter │ 0 │ a │ t │ A │ y │ 1 │ 2 │ 3 │ 4 │ 5 │ 6 │ 7 │ 8 │ 9 Datasets  run runs/vim (from fil~
+ splinter │ 0 │ a │ t │ A │ y │ 1 │ 2 │ 3 │ 4 │ 5 │ 6 │ 7 │ 8 │ 9 Datasets │ u  run runs/vim (from~
 ┌ Datasets of runs/vim (1) ────────────────────────────────────────────────────────────────────────┐
 │dataset                                   objective  train   valid   excluded target              │
 │sft                                       sft        5       0       6        brain:Qwen/Qwen3-4B │
@@ -247,6 +249,40 @@ fails when a view changes.
 │                                      ││                                                          │
 │                                      ││                                                          │
 └──────────────────────────────────────┘└──────────────────────────────────────────────────────────┘
+ NORMAL                 Enter open  C-o back  m menu  + new run  / search  f filter  ? help  q quit
+```
+
+<!-- screen: curation -->
+```text
+ splinter │ 0 │ a │ t │ A │ y │ 1 │ 2 │ 3 │ 4 │ 5 │ 6 │ 7 │ 8 │ 9 │ u Curation  run runs/fork-r16 ~
+┌ Policies (2) ─────────────────┐┌ Review queue of vim-sft (2) needs-person 2 ─────────────────────┐
+│policy          v   problems   ││group        task               proposed    why                  │
+│careful         1   valid      ││needs-person train/001-first    approve     its model is not cal~│
+│vim-sft         1   valid      ││needs-person train/001-first    reject      its model is not cal~│
+│                               ││                                                                 │
+│                               ││                                                                 │
+│                               ││                                                                 │
+│                               ││                                                                 │
+│                               ││                                                                 │
+│                               ││                                                                 │
+│                               ││                                                                 │
+│                               ││                                                                 │
+└───────────────────────────────┘└─────────────────────────────────────────────────────────────────┘
+┌ Proposal for train/001-first (12) Enter on the queue: accept, reject or change; K accepts; Enter ┐
+│trajectory   runs/vim local/train/001-first/0 (needs-person)                                      │
+│proposed     approve for sft: the verifier passed it                                              │
+│model        brain:Qwen/Qwen3-4B                                                                  │
+│review       a person must review it: its model is not calibrated well enough                     │
+│message      #1 user: # Replace one character                                                     │
+│message      #2 agent -> context-only (its result was not used): I'll open main.txt and use `r` t~│
+│message      #3 agent: The cursor was on `c`, so `r` replaced that instead. I need to move right ~│
+│message      #4 agent: The file was already modified to `aot`, so `l` moved to `o`... actually it~│
+│message      #5 agent: `ccot` in insert mode left the line as `ot` (the `c` was consumed as the c~│
+│message      #6 agent: The `\<Esc>` wasn't interpreted. Let me use `:normal!` with a real escape ~│
+│message      #7 agent: The file now contains `cat`. Let me verify the final content. [vim-vim]    │
+│message      #8 agent: Done.                                                                      │
+│                                                                                                  │
+└──────────────────────────────────────────────────────────────────────────────────────────────────┘
  NORMAL                 Enter open  C-o back  m menu  + new run  / search  f filter  ? help  q quit
 ```
 
@@ -478,6 +514,50 @@ releases: the candidate it promoted and what its evaluations on the
 capability show, opening the release among its run's models; each dataset
 the capability refers to opens among its run's datasets. The overview counts the capabilities and those meeting their
 acceptance criteria.
+
+## Curation
+
+`u` shows the project's curation, read through the same calls as
+`splinter curation` ([Curation](../reference/curation.md)). The policies
+are listed with their problems; a curation policy says whether its decision
+model is calibrated. Its review queue lists every trajectory with a
+proposal by group, the counts of the groups that hold one in the title.
+`l` moves to the queue: the selected proposal is shown below it beside its
+trajectory, each message with the disposition proposed for it and why
+(`Enter` on a message opens the conversation there), with the proposed
+admission and objectives, whether a person must review it and why, and the
+trajectory's latest grades, each criterion with its evidence. `K` accepts it
+as it stands; `Enter` opens the verdict's form beside its YAML: `accept`,
+`reject` with the reason, or `change`, the proposed decision prefilled with
+each message's disposition and reason to edit, checked by the policy's own
+checks on every edit. Each verdict is written through the review and
+annotation files, and a correction is kept as a curation example. A
+proposal without a decision is never accepted, only changed. The menu
+(`m`) also grades the trajectory as a person, kept apart from a model's
+grades.
+
+With the policies in focus, the pane below shows the selected policy's
+problems, its queue's counts, its released decision model and each
+calibration: the model it bound, how many labelled trajectories it was
+measured on, false acceptance and false rejection, admission and
+disposition agreement, each with its interval (unmeasured when nothing was
+counted), and the criteria it fell short of. A grading policy lists where a
+person's and a model's grades disagree. `Enter` edits the policy beside its
+YAML, checked as `splinter curation check` checks it and saved whole or not
+at all. `Y` (`:accept-routine`) accepts every proposal no person must
+review; the menu names how many and the calibration they rest on.
+
+`B` (`:batch`) opens a batch of proposals or grades over the trials marked
+in the Trials or Trajectories view (`c`), else the trajectory selected in
+the Trajectories view, else every trial of the stage in view (narrowed by a
+filter in the trials filter grammar): the policy, the model its role is
+bound to (a curation policy's released decision model when left blank) and
+how many are asked at once. The form shows how many trajectories it asks
+about and how many were decided before; saved, it starts as a detached job
+and the workbench goes to its run, which shows its progress. The Curation
+view stores what the batch has committed each time it reads, so its
+proposals are queued as they are made; a batch that stops continues when it
+is started again, asking about no trajectory twice.
 
 ## Training curves
 

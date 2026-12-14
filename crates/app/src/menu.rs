@@ -74,6 +74,16 @@ pub enum MenuAction {
     Attach,
     /// Type a correction for the selected running attempt.
     Steer,
+    /// Accept the selected curation proposal as it stands.
+    AcceptProposal,
+    /// Accept every proposal of the policy no person must review.
+    AcceptRoutine,
+    /// Run a batch of proposals or grades.
+    CurationBatch,
+    /// Grade the selected trajectory as a person.
+    Grade,
+    /// The selected trajectory's conversation.
+    ShowConversation,
 }
 
 /// One line of a menu.

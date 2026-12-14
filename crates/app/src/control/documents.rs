@@ -74,6 +74,38 @@ pub(super) fn open(config: &Config, kind: &DocumentKind) -> Outcome {
             fields: super::proposals::decision_fields(),
             origin: "a decision recorded in records/task-proposal-decisions.jsonl".into(),
         },
+        DocumentKind::CurationDecision { proposal, .. } => Outcome::DocumentOpened {
+            kind: kind.clone(),
+            text: super::curation::decision_starter(root, proposal),
+            fields: super::curation::decision_fields(),
+            origin: "a verdict recorded in curation/decisions.jsonl, written through the review \
+                     and annotation files"
+                .into(),
+        },
+        DocumentKind::Policy { file } => Outcome::DocumentOpened {
+            kind: kind.clone(),
+            text: super::curation::policy_read(root, file),
+            fields: super::curation::policy_fields(),
+            origin: clean_line(file),
+        },
+        DocumentKind::PersonGrade { .. } => Outcome::DocumentOpened {
+            kind: kind.clone(),
+            text: Ok(super::curation::grade_starter(root)),
+            fields: super::curation::grade_fields(),
+            origin: "a person's grade appended to curation/grades.jsonl".into(),
+        },
+        DocumentKind::CurationBatch(scope) => Outcome::DocumentOpened {
+            kind: kind.clone(),
+            text: Ok(super::curation::batch_starter(
+                scope.policy.as_deref(),
+                scope.run.as_deref(),
+                scope.stage.as_deref(),
+                &scope.slots,
+            )),
+            fields: super::curation::batch_fields(),
+            origin: "a batch run under runs/curation/, as `splinter curation propose` runs one"
+                .into(),
+        },
         DocumentKind::NewTask(_) => Outcome::DocumentOpened {
             kind: kind.clone(),
             text: Ok(super::tasks::starter()),
@@ -149,6 +181,14 @@ pub(super) fn check(config: &Config, kind: &DocumentKind, text: &str, generation
         DocumentKind::Proposal { proposal, .. } => {
             super::proposals::decision_check(root, proposal, text)
         }
+        DocumentKind::CurationDecision { proposal, .. } => {
+            super::curation::decision_check(root, proposal, text)
+        }
+        DocumentKind::Policy { .. } => super::curation::policy_check(text),
+        DocumentKind::PersonGrade { run, stage, slot } => {
+            super::curation::grade_check(root, run, stage, slot, text)
+        }
+        DocumentKind::CurationBatch(_) => super::curation::batch_check(config, text),
         DocumentKind::NewTask(reference) => {
             let (collection, id) = super::tasks::named(reference);
             super::tasks::check(root, collection, id, text, false)
@@ -187,12 +227,20 @@ pub(super) fn save(config: &Config, kind: &DocumentKind, text: &str) -> Result<O
         // A run is started by the control that holds the controller.
         DocumentKind::TaskRun { .. }
         | DocumentKind::TaskVariants { .. }
+        | DocumentKind::CurationBatch(_)
         | DocumentKind::Training { .. } => {
             Err("a run is started as a detached job, not saved".into())
         }
         DocumentKind::ImportTasks => written(super::proposals::import_save(root, text)?),
         DocumentKind::Proposal { proposal, .. } => {
             written(super::proposals::decision_save(root, proposal, text)?)
+        }
+        DocumentKind::CurationDecision { proposal, .. } => {
+            written(super::curation::decision_save(config, proposal, text)?)
+        }
+        DocumentKind::Policy { file } => written(super::curation::policy_save(root, file, text)?),
+        DocumentKind::PersonGrade { run, stage, slot } => {
+            written(super::curation::grade_save(config, run, stage, slot, text)?)
         }
         DocumentKind::NewTask(reference) => {
             let (collection, id) = super::tasks::named(reference);

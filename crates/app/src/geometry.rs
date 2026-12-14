@@ -225,6 +225,29 @@ pub fn panes(view: View, size: (u16, u16), split: impl Fn(SplitId) -> u16) -> Ve
             Pane::Evidence,
         ),
         View::Attempts => stacked(body, split(SplitId::Attempts), Pane::Attempts, Pane::Live),
+        View::Curation => {
+            let mut panes = stacked(body, split(SplitId::Curation), Pane::Queue, Pane::Curated);
+            // The upper half side by side: the policies, then the queue.
+            if let Some((_, upper)) = panes.first().copied() {
+                let left = upper.width / 3;
+                panes[0] = (
+                    Pane::Queue,
+                    Area {
+                        x: upper.x + left,
+                        width: upper.width - left,
+                        ..upper
+                    },
+                );
+                panes.push((
+                    Pane::Policies,
+                    Area {
+                        width: left,
+                        ..upper
+                    },
+                ));
+            }
+            panes
+        }
         View::Datasets => {
             let mut panes = stacked(
                 body,
@@ -325,6 +348,8 @@ pub fn has_header(pane: Pane) -> bool {
             | Pane::Attempts
             | Pane::Live
             | Pane::Trajectories
+            | Pane::Policies
+            | Pane::Queue
     )
 }
 
@@ -373,6 +398,7 @@ pub fn splitter(view: View, size: (u16, u16), split: impl Fn(SplitId) -> u16) ->
         | View::Tasks
         | View::Capabilities
         | View::Attempts
+        | View::Curation
         | View::Datasets => {
             // The overview's border divides what its project pane leaves.
             let (bottom, layout) = match view {
@@ -390,6 +416,7 @@ pub fn splitter(view: View, size: (u16, u16), split: impl Fn(SplitId) -> u16) ->
                     View::Tasks => SplitId::Tasks,
                     View::Capabilities => SplitId::Capabilities,
                     View::Attempts => SplitId::Attempts,
+                    View::Curation => SplitId::Curation,
                     _ => SplitId::Jobs,
                 },
                 axis: Axis::Vertical,

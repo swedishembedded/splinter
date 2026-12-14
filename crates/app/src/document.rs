@@ -75,6 +75,47 @@ pub enum DocumentKind {
         /// The id it was proposed under.
         id: String,
     },
+    /// A person's verdict on a curation proposal (`splinter curation
+    /// accept|reject|change`): accepted, rejected with the reason, or
+    /// changed to the person's own decision, starting from the proposed one.
+    CurationDecision {
+        /// The proposal's identity.
+        proposal: String,
+        /// The task its trajectory is of.
+        task: String,
+    },
+    /// A grading or curation policy of the project (`policies/NAME.yaml`),
+    /// checked as `splinter curation check` checks it.
+    Policy {
+        /// The file, relative to the project.
+        file: String,
+    },
+    /// A person's grade of a trajectory under a grading policy (`splinter
+    /// curation person-grade`), kept apart from a model's.
+    PersonGrade {
+        /// The run, as the project names it.
+        run: String,
+        /// The attempt stage.
+        stage: String,
+        /// The slot (`pass/task/index`).
+        slot: String,
+    },
+    /// A batch of grades or proposals over chosen trajectories (`splinter
+    /// curation grade|propose`), started as a detached job.
+    CurationBatch(Box<BatchScope>),
+}
+
+/// What a batch's form starts from: the policy and the trajectories chosen.
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct BatchScope {
+    /// The curation policy, when one is selected.
+    pub policy: Option<String>,
+    /// The run the trajectories are of, as the project names it.
+    pub run: Option<String>,
+    /// Their attempt stage.
+    pub stage: Option<String>,
+    /// The chosen slots; empty for every trial the filter keeps.
+    pub slots: Vec<String>,
 }
 
 impl DocumentKind {
@@ -93,6 +134,10 @@ impl DocumentKind {
             DocumentKind::Training { run, dataset } => format!("Train on {dataset} of {run}"),
             DocumentKind::TaskVariants { task } => format!("Variants of {task}"),
             DocumentKind::Proposal { id, .. } => format!("Proposed task {id}"),
+            DocumentKind::CurationDecision { task, .. } => format!("Curation of {task}"),
+            DocumentKind::Policy { file } => format!("Policy {file}"),
+            DocumentKind::PersonGrade { slot, .. } => format!("Grade {slot}"),
+            DocumentKind::CurationBatch(_) => "Curation batch".into(),
         }
     }
 
@@ -112,6 +157,14 @@ impl DocumentKind {
                 "Generate them as a detached job and go to the run (Enter)"
             }
             DocumentKind::Proposal { .. } => "Record the decision (Enter)",
+            DocumentKind::CurationDecision { .. } => {
+                "Record the verdict through the review and annotation files (Enter)"
+            }
+            DocumentKind::Policy { .. } => "Save it, whole or not at all (Enter)",
+            DocumentKind::PersonGrade { .. } => "Record the person's grade (Enter)",
+            DocumentKind::CurationBatch(_) => {
+                "Start it as a detached job and go to its run (Enter)"
+            }
         }
     }
 
@@ -136,6 +189,16 @@ impl DocumentKind {
             DocumentKind::Proposal { proposal, .. } => {
                 let short: String = proposal.chars().take(12).collect();
                 format!("`splinter tasks admit {short}` or `splinter tasks reject {short}` decides")
+            }
+            DocumentKind::CurationDecision { proposal, .. } => {
+                format!("`splinter curation accept|reject|change {proposal}` decides")
+            }
+            DocumentKind::Policy { file } => format!("edit {file}; `splinter curation check {file}`"),
+            DocumentKind::PersonGrade { run, stage, slot } => format!(
+                "`splinter curation person-grade --policy POLICY {run} --stage {stage} --slot {slot}` grades it"
+            ),
+            DocumentKind::CurationBatch(_) => {
+                "`splinter curation propose --policy POLICY --run RUN --stage STAGE` starts it".into()
             }
         }
     }

@@ -120,10 +120,15 @@ pub(super) fn run(
         Cmd::ImportTasks => super::tasks::import_tasks(state, now, effects),
         Cmd::Attach => super::attempts::attach(state, model, now, effects),
         Cmd::Steer => super::attempts::open_steer(state, model, now),
+        Cmd::Accept => super::curation::accept(state, model, now, effects),
+        Cmd::AcceptRoutine => super::curation::accept_routine(state, model, now, effects),
+        Cmd::CurationBatch => super::curation::batch(state, model, now, effects),
         Cmd::ProjectConfig => super::document::open(state, DocumentKind::ProjectConfig, effects),
         Cmd::Mark => match (state.focus, state.pane(state.focus).selected) {
             (Pane::Runs, Some(RowId::Run(run))) => toggle(&mut state.marked, run),
-            (Pane::Trials, Some(RowId::Trial(trial))) => toggle(&mut state.marked_trials, trial),
+            (Pane::Trials | Pane::Trajectories, Some(RowId::Trial(trial))) => {
+                toggle(&mut state.marked_trials, trial);
+            }
             (Pane::Tasks, Some(task @ RowId::Task(..))) => toggle(&mut state.marked_tasks, task),
             _ => {}
         },
@@ -348,6 +353,9 @@ fn open(state: &mut State, model: &Model, now: Instant, effects: &mut Vec<Effect
         (Pane::Attempts, Some(RowId::Attempt(..))) => state.focus = Pane::Live,
         (Pane::Trajectories, Some(RowId::Trial(_))) => {
             super::trajectories::open(state, model, now);
+        }
+        (Pane::Policies | Pane::Queue | Pane::Curated, _) => {
+            super::curation::open(state, model, now, effects);
         }
         (Pane::Tasks | Pane::TaskAttempts | Pane::Proposals, _) => {
             super::tasks::open(state, model, now, effects);

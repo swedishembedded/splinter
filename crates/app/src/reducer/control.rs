@@ -42,7 +42,7 @@ pub(super) fn item(
 
 /// Whether `action` changes the project (a verification only reads).
 fn mutates(action: MenuAction) -> bool {
-    !matches!(action, MenuAction::Verify)
+    !matches!(action, MenuAction::Verify | MenuAction::ShowConversation)
 }
 
 /// What the project's status says `run` needs, when it was read.
