@@ -587,7 +587,7 @@ impl ProjectSource for RunDirectories {
 
     fn datasets(&self, run: &RunId) -> Result<Vec<DatasetSummary>, String> {
         let dir = self.dir(run)?;
-        let (stages, _) = stage_list(&dir, &self.root)?;
+        let (stages, _) = stage_list(&dir, &self.root, &self.host)?;
         Ok(datasets::datasets(&dir, &stages))
     }
 
@@ -598,7 +598,7 @@ impl ProjectSource for RunDirectories {
 
     fn trial_records(&self, trial: &TrialKey) -> Result<TrialRecords, String> {
         let dir = self.dir(&trial.run)?;
-        let (stages, _) = stage_list(&dir, &self.root)?;
+        let (stages, _) = stage_list(&dir, &self.root, &self.host)?;
         Ok(datasets::trial_records(&dir, &stages, trial))
     }
 
