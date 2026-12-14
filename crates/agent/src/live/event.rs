@@ -15,10 +15,12 @@
 //! event is passed over. All text is the agent's, its tools' or a
 //! person's, returned as it came (untrusted data).
 
+use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
 /// The state a session reports.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
 pub enum SessionState {
     /// A turn is running.
     Running,

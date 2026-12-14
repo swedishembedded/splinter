@@ -21,7 +21,7 @@
 
 use std::path::{Path, PathBuf};
 
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 use splinter_core::factory::execution::SlotKey;
 
 /// The record's file in a trial's `agent/` directory.
@@ -37,7 +37,7 @@ const MAX_RECORD_BYTES: u64 = 64 * 1024;
 const MAX_DEPTH: usize = 5;
 
 /// Who ran where, as the worker recorded it.
-#[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct LiveIdentity {
     /// The agent adapter.
     #[serde(default)]

@@ -29,9 +29,15 @@ fn a_run_served_from_another_host_is_read_through_its_endpoint() {
     // The endpoint the first run records serves its fork, so what is read
     // through it (stages a fork brought over) is told apart from the first
     // run's own files (every stage computed).
-    let served = serve_run(&forked, "controller-host", None, Some(Bind::loopback()))
-        .unwrap()
-        .expect("asked, so served");
+    let served = serve_run(
+        &forked,
+        "controller-host",
+        None,
+        Some(Bind::loopback()),
+        None,
+    )
+    .unwrap()
+    .expect("asked, so served");
     for file in [ENDPOINT_FILE, TOKEN_FILE] {
         std::fs::copy(forked.join(file), run.join(file)).unwrap();
     }
@@ -109,7 +115,7 @@ fn a_run_says_whether_it_was_read_from_its_database_files_or_endpoint() {
     let elsewhere = RunDirectories::discover(&project.root).on_host("reader-host");
     assert_eq!(source_of(&elsewhere), Reading::Measured(ReadSource::Files));
 
-    let served = serve_run(&run, "controller-host", None, Some(Bind::loopback()))
+    let served = serve_run(&run, "controller-host", None, Some(Bind::loopback()), None)
         .unwrap()
         .expect("asked, so served");
     let reach = served.serving().unwrap().reach();
@@ -135,7 +141,7 @@ fn training_curves_read_through_an_endpoint_carry_checkpoints_and_the_selected_s
     let from_files = local.training(&id, &training.key).unwrap();
     assert!(from_files.selected_step.is_some() && !from_files.checkpoints.is_empty());
 
-    let _served = serve_run(&run, "controller-host", None, Some(Bind::loopback()))
+    let _served = serve_run(&run, "controller-host", None, Some(Bind::loopback()), None)
         .unwrap()
         .expect("asked, so served");
     let remote = RunDirectories::discover(&project.root).on_host("reader-host");
@@ -235,7 +241,7 @@ fn a_run_whose_endpoint_stopped_answering_is_listed_from_its_files() {
     };
 
     // A controller killed while it served leaves its record saying so.
-    let served = serve_run(&run, "controller-host", None, Some(Bind::loopback()))
+    let served = serve_run(&run, "controller-host", None, Some(Bind::loopback()), None)
         .unwrap()
         .expect("asked, so served");
     let left = std::fs::read(run.join(ENDPOINT_FILE)).unwrap();
@@ -263,6 +269,7 @@ fn a_run_whose_endpoint_stopped_answering_is_listed_from_its_files() {
             address,
             allow_plaintext: false,
         }),
+        None,
     )
     .unwrap()
     .expect("asked, so served");
@@ -307,7 +314,7 @@ fn a_run_read_through_its_endpoint_says_which_stages_are_sealed_and_interactive(
 
     let local = RunDirectories::discover(&project.root).on_host("reader-host");
     let from_files = local.stages(&id).unwrap();
-    let _served = serve_run(&run, "controller-host", None, Some(Bind::loopback()))
+    let _served = serve_run(&run, "controller-host", None, Some(Bind::loopback()), None)
         .unwrap()
         .expect("asked, so served");
     let remote = RunDirectories::discover(&project.root).on_host("reader-host");
@@ -390,7 +397,7 @@ fn records_and_compute_read_through_an_endpoint_are_the_local_queries() {
     assert!(!became.records.is_empty());
 
     // The routes answer the query verbs' JSON.
-    let served = serve_run(&run, "controller-host", None, Some(Bind::loopback()))
+    let served = serve_run(&run, "controller-host", None, Some(Bind::loopback()), None)
         .unwrap()
         .expect("asked, so served");
     let client = Client::of_run(&run).unwrap().unwrap();
@@ -422,9 +429,15 @@ fn records_and_compute_read_through_an_endpoint_are_the_local_queries() {
     // serves, and the run's own dataset is gone.
     let elsewhere = dir.path().join("elsewhere/vim");
     crate::fixture::copy(&run, &elsewhere);
-    let _served = serve_run(&elsewhere, "controller-host", None, Some(Bind::loopback()))
-        .unwrap()
-        .expect("asked, so served");
+    let _served = serve_run(
+        &elsewhere,
+        "controller-host",
+        None,
+        Some(Bind::loopback()),
+        None,
+    )
+    .unwrap()
+    .expect("asked, so served");
     for file in [ENDPOINT_FILE, TOKEN_FILE] {
         std::fs::copy(elsewhere.join(file), run.join(file)).unwrap();
     }

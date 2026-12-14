@@ -75,6 +75,15 @@ items (`trials`, `trial`, `progress`, `records`).
 | `/v1/run/records` | `run`, `stage`, `split`, `page`, `page_size` | a dataset stage's records (`split` is `train`, the default, or `validation`) by page, each with its provenance, as `query records` |
 | `/v1/run/compute` | `run` | what the run records of where it ran, as `query compute`; `jobs` is absent with why: the jobs that ran a controller are the state root's records, read locally |
 | `/v1/run/events` | `run`, `since`, `limit` | the event log from line `since`, as `query events` |
+| `/v1/run/attempts` | `run` | the attempts running now with where each stands, as `splinter attempts live`: `state` is `running`, `idle` or `live` (its session answers), `gone` (it cannot be reached; the attempt has no result, so it is not a success) or `unavailable` (it never served a session), the last two with a `reason` |
+| `/v1/run/attempt` | `run`, `name` | one running attempt (`stage/task#slot.attempt`) read now: its session's transcript (messages, tool calls with their results, errors), state, tokens and corrections counted, `incomplete` when events were lost; `409` with the reason when its session cannot be reached, `404` when no such attempt runs |
+
+The two attempt routes read a running attempt's session on the controller's host through `sven attach --events`, which
+only reads: each request takes in the session's history and what follows until the session is quiet for a moment, two
+seconds have passed or 4096 events were taken, and answers the transcript the last 200 entries of which it holds. A reader
+that wants to follow the attempt asks again. The endpoint offers no way to send a correction or to attach: those stay with
+`splinter attempts correct` and `splinter attempts attach` on the host the attempt runs on. A stage under a protected
+evaluation never serves a live session, and is not listed or read by these routes either.
 
 A version only grows: a field or a route is added within `v1`; renaming or removing one is a new version under
 a new prefix.
@@ -82,7 +91,8 @@ a new prefix.
 ## Reading it
 
 The workbench (`splinter tui`) reads a run through its endpoint when the run records one and its controller
-runs on another host (its stages, trials, conversations, curves, events, dataset records and, for `:compute`,
+runs on another host (its stages, trials, conversations, curves, events, dataset records, running attempts, which
+the Attempts view follows live but cannot correct or attach to from there, and, for `:compute`,
 what the run recorded beside the jobs of the reader's own state root); anything else reads the run's files or,
 on the controller's host, its database. A script
 reads a loopback endpoint with the token:

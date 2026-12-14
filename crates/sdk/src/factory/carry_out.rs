@@ -70,7 +70,9 @@ pub fn carry_out_served(
         // The run directory is prepared now (its lock written), so the
         // endpoint's record and token join a run.
         let plan = Some(resolved.plan.clone());
-        let served = crate::endpoint::serve_run(dir, &config.jobs.owner, plan, endpoint)?;
+        let sven = crate::attempts::sven_of(config);
+        let served =
+            crate::endpoint::serve_run(dir, &config.jobs.owner, plan, endpoint, Some(&sven))?;
         if let Some(at) = served.as_ref().and_then(|s| s.serving()) {
             serving(at);
         }

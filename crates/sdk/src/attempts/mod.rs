@@ -18,9 +18,13 @@
 //!
 //! [`follow`], [`correct`] and [`attach`] reach one live attempt's
 //! session through the `sven` executable (`--sven-bin`, else the `sven` on
-//! `PATH`): one session, never a second agent.
+//! `PATH`): one session, never a second agent. [`snapshot`] reads one
+//! session's bounded transcript, and [`wire`] holds what a run's status
+//! endpoint serves of a running attempt to a reader on another host.
 
 use std::path::{Path, PathBuf};
+
+mod wire;
 
 use splinter_agent::live::{self, LiveTarget};
 use splinter_orchestrator::Config;
@@ -29,6 +33,7 @@ pub use splinter_agent::live::{
     Entry, Follower, Gone, LiveError, LiveEvent, Next, SessionState, Transcript, MAX_CORRECTION,
 };
 pub use splinter_factory::live::{LiveAttempt, LiveIdentity};
+pub use wire::{snapshot, AttemptState, AttemptSummary, LiveSnapshot};
 
 /// Where a recorded live attempt stands.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -67,17 +72,18 @@ pub fn sven_of(config: &Config) -> PathBuf {
         .unwrap_or_else(|| PathBuf::from("sven"))
 }
 
-/// What reaches `attempt`'s session.
+/// What reaches `attempt`'s session through the `sven` executable `sven`.
 ///
 /// # Errors
-/// The attempt never served one (with the reason), or its trial finished.
-pub fn target(config: &Config, attempt: &LiveAttempt) -> Result<LiveTarget, LiveError> {
+/// The attempt never served a session (with the reason), or its trial
+/// finished.
+pub fn target_via(sven: &Path, attempt: &LiveAttempt) -> Result<LiveTarget, LiveError> {
     if attempt.finished {
         return Err(Gone::Ended.into());
     }
     match (&attempt.session_id, &attempt.socket) {
         (Some(session_id), Some(socket)) => Ok(LiveTarget {
-            sven: sven_of(config),
+            sven: sven.to_path_buf(),
             socket: socket.clone(),
             session_id: session_id.clone(),
         }),
@@ -92,13 +98,27 @@ pub fn target(config: &Config, attempt: &LiveAttempt) -> Result<LiveTarget, Live
     }
 }
 
+/// What reaches `attempt`'s session.
+///
+/// # Errors
+/// The attempt never served one (with the reason), or its trial finished.
+pub fn target(config: &Config, attempt: &LiveAttempt) -> Result<LiveTarget, LiveError> {
+    target_via(&sven_of(config), attempt)
+}
+
 /// Where `attempt` stands now: its socket is asked.
 #[must_use]
 pub fn status(config: &Config, attempt: &LiveAttempt) -> LiveStatus {
+    status_via(&sven_of(config), attempt)
+}
+
+/// [`status`] through the `sven` executable `sven`.
+#[must_use]
+pub fn status_via(sven: &Path, attempt: &LiveAttempt) -> LiveStatus {
     if attempt.finished {
         return LiveStatus::Finished;
     }
-    match target(config, attempt) {
+    match target_via(sven, attempt) {
         Ok(target) => match live::probe(&target) {
             Ok(state) => LiveStatus::Live(state),
             Err(why) => LiveStatus::Gone(why.to_string()),
@@ -111,6 +131,12 @@ pub fn status(config: &Config, attempt: &LiveAttempt) -> LiveStatus {
 /// session (served or not), each with where it stands now.
 #[must_use]
 pub fn live_attempts(config: &Config, runs: &[PathBuf]) -> Vec<RunningAttempt> {
+    live_attempts_via(&sven_of(config), runs)
+}
+
+/// [`live_attempts`] through the `sven` executable `sven`.
+#[must_use]
+pub fn live_attempts_via(sven: &Path, runs: &[PathBuf]) -> Vec<RunningAttempt> {
     runs.iter()
         .flat_map(|run| {
             splinter_factory::live::attempts(run)
@@ -118,7 +144,7 @@ pub fn live_attempts(config: &Config, runs: &[PathBuf]) -> Vec<RunningAttempt> {
                 .filter(|a| !a.finished)
                 .map(move |attempt| RunningAttempt {
                     run: run.clone(),
-                    status: status(config, &attempt),
+                    status: status_via(sven, &attempt),
                     attempt,
                 })
         })

@@ -81,7 +81,9 @@ pub fn forget(run: &Path) -> Result<(), Error> {
 /// record asks; `None` when neither asks. A fresh token is written to the
 /// run's [`TOKEN_FILE`] (`0600`), beyond loopback the certificate of a
 /// fresh authority to its [`AUTHORITY_FILE`] (unless plaintext is allowed),
-/// and the address it answers on to its record.
+/// and the address it answers on to its record. Running attempts' sessions
+/// are read through the `sven` executable `sven` (the `sven` on `PATH` when
+/// `None`).
 ///
 /// # Errors
 /// The address cannot be bound, the certificates cannot be issued, or the
@@ -91,6 +93,7 @@ pub fn serve_run(
     host: &str,
     plan: Option<Plan>,
     asked: Option<Bind>,
+    sven: Option<&Path>,
 ) -> Result<Option<RunEndpoint>, Error> {
     let refused = |why: String| Error::Refused(why);
     let mut record = match asked {
@@ -109,12 +112,11 @@ pub fn serve_run(
     let authority = run.join(AUTHORITY_FILE);
     publish_authority(tls.as_ref(), &authority).map_err(refused)?;
     let served_tls = tls.is_some();
-    let server = start(
-        record.requested,
-        tls,
-        token,
-        Arc::new(super::routes::Routes::run(run, host, plan)),
-    )?;
+    let mut routes = super::routes::Routes::run(run, host, plan);
+    if let Some(sven) = sven {
+        routes = routes.reaching_sessions_with(sven.to_path_buf());
+    }
+    let server = start(record.requested, tls, token, Arc::new(routes))?;
     record.serving = Some(Serving {
         address: server.address(),
         host: host.to_owned(),

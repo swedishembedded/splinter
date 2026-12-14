@@ -44,9 +44,15 @@ fn beyond_loopback_a_reader_needs_the_published_authority_and_the_token() {
     a_run(dir.path());
     assert!(beyond_loopback(false).tls());
     assert!(!Bind::loopback().tls());
-    let served = serve_run(dir.path(), "localhost", None, Some(beyond_loopback(false)))
-        .unwrap()
-        .expect("asked, so served");
+    let served = serve_run(
+        dir.path(),
+        "localhost",
+        None,
+        Some(beyond_loopback(false)),
+        None,
+    )
+    .unwrap()
+    .expect("asked, so served");
     let serving = served.serving().unwrap().clone();
     assert!(serving.tls, "{serving:?}");
     assert!(dir.path().join(AUTHORITY_FILE).is_file());
@@ -93,9 +99,15 @@ fn plaintext_is_served_beyond_loopback_only_when_allowed() {
     let dir = tempfile::tempdir().unwrap();
     a_run(dir.path());
     assert!(!beyond_loopback(true).tls());
-    let served = serve_run(dir.path(), "localhost", None, Some(beyond_loopback(true)))
-        .unwrap()
-        .expect("asked, so served");
+    let served = serve_run(
+        dir.path(),
+        "localhost",
+        None,
+        Some(beyond_loopback(true)),
+        None,
+    )
+    .unwrap()
+    .expect("asked, so served");
     let serving = served.serving().unwrap().clone();
     assert!(!serving.tls, "{serving:?}");
     assert!(!dir.path().join(AUTHORITY_FILE).exists());
@@ -110,9 +122,15 @@ fn plaintext_is_served_beyond_loopback_only_when_allowed() {
 fn a_record_that_says_tls_is_never_read_in_plaintext() {
     let dir = tempfile::tempdir().unwrap();
     a_run(dir.path());
-    let served = serve_run(dir.path(), "localhost", None, Some(beyond_loopback(false)))
-        .unwrap()
-        .expect("asked, so served");
+    let served = serve_run(
+        dir.path(),
+        "localhost",
+        None,
+        Some(beyond_loopback(false)),
+        None,
+    )
+    .unwrap()
+    .expect("asked, so served");
     std::fs::remove_file(dir.path().join(AUTHORITY_FILE)).unwrap();
     let refused = Client::of_run(dir.path()).unwrap_err();
     assert!(refused.contains("endpoint.ca.pem"), "{refused}");

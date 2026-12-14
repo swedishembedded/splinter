@@ -267,7 +267,8 @@ fn serve(
             .map(|resolved| resolved.plan)
     };
     let runs = || project::discover(&project);
-    let routes = Routes::project(&project.dir, &runs, &config.jobs.owner, &snapshot, &plan_of);
+    let routes = Routes::project(&project.dir, &runs, &config.jobs.owner, &snapshot, &plan_of)
+        .reaching_sessions_with(splinter_sdk::attempts::sven_of(config));
     let trust = if tls.is_some() {
         format!(", its authority {}", authority_path.display())
     } else {

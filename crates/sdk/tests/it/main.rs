@@ -8,6 +8,7 @@
 //! others run beside it.
 
 mod embedding;
+mod endpoint_attempts;
 mod endpoint_http;
 mod endpoint_routes;
 mod endpoint_tls;

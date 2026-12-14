@@ -18,6 +18,8 @@
 
 use std::collections::VecDeque;
 
+use serde::{Deserialize, Serialize};
+
 use super::event::{LiveEvent, SessionState};
 
 /// The most entries a transcript holds.
@@ -26,7 +28,8 @@ pub const MAX_ENTRIES: usize = 200;
 pub const MAX_TEXT: usize = 8 * 1024;
 
 /// One thing a person reads in a live session.
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
 pub enum Entry {
     /// A message: `user`, `assistant`, or `human` (a person's correction
     /// delivered to the running turn, or a message sent from another

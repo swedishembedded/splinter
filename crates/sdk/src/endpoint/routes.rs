@@ -21,14 +21,20 @@ use std::path::{Path, PathBuf};
 
 use serde::Serialize;
 use serde_json::{json, Value};
+use splinter_agent::live::LiveError;
 use splinter_factory::plan::Plan;
 use splinter_factory::query::compute::Recorded;
 use splinter_factory::query::{self, Page, QueryError, Split, TrialFilter};
+
+use crate::attempts::{self, AttemptSummary};
 
 use super::http::{Answer, Handler, Request};
 
 /// The API's name and version; every route is under `/v1`.
 pub const API: &str = "splinter.endpoint/v1";
+
+/// The `sven` executable looked up on `PATH` when none is named.
+const DEFAULT_SVEN: &str = "sven";
 
 /// Every route, with its parameters and what it answers.
 pub const ROUTES: &[(&str, &str, &str)] = &[
@@ -74,6 +80,16 @@ pub const ROUTES: &[(&str, &str, &str)] = &[
         "run, since, limit",
         "the run's events from line `since`, as `query events`",
     ),
+    (
+        "/v1/run/attempts",
+        "run",
+        "the attempts running now with where each stands (live, gone with why, or no live view), as `attempts live`",
+    ),
+    (
+        "/v1/run/attempt",
+        "run, name",
+        "one running attempt's session read now, bounded: its transcript, state and tokens (read-only; a correction is sent from the host the attempt runs on)",
+    ),
 ];
 
 /// Why `/v1/run/compute` names no job: the jobs are the reader's state
@@ -112,6 +128,8 @@ enum Scope<'a> {
 pub struct Routes<'a> {
     scope: Scope<'a>,
     host: String,
+    /// The `sven` executable that reads running attempts' sessions.
+    sven: PathBuf,
 }
 
 impl Routes<'static> {
@@ -125,6 +143,7 @@ impl Routes<'static> {
                 plan,
             },
             host: host.to_owned(),
+            sven: PathBuf::from(DEFAULT_SVEN),
         }
     }
 }
@@ -149,7 +168,16 @@ impl<'a> Routes<'a> {
                 plan_of,
             },
             host: host.to_owned(),
+            sven: PathBuf::from(DEFAULT_SVEN),
         }
+    }
+
+    /// These routes, reading running attempts' sessions through the `sven`
+    /// executable `sven` (the `sven` on `PATH` otherwise).
+    #[must_use]
+    pub fn reaching_sessions_with(mut self, sven: PathBuf) -> Self {
+        self.sven = sven;
+        self
     }
 
     /// The plan of the run in `run`.
@@ -276,6 +304,39 @@ impl<'a> Routes<'a> {
                 let limit = number(request, "limit")?.unwrap_or(query::DEFAULT_PAGE_SIZE);
                 let page = Page::new(0, limit).map_err(queried)?;
                 to_json(&query::events(&run, since, page).map_err(queried)?)
+            }
+            "/v1/run/attempts" => {
+                let run = self.run_of(request)?;
+                // An evaluation arm never serves a session; one that is
+                // recorded under a protected evaluation is passed over all
+                // the same.
+                let listed: Vec<AttemptSummary> =
+                    attempts::live_attempts_via(&self.sven, std::slice::from_ref(&run))
+                        .iter()
+                        .filter(|a| !query::is_sealed(&run, &a.attempt.slot.pass))
+                        .map(AttemptSummary::from)
+                        .collect();
+                Ok(json!({ "attempts": listed }))
+            }
+            "/v1/run/attempt" => {
+                let run = self.run_of(request)?;
+                let name = required(request, "name")?;
+                let attempt = attempts::find(&run, name).map_err(|_| {
+                    Answer::refuse(404, &format!("no running attempt {name} in this run"))
+                })?;
+                if query::is_sealed(&run, &attempt.slot.pass) {
+                    return Err(Answer::refuse(
+                        403,
+                        &format!("{}: sealed exam material", attempt.slot.pass),
+                    ));
+                }
+                let status = attempts::status_via(&self.sven, &attempt);
+                let snapshot =
+                    attempts::snapshot(&self.sven, &attempt, &status).map_err(|why| match why {
+                        LiveError::Sven(_) => Answer::refuse(502, &why.to_string()),
+                        _ => Answer::refuse(409, &why.to_string()),
+                    })?;
+                to_json(&snapshot)
             }
             _ => Err(Answer::refuse(404, "no such route: GET /v1 lists them")),
         }

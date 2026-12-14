@@ -48,7 +48,7 @@ fn a_served_run_is_found_through_its_record_and_read_with_its_token() {
     let dir = tempfile::tempdir().unwrap();
     a_run(dir.path());
     assert!(Client::of_run(dir.path()).unwrap().is_none());
-    let served = serve_run(dir.path(), "host", None, Some(Bind::loopback()))
+    let served = serve_run(dir.path(), "host", None, Some(Bind::loopback()), None)
         .unwrap()
         .expect("asked, so served");
     let client = Client::of_run(dir.path())
@@ -66,7 +66,7 @@ fn a_served_run_is_found_through_its_record_and_read_with_its_token() {
     assert!(dir.path().join(TOKEN_FILE).is_file());
 
     // A later controller serves what the run asked for without being told.
-    let again = serve_run(dir.path(), "host", None, None).unwrap();
+    let again = serve_run(dir.path(), "host", None, None, None).unwrap();
     assert!(again.is_some_and(|served| served.serving().is_some()));
 }
 
@@ -127,7 +127,7 @@ fn a_sealed_stage_is_refused_over_http_on_every_route_that_reads_its_items() {
     .unwrap();
     std::fs::write(arm.join("trials.jsonl"), "").unwrap();
     std::fs::write(arm.join("progress.jsonl"), "{\"step\":1,\"loss\":0.5}\n").unwrap();
-    let _served = serve_run(dir.path(), "host", None, Some(Bind::loopback()))
+    let _served = serve_run(dir.path(), "host", None, Some(Bind::loopback()), None)
         .unwrap()
         .expect("asked, so served");
     let client = Client::of_run(dir.path()).unwrap().unwrap();
