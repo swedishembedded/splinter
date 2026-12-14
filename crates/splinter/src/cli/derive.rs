@@ -42,7 +42,8 @@ pub enum DeriveCommand {
     /// Continue chosen failed trials from where they went wrong, in a fork of
     /// their run: the recipe with the fork-correction stages added for those
     /// trials' tasks (attempts.failures, an agent stage that locates each fork
-    /// point, an attempt stage given continue_from), carried out at once.
+    /// point, an attempt stage given continue_from), carried out at once, or
+    /// as a detached job with --detach.
     /// With --solved-alone, a dataset also writes each continuation as what
     /// should have happened (continued: counterfactual).
     Corrections(Box<CorrectionsArgs>),
@@ -90,4 +91,10 @@ pub struct CorrectionsArgs {
     /// The derived run's directory.
     #[arg(long, value_name = "DIR")]
     pub out: PathBuf,
+    /// Make the fork here, then carry it out as a detached job (`splinter
+    /// resume DIR` with this command's global flags) and return once it is
+    /// launched, as `run --detach` does; `splinter project status` follows
+    /// it, and `splinter project recover` restarts it if it dies.
+    #[arg(long)]
+    pub detach: bool,
 }

@@ -9,6 +9,7 @@
 
 mod absorb_json;
 mod archived_revision;
+mod derive_cli;
 mod documents_cli;
 mod documents_thinking;
 mod factory_cli;

@@ -13,7 +13,8 @@
 use splinter_sdk::factory::derive::{
     self, CorrectionRequest, Corrections, Counterfactual, Exclusion,
 };
-use splinter_sdk::{Config, Error};
+use splinter_sdk::project::{self, ControllerCommand, Detached};
+use splinter_sdk::{Config, Error, Splinter};
 
 use crate::cli::{DeriveCommand, DeriveCorrectionsArgs};
 use crate::exit::Exit;
@@ -50,30 +51,7 @@ fn corrections(
     format: Format,
     args: DeriveCorrectionsArgs,
 ) -> Result<Exit, Error> {
-    let seed = splinter_sdk::seed::resolve("seed", args.seed);
-    let counterfactual = if args.solved_alone.is_empty() {
-        None
-    } else {
-        let target = match args.target.or_else(|| args.model.clone()) {
-            Some(role) => role,
-            None => stage_model(&args.run, &args.stage)?,
-        };
-        Some(Counterfactual {
-            target,
-            solved_alone: args.solved_alone,
-            seed: splinter_sdk::seed::resolve("counterfactual-seed", None),
-        })
-    };
-    let request = CorrectionRequest {
-        stage: args.stage,
-        slots: args.slots,
-        teacher: args.teacher,
-        instruction: args.instruction,
-        output_schema: args.output_schema,
-        model: args.model,
-        seed,
-        counterfactual,
-    };
+    let request = correction_request(&args)?;
     let made = derive::corrections(
         &args.run,
         &args.out,
@@ -94,6 +72,75 @@ fn corrections(
     .map_err(refused)?;
     emit(format, &Corrected(made));
     Ok(Exit::Ok)
+}
+
+/// `derive corrections --detach`: the fork made, its controller started as a
+/// detached job of `controller`.
+pub(crate) fn corrections_detached(
+    splinter: &Splinter,
+    config: &Config,
+    format: Format,
+    controller: &ControllerCommand,
+    args: DeriveCorrectionsArgs,
+) -> Result<Exit, Error> {
+    let request = correction_request(&args)?;
+    let jobs = splinter.jobs();
+    let mut job = None;
+    let made = derive::corrections(
+        &args.run,
+        &args.out,
+        &request,
+        |repository, text, bound| {
+            splinter_sdk::factory::resolve_text(config, repository, text, bound)
+                .map_err(|e| e.to_string())
+        },
+        |resolved, out| {
+            job = Some(
+                project::detach(config, &jobs, controller, resolved, out, None)
+                    .map_err(|e| e.to_string())?,
+            );
+            Ok(())
+        },
+    )
+    .map_err(refused)?;
+    let job = job.ok_or_else(|| refused("the derived run was not carried out"))?;
+    emit(
+        format,
+        &CorrectedDetached {
+            corrections: made,
+            job,
+        },
+    );
+    Ok(Exit::Ok)
+}
+
+/// The request `args` make, a continuation seed drawn (and printed) when none
+/// is given.
+fn correction_request(args: &DeriveCorrectionsArgs) -> Result<CorrectionRequest, Error> {
+    let seed = splinter_sdk::seed::resolve("seed", args.seed);
+    let counterfactual = if args.solved_alone.is_empty() {
+        None
+    } else {
+        let target = match args.target.clone().or_else(|| args.model.clone()) {
+            Some(role) => role,
+            None => stage_model(&args.run, &args.stage)?,
+        };
+        Some(Counterfactual {
+            target,
+            solved_alone: args.solved_alone.clone(),
+            seed: splinter_sdk::seed::resolve("counterfactual-seed", None),
+        })
+    };
+    Ok(CorrectionRequest {
+        stage: args.stage.clone(),
+        slots: args.slots.clone(),
+        teacher: args.teacher.clone(),
+        instruction: args.instruction.clone(),
+        output_schema: args.output_schema.clone(),
+        model: args.model.clone(),
+        seed,
+        counterfactual,
+    })
 }
 
 /// The model role the attempt stage `stage` of `run` names.
@@ -126,6 +173,21 @@ impl Report for Corrected {
         if let Some(dataset) = &self.0.dataset {
             out.push_str(&format!("counterfactual records in stage {dataset}\n"));
         }
+        out
+    }
+}
+
+/// The corrections made and the job that carries the derived run out.
+#[derive(serde::Serialize)]
+struct CorrectedDetached {
+    corrections: Corrections,
+    job: Detached,
+}
+
+impl Report for CorrectedDetached {
+    fn human(&self) -> String {
+        let mut out = Corrected(self.corrections.clone()).human();
+        out.push_str(&self.job.human());
         out
     }
 }

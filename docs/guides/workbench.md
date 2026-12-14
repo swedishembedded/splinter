@@ -257,7 +257,7 @@ command that takes it.
 | Retry | a failed stage, a failed or lost job | the stage's run resumed; `splinter jobs retry` for the jobs |
 | Reject | a trial | `splinter derive exclude RUN --stage STAGE --slot SLOT`: a rejection naming the trial's trace, so every later dataset that reads `reviews/decisions.jsonl` leaves it out |
 | Approve, reject, note | a trial, its task, a dataset record | a `splinter.review/v1` line appended to `reviews/decisions.jsonl` |
-| Correct (`:correct ROLE INSTRUCTION SCHEMA`) | the trials marked with `c` (else the selected one), each its task's last failed attempt | `splinter derive corrections`: a fork of the run in which the teacher role locates where each went wrong and the agent continues from there, carried out as a detached job (`RUN-corrected`) |
+| Correct (`:correct ROLE INSTRUCTION SCHEMA`) | the trials marked with `c` (else the selected one), each its task's last failed attempt | `splinter derive corrections --detach`: a fork of the run in which the teacher role locates where each went wrong and the agent continues from there, carried out as a detached job (`RUN-corrected`) |
 | Play | a trial of an interactive stage | the terminal handed to `splinter play RUN --stage STAGE --task TASK --no-run`, taken back when the session ends, then the run resumed as a detached job |
 
 A sealed stage (a protected evaluation) is neither reviewed nor played, and

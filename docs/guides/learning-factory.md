@@ -1952,7 +1952,9 @@ failures stage names the chosen trials' tasks, so the teacher locates fork point
 trial named must be the last failed attempt of its task in the stage, which is the attempt a fork correction
 continues. With `--solved-alone STAGE` (an attempt stage of the recipe that ran the tasks' later steps alone) a
 `STAGE-corrected-sft` dataset writes the continuations with `continued: counterfactual`. The derived run names the
-run and trials it came from in `derivation.json`; the run itself is not changed:
+run and trials it came from in `derivation.json`; the run itself is not changed. With `--detach` the fork is made
+here and carried out as a detached job, as `run --detach` carries out a run, so `project status` follows it and
+`project recover` restarts it:
 
 ```bash
 splinter derive corrections runs/vim-g1 --stage local --slot local/train/001-first/0 --teacher teacher --instruction prompts/locate.md --output-schema schemas/fork.json --out runs/vim-g1-corrected

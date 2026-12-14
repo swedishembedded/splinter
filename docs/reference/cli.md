@@ -796,7 +796,7 @@ Options:
 
 #### splinter derive corrections
 
-Continue chosen failed trials from where they went wrong, in a fork of their run: the recipe with the fork-correction stages added for those trials' tasks (attempts.failures, an agent stage that locates each fork point, an attempt stage given continue_from), carried out at once. With --solved-alone, a dataset also writes each continuation as what should have happened (continued: counterfactual)
+Continue chosen failed trials from where they went wrong, in a fork of their run: the recipe with the fork-correction stages added for those trials' tasks (attempts.failures, an agent stage that locates each fork point, an attempt stage given continue_from), carried out at once, or as a detached job with --detach. With --solved-alone, a dataset also writes each continuation as what should have happened (continued: counterfactual)
 
 ```text
 splinter derive corrections [OPTIONS] --stage <STAGE> --slot <SLOT> --teacher <ROLE> --instruction <FILE> --output-schema <FILE> --out <DIR> <RUN>
@@ -818,6 +818,7 @@ Options:
 - `--solved-alone <STAGE>...`: An attempt stage that ran the continued tasks' later steps alone (repeat for more): also write the continuations as what should have happened.
 - `--target <ROLE>`: With --solved-alone: the model role the counterfactual records are for (default: the stage's model)
 - `--out <DIR>` (required): The derived run's directory.
+- `--detach`: Make the fork here, then carry it out as a detached job (`splinter resume DIR` with this command's global flags) and return once it is launched, as `run --detach` does; `splinter project status` follows it, and `splinter project recover` restarts it if it dies.
 
 ### splinter query
 

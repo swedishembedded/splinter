@@ -6,7 +6,8 @@
 // in durable experiment workspaces, you can procure our services by sending
 // an email to info@swedishembedded.com.
 
-//! `run --detach`, `resume --detach`, `fork --detach` and `project ...`: argument handling and
+//! `run --detach`, `resume --detach`, `fork --detach`, `derive corrections --detach` and
+//! `project ...`: argument handling and
 //! output only; the work is `splinter_sdk::project`'s.
 
 use splinter_sdk::factory::resolve_run;
@@ -16,7 +17,7 @@ use splinter_sdk::project::{
 };
 use splinter_sdk::{Config, Error, Splinter};
 
-use crate::cli::{Command, ProjectCommand};
+use crate::cli::{Command, DeriveCommand, ProjectCommand};
 use crate::exit::Exit;
 use crate::output::{emit, Format, Report};
 
@@ -80,6 +81,15 @@ pub fn route(
             )?;
             emit(format, &detached);
             Ok(Exit::Ok)
+        })(),
+        Command::Derive(DeriveCommand::Corrections(args)) if args.detach => (|| {
+            crate::derive_session::corrections_detached(
+                splinter,
+                config,
+                format,
+                controller()?,
+                *args,
+            )
         })(),
         Command::Project(ProjectCommand::Status) => (|| {
             let project = project::Project::load(&config.working_dir)
