@@ -147,6 +147,13 @@ pub enum QueryCommand {
         #[arg(long, value_name = "N")]
         seed: Option<u64>,
     },
+    /// The project's saved views (views/NAME.yaml, `splinter.view/v1`):
+    /// named queries of trials, records or stages over its runs.
+    View {
+        /// What to do with them.
+        #[command(subcommand)]
+        command: ViewCommand,
+    },
     /// A run's event log from a line on; pass back the `next` line printed to
     /// follow it.
     Events {
@@ -161,4 +168,79 @@ pub enum QueryCommand {
             value_parser = clap::value_parser!(u64).range(1..=MAX_PAGE_SIZE))]
         limit: u64,
     },
+}
+
+/// What a saved view lists.
+#[derive(Clone, Copy, Debug, clap::ValueEnum)]
+pub enum ViewKindArg {
+    /// An attempt stage's trials.
+    Trials,
+    /// A dataset's records.
+    Records,
+    /// A run's stages.
+    Stages,
+}
+
+/// `query view ...`.
+#[derive(Debug, Subcommand)]
+pub enum ViewCommand {
+    /// Every saved view of the project, each with why it does not load
+    /// when it does not.
+    List,
+    /// One saved view, as saved.
+    Show {
+        /// The view's name.
+        #[arg(value_name = "NAME")]
+        name: String,
+    },
+    /// The rows a saved view lists, by page.
+    Run {
+        /// The view's name.
+        #[arg(value_name = "NAME")]
+        name: String,
+        /// Which page.
+        #[command(flatten)]
+        page: PageArgs,
+    },
+    /// Check a view and save it as views/NAME.yaml, whole or not at all,
+    /// replacing one of that name.
+    Save(Box<ViewSaveArgs>),
+}
+
+/// `query view save`.
+#[derive(Debug, Args)]
+pub struct ViewSaveArgs {
+    /// The view's name: letters, digits, `.`, `_` and `-`.
+    #[arg(value_name = "NAME")]
+    pub name: String,
+    /// What it lists.
+    #[arg(long, value_enum)]
+    pub kind: ViewKindArg,
+    /// A run directory it reads, relative to the project (repeat for
+    /// more); every run under the project's run roots when none is given.
+    #[arg(long = "run", value_name = "DIR")]
+    pub runs: Vec<String>,
+    /// Only runs of this recipe.
+    #[arg(long, value_name = "NAME")]
+    pub recipe: Option<String>,
+    /// A trials view's attempt stage (or evaluation arm).
+    #[arg(long, value_name = "STAGE")]
+    pub stage: Option<String>,
+    /// A records view's dataset stage.
+    #[arg(long, value_name = "NAME")]
+    pub dataset: Option<String>,
+    /// A records view of the validation records.
+    #[arg(long)]
+    pub validation: bool,
+    /// A trials view's filter, as `query trials --filter` takes it.
+    #[arg(long, value_name = "EXPR")]
+    pub filter: Option<String>,
+    /// A column to sort by, `-` prefixed for descending (repeat for more,
+    /// in order).
+    #[arg(long, value_name = "COLUMN", allow_hyphen_values = true)]
+    pub sort: Vec<String>,
+    /// A column to show (repeat for more, in order); the kind's defaults
+    /// when none is given.
+    #[arg(long = "column", value_name = "COLUMN")]
+    pub columns: Vec<String>,
 }

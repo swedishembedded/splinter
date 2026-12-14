@@ -126,6 +126,11 @@ Every command takes these.
   - [splinter query progress](#splinter-query-progress) - A training stage's progress
   - [splinter query evaluations](#splinter-query-evaluations) - A run's evaluations
   - [splinter query compare](#splinter-query-compare) - Two or more runs compared evaluation by evaluation
+  - [splinter query view](#splinter-query-view) - The project's saved views (views/NAME.yaml, `splinter.view/v1`)
+    - [splinter query view list](#splinter-query-view-list) - Every saved view of the project, each with why it does not load when it does not
+    - [splinter query view show](#splinter-query-view-show) - One saved view, as saved
+    - [splinter query view run](#splinter-query-view-run) - The rows a saved view lists, by page
+    - [splinter query view save](#splinter-query-view-save) - Check a view and save it as views/NAME.yaml, whole or not at all, replacing one of that name
   - [splinter query events](#splinter-query-events) - A run's event log from a line on
 - [splinter report](#splinter-report) - Print a factory run's report
 - [splinter export](#splinter-export) - Write a factory run's products as a portable bundle
@@ -768,6 +773,7 @@ Subcommands:
 - [`progress`](#splinter-query-progress) - A training stage's progress
 - [`evaluations`](#splinter-query-evaluations) - A run's evaluations
 - [`compare`](#splinter-query-compare) - Two or more runs compared evaluation by evaluation
+- [`view`](#splinter-query-view) - The project's saved views (views/NAME.yaml, `splinter.view/v1`)
 - [`events`](#splinter-query-events) - A run's event log from a line on
 
 #### splinter query project
@@ -913,6 +919,82 @@ Arguments:
 Options:
 
 - `--seed <N>`: The seed of the bootstrap intervals; a fresh one is drawn and printed when none is given.
+
+#### splinter query view
+
+The project's saved views (views/NAME.yaml, `splinter.view/v1`): named queries of trials, records or stages over its runs
+
+```text
+splinter query view [OPTIONS] <COMMAND>
+```
+
+Subcommands:
+
+- [`list`](#splinter-query-view-list) - Every saved view of the project, each with why it does not load when it does not
+- [`show`](#splinter-query-view-show) - One saved view, as saved
+- [`run`](#splinter-query-view-run) - The rows a saved view lists, by page
+- [`save`](#splinter-query-view-save) - Check a view and save it as views/NAME.yaml, whole or not at all, replacing one of that name
+
+##### splinter query view list
+
+Every saved view of the project, each with why it does not load when it does not
+
+```text
+splinter query view list [OPTIONS]
+```
+
+##### splinter query view show
+
+One saved view, as saved
+
+```text
+splinter query view show [OPTIONS] <NAME>
+```
+
+Arguments:
+
+- `<NAME>` (required): The view's name.
+
+##### splinter query view run
+
+The rows a saved view lists, by page
+
+```text
+splinter query view run [OPTIONS] <NAME>
+```
+
+Arguments:
+
+- `<NAME>` (required): The view's name.
+
+Options:
+
+- `--page <N>`: The page, from 1. Default: `1`.
+- `--page-size <K>`: Items per page. Default: `50`.
+
+##### splinter query view save
+
+Check a view and save it as views/NAME.yaml, whole or not at all, replacing one of that name
+
+```text
+splinter query view save [OPTIONS] --kind <KIND> <NAME>
+```
+
+Arguments:
+
+- `<NAME>` (required): The view's name: letters, digits, `.`, `_` and `-`.
+
+Options:
+
+- `--kind <KIND>` (required): What it lists. Values: `trials`, `records`, `stages`.
+- `--run <DIR>...`: A run directory it reads, relative to the project (repeat for more); every run under the project's run roots when none is given.
+- `--recipe <NAME>`: Only runs of this recipe.
+- `--stage <STAGE>`: A trials view's attempt stage (or evaluation arm)
+- `--dataset <NAME>`: A records view's dataset stage.
+- `--validation`: A records view of the validation records.
+- `--filter <EXPR>`: A trials view's filter, as `query trials --filter` takes it.
+- `--sort <COLUMN>...`: A column to sort by, `-` prefixed for descending (repeat for more, in order)
+- `--column <COLUMN>...`: A column to show (repeat for more, in order); the kind's defaults when none is given.
 
 #### splinter query events
 

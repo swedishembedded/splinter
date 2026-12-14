@@ -82,6 +82,43 @@ A filter is terms separated by spaces, all of which must hold. Each term is `FIE
 
 A trial whose duration or tokens were not recorded matches no comparison on them.
 
+## Saved views
+
+A saved view is a named query kept in the project as YAML, `views/NAME.yaml`, so a person, a script and the workbench
+ask it the same way:
+
+```yaml
+schema: splinter.view/v1
+name: failures
+kind: trials                  # trials, records or stages
+runs: [runs/vim-g1]           # run directories in the project; every run under its run roots when absent
+recipe: vim-mastery           # only runs of this recipe
+stage: local                  # trials: the attempt stage or evaluation arm
+filter: grade=failed duration>5m
+sort: [-duration, slot]       # columns, `-` for descending
+columns: [run, slot, grade, duration, tokens]
+```
+
+A records view names its `dataset` (and `validation: true` for that split) instead of a stage; only a trials view
+takes a `filter`, in the grammar above. The columns are `run`, `slot`, `grade`, `duration`, `tokens`, `model`,
+`stage`, `task`, `attempt`, `status` and `guided` for trials; `run`, `line`, `slot`, `task`, `supervised`, `dataset`,
+`split` and `pass` for records; `run`, `key`, `operation`, `state`, `origin`, `started`, `finished` and `product` for
+stages. The first five or six are shown when a view names none.
+
+```bash
+splinter query view save failures --kind trials --stage local --filter 'grade=failed' --sort=-duration --column slot --column duration
+splinter query view list
+splinter query view show failures
+splinter --json query view run failures --page 2
+```
+
+`save` checks the whole view first (its schema and name, a run path that is not inside the project, a filter that
+does not parse, a column its kind has not) and writes it beside its place before renaming it over a view of that
+name, so a view is saved whole or not at all. `list` names a file that does not load with why. `run` reads each run
+through the verbs above, in the order the runs are found, and returns each row's cells in the view's columns with the
+item itself; a run without the stage or dataset adds no rows, a value that was not recorded is `null` and sorts last
+in either direction. The SDK's `splinter_sdk::query::views` does the same.
+
 ## What is never returned
 
 Every path read stays inside the run directory. A stage key, dataset name or trace path that is absolute, names `..`

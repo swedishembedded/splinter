@@ -607,6 +607,33 @@ fn a_run_reads_back_through_query_as_json_and_yaml() {
     assert_eq!(compared["evaluations"], serde_json::json!([]));
     let (code, _) = repo.run(&["query", "compare", run]);
     assert_ne!(code, 0);
+
+    // A view saved in the project, listed, and run over the runs in it.
+    let (code, text) = repo.run(&["run", "recipes/pin.yaml", "--out", "runs/inside"]);
+    assert_eq!(code, 0, "{text}");
+    let (code, text) = repo.run(&[
+        "query", "view", "save", "pins", "--kind", "stages", "--sort", "-key", "--column", "key",
+        "--column", "state",
+    ]);
+    assert_eq!(code, 0, "{text}");
+    assert!(repo.root.join("views/pins.yaml").is_file());
+    let (code, text) = repo.run(&["--json", "query", "view", "list"]);
+    assert_eq!(code, 0, "{text}");
+    let listed: serde_json::Value = serde_json::from_str(&text).unwrap();
+    assert_eq!(listed[0]["name"], "pins");
+    let (code, text) = repo.run(&["--json", "query", "view", "run", "pins", "--page-size", "1"]);
+    assert_eq!(code, 0, "{text}");
+    let rows: serde_json::Value = serde_json::from_str(&text).unwrap();
+    assert_eq!(rows["columns"], serde_json::json!(["key", "state"]));
+    assert_eq!(
+        rows["rows"]["items"][0]["cells"],
+        serde_json::json!(["tasks", "completed"])
+    );
+    let (code, text) = repo.run(&[
+        "query", "view", "save", "bad", "--kind", "stages", "--column", "colour",
+    ]);
+    assert_ne!(code, 0, "{text}");
+    assert!(!repo.root.join("views/bad.yaml").exists());
 }
 
 /// A run carried out with `--serve-status` serves its state while its

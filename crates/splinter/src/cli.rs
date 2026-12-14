@@ -649,7 +649,7 @@ pub use improve::ImproveArgs;
 pub use jobs::{help as jobs_help, JobsArgs, JobsCommand, RunServedArgs};
 pub use objects::ObjectsCommand;
 pub use project::ProjectCommand;
-pub use query::{PageArgs, QueryCommand};
+pub use query::{PageArgs, QueryCommand, ViewCommand, ViewKindArg, ViewSaveArgs};
 pub use reference::CliReferenceArgs;
 pub use review::{CritiqueArgs, VerifyArgs};
 pub use state::{RunsCommand, StateCommand};

@@ -262,6 +262,14 @@ and nothing is paired; a comparable pair is the probe's paired per-task
 bootstrap (`crates/factory/tests/it/compare.rs`, the CLI shape in
 `crates/splinter/tests/it/factory_cli.rs`, a row in the validation map).
 
+Built: **TW-10 saved views.** `query::views` (`splinter query view
+save|list|show|run`): `splinter.view/v1` YAML in the project's `views/`
+(kind trials, records or stages; named runs inside the project or every run
+under its run roots, by recipe; the trial filter; sort; columns), checked
+whole and written by rename, listed with the files that do not load, run
+through `query::trials`, `records` and `stages`, `null` sorting last
+(`crates/factory/tests/it/saved_views.rs`, the CLI query spec).
+
 Open from it: an evaluation's arms keep their trials in the product store,
 not in a view `RunDirectories` reads, so `Enter` on an evaluation lists the
 candidate's per-task rates instead of opening the arm's trials; the state

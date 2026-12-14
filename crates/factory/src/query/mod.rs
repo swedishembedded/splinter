@@ -22,7 +22,9 @@
 //! - [`progress`], [`evaluations`] and [`events`]: a training stage's
 //!   progress, a run's evaluations, and its event log after a line;
 //! - [`compare::runs`]: two or more runs' evaluations side by side, paired
-//!   per task only where nothing makes them incomparable.
+//!   per task only where nothing makes them incomparable;
+//! - [`views`]: saved views (`splinter.view/v1`), named queries kept in a
+//!   project, run through these same functions.
 //!
 //! **Bounded.** A listing is read a line at a time and returned by
 //! [`Page`] (at most [`MAX_PAGE_SIZE`] items), with the total that matched;
@@ -50,6 +52,7 @@ mod sealed;
 mod stages;
 mod trace;
 mod trials;
+pub mod views;
 
 use std::path::{Path, PathBuf};
 

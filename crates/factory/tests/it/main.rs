@@ -78,6 +78,7 @@ mod reuse;
 mod revisions;
 mod run_reading;
 mod sampling;
+mod saved_views;
 mod sessions_dataset;
 mod sft_arms;
 mod slow_server;

@@ -147,6 +147,9 @@ pub fn query(
             let evaluations = query::evaluations(&run, seed).map_err(queried)?;
             emit(format, &Evaluations { seed, evaluations });
         }
+        QueryCommand::View { command } => {
+            return crate::saved_view_session::view(config, format, command);
+        }
         QueryCommand::Compare { runs, seed } => {
             let seed = splinter_sdk::seed::resolve("seed", seed);
             emit(

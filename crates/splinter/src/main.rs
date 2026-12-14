@@ -58,6 +58,7 @@ mod panic_report;
 mod project_session;
 mod query_session;
 mod release_output;
+mod saved_view_session;
 mod session;
 mod stage_output;
 mod state_output;
