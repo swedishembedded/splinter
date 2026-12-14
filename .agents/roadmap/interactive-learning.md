@@ -26,7 +26,11 @@ project (`splinter.yaml`, `collections/tasks.yaml` over `tasks/`,
 `splinter.task/v1` file (flags or `--spec`, never over a task), each
 revision recorded by the digest the lock pins with the one it replaced and
 each collection change as a content-addressed snapshot in `records/`
-(`splinter_sdk::authoring`). In the workbench: the project's configuration as a
+(`splinter_sdk::authoring`); `splinter tasks validate` checks a task's
+files (image, instruction, verifier, nothing hidden within reach) and runs
+`nop` and `oracle` attempts through `attempt.collect` on the worker
+(verifier runs, doing nothing fails, reference passes), each result
+appended to `records/task-validations.jsonl`; `tasks.pin` takes `ids`. In the workbench: the project's configuration as a
 form beside its YAML (`p`, `:config`), every problem shown, saved atomically
 (`Project::save`); the Tasks view (`t`) over the project's collections, each
 task's attempts and passes across runs and its attempts listed, played in

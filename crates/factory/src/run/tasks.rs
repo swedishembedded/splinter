@@ -91,6 +91,16 @@ pub(crate) fn produced_collection(
     let mut loaded =
         crate::collection::scan(&factory.resolved.repository, &root, stage.key.clone(), &[])
             .map_err(|e| stage_error(&stage.key, e))?;
+    if let Some(id) = params
+        .ids
+        .iter()
+        .find(|id| loaded.collection.task(id).is_none())
+    {
+        return Err(stage_error(
+            &stage.key,
+            format!("{source} produced no task {id}"),
+        ));
+    }
     loaded
         .collection
         .tasks
@@ -170,6 +180,11 @@ pub(crate) fn check(c: &mut StageCheck<'_, '_>) {
     let Some(mut loaded) = c.collection(&path) else {
         return;
     };
+    for id in &params.ids {
+        if loaded.collection.task(id).is_none() {
+            c.problem(&format!("{path} has no task {id}"));
+        }
+    }
     loaded
         .collection
         .tasks

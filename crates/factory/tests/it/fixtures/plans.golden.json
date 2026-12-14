@@ -3769,6 +3769,13 @@
               "default": null,
               "description": "Only one side of a split of the tasks by id: whole tasks held out, for\nan evaluation on tasks no training stage sees."
             },
+            "ids": {
+              "description": "Only these task ids: a run of exactly the tasks a person chose, whose\nlock pins them and no other task of the collection. Each must be a\ntask of the collection.",
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
             "split": {
               "default": null,
               "description": "Only the tasks of this split.",

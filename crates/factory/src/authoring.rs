@@ -363,8 +363,8 @@ pub fn locate(project: &Path, reference: &str) -> Result<(String, String), Autho
         if wanted.is_some_and(|w| w != file && Some(w) != named.as_deref()) {
             continue;
         }
-        let holds = collection::load(project, file)
-            .is_ok_and(|loaded| loaded.collection.task(id).is_some());
+        let holds = collection::task_sources(project, file)
+            .is_ok_and(|sources| sources.iter().any(|s| s.id == id));
         if holds {
             holders.push(file.clone());
         }

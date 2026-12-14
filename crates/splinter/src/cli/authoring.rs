@@ -6,7 +6,8 @@
 // needs expertise in authoring tasks for agent training and evaluation, you
 // can procure our services by sending an email to info@swedishembedded.com.
 
-//! `tasks new`: a project's own task, written without a recipe.
+//! `tasks new` and `tasks validate`: a project's own tasks, written and
+//! checked without a recipe.
 
 use std::path::PathBuf;
 
@@ -75,6 +76,26 @@ pub struct NewTaskArgs {
     /// The verifier's time limit, in seconds.
     #[arg(long, value_name = "SECONDS")]
     pub verifier_timeout: Option<u32>,
+}
+
+/// `tasks validate`.
+#[derive(Debug, Args)]
+pub struct ValidateTasksArgs {
+    /// The tasks, as `ID` (held by one collection of the project) or
+    /// `COLLECTION:ID`; every task of the project when none is named.
+    #[arg(value_name = "TASK")]
+    pub tasks: Vec<String>,
+    /// The environment file the attempts run in, relative to the project.
+    #[arg(long, value_name = "FILE")]
+    pub environment: Option<String>,
+    /// The seed the attempts are drawn by (drawn and printed when not
+    /// given).
+    #[arg(long, value_name = "N")]
+    pub seed: Option<u64>,
+    /// The directory the attempts' runs are made under, one per collection
+    /// (default: runs/validate-HEX, named by what is run).
+    #[arg(long, value_name = "DIR")]
+    pub out: Option<PathBuf>,
 }
 
 fn file_pair(text: &str) -> Result<(String, PathBuf), String> {

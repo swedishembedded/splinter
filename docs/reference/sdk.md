@@ -59,7 +59,10 @@ records a project's tasks without a recipe, as `splinter tasks new` does: a `Tas
 files named on the host) becomes a `TaskManifest`, `create_task` writes it into a collection and never over a task,
 `revise_task` replaces a manifest, `record_revision` records a task changed in its files, and `locate` reads a task
 reference (`ID` or `COLLECTION:ID`). Each returns the task's `Revision` (the digest a run's lock pins, with the one it
-replaced) and the collection's `Snapshot`; `revisions` and `snapshots` read the project's records back. See
+replaced) and the collection's `Snapshot`; `revisions` and `snapshots` read the project's records back.
+`validate_tasks` checks tasks as `splinter tasks validate` does, from their files and from attempts on the execution
+worker, appends each `Validation` to the project's records and returns them with the runs it made; `validations` reads
+them back. See
 [Tasks](tasks.md#project-tasks).
 
 `splinter_sdk::endpoint` serves those values read-only over HTTP and reads them back: `serve_run` beside a

@@ -20,7 +20,7 @@ use splinter_sdk::seed::Seed;
 use splinter_sdk::variants::DEFAULT_VARIANTS_PER_TASK;
 use splinter_sdk::vocabulary::model_ref::ModelRef;
 
-use super::authoring::NewTaskArgs;
+use super::authoring::{NewTaskArgs, ValidateTasksArgs};
 use super::harbor::HarborCommand;
 use super::{fraction, model_ref, positive_count};
 
@@ -34,6 +34,15 @@ pub enum TasksCommand {
     /// pins) and the collection's new snapshot are recorded in the
     /// project's records/.
     New(Box<NewTaskArgs>),
+    /// Check a project's tasks before an agent attempts them: each is read
+    /// from its files (an image to start from, an instruction and a
+    /// verifier, nothing hidden in what the agent starts with), then the
+    /// execution worker runs doing nothing and the reference solution: the
+    /// verifier must leave a reward, doing nothing must fail and the
+    /// reference must pass. A check that could not be made is not run, with
+    /// why. Each result is appended to the project's
+    /// records/task-validations.jsonl; exits 1 when a task is not valid.
+    Validate(ValidateTasksArgs),
     /// Read tasks from a repository's history: a commit that changes source
     /// and tests together is a task when its parent tree fails the commit's
     /// own tests and the commit's tree passes them. Formatting-only,

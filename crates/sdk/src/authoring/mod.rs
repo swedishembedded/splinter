@@ -18,8 +18,16 @@
 //!   and the collection's new snapshot.
 //! - A task is named by a reference ([`locate`]): `ID`, held by exactly one
 //!   collection of the project, or `COLLECTION:ID`.
+//! - [`validate_tasks`] checks tasks from their files and from attempts of
+//!   doing nothing and of their reference solution on the execution worker,
+//!   appending each result to the project's records.
+
+mod validate;
 
 use std::path::{Path, PathBuf};
+
+pub use splinter_factory::task_validation::{Check, Outcome as CheckOutcome};
+pub use validate::{validate_tasks, validations, ValidateRequest, Validated, Validation};
 
 pub use splinter_factory::authoring::{
     collection_files, problems, revisions, snapshot_path, snapshot_tasks, snapshots, Authored,
@@ -186,8 +194,19 @@ pub fn locate(project: &Path, reference: &str) -> Result<(String, String), Error
     splinter_factory::authoring::locate(project, reference).map_err(refused)
 }
 
-fn refused(e: AuthoringError) -> Error {
+pub(crate) fn refused(e: AuthoringError) -> Error {
     Error::Refused(e.to_string())
+}
+
+/// The directory of the project a recipe generated here runs in when no
+/// other is named: `runs/KIND-HEX`, named by the recipe's digest, so the
+/// same recipe continues its own run and any other gets another.
+#[must_use]
+pub fn run_dir(project: &Path, kind: &str, recipe: &str) -> PathBuf {
+    let digest = splinter_core::digest::Digest::of(recipe.as_bytes());
+    project
+        .join("runs")
+        .join(format!("{kind}-{}", &digest.hex()[..12]))
 }
 
 fn texts(

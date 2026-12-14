@@ -177,6 +177,7 @@ Every command takes these.
   - [splinter claims ledger](#splinter-claims-ledger) - Show the ledger
 - [splinter tasks](#splinter-tasks) - Generate and inspect task sets
   - [splinter tasks new](#splinter-tasks-new) - Write a new task of the project, without a recipe
+  - [splinter tasks validate](#splinter-tasks-validate) - Check a project's tasks before an agent attempts them
   - [splinter tasks history](#splinter-tasks-history) - Read tasks from a repository's history
   - [splinter tasks variants](#splinter-tasks-variants) - Write differently worded questions about each task of a task set, into a task set of their own
   - [splinter tasks combine](#splinter-tasks-combine) - Make harder tasks of the admitted single-fault tasks of a task set
@@ -1701,6 +1702,7 @@ splinter tasks [OPTIONS] <COMMAND>
 Subcommands:
 
 - [`new`](#splinter-tasks-new) - Write a new task of the project, without a recipe
+- [`validate`](#splinter-tasks-validate) - Check a project's tasks before an agent attempts them
 - [`history`](#splinter-tasks-history) - Read tasks from a repository's history
 - [`variants`](#splinter-tasks-variants) - Write differently worded questions about each task of a task set, into a task set of their own
 - [`combine`](#splinter-tasks-combine) - Make harder tasks of the admitted single-fault tasks of a task set
@@ -1739,6 +1741,24 @@ Options:
 - `--tool <NAME=COMMAND>...`: A tool offered at this task beside its environment's, an MCP server over stdio: `NAME=COMMAND ARG...` (the command and its arguments split at spaces); repeat for more.
 - `--agent-timeout <SECONDS>`: The agent's time limit, in seconds.
 - `--verifier-timeout <SECONDS>`: The verifier's time limit, in seconds.
+
+#### splinter tasks validate
+
+Check a project's tasks before an agent attempts them: each is read from its files (an image to start from, an instruction and a verifier, nothing hidden in what the agent starts with), then the execution worker runs doing nothing and the reference solution: the verifier must leave a reward, doing nothing must fail and the reference must pass. A check that could not be made is not run, with why. Each result is appended to the project's records/task-validations.jsonl; exits 1 when a task is not valid
+
+```text
+splinter tasks validate [OPTIONS] [TASK]...
+```
+
+Arguments:
+
+- `<TASK>...`: The tasks, as `ID` (held by one collection of the project) or `COLLECTION:ID`; every task of the project when none is named.
+
+Options:
+
+- `--environment <FILE>`: The environment file the attempts run in, relative to the project.
+- `--seed <N>`: The seed the attempts are drawn by (drawn and printed when not given)
+- `--out <DIR>`: The directory the attempts' runs are made under, one per collection (default: runs/validate-HEX, named by what is run)
 
 #### splinter tasks history
 

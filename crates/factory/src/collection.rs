@@ -246,6 +246,55 @@ pub fn scan(
     })
 }
 
+/// Where one task of a collection is written, before it is read.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct TaskSource {
+    /// Its id in the collection.
+    pub id: String,
+    /// Its manifest file, or its Harbor task folder.
+    pub path: PathBuf,
+    /// Whether it is a manifest, compiled when it is pinned.
+    pub manifest: bool,
+}
+
+/// Every task of the collection file `relative` under `repository`, by id,
+/// with where it is written, none of them read: what reports on each task
+/// alone reads, where [`load`] refuses the whole collection for one task it
+/// cannot compile.
+///
+/// # Errors
+/// The collection file, or a directory under its root, cannot be read.
+pub fn task_sources(repository: &Path, relative: &str) -> Result<Vec<TaskSource>, LoadError> {
+    let file = read_file(repository, relative)?;
+    let root = repository.join(&file.root);
+    let mut found = Vec::new();
+    if root.is_dir() {
+        find_tasks(&root, &root, &mut found)?;
+    }
+    Ok(found
+        .into_iter()
+        .filter_map(|path| {
+            let manifest = path.is_file();
+            let relative = if manifest {
+                path.with_extension("")
+            } else {
+                path.clone()
+            };
+            let id = relative
+                .strip_prefix(&root)
+                .ok()?
+                .to_string_lossy()
+                .replace('\\', "/");
+            let wanted = file.include.is_empty()
+                || file
+                    .include
+                    .iter()
+                    .any(|prefix| id == *prefix || id.starts_with(&format!("{prefix}/")));
+            wanted.then_some(TaskSource { id, path, manifest })
+        })
+        .collect())
+}
+
 fn find_tasks(root: &Path, dir: &Path, found: &mut Vec<PathBuf>) -> Result<(), LoadError> {
     if dir.join("task.toml").is_file() && dir != root {
         found.push(dir.to_path_buf());

@@ -40,6 +40,8 @@ pub enum Outcome {
     /// Full credit, from a real trial of seven actions (`sven-trial`) where
     /// every other outcome's has three.
     LongPass,
+    /// The verifier left no reward.
+    VerifierError,
 }
 
 /// The fixture's first tool call, which `PassAfterError` answers with an error.
@@ -109,6 +111,9 @@ pub struct FakeBackend {
     /// The outcome of an attempt that runs no model (a task's reference
     /// solution) at a task, by task id, before any script.
     pub reference_on: BTreeMap<String, Outcome>,
+    /// The outcome of an attempt by an agent (`oracle`, `nop`) at a task, by
+    /// agent and task id, before anything else.
+    pub agent_on: BTreeMap<(String, String), Outcome>,
 }
 
 impl FakeBackend {
@@ -131,6 +136,12 @@ impl FakeBackend {
     }
 
     fn outcome(&self, spec: &ExecutionSpec) -> Outcome {
+        if let Some(outcome) = self
+            .agent_on
+            .get(&(spec.agent.name.clone(), spec.task.id.clone()))
+        {
+            return *outcome;
+        }
         if spec.model.is_none() {
             if let Some(outcome) = self.reference_on.get(&spec.task.id) {
                 return *outcome;
@@ -293,6 +304,11 @@ fn attempt_as(
         result["verifier_result"] = serde_json::Value::Null;
         result["exception_info"] =
             json!({"exception_type": "ApiInternalServerError", "exception_message": "500"});
+    }
+    if outcome == Outcome::VerifierError {
+        result["verifier_result"] = serde_json::Value::Null;
+        result["exception_info"] = json!({"exception_type": "RewardFileNotFoundError",
+                                          "exception_message": "no reward"});
     }
     write(&dir.join("result.json"), result.to_string().as_bytes());
     let trial = if outcome == Outcome::LongPass {

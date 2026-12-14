@@ -223,3 +223,78 @@ fn a_task_is_written_from_flags_or_a_spec_and_never_over_another() {
     assert_ne!(code, 0, "{text}");
     assert!(!project.join("tasks/eval/002-bad.yaml").exists());
 }
+
+#[test]
+fn a_task_is_validated_from_its_files_and_never_passed_without_its_attempts() {
+    let home = Home::new("validate");
+    let project = empty_project(&home);
+    let unverified = project.join("tasks/train/002-unverified");
+    for (file, text) in [
+        ("task.toml", "[task]\nname = \"unverified\"\n"),
+        ("instruction.md", "Do it.\n"),
+        ("environment/Dockerfile", "FROM ubuntu:24.04\n"),
+    ] {
+        let path = unverified.join(file);
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        std::fs::write(path, text).unwrap();
+    }
+    let (code, out) = home.json_in(&project, &["tasks", "validate", "train/002-unverified"]);
+    assert_eq!(code, 1, "{out}");
+    let checks = &out["validations"][0]["checks"];
+    assert_eq!(out["validations"][0]["valid"], false, "{out}");
+    let files = checks
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|c| c["name"] == "files")
+        .unwrap();
+    assert_eq!(files["outcome"], "failed", "{out}");
+    assert_eq!(
+        out["runs"],
+        serde_json::json!([]),
+        "nothing is attempted: {out}"
+    );
+
+    // A task whose files hold is attempted on the worker; with none on this
+    // machine its executed checks are not run, and it is not valid.
+    std::fs::write(home.0.join("expected.txt"), "hello\n").unwrap();
+    let expected = format!("hello.txt={}", home.0.join("expected.txt").display());
+    let (code, text) = home.run_in(
+        &project,
+        &[
+            "tasks",
+            "new",
+            "train/001-hello",
+            "--instruction",
+            "Write hello into hello.txt.",
+            "--expect",
+            &expected,
+        ],
+    );
+    assert_eq!(code, 0, "{text}");
+    // seed: no worker runs here, so nothing draws from it.
+    let (code, out) = home.json_in(
+        &project,
+        &["tasks", "validate", "train/001-hello", "--seed", "3"],
+    );
+    assert_eq!(code, 1, "{out}");
+    let validation = &out["validations"][0];
+    assert_eq!(validation["valid"], false, "{out}");
+    let verifier = validation["checks"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|c| c["name"] == "verifier-runs")
+        .unwrap();
+    assert_eq!(verifier["outcome"], "not-run", "{out}");
+    assert!(
+        verifier["detail"]
+            .as_str()
+            .unwrap()
+            .contains("no execution worker"),
+        "{out}"
+    );
+
+    let records = std::fs::read_to_string(project.join("records/task-validations.jsonl")).unwrap();
+    assert_eq!(records.lines().count(), 2, "{records}");
+}

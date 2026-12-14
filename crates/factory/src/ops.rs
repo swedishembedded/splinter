@@ -54,6 +54,11 @@ pub struct PinParams {
     /// an evaluation on tasks no training stage sees.
     #[serde(default)]
     pub holdout: Option<PinHoldout>,
+    /// Only these task ids: a run of exactly the tasks a person chose, whose
+    /// lock pins them and no other task of the collection. Each must be a
+    /// task of the collection.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub ids: Vec<String>,
 }
 
 /// A split of a collection's tasks by id. Each task's side is a hash of the
@@ -86,7 +91,9 @@ impl PinParams {
     #[must_use]
     pub fn selects(&self, id: &str, split: Option<&str>) -> bool {
         let in_split = self.split.is_none() || self.split.as_deref() == split;
+        let chosen = self.ids.is_empty() || self.ids.iter().any(|chosen| chosen == id);
         in_split
+            && chosen
             && self.holdout.as_ref().is_none_or(|h| {
                 let held = crate::holdout::held_out_by_id(h.seed, id, h.percent);
                 held == (h.side == HoldoutSide::Held)
@@ -97,6 +104,9 @@ impl PinParams {
     #[must_use]
     pub fn selection(&self) -> String {
         let split = self.split.as_deref().unwrap_or("(any)");
+        if !self.ids.is_empty() {
+            return format!("the tasks {}", self.ids.join(", "));
+        }
         match &self.holdout {
             None => format!("split {split}"),
             Some(h) => format!(

@@ -47,6 +47,39 @@ task added or changed leaves every earlier snapshot, and every run that pinned t
 changed through the SDK (`splinter_sdk::authoring::revise_task`, or `record_revision` for a task changed in its
 files) is recorded with the revision it replaced.
 
+### Validating a task
+
+`tasks validate [TASK...]` checks tasks before an agent attempts them (every task of the project when none is named;
+a task is named `ID`, when one collection holds it, or `COLLECTION:ID`). Each is read from its files first:
+
+| Check | Holds when |
+|---|---|
+| `environment` | the task is a Harbor task (a manifest compiles into one) with a `task.toml` that parses and an image to start from, and the environment file of its attempts parses |
+| `files` | its instruction is not empty and its verifier `tests/test.sh` is there |
+| `hidden` | no `tests/` or `solution/` file, or copy of one, is in the image's build context (`environment/`) or a shipped `workspace/`, no mount of the environment reaches the task's own files, and the instruction names neither `/tests/` nor `/solution/` |
+
+The tasks whose files hold are then attempted on the execution worker, in one run per collection
+(`runs/validate-HEX`, or under `--out DIR`): its `nop` agent does nothing and its `oracle` agent runs the reference
+solution, each in the task's sandbox (`--environment FILE`, default `environments/default.yaml`); only then does the
+worker copy `tests/` in and run the verifier, so the agent never sees it. The one classifier grades both:
+
+| Check | Holds when |
+|---|---|
+| `verifier-runs` | the verifier left a reward on every attempt; an environment that does not start, or a verifier that crashes or writes none, fails it |
+| `nothing-fails` | doing nothing is graded, and failed |
+| `reference-passes` | the reference solution is graded, and passed; not run for a task without one |
+
+A check that could not be made (no worker on the machine, a run that stopped, an attempt the infrastructure decided) is
+`not-run` with why: never a pass. A task is valid when every check it could make passed. Each result is appended to
+`records/task-validations.jsonl` (`splinter.task-validation/v1`: collection, task, revision, `valid`, the checks and the
+run), and the command exits 1 when a task is not valid. `--seed N` is the attempts' seed (drawn and printed when not
+given).
+
+```bash
+splinter tasks validate
+splinter tasks validate train/001-hello
+```
+
 ## Task kinds
 
 
