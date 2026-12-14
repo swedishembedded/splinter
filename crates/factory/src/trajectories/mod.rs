@@ -31,13 +31,19 @@
 //!   action or instruction, an injected fault, a generated correction, ...)
 //!   made at a branch point, run by [`replay`], set beside their source, and
 //!   chosen to train or not.
+//! - [`run_batch`], [`proposals`] and [`accept`]: a model's proposals, or a
+//!   transformation that names no message, over a selection of
+//!   trajectories, one factory item each and resumed without doing one
+//!   twice; a proposal made a counterfactual only once a person accepts it.
 //!
 //! A trial is named as the query verbs name it: its run, attempt stage and
 //! slot. Its recorded trajectory and run are never changed.
 
+mod batch;
 mod counterfactual;
 mod list;
 mod preview;
+mod proposals;
 mod replay;
 
 use std::collections::BTreeMap;
@@ -47,6 +53,10 @@ use serde::Serialize;
 use splinter_core::digest::Digest;
 use splinter_core::factory::product::TrialResult;
 
+pub use batch::{
+    import_batch, import_batches, plan_batch, preview_batch, run_batch, BatchMode, BatchPlan,
+    BatchReport, BatchRequest, BATCHES_DIR, BATCH_RUNS_DIR, DEFAULT_CONCURRENCY,
+};
 pub use counterfactual::{
     choose, compare, counterfactual, counterfactuals, derive, Choice, Comparison,
     CounterfactualRequest, CounterfactualStatus, Execution, Side, SideMessage, Trains,
@@ -56,6 +66,7 @@ pub use preview::{
     preview, Preview, PreviewCall, PreviewError, PreviewMessage, PreviewRequest, PreviewSettings,
     Subject, TokenCounts, Validation,
 };
+pub use proposals::{accept, proposals, AcceptRequest, ProposalStatus};
 pub use replay::{check_replay, replay, ReplayRequest, Replayed, CORRECTIONS_DIR};
 
 use crate::query::{self, Page, QueryError};

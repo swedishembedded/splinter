@@ -654,6 +654,178 @@
         "sends_document_text": false
       }
     },
+    "counterfactual.apply": {
+      "descriptor": {
+        "inputs": [
+          {
+            "kind": "files",
+            "name": "trajectory"
+          }
+        ],
+        "isolation": "any",
+        "name": "counterfactual.apply",
+        "outputs": [
+          {
+            "kind": "files",
+            "name": "counterfactual"
+          }
+        ],
+        "parameters": {
+          "$defs": {
+            "TransformationKind": {
+              "description": "The kinds of transformation, by name.",
+              "oneOf": [
+                {
+                  "const": "branch",
+                  "description": "Continue from a chosen message.",
+                  "type": "string"
+                },
+                {
+                  "const": "correct-action",
+                  "description": "Replace a failed action by a written one.",
+                  "type": "string"
+                },
+                {
+                  "const": "replace-tool-call",
+                  "description": "Replace an action's tool calls.",
+                  "type": "string"
+                },
+                {
+                  "const": "remove-redundant",
+                  "description": "Omit actions that were not needed.",
+                  "type": "string"
+                },
+                {
+                  "const": "remove-instructions",
+                  "description": "Remove user turns that were not needed.",
+                  "type": "string"
+                },
+                {
+                  "const": "alternative-solution",
+                  "description": "Solve the task again from its request.",
+                  "type": "string"
+                },
+                {
+                  "const": "inject-fault",
+                  "description": "Make an action fail, and let the agent recover.",
+                  "type": "string"
+                },
+                {
+                  "const": "shorten",
+                  "description": "Omit a span of actions of a long solution.",
+                  "type": "string"
+                },
+                {
+                  "const": "generate-correction",
+                  "description": "A teacher's correction at a failed step, continued as a fork\ncorrection.",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "$schema": "https://json-schema.org/draft/2020-12/schema",
+          "additionalProperties": false,
+          "description": "`counterfactual.apply`'s parameters.",
+          "properties": {
+            "author": {
+              "description": "Who decided, recorded with every counterfactual made.",
+              "type": "string"
+            },
+            "reason": {
+              "description": "Why, recorded with every counterfactual made.",
+              "type": "string"
+            },
+            "transformation": {
+              "$ref": "#/$defs/TransformationKind",
+              "description": "The transformation: one that names no message."
+            }
+          },
+          "required": [
+            "transformation",
+            "reason",
+            "author"
+          ],
+          "title": "ApplyParams",
+          "type": "object"
+        },
+        "reproducibility": "deterministic",
+        "revision": 1,
+        "schema": "splinter.operation/1",
+        "summary": "a transformation that names no message applied to a trajectory, kept as a counterfactual"
+      },
+      "traits": {
+        "computes": "counterfactual.apply 1",
+        "may_halt": false,
+        "sends_document_text": false
+      }
+    },
+    "counterfactual.propose": {
+      "descriptor": {
+        "inputs": [
+          {
+            "kind": "files",
+            "name": "trajectory"
+          }
+        ],
+        "isolation": "any",
+        "name": "counterfactual.propose",
+        "outputs": [
+          {
+            "kind": "files",
+            "name": "proposal"
+          }
+        ],
+        "parameters": {
+          "$schema": "https://json-schema.org/draft/2020-12/schema",
+          "additionalProperties": false,
+          "description": "`counterfactual.propose`'s parameters.",
+          "properties": {
+            "deadline_seconds": {
+              "default": 300,
+              "description": "How long one call may take, every correction included, in seconds.",
+              "format": "uint64",
+              "minimum": 0,
+              "type": "integer"
+            },
+            "max_output_tokens": {
+              "default": null,
+              "description": "Output tokens one call may generate.",
+              "format": "uint64",
+              "minimum": 0,
+              "type": [
+                "integer",
+                "null"
+              ]
+            },
+            "model": {
+              "description": "The model role asked.",
+              "type": "string"
+            },
+            "repairs": {
+              "default": 2,
+              "description": "Replies outside the schema sent back for correction.",
+              "format": "uint32",
+              "minimum": 0,
+              "type": "integer"
+            }
+          },
+          "required": [
+            "model"
+          ],
+          "title": "ProposeParams",
+          "type": "object"
+        },
+        "reproducibility": "nondeterministic",
+        "revision": 1,
+        "schema": "splinter.operation/1",
+        "summary": "counterfactual transformations of a trajectory proposed by a model, checked and kept as a proposal"
+      },
+      "traits": {
+        "computes": "counterfactual.propose 1",
+        "may_halt": false,
+        "sends_document_text": true
+      }
+    },
     "curation.grade": {
       "descriptor": {
         "inputs": [

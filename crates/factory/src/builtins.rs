@@ -53,6 +53,8 @@ pub fn registry() -> Registry {
             .with(crate::judge_ops::Calibrate)
             .with(crate::curation_ops::CurationOp::Grade)
             .with(crate::curation_ops::CurationOp::Propose)
+            .with(crate::counterfactual_ops::CounterfactualOp::Propose)
+            .with(crate::counterfactual_ops::CounterfactualOp::Apply)
             .with(crate::export_op::Export)
             .with(crate::env_ops::Build)
             .with(crate::env_ops::Qualify),

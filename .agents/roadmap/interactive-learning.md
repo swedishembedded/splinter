@@ -208,10 +208,20 @@ In order; each is usable on its own and ends in its acceptance.
   derived execution (actions, messages, tokens, verification); `choose`
   writes which side trains as review decisions of both trials (the derived
   side only once verified). Verified with the scripted worker and teacher
-  (`splinter-factory/it/counterfactuals`). What remains: the acceptance
-  run on a served model and the real worker; model-proposed and batch
-  transformations, the SDK and CLI verbs, and the editor's counterfactual
-  actions.
+  (`splinter-factory/it/counterfactuals`). Model proposals and batches
+  (`counterfactual.propose`, `counterfactual.apply`,
+  `splinter_factory::transform_proposal`, `trajectories::{run_batch,
+  proposals, accept}`): a model answers structured data only (kind,
+  message ids, reason), checked against a schema and the trajectory (no
+  kind that writes a message), kept in `trajectories/proposals.jsonl` until
+  a person accepts it, the counterfactual then naming the proposal;
+  batches are factory runs with one item per trajectory, what a run
+  committed stored when it ends and before the next is planned, so a
+  stopped batch continues without asking twice; a transformation that names
+  no message is applied to each selected trajectory once. Verified with a
+  scripted proposer (`splinter-factory/it/counterfactual_batches`). What
+  remains: the acceptance run on a served model and the real worker; the
+  SDK and CLI verbs, and the editor's counterfactual actions.
 - **IL-4 Graded, calibrated curation.** Grading policies apart from task
   verification; curation examples and policies; a structured decision
   model; calibration on a separate labelled collection (false acceptance and

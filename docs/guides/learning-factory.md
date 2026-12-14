@@ -195,6 +195,8 @@ outputs: { dataset: $stages.sft.dataset }
 | `judge.calibrate` | `answers` (one or more) | `calibration` |
 | `curation.grade` | `trajectory` (one curation item per `foreach` item) | `grade` |
 | `curation.propose` | `trajectory` (one curation item per `foreach` item) | `proposal` |
+| `counterfactual.propose` | `trajectory` (one trajectory item per `foreach` item) | `proposal` |
+| `counterfactual.apply` | `trajectory` (one trajectory item per `foreach` item) | `counterfactual` |
 | `environment.build` | `documents` (optional) | `environments` |
 | `environment.qualify` | `environments`, `attempts` | `environments` |
 | `tasks.select` | `tasks`, `attempts` (one or more) | `selected` |
