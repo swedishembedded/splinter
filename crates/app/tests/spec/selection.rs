@@ -152,3 +152,33 @@ proptest! {
         }
     }
 }
+
+#[test]
+fn a_key_acts_on_the_rows_drawn_before_the_data_is_reduced() {
+    let mut s = Session::new(crate::tasks::with_tasks());
+    s.state.read_only = false;
+    s.keys(&[Key::ch('t')]);
+    let mut tasks = Vec::new();
+    if let Slot::Ready(i) = &mut s.model.inventory {
+        tasks = std::mem::take(&mut i.tasks);
+    }
+    s.event(Event::Data);
+    assert_eq!(s.selected(Pane::Tasks), None);
+    // The inventory is read again and drawn; a key comes before the next
+    // reduction of the data, and acts on the task drawn.
+    if let Slot::Ready(i) = &mut s.model.inventory {
+        i.tasks = tasks;
+    }
+    let before = s.effects.len();
+    s.keys(&[Key::ch('R')]);
+    assert!(
+        s.effects[before..].iter().any(|e| matches!(
+            e,
+            splinter_app::Effect::Control(splinter_app::control::Request::OpenDocument(
+                splinter_app::document::DocumentKind::TaskRun { .. }
+            ))
+        )),
+        "{:?}",
+        s.state.notice
+    );
+}

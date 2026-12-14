@@ -10,11 +10,11 @@
 //! effects to perform out. It does no I/O and reads no clock (the time is
 //! an argument), so a session replays exactly in a test.
 //!
-//! After every event the state is settled against the model: the run and
-//! stage in focus get their defaults, each pane's selection is resolved by
-//! identity (or kept at its position when its row went away) and kept on
-//! screen, and the reads the views on screen need are asked for when they
-//! change.
+//! Before an input and after every event the state is settled against the
+//! model: the run and stage in focus get their defaults, each pane's
+//! selection is resolved by identity (or kept at its position when its row
+//! went away) and kept on screen, and the reads the views on screen need
+//! are asked for when they change.
 
 mod capabilities;
 mod commands;
@@ -50,11 +50,15 @@ pub fn reduce(
     effects: &mut Vec<Effect>,
 ) {
     match event {
+        // An input acts on what is drawn: the model may have changed since
+        // the data was last reduced, so the selection is settled first.
         Event::Key(key) => {
+            settle(state, model);
             keys::key(state, model, key, now, effects);
             state.dirty = true;
         }
         Event::Mouse(action) => {
+            settle(state, model);
             mouse::mouse(state, model, action, now, effects);
             state.dirty = true;
         }
