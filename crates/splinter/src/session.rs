@@ -224,10 +224,11 @@ impl Session {
             Ok(done) => return done,
             Err(other) => *other,
         };
-        let command = match crate::factory_session::route(ctx.config(), format, command) {
-            Ok(done) => return done,
-            Err(other) => *other,
-        };
+        let command =
+            match crate::factory_session::route(&self.splinter, ctx.config(), format, command) {
+                Ok(done) => return done,
+                Err(other) => *other,
+            };
         match command {
             Command::Improve(args) => {
                 return crate::improve_session::improve_command(ctx, format, args);

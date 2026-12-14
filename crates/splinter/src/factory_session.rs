@@ -24,7 +24,7 @@ use splinter_sdk::factory::templates;
 use splinter_sdk::factory::{
     carry_out, host_variable, resolve_recipe, resolve_run, trainer, worker, HostModels,
 };
-use splinter_sdk::{Config, Error};
+use splinter_sdk::{Config, Error, Splinter};
 
 use crate::cli::{
     BindingArgs, Command, EvalArgs, ExportArgs, ForkArgs, InitArgs, InspectArgs, ObserveArgs,
@@ -40,6 +40,7 @@ fn refused(e: impl ToString) -> Error {
 /// Run `command` when it is the factory's (a factory verb, or `status`,
 /// `verify` or `eval` given a run directory); hand it back otherwise.
 pub fn route(
+    splinter: &Splinter,
     config: &Config,
     format: Format,
     command: Command,
@@ -70,7 +71,7 @@ pub fn route(
         Command::Fork(args) => fork(config, format, &args),
         Command::Observe(args) => observe(format, &args),
         Command::Probe(args) => probe(config, format, &args),
-        Command::Query(command) => crate::query_session::query(config, format, command),
+        Command::Query(command) => crate::query_session::query(splinter, config, format, command),
         Command::Report(args) => report(&args.run),
         Command::Export(args) => export(&args),
         Command::Play(args) => play(config, format, &args),

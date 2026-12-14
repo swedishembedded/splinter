@@ -13,13 +13,15 @@
 //! terminal.
 
 use std::fmt::Write as _;
+use std::path::PathBuf;
 
 use serde::Serialize;
+use splinter_sdk::project::{self, Project, ProjectSnapshot};
 use splinter_sdk::query::{
     self, Events, Page, Paged, QueryError, Record, RunSummary, Split, StageOrigin, StageRow,
     TrialDetail, TrialFilter, TrialRow,
 };
-use splinter_sdk::{Config, Error};
+use splinter_sdk::{Config, Error, Splinter};
 
 use crate::cli::{PageArgs, QueryCommand};
 use crate::exit::Exit;
@@ -37,9 +39,41 @@ fn queried(e: QueryError) -> Error {
     refused(e)
 }
 
+/// The project `dir` names (default: the working directory), as a snapshot.
+/// Job records are read from the state root in effect, so the project of
+/// another directory cannot pin a different one.
+fn project_snapshot(
+    splinter: &Splinter,
+    config: &Config,
+    dir: Option<PathBuf>,
+) -> Result<ProjectSnapshot, Error> {
+    let dir = dir.unwrap_or_else(|| config.working_dir.clone());
+    let project = Project::load(&dir).map_err(refused)?;
+    let elsewhere =
+        std::fs::canonicalize(&dir).ok() != std::fs::canonicalize(&config.working_dir).ok();
+    if let Some(state) = project.state.as_ref().filter(|_| elsewhere) {
+        if state != config.state_root.path() {
+            return Err(refused(format!(
+                "{} pins the state root {}, which is not the one in effect; run from that directory",
+                dir.display(),
+                state.display()
+            )));
+        }
+    }
+    project::snapshot(config, &splinter.jobs(), &project)
+}
+
 /// Runs one `query` verb.
-pub fn query(config: &Config, format: Format, command: QueryCommand) -> Result<Exit, Error> {
+pub fn query(
+    splinter: &Splinter,
+    config: &Config,
+    format: Format,
+    command: QueryCommand,
+) -> Result<Exit, Error> {
     match command {
+        QueryCommand::Project { dir } => {
+            emit(format, &project_snapshot(splinter, config, dir)?);
+        }
         QueryCommand::Runs { roots } => {
             let roots = if roots.is_empty() {
                 vec![std::env::current_dir().map_err(refused)?]
@@ -443,6 +477,51 @@ impl Report for EventsReport {
             self.0.next,
             if self.0.more { " (more follow)" } else { "" }
         );
+        out
+    }
+}
+
+impl Report for ProjectSnapshot {
+    fn human(&self) -> String {
+        let project = &self.project;
+        let mut out = format!("project {}\n", project.dir.display());
+        let paths = |label: &str, paths: Vec<&std::path::Path>| {
+            let shown: Vec<String> = paths.iter().map(|p| p.display().to_string()).collect();
+            format!("{label:<17}{}\n", shown.join(", "))
+        };
+        out += &paths("file", project.file.as_deref().into_iter().collect());
+        out += &paths(
+            "run roots",
+            project.runs.iter().map(PathBuf::as_path).collect(),
+        );
+        out += &paths("state root", vec![self.state.as_path()]);
+        out += &paths(
+            "job attempt root",
+            project.job_attempt_root.as_deref().into_iter().collect(),
+        );
+        out += &paths(
+            "bindings",
+            project.bindings.as_deref().into_iter().collect(),
+        );
+        if self.runs.is_empty() {
+            out.push_str("no runs found\n");
+        }
+        for run in &self.runs {
+            let job = run.job.as_ref().map_or_else(String::new, |job| {
+                format!(
+                    "  job {} {}",
+                    job.record.spec.as_str(),
+                    job.record.state.as_str()
+                )
+            });
+            let _ = writeln!(
+                out,
+                "{:<10} {}  {}{job}",
+                run.verdict.as_str(),
+                run.run.display(),
+                line(&run.reason, 100)
+            );
+        }
         out
     }
 }

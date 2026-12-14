@@ -23,7 +23,7 @@
 
 use std::path::{Path, PathBuf};
 
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 
 /// The file a project's settings are read from, in its directory.
 pub const PROJECT_FILE: &str = "splinter.yaml";
@@ -68,22 +68,29 @@ struct ProjectFile {
     bindings: Option<PathBuf>,
 }
 
-/// A project with every path resolved against its directory.
-#[derive(Clone, Debug, PartialEq, Eq)]
+/// A project with every path resolved against its directory. Serialized
+/// (`run_roots` for [`Self::runs`]) wherever a reader shows the project as
+/// resolved; a setting the project does not make is absent.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 pub struct Project {
     /// The project directory (the task repository).
     pub dir: PathBuf,
     /// The project file, when the directory holds one.
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub file: Option<PathBuf>,
     /// The roots run directories are discovered under: the project directory
     /// when the file names none.
+    #[serde(rename = "run_roots")]
     pub runs: Vec<PathBuf>,
     /// The state root the project pins, when it pins one.
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub state: Option<PathBuf>,
     /// The job attempt root the project pins, when it pins one.
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub job_attempt_root: Option<PathBuf>,
     /// The default `splinter.bindings/v1` file of a run started in the
     /// project, when it names one.
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub bindings: Option<PathBuf>,
 }
 

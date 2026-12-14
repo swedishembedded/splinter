@@ -155,3 +155,47 @@ fn a_project_file_pins_state_attempts_and_bindings_under_the_flags() {
         "{text}"
     );
 }
+
+#[test]
+fn query_project_is_the_project_file_and_every_runs_verdict() {
+    let project = Project::new("snapshot");
+    write(
+        &project.root.join("splinter.yaml"),
+        "schema: splinter.project/v1\nruns: [runs]\nstate: .state\njob_attempt_root: .attempts\n\
+         bindings: bindings/default.yaml\n",
+    );
+    write(
+        &project.root.join("bindings/default.yaml"),
+        "schema: splinter.bindings/v1\n",
+    );
+    let run = project.root.join("runs/pin");
+    let (code, _, text) = project.run(&["run", "recipes/pin.yaml", "--out", run.to_str().unwrap()]);
+    assert_eq!(code, 0, "{text}");
+
+    let (code, snapshot) = project.json(&["query", "project"]);
+    assert_eq!(code, 0, "{snapshot}");
+    let root = |p: &str| project.root.join(p).to_str().unwrap().to_owned();
+    let settings = &snapshot["project"];
+    assert_eq!(settings["dir"], project.root.to_str().unwrap());
+    assert_eq!(settings["run_roots"], serde_json::json!([root("runs")]));
+    assert_eq!(settings["state"], root(".state"));
+    assert_eq!(settings["job_attempt_root"], root(".attempts"));
+    assert_eq!(settings["bindings"], root("bindings/default.yaml"));
+
+    // The runs are `project status`' runs with the same verdicts and reasons.
+    let (code, status) = project.json(&["project", "status"]);
+    assert_eq!(code, 0, "{status}");
+    assert_eq!(snapshot["runs"], status["runs"]);
+    assert_eq!(snapshot["runs"][0]["verdict"], "complete");
+
+    // A directory that is not the working directory's project is read as
+    // its own project; its pinned state root cannot be the one in effect.
+    let other = project.home.join("elsewhere");
+    write(
+        &other.join("splinter.yaml"),
+        "schema: splinter.project/v1\nstate: .other-state\n",
+    );
+    let (code, _, text) = project.run(&["query", "project", other.to_str().unwrap()]);
+    assert_ne!(code, 0, "{text}");
+    assert!(text.contains(".other-state"), "{text}");
+}

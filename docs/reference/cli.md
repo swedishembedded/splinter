@@ -116,6 +116,7 @@ Every command takes these.
 - [splinter observe](#splinter-observe) - Read a factory run's generational state from its records alone
 - [splinter probe](#splinter-probe) - Turn one knob a factory run's recipe declares (`knobs:`) to another value, run the recipe so changed as a fork of the run, and report whether the state variable the knob says it moves did, and whether held-out capability followed, with intervals
 - [splinter query](#splinter-query) - Read factory runs as typed, paginated data
+  - [splinter query project](#splinter-query-project) - The project in a directory (default
   - [splinter query runs](#splinter-query-runs) - The run directories under the given roots (default
   - [splinter query stages](#splinter-query-stages) - A run's stages
   - [splinter query trials](#splinter-query-trials) - An attempt stage's trials, by page, filtered
@@ -738,6 +739,7 @@ splinter query [OPTIONS] <COMMAND>
 
 Subcommands:
 
+- [`project`](#splinter-query-project) - The project in a directory (default
 - [`runs`](#splinter-query-runs) - The run directories under the given roots (default
 - [`stages`](#splinter-query-stages) - A run's stages
 - [`trials`](#splinter-query-trials) - An attempt stage's trials, by page, filtered
@@ -746,6 +748,18 @@ Subcommands:
 - [`progress`](#splinter-query-progress) - A training stage's progress
 - [`evaluations`](#splinter-query-evaluations) - A run's evaluations
 - [`events`](#splinter-query-events) - A run's event log from a line on
+
+#### splinter query project
+
+The project in a directory (default: the working directory): what its splinter.yaml pins (run roots, state root, job attempt root, bindings), and every run under its run roots with the verdict `project status` gives it, why, and the job that runs its controller
+
+```text
+splinter query project [OPTIONS] [DIR]
+```
+
+Arguments:
+
+- `<DIR>`: The project directory.
 
 #### splinter query runs
 

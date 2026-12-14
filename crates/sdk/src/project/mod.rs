@@ -109,6 +109,36 @@ pub struct ProjectStatus {
     pub runs: Vec<RunSummary>,
 }
 
+/// The project as a reader sees it whole: its settings as its file resolved
+/// them, and every run under its run roots with what it needs.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+pub struct ProjectSnapshot {
+    /// What the project file pins, every path resolved.
+    pub project: Project,
+    /// The state root its job records are read from.
+    pub state: PathBuf,
+    /// Every run found under its run roots, by path, each with the latest
+    /// job that runs its controller.
+    pub runs: Vec<RunSummary>,
+}
+
+/// [`status`] with the project's settings beside the runs.
+///
+/// # Errors
+/// As [`status`].
+pub fn snapshot(
+    config: &Config,
+    jobs: &Jobs<'_>,
+    project: &Project,
+) -> Result<ProjectSnapshot, Error> {
+    let ProjectStatus { state, runs, .. } = status(config, jobs, project)?;
+    Ok(ProjectSnapshot {
+        project: project.clone(),
+        state,
+        runs,
+    })
+}
+
 /// Every run directory under the project's run roots: a root that is a run
 /// itself, and the runs among its subdirectories and theirs (hidden ones
 /// passed over); a run's own subdirectories are not searched. A run

@@ -9,6 +9,7 @@ database schema. Without either flag it prints text for a person, with control c
 traces, tool output) replaced. A program gets the same reads from the SDK's `splinter_sdk::query` module.
 
 ```bash
+splinter --json query project
 splinter --json query runs runs/
 splinter --yaml query stages runs/vim-g1
 splinter --json query trials runs/vim-g1 --stage local --filter 'grade=failed duration>5m' --page 2 --page-size 20
@@ -21,6 +22,12 @@ splinter --json query events runs/vim-g1 --since 120
 
 ## Verbs
 
+- `project [DIR]`: the project in `DIR` (default: the working directory) as one value: what its `splinter.yaml`
+  pins, with every path resolved (`run_roots`, `state`, `job_attempt_root`, `bindings`; a setting the file does not
+  make is absent), the state root job records are read from, and every run found under its run roots with the
+  verdict, reason and action `splinter project status` gives it, its stages and lease, and the latest job that runs
+  its controller. A project in another directory cannot pin a state root other than the one in effect: run from that
+  directory instead.
 - `runs [DIR...]`: each run directory under the roots (default: the working directory), searched a few levels
   deep. Each run lists its recipe, its stages by state, when a stage last changed, its controller lease and whether
   it finished.

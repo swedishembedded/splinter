@@ -42,7 +42,8 @@ and starts nothing twice. What each call returns is the durable job record
 `splinter_sdk::query` reads factory run directories as typed, serialisable values without the database schema:
 `runs`, `stages`, `trials` and `trial` (with its trace in steps), `records` (with their provenance), `progress`,
 `evaluations` and `events`, each listing by `Page`. `splinter query` prints the same values; see
-[Querying runs](query.md).
+[Querying runs](query.md). `splinter_sdk::project::snapshot` reads the project the same way: its resolved
+settings and every run with the verdict `project status` gives it.
 
 ## What a caller works with
 

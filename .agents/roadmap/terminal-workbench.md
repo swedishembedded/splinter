@@ -44,8 +44,10 @@ trials for the readers that walk them once.
 A stage the run state never began is listed by the keys `splinter plan
 --expanded` computes for it, so a row keeps its key when its stage starts
 (`crates/factory/tests/it/queries.rs`).
-Open: a project snapshot verb (on the project file of TW-1) and lineage
-as a query (`splinter lineage --json` reads it today).
+`query project [DIR]` is the project snapshot: the project file as resolved,
+and every discovered run with `project status`' verdict, reason and
+controller job (`crates/splinter/tests/it/project_cli.rs`).
+Open: lineage as a query (`splinter lineage --json` reads it today).
 
 Built: **TW-1, a project that restarts where it stopped.** `splinter.yaml`
 (`splinter_orchestrator::project`) pins the state root, the attempt root and

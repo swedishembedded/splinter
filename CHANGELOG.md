@@ -12,6 +12,9 @@ What is versioned: the `splinter` command line and its machine configuration fil
 
 ## [Unreleased]
 
+### Added (the project as one query)
+- `splinter query project [DIR]` (and `splinter_sdk::project::snapshot`) reads a project whole: what its `splinter.yaml` pins with every path resolved, and every run under its run roots with the verdict, reason and controller job `project status` gives it. Add `--json` or `--yaml` for a script or an agent.
+
 ### Changed (a stage not begun is listed by its keys)
 - `splinter query stages` listed a stage the run had not begun by its recipe id, so a subrecipe's stages changed name when they started. It now lists them by the keys `splinter plan --expanded` computes. `splinter_sdk::query::stages` takes the run's plan (`None` lists recipe ids as before).
 

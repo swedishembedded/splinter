@@ -29,6 +29,15 @@ pub struct PageArgs {
 /// The reads.
 #[derive(Debug, Subcommand)]
 pub enum QueryCommand {
+    /// The project in a directory (default: the working directory): what its
+    /// splinter.yaml pins (run roots, state root, job attempt root, bindings),
+    /// and every run under its run roots with the verdict `project status`
+    /// gives it, why, and the job that runs its controller.
+    Project {
+        /// The project directory.
+        #[arg(value_name = "DIR")]
+        dir: Option<PathBuf>,
+    },
     /// The run directories under the given roots (default: the working
     /// directory), each with its recipe, its stages by state, when it last
     /// changed and its controller lease.
