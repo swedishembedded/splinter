@@ -249,6 +249,7 @@ command that takes it.
 | Action | On | What it does, as the command line does it |
 |---|---|---|
 | New run (`+`, `:new`) | anywhere | the form below, then `splinter run RECIPE --out DIR --detach` |
+| Project configuration (`p`, `:config`) | anywhere | `splinter.yaml` as a form beside its YAML, each setting (run roots, state root, job attempt root, default bindings) a field; every edit is checked and every problem shown at once, the project it resolves to shown once it is valid, and it is saved whole or not at all; a state root or job attempt root it pins applies when the workbench is opened again |
 | Resume | a run | `splinter resume RUN --detach`; a run whose recipe or pinned tasks changed is refused and forked instead |
 | Cancel | a running run | asks first, naming the run, then `splinter cancel RUN`; if the run in focus changed before the yes, nothing is done |
 | Fork | a run | the form below on a recipe of the project, then `splinter fork RUN --recipe RECIPE --out DIR --detach`, reusing what the change leaves unchanged |
@@ -354,7 +355,7 @@ moved since. `--no-mouse` leaves the mouse to the terminal.
 ## Commands
 
 `:` takes a command: `:sort reward desc`, `:filter passed:yes`, `:search
-vim`, `:new` (the new-run form), a view's name (`:runs`, `:trials`, `:conversation`, `:events`,
+vim`, `:new` (the new-run form), `:config` (the project's configuration), a view's name (`:runs`, `:trials`, `:conversation`, `:events`,
 `:training`, `:overview`, `:evaluations`, `:models`, `:jobs`, `:datasets`), `:back`,
 `:forward`, `:raw`, `:axis`, `:help`, `:q`.
 

@@ -8,6 +8,7 @@ use std::time::Instant;
 use super::{control, focusable, menu, page, NOTICE_FOR};
 use crate::bindings::Cmd;
 use crate::control::Request;
+use crate::document::DocumentKind;
 use crate::form::Purpose;
 use crate::ids::{Pane, RowId, View};
 use crate::model::{Evidence, Model, ModelKind, RecordSplit, RunId};
@@ -105,6 +106,7 @@ pub(super) fn run(
         }
         Cmd::Menu => menu::open(state, model, now),
         Cmd::NewRun => control::open_form(state, model, Purpose::New, now, effects),
+        Cmd::ProjectConfig => super::document::open(state, DocumentKind::ProjectConfig, effects),
         Cmd::Mark => match (state.focus, state.pane(state.focus).selected) {
             (Pane::Runs, Some(RowId::Run(run))) => toggle(&mut state.marked, run),
             (Pane::Trials, Some(RowId::Trial(trial))) => toggle(&mut state.marked_trials, trial),

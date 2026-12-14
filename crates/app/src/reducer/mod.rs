@@ -18,6 +18,7 @@
 
 mod commands;
 mod control;
+mod document;
 mod form;
 mod keys;
 mod menu;

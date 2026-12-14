@@ -1,0 +1,167 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright (c) 2026 Martin Schröder <info@swedishembedded.com>
+//
+// Swedish Embedded AB implements operator tools that change a project's
+// configuration only through the code that reads it, for its clients. If
+// your team needs expertise in operating learning pipelines, you can procure
+// our services by sending an email to info@swedishembedded.com.
+
+//! The documents a person edits from the workbench, each read, checked and
+//! saved by the SDK operation that owns it: the project's configuration is
+//! read from `splinter.yaml` (the starter document when the project has
+//! none), checked by the project file's own problems and the project it
+//! resolves to, and saved by `Project::save`, whole or not at all.
+
+use std::path::Path;
+
+use splinter_sdk::project::{self, Project, PROJECT_FIELDS, PROJECT_FILE, PROJECT_STARTER};
+
+use super::Outcome;
+use crate::document::{DocField, DocumentKind};
+use crate::sanitize::{clean, clean_line};
+
+/// The fields of the project's configuration form.
+fn project_fields() -> Vec<DocField> {
+    PROJECT_FIELDS
+        .iter()
+        .map(|f| {
+            DocField::new(
+                &[f.name],
+                if f.list { "list of paths" } else { "path" },
+                f.about,
+                f.list,
+            )
+        })
+        .collect()
+}
+
+/// `kind`, read with the fields its form shows.
+pub(super) fn open(root: &Path, kind: &DocumentKind) -> Outcome {
+    match kind {
+        DocumentKind::ProjectConfig => {
+            let file = root.join(PROJECT_FILE);
+            let (text, origin) = match std::fs::read_to_string(&file) {
+                Ok(text) => (Ok(clean(&text)), PROJECT_FILE.to_owned()),
+                Err(e) if e.kind() == std::io::ErrorKind::NotFound => (
+                    Ok(PROJECT_STARTER.to_owned()),
+                    format!("{PROJECT_FILE}, not written yet"),
+                ),
+                Err(e) => (
+                    Err(clean_line(&format!("{}: {e}", file.display()))),
+                    PROJECT_FILE.to_owned(),
+                ),
+            };
+            Outcome::DocumentOpened {
+                kind: kind.clone(),
+                text,
+                fields: project_fields(),
+                origin,
+            }
+        }
+    }
+}
+
+/// What the project `project` resolves to, in lines.
+fn resolved(project: &Project) -> Vec<String> {
+    let path = |p: &Path| clean_line(&p.display().to_string());
+    let pinned = |what: &str, p: Option<&Path>, default: &str| match p {
+        Some(p) => format!("{what}: {}", path(p)),
+        None => format!("{what}: {default}"),
+    };
+    let roots: Vec<String> = project.runs.iter().map(|r| path(r)).collect();
+    let mut lines = vec![
+        format!("run roots: {}", roots.join(", ")),
+        pinned(
+            "state root",
+            project.state.as_deref(),
+            "this machine's (not pinned)",
+        ),
+        pinned(
+            "job attempt root",
+            project.job_attempt_root.as_deref(),
+            "this machine's (not pinned)",
+        ),
+    ];
+    lines.push(match &project.bindings {
+        Some(file) if file.is_file() => format!("default bindings: {}", path(file)),
+        Some(file) => format!("default bindings: {} (no such file yet)", path(file)),
+        None => "default bindings: none".to_owned(),
+    });
+    lines
+}
+
+/// `text` checked as `kind`: every problem, or what saving it makes.
+pub(super) fn check(root: &Path, kind: &DocumentKind, text: &str, generation: u64) -> Outcome {
+    let (problems, preview) = match kind {
+        DocumentKind::ProjectConfig => match Project::parse(root, &root.join(PROJECT_FILE), text) {
+            Ok(resolved_project) => (Vec::new(), resolved(&resolved_project)),
+            Err(_) => (
+                project::problems(text)
+                    .iter()
+                    .map(|p| clean_line(p))
+                    .collect(),
+                Vec::new(),
+            ),
+        },
+    };
+    Outcome::DocumentChecked {
+        generation,
+        problems,
+        preview,
+    }
+}
+
+/// `text` saved as `kind` once it checks.
+pub(super) fn save(root: &Path, kind: &DocumentKind, text: &str) -> Result<Outcome, String> {
+    match kind {
+        DocumentKind::ProjectConfig => {
+            Project::save(root, text).map_err(|problems| clean_line(&problems.join("; ")))?;
+            Ok(Outcome::DocumentSaved {
+                kind: kind.clone(),
+                notice: format!(
+                    "saved {PROJECT_FILE}; a state root or job attempt root it pins applies \
+                     when the workbench is opened again"
+                ),
+            })
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_project_without_a_file_starts_from_the_starter_and_saves_one() {
+        let dir = tempfile::tempdir().unwrap();
+        let kind = DocumentKind::ProjectConfig;
+        let Outcome::DocumentOpened { text, origin, .. } = open(dir.path(), &kind) else {
+            panic!("not opened");
+        };
+        assert_eq!(text.unwrap(), PROJECT_STARTER);
+        assert!(origin.contains("not written yet"), "{origin}");
+        let Outcome::DocumentChecked { problems, .. } =
+            check(dir.path(), &kind, "schema: x\nruns: []\nmodels: 1\n", 7)
+        else {
+            panic!("not checked");
+        };
+        assert_eq!(problems.len(), 3, "{problems:?}");
+        let text = "schema: splinter.project/v1\nruns: [runs]\n";
+        let Outcome::DocumentChecked {
+            generation,
+            problems,
+            preview,
+        } = check(dir.path(), &kind, text, 8)
+        else {
+            panic!("not checked");
+        };
+        assert_eq!((generation, problems.len()), (8, 0));
+        assert!(preview[0].ends_with("/runs"), "{preview:?}");
+        assert!(save(dir.path(), &kind, "runs: [runs]\n").is_err());
+        save(dir.path(), &kind, text).unwrap();
+        assert_eq!(
+            std::fs::read_to_string(dir.path().join(PROJECT_FILE)).unwrap(),
+            text
+        );
+    }
+}

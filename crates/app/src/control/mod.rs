@@ -19,6 +19,7 @@
 //! event loop performs them off its thread and hands each [`Outcome`] back.
 
 mod derived;
+mod documents;
 pub mod saved;
 mod sdk;
 mod sentence;
@@ -33,6 +34,7 @@ use splinter_sdk::project::ControllerCommand;
 use splinter_sdk::review::Decision;
 use splinter_sdk::Splinter;
 
+use crate::document::{DocField, DocumentKind};
 use crate::model::{RunId, TrialKey};
 
 /// What the workbench acts on the project with: a handle whose working
@@ -168,6 +170,25 @@ pub enum Request {
         /// The sentence.
         text: String,
     },
+    /// A document a person edits, read with the fields its form shows.
+    OpenDocument(DocumentKind),
+    /// A document checked by the operation that owns it.
+    CheckDocument {
+        /// Which document.
+        kind: DocumentKind,
+        /// Its text.
+        text: String,
+        /// Which edit of the form this is; an outcome of an older one is
+        /// dropped.
+        generation: u64,
+    },
+    /// A document checked again and saved, whole or not at all.
+    SaveDocument {
+        /// Which document.
+        kind: DocumentKind,
+        /// Its text.
+        text: String,
+    },
     /// A decision appended to the project's review file.
     Review {
         /// The run it concerns.
@@ -209,6 +230,13 @@ impl Request {
             }
             Request::RunView { name } => format!("running the view {name}"),
             Request::Sentence { text } => format!("routing \"{text}\""),
+            Request::OpenDocument(kind) => format!("reading the {}", kind.title().to_lowercase()),
+            Request::CheckDocument { kind, .. } => {
+                format!("checking the {}", kind.title().to_lowercase())
+            }
+            Request::SaveDocument { kind, .. } => {
+                format!("saving the {}", kind.title().to_lowercase())
+            }
         }
     }
 }
@@ -317,6 +345,34 @@ pub enum Outcome {
         problems: Vec<String>,
         /// Every stage the run computes, as `plan --expanded` shows it.
         plan: Vec<ExpandedStage>,
+    },
+    /// A document to edit, read.
+    DocumentOpened {
+        /// Which document.
+        kind: DocumentKind,
+        /// Its text, or why it cannot be read.
+        text: Result<String, String>,
+        /// The fields its form shows.
+        fields: Vec<DocField>,
+        /// Where it is read from and saved to, in words.
+        origin: String,
+    },
+    /// A check of a document: every problem at once, or what saving it
+    /// makes.
+    DocumentChecked {
+        /// The edit it checked.
+        generation: u64,
+        /// Every problem; empty when it is valid.
+        problems: Vec<String>,
+        /// What saving it makes, resolved, in lines.
+        preview: Vec<String>,
+    },
+    /// A document was saved: its form closes.
+    DocumentSaved {
+        /// Which document.
+        kind: DocumentKind,
+        /// What was done, in words.
+        notice: String,
     },
     /// A run was started: the workbench goes to it.
     Started {

@@ -538,6 +538,15 @@ impl SdkControl {
                     None,
                 )
             }
+            Request::OpenDocument(kind) => super::documents::open(self.root(), kind),
+            Request::CheckDocument {
+                kind,
+                text,
+                generation,
+            } => super::documents::check(self.root(), kind, text, *generation),
+            Request::SaveDocument { kind, text } => {
+                super::documents::save(self.root(), kind, text)?
+            }
             Request::Sentence { text } => super::sentence::route(
                 &self.splinter,
                 self.classifier.as_ref(),

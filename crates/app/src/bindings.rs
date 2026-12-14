@@ -67,6 +67,8 @@ pub enum Cmd {
     Menu,
     /// The form a new run is started from.
     NewRun,
+    /// The project's configuration, as a form beside its YAML.
+    ProjectConfig,
     /// Runs: mark or unmark the selected run for a comparison.
     Mark,
     /// Compare the marked runs.
@@ -328,6 +330,12 @@ pub const BINDINGS: &[Binding] = &[
         "Act",
         "Start a new run: recipe, bindings, check, plan (:new)",
         "new run",
+    ),
+    b(
+        &[Key::ch('p')],
+        Cmd::ProjectConfig,
+        "Act",
+        "The project's configuration (splinter.yaml) as a form beside its YAML (:config)",
     ),
     h(
         &[Key::ch('/')],

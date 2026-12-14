@@ -13,6 +13,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::time::Instant;
 
 use crate::control::Request;
+use crate::document::DocumentForm;
 use crate::event::Subscription;
 use crate::filter::FilterError;
 use crate::form::RunForm;
@@ -56,6 +57,8 @@ pub enum Mode {
     Menu(Menu),
     /// The form a run is started or forked from.
     Form(Box<RunForm>),
+    /// A document edited as a form beside its YAML.
+    Document(Box<DocumentForm>),
     /// An action that waits for a yes.
     Confirm(Confirm),
     /// A review decision's note being typed.

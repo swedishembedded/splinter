@@ -9,6 +9,7 @@
 use ratatui::text::{Line, Span};
 use ratatui::widgets::{Clear, Paragraph};
 use ratatui::Frame;
+use splinter_app::editor::TextEditor;
 use splinter_app::form::{default_of, Check, FormFocus, Purpose, RunForm};
 use splinter_app::geometry::Area;
 use splinter_app::input::Hit;
@@ -22,7 +23,14 @@ use crate::hits::HitMap;
 use crate::theme;
 
 /// One line of `text` in `tone` at row `y` of `area`, cut to fit.
-fn line(frame: &mut Frame<'_>, area: Area, y: u16, text: &str, tone: Tone, selected: bool) {
+pub(super) fn line(
+    frame: &mut Frame<'_>,
+    area: Area,
+    y: u16,
+    text: &str,
+    tone: Tone,
+    selected: bool,
+) {
     if y >= area.y + area.height {
         return;
     }
@@ -42,7 +50,7 @@ fn line(frame: &mut Frame<'_>, area: Area, y: u16, text: &str, tone: Tone, selec
 }
 
 /// A heading that shows whether its part has the keys.
-fn heading(name: &str, focused: bool) -> (String, Tone) {
+pub(super) fn heading(name: &str, focused: bool) -> (String, Tone) {
     let marker = if focused { ">" } else { " " };
     (
         format!("{marker} {name}"),
@@ -193,9 +201,29 @@ fn fields(frame: &mut Frame<'_>, form: &RunForm, area: Area) {
 }
 
 fn document(frame: &mut Frame<'_>, form: &RunForm, area: Area, hits: &mut HitMap) {
-    let focused = form.focus == FormFocus::Document;
+    editor(
+        frame,
+        &form.editor,
+        "Bindings",
+        form.focus == FormFocus::Document,
+        area,
+        hits,
+    );
+}
+
+/// A document's text under a heading naming it and the keys that edit it:
+/// the cursor and the selection drawn, every cell a character takes a place
+/// the mouse can put the cursor.
+pub(super) fn editor(
+    frame: &mut Frame<'_>,
+    editor: &TextEditor,
+    name: &str,
+    focused: bool,
+    area: Area,
+    hits: &mut HitMap,
+) {
     let (text, tone) = heading(
-        "Bindings (typed here; S-arrows select, C-x C-c C-v, C-z undo, C-y redo)",
+        &format!("{name} (typed here; S-arrows select, C-x C-c C-v, C-z undo, C-y redo)"),
         focused,
     );
     line(frame, area, area.y, &text, tone, false);
@@ -204,7 +232,6 @@ fn document(frame: &mut Frame<'_>, form: &RunForm, area: Area, hits: &mut HitMap
         height: area.height.saturating_sub(1),
         ..area
     };
-    let editor = &form.editor;
     let cursor = editor.cursor();
     let selection = editor.selection();
     let skip = cursor

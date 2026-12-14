@@ -12,6 +12,10 @@ What is versioned: the `splinter` command line and its machine configuration fil
 
 ## [Unreleased]
 
+### Added (the project's configuration in the workbench)
+- `p` (or `:config`) opens the project's `splinter.yaml` as a form beside its YAML: each setting a field, the document typed directly with undo, every edit checked and every problem shown at once, the resolved run roots, state root and default bindings shown once it is valid, and the file saved whole or not at all. A read-only session shows it and saves nothing.
+- `splinter_sdk::project::problems` lists every problem of a project file at once, each naming its setting, and `Project::save` writes a valid one atomically; `Project::parse` refuses a file with the same problems.
+
 ### Added (an empty project)
 - `splinter init DIR` without `--template` writes an empty project: `splinter.yaml` (`splinter.project/v1`), the task collection `collections/tasks.yaml` over `tasks/`, the environment `environments/default.yaml` with the Dockerfile of its image, and the empty `capabilities/` and `tasks/` directories; bare `splinter` opens the workbench there. It writes over no file, and `init --template NAME` is unchanged (`splinter_sdk::project::init`).
 

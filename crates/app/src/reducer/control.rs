@@ -429,6 +429,9 @@ pub(super) fn outcome(
         Outcome::Recipes(_) | Outcome::Described { .. } | Outcome::Checked { .. } => {
             super::form::outcome(state, model, outcome, effects);
         }
+        Outcome::DocumentOpened { .. }
+        | Outcome::DocumentChecked { .. }
+        | Outcome::DocumentSaved { .. } => super::document::outcome(state, outcome, now, effects),
         Outcome::Started { run, notice } => {
             if matches!(state.mode, Mode::Form(_)) {
                 normal(state);

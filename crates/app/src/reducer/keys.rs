@@ -8,7 +8,7 @@ use std::time::Instant;
 
 use splinter_sdk::review::Decision;
 
-use super::{commands, control, form, menu, normal, NOTICE_FOR};
+use super::{commands, control, document, form, menu, normal, NOTICE_FOR};
 use crate::bindings::{resolve, Cmd, Resolution};
 use crate::command::{self, Command};
 use crate::control::{saved, CorrectionAsk, Request, ViewToSave};
@@ -152,6 +152,7 @@ pub(super) fn key(
             _ => {}
         },
         Mode::Form(_) => form::key(state, model, key, now, effects),
+        Mode::Document(_) => document::key(state, key, now, effects),
         Mode::Confirm(open) => match key.code {
             KeyCode::Char('y' | 'Y') | KeyCode::Enter => {
                 control::confirm(state, model, open, now, effects);

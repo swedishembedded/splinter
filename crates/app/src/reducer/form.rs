@@ -9,6 +9,7 @@ use std::time::Instant;
 
 use super::{control, normal, NOTICE_FOR};
 use crate::control::{Launch, Outcome, Request};
+use crate::editor::TextEditor;
 use crate::form::{Check, FormFocus, Purpose, RunForm};
 use crate::input::{Hit, Key, KeyCode, MouseAction};
 use crate::model::Model;
@@ -233,7 +234,7 @@ pub(super) fn key(
             }
         }
         FormFocus::Document => {
-            if document_key(form, clipboard, key) {
+            if editor_key(&mut form.editor, clipboard, key) {
                 check(form, effects);
             }
         }
@@ -257,9 +258,9 @@ pub(super) fn key(
     }
 }
 
-/// One key typed into the bindings document; whether it changed the text.
-fn document_key(form: &mut RunForm, clipboard: &mut String, key: Key) -> bool {
-    let editor = &mut form.editor;
+/// One key typed into a document's editor (the bindings document, or a
+/// document form's text); whether it changed the text.
+pub(super) fn editor_key(editor: &mut TextEditor, clipboard: &mut String, key: Key) -> bool {
     let before = editor.text();
     if key.ctrl {
         match key.code {

@@ -36,6 +36,9 @@ In order; each is usable on its own and ends in its acceptance.
   verifier runs, reference passes, doing nothing fails); running selected
   tasks from a form that generates and keeps the recipe. Acceptance: create
   and run a task from an empty project without writing a recipe.
+  - Workbench, done: the project's configuration as a form beside its
+    YAML (`p`, `:config`), every problem shown at once, saved atomically
+    (`Project::save`).
 - **IL-2 Live attempts and intervention through Sven.** Live attempt events
   in an Attempts view; attaching to a running attempt's session, correcting
   and detaching through Sven (one session, a durable identifier, recovery);

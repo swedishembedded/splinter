@@ -61,6 +61,10 @@ pub(super) fn mouse(
             super::form::mouse(state, action);
             return;
         }
+        (Mode::Document(_), _) => {
+            super::document::mouse(state, action);
+            return;
+        }
         (Mode::Confirm(_) | Mode::Note(_), _) => return,
         (Mode::Normal, _) => {}
     }
