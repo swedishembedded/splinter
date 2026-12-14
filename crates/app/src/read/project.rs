@@ -21,7 +21,7 @@ use splinter_sdk::project::{self as sdk_project, Project, ProjectStatus, Verdict
 use splinter_sdk::store::jobs::JobRecord;
 use splinter_sdk::vocabulary::clock::parse_utc;
 use splinter_sdk::vocabulary::job::JobSpec;
-use splinter_sdk::Splinter;
+use splinter_sdk::{lineage, Splinter};
 
 use crate::model::{
     Arm, EvaluationRow, Evidence, Finding, JobRow, ModelKind, ModelRow, Observation, RunId,
@@ -42,6 +42,12 @@ pub trait ProjectServices: Send + Sync {
     /// # Errors
     /// The job records cannot be read.
     fn jobs(&self) -> Result<Vec<(JobRecord, Option<JobSpec>)>, String>;
+    /// The releases of the state root's release store, oldest first, each
+    /// with the lineage it came by (`splinter release list --lineage`).
+    ///
+    /// # Errors
+    /// The release store cannot be read.
+    fn releases(&self) -> Result<Vec<ModelRow>, String>;
 }
 
 /// The services of a [`Splinter`] handle, over the project in `project`.
@@ -81,6 +87,66 @@ impl ProjectServices for SdkServices {
                 (record, spec)
             })
             .collect())
+    }
+
+    fn releases(&self) -> Result<Vec<ModelRow>, String> {
+        let chains = lineage::releases(&self.splinter.context(), Some(RELEASE_LINEAGE_DEPTH))
+            .map_err(|e| clean_line(&e.to_string()))?;
+        Ok(chains
+            .releases
+            .iter()
+            .map(|chain| {
+                let r = &chain.release;
+                stored_release(
+                    &r.id.to_string(),
+                    &r.candidate,
+                    &r.created_at,
+                    &r.aliases,
+                    &chain.lineage,
+                )
+            })
+            .collect())
+    }
+}
+
+/// How far a stored release's lineage is walked up.
+pub const RELEASE_LINEAGE_DEPTH: usize = 8;
+
+/// A release of the release store as a model row: its id, when it was
+/// released, the candidate it was and its aliases, and every artifact its
+/// lineage reached, nearest first.
+#[must_use]
+pub fn stored_release(
+    id: &str,
+    candidate: &str,
+    created_at: &str,
+    aliases: &[String],
+    walked: &lineage::Lineage,
+) -> ModelRow {
+    let short = id.split_once(':').map_or(id, |(_, hex)| hex);
+    let mut summary = format!(
+        "released {} from candidate {}",
+        clean_line(created_at),
+        clean_line(candidate)
+    );
+    if !aliases.is_empty() {
+        let names: Vec<String> = aliases.iter().map(|a| clean_line(a)).collect();
+        summary.push_str(&format!(" as {}", names.join(", ")));
+    }
+    ModelRow {
+        kind: ModelKind::Stored,
+        stage: format!(
+            "release {}",
+            clean_line(&short.chars().take(12).collect::<String>())
+        ),
+        generation: 0,
+        summary,
+        lineage: walked
+            .nodes
+            .iter()
+            .filter(|n| n.id != id)
+            .map(|n| format!("{}: {}", n.kind.as_str(), clean_line(&n.label)))
+            .collect(),
     }
 }
 

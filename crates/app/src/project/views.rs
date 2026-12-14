@@ -312,6 +312,7 @@ fn model_cell(m: &ModelRow, column: &str) -> Cell {
         "kind" => match m.kind {
             ModelKind::Candidate => Cell::new("candidate", Tone::Accent),
             ModelKind::Release => Cell::new("release", Tone::Good),
+            ModelKind::Stored => Cell::new("stored", Tone::Good),
         },
         "stage" => Cell::new(m.stage.clone(), Tone::Plain),
         "generation" => Cell::new(m.generation.to_string(), Tone::Dim),

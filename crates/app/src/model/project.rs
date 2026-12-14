@@ -254,6 +254,9 @@ pub enum ModelKind {
     Candidate,
     /// A release stage's decision.
     Release,
+    /// A release of the state root's release store, with its lineage
+    /// (`splinter release list --lineage`).
+    Stored,
 }
 
 /// A candidate or a release of a run, with the chain it came from.

@@ -329,8 +329,9 @@ Built: **TW-8 data layer, releases with their lineage.**
 `lineage::releases` (`splinter release list --lineage [--depth
 N]`): every release of the state root with its lineage walked up as
 `splinter lineage --up` walks it (`crates/pipelines/tests/it/lineage.rs`,
-`crates/splinter/tests/it/json_output.rs`). Open from it: the workbench
-does not list them beside a run's factory candidates yet.
+`crates/splinter/tests/it/json_output.rs`). The workbench's models view
+lists them after a run's candidates and releases (`stored`, the lineage
+below each; `ProjectServices::releases`, `crates/app/tests/spec/project.rs`).
 
 Built: **TW-8 data layer, a supervised message mapped to its step.** The
 `sft` projection records in `supervision.jsonl`, for each supervised
@@ -489,9 +490,10 @@ In order; each is usable on its own.
 - **TW-7 (rest).** Screenshots of the demo project for the manual: the
   repository has no mechanism that renders and checks images of a page, so
   one would come with it.
-- **TW-8 Read-only workbench (rest).** The state root's releases with
-  their store lineage, compute. Acceptance: from a release, reach the dataset
-  record, the trace step, the tool call and the grade it came from.
+- **TW-8 Read-only workbench (rest).** Compute. Acceptance: from a
+  release, reach the dataset record, the trace step, the tool call and the
+  grade it came from (a stored release lists its lineage, which names no
+  factory record yet).
 - **TW-10 Workbench operations (rest).** The domain operations are built
   (saved views, comparison, derivatives, loop, study and probe readers,
   above); the workbench shows none of them as views or actions yet.

@@ -30,7 +30,9 @@ use reviews::ProjectReviews;
 use stages::{named, recipe_name, stage_list};
 
 pub use datasets::{MAX_EXCLUDED, MAX_SEARCHED, RECORD_PAGE};
-pub use project::{job_row, verdict, ProjectServices, SdkServices};
+pub use project::{
+    job_row, stored_release, verdict, ProjectServices, SdkServices, RELEASE_LINEAGE_DEPTH,
+};
 pub use remote::EndpointRun;
 pub use training::{LOSS, MAX_SERIES};
 
@@ -590,7 +592,7 @@ impl ProjectSource for RunDirectories {
         if let Ok(held) = self.observed.lock() {
             if let Some((at, observed)) = held.get(run) {
                 if mark.is_some() && *at == mark {
-                    return Ok(observed.clone());
+                    return Ok(self.with_stored_releases(observed.clone()));
                 }
             }
         }
@@ -599,7 +601,7 @@ impl ProjectSource for RunDirectories {
         if let Ok(mut held) = self.observed.lock() {
             held.insert(run.clone(), (mark, observed.clone()));
         }
-        Ok(observed)
+        Ok(self.with_stored_releases(observed))
     }
 
     fn datasets(&self, run: &RunId) -> Result<Vec<DatasetSummary>, String> {
@@ -639,6 +641,25 @@ impl ProjectSource for RunDirectories {
 }
 
 impl RunDirectories {
+    /// `observed` with the state root's releases listed after the run's
+    /// candidates and releases; a store that cannot be read says so in a row.
+    fn with_stored_releases(&self, mut observed: Observation) -> Observation {
+        let Some(services) = &self.services else {
+            return observed;
+        };
+        match services.releases() {
+            Ok(stored) => observed.models.extend(stored),
+            Err(why) => observed.models.push(crate::model::ModelRow {
+                kind: crate::model::ModelKind::Stored,
+                stage: "release store".into(),
+                generation: 0,
+                summary: format!("cannot be read: {why}"),
+                lineage: Vec::new(),
+            }),
+        }
+        observed
+    }
+
     /// How far the running stage `stage` of `run` got: a training stage's
     /// last step, a rollout stage's slots.
     fn progress_of(&self, run: &RunId, stage: &Stage) -> StageProgress {

@@ -279,3 +279,49 @@ fn a_run_of_the_overview_opens_its_stages_and_a_candidate_its_curves() {
     s.keys(&[Key::ch('8')]);
     assert!(s.subscribed().contains(&Subscription::Jobs));
 }
+
+#[test]
+fn a_stored_release_lists_the_lineage_it_came_by_beside_the_runs_candidates() {
+    use splinter_app::read::stored_release;
+    use splinter_sdk::lineage::{Lineage, Node, NodeKind};
+
+    let id = format!("blake3:{}", "ab".repeat(32));
+    let walked = Lineage {
+        nodes: vec![
+            Node {
+                id: id.clone(),
+                kind: NodeKind::Release,
+                label: "the release".into(),
+            },
+            Node {
+                id: "blake3:dd".into(),
+                kind: NodeKind::Dataset,
+                label: "sft of runs/vim".into(),
+            },
+        ],
+        edges: Vec::new(),
+        up: None,
+        down: None,
+    };
+    let row = stored_release(&id, "lora-r8", "2026-12-01", &["stable".into()], &walked);
+    assert_eq!(row.kind, ModelKind::Stored);
+    assert_eq!(row.stage, format!("release {}", "ab".repeat(6)));
+    assert!(
+        row.summary.contains("lora-r8") && row.summary.contains("as stable"),
+        "{}",
+        row.summary
+    );
+    assert_eq!(row.lineage, ["dataset: sft of runs/vim"]);
+
+    // The demo's state root holds no release: its runs list only their own.
+    let dir = tempfile::tempdir().unwrap();
+    let project = demo::build(dir.path()).unwrap();
+    let source = RunDirectories::discover(&project.root)
+        .with_services(demo::services(&project.root).unwrap());
+    let observed = source.observation(&RunId(demo::RUN.into())).unwrap();
+    assert!(
+        observed.models.iter().all(|m| m.kind != ModelKind::Stored),
+        "{:?}",
+        observed.models
+    );
+}

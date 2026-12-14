@@ -52,7 +52,7 @@ listed disabled, with why and the command that performs it.
 | `4` | Events | the run's event trail, newest last |
 | `5` | Training | a training stage's curves: every numeric series brain sent (the loss first, then the learning rate and the rest), each with its last value, range, gaps and trend; the selected series plotted below |
 | `6` | Evaluations | the run's evaluations: candidate, purpose, decision, difference, the interval of the per-task difference and the paired wins and losses; below, both arms' pass rates with their intervals and the candidate's pass rate by task |
-| `7` | Models | the run's candidates (the step selected, the steps run, the passes over the data, the validation loss beside the base's) and releases (what was promoted and why); below, the chain each came from: the training, the dataset and the attempt stages it drew records from |
+| `7` | Models | the run's candidates (the step selected, the steps run, the passes over the data, the validation loss beside the base's) and releases (what was promoted and why), then the state root's stored releases (`stored`: when, from which candidate, under which aliases); below, the chain each came from: the training, the dataset and the attempt stages it drew records from, or for a stored release the lineage `splinter release list --lineage` walks |
 | `8` | Jobs | the state root's jobs (`splinter jobs list`): state, attempts, launcher, last change and command; below, the selected job's launch, exit and what happened |
 | `9` | Datasets | the run's datasets (objective, records, excluded); below, the selected one's filtering waterfall, each exclusion reason unfolding into the trials it excluded, and its records by page with the task, pass and supervised messages each came from |
 

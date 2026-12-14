@@ -30,6 +30,9 @@ What is versioned: the `splinter` command line and its machine configuration fil
 ### Added (releases listed with their lineage)
 - `splinter release list --lineage [--depth N]` (and `splinter_sdk::lineage::releases`) lists every release of the state root with its lineage walked up, as `splinter lineage ID --up` walks it: the candidate, dataset, training and sources it came from.
 
+### Added (stored releases beside a run's candidates)
+- The workbench's models view lists the state root's releases after a run's candidates and releases, each with when it was released, the candidate it was, its aliases and the lineage `splinter release list --lineage` walks.
+
 ### Added (an evaluation's arm trials in the workbench)
 - `Enter` on an evaluation in the workbench shows its candidate arm's trials, read from the product the evaluation's result names, and each opens its conversation; before, the arm's trials could not be reached from the workbench.
 
