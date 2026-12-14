@@ -38,6 +38,7 @@ mod checks;
 mod curated;
 mod export;
 mod gather;
+mod records;
 mod store;
 mod views;
 
@@ -50,6 +51,7 @@ pub use checks::{CheckResult, CHECKS};
 pub use curated::CurationSource;
 pub use export::{export, SnapshotExport, EXPORT_FILE, PORTABLE_DIR};
 pub use gather::PinnedFile;
+pub use records::records;
 pub use store::{snapshot, snapshots, Snapshot, SnapshotRecord, SnapshotSource, SNAPSHOT_FILE};
 
 pub use crate::run::dataset::{compatible, projections_of};

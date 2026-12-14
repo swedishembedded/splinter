@@ -21,7 +21,9 @@
 //! - [`preview`] shows what a build would make; nothing is kept.
 //! - [`build`] commits an immutable snapshot when every mandatory check
 //!   passes, or finds the one the same inputs already made.
-//! - [`snapshots`] and [`snapshot`] read snapshots back, verified.
+//! - [`snapshots`] and [`snapshot`] read snapshots back, verified, and
+//!   [`snapshot_records`] pages through one's records, each with the trial
+//!   it was made from.
 //! - [`export`] writes a snapshot for brain and other readers, after
 //!   brain's dataset check read every record.
 
@@ -35,6 +37,7 @@ pub use splinter_factory::dataset_spec::{
 };
 
 use splinter_factory::dataset_spec::{self as spec, BuildContext};
+use splinter_factory::query::{Page, Paged, Record, Split};
 use splinter_factory::resolve::Resolved;
 use splinter_factory::training::Trainer;
 
@@ -114,6 +117,22 @@ pub fn snapshots(config: &Config) -> Result<Vec<Snapshot>, Error> {
 /// None or several match, or it does not verify.
 pub fn snapshot(config: &Config, id: &str) -> Result<Snapshot, Error> {
     spec::snapshot(&config.working_dir, id).map_err(refused)
+}
+
+/// A page of the records of `split` of the snapshot `id` (its id or
+/// identity, or a unique prefix) of the project of `config`, each with the
+/// trial it was made from. The snapshot is verified first.
+///
+/// # Errors
+/// As [`snapshot`]; and a record file cannot be read.
+pub fn snapshot_records(
+    config: &Config,
+    id: &str,
+    split: Split,
+    page: Page,
+) -> Result<Paged<Record>, Error> {
+    let found = spec::snapshot(&config.working_dir, id).map_err(refused)?;
+    spec::records(&found, split, page).map_err(refused)
 }
 
 /// Exports the snapshot `id` into `out` (new or empty), after the

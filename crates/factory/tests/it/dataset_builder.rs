@@ -201,6 +201,68 @@ fn one_spec_builds_one_dataset_from_several_runs_through_the_dataset_projection(
 }
 
 #[test]
+fn a_snapshots_records_are_paged_each_with_the_trial_it_was_made_from() {
+    let p = Project::new();
+    let first = p.run("first", &attempts_of("train/001-first"));
+    let second = p.run("second", &attempts_of("train/002-second"));
+    let resolve_run = resolve_run;
+    let ctx = p.context(&resolve_run);
+    let snapshot = build(&ctx, &p.spec(&[&first, &second], ""))
+        .unwrap()
+        .snapshot;
+
+    let one = |offset| {
+        dataset_spec::records(
+            &snapshot,
+            query::Split::Train,
+            Page::new(offset, 1).unwrap(),
+        )
+        .unwrap()
+    };
+    let (head, tail) = (one(0), one(1));
+    assert_eq!(head.total as usize, snapshot.record.train_records);
+    assert_eq!(head.next, Some(1), "a second page follows the first");
+    assert_eq!(tail.next, None);
+    assert_eq!((head.items[0].line, tail.items[0].line), (0, 1));
+
+    let mut named: Vec<(String, String)> = [head, tail]
+        .into_iter()
+        .map(|page| {
+            let provenance = page.items[0].provenance.clone().unwrap();
+            let slot = provenance.slot.unwrap();
+            let task = provenance.task.unwrap();
+            assert!(slot.contains(&task), "{slot} names {task}");
+            assert!(!provenance.supervised_messages.is_empty());
+            (provenance.pass.unwrap(), task)
+        })
+        .collect();
+    named.sort();
+    assert_eq!(
+        named,
+        [
+            (
+                format!("{}/local", first.display()),
+                "train/001-first".to_owned()
+            ),
+            (
+                format!("{}/local", second.display()),
+                "train/002-second".to_owned()
+            ),
+        ]
+    );
+    let validation = dataset_spec::records(
+        &snapshot,
+        query::Split::Validation,
+        Page::new(0, 10).unwrap(),
+    )
+    .unwrap();
+    assert_eq!(
+        validation.total as usize,
+        snapshot.record.validation_records
+    );
+}
+
+#[test]
 fn a_preview_shows_what_a_build_would_make_and_keeps_nothing() {
     let p = Project::new();
     let first = p.run("first", &attempts_of("train/001-first"));
