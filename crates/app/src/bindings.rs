@@ -73,6 +73,8 @@ pub enum Cmd {
     NewTask,
     /// Validate the marked tasks, else the selected one.
     Validate,
+    /// Run the marked tasks, else the selected one, from a form.
+    RunTasks,
     /// Runs: mark or unmark the selected run for a comparison.
     Mark,
     /// Compare the marked runs.
@@ -352,6 +354,12 @@ pub const BINDINGS: &[Binding] = &[
         Cmd::Validate,
         "Act",
         "Validate the marked tasks, else the selected one (splinter tasks validate)",
+    ),
+    b(
+        &[Key::ch('R')],
+        Cmd::RunTasks,
+        "Act",
+        "Run the marked tasks, else the selected one: agent, model, attempts, plan (splinter tasks run)",
     ),
     b(
         &[Key::ch('p')],

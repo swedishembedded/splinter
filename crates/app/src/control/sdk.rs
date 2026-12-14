@@ -25,6 +25,7 @@ use splinter_sdk::router::{GenerativeClassifier, IntentClassifier};
 use splinter_sdk::{Config, Error, Splinter};
 
 use super::{CampaignRead, Launch, Outcome, ProjectControl, RecipeEntry, Request};
+use crate::document::DocumentKind;
 use crate::model::{RunId, TrialKey};
 use crate::sanitize::{clean, clean_line};
 
@@ -539,14 +540,27 @@ impl SdkControl {
                 )
             }
             Request::Validate { tasks } => super::tasks::validate(self.config(), tasks)?,
-            Request::OpenDocument(kind) => super::documents::open(self.root(), kind),
+            Request::OpenDocument(kind) => super::documents::open(self.config(), kind),
             Request::CheckDocument {
                 kind,
                 text,
                 generation,
-            } => super::documents::check(self.root(), kind, text, *generation),
+            } => super::documents::check(self.config(), kind, text, *generation),
+            Request::SaveDocument {
+                kind: DocumentKind::TaskRun { .. },
+                text,
+            } => {
+                let jobs = self.splinter.jobs();
+                let (detached, drawn) =
+                    super::tasks::run_start(self.config(), &jobs, self.controller()?, text)?;
+                let drawn: Vec<(String, u64)> = drawn
+                    .map(|seed| ("the attempts' seed".to_owned(), seed))
+                    .into_iter()
+                    .collect();
+                self.launched(&detached, &drawn, None)
+            }
             Request::SaveDocument { kind, text } => {
-                super::documents::save(self.root(), kind, text)?
+                super::documents::save(self.config(), kind, text)?
             }
             Request::Sentence { text } => super::sentence::route(
                 &self.splinter,

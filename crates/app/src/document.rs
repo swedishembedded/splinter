@@ -42,6 +42,13 @@ pub enum DocumentKind {
         /// Its manifest, relative to the project.
         manifest: String,
     },
+    /// A run of chosen tasks (`splinter tasks run`), its request as a
+    /// document: the tasks, the agent, the model, the environment, the
+    /// attempts.
+    TaskRun {
+        /// The tasks it was opened on, as `COLLECTION:ID`.
+        tasks: Vec<String>,
+    },
 }
 
 impl DocumentKind {
@@ -52,6 +59,10 @@ impl DocumentKind {
             DocumentKind::ProjectConfig => "Project configuration".into(),
             DocumentKind::NewTask(_) => "New task".into(),
             DocumentKind::Task { id, .. } => format!("Task {id}, a new revision"),
+            DocumentKind::TaskRun { tasks } => match tasks.as_slice() {
+                [one] => format!("Run {one}"),
+                many => format!("Run {} tasks", many.len()),
+            },
         }
     }
 
@@ -62,6 +73,7 @@ impl DocumentKind {
             DocumentKind::ProjectConfig => "Save it, whole or not at all (Enter)",
             DocumentKind::NewTask(_) => "Write it as a new task of its collection (Enter)",
             DocumentKind::Task { .. } => "Write it as the task's new revision (Enter)",
+            DocumentKind::TaskRun { .. } => "Start it as a detached job and go to the run (Enter)",
         }
     }
 
@@ -73,6 +85,9 @@ impl DocumentKind {
             DocumentKind::ProjectConfig => "edit splinter.yaml".into(),
             DocumentKind::NewTask(_) => "`splinter tasks new ID --spec FILE` writes a task".into(),
             DocumentKind::Task { manifest, .. } => format!("edit {manifest}"),
+            DocumentKind::TaskRun { .. } => {
+                "`splinter tasks run TASK... --agent PROFILE --detach` starts it".into()
+            }
         }
     }
 

@@ -62,6 +62,8 @@ pub enum MenuAction {
     EditTask,
     /// Validate the marked tasks, else the selected one.
     Validate,
+    /// Run the marked tasks, else the selected one.
+    RunTasks,
 }
 
 /// One line of a menu.

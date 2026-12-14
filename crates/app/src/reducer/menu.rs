@@ -214,6 +214,7 @@ pub(super) fn activate(
         MenuAction::NewTask => super::tasks::new_task(state, now, effects),
         MenuAction::EditTask => super::tasks::edit_task(state, model, effects),
         MenuAction::Validate => super::tasks::validate(state, model, now, effects),
+        MenuAction::RunTasks => super::tasks::run_tasks(state, model, now, effects),
         MenuAction::Resume
         | MenuAction::Cancel
         | MenuAction::Fork

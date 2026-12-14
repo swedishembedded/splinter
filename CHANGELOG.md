@@ -12,6 +12,9 @@ What is versioned: the `splinter` command line and its machine configuration fil
 
 ## [Unreleased]
 
+### Added (tasks run from the workbench)
+- `R` (or Run on a task) runs the marked tasks, else the selected one, from a form over the run's request beside its YAML (agent, model, environment, attempts, seed, directory): each edit is planned and the plan and generated recipe shown, and once valid the run starts as a detached job, as `splinter tasks run --detach` starts it, and the workbench goes to it.
+
 ### Added (the overview's project and next steps)
 - The overview opens on the project: its tasks, the trajectories awaiting review and its configuration, each leading where it is kept, and the next steps (create a task, import tasks, learn from a recorded session, learn from documents), each taken with `Enter` or saying why it cannot be; learning from sessions or documents opens the new-run form on `std:learning.sessions@1` or `std:learning.documents@1`. A project without runs opens on it.
 

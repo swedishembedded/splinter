@@ -113,6 +113,7 @@ pub(super) fn run(
         Cmd::NewRun => control::open_form(state, model, Purpose::New, now, effects),
         Cmd::NewTask => super::tasks::new_task(state, now, effects),
         Cmd::Validate => super::tasks::validate(state, model, now, effects),
+        Cmd::RunTasks => super::tasks::run_tasks(state, model, now, effects),
         Cmd::ProjectConfig => super::document::open(state, DocumentKind::ProjectConfig, effects),
         Cmd::Mark => match (state.focus, state.pane(state.focus).selected) {
             (Pane::Runs, Some(RowId::Run(run))) => toggle(&mut state.marked, run),

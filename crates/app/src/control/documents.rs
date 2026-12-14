@@ -16,6 +16,7 @@
 use std::path::Path;
 
 use splinter_sdk::project::{self, Project, PROJECT_FIELDS, PROJECT_FILE, PROJECT_STARTER};
+use splinter_sdk::Config;
 
 use super::Outcome;
 use crate::document::{DocField, DocumentKind};
@@ -37,8 +38,15 @@ fn project_fields() -> Vec<DocField> {
 }
 
 /// `kind`, read with the fields its form shows.
-pub(super) fn open(root: &Path, kind: &DocumentKind) -> Outcome {
+pub(super) fn open(config: &Config, kind: &DocumentKind) -> Outcome {
+    let root = config.working_dir.as_path();
     match kind {
+        DocumentKind::TaskRun { tasks } => Outcome::DocumentOpened {
+            kind: kind.clone(),
+            text: Ok(super::tasks::run_starter(tasks)),
+            fields: super::tasks::run_fields(),
+            origin: "a run of the project's tasks, as `splinter tasks run` starts one".into(),
+        },
         DocumentKind::NewTask(_) => Outcome::DocumentOpened {
             kind: kind.clone(),
             text: Ok(super::tasks::starter()),
@@ -104,8 +112,10 @@ fn resolved(project: &Project) -> Vec<String> {
 }
 
 /// `text` checked as `kind`: every problem, or what saving it makes.
-pub(super) fn check(root: &Path, kind: &DocumentKind, text: &str, generation: u64) -> Outcome {
+pub(super) fn check(config: &Config, kind: &DocumentKind, text: &str, generation: u64) -> Outcome {
+    let root = config.working_dir.as_path();
     let (problems, preview) = match kind {
+        DocumentKind::TaskRun { .. } => super::tasks::run_check(config, text),
         DocumentKind::NewTask(reference) => {
             let (collection, id) = super::tasks::named(reference);
             super::tasks::check(root, collection, id, text, false)
@@ -132,7 +142,8 @@ pub(super) fn check(root: &Path, kind: &DocumentKind, text: &str, generation: u6
 }
 
 /// `text` saved as `kind` once it checks.
-pub(super) fn save(root: &Path, kind: &DocumentKind, text: &str) -> Result<Outcome, String> {
+pub(super) fn save(config: &Config, kind: &DocumentKind, text: &str) -> Result<Outcome, String> {
+    let root = config.working_dir.as_path();
     let written = |notice| {
         Ok(Outcome::DocumentSaved {
             kind: kind.clone(),
@@ -140,6 +151,10 @@ pub(super) fn save(root: &Path, kind: &DocumentKind, text: &str) -> Result<Outco
         })
     };
     match kind {
+        // A run is started by the control that holds the controller.
+        DocumentKind::TaskRun { .. } => {
+            Err("a run of tasks is started as a detached job, not saved".into())
+        }
         DocumentKind::NewTask(reference) => {
             let (collection, id) = super::tasks::named(reference);
             written(super::tasks::write(root, collection, id, text, false)?)
@@ -167,14 +182,16 @@ mod tests {
     #[test]
     fn a_project_without_a_file_starts_from_the_starter_and_saves_one() {
         let dir = tempfile::tempdir().unwrap();
+        let mut config = Config::from_vars(|_| None, &dir.path().join("home"));
+        config.working_dir = dir.path().to_path_buf();
         let kind = DocumentKind::ProjectConfig;
-        let Outcome::DocumentOpened { text, origin, .. } = open(dir.path(), &kind) else {
+        let Outcome::DocumentOpened { text, origin, .. } = open(&config, &kind) else {
             panic!("not opened");
         };
         assert_eq!(text.unwrap(), PROJECT_STARTER);
         assert!(origin.contains("not written yet"), "{origin}");
         let Outcome::DocumentChecked { problems, .. } =
-            check(dir.path(), &kind, "schema: x\nruns: []\nmodels: 1\n", 7)
+            check(&config, &kind, "schema: x\nruns: []\nmodels: 1\n", 7)
         else {
             panic!("not checked");
         };
@@ -184,14 +201,14 @@ mod tests {
             generation,
             problems,
             preview,
-        } = check(dir.path(), &kind, text, 8)
+        } = check(&config, &kind, text, 8)
         else {
             panic!("not checked");
         };
         assert_eq!((generation, problems.len()), (8, 0));
         assert!(preview[0].ends_with("/runs"), "{preview:?}");
-        assert!(save(dir.path(), &kind, "runs: [runs]\n").is_err());
-        save(dir.path(), &kind, text).unwrap();
+        assert!(save(&config, &kind, "runs: [runs]\n").is_err());
+        save(&config, &kind, text).unwrap();
         assert_eq!(
             std::fs::read_to_string(dir.path().join(PROJECT_FILE)).unwrap(),
             text

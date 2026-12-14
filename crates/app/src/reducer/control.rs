@@ -433,7 +433,7 @@ pub(super) fn outcome(
         | Outcome::DocumentChecked { .. }
         | Outcome::DocumentSaved { .. } => super::document::outcome(state, outcome, now, effects),
         Outcome::Started { run, notice } => {
-            if matches!(state.mode, Mode::Form(_)) {
+            if matches!(state.mode, Mode::Form(_) | Mode::Document(_)) {
                 normal(state);
             }
             state.awaiting = Some(run.clone());

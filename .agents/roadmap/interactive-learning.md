@@ -42,7 +42,8 @@ form beside its YAML (`p`, `:config`), every problem shown, saved atomically
 task's attempts and passes across runs and its attempts listed, played in
 Sven where an interactive stage holds it; a new task written from a form
 beside its YAML (`T`) and a task's new revision (Edit), each edit checked by
-`authoring::problems`; tasks validated (`V`), the last validation shown; the
+`authoring::problems`; tasks validated (`V`), the last validation shown;
+chosen tasks run from a form whose plan is shown (`R`), detached; the
 overview's project lines and next steps, which a project without runs opens
 on.
 

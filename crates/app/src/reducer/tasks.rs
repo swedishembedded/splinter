@@ -131,6 +131,16 @@ pub(super) fn menu(state: &State, model: &Model) -> Option<Menu> {
             ),
             control::item(
                 state,
+                &match chosen(state, model).len() {
+                    1 => "Run it".to_owned(),
+                    n => format!("Run the {n} marked tasks"),
+                },
+                MenuAction::RunTasks,
+                &format!("splinter tasks run {reference} --agent PROFILE --detach"),
+                None,
+            ),
+            control::item(
+                state,
                 "New task",
                 MenuAction::NewTask,
                 "splinter tasks new ID --spec FILE",
@@ -196,6 +206,26 @@ pub(super) fn validate(state: &mut State, model: &Model, now: Instant, effects: 
             now + NOTICE_FOR,
         );
         effects.push(Effect::Control(Request::Validate { tasks }));
+    }
+}
+
+/// Opens the form the marked tasks, else the selected one, are run from.
+pub(super) fn run_tasks(state: &mut State, model: &Model, now: Instant, effects: &mut Vec<Effect>) {
+    let tasks = chosen(state, model);
+    if state.read_only {
+        state.notify(
+            "read-only session; `splinter tasks run TASK... --agent PROFILE --detach` runs tasks",
+            false,
+            now + NOTICE_FOR,
+        );
+    } else if tasks.is_empty() {
+        state.notify(
+            "choose a task in the Tasks view (t)",
+            false,
+            now + NOTICE_FOR,
+        );
+    } else {
+        super::document::open(state, DocumentKind::TaskRun { tasks }, effects);
     }
 }
 
