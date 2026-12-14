@@ -280,7 +280,15 @@ fn a_better_candidate_is_released_and_a_worse_one_is_rejected_and_recorded() {
         );
 
         // Rollback returns to the previous release, still loadable.
-        rollback(&ctx, ALIAS).unwrap();
+        rollback(
+            &ctx,
+            &splinter_pipelines::release::RollbackRequest {
+                alias: ALIAS.into(),
+                to: None,
+                approved: true,
+            },
+        )
+        .unwrap();
         assert_eq!(ctx.releases().alias(ALIAS).unwrap(), Some(first_id.clone()));
         plain_load(
             &ctx.brain().unwrap(),

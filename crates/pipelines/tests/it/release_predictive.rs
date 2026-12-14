@@ -199,7 +199,15 @@ fn a_candidate_that_passes_all_five_checks_is_released_and_rolled_back() {
         ctx.releases().alias(ALIAS).unwrap(),
         Some(second_id.clone())
     );
-    let back = rollback(&ctx, ALIAS).unwrap();
+    let back = rollback(
+        &ctx,
+        &splinter_pipelines::release::RollbackRequest {
+            alias: ALIAS.into(),
+            to: None,
+            approved: true,
+        },
+    )
+    .unwrap();
     assert_eq!((back.from, back.to), (second_id, first_id.clone()));
     assert_eq!(ctx.releases().alias(ALIAS).unwrap(), Some(first_id));
 }

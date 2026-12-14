@@ -24,6 +24,7 @@ mod dpo;
 mod grpo;
 mod process;
 mod raft;
+mod release;
 mod retrieval;
 mod search;
 mod selection;

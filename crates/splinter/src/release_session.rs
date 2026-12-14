@@ -1,0 +1,139 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright (c) 2026 Martin Schröder <info@swedishembedded.com>
+//
+// Swedish Embedded AB implements model releases that deploy without the
+// system that trained them, every artifact verified and its evidence beside
+// it, for its clients. If your team needs expertise in shipping fine-tuned
+// local models, you can procure our services by sending an email to
+// info@swedishembedded.com.
+
+//! `rollback`, `release export` and `release merge`: argument handling,
+//! approval and output only; the work is `splinter_sdk::release`'s.
+
+use std::io::{BufRead, IsTerminal, Write};
+use std::path::Path;
+
+use serde_json::json;
+use splinter_sdk::release::merge::Merged;
+use splinter_sdk::release::standalone::StandaloneExport;
+use splinter_sdk::release::{self, RollbackRequest, RolledBack};
+use splinter_sdk::runs::record;
+use splinter_sdk::train::Trainer;
+use splinter_sdk::{Context, Error};
+
+use crate::exit::Exit;
+use crate::output::{emit, Format, Report};
+
+/// Whether the person at the terminal answers yes to `question`; `false`
+/// when no person is there to ask.
+pub fn confirmed(format: Format, question: &str) -> bool {
+    if format.machine() || !std::io::stdin().is_terminal() {
+        return false;
+    }
+    eprint!("{question} [y/N] ");
+    let _ = std::io::stderr().flush();
+    let mut answer = String::new();
+    if std::io::stdin().lock().read_line(&mut answer).is_err() {
+        return false;
+    }
+    matches!(answer.trim(), "y" | "Y" | "yes")
+}
+
+/// `rollback ALIAS [--to RELEASE] [--yes]`: the plan is checked and shown;
+/// the alias moves only on approval.
+pub fn rollback(
+    ctx: &Context,
+    format: Format,
+    alias: String,
+    to: Option<String>,
+    yes: bool,
+) -> Result<Exit, Error> {
+    let mut request = RollbackRequest {
+        alias,
+        to,
+        approved: false,
+    };
+    let plan = release::rollback(ctx, &request)?;
+    let approved = yes
+        || confirmed(
+            format,
+            &format!(
+                "Move alias {} from release {} back to {}?",
+                plan.alias, plan.from, plan.to
+            ),
+        );
+    if !approved {
+        emit(format, &plan);
+        if !format.machine() {
+            eprintln!("not moved: pass --yes (or answer y at a terminal) to approve");
+        }
+        return Ok(Exit::Refused);
+    }
+    request.approved = true;
+    let arguments = json!({ "alias": request.alias, "to": request.to });
+    let moved = record(ctx, "rollback", &arguments, |_| {
+        release::rollback(ctx, &request)
+    })?;
+    emit(format, &moved);
+    Ok(Exit::Ok)
+}
+
+/// `release merge RELEASE --out DIR`, through the trainer the session has.
+pub fn merge(
+    ctx: &Context,
+    trainer: &dyn Trainer,
+    format: Format,
+    wanted: &str,
+    out: &Path,
+) -> Result<Exit, Error> {
+    let arguments = json!({ "release": wanted, "out": out });
+    let merged = record(ctx, "release merge", &arguments, |run| {
+        release::merge::merge(ctx, trainer, wanted, out, &run.cancel_token())
+    })?;
+    emit(format, &merged);
+    Ok(Exit::Ok)
+}
+
+impl Report for RolledBack {
+    fn human(&self) -> String {
+        if self.moved {
+            format!(
+                "{} now points at {} (was {}); its artifact {} is present and unchanged\n",
+                self.alias, self.to, self.from, self.artifact_digest
+            )
+        } else {
+            format!(
+                "{} would move from {} back to {}; its artifact {} is present and unchanged\n",
+                self.alias, self.from, self.to, self.artifact_digest
+            )
+        }
+    }
+}
+
+impl Report for StandaloneExport {
+    fn human(&self) -> String {
+        format!(
+            "release {} written to {}: adapter {} on {} ({})\nserve it with:\n  {}\n",
+            self.release,
+            self.out.display(),
+            self.adapter_digest,
+            self.base_model,
+            self.base_digest,
+            self.serve
+        )
+    }
+}
+
+impl Report for Merged {
+    fn human(&self) -> String {
+        format!(
+            "release {} ({}) folded into {} by brain: {} ({}), recorded in {}\n",
+            self.release,
+            self.candidate,
+            self.base_model,
+            self.checkpoint.display(),
+            self.weights_digest,
+            self.record.display()
+        )
+    }
+}

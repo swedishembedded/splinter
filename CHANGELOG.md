@@ -30,6 +30,14 @@ What is versioned: the `splinter` command line and its machine configuration fil
 - In the workbench, `I` (or `:import`, Import tasks on a task, or the overview's next step) imports tasks from a form beside its YAML, each edit showing what would be proposed; the Tasks view shows the proposed tasks beside the attempts, and `Enter` on one shows the task as proposed beside the decision (admit under an id, or reject with a reason). Generate variants on a task starts a run of variants from a form whose plan is shown.
 - `splinter tasks vary TASK --author REF` generates variants of a task from a generated recipe (an author model shown the task, `practice.propose` keeping each sound variant as a manifest graded by its expected files); its variants are proposed, never added to a collection directly. `std:prompts/vary-task@1.md` and `std:schemas/variants@1.json` are new standard files; an `agent` stage run once (without `foreach`) is a proposals input of `practice.propose`.
 
+### Added (releases served, merged and rolled back)
+- `splinter release export RELEASE --out DIR` writes an adapter release as a directory plain brain serves without Splinter (`brain serve --checkpoint BASE --serve-adapters DIR`): the adapter checked against its released digest, `adapter-manifest.json` for `--adapter-manifest`, `release.json` (base identity and digest, lineage, training, terms), `evaluation.json` (the gate with every number) and a card; shown to serve on a toy base with a real brain (`make test/methods`).
+- `splinter release merge RELEASE --out DIR` folds an adapter release into its base through brain's `merge` job; the merged weights are checked against the digest brain reports and `merged.json` relates the checkpoint to its release and candidate.
+- `splinter_sdk::release::{standalone, merge}` and `RollbackRequest`.
+
+### Changed
+- **BREAKING** `splinter rollback ALIAS` checks the release it would move to (its artifact present and hashing to its released digest) and moves the alias only on approval (`--yes`, or `y` at a terminal); without it the plan is shown and the command exits 2. `--to RELEASE` rolls back to any earlier release of the alias (one it pointed at, or one its release descends from). `splinter_sdk::release::rollback` takes a `RollbackRequest` and reports the verified artifact, whether it moved, and the alias's history.
+
 ### Added (dataset specifications and snapshots)
 - A dataset specification (`splinter.dataset-spec/v1`, YAML in the project's `datasets/`) defines a supervised dataset over the trials of several runs: sources (runs, attempt stages, trials), project collections, the annotation and review files it honours, the evidence classes admitted, target, longest record, validation split, sampling, transfer plans and seed.
 - Its records are made by `dataset.project`'s own SFT projection; each record's `metadata.trial.pass` names its run and stage (`RUN/STAGE`).

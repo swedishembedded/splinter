@@ -57,6 +57,7 @@ mod practice_episodes;
 mod rehearsal;
 mod release_matrix;
 mod release_predictive;
+mod release_tools;
 mod rerank;
 mod reserve;
 mod router;

@@ -31,6 +31,30 @@ pub enum ReleaseCommand {
         #[arg(long, value_name = "N", requires = "lineage")]
         depth: Option<usize>,
     },
+    /// Write an adapter release as a directory plain brain serves without
+    /// Splinter (`brain serve --checkpoint BASE --serve-adapters DIR`): the
+    /// adapter checked against the release, its manifest for
+    /// `--adapter-manifest`, the release's manifest and evaluation report,
+    /// and a card.
+    Export {
+        /// The release: an alias, its id, or a unique prefix of its digits.
+        #[arg(value_name = "RELEASE")]
+        release: String,
+        /// A new or empty directory to write into.
+        #[arg(long, required = true, value_name = "DIR")]
+        out: PathBuf,
+    },
+    /// Fold an adapter release into its base through brain's merge job; the
+    /// merged checkpoint's weights are checked against the digest brain
+    /// reports, and `merged.json` relates it to the release and candidate.
+    Merge {
+        /// The release: an alias, its id, or a unique prefix of its digits.
+        #[arg(value_name = "RELEASE")]
+        release: String,
+        /// A new directory for the checkpoint and its record.
+        #[arg(long, required = true, value_name = "DIR")]
+        out: PathBuf,
+    },
 }
 
 /// `eval`.

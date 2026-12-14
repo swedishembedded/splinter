@@ -536,14 +536,23 @@ impl Session {
                 lineage: true,
                 depth,
             }) => emit(format, &lineages::releases(ctx, depth)?),
-            Command::Rollback { alias } => {
-                let arguments = json!({ "alias": alias });
+            Command::Release(ReleaseCommand::Export { release, out }) => {
                 emit(
                     format,
-                    &record(ctx, "rollback", &arguments, |_| {
-                        release::rollback(ctx, &alias)
-                    })?,
+                    &release::standalone::export_adapter(ctx, &release, &out)?,
                 );
+            }
+            Command::Release(ReleaseCommand::Merge { release, out }) => {
+                return crate::release_session::merge(
+                    ctx,
+                    self.splinter.trainer(),
+                    format,
+                    &release,
+                    &out,
+                );
+            }
+            Command::Rollback { alias, to, yes } => {
+                return crate::release_session::rollback(ctx, format, alias, to, yes);
             }
             Command::Eval(EvalArgs {
                 command: Some(EvalCommand::Matrix { alias }),

@@ -245,11 +245,20 @@ pub enum Command {
     /// `promotion` stage makes a release).
     #[command(subcommand)]
     Release(ReleaseCommand),
-    /// Point an alias back at the release its current one was trained
-    /// from.
+    /// Point an alias back at an earlier release: the one its current
+    /// release was trained from, or `--to` one it pointed at before or
+    /// descends from. The release's artifact is checked present and
+    /// unchanged and the plan shown; the alias moves only on approval
+    /// (`--yes`, or confirmed at a terminal), and its history is kept.
     Rollback {
         /// The alias, e.g. default.
         alias: String,
+        /// The earlier release, by id or a unique prefix of its digits.
+        #[arg(long, value_name = "RELEASE")]
+        to: Option<String>,
+        /// Approve the move without being asked.
+        #[arg(long)]
+        yes: bool,
     },
     /// Evaluate a factory run's candidates under another plan into a new run
     /// (`RUN --plan PLAN --out DIR`); grade a model closed-book on a file of

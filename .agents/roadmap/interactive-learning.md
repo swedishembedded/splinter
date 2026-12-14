@@ -200,6 +200,18 @@ In order; each is usable on its own and ends in its acceptance.
   default, licences and sensitive data checked, a model card from
   evidence); rollback. Acceptance: export and serve a validated model
   without Splinter.
+  Built (`splinter_pipelines::release::{standalone, merge}`, `rollback`):
+  `splinter release export` writes an adapter release as a directory plain
+  `brain serve --serve-adapters` serves, shown on a toy base with a real
+  brain (`splinter-pipelines/methods/release`); `splinter release merge`
+  through brain's `merge` job, the weights checked against brain's digest
+  and related to the release and candidate (`merged.json`); `rollback
+  --to`, the artifact verified, moving on approval with the history kept
+  (`splinter-pipelines/it/release_tools`). Brain requirement: a model export
+  (quantize) job over `/v1/jobs` (`api-only-brain.md`). What remains: the
+  Models view's release actions; publication to a Hugging Face model
+  repository; factory-run releases (`release.json` of a promotion stage)
+  through the same export.
 - **IL-8 Qualification.** The end-to-end procedure of the requirements,
   the fault tests they list, the research series, and the product
   measurements taken before the work as the reference; carried out with

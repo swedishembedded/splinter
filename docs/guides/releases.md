@@ -29,6 +29,8 @@ splinter report runs/knowledge   # a factory run's evaluations and its release d
 splinter release list            # the release store: every release with its parent and aliases
 splinter release list --lineage  # each release with what it came from, as lineage --up walks it
 splinter rollback default        # move an alias back (below)
+splinter release export default --out exports/default   # a directory plain brain serves
+splinter release merge default --out merged/default     # folded into its base by brain
 ```
 
 A factory candidate that does not meet its gates is not promoted, and `report` names each gate it
@@ -49,9 +51,19 @@ was kept, by content address under `<state>/artifacts/`. The manifest's
 digest is the release id. An alias is a pointer in the same database that moves only
 from the champion the gate measured against; `<state>/serving/<name>.json` is the manifest a
 server follows for it, rewritten whenever it moves. `release
-list` shows every release with its parent and aliases; `rollback <ALIAS>`
-points the alias at the release its current one was trained from, and
-refuses when there is none.
+list` shows every release with its parent and aliases.
+
+## Roll back
+
+`splinter rollback ALIAS` moves an alias back to the release its current one was trained from;
+`--to RELEASE` (an id or a unique prefix of its digits) names another earlier release: one the alias
+pointed at before, or one its current release descends from. A release the alias never had is
+refused, and so is one whose artifact is missing or no longer hashes to the digest it was released
+under. The plan (from, to and the verified artifact) is shown first and the alias moves only on
+approval: `--yes`, or `y` at a terminal; otherwise nothing moves and the command exits 2. A rollback
+is one more move of the alias, so its whole history is kept (`moved` and `history` in `--json`), and
+the manifest a server follows is rewritten as for any move. `splinter_sdk::release::rollback` takes
+the same request (`RollbackRequest { alias, to, approved }`).
 
 ## Serve a release without Splinter
 
@@ -67,6 +79,27 @@ brain serve --openai --checkpoint <base checkpoint> --adapter-manifest <state>/s
 brain serves the adapter on that one Qwen3 base, as the model
 `brain/qwen3`, and refuses to start when the base's digest is not the one
 the adapter records.
+
+`splinter release export RELEASE --out DIR` (an alias, an id or a unique prefix) writes an adapter
+release as a directory that needs nothing of Splinter: `adapter.safetensors` (the adapter, checked
+against the digest it was released under), `adapter-manifest.json` (the adapter, named relative to the
+manifest, and its digest, for `--adapter-manifest`), `release.json` (the release's id and manifest:
+base model and digest, parent, candidate, datasets, training, terms), `evaluation.json` (the gate it
+passed, with every number) and a `README.md`. Plain brain serves it under the adapter's card id:
+
+```bash
+brain serve --openai --checkpoint <base checkpoint> --serve-adapters exports/default
+```
+
+A full-checkpoint release is a base, served with `--checkpoint`, and is not exported as an adapter.
+
+## Merge into the base
+
+`splinter release merge RELEASE --out DIR` folds an adapter release into the base its generation sits
+on through brain's `merge` job; brain installs the merged checkpoint in its model store. The weights
+are checked against the digest brain reports, and `DIR/merged.json` relates the checkpoint to its
+release, candidate, base and adapter. Converting a checkpoint to another format (a quantized GGUF) is
+brain's `brain quantize`, which its API does not offer yet.
 
 To keep a running server on whatever an alias points at, give it the
 manifest the release store rewrites whenever the alias moves (a release, a

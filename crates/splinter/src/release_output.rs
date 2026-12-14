@@ -9,7 +9,7 @@ use std::fmt::Write as _;
 use splinter_sdk::lineage::ReleaseChains;
 use splinter_sdk::measure::gate::{AgenticProbe, Agreement, Check, GateReport};
 use splinter_sdk::measure::power::PowerAssessment;
-use splinter_sdk::release::{ReleaseList, RolledBack};
+use splinter_sdk::release::ReleaseList;
 
 use crate::output::{share, tally, Report};
 
@@ -350,15 +350,6 @@ impl Report for ReleaseChains {
                 line + &walk
             })
             .collect()
-    }
-}
-
-impl Report for RolledBack {
-    fn human(&self) -> String {
-        format!(
-            "{} now points at {} (was {})\n",
-            self.alias, self.to, self.from
-        )
     }
 }
 

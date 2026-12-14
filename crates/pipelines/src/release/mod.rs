@@ -17,8 +17,11 @@
 //! not a language model is released through [`predictive`]. The continual
 //! results matrix of a lineage is [`continual`].
 //!
-//! `rollback` points an alias at the release its current one was trained
-//! from, and refuses when there is none.
+//! `rollback` points an alias at an earlier release (the one its current
+//! release was trained from by default) whose artifact is checked present
+//! and unchanged, on approval, keeping the alias's history. A release
+//! leaves the store as a directory plain brain serves ([`standalone`]) or
+//! folded into its base by brain ([`merge`]).
 //!
 //! Whenever an alias moves - a release, a rollback - the manifest
 //! `brain serve --adapter-manifest` follows is rewritten to name what the
@@ -31,12 +34,14 @@ mod gating;
 pub mod leakage;
 mod listing;
 pub mod meaning;
+pub mod merge;
 pub mod predictive;
 pub mod probe;
 pub mod serve;
+pub mod standalone;
 
 pub(crate) use gating::{grade_arm, Asked, Graded};
-pub use listing::{list, rollback, ReleaseLine, ReleaseList, RolledBack};
+pub use listing::{list, rollback, ReleaseLine, ReleaseList, RollbackRequest, RolledBack};
 
 use splinter_core::digest::Digest;
 use splinter_core::terms::{combine_stated, Distribution, Terms};

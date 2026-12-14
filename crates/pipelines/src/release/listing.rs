@@ -67,6 +67,19 @@ pub fn list(ctx: &Context) -> Result<ReleaseList, OrchestratorError> {
     Ok(ReleaseList { releases })
 }
 
+/// A rollback to make: the alias, the release to move it to (the one its
+/// current release was trained from when `None`), and whether it was
+/// approved. An unapproved rollback is checked and planned, not made.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, serde::Deserialize)]
+pub struct RollbackRequest {
+    /// The alias.
+    pub alias: String,
+    /// The earlier release, by id or a unique prefix of its digits.
+    pub to: Option<String>,
+    /// The person approved moving the alias.
+    pub approved: bool,
+}
+
 /// What `rollback` reports.
 #[derive(Clone, Debug, Serialize)]
 pub struct RolledBack {
@@ -74,29 +87,93 @@ pub struct RolledBack {
     pub alias: String,
     /// The release it pointed at.
     pub from: ReleaseId,
-    /// The release it points at now: the one `from` was trained from.
+    /// The release it points at now, or would on approval.
     pub to: ReleaseId,
+    /// The digest of the artifact of `to`, checked against its file.
+    pub artifact_digest: Digest,
+    /// Whether the alias moved (only on approval).
+    pub moved: bool,
+    /// Where the alias has pointed, oldest first, with when; the move made
+    /// last when it moved.
+    pub history: Vec<(ReleaseId, String)>,
 }
 
-/// Points `alias` at the release its current one was trained from.
-pub fn rollback(ctx: &Context, alias: &str) -> Result<RolledBack, OrchestratorError> {
+/// The release `wanted` names among `ids`: the whole id or a unique prefix
+/// of its digits.
+fn named(ids: &[ReleaseId], wanted: &str) -> Result<ReleaseId, OrchestratorError> {
+    let digits = wanted.split_once(':').map_or(wanted, |(_, hex)| hex);
+    let found: Vec<&ReleaseId> = ids
+        .iter()
+        .filter(|id| !digits.is_empty() && id.0.hex().starts_with(digits))
+        .collect();
+    match found.as_slice() {
+        [one] => Ok((*one).clone()),
+        [] => Err(OrchestratorError::Refused(format!(
+            "no release {wanted} under this state root"
+        ))),
+        many => Err(OrchestratorError::Refused(format!(
+            "{} releases match {wanted}; name more of its digits",
+            many.len()
+        ))),
+    }
+}
+
+/// Points `request.alias` at an earlier release: one it pointed at before
+/// or one its current release descends from (by default the release the
+/// current one was trained from), whose artifact is checked present and
+/// unchanged. Without approval nothing moves and the plan is reported.
+/// Moving keeps the alias's history: the rollback is one more move.
+///
+/// # Errors
+/// The alias points at no release, there is no earlier release, the one
+/// named is not earlier on this alias, its artifact is missing or changed,
+/// or the alias moved meanwhile.
+pub fn rollback(ctx: &Context, request: &RollbackRequest) -> Result<RolledBack, OrchestratorError> {
+    let alias = request.alias.as_str();
     let store = ctx.releases();
     let Some(from) = store.alias(alias)? else {
         return Err(OrchestratorError::Refused(format!(
             "alias {alias} points at no release; there is nothing to roll back"
         )));
     };
-    let Some(to) = store.get(&from)?.manifest.parent else {
-        return Err(OrchestratorError::Refused(format!(
-            "release {from} is the first {alias} has had; there is no previous release to roll \
-             back to"
-        )));
+    let lineage: Vec<ReleaseId> = store.lineage(&from)?.into_iter().map(|r| r.id).collect();
+    let history = store.alias_history(alias)?;
+    let to = match &request.to {
+        None => store.get(&from)?.manifest.parent.ok_or_else(|| {
+            OrchestratorError::Refused(format!(
+                "release {from} is the first {alias} has had; there is no previous release to \
+                 roll back to"
+            ))
+        })?,
+        Some(wanted) => {
+            let mut earlier: Vec<ReleaseId> = lineage.iter().skip(1).cloned().collect();
+            earlier.extend(
+                history
+                    .iter()
+                    .map(|(id, _)| id.clone())
+                    .filter(|id| *id != from),
+            );
+            earlier.sort();
+            earlier.dedup();
+            named(&earlier, wanted).map_err(|_| {
+                OrchestratorError::Refused(format!(
+                    "{wanted} is not a release {alias} pointed at before, nor one {from} descends \
+                     from; a rollback moves an alias only back"
+                ))
+            })?
+        }
     };
-    store.move_alias(alias, Some(&from), &to, &ctx.clock().utc_now())?;
-    ctx.repin_policy(alias);
+    let artifact_digest = super::standalone::verified_artifact(&store.get(&to)?)?;
+    if request.approved {
+        store.move_alias(alias, Some(&from), &to, &ctx.clock().utc_now())?;
+        ctx.repin_policy(alias);
+    }
     Ok(RolledBack {
         alias: alias.into(),
         from,
         to,
+        artifact_digest,
+        moved: request.approved,
+        history: store.alias_history(alias)?,
     })
 }

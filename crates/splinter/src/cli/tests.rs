@@ -163,7 +163,7 @@ fn each_verb_takes_what_it_acts_on_as_positionals() {
     );
     assert!(matches!(
         command(&["rollback", "default"]),
-        Command::Rollback { alias } if alias == "default"
+        Command::Rollback { alias, to: None, yes: false } if alias == "default"
     ));
     assert!(parse(&["rollback"]).is_err(), "rollback needs an alias");
     let Command::Eval(eval) = command(&["eval", "--freeze", "a.jsonl"]) else {

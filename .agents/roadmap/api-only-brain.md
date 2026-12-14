@@ -33,6 +33,12 @@ Nothing is open for the release.
 - `/v1/audio/speech` `seed` and reference voice (a speaker profile's voice);
   defaults of the `policy_gradient` params in `GET /v1/capabilities`; which
   stored chat model fits which card at which context (brain gaps).
+- A model export job (brain gap): `brain quantize SRC` writes a quantized
+  GGUF of a checkpoint from the command line only; `/v1/jobs` has `merge`
+  (wired: `splinter release merge`) but no export or quantize action that
+  takes a checkpoint by digest and returns the file with its digest and
+  format. Splinter's side is the merged checkpoint and its `merged.json`;
+  an export action is called on it once brain offers one.
 - A chat record rendered by the target's template with its per-token loss
   mask (brain gap): the dataset check counts a record's context and
   supervised tokens but returns neither the rendered text nor the mask, so

@@ -263,7 +263,9 @@ Every command takes these.
   - [splinter goal admit](#splinter-goal-admit) - Admit documents into a selection of learning material
 - [splinter release](#splinter-release) - The releases and the aliases pointing at them (a factory run's `promotion` stage makes a release)
   - [splinter release list](#splinter-release-list) - List the releases and the aliases pointing at them
-- [splinter rollback](#splinter-rollback) - Point an alias back at the release its current one was trained from
+  - [splinter release export](#splinter-release-export) - Write an adapter release as a directory plain brain serves without Splinter (`brain serve --checkpoint BASE --serve-adapters DIR`)
+  - [splinter release merge](#splinter-release-merge) - Fold an adapter release into its base through brain's merge job
+- [splinter rollback](#splinter-rollback) - Point an alias back at an earlier release
 - [splinter eval](#splinter-eval) - Evaluate a factory run's candidates under another plan into a new run (`RUN --plan PLAN --out DIR`)
   - [splinter eval matrix](#splinter-eval-matrix) - The continual-learning results matrix of a lineage
 - [splinter exam](#splinter-exam) - Put a candidate and the policy it continues to its held-out tasks and have a calibrated judge compare them
@@ -377,7 +379,7 @@ Subcommands:
 - [`dataset`](#splinter-dataset) - Build datasets from experience sets, and export them
 - [`goal`](#splinter-goal) - Goal-directed learning
 - [`release`](#splinter-release) - The releases and the aliases pointing at them (a factory run's `promotion` stage makes a release)
-- [`rollback`](#splinter-rollback) - Point an alias back at the release its current one was trained from
+- [`rollback`](#splinter-rollback) - Point an alias back at an earlier release
 - [`eval`](#splinter-eval) - Evaluate a factory run's candidates under another plan into a new run (`RUN --plan PLAN --out DIR`)
 - [`exam`](#splinter-exam) - Put a candidate and the policy it continues to its held-out tasks and have a calibrated judge compare them
 - [`select`](#splinter-select) - Choose the step of a run kept with its evaluations by what each writes on the dev suite
@@ -3193,6 +3195,8 @@ splinter release [OPTIONS] <COMMAND>
 Subcommands:
 
 - [`list`](#splinter-release-list) - List the releases and the aliases pointing at them
+- [`export`](#splinter-release-export) - Write an adapter release as a directory plain brain serves without Splinter (`brain serve --checkpoint BASE --serve-adapters DIR`)
+- [`merge`](#splinter-release-merge) - Fold an adapter release into its base through brain's merge job
 
 #### splinter release list
 
@@ -3207,9 +3211,41 @@ Options:
 - `--lineage`: Each release with its lineage walked up, as `splinter lineage ID --up` walks it: the candidate, dataset, training and sources it came from.
 - `--depth <N>`: With --lineage: the most edges walked from each release (to the end by default)
 
+#### splinter release export
+
+Write an adapter release as a directory plain brain serves without Splinter (`brain serve --checkpoint BASE --serve-adapters DIR`): the adapter checked against the release, its manifest for `--adapter-manifest`, the release's manifest and evaluation report, and a card
+
+```text
+splinter release export [OPTIONS] --out <DIR> <RELEASE>
+```
+
+Arguments:
+
+- `<RELEASE>` (required): The release: an alias, its id, or a unique prefix of its digits.
+
+Options:
+
+- `--out <DIR>` (required): A new or empty directory to write into.
+
+#### splinter release merge
+
+Fold an adapter release into its base through brain's merge job; the merged checkpoint's weights are checked against the digest brain reports, and `merged.json` relates it to the release and candidate
+
+```text
+splinter release merge [OPTIONS] --out <DIR> <RELEASE>
+```
+
+Arguments:
+
+- `<RELEASE>` (required): The release: an alias, its id, or a unique prefix of its digits.
+
+Options:
+
+- `--out <DIR>` (required): A new directory for the checkpoint and its record.
+
 ### splinter rollback
 
-Point an alias back at the release its current one was trained from
+Point an alias back at an earlier release: the one its current release was trained from, or `--to` one it pointed at before or descends from. The release's artifact is checked present and unchanged and the plan shown; the alias moves only on approval (`--yes`, or confirmed at a terminal), and its history is kept
 
 ```text
 splinter rollback [OPTIONS] <ALIAS>
@@ -3218,6 +3254,11 @@ splinter rollback [OPTIONS] <ALIAS>
 Arguments:
 
 - `<ALIAS>` (required): The alias, e.g. default.
+
+Options:
+
+- `--to <RELEASE>`: The earlier release, by id or a unique prefix of its digits.
+- `--yes`: Approve the move without being asked.
 
 ### splinter eval
 
