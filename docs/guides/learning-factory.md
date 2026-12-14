@@ -1957,6 +1957,13 @@ excluded (`not_solved_alone`), never trusted:
     with: { target: student, continued: counterfactual, seed: 9 }
 ```
 
+A derived trajectory (a recorded one a person refined, see
+[trajectory refinement](../reference/datasets.md#trajectory-refinement)) is replayed by an attempt stage given
+`replay: trajectories/HEX.json`, pinned into the run: each of its tasks (the derived trajectory's own task) continues
+the derived trajectory up to its last action a model turn can follow, its tool calls run again in the fresh
+sandbox, the agent goes on with no added turn, and the task's verifier grades the end. `splinter trajectories
+replay` adds such a stage to a fork of the trial's run and records the verdict.
+
 A solution hint is trusted only where the solution works: an attempt stage
 with `agent: oracle` runs each task's reference solution against its own
 verifier, and a hinted stage given `solved_by: [$stages.oracle.attempts]` runs
