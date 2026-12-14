@@ -10,7 +10,9 @@
 
 use std::collections::BTreeSet;
 
+use crate::control::{Outcome, Request};
 use crate::input::{Key, MouseAction};
+use crate::model::RunId;
 pub use crate::model::{Subscription, Update};
 
 /// Something that happened.
@@ -31,6 +33,8 @@ pub enum Event {
     Data,
     /// Time passed; nothing else happened.
     Tick,
+    /// A request to the project came to this.
+    Controlled(Outcome),
 }
 
 /// What the reducer asks the event loop to do.
@@ -42,4 +46,17 @@ pub enum Effect {
     Suspend,
     /// End the session.
     Quit,
+    /// Perform this request of the project, off the event loop's thread.
+    Control(Request),
+    /// Hand the terminal to `splinter play` for one session of `task` in
+    /// the interactive stage `stage` of `run`, take it back, then continue
+    /// the run as a detached job.
+    Play {
+        /// The run.
+        run: RunId,
+        /// The interactive stage.
+        stage: String,
+        /// The task played.
+        task: String,
+    },
 }

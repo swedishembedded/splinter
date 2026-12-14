@@ -231,7 +231,11 @@ impl Session {
         let ctx = &context;
         let format = self.global.format();
         if let Command::Tui(args) = &command {
-            return crate::tui_session::tui(Arc::clone(&self.splinter), args);
+            return crate::tui_session::tui(
+                Arc::clone(&self.splinter),
+                self.controller.clone(),
+                args,
+            );
         }
         let command = match crate::project_session::route(
             &self.splinter,

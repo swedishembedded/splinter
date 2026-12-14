@@ -55,7 +55,8 @@ pub struct BindingField {
     pub kind: FieldKind,
     /// Its name in the recipe.
     pub name: String,
-    /// What it takes: a parameter's type, an input's kind, or `model`.
+    /// What it takes: a parameter's type as a recipe writes it
+    /// (`integer`), an input's kind, or `model`.
     pub type_name: String,
     /// The recipe's value when nothing is bound.
     pub default: Option<Value>,
@@ -122,7 +123,10 @@ pub fn form(recipe_text: &str, registry: &Registry) -> Result<Vec<BindingField>,
         let mut field = BindingField {
             kind: FieldKind::Param,
             name: name.clone(),
-            type_name: spec.kind.name().to_owned(),
+            type_name: serde_json::to_value(spec.kind)
+                .ok()
+                .and_then(|v| v.as_str().map(str::to_owned))
+                .unwrap_or_default(),
             default: spec.default.clone().filter(|v| !v.is_null()),
             required: spec.default.is_none() && !drawn,
             description: spec
@@ -209,6 +213,7 @@ stages:
         );
         let attempts = &fields[2];
         assert_eq!(attempts.default, Some(Value::from(2)));
+        assert_eq!(attempts.type_name, "integer");
         assert!(!attempts.required);
         assert_eq!(attempts.used_by, ["local.attempts"]);
         assert!(

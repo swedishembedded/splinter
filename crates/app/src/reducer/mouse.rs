@@ -44,6 +44,19 @@ pub(super) fn mouse(
         }
         // A click leaves a prompt; a filter typed so far stays applied.
         (Mode::Search { .. } | Mode::Command { .. } | Mode::Filter { .. }, _) => normal(state),
+        (Mode::Report(report), MouseAction::Scroll { lines, .. }) => {
+            let mut report = report.clone();
+            report.scroll = (report.scroll as i64 + i64::from(*lines)).max(0) as usize;
+            state.mode = Mode::Report(report);
+            return;
+        }
+        (Mode::Report(_), _) => {
+            normal(state);
+            return;
+        }
+        // A form or a question is answered with keys; a stray click loses
+        // nothing typed.
+        (Mode::Form(_) | Mode::Confirm(_) | Mode::Note(_), _) => return,
         (Mode::Normal, _) => {}
     }
     match action {

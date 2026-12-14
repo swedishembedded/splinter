@@ -461,3 +461,55 @@ fn the_overview_shows_verdicts_and_findings_and_a_finding_opens_its_evidence() {
         "{text}"
     );
 }
+
+#[test]
+fn the_new_run_form_draws_its_fields_beside_the_document_and_the_check_below() {
+    use splinter_app::control::{Outcome, RecipeEntry};
+    use splinter_app::form::{BindingField, FieldKind};
+
+    let field = BindingField {
+        kind: FieldKind::Param,
+        name: "attempts".into(),
+        type_name: "integer".into(),
+        default: Some(1.into()),
+        required: false,
+        description: Some("attempts per task".into()),
+        allowed: Vec::new(),
+        used_by: vec!["remote.attempts".into()],
+    };
+
+    let mut s = Screen::new(120, 40);
+    s.state.read_only = false;
+    s.keys(&[Key::ch('+')]);
+    s.event(Event::Controlled(Outcome::Recipes(Ok(vec![RecipeEntry {
+        path: "recipes/teacher.yaml".into(),
+        name: Some("vim-teacher".into()),
+    }]))));
+    s.event(Event::Controlled(Outcome::Described {
+        recipe: "recipes/teacher.yaml".into(),
+        fields: Ok(vec![field]),
+        bindings: "schema: splinter.bindings/v1\nparams: { attempts: 2 }\n".into(),
+    }));
+    let generation = match &s.state.mode {
+        splinter_app::state::Mode::Form(form) => form.generation,
+        other => panic!("{other:?}"),
+    };
+    s.event(Event::Controlled(Outcome::Checked {
+        generation,
+        problems: vec!["input docs is not bound: give --input docs=PATH".into()],
+        plan: Vec::new(),
+    }));
+    let text = s.text();
+    for shown in [
+        "recipes/teacher.yaml (vim-teacher)",
+        "params.attempts: integer = 2",
+        "schema: splinter.bindings/v1",
+        "runs/teacher",
+        "1 problem(s)",
+        "input docs is not bound",
+        "Start it as a detached job",
+    ] {
+        assert!(text.contains(shown), "{shown:?} in\n{text}");
+    }
+    assert!(s.hits.modal.is_some());
+}

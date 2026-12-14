@@ -54,6 +54,8 @@ fn stage(key: &str, operation: &str, has_trials: bool) -> Stage {
         error: None,
         slots: Vec::new(),
         has_trials,
+        interactive: false,
+        sealed: false,
     }
 }
 

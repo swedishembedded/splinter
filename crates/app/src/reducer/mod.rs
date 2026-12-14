@@ -17,6 +17,8 @@
 //! change.
 
 mod commands;
+mod control;
+mod form;
 mod keys;
 mod menu;
 mod mouse;
@@ -57,6 +59,10 @@ pub fn reduce(
             state.dirty = true;
         }
         Event::Data => state.dirty = true,
+        Event::Controlled(outcome) => {
+            control::outcome(state, model, outcome, now, effects);
+            state.dirty = true;
+        }
         Event::Tick => {
             if state.notice.as_ref().is_some_and(|n| n.until <= now) {
                 state.notice = None;
@@ -79,6 +85,11 @@ pub fn subscriptions(state: &State, model: &Model) -> BTreeSet<Subscription> {
     let mut wanted = BTreeSet::from([Subscription::Runs]);
     match loc.view {
         View::Overview => {
+            wanted.insert(Subscription::Overview);
+        }
+        // A session that may act enables a run's actions by what the
+        // project's status says of it.
+        View::Runs if !state.read_only => {
             wanted.insert(Subscription::Overview);
         }
         View::Jobs => {
@@ -128,6 +139,7 @@ pub fn subscriptions(state: &State, model: &Model) -> BTreeSet<Subscription> {
 /// The run and stage in focus get their defaults, and each pane of the view
 /// its selection.
 fn settle(state: &mut State, model: &Model) {
+    control::select_awaited(state, model);
     default_run(state, model);
     default_stage(state, model);
     default_training(state, model);

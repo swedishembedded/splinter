@@ -167,6 +167,22 @@ impl Session {
         panic!("the screen never showed {needle:?}:\n{}", self.text());
     }
 
+    /// Waits until a line of the screen shows both `needle` and `with`.
+    fn wait_for_line(&self, needle: &str, with: &str, within: Duration) {
+        let until = Instant::now() + within;
+        while Instant::now() < until {
+            if self
+                .text()
+                .lines()
+                .any(|l| l.contains(needle) && l.contains(with))
+            {
+                return;
+            }
+            std::thread::sleep(Duration::from_millis(50));
+        }
+        panic!("no line showed {needle:?} with {with:?}:\n{}", self.text());
+    }
+
     fn press(&mut self, keys: &[u8]) {
         self.master.write_all(keys).unwrap();
         self.master.flush().unwrap();
@@ -250,6 +266,83 @@ fn a_trial_conversation_is_reached_and_left_and_the_terminal_is_given_back() {
     );
     assert!(text.contains("\x1b[?1000l"), "the mouse is released");
     assert!(!demo.exists(), "the demo project is removed on exit");
+}
+
+#[test]
+fn a_new_run_is_started_watched_cancelled_on_a_yes_and_resumed() {
+    let home = tempfile::tempdir().unwrap();
+    // The execution worker: answers its version, then each batch sleeps
+    // until killed, so the run stays running until it is cancelled.
+    let pids = home.path().join("worker.pids");
+    let worker = home.path().join("worker.sh");
+    std::fs::write(
+        &worker,
+        format!(
+            "#!/bin/sh\n[ \"$1\" = --version ] && {{ echo stand-in 1; exit 0; }}\n\
+             echo $$ >> '{}'\nexec /bin/sleep 600\n",
+            pids.display()
+        ),
+    )
+    .unwrap();
+    std::fs::set_permissions(&worker, std::os::unix::fs::PermissionsExt::from_mode(0o755)).unwrap();
+    let mut s = Session::launch_in(
+        home.path(),
+        &["--harbor-worker", worker.to_str().unwrap(), "tui", "--demo"],
+    );
+    s.wait_for("Stages of runs/fork-r16", Duration::from_secs(300));
+
+    // The form opens on the first recipe, the teacher's attempts alone,
+    // checks it and shows its plan.
+    s.press(b"+");
+    s.wait_for("New run", Duration::from_secs(10));
+    s.wait_for(
+        "recipes/teacher.yaml (vim-teacher)",
+        Duration::from_secs(20),
+    );
+    s.wait_for("params.seed: integer = (unbound)", Duration::from_secs(20));
+    s.wait_for("valid; the run computes 2 stages", Duration::from_secs(30));
+    s.wait_for("remote attempt.collect", Duration::from_secs(10));
+    s.press(b"\t\t\t\t\t\r");
+    s.wait_for("launched as job", Duration::from_secs(30));
+    s.wait_for("Stages of runs/teacher", Duration::from_secs(30));
+    s.press(b"0");
+    s.wait_for_line("runs/teacher", "running", Duration::from_secs(60));
+
+    // Cancelled once the dialog that names it gets a yes.
+    s.press(b"1");
+    s.wait_for("Stages of runs/teacher", Duration::from_secs(20));
+    s.press(b"mjjj\r");
+    s.wait_for("Cancel run runs/teacher?", Duration::from_secs(10));
+    s.press(b"y");
+    s.wait_for(
+        "asked the controller of runs/teacher",
+        Duration::from_secs(20),
+    );
+    s.press(b"0");
+    s.wait_for_line("runs/teacher", "cancelled", Duration::from_secs(60));
+
+    // Resumed as a detached job.
+    s.press(b"1");
+    s.wait_for("Stages of runs/teacher", Duration::from_secs(20));
+    s.press(b"mjj\r");
+    s.wait_for("launched as job", Duration::from_secs(30));
+    s.press(b"0");
+    s.wait_for_line("runs/teacher", "running", Duration::from_secs(60));
+
+    // Stopped again before the demo goes, and every stand-in worker ended.
+    s.press(b"1");
+    s.wait_for("Stages of runs/teacher", Duration::from_secs(20));
+    s.press(b"mjjj\ry");
+    s.press(b"0");
+    s.wait_for_line("runs/teacher", "cancelled", Duration::from_secs(60));
+    s.press(b"q");
+    assert!(s.exit(Duration::from_secs(20)).success());
+    // A worker the controller has not killed yet is no part of the spec.
+    let started = std::fs::read_to_string(&pids).unwrap_or_default();
+    assert!(started.lines().count() >= 1, "the run reached its attempts");
+    for pid in started.lines() {
+        let _ = Command::new("kill").args(["-9", pid.trim()]).status();
+    }
 }
 
 #[test]

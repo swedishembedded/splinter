@@ -1,0 +1,232 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright (c) 2026 Martin Schröder <info@swedishembedded.com>
+//
+// Swedish Embedded AB implements research workbenches whose every action is
+// the same operation its command line performs, for its clients. If your
+// team needs expertise in operator interfaces for learning pipelines, you can
+// procure our services by sending an email to info@swedishembedded.com.
+
+//! What the workbench asks of the project, and what it hears back.
+//!
+//! Each [`Request`] is performed by the same SDK operation its CLI verb
+//! calls ([`SdkControl`]): a new run is `run --detach`, a resume `resume
+//! --detach`, a fork `fork --detach`, a replicate `fork --replicate
+//! --detach`, a cancel `cancel`, a retry `jobs retry`, a verification
+//! `verify`, a bundle `export`, a check `validate` with `plan --expanded`,
+//! and a review decision the `splinter.review/v1` line `view --reviews`
+//! writes. Anything that carries a run out is a detached job, so closing
+//! the workbench never stops work. The reducer only emits requests; the
+//! event loop performs them off its thread and hands each [`Outcome`] back.
+
+mod sdk;
+
+pub use sdk::SdkControl;
+
+use std::sync::Arc;
+
+use splinter_sdk::factory::binding_form::BindingField;
+use splinter_sdk::factory::plan::ExpandedStage;
+use splinter_sdk::project::ControllerCommand;
+use splinter_sdk::review::Decision;
+use splinter_sdk::Splinter;
+
+use crate::model::RunId;
+
+/// What the workbench acts on the project with: a handle whose working
+/// directory is the project and whose configuration is this machine's, and
+/// how a run's controller is started as a detached job (`None`: this
+/// executable cannot name itself, and nothing that carries a run out can be
+/// done).
+#[derive(Clone)]
+pub struct Machine {
+    /// The handle.
+    pub splinter: Arc<Splinter>,
+    /// The controller's command.
+    pub controller: Option<ControllerCommand>,
+}
+
+/// A run to start: its recipe, its bindings as a `splinter.bindings/v1`
+/// document, where it goes, and where its bindings are written first, when
+/// they are to be kept.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Launch {
+    /// The recipe, relative to the project, or `std:NAME@N`.
+    pub recipe: String,
+    /// The bindings document, YAML.
+    pub bindings: String,
+    /// The new run's directory, relative to the project.
+    pub out: String,
+    /// The file the bindings are written to first, relative to the project.
+    pub save: Option<String>,
+}
+
+/// One action on the project.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Request {
+    /// The recipes a run can start from: the project's and the standard
+    /// workflows.
+    Recipes,
+    /// What `recipe` leaves to its runner, and the bindings document a form
+    /// starts from.
+    Describe {
+        /// The recipe.
+        recipe: String,
+    },
+    /// `validate` and `plan --expanded` of `recipe` under `bindings`.
+    Check {
+        /// The recipe.
+        recipe: String,
+        /// The bindings document.
+        bindings: String,
+        /// Which edit of the form this is; an outcome of an older one is
+        /// dropped.
+        generation: u64,
+    },
+    /// `run RECIPE --out DIR --detach`.
+    Start(Launch),
+    /// `fork RUN --recipe RECIPE --out DIR --detach`.
+    Fork {
+        /// The run whose products are reused.
+        from: RunId,
+        /// The changed recipe, its bindings and the new run.
+        launch: Launch,
+    },
+    /// `fork RUN --replicate --out DIR --detach`.
+    Replicate {
+        /// The run replicated.
+        from: RunId,
+        /// The new run's directory, relative to the project.
+        out: String,
+    },
+    /// `resume RUN --detach`.
+    Resume {
+        /// The run.
+        run: RunId,
+    },
+    /// `cancel RUN`.
+    Cancel {
+        /// The run.
+        run: RunId,
+    },
+    /// `verify RUN`.
+    Verify {
+        /// The run.
+        run: RunId,
+    },
+    /// `export RUN --out FILE`.
+    Export {
+        /// The run.
+        run: RunId,
+        /// The bundle, relative to the project.
+        out: String,
+    },
+    /// `jobs retry`: every failed or lost job its retry policy allows
+    /// another attempt.
+    Retry,
+    /// A decision appended to the project's review file.
+    Review {
+        /// The run it concerns.
+        run: RunId,
+        /// What it concerns (`trial:...`, `task:...`, `record:...`).
+        target: String,
+        /// What was decided.
+        decision: Decision,
+        /// Why; may be empty.
+        note: String,
+    },
+}
+
+impl Request {
+    /// What it does, for a notice that it failed.
+    #[must_use]
+    pub fn what(&self) -> String {
+        match self {
+            Request::Recipes => "listing the recipes".into(),
+            Request::Describe { recipe } => format!("reading {recipe}"),
+            Request::Check { recipe, .. } => format!("checking {recipe}"),
+            Request::Start(launch) => format!("starting {}", launch.out),
+            Request::Fork { from, launch } => format!("forking {} into {}", from.0, launch.out),
+            Request::Replicate { from, out } => format!("replicating {} into {out}", from.0),
+            Request::Resume { run } => format!("resuming {}", run.0),
+            Request::Cancel { run } => format!("cancelling {}", run.0),
+            Request::Verify { run } => format!("verifying {}", run.0),
+            Request::Export { run, out } => format!("exporting {} to {out}", run.0),
+            Request::Retry => "retrying the failed jobs".into(),
+            Request::Review { target, .. } => format!("recording a decision on {target}"),
+        }
+    }
+}
+
+/// A recipe a run can start from.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct RecipeEntry {
+    /// How a run names it: a path relative to the project, or `std:NAME@N`.
+    pub path: String,
+    /// Its `name:`, when it reads.
+    pub name: Option<String>,
+}
+
+/// What a request came to.
+#[derive(Clone, Debug, PartialEq)]
+pub enum Outcome {
+    /// The recipes.
+    Recipes(Result<Vec<RecipeEntry>, String>),
+    /// What a recipe leaves to its runner.
+    Described {
+        /// The recipe.
+        recipe: String,
+        /// Its fields, or why it cannot be read.
+        fields: Result<Vec<BindingField>, String>,
+        /// The bindings document a form starts from (the project's default
+        /// bindings, or an empty document).
+        bindings: String,
+    },
+    /// A check: every problem at once, or the plan the run would compute.
+    Checked {
+        /// The edit it checked.
+        generation: u64,
+        /// Every problem `validate` reports; empty when it is valid.
+        problems: Vec<String>,
+        /// Every stage the run computes, as `plan --expanded` shows it.
+        plan: Vec<ExpandedStage>,
+    },
+    /// A run was started: the workbench goes to it.
+    Started {
+        /// The new run, named as the project lists it.
+        run: RunId,
+        /// What was done, in words.
+        notice: String,
+    },
+    /// Done; what happened, in words.
+    Done(String),
+    /// A result to read whole (a verification).
+    Report {
+        /// What it reports on.
+        title: String,
+        /// Its lines.
+        lines: Vec<String>,
+        /// Whether it reports a failure.
+        failed: bool,
+    },
+    /// The request was refused or failed.
+    Failed {
+        /// What was asked.
+        what: String,
+        /// Why it failed.
+        error: String,
+    },
+}
+
+/// What performs the workbench's requests.
+pub trait ProjectControl: Send + Sync {
+    /// Performs `request` and says what came of it.
+    fn perform(&self, request: &Request) -> Outcome;
+
+    /// The command line that plays `task` of the interactive stage `stage`
+    /// of `run` on this terminal (`splinter play RUN --stage STAGE --task
+    /// TASK --no-run`), program first.
+    ///
+    /// # Errors
+    /// No command can be named here.
+    fn play_command(&self, run: &RunId, stage: &str, task: &str) -> Result<Vec<String>, String>;
+}

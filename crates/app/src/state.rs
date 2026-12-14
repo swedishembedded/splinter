@@ -12,8 +12,10 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::time::Instant;
 
+use crate::control::Request;
 use crate::event::Subscription;
 use crate::filter::FilterError;
+use crate::form::RunForm;
 use crate::history::XAxis;
 use crate::ids::{ColumnId, Pane, RowId, SplitId, View};
 use crate::input::Key;
@@ -52,6 +54,53 @@ pub enum Mode {
     },
     /// A context menu.
     Menu(Menu),
+    /// The form a run is started or forked from.
+    Form(Box<RunForm>),
+    /// An action that waits for a yes.
+    Confirm(Confirm),
+    /// A review decision's note being typed.
+    Note(Note),
+    /// A result read whole.
+    Report(Report),
+}
+
+/// An action that waits for a yes, with the run it was asked for as it was
+/// drawn when the dialog opened: if the run in focus is another by the
+/// time the yes comes, nothing is done.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Confirm {
+    /// What it asks.
+    pub title: String,
+    /// What the action does, in lines.
+    pub lines: Vec<String>,
+    /// What is done on yes.
+    pub request: Request,
+    /// The run the dialog was opened on.
+    pub drawn: RunId,
+}
+
+/// A review decision waiting for its note.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Note {
+    /// The run it concerns.
+    pub run: RunId,
+    /// What it concerns.
+    pub target: String,
+    /// The note so far.
+    pub text: String,
+}
+
+/// A result read whole.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Report {
+    /// What it reports on.
+    pub title: String,
+    /// Its lines.
+    pub lines: Vec<String>,
+    /// Whether it reports a failure.
+    pub failed: bool,
+    /// Lines scrolled.
+    pub scroll: usize,
 }
 
 /// How the conversation is shown.
@@ -181,6 +230,8 @@ pub struct State {
     pub subscriptions: BTreeSet<Subscription>,
     /// Actions that change anything are refused.
     pub read_only: bool,
+    /// A run just started, selected once the run list holds it.
+    pub awaiting: Option<RunId>,
     /// Something changed since the last frame.
     pub dirty: bool,
 }
@@ -206,6 +257,7 @@ impl State {
             search: None,
             subscriptions: BTreeSet::new(),
             read_only,
+            awaiting: None,
             dirty: true,
         }
     }

@@ -31,7 +31,7 @@ pub enum Command {
 }
 
 /// What every command is called, for the error that lists them.
-const NAMES: &str = "q, quit, help, view NAME, a view's name, sort COLUMN [asc|desc], filter [EXPR], search TEXT, back, forward, raw, axis";
+const NAMES: &str = "q, quit, help, new, view NAME, a view's name, sort COLUMN [asc|desc], filter [EXPR], search TEXT, back, forward, raw, axis";
 
 /// `line` (without the `:`) as a command.
 ///
@@ -50,6 +50,7 @@ pub fn parse(line: &str) -> Result<Command, String> {
     Ok(match name {
         "q" | "quit" | "q!" => Command::Run(Cmd::ForceQuit),
         "help" | "h" => Command::Run(Cmd::Help),
+        "new" => Command::Run(Cmd::NewRun),
         "back" => Command::Run(Cmd::Back),
         "forward" => Command::Run(Cmd::Forward),
         "raw" => Command::Run(Cmd::CycleRaw),

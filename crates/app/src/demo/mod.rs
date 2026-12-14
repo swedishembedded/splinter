@@ -19,6 +19,9 @@
 //! - [`FAILED_RUN`]: the recipe whose teacher pass lost its worker, so its
 //!   later stages wait.
 //!
+//! The repository also holds a recipe of the teacher's attempts alone,
+//! which needs no trainer, to start a new run from.
+//!
 //! The workbench's `--demo`, its tests and its screenshots all use it.
 
 pub mod worker;
@@ -32,6 +35,9 @@ use splinter_sdk::factory::run::{fork, Factory, Services};
 use splinter_sdk::vocabulary::build::BuildInfo;
 use splinter_sdk::{Config, Splinter};
 
+use splinter_sdk::project::ControllerCommand;
+
+use crate::control::{ProjectControl, SdkControl};
 use crate::read::{ProjectServices, SdkServices};
 
 use worker::{DemoTrainer, DemoWorker};
@@ -86,6 +92,28 @@ stages:
     uses: promotion
     inputs: { evaluations: [$stages.eval-lora-r8.evaluation] }
     with: { promote: true, requires: [target] }
+"#;
+
+/// A recipe of the teacher's attempts alone, which needs no trainer: what a
+/// new run is started from in the demo. Its seed is left to the runner, so
+/// it is drawn when the run starts.
+const TEACHER_RECIPE: &str = r#"schema: splinter.recipe/v2
+name: vim-teacher
+params:
+  seed: { type: integer, description: the attempts' seed }
+inputs:
+  course: { kind: files, path: collections/vim.yaml }
+models:
+  teacher: "hosted:deepseek/deepseek-v4.1-flash"
+stages:
+  - id: tasks
+    uses: tasks.pin
+    inputs: { collection: $inputs.course }
+    with: { split: train }
+  - id: remote
+    uses: attempt.collect
+    inputs: { tasks: $stages.tasks.tasks }
+    with: { agent: sven, model: teacher, environment: environments/vim.yaml, attempts: 1, seed: $params.seed }
 "#;
 
 const CONNECTIONS: &str = r#"connections:
@@ -158,6 +186,7 @@ fn repository(root: &Path) -> Result<(), String> {
          environment: environments/vim.yaml\nattempts: 4\nseed: 5\ndecision: { alpha: 0.05 }\n",
     )?;
     write(root, "recipes/vim.yaml", RECIPE)?;
+    write(root, "recipes/teacher.yaml", TEACHER_RECIPE)?;
     write(root, "connections.yaml", CONNECTIONS)
 }
 
@@ -210,6 +239,30 @@ pub fn services(root: &Path) -> Result<Arc<dyn ProjectServices>, String> {
         Arc::new(splinter),
         root.to_path_buf(),
     )))
+}
+
+/// The control of the demo project in `root`: `base`'s machine settings
+/// (its execution worker, its connections) over the demo's own state root,
+/// each run's controller started as `controller` says with that state root,
+/// so the demo's status reads the jobs its controls submit.
+///
+/// # Errors
+/// The handle cannot be built.
+pub fn control(
+    root: &Path,
+    base: &Config,
+    controller: Option<&ControllerCommand>,
+) -> Result<Arc<dyn ProjectControl>, String> {
+    let demo = config(root);
+    let mut config = base.clone();
+    config.working_dir = root.to_path_buf();
+    config.state_root = demo.state_root;
+    config.jobs.attempt_root = demo.jobs.attempt_root;
+    let controller = controller.map(|c| c.rooted(&config));
+    let splinter = Splinter::builder(config)
+        .build()
+        .map_err(|e| format!("the demo's Splinter handle: {e}"))?;
+    Ok(Arc::new(SdkControl::new(Arc::new(splinter), controller)))
 }
 
 /// Builds the demo project in `root` (an empty or new directory): the

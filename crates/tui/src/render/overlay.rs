@@ -19,7 +19,7 @@ use crate::hits::HitMap;
 use crate::theme;
 
 /// A box of `width` by `height` cells in the middle of the screen.
-fn centred(size: (u16, u16), width: u16, height: u16) -> Area {
+pub(super) fn centred(size: (u16, u16), width: u16, height: u16) -> Area {
     let width = width.min(size.0.saturating_sub(2));
     let height = height.min(size.1.saturating_sub(2));
     Area {

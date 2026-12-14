@@ -12,6 +12,9 @@ What is versioned: the `splinter` command line and its machine configuration fil
 
 ## [Unreleased]
 
+### Added (the workbench acts on the project)
+- `splinter tui` starts, resumes, forks, replicates, cancels, verifies and exports runs, retries failed jobs, records review decisions and plays an interactive stage, each by the operation its command performs, and never runs a controller in its own process: what carries a run out is a detached job, so closing the workbench stops nothing. `+` (or `:new`) opens a form of a recipe's inputs, models and parameters (type, default, meaning, allowed values) beside the `splinter.bindings/v1` document that binds them, checked on every edit as `splinter validate` checks it and showing the plan `splinter plan --expanded` prints once it is valid. A cancel asks first and is done only on the run the question named. Decisions are appended to `reviews/decisions.jsonl` as `splinter view --reviews` writes them. `--read-only` lists every changing action disabled with the command that performs it. The demo project gains a recipe of the teacher's attempts alone to start a run from.
+
 ### Fixed (an evaluation's arm trials read from the product store)
 - `splinter query trials --stage eval-x/_arms/candidate` was documented as reading an evaluation arm's trials, but an arm is committed to the run's product store and never viewed in the run, so it found nothing. `splinter query trials RUN --stage EVAL --arm baseline|candidate` and `query trial ... --arm` (and `splinter_sdk::query::arm_trials`, `arm_trial`) read the arm's trials from the product the evaluation's result names, paged and filtered, a trial opened with its trace; a protected evaluation is refused as before.
 

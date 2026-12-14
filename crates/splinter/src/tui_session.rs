@@ -11,23 +11,34 @@
 
 use std::sync::Arc;
 
+use splinter_sdk::project::ControllerCommand;
 use splinter_sdk::{Error, Splinter};
-use splinter_tui::SdkServices;
+use splinter_tui::{Machine, SdkServices};
 
 use crate::cli::TuiArgs;
 use crate::exit::Exit;
 
 /// Opens the workbench until it is quit, the project's status and jobs
-/// read through `splinter`.
+/// read through `splinter` and its actions performed through it, a run's
+/// controller started as a detached job as `controller` says.
 ///
 /// # Errors
 /// Standard output is not a terminal, the run cannot be opened, or the
 /// terminal fails.
-pub fn tui(splinter: Arc<Splinter>, args: &TuiArgs) -> Result<Exit, Error> {
+pub fn tui(
+    splinter: Arc<Splinter>,
+    controller: Option<ControllerCommand>,
+    args: &TuiArgs,
+) -> Result<Exit, Error> {
     let project = splinter.runtime().config().working_dir.clone();
     let host = splinter.runtime().config().jobs.owner.clone();
+    let control = Some(Machine {
+        splinter: Arc::clone(&splinter),
+        controller,
+    });
     let options = splinter_tui::Options {
         services: Some(Arc::new(SdkServices::new(splinter, project.clone()))),
+        control,
         project,
         run: args.run.clone(),
         mouse: !args.no_mouse,

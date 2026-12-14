@@ -27,18 +27,35 @@ pub enum MenuAction {
     CycleRaw,
     /// Fold or unfold the selection.
     ToggleFold,
-    /// Continue the run.
+    /// Continue the run as a detached job.
     Resume,
-    /// Stop the run.
+    /// Stop the run, once confirmed.
     Cancel,
     /// Start a run on a changed recipe reusing this one's products.
     Fork,
+    /// Start this run's recipe again with every seed drawn anew.
+    Replicate,
     /// Check every product against its digest.
     Verify,
-    /// Retry the trial's slot.
+    /// Write the run as one bundle.
+    Export,
+    /// Retry what failed: a failed stage by continuing its run, a failed
+    /// job by `jobs retry`.
     Retry,
-    /// Record a review decision.
-    Review,
+    /// Approve the selection.
+    Approve,
+    /// Reject the selection.
+    Reject,
+    /// Write a note about the selection.
+    Note,
+    /// Approve the selected trial's task.
+    ApproveTask,
+    /// Reject the selected trial's task.
+    RejectTask,
+    /// Play the selected trial's task in its interactive stage.
+    Play,
+    /// Start a new run.
+    NewRun,
 }
 
 /// One line of a menu.

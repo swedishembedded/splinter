@@ -17,6 +17,7 @@ use splinter_sdk::factory::run::{
     self, ForkOrigin, RunManifest, FORK_FILE, RECIPE_FILE, RUN_MANIFEST,
 };
 use splinter_sdk::factory::view::TRIALS_FILE;
+use splinter_sdk::query;
 
 use super::confined;
 use crate::model::{Origin, Stage, StageState};
@@ -46,8 +47,16 @@ fn manifest(dir: &Path) -> Option<RunManifest> {
     serde_json::from_slice(&bytes).ok()
 }
 
-/// The recipe's stages in order: id and operation.
-fn planned(dir: &Path) -> Vec<(String, String)> {
+/// One stage of the recipe: its id, its operation and whether a person
+/// plays it (`with: { interactive: true }`).
+struct Planned {
+    id: String,
+    uses: String,
+    interactive: bool,
+}
+
+/// The recipe's stages in order.
+fn planned(dir: &Path) -> Vec<Planned> {
     let Ok(text) = std::fs::read_to_string(dir.join(RECIPE_FILE)) else {
         return Vec::new();
     };
@@ -66,7 +75,16 @@ fn planned(dir: &Path) -> Vec<(String, String)> {
                         .get("uses")
                         .and_then(serde_yaml::Value::as_str)
                         .unwrap_or("");
-                    Some((id.to_owned(), uses.to_owned()))
+                    let interactive = s
+                        .get("with")
+                        .and_then(|w| w.get("interactive"))
+                        .and_then(serde_yaml::Value::as_bool)
+                        .unwrap_or(false);
+                    Some(Planned {
+                        id: id.to_owned(),
+                        uses: uses.to_owned(),
+                        interactive,
+                    })
                 })
                 .collect()
         })
@@ -92,8 +110,9 @@ pub(super) fn stage_list(
     let plan = planned(dir);
     let operations: BTreeMap<&str, &str> = plan
         .iter()
-        .map(|(id, uses)| (id.as_str(), uses.as_str()))
+        .map(|p| (p.id.as_str(), p.uses.as_str()))
         .collect();
+    let interactive = |key: &str| plan.iter().any(|p| p.id == key && p.interactive);
     let mut stages: Vec<Stage> = status
         .into_iter()
         .map(|s| {
@@ -134,7 +153,10 @@ pub(super) fn stage_list(
                 .map(|o| clean_line(&o));
             let has_trials =
                 confined(&s.key).is_some_and(|k| dir.join(k).join(TRIALS_FILE).is_file());
+            let sealed = query::is_sealed(dir, &s.key);
             Stage {
+                interactive: interactive(&s.key),
+                sealed,
                 key: clean_line(&s.key),
                 operation,
                 state,
@@ -164,11 +186,18 @@ pub(super) fn stage_list(
             }
         }
     }
-    for (id, uses) in &plan {
+    for Planned {
+        id,
+        uses,
+        interactive,
+    } in &plan
+    {
         if !stages.iter().any(|s| &s.key == id) {
             stages.push(Stage {
                 key: clean_line(id),
                 operation: (!uses.is_empty()).then(|| clean_line(uses)),
+                interactive: *interactive,
+                sealed: false,
                 state: StageState::Waiting,
                 origin: Origin::None,
                 product: None,
@@ -181,9 +210,7 @@ pub(super) fn stage_list(
     // Plan order, each stage's parts after it.
     let rank = |key: &str| {
         let root = key.split_once('/').map_or(key, |(r, _)| r);
-        plan.iter()
-            .position(|(id, _)| id == root)
-            .unwrap_or(plan.len())
+        plan.iter().position(|p| p.id == root).unwrap_or(plan.len())
     };
     stages.sort_by(|a, b| (rank(&a.key), &a.key).cmp(&(rank(&b.key), &b.key)));
     Ok((stages, manifest, source))

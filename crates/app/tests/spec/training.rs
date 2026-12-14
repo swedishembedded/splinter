@@ -172,6 +172,8 @@ fn trains(key: &str) -> Stage {
         error: None,
         slots: Vec::new(),
         has_trials: false,
+        interactive: false,
+        sealed: false,
     }
 }
 

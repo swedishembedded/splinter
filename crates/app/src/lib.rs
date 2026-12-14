@@ -29,6 +29,10 @@
 //!   filter and sort, the conversation as wrapped lines, the pane geometry
 //!   ([`geometry`]) shared by drawing and by the mouse.
 //!
+//! - the **control** ([`control`]): every action the workbench takes on the
+//!   project, as a request performed by the SDK operation its CLI verb
+//!   calls, and the form a run is started from ([`form`]).
+//!
 //! It depends on the SDK and on plain libraries only: no terminal crate.
 //! Every string read from a run passes [`sanitize`] before it is projected.
 
@@ -36,9 +40,11 @@
 
 pub mod bindings;
 pub mod command;
+pub mod control;
 pub mod demo;
 pub mod event;
 pub mod filter;
+pub mod form;
 pub mod geometry;
 pub mod history;
 pub mod ids;

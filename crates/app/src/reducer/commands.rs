@@ -5,8 +5,9 @@
 
 use std::time::Instant;
 
-use super::{focusable, menu, page, NOTICE_FOR};
+use super::{control, focusable, menu, page, NOTICE_FOR};
 use crate::bindings::Cmd;
+use crate::form::Purpose;
 use crate::ids::{Pane, RowId, View};
 use crate::model::{Evidence, Model, ModelKind, RecordSplit, RunId};
 use crate::nav::Location;
@@ -102,6 +103,7 @@ pub(super) fn run(
             }
         }
         Cmd::Menu => menu::open(state, model, now),
+        Cmd::NewRun => control::open_form(state, model, Purpose::New, now, effects),
         Cmd::Search => {
             state.mode = Mode::Search {
                 text: String::new(),

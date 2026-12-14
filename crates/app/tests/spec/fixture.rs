@@ -66,6 +66,8 @@ fn stage(key: &str, has_trials: bool) -> Stage {
             Vec::new()
         },
         has_trials,
+        interactive: false,
+        sealed: false,
     }
 }
 

@@ -84,9 +84,37 @@ pub fn key(event: KeyEvent) -> Option<Key> {
     Some(Key { code, ctrl, alt })
 }
 
-/// Starts the input thread; it ends when `stop` is set or nobody reads.
+/// How the input thread is held while another program reads the terminal.
+#[derive(Debug, Default)]
+pub struct InputGate {
+    /// Asked to stop reading.
+    held: AtomicBool,
+    /// Not reading, and will not until let go.
+    parked: AtomicBool,
+}
+
+impl InputGate {
+    /// Stops the input thread reading the terminal and returns once it has
+    /// (at most [`DRAIN`]), so a program the terminal is handed to gets
+    /// every key.
+    pub fn hold(&self) {
+        self.held.store(true, Ordering::SeqCst);
+        let until = Instant::now() + DRAIN;
+        while !self.parked.load(Ordering::SeqCst) && Instant::now() < until {
+            std::thread::sleep(Duration::from_millis(5));
+        }
+    }
+
+    /// Lets the input thread read again.
+    pub fn release(&self) {
+        self.held.store(false, Ordering::SeqCst);
+    }
+}
+
+/// Starts the input thread; it ends when `stop` is set or nobody reads, and
+/// reads nothing while `gate` holds it.
 #[must_use]
-pub fn spawn_input(stop: Arc<AtomicBool>) -> Receiver<Input> {
+pub fn spawn_input(stop: Arc<AtomicBool>, gate: Arc<InputGate>) -> Receiver<Input> {
     let (tx, rx) = bounded(INPUT_QUEUE);
     // A thread that cannot start drops its sender with its closure, and the
     // event loop sees the input end.
@@ -94,7 +122,14 @@ pub fn spawn_input(stop: Arc<AtomicBool>) -> Receiver<Input> {
         .name("splinter-tui-input".into())
         .spawn(move || {
             while !stop.load(Ordering::Relaxed) {
-                // Polled, so the thread notices a stop and a suspension.
+                if gate.held.load(Ordering::SeqCst) {
+                    gate.parked.store(true, Ordering::SeqCst);
+                    std::thread::sleep(Duration::from_millis(10));
+                    continue;
+                }
+                gate.parked.store(false, Ordering::SeqCst);
+                // Polled, so the thread notices a stop, a suspension and a
+                // hold.
                 match event::poll(Duration::from_millis(100)) {
                     Ok(true) => {}
                     Ok(false) => continue,
@@ -335,6 +370,22 @@ impl Term {
         signal_hook::low_level::raise(signal_hook::consts::SIGTSTP)?;
         enter(self.mouse)?;
         self.terminal.clear()
+    }
+
+    /// Gives the terminal back as [`Term::suspend`] does, runs `program`
+    /// (which reads and writes the terminal as it likes), then takes the
+    /// terminal again and draws whole. The input thread must be held
+    /// ([`InputGate::hold`]) for the program to get the keys.
+    ///
+    /// # Errors
+    /// The terminal cannot be taken back.
+    pub fn hand_over<T>(&mut self, program: impl FnOnce() -> T) -> io::Result<T> {
+        self.drain();
+        restore();
+        let done = program();
+        enter(self.mouse)?;
+        self.terminal.clear()?;
+        Ok(done)
     }
 }
 

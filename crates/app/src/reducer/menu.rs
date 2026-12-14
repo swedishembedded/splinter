@@ -2,15 +2,15 @@
 // Copyright (c) 2026 Martin Schröder <info@swedishembedded.com>
 
 //! The context menu of the selection: what it supports, and for each
-//! action the workbench does not perform here, why and the command that
-//! does.
+//! action that cannot be taken now, why, with the command that takes it.
 
 use std::time::Instant;
 
-use super::{commands, normal, NOTICE_FOR};
+use super::{commands, control, normal, NOTICE_FOR};
 use crate::bindings::Cmd;
 use crate::ids::{Pane, RowId, View};
 use crate::menu::{Menu, MenuAction, MenuItem};
+use crate::model::StageState;
 use crate::project;
 use crate::state::{Mode, State};
 use crate::value::Slot;
@@ -24,21 +24,6 @@ fn item(label: &str, action: MenuAction) -> MenuItem {
     }
 }
 
-/// An action that changes the project: refused in a read-only session, and
-/// not performed by the workbench yet in any other; `command` performs it.
-fn control(state: &State, label: &str, action: MenuAction, command: &str) -> MenuItem {
-    let why = if state.read_only {
-        format!("read-only session; `{command}` does it")
-    } else {
-        format!("not performed from the workbench yet; `{command}` does it")
-    };
-    MenuItem {
-        label: label.to_owned(),
-        action,
-        disabled: Some(why),
-    }
-}
-
 /// The menu of the focused pane's selection, if it has one.
 fn build(state: &State, model: &Model) -> Option<Menu> {
     let run = state
@@ -48,38 +33,18 @@ fn build(state: &State, model: &Model) -> Option<Menu> {
         .map(|r| r.0.clone())
         .unwrap_or_default();
     match (state.focus, state.pane(state.focus).selected?) {
-        (Pane::Runs, RowId::Run(id)) => Some(Menu {
-            title: format!("run {}", id.0),
-            items: vec![
+        (Pane::Runs, RowId::Run(id)) => {
+            let mut items = vec![
                 item("Show its stages", MenuAction::Open),
                 item("Show its events", MenuAction::ShowEvents),
-                control(
-                    state,
-                    "Resume",
-                    MenuAction::Resume,
-                    &format!("splinter resume {}", id.0),
-                ),
-                control(
-                    state,
-                    "Cancel",
-                    MenuAction::Cancel,
-                    &format!("splinter cancel {}", id.0),
-                ),
-                control(
-                    state,
-                    "Fork",
-                    MenuAction::Fork,
-                    &format!("splinter fork {} --recipe RECIPE --out RUN", id.0),
-                ),
-                control(
-                    state,
-                    "Verify",
-                    MenuAction::Verify,
-                    &format!("splinter verify {}", id.0),
-                ),
-            ],
-            selected: 0,
-        }),
+            ];
+            items.extend(control::run_items(state, model, &id));
+            Some(Menu {
+                title: format!("run {}", id.0),
+                items,
+                selected: 0,
+            })
+        }
         (Pane::Stages, RowId::Stage(key) | RowId::Slots(key, _)) => {
             let stage = model
                 .stages_of(state.location.run.as_ref()?)
@@ -108,11 +73,17 @@ fn build(state: &State, model: &Model) -> Option<Menu> {
                     trials,
                     curves,
                     fold,
-                    control(
+                    control::item(
                         state,
-                        "Retry",
+                        "Retry it (resume the run)",
                         MenuAction::Retry,
-                        &format!("splinter resume {run}"),
+                        &format!("splinter resume {run} --detach"),
+                        match stage.state {
+                            StageState::Failed => {
+                                control::why_not_resume(model, state.location.run.as_ref()?)
+                            }
+                            _ => Some("only a failed stage is retried".into()),
+                        },
                     ),
                 ],
                 selected: 0,
@@ -123,23 +94,45 @@ fn build(state: &State, model: &Model) -> Option<Menu> {
             if project::selected_trial(state, model).is_some_and(|t| !t.has_trace) {
                 open.disabled = Some("the trial recorded no trajectory".into());
             }
+            let mut items = vec![open];
+            let stage = control::stage(state, model, &key.stage);
+            items.extend(control::trial_items(
+                state, model, &key.run, stage, &key.task,
+            ));
             Some(Menu {
                 title: format!("trial {}", key.label()),
+                items,
+                selected: 0,
+            })
+        }
+        (Pane::Records, RowId::Record(line)) => {
+            let reviews = format!("splinter view {run} --reviews reviews/decisions.jsonl");
+            let review = |label: &str, action| control::item(state, label, action, &reviews, None);
+            Some(Menu {
+                title: format!("record {line}"),
                 items: vec![
-                    open,
-                    control(
-                        state,
-                        "Retry its slot",
-                        MenuAction::Retry,
-                        &format!("splinter resume {run}"),
-                    ),
-                    control(
-                        state,
-                        "Review",
-                        MenuAction::Review,
-                        &format!("splinter view {run} --reviews FILE"),
-                    ),
+                    review("Approve this record", MenuAction::Approve),
+                    review("Reject this record", MenuAction::Reject),
+                    review("Note on this record", MenuAction::Note),
                 ],
+                selected: 0,
+            })
+        }
+        (Pane::Jobs, RowId::Job(id)) => {
+            let failed = model
+                .jobs
+                .value()
+                .and_then(|jobs| jobs.iter().find(|j| j.id == id))
+                .is_some_and(|j| matches!(j.state.as_str(), "failed" | "lost"));
+            Some(Menu {
+                title: format!("job {id}"),
+                items: vec![control::item(
+                    state,
+                    "Retry every failed or lost job",
+                    MenuAction::Retry,
+                    "splinter jobs retry",
+                    (!failed).then(|| "only a failed or lost job is retried".to_owned()),
+                )],
                 selected: 0,
             })
         }
@@ -211,8 +204,16 @@ pub(super) fn activate(
         MenuAction::Resume
         | MenuAction::Cancel
         | MenuAction::Fork
+        | MenuAction::Replicate
         | MenuAction::Verify
+        | MenuAction::Export
         | MenuAction::Retry
-        | MenuAction::Review => {}
+        | MenuAction::Approve
+        | MenuAction::Reject
+        | MenuAction::Note
+        | MenuAction::ApproveTask
+        | MenuAction::RejectTask
+        | MenuAction::Play
+        | MenuAction::NewRun => control::activate(state, model, chosen.action, now, effects),
     }
 }

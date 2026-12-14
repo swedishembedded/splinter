@@ -12,8 +12,10 @@
 //! the readers' updates are applied as they come and shown at most once a
 //! [`FRAME`]. Nothing is drawn while the terminal's writer is still busy
 //! with earlier frames, so a stalled terminal costs frames, never input.
-//! The effects the reducer asks for (the readers to run, a suspension, the
-//! end) are performed here and nowhere else.
+//! The effects the reducer asks for (the readers to run, a suspension, a
+//! request of the project, the terminal handed to `splinter play`, the end)
+//! are performed here and nowhere else; a request runs on the control
+//! thread ([`Controls`]) and its outcome comes back as an event.
 
 use std::io;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -21,14 +23,17 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use crossbeam_channel::{bounded, never, select, Receiver};
+use splinter_app::control::{Outcome, ProjectControl, Request};
+use splinter_app::model::RunId;
 use splinter_app::read::ProjectSource;
 use splinter_app::{reduce, Effect, Event, Model, State};
 
+use crate::controls::Controls;
 use crate::hits::HitMap;
 use crate::mouse::MouseTracker;
 use crate::readers::Readers;
 use crate::render::render;
-use crate::terminal::{spawn_input, Input, Term};
+use crate::terminal::{spawn_input, Input, InputGate, Term};
 
 /// Data changes are shown at most once per frame; input at once.
 pub const FRAME: Duration = Duration::from_millis(50);
@@ -108,6 +113,16 @@ struct Loop {
     changed: bool,
     /// Input arrived since the last frame: draw without waiting for one.
     urgent: bool,
+    /// What performs requests of the project, when the session may make
+    /// them.
+    control: Option<(Arc<dyn ProjectControl>, Controls)>,
+    /// Holds the input thread while the terminal is handed over.
+    gate: Arc<InputGate>,
+    /// The signals that end the session; those a played session raised on
+    /// its terminal are dropped when it ends.
+    signals: Receiver<i32>,
+    /// Outcomes reduced as events before the next input.
+    outcomes: Vec<Outcome>,
 }
 
 impl Loop {
@@ -161,9 +176,79 @@ impl Loop {
                     self.urgent = true;
                 }
                 Effect::Quit => end = true,
+                Effect::Control(request) => self.submit(request),
+                Effect::Play { run, stage, task } => self.play(&run, &stage, &task)?,
             }
         }
         Ok(end)
+    }
+
+    /// Hands `request` to the control thread, or answers it as refused.
+    fn submit(&mut self, request: Request) {
+        let refused = match &self.control {
+            Some((_, controls)) => controls.submit(request).err(),
+            None => Some(request),
+        };
+        if let Some(request) = refused {
+            self.outcomes.push(Outcome::Failed {
+                what: request.what(),
+                error: "this session cannot act on the project".into(),
+            });
+        }
+    }
+
+    /// Hands the terminal to `splinter play` for one session, takes it
+    /// back, then continues the run as a detached job so the session
+    /// reaches what depends on it.
+    fn play(&mut self, run: &RunId, stage: &str, task: &str) -> io::Result<()> {
+        let command = match &self.control {
+            Some((control, _)) => control.play_command(run, stage, task),
+            None => Err("this session cannot act on the project".into()),
+        };
+        let command = command.and_then(|command| {
+            if command.is_empty() {
+                Err("no command plays it".to_owned())
+            } else {
+                Ok(command)
+            }
+        });
+        let command = match command {
+            Ok(command) => command,
+            Err(error) => {
+                self.outcomes.push(Outcome::Failed {
+                    what: format!("playing {task}"),
+                    error,
+                });
+                return Ok(());
+            }
+        };
+        self.gate.hold();
+        let ended = self.term.hand_over(|| {
+            std::process::Command::new(&command[0])
+                .args(&command[1..])
+                .status()
+        });
+        self.gate.release();
+        // An interrupt typed into the played session is the session's.
+        while self.signals.try_recv().is_ok() {}
+        self.state.dirty = true;
+        self.urgent = true;
+        let outcome = match ended? {
+            Ok(status) if status.success() => {
+                self.submit(Request::Resume { run: run.clone() });
+                Outcome::Done(format!("played {task}; continuing {}", run.0))
+            }
+            Ok(status) => Outcome::Failed {
+                what: format!("playing {task}"),
+                error: format!("splinter play ended with {status}"),
+            },
+            Err(e) => Outcome::Failed {
+                what: format!("playing {task}"),
+                error: format!("{}: {e}", command[0]),
+            },
+        };
+        self.outcomes.push(outcome);
+        Ok(())
     }
 
     /// Reduces the model's changes and draws a changed state when due.
@@ -187,16 +272,32 @@ impl Loop {
     }
 }
 
-/// Runs the workbench over `source` on this terminal until it is quit.
+/// Runs the workbench over `source` on this terminal until it is quit,
+/// acting on the project through `control` (none: every action is refused,
+/// as in a read-only session).
 ///
 /// # Errors
 /// The terminal cannot be taken or drawn on.
-pub fn run(source: Arc<dyn ProjectSource>, mouse: bool, read_only: bool) -> io::Result<()> {
+pub fn run(
+    source: Arc<dyn ProjectSource>,
+    control: Option<Arc<dyn ProjectControl>>,
+    mouse: bool,
+    read_only: bool,
+) -> io::Result<()> {
     let signals = spawn_signals();
     let term = Term::start(mouse)?;
     let stop = Arc::new(AtomicBool::new(false));
-    let input = spawn_input(Arc::clone(&stop));
+    let gate = Arc::new(InputGate::default());
+    let input = spawn_input(Arc::clone(&stop), Arc::clone(&gate));
     let (readers, updates) = Readers::new(source);
+    let read_only = read_only || control.is_none();
+    let (control, outcomes) = match control {
+        Some(control) => {
+            let (controls, outcomes) = Controls::new(Arc::clone(&control));
+            (Some((control, controls)), outcomes)
+        }
+        None => (None, never()),
+    };
     let mut l = Loop {
         term,
         state: State::new(read_only),
@@ -210,11 +311,15 @@ pub fn run(source: Arc<dyn ProjectSource>, mouse: bool, read_only: bool) -> io::
             .unwrap_or_else(Instant::now),
         changed: false,
         urgent: true,
+        control,
+        gate,
+        signals: signals.clone(),
+        outcomes: Vec::new(),
     };
     let (width, height) = l.term.size();
     l.reduce(Event::Resize { width, height });
     let result = l.perform().and_then(|_| loop {
-        let mut events: Vec<Event> = Vec::new();
+        let mut events: Vec<Event> = l.outcomes.drain(..).map(Event::Controlled).collect();
         for raw in input.try_iter().take(INPUT_BATCH) {
             events.extend(l.input(raw));
         }
@@ -235,6 +340,10 @@ pub fn run(source: Arc<dyn ProjectSource>, mouse: bool, read_only: bool) -> io::
                         l.model.apply(more);
                     }
                     l.changed = true;
+                },
+                recv(outcomes) -> outcome => if let Ok(outcome) = outcome {
+                    l.urgent = true;
+                    events.push(Event::Controlled(outcome));
                 },
                 recv(signals) -> _ => break Ok(()),
                 default(timeout) => events.push(Event::Tick),

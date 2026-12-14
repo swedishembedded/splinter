@@ -163,6 +163,11 @@ pub struct Stage {
     pub slots: Vec<(String, usize)>,
     /// Whether its view holds trials.
     pub has_trials: bool,
+    /// Whether it is an attempt stage a person plays (`interactive: true`).
+    pub interactive: bool,
+    /// Whether it, or a stage it is part of, is a protected evaluation,
+    /// whose items are sealed.
+    pub sealed: bool,
 }
 
 impl Stage {

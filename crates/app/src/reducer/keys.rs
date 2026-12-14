@@ -6,9 +6,12 @@
 
 use std::time::Instant;
 
-use super::{commands, menu, normal, NOTICE_FOR};
+use splinter_sdk::review::Decision;
+
+use super::{commands, control, form, menu, normal, NOTICE_FOR};
 use crate::bindings::{resolve, Cmd, Resolution};
 use crate::command::{self, Command};
+use crate::control::Request;
 use crate::filter;
 use crate::input::{Key, KeyCode};
 use crate::project;
@@ -144,6 +147,41 @@ pub(super) fn key(
             Resolution::Cmd(Cmd::Open) => menu::activate(state, model, open.selected, now, effects),
             Resolution::Cmd(Cmd::ForceQuit) => effects.push(Effect::Quit),
             Resolution::Cmd(Cmd::Cancel | Cmd::Quit | Cmd::Menu) => normal(state),
+            _ => {}
+        },
+        Mode::Form(_) => form::key(state, model, key, now, effects),
+        Mode::Confirm(open) => match key.code {
+            KeyCode::Char('y' | 'Y') | KeyCode::Enter => {
+                control::confirm(state, model, open, now, effects);
+            }
+            KeyCode::Char('c') if key.ctrl => effects.push(Effect::Quit),
+            KeyCode::Char('n' | 'N' | 'q') | KeyCode::Esc => normal(state),
+            _ => {}
+        },
+        Mode::Note(mut note) => match edit(&mut note.text, key) {
+            Edit::Changed | Edit::Unchanged => state.mode = Mode::Note(note),
+            Edit::Submit => {
+                normal(state);
+                effects.push(Effect::Control(Request::Review {
+                    run: note.run,
+                    target: note.target,
+                    decision: Decision::Note,
+                    note: note.text,
+                }));
+            }
+            Edit::Cancel => normal(state),
+        },
+        Mode::Report(mut report) => match resolve(&[], key) {
+            Resolution::Cmd(Cmd::Down) => {
+                report.scroll += 1;
+                state.mode = Mode::Report(report);
+            }
+            Resolution::Cmd(Cmd::Up) => {
+                report.scroll = report.scroll.saturating_sub(1);
+                state.mode = Mode::Report(report);
+            }
+            Resolution::Cmd(Cmd::ForceQuit) => effects.push(Effect::Quit),
+            Resolution::Cmd(Cmd::Cancel | Cmd::Quit | Cmd::Open) => normal(state),
             _ => {}
         },
     }

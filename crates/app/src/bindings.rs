@@ -65,6 +65,8 @@ pub enum Cmd {
     Forward,
     /// The actions the selection supports.
     Menu,
+    /// The form a new run is started from.
+    NewRun,
     /// Search the pane.
     Search,
     /// Next match of the search.
@@ -303,6 +305,13 @@ pub const BINDINGS: &[Binding] = &[
         "Inspect",
         "Actions of the selection (or right click)",
         "menu",
+    ),
+    h(
+        &[Key::ch('+')],
+        Cmd::NewRun,
+        "Act",
+        "Start a new run: recipe, bindings, check, plan (:new)",
+        "new run",
     ),
     h(
         &[Key::ch('/')],

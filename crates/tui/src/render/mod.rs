@@ -11,6 +11,7 @@
 //! the rows in its viewport, from the same projections the reducer pages
 //! over.
 
+mod dialogs;
 mod overlay;
 mod panes;
 mod project;
@@ -79,6 +80,9 @@ pub fn render(frame: &mut Frame<'_>, state: &State, model: &Model, hits: &mut Hi
     match &state.mode {
         Mode::Help { scroll } => overlay::help(frame, *scroll, size, hits),
         Mode::Menu(menu) => overlay::menu(frame, menu, size, hits),
+        Mode::Form(form) => dialogs::form(frame, form, size, hits),
+        Mode::Confirm(confirm) => dialogs::confirm(frame, confirm, size, hits),
+        Mode::Report(report) => dialogs::report(frame, report, size, hits),
         _ => {}
     }
 }
@@ -201,6 +205,13 @@ fn status(frame: &mut Frame<'_>, state: &State, size: (u16, u16)) {
         Mode::Command { text } => ("COMMAND", Some(format!(":{text}"))),
         Mode::Help { .. } => ("HELP", None),
         Mode::Menu(_) => ("MENU", None),
+        Mode::Form(_) => ("FORM", None),
+        Mode::Confirm(_) => ("CONFIRM", None),
+        Mode::Note(note) => (
+            "NOTE",
+            Some(format!("note on {}: {}", note.target, note.text)),
+        ),
+        Mode::Report(_) => ("REPORT", None),
     };
     let mut spans = vec![
         Span::styled(format!(" {label} "), theme::tab(true)),
@@ -219,6 +230,12 @@ fn status(frame: &mut Frame<'_>, state: &State, size: (u16, u16)) {
         Mode::Help { .. } => Some(("j/k scroll, q or Esc closes".into(), Style::default())),
         Mode::Menu(_) => Some((
             "j/k choose, Enter runs, Esc closes".into(),
+            Style::default(),
+        )),
+        Mode::Confirm(_) => Some(("y does it, n or Esc does not".into(), Style::default())),
+        Mode::Report(_) => Some(("j/k scroll, q or Esc closes".into(), Style::default())),
+        Mode::Form(_) if state.notice.is_none() => Some((
+            "Tab moves between parts, Enter acts, Esc closes".into(),
             Style::default(),
         )),
         _ if !state.pending.is_empty() => Some((

@@ -7,8 +7,10 @@
 what the runs found, every run's stages as a tree with what each did, an
 attempt stage's trials, a trial's conversation, a run's event trail, a
 training stage's curves, a run's evaluations, its candidates and releases,
-and the jobs. It reads what the runs recorded and changes nothing; keyboard and
-mouse do the same things.
+and the jobs. From it a run is started, resumed, forked, replicated,
+cancelled, verified and exported, a failed job retried, a decision recorded
+in the project's review file and an interactive stage played, each by the
+same operation its command performs; keyboard and mouse do the same things.
 
 In a terminal inside a task repository (a directory with a `splinter.yaml`
 or a `recipes/` directory), `splinter` alone opens it too; without a
@@ -31,9 +33,11 @@ alone. `--demo` builds a demo
 project in a temporary directory first: real runs of a real recipe, made by
 the learning factory's controller on a scripted worker and trainer (one run
 to the end and released, a fork of it with another adapter rank, and one
-whose teacher pass lost its worker). It needs no model, GPU or worker. `--read-only` refuses
-every action that would change the project; the workbench performs none yet,
-and lists them disabled with the command that does.
+whose teacher pass lost its worker). It needs no model, GPU or worker to
+open; its `recipes/teacher.yaml`, the teacher's attempts alone, starts a new
+run on the execution worker the machine (or `--harbor-worker`) names.
+`--read-only` refuses every action that would change the project: each is
+listed disabled, with why and the command that performs it.
 
 ## Views
 
@@ -94,6 +98,49 @@ for the trial it was made from. `]` and `[` page through the records, `v`
 switches between training and validation records. A trial's conversation
 names the records it became and which of their messages are supervised.
 
+## Acting on the project
+
+Nothing that carries a run out runs inside the workbench: a run is started,
+resumed, forked or replicated as a detached job, as `splinter run --detach`
+starts one, so closing the workbench never stops work and `splinter project
+status` follows it. `m` (or a right click) lists what the selection supports;
+an action that cannot be taken now is listed disabled with why (a run that is
+complete is not resumed, a run no controller runs is not cancelled) and the
+command that takes it.
+
+| Action | On | What it does, as the command line does it |
+|---|---|---|
+| New run (`+`, `:new`) | anywhere | the form below, then `splinter run RECIPE --out DIR --detach` |
+| Resume | a run | `splinter resume RUN --detach`; a run whose recipe or pinned tasks changed is refused and forked instead |
+| Cancel | a running run | asks first, naming the run, then `splinter cancel RUN`; if the run in focus changed before the yes, nothing is done |
+| Fork | a run | the form below on a recipe of the project, then `splinter fork RUN --recipe RECIPE --out DIR --detach`, reusing what the change leaves unchanged |
+| Replicate | a run | asks first, then `splinter fork RUN --replicate --out DIR --detach`: the run's own recipe with every seed drawn anew, so what a seed reaches is new work |
+| Verify | a run | `splinter verify RUN`, the result shown whole |
+| Export | a run | asks first, then `splinter export RUN --out exports/NAME.tar.zst` |
+| Retry | a failed stage, a failed or lost job | the stage's run resumed; `splinter jobs retry` for the jobs |
+| Approve, reject, note | a trial, its task, a dataset record | a `splinter.review/v1` line appended to `reviews/decisions.jsonl` |
+| Play | a trial of an interactive stage | the terminal handed to `splinter play RUN --stage STAGE --task TASK --no-run`, taken back when the session ends, then the run resumed as a detached job |
+
+A sealed stage (a protected evaluation) is neither reviewed nor played, and
+a session is played only while no controller holds the run. A review line
+is the one `splinter view --reviews` writes; its target names what it is
+about: `trial:STAGE:TASK#SLOT.ATTEMPT`, `task:TASK` or
+`record:DATASET:SPLIT:LINE`, and the reviewer is the machine's name.
+
+The new-run form lists the project's recipes (`recipes/`) and the standard
+workflows (`std:NAME@N`). Beside the fields the chosen recipe leaves to its
+runner (inputs without a path, model roles, parameters, each with its type,
+its default, what it means and the values its operation allows) is the
+`splinter.bindings/v1` document that binds them, which starts as the
+project's default bindings: editing a field rewrites the document, and the
+document can be typed directly. Every edit is checked as `splinter validate`
+checks it, every problem shown at once, and once it is valid the plan
+`splinter plan --expanded` prints is shown below it. `Tab` moves between the
+recipe, the fields, the document, the run's directory, whether the bindings
+are written to `bindings/RECIPE.yaml` first, and the button that starts the
+run; the workbench then goes to the run. A seed the bindings leave unstated
+is drawn when the run starts and said on the status bar.
+
 ## Training curves
 
 `Enter` on a training stage of the stage tree, or `5`, shows its curves; `5`
@@ -148,7 +195,7 @@ moved since. `--no-mouse` leaves the mouse to the terminal.
 ## Commands
 
 `:` takes a command: `:sort reward desc`, `:filter passed:yes`, `:search
-vim`, a view's name (`:runs`, `:trials`, `:conversation`, `:events`,
+vim`, `:new` (the new-run form), a view's name (`:runs`, `:trials`, `:conversation`, `:events`,
 `:training`, `:overview`, `:evaluations`, `:models`, `:jobs`, `:datasets`), `:back`,
 `:forward`, `:raw`, `:axis`, `:help`, `:q`.
 

@@ -28,6 +28,7 @@
 
 #![warn(missing_docs)]
 
+pub mod controls;
 pub mod event_loop;
 pub mod glyphs;
 pub mod hits;
@@ -41,11 +42,16 @@ use std::io::IsTerminal;
 use std::path::PathBuf;
 use std::sync::Arc;
 
+use splinter_app::control::{ProjectControl, SdkControl};
 use splinter_app::demo;
 use splinter_app::read::{ProjectServices, ProjectSource, RunDirectories};
 
 pub use hits::HitMap;
 pub use render::render;
+/// What the workbench asks of the project and hears back, for a caller
+/// that drives its actions without a terminal (its acceptance tests).
+pub use splinter_app::control;
+pub use splinter_app::control::Machine;
 pub use splinter_app::read::SdkServices;
 
 /// How the workbench is opened.
@@ -70,6 +76,9 @@ pub struct Options {
     /// runs here is read from its database, one whose controller runs
     /// elsewhere through its status endpoint or from its files.
     pub host: String,
+    /// How the workbench acts on the project; without it every action is
+    /// refused, as in a read-only session.
+    pub control: Option<Machine>,
 }
 
 /// Opens the workbench on this terminal until it is quit.
@@ -87,6 +96,12 @@ pub fn run(options: &Options) -> Result<(), String> {
     }
     // Held for the session: the demo is removed when it ends.
     let mut kept = None;
+    let mut control: Option<Arc<dyn ProjectControl>> = options.control.as_ref().map(|c| {
+        Arc::new(SdkControl::new(
+            Arc::clone(&c.splinter),
+            c.controller.clone(),
+        )) as Arc<dyn ProjectControl>
+    });
     let (directories, services) = if options.demo {
         let dir = tempfile::Builder::new()
             .prefix("splinter-demo-")
@@ -98,6 +113,14 @@ pub fn run(options: &Options) -> Result<(), String> {
         );
         let project = demo::build(dir.path())?;
         let services = demo::services(&project.root)?;
+        control = match &options.control {
+            Some(c) => Some(demo::control(
+                &project.root,
+                c.splinter.runtime().config(),
+                c.controller.as_ref(),
+            )?),
+            None => None,
+        };
         kept = Some(dir);
         (RunDirectories::discover(&project.root), Some(services))
     } else if let Some(run) = &options.run {
@@ -126,7 +149,7 @@ pub fn run(options: &Options) -> Result<(), String> {
         Some(services) => directories.with_services(services),
         None => directories,
     });
-    let result = event_loop::run(source, options.mouse, options.read_only)
+    let result = event_loop::run(source, control, options.mouse, options.read_only)
         .map_err(|e| format!("the terminal failed: {e}"));
     drop(kept);
     result
