@@ -366,6 +366,15 @@ In order; each is usable on its own and ends in its acceptance.
     asked for twice. Fixed on the way: an interrupted merge's directory
     refused every retry, its record was written in place, and brain's
     merge job was not recorded, so a retry would have asked for a second.
+  - Interrupted curation (`splinter-factory/it/curation_faults`, the batch
+    in a child ended after five answers, and at the first, middle and last
+    record it stores into the project): run again it asks only about the
+    trajectories nothing was decided for, each once; the queue ends with
+    one proposal per trajectory and a further run asks nothing. Fixed on
+    the way: a batch killed while storing its run's results planned a
+    smaller batch next and asked again about what the first run had
+    decided (the run is now named among the batch's inputs until its
+    results are stored, and the next batch stores them first).
   Remaining: container loss on a persistent volume (hardware).
 
 ## Needs a GPU run or hardware

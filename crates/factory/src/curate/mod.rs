@@ -49,7 +49,7 @@ use serde::Serialize;
 
 pub use batch::{
     import_batch, import_batches, plan_batch, preview_batch, run_batch, BatchKind, BatchPlan,
-    BatchReport, BatchRequest, DEFAULT_CONCURRENCY,
+    BatchReport, BatchRequest, BATCH_RUNS_DIR, DEFAULT_CONCURRENCY,
 };
 pub use calibrate::{calibrate, calibrations, labels, CalibrateRequest};
 pub use dataset::{

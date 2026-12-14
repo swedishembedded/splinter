@@ -24,6 +24,7 @@ mod corpus;
 mod corpus_terms;
 mod crash_points;
 mod curation;
+mod curation_faults;
 mod curriculum;
 mod dataset_builder;
 mod dataset_extend;

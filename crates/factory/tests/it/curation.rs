@@ -129,6 +129,8 @@ pub(crate) struct Scripted {
     graded: AtomicUsize,
     down_after: Mutex<Option<usize>>,
     down: AtomicBool,
+    /// After this many answers the process ends, as a crash would end it.
+    pub(crate) crash_after: Mutex<Option<usize>>,
 }
 
 impl Default for Scripted {
@@ -147,6 +149,7 @@ impl Scripted {
             graded: AtomicUsize::default(),
             down_after: Mutex::default(),
             down: AtomicBool::default(),
+            crash_after: Mutex::default(),
         }
     }
 }
@@ -179,6 +182,15 @@ impl ModelProvider for Scripted {
             }
             let n = last_task(&text).expect("the input names its task");
             *self.answered.lock().unwrap().entry(n).or_insert(0) += 1;
+            let answers: usize = self.answered.lock().unwrap().values().sum();
+            if self
+                .crash_after
+                .lock()
+                .unwrap()
+                .is_some_and(|n| answers > n)
+            {
+                std::process::exit(splinter_store::faults::injection::CRASHED);
+            }
             let admit = bad(n) == self.errs_on.contains(&(n % 10));
             let message = last_step_two(&text).expect("the input names its messages");
             if admit {
@@ -258,23 +270,84 @@ pub(crate) fn project(count: usize) -> Project {
         &FakeTrainer::default(),
     )
     .unwrap();
-    let trials = curate::select(&attempts, "local", &TrialFilter::default())
-        .unwrap()
-        .into_iter()
-        .filter_map(|t| {
-            let n = t.slot.split('/').nth(2)?.get(..3)?.parse().ok()?;
-            t.slot
-                .contains("-good/")
-                .then_some(())
-                .or(t.slot.contains("-bad/").then_some(()))?;
-            Some((n, t))
-        })
-        .collect();
+    let trials = trials_in(&repo.root);
     Project {
         repo,
         model: Arc::new(Scripted::default()),
         candidate: Mutex::new(Arc::new(Scripted::default())),
         trials,
+    }
+}
+
+/// The trajectories the attempts run of the project in `root` recorded, by
+/// task number.
+pub(crate) fn trials_in(root: &Path) -> BTreeMap<usize, TrialName> {
+    curate::select(
+        &root.join("runs/attempts"),
+        "local",
+        &TrialFilter::default(),
+    )
+    .unwrap()
+    .into_iter()
+    .filter_map(|t| {
+        let n = t.slot.split('/').nth(2)?.get(..3)?.parse().ok()?;
+        t.slot
+            .contains("-good/")
+            .then_some(())
+            .or(t.slot.contains("-bad/").then_some(()))?;
+        Some((n, t))
+    })
+    .collect()
+}
+
+/// How a batch's recipe is resolved in a project.
+pub(crate) fn resolver() -> impl Fn(&Path, &str) -> Result<Resolved, String> {
+    |repo, text| resolve(repo, text, connections()).map_err(|e| e.0.join("; "))
+}
+
+/// How a batch's run is carried out: `curator` answers for the policy's
+/// role, `candidate` for a trained candidate.
+pub(crate) fn executor(
+    curator: Arc<Scripted>,
+    candidate: Arc<Scripted>,
+) -> impl Fn(&Resolved, &Path) -> Result<(), String> {
+    move |resolved, dir| {
+        let backend = FakeBackend::with(Outcome::Pass);
+        let trainer = FakeTrainer::default();
+        let models = Serving {
+            curator: curator.clone(),
+            candidate: candidate.clone(),
+        };
+        let services = Services {
+            backend: &backend,
+            trainer: Some(&trainer),
+            models: Some(&models),
+            variables: None,
+            online: None,
+            build: splinter_core::build::BuildInfo::this_executable(),
+        };
+        let mut factory = Factory::open(resolved, dir, services, "test")
+            .map_err(|e| e.to_string())?
+            .with_item_retry(ItemRetry {
+                attempts: 2,
+                first_pause: std::time::Duration::from_millis(1),
+            });
+        factory.run().map(|_| ()).map_err(|e| e.to_string())
+    }
+}
+
+/// A proposal batch over the trajectories `range` of `trials`.
+pub(crate) fn batch_of(
+    trials: &BTreeMap<usize, TrialName>,
+    range: std::ops::RangeInclusive<usize>,
+) -> BatchRequest {
+    BatchRequest {
+        kind: BatchKind::Propose,
+        policy: "vim-sft".into(),
+        selection: range.map(|n| trials[&n].clone()).collect(),
+        model: CURATOR.into(),
+        concurrency: 4,
+        out: None,
     }
 }
 
@@ -288,33 +361,11 @@ impl Project {
     }
 
     pub(crate) fn resolve(&self) -> impl Fn(&Path, &str) -> Result<Resolved, String> {
-        |repo, text| resolve(repo, text, connections()).map_err(|e| e.0.join("; "))
+        resolver()
     }
 
-    pub(crate) fn execute(&self) -> impl Fn(&Resolved, &Path) -> Result<(), String> + '_ {
-        |resolved, dir| {
-            let backend = FakeBackend::with(Outcome::Pass);
-            let trainer = FakeTrainer::default();
-            let models = Serving {
-                curator: self.model.clone(),
-                candidate: self.candidate.lock().unwrap().clone(),
-            };
-            let services = Services {
-                backend: &backend,
-                trainer: Some(&trainer),
-                models: Some(&models),
-                variables: None,
-                online: None,
-                build: splinter_core::build::BuildInfo::this_executable(),
-            };
-            let mut factory = Factory::open(resolved, dir, services, "test")
-                .map_err(|e| e.to_string())?
-                .with_item_retry(ItemRetry {
-                    attempts: 2,
-                    first_pause: std::time::Duration::from_millis(1),
-                });
-            factory.run().map(|_| ()).map_err(|e| e.to_string())
-        }
+    pub(crate) fn execute(&self) -> impl Fn(&Resolved, &Path) -> Result<(), String> {
+        executor(self.model.clone(), self.candidate.lock().unwrap().clone())
     }
 
     /// A person's review of task `n`: approved with its tool call context
@@ -356,14 +407,7 @@ impl Project {
     }
 
     pub(crate) fn batch(&self, range: std::ops::RangeInclusive<usize>) -> BatchRequest {
-        BatchRequest {
-            kind: BatchKind::Propose,
-            policy: "vim-sft".into(),
-            selection: self.trials(range),
-            model: CURATOR.into(),
-            concurrency: 4,
-            out: None,
-        }
+        batch_of(&self.trials, range)
     }
 }
 
