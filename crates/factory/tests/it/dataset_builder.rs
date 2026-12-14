@@ -23,6 +23,11 @@
 //!   committed.
 //! * An export holds brain's records, the manifest, supervision and every
 //!   admission and exclusion, and the portable formats, and brain read it.
+//! * Preference, feedback and distill datasets are built across runs, each
+//!   by its own view: a pair joins a pass in one run and a fail of the same
+//!   task in another; an objective whose records cannot be made across runs
+//!   (policy gradient, retrieval), or a setting that does not apply to one,
+//!   is refused with why.
 //! * A curation policy is a source: only the trials its review queue
 //!   accepted are admitted, and the snapshot names the policy's version and
 //!   every trace it accepted; a new acceptance is a new snapshot.
@@ -65,6 +70,7 @@ impl Project {
             trainer: FakeTrainer::default(),
             backend: FakeBackend {
                 echo_instruction: true,
+                vary_failures: true,
                 ..FakeBackend::with(Outcome::Pass)
             },
             runs: tempfile::tempdir().unwrap(),
@@ -309,7 +315,7 @@ fn an_objective_and_a_projection_that_do_not_go_together_are_refused_with_why() 
     );
     let sft = refused("projection: preference\n");
     assert!(sft.contains("native-sft or portable-sft"), "{sft}");
-    let other = refused("objective: preference\n");
+    let other = refused("objective: policy-gradient\n");
     assert!(other.contains("dataset.project"), "{other}");
     assert!(snapshots(&p.repo.root).unwrap().is_empty());
 }
@@ -485,4 +491,108 @@ fn a_curation_policy_admits_only_what_its_review_queue_accepted_and_the_snapshot
     // A policy the project does not hold is refused, nothing built.
     let SpecError(problems) = build(&ctx, &p.spec(&[&first], "curation: nobody\n")).unwrap_err();
     assert!(problems.join("; ").contains("nobody"), "{problems:?}");
+}
+
+#[test]
+fn preference_feedback_and_distill_datasets_are_built_across_runs_each_by_its_own_view() {
+    let p = Project::new();
+    // What a distilled record's teacher is shown beside the attempt.
+    p.repo.write(
+        "tasks/vim/train/001-first/solution/solve.sh",
+        "echo solved\n",
+    );
+    let first = p.run("first", &attempts_of("train/001-first"));
+    p.backend
+        .script("train/001-first", &[Outcome::Fail, Outcome::Fail]);
+    let second = p.run("second", &attempts_of("train/001-first"));
+    let resolve_run = resolve_run;
+    let ctx = p.context(&resolve_run);
+    // One attempt of the task from each run: two attempts alike in one run
+    // would be one record twice, which the duplicates check refuses.
+    let slot = "local/train/001-first/0";
+    let spec = |objective: &str| {
+        let text = format!(
+            "schema: splinter.dataset-spec/v1\nname: {objective}\nobjective: {objective}\n\
+             target: \"brain:Qwen/Qwen3-4B\"\nsources:\n  - run: {}\n    slots: [{slot}]\n  - run: {}\n    slots: [{slot}]\nseed: 13\n",
+            first.display(),
+            second.display()
+        );
+        DatasetSpec::parse(&text).unwrap()
+    };
+
+    let pairs = build(&ctx, &spec("preference")).unwrap().snapshot;
+    assert_eq!(pairs.record.objective, "preference");
+    assert_eq!(pairs.record.projection, "preference");
+    assert!(
+        pairs.record.checks.iter().all(|c| c.passed),
+        "{:?}",
+        pairs.record.checks
+    );
+    let records = lines(&pairs.dir);
+    assert!(!records.is_empty());
+    assert!(records
+        .iter()
+        .all(|r| r.get("chosen").is_some() && r.get("rejected").is_some()));
+    // Each pair joins a pass of the first run and a fail of the second.
+    let supervision = std::fs::read_to_string(pairs.dir.join("supervision.jsonl")).unwrap();
+    for row in supervision.lines() {
+        let row: serde_json::Value = serde_json::from_str(row).unwrap();
+        let passes: Vec<&str> = row["trials"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|t| t["pass"].as_str().unwrap())
+            .collect();
+        assert_eq!(
+            passes,
+            [
+                format!("{}/local", first.display()),
+                format!("{}/local", second.display())
+            ],
+            "{row}"
+        );
+    }
+
+    // Brain reads each pair as its two conversations before it is exported.
+    let out = p.runs.path().join("pairs");
+    let export =
+        dataset_spec::export(&p.repo.root, &pairs.id.to_string(), &out, Some(&p.trainer)).unwrap();
+    assert_eq!(export.records, records.len());
+    assert!(!export.portable && !out.join("portable").exists());
+
+    let judged = preview(&ctx, &spec("feedback"), 4).unwrap();
+    assert!(judged.problems().is_empty(), "{:?}", judged.problems());
+    let desirable: Vec<bool> = judged
+        .samples
+        .iter()
+        .map(|r| r["desirable"].as_bool().unwrap())
+        .collect();
+    assert!(
+        desirable.contains(&true) && desirable.contains(&false),
+        "{desirable:?}"
+    );
+    let distilled = preview(&ctx, &spec("distill"), 1).unwrap();
+    assert!(
+        distilled.problems().is_empty(),
+        "{:?}",
+        distilled.problems()
+    );
+    assert!(distilled.train_records + distilled.validation_records > 0);
+
+    let refused = |objective: &str, extra: &str| -> String {
+        let text = format!(
+            "schema: splinter.dataset-spec/v1\nname: x\nobjective: {objective}\n\
+             target: \"brain:Qwen/Qwen3-4B\"\nsources:\n  - run: {}\nseed: 13\n{extra}",
+            first.display()
+        );
+        let SpecError(problems) = build(&ctx, &DatasetSpec::parse(&text).unwrap()).unwrap_err();
+        problems.join("; ")
+    };
+    assert!(refused("policy-gradient", "").contains("one policy's samples"));
+    assert!(refused("retrieval", "").contains("answer.collect"));
+    assert!(refused("preference", "per_task: 1\n").contains("per_task"));
+    assert!(
+        refused("feedback", "annotations: annotations/messages.jsonl\n").contains("annotations")
+    );
+    assert_eq!(snapshots(&p.repo.root).unwrap().len(), 1);
 }

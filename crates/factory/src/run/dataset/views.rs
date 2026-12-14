@@ -234,21 +234,35 @@ fn session_counts(report: &splinter_data::session::SessionReport) -> BTreeMap<St
     counts
 }
 
+/// What a dataset of another objective than SFT is projected from, beside
+/// its parameters: the one input a run's own `dataset.project` stage and a
+/// dataset built across runs both give [`project`].
+pub(crate) struct ViewSources<'a> {
+    /// The attempt stages' trials that passed the dataset's screening, each
+    /// stage under the name its records give it.
+    pub(crate) attempts: Vec<Source>,
+    /// The `answer.collect` products, by name and readable view.
+    pub(crate) answers: Vec<(String, std::path::PathBuf)>,
+    /// Every source product's digest, in order.
+    pub(crate) digests: Vec<splinter_core::digest::Digest>,
+    /// The trials the screening left out, with why.
+    pub(crate) excluded: Vec<Excluded>,
+    /// What counts the target's tokens, when a bound needs it.
+    pub(crate) trainer: Option<&'a dyn crate::training::Trainer>,
+    /// The group a task is held out with.
+    pub(crate) group_of: &'a dyn Fn(&str) -> String,
+}
+
 pub(super) fn produce(
     factory: &Factory<'_>,
     stage: &PlannedStage,
     staging: &Staging,
     dataset: &Dataset,
 ) -> Result<(), RunError> {
-    let fail = |why: String| stage_error(&stage.key, why);
-    let state = crate::execute::scratch_in(staging.path()).map_err(io(staging.path()))?;
-    let store = SourceStore::new(&Workspace::at(&StateRoot::new(state.path().to_path_buf())));
-    let view = view_of(dataset, &store).map_err(fail)?;
-    let objective = view.objective();
-    let mut held = Vec::new();
-    let mut sources = Vec::new();
+    let mut attempts = Vec::new();
+    let mut digests = Vec::new();
     for source in &dataset.sources {
-        sources.push(factory.product(source)?.1.digest());
+        digests.push(factory.product(source)?.1.digest());
         let at = factory.view(source);
         let trials = trials_of(&at)?;
         let tasks = factory
@@ -257,15 +271,50 @@ pub(super) fn produce(
             .stage(source)
             .and_then(|s| s.source("tasks"))
             .map(|pin| factory.view(pin));
-        held.push(Source {
+        attempts.push(Source {
             name: source.clone(),
             view: at,
             trials,
             tasks,
         });
     }
-    let mut raw: usize = held.iter().map(|s| s.trials.len()).sum();
-    let mut trials = corpus_of(&held).map_err(fail)?;
+    let mut answers = Vec::new();
+    for source in &dataset.answers {
+        digests.push(factory.product(source)?.1.digest());
+        answers.push((source.clone(), factory.view(source)));
+    }
+    let group_of = |task: &str| group_of(factory, dataset, task);
+    let sources = ViewSources {
+        attempts,
+        answers,
+        digests,
+        excluded: Vec::new(),
+        trainer: factory.services.trainer,
+        group_of: &group_of,
+    };
+    project(&stage.key, dataset, &sources, staging)
+}
+
+/// The dataset `dataset` of another objective than SFT of `sources`,
+/// written into `staging` (`key` names it in an error): the projection
+/// every such dataset of attempts and answers is made by.
+#[allow(clippy::too_many_lines)]
+pub(crate) fn project(
+    key: &str,
+    dataset: &Dataset,
+    sources: &ViewSources<'_>,
+    staging: &Staging,
+) -> Result<(), RunError> {
+    let fail = |why: String| stage_error(key, why);
+    let state = crate::execute::scratch_in(staging.path()).map_err(io(staging.path()))?;
+    let store = SourceStore::new(&Workspace::at(&StateRoot::new(state.path().to_path_buf())));
+    let view = view_of(dataset, &store).map_err(fail)?;
+    let objective = view.objective();
+    let held = &sources.attempts;
+    let sources_digests = sources.digests.clone();
+    let mut raw: usize =
+        held.iter().map(|s| s.trials.len()).sum::<usize>() + sources.excluded.len();
+    let mut trials = corpus_of(held).map_err(fail)?;
     let mut members: BTreeMap<ExperienceId, Member> = trials
         .trials
         .iter()
@@ -291,11 +340,10 @@ pub(super) fn produce(
         })
         .collect();
     let mut teacher_solves = Vec::new();
-    for source in &dataset.answers {
-        sources.push(factory.product(source)?.1.digest());
+    for (source, at) in &sources.answers {
         let answered = add_answers(
             source,
-            &factory.view(source),
+            at,
             &mut trials.corpus,
             &mut members,
             &store,
@@ -320,6 +368,7 @@ pub(super) fn produce(
         })
         .collect();
     excluded.extend(teacher_solves);
+    excluded.extend(sources.excluded.iter().cloned());
     excluded.sort_by(|a, b| (&a.pass, &a.slot).cmp(&(&b.pass, &b.slot)));
     for record in &mut projection.records {
         let first = record
@@ -339,7 +388,7 @@ pub(super) fn produce(
     }
     // A record is as long as its longest continuation under the shared prompt: that is the row the
     // trainer must hold (a pair is trained as two rows, a judged completion as one).
-    if let (Some(limit), Some(trainer)) = (dataset.max_block, factory.services.trainer) {
+    if let (Some(limit), Some(trainer)) = (dataset.max_block, sources.trainer) {
         let restricted: BTreeSet<String> = projection
             .records
             .iter()
@@ -420,7 +469,7 @@ pub(super) fn produce(
     let group = |record: &Record| {
         of(record)
             .first()
-            .map(|member| group_of(factory, dataset, &member.task))
+            .map(|member| (sources.group_of)(&member.task))
             .unwrap_or_default()
     };
     let groups: BTreeSet<String> = projection.records.iter().map(group).collect();
@@ -450,7 +499,7 @@ pub(super) fn produce(
         let made_of = of(record);
         for member in &made_of {
             sides
-                .entry(group_of(factory, dataset, &member.task))
+                .entry((sources.group_of)(&member.task))
                 .or_default()
                 .insert(split);
             accepted.push(Accepted {
@@ -517,7 +566,7 @@ pub(super) fn produce(
         projection: view.name().to_owned(),
         admission: "verified".into(),
         target: dataset.target.to_string(),
-        sources,
+        sources: sources_digests,
         train: files.train,
         validation: files.validation,
         accepted: files.accepted,

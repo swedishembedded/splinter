@@ -250,15 +250,18 @@ pub fn corpus_of(sources: &[Source]) -> Result<TrialCorpus, String> {
             if trials.contains_key(&id) {
                 continue;
             }
+            let mut verdict = verdict_with(&id, trial, &super::behaviour::metrics(view, trial));
+            // A trial is one attempt under the name its source gives its
+            // records: stages of one name in two runs hold other trials in
+            // the same slots.
+            if *source != trial.slot.pass {
+                if let AnnotationBody::Verdict { evidence, .. } = &mut verdict.body {
+                    evidence["trial"] =
+                        json!(format!("{source}/{}/{}", trial.slot.task, trial.slot.slot));
+                }
+            }
             corpus
-                .insert(
-                    experience,
-                    vec![verdict_with(
-                        &id,
-                        trial,
-                        &super::behaviour::metrics(view, trial),
-                    )],
-                )
+                .insert(experience, vec![verdict])
                 .map_err(|e| e.to_string())?;
             trials.insert(id, (source.clone(), trial.clone()));
         }

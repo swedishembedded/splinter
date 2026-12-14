@@ -151,6 +151,44 @@ fn read_rows<T: serde::de::DeserializeOwned>(path: &Path) -> Result<Vec<T>, Spec
         .collect()
 }
 
+/// Each record line of both splits with the trial it names first (a pair's
+/// first trial), from the supervision rows the projection wrote: one per
+/// record, naming its split and line.
+fn lines_of(
+    supervision: &[Value],
+    train: &[String],
+    validation: &[String],
+) -> Result<Vec<Line>, SpecError> {
+    let mut lines = Vec::new();
+    for row in supervision {
+        let (split, records) = match row["split"].as_str() {
+            Some("validation") => ("validation", validation),
+            _ => ("train", train),
+        };
+        let index = row["line"]
+            .as_u64()
+            .and_then(|i| usize::try_from(i).ok())
+            .ok_or_else(|| SpecError::one(format!("a supervision row names no line: {row}")))?;
+        let text = records.get(index).ok_or_else(|| {
+            SpecError::one(format!(
+                "the projection wrote fewer {split} records than rows"
+            ))
+        })?;
+        // An SFT row names its trial; a row of another view names the
+        // trials its record is made of.
+        let trial = row["trials"].get(0).unwrap_or(row);
+        let field = |key: &str| trial[key].as_str().unwrap_or_default().to_owned();
+        lines.push(Line {
+            split,
+            index,
+            text: text.clone(),
+            pass: field("pass"),
+            task: field("task"),
+        });
+    }
+    Ok(lines)
+}
+
 /// The specification projected into a staging directory, read back and
 /// checked.
 fn stage(
@@ -162,9 +200,14 @@ fn stage(
     samples: usize,
 ) -> Result<DatasetPreview, SpecError> {
     let group = |task: &str| gathered.group_of(task);
-    let sources = gathered.sources(ctx.project, ctx.trainer, &group);
-    crate::run::dataset::sft::project(&gathered.dataset, &sources, staging)
-        .map_err(|e| SpecError::one(e.to_string()))?;
+    if gathered.dataset.objective == "sft" {
+        let sources = gathered.sources(ctx.project, ctx.trainer, &group);
+        crate::run::dataset::sft::project(&gathered.dataset, &sources, staging)
+    } else {
+        let sources = gathered.view_sources(ctx.project, ctx.trainer, &group)?;
+        crate::run::dataset::views::project(&spec.name, &gathered.dataset, &sources, staging)
+    }
+    .map_err(|e| SpecError::one(e.to_string()))?;
     let dir = staging.path();
     let product: DatasetProduct = serde_json::from_slice(
         &std::fs::read(dir.join(DATASET_FILE))
@@ -173,50 +216,23 @@ fn stage(
     .map_err(|e| SpecError::one(format!("{DATASET_FILE}: {e}")))?;
     let accepted: Vec<Accepted> = read_rows(&dir.join(&product.accepted.path))?;
     let excluded: Vec<Excluded> = read_rows(&dir.join(&product.excluded.path))?;
+    let supervision: Vec<Value> = read_rows(&dir.join(&product.supervision.path))?;
     let train = read_lines(&dir.join(TRAIN_FILE))?;
     let validation = read_lines(&dir.join(VALIDATION_FILE))?;
-    // The projection writes one accepted row per record, in the order it
-    // writes the records of each split.
-    let (mut in_train, mut in_validation) = (0usize, 0usize);
-    let mut lines = Vec::new();
-    for row in &accepted {
-        let (split, index, text) = if row.split == "validation" {
-            in_validation += 1;
-            (
-                "validation",
-                in_validation - 1,
-                validation.get(in_validation - 1),
-            )
-        } else {
-            in_train += 1;
-            ("train", in_train - 1, train.get(in_train - 1))
-        };
-        let text = text.ok_or_else(|| {
-            SpecError::one(format!(
-                "the projection wrote fewer {split} records than rows"
-            ))
-        })?;
-        lines.push(Line {
-            split,
-            index,
-            text: text.clone(),
-            pass: row.pass.clone(),
-            task: row.task.clone(),
-        });
-    }
+    let lines = lines_of(&supervision, &train, &validation)?;
     let checked = checks::run(gathered, ctx.trainer, &lines);
     let mut tasks: BTreeMap<String, u64> = BTreeMap::new();
     let mut families: BTreeMap<String, u64> = BTreeMap::new();
-    for row in &accepted {
-        *tasks.entry(row.task.clone()).or_default() += 1;
+    for line in &lines {
+        *tasks.entry(line.task.clone()).or_default() += 1;
         *families
-            .entry(gathered.family_of(&row.task).to_owned())
+            .entry(gathered.family_of(&line.task).to_owned())
             .or_default() += 1;
     }
-    let held_out: BTreeSet<String> = accepted
+    let held_out: BTreeSet<String> = lines
         .iter()
-        .filter(|r| r.split == "validation")
-        .map(|r| gathered.group_of(&r.task))
+        .filter(|l| l.split == "validation")
+        .map(|l| gathered.group_of(&l.task))
         .collect();
     let counted: Vec<_> = checked.tokens.iter().flatten().collect();
     let tokens = (!counted.is_empty()).then(|| TokenTotals {

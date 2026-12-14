@@ -53,7 +53,7 @@ mod selection;
 pub(crate) mod sft;
 mod supervision;
 pub(crate) mod trial_record;
-mod views;
+pub(crate) mod views;
 
 pub(crate) use crate::holdout::held_out;
 

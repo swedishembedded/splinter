@@ -8,11 +8,11 @@
 // services by sending an email to info@swedishembedded.com.
 
 //! A snapshot written out for brain and other readers: its records as
-//! brain trains them (`train.jsonl`, `validation.jsonl`,
-//! `generic-messages-v2`), its manifest (`dataset.json`) and record
-//! (`snapshot.json`), what each record supervises and every admission and
-//! exclusion, and the portable formats `dataset.export` writes
-//! (`portable/`). Brain's dataset check reads the records for the target
+//! brain trains them (`train.jsonl`, `validation.jsonl`, in the objective's
+//! format), its manifest (`dataset.json`) and record (`snapshot.json`),
+//! what each record supervises and every admission and exclusion, and,
+//! for records that are conversations, the portable formats
+//! `dataset.export` writes (`portable/`). Brain's dataset check reads the records for the target
 //! before anything is written: a record it refuses fails the export.
 
 use std::collections::BTreeMap;
@@ -49,6 +49,15 @@ pub struct SnapshotExport {
     pub tokens: Option<TokenTotals>,
     /// The target brain read them for.
     pub target: String,
+    /// Whether the portable formats were written: a pair or a judged
+    /// completion is no conversation any of them holds.
+    pub portable: bool,
+}
+
+/// Whether the records of `objective` are conversations the portable
+/// formats hold.
+fn portable(objective: &str) -> bool {
+    !matches!(objective, "preference" | "feedback")
 }
 
 fn copy(from: &Path, to: &Path) -> Result<Digest, SpecError> {
@@ -97,8 +106,7 @@ pub fn export(
         lines.extend(text.lines().map(|l| (split, l.to_owned())));
     }
     let texts: Vec<String> = lines.iter().map(|(_, l)| l.clone()).collect();
-    let checked = trainer
-        .check_lines(&target, &texts)
+    let checked = super::checks::read_by_brain(trainer, &target, &texts)
         .map_err(|e| SpecError::one(format!("brain's dataset check: {e}")))?;
     let refused: Vec<String> = lines
         .iter()
@@ -139,8 +147,15 @@ pub fn export(
             "the snapshot holds no {SNAPSHOT_FILE}"
         )));
     }
-    crate::export_op::export_portable(&snapshot.dir, &out.join(PORTABLE_DIR), &ExportFormat::ALL)
+    let portable = portable(&snapshot.record.objective);
+    if portable {
+        crate::export_op::export_portable(
+            &snapshot.dir,
+            &out.join(PORTABLE_DIR),
+            &ExportFormat::ALL,
+        )
         .map_err(SpecError::one)?;
+    }
     let export = SnapshotExport {
         snapshot: snapshot.id,
         out: out.to_path_buf(),
@@ -148,6 +163,7 @@ pub fn export(
         records: lines.len(),
         tokens,
         target: snapshot.record.target,
+        portable,
     };
     let path = out.join(EXPORT_FILE);
     let text = serde_json::to_vec_pretty(&export).map_err(|e| SpecError::one(e.to_string()))?;

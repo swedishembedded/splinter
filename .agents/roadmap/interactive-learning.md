@@ -222,11 +222,15 @@ In order; each is usable on its own and ends in its acceptance.
   (`curation: NAME`): its review queue over the sources' trials, only its
   `approved` group admitted (`not_accepted_by_curation` otherwise, with
   where the trace stands), the policy's version and every accepted trace
-  in the snapshot (`splinter-factory/it/dataset_builder`). What remains:
-  the workbench's dataset builder form and record inspection; objectives
-  other than `sft` across runs (preference pairs and policy
-  gradient read one stage's attempts); the acceptance run on a served model
-  with brain's real dataset check.
+  in the snapshot (`splinter-factory/it/dataset_builder`). Preference,
+  feedback and distill specifications are built across runs by their own
+  views (`run::dataset::views::project`, the stage's engine taking its
+  sources as a value): a pair joins a pass and a fail of one task in two
+  runs, trials named by `RUN/STAGE`; brain reads a pair as its two
+  conversations; policy gradient (one policy's samples) and retrieval
+  (answers' passages) are refused with why. What remains: the
+  workbench's dataset builder form and record inspection; the acceptance
+  run on a served model with brain's real dataset check.
 - **IL-6 Training and capability evaluation.** Built: a training
   configuration over `model.train` as a form beside its YAML (the Datasets
   view's Train a candidate on it) and `splinter dataset train`, a fork of

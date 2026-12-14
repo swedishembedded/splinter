@@ -16,9 +16,11 @@
 //! - [`DatasetSpec::problems`] checks a specification on its own,
 //!   including whether its objective and projection go together
 //!   ([`compatible`]).
-//! - [`preview`] projects it through `dataset.project`'s own SFT
-//!   projection (the function a run's dataset stage calls) and reports
-//!   what a build would make: every admitted and excluded trial with its
+//! - [`preview`] projects it through `dataset.project`'s own projection of
+//!   its objective (the function a run's dataset stage calls: the SFT
+//!   projection, or the objective's view for `preference`, `feedback` and
+//!   `distill`, whose pairs and records may join attempts of several runs)
+//!   and reports what a build would make: every admitted and excluded trial with its
 //!   reason, the distribution over tasks and families, the supervised
 //!   tokens, sample records and the mandatory checks; nothing is kept.
 //! - [`build`] does the same and, when every check passes, commits an
@@ -37,6 +39,7 @@ mod curated;
 mod export;
 mod gather;
 mod store;
+mod views;
 
 use std::path::{Path, PathBuf};
 
@@ -215,13 +218,7 @@ impl DatasetSpec {
         }
         match self.projection() {
             Err(why) => out.push(why),
-            Ok(_) if self.objective != "sft" => out.push(format!(
-                "a {} dataset pairs or weighs the attempts of one run's stage as they were made; \
-                 build it with a recipe's dataset.project stage. A dataset specification builds \
-                 sft datasets, one record per trial, across runs",
-                self.objective
-            )),
-            Ok(_) => {}
+            Ok(_) => out.extend(self.objective_problems()),
         }
         if self.target.parse::<crate::recipe::ModelRef>().is_err() {
             out.push(format!("target {} is not a model reference", self.target));
@@ -268,4 +265,53 @@ impl DatasetSpec {
         }
         out
     }
+
+    /// Why its objective cannot be built across runs, or a setting does not
+    /// apply to it; empty for `sft` and for an objective whose projection's
+    /// inputs a specification's sources give.
+    fn objective_problems(&self) -> Vec<String> {
+        let mut out = Vec::new();
+        match self.objective.as_str() {
+            "sft" => return out,
+            o if ACROSS_RUNS.contains(&o) => {}
+            "policy-gradient" => out.push(
+                "a policy-gradient record weighs an attempt against the other attempts the same \
+                 policy made at the task in one stage, its own samples; attempts gathered across \
+                 runs are not one policy's samples, so build it with a recipe's dataset.project \
+                 stage over that stage"
+                    .into(),
+            ),
+            "retrieval" => out.push(
+                "a retrieval record pairs a question with the source passage its evidence names, \
+                 which only answer.collect experiences hold; a specification's sources are \
+                 attempt stages, so build it with a recipe's dataset.project stage over answers"
+                    .into(),
+            ),
+            other => out.push(format!("objective {other} cannot be built across runs")),
+        }
+        let objective = &self.objective;
+        if self.annotations.is_some() {
+            out.push(format!(
+                "annotations: a {objective} record is made from the trajectory as it was \
+                 recorded; message dispositions and refinements apply to an sft record"
+            ));
+        }
+        if self.per_task.is_some() {
+            out.push(format!(
+                "per_task bounds the trials of an sft dataset; a {objective} dataset keeps every \
+                 record its view makes"
+            ));
+        }
+        if self.supervise != Supervise::All {
+            out.push(format!(
+                "supervise: chooses the actions of an sft record; a {objective} record's view \
+                 decides what it trains on"
+            ));
+        }
+        out
+    }
 }
+
+/// The objectives other than `sft` a specification builds across runs:
+/// those whose view reads the attempts of any stage as they were made.
+pub const ACROSS_RUNS: &[&str] = &["preference", "feedback", "distill"];

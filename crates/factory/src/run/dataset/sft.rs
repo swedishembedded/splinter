@@ -65,7 +65,7 @@ pub(super) struct Admitted<'a> {
 /// The trials the dataset's review file rejects, by target and trace
 /// digest, each with the reviewer's note; none when it reads no review file. The file is read
 /// from the task repository and must be the one pinned.
-fn rejected_in_review(
+pub(crate) fn rejected_in_review(
     repository: &Path,
     dataset: &Dataset,
 ) -> Result<BTreeMap<(String, String), String>, String> {

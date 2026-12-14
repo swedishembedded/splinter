@@ -402,7 +402,7 @@ then reads the annotations:
 
 ## Dataset specifications and snapshots
 
-A dataset specification defines a supervised dataset once, over the trials of several runs, and builds it into an
+A dataset specification defines a dataset once, over the trials of several runs, and builds it into an
 immutable snapshot. It is a YAML file in the project's `datasets/`; `splinter dataset spec` and the workbench's
 dataset builder read it through `splinter_sdk::dataset_specs`.
 
@@ -442,23 +442,31 @@ seed: 13
   the training records.
 - Each objective is made by its own projection: an `sft` dataset by `native-sft` or `portable-sft`, every other
   objective by its own view. A specification that names an objective with a projection it is not made by is refused
-  with why. A specification builds `sft` datasets, one record per trial, across runs; a `preference`, `feedback`,
-  `policy-gradient`, `distill` or `retrieval` dataset pairs or weighs the attempts of one run's stage as they were
-  made, and is refused with a pointer to a recipe's `dataset.project` stage.
+  with why.
+- A specification builds `sft`, `preference`, `feedback` and `distill` datasets across runs. A `preference` pair is a
+  verified pass over a verified fail of one task by one policy, whichever runs the two attempts are in; a `feedback`
+  record is each verified attempt's continuation, desirable when it passed; a `distill` record is each attempt with
+  the task's reference solution and failed checks beside it for the teacher. A `policy-gradient` dataset is refused
+  (its records weigh one policy's own samples of a task in one stage against each other) and so is `retrieval` (its
+  records need the source passages only `answer.collect` experiences hold): build them with a recipe's
+  `dataset.project` stage. `annotations`, `per_task` and `supervise` shape an `sft` record and are refused for the
+  other objectives.
 
-The records are made by `dataset.project`'s own SFT projection, the function a run's dataset stage calls: each
-record is the line the stage writes for its trial, except that its `metadata.trial.pass` names the run and the
-stage (`RUN/STAGE`), so records of several runs are told apart. Each source run is resolved again from the recipe
+The records are made by `dataset.project`'s own projection of the objective, the function a run's dataset stage
+calls: each record is the line the stage writes for its trial (or, for a pair, its two trials), except that the
+trials are named by the run and the stage (`RUN/STAGE`), so records of several runs are told apart. Every
+objective's trials are screened alike first: the slots named, the collections' tasks, the curation policy's
+acceptance and the review file's rejections. Each source run is resolved again from the recipe
 and repository it started with, and each attempt product is verified against its files before it is read.
 
 **Mandatory checks.** Before a snapshot is committed, the records exactly as written are checked:
 
 | Check | Fails when |
 |---|---|
-| `schema` | a line is not a `generic-messages-v2` chat record |
+| `schema` | a line is not a record of the objective's format (`generic-messages-v2`, `generic-preference-v1`, `generic-feedback-v1`) |
 | `template` | brain's dataset check refuses a record for the target's tokenizer and chat template |
 | `length` | a record is longer than `max_seq_len` target tokens |
-| `loss_mask` | a record supervises no assistant message |
+| `loss_mask` | a record (each candidate of a pair) supervises no assistant message |
 | `duplicates` | two records hold the same conversation |
 | `sensitive` | a record holds a recognised secret (a private key, a credential, a bearer or shaped token), named by kind and never repeated |
 | `evaluation_leakage` | a record is of a task on the `eval` split, or of the same task or a near copy of one an evaluation plan of a source run examines, or of a task in no collection the run pinned |
@@ -490,8 +498,10 @@ excluded trial with its reason, the records of each task and family, the groups 
 (total, context and supervised; absent when not counted), sample records and every check; it exits 1 when a check
 fails. `snapshot export` writes into a new or empty directory the snapshot's files (the records as brain trains
 them, the manifest, supervision, admissions and exclusions), the portable formats under `portable/` as
-`dataset.export` writes them, and `snapshot-export.json`; brain's dataset check reads every record for the target
-first, and a record it refuses fails the export with each one named.
+`dataset.export` writes them (for records that are conversations; a pair or a judged completion is none, and
+`snapshot-export.json` says `portable: false`), and `snapshot-export.json`; brain's dataset check reads every record
+for the target first (a pair as its two conversations), and a record it refuses fails the export with each one
+named.
 
 ## The `dataset` command
 

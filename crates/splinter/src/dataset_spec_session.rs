@@ -282,6 +282,12 @@ impl Report for SnapshotExport {
                 .map(|t| format!(", {} tokens", t.total))
                 .unwrap_or_default()
         );
+        if !self.portable {
+            let _ = writeln!(
+                out,
+                "no portable format: its records are pairs or judged completions"
+            );
+        }
         out
     }
 }

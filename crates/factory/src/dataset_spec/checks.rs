@@ -88,7 +88,7 @@ pub(super) struct Checked {
     pub(super) tokens: Vec<Option<TokenCount>>,
 }
 
-/// The messages of a record line, when it is one.
+/// The messages of a chat line, when it is one.
 fn messages_of(value: &Value) -> Result<Vec<WireMessage>, String> {
     let messages = value.get("messages").ok_or("holds no messages")?.clone();
     let messages: Vec<WireMessage> =
@@ -99,13 +99,123 @@ fn messages_of(value: &Value) -> Result<Vec<WireMessage>, String> {
     Ok(messages)
 }
 
+/// The turns of a candidate of a pair or judged-completion line (one turn,
+/// or a continuation of several), marked trained where they are the
+/// assistant's.
+fn candidate_turns(value: &Value, trained: bool) -> Vec<Value> {
+    let turns = match value {
+        Value::Array(turns) => turns.clone(),
+        Value::Null => Vec::new(),
+        one => vec![one.clone()],
+    };
+    turns
+        .into_iter()
+        .map(|mut turn| {
+            let assistant = turn["role"] == "assistant";
+            turn["train"] = Value::Bool(trained && assistant);
+            turn
+        })
+        .collect()
+}
+
+/// The conversations a record line is trained as, each a chat line the
+/// trainer reads: a chat record's own; a pair's prompt followed by each of
+/// its candidates; a judged completion's prompt followed by it.
+fn conversations(value: &Value) -> Result<Vec<Value>, String> {
+    if value.get("messages").is_some() {
+        return Ok(vec![value.clone()]);
+    }
+    let prompt = value
+        .get("prompt")
+        .ok_or("is no chat, preference or feedback record")?;
+    let candidates: Vec<&Value> = match (value.get("chosen"), value.get("rejected")) {
+        (Some(chosen), Some(rejected)) => vec![chosen, rejected],
+        _ => vec![value
+            .get("completion")
+            .ok_or("holds a prompt but no candidates or completion")?],
+    };
+    Ok(candidates
+        .into_iter()
+        .map(|candidate| {
+            let mut messages = candidate_turns(prompt, false);
+            messages.extend(candidate_turns(candidate, true));
+            let mut line = serde_json::json!({ "messages": messages });
+            if let Some(tools) = value.get("tools") {
+                line["tools"] = tools.clone();
+            }
+            line
+        })
+        .collect())
+}
+
+/// The record format each line of `objective` is written in.
+fn format_of(objective: &str) -> &'static str {
+    match objective {
+        "preference" => "generic-preference-v1",
+        "feedback" => "generic-feedback-v1",
+        _ => "generic-messages-v2",
+    }
+}
+
+/// Each record of `texts` as brain reads it for `target`: every
+/// conversation it trains as checked with the target's tokenizer and chat
+/// template, the record as long as its longest (the row the trainer must
+/// hold), or why brain refused one of them.
+///
+/// # Errors
+/// The check itself fails.
+pub(super) fn read_by_brain(
+    trainer: &dyn Trainer,
+    target: &crate::recipe::ModelRef,
+    texts: &[String],
+) -> Result<Vec<Result<TokenCount, String>>, crate::training::TrainError> {
+    let read: Vec<Vec<String>> = texts
+        .iter()
+        .map(|text| {
+            // A chat line goes as it was written; another record as the
+            // conversations it trains as.
+            serde_json::from_str::<Value>(text)
+                .ok()
+                .filter(|v| v.get("messages").is_none())
+                .and_then(|v| conversations(&v).ok())
+                .map_or_else(
+                    || vec![text.clone()],
+                    |rows| rows.iter().map(Value::to_string).collect(),
+                )
+        })
+        .collect();
+    let flat: Vec<String> = read.iter().flatten().cloned().collect();
+    let mut results = trainer.check_lines(target, &flat)?.into_iter();
+    Ok(read
+        .iter()
+        .map(|rows| {
+            let mut longest: Option<TokenCount> = None;
+            let mut refused = Vec::new();
+            for result in results.by_ref().take(rows.len()) {
+                match result {
+                    Ok(count) if longest.is_none_or(|l| count.total > l.total) => {
+                        longest = Some(count);
+                    }
+                    Ok(_) => {}
+                    Err(why) => refused.push(why),
+                }
+            }
+            match (refused.is_empty(), longest) {
+                (true, Some(count)) => Ok(count),
+                (true, None) => Err("brain returned no reading of it".to_owned()),
+                (false, _) => Err(refused.join("; ")),
+            }
+        })
+        .collect())
+}
+
 fn template(
     trainer: &dyn Trainer,
     gathered: &Gathered,
     lines: &[Line],
 ) -> (CheckResult, Vec<Option<TokenCount>>) {
     let texts: Vec<String> = lines.iter().map(|l| l.text.clone()).collect();
-    match trainer.check_lines(&gathered.dataset.target, &texts) {
+    match read_by_brain(trainer, &gathered.dataset.target, &texts) {
         Err(e) => (
             CheckResult::of(
                 "template",
@@ -183,10 +293,18 @@ pub(super) fn run(gathered: &Gathered, trainer: Option<&dyn Trainer>, lines: &[L
                 continue;
             }
         };
-        match messages_of(&value) {
+        let read = conversations(&value).and_then(|rows| {
+            rows.iter()
+                .map(messages_of)
+                .collect::<Result<Vec<_>, String>>()
+        });
+        match read {
             Err(why) => schema.push(format!("{}: {why}", line.name())),
-            Ok(messages) => {
-                if !messages.iter().any(|m| m.role == "assistant" && m.train) {
+            Ok(rows) => {
+                if rows
+                    .iter()
+                    .any(|messages| !messages.iter().any(|m| m.role == "assistant" && m.train))
+                {
                     mask.push(format!("{}: supervises no assistant message", line.name()));
                 }
             }
@@ -210,7 +328,10 @@ pub(super) fn run(gathered: &Gathered, trainer: Option<&dyn Trainer>, lines: &[L
     results.push(CheckResult::of(
         "schema",
         schema,
-        Some("each line a generic-messages-v2 chat record".into()),
+        Some(format!(
+            "each line a {} record",
+            format_of(&gathered.dataset.objective)
+        )),
     ));
     let tokens = match trainer {
         Some(trainer) => {
