@@ -1,0 +1,268 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright (c) 2026 Martin Schröder <info@swedishembedded.com>
+//
+// Swedish Embedded AB implements terminal interfaces that stay responsive
+// over projects of any size, for its clients. If your team needs expertise
+// in fast data-heavy terminal software, you can procure our services by
+// sending an email to info@swedishembedded.com.
+
+//! Spec: a frame costs what is on screen, not what the project holds. Over
+//! a synthetic project far larger than a screen (hundreds of runs, a stage
+//! of tens of thousands of trials, a conversation of thousands of steps, a
+//! training stage of a hundred thousand steps, thousands of findings), every
+//! view is reduced and drawn within a budget a person does not notice; the
+//! median of several frames is held to it, so one slow frame on a shared
+//! machine does not decide. Timing holds only in the release profile.
+
+#![allow(clippy::unwrap_used, clippy::expect_used)]
+
+use std::time::{Duration, Instant};
+
+use ratatui::backend::TestBackend;
+use ratatui::Terminal;
+use splinter_app::history::Sample;
+use splinter_app::ids::View;
+use splinter_app::input::Key;
+use splinter_app::model::{
+    Conversation, CurveSource, Evidence, Finding, Origin, Overview, Role, RunId, RunProgress,
+    RunStatus, RunSummary, Series, Severity, Stage, StageCounts, StageState, Step, TrainingCurves,
+    TrialKey, TrialRow, Verdict,
+};
+use splinter_app::value::{Reading, Slot};
+use splinter_app::{reduce, Event, Model, State};
+use splinter_tui::{render, HitMap};
+
+/// What a frame (one event reduced, the screen drawn) may cost.
+const FRAME_BUDGET: Duration = Duration::from_millis(50);
+const RUNS: usize = 400;
+const TRIALS: u32 = 20_000;
+const STEPS: usize = 4_000;
+const TRAINING_STEPS: u64 = 100_000;
+const FINDINGS: usize = 4_000;
+
+fn run(i: usize) -> RunId {
+    RunId(format!("runs/r{i:04}"))
+}
+
+fn stage(key: &str, operation: &str, has_trials: bool) -> Stage {
+    Stage {
+        key: key.into(),
+        operation: Some(operation.into()),
+        state: StageState::Completed,
+        origin: Origin::Computed,
+        product: None,
+        error: None,
+        slots: Vec::new(),
+        has_trials,
+    }
+}
+
+fn model() -> Model {
+    let first = run(0);
+    let mut model = Model {
+        runs: Slot::Ready(
+            (0..RUNS)
+                .map(|i| RunSummary {
+                    id: run(i),
+                    recipe: Reading::Measured("vim".into()),
+                    progress: RunProgress::Finished,
+                    stages: StageCounts {
+                        total: 3,
+                        completed: 3,
+                        ..StageCounts::default()
+                    },
+                })
+                .collect(),
+        ),
+        ..Model::default()
+    };
+    model.stages.insert(
+        first.clone(),
+        Slot::Ready(vec![
+            stage("local", "attempt.collect", true),
+            stage("lora", "model.train", false),
+        ]),
+    );
+    let key = |n: u32| TrialKey {
+        run: first.clone(),
+        stage: "local".into(),
+        task: format!("train/{n:05}"),
+        slot: n % 4,
+        attempt: 0,
+    };
+    model.trials.insert(
+        (first.clone(), "local".into()),
+        Slot::Ready(
+            (0..TRIALS)
+                .map(|n| TrialRow {
+                    key: key(n),
+                    status: "graded".into(),
+                    passed: Some(n % 3 == 0),
+                    score: Reading::Measured(f64::from(n % 3)),
+                    seconds: Reading::Measured(f64::from(n % 600)),
+                    tokens: Reading::Unmeasured,
+                    model: Some("brain:student".into()),
+                    agent: "sven".into(),
+                    started: None,
+                    vetoes: Vec::new(),
+                    has_trace: true,
+                })
+                .collect(),
+        ),
+    );
+    model.conversations.insert(
+        key(0),
+        Conversation {
+            steps: (0..STEPS)
+                .map(|i| Step {
+                    index: i,
+                    id: i.to_string(),
+                    role: if i % 2 == 0 { Role::User } else { Role::Agent },
+                    model: None,
+                    text: "a step that says enough to wrap across a line or two of the pane"
+                        .repeat(3),
+                    reasoning: None,
+                    calls: Vec::new(),
+                    raw_json: "{}".into(),
+                    raw_yaml: "{}".into(),
+                })
+                .collect(),
+            total: Some(STEPS),
+            error: None,
+        },
+    );
+    let mut loss = Series {
+        name: "loss".into(),
+        history: Default::default(),
+    };
+    for step in 1..=TRAINING_STEPS {
+        loss.history.push(Sample {
+            step,
+            elapsed: Some(step as f64),
+            value: (step % 997 != 0).then(|| 1.0 / step as f64),
+        });
+    }
+    model.trainings.insert(
+        (first.clone(), "lora".into()),
+        Slot::Ready(TrainingCurves {
+            source: CurveSource::Working,
+            file: None,
+            frames: TRAINING_STEPS,
+            unreadable: 0,
+            jobs: 1,
+            last_step: Some(TRAINING_STEPS),
+            steps: Some(TRAINING_STEPS),
+            series: vec![loss],
+            dropped: 0,
+            selected_step: None,
+            checkpoints: (1..=100).map(|i| i * 1000).collect(),
+        }),
+    );
+    model.overview = Slot::Ready(Overview {
+        runs: (0..RUNS)
+            .map(|i| RunStatus {
+                id: run(i),
+                verdict: Some(Verdict::Complete),
+                reason: Some("every stage committed".into()),
+                action: None,
+                committed: 3,
+                total: 3,
+                running: Vec::new(),
+            })
+            .collect(),
+        findings: (0..FINDINGS)
+            .map(|i| Finding {
+                run: run(i % RUNS),
+                severity: Severity::Note,
+                rule: format!("rule-{i}"),
+                text: "an evaluation decided on its held-out tasks".into(),
+                evidence: Evidence::Attempts("local".into()),
+            })
+            .collect(),
+        ..Overview::default()
+    });
+    model
+}
+
+/// The median cost of `frames` frames, each one key reduced and the screen
+/// drawn.
+fn median_frame(
+    state: &mut State,
+    model: &Model,
+    terminal: &mut Terminal<TestBackend>,
+    key: Key,
+) -> Duration {
+    let mut hits = HitMap::default();
+    let mut costs: Vec<Duration> = (0..9)
+        .map(|_| {
+            let started = Instant::now();
+            reduce(
+                state,
+                model,
+                Event::Key(key),
+                Instant::now(),
+                &mut Vec::new(),
+            );
+            terminal
+                .draw(|f| render(f, state, model, &mut hits))
+                .unwrap();
+            started.elapsed()
+        })
+        .collect();
+    costs.sort();
+    costs[costs.len() / 2]
+}
+
+#[test]
+#[cfg_attr(
+    debug_assertions,
+    ignore = "a frame's cost is held to its budget only in the release profile"
+)]
+fn every_view_of_a_large_project_draws_within_its_budget() {
+    let model = model();
+    let mut state = State::new(true);
+    let mut terminal = Terminal::new(TestBackend::new(200, 60)).unwrap();
+    reduce(
+        &mut state,
+        &model,
+        Event::Resize {
+            width: 200,
+            height: 60,
+        },
+        Instant::now(),
+        &mut Vec::new(),
+    );
+    reduce(
+        &mut state,
+        &model,
+        Event::Data,
+        Instant::now(),
+        &mut Vec::new(),
+    );
+    for (view, key) in [
+        (View::Overview, Key::ch('0')),
+        (View::Runs, Key::ch('1')),
+        (View::Trials, Key::ch('2')),
+        (View::Conversation, Key::ch('3')),
+        (View::Training, Key::ch('5')),
+    ] {
+        reduce(
+            &mut state,
+            &model,
+            Event::Key(key),
+            Instant::now(),
+            &mut Vec::new(),
+        );
+        if view == View::Conversation {
+            state.location.trial = model.conversations.keys().next().cloned();
+        }
+        assert_eq!(state.view(), view);
+        for (what, key) in [("moving down", Key::ch('j')), ("paging", Key::ctrl('f'))] {
+            let cost = median_frame(&mut state, &model, &mut terminal, key);
+            assert!(
+                cost <= FRAME_BUDGET,
+                "{view:?}, {what}: a frame cost {cost:?}, over {FRAME_BUDGET:?}"
+            );
+        }
+    }
+}

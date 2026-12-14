@@ -159,6 +159,12 @@ remade only when a run's event trail changes. The demo recipe ends in a
 release (`crates/app/tests/spec/project.rs`, `crates/tui/tests/render.rs`,
 the journey).
 
+Built: **TW-7 rendering budget.** `crates/tui/tests/budget.rs` reduces and
+draws every view of a synthetic project far larger than a screen (hundreds
+of runs, tens of thousands of trials, thousands of steps and findings, a
+hundred thousand training steps) and holds the median frame to a budget; it
+is ignored outside the release profile.
+
 Built: **TW-11, bare `splinter` opens the workbench** per decision 0002:
 on a terminal (standard input and output both) inside a task repository
 (`splinter_sdk::project::is_task_repository`: a `splinter.yaml` or a
@@ -255,8 +261,9 @@ In order; each is usable on its own.
   `pending/`; the event log) and a read-only status endpoint the controller
   serves on request, with a token; on the controller's host it may read the
   database. The same endpoint is the later remote-project surface.
-- **TW-7 (rest).** A release-only rendering budget; screenshots from
-  the demo project.
+- **TW-7 (rest).** Screenshots of the demo project for the manual: the
+  repository has no mechanism that renders and checks images of a page, so
+  one would come with it.
 - **TW-8 Read-only workbench (rest).** The conversation's timeline and
   which steps became which dataset records and with what supervision, the
   evaluation arms' trials (read from the product store), datasets
