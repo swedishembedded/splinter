@@ -129,6 +129,7 @@ Every command takes these.
   - [splinter query progress](#splinter-query-progress) - A training stage's progress
   - [splinter query evaluations](#splinter-query-evaluations) - A run's evaluations
   - [splinter query compare](#splinter-query-compare) - Two or more runs compared evaluation by evaluation
+  - [splinter query compute](#splinter-query-compute) - Where a run ran, as its records say
   - [splinter query loop](#splinter-query-loop) - A loop's generations (`splinter loop run --out DIR`)
   - [splinter query study](#splinter-query-study) - A study's arms (`splinter study run STUDY --out DIR`) in its order
   - [splinter query probe](#splinter-query-probe) - A probe's result (`splinter probe RUN --out DIR`), read again from its run and the run it forked
@@ -837,6 +838,7 @@ Subcommands:
 - [`progress`](#splinter-query-progress) - A training stage's progress
 - [`evaluations`](#splinter-query-evaluations) - A run's evaluations
 - [`compare`](#splinter-query-compare) - Two or more runs compared evaluation by evaluation
+- [`compute`](#splinter-query-compute) - Where a run ran, as its records say
 - [`loop`](#splinter-query-loop) - A loop's generations (`splinter loop run --out DIR`)
 - [`study`](#splinter-query-study) - A study's arms (`splinter study run STUDY --out DIR`) in its order
 - [`probe`](#splinter-query-probe) - A probe's result (`splinter probe RUN --out DIR`), read again from its run and the run it forked
@@ -988,6 +990,18 @@ Arguments:
 Options:
 
 - `--seed <N>`: The seed of the bootstrap intervals; a fresh one is drawn and printed when none is given.
+
+#### splinter query compute
+
+Where a run ran, as its records say: the jobs that ran its controller (launcher, nodes, ranks, every attempt's state), each training stage's devices, the brain servers its stages reached and its baseline record; a kind it recorded nothing of says so. Nothing is sampled live
+
+```text
+splinter query compute [OPTIONS] <RUN>
+```
+
+Arguments:
+
+- `<RUN>` (required): The run directory.
 
 #### splinter query loop
 

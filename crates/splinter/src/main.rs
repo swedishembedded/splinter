@@ -28,6 +28,7 @@ mod campaign_query_session;
 mod cli;
 mod compare_output;
 mod compare_session;
+mod compute_query_session;
 mod config_session;
 mod consolidate_output;
 mod conversation_dataset;

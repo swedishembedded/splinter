@@ -26,6 +26,9 @@
 //!   progress, a run's evaluations, and its event log after a line;
 //! - [`compare::runs`]: two or more runs' evaluations side by side, paired
 //!   per task only where nothing makes them incomparable;
+//! - [`compute::recorded`]: what a run records of where it ran (the
+//!   devices of its training stages, the brain servers its stages reached,
+//!   its baseline record), nothing sampled;
 //! - [`campaign`]: a loop's generations, a study's arms and a probe's
 //!   result, as the campaign verbs left them;
 //! - [`views`]: saved views (`splinter.view/v1`), named queries kept in a
@@ -52,6 +55,7 @@
 
 mod arms;
 pub mod campaign;
+pub mod compute;
 mod events;
 mod records;
 mod runs;

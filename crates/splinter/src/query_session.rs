@@ -165,6 +165,9 @@ pub fn query(
             let evaluations = query::evaluations(&run, seed).map_err(queried)?;
             emit(format, &Evaluations { seed, evaluations });
         }
+        QueryCommand::Compute { run } => {
+            return crate::compute_query_session::compute(splinter, config, format, &run);
+        }
         QueryCommand::Loop { dir, seed } => {
             return crate::campaign_query_session::generations(format, &dir, seed);
         }

@@ -26,13 +26,15 @@ fn refused(e: impl ToString) -> Error {
     Error::Refused(e.to_string())
 }
 
-fn clean(text: &str) -> String {
+/// `text` on one line: every control character shown as a space.
+pub(crate) fn clean(text: &str) -> String {
     text.chars()
         .map(|c| if c.is_control() { ' ' } else { c })
         .collect()
 }
 
-fn or_dash<T: std::fmt::Display>(value: Option<T>) -> String {
+/// `value` shown, or `-` when absent.
+pub(crate) fn or_dash<T: std::fmt::Display>(value: Option<T>) -> String {
     value.map_or_else(|| "-".to_owned(), |v| v.to_string())
 }
 

@@ -277,3 +277,50 @@ fn a_replicate_is_a_detached_fork_with_every_seed_drawn_again() {
         "what no seed reaches is reused: {fork}"
     );
 }
+
+#[test]
+fn a_run_says_which_job_ran_its_controller_and_what_it_recorded_of_where_it_ran() {
+    let project = Project::new("compute");
+    let (code, _, text) = project.run(&["run", "recipes/pin.yaml", "--out", "runs/here"]);
+    assert_eq!(code, 0, "{text}");
+    let (code, here) = project.json(&["query", "compute", "runs/here"]);
+    assert_eq!(code, 0, "{here}");
+    for kind in ["jobs", "stages", "servers", "baseline"] {
+        assert!(
+            here[kind]["absent"].is_string(),
+            "a run carried out in process, with no training and no server: {kind} in {here}"
+        );
+    }
+
+    let (code, detached) =
+        project.json(&["run", "recipes/pin.yaml", "--out", "runs/away", "--detach"]);
+    assert_eq!(code, 0, "{detached}");
+    let away = project.root.join("runs/away").canonicalize().unwrap();
+    completed(&project, &away);
+    let (code, compute) = project.json(&["query", "compute", "runs/away"]);
+    assert_eq!(code, 0, "{compute}");
+    let jobs = compute["jobs"]["recorded"]
+        .as_array()
+        .expect("its controller job");
+    assert_eq!(jobs.len(), 1, "{compute}");
+    let job = &jobs[0];
+    assert_eq!(job["spec"], detached["job"]["spec"]);
+    assert_eq!(job["launcher"], "local");
+    assert_eq!(job["workers"]["nodes"], 1);
+    assert_eq!(job["workers"]["ranks_per_node"], 1);
+    let attempt = &job["attempts"][0];
+    assert_eq!(attempt["attempt"], 1);
+    assert_eq!(
+        attempt["ranks"], 1,
+        "the launch started one rank: {compute}"
+    );
+    assert!(attempt["state"].is_string());
+
+    let (code, text, _) = project.run(&["query", "compute", "runs/away"]);
+    assert_eq!(code, 0, "{text}");
+    assert!(text.contains("local"), "{text}");
+    assert!(
+        text.contains("no committed stage reached a brain server"),
+        "{text}"
+    );
+}

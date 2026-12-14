@@ -154,6 +154,16 @@ pub enum QueryCommand {
         #[arg(long, value_name = "N")]
         seed: Option<u64>,
     },
+    /// Where a run ran, as its records say: the jobs that ran its controller
+    /// (launcher, nodes, ranks, every attempt's state), each training
+    /// stage's devices, the brain servers its stages reached and its
+    /// baseline record; a kind it recorded nothing of says so. Nothing is
+    /// sampled live.
+    Compute {
+        /// The run directory.
+        #[arg(value_name = "RUN")]
+        run: PathBuf,
+    },
     /// A loop's generations (`splinter loop run --out DIR`): each
     /// generation's run, release, what it decided on its own held-out tasks
     /// and on retention, and its evaluations.

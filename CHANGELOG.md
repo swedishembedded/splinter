@@ -12,6 +12,9 @@ What is versioned: the `splinter` command line and its machine configuration fil
 
 ## [Unreleased]
 
+### Added (where a run ran, read back)
+- `splinter query compute RUN` (and `splinter_sdk::compute::of`, over `splinter_sdk::query::compute::recorded`) reads what a run records of where it ran: the jobs that ran its controller with their launcher, nodes, ranks and every attempt's state; each training stage's devices as brain accounted for them; the brain servers its stages reached with their build, backend and device report; and its `baseline-v1` record when the run keeps one as `baseline.json`. A kind the run recorded nothing of says so, and nothing is sampled live.
+
 ### Fixed (evaluations inside workflow stages observed)
 - `splinter observe`, `query evaluations`, `query compare` and `query loop` read a recipe with workflow stages through its compiled graph, so an evaluation inside a workflow (a lineage generation's own `gN.measured`) is found under its expanded key, of the candidate the workflow trained; before, such an evaluation was not seen and a candidate a workflow trained was named by the workflow stage. `query loop` adds each generation's `measurement`, the observed evaluation its release reads as `target`, and its text form prints it in place of the release's reading.
 

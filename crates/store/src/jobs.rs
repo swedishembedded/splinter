@@ -128,6 +128,19 @@ impl Workspace {
         self.get_document(JOB_RECORD, &address)
     }
 
+    /// Every record the job `spec` names has had, oldest first: each
+    /// observation of each attempt, as the pointer moved through them.
+    pub fn job_history(&self, spec: &Digest) -> Result<Vec<JobRecord>, StoreError> {
+        let mut records = Vec::new();
+        for moved in self.pointer_history(&pointer_name(spec))? {
+            let address = stored_address(&moved.value)?;
+            if let Some(record) = self.get_document(JOB_RECORD, &address)? {
+                records.push(record);
+            }
+        }
+        Ok(records)
+    }
+
     /// Submit `spec` once. Returns `None` when the job was already submitted,
     /// so a retried submission never starts a second attempt.
     ///

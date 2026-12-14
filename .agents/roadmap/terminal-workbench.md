@@ -333,6 +333,20 @@ N]`): every release of the state root with its lineage walked up as
 lists them after a run's candidates and releases (`stored`, the lineage
 below each; `ProjectServices::releases`, `crates/app/tests/spec/project.rs`).
 
+Built: **TW-8 data layer, compute.** `splinter_sdk::compute::of`
+(`splinter query compute RUN`): the state root's jobs that ran the run's
+controller (launcher, the workers asked for, every attempt's last record
+with the ranks its launch started; `Workspace::job_history`), and what the
+run recorded (`query::compute::recorded`): each committed training stage's
+devices from brain's account in its report, each brain server committed
+stages reached from their revision manifests, and the run's `baseline-v1`
+record (`baseline.json`). Each kind is recorded or absent with why; nothing
+is sampled (`crates/factory/tests/it/compute.rs`,
+`crates/splinter/tests/it/project_cli.rs`). Open from it: no endpoint route
+serves it (the jobs are the reader's state root's, not the run's), the
+workbench has no compute view yet, and an evaluation or rollout stage
+records the servers it reached but no device time of its own.
+
 Built: **TW-8 data layer, a supervised message mapped to its step.** The
 `sft` projection records in `supervision.jsonl`, for each supervised
 message, the trace step it renders (`supervised_steps`: the agent step whose
@@ -490,10 +504,10 @@ In order; each is usable on its own.
 - **TW-7 (rest).** Screenshots of the demo project for the manual: the
   repository has no mechanism that renders and checks images of a page, so
   one would come with it.
-- **TW-8 Read-only workbench (rest).** Compute. Acceptance: from a
-  release, reach the dataset record, the trace step, the tool call and the
-  grade it came from (a stored release lists its lineage, which names no
-  factory record yet).
+- **TW-8 Read-only workbench (rest).** Compute (its data source is built,
+  above). Acceptance: from a release, reach the dataset record, the trace
+  step, the tool call and the grade it came from (a stored release lists
+  its lineage, which names no factory record yet).
 - **TW-10 Workbench operations (rest).** The domain operations are built
   (saved views, comparison, derivatives, loop, study and probe readers,
   above); the workbench shows none of them as views or actions yet.

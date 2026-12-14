@@ -19,6 +19,7 @@ splinter --json query progress runs/vim-g1 --stage lora-r8
 splinter --json query evaluations runs/vim-g1
 splinter --json query events runs/vim-g1 --since 120
 splinter --json query compare runs/vim-g1 runs/vim-g1-rank16
+splinter --json query compute runs/vim-g1
 splinter --json query loop runs/vim-loop
 splinter --json query study studies/transfer.yaml --out runs/transfer
 splinter --json query probe runs/vim-g1-epochs
@@ -85,6 +86,15 @@ splinter --json query probe runs/vim-g1-epochs
 - `probe RUN [--seed N]`: a probe's result read again from its run and the run it forked: the one knob whose value
   differs between their recipes, whether its variable moved, and each evaluation probe against control, as
   `splinter probe` reported it.
+- `compute RUN`: where the run ran, as its records say; nothing is sampled live. `jobs`: each job of the state root
+  that ran the run's controller (`run --detach`, `resume --detach`, `project recover`), with its launcher, the
+  `workers` it asked for (`nodes`, `ranks_per_node`, `gpus_per_rank`) and every attempt's last recorded `state`,
+  exit code and the `ranks` its launch started. `stages`: each committed training stage's devices as brain accounted
+  for them (`devices`, `wall_seconds`, each phase's seconds, `device_seconds`). `servers`: each brain server a
+  committed stage reached, as it said it was then (endpoint, build, backend, device report), with the stages that
+  reached it. `baseline`: the run's `baseline-v1` record, read from `baseline.json` in the run directory, where
+  `splinter --json baseline > RUN/baseline.json` keeps the one printed for a registered experiment. Each is
+  `{ recorded: ... }`, or `{ absent: WHY }` when the run recorded nothing of the kind.
 - `events RUN [--since N] [--limit K]`: the event log from line `N`. Pass the printed `next` back as `--since` to
   follow it.
 

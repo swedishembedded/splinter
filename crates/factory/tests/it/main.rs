@@ -16,6 +16,7 @@ mod champion_release;
 mod closed_book;
 mod compare;
 mod completes;
+mod compute;
 mod concurrent_passes;
 mod corpus;
 mod corpus_terms;

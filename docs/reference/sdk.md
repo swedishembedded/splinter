@@ -45,6 +45,8 @@ and starts nothing twice. What each call returns is the durable job record
 [Querying runs](query.md). `splinter_sdk::project::snapshot` reads the project the same way: its resolved
 settings and every run with the verdict `project status` gives it. `runs` and `stages` take the reader's host
 name: a run's database is read only on its controller's host, its plain files anywhere else.
+`splinter_sdk::compute::of` reads where a run ran (`splinter query compute`): the jobs of a `Jobs` handle that ran
+its controller, beside what the run recorded itself (`query::compute::recorded`), each kind recorded or absent.
 
 `splinter_sdk::endpoint` serves those values read-only over HTTP and reads them back: `serve_run` beside a
 controller (`carry_out_served`), `Routes::project` with `serve_until` for a whole project, and `Client` (found

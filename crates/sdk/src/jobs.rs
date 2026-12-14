@@ -182,6 +182,12 @@ impl<'a> Jobs<'a> {
         self.controller().retry_ready()
     }
 
+    /// Every record the job `spec` has had, oldest first: each observation
+    /// of each of its attempts.
+    pub fn history(&self, spec: &Digest) -> Result<Vec<JobRecord>, Error> {
+        Ok(self.workspace.job_history(spec)?)
+    }
+
     /// The job `id` names: its whole digest, `b3:<hex>`, or an unambiguous
     /// prefix of the hex.
     pub fn show(&self, id: &str) -> Result<JobView, Error> {
