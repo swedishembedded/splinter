@@ -50,8 +50,10 @@ splinter --json query probe runs/vim-g1-epochs
   viewed in the run).
 - `trial RUN --stage STAGE [--arm baseline|candidate] --slot SLOT [--attempt N]`: one trial (the attempt that finished its slot, or an earlier
   one), with every attempt number kept for the slot and its trace read into steps: role, content, reasoning, tool
-  calls with their arguments and the results that answered them, timestamps, usage, and whether a step was copied
-  from another trajectory. `--page` pages the steps. A trace that does not read is reported as `trace_unreadable`.
+  calls with their arguments and the results that answered them, timestamps, usage, whether a step was copied
+  from another trajectory, and a person's `intervention` (a correction sent through the attempt's live session: its
+  `source`, `delivery` and `sent_at`) with `after_intervention`, the step id of the latest one before each step.
+  `--page` pages the steps. A trace that does not read is reported as `trace_unreadable`.
   The trace carries its `digest`, and each step its `message_id` (`DIGEST#STEP`), the same on every read: what an
   annotation of the message names it by (see [trajectory refinement](datasets.md#trajectory-refinement)).
 - `records RUN --dataset NAME [--validation]`: a dataset stage's records by page. Each record comes with the
@@ -116,8 +118,10 @@ A filter is terms separated by spaces, all of which must hold. Each term is `FIE
 | `guided` | `=` `!=` | `true` or `false` |
 | `duration` | `<` `<=` `>` `>=` `=` `!=` | seconds, or a number with `s`, `m` or `h` |
 | `tokens` | `<` `<=` `>` `>=` `=` `!=` | prompt plus completion tokens |
+| `interventions` | `<` `<=` `>` `>=` `=` `!=` | corrections a person sent through the attempt's live session |
 
-A trial whose duration or tokens were not recorded matches no comparison on them.
+A trial whose duration, tokens or interventions were not recorded matches no comparison on them
+(`interventions>0` lists the trials a person corrected while they ran).
 
 ## Saved views
 

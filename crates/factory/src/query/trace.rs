@@ -11,6 +11,10 @@
 //! and the results that answered them, when, and what it cost. Everything is
 //! the agent's and its tools' text, returned as recorded (untrusted data).
 //! Each step carries its message's stable identifier (`DIGEST#STEP`).
+//!
+//! A person's correction sent to a running attempt through its live session
+//! is an intervention: sven marks its user step `extra.sven.intervention`,
+//! and every later step is related to the latest intervention before it.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
@@ -53,6 +57,41 @@ pub struct TraceToolCall {
     pub result: Option<String>,
 }
 
+/// A person's correction sent to the running attempt through its live
+/// session, as sven recorded it on the step.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Intervention {
+    /// Where it came from (`control-socket`).
+    pub source: String,
+    /// How it reached the agent: `steer` (into the turn running) or
+    /// `message` (the next turn).
+    pub delivery: String,
+    /// When the person sent it (RFC 3339), once per message folded into
+    /// the step.
+    pub sent_at: Vec<String>,
+}
+
+impl Intervention {
+    /// The intervention `step` records, when it is one.
+    fn of(step: &atif::TraceStep) -> Option<Self> {
+        if step.source != atif::StepOrigin::User {
+            return None;
+        }
+        let mark = step.extra.as_ref()?.pointer("/sven/intervention")?;
+        let word = |key: &str| mark[key].as_str().unwrap_or_default().to_owned();
+        Some(Self {
+            source: word("source"),
+            delivery: word("delivery"),
+            sent_at: mark["sent_at"]
+                .as_array()
+                .into_iter()
+                .flatten()
+                .filter_map(|t| t.as_str().map(str::to_owned))
+                .collect(),
+        })
+    }
+}
+
 /// One step of a trace.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct TraceStep {
@@ -82,6 +121,13 @@ pub struct TraceStep {
     /// Whether it was copied from another trajectory as context (a continued
     /// attempt's kept steps), not done in this one.
     pub copied_context: bool,
+    /// The person's intervention this step is, when it is one.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub intervention: Option<Intervention>,
+    /// The step id of the latest intervention before this step: it was
+    /// done after a person's correction.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub after_intervention: Option<u64>,
 }
 
 /// A trial's trace.
@@ -185,6 +231,8 @@ fn step(
             cost_usd: m.cost_usd,
         }),
         copied_context: step.is_copied_context == Some(true),
+        intervention: Intervention::of(step),
+        after_intervention: None,
     }
 }
 
@@ -220,8 +268,18 @@ pub(super) fn read(
         .map(|c| c.tool_call_id.clone())
         .collect();
     let mut pager = Pager::new(page);
+    let mut latest_intervention = None;
     for s in &trajectory.steps {
-        pager.push_with(|| Ok(step(&digest, s, &answers, &called)))?;
+        let after = latest_intervention;
+        pager.push_with(|| {
+            Ok(TraceStep {
+                after_intervention: after,
+                ..step(&digest, s, &answers, &called)
+            })
+        })?;
+        if Intervention::of(s).is_some() {
+            latest_intervention = Some(s.step_id);
+        }
     }
     Ok(Trace {
         file,
@@ -238,4 +296,51 @@ pub(super) fn read(
         }),
         steps: pager.finish(),
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_persons_correction_through_the_session_is_an_intervention_and_the_steps_after_it_are_related_to_it(
+    ) {
+        let trajectory = serde_json::json!({
+            "schema_version": "ATIF-v1.4", "session_id": "s-1",
+            "agent": {"name": "sven", "version": "7"},
+            "steps": [
+                {"step_id": 1, "source": "user", "message": "go"},
+                {"step_id": 2, "source": "agent", "message": "waiting"},
+                {"step_id": 3, "source": "user", "message": "correction: stop",
+                 "extra": {"sven": {"origin": "human", "intervention": {
+                     "source": "control-socket", "delivery": "steer", "sent_at": ["2026-12-14T10:00:00Z"]}}}},
+                {"step_id": 4, "source": "agent", "message": "stopped"},
+                {"step_id": 5, "source": "user", "message": "typed", "extra": {"sven": {"origin": "human"}}},
+                {"step_id": 6, "source": "agent", "message": "ok"}
+            ]
+        });
+        let trace = read(
+            trajectory.to_string().as_bytes(),
+            "t.json".into(),
+            Page::default(),
+        )
+        .unwrap();
+        let steps = &trace.steps.items;
+        assert_eq!(steps[0].intervention, None);
+        assert_eq!(steps[0].after_intervention, None);
+        let mark = steps[2].intervention.as_ref().expect("an intervention");
+        assert_eq!(mark.source, "control-socket");
+        assert_eq!(mark.delivery, "steer");
+        assert_eq!(mark.sent_at, ["2026-12-14T10:00:00Z"]);
+        assert_eq!(
+            steps[3].after_intervention,
+            Some(3),
+            "the agent's answer follows it"
+        );
+        // A turn typed in a played session is a person's, not an intervention
+        // in a running autonomous attempt; what follows still follows the
+        // intervention before it.
+        assert_eq!(steps[4].intervention, None);
+        assert_eq!(steps[5].after_intervention, Some(3));
+    }
 }

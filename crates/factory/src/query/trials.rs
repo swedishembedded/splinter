@@ -21,9 +21,10 @@
 //! | `guided` | `=` `!=` | `true` or `false` |
 //! | `duration` | `<` `<=` `>` `>=` `=` `!=` | seconds, or a number with `s`, `m` or `h` |
 //! | `tokens` | `<` `<=` `>` `>=` `=` `!=` | prompt plus completion tokens |
+//! | `interventions` | `<` `<=` `>` `>=` `=` `!=` | corrections a person sent through its live session |
 //!
-//! A trial whose duration or tokens were not recorded matches no comparison
-//! on them: an unmeasured value is not 0.
+//! A trial whose duration, tokens or interventions were not recorded matches
+//! no comparison on them: an unmeasured value is not 0.
 
 use std::io::BufRead as _;
 use std::path::Path;
@@ -128,6 +129,7 @@ enum Term {
     Guided(Op, bool),
     Duration(Op, f64),
     Tokens(Op, u64),
+    Interventions(Op, u32),
 }
 
 /// A parsed trial filter (see the module's grammar); the empty filter
@@ -225,8 +227,15 @@ fn term(text: &str) -> Result<Term, FilterError> {
                 .map_err(|_| refuse("tokens is a whole number"))?;
             Ok(Term::Tokens(op, tokens))
         }
+        "interventions" => {
+            equality(&order_ops)?;
+            let count = value
+                .parse()
+                .map_err(|_| refuse("interventions is a whole number"))?;
+            Ok(Term::Interventions(op, count))
+        }
         other => Err(refuse(&format!(
-            "{other:?} is not a field (grade, status, task, model, guided, duration, tokens)"
+            "{other:?} is not a field (grade, status, task, model, guided, duration, tokens, interventions)"
         ))),
     }
 }
@@ -270,6 +279,11 @@ impl TrialFilter {
                 .and_then(|s| s.partial_cmp(wanted))
                 .is_some_and(|ordering| op.holds(ordering)),
             Term::Tokens(op, wanted) => row.tokens.is_some_and(|t| op.holds(t.cmp(wanted))),
+            Term::Interventions(op, wanted) => trial
+                .live
+                .as_ref()
+                .and_then(|live| live.interventions)
+                .is_some_and(|n| op.holds(n.cmp(wanted))),
         })
     }
 }
@@ -481,4 +495,41 @@ pub fn trial(
     steps: Page,
 ) -> Result<TrialDetail, QueryError> {
     trial_in(&attempt_view(run, stage)?, slot, attempt, steps)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn row(live: serde_json::Value) -> TrialRow {
+        let zero = format!("blake3:{}", "0".repeat(64));
+        let mut trial = serde_json::json!({
+            "schema": "splinter.trial/1",
+            "slot": {"pass": "p", "task": "t", "slot": 0},
+            "attempt": 0, "task": "t", "task_digest": zero,
+            "agent": {"name": "sven", "version": null, "invocation": zero},
+            "grade": {"status": "graded", "cause": null, "counted": true, "score": 1.0,
+                      "passed": true, "metrics": {}, "vetoes": []},
+            "native_dir": "x"
+        });
+        if !live.is_null() {
+            trial["live"] = live;
+        }
+        TrialRow::of(serde_json::from_value(trial).unwrap())
+    }
+
+    #[test]
+    fn trials_are_filtered_by_how_often_a_person_intervened_and_an_uncounted_trial_matches_no_comparison(
+    ) {
+        let corrected = row(serde_json::json!({"session_id": "s", "interventions": 2}));
+        let autonomous = row(serde_json::json!({"session_id": "s", "interventions": 0}));
+        let unknown = row(serde_json::json!({"unavailable": "no socket"}));
+        let any: TrialFilter = "interventions>0".parse().unwrap();
+        assert!(any.matches(&corrected));
+        assert!(!any.matches(&autonomous));
+        assert!(!any.matches(&unknown));
+        let none: TrialFilter = "interventions=0".parse().unwrap();
+        assert!(none.matches(&autonomous) && !none.matches(&unknown));
+        assert!("interventions~2".parse::<TrialFilter>().is_err());
+    }
 }
