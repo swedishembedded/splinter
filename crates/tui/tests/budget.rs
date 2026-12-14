@@ -24,9 +24,9 @@ use splinter_app::history::Sample;
 use splinter_app::ids::View;
 use splinter_app::input::Key;
 use splinter_app::model::{
-    Conversation, CurveSource, Evidence, Finding, Origin, Overview, Role, RunId, RunProgress,
-    RunStatus, RunSummary, Series, Severity, Stage, StageCounts, StageState, Step, TrainingCurves,
-    TrialKey, TrialRow, Verdict,
+    Conversation, CurveSource, Evidence, Finding, Origin, Overview, ReadSource, Role, RunId,
+    RunProgress, RunStatus, RunSummary, Series, Severity, Stage, StageCounts, StageState, Step,
+    TrainingCurves, TrialKey, TrialRow, Verdict,
 };
 use splinter_app::value::{Reading, Slot};
 use splinter_app::{reduce, Event, Model, State};
@@ -71,6 +71,7 @@ fn model() -> Model {
                         completed: 3,
                         ..StageCounts::default()
                     },
+                    source: Reading::Measured(ReadSource::Files),
                 })
                 .collect(),
         ),

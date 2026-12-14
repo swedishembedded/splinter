@@ -76,6 +76,40 @@ pub struct RunSummary {
     pub progress: RunProgress,
     /// Its stages by state.
     pub stages: StageCounts,
+    /// Where its state was read from.
+    pub source: Reading<ReadSource>,
+}
+
+/// Where a run's state was read from.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum ReadSource {
+    /// Its database, on its controller's host.
+    Database,
+    /// Its plain files, on another host or before any controller ran it.
+    Files,
+    /// The status endpoint its controller serves, at this address.
+    Endpoint(String),
+}
+
+impl ReadSource {
+    /// Its name: `database`, `files` or `endpoint`.
+    #[must_use]
+    pub fn name(&self) -> &'static str {
+        match self {
+            Self::Database => "database",
+            Self::Files => "files",
+            Self::Endpoint(_) => "endpoint",
+        }
+    }
+
+    /// It in words, with the endpoint's address.
+    #[must_use]
+    pub fn label(&self) -> String {
+        match self {
+            Self::Endpoint(reach) => format!("endpoint {reach}"),
+            other => other.name().to_owned(),
+        }
+    }
 }
 
 /// Where a stage is.

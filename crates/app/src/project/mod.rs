@@ -22,7 +22,7 @@ use std::cmp::Ordering;
 use crate::filter::{self, Field, FieldKind, Filter, Filterable, Unit};
 use crate::geometry;
 use crate::ids::{ColumnId, Pane, RowId};
-use crate::model::{EventRow, Model, RunId, RunSummary, Stage, TrialRow};
+use crate::model::{EventRow, Model, ReadSource, RunId, RunSummary, Stage, TrialRow};
 use crate::state::{PaneState, Sort, State};
 use crate::value::Slot;
 
@@ -68,6 +68,7 @@ pub const RUN_COLUMNS: &[Column] = &[
     col("state", "state", 10, 0),
     col("stages", "stages", 7, 1),
     col("failed", "failed", 6, 3),
+    col("from", "from", 8, 4),
 ];
 
 /// The trials table's columns.
@@ -130,6 +131,7 @@ const RUN_FIELDS: &[Field] = &[
     text("state"),
     number("failed", Unit::Count),
     number("stages", Unit::Count),
+    text("from"),
 ];
 
 const TRIAL_FIELDS: &[Field] = &[
@@ -263,6 +265,11 @@ fn sort_runs(rows: &mut [&RunSummary], sort: Sort) {
         ),
         "stages" => by(Some(a.stages.completed), Some(b.stages.completed), d),
         "failed" => by(Some(a.stages.failed), Some(b.stages.failed), d),
+        "from" => by(
+            a.source.value().map(ReadSource::name),
+            b.source.value().map(ReadSource::name),
+            d,
+        ),
         _ => Ordering::Equal,
     });
 }

@@ -188,6 +188,7 @@ pub fn run_cell(run: &RunSummary, column: &str) -> Cell {
                 Tone::Dim
             },
         ),
+        "from" => reading(&run.source, |source| source.name().to_owned()),
         _ => Cell::new("", Tone::Plain),
     }
 }
@@ -284,6 +285,7 @@ impl Filterable for RunSummary {
             "run" => Some(self.id.0.clone()),
             "recipe" => self.recipe.value().cloned(),
             "state" => Some(progress(&self.progress).text),
+            "from" => self.source.value().map(|source| source.name().to_owned()),
             _ => None,
         }
     }

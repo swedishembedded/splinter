@@ -44,8 +44,8 @@ use splinter_sdk::vocabulary::clock::parse_utc;
 use splinter_sdk::vocabulary::factory::product::TrialResult;
 
 use crate::model::{
-    DatasetSummary, EventRow, JobRow, Observation, Overview, RecordPage, RecordsAt, RunId,
-    RunProgress, RunStatus, RunSummary, RunningStage, Stage, StageCounts, StageProgress,
+    DatasetSummary, EventRow, JobRow, Observation, Overview, ReadSource, RecordPage, RecordsAt,
+    RunId, RunProgress, RunStatus, RunSummary, RunningStage, Stage, StageCounts, StageProgress,
     StageState, Step, TrainingCurves, TrialKey, TrialRecords, TrialRow,
 };
 use crate::sanitize::clean_line;
@@ -316,7 +316,7 @@ impl RunDirectories {
     fn summary(&self, id: RunId, dir: &Path) -> RunSummary {
         let recipe = recipe_name(dir).map_or(Reading::Unmeasured, Reading::Measured);
         match stage_list(dir, &self.root, &self.host) {
-            Ok((stages, manifest)) => {
+            Ok((stages, manifest, source)) => {
                 let mut counts = StageCounts {
                     total: stages.len(),
                     ..StageCounts::default()
@@ -343,13 +343,18 @@ impl RunDirectories {
                     recipe,
                     progress,
                     stages: counts,
+                    source: Reading::Measured(match source {
+                        run::ReadFrom::Database => ReadSource::Database,
+                        run::ReadFrom::Files => ReadSource::Files,
+                    }),
                 }
             }
             Err(e) => RunSummary {
                 id,
                 recipe,
-                progress: RunProgress::Unknown(e),
+                progress: RunProgress::Unknown(e.clone()),
                 stages: StageCounts::default(),
+                source: Reading::Unknown(e),
             },
         }
     }
@@ -418,7 +423,7 @@ impl ProjectSource for RunDirectories {
         if let Some(Ok(stages)) = self.endpoint_of(run).map(|r| r.stages(run)) {
             return Ok(stages);
         }
-        stage_list(&self.dir(run)?, &self.root, &self.host).map(|(stages, _)| stages)
+        stage_list(&self.dir(run)?, &self.root, &self.host).map(|(stages, ..)| stages)
     }
 
     fn trials(&self, run: &RunId, stage: &str) -> Result<Vec<TrialRow>, String> {
@@ -525,7 +530,7 @@ impl ProjectSource for RunDirectories {
                 let canonical = dir.canonicalize().ok()?;
                 s.runs.iter().find(|r| r.run == canonical)
             });
-            let stages = stage_list(&dir, &self.root, &self.host).map(|(stages, _)| stages);
+            let stages = stage_list(&dir, &self.root, &self.host).map(|(stages, ..)| stages);
             let (committed, total, running) = match &stages {
                 Ok(stages) => (
                     stages
@@ -577,7 +582,7 @@ impl ProjectSource for RunDirectories {
                 }
             }
         }
-        let (stages, _) = stage_list(&dir, &self.root, &self.host)?;
+        let (stages, ..) = stage_list(&dir, &self.root, &self.host)?;
         let observed = project::observation(run, &dir, &stages, self.seed)?;
         if let Ok(mut held) = self.observed.lock() {
             held.insert(run.clone(), (mark, observed.clone()));
@@ -587,7 +592,7 @@ impl ProjectSource for RunDirectories {
 
     fn datasets(&self, run: &RunId) -> Result<Vec<DatasetSummary>, String> {
         let dir = self.dir(run)?;
-        let (stages, _) = stage_list(&dir, &self.root, &self.host)?;
+        let (stages, ..) = stage_list(&dir, &self.root, &self.host)?;
         Ok(datasets::datasets(&dir, &stages))
     }
 
@@ -598,7 +603,7 @@ impl ProjectSource for RunDirectories {
 
     fn trial_records(&self, trial: &TrialKey) -> Result<TrialRecords, String> {
         let dir = self.dir(&trial.run)?;
-        let (stages, _) = stage_list(&dir, &self.root, &self.host)?;
+        let (stages, ..) = stage_list(&dir, &self.root, &self.host)?;
         Ok(datasets::trial_records(&dir, &stages, trial))
     }
 

@@ -24,8 +24,8 @@ use splinter_sdk::query::{
 use super::training::Follower;
 use super::{trial_row, ConversationPage};
 use crate::model::{
-    EventRow, Origin, Role, RunId, RunProgress, RunSummary, Stage, StageCounts, StageState, Step,
-    ToolCall, TrainingCurves, TrialKey, TrialRow,
+    EventRow, Origin, ReadSource, Role, RunId, RunProgress, RunSummary, Stage, StageCounts,
+    StageState, Step, ToolCall, TrainingCurves, TrialKey, TrialRow,
 };
 use crate::sanitize::{clean, clean_line};
 use crate::value::Reading;
@@ -122,6 +122,7 @@ impl EndpointRun {
                         .map_or(Reading::Unmeasured, |r| Reading::Measured(clean_line(&r))),
                     progress,
                     stages: counts,
+                    source: Reading::Measured(ReadSource::Endpoint(clean_line(self.reach()))),
                 }
             }
             Err(e) => RunSummary {
@@ -129,6 +130,7 @@ impl EndpointRun {
                 recipe: Reading::Unmeasured,
                 progress: RunProgress::Unknown(clean_line(&e)),
                 stages: StageCounts::default(),
+                source: Reading::Unknown(clean_line(&e)),
             },
         }
     }

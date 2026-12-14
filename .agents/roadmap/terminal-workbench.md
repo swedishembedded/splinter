@@ -26,8 +26,11 @@ is the reader's, and say which they read (`ReadFrom`); `project status`,
 (`crates/store/tests/it/factory_observed.rs`,
 `crates/factory/tests/it/run_reading.rs`,
 `crates/app/tests/spec/cross_host.rs`).
-Open: the workbench does not draw which of the three it read a run from
-(the readers know; the run list shows nothing); training curves read
+The workbench draws which it read a run from (`RunSummary::source`:
+database, files, or the endpoint with its address) in the runs list's
+`from` column and beside the run in the header
+(`crates/app/tests/spec/remote.rs`, `crates/tui/tests/render.rs`).
+Open: training curves read
 through an endpoint carry no checkpoints or selected step (`query
 progress` returns none); a trial's conversation read through an endpoint
 looks its slot up among its task's trials on every part, as the

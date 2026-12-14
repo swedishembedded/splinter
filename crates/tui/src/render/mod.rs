@@ -44,7 +44,7 @@ pub fn render(frame: &mut Frame<'_>, state: &State, model: &Model, hits: &mut Hi
         overlay::floor(frame, size);
         return;
     }
-    header(frame, state, size, hits);
+    header(frame, state, model, size, hits);
     let split = |id| state.split(id);
     for (pane, area) in geometry::panes(state.view(), size, split) {
         hits.pane(area, pane);
@@ -124,7 +124,13 @@ pub(crate) fn block(title: Line<'static>, focused: bool) -> Block<'static> {
         .border_style(theme::border(focused))
 }
 
-fn header(frame: &mut Frame<'_>, state: &State, size: (u16, u16), hits: &mut HitMap) {
+fn header(
+    frame: &mut Frame<'_>,
+    state: &State,
+    model: &Model,
+    size: (u16, u16),
+    hits: &mut HitMap,
+) {
     let area = geometry::header(size);
     let mut spans = vec![Span::styled(" splinter ", theme::header())];
     let mut x = " splinter ".width() as u16;
@@ -151,7 +157,17 @@ fn header(frame: &mut Frame<'_>, state: &State, size: (u16, u16), hits: &mut Hit
     let loc = &state.location;
     let mut place = Vec::new();
     if let Some(run) = &loc.run {
-        place.push(format!("run {}", run.0));
+        // Where the run's state was read from: its database, its files or
+        // its controller's endpoint.
+        let source = model
+            .runs
+            .value()
+            .and_then(|runs| runs.iter().find(|r| &r.id == run))
+            .and_then(|r| r.source.value());
+        place.push(match source {
+            Some(source) => format!("run {} (from {})", run.0, source.label()),
+            None => format!("run {}", run.0),
+        });
     }
     if let (View::Trials | View::Conversation, Some(stage)) = (loc.view, &loc.stage) {
         place.push(format!("stage {stage}"));

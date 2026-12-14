@@ -9,8 +9,8 @@ use std::time::{Duration, Instant};
 use splinter_app::ids::{Pane, RowId};
 use splinter_app::input::{Key, KeyCode, MouseAction};
 use splinter_app::model::{
-    Conversation, EventRow, Origin, Role, RunId, RunProgress, RunSummary, Stage, StageCounts,
-    StageState, Step, ToolCall, TrialKey, TrialRow,
+    Conversation, EventRow, Origin, ReadSource, Role, RunId, RunProgress, RunSummary, Stage,
+    StageCounts, StageState, Step, ToolCall, TrialKey, TrialRow,
 };
 use splinter_app::value::{Reading, Slot};
 use splinter_app::{reduce, Effect, Event, Model, State, Subscription};
@@ -79,6 +79,7 @@ pub fn summary(id: &str) -> RunSummary {
             completed: 3,
             ..StageCounts::default()
         },
+        source: Reading::Measured(ReadSource::Files),
     }
 }
 

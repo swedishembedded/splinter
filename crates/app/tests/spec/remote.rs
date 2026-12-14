@@ -74,3 +74,46 @@ fn a_run_served_from_another_host_is_read_through_its_endpoint() {
         "{stages:#?}"
     );
 }
+
+#[test]
+fn a_run_says_whether_it_was_read_from_its_database_files_or_endpoint() {
+    use splinter_app::model::ReadSource;
+    use splinter_app::value::Reading;
+    use splinter_sdk::store::factory::observed;
+
+    let dir = tempfile::tempdir().unwrap();
+    let project = demo::build(dir.path()).unwrap();
+    let run = project.root.join(demo::RUN);
+    let id = splinter_app::model::RunId(demo::RUN.to_owned());
+    let source_of = |source: &RunDirectories| {
+        source
+            .runs()
+            .unwrap()
+            .into_iter()
+            .find(|r| r.id == id)
+            .unwrap()
+            .source
+    };
+    // The demo's controller names no host; one on "controller-host" is
+    // published in its status, as a controller there publishes it.
+    let status_path = run.join("state/status.json");
+    let mut status: serde_json::Value =
+        serde_json::from_slice(&std::fs::read(&status_path).unwrap()).unwrap();
+    status["lease"]["owner"] = "controller-host:1@pid:[1]:1".into();
+    std::fs::write(&status_path, serde_json::to_vec(&status).unwrap()).unwrap();
+    assert!(observed::lease(&run).unwrap().is_some());
+
+    let here = RunDirectories::discover(&project.root).on_host("controller-host");
+    assert_eq!(source_of(&here), Reading::Measured(ReadSource::Database));
+    let elsewhere = RunDirectories::discover(&project.root).on_host("reader-host");
+    assert_eq!(source_of(&elsewhere), Reading::Measured(ReadSource::Files));
+
+    let served = serve_run(&run, "controller-host", None, Some(Bind::loopback()))
+        .unwrap()
+        .expect("asked, so served");
+    let reach = served.serving().unwrap().reach();
+    assert_eq!(
+        source_of(&elsewhere),
+        Reading::Measured(ReadSource::Endpoint(reach))
+    );
+}

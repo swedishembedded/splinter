@@ -235,6 +235,18 @@ fn the_stage_tree_shows_state_and_reuse_origin_and_a_fork_names_its_source() {
 }
 
 #[test]
+fn the_header_says_where_the_run_shown_was_read_from() {
+    let s = Screen::new(180, 30);
+    let text = s.text();
+    let header = text.lines().next().unwrap();
+    // The demo is read as a reader on no controller's host reads it.
+    assert!(
+        header.contains(&format!("run {} (from files)", demo::FORKED_RUN)),
+        "{header}"
+    );
+}
+
+#[test]
 fn the_trials_table_drops_columns_by_priority_as_the_terminal_narrows() {
     let narrow = trials_of_the_finished_run(50, 16);
     let header = narrow

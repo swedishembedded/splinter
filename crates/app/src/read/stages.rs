@@ -75,13 +75,16 @@ fn planned(dir: &Path) -> Vec<(String, String)> {
 
 /// Every stage the run knows, recorded or planned, with its origin (a run a
 /// product was forked from named as the project names it), read by a reader
-/// on the host `host`; and the manifest when the run has one.
+/// on the host `host`; the manifest when the run has one; and where its
+/// state was read from.
 pub(super) fn stage_list(
     dir: &Path,
     root: &Path,
     host: &str,
-) -> Result<(Vec<Stage>, Option<RunManifest>), String> {
-    let status = run::status(dir, host).map_err(|e| e.to_string())?;
+) -> Result<(Vec<Stage>, Option<RunManifest>, run::ReadFrom), String> {
+    let reading = run::read_run(dir, host, splinter_sdk::vocabulary::clock::unix_now())
+        .map_err(|e| e.to_string())?;
+    let (status, source) = (reading.stages, reading.source);
     let manifest = manifest(dir);
     let forked: Option<ForkOrigin> = std::fs::read(dir.join(FORK_FILE))
         .ok()
@@ -183,5 +186,5 @@ pub(super) fn stage_list(
             .unwrap_or(plan.len())
     };
     stages.sort_by(|a, b| (rank(&a.key), &a.key).cmp(&(rank(&b.key), &b.key)));
-    Ok((stages, manifest))
+    Ok((stages, manifest, source))
 }

@@ -56,6 +56,18 @@ keeps its selection, scroll, sort and filter for what it shows, so going
 back finds it as it was left. `?` lists every key; the list and the hints on
 the status bar come from the same table the keys are read through.
 
+## Where a run is read from
+
+A run whose controller runs on this host is read from its database; one
+whose controller runs on another host (a cluster job watched from a login
+node over a shared file system) from its plain files, or through the
+[status endpoint](../reference/endpoint.md) its controller serves when the
+run records one, over TLS verified against the authority the run publishes
+when it is served beyond loopback. The runs list's `from` column says which
+(`database`, `files`, `endpoint`), and the header names it beside the run
+shown, with the endpoint's address: `run runs/vim (from endpoint
+n442:7480)`. An endpoint that stops answering is read from the files again.
+
 ## Overview and findings
 
 The overview reads the project's status as `splinter project status` does,
