@@ -83,6 +83,20 @@ read as unknown; add it again with the flag, which stores it under its new
 terms. Documents, repositories and commands are unchanged: they state terms
 with `source add --usage-policy`.
 
+### One state root per tenant
+
+One experience database holds no owner key on its records, so tenant
+separation is a property of the state root. `splinter tenancy tenant
+OWNER-REF` makes a root one tenant's: `session add`, `absorb` and
+`experiences ingest-sessions` then take in only sessions whose usage record
+names that `owner_ref`, and refuse the others with the reason. `splinter
+tenancy shared` makes it the shared root, which takes in only sessions whose
+record allows `scope: shared`. A session with no record names no owner and has
+no scope, so neither root takes it. The rule is set once and cannot be
+changed, since data taken in under another rule would sit in a root that does
+not admit it; a root with no rule takes in anything. `splinter tenancy show`
+prints it.
+
 ### Taking a grant or a session back
 
 ```bash

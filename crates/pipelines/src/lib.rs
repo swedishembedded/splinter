@@ -122,6 +122,7 @@ pub mod sources;
 pub mod state;
 pub mod status;
 pub mod tasks;
+pub mod tenancy;
 pub mod timeline;
 pub mod train;
 pub mod variants;

@@ -226,6 +226,10 @@ pub enum Command {
     /// dataset built afterwards contains it.
     #[command(subcommand)]
     Withdraw(WithdrawCommand),
+    /// Whose data this state root takes in: one tenant's, or only what may be
+    /// shared. Every intake of sessions checks it.
+    #[command(subcommand)]
+    Tenancy(TenancyCommand),
     /// What a person taught in sessions: claims proposed by a model, ruled
     /// on by code, and the ledger of the rulings.
     #[command(subcommand)]
@@ -699,6 +703,7 @@ pub mod reference;
 mod review;
 mod state;
 mod tasks;
+mod tenancy;
 mod train;
 pub mod trajectories;
 mod withdraw;
@@ -742,6 +747,7 @@ pub use reference::CliReferenceArgs;
 pub use review::{CritiqueArgs, VerifyArgs};
 pub use state::{RunsCommand, StateCommand};
 pub use tasks::TasksCommand;
+pub use tenancy::TenancyCommand;
 use train::positive_count;
 pub use withdraw::WithdrawCommand;
 

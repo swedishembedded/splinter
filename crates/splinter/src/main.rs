@@ -74,6 +74,7 @@ mod stage_output;
 mod state_output;
 mod tasks_output;
 mod tasks_session;
+mod tenancy_session;
 mod train_output;
 mod trajectories_session;
 mod tui_session;

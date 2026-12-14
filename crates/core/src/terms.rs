@@ -298,6 +298,52 @@ impl Terms {
     }
 }
 
+/// Which data a state root takes in: the rule that keeps one tenant's data
+/// out of another's state and out of the shared one.
+///
+/// A tenant's root admits only data whose consent names that tenant as its
+/// owner; the shared root admits only data whose consent allows the result to
+/// be shared. Data under no consent (a licence, or sessions nobody stated)
+/// is admitted by neither: its owner and scope are unknown.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(tag = "root", rename_all = "snake_case")]
+pub enum Admission {
+    /// Anything: a root of one person's own work. The default.
+    Any,
+    /// Only data owned by `owner_ref`.
+    Tenant {
+        /// The owner's opaque reference ([`Consent::owner_ref`]).
+        owner_ref: String,
+    },
+    /// Only data whose consent has scope [`Scope::Shared`].
+    Shared,
+}
+
+impl Admission {
+    /// `Ok` when data under `terms` may be taken into a root with this rule,
+    /// else why not.
+    pub fn admits(&self, terms: &Terms) -> Result<(), String> {
+        let consent = terms.consent.as_ref();
+        match self {
+            Self::Any => Ok(()),
+            Self::Tenant { owner_ref } => match consent.and_then(|c| c.owner_ref.as_deref()) {
+                Some(owner) if owner == owner_ref => Ok(()),
+                Some(owner) => Err(format!(
+                    "this state root takes in data of tenant {owner_ref} only; this is tenant {owner}'s"
+                )),
+                None => Err(format!(
+                    "this state root takes in data of tenant {owner_ref} only; this names no owner"
+                )),
+            },
+            Self::Shared => match consent {
+                Some(c) if c.scope == Scope::Shared => Ok(()),
+                Some(_) => Err("this state root takes in shareable data only; this is for its owner's model alone".into()),
+                None => Err("this state root takes in shareable data only; this states no consent".into()),
+            },
+        }
+    }
+}
+
 /// Why a model may not be trained on data under `terms` at `now` (a UTC
 /// instant in the form of [`crate::clock::utc_now`]); `None` when it may.
 ///
@@ -533,5 +579,39 @@ mod tests {
         assert!(training_refusal(Some(&lapsed), now)
             .unwrap()
             .contains("expired"));
+    }
+
+    #[test]
+    fn a_root_admits_only_what_its_rule_names() {
+        let owned = |owner: &str, scope| Terms {
+            consent: Some(Consent {
+                grant_ref: Some("g".into()),
+                owner_ref: Some(owner.into()),
+                scope,
+                expires_at: None,
+            }),
+            ..UsagePolicy::Redistributable.terms("grant")
+        };
+        let licence = UsagePolicy::Redistributable.terms("open");
+        let a_shared = owned("tenant-a", Scope::Shared);
+        let a_own = owned("tenant-a", Scope::TenantOnly);
+        let tenant_a = Admission::Tenant {
+            owner_ref: "tenant-a".into(),
+        };
+        assert!(tenant_a.admits(&a_own).is_ok() && tenant_a.admits(&a_shared).is_ok());
+        assert!(tenant_a
+            .admits(&owned("tenant-b", Scope::Shared))
+            .unwrap_err()
+            .contains("tenant-b"));
+        assert!(
+            tenant_a.admits(&licence).is_err(),
+            "no consent names no owner"
+        );
+
+        assert!(Admission::Shared.admits(&a_shared).is_ok());
+        assert!(Admission::Shared.admits(&a_own).is_err());
+        assert!(Admission::Shared.admits(&licence).is_err());
+        assert!(Admission::Any.admits(&licence).is_ok());
+        assert!(Admission::Any.admits(&a_own).is_ok());
     }
 }

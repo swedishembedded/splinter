@@ -212,6 +212,10 @@ Every command takes these.
   - [splinter withdraw session](#splinter-withdraw-session) - Withdraw one session file, named by its path or, when the file is gone, by the sha256:
   - [splinter withdraw source](#splinter-withdraw-source) - Withdraw one stored source (a document, a repository, a command's capture or a session)
   - [splinter withdraw list](#splinter-withdraw-list) - List every withdrawal on record
+- [splinter tenancy](#splinter-tenancy) - Whose data this state root takes in
+  - [splinter tenancy show](#splinter-tenancy-show) - Show the rule this state root takes data in under
+  - [splinter tenancy tenant](#splinter-tenancy-tenant) - Make this state root one tenant's
+  - [splinter tenancy shared](#splinter-tenancy-shared) - Make this state root the shared one
 - [splinter claims](#splinter-claims) - What a person taught in sessions
   - [splinter claims extract](#splinter-claims-extract) - Have a model propose the claims each stored session teaches
   - [splinter claims gate](#splinter-claims-gate) - Rule on a claim set
@@ -388,6 +392,7 @@ Subcommands:
 - [`improve`](#splinter-improve) - Choose how to improve an agent on a target capability from what each way was measured to do, net of what it costs
 - [`session`](#splinter-session) - Take in recorded agent sessions
 - [`withdraw`](#splinter-withdraw) - Take back what was taken in
+- [`tenancy`](#splinter-tenancy) - Whose data this state root takes in
 - [`claims`](#splinter-claims) - What a person taught in sessions
 - [`tasks`](#splinter-tasks) - Generate and inspect task sets
 - [`verify`](#splinter-verify) - Check a factory run
@@ -2397,6 +2402,48 @@ List every withdrawal on record
 
 ```text
 splinter withdraw list [OPTIONS]
+```
+
+### splinter tenancy
+
+Whose data this state root takes in: one tenant's, or only what may be shared. Every intake of sessions checks it
+
+```text
+splinter tenancy [OPTIONS] <COMMAND>
+```
+
+Subcommands:
+
+- [`show`](#splinter-tenancy-show) - Show the rule this state root takes data in under
+- [`tenant`](#splinter-tenancy-tenant) - Make this state root one tenant's
+- [`shared`](#splinter-tenancy-shared) - Make this state root the shared one
+
+#### splinter tenancy show
+
+Show the rule this state root takes data in under
+
+```text
+splinter tenancy show [OPTIONS]
+```
+
+#### splinter tenancy tenant
+
+Make this state root one tenant's: it takes in only data whose consent names that tenant as its owner. Set once; it cannot be changed
+
+```text
+splinter tenancy tenant [OPTIONS] <OWNER-REF>
+```
+
+Arguments:
+
+- `<OWNER-REF>` (required): The tenant's opaque reference, as the usage records name it.
+
+#### splinter tenancy shared
+
+Make this state root the shared one: it takes in only data whose consent allows the result to be shared. Set once; it cannot be changed
+
+```text
+splinter tenancy shared [OPTIONS]
 ```
 
 ### splinter claims

@@ -363,6 +363,9 @@ impl Session {
                 return absorb_session::consolidate(ctx, self.splinter.trainer(), format, *args);
             }
             Command::Session(command) => return absorb_session::session(ctx, format, command),
+            Command::Tenancy(command) => {
+                return crate::tenancy_session::tenancy(ctx, format, command)
+            }
             Command::Withdraw(command) => {
                 return crate::withdraw_session::withdraw(ctx, format, command)
             }

@@ -124,6 +124,7 @@ pub fn ingest_observed_sessions(
         labels: BTreeMap::new(),
         refused: Vec::new(),
     };
+    let admission = crate::tenancy::admission(ctx)?;
     let mut members: BTreeMap<String, Vec<_>> = BTreeMap::new();
     for file in session_files(paths, &mut report.refused) {
         let bytes = match read_capped(&file, intake.max_bytes) {
@@ -153,6 +154,10 @@ pub fn ingest_observed_sessions(
                 continue;
             }
         };
+        if let Err(why) = admission.admits(&terms) {
+            report.refused.push(ObservedRefused { file, reason: why });
+            continue;
+        }
         let session = read.trajectory;
         report.sessions += 1;
         let side_name = side_name(side(

@@ -383,3 +383,109 @@ fn a_dataset_of_sessions_nobody_stated_terms_for_is_refused_for_training_and_all
         "stated by the operator, it trains"
     );
 }
+
+fn owned(id: &str, owner: &str, scope: &str) -> Value {
+    let mut value = customer(id, &format!("g-{id}"), &format!("Task of {id}"));
+    value["extra"]["sven"]["usage"]["owner_ref"] = json!(owner);
+    value["extra"]["sven"]["usage"]["scope"] = json!(scope);
+    value
+}
+
+#[test]
+fn a_tenants_root_takes_in_only_its_tenants_data_and_the_shared_root_only_what_may_be_shared() {
+    use splinter_core::terms::Admission;
+    use splinter_pipelines::sessions::{intake as take, IntakeRequest, DEFAULT_MAX_SESSION_BYTES};
+    use splinter_pipelines::tenancy::{admission, set_admission};
+
+    let (scratch, ctx) = context("observed-tenancy");
+    let dir = scratch.0.join("sessions");
+    write(
+        &dir,
+        "a-own.atif.json",
+        &owned("a-own", "tenant-a", "tenant_only"),
+    );
+    write(
+        &dir,
+        "a-shared.atif.json",
+        &owned("a-shared", "tenant-a", "shared"),
+    );
+    write(
+        &dir,
+        "b-shared.atif.json",
+        &owned("b-shared", "tenant-b", "shared"),
+    );
+    write(
+        &dir,
+        "nobody.atif.json",
+        &session(
+            "nobody",
+            "/work/x",
+            "2026-11-03T10:00:00Z",
+            vec![
+                person(1, "Anything"),
+                json!({"step_id": 2, "source": "agent", "message": "Done."}),
+            ],
+        ),
+    );
+    let paths = [dir.clone()];
+    let taken = |ctx: &Context| {
+        let report = take(
+            ctx,
+            &IntakeRequest {
+                paths: &paths,
+                max_bytes: DEFAULT_MAX_SESSION_BYTES,
+                redact: false,
+                usage_policy: None,
+            },
+        )
+        .unwrap();
+        let mut names: Vec<String> = report
+            .sessions
+            .iter()
+            .map(|s| s.path.rsplit('/').next().unwrap().to_string())
+            .collect();
+        names.sort();
+        (names, report.refused)
+    };
+
+    // A root nobody ruled on takes in everything.
+    assert_eq!(admission(&ctx).unwrap(), Admission::Any);
+    let (all, _) = taken(&ctx);
+    assert_eq!(all.len(), 4);
+
+    let (_scratch, tenant) = context("observed-tenancy-a");
+    set_admission(
+        &tenant,
+        &Admission::Tenant {
+            owner_ref: "tenant-a".into(),
+        },
+    )
+    .unwrap();
+    let (own, refused) = taken(&tenant);
+    assert_eq!(own, ["a-own.atif.json", "a-shared.atif.json"]);
+    assert_eq!(refused.len(), 2);
+    assert!(
+        refused.iter().any(|r| r.reason.contains("tenant-b")),
+        "{refused:?}"
+    );
+    assert!(
+        set_admission(&tenant, &Admission::Shared).is_err(),
+        "a root's rule is fixed once set"
+    );
+    assert!(set_admission(
+        &tenant,
+        &Admission::Tenant {
+            owner_ref: "tenant-a".into()
+        }
+    )
+    .is_ok());
+
+    let (_scratch, shared) = context("observed-tenancy-shared");
+    set_admission(&shared, &Admission::Shared).unwrap();
+    let (open, _) = taken(&shared);
+    assert_eq!(open, ["a-shared.atif.json", "b-shared.atif.json"]);
+    // The observed-experience intake holds the same rule.
+    let report = ingest_observed_sessions(&shared, &[dir], &intake(None)).unwrap();
+    assert_eq!(report.sessions, 2);
+    assert_eq!(report.refused.len(), 2);
+}

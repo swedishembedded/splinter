@@ -96,6 +96,7 @@ pub fn intake(
     request: &IntakeRequest<'_>,
 ) -> Result<SessionsIntake, OrchestratorError> {
     let files = session_files(request.paths)?;
+    let admission = crate::tenancy::admission(ctx)?;
     let store = ctx.sources();
     let mut report = SessionsIntake {
         sessions: Vec::new(),
@@ -120,6 +121,18 @@ pub fn intake(
                 continue;
             }
         };
+        if let Some(why) = captured
+            .source()
+            .terms
+            .as_ref()
+            .and_then(|terms| admission.admits(terms).err())
+        {
+            report.refused.push(SessionRefused {
+                path: file.display().to_string(),
+                reason: why,
+            });
+            continue;
+        }
         let id = captured.source().id.clone();
         let new = !store.contains(&id)?;
         store.put_source(&captured)?;

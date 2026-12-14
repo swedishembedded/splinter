@@ -47,6 +47,12 @@ Built:
   and does the same. A withdrawal removes nothing already built: earlier
   datasets and models keep what they hold.
 
+- **Tenant separation.** `splinter tenancy tenant OWNER-REF|shared` stores the
+  rule a state root takes data in under (`splinter_core::consent::Admission`,
+  a pointer in the root); `session add`, `absorb` and `experiences
+  ingest-sessions` check it for every session and refuse one the root does not
+  admit. It is set once. A root with no rule admits anything.
+
 Decisions taken here:
 
 - The record's field values follow the shape agreed for the session trace
@@ -68,6 +74,7 @@ Decisions taken here:
   the sources it names (`DatasetProduct.sources` for `dataset.sessions`); the
   index from a grant to the datasets, candidates and releases made from it
   (SPL-008, and deletion lineage) is not built.
-- Tenant separation at intake and the remaining work of the commercial
-  programme (redaction for customer-marked records, outcome and feedback
-  intake, deletion lineage and retrain-from-base) are not started.
+- `dataset.sessions` reads session files and has no state root, so it does not
+  check the root's rule.
+- Not started: redaction for customer-marked records, outcome and feedback
+  intake, deletion lineage and retrain-from-base.
