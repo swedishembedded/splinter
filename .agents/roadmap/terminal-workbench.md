@@ -164,6 +164,26 @@ and the project's pinned state root survives the home directory
 (`crates/splinter/tests/it/project_recovery.rs`). A scheduler accepting a job
 before its id is recorded is covered by TW-3.
 
+Built: **a disk that fills inside a commit.** Every write that takes space
+(a blob's bytes, a written-then-renamed file, a view copy, the run state's
+commit, event line and status file) passes `splinter_store::faults::space`;
+`injection::fill_disk` (`fill_disk_process` for a controller) fails that
+write and every later one with `ENOSPC` until freed, and a run-state commit
+as SQLite's `SQLITE_FULL`, its transaction rolled back. The commit is
+injected at the call: rusqlite offers no VFS hook short of registering an
+unsafe one. At each write of a publish the committed products stay valid,
+the failed one is not committed and leaves no temporary blob, and the
+publish completes once space returns (`crates/store/tests/it/disk_full.rs`);
+at each write of a controller's run it stops with the full disk named, the
+run verifies, the run state is never ahead of the products, and a resume
+repeats no committed stage (`crates/factory/tests/it/crash_points.rs`).
+Fixed on the way: an attempt's success and its slot's trial were two
+commits (`RunState::succeed_attempt`), and a trial reached the arm's attempt
+log after the run state recorded it, so a stop between lost it (now written
+first, atomically). Left for a mounted small file system: SQLite's own
+handling of a short write inside its WAL, and a write that fills the disk
+partway rather than before its first byte.
+
 Decisions made while building TW-1:
 
 - A sixth verdict, `cancelled`: a run a person stopped (`splinter cancel`,
@@ -539,13 +559,6 @@ system with its local and Slurm launchers (`splinter-sandbox::job`),
 
 ## Needs a GPU run or hardware
 
-- **A disk that fills inside a commit.** The fault suite fills the disk at
-  the run state's event line only. SQLite's own commit and the product
-  store's blob writes take the file system as it is, so a full disk there
-  needs a small file system mounted for the run, which needs a privilege
-  (mounting) the test suite does not have. Acceptance: a controller whose
-  database commit or blob write fails for space stops with the error named
-  and resumes once space is freed, repeating no committed stage.
 - The TW-2 matrix on a real Slurm cluster (allocation expiry, a node lost
   mid-training) and in a container restarted on a persistent volume.
 - A long training run watched, left and reattached from another host
