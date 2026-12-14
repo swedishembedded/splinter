@@ -247,6 +247,10 @@ impl Session {
             Ok(done) => return done,
             Err(other) => *other,
         };
+        let command = match crate::authoring_session::route(ctx.config(), format, command) {
+            Ok(done) => return done,
+            Err(other) => *other,
+        };
         let command =
             match crate::factory_session::route(&self.splinter, ctx.config(), format, command) {
                 Ok(done) => return done,

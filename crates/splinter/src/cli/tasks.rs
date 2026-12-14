@@ -6,8 +6,9 @@
 // expertise in task generation and command-line design, you can procure our
 // services by sending an email to info@swedishembedded.com.
 
-//! `tasks ...`: generate task sets from sources or a repository's history,
-//! vary, combine, pick, list and show them.
+//! `tasks ...`: write a project's own tasks; generate task sets from
+//! sources or a repository's history, vary, combine, pick, list and show
+//! them.
 
 use std::path::PathBuf;
 
@@ -19,12 +20,20 @@ use splinter_sdk::seed::Seed;
 use splinter_sdk::variants::DEFAULT_VARIANTS_PER_TASK;
 use splinter_sdk::vocabulary::model_ref::ModelRef;
 
+use super::authoring::NewTaskArgs;
 use super::harbor::HarborCommand;
 use super::{fraction, model_ref, positive_count};
 
 /// `tasks ...`.
 #[derive(Debug, Subcommand)]
 pub enum TasksCommand {
+    /// Write a new task of the project, without a recipe: one
+    /// `splinter.task/v1` file in its collection (from the flags, or a whole
+    /// file given with --spec), checked to compile into the Harbor task a
+    /// worker runs. Writes over no task. Its revision (the digest a run
+    /// pins) and the collection's new snapshot are recorded in the
+    /// project's records/.
+    New(Box<NewTaskArgs>),
     /// Read tasks from a repository's history: a commit that changes source
     /// and tests together is a task when its parent tree fails the commit's
     /// own tests and the commit's tree passes them. Formatting-only,

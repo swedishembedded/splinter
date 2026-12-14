@@ -12,6 +12,10 @@ What is versioned: the `splinter` command line and its machine configuration fil
 
 ## [Unreleased]
 
+### Added (tasks written without a recipe)
+- `splinter tasks new ID` writes a project task as one `splinter.task/v1` file in a collection, from flags (instruction, family, environment, workspace files, expected files or a verify command with its files, a reference solution, tools, time limits) or a whole `--spec FILE`, checked to compile first and never over a task. Its revision (the digest a run's lock pins) and the collection's new content-addressed snapshot are appended to `records/task-revisions.jsonl` and `records/collection-snapshots.jsonl`; a revision made through `splinter_sdk::authoring` names the one it replaced.
+- A task manifest takes `tools:`, MCP servers offered at that task beside its environment's.
+
 ### Added (the project's configuration in the workbench)
 - `p` (or `:config`) opens the project's `splinter.yaml` as a form beside its YAML: each setting a field, the document typed directly with undo, every edit checked and every problem shown at once, the resolved run roots, state root and default bindings shown once it is valid, and the file saved whole or not at all. A read-only session shows it and saves nothing.
 - `splinter_sdk::project::problems` lists every problem of a project file at once, each naming its setting, and `Project::save` writes a valid one atomically; `Project::parse` refuses a file with the same problems.

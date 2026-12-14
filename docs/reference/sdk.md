@@ -52,6 +52,16 @@ its controller, beside what the run recorded itself (`query::compute::recorded`)
 `splinter_sdk::report` renders a comparison of runs, a loop's generations, a study's arms, a probe and a run's
 compute as the text `splinter query` prints for them; the workbench shows the same text.
 
+## A project's own tasks
+
+`splinter_sdk::project::init` writes an empty project (`splinter init DIR`). `splinter_sdk::authoring` writes, revises and
+records a project's tasks without a recipe, as `splinter tasks new` does: a `TaskDraft` (a task as a form gives it, its
+files named on the host) becomes a `TaskManifest`, `create_task` writes it into a collection and never over a task,
+`revise_task` replaces a manifest, `record_revision` records a task changed in its files, and `locate` reads a task
+reference (`ID` or `COLLECTION:ID`). Each returns the task's `Revision` (the digest a run's lock pins, with the one it
+replaced) and the collection's `Snapshot`; `revisions` and `snapshots` read the project's records back. See
+[Tasks](tasks.md#project-tasks).
+
 `splinter_sdk::endpoint` serves those values read-only over HTTP and reads them back: `serve_run` beside a
 controller (`carry_out_served`), `Routes::project` with `serve_until` for a whole project, and `Client` (found
 through a run's record by `Client::of_run`, verifying TLS against the authority the run publishes) for a reader;

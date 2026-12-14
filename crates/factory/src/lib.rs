@@ -13,6 +13,9 @@
 //! * [`connections`], [`environment`], [`collection`], [`eval_plan`] - the
 //!   files a recipe refers to: how models are reached, where agents run,
 //!   which tasks, and how candidates are judged.
+//! * [`authoring`] - tasks written without a recipe, their revisions and
+//!   the collection snapshots each change makes, kept in the project's
+//!   append-only [`project_records`].
 //! * [`machine_config`] - the one file of this machine's settings:
 //!   connections and operator grants, edited by `splinter config`.
 //! * [`resolve`] - a recipe with every file it names read, checked and
@@ -41,6 +44,7 @@
 pub mod agent_config;
 pub mod agent_op;
 mod anchor_sizing;
+pub mod authoring;
 pub mod backend;
 pub mod binding_form;
 pub mod bindings;
@@ -79,6 +83,7 @@ pub mod ops;
 pub mod plan;
 pub mod practice_forward;
 pub mod practice_ops;
+pub mod project_records;
 pub mod query;
 pub mod recipe;
 pub mod registry;

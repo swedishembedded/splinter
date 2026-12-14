@@ -19,6 +19,34 @@ A task's id is its path below the root (`train/001-first`), its split the first 
 digest of the Harbor task it is: the digest a run's lock pins, so a changed task is a new revision. An empty project
 (`splinter init DIR`) has one collection, `collections/tasks.yaml` over `tasks/`.
 
+### Writing a task
+
+`tasks new ID` writes a new task as one `splinter.task/v1` file, `ROOT/ID.yaml` of the collection `--collection`
+names (default `collections/tasks.yaml`), and writes over no task: an id that is a manifest or a folder already is
+refused, and nothing is written. The task is given by flags, or whole by `--spec FILE` (a `splinter.task/v1` file):
+
+```bash
+splinter tasks new train/001-hello --instruction "Write hello into hello.txt." --family files --verify 'grep -qx hello /app/hello.txt && echo 1 > /logs/verifier/reward.txt || echo 0 > /logs/verifier/reward.txt' --solution solve.sh
+splinter tasks new eval/001-keep --spec keep.yaml
+```
+
+`--instruction` is what the agent is asked; `--environment FILE` the environment it runs in (default
+`environments/default.yaml`: its image, and its tools); `--file PATH=HOST_FILE` a file of the workspace it starts in;
+the verifier is either `--expect PATH=HOST_FILE` (the workspace must then hold exactly those files, byte for byte) or
+`--verify COMMAND` (a shell command run after the agent from the verifier's directory, which `--verify-file` fills,
+writing the reward to `/logs/verifier/reward.txt`); `--solution HOST_FILE` is a reference solution, a shell script run
+in the workspace; `--tool NAME=COMMAND ARG...` offers an MCP server at this task beside the environment's;
+`--agent-timeout` and `--verifier-timeout` are the time limits in seconds; `--family` and `--name` group and name it.
+Files are text. The task must compile into the Harbor task a worker runs before it is written.
+
+Each task written is recorded in the project's `records/`: its revision in `records/task-revisions.jsonl`
+(`splinter.task-revision/v1`: collection, task, revision, the revision it replaced) and the collection's new snapshot
+in `records/collection-snapshots.jsonl` (`splinter.collection-snapshot/v1`), whose pinned tasks are kept under
+`records/collections/HEX.json` by their digest. Records are only appended, and a snapshot is never rewritten, so a
+task added or changed leaves every earlier snapshot, and every run that pinned tasks from one, as it was. A task
+changed through the SDK (`splinter_sdk::authoring::revise_task`, or `record_revision` for a task changed in its
+files) is recorded with the revision it replaced.
+
 ## Task kinds
 
 

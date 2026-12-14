@@ -131,6 +131,29 @@ impl LoadedCollection {
 /// # Errors
 /// The file or a task is unreadable, or the collection is empty.
 pub fn load(repository: &Path, relative: &str) -> Result<LoadedCollection, LoadError> {
+    let file = read_file(repository, relative)?;
+    let root = repository.join(&file.root);
+    if !root.is_dir() {
+        let hint = match &file.generate {
+            Some(_) => format!("; `splinter generate {relative}` writes it"),
+            None => String::new(),
+        };
+        return Err(RecipeError(vec![format!(
+            "{relative}: its root {} does not exist{hint}",
+            file.root
+        )])
+        .into());
+    }
+    scan(repository, &root, file.name, &file.include)
+}
+
+/// The collection file at `relative` under the repository `repository`,
+/// read and checked (its schema, a plain relative root), its tasks not
+/// read.
+///
+/// # Errors
+/// The file is unreadable or not a collection file.
+pub fn read_file(repository: &Path, relative: &str) -> Result<CollectionFile, LoadError> {
     let path = repository.join(relative);
     let text = std::fs::read_to_string(&path).map_err(|e| LoadError::Task {
         path: path.clone(),
@@ -152,19 +175,7 @@ pub fn load(repository: &Path, relative: &str) -> Result<LoadedCollection, LoadE
         )])
         .into());
     }
-    let root = repository.join(&file.root);
-    if !root.is_dir() {
-        let hint = match &file.generate {
-            Some(_) => format!("; `splinter generate {relative}` writes it"),
-            None => String::new(),
-        };
-        return Err(RecipeError(vec![format!(
-            "{relative}: its root {} does not exist{hint}",
-            file.root
-        )])
-        .into());
-    }
-    scan(repository, &root, file.name, &file.include)
+    Ok(file)
 }
 
 /// The tasks below `root` (every directory holding a `task.toml`, and every

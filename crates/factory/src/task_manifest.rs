@@ -17,6 +17,8 @@
 //! expected:
 //!   files: { names.txt: "Alice\nBob\n" }
 //! family: deduplication
+//! tools:                     # beside the environment's
+//!   - { name: lookup, command: python3, args: [/usr/local/lib/lookup.py] }
 //! ```
 //!
 //! A collection's root may hold manifests (`*.yaml` files naming this
@@ -24,7 +26,7 @@
 //! without `.yaml`, its split the first segment. Pinning compiles it into the
 //! Harbor task every worker runs, so a task's digest is the digest of what
 //! runs: `instruction.md`; `task.toml` (name, family and metadata, limits, the
-//! environment's tools as MCP servers); `environment/` (the environment's
+//! environment's tools and the task's own as MCP servers); `environment/` (the environment's
 //! Dockerfile with the initial files copied to its workspace, the files its
 //! build context lists, and `workspace/`); `tests/` (the verifier); and
 //! `solution/solve.sh` when a reference solution is given.
@@ -39,10 +41,10 @@
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
-use crate::environment::Environment;
+use crate::environment::{Environment, Tool};
 
 /// The schema every task manifest names.
 pub const TASK_SCHEMA: &str = "splinter.task/v1";
@@ -51,43 +53,70 @@ pub const TASK_SCHEMA: &str = "splinter.task/v1";
 const MAX_MANIFEST_BYTES: u64 = 4 * 1024 * 1024;
 
 /// A task manifest as written.
-#[derive(Clone, Debug, Deserialize)]
+#[derive(Clone, Debug, Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
 pub struct TaskManifest {
     /// Always [`TASK_SCHEMA`].
     pub schema: String,
     /// The task's name; its id when not given.
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub name: Option<String>,
     /// The environment file it runs in, relative to the task repository.
     pub environment: String,
     /// What the agent is asked, as it is shown.
     pub instruction: String,
     /// The workspace the agent starts in.
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "Files::is_empty")]
     pub initial: Files,
     /// The workspace a solution leaves, for the files verifier.
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub expected: Option<Files>,
     /// How the result is verified; the files verifier when not given.
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub verify: Option<Verify>,
     /// A reference solution, a shell script run in the workspace.
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub solution: Option<Solution>,
     /// The family it is grouped and split by.
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub family: Option<String>,
+    /// Tools the agent is offered at this task beside its environment's:
+    /// MCP servers over stdio, started from the image.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub tools: Vec<Tool>,
     /// Further metadata, kept in `task.toml` (any value but null).
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub metadata: BTreeMap<String, Value>,
     /// How long the agent and the verifier may take.
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "Limits::is_default")]
     pub limits: Limits,
 }
 
+impl TaskManifest {
+    /// A task asking `instruction` in the environment file `environment`,
+    /// with nothing else stated: every other field is its default, and a
+    /// verifier (`expected` or `verify`) is still to be given.
+    #[must_use]
+    pub fn new(environment: impl Into<String>, instruction: impl Into<String>) -> Self {
+        Self {
+            schema: TASK_SCHEMA.into(),
+            name: None,
+            environment: environment.into(),
+            instruction: instruction.into(),
+            initial: Files::default(),
+            expected: None,
+            verify: None,
+            solution: None,
+            family: None,
+            tools: Vec::new(),
+            metadata: BTreeMap::new(),
+            limits: Limits::default(),
+        }
+    }
+}
+
 /// Files by their path in the workspace.
-#[derive(Clone, Debug, Default, Deserialize)]
+#[derive(Clone, Debug, Default, Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
 pub struct Files {
     /// Each file's text, by its path relative to the workspace.
@@ -95,35 +124,43 @@ pub struct Files {
     pub files: BTreeMap<String, String>,
 }
 
+impl Files {
+    /// Whether it names no file.
+    #[must_use]
+    pub fn is_empty(&self) -> bool {
+        self.files.is_empty()
+    }
+}
+
 /// How a task's result is verified: exactly one of `files` and `command`.
-#[derive(Clone, Debug, Deserialize)]
+#[derive(Clone, Debug, Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
 pub struct Verify {
     /// The workspace must hold the expected files, compared so.
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub files: Option<FilesComparison>,
     /// A command, run from the verifier's directory, writes the reward.
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub command: Option<CommandVerifier>,
 }
 
 /// A verifier that is a command of the task's own.
-#[derive(Clone, Debug, Deserialize)]
+#[derive(Clone, Debug, Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
 pub struct CommandVerifier {
     /// The shell command.
     pub run: String,
     /// A directory, relative to the manifest, copied into `tests/`.
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub directory: Option<String>,
     /// Files written into `tests/`, by path: a program that writes tasks
     /// keeps a task's check in its one file.
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub files: BTreeMap<String, String>,
 }
 
 /// How the files verifier compares.
-#[derive(Clone, Copy, Debug, Deserialize, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Deserialize, Serialize, PartialEq, Eq)]
 #[serde(rename_all = "snake_case")]
 pub enum FilesComparison {
     /// Byte for byte, every file, no more and no fewer.
@@ -131,7 +168,7 @@ pub enum FilesComparison {
 }
 
 /// A reference solution.
-#[derive(Clone, Debug, Deserialize)]
+#[derive(Clone, Debug, Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
 pub struct Solution {
     /// The shell commands, run in the workspace; a script that begins with
@@ -140,7 +177,7 @@ pub struct Solution {
 }
 
 /// Time limits.
-#[derive(Clone, Copy, Debug, Deserialize)]
+#[derive(Clone, Copy, Debug, Deserialize, Serialize, PartialEq, Eq)]
 #[serde(deny_unknown_fields)]
 pub struct Limits {
     /// The agent's, in seconds.
@@ -149,6 +186,14 @@ pub struct Limits {
     /// The verifier's, in seconds.
     #[serde(default = "verifier_seconds")]
     pub verifier_seconds: u32,
+}
+
+impl Limits {
+    /// Whether both are the defaults.
+    #[must_use]
+    pub fn is_default(&self) -> bool {
+        *self == Self::default()
+    }
 }
 
 impl Default for Limits {
@@ -212,7 +257,24 @@ pub fn read(path: &Path) -> Result<TaskManifest, String> {
         ));
     }
     let text = std::fs::read_to_string(path).map_err(|e| e.to_string())?;
-    let manifest: TaskManifest = serde_yaml::from_str(&text).map_err(|e| e.to_string())?;
+    parse(&text)
+}
+
+/// The manifest `text`, read and checked: what [`read`] checks of a file.
+///
+/// # Errors
+/// Not its shape, or a problem with what it names (every one).
+pub fn parse(text: &str) -> Result<TaskManifest, String> {
+    let manifest: TaskManifest = serde_yaml::from_str(text).map_err(|e| e.to_string())?;
+    check(manifest)
+}
+
+/// `manifest` when every field holds: the problems with it otherwise, all
+/// of them.
+///
+/// # Errors
+/// Each problem, joined.
+pub fn check(manifest: TaskManifest) -> Result<TaskManifest, String> {
     let mut problems = Vec::new();
     if manifest.schema != TASK_SCHEMA {
         problems.push(format!(
@@ -269,6 +331,11 @@ pub fn read(path: &Path) -> Result<TaskManifest, String> {
             problems.push(format!("metadata {key} cannot be kept in task.toml: {e}"));
         }
     }
+    for tool in &manifest.tools {
+        if tool.name.trim().is_empty() || tool.command.trim().is_empty() {
+            problems.push(format!("tool {:?} needs a name and a command", tool.name));
+        }
+    }
     if problems.is_empty() {
         Ok(manifest)
     } else {
@@ -317,7 +384,29 @@ fn environment_of(
 /// The manifest or its environment is refused, or a file cannot be written.
 pub fn compile(path: &Path, id: &str, repository: &Path, out: &Path) -> Result<(), String> {
     let manifest = read(path)?;
-    let (environment, environment_dir) = environment_of(&manifest, repository)?;
+    compile_manifest(
+        &manifest,
+        path.parent().unwrap_or(Path::new(".")),
+        id,
+        repository,
+        out,
+    )
+}
+
+/// Compile `manifest` (id `id`; a verifier directory it names is relative to
+/// `base`) into the Harbor task directory `out`, its environment read from
+/// `repository`.
+///
+/// # Errors
+/// Its environment is refused, or a file cannot be written.
+pub fn compile_manifest(
+    manifest: &TaskManifest,
+    base: &Path,
+    id: &str,
+    repository: &Path,
+    out: &Path,
+) -> Result<(), String> {
+    let (environment, environment_dir) = environment_of(manifest, repository)?;
     let Some(image) = &environment.image else {
         return Err("the environment has no image".into());
     };
@@ -367,11 +456,10 @@ pub fn compile(path: &Path, id: &str, repository: &Path, out: &Path) -> Result<(
         "instruction.md",
         &format!("{}\n", manifest.instruction.trim_end()),
     )?;
-    write("task.toml", &task_toml(&manifest, id, &environment))?;
+    write("task.toml", &task_toml(manifest, id, &environment))?;
     match manifest.verify.as_ref().and_then(|v| v.command.as_ref()) {
         Some(command) => {
             if let Some(dir) = &command.directory {
-                let base = path.parent().unwrap_or(Path::new("."));
                 crate::tree::copy_input(&base.join(dir), &out.join("tests"))
                     .map_err(|e| format!("verify.command.directory {dir}: {e}"))?;
             }
@@ -443,6 +531,7 @@ fn task_toml(manifest: &TaskManifest, id: &str, environment: &Environment) -> St
     let servers: Vec<Toml> = environment
         .tools
         .iter()
+        .chain(&manifest.tools)
         .map(|tool| {
             table(vec![
                 ("name", Toml::String(tool.name.clone())),

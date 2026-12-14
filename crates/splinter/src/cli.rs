@@ -604,6 +604,7 @@ pub struct RunStatusArgs {
 }
 
 mod absorb;
+mod authoring;
 mod baseline;
 mod bench;
 mod carried;
@@ -633,6 +634,7 @@ mod state;
 mod tasks;
 mod train;
 pub use absorb::{AbsorbArgs, ClaimsCommand, SessionCommand};
+pub use authoring::NewTaskArgs;
 pub use baseline::BaselineArgs;
 pub use bench::BenchSplit;
 pub use carried::controller_flags;

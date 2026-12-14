@@ -502,6 +502,7 @@ order = [
 
 [module_tiers.splinter-factory.modules]
 agent_config = "vocabulary"
+authoring = "vocabulary"
 budget = "vocabulary"
 collection = "vocabulary"
 connections = "vocabulary"
@@ -510,6 +511,7 @@ external_input = "vocabulary"
 grants = "vocabulary"
 holdout = "vocabulary"
 machine_config = "vocabulary"
+project_records = "vocabulary"
 recipe = "vocabulary"
 sampling = "vocabulary"
 stdlib = "vocabulary"

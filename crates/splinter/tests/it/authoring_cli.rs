@@ -114,3 +114,112 @@ fn a_template_is_still_written_by_name() {
     assert!(home.0.join("repo/recipes/agent-sft.yaml").is_file());
     assert!(!home.0.join("repo/splinter.yaml").exists());
 }
+
+/// An empty project in `home`, at `home/project`.
+fn empty_project(home: &Home) -> PathBuf {
+    let (code, text) = home.run_in(&home.0, &["init", "project"]);
+    assert_eq!(code, 0, "{text}");
+    home.0.join("project")
+}
+
+#[test]
+fn a_task_is_written_from_flags_or_a_spec_and_never_over_another() {
+    let home = Home::new("new-task");
+    let project = empty_project(&home);
+    std::fs::write(home.0.join("solve.sh"), "echo hello > hello.txt\n").unwrap();
+    std::fs::write(home.0.join("notes.txt"), "draft\n").unwrap();
+    let solve = home.0.join("solve.sh");
+    let notes = format!("notes.txt={}", home.0.join("notes.txt").display());
+    let (code, made) = home.json_in(
+        &project,
+        &[
+            "tasks",
+            "new",
+            "train/001-hello",
+            "--instruction",
+            "Write hello into hello.txt.",
+            "--family",
+            "files",
+            "--file",
+            &notes,
+            "--verify",
+            "grep -qx hello /app/hello.txt && echo 1 > /logs/verifier/reward.txt || echo 0 > /logs/verifier/reward.txt",
+            "--solution",
+            solve.to_str().unwrap(),
+            "--tool",
+            "lookup=lookup-server --stdio",
+            "--agent-timeout",
+            "120",
+        ],
+    );
+    assert_eq!(code, 0, "{made}");
+    assert_eq!(made["task"], "train/001-hello");
+    assert!(
+        made["revision"]["revision"].as_str().unwrap().len() > 16,
+        "{made}"
+    );
+    assert_eq!(made["snapshot"]["tasks"], 1);
+    let text = std::fs::read_to_string(project.join("tasks/train/001-hello.yaml")).unwrap();
+    for part in [
+        "schema: splinter.task/v1",
+        "lookup-server",
+        "draft",
+        "agent_seconds: 120",
+    ] {
+        assert!(text.contains(part), "{part}: {text}");
+    }
+
+    // The same task again is refused; the file stays as it was.
+    let (code, again) = home.run_in(
+        &project,
+        &[
+            "tasks",
+            "new",
+            "train/001-hello",
+            "--instruction",
+            "Other.",
+            "--expect",
+            &notes,
+        ],
+    );
+    assert_ne!(code, 0, "{again}");
+    assert!(again.contains("already there"), "{again}");
+    assert_eq!(
+        std::fs::read_to_string(project.join("tasks/train/001-hello.yaml")).unwrap(),
+        text
+    );
+
+    // A whole file is a task too; one that is no manifest is refused.
+    let spec = home.0.join("spec.yaml");
+    std::fs::write(
+        &spec,
+        "schema: splinter.task/v1\nenvironment: environments/default.yaml\n\
+         instruction: Leave the notes as they are.\n\
+         initial: { files: { notes.txt: \"a\\n\" } }\nexpected: { files: { notes.txt: \"a\\n\" } }\n",
+    )
+    .unwrap();
+    let (code, text) = home.run_in(
+        &project,
+        &[
+            "tasks",
+            "new",
+            "eval/001-keep",
+            "--spec",
+            spec.to_str().unwrap(),
+        ],
+    );
+    assert_eq!(code, 0, "{text}");
+    std::fs::write(&spec, "schema: splinter.recipe/v2\n").unwrap();
+    let (code, text) = home.run_in(
+        &project,
+        &[
+            "tasks",
+            "new",
+            "eval/002-bad",
+            "--spec",
+            spec.to_str().unwrap(),
+        ],
+    );
+    assert_ne!(code, 0, "{text}");
+    assert!(!project.join("tasks/eval/002-bad.yaml").exists());
+}

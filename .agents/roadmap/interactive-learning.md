@@ -22,7 +22,11 @@ from validation loss.
 IL-1, built so far: `splinter init DIR` without a template writes an empty
 project (`splinter.yaml`, `collections/tasks.yaml` over `tasks/`,
 `environments/default.yaml` with its Dockerfile, `capabilities/`, `tasks/`;
-`splinter_sdk::project::init`).
+`splinter_sdk::project::init`); `splinter tasks new` writes a task as a
+`splinter.task/v1` file (flags or `--spec`, never over a task), each
+revision recorded by the digest the lock pins with the one it replaced and
+each collection change as a content-addressed snapshot in `records/`
+(`splinter_sdk::authoring`).
 
 ## Not started (outside this release)
 

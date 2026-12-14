@@ -36,8 +36,9 @@
 //! # What a caller works with
 //!
 //! * The jobs a process submits to run outside it ([`jobs`]), the
-//!   project a researcher works in ([`project`]), and the decisions a
-//!   person records about what its runs hold ([`review`]).
+//!   project a researcher works in ([`project`]), its own tasks written,
+//!   validated and run without a recipe ([`authoring`]), and the decisions
+//!   a person records about what its runs hold ([`review`]).
 //! * The commands, one module each - [`ask`],
 //!   [`sources`], [`sessions`], [`claims`], [`absorb`], [`tasks`], [`timeline`],
 //!   [`solving`], [`verify`], [`critique`], [`datasets`],
@@ -60,6 +61,7 @@
 
 #![warn(missing_docs)]
 
+pub mod authoring;
 pub mod compute;
 pub mod device;
 pub mod endpoint;

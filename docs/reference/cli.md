@@ -176,6 +176,7 @@ Every command takes these.
   - [splinter claims show](#splinter-claims-show) - Show a claim set
   - [splinter claims ledger](#splinter-claims-ledger) - Show the ledger
 - [splinter tasks](#splinter-tasks) - Generate and inspect task sets
+  - [splinter tasks new](#splinter-tasks-new) - Write a new task of the project, without a recipe
   - [splinter tasks history](#splinter-tasks-history) - Read tasks from a repository's history
   - [splinter tasks variants](#splinter-tasks-variants) - Write differently worded questions about each task of a task set, into a task set of their own
   - [splinter tasks combine](#splinter-tasks-combine) - Make harder tasks of the admitted single-fault tasks of a task set
@@ -1699,6 +1700,7 @@ splinter tasks [OPTIONS] <COMMAND>
 
 Subcommands:
 
+- [`new`](#splinter-tasks-new) - Write a new task of the project, without a recipe
 - [`history`](#splinter-tasks-history) - Read tasks from a repository's history
 - [`variants`](#splinter-tasks-variants) - Write differently worded questions about each task of a task set, into a task set of their own
 - [`combine`](#splinter-tasks-combine) - Make harder tasks of the admitted single-fault tasks of a task set
@@ -1708,6 +1710,35 @@ Subcommands:
 - [`harbor`](#splinter-tasks-harbor) - Harbor tasks
 - [`list`](#splinter-tasks-list) - List the stored task sets
 - [`show`](#splinter-tasks-show) - Show a task set's tasks, or one task
+
+#### splinter tasks new
+
+Write a new task of the project, without a recipe: one `splinter.task/v1` file in its collection (from the flags, or a whole file given with --spec), checked to compile into the Harbor task a worker runs. Writes over no task. Its revision (the digest a run pins) and the collection's new snapshot are recorded in the project's records/
+
+```text
+splinter tasks new [OPTIONS] <ID>
+```
+
+Arguments:
+
+- `<ID>` (required): The task's id in its collection: its path below the collection's root, its split first (`train/001-first`)
+
+Options:
+
+- `--collection <FILE>`: The collection file the task joins, relative to the project. Default: `collections/tasks.yaml`.
+- `--spec <FILE>`: The whole task as one `splinter.task/v1` file, in place of the flags below.
+- `--instruction <TEXT>`: What the agent is asked.
+- `--name <NAME>`: The task's name; its id when not given.
+- `--family <FAMILY>`: The family it is grouped and split by.
+- `--environment <FILE>`: The environment file it runs in, relative to the project (its image and tools)
+- `--file <PATH=HOST_FILE>...`: A file of the workspace the agent starts in, and the host file that holds its text; repeat for more.
+- `--expect <PATH=HOST_FILE>...`: A file the workspace must hold when the task is solved, compared byte for byte with every other file (the files verifier); repeat for more.
+- `--verify <COMMAND>`: The verifier as a shell command, run after the agent from the verifier's directory, writing the reward to /logs/verifier/reward.txt; in place of --expect.
+- `--verify-file <PATH=HOST_FILE>...`: A file of the verifier's directory beside the command; repeat for more.
+- `--solution <HOST_FILE>`: The reference solution: a host file holding a shell script, run in the workspace.
+- `--tool <NAME=COMMAND>...`: A tool offered at this task beside its environment's, an MCP server over stdio: `NAME=COMMAND ARG...` (the command and its arguments split at spaces); repeat for more.
+- `--agent-timeout <SECONDS>`: The agent's time limit, in seconds.
+- `--verifier-timeout <SECONDS>`: The verifier's time limit, in seconds.
 
 #### splinter tasks history
 
