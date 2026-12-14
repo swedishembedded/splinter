@@ -27,7 +27,7 @@
 
 use serde_json::json;
 use splinter_core::terms::{Distribution, UsagePolicy};
-use splinter_pipelines::hub::{publish_model, Hub, ModelPublishRequest};
+use splinter_pipelines::hub::{plan_model_publication, publish_model, Hub, ModelPublishRequest};
 
 use crate::common::hub::{Emulator, Quirks};
 use crate::common::Scratch;
@@ -252,6 +252,13 @@ fn the_bases_own_licence_lets_a_release_go_public_without_one_named() {
         json!({ "trainer": "spec", "base_license": "mit" }),
     );
     let emulator = Emulator::start(Quirks::default());
+    // What a person approves a public publication on, nothing sent.
+    let plan = plan_model_publication(&ctx, &request(&licensed.0.hex()[..12], None, true)).unwrap();
+    assert_eq!(plan.license.as_deref(), Some("mit"));
+    assert!(plan.license_from_base);
+    assert_eq!(plan.identity, licensed.0.to_string());
+    assert!(plan.files.iter().any(|f| f == "README.md"));
+    assert!(!wrote(&emulator));
     let public = publish_model(
         &ctx,
         &hub(&emulator),

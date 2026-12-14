@@ -36,6 +36,8 @@ What is versioned: the `splinter` command line and its machine configuration fil
 
 - The workbench's dataset builder: a dataset specification as a form beside its YAML, opened from a run's datasets on the run or from the Trials view on the trials marked; every edit checked and previewed (records, admitted and excluded with each reason, tasks and families, tokens, curation, every mandatory check, samples), saved in `datasets/` once its snapshot is built, nothing written or committed on a failing check. `:snapshots [ID]` lists snapshots with their provenance and records, `:record ID SPLIT LINE` goes to the trial a record was made from, `:snapshot-export ID DIR` exports one.
 
+- The workbench's Models view releases: `m` on a release offers export (`:release-export DIR`), merge through brain (`:release-merge DIR`), publication to a model repository (`:publish REPO`, private by default; a public one checked and shown for a yes with its licence, terms and screened files, published only if the release is still the one drawn) and rollback (`:rollback ALIAS`, the plan with the artifact verified shown for a yes, moved only if the alias is where it was); a run's release by `RUN#STAGE`, a stored one by its id. `splinter_sdk::hub::plan_model_publication` checks a publication without sending anything. The demo's stand-in trainer reports its base's digest, as brain does.
+
 ### Changed (interactive datasets and releases)
 - **BREAKING** `splinter_sdk::release::standalone::export_release(&StoredRelease, ..)` is `export(&AdapterRelease, ..)` (`AdapterRelease::from_store` reads a stored one), and `StandaloneExport::release` and `Merged::release` are the release's name as a string (a store id, or `RUN#STAGE`); their JSON is unchanged for a store release.
 

@@ -451,6 +451,25 @@ pub(super) fn outcome(
             state.focus = Pane::Runs;
             state.notify(notice, false, now + NOTICE_FOR);
         }
+        Outcome::Ask {
+            title,
+            lines,
+            request,
+        } => match state.location.run.clone() {
+            Some(drawn) => {
+                state.mode = Mode::Confirm(Confirm {
+                    title,
+                    lines,
+                    request,
+                    drawn,
+                });
+            }
+            None => state.notify(
+                format!("{title}: choose the run again, nothing was done"),
+                true,
+                now + NOTICE_FOR,
+            ),
+        },
         Outcome::Trial {
             run,
             stage,

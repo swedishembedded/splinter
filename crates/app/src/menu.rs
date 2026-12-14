@@ -73,6 +73,15 @@ pub enum MenuAction {
     /// Build a dataset across runs from the run, or the trials marked or
     /// selected, in the dataset builder.
     BuildDataset,
+    /// Export the selected release's adapter (the command line, on its
+    /// command).
+    ReleaseExport,
+    /// Merge the selected release into its base through brain.
+    ReleaseMerge,
+    /// Publish the selected release to a model repository.
+    ReleasePublish,
+    /// Roll an alias back to the selected stored release.
+    ReleaseRollback,
     /// Attach to the selected running attempt in sven's own interface.
     Attach,
     /// Type a correction for the selected running attempt.

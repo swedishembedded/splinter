@@ -147,6 +147,7 @@ fn build(state: &State, model: &Model) -> Option<Menu> {
                 selected: 0,
             })
         }
+        (Pane::Models, RowId::Model(_)) => super::releases::menu(state, model),
         (Pane::Jobs, RowId::Job(id)) => {
             let failed = model
                 .jobs
@@ -269,6 +270,10 @@ pub(super) fn activate(
                 );
             }
         }
+        MenuAction::ReleaseExport
+        | MenuAction::ReleaseMerge
+        | MenuAction::ReleasePublish
+        | MenuAction::ReleaseRollback => super::releases::open_command(state, chosen.action),
         MenuAction::BuildDataset => {
             let sources = dataset_sources(state);
             super::document::open(

@@ -260,6 +260,7 @@ fn execute(state: &mut State, model: &Model, c: Command, now: Instant, effects: 
         Command::Record { id, split, line } => {
             effects.push(Effect::Control(Request::SnapshotRecord { id, split, line }));
         }
+        Command::Release(cmd) => super::releases::run(state, model, cmd, now, effects),
         Command::Steer(text) => super::attempts::steer(state, model, text, now, effects),
         Command::Compute => match state.location.run.clone() {
             Some(run) => effects.push(Effect::Control(Request::Compute { run })),

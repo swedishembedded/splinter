@@ -242,22 +242,17 @@ fn screen(path: &Path) -> Result<(), OrchestratorError> {
     Ok(())
 }
 
-/// Publishes the release `request.release` to the model repository
-/// `request.repo` through `hub`, private unless `request.public`.
-///
-/// # Errors
-/// The release cannot be found or verified, its terms do not allow the
-/// publication, a staged file holds a secret or item-level material, the
-/// repository is public when it should be private, or the Hub refuses.
-pub fn publish_model(
-    ctx: &Context,
-    hub: &Hub,
-    request: &ModelPublishRequest,
-) -> Result<ModelPublished, OrchestratorError> {
-    if hub.kind() != RepoKind::Model {
-        return Err(refused("a model is published to a model repository"));
-    }
-    let repo = RepoId::parse(&request.repo)?;
+/// A publication staged and screened, nothing sent.
+struct Staged {
+    release: AdapterRelease,
+    _scratch: Scratch,
+    dir: std::path::PathBuf,
+    files: Vec<String>,
+}
+
+/// The release `request` names, its terms checked, staged as it would be
+/// published with its card, every file but the weights screened.
+fn stage(ctx: &Context, request: &ModelPublishRequest) -> Result<Staged, OrchestratorError> {
     let release = crate::release::adapter::named(ctx, &request.release)?;
     let problems = terms_problems(&release, request);
     if !problems.is_empty() {
@@ -288,6 +283,80 @@ pub fn publish_model(
     for file in files.iter().filter(|f| *f != ADAPTER_FILE) {
         screen(&staged.join(file))?;
     }
+    Ok(Staged {
+        release,
+        _scratch: scratch,
+        dir: staged,
+        files,
+    })
+}
+
+/// What a model publication would do, checked as it would be and nothing
+/// sent: what a person approves a public publication on.
+#[derive(Clone, Debug, PartialEq, Serialize)]
+pub struct ModelPublicationPlan {
+    /// The release.
+    pub release: String,
+    /// The identity it is drawn with: the publication approved on this plan
+    /// is refused if the release it names is another by then.
+    pub identity: String,
+    /// The licence the card states, and where it comes from.
+    pub license: Option<String>,
+    /// Whether that licence is the base's own, from its model metadata.
+    pub license_from_base: bool,
+    /// The terms of everything it was made from.
+    pub terms: String,
+    /// The files that would be published, every one but the weights
+    /// screened for secrets and item-level evaluation material.
+    pub files: Vec<String>,
+}
+
+/// The publication `request` asks for, staged and checked as
+/// [`publish_model`] checks it (terms, licence, secrets, item-level
+/// material); nothing is sent to the Hub.
+///
+/// # Errors
+/// As [`publish_model`], before anything is sent.
+pub fn plan_model_publication(
+    ctx: &Context,
+    request: &ModelPublishRequest,
+) -> Result<ModelPublicationPlan, OrchestratorError> {
+    RepoId::parse(&request.repo)?;
+    let staged = stage(ctx, request)?;
+    let release = &staged.release;
+    let named = request.license.clone().filter(|l| !l.trim().is_empty());
+    Ok(ModelPublicationPlan {
+        release: release.id.clone(),
+        identity: release.identity.to_string(),
+        license_from_base: named.is_none() && release.base_license.is_some(),
+        license: licence_of(release, request),
+        terms: release.terms.name.clone(),
+        files: staged.files.clone(),
+    })
+}
+
+/// Publishes the release `request.release` to the model repository
+/// `request.repo` through `hub`, private unless `request.public`.
+///
+/// # Errors
+/// The release cannot be found or verified, its terms do not allow the
+/// publication, a staged file holds a secret or item-level material, the
+/// repository is public when it should be private, or the Hub refuses.
+pub fn publish_model(
+    ctx: &Context,
+    hub: &Hub,
+    request: &ModelPublishRequest,
+) -> Result<ModelPublished, OrchestratorError> {
+    if hub.kind() != RepoKind::Model {
+        return Err(refused("a model is published to a model repository"));
+    }
+    let repo = RepoId::parse(&request.repo)?;
+    let Staged {
+        release,
+        _scratch,
+        dir: staged,
+        files,
+    } = stage(ctx, request)?;
 
     // The repository: private until the publication is approved public.
     let info = match hub.repo_info(&repo)? {

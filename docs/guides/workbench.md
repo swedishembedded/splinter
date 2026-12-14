@@ -382,6 +382,26 @@ with each record and the trial it was made from, and `:record ID SPLIT LINE` goe
 its task's trials in its attempt stage with the slot picked out. `:snapshot-export ID DIR` exports one as `splinter
 dataset snapshot export` does, after brain read every record.
 
+## Releasing from the Models view
+
+`m` on a release of the Models view (`7`) offers what leaves Splinter with it, each opening the command line on its
+command; a run's release is named by its run and stage (`RUN#STAGE`), a stored release by its id, and a candidate
+offers none, saying it is released by a promotion first.
+
+- `:release-export DIR` writes its adapter as a directory plain brain serves without Splinter, as `splinter release
+  export` does (the adapter verified against its digest, its record and evaluations beside it).
+- `:release-merge DIR` folds it into its base through brain's merge job, as `splinter release merge` does.
+- `:publish REPO [public] [license=SPDX] [token=FILE] [hub=URL]` publishes it to a model repository as `splinter
+  publish model` does, private unless `public`. A public publication is first checked as it would be sent and
+  shown for a yes: the licence (named, else the base's own from its model metadata), the data's terms, the files
+  screened for secrets and item-level evaluation material, and the release's identity; on yes it is published only
+  if the release is still the one drawn. The token file is read, never shown.
+- `:rollback ALIAS` moves an alias of the release store back (to the stored release selected, else to the one its
+  release was trained from): the plan, with the artifact verified present, is shown for a yes, and the alias moves
+  only if it still points where it pointed when the plan was drawn.
+
+A yes after another run came into focus does nothing; a read-only session says the command that does it.
+
 ## Acting on the project
 
 Nothing that carries a run out runs inside the workbench: a run is started,
@@ -652,7 +672,8 @@ moved since. `--no-mouse` leaves the mouse to the terminal.
 `:` takes a command: `:sort reward desc`, `:filter passed:yes`, `:search
 vim`, `:new` (the new-run form), `:task` (the new-task form), `:import` (the import form), `:config` (the project's configuration), a view's name (`:capabilities`, `:tasks`, `:runs`, `:trials`, `:conversation`, `:events`,
 `:training`, `:overview`, `:evaluations`, `:models`, `:jobs`, `:datasets`), `:dataset [FILE]`, `:snapshots
-[ID]`, `:snapshot-export ID DIR`, `:record ID SPLIT LINE` (the [dataset builder](#the-dataset-builder)), `:back`,
+[ID]`, `:snapshot-export ID DIR`, `:record ID SPLIT LINE` (the [dataset builder](#the-dataset-builder)),
+`:release-export DIR`, `:release-merge DIR`, `:publish REPO`, `:rollback ALIAS` ([releasing](#releasing-from-the-models-view)), `:back`,
 `:forward`, `:raw`, `:axis`, `:help`, `:q`.
 
 A line of several words whose first is no command is a sentence, read as

@@ -34,6 +34,7 @@ mod next;
 mod project;
 mod proposals;
 mod readers;
+mod releases;
 mod remote;
 mod remote_attempts;
 mod remote_faults;

@@ -325,8 +325,16 @@ In order; each is usable on its own and ends in its acceptance.
   The base's licence is read from its checkpoint's metadata
   (`splinter_model::licence`) and recorded with the release
   (`provenance.base_license`); public publication needs `--license` only
-  when the base states none (`hub_model`). What remains: the Models
-  view's release actions.
+  when the base states none (`hub_model`). The Models view's release
+  actions (`control::releases`): export, merge, publication (public ones
+  planned by `hub::plan_model_publication` and confirmed against the
+  drawn identity) and rollback (confirmed against the alias's release)
+  on `RUN#STAGE` or a stored id (`splinter-app` spec `releases`, the
+  `tui_journey` export journey on the demo). What remains: serving an
+  exported factory-run adapter on brain in a test (the store's release is
+  shown serving in `splinter-pipelines/methods/release`; a factory run on
+  the CPU toy base is not in the test kit); the Models view's candidate
+  detail (parent, training configuration) beyond the lineage it shows.
 - **IL-8 Qualification.** The end-to-end procedure of the requirements,
   the fault tests they list, the research series, and the product
   measurements taken before the work as the reference; carried out with

@@ -633,6 +633,14 @@ impl SdkControl {
                 let dir = self.inside(out)?;
                 Outcome::Done(super::datasets::export(self.config(), id, &dir, out)?)
             }
+            Request::Release(ask) => {
+                let out = match ask.as_ref() {
+                    super::releases::ReleaseAsk::Export { out, .. }
+                    | super::releases::ReleaseAsk::Merge { out, .. } => Some(self.inside(out)?),
+                    _ => None,
+                };
+                super::releases::perform(&self.splinter, self.root(), out, ask)?
+            }
             Request::SnapshotRecord { id, split, line } => {
                 let (run, stage, task, slot) =
                     super::datasets::record_trial(self.config(), id, split, *line)?;

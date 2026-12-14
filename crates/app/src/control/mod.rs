@@ -23,6 +23,7 @@ pub mod datasets;
 mod derived;
 mod documents;
 mod proposals;
+pub mod releases;
 pub mod saved;
 mod sdk;
 mod sentence;
@@ -240,6 +241,9 @@ pub enum Request {
         /// A new or empty directory, relative to the project.
         out: String,
     },
+    /// A release action of the Models view: export, merge, publication or
+    /// rollback.
+    Release(Box<releases::ReleaseAsk>),
     /// The trial a snapshot's record was made from, gone to.
     SnapshotRecord {
         /// The snapshot.
@@ -263,11 +267,12 @@ pub enum Request {
 }
 
 impl Request {
-    /// Whether it takes long enough (attempts on the execution worker) that
-    /// it is performed beside the other requests, not before them.
+    /// Whether it takes long enough (attempts on the execution worker, a
+    /// release action reaching brain or the Hub) that it is performed beside
+    /// the other requests, not before them.
     #[must_use]
     pub fn is_long(&self) -> bool {
-        matches!(self, Request::Validate { .. })
+        matches!(self, Request::Validate { .. } | Request::Release(_))
     }
 
     /// What it does, for a notice that it failed.
@@ -310,6 +315,7 @@ impl Request {
             Request::SaveDocument { kind, .. } => {
                 format!("saving the {}", kind.title().to_lowercase())
             }
+            Request::Release(ask) => ask.what(),
             Request::Snapshots { id: None } => "listing the dataset snapshots".into(),
             Request::Snapshots { id: Some(id) } => format!("reading the snapshot {id}"),
             Request::ExportSnapshot { id, out } => format!("exporting the snapshot {id} to {out}"),
@@ -472,6 +478,17 @@ pub enum Outcome {
         slot: Option<String>,
         /// What was done, in words.
         notice: String,
+    },
+    /// An action planned and checked, waiting for a person's yes: what it
+    /// asks, what it does in lines, and the request sent on yes (which
+    /// carries what the plan drew, and is refused when that changed).
+    Ask {
+        /// What it asks.
+        title: String,
+        /// What the action does, in lines.
+        lines: Vec<String>,
+        /// What is done on yes.
+        request: Request,
     },
     /// Done; what happened, in words.
     Done(String),

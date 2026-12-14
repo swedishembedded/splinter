@@ -320,7 +320,12 @@ impl Trainer for DemoTrainer {
             files: vec![adapter.clone(), record.clone()],
             adapter: Some(adapter),
             params: request.params.clone(),
-            report: json!({"records": records, "curve": curve()}),
+            // As brain reports the base checkpoint it trained on, by
+            // digest; the demo's base is a name, not a checkpoint.
+            report: json!({
+                "records": records, "curve": curve(),
+                "base_digest": Digest::sha256_of(b"the demo's base checkpoint"),
+            }),
             record: Some(record),
         })
     }

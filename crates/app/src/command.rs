@@ -72,13 +72,72 @@ pub enum Command {
         /// The record's line, from 0.
         line: usize,
     },
+    /// A release action on the release selected in the Models view.
+    Release(ReleaseCmd),
     /// A sentence, routed as `splinter "SENTENCE"` routes it: a line of
     /// several words whose first names no command.
     Sentence(String),
 }
 
+/// A release action typed on the command line.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum ReleaseCmd {
+    /// `release-export DIR`.
+    Export(String),
+    /// `release-merge DIR`.
+    Merge(String),
+    /// `publish REPO [public] [license=SPDX] [token=FILE] [hub=URL]`.
+    Publish {
+        /// The model repository.
+        repo: String,
+        /// Public, on approval.
+        public: bool,
+        /// The licence; the base's own when not named.
+        license: Option<String>,
+        /// A file holding the Hub's access token.
+        token_file: Option<String>,
+        /// The Hub.
+        endpoint: Option<String>,
+    },
+    /// `rollback ALIAS`.
+    Rollback {
+        /// The alias.
+        alias: String,
+    },
+}
+
+/// `publish`'s words.
+fn publish(rest: &str) -> Result<ReleaseCmd, String> {
+    let mut words = rest.split_whitespace();
+    let repo = words
+        .next()
+        .ok_or("publish REPO [public] [license=SPDX] [token=FILE] [hub=URL]")?
+        .to_owned();
+    let (mut public, mut license, mut token_file, mut endpoint) = (false, None, None, None);
+    for word in words {
+        match word.split_once('=') {
+            None if word == "public" => public = true,
+            Some(("license", v)) => license = Some(v.to_owned()),
+            Some(("token", v)) => token_file = Some(v.to_owned()),
+            Some(("hub", v)) => endpoint = Some(v.to_owned()),
+            _ => {
+                return Err(format!(
+                    "publish: {word} is none of public, license=SPDX, token=FILE, hub=URL"
+                ))
+            }
+        }
+    }
+    Ok(ReleaseCmd::Publish {
+        repo,
+        public,
+        license,
+        token_file,
+        endpoint,
+    })
+}
+
 /// What every command is called, for the error that lists them.
-const NAMES: &str = "q, quit, help, new, task, config, view NAME, a view's name, sort COLUMN [asc|desc], filter [EXPR], search TEXT, save NAME, saved [NAME], compute, loop DIR, study STUDY DIR, probe RUN, accept-routine, batch, steer TEXT, correct TEACHER INSTRUCTION SCHEMA, dataset [FILE], snapshots [ID], snapshot-export ID DIR, record ID SPLIT LINE, back, forward, raw, axis";
+const NAMES: &str = "q, quit, help, new, task, config, view NAME, a view's name, sort COLUMN [asc|desc], filter [EXPR], search TEXT, save NAME, saved [NAME], compute, loop DIR, study STUDY DIR, probe RUN, accept-routine, batch, steer TEXT, correct TEACHER INSTRUCTION SCHEMA, dataset [FILE], snapshots [ID], snapshot-export ID DIR, record ID SPLIT LINE, release-export DIR, release-merge DIR, publish REPO [public] [license=SPDX] [token=FILE] [hub=URL], rollback ALIAS, back, forward, raw, axis";
 
 /// `line` (without the `:`) as a command.
 ///
@@ -135,6 +194,20 @@ pub fn parse(line: &str) -> Result<Command, String> {
             run: rest.to_owned(),
         }),
         "compute" => Command::Compute,
+        "release-export" if !rest.is_empty() => {
+            Command::Release(ReleaseCmd::Export(rest.to_owned()))
+        }
+        "release-merge" if !rest.is_empty() => Command::Release(ReleaseCmd::Merge(rest.to_owned())),
+        "release-export" | "release-merge" => {
+            return Err(format!("{name} DIR: a new directory inside the project"))
+        }
+        "publish" => Command::Release(publish(rest)?),
+        "rollback" if !rest.is_empty() && !rest.contains(' ') => {
+            Command::Release(ReleaseCmd::Rollback {
+                alias: rest.to_owned(),
+            })
+        }
+        "rollback" => return Err("rollback ALIAS: the alias to move back".into()),
         "dataset" => Command::Dataset((!rest.is_empty()).then(|| rest.to_owned())),
         "snapshots" | "snapshot" => Command::Snapshots((!rest.is_empty()).then(|| rest.to_owned())),
         "snapshot-export" => match rest.split_whitespace().collect::<Vec<_>>().as_slice() {

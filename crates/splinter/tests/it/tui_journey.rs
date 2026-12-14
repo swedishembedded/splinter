@@ -20,7 +20,8 @@
 //! resumed after it lists the new session among the stage's trials. The
 //! dataset builder opens from a run's datasets on the run as its source,
 //! each field typed is checked and the check's refusal is shown whole, and
-//! the project's snapshots are listed.
+//! the project's snapshots are listed. A release of the Models view is
+//! exported from its menu as a directory plain brain serves.
 
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 
@@ -389,6 +390,28 @@ fn the_dataset_builder_opens_on_a_run_and_checks_every_edit() {
     s.press(b":snapshots\r");
     s.wait_for("no snapshot yet", Duration::from_secs(20));
     s.press(b"q");
+    s.press(b"q");
+    assert!(s.exit(Duration::from_secs(20)).success());
+}
+
+#[test]
+fn a_release_is_exported_from_the_models_view_as_brain_serves_it() {
+    let mut s = Session::launch(&["tui", "--demo"]);
+    s.wait_for("Stages of runs/fork-r16", Duration::from_secs(300));
+    s.press(b"G");
+    s.wait_for("Stages of runs/vim", Duration::from_secs(10));
+    s.press(b"7");
+    s.wait_for("Candidates and releases", Duration::from_secs(20));
+    s.wait_for("promoted lora-r8", Duration::from_secs(20));
+    s.press(b"j");
+    s.press(b"m");
+    s.wait_for("model release", Duration::from_secs(10));
+    s.press(b"j\r");
+    s.wait_for("COMMAND", Duration::from_secs(10));
+    s.press(b"exports/vim\r");
+    // Written as plain brain serves it: the champion's adapter verified,
+    // its record and evaluations beside it.
+    s.wait_for("exported runs/vim#release", Duration::from_secs(60));
     s.press(b"q");
     assert!(s.exit(Duration::from_secs(20)).success());
 }

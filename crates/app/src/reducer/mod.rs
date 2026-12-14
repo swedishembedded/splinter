@@ -27,6 +27,7 @@ mod keys;
 mod menu;
 mod mouse;
 mod next;
+mod releases;
 mod tasks;
 mod trajectories;
 

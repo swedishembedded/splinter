@@ -26,7 +26,10 @@ pub mod publish;
 pub mod withhold;
 
 pub use ingest::{ingest, Ingested};
-pub use model::{publish_model, ModelPublishRequest, ModelPublished};
+pub use model::{
+    plan_model_publication, publish_model, ModelPublicationPlan, ModelPublishRequest,
+    ModelPublished,
+};
 pub use publish::{publish, PublishRequest, Published};
 pub use splinter_hub::{Hub, HubError, RepoKind, DEFAULT_ENDPOINT};
 
