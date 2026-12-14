@@ -233,3 +233,19 @@ pub const ENTER: Key = Key::plain(KeyCode::Enter);
 pub const ESC: Key = Key::plain(KeyCode::Esc);
 pub const BACK: Key = Key::ctrl('o');
 pub const FORWARD: Key = Key::plain(KeyCode::Tab);
+
+/// Copies the directory `from` to `to`, links as links.
+pub fn copy(from: &std::path::Path, to: &std::path::Path) {
+    std::fs::create_dir_all(to).unwrap();
+    for entry in std::fs::read_dir(from).unwrap().flatten() {
+        let (path, target) = (entry.path(), to.join(entry.file_name()));
+        let kind = entry.file_type().unwrap();
+        if kind.is_symlink() {
+            std::os::unix::fs::symlink(std::fs::read_link(&path).unwrap(), &target).unwrap();
+        } else if kind.is_dir() {
+            copy(&path, &target);
+        } else {
+            std::fs::copy(&path, &target).unwrap();
+        }
+    }
+}

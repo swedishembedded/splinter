@@ -16,7 +16,7 @@ use std::path::Path;
 
 use serde_json::Value;
 use splinter_sdk::factory::view;
-use splinter_sdk::query::{self, Page, Split};
+use splinter_sdk::query::{self, Page, Paged, Record, Split};
 use splinter_sdk::vocabulary::factory::product::DatasetProduct;
 
 use crate::model::{
@@ -147,7 +147,13 @@ pub(super) fn records(
 ) -> Result<RecordPage, String> {
     let page = Page::new(offset, RECORD_PAGE).map_err(|e| e.to_string())?;
     let paged = query::records(run, dataset, split(which), page).map_err(|e| e.to_string())?;
-    Ok(RecordPage {
+    Ok(record_page(paged))
+}
+
+/// A page of records as the query verbs return it, as the datasets view
+/// shows it.
+pub(super) fn record_page(paged: Paged<Record>) -> RecordPage {
+    RecordPage {
         offset: paged.offset,
         total: paged.total,
         records: paged
@@ -167,23 +173,41 @@ pub(super) fn records(
                 }
             })
             .collect(),
-    })
+    }
 }
 
-/// The records `trial` became in the datasets among `stages`, searching at
-/// most [`MAX_SEARCHED`] records.
-pub(super) fn trial_records(run: &Path, stages: &[Stage], trial: &TrialKey) -> TrialRecords {
+/// A page of a dataset's records as the query verbs read it: from the
+/// run's files, or through its endpoint.
+pub(super) type RecordsOf<'a> =
+    dyn Fn(&str, RecordSplit, Page) -> Result<Paged<Record>, String> + 'a;
+
+/// The records of the run in `run`'s files, as [`RecordsOf`] reads them.
+pub(super) fn records_in(
+    run: &Path,
+) -> impl Fn(&str, RecordSplit, Page) -> Result<Paged<Record>, String> + '_ {
+    move |dataset, which, page| {
+        query::records(run, dataset, split(which), page).map_err(|e| e.to_string())
+    }
+}
+
+/// The records `trial` became in the datasets `datasets` (stage keys),
+/// read by `records_of`, searching at most [`MAX_SEARCHED`] records.
+pub(super) fn trial_records(
+    datasets: &[String],
+    records_of: &RecordsOf<'_>,
+    trial: &TrialKey,
+) -> TrialRecords {
     let slot = format!("{}/{}/{}", trial.stage, trial.task, trial.slot);
     let mut found = Vec::new();
     let mut searched = 0;
-    for stage in stages.iter().filter(|s| dataset_view(run, s).is_some()) {
+    for dataset in datasets {
         for which in [RecordSplit::Train, RecordSplit::Validation] {
             let mut offset = 0;
             while searched < MAX_SEARCHED {
                 let Ok(page) = Page::new(offset, query::MAX_PAGE_SIZE) else {
                     break;
                 };
-                let Ok(paged) = query::records(run, &stage.key, split(which), page) else {
+                let Ok(paged) = records_of(dataset, which, page) else {
                     break;
                 };
                 searched += paged.items.len() as u64;
@@ -197,7 +221,7 @@ pub(super) fn trial_records(run: &Path, stages: &[Stage], trial: &TrialKey) -> T
                             && p.task.as_deref() == Some(trial.task.as_str()));
                     if same {
                         found.push(RecordLink {
-                            dataset: stage.key.clone(),
+                            dataset: dataset.clone(),
                             split: which,
                             line: record.line,
                             supervised: p.supervised_messages,
@@ -221,4 +245,13 @@ pub(super) fn trial_records(run: &Path, stages: &[Stage], trial: &TrialKey) -> T
         trial: trial.clone(),
         records: found,
     }
+}
+
+/// The committed datasets among `stages` of the run in `run`, by key.
+pub(super) fn dataset_keys(run: &Path, stages: &[Stage]) -> Vec<String> {
+    stages
+        .iter()
+        .filter(|s| dataset_view(run, s).is_some())
+        .map(|s| s.key.clone())
+        .collect()
 }

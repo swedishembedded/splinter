@@ -17,7 +17,7 @@ use splinter_app::input::Key;
 use splinter_app::model::RunId;
 use splinter_app::Effect;
 
-use crate::fixture::{self, run_id, Session};
+use crate::fixture::{self, copy, run_id, Session};
 
 #[test]
 fn marked_runs_are_compared_and_one_run_is_not_enough() {
@@ -39,22 +39,6 @@ fn marked_runs_are_compared_and_one_run_is_not_enough() {
     // A second mark takes it back.
     s.keys(&[Key::ch('c')]);
     assert!(!s.state.marked.contains(&RunId("runs/beta".into())));
-}
-
-/// Copies the directory `from` to `to`, links as links.
-fn copy(from: &std::path::Path, to: &std::path::Path) {
-    std::fs::create_dir_all(to).unwrap();
-    for entry in std::fs::read_dir(from).unwrap().flatten() {
-        let (path, target) = (entry.path(), to.join(entry.file_name()));
-        let kind = entry.file_type().unwrap();
-        if kind.is_symlink() {
-            std::os::unix::fs::symlink(std::fs::read_link(&path).unwrap(), &target).unwrap();
-        } else if kind.is_dir() {
-            copy(&path, &target);
-        } else {
-            std::fs::copy(&path, &target).unwrap();
-        }
-    }
 }
 
 fn report(outcome: Outcome) -> Vec<String> {

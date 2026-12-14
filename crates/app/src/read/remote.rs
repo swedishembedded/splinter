@@ -18,15 +18,16 @@ use std::sync::Mutex;
 
 use splinter_sdk::endpoint::Client;
 use splinter_sdk::query::{
-    Event, Events, Paged, ProgressPage, RunSummary as QueryRun, StageOrigin, StageRow, TraceStep,
-    TrialDetail, TrialRow as QueryTrial, MAX_PAGE_SIZE,
+    Event, Events, Page, Paged, ProgressPage, Record, RunSummary as QueryRun, StageOrigin,
+    StageRow, TraceStep, TrialDetail, TrialRow as QueryTrial, MAX_PAGE_SIZE,
 };
 
+use super::datasets::RECORD_PAGE;
 use super::training::Follower;
 use super::{trial_row, ConversationPage};
 use crate::model::{
-    EventRow, Origin, ReadSource, Role, RunId, RunProgress, RunSummary, Stage, StageCounts,
-    StageState, Step, ToolCall, TrainingCurves, TrialKey, TrialRow,
+    EventRow, Origin, ReadSource, RecordPage, RecordSplit, RecordsAt, Role, RunId, RunProgress,
+    RunSummary, Stage, StageCounts, StageState, Step, ToolCall, TrainingCurves, TrialKey, TrialRow,
 };
 use crate::sanitize::{clean, clean_line};
 use crate::value::Reading;
@@ -321,6 +322,50 @@ impl EndpointRun {
         );
         super::training::mark(&mut curves, read.checkpoints);
         Ok(curves)
+    }
+}
+
+impl EndpointRun {
+    /// A page of a dataset's records as the query verbs return it.
+    ///
+    /// # Errors
+    /// The endpoint does not answer, or refuses (a sealed stage).
+    pub(super) fn record_page(
+        &self,
+        dataset: &str,
+        split: RecordSplit,
+        page: Page,
+    ) -> Result<Paged<Record>, String> {
+        self.client.get(
+            "/v1/run/records",
+            &[
+                ("stage", dataset.to_owned()),
+                (
+                    "split",
+                    match split {
+                        RecordSplit::Train => "train",
+                        RecordSplit::Validation => "validation",
+                    }
+                    .to_owned(),
+                ),
+                ("page", (page.offset / page.limit + 1).to_string()),
+                ("page_size", page.limit.to_string()),
+            ],
+        )
+    }
+
+    /// A page of a dataset's records, each with its provenance.
+    ///
+    /// # Errors
+    /// `at` names another run, or the endpoint does not answer.
+    pub fn records(&self, at: &RecordsAt) -> Result<RecordPage, String> {
+        self.mine(&at.run)?;
+        let page = Page::new(at.offset, RECORD_PAGE).map_err(|e| e.to_string())?;
+        Ok(super::datasets::record_page(self.record_page(
+            &at.dataset,
+            at.split,
+            page,
+        )?))
     }
 }
 

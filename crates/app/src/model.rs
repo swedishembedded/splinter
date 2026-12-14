@@ -182,6 +182,14 @@ impl Stage {
     pub fn trains(&self) -> bool {
         self.operation.as_deref() == Some(names::TRAIN)
     }
+
+    /// Whether it builds a dataset: its operation is one of `dataset.*`.
+    #[must_use]
+    pub fn is_dataset(&self) -> bool {
+        self.operation
+            .as_deref()
+            .is_some_and(|o| o.starts_with("dataset."))
+    }
 }
 
 /// One trial, named by where it was recorded.

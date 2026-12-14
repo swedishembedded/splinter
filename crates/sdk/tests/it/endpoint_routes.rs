@@ -136,6 +136,7 @@ fn a_sealed_stage_is_refused_over_http_on_every_route_that_reads_its_items() {
             ("/v1/run/trials", vec![]),
             ("/v1/run/trial", vec![("slot", "p/t/0".to_owned())]),
             ("/v1/run/progress", vec![]),
+            ("/v1/run/records", vec![]),
         ] {
             let mut query = vec![("stage", stage.to_owned())];
             query.extend(extra);

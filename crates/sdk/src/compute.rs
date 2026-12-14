@@ -19,7 +19,7 @@
 
 use std::path::Path;
 
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use splinter_core::digest::Digest;
 use splinter_core::job::{JobState, WorkerPlan};
 use splinter_factory::query::compute::{Compute, Recorded};
@@ -112,6 +112,40 @@ fn attempts(history: Vec<JobRecord>) -> Vec<JobAttempt> {
 pub fn of(jobs: &Jobs<'_>, run: &Path, host: &str) -> Result<RunCompute, Error> {
     let recorded =
         query::compute::recorded(run, host).map_err(|e| Error::Refused(e.to_string()))?;
+    with_recorded(jobs, run, recorded)
+}
+
+/// As [`of`] for a reader on the host `host` that reads a run through its
+/// status endpoint when its controller runs on another host and serves one
+/// (`/v1/run/compute`, what the run recorded); the jobs are still the ones
+/// of `jobs`, the reader's state root. A run whose endpoint does not answer
+/// is read from its files.
+///
+/// # Errors
+/// As [`of`].
+pub fn of_reader(jobs: &Jobs<'_>, run: &Path, host: &str) -> Result<RunCompute, Error> {
+    #[derive(Deserialize)]
+    struct Served {
+        #[serde(flatten)]
+        recorded: Compute,
+    }
+    let elsewhere = matches!(
+        splinter_factory::run::source_for(run, host),
+        Ok(splinter_factory::run::ReadFrom::Files)
+    );
+    let served = elsewhere
+        .then(|| crate::endpoint::Client::of_run(run).ok().flatten())
+        .flatten()
+        .and_then(|client| client.get::<Served>("/v1/run/compute", &[]).ok());
+    match served {
+        Some(served) => with_recorded(jobs, run, served.recorded),
+        None => of(jobs, run, host),
+    }
+}
+
+/// The jobs of `jobs` that ran the controller of the run in `run`, beside
+/// what it `recorded`.
+fn with_recorded(jobs: &Jobs<'_>, run: &Path, recorded: Compute) -> Result<RunCompute, Error> {
     let canonical = std::fs::canonicalize(run)
         .map_err(|e| Error::Refused(format!("{}: {e}", run.display())))?;
     let mut found = Vec::new();

@@ -10,7 +10,8 @@
 //! Spec: a run whose controller runs on another host and records a status
 //! endpoint is read through the endpoint (its runs, stages, trials,
 //! conversation and events), and from its files again once nothing answers
-//! there.
+//! there; a dataset's records and the run's compute are read through it
+//! as the local queries read them.
 
 use splinter_app::demo;
 use splinter_app::model::{Origin, StageState};
@@ -355,4 +356,90 @@ fn a_run_read_through_its_endpoint_says_which_stages_are_sealed_and_interactive(
         };
         assert_eq!(of(&through), of(&from_files), "{key}");
     }
+}
+
+#[test]
+fn records_and_compute_read_through_an_endpoint_are_the_local_queries() {
+    use splinter_app::model::{RecordSplit, RecordsAt, RunId};
+    use splinter_sdk::endpoint::Client;
+    use splinter_sdk::query::{self, Page, Split};
+
+    let dir = tempfile::tempdir().unwrap();
+    let project = demo::build(dir.path()).unwrap();
+    let run = project.root.join(demo::RUN);
+    let id = RunId(demo::RUN.to_owned());
+    let local = RunDirectories::discover(&project.root).on_host("reader-host");
+    let at = RecordsAt {
+        run: id.clone(),
+        dataset: "sft".into(),
+        split: RecordSplit::Train,
+        offset: 0,
+    };
+    let from_files = local.records(&at).unwrap();
+    let record = &from_files.records[0];
+    let stage = record.pass.clone().unwrap();
+    let slot = record.slot.clone().unwrap();
+    let trial = local
+        .trials(&id, &stage)
+        .unwrap()
+        .into_iter()
+        .find(|t| format!("{stage}/{}/{}", t.key.task, t.key.slot) == slot)
+        .unwrap()
+        .key;
+    let became = local.trial_records(&trial).unwrap();
+    assert!(!became.records.is_empty());
+
+    // The routes answer the query verbs' JSON.
+    let served = serve_run(&run, "controller-host", None, Some(Bind::loopback()))
+        .unwrap()
+        .expect("asked, so served");
+    let client = Client::of_run(&run).unwrap().unwrap();
+    for (split, name) in [(Split::Train, "train"), (Split::Validation, "validation")] {
+        let answered = client
+            .get_value(
+                "/v1/run/records",
+                &[
+                    ("stage", "sft".to_owned()),
+                    ("split", name.to_owned()),
+                    ("page_size", "1000".to_owned()),
+                ],
+            )
+            .unwrap();
+        let queried = query::records(&run, "sft", split, Page::new(0, 1000).unwrap()).unwrap();
+        assert_eq!(answered, serde_json::to_value(queried).unwrap(), "{name}");
+    }
+    let compute = client.get_value("/v1/run/compute", &[]).unwrap();
+    let recorded =
+        serde_json::to_value(query::compute::recorded(&run, "controller-host").unwrap()).unwrap();
+    for kind in ["run", "stages", "servers", "baseline"] {
+        assert_eq!(compute[kind], recorded[kind], "{kind}: {compute}");
+    }
+    let jobs = compute["jobs"]["absent"].as_str().unwrap_or_default();
+    assert!(jobs.contains("read locally"), "{compute}");
+    drop(served);
+
+    // The workbench reads them through the endpoint: a copy of the run
+    // serves, and the run's own dataset is gone.
+    let elsewhere = dir.path().join("elsewhere/vim");
+    crate::fixture::copy(&run, &elsewhere);
+    let _served = serve_run(&elsewhere, "controller-host", None, Some(Bind::loopback()))
+        .unwrap()
+        .expect("asked, so served");
+    for file in [ENDPOINT_FILE, TOKEN_FILE] {
+        std::fs::copy(elsewhere.join(file), run.join(file)).unwrap();
+    }
+    std::fs::remove_dir_all(run.join("sft")).unwrap();
+    let remote = RunDirectories::discover(&project.root).on_host("reader-host");
+    assert_eq!(remote.records(&at).unwrap(), from_files);
+    assert_eq!(remote.trial_records(&trial).unwrap(), became);
+    // What the run recorded of its compute comes from the copy that
+    // serves; the jobs from the reader's own state root.
+    let config = splinter_sdk::Config::from_vars(|_| None, &dir.path().join("home"));
+    let splinter = splinter_sdk::Splinter::builder(config).build().unwrap();
+    let compute = splinter_sdk::compute::of_reader(&splinter.jobs(), &run, "reader-host").unwrap();
+    assert_eq!(
+        compute.recorded.run.canonicalize().unwrap(),
+        elsewhere.canonicalize().unwrap()
+    );
+    assert!(compute.jobs.absent().is_some(), "{compute:?}");
 }

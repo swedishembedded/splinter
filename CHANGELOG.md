@@ -12,6 +12,9 @@ What is versioned: the `splinter` command line and its machine configuration fil
 
 ## [Unreleased]
 
+### Added (dataset records and compute over the status endpoint)
+- The status endpoint answers `/v1/run/records` (a dataset's records by page with their provenance, as `query records`; a sealed stage refused with `403`) and `/v1/run/compute` (what the run records of where it ran, as `query compute`, its `jobs` absent: they are the reader's state root's records). The workbench reads a remote run's records through it, and `:compute` the run's own record (`splinter_sdk::compute::of_reader`).
+
 ### Changed (one report text)
 - The workbench's comparison of runs (`C`), `:loop`, `:study`, `:probe` and `:compute` show the text `splinter query compare`, `query loop`, `query study`, `query probe` and `query compute` print, rendered once by `splinter_sdk::report` for both; the command line's text is unchanged.
 

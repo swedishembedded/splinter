@@ -611,8 +611,10 @@ impl ProjectSource for RunDirectories {
     }
 
     fn records(&self, at: &RecordsAt) -> Result<RecordPage, String> {
-        let dir = self.dir(&at.run)?;
-        let mut page = datasets::records(&dir, &at.dataset, at.split, at.offset)?;
+        let mut page = match self.endpoint_of(&at.run).map(|r| r.records(at)) {
+            Some(Ok(page)) => page,
+            _ => datasets::records(&self.dir(&at.run)?, &at.dataset, at.split, at.offset)?,
+        };
         ProjectReviews::of_project(&self.root).on_records(
             &at.run,
             &at.dataset,
@@ -623,9 +625,23 @@ impl ProjectSource for RunDirectories {
     }
 
     fn trial_records(&self, trial: &TrialKey) -> Result<TrialRecords, String> {
+        if let Some(remote) = self.endpoint_of(&trial.run) {
+            if let Ok(stages) = remote.stages(&trial.run) {
+                let keys: Vec<String> = stages
+                    .iter()
+                    .filter(|s| s.state == StageState::Completed && s.is_dataset())
+                    .map(|s| s.key.clone())
+                    .collect();
+                let read = |dataset: &str, split, page| remote.record_page(dataset, split, page);
+                return Ok(datasets::trial_records(&keys, &read, trial));
+            }
+        }
         let dir = self.dir(&trial.run)?;
         let (stages, ..) = stage_list(&dir, &self.root, &self.host)?;
-        Ok(datasets::trial_records(&dir, &stages, trial))
+        let keys = datasets::dataset_keys(&dir, &stages);
+        let read = datasets::records_in(&dir);
+        let found = datasets::trial_records(&keys, &read, trial);
+        Ok(found)
     }
 
     fn jobs(&self) -> Result<Vec<JobRow>, String> {

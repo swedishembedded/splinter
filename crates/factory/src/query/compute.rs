@@ -25,7 +25,7 @@
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use splinter_core::baseline::{Baseline, SCHEMA as BASELINE_SCHEMA};
 use splinter_core::revision::{EngineBuild, StageRevisions, REVISIONS_FILE};
@@ -40,7 +40,7 @@ pub const BASELINE_FILE: &str = "baseline.json";
 const REPORT_FILE: &str = "report.json";
 
 /// What a run recorded of one kind, or why it recorded none.
-#[derive(Clone, Debug, PartialEq, Serialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Recorded<T> {
     /// What it recorded.
@@ -70,7 +70,7 @@ fn listed<T>(items: Vec<T>, why: &str) -> Recorded<Vec<T>> {
 }
 
 /// The devices brain accounted for one training stage.
-#[derive(Clone, Debug, PartialEq, Serialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct StageDevices {
     /// The stage key.
     pub key: String,
@@ -89,7 +89,7 @@ pub struct StageDevices {
 }
 
 /// One brain server the run's stages reached.
-#[derive(Clone, Debug, PartialEq, Serialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Server {
     /// Its endpoint.
     pub endpoint: String,
@@ -105,7 +105,7 @@ pub struct Server {
 }
 
 /// What a run records of where it ran.
-#[derive(Clone, Debug, PartialEq, Serialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Compute {
     /// The run directory.
     pub run: PathBuf,

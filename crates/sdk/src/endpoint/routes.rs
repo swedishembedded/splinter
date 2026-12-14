@@ -22,7 +22,8 @@ use std::path::{Path, PathBuf};
 use serde::Serialize;
 use serde_json::{json, Value};
 use splinter_factory::plan::Plan;
-use splinter_factory::query::{self, Page, QueryError, TrialFilter};
+use splinter_factory::query::compute::Recorded;
+use splinter_factory::query::{self, Page, QueryError, Split, TrialFilter};
 
 use super::http::{Answer, Handler, Request};
 
@@ -59,11 +60,26 @@ pub const ROUTES: &[(&str, &str, &str)] = &[
         "a training stage's progress by page, with its checkpoints and selected step, as `query progress`",
     ),
     (
+        "/v1/run/records",
+        "run, stage, split, page, page_size",
+        "a dataset stage's records (`split` train, the default, or validation) by page, each with its provenance, as `query records`",
+    ),
+    (
+        "/v1/run/compute",
+        "run",
+        "what the run records of where it ran, as `query compute`; the jobs that ran its controller are the reader's state root's records and are read locally",
+    ),
+    (
         "/v1/run/events",
         "run, since, limit",
         "the run's events from line `since`, as `query events`",
     ),
 ];
+
+/// Why `/v1/run/compute` names no job: the jobs are the reader's state
+/// root's records, not the run's.
+pub const JOBS_READ_LOCALLY: &str = "the jobs that ran a run's controller are its state root's \
+     records, not the run's: they are read locally, with the state root (`splinter query compute`)";
 
 /// What answers `GET /v1/project`: the project as JSON, as
 /// `query project` prints it.
@@ -226,6 +242,33 @@ impl<'a> Routes<'a> {
                 let stage = required(request, "stage")?;
                 let page = page(request)?;
                 to_json(&query::progress(&run, stage, page).map_err(queried)?)
+            }
+            "/v1/run/records" => {
+                let run = self.run_of(request)?;
+                let stage = required(request, "stage")?;
+                let split = match request.parameter("split").unwrap_or("train") {
+                    "train" => Split::Train,
+                    "validation" => Split::Validation,
+                    _ => return Err(Answer::refuse(400, "`split` is train or validation")),
+                };
+                let page = page(request)?;
+                to_json(&query::records(&run, stage, split, page).map_err(queried)?)
+            }
+            "/v1/run/compute" => {
+                let run = self.run_of(request)?;
+                let recorded = query::compute::recorded(&run, &self.host).map_err(queried)?;
+                // `query compute`'s answer, whose jobs this endpoint never
+                // names.
+                #[derive(Serialize)]
+                struct Served {
+                    jobs: Recorded<()>,
+                    #[serde(flatten)]
+                    recorded: query::compute::Compute,
+                }
+                to_json(&Served {
+                    jobs: Recorded::Absent(JOBS_READ_LOCALLY.to_owned()),
+                    recorded,
+                })
             }
             "/v1/run/events" => {
                 let run = self.run_of(request)?;

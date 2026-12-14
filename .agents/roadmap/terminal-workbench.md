@@ -53,6 +53,10 @@ answer the query verbs' JSON. The workbench reads a run through its
 endpoint when the run records one and its controller runs on another host
 (`read::EndpointRun`), and falls back to the files when it does not answer
 (`crates/sdk/tests/it/endpoint_http.rs`, `endpoint_routes.rs`).
+`/v1/run/records` serves a dataset's records by page with their provenance
+(sealed refused with `403`), and the workbench reads a remote run's records
+and the records a trial became through it; each route answers what the
+local query answers (`crates/app/tests/spec/remote.rs`).
 
 Decisions:
 
@@ -356,10 +360,12 @@ devices from brain's account in its report, each brain server committed
 stages reached from their revision manifests, and the run's `baseline-v1`
 record (`baseline.json`). Each kind is recorded or absent with why; nothing
 is sampled (`crates/factory/tests/it/compute.rs`,
-`crates/splinter/tests/it/project_cli.rs`). Open from it: no endpoint route
-serves it (the jobs are the reader's state root's, not the run's), and an
-evaluation or rollout stage records the servers it reached but no device
-time of its own. The workbench shows it with `:compute` for the run in focus,
+`crates/splinter/tests/it/project_cli.rs`). `/v1/run/compute` serves what
+the run records, its jobs absent with why (they are the reader's state
+root's, read locally), and the workbench's `:compute` of a remote run reads
+it there (`compute::of_reader`). An evaluation or rollout stage records the
+servers it reached but no device time of its own: brain accounts device
+time per training job only. The workbench shows it with `:compute` for the run in focus,
 each absent kind with why (`crates/app/tests/spec/campaign.rs`).
 The workbench's comparison, campaign and compute reports are the command
 line's text, rendered once by `splinter_sdk::report`; the command line's

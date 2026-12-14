@@ -62,7 +62,7 @@ Every route is under `/v1`; `GET /v1` answers `{"api": "splinter.endpoint/v1", "
 `GET /v1/project` lists it, and looked up among the project's runs, never opened as a path; a run endpoint takes
 no `run` (or `run=.`). Stage keys and trace paths are confined to the run by the queries themselves, and a
 sealed stage (a protected evaluation, or a stage under one) is refused with `403` by every route that reads its
-items (`trials`, `trial`, `progress`).
+items (`trials`, `trial`, `progress`, `records`).
 
 | Route | Parameters | Answers |
 |---|---|---|
@@ -72,6 +72,8 @@ items (`trials`, `trial`, `progress`).
 | `/v1/run/trials` | `run`, `stage`, `filter`, `page`, `page_size` | an attempt stage's trials by page, as `query trials` |
 | `/v1/run/trial` | `run`, `stage`, `slot`, `attempt`, `page`, `page_size` | one trial with its trace's steps, as `query trial` |
 | `/v1/run/progress` | `run`, `stage`, `page`, `page_size` | a training stage's progress with its checkpoints and selected step, as `query progress` |
+| `/v1/run/records` | `run`, `stage`, `split`, `page`, `page_size` | a dataset stage's records (`split` is `train`, the default, or `validation`) by page, each with its provenance, as `query records` |
+| `/v1/run/compute` | `run` | what the run records of where it ran, as `query compute`; `jobs` is absent with why: the jobs that ran a controller are the state root's records, read locally |
 | `/v1/run/events` | `run`, `since`, `limit` | the event log from line `since`, as `query events` |
 
 A version only grows: a field or a route is added within `v1`; renaming or removing one is a new version under
@@ -80,7 +82,9 @@ a new prefix.
 ## Reading it
 
 The workbench (`splinter tui`) reads a run through its endpoint when the run records one and its controller
-runs on another host; anything else reads the run's files or, on the controller's host, its database. A script
+runs on another host (its stages, trials, conversations, curves, events, dataset records and, for `:compute`,
+what the run recorded beside the jobs of the reader's own state root); anything else reads the run's files or,
+on the controller's host, its database. A script
 reads a loopback endpoint with the token:
 
 ```bash

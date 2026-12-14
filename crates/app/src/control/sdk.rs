@@ -494,7 +494,7 @@ impl SdkControl {
             }
             Request::Campaign(read) => self.campaign(read)?,
             Request::Compute { run } => {
-                let mut compute = splinter_sdk::compute::of(
+                let mut compute = splinter_sdk::compute::of_reader(
                     &self.splinter.jobs(),
                     &self.dir(run),
                     &self.config().jobs.owner,
