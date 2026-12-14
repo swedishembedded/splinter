@@ -54,8 +54,8 @@ MOCK_PATH = "agents/mock.yaml"
 def live_sven() -> Path:
     found = shutil.which("sven")
     assert found, "this test runs the real sven: put a build with `sven attach` on PATH"
-    assert subprocess.run([found, "attach", "--help"], capture_output=True, check=False).returncode == 0, \
-        f"{found} has no `sven attach`: put a build with the control socket on PATH"
+    assert "--control-socket" in subprocess.run([found, "--help"], capture_output=True, text=True, check=False).stdout, \
+        f"{found} has no `--control-socket`: put a build with the control socket on PATH"
     return Path(found)
 
 
@@ -148,10 +148,11 @@ def test_a_person_follows_and_corrects_a_live_attempt_and_the_correction_is_in_i
     assert not list(trial.glob("agent/*-*-*-*-*.json")), "the trace has its usual name"
 
 
-# A sven without a control socket: says its version, has no `attach`, records its arguments and solves the task.
+# A sven without a control socket: says its version, takes `attach` for a prompt as a build without the command does
+# (its help, without the flag, and success), records its arguments and solves the task.
 OLD_SVEN = r"""#!/bin/bash
 if [ "$1" = "--version" ]; then echo "sven 0.0.0"; exit 0; fi
-if [ "$1" = "attach" ]; then exit 2; fi
+if [ "$1" = "--help" ] || [ "$2" = "--help" ]; then echo "Usage: sven [OPTIONS] [PROMPT]"; exit 0; fi
 printf '%s\n' "$@" > /logs/agent/argv.txt
 echo expected > /app/answer.txt
 """
@@ -166,7 +167,7 @@ def test_an_attempt_that_cannot_serve_a_live_session_says_why_and_runs_as_before
     worker.join(timeout=120)
     assert codes == [0]
     report = load_report(out)
-    assert "no `sven attach`" in report["live"]["unavailable"] and "socket" not in report["live"], report["live"]
+    assert "no `--control-socket`" in report["live"]["unavailable"] and "socket" not in report["live"], report["live"]
     argv = (out / report["native_dir"] / "agent" / "argv.txt").read_text().splitlines()
     assert "--control-socket" not in argv
     assert argv[argv.index("--output-trace") + 1] == "/logs/agent/trajectory.json"
@@ -175,7 +176,7 @@ def test_an_attempt_that_cannot_serve_a_live_session_says_why_and_runs_as_before
 def test_a_specification_that_turns_live_off_serves_no_session(tmp_path, local_images):
     binary = tmp_path / "bin" / "sven"
     binary.parent.mkdir()
-    binary.write_text(OLD_SVEN.replace('exit 2; fi', 'exit 0; fi'))
+    binary.write_text(OLD_SVEN)
     binary.chmod(0o755)
     worker, codes, out = start(tmp_path, mock_spec(live=False), local_images, {"sven": binary})
     worker.join(timeout=120)

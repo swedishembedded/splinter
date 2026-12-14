@@ -38,8 +38,9 @@ class SvenAgent(SplinterAgent):
         return "sven"
 
     def live_probe(self) -> str | None:
-        # `sven attach` came with the control socket: a build that has one can serve a live session.
-        return "attach --help"
+        # A build can serve a live session when its help names the control socket. `attach --help` does not tell:
+        # a build without the command takes `attach` for the prompt and answers the help with success.
+        return "--help 2>&1 | grep -q -- --control-socket"
 
     def live_unavailable(self) -> str | None:
         if self._settings.get("harness"):
@@ -47,7 +48,7 @@ class SvenAgent(SplinterAgent):
         if self._human_guided:
             return "a played session is on a person's terminal already"
         if not self._live_supported:
-            return "this sven cannot serve a live session (it has no `sven attach`)"
+            return "this sven cannot serve a live session (it has no `--control-socket`)"
         return None
 
     def parse_version(self, stdout: str) -> str:
