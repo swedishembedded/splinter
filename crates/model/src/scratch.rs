@@ -430,10 +430,17 @@ impl ServedBrain {
         action: &str,
         params: &Value,
         out: &Path,
-        on_step: &mut dyn FnMut(u32, f64),
+        on_step: Option<&mut dyn FnMut(u32, f64)>,
     ) -> anyhow::Result<(Value, Checkpoint)> {
         let endpoints = self.endpoints()?;
-        let report = crate::served_train::run_action(
+        // A job that trains keeps its frames beside its checkpoint.
+        let run = if on_step.is_some() {
+            crate::served_train::run_logged_action
+        } else {
+            crate::served_train::run_action
+        };
+        let mut on_step = on_step;
+        let report = run(
             &endpoints,
             out,
             0,
@@ -441,7 +448,7 @@ impl ServedBrain {
             params,
             None,
             &mut |frame| {
-                if let Some((step, loss)) = step_of(frame) {
+                if let (Some((step, loss)), Some(on_step)) = (step_of(frame), on_step.as_mut()) {
                     on_step(step, loss);
                 }
             },
@@ -510,9 +517,7 @@ impl ModelService for ServedBrain {
         if !request.model.sampling.is_empty() {
             params["sampling"] = json!(Value::Object(request.model.sampling.clone()).to_string());
         }
-        Ok(self
-            .job("init_model", &params, request.out, &mut |_, _| {})?
-            .1)
+        Ok(self.job("init_model", &params, request.out, None)?.1)
     }
 
     fn train(
@@ -548,10 +553,15 @@ impl ModelService for ServedBrain {
         params["install_as"] = json!(request.install_as);
         params["resume_key"] = json!(request.identity);
         let mut losses = Vec::new();
-        let (report, checkpoint) = self.job(action, &params, request.out, &mut |step, loss| {
-            losses.push((step, loss));
-            on_step(step, loss);
-        })?;
+        let (report, checkpoint) = self.job(
+            action,
+            &params,
+            request.out,
+            Some(&mut |step, loss| {
+                losses.push((step, loss));
+                on_step(step, loss);
+            }),
+        )?;
         if losses.is_empty() {
             // A completed run answered from its record streams no steps; its
             // evaluations, when it kept any, are the curve.

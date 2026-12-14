@@ -45,6 +45,7 @@ use splinter_core::factory::group::GroupState;
 use splinter_core::factory::identity::StageIdentity;
 use splinter_core::factory::operation::{ArtifactKind, OperationDescriptor, Port, Reproducibility};
 use splinter_core::revision::REVISIONS_FILE;
+use splinter_model::served_train::PROGRESS_FILE;
 use splinter_store::factory::products::Staging;
 
 use super::online_candidate::{candidate, served_models};
@@ -575,6 +576,15 @@ pub(crate) fn produce(
     write_experiences(factory, &tag, staging)?;
     let logged = staging.path().join(GROUPS_FILE);
     std::fs::copy(&groups_log, &logged).map_err(io(&logged))?;
+    // The frames the learner sent, across every restart of its job.
+    let progress = factory
+        .work(&stage.key)
+        .join(online_train::LEARNER_DIR)
+        .join(PROGRESS_FILE);
+    if progress.is_file() {
+        let kept = staging.path().join(PROGRESS_FILE);
+        std::fs::copy(&progress, &kept).map_err(io(&kept))?;
+    }
     write_json(&staging.path().join(CANDIDATE_FILE), &candidate)
 }
 

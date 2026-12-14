@@ -48,6 +48,9 @@ use crate::recipe::ModelRef;
 use crate::training::{OnlineTrain, PolicyStart, Trainer};
 
 /// How many times a restarted job is started again before the stage fails.
+/// The directory of a stage's working directory its learner's progress frames are kept in.
+pub(super) const LEARNER_DIR: &str = "learner";
+
 const RESTARTS: u32 = 8;
 
 /// The file the epochs of a stage are kept in, in its work directory.
@@ -333,6 +336,7 @@ fn train_in<'s, 'e>(
                     AnchorStart::Weights(version) => PolicyStart::Weights(version.as_deref()),
                 },
                 job_place: &stage.work().join("stream-job.json"),
+                progress_dir: &stage.work().join(LEARNER_DIR),
             })
             .map_err(|e| stage.fail(e))?;
         let served = learner.served_as();

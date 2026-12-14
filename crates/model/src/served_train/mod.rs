@@ -57,7 +57,7 @@ pub use check::{
 pub use checkpoint::{full_fine_tune_served, merge_served, Install};
 pub use feedback::train_feedback_served;
 pub use preference::train_preference_served;
-pub use progress_log::PROGRESS_FILE;
+pub use progress_log::{ProgressLog, PROGRESS_FILE};
 pub use score::{score_chat, score_tokens};
 pub use served_adapter::{serve_adapter, withdraw_adapter};
 pub(crate) use served_job::action_params;
@@ -362,6 +362,36 @@ pub fn run_action(
         params,
         cancel,
         on_frame,
+    )
+}
+
+/// [`run_action`] keeping the job's progress: every frame is appended to
+/// [`PROGRESS_FILE`] in `attempt_dir` before `on_frame` sees it, as a
+/// fine-tuning job's are.
+///
+/// # Errors
+/// As [`run_action`], or the progress file cannot be opened.
+pub fn run_logged_action(
+    brain: &BrainEndpoints,
+    attempt_dir: &Path,
+    seed: u64,
+    target: JobTarget<'_>,
+    params: &Value,
+    cancel: Option<&sven_sdk::CancelToken>,
+    on_frame: &mut dyn FnMut(&Value),
+) -> Result<Value, PolicyError> {
+    let mut log = progress_log::ProgressLog::open(attempt_dir)?;
+    run_action(
+        brain,
+        attempt_dir,
+        seed,
+        target,
+        params,
+        cancel,
+        &mut |frame| {
+            log.append(frame);
+            on_frame(frame);
+        },
     )
 }
 

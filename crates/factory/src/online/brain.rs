@@ -34,7 +34,9 @@ use splinter_core::factory::group::GroupKey;
 use splinter_data::calls::CallRecord;
 use splinter_data::session::SessionRecord;
 use splinter_data::{dataset_line, Objective};
-use splinter_model::served_train::{ArtifactStore, Offered, StreamError, StreamEvent, StreamJob};
+use splinter_model::served_train::{
+    ArtifactStore, Offered, ProgressLog, StreamError, StreamEvent, StreamJob,
+};
 
 use super::seams::{
     Learner, LearnerError, LearnerEvent, LearnerState, LearnerTelemetry, OutgoingGroup,
@@ -45,6 +47,8 @@ use super::seams::{
 pub struct BrainLearner {
     job: StreamJob,
     store: ArtifactStore,
+    /// Every step frame, kept as brain sent it.
+    progress: ProgressLog,
     /// Keys this job accepted in its own epoch.
     accepted: HashSet<String>,
     /// Events found in answers, reported by the next poll.
@@ -108,12 +112,14 @@ fn count(value: &serde_json::Value) -> Option<u64> {
 }
 
 impl BrainLearner {
-    /// The learner of `job`, whose adapters are published to `store`.
+    /// The learner of `job`, whose adapters are published to `store` and
+    /// whose step frames are appended to `progress`.
     #[must_use]
-    pub fn new(job: StreamJob, store: ArtifactStore) -> Self {
+    pub fn new(job: StreamJob, store: ArtifactStore, progress: ProgressLog) -> Self {
         Self {
             job,
             store,
+            progress,
             accepted: HashSet::new(),
             pending: Vec::new(),
             telemetry: LearnerTelemetry::default(),
@@ -251,8 +257,9 @@ impl Learner for BrainLearner {
                         groups: keys(groups)?,
                     });
                 }
-                StreamEvent::Step { pg } => {
-                    let step = self.step(&pg);
+                StreamEvent::Step { frame } => {
+                    self.progress.append(&frame);
+                    let step = self.step(&frame["pg"]);
                     events.push(step);
                 }
                 StreamEvent::Done { status, error } => {

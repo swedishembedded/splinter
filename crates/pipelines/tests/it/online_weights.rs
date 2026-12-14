@@ -295,6 +295,17 @@ fn a_weights_stage_publishes_weights_and_its_candidate_is_the_full_model_the_run
         "the candidate's weights are the ones the run reported"
     );
     assert!(candidate["report"]["checkpoint_digest"].is_string());
+
+    // Its learner's step frames are committed with it and read as any
+    // training stage's progress is.
+    let progress =
+        splinter_factory::observe::progress::progress_of(&world.scratch.0.join("run"), "online")
+            .unwrap();
+    assert_eq!(
+        progress.source,
+        splinter_factory::observe::progress::ProgressSource::Committed
+    );
+    assert!(!progress.points.is_empty(), "{progress:?}");
     assert!(
         !world
             .scratch

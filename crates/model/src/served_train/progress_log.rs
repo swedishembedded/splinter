@@ -29,7 +29,7 @@ use crate::error::PolicyError;
 pub const PROGRESS_FILE: &str = "progress.jsonl";
 
 /// The open progress file of one job.
-pub(super) struct ProgressLog {
+pub struct ProgressLog {
     path: PathBuf,
     file: File,
     /// Whether a write has failed (reported once on stderr).
@@ -42,7 +42,7 @@ impl ProgressLog {
     ///
     /// # Errors
     /// The directory or the file cannot be created or opened.
-    pub(super) fn open(attempt_dir: &Path) -> Result<Self, PolicyError> {
+    pub fn open(attempt_dir: &Path) -> Result<Self, PolicyError> {
         std::fs::create_dir_all(attempt_dir).map_err(|source| PolicyError::Io {
             path: attempt_dir.to_path_buf(),
             source,
@@ -67,7 +67,7 @@ impl ProgressLog {
     /// leaves at most the last line torn. A failed write does not stop the
     /// job, whose product does not depend on the file: it is reported on
     /// stderr once.
-    pub(super) fn append(&mut self, frame: &Value) {
+    pub fn append(&mut self, frame: &Value) {
         let line = format!("{frame}\n");
         if let Err(e) = self.file.write_all(line.as_bytes()) {
             if !self.failed {

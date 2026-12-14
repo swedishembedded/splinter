@@ -545,6 +545,9 @@ pub struct OnlineTrain<'a> {
     /// stopped controller left running is cancelled before the run is asked for again, since brain starts no other
     /// job of the run while one runs.
     pub job_place: &'a std::path::Path,
+    /// The directory the run keeps its steps' frames in, appended to
+    /// `progress.jsonl` as brain sent them, across restarts of the job.
+    pub progress_dir: &'a std::path::Path,
 }
 
 /// Servers apart from the learner's that an online stage's watchdog evaluates its versions on: each serves the version

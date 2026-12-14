@@ -251,11 +251,11 @@ pub enum StreamEvent {
         /// The groups.
         groups: Vec<String>,
     },
-    /// A step's telemetry (its `pg` object: staleness, policy tokens, the
-    /// learner's wait, the queue).
+    /// A step's frame, as brain sent it: its `step` and its `pg` object
+    /// (staleness, policy tokens, the learner's wait, the queue).
     Step {
-        /// The frame's `pg` object.
-        pg: Value,
+        /// The whole frame.
+        frame: Value,
     },
     /// The job ended: `succeeded`, `failed` (with why) or `cancelled`.
     Done {
@@ -687,9 +687,7 @@ impl StreamJob {
                     step: number("step"),
                     groups: groups(),
                 }),
-                "step" => events.push(StreamEvent::Step {
-                    pg: frame["pg"].clone(),
-                }),
+                "step" => events.push(StreamEvent::Step { frame }),
                 "done" => events.push(StreamEvent::Done {
                     status: frame["status"].as_str().unwrap_or_default().to_string(),
                     error: frame["error"]["message"]

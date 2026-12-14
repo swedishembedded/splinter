@@ -28,9 +28,14 @@ value as sent, never truncated; `model.train` commits the file with its
 product; `observe::progress::progress_of` reads a committed stage's view or
 an uncommitted one's working directory into typed points, a restarted job's
 frames as a new segment (`crates/factory/tests/it/training_progress.rs`).
-Open: an online training stage keeps its own per-step health (`observe::online`)
-and writes no `progress.jsonl`; the in-process `brain/train` scratch jobs
-(`splinter-model::scratch`) keep none either.
+An online training stage appends its learner's step frames, as brain sent
+them, to `work/<stage>/learner/progress.jsonl` and commits the file with its
+product (`crates/factory/tests/it/online/brain.rs`; the committed copy is
+asserted in `crates/pipelines/tests/it/online_weights.rs`); the in-process
+`brain/train` scratch jobs keep theirs beside the checkpoint
+(`crates/model/tests/scratch_progress.rs`). The online file's step frames
+carry their figures under `pg` (the reader names them `pg.kl` and the like) and
+no top-level `loss` unless brain sends one.
 
 Built: **TW-5, query verbs.** `splinter_factory::query` (the SDK's
 `query`, the CLI's `splinter query`) reads runs, stages with their

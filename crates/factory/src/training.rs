@@ -767,8 +767,10 @@ impl Trainer for BrainTrainer {
             .and_then(|()| std::fs::rename(&kept, request.job_place).map_err(error))?;
         // Rollouts are drawn from the published policy: none starts before the server serves it.
         job.await_served(POLICY_SERVED_WAIT).map_err(error)?;
+        let progress =
+            splinter_model::served_train::ProgressLog::open(request.progress_dir).map_err(error)?;
         Ok(Box::new(crate::online::brain::BrainLearner::new(
-            job, store,
+            job, store, progress,
         )))
     }
 

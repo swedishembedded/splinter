@@ -15,6 +15,9 @@ What is versioned: the `splinter` command line and its machine configuration fil
 ### Added (a run read from another host)
 - A reader on another host than a run's controller (a login node watching a controller inside a cluster job, over a network file system) no longer opens the run's database, which SQLite in WAL mode supports only where it is written. The controller rewrites `state/status.json` after its commits, a derived view of its stages, slot counts and lease, and such a reader reads it with the event log and the committed product manifests; on the controller's own host the database is read as before. `splinter project status` (`read_from` in its JSON) and `splinter status RUN` say when they read a run's files, and a stage whose product is being committed is marked `committing`.
 
+### Added (progress for online training and scratch training)
+- An online training stage appended nothing of its learner's steps to disk, and an in-process scratch training job (`splinter_model::scratch`) kept none either. Each step frame brain sends them is now appended, as sent, to `progress.jsonl` (`work/<stage>/learner/` for a stage, committed with its product; beside the checkpoint for a scratch job), so `splinter query progress` and `splinter_factory::observe::progress` read them as they read a fine-tuning job's. `StreamEvent::Step` carries the whole frame, and `OnlineTrain` names the directory the frames are kept in.
+
 ### Added (the project as one query)
 - `splinter query project [DIR]` (and `splinter_sdk::project::snapshot`) reads a project whole: what its `splinter.yaml` pins with every path resolved, and every run under its run roots with the verdict, reason and controller job `project status` gives it. Add `--json` or `--yaml` for a script or an agent.
 

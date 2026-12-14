@@ -1456,7 +1456,9 @@ compiles its collection evaluates on the same compiled tasks:
   log the stage keeps as it runs (in its work directory, `work/<stage>/groups.jsonl`): one line
   each time a group is sent, applied, committed, filtered, dropped stale or rolled back, with its
   epoch, the learner's version, its version span, rewards and each rollout's outcome, written
-  and synced as the transition is made durable, each transition once through kills and resumes. The run
+  and synced as the transition is made durable, each transition once through kills and resumes. Every
+  step frame the learner's job sends is appended as sent to `progress.jsonl` (in `work/<stage>/learner/`,
+  committed with the product), the file a training stage keeps, so `splinter query progress` reads it too. The run
   runs from the command line against a running `brain serve --openai --training` that serves its
   base with an adapter bank:
   ```bash

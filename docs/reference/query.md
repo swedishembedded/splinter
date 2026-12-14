@@ -45,8 +45,8 @@ splinter --json query events runs/vim-g1 --since 120
   from another trajectory. `--page` pages the steps. A trace that does not read is reported as `trace_unreadable`.
 - `records RUN --dataset NAME [--validation]`: a dataset stage's records by page. Each record comes with the
   provenance the dataset recorded: pass, slot, task, trace and the messages it supervises.
-- `progress RUN --stage STAGE`: the steps brain reported while a training stage trained. They come from its product
-  when committed and from its working directory otherwise. A loss brain could not represent is absent, and a job
+- `progress RUN --stage STAGE`: the steps brain reported while a training stage (`model.train` or `train.online`)
+  trained. They come from its product when committed and from its working directory otherwise. A loss brain could not represent is absent, and a job
   restarted after a crash starts a new `segment`.
 - `evaluations RUN [--seed N]`: each evaluation's decision, arms, paired outcomes and the interval of the per-task
   difference, bootstrapped from the seed (drawn and printed when not given).

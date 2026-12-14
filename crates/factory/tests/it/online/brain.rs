@@ -24,6 +24,7 @@ use splinter_core::factory::group::GroupKey;
 use splinter_data::calls::CallRecord;
 use splinter_data::Sampler;
 use splinter_data::{SampledTurn, SampledTurns};
+use splinter_factory::observe::progress::read_progress;
 use splinter_factory::online::brain::records_of;
 use splinter_factory::online::seams::{
     LearnerEvent, Member, OutgoingGroup, SendOutcome, StreamLearner,
@@ -34,7 +35,7 @@ use splinter_model::endpoint::BrainEndpoints;
 use splinter_model::scripted::endpoint::{ScriptedEndpoint, SCRIPTED_KEY};
 use splinter_model::scripted::jobs::JobScript;
 use splinter_model::scripted::stream::StreamScript;
-use splinter_model::served_train::ArtifactStore;
+use splinter_model::served_train::{ArtifactStore, PROGRESS_FILE};
 
 fn message(role: &str, content: &str, train: bool) -> WireMessage {
     WireMessage {
@@ -144,6 +145,7 @@ fn groups_reach_the_streaming_job_and_a_restart_is_resumed_from_its_checkpoint()
         retain_versions: None,
         policy: PolicyStart::Adapter(None),
         job_place: &dir.path().join("stream-job.json"),
+        progress_dir: &dir.path().join("learner"),
     };
 
     // A group's records are brain's v2 lines of each member's calls.
@@ -188,6 +190,20 @@ fn groups_reach_the_streaming_job_and_a_restart_is_resumed_from_its_checkpoint()
     assert!(
         digest.starts_with("sha256:"),
         "a version is named by its file's SHA-256: {digest}"
+    );
+    // Each step's frame is kept as brain sent it, and read as any training
+    // job's progress is.
+    let progress = read_progress(&dir.path().join("learner").join(PROGRESS_FILE)).unwrap();
+    assert_eq!((progress.frames, progress.unreadable), (2, 0));
+    let steps: Vec<(u32, u64)> = progress
+        .points
+        .iter()
+        .map(|p| (p.segment, p.step))
+        .collect();
+    assert_eq!(steps, [(0, 1), (0, 2)]);
+    assert_eq!(
+        progress.points[0].values.get("pg.policy_tokens"),
+        Some(&Some(10.0))
     );
     let adapter = dir.path().join("adapter.safetensors");
     learner.final_adapter(&adapter).unwrap();
@@ -255,6 +271,7 @@ fn a_resumed_controller_cancels_the_job_it_left_running_and_continues_the_run() 
         retain_versions: None,
         policy: PolicyStart::Adapter(None),
         job_place: &place,
+        progress_dir: &dir.path().join("learner"),
     };
 
     let mut left = trainer.stream(&request).unwrap();
