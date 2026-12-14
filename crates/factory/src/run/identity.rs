@@ -49,6 +49,17 @@ impl Factory<'_> {
             seed,
         )
     }
+
+    /// The digest the run pinned the task repository's file `path` at, which
+    /// the stage `key` reads.
+    pub(crate) fn pinned(&self, key: &str, path: &str) -> Result<Digest, super::RunError> {
+        self.resolved
+            .lock
+            .files
+            .get(path)
+            .cloned()
+            .ok_or_else(|| super::stage_error(key, format!("{path} is not pinned in the lock")))
+    }
 }
 
 /// The port `label` (a stage or recipe input key) is bound to on `stage`,

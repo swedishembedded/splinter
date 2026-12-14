@@ -56,6 +56,20 @@ held-out tasks out of a dataset built from attempts that cover all of them. Its 
   there is a rejection naming its trace's digest is excluded as `rejected_in_review`, the reviewer's note as the
   detail; a later approval admits it again. A decision added to the file is a changed input: the dataset is computed
   again on the next run of the recipe. The file must exist when the recipe is resolved.
+- `annotations`: an `sft` dataset's only: the project's annotation file (`annotations/messages.jsonl`, as
+  `splinter trajectories` and the workbench write it), pinned into the run like `reviews`. A trial whose trace it
+  committed as a derived trajectory (see [Trajectory refinement](#trajectory-refinement)) is projected with that
+  trajectory's dispositions and edits, through the same projection as every other record; an annotation added
+  later is a changed input, so the dataset is computed again and the earlier one is left as it was. A refused
+  refinement is excluded as `refinement_refused`, a structurally unsound one as `invalid_refinement` (each problem
+  in the detail), and a derived trajectory that cannot be read or is not the trial's as `derived_unreadable`. The
+  manifest records the file's digest (`annotations`), and each refined record's line of `supervision.jsonl` names
+  its derived trajectory (`derived`), the annotation revision it was made from (`revision`) and its evidence class
+  (`evidence`).
+- `admit`: an `sft` dataset's only: the evidence classes a record may have, of `original`, `verified-derived` and
+  `unverified-synthetic`; `[original, verified-derived]` when unset. A record of another class is excluded as
+  `not_admitted:CLASS`. `invalid` cannot be admitted. A trial that did not pass is admitted only as
+  `verified-derived`: its refinement changed what ran, and a replay of it passed the task's verifier.
 - `max_block`: the longest record in the target's tokens; a longer one is excluded and listed.
 - `thinking`: train the target to reason before it answers; off means no-think mode.
 - `validation`: `{group_by, percent}` holds out whole groups for validation, so that no group is in both files.
@@ -301,6 +315,63 @@ solves or never solves gives each of its groups the same reward and so no gradie
 counted attempts number at least `min_attempts` (default 2) and its pass rate is above 0 and below 1, or within
 `[min_pass_rate, max_pass_rate]` when either is given. Its product holds each kept task's folder and `rlvr.json`,
 every attempted task's counts, pass rate and whether it was kept.
+
+## Trajectory refinement
+
+A person refines a recorded trajectory message by message; the recorded trajectory and its run are never
+changed. `splinter trajectories` and the workbench do it through `splinter_sdk::trajectories`.
+
+- **Messages.** Every message (ATIF step) of a trial's trajectory is named `DIGEST#STEP`: its trace's digest
+  and its step id, the same on every read (`query trial` shows it as `message_id`).
+- **Dispositions.** Each one is an append-only `splinter.annotation/v1` event in the project's
+  `annotations/messages.jsonl`, naming one or more messages, a reason and an author. A later disposition of a
+  message supersedes an earlier one, which stays in the file; `restore` returns a message to the projection's
+  own decision. A note is free text about messages.
+
+  | Disposition | Training context | Training loss |
+  |---|---|---|
+  | `supervise` | included | included |
+  | `context-only` | included | excluded |
+  | `omit` | excluded | excluded |
+
+  Supervision applies only to an agent's action (an assistant message without images); omission only to an
+  agent's action, which takes the results of its calls with it. The instruction and the system prompt are the
+  record's context: supervising or omitting them is refused with the reason, as is a disposition of an agent step
+  that says and calls nothing (it records results of earlier calls, decided with the call).
+- **Derived trajectories.** Committing a trajectory's effective dispositions, with messages replaced or added,
+  makes a derived trajectory: an immutable object `trajectories/HEX.json` (`splinter.derived-trajectory/v1`, HEX
+  its content identifier) naming the trial, its trace and the annotation revision (the digest of the trace's
+  disposition and note events) it was made from, the refinement, and the derived trajectory in ATIF. A `commit`
+  event names it; a dataset reads the latest commit of each trace.
+- **Structural validation.** A refined record keeps the system turn first, the request before any action, every
+  tool result answering a call of the action before it, every call answered before the next turn (the record's
+  last message may end on calls), call ids unique, and every tool it calls declared, with at least one
+  supervised message and only assistant messages supervised. An unsound record is refused with each problem.
+- **Causal validation.** An omitted, replaced or written action can change the environment the kept actions
+  ran in. What is detected: an omitted or replaced call that is not read-only (by its tool's name, or by a
+  shell command that runs anything but a reading program or redirects output); a later kept action naming a
+  path the changed action may have written; a later kept action naming the exit status, or quoting a line of
+  20 or more characters of the output, of a changed action; any written action. What is not: effects the
+  arguments do not name (a file a program chooses, environment variables, processes, services, packages), a
+  dependence that names neither path nor output, and use of an omitted read that is not repeated. Any finding
+  requires a replay.
+- **Evidence classes.** `original`: nothing refined, or only what supervises the record and changes no
+  environment history the check detects; `verified-derived`: a refinement that needs a replay, replayed and
+  passed by the task's verifier; `unverified-synthetic`: one that needs a replay and has none that passed;
+  `invalid`: structurally unsound.
+- **Replay.** A replay forks the trial's run with an `attempt.collect` stage given `replay:
+  trajectories/HEX.json` (sven only, never hinted, interactive, a harness or with `continue_from`): the worker
+  runs the derived trajectory's tool calls again in a fresh sandbox through sven, the agent goes on with no added
+  turn, and the task's verifier grades the end. The replay run names what it replayed in `replay.json`, and a
+  `replay` event records the result. A dataset trusts the event only after reading the replay's trial again: it
+  must be a verified success of that derived trajectory with the trace the event names.
+- **Preview.** `splinter trajectories preview` projects the original, its uncommitted dispositions (`--draft`)
+  or a derived trajectory through the dataset build's own projection: the training record exactly as the
+  dataset writes it, each message's supervision (the loss mask, per message), the counts of original, omitted,
+  supervised and context messages, the original and projected record's tokens and the projected record's
+  supervised and context tokens by the target's tokenizer (brain's dataset check; absent when not counted),
+  the validation, the evidence class, and what the dataset would exclude it for. The chat template's rendered
+  text and per-token mask are brain's, and its dataset check does not return them.
 
 ## The `dataset` command
 

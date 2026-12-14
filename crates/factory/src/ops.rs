@@ -202,6 +202,12 @@ pub struct AttemptParams {
     /// conversation, given the task's instruction as its `task` input.
     #[serde(default)]
     pub harness: Option<String>,
+    /// A derived trajectory of the task repository
+    /// (`trajectories/HEX.json`), pinned into the run, that every attempt
+    /// replays: its tool calls run again through sven, then the agent goes
+    /// on and the task's verifier grades the end.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub replay: Option<String>,
 }
 
 /// `attempt.import`: the trials of Harbor jobs run elsewhere, as attempts

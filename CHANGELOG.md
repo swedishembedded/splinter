@@ -12,6 +12,15 @@ What is versioned: the `splinter` command line and its machine configuration fil
 
 ## [Unreleased]
 
+### Added (trajectory refinement)
+- Every message of a recorded trajectory has a stable identifier, `DIGEST#STEP` (the trace's digest and the step id), which `query trial` shows as each step's `message_id`; the trace carries its `digest`.
+- Dispositions of messages (`supervise`, `context-only`, `omit`, `restore`) and notes, each an append-only `splinter.annotation/v1` event with its reason and author in the project's `annotations/messages.jsonl`; a later one supersedes an earlier one, which stays. Supervision or omission of anything but an agent's action is refused with the reason.
+- Committing a trajectory's dispositions, with messages replaced or added, makes a derived trajectory: an immutable `splinter.derived-trajectory/v1` object `trajectories/HEX.json` named by its content, naming its source trace and annotation revision; the recorded trajectory is never changed.
+- Structural validation of a refined record (order, call and result pairing, ids, declared tools, the system turn) and causal validation of a refinement (an omitted or replaced action that changed what later kept actions read, said or quoted), with evidence classes: `original`, `verified-derived`, `unverified-synthetic`, `invalid`.
+- `attempt.collect` takes `replay: trajectories/HEX.json`: each attempt continues the derived trajectory through sven, its tool calls run again in a fresh sandbox, and the task's verifier grades the end.
+- `dataset.project` takes `annotations:` (pinned like `reviews:`), projecting each committed derived trajectory through the same projection, and `admit:` (the evidence classes admitted, `original` and `verified-derived` by default); the manifest records the annotation file's digest and `supervision.jsonl` each record's derived trajectory, revision and evidence class. A dataset that names neither keeps its identity.
+- A projection preview through the dataset build's own projection: the record exactly as the dataset writes it, the per-message loss mask, message counts, and the original, projected, supervised and context tokens by the target's tokenizer through brain's dataset check (`Trainer::measure_tokens`).
+
 ### Added (the workbench's Capabilities view)
 - `a` (or `:capabilities`) shows each capability with where it stands and why, judged by the project's evaluations as `splinter capability status` judges it; the selected one's evidence (candidates and their evaluations, baselines, candidates not evaluated yet) is listed below, each opening the stage it is in. The overview counts the capabilities.
 - The header names the views not shown by their keys alone when the terminal is too narrow for every title and for where the person is.

@@ -12,37 +12,25 @@
 //! block, split by whole groups, every exclusion kept with its reason.
 
 use std::collections::{BTreeMap, BTreeSet};
-use std::path::Path;
 
 use serde_json::json;
 use splinter_core::factory::product::{DatasetProduct, TrialResult, WaterfallStep, DATASET_SCHEMA};
-use splinter_data::{
-    native_record, portable_record, Objective, Record, RecordBody, RecordMetadata, TrialSource,
-};
+use splinter_data::{Objective, Record, RecordBody};
 use splinter_store::factory::products::Staging;
 
-use super::super::corpus::{policy_calls, CALL_LOG};
 use super::super::{io, stage_error, write_json, Factory, RunError};
 use super::records::{
     file_ref, write_records, write_rows, RecordFiles, TRAIN_FILE, VALIDATION_FILE,
 };
+use super::trial_record::{project_trial, Refining, Settings};
 use super::{
-    composition, control, group_of, held_out, provenance, remove_reasoning, report, selection,
-    supervision, Accepted, Dataset, Excluded, COMPOSITION_FILE, TRAJECTORY,
+    composition, control, group_of, held_out, provenance, report, selection, Accepted, Dataset,
+    Excluded, COMPOSITION_FILE,
 };
-use crate::ops::{Continued, Control, Supervise};
+use crate::ops::{Control, Supervise};
 use crate::plan::PlannedStage;
+use crate::refine::{AnnotationLog, DerivedTrajectory, EvidenceClass};
 use crate::view::{read_trials, DATASET_FILE};
-
-/// A trial's record, the actions it supervises, their tools, the calls
-/// answered with an error, and its trace's agent steps.
-type Projection = (
-    Record,
-    usize,
-    Vec<String>,
-    BTreeSet<String>,
-    provenance::StepIndex,
-);
 
 /// An admitted trial projected as its record.
 pub(super) struct Admitted {
@@ -59,40 +47,13 @@ pub(super) struct Admitted {
     /// The agent steps of the trial's trace, which name the step each
     /// supervised message renders.
     pub(super) steps: provenance::StepIndex,
-}
-
-/// The record of one admitted trial under `projection`, or why it has none.
-fn project(
-    view: &Path,
-    trial: &TrialResult,
-    projection: &str,
-) -> Result<Projection, (String, String)> {
-    let dir = view.join(&trial.native_dir);
-    let trace = std::fs::read(dir.join(TRAJECTORY))
-        .map_err(|e| ("no_trajectory".to_owned(), format!("{TRAJECTORY}: {e}")))?;
-    let trajectory: atif::Trajectory =
-        serde_json::from_slice(&trace).map_err(|e| ("invalid_trace".to_owned(), e.to_string()))?;
-    let projected = if projection == "portable-sft" {
-        portable_record(&trajectory)
-    } else {
-        let log = std::fs::read(dir.join(CALL_LOG))
-            .map_err(|e| ("no_native_calls".to_owned(), format!("{CALL_LOG}: {e}")))?;
-        let policy = policy_calls(&log).map_err(|e| ("calls_unreadable".to_owned(), e))?;
-        native_record(&trajectory, &policy)
-    };
-    let native = projected.map_err(|e| ("unprojectable".to_owned(), e.to_string()))?;
-    let mut metadata = RecordMetadata::of(projection, Objective::Sft);
-    metadata.group = Some(trial.task.clone());
-    Ok((
-        Record {
-            body: native.record,
-            metadata,
-        },
-        native.actions,
-        native.tools,
-        native.failed_calls,
-        provenance::StepIndex::of(&trajectory),
-    ))
+    /// The derived trajectory whose refinement the record applies, with
+    /// the annotation revision it was made from and its evidence class.
+    pub(super) derived: Option<(
+        splinter_core::digest::Digest,
+        Option<splinter_core::digest::Digest>,
+        EvidenceClass,
+    )>,
 }
 
 /// The trials the dataset's review file rejects, by target and trace
@@ -117,17 +78,73 @@ fn rejected_in_review(
     )))
 }
 
-/// The first message of `body` that holds a tool call whose arguments are
-/// not JSON: a call the model wrote so and the agent sent back as written.
-fn unreadable_call(body: &RecordBody) -> Option<usize> {
-    let RecordBody::Chat { messages, .. } = body else {
-        return None;
+/// The dataset's annotation file, read from the task repository and
+/// required to be the one the run pinned; none when it reads none.
+fn annotations_of(
+    factory: &Factory<'_>,
+    dataset: &Dataset,
+) -> Result<Option<AnnotationLog>, String> {
+    let Some((path, pinned)) = &dataset.annotations else {
+        return Ok(None);
     };
-    messages.iter().position(|m| {
-        m.tool_calls.iter().any(|call| {
-            serde_json::from_str::<serde_json::Value>(&call.function.arguments).is_err()
+    let file = factory.resolved.repository.join(path);
+    let bytes = std::fs::read(&file).map_err(|e| format!("{}: {e}", file.display()))?;
+    if &splinter_core::digest::Digest::of(&bytes) != pinned {
+        return Err(format!(
+            "{path} changed since the run pinned it; resolve the recipe again to read the new annotations"
+        ));
+    }
+    AnnotationLog::parse(&file, &String::from_utf8_lossy(&bytes))
+        .map(Some)
+        .map_err(|e| e.to_string())
+}
+
+/// The derived trajectory the trace `trace` was last committed as in
+/// `log`, read from the task repository, and whether a replay of it was
+/// verified; none when it was never committed.
+fn committed(
+    factory: &Factory<'_>,
+    log: &AnnotationLog,
+    trace: &splinter_core::digest::Digest,
+) -> Result<Option<(DerivedTrajectory, bool)>, String> {
+    let Some((id, _)) = log.latest_commit(trace) else {
+        return Ok(None);
+    };
+    let repository = &factory.resolved.repository;
+    let derived = DerivedTrajectory::load(repository, id)?;
+    if &derived.source.trace != trace {
+        return Err(format!(
+            "the derived trajectory {id} was made from {}, not this trial's trace {trace}",
+            derived.source.trace
+        ));
+    }
+    let passed = log
+        .replays(id)
+        .any(|event| crate::refine::replay::verified(repository, event).is_ok_and(|ok| ok));
+    Ok(Some((derived, passed)))
+}
+
+/// The exclusion reason of a trial that is not a verified success.
+fn not_a_success(trial: &TrialResult) -> String {
+    let status = serde_json::to_value(trial.grade.status)
+        .ok()
+        .and_then(|v| v.as_str().map(str::to_owned));
+    format!("not_a_success:{}", status.unwrap_or_default())
+}
+
+/// How a trial that is not a verified success ended, for a person.
+fn failure_detail(trial: &TrialResult) -> String {
+    trial
+        .grade
+        .cause
+        .as_ref()
+        .map(|c| c.message.clone())
+        .unwrap_or_else(|| {
+            format!(
+                "score {:?}, counted {}",
+                trial.grade.score, trial.grade.counted
+            )
         })
-    })
 }
 
 /// How many tasks the sources' passes were offered: the tasks of every
@@ -179,6 +196,18 @@ pub(super) fn produce(
         }
     }
     let rejected = rejected_in_review(factory, dataset).map_err(|e| stage_error(&stage.key, e))?;
+    let annotations = annotations_of(factory, dataset).map_err(|e| stage_error(&stage.key, e))?;
+    let plan = provenance::RunPlan {
+        plan: &factory.resolved.plan,
+        run: &factory.run,
+    };
+    let settings = Settings {
+        projection: &dataset.projection,
+        supervise: dataset.supervise,
+        continued: dataset.continued,
+        thinking: dataset.thinking,
+    };
+    let mut reasoning_removed = 0u64;
     let mut in_tasks = 0u64;
     for source in &dataset.sources {
         sources.push(factory.product(source)?.1.digest());
@@ -217,106 +246,97 @@ pub(super) fn produce(
                 excluded.push(exclude("rejected_in_review".into(), note.clone()));
                 continue;
             }
-            if !trial.verified_success() {
-                let status = serde_json::to_value(trial.grade.status)
-                    .ok()
-                    .and_then(|v| v.as_str().map(str::to_owned));
-                let detail = trial
-                    .grade
-                    .cause
-                    .as_ref()
-                    .map(|c| c.message.clone())
-                    .unwrap_or_else(|| {
-                        format!(
-                            "score {:?}, counted {}",
-                            trial.grade.score, trial.grade.counted
-                        )
-                    });
-                excluded.push(exclude(
-                    format!("not_a_success:{}", status.unwrap_or_default()),
-                    detail,
-                ));
+            let derived = match (&annotations, &trial.trace) {
+                (Some(log), Some(trace)) => match committed(factory, log, &trace.digest) {
+                    Ok(found) => found,
+                    Err(detail) => {
+                        excluded.push(exclude("derived_unreadable".into(), detail));
+                        continue;
+                    }
+                },
+                _ => None,
+            };
+            let replayed = derived.as_ref().is_some_and(|(_, passed)| *passed);
+            if !trial.verified_success() && !replayed {
+                excluded.push(exclude(not_a_success(&trial), failure_detail(&trial)));
                 continue;
             }
             successes += 1;
-            let learned = project(&view, &trial, &dataset.projection).and_then(|mut found| {
-                if let Some(at) = unreadable_call(&found.0.body) {
-                    // The trainer reads every call's arguments as JSON and refuses a dataset
-                    // that holds one it cannot read: the record is left out, not the dataset.
-                    return Err((
-                        "arguments_not_json".to_owned(),
-                        format!("message {at} holds a tool call whose arguments are not JSON"),
-                    ));
-                }
-                if let Some((hint, briefs)) = provenance::hint_of(factory, source) {
-                    // Learned under the task's own instruction, from the
-                    // tasks the run pinned.
-                    let (instruction, shown) = crate::hint::material(
-                        &provenance::pinned_view(factory, source).join(&trial.task),
-                        &trial.task,
-                        hint,
-                        briefs.as_deref(),
-                    )
-                    .map_err(|e| ("hint_not_found".to_owned(), e))?;
-                    crate::hint::unhint(&mut found.0.body, &instruction, hint, &shown)?;
-                }
-                if let Some(briefs) = provenance::fork_of(factory, source) {
-                    // A continuation is learned without the turn it added.
-                    let point = super::super::fork::fork_point(&briefs, &trial.task)
-                        .map_err(|e| ("continuation_not_found".to_owned(), e))?;
-                    super::super::fork::uncontinue(&mut found.0.body, &point.guidance)?;
-                    if dataset.continued == Continued::Counterfactual {
-                        if !solved_alone.contains(&trial.task) {
-                            return Err((
-                                "not_solved_alone".to_owned(),
-                                "its steps after the correction were not shown to solve the task without the attempt before them".to_owned(),
-                            ));
-                        }
-                        super::super::fork::counterfactual(&mut found.0.body)?;
-                    }
-                }
-                Ok(found)
+            let refining = derived.as_ref().map(|(d, passed)| Refining {
+                refinement: &d.refinement,
+                replay_passed: *passed,
             });
-            let learned = learned.and_then(|(record, taken, tools, failed, steps)| {
-                if dataset.supervise == Supervise::All {
-                    return Ok((record, taken, taken, tools, steps));
+            let learned = project_trial(
+                plan,
+                &view,
+                source,
+                &trial,
+                &settings,
+                solved_alone.contains(&trial.task),
+                refining,
+            );
+            let projected_trial = match learned {
+                Ok(found) => found,
+                Err((reason, detail)) => {
+                    excluded.push(exclude(reason, detail));
+                    continue;
                 }
-                let (record, actions, masked) = supervision::productive(record, taken, &failed)?;
-                failed_masked += masked as u64;
-                let tools = supervision::supervised_tools(&record);
-                Ok((record, actions, taken, tools, steps))
-            });
-            match learned {
-                Ok((mut record, actions, taken, tools, steps)) => {
-                    record.metadata.trial = Some(TrialSource {
-                        pass: source.clone(),
-                        slot: trial.slot.to_string(),
-                        agent: trial.agent.name.clone(),
-                        model: trial.model.clone(),
-                        withheld: provenance::withheld(factory, source),
-                        guided: trial.guided,
-                        imported: trial.imported.clone(),
-                        calibration: None,
-                    });
-                    projected.push(Admitted {
-                        source: source.clone(),
-                        trial,
-                        record,
-                        actions,
-                        taken,
-                        tools,
-                        steps,
+            };
+            let evidence = projected_trial
+                .refined
+                .as_ref()
+                .map_or(EvidenceClass::Original, |r| r.evidence);
+            if let Some(refined) = projected_trial
+                .refined
+                .as_ref()
+                .filter(|r| !r.problems.is_empty())
+            {
+                let problems: Vec<String> = refined
+                    .problems
+                    .iter()
+                    .map(|p| match p.message {
+                        Some(at) => format!("message {at}: {}", p.problem),
+                        None => p.problem.clone(),
                     })
-                }
-                Err((reason, detail)) => excluded.push(exclude(reason, detail)),
+                    .collect();
+                excluded.push(exclude("invalid_refinement".into(), problems.join("; ")));
+                continue;
             }
+            if !trial.verified_success() && evidence != EvidenceClass::VerifiedDerived {
+                // A replay upgrades only a refinement that changed what ran.
+                excluded.push(exclude(not_a_success(&trial), failure_detail(&trial)));
+                continue;
+            }
+            if !dataset.admit.contains(&evidence) {
+                excluded.push(exclude(
+                    format!("not_admitted:{evidence}"),
+                    format!(
+                        "its evidence class is {evidence}; the dataset admits {}",
+                        dataset
+                            .admit
+                            .iter()
+                            .map(|c| c.as_str())
+                            .collect::<Vec<_>>()
+                            .join(", ")
+                    ),
+                ));
+                continue;
+            }
+            failed_masked += projected_trial.failed_masked as u64;
+            reasoning_removed += projected_trial.reasoning_removed;
+            projected.push(Admitted {
+                source: source.clone(),
+                trial,
+                record: projected_trial.record,
+                actions: projected_trial.actions,
+                taken: projected_trial.taken,
+                tools: projected_trial.tools,
+                steps: projected_trial.steps,
+                derived: derived.map(|(d, _)| (d.id(), d.revision.clone(), evidence)),
+            });
         }
     }
     let eligible = projected.len() as u64;
-    let mut reasoning_removed = 0u64;
-    if !dataset.thinking {
-        reasoning_removed = remove_reasoning(projected.iter_mut().map(|a| &mut a.record));
-    }
     if let (Some(limit), Some(trainer)) = (dataset.max_block, factory.services.trainer) {
         let lines: Vec<String> = projected
             .iter()
@@ -397,6 +417,7 @@ pub(super) fn produce(
             actions,
             tools,
             steps,
+            derived,
             ..
         },
     ) in projected.iter().enumerate()
@@ -433,8 +454,13 @@ pub(super) fn produce(
             "split": split, "line": index, "pass": source, "slot": trial.slot.to_string(), "task": trial.task,
             "trace": trial.trace.as_ref().map(|t| &t.path), "supervised_messages": supervised,
             "supervised_steps": supervised_steps,
-            "withheld": provenance::withheld(factory, source),
+            "withheld": plan.withheld(source),
         });
+        if let Some((id, revision, evidence)) = derived {
+            line["derived"] = json!(id);
+            line["revision"] = json!(revision);
+            line["evidence"] = json!(evidence);
+        }
         if let Some(request_of) = &request_of {
             line["request_of"] = json!(request_of[at]);
         }
@@ -553,6 +579,7 @@ pub(super) fn produce(
         terms: None,
         block: None,
         record_kind: None,
+        annotations: dataset.annotations.as_ref().map(|(_, d)| d.clone()),
     };
     write_json(&staging.path().join(DATASET_FILE), &product)?;
     let report = report::Report {
@@ -573,31 +600,4 @@ pub(super) fn produce(
         make_up: &make_up,
     };
     std::fs::write(staging.path().join("report.md"), report.render()).map_err(io(staging.path()))
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn a_call_whose_arguments_are_not_json_is_found_wherever_it_is() {
-        let record = |arguments: &str| -> RecordBody {
-            serde_json::from_value(json!({ "shape": "chat", "messages": [
-                { "role": "user", "content": "Do it.", "train": false },
-                { "role": "assistant", "content": "", "train": false, "tool_calls": [
-                    { "id": "c1", "type": "function", "function": { "name": "shell", "arguments": arguments } } ] },
-                { "role": "tool", "content": "done", "tool_call_id": "c1", "train": false },
-                { "role": "assistant", "content": "Done.", "train": true },
-            ] }))
-            .unwrap()
-        };
-        assert_eq!(
-            unreadable_call(&record("{\"shell_command\": \"ls\"}")),
-            None
-        );
-        assert_eq!(
-            unreadable_call(&record("{\"shell_command\": \"ls")),
-            Some(1)
-        );
-    }
 }

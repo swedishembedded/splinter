@@ -47,9 +47,17 @@ pub fn path(project: &Path, name: &str) -> PathBuf {
 /// # Errors
 /// The record cannot be serialized, or the file cannot be written.
 pub fn append<T: Serialize>(project: &Path, name: &str, record: &T) -> Result<(), RecordError> {
-    let file = path(project, name);
+    append_to(&path(project, name), record)
+}
+
+/// Appends `record` as one line to the append-only file `file`, creating
+/// its directory and the file when missing: one write of one line, synced.
+///
+/// # Errors
+/// The record cannot be serialized, or the file cannot be written.
+pub fn append_to<T: Serialize>(file: &Path, record: &T) -> Result<(), RecordError> {
     let fail = |message: String| RecordError {
-        path: file.clone(),
+        path: file.to_path_buf(),
         message,
     };
     let mut line = serde_json::to_string(record).map_err(|e| fail(e.to_string()))?;
@@ -60,7 +68,7 @@ pub fn append<T: Serialize>(project: &Path, name: &str, record: &T) -> Result<()
     let mut out = std::fs::OpenOptions::new()
         .create(true)
         .append(true)
-        .open(&file)
+        .open(file)
         .map_err(|e| fail(e.to_string()))?;
     out.write_all(line.as_bytes())
         .and_then(|()| out.sync_data())
@@ -74,23 +82,39 @@ pub fn append<T: Serialize>(project: &Path, name: &str, record: &T) -> Result<()
 /// The file cannot be read, or a line of it is not such a record (named by
 /// its number).
 pub fn read<T: DeserializeOwned>(project: &Path, name: &str) -> Result<Vec<T>, RecordError> {
-    let file = path(project, name);
-    let text = match std::fs::read_to_string(&file) {
+    read_from(&path(project, name))
+}
+
+/// Every record of the append-only file `file`, oldest first; none when it
+/// does not exist.
+///
+/// # Errors
+/// As [`read`].
+pub fn read_from<T: DeserializeOwned>(file: &Path) -> Result<Vec<T>, RecordError> {
+    let text = match std::fs::read_to_string(file) {
         Ok(text) => text,
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(Vec::new()),
         Err(e) => {
             return Err(RecordError {
-                path: file,
+                path: file.to_path_buf(),
                 message: e.to_string(),
             })
         }
     };
+    parse_lines(file, &text)
+}
+
+/// Every record of `text`, the content of the append-only file `file`.
+///
+/// # Errors
+/// A line is not such a record (named by its number).
+pub fn parse_lines<T: DeserializeOwned>(file: &Path, text: &str) -> Result<Vec<T>, RecordError> {
     text.lines()
         .enumerate()
         .filter(|(_, line)| !line.trim().is_empty())
         .map(|(number, line)| {
             serde_json::from_str(line).map_err(|e| RecordError {
-                path: file.clone(),
+                path: file.to_path_buf(),
                 message: format!("line {}: {e}", number + 1),
             })
         })

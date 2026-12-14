@@ -33,3 +33,7 @@ Nothing is open for the release.
 - `/v1/audio/speech` `seed` and reference voice (a speaker profile's voice);
   defaults of the `policy_gradient` params in `GET /v1/capabilities`; which
   stored chat model fits which card at which context (brain gaps).
+- A chat record rendered by the target's template with its per-token loss
+  mask (brain gap): the dataset check counts a record's context and
+  supervised tokens but returns neither the rendered text nor the mask, so
+  the trajectory preview (IL-3) shows the mask per message.

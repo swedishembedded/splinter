@@ -11,63 +11,78 @@
 //! step of a trial's trace each message of its record renders.
 
 use std::collections::BTreeSet;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use splinter_data::RecordBody;
 
-use super::Factory;
 use crate::ops::{AttemptParams, Hint};
+use crate::plan::Plan;
 
-/// The view of the tasks the stage `source` attempted.
-pub(super) fn pinned_view(factory: &Factory<'_>, source: &str) -> PathBuf {
-    let pin = factory
-        .resolved
-        .plan
-        .stage(source)
-        .and_then(|s| s.source("tasks"))
-        .unwrap_or_default();
-    factory.view(pin)
+/// A run's plan and directory: what a trial's provenance is read from,
+/// whether a dataset stage projects it or a preview does.
+#[derive(Clone, Copy)]
+pub(crate) struct RunPlan<'a> {
+    pub(crate) plan: &'a Plan,
+    pub(crate) run: &'a Path,
 }
 
-/// The briefs a fork correction `source` took its fork points from.
-pub(super) fn fork_of(factory: &Factory<'_>, source: &str) -> Option<PathBuf> {
-    let stage = factory.resolved.plan.stage(source)?;
-    stage.source("continue_from")?;
-    stage.source("briefs").map(|b| factory.view(b))
-}
-
-/// What the attempt stage `source` showed its targets that a record of
-/// them leaves out: its hint, the guidance a fork added.
-pub(super) fn withheld(factory: &Factory<'_>, source: &str) -> Vec<String> {
-    let mut out = Vec::new();
-    if let Some((hint, _)) = hint_of(factory, source) {
-        out.push(match hint {
-            Hint::Solution => "hint:solution".to_owned(),
-            Hint::Brief => "hint:brief".to_owned(),
-        });
+impl RunPlan<'_> {
+    /// The readable view of the stage `key`.
+    fn view(&self, key: &str) -> PathBuf {
+        self.run.join(key)
     }
-    if fork_of(factory, source).is_some() {
-        out.push("continuation".to_owned());
-    }
-    out
-}
 
-/// The hint the attempt stage `source` showed, and the view of its briefs.
-pub(super) fn hint_of(factory: &Factory<'_>, source: &str) -> Option<(Hint, Option<PathBuf>)> {
-    let stage = factory.resolved.plan.stage(source)?;
-    let hint = stage.params::<AttemptParams>().ok()?.hint?;
-    Some((hint, stage.source("briefs").map(|b| factory.view(b))))
+    /// The view of the tasks the stage `source` attempted.
+    pub(crate) fn pinned_view(&self, source: &str) -> PathBuf {
+        let pin = self
+            .plan
+            .stage(source)
+            .and_then(|s| s.source("tasks"))
+            .unwrap_or_default();
+        self.view(pin)
+    }
+
+    /// The briefs a fork correction `source` took its fork points from.
+    pub(crate) fn fork_of(&self, source: &str) -> Option<PathBuf> {
+        let stage = self.plan.stage(source)?;
+        stage.source("continue_from")?;
+        stage.source("briefs").map(|b| self.view(b))
+    }
+
+    /// What the attempt stage `source` showed its targets that a record of
+    /// them leaves out: its hint, the guidance a fork added.
+    pub(crate) fn withheld(&self, source: &str) -> Vec<String> {
+        let mut out = Vec::new();
+        if let Some((hint, _)) = self.hint_of(source) {
+            out.push(match hint {
+                Hint::Solution => "hint:solution".to_owned(),
+                Hint::Brief => "hint:brief".to_owned(),
+            });
+        }
+        if self.fork_of(source).is_some() {
+            out.push("continuation".to_owned());
+        }
+        out
+    }
+
+    /// The hint the attempt stage `source` showed, and the view of its
+    /// briefs.
+    pub(crate) fn hint_of(&self, source: &str) -> Option<(Hint, Option<PathBuf>)> {
+        let stage = self.plan.stage(source)?;
+        let hint = stage.params::<AttemptParams>().ok()?.hint?;
+        Some((hint, stage.source("briefs").map(|b| self.view(b))))
+    }
 }
 
 /// What each agent step of a trace did, to find the step a record's
 /// assistant message renders: its id, the ids of the calls it made as a
 /// record names them (scoped to the step), and what it said.
 #[derive(Clone, Debug, Default)]
-pub(super) struct StepIndex(Vec<(u64, BTreeSet<String>, String)>);
+pub(crate) struct StepIndex(Vec<(u64, BTreeSet<String>, String)>);
 
 impl StepIndex {
     /// The agent steps of `trajectory`.
-    pub(super) fn of(trajectory: &atif::Trajectory) -> Self {
+    pub(crate) fn of(trajectory: &atif::Trajectory) -> Self {
         Self(
             trajectory
                 .steps
@@ -103,7 +118,7 @@ impl StepIndex {
     /// that makes calls, the agent step that made exactly those calls; one
     /// that makes none, the last agent step that said the same and made
     /// none. `None` for every other message and where nothing matches.
-    pub(super) fn steps_of(&self, body: &RecordBody) -> Vec<Option<u64>> {
+    pub(crate) fn steps_of(&self, body: &RecordBody) -> Vec<Option<u64>> {
         let RecordBody::Chat { messages, .. } = body else {
             return Vec::new();
         };
@@ -128,6 +143,37 @@ impl StepIndex {
                     self.0.iter().find(|(_, made, _)| *made == calls)
                 };
                 found.map(|(id, _, _)| *id)
+            })
+            .collect()
+    }
+
+    /// For each message of `body`, the step it renders, tool results
+    /// included: a result belongs to the step whose call it answers, and an
+    /// assistant message that [`Self::steps_of`] cannot place belongs to the
+    /// step its calls' ids name.
+    pub(crate) fn message_steps(&self, body: &RecordBody) -> Vec<Option<u64>> {
+        let RecordBody::Chat { messages, .. } = body else {
+            return Vec::new();
+        };
+        self.steps_of(body)
+            .into_iter()
+            .zip(messages)
+            .map(|(step, m)| {
+                step.or_else(|| match m.role.as_str() {
+                    "tool" => m.tool_call_id.as_deref().and_then(splinter_data::call_step),
+                    "assistant" => {
+                        let steps: BTreeSet<Option<u64>> = m
+                            .tool_calls
+                            .iter()
+                            .map(|c| c.id.as_deref().and_then(splinter_data::call_step))
+                            .collect();
+                        match steps.into_iter().collect::<Vec<_>>().as_slice() {
+                            [Some(step)] => Some(*step),
+                            _ => None,
+                        }
+                    }
+                    _ => None,
+                })
             })
             .collect()
     }

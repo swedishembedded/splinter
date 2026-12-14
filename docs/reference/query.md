@@ -52,6 +52,8 @@ splinter --json query probe runs/vim-g1-epochs
   one), with every attempt number kept for the slot and its trace read into steps: role, content, reasoning, tool
   calls with their arguments and the results that answered them, timestamps, usage, and whether a step was copied
   from another trajectory. `--page` pages the steps. A trace that does not read is reported as `trace_unreadable`.
+  The trace carries its `digest`, and each step its `message_id` (`DIGEST#STEP`), the same on every read: what an
+  annotation of the message names it by (see [trajectory refinement](datasets.md#trajectory-refinement)).
 - `records RUN --dataset NAME [--validation]`: a dataset stage's records by page. Each record comes with the
   provenance the dataset recorded: pass, slot, task, trace, the messages it supervises and, for each, the id of the
   trace step it renders (`supervised_steps`, `null` where none matched). A dataset made before its projection

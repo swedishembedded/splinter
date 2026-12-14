@@ -78,6 +78,18 @@ pub(crate) fn check(c: &mut StageCheck<'_, '_>) {
             c.problem(refusal);
         }
     }
+    if let Some(replay) = &params.replay {
+        if forks.is_some() {
+            c.problem(
+                "replays a derived trajectory and continues failed attempts: one or the other",
+            );
+        }
+        for refusal in fork_refusals(&params) {
+            c.problem(refusal);
+        }
+        // Pinned into the run: the derived trajectory it replays is an input.
+        c.read(replay);
+    }
     if let Some(harness) = &params.harness {
         for refusal in harness_refusals(&params) {
             c.problem(refusal);

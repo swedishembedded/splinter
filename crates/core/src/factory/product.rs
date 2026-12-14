@@ -211,6 +211,11 @@ pub struct DatasetProduct {
     /// around them); absent for every other dataset.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub record_kind: Option<String>,
+    /// The digest of the annotation file whose committed refinements the
+    /// records apply (the annotation revision of the whole project); absent
+    /// for a dataset that reads none.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub annotations: Option<Digest>,
 }
 
 /// The block a text dataset's records were cut to fit.

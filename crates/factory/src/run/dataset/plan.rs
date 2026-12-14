@@ -39,6 +39,21 @@ pub(crate) fn check(c: &mut StageCheck<'_, '_>) {
         // Pinned into the run: a decision added later is a changed input.
         c.read(reviews);
     }
+    if let Some(annotations) = &params.annotations {
+        if params.objective != "sft" {
+            c.problem("annotations is read only by an sft dataset");
+        }
+        // Pinned into the run: an annotation added later is a changed input.
+        c.read(annotations);
+    }
+    if let Some(admit) = &params.admit {
+        if admit.is_empty() {
+            c.problem("admit names no evidence class: the dataset would admit nothing");
+        }
+        if admit.contains(&crate::refine::EvidenceClass::Invalid) {
+            c.problem("admit names invalid: a structurally unsound record never trains");
+        }
+    }
 }
 
 /// Which records of which attempts it makes, for which model.

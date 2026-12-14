@@ -392,6 +392,7 @@ pub(crate) fn produce(
         terms,
         block,
         record_kind: Some("text".into()),
+        annotations: None,
     };
     write_json(&staging.path().join(DATASET_FILE), &product)?;
     let mut report = format!(

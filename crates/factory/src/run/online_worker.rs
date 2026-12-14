@@ -225,6 +225,7 @@ pub(crate) fn arm<'r>(
         champion: None,
         briefs: None,
         continue_from: None,
+        replay: None,
     })
 }
 

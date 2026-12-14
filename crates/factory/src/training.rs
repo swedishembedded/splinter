@@ -23,15 +23,18 @@ use splinter_core::digest::Digest;
 use splinter_model::endpoint::BrainEndpoints;
 use splinter_model::policy_gradient::PolicyGradientTune;
 use splinter_model::served_train::{
-    check_dataset, fine_tune_served, train_feedback_served, train_policy_gradient_served,
-    train_preference_served, CheckSpec, DEFAULT_DPO_BETA,
+    fine_tune_served, train_feedback_served, train_policy_gradient_served, train_preference_served,
+    DEFAULT_DPO_BETA,
 };
 use splinter_model::train::{BasePrecision, FeedbackTune, FineTune, PairLoss, PreferenceTune};
 use splinter_model::LocalWeights;
 
 use crate::recipe::ModelRef;
 
+mod measure;
 mod params;
+
+pub use measure::TokenCount;
 use params::policy_gradient_options;
 
 /// How long a new online run may take to serve its first version: brain loads the base (minutes for a large one
@@ -184,6 +187,20 @@ pub trait Trainer: Send + Sync {
     /// # Errors
     /// The target is unknown, or a line is refused.
     fn measure(&self, target: &ModelRef, lines: &[String]) -> Result<Vec<u64>, TrainError>;
+
+    /// Each line's length in the target's tokens, with how many of them are
+    /// context and how many supervised when the trainer counts them apart
+    /// (absent when it does not).
+    ///
+    /// # Errors
+    /// As [`Self::measure`].
+    fn measure_tokens(
+        &self,
+        target: &ModelRef,
+        lines: &[String],
+    ) -> Result<Vec<TokenCount>, TrainError> {
+        self.measure(target, lines).map(TokenCount::totals)
+    }
 
     /// Train one variant.
     ///
@@ -566,32 +583,16 @@ impl Trainer for BrainTrainer {
     }
 
     fn measure(&self, target: &ModelRef, lines: &[String]) -> Result<Vec<u64>, TrainError> {
-        let dir = tempfile::tempdir().map_err(error)?;
-        let path = dir.path().join("measure.jsonl");
-        std::fs::write(&path, lines.join("\n")).map_err(error)?;
-        let report = check_dataset(
-            &self.endpoints,
-            &path,
-            &CheckSpec::chat(&target.model, false, true),
-        )
-        .map_err(error)?;
-        // Brain numbers the file's lines from 1; record `i` is line `i + 1`.
-        (0..lines.len())
-            .map(|record| {
-                report
-                    .tokens_at(record + 1)
-                    .map(|t| t as u64)
-                    .ok_or_else(|| {
-                        let line = record + 1;
-                        TrainError(match report.refused.iter().find(|r| r.line == line) {
-                            Some(refusal) => {
-                                format!("brain refused record {record}: {}", refusal.error)
-                            }
-                            None => format!("brain gave no length for record {record}"),
-                        })
-                    })
-            })
-            .collect()
+        self.measure_tokens(target, lines)
+            .map(|counts| TokenCount::lengths(&counts))
+    }
+
+    fn measure_tokens(
+        &self,
+        target: &ModelRef,
+        lines: &[String],
+    ) -> Result<Vec<TokenCount>, TrainError> {
+        measure::token_counts(&self.endpoints, target, lines)
     }
 
     fn train(&self, request: &TrainRequest<'_>) -> Result<Trained, TrainError> {

@@ -51,6 +51,7 @@ mod report;
 mod selection;
 mod sft;
 mod supervision;
+pub(crate) mod trial_record;
 mod views;
 
 pub(crate) use crate::holdout::held_out;
@@ -63,6 +64,7 @@ use splinter_data::{Record, RecordBody};
 use splinter_store::factory::products::Staging;
 
 pub use composition::{measure, Composition, RecordMeasure, COMPOSITION_FILE};
+pub(crate) use provenance::RunPlan;
 pub(crate) use records::{
     reason_name, write_records, write_rows, RecordFiles, TRAIN_FILE, VALIDATION_FILE,
 };
@@ -153,6 +155,10 @@ struct Dataset {
     solved_alone: Vec<String>,
     /// The review file it reads, with its pinned digest.
     reviews: Option<(String, Digest)>,
+    /// The annotation file it reads, with its pinned digest.
+    annotations: Option<(String, Digest)>,
+    /// The evidence classes it admits.
+    admit: Vec<crate::refine::EvidenceClass>,
     seed: u64,
 }
 
@@ -204,21 +210,17 @@ fn section(factory: &Factory<'_>, stage: &PlannedStage) -> Result<Dataset, RunEr
             .into_iter()
             .map(str::to_owned)
             .collect(),
-        reviews: match params.reviews {
-            None => None,
-            Some(path) => {
-                let digest = factory
-                    .resolved
-                    .lock
-                    .files
-                    .get(&path)
-                    .cloned()
-                    .ok_or_else(|| {
-                        stage_error(&stage.key, format!("{path} is not pinned in the lock"))
-                    })?;
-                Some((path, digest))
-            }
-        },
+        reviews: params
+            .reviews
+            .map(|p| factory.pinned(&stage.key, &p).map(|d| (p, d)))
+            .transpose()?,
+        annotations: params
+            .annotations
+            .map(|p| factory.pinned(&stage.key, &p).map(|d| (p, d)))
+            .transpose()?,
+        admit: params
+            .admit
+            .unwrap_or_else(|| crate::refine::EvidenceClass::DEFAULT_ADMITTED.to_vec()),
         seed: params.seed,
     })
 }
@@ -317,6 +319,12 @@ pub(crate) fn identity(
     }
     if let Some((_, digest)) = &dataset.reviews {
         parameters["reviews"] = json!(digest);
+    }
+    if let Some((_, digest)) = &dataset.annotations {
+        parameters["annotations"] = json!(digest);
+    }
+    if dataset.admit != crate::refine::EvidenceClass::DEFAULT_ADMITTED {
+        parameters["admit"] = json!(dataset.admit);
     }
     Ok(factory.identity_of(
         &stage.versioned_operation(),

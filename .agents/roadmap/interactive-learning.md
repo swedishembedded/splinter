@@ -79,6 +79,20 @@ In order; each is usable on its own and ends in its acceptance.
   and causal validation with evidence classes; replay of a derived
   trajectory with the verifier. Acceptance: refine a trajectory into a
   valid training record, replay it, and find the original unchanged.
+  Domain built (`splinter_factory::refine`, `::trajectories`): message
+  ids `DIGEST#STEP` on every queried step; `splinter.annotation/v1`
+  dispositions and notes in `annotations/messages.jsonl`; derived
+  trajectories `trajectories/HEX.json`; structural and causal validation
+  with evidence classes; the preview through the build's one per-trial
+  projection (`run::dataset::trial_record`), tokens counted by brain's
+  dataset check; `attempt.collect` `replay:` and a replay recorded as an
+  event a dataset checks against the replay's trial; `dataset.project`
+  `annotations:` and `admit:`. Verified on recorded traces with the
+  scripted worker and trainer (`splinter-factory/it/trajectory_refinement`).
+  What remains: the SDK and CLI verbs; the Trajectories view and editor;
+  the template-rendered record and per-token mask (a brain gap, in
+  `api-only-brain.md`); the acceptance run on a served model and the
+  worker.
 - **IL-4 Graded, calibrated curation.** Grading policies apart from task
   verification; curation examples and policies; a structured decision
   model; calibration on a separate labelled collection (false acceptance and

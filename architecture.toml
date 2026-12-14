@@ -521,6 +521,7 @@ task_run = "vocabulary"
 task_validation = "vocabulary"
 templates = "vocabulary"
 review = "vocabulary"
+refine = "vocabulary"
 tree = "vocabulary"
 view = "vocabulary"
 backend = "seams"
@@ -569,6 +570,7 @@ lineage = "entry"
 observe = "entry"
 query = "entry"
 study = "entry"
+trajectories = "entry"
 
 [module_tiers.splinter-pipelines]
 order = [

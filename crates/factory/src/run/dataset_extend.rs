@@ -480,6 +480,7 @@ pub(crate) fn produce(
         terms: None,
         block: None,
         record_kind: None,
+        annotations: None,
     };
     write_json(&staging.path().join(DATASET_FILE), &product)?;
     let new_tasks: Vec<&String> = train_tasks

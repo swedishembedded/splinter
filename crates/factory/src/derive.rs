@@ -207,7 +207,7 @@ pub struct Corrections {
 
 /// What an attempt stage's `with` the continuation keeps: how the agent
 /// runs, never which tasks, how many attempts, or its seed.
-const KEPT: &[&str] = &[
+pub(crate) const KEPT: &[&str] = &[
     "agent",
     "args",
     "sampling",
@@ -228,7 +228,7 @@ fn refused(why: impl Into<String>) -> DeriveError {
 }
 
 /// A stage id not yet in `taken`: `base`, else `base-2`, `base-3`, ...
-fn fresh(base: &str, taken: &[String]) -> String {
+pub(crate) fn fresh(base: &str, taken: &[String]) -> String {
     (1..)
         .map(|n| {
             if n == 1 {

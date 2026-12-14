@@ -378,6 +378,18 @@ pub struct ProjectParams {
     /// (`rejected_in_review`). Only an `sft` dataset reads it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub reviews: Option<String>,
+    /// A `splinter.annotation/v1` annotation file of the task repository,
+    /// pinned into the run: each trial whose trace it committed as a
+    /// derived trajectory is projected with that trajectory's dispositions
+    /// and edits. Only an `sft` dataset reads it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub annotations: Option<String>,
+    /// The evidence classes a record may have (`original`,
+    /// `verified-derived`, `unverified-synthetic`); `original` and
+    /// `verified-derived` when unset. A record of another class is excluded
+    /// as `not_admitted:CLASS`; an `invalid` one never trains.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub admit: Option<Vec<crate::refine::EvidenceClass>>,
     /// The seed of the split and of every draw the projection makes.
     pub seed: u64,
 }

@@ -593,6 +593,7 @@ pub(crate) fn produce(
         champion,
         briefs: None,
         continue_from: None,
+        replay: None,
     };
     let runner = runner(factory, &stage.key, plan, section.temperature)?;
     let (base_trials, base_product) = reruns::with_reruns(
@@ -630,6 +631,7 @@ pub(crate) fn produce(
         champion: None,
         briefs: None,
         continue_from: None,
+        replay: None,
     };
     let inputs = vec![
         ("plan-tasks#0".into(), tasks_digest),

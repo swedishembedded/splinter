@@ -42,6 +42,7 @@
 //! viewer) and `report.md`.
 
 pub(crate) mod plan;
+mod replay;
 
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
@@ -111,6 +112,9 @@ pub(crate) struct Arm<'r> {
     pub briefs: Option<PathBuf>,
     /// The stage whose failed attempts a fork correction continues.
     pub continue_from: Option<String>,
+    /// The derived trajectory a replay continues: its path in the task
+    /// repository and the digest the run pinned.
+    pub replay: Option<(String, Digest)>,
 }
 
 /// The binding an arm's agent is given: a champion served from its base and
@@ -265,7 +269,7 @@ impl Arm<'_> {
     pub(crate) fn parameters(&self, factory: &Factory<'_>) -> Result<Value, RunError> {
         let (sandbox, environment) = self.sandbox(factory)?;
         let tasks: Vec<_> = self.tasks.iter().map(|t| json!([t.id, t.digest])).collect();
-        Ok(json!({
+        let mut parameters = json!({
             "agent": self.invocation(factory)?,
             "model": self.model,
             "environment": environment,
@@ -276,7 +280,12 @@ impl Arm<'_> {
             "budget": self.pass.budget,
             "timeout_policy": self.pass.timeout_policy,
             "hint": self.pass.hint,
-        }))
+        });
+        // Absent unless set, so a stage that replays nothing keeps its identity.
+        if let Some((_, digest)) = &self.replay {
+            parameters["replay"] = json!(digest);
+        }
+        Ok(parameters)
     }
 }
 
@@ -308,6 +317,7 @@ pub(crate) fn arm<'r>(factory: &'r Factory<'_>, stage: &PlannedStage) -> Result<
         champion,
         briefs: stage.source("briefs").map(|s| factory.view(s)),
         continue_from: stage.source("continue_from").map(str::to_owned),
+        replay: replay::pinned(factory, stage)?,
     })
 }
 
@@ -394,21 +404,28 @@ impl<'a, 'r> Running<'a, 'r> {
         work: PathBuf,
     ) -> Result<Self, RunError> {
         let (sandbox, _) = arm.sandbox(factory)?;
-        let continuations = match (&arm.continue_from, &arm.briefs) {
-            (Some(from), Some(briefs)) => super::fork::continuations(
+        let continuations = match (&arm.continue_from, &arm.briefs, &arm.replay) {
+            (_, _, Some((path, pinned))) => replay::continuations(
+                &arm.key,
+                &factory.resolved.repository,
+                (path, pinned),
+                &arm.tasks,
+                &work.join("files"),
+            )?,
+            (Some(from), Some(briefs), None) => super::fork::continuations(
                 &arm.key,
                 &factory.view(from),
                 briefs,
                 &arm.tasks,
                 &work.join("files"),
             )?,
-            (Some(_), None) => {
+            (Some(_), None, None) => {
                 return Err(stage_error(
                     &arm.key,
                     "a fork correction reads its fork points from briefs",
                 ))
             }
-            (None, _) => BTreeMap::new(),
+            (None, _, None) => BTreeMap::new(),
         };
         Ok(Self {
             arm,

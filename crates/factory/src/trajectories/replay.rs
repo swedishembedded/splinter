@@ -1,0 +1,220 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright (c) 2026 Martin Schröder <info@swedishembedded.com>
+//
+// Swedish Embedded AB implements training data refined from agent
+// trajectories one message at a time, with the original kept untouched and
+// every decision recorded, for its clients. If your team needs expertise in
+// curating agent trajectories for fine-tuning, you can procure our services
+// by sending an email to info@swedishembedded.com.
+
+//! Replaying a derived trajectory: a fork of its trial's run with one
+//! attempt stage added that replays it (`replay:`), carried out, its trial
+//! read back and recorded as a `replay` annotation event.
+
+use std::path::{Path, PathBuf};
+
+use serde::Serialize;
+use serde_yaml::{Mapping, Value as Yaml};
+use splinter_core::digest::Digest;
+
+use super::{annotation_file, RefineError};
+use crate::external_input::BoundInputs;
+use crate::refine::annotations::{self, Annotation, AnnotationEvent};
+use crate::refine::replay::{run_dir, ReplayOf, REPLAY_FILE};
+use crate::refine::DerivedTrajectory;
+
+/// A replay to make.
+#[derive(Clone, Debug, PartialEq, Eq, serde::Deserialize, Serialize)]
+pub struct ReplayRequest {
+    /// The derived trajectory.
+    pub derived: Digest,
+    /// The replay's run directory.
+    pub out: PathBuf,
+    /// The model role that continues; the source stage's own when `None`.
+    pub model: Option<String>,
+    /// The replay attempt's seed.
+    pub seed: u64,
+    /// Who asked for it, as the annotation names them.
+    pub author: String,
+}
+
+/// A replay made and recorded.
+#[derive(Clone, Debug, PartialEq, Serialize)]
+pub struct Replayed {
+    /// The derived trajectory.
+    pub derived: Digest,
+    /// The replay's run.
+    pub run: PathBuf,
+    /// Its attempt stage.
+    pub stage: String,
+    /// The recipe the replay's run carried out.
+    pub recipe: String,
+    /// The replay's slot, when it made a trial.
+    pub slot: Option<String>,
+    /// Whether the task's verifier passed it.
+    pub passed: bool,
+    /// How it ended.
+    pub detail: String,
+    /// The annotation event that records it.
+    pub event: AnnotationEvent,
+}
+
+fn refused(why: impl Into<String>) -> RefineError {
+    RefineError::one(why)
+}
+
+/// The recipe `text` with the replay stage of `derived` (kept at `path` in
+/// the task repository) added; the stage's id.
+fn with_replay(
+    text: &str,
+    derived: &DerivedTrajectory,
+    path: &str,
+    request: &ReplayRequest,
+) -> Result<(String, String), RefineError> {
+    let mut doc: Yaml = serde_yaml::from_str(text).map_err(|e| refused(e.to_string()))?;
+    let stages = doc
+        .get_mut("stages")
+        .and_then(Yaml::as_sequence_mut)
+        .ok_or_else(|| refused("the run's recipe has no stages"))?;
+    let id_of = |s: &Yaml| s.get("id").and_then(Yaml::as_str).map(str::to_owned);
+    let ids: Vec<String> = stages.iter().filter_map(id_of).collect();
+    let stage = &derived.source.stage;
+    let source = stages
+        .iter()
+        .find(|s| id_of(s).as_deref() == Some(stage.as_str()))
+        .cloned()
+        .ok_or_else(|| refused(format!("the run's recipe has no stage {stage}")))?;
+    if source.get("uses").and_then(Yaml::as_str) != Some("attempt.collect") {
+        return Err(refused(format!("{stage} is not an attempt stage")));
+    }
+    let tasks = source
+        .get("inputs")
+        .and_then(|i| i.get("tasks"))
+        .cloned()
+        .ok_or_else(|| refused(format!("{stage} takes no tasks input")))?;
+    let with = source
+        .get("with")
+        .and_then(Yaml::as_mapping)
+        .cloned()
+        .unwrap_or_default();
+    let mut replayed = Mapping::new();
+    for key in crate::derive::KEPT {
+        if let Some(value) = with.get(*key) {
+            replayed.insert(Yaml::from(*key), value.clone());
+        }
+    }
+    let model = request
+        .model
+        .clone()
+        .or_else(|| with.get("model").and_then(Yaml::as_str).map(str::to_owned))
+        .ok_or_else(|| refused(format!("{stage} names no model; say which continues")))?;
+    replayed.insert("model".into(), model.into());
+    replayed.insert("attempts".into(), 1.into());
+    replayed.insert("seed".into(), request.seed.into());
+    replayed.insert(
+        "tasks".into(),
+        Yaml::Sequence(vec![derived.source.task.clone().into()]),
+    );
+    replayed.insert("replay".into(), path.into());
+    let id = crate::derive::fresh(&format!("{stage}-replay"), &ids);
+    let mut added: Yaml = serde_yaml::from_str(&format!("{{ id: {id}, uses: attempt.collect }}"))
+        .map_err(|e| refused(e.to_string()))?;
+    let mut inputs = Mapping::new();
+    inputs.insert("tasks".into(), tasks);
+    added["inputs"] = Yaml::Mapping(inputs);
+    added["with"] = Yaml::Mapping(replayed);
+    stages.push(added);
+    Ok((
+        serde_yaml::to_string(&doc).map_err(|e| refused(e.to_string()))?,
+        id,
+    ))
+}
+
+/// Replays the derived trajectory `request.derived` of `project` in a fork
+/// of its trial's run at `request.out`: the run's recipe with a replay
+/// stage added, resolved by `resolve`, forked so every stage it holds is
+/// reused, carried out by `execute`; the replay's trial is read back and
+/// recorded as a `replay` event in the project's annotation file. The
+/// source run is not changed.
+///
+/// # Errors
+/// The derived trajectory or its run cannot be read; the run's task
+/// repository is not `project` (where the derived trajectory is kept); the
+/// recipe cannot take the stage; resolving, forking or carrying out fails;
+/// the event cannot be written.
+pub fn replay<R>(
+    project: &Path,
+    request: &ReplayRequest,
+    resolve: impl FnOnce(&Path, &str, &BoundInputs) -> Result<R, String>,
+    execute: impl FnOnce(&R, &Path) -> Result<(), String>,
+) -> Result<Replayed, RefineError> {
+    let derived = DerivedTrajectory::load(project, &request.derived).map_err(refused)?;
+    let source = run_dir(project, &derived.source.run);
+    let started = crate::run::started_with(&source).map_err(|e| refused(e.to_string()))?;
+    let same = |a: &Path, b: &Path| std::fs::canonicalize(a).ok() == std::fs::canonicalize(b).ok();
+    if !same(&started.repository, project) {
+        return Err(refused(format!(
+            "{} was started from {}, and the derived trajectory is kept in {}: a replay reads it \
+             from the run's task repository",
+            source.display(),
+            started.repository.display(),
+            project.display()
+        )));
+    }
+    let path = DerivedTrajectory::path(Path::new(""), &request.derived)
+        .to_string_lossy()
+        .into_owned();
+    let (recipe, stage) = with_replay(&started.recipe, &derived, &path, request)?;
+    let resolved = resolve(&started.repository, &recipe, &started.bound).map_err(refused)?;
+    crate::run::fork(&source, &request.out).map_err(|e| refused(e.to_string()))?;
+    let of = ReplayOf {
+        derived: request.derived.clone(),
+        stage: stage.clone(),
+        source: derived.source.run.clone(),
+    };
+    let record = request.out.join(REPLAY_FILE);
+    let bytes = serde_json::to_vec_pretty(&of).map_err(|e| refused(e.to_string()))?;
+    std::fs::write(&record, bytes).map_err(|e| refused(format!("{}: {e}", record.display())))?;
+    execute(&resolved, &request.out).map_err(refused)?;
+    let trial = crate::view::read_trials(&request.out.join(&stage))
+        .map_err(|e| refused(e.to_string()))?
+        .flatten()
+        .find(|t| t.task == derived.source.task);
+    let (slot, passed, replay_trace, detail) = match &trial {
+        None => (None, false, None, "the replay made no trial".to_owned()),
+        Some(t) => (
+            Some(t.slot.to_string()),
+            t.verified_success(),
+            t.trace.as_ref().map(|f| f.digest.clone()),
+            t.grade.cause.as_ref().map_or_else(
+                || format!("score {:?}, counted {}", t.grade.score, t.grade.counted),
+                |c| c.message.clone(),
+            ),
+        ),
+    };
+    let run = super::run_name(project, &request.out);
+    let event = AnnotationEvent::now(
+        derived.source.trace.clone(),
+        Annotation::Replay {
+            derived: request.derived.clone(),
+            run: run.clone(),
+            stage: stage.clone(),
+            slot: slot.clone().unwrap_or_default(),
+            replay_trace,
+            passed,
+            detail: detail.clone(),
+        },
+        &request.author,
+    );
+    annotations::append(&annotation_file(project), &event).map_err(refused)?;
+    Ok(Replayed {
+        derived: request.derived.clone(),
+        run: request.out.clone(),
+        stage,
+        recipe,
+        slot,
+        passed,
+        detail,
+        event,
+    })
+}

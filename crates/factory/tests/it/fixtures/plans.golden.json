@@ -421,6 +421,13 @@
                 "null"
               ]
             },
+            "replay": {
+              "description": "A derived trajectory of the task repository\n(`trajectories/HEX.json`), pinned into the run, that every attempt\nreplays: its tool calls run again through sven, then the agent goes\non and the task's verifier grades the end.",
+              "type": [
+                "string",
+                "null"
+              ]
+            },
             "retries": {
               "default": 2,
               "description": "Extra physical attempts a slot may take when the infrastructure\ndecided its attempt.",
@@ -942,6 +949,31 @@
                 }
               ]
             },
+            "EvidenceClass": {
+              "description": "What a trajectory's record is evidence of.",
+              "oneOf": [
+                {
+                  "const": "original",
+                  "description": "The recorded execution itself: nothing was refined, or only what\nsupervises it and what leaves the environment history the kept\nactions ran in as recorded.",
+                  "type": "string"
+                },
+                {
+                  "const": "verified-derived",
+                  "description": "A refinement that changed the environment history, replayed, and\npassed by the task's verifier.",
+                  "type": "string"
+                },
+                {
+                  "const": "unverified-synthetic",
+                  "description": "A refinement that changed the environment history or holds a\nwritten action, not (or not successfully) replayed.",
+                  "type": "string"
+                },
+                {
+                  "const": "invalid",
+                  "description": "A refinement whose record is structurally unsound, or that asks what\nthe record cannot honour.",
+                  "type": "string"
+                }
+              ]
+            },
             "MinStrength": {
               "description": "The weakest verdict a projection of answers admits.",
               "oneOf": [
@@ -1067,10 +1099,27 @@
               "description": "The admission rule of an SFT dataset.",
               "type": "string"
             },
+            "admit": {
+              "description": "The evidence classes a record may have (`original`,\n`verified-derived`, `unverified-synthetic`); `original` and\n`verified-derived` when unset. A record of another class is excluded\nas `not_admitted:CLASS`; an `invalid` one never trains.",
+              "items": {
+                "$ref": "#/$defs/EvidenceClass"
+              },
+              "type": [
+                "array",
+                "null"
+              ]
+            },
             "allow_empty": {
               "default": false,
               "description": "A dataset that projects no record is a valid, empty product instead of\na failure: for a dataset whose records may legitimately not exist,\nsuch as the base's own passes a trainer rehearses.",
               "type": "boolean"
+            },
+            "annotations": {
+              "description": "A `splinter.annotation/v1` annotation file of the task repository,\npinned into the run: each trial whose trace it committed as a\nderived trajectory is projected with that trajectory's dispositions\nand edits. Only an `sft` dataset reads it.",
+              "type": [
+                "string",
+                "null"
+              ]
             },
             "continued": {
               "$ref": "#/$defs/Continued",

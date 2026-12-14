@@ -10,12 +10,16 @@
 //! without knowing ATIF: who spoke, what, the tool calls with their arguments
 //! and the results that answered them, when, and what it cost. Everything is
 //! the agent's and its tools' text, returned as recorded (untrusted data).
+//! Each step carries its message's stable identifier (`DIGEST#STEP`).
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
+use splinter_core::digest::Digest;
+
+use crate::refine::MessageId;
 
 use super::{Page, Paged, Pager, QueryError};
 
@@ -54,6 +58,9 @@ pub struct TraceToolCall {
 pub struct TraceStep {
     /// Its id in the trajectory.
     pub step_id: u64,
+    /// Its message's identifier: the trace's digest and the step id, the
+    /// same on every read (what an annotation names it by).
+    pub message_id: MessageId,
     /// Who: `system`, `user` or `agent`.
     pub role: String,
     /// When (RFC 3339), when recorded.
@@ -82,6 +89,8 @@ pub struct TraceStep {
 pub struct Trace {
     /// The trace file, relative to the run.
     pub file: String,
+    /// The digest of the trace file.
+    pub digest: Digest,
     /// The agent that acted, as the trajectory names it.
     pub agent: String,
     /// The agent's version.
@@ -123,6 +132,7 @@ fn answers(trajectory: &atif::Trajectory) -> BTreeMap<String, String> {
 }
 
 fn step(
+    trace: &Digest,
     step: &atif::TraceStep,
     answers: &BTreeMap<String, String>,
     called: &BTreeSet<String>,
@@ -155,6 +165,7 @@ fn step(
         .collect();
     TraceStep {
         step_id: step.step_id,
+        message_id: MessageId::new(trace.clone(), step.step_id),
         role: match step.source {
             atif::StepOrigin::System => "system",
             atif::StepOrigin::User => "user",
@@ -200,6 +211,7 @@ pub(super) fn read(
     }
     let trajectory: atif::Trajectory = serde_json::from_slice(&bytes)
         .map_err(|e| QueryError::read(Path::new(&file), format!("not an ATIF trajectory: {e}")))?;
+    let digest = Digest::of(&bytes);
     let answers = answers(&trajectory);
     let called: BTreeSet<String> = trajectory
         .steps
@@ -209,10 +221,11 @@ pub(super) fn read(
         .collect();
     let mut pager = Pager::new(page);
     for s in &trajectory.steps {
-        pager.push_with(|| Ok(step(s, &answers, &called)))?;
+        pager.push_with(|| Ok(step(&digest, s, &answers, &called)))?;
     }
     Ok(Trace {
         file,
+        digest,
         agent: trajectory.agent.name.clone(),
         agent_version: trajectory.agent.version.clone(),
         model: trajectory.agent.model_name.clone(),

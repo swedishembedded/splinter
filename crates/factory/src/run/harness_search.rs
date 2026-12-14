@@ -103,6 +103,7 @@ fn arm<'r>(
         champion,
         briefs: None,
         continue_from: None,
+        replay: None,
     })
 }
 
