@@ -370,11 +370,16 @@ concern, a decision `splinter view` made about a trial's file included: a
 rejection over its task's, a note deciding nothing), each with its note in
 the trial's summary and above the records, and a `review=` filter term
 (`crates/app/tests/spec/reviews.rs`, `crates/tui/tests/render.rs`).
+Play is driven end to end: the demo has `runs/played`, an interactive
+stage with one session played by the scripted worker's `play`, and a
+pseudo-terminal journey plays another through a stand-in worker's scripted
+session; the terminal is handed over and taken back, the run is resumed
+detached and lists the new session (`crates/splinter/tests/it/tui_journey.rs`).
+The worker of a played session keeps the terminal's foreground process group
+(`crates/factory/tests/it/worker_play.rs`).
 
-Open from it: playing is specified by the reducer and the event loop's
-hand-over, not driven end to end (the demo has no interactive stage on a
-worker that plays); the bindings document is
-edited with a minimal editor (no undo, no selection).
+Open from it: the bindings document is edited with a minimal editor (no
+undo, no selection).
 
 Decisions:
 

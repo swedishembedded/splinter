@@ -22,7 +22,15 @@ fn the_demo_project_reads_as_runs_stages_trials_conversations_and_events() {
 
     let runs = source.runs().unwrap();
     let names: Vec<&str> = runs.iter().map(|r| r.id.0.as_str()).collect();
-    assert_eq!(names, [demo::FORKED_RUN, demo::FAILED_RUN, demo::RUN]);
+    assert_eq!(
+        names,
+        [
+            demo::FORKED_RUN,
+            demo::FAILED_RUN,
+            demo::PLAYED_RUN,
+            demo::RUN
+        ]
+    );
     let first = runs.iter().find(|r| r.id.0 == demo::RUN).unwrap();
     assert_eq!(
         first.recipe,
@@ -120,9 +128,39 @@ fn the_runs_listed_are_those_under_the_run_roots_the_project_file_names() {
     )
     .unwrap();
     let named: Vec<String> = source.runs().unwrap().into_iter().map(|r| r.id.0).collect();
-    assert_eq!(named, [demo::FORKED_RUN, demo::FAILED_RUN, demo::RUN]);
+    assert_eq!(
+        named,
+        [
+            demo::FORKED_RUN,
+            demo::FAILED_RUN,
+            demo::PLAYED_RUN,
+            demo::RUN
+        ]
+    );
 
     std::fs::write(project.root.join("splinter.yaml"), "schema: other/v9\n").unwrap();
     let refused = source.runs().unwrap_err();
     assert!(refused.contains("splinter.yaml"), "{refused}");
+}
+
+#[test]
+fn the_demo_has_an_interactive_stage_with_a_session_played() {
+    let dir = tempfile::tempdir().unwrap();
+    let project = demo::build(dir.path()).unwrap();
+    let source = RunDirectories::discover(&project.root);
+    let run = splinter_app::model::RunId(demo::PLAYED_RUN.into());
+    let stages = source.stages(&run).unwrap();
+    let played = stages
+        .iter()
+        .find(|s| s.key == demo::PLAYED_STAGE)
+        .expect("the interactive stage");
+    assert!(played.interactive && !played.sealed, "{played:?}");
+    assert_eq!(played.state, StageState::Completed);
+    assert!(stages
+        .iter()
+        .all(|s| s.key == demo::PLAYED_STAGE || !s.interactive));
+    let sessions = source.trials(&run, demo::PLAYED_STAGE).unwrap();
+    assert_eq!(sessions.len(), 1, "{sessions:?}");
+    assert_eq!(sessions[0].key.slot, 0);
+    assert_eq!(sessions[0].passed, Some(true));
 }

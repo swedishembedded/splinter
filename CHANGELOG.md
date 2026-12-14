@@ -21,6 +21,9 @@ What is versioned: the `splinter` command line and its machine configuration fil
 ### Added (releases listed with their lineage)
 - `splinter release list --lineage [--depth N]` (and `splinter_sdk::lineage::releases`) lists every release of the state root with its lineage walked up, as `splinter lineage ID --up` walks it: the candidate, dataset, training and sources it came from.
 
+### Fixed (a session played from the terminal)
+- `splinter play` started the execution worker in a process group of its own, as a batch is, so the terminal stopped it as soon as it read the person's keys and the session hung; a played session's worker now runs in the terminal's foreground group. The workbench's trials view also reads its run's stages, so Play (and review on a sealed stage) is enabled by the stage it is on; before, Play said its stage was not listed. The demo project gains `runs/played`, a run of an interactive stage with one session played, so Play is tried end to end: the terminal is handed to the session, taken back, and the run resumed detached lists the new session.
+
 ### Added (review decisions shown back in the workbench)
 - The decisions in the project's `reviews/decisions.jsonl`, written by the workbench or by `splinter view --reviews`, appear on the trials, tasks and records they concern: a `review` column with the decision that stands, and each decision with its note and reviewer in the trial's summary and above the records. `review=approved|rejected|note|none` filters by it. `splinter_sdk::review::read` reads a review file typed, the one reader every surface shows decisions with.
 

@@ -6,7 +6,7 @@
 // your team needs expertise in reproducible machine-learning demos, you can
 // procure our services by sending an email to info@swedishembedded.com.
 
-//! The demo project: a task repository and three real runs of its recipe,
+//! The demo project: a task repository and four real runs of its recipes,
 //! made by the learning factory's own controller on a scripted worker and
 //! trainer ([`worker`]). Nothing in it is written by hand but the
 //! repository's inputs: the run directories, their run state, products,
@@ -17,7 +17,9 @@
 //! - [`FORKED_RUN`]: a fork of it with another adapter rank, reusing what
 //!   the change leaves unchanged;
 //! - [`FAILED_RUN`]: the recipe whose teacher pass lost its worker, so its
-//!   later stages wait.
+//!   later stages wait;
+//! - [`PLAYED_RUN`]: a recipe whose attempt stage people play
+//!   (`interactive: true`), with one session played.
 //!
 //! The repository also holds a recipe of the teacher's attempts alone,
 //! which needs no trainer, to start a new run from.
@@ -48,6 +50,12 @@ pub const RUN: &str = "runs/vim";
 pub const FORKED_RUN: &str = "runs/fork-r16";
 /// The run whose teacher pass lost its worker.
 pub const FAILED_RUN: &str = "runs/interrupted";
+/// The run whose interactive stage has one session played.
+pub const PLAYED_RUN: &str = "runs/played";
+/// Its interactive stage.
+pub const PLAYED_STAGE: &str = "played";
+/// The task of the session played in it.
+pub const PLAYED_TASK: &str = "train/001-first";
 /// The recipe's name.
 pub const RECIPE_NAME: &str = "vim-mastery";
 
@@ -114,6 +122,27 @@ stages:
     uses: attempt.collect
     inputs: { tasks: $stages.tasks.tasks }
     with: { agent: sven, model: teacher, environment: environments/vim.yaml, attempts: 1, seed: $params.seed }
+"#;
+
+/// A recipe whose attempt stage people play (`splinter play`), never run
+/// unattended.
+// seed: a recipe states every seed it uses; a played session draws
+// nothing from it.
+const PLAYED_RECIPE: &str = r#"schema: splinter.recipe/v2
+name: vim-played
+inputs:
+  course: { kind: files, path: collections/vim.yaml }
+models:
+  teacher: "hosted:deepseek/deepseek-v4.1-flash"
+stages:
+  - id: tasks
+    uses: tasks.pin
+    inputs: { collection: $inputs.course }
+    with: { split: train }
+  - id: played
+    uses: attempt.collect
+    inputs: { tasks: $stages.tasks.tasks }
+    with: { agent: sven, model: teacher, environment: environments/vim.yaml, interactive: true, seed: 14 }
 "#;
 
 const CONNECTIONS: &str = r#"connections:
@@ -187,6 +216,7 @@ fn repository(root: &Path) -> Result<(), String> {
     )?;
     write(root, "recipes/vim.yaml", RECIPE)?;
     write(root, "recipes/teacher.yaml", TEACHER_RECIPE)?;
+    write(root, "recipes/vim-played.yaml", PLAYED_RECIPE)?;
     write(root, "connections.yaml", CONNECTIONS)
 }
 
@@ -223,6 +253,26 @@ fn run(resolved: &Resolved, run: &Path, worker: &DemoWorker) -> Result<(), Strin
         .run()
         .map(|_| ())
         .map_err(|e| format!("{}: {e}", run.display()))
+}
+
+/// Plays one session of [`PLAYED_TASK`] in `run` of `resolved` on the
+/// scripted worker, then runs it so its interactive stage takes the session.
+fn played(resolved: &Resolved, run: &Path, worker: &DemoWorker) -> Result<(), String> {
+    let build = &BuildInfo::this_executable();
+    let services = Services {
+        backend: worker,
+        trainer: None,
+        models: None,
+        variables: None,
+        online: None,
+        build,
+    };
+    let failed = |e: splinter_sdk::factory::run::RunError| format!("{}: {e}", run.display());
+    let mut factory = Factory::open(resolved, run, services, OWNER).map_err(failed)?;
+    factory
+        .play(PLAYED_STAGE, PLAYED_TASK, None)
+        .map_err(failed)?;
+    factory.run().map(|_| ()).map_err(failed)
 }
 
 /// The project status and jobs of the demo project in `root`, answered by a
@@ -266,7 +316,7 @@ pub fn control(
 }
 
 /// Builds the demo project in `root` (an empty or new directory): the
-/// repository, then its three runs.
+/// repository, then its four runs.
 ///
 /// # Errors
 /// A file cannot be written, or a run fails other than as scripted.
@@ -281,6 +331,12 @@ pub fn build(root: &Path) -> Result<Project, String> {
         .replace("rank: 8", "rank: 16");
     fork(&root.join(RUN), &root.join(FORKED_RUN)).map_err(|e| format!("fork: {e}"))?;
     run(&resolved(root, &forked)?, &root.join(FORKED_RUN), &worker)?;
+
+    played(
+        &resolved(root, PLAYED_RECIPE)?,
+        &root.join(PLAYED_RUN),
+        &worker,
+    )?;
 
     let losing = DemoWorker {
         lose_pass: Some("remote".into()),

@@ -208,6 +208,22 @@ impl ExecutionBackend for DemoWorker {
     fn reconcile(&self, out: &Path) -> Result<Vec<AttemptReport>, BackendError> {
         read_reports(out)
     }
+
+    /// A scripted session: the person guiding the agent solves the task.
+    fn play(
+        &self,
+        spec: &ExecutionSpec,
+        batch: Batch<'_>,
+        _continue_from: Option<&Path>,
+    ) -> Result<AttemptReport, BackendError> {
+        spec.validate()
+            .map_err(|e| BackendError::Worker(e.to_string()))?;
+        attempt(batch.out, spec, Outcome::Pass, 0)?;
+        read_reports(batch.out)?
+            .into_iter()
+            .next()
+            .ok_or_else(|| BackendError::Worker("the played session left no report".into()))
+    }
 }
 
 /// The steps the demo trainer reports.

@@ -15,7 +15,9 @@
 //! reports, Ctrl+Z hands the terminal back and takes it again, and
 //! `--no-mouse` leaves the mouse to the terminal. Bare `splinter` opens the
 //! workbench on a terminal inside a task repository and the REPL anywhere
-//! else, and `splinter repl` the REPL everywhere.
+//! else, and `splinter repl` the REPL everywhere. Playing an interactive
+//! stage hands the terminal to the session and takes it back, and the run
+//! resumed after it lists the new session among the stage's trials.
 
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 
@@ -343,6 +345,67 @@ fn a_new_run_is_started_watched_cancelled_on_a_yes_and_resumed() {
     for pid in started.lines() {
         let _ = Command::new("kill").args(["-9", pid.trim()]).status();
     }
+}
+
+/// A stand-in execution worker whose `play` is a scripted session on the
+/// terminal it is handed: it asks for a line, then writes the session as a
+/// graded attempt, as the execution worker reports one.
+const PLAYING_WORKER: &str = r#"#!/bin/sh
+[ "$1" = --version ] && { echo stand-in 1; exit 0; }
+[ "$1" = play ] || exit 3
+while [ $# -gt 0 ]; do
+  case "$1" in
+    --spec) spec=$2; shift 2 ;;
+    --out) out=$2; shift 2 ;;
+    *) shift ;;
+  esac
+done
+printf 'scripted session: say something\n'
+IFS= read -r said
+slot=$(sed -n 's/.*"slot":\({[^}]*}\).*/\1/p' "$spec")
+result='{"trial_name":"session","task_name":"vim/train-001-first","verifier_result":{"rewards":{"reward":1.0}},"exception_info":null}'
+mkdir -p "$out/harbor/session" "$out/attempts/played/session"
+printf '%s\n' "$result" > "$out/harbor/session/result.json"
+printf '{"schema":"splinter.attempt/1","slot":%s,"attempt":0,"evidence":{"result":%s},"native_dir":"harbor/session","native_files":["harbor/session/result.json"],"agent_version":"stand-in 1"}\n' \
+  "$slot" "$result" > "$out/attempts/played/session/0.json"
+printf 'the session said %s\n' "$said"
+"#;
+
+#[test]
+fn a_session_is_played_on_the_terminal_and_the_run_resumed_takes_it_in() {
+    let home = tempfile::tempdir().unwrap();
+    let worker = home.path().join("worker.sh");
+    std::fs::write(&worker, PLAYING_WORKER).unwrap();
+    std::fs::set_permissions(&worker, std::os::unix::fs::PermissionsExt::from_mode(0o755)).unwrap();
+    let mut s = Session::launch_in(
+        home.path(),
+        &["--harbor-worker", worker.to_str().unwrap(), "tui", "--demo"],
+    );
+    s.wait_for("Stages of runs/fork-r16", Duration::from_secs(300));
+
+    // The demo's interactive stage, the one session played so far.
+    s.press(b"Gk");
+    s.wait_for("Stages of runs/played", Duration::from_secs(10));
+    s.press(b"lj\r");
+    s.wait_for("Trials of played", Duration::from_secs(10));
+    s.wait_for_line("train/001-first", "#0.0", Duration::from_secs(10));
+
+    // Play hands the terminal over; the scripted session completes.
+    s.press(b"mjjjjjj\r");
+    s.wait_for("scripted session: say something", Duration::from_secs(30));
+    s.press(b"hello\r");
+    // The workbench takes the terminal back and resumes the run detached.
+    s.wait_for("Trials of played", Duration::from_secs(30));
+    s.wait_for("continuing runs/played", Duration::from_secs(30));
+    // The resumed run takes the new session in among the stage's trials.
+    s.wait_for_line("train/001-first", "#1.0", Duration::from_secs(120));
+    s.press(b"q");
+    assert!(s.exit(Duration::from_secs(20)).success());
+    let raw = String::from_utf8_lossy(&s.raw.lock().unwrap()).into_owned();
+    assert!(
+        raw.contains("the session said hello"),
+        "the session had the terminal"
+    );
 }
 
 #[test]

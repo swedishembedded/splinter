@@ -30,12 +30,14 @@ Runs are looked for where `splinter project status` looks: under the run
 roots the project's `splinter.yaml` names, or in the working directory and
 two levels below it (`runs/NAME`) without one; `--run DIR` opens one run
 alone. `--demo` builds a demo
-project in a temporary directory first: real runs of a real recipe, made by
+project in a temporary directory first: real runs of real recipes, made by
 the learning factory's controller on a scripted worker and trainer (one run
-to the end and released, a fork of it with another adapter rank, and one
-whose teacher pass lost its worker). It needs no model, GPU or worker to
-open; its `recipes/teacher.yaml`, the teacher's attempts alone, starts a new
-run on the execution worker the machine (or `--harbor-worker`) names.
+to the end and released, a fork of it with another adapter rank, one whose
+teacher pass lost its worker, and `runs/played`, whose interactive stage has
+one session played). It needs no model, GPU or worker to open; its
+`recipes/teacher.yaml`, the teacher's attempts alone, starts a new run, and
+Play on a trial of `runs/played` plays another session, on the execution
+worker the machine (or `--harbor-worker`) names.
 `--read-only` refuses every action that would change the project: each is
 listed disabled, with why and the command that performs it.
 
