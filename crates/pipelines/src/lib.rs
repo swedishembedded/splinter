@@ -126,6 +126,7 @@ pub mod timeline;
 pub mod train;
 pub mod variants;
 pub mod verify;
+pub mod withdrawals;
 mod workspace_held;
 mod workspace_solve;
 mod workspace_verify;

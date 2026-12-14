@@ -106,7 +106,7 @@ pub use splinter_pipelines::{
     factory_index, graded, harbor, history, hub, improve, judge, lineage, objects, observed,
     policy_used, powered, preflight, raft, rehearsal, release, rerank, reserve, retrieval, router,
     sealed, served_job, serving, sessions, set_import, solving, sources, state, status, tasks,
-    timeline, train, variants, verify,
+    timeline, train, variants, verify, withdrawals,
 };
 
 // Typed, paginated reads of factory runs: what a script, an agent runtime

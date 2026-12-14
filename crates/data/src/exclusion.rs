@@ -100,6 +100,10 @@ pub enum Exclusion {
     Empty,
     /// Content, a task or a pair already projected.
     Duplicate,
+    /// Taken from a source or under a grant that was withdrawn
+    /// ([`splinter_core::withdrawal`]): no dataset built after the withdrawal
+    /// holds it.
+    Withdrawn,
     /// A task with no single reference answer.
     NoReference,
     /// A record past the limit a projection was thinned to.

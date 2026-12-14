@@ -48,6 +48,7 @@ use splinter_core::digest::Digest;
 use splinter_core::factory::identity::StageIdentity;
 use splinter_core::factory::product::{BlockReport, DatasetProduct, WaterfallStep, DATASET_SCHEMA};
 use splinter_core::terms::Terms;
+use splinter_core::withdrawal::{Withdrawal, Withdrawals, Withdrawn};
 use splinter_data::observed::{
     counterfactuals, experiences, project, side, started, Side, SidePolicy,
 };
@@ -417,6 +418,28 @@ fn read_sessions(
         exam_from: params.exam_from.clone(),
     };
     let mut read = Read::default();
+    let withdrawals = Withdrawals::new(
+        params
+            .withdrawn_grants
+            .iter()
+            .map(|grant_ref| Withdrawn::Grant {
+                grant_ref: grant_ref.clone(),
+            })
+            .chain(
+                params
+                    .withdrawn_sessions
+                    .iter()
+                    .map(|sha256| Withdrawn::Session {
+                        sha256: sha256.clone(),
+                    }),
+            )
+            .map(|withdrawn| Withdrawal {
+                withdrawn,
+                at: String::new(),
+                reason: String::new(),
+            })
+            .collect(),
+    );
     for (name, file) in session_files(root)? {
         read.files += 1;
         let read_file = match read_session(&file, Secrets::of(params.redact))
@@ -452,6 +475,16 @@ fn read_sessions(
                 continue;
             }
         };
+        if withdrawals.covers_session(&read_file.sha256, &terms) {
+            read.excluded.push(Excluded {
+                pass: key.to_owned(),
+                slot: String::new(),
+                task: name,
+                reason: "withdrawn".into(),
+                detail: format!("session file {}", read_file.sha256),
+            });
+            continue;
+        }
         let on = side(&project(&session), started(&session).as_deref(), &policy);
         let validating = params.validation.map(wanted) == Some(on);
         if validating {

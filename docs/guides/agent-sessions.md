@@ -83,6 +83,23 @@ read as unknown; add it again with the flag, which stores it under its new
 terms. Documents, repositories and commands are unchanged: they state terms
 with `source add --usage-policy`.
 
+### Taking a grant or a session back
+
+```bash
+splinter withdraw grant grant-7 --reason "customer request"
+splinter withdraw session ./session.atif.json
+splinter withdraw source ab12
+splinter withdraw list
+```
+
+A withdrawal is a record kept beside the data, keyed by a grant reference, by
+the SHA-256 of a session file (the file itself, or its `sha256:` digest when
+it is gone) or by a source. Every dataset built from the experience database
+after it leaves out what the record names, and counts it among its exclusions
+as `withdrawn`; a `dataset.sessions` stage does the same for the grants and
+files its `withdrawn_grants` and `withdrawn_sessions` list. A withdrawal
+removes nothing: datasets and models made before it keep what they hold.
+
 `claims extract` shows each session to the generator model (a typed call; a
 malformed or over-long reply is sent back for correction, and one that stays
 unusable is reported against its session in `failed`) and stores the proposals

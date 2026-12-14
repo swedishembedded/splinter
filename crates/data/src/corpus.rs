@@ -119,11 +119,17 @@ impl Corpus {
     /// not help with a task the student is given alone.
     /// How many it took out ([`crate::Exclusion::HumanContext`]).
     pub fn withhold_human_context(&mut self) -> usize {
+        self.withhold(|entry| {
+            entry.experience.environment.kind != Environment::OBSERVED
+                && crate::has_human_turn(&entry.experience.trajectory)
+        })
+    }
+
+    /// Takes out every experience `withheld` says yes to, and returns how
+    /// many it took out.
+    pub fn withhold(&mut self, mut withheld: impl FnMut(&Entry) -> bool) -> usize {
         let before = self.entries.len();
-        self.entries.retain(|entry| {
-            entry.experience.environment.kind == Environment::OBSERVED
-                || !crate::has_human_turn(&entry.experience.trajectory)
-        });
+        self.entries.retain(|entry| !withheld(entry));
         self.index = self
             .entries
             .iter()

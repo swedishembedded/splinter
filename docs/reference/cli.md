@@ -206,6 +206,11 @@ Every command takes these.
 - [splinter session](#splinter-session) - Take in recorded agent sessions
   - [splinter session add](#splinter-session-add) - Take recorded agent sessions in as sources
   - [splinter session list](#splinter-session-list) - List the stored sessions
+- [splinter withdraw](#splinter-withdraw) - Take back what was taken in
+  - [splinter withdraw grant](#splinter-withdraw-grant) - Withdraw every session taken in under a grant
+  - [splinter withdraw session](#splinter-withdraw-session) - Withdraw one session file, named by its path or, when the file is gone, by the sha256:
+  - [splinter withdraw source](#splinter-withdraw-source) - Withdraw one stored source (a document, a repository, a command's capture or a session)
+  - [splinter withdraw list](#splinter-withdraw-list) - List every withdrawal on record
 - [splinter claims](#splinter-claims) - What a person taught in sessions
   - [splinter claims extract](#splinter-claims-extract) - Have a model propose the claims each stored session teaches
   - [splinter claims gate](#splinter-claims-gate) - Rule on a claim set
@@ -381,6 +386,7 @@ Subcommands:
 - [`consolidate`](#splinter-consolidate) - Take the generation the policy is in into the weights
 - [`improve`](#splinter-improve) - Choose how to improve an agent on a target capability from what each way was measured to do, net of what it costs
 - [`session`](#splinter-session) - Take in recorded agent sessions
+- [`withdraw`](#splinter-withdraw) - Take back what was taken in
 - [`claims`](#splinter-claims) - What a person taught in sessions
 - [`tasks`](#splinter-tasks) - Generate and inspect task sets
 - [`verify`](#splinter-verify) - Check a factory run
@@ -2299,6 +2305,77 @@ List the stored sessions
 
 ```text
 splinter session list [OPTIONS]
+```
+
+### splinter withdraw
+
+Take back what was taken in: a grant, a session file or a source. No dataset built afterwards contains it
+
+```text
+splinter withdraw [OPTIONS] <COMMAND>
+```
+
+Subcommands:
+
+- [`grant`](#splinter-withdraw-grant) - Withdraw every session taken in under a grant
+- [`session`](#splinter-withdraw-session) - Withdraw one session file, named by its path or, when the file is gone, by the sha256:
+- [`source`](#splinter-withdraw-source) - Withdraw one stored source (a document, a repository, a command's capture or a session)
+- [`list`](#splinter-withdraw-list) - List every withdrawal on record
+
+#### splinter withdraw grant
+
+Withdraw every session taken in under a grant. Datasets built from now on contain none of it and count what they left out; datasets and models made before keep what they hold, which nothing here removes
+
+```text
+splinter withdraw grant [OPTIONS] <GRANT-REF>
+```
+
+Arguments:
+
+- `<GRANT-REF>` (required): The grant reference the sessions' usage records name.
+
+Options:
+
+- `--reason <TEXT>`: Why, for the record.
+
+#### splinter withdraw session
+
+Withdraw one session file, named by its path or, when the file is gone, by the sha256:... digest of its bytes
+
+```text
+splinter withdraw session [OPTIONS] <FILE|DIGEST>
+```
+
+Arguments:
+
+- `<FILE|DIGEST>` (required): The file, or the digest of its bytes.
+
+Options:
+
+- `--reason <TEXT>`: Why, for the record.
+
+#### splinter withdraw source
+
+Withdraw one stored source (a document, a repository, a command's capture or a session)
+
+```text
+splinter withdraw source [OPTIONS] <SOURCE-ID>
+```
+
+Arguments:
+
+- `<SOURCE-ID>` (required): The source's id, or a unique prefix of it.
+
+Options:
+
+- `--reason <TEXT>`: Why, for the record.
+
+#### splinter withdraw list
+
+List every withdrawal on record
+
+```text
+splinter withdraw list [OPTIONS]
 ```
 
 ### splinter claims

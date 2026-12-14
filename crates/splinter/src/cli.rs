@@ -222,6 +222,10 @@ pub enum Command {
     /// Take in recorded agent sessions; with --redact, recognised secrets removed.
     #[command(subcommand)]
     Session(SessionCommand),
+    /// Take back what was taken in: a grant, a session file or a source. No
+    /// dataset built afterwards contains it.
+    #[command(subcommand)]
+    Withdraw(WithdrawCommand),
     /// What a person taught in sessions: claims proposed by a model, ruled
     /// on by code, and the ledger of the rulings.
     #[command(subcommand)]
@@ -697,6 +701,7 @@ mod state;
 mod tasks;
 mod train;
 pub mod trajectories;
+mod withdraw;
 pub use absorb::{AbsorbArgs, ClaimsCommand, SessionCommand};
 pub use attempts::{AttemptArgs, AttemptsCommand, CorrectArgs, LiveArgs};
 pub use authoring::{CapabilityCommand, NewTaskArgs, RunTasksArgs, ValidateTasksArgs};
@@ -738,6 +743,7 @@ pub use review::{CritiqueArgs, VerifyArgs};
 pub use state::{RunsCommand, StateCommand};
 pub use tasks::TasksCommand;
 use train::positive_count;
+pub use withdraw::WithdrawCommand;
 
 /// A sampling temperature a provider accepts: 0 to 2.
 pub use train::OptimiserArgs;

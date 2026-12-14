@@ -200,6 +200,7 @@ fn project_unsealed(
     // Same observation: a guided run's tokens were produced with a person's
     // message in context, which a student never sees.
     let human_guided = corpus.withhold_human_context();
+    let withdrawn = crate::withdrawals::withhold_withdrawn(ctx, &mut corpus)?;
     refuse_variants(ctx, corpus.entries().iter().map(|entry| &entry.experience))?;
     let mut sources = BTreeSet::new();
     for entry in corpus.entries() {
@@ -369,7 +370,9 @@ fn project_unsealed(
             }
         }
     }?;
-    projection = projection.with_excluded(Exclusion::HumanContext, human_guided);
+    projection = projection
+        .with_excluded(Exclusion::HumanContext, human_guided)
+        .with_excluded(Exclusion::Withdrawn, withdrawn);
     projection.report.terms = terms;
     if let Some(limit) = output.limit {
         projection = projection.thinned_to(limit);

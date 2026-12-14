@@ -15,7 +15,7 @@
 
 use serde_json::{json, Value};
 
-use super::sessions_dataset::{attempt, person, recipe, repo, run, say, session};
+use super::sessions_dataset::{attempt, jsonl, person, recipe, repo, run, say, session};
 use crate::fakes::FakeTrainer;
 
 fn product_terms(dir: &tempfile::TempDir) -> Value {
@@ -116,4 +116,30 @@ fn training_on_sessions_needs_their_terms_to_allow_it() {
     );
     trained.unwrap();
     assert_eq!(trainer.trained.lock().unwrap().len(), 1);
+}
+
+#[test]
+fn withdrawn_grants_and_files_are_left_out_and_counted() {
+    let repo = repo();
+    let mut customer: Value = serde_json::from_str(&session(
+        "d",
+        "2026-11-03T10:00:00Z",
+        vec![person(1, "Reconcile the ledger"), say(2, "Done.")],
+    ))
+    .unwrap();
+    customer["extra"]["sven"]["usage"] = json!({"training": "allowed", "grant_ref": "g-1"});
+    repo.write("sessions/d.json", &customer.to_string());
+    let with = |extra: &str| recipe(&format!(", usage_policy: redistributable{extra}"));
+
+    let kept = run(&repo, &with(""));
+    assert_eq!(jsonl(&kept.path().join("train/train.jsonl")).len(), 3);
+
+    let out = run(&repo, &with(", withdrawn_grants: [g-1]"));
+    assert_eq!(jsonl(&out.path().join("train/train.jsonl")).len(), 2);
+    let product: Value = serde_json::from_str(
+        &std::fs::read_to_string(out.path().join("train/dataset.json")).unwrap(),
+    )
+    .unwrap();
+    assert_eq!(product["exclusions"]["withdrawn"], 1);
+    assert_eq!(product["sources"].as_array().unwrap().len(), 1, "{product}");
 }

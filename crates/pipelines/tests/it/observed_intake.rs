@@ -242,6 +242,109 @@ fn observed_sessions_state_unknown_terms_until_the_operator_or_a_record_says_oth
         .all(|p| *p == Permission::Forbidden));
 }
 
+fn customer(id: &str, grant: &str, text: &str) -> Value {
+    let mut value = session(
+        id,
+        "/work/billing",
+        "2026-11-03T10:00:00Z",
+        vec![
+            person(1, text),
+            json!({"step_id": 2, "source": "agent", "message": "Done."}),
+        ],
+    );
+    value["extra"]["sven"]["usage"] = json!({"training": "allowed", "grant_ref": grant});
+    value
+}
+
+fn sft_build(
+    ctx: &Context,
+    set: &splinter_store::experiences::SetId,
+) -> splinter_pipelines::datasets::Built {
+    use splinter_pipelines::datasets::{build, BuildRequest, SftStepOptions, ViewOptions};
+    build(
+        ctx,
+        &BuildRequest::new(
+            vec![set.clone()],
+            ViewOptions::SftStep(SftStepOptions::default()),
+        ),
+    )
+    .unwrap()
+}
+
+#[test]
+fn a_withdrawn_grant_or_file_keeps_its_sessions_out_of_every_dataset_built_after() {
+    use splinter_core::digest::Digest;
+    use splinter_core::withdrawal::Withdrawn;
+    use splinter_data::Exclusion;
+    use splinter_pipelines::withdrawals::{list, withdraw};
+
+    let (scratch, ctx) = context("observed-withdrawn");
+    let dir = scratch.0.join("sessions");
+    write(
+        &dir,
+        "kept.json",
+        &customer("kept", "g-own", "Reconcile the ledger"),
+    );
+    write(
+        &dir,
+        "gone.json",
+        &customer("gone", "g-1", "Close the quarter"),
+    );
+    write(
+        &dir,
+        "file.json",
+        &customer("file", "g-2", "Archive the invoices"),
+    );
+    let report = ingest_observed_sessions(&ctx, std::slice::from_ref(&dir), &intake(None)).unwrap();
+    assert_eq!(report.refused.len(), 0);
+    let set = report.sides["train"].set.clone();
+
+    let before = sft_build(&ctx, &set);
+    assert_eq!(before.records, 3);
+    assert_eq!(before.excluded.get(&Exclusion::Withdrawn), None);
+
+    // Withdrawing a grant removes what was taken in under it ...
+    withdraw(
+        &ctx,
+        Withdrawn::Grant {
+            grant_ref: "g-1".into(),
+        },
+        "customer request",
+    )
+    .unwrap();
+    let by_grant = sft_build(&ctx, &set);
+    assert_eq!(by_grant.records, 2);
+    assert_eq!(by_grant.excluded.get(&Exclusion::Withdrawn), Some(&1));
+
+    // ... and a file, named by the digest of its bytes, removes that file.
+    let bytes = fs::read(dir.join("file.json")).unwrap();
+    let sha256 = Digest::sha256_of(&bytes);
+    withdraw(&ctx, Withdrawn::Session { sha256 }, "").unwrap();
+    let by_file = sft_build(&ctx, &set);
+    assert_eq!(by_file.records, 1);
+    assert_eq!(by_file.excluded.get(&Exclusion::Withdrawn), Some(&2));
+
+    // The earlier dataset is untouched: a withdrawal is a record, not an edit.
+    assert_eq!(
+        ctx.datasets()
+            .get(&before.dataset)
+            .unwrap()
+            .manifest
+            .counts
+            .records,
+        3
+    );
+    assert_eq!(list(&ctx).unwrap().records().len(), 2);
+    assert!(withdraw(
+        &ctx,
+        Withdrawn::Grant {
+            grant_ref: " ".into()
+        },
+        ""
+    )
+    .is_err());
+}
+
 #[test]
 fn a_dataset_of_sessions_nobody_stated_terms_for_is_refused_for_training_and_allowed_to_export() {
     use splinter_pipelines::datasets::{

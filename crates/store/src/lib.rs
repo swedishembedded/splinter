@@ -67,6 +67,7 @@ pub mod runs;
 pub mod sources;
 pub mod space;
 pub mod tasks;
+pub mod withdrawals;
 pub mod workspace;
 
 use std::path::{Path, PathBuf};

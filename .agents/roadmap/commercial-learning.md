@@ -1,9 +1,9 @@
 <!-- SPDX-License-Identifier: CC-BY-4.0 -->
 <!-- Copyright (c) 2026 Martin Schröder <info@swedishembedded.com> -->
 
-# Commercial learning: consent-bound intake and fail-closed training
+# Commercial learning: consent-bound intake, fail-closed training, withdrawal
 
-Scope: what a session or execution record may be learned from - the consent a grant recorded (owner, scope, expiry, grant reference), the terms a session is taken in under, and the refusal to train on data whose terms do not allow it (SE-SPEC-COMMERCIAL-001: SPL-001, SPL-003, SPL-007, SPL-008).
+Scope: what a session or execution record may be learned from - the consent a grant recorded (owner, scope, expiry, grant reference), the terms a session is taken in under, the refusal to train on data whose terms do not allow it, and the withdrawal record that keeps a withdrawn source or grant out of every dataset built afterwards (SE-SPEC-COMMERCIAL-001: SPL-001, SPL-003, SPL-007, SPL-008).
 
 ## Status
 
@@ -37,6 +37,15 @@ Built:
   they come under a consent, which every recorded session's do
   (`session_grant::unstated_session`); data no source states terms for (tasks a
   campaign generated itself) is not refused.
+- **Withdrawal.** `splinter withdraw grant|session|source|list` records a
+  `Withdrawal` (`splinter_core::withdrawal`; a document in the experience
+  database's workspace, never rewritten). A dataset built from the experience
+  database leaves out every experience whose intake statement is under a
+  withdrawn grant or names a withdrawn session file, or whose evidence is in
+  a withdrawn source, and counts them as the `withdrawn` exclusion. A
+  `dataset.sessions` stage takes `withdrawn_grants` and `withdrawn_sessions`
+  and does the same. A withdrawal removes nothing already built: earlier
+  datasets and models keep what they hold.
 
 Decisions taken here:
 
@@ -52,6 +61,13 @@ Decisions taken here:
 
 ## Finish for release
 
+- Factory runs take withdrawals as stage parameters; the controller is not
+  given the state root, so a recipe cannot read the withdrawal record on its
+  own. Giving `Services` the withdrawal record removes the parameters.
+- A dataset made before a withdrawal can be found by its grant only through
+  the sources it names (`DatasetProduct.sources` for `dataset.sessions`); the
+  index from a grant to the datasets, candidates and releases made from it
+  (SPL-008, and deletion lineage) is not built.
 - Tenant separation at intake and the remaining work of the commercial
   programme (redaction for customer-marked records, outcome and feedback
   intake, deletion lineage and retrain-from-base) are not started.

@@ -184,6 +184,15 @@ pub struct SessionsDatasetParams {
     /// terms, and a dataset that holds one cannot be trained on.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub usage_policy: Option<splinter_core::terms::UsagePolicy>,
+    /// Grant references withdrawn: a session whose usage record names one is
+    /// left out and counted (`withdrawn` among the exclusions). A run does not
+    /// read the workspace's withdrawal record, so the list is the recipe's.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub withdrawn_grants: Vec<String>,
+    /// Session files withdrawn, by the SHA-256 of their bytes: each is left
+    /// out and counted like a withdrawn grant's.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub withdrawn_sessions: Vec<splinter_core::digest::Digest>,
 }
 
 fn sft() -> String {
