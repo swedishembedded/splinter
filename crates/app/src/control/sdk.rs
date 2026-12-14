@@ -370,8 +370,9 @@ impl SdkControl {
     /// What a loop, a study or a probe left behind, as a report.
     fn campaign(&self, read: &CampaignRead) -> Result<Outcome, String> {
         let text = |e: query::QueryError| e.to_string();
-        let lines = match read {
-            CampaignRead::Loop { dir } => super::campaign::generations(
+        let report = match read {
+            CampaignRead::Loop { dir } => splinter_sdk::report::loop_generations(
+                self.seed,
                 &query::campaign::loop_generations(&self.inside(dir)?, self.seed).map_err(text)?,
             ),
             CampaignRead::Study { study, out } => {
@@ -380,15 +381,18 @@ impl SdkControl {
                     .map_err(|e| format!("{}: {e}", file.display()))?;
                 let parsed = splinter_sdk::factory::study::Study::parse(&written)
                     .map_err(|e| e.to_string())?;
-                super::campaign::arms(
+                splinter_sdk::report::study_arms(
+                    &parsed.name,
+                    self.seed,
                     &query::campaign::study_arms(&self.inside(out)?, &parsed, self.seed)
                         .map_err(text)?,
                 )
             }
-            CampaignRead::Probe { run } => super::campaign::probe(
+            CampaignRead::Probe { run } => splinter_sdk::report::probe(
                 &query::campaign::probe_result(&self.inside(run)?, self.seed).map_err(text)?,
             ),
         };
+        let lines = report_lines(&report);
         Ok(Outcome::Report {
             title: format!(
                 "{} (intervals drawn with seed {})",
@@ -489,18 +493,21 @@ impl SdkControl {
                 ))
             }
             Request::Campaign(read) => self.campaign(read)?,
-            Request::Compute { run } => Outcome::Report {
-                title: format!("the compute of {}", run.0),
-                lines: super::compute::lines(
-                    &splinter_sdk::compute::of(
-                        &self.splinter.jobs(),
-                        &self.dir(run),
-                        &self.config().jobs.owner,
-                    )
-                    .map_err(|e| e.to_string())?,
-                ),
-                failed: false,
-            },
+            Request::Compute { run } => {
+                let mut compute = splinter_sdk::compute::of(
+                    &self.splinter.jobs(),
+                    &self.dir(run),
+                    &self.config().jobs.owner,
+                )
+                .map_err(|e| e.to_string())?;
+                // The run as the project names it, not where it lies.
+                compute.recorded.run = PathBuf::from(&run.0);
+                Outcome::Report {
+                    title: format!("the compute of {}", run.0),
+                    lines: report_lines(&splinter_sdk::report::compute(&compute)),
+                    failed: false,
+                }
+            }
             Request::Correct(ask) => {
                 let controller = self.controller()?;
                 let out = self.inside(&ask.out)?;
@@ -544,7 +551,10 @@ impl SdkControl {
             }
             Request::Compare { runs } => {
                 let dirs: Vec<PathBuf> = runs.iter().map(|r| self.dir(r)).collect();
-                let compared = query::compare::runs(&dirs, self.seed).map_err(|e| e.to_string())?;
+                let mut compared =
+                    query::compare::runs(&dirs, self.seed).map_err(|e| e.to_string())?;
+                // Each run as the project names it, not where it lies.
+                compared.runs = runs.iter().map(|r| PathBuf::from(&r.0)).collect();
                 Outcome::Report {
                     title: format!(
                         "{} compared (intervals drawn with seed {})",
@@ -554,7 +564,7 @@ impl SdkControl {
                             .join(", "),
                         self.seed
                     ),
-                    lines: super::compare::lines(&compared, runs),
+                    lines: report_lines(&splinter_sdk::report::compare(&compared)),
                     failed: false,
                 }
             }
@@ -614,4 +624,10 @@ impl ProjectControl for SdkControl {
         ]);
         Ok(command)
     }
+}
+
+/// A report of the command line's as the lines the workbench shows, each
+/// sanitised.
+fn report_lines(text: &str) -> Vec<String> {
+    text.lines().map(clean_line).collect()
 }

@@ -361,6 +361,10 @@ serves it (the jobs are the reader's state root's, not the run's), and an
 evaluation or rollout stage records the servers it reached but no device
 time of its own. The workbench shows it with `:compute` for the run in focus,
 each absent kind with why (`crates/app/tests/spec/campaign.rs`).
+The workbench's comparison, campaign and compute reports are the command
+line's text, rendered once by `splinter_sdk::report`; the command line's
+text is pinned byte for byte over the demo
+(`crates/splinter/tests/it/report_text.rs`).
 
 Built: **TW-8 data layer, a supervised message mapped to its step.** The
 `sft` projection records in `supervision.jsonl`, for each supervised

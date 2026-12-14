@@ -72,7 +72,7 @@ fn comparable_runs_show_their_numbers_and_incomparable_ones_every_difference() {
     let dir = tempfile::tempdir().unwrap();
     let project = demo::build(dir.path()).unwrap();
     let base = splinter_sdk::Config::from_vars(|_| None, &project.root.join(".home"));
-    // seed: the intervals' seed; the assertions hold for any.
+    // seed: the intervals' seed, which the report's first line names.
     let control = demo::control(&project.root, &base, None, 5).unwrap();
     let run = |name: &str| RunId(name.into());
 
@@ -80,10 +80,19 @@ fn comparable_runs_show_their_numbers_and_incomparable_ones_every_difference() {
         runs: vec![run(demo::RUN), run(demo::FORKED_RUN)],
     }));
     let text = lines.join("\n");
-    // The fork evaluates its own candidate under another stage id: nothing
-    // pairs.
+    // The command line's report, line for line: the seed, each run by its
+    // index, then each evaluation. The fork evaluates its own candidate
+    // under another stage id: nothing pairs.
+    assert_eq!(lines[0], "intervals bootstrapped from seed 5", "{text}");
+    assert_eq!(lines[1], format!("  [0] {}", demo::RUN), "{text}");
     assert!(
-        text.contains("eval-lora-r8") && text.contains("eval-lora-r16"),
+        lines.iter().any(|l| l == "eval-lora-r8") && lines.iter().any(|l| l == "eval-lora-r16"),
+        "{text}"
+    );
+    assert!(
+        lines
+            .iter()
+            .any(|l| l == "  [0] vs [1]: incomparable (evaluation)"),
         "{text}"
     );
     assert!(!text.contains(": comparable"), "{text}");
@@ -98,22 +107,17 @@ fn comparable_runs_show_their_numbers_and_incomparable_ones_every_difference() {
     }));
     let text = lines.join("\n");
     assert!(
-        text.contains("runs/vim vs runs/vim-copy: comparable"),
+        text.contains("  [0] vs [1]: comparable, difference +0.0000 ["),
         "{text}"
     );
-    assert!(
-        text.contains("candidate pass rate runs/vim 1.00 ["),
-        "{text}"
-    );
-    assert!(text.contains("per task: +0.000"), "{text}");
+    assert!(text.contains("  [0] candidate 1.000 ["), "{text}");
 
     let lines = report(control.perform(&Request::Compare {
         runs: vec![run(demo::RUN), run(demo::PLAYED_RUN)],
     }));
     let text = lines.join("\n");
-    assert!(text.contains("not comparable"), "{text}");
     assert!(
-        text.contains("evaluation:"),
+        text.contains("  [0] vs [1]: incomparable (") && text.contains("evaluation"),
         "the aspect that differs: {text}"
     );
     assert!(

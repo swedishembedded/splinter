@@ -18,9 +18,6 @@
 //! the workbench never stops work. The reducer only emits requests; the
 //! event loop performs them off its thread and hands each [`Outcome`] back.
 
-pub mod campaign;
-pub mod compare;
-pub mod compute;
 mod derived;
 pub mod saved;
 mod sdk;

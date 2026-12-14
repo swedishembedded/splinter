@@ -63,15 +63,17 @@ fn a_loops_generations_are_read_with_their_releases() {
     std::fs::create_dir_all(&looped).unwrap();
     std::os::unix::fs::symlink(project.root.join(demo::RUN), looped.join("g1")).unwrap();
     let base = splinter_sdk::Config::from_vars(|_| None, &project.root.join(".home"));
-    // seed: the intervals' seed; the assertions hold for any.
+    // seed: the intervals' seed, which the report's first line names.
     let control = demo::control(&project.root, &base, None, 2).unwrap();
     match control.perform(&Request::Campaign(CampaignRead::Loop {
         dir: "loops/vim".into(),
     })) {
         Outcome::Report { lines, failed, .. } => {
             assert!(!failed);
-            assert!(lines[0].starts_with("g1 "), "{lines:?}");
-            assert!(lines[0].contains("promoted"), "{lines:?}");
+            // The command line's report, line for line.
+            assert_eq!(lines[0], "intervals bootstrapped from seed 2", "{lines:?}");
+            assert!(lines[1].starts_with("g1    "), "{lines:?}");
+            assert!(lines[1].contains("promoted"), "{lines:?}");
         }
         other => panic!("{other:?}"),
     }
@@ -110,7 +112,8 @@ fn a_runs_compute_is_read_from_its_records_and_says_what_it_has_none_of() {
     }) {
         Outcome::Report { lines, failed, .. } => {
             assert!(!failed);
-            for heading in ["jobs", "training stages", "brain servers", "baseline"] {
+            assert_eq!(lines[0], demo::RUN, "the command line's report: {lines:?}");
+            for heading in ["jobs", "stages", "servers", "baseline"] {
                 assert!(lines.iter().any(|l| l == heading), "{heading}: {lines:?}");
             }
             // No job ran the demo's controller: that is said, not zero.

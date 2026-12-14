@@ -66,6 +66,7 @@ pub mod endpoint;
 pub mod factory;
 pub mod jobs;
 pub mod project;
+pub mod report;
 pub mod review;
 pub mod seed;
 pub mod served_host;

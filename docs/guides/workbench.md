@@ -96,13 +96,13 @@ candidate's pass rate by task is listed below it.
 
 `c` on a run of the runs list marks it (a second `c` unmarks it), and `C`
 compares the marked runs evaluation by evaluation, as `splinter query
-compare` does, with the seed the views' intervals are drawn with. Two runs'
-sides of an evaluation are put side by side only when nothing makes them
-incomparable: then their candidates' pass rates and the interval of the
-per-task difference are shown; otherwise every aspect in which they differ
-(task set, plan, seed, baseline, the candidate's base, protocol, a missing
-evaluation) is listed, with no number beside another. Comparing changes
-nothing, so a read-only session compares too.
+compare` does and in the same text, with the seed the views' intervals are
+drawn with. Two runs' sides of an evaluation are paired only when nothing
+makes them incomparable: then the interval of their per-task difference is
+shown; otherwise every aspect in which they differ (task set, plan, seed,
+baseline, the candidate's base, protocol, a missing evaluation) is named,
+with no number beside another. Comparing changes nothing, so a read-only
+session compares too.
 
 ## Datasets and where a record came from
 
@@ -248,11 +248,11 @@ query view run` does; neither changes anything.
 
 `:loop DIR`, `:study STUDY DIR` and `:probe RUN` show what a loop, a study
 and a probe left behind, as `splinter query loop`, `query study` and `query
-probe` read them: each generation with its release, champion and readings;
+probe` print them: each generation with its release, champion and readings;
 each study arm with its axis values and evaluations; a probe's knob against
 the run it forked, with each evaluation's change. Paths are the project's.
 `:compute` shows the compute of the run in focus as `splinter query compute`
-reads it: the jobs that ran its controller with every attempt, its training
+prints it: the jobs that ran its controller with every attempt, its training
 stages' devices and time, the brain servers it reached and its baseline
 hardware record; a kind it has no record of says why, never `0`.
 
