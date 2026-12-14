@@ -255,8 +255,18 @@ pub(crate) fn produce(
         counted_by: counted_by(factory),
     });
     if projection.records.is_empty() {
+        // What was left out while reading or measuring says why nothing is
+        // left: a trainer that could not be asked refuses every record.
+        let listed = read.excluded.first().map_or_else(String::new, |first| {
+            format!(
+                "; {} listed, the first as {}: {}",
+                read.excluded.len(),
+                first.reason,
+                first.detail
+            )
+        });
         return Err(fail(format!(
-            "no action to learn from on the {:?} side of {} files ({} sessions on it); left out {:?}",
+            "no action to learn from on the {:?} side of {} files ({} sessions on it); left out {:?}{listed}",
             r.params.side, read.files, read.sessions_on_side, projection.excluded
         )));
     }
