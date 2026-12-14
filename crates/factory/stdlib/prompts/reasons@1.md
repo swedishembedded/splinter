@@ -3,9 +3,15 @@
 
 You are given `correction.md`: a request an agent received, what the person said after the agent's first attempt
 failed, and the steps the agent then took, each with its result. Some steps are marked "state the reason for this
-step".
+step". Write a reason for those steps and for no other.
 
-For each marked step, write the one sentence the agent should say just before taking it: what it sees in the results
-of the steps before that decides this step, and the rule that then applies. Write it as the agent's own knowledge.
-Never mention the person, the correction, or having been told anything. Do not repeat the command or its arguments.
-One sentence, at most 40 words. Give the step's number with each sentence.
+A reason is the one sentence the agent should say to itself just before taking the step. It has two parts, both
+required:
+
+1. what the agent sees in the results of the earlier steps that decides this step, named exactly as it appears there;
+2. the rule that then applies, said in full: what is to be done and how, so that someone who never read what the
+   person said could act on the sentence alone. "So the rule applies" or "which indicates the method" is not a rule.
+
+Write in the first person and the present tense, as the agent's own knowledge: "I see ..., so ...". Never write
+"the agent", and never mention the person, the correction, or having been told anything. Do not copy the command or
+its arguments. One sentence, at most 40 words. Give the step's number with each sentence.
