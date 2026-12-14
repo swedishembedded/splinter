@@ -105,6 +105,17 @@ fn build(state: &State, model: &Model) -> Option<Menu> {
                 selected: 0,
             })
         }
+        (Pane::Datasets, RowId::Dataset(stage)) => Some(Menu {
+            title: format!("dataset {stage}"),
+            items: vec![control::item(
+                state,
+                "Train a candidate on it",
+                MenuAction::Train,
+                &format!("splinter dataset train {run} {stage} --base REF"),
+                None,
+            )],
+            selected: 0,
+        }),
         (Pane::Records, RowId::Record(line)) => {
             let reviews = format!("splinter view {run} --reviews reviews/decisions.jsonl");
             let review = |label: &str, action| control::item(state, label, action, &reviews, None);
@@ -221,6 +232,21 @@ pub(super) fn activate(
         MenuAction::RunTasks => super::tasks::run_tasks(state, model, now, effects),
         MenuAction::ImportTasks => super::tasks::import_tasks(state, now, effects),
         MenuAction::Vary => super::tasks::vary(state, model, now, effects),
+        MenuAction::Train => {
+            if let (Some(run), Some(RowId::Dataset(dataset))) = (
+                state.location.run.clone(),
+                state.pane(Pane::Datasets).selected,
+            ) {
+                super::document::open(
+                    state,
+                    crate::document::DocumentKind::Training {
+                        run: run.0,
+                        dataset,
+                    },
+                    effects,
+                );
+            }
+        }
         MenuAction::Resume
         | MenuAction::Cancel
         | MenuAction::Fork

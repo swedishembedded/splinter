@@ -590,6 +590,15 @@ pub enum DatasetCommand {
     DecisionFixtures(DecisionFixturesArgs),
     /// Have the trainer read a stored dataset before any device is claimed.
     Check(CheckArgs),
+    /// Train a candidate on a dataset stage of a run, without writing a
+    /// recipe: a fork of the run whose recipe is its own with one more
+    /// model.train stage, so nothing the run computed is computed again.
+    /// The fork is resolved (every setting held to the trainer's rules) and
+    /// its settings held to the contract brain publishes for its training
+    /// action (GET /v1/capabilities, on --brain-endpoint or on a brain
+    /// started for the check); a setting brain refuses is refused with its
+    /// words. --plan stops there; otherwise the fork runs as a detached job.
+    Train(Box<TrainOnDatasetArgs>),
     /// Hear every recording of an audio dataset (a Hugging Face audio folder's
     /// metadata.jsonl) through a recogniser and check it says its transcript:
     /// a different text, a take read twice or cut short fails, a close but
@@ -679,7 +688,9 @@ pub use improve::ImproveArgs;
 pub use jobs::{help as jobs_help, JobsArgs, JobsCommand, RunServedArgs};
 pub use objects::ObjectsCommand;
 pub use project::ProjectCommand;
-pub use proposals::{AdmitArgs, ImportTasksArgs, ProposalsArgs, RejectArgs, VaryArgs};
+pub use proposals::{
+    AdmitArgs, ImportTasksArgs, ProposalsArgs, RejectArgs, TrainOnDatasetArgs, VaryArgs,
+};
 pub use query::{ArmArg, PageArgs, QueryCommand, ViewCommand, ViewKindArg, ViewSaveArgs};
 pub use reference::CliReferenceArgs;
 pub use review::{CritiqueArgs, VerifyArgs};

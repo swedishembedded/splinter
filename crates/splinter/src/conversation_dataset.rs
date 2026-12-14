@@ -97,6 +97,9 @@ pub fn dispatch(ctx: &Context, format: Format, command: DatasetCommand) -> Resul
             return Ok(checked.passes());
         }
         DatasetCommand::Export { id, out } => emit(format, &export(ctx, &id, &out)?),
+        DatasetCommand::Train(_) => {
+            unreachable!("training on a run's dataset is routed with the project's tasks")
+        }
     }
     Ok(true)
 }

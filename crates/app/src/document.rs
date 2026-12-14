@@ -58,6 +58,15 @@ pub enum DocumentKind {
         /// The task, as `COLLECTION:ID`.
         task: String,
     },
+    /// A training run over a run's dataset (`model.train`), its
+    /// configuration as a document, checked through brain and started as
+    /// a fork of the run.
+    Training {
+        /// The run, as the project names it.
+        run: String,
+        /// Its dataset stage the form opened on.
+        dataset: String,
+    },
     /// A decision on a proposed task (`splinter tasks admit|reject`): admit
     /// it as a task, or reject it with the reason.
     Proposal {
@@ -81,6 +90,7 @@ impl DocumentKind {
                 many => format!("Run {} tasks", many.len()),
             },
             DocumentKind::ImportTasks => "Import tasks".into(),
+            DocumentKind::Training { run, dataset } => format!("Train on {dataset} of {run}"),
             DocumentKind::TaskVariants { task } => format!("Variants of {task}"),
             DocumentKind::Proposal { id, .. } => format!("Proposed task {id}"),
         }
@@ -95,6 +105,9 @@ impl DocumentKind {
             DocumentKind::Task { .. } => "Write it as the task's new revision (Enter)",
             DocumentKind::TaskRun { .. } => "Start it as a detached job and go to the run (Enter)",
             DocumentKind::ImportTasks => "Propose them, each to admit or reject (Enter)",
+            DocumentKind::Training { .. } => {
+                "Start it as a fork of the run, a detached job, and go to it (Enter)"
+            }
             DocumentKind::TaskVariants { .. } => {
                 "Generate them as a detached job and go to the run (Enter)"
             }
@@ -114,6 +127,9 @@ impl DocumentKind {
                 "`splinter tasks run TASK... --agent PROFILE --detach` starts it".into()
             }
             DocumentKind::ImportTasks => "`splinter tasks import DIR...` proposes tasks".into(),
+            DocumentKind::Training { run, .. } => {
+                format!("`splinter dataset train {run} STAGE --base REF` starts it")
+            }
             DocumentKind::TaskVariants { task } => {
                 format!("`splinter tasks vary {task} --author REF` generates them")
             }

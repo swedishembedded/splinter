@@ -12,6 +12,9 @@ What is versioned: the `splinter` command line and its machine configuration fil
 
 ## [Unreleased]
 
+### Added (a training run configured as a form, checked through brain)
+- `splinter dataset train RUN STAGE --base REF` trains a candidate on a run's dataset as a fork of the run with one more `model.train` stage; the fork is resolved and its settings held to the contract brain publishes for its training action (`GET /v1/capabilities`), a refusal in brain's words; `--plan` prints the recipe and what brain checked. In the workbench, Train a candidate on it (`m` on a dataset) opens the configuration as a form beside its YAML, planned and checked on every edit, started as a detached fork. `splinter_sdk::training_form` is the API; `splinter_model::served_train::request_problems` holds a request to a capability listing.
+
 ### Added (capabilities by reference, compared across releases)
 - A capability names the datasets that teach it and the releases it is compared across (`datasets:`, `releases:`, each the committed stage `RUN#STAGE` that made it, referred to and never copied); `splinter capability status` compares it across releases (every release of its runs, or those it names), each with the candidate it promoted and what that candidate's evaluations on the capability show, and the Capabilities view lists each release and dataset beside the rest of the evidence.
 

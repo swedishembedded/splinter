@@ -229,3 +229,52 @@ fn a_reason_unfolds_into_its_trials_and_a_record_leads_to_where_it_came_from() {
         Some("task=train/a slot=0")
     );
 }
+
+#[test]
+fn a_dataset_opens_the_training_form_a_fork_of_its_run_is_started_from() {
+    let mut fixture = model();
+    fixture
+        .datasets
+        .insert(run_id(), Slot::Ready(vec![dataset()]));
+    let mut s = Session::new(fixture);
+    s.keys(&[Key::ch('9')]);
+    assert_eq!(s.state.view(), View::Datasets);
+    // A read-only session says how it is done instead.
+    s.keys(&[Key::ch('m')]);
+    let splinter_app::state::Mode::Menu(menu) = &s.state.mode else {
+        panic!("no menu: {:?}", s.state.mode);
+    };
+    let train = menu
+        .items
+        .iter()
+        .find(|i| i.action == splinter_app::menu::MenuAction::Train)
+        .unwrap();
+    assert!(
+        train
+            .disabled
+            .as_deref()
+            .is_some_and(|why| why.contains("splinter dataset train runs/alpha sft")),
+        "{train:?}"
+    );
+    s.keys(&[Key::plain(splinter_app::input::KeyCode::Esc)]);
+
+    s.state.read_only = false;
+    s.keys(&[Key::ch('m'), ENTER]);
+    let opened: Vec<_> = s
+        .effects
+        .iter()
+        .filter_map(|e| match e {
+            splinter_app::Effect::Control(splinter_app::control::Request::OpenDocument(kind)) => {
+                Some(kind.clone())
+            }
+            _ => None,
+        })
+        .collect();
+    assert_eq!(
+        opened,
+        [splinter_app::document::DocumentKind::Training {
+            run: "runs/alpha".into(),
+            dataset: "sft".into(),
+        }]
+    );
+}

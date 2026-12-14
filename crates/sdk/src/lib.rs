@@ -76,6 +76,7 @@ pub mod review;
 pub mod seed;
 pub mod served_host;
 mod splinter;
+pub mod training_form;
 pub mod trajectories;
 
 pub use crate::jobs::{JobSubmission, JobView, Jobs};

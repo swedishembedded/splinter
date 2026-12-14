@@ -8,8 +8,9 @@
 // sending an email to info@swedishembedded.com.
 
 //! `tasks import`, `tasks proposals`, `tasks admit`, `tasks reject` and
-//! `tasks vary`: argument handling and output only; the work is
-//! `splinter_sdk::authoring::proposals`'.
+//! `tasks vary`, and `dataset train`: argument handling and output only; the
+//! work is `splinter_sdk::authoring::proposals`' and
+//! `splinter_sdk::training_form`'s.
 
 use serde::Serialize;
 use splinter_sdk::authoring::proposals::{
@@ -257,6 +258,114 @@ impl Report for VaryReport {
         }
         if let Some(proposed) = &self.proposed {
             out.push_str(&proposed.human());
+        }
+        out
+    }
+}
+
+/// What `dataset train` printed: the plan, and the fork once started.
+#[derive(Serialize)]
+struct TrainReport {
+    plan: splinter_sdk::training_form::TrainingPlan,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    seed_drawn: Option<u64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    started: Option<splinter_sdk::project::ForkedRun>,
+}
+
+/// `dataset train`.
+pub fn train(
+    splinter: &Splinter,
+    config: &Config,
+    format: Format,
+    controller: Option<&ControllerCommand>,
+    args: crate::cli::TrainOnDatasetArgs,
+) -> Result<Exit, Error> {
+    use splinter_sdk::training_form::{
+        plan_training, start_training, TrainingForm, TrainingRequest,
+    };
+    let (seed, seed_drawn) = match args.seed {
+        Some(seed) => (seed, None),
+        None => {
+            let seed = splinter_sdk::model::seed::draw().value();
+            (seed, Some(seed))
+        }
+    };
+    let planned = plan_training(
+        config,
+        &TrainingRequest {
+            run: args.run,
+            form: TrainingForm {
+                dataset: args.dataset,
+                replay: args.replay,
+                replay_share: args.replay_share,
+                base: args.base,
+                method: args.method,
+                rank: args.rank,
+                learning_rate: args.learning_rate,
+                steps: args.steps,
+                epochs: args.epochs,
+                precision: args.precision,
+                max_block: args.max_block,
+                grad_accum: args.grad_accum,
+                eval_every: args.eval_every,
+                seed,
+            },
+            out: args.out,
+        },
+    )?;
+    let mut report = TrainReport {
+        plan: planned.plan.clone(),
+        seed_drawn,
+        started: None,
+    };
+    if !args.plan {
+        let controller = controller.ok_or_else(|| {
+            Error::Refused(
+                "this executable cannot name itself, so no controller can be started as a job"
+                    .into(),
+            )
+        })?;
+        report.started = Some(start_training(
+            config,
+            &splinter.jobs(),
+            controller,
+            &planned,
+        )?);
+    }
+    emit(format, &report);
+    Ok(Exit::Ok)
+}
+
+impl Report for TrainReport {
+    fn human(&self) -> String {
+        let plan = &self.plan;
+        let mut out = format!(
+            "fork {} of {} with one more training stage ({})\n",
+            plan.run.display(),
+            plan.from.display(),
+            plan.action
+        );
+        if let Some(seed) = self.seed_drawn {
+            out.push_str(&format!(
+                "training seed {seed} (drawn; --seed {seed} repeats it)\n"
+            ));
+        }
+        for line in &plan.brain {
+            out.push_str(&format!("  brain: {line}\n"));
+        }
+        match &self.started {
+            None => {
+                out.push_str("the recipe it runs:\n");
+                for line in plan.recipe.lines() {
+                    out.push_str(&format!("  {line}\n"));
+                }
+            }
+            Some(started) => out.push_str(&format!(
+                "launched as job {}; its recipe is kept as {}\n",
+                started.detached.job.spec.as_str(),
+                plan.recipe_file.display()
+            )),
         }
         out
     }

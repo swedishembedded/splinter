@@ -232,6 +232,7 @@ Every command takes these.
   - [splinter dataset conversations](#splinter-dataset-conversations) - Build a policy-gradient dataset from graded conversations with a counterpart (a client, a student)
   - [splinter dataset decision-fixtures](#splinter-dataset-decision-fixtures) - Write labelled decision fixtures (one example per labelled choice question) from the run records of an ablation benchmark output directory, split by task family and seed so that no task is in two splits
   - [splinter dataset check](#splinter-dataset-check) - Have the trainer read a stored dataset before any device is claimed
+  - [splinter dataset train](#splinter-dataset-train) - Train a candidate on a dataset stage of a run, without writing a recipe
   - [splinter dataset verify-speech](#splinter-dataset-verify-speech) - Hear every recording of an audio dataset (a Hugging Face audio folder's metadata.jsonl) through a recogniser and check it says its transcript
   - [splinter dataset export](#splinter-dataset-export) - Copy a dataset and its manifest into a directory
 - [splinter goal](#splinter-goal) - Goal-directed learning
@@ -2632,6 +2633,7 @@ Subcommands:
 - [`conversations`](#splinter-dataset-conversations) - Build a policy-gradient dataset from graded conversations with a counterpart (a client, a student)
 - [`decision-fixtures`](#splinter-dataset-decision-fixtures) - Write labelled decision fixtures (one example per labelled choice question) from the run records of an ablation benchmark output directory, split by task family and seed so that no task is in two splits
 - [`check`](#splinter-dataset-check) - Have the trainer read a stored dataset before any device is claimed
+- [`train`](#splinter-dataset-train) - Train a candidate on a dataset stage of a run, without writing a recipe
 - [`verify-speech`](#splinter-dataset-verify-speech) - Hear every recording of an audio dataset (a Hugging Face audio folder's metadata.jsonl) through a recogniser and check it says its transcript
 - [`export`](#splinter-dataset-export) - Copy a dataset and its manifest into a directory
 
@@ -2688,6 +2690,37 @@ Options:
 
 - `--from <REF>`: The model the training starts from, as `train --from` names it: its base's tokenizer and chat template read the records. Without it, the policy.
 - `--max-block <TOKENS>`: The training row to check against, in tokens: longer examples are counted. Without it, the widest row brain takes.
+
+#### splinter dataset train
+
+Train a candidate on a dataset stage of a run, without writing a recipe: a fork of the run whose recipe is its own with one more model.train stage, so nothing the run computed is computed again. The fork is resolved (every setting held to the trainer's rules) and its settings held to the contract brain publishes for its training action (GET /v1/capabilities, on --brain-endpoint or on a brain started for the check); a setting brain refuses is refused with its words. --plan stops there; otherwise the fork runs as a detached job
+
+```text
+splinter dataset train [OPTIONS] --base <REF> <RUN> <STAGE>
+```
+
+Arguments:
+
+- `<RUN>` (required): The run whose dataset stage is trained on, relative to the project.
+- `<STAGE>` (required): The dataset stage of the run.
+
+Options:
+
+- `--base <REF>` (required): The base model (`brain:Qwen/Qwen3-4B`)
+- `--method <METHOD>`: The method: `lora` or `full`. Default: `lora`.
+- `--rank <N>`: The adapter's rank.
+- `--learning-rate <LR>`: The peak learning rate.
+- `--steps <N>`: The budget in optimiser steps.
+- `--epochs <N>`: The budget in passes over the records, in place of --steps.
+- `--precision <FORMAT>`: What the base is held in while it trains (`bf16`, `int8`, ...)
+- `--max-block <TOKENS>`: The longest training row, in tokens.
+- `--grad-accum <N>`: Records averaged into one optimiser step.
+- `--replay <STAGE>...`: A dataset stage of the run whose records are replayed beside it; repeat for more.
+- `--replay-share <F>`: The share of the draws that come from the replayed datasets.
+- `--eval-every <N>`: Optimiser steps between evaluations of the monitoring records.
+- `--seed <N>`: The training seed (drawn and printed when not given)
+- `--out <DIR>`: The new run's directory (default: RUN-trained)
+- `--plan`: Print the forked recipe, its plan and what brain checked, and run nothing.
 
 #### splinter dataset verify-speech
 

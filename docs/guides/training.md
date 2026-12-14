@@ -64,6 +64,25 @@ The stage records every parameter as the trainer resolved it, defaults written i
 is a change of the stage's identity. Brain's own settings that the stage does not name are left at brain's
 defaults.
 
+## Training on a run's dataset without a recipe
+
+`splinter dataset train RUN STAGE --base REF` trains a candidate on the dataset stage `STAGE` of `RUN` as a fork of
+that run: its recipe is the run's own with one more `model.train` stage (`trained`, over `$stages.STAGE.dataset`, the
+base as the model role `trained-base`), so nothing the run computed is computed again. The settings are the stage's:
+`--method` (`lora` or `full`), `--rank`, `--learning-rate`, `--steps` or `--epochs`, `--precision`, `--max-block`,
+`--grad-accum`, `--replay STAGE` (repeat) with `--replay-share`, `--eval-every` and `--seed` (drawn and printed when not
+given). The fork is resolved as a run resolves, so a setting the trainer's rules refuse is refused, and the settings are
+held to the contract brain publishes for its training action (`GET /v1/capabilities` on `--brain-endpoint`, or on a
+brain started for the check): a param it does not take, or a value outside its range or values, is refused with brain's
+words. What brain checks only when the job is sent (whether the method trains the base's architecture, the precision,
+the memory the run needs) is said in the plan: its LoRA `train` action takes no `validate_only`. `--plan` prints the
+forked recipe and what brain checked; otherwise the fork (`RUN-trained`, or `--out DIR`) runs as a detached job. The
+devices a run trains on are the brain server's (`--brain-device`), not a setting of the stage.
+
+```bash
+splinter dataset train runs/vim sft --base brain:Qwen/Qwen3-4B --rank 16 --steps 200 --plan
+```
+
 ## Regimes and what a candidate continues
 
 `model.train` trains the regime the dataset's objective names, and one stage's datasets are all of one

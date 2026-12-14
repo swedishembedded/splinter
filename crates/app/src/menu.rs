@@ -68,6 +68,8 @@ pub enum MenuAction {
     ImportTasks,
     /// Generate variants of the selected task.
     Vary,
+    /// Train a candidate on the selected dataset, from a form.
+    Train,
 }
 
 /// One line of a menu.

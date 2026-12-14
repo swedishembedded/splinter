@@ -9,7 +9,8 @@
 
 //! `tasks import`, `tasks proposals`, `tasks admit`, `tasks reject` and
 //! `tasks vary`: tasks proposed to a project, inspected, then admitted to a
-//! collection or rejected.
+//! collection or rejected; and `dataset train`, a candidate trained on a
+//! run's dataset as a fork of the run.
 
 use std::path::PathBuf;
 
@@ -97,4 +98,62 @@ pub struct VaryArgs {
     /// `tasks import --run RUN --stage variants` proposes once it ends.
     #[arg(long)]
     pub wait: bool,
+}
+
+/// `dataset train`.
+#[derive(Debug, Args)]
+pub struct TrainOnDatasetArgs {
+    /// The run whose dataset stage is trained on, relative to the project.
+    #[arg(value_name = "RUN")]
+    pub run: PathBuf,
+    /// The dataset stage of the run.
+    #[arg(value_name = "STAGE")]
+    pub dataset: String,
+    /// The base model (`brain:Qwen/Qwen3-4B`).
+    #[arg(long, value_name = "REF")]
+    pub base: String,
+    /// The method: `lora` or `full`.
+    #[arg(long, value_name = "METHOD", default_value = "lora")]
+    pub method: String,
+    /// The adapter's rank.
+    #[arg(long, value_name = "N")]
+    pub rank: Option<u32>,
+    /// The peak learning rate.
+    #[arg(long, value_name = "LR")]
+    pub learning_rate: Option<f32>,
+    /// The budget in optimiser steps.
+    #[arg(long, value_name = "N", conflicts_with = "epochs")]
+    pub steps: Option<u32>,
+    /// The budget in passes over the records, in place of --steps.
+    #[arg(long, value_name = "N")]
+    pub epochs: Option<f64>,
+    /// What the base is held in while it trains (`bf16`, `int8`, ...).
+    #[arg(long, value_name = "FORMAT")]
+    pub precision: Option<String>,
+    /// The longest training row, in tokens.
+    #[arg(long, value_name = "TOKENS")]
+    pub max_block: Option<u32>,
+    /// Records averaged into one optimiser step.
+    #[arg(long, value_name = "N")]
+    pub grad_accum: Option<u32>,
+    /// A dataset stage of the run whose records are replayed beside it;
+    /// repeat for more.
+    #[arg(long, value_name = "STAGE")]
+    pub replay: Vec<String>,
+    /// The share of the draws that come from the replayed datasets.
+    #[arg(long, value_name = "F", requires = "replay")]
+    pub replay_share: Option<f64>,
+    /// Optimiser steps between evaluations of the monitoring records.
+    #[arg(long, value_name = "N")]
+    pub eval_every: Option<u32>,
+    /// The training seed (drawn and printed when not given).
+    #[arg(long, value_name = "N")]
+    pub seed: Option<u64>,
+    /// The new run's directory (default: RUN-trained).
+    #[arg(long, value_name = "DIR")]
+    pub out: Option<PathBuf>,
+    /// Print the forked recipe, its plan and what brain checked, and run
+    /// nothing.
+    #[arg(long)]
+    pub plan: bool,
 }

@@ -46,6 +46,9 @@ use worker::{DemoTrainer, DemoWorker};
 
 /// The run made to the end.
 pub const RUN: &str = "runs/vim";
+
+/// The dataset stage of the demo's run.
+pub const DATASET_STAGE: &str = "sft";
 /// The fork of [`RUN`] with another adapter rank.
 pub const FORKED_RUN: &str = "runs/fork-r16";
 /// The run whose teacher pass lost its worker.

@@ -25,6 +25,7 @@ pub mod saved;
 mod sdk;
 mod sentence;
 mod tasks;
+mod training;
 
 pub use sdk::SdkControl;
 

@@ -562,6 +562,15 @@ impl SdkControl {
                 self.launched(&detached, &drawn, None)
             }
             Request::SaveDocument {
+                kind: DocumentKind::Training { run, .. },
+                text,
+            } => {
+                let jobs = self.splinter.jobs();
+                let forked =
+                    super::training::start(self.config(), &jobs, self.controller()?, run, text)?;
+                self.launched(&forked.detached, &[], None)
+            }
+            Request::SaveDocument {
                 kind: DocumentKind::TaskVariants { task },
                 text,
             } => {

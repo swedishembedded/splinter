@@ -45,6 +45,7 @@ mod request;
 mod score;
 mod served_adapter;
 mod served_job;
+mod spec_check;
 mod stream;
 mod target;
 
@@ -65,6 +66,7 @@ pub(crate) use served_job::action_params;
 pub use served_job::{
     run_served_job, Published, SeedUsed, ServedJob, ServedJobReport, RESULT_FILE,
 };
+pub use spec_check::{check_against_brain, request_problems, takes_param};
 pub use stream::{
     JobPlace, Offered, Publish, StreamDoc, StreamError, StreamEvent, StreamJob, StreamSpec,
 };

@@ -141,10 +141,24 @@ In order; each is usable on its own and ends in its acceptance.
   checked by brain. Acceptance: build, inspect and export a dataset from
   reviewed trajectories of several runs; a changed annotation makes a new
   revision and leaves the first unchanged.
-- **IL-6 Training and capability evaluation.** A training form validated
-  through brain; evaluation collections by kind (baseline, held out,
-  transfer, retention, negative control, efficiency) with the final one
-  sealed; capability acceptance with evidence. Acceptance: train a
+- **IL-6 Training and capability evaluation.** Built: a training
+  configuration over `model.train` as a form beside its YAML (the Datasets
+  view's Train a candidate on it) and `splinter dataset train`, a fork of
+  the dataset's run with one more training stage, resolved and held to the
+  contract brain publishes for its training action
+  (`GET /v1/capabilities`), started detached. Brain requirement: its LoRA
+  `train` action takes no `validate_only` (only `full_train` does), so
+  whether the method trains the base's architecture, the precision and
+  the memory a run needs cannot be checked before a job is queued; a
+  checkpoint interval is a `full_train` setting only (with `resume_key`),
+  and the devices are the server's. Remaining: asking `full_train`'s
+  `validate_only` for the full method (it needs the dataset published to
+  the artifact store first); a pseudo-terminal journey of the training
+  form against a started brain (verified so far with a stand-in brain
+  publishing the contract); evaluation collections by kind (baseline,
+  held out, transfer, retention, negative control, efficiency) with the
+  final one sealed; capability acceptance with evidence per requirement,
+  wired into the promotion gate. Acceptance: train a
   candidate and measure its improvement on unseen tasks and its retention.
 - **IL-7 Release.** The Models view with parentage and decisions;
   standalone adapter export shown to serve on brain; merge and export

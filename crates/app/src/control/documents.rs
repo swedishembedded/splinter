@@ -47,6 +47,14 @@ pub(super) fn open(config: &Config, kind: &DocumentKind) -> Outcome {
             fields: super::tasks::run_fields(),
             origin: "a run of the project's tasks, as `splinter tasks run` starts one".into(),
         },
+        DocumentKind::Training { dataset, .. } => Outcome::DocumentOpened {
+            kind: kind.clone(),
+            text: Ok(super::training::starter(dataset)),
+            fields: super::training::fields(),
+            origin: "a fork of the run with one more training stage, as `splinter dataset train` \
+                     starts one"
+                .into(),
+        },
         DocumentKind::ImportTasks => Outcome::DocumentOpened {
             kind: kind.clone(),
             text: Ok(super::proposals::import_starter(root)),
@@ -136,6 +144,7 @@ pub(super) fn check(config: &Config, kind: &DocumentKind, text: &str, generation
     let (problems, preview) = match kind {
         DocumentKind::TaskRun { .. } => super::tasks::run_check(config, text),
         DocumentKind::ImportTasks => super::proposals::import_check(root, text),
+        DocumentKind::Training { run, .. } => super::training::check(config, run, text),
         DocumentKind::TaskVariants { task } => super::proposals::variants_check(config, task, text),
         DocumentKind::Proposal { proposal, .. } => {
             super::proposals::decision_check(root, proposal, text)
@@ -176,7 +185,9 @@ pub(super) fn save(config: &Config, kind: &DocumentKind, text: &str) -> Result<O
     };
     match kind {
         // A run is started by the control that holds the controller.
-        DocumentKind::TaskRun { .. } | DocumentKind::TaskVariants { .. } => {
+        DocumentKind::TaskRun { .. }
+        | DocumentKind::TaskVariants { .. }
+        | DocumentKind::Training { .. } => {
             Err("a run is started as a detached job, not saved".into())
         }
         DocumentKind::ImportTasks => written(super::proposals::import_save(root, text)?),

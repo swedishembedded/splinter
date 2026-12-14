@@ -51,6 +51,9 @@ pub fn route(
         Command::Tasks(TasksCommand::Reject(args)) => {
             crate::proposals_session::reject(config, format, &args)
         }
+        Command::Dataset(crate::cli::DatasetCommand::Train(args)) => {
+            crate::proposals_session::train(splinter, config, format, controller, *args)
+        }
         Command::Tasks(TasksCommand::Vary(args)) => {
             crate::proposals_session::vary(splinter, config, format, controller, *args)
         }

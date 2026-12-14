@@ -117,6 +117,7 @@ pub mod task_run;
 pub mod task_validation;
 pub mod task_vary;
 pub mod templates;
+pub mod train_form;
 pub mod training;
 pub mod trajectories;
 pub mod tree;
