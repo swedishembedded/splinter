@@ -56,8 +56,8 @@ use splinter_store::factory::products::Staging;
 
 use super::compute::product_of;
 use super::dataset::{
-    reason_name, remove_reasoning, write_records, write_rows, Accepted, Excluded, RecordFiles,
-    TRAIN_FILE, VALIDATION_FILE,
+    reason_name, remove_reasoning, supervised, write_records, write_rows, Accepted, Excluded,
+    RecordFiles, TRAIN_FILE, VALIDATION_FILE,
 };
 use super::{io, stage_error, write_json, Factory, RunError};
 use crate::describe::Describing;
@@ -204,7 +204,12 @@ pub(crate) fn produce(
     // holding reasoning a no-think prompt cannot lead to.
     let mut reasoning_removed = 0;
     let mut project = |corpus: &Corpus| -> Result<splinter_data::Projection, RunError> {
+        // What should have happened after a correction is one conversation,
+        // so it is one record supervising all of its actions: written one
+        // record an action, the first is learned apart from those that
+        // finish it, and the learner goes on acting after the work is done.
         let mut projection = SftStep::new(Strength::Executable)
+            .packed(r.params.corrections == Some(SessionCorrections::Counterfactual))
             .project(corpus)
             .map_err(|e| fail(e.to_string()))?;
         reasoning_removed += remove_reasoning(projection.records.iter_mut());
@@ -259,7 +264,7 @@ pub(crate) fn produce(
                 task: file,
                 agent: String::new(),
                 model: None,
-                actions: 1,
+                actions: supervised(record),
                 split: split.into(),
                 guided: true,
             });

@@ -203,7 +203,7 @@ fn rows_of(record: &Record) -> Vec<Record> {
 }
 
 /// The assistant turns of `record` it trains on.
-fn supervised(record: &Record) -> usize {
+pub(crate) fn supervised(record: &Record) -> usize {
     match &record.body {
         RecordBody::Chat { messages, .. } => messages.iter().filter(|m| m.train).count(),
         RecordBody::Preference { chosen, .. } => {

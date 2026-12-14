@@ -66,6 +66,7 @@ pub(crate) use records::{
     reason_name, write_records, write_rows, RecordFiles, TRAIN_FILE, VALIDATION_FILE,
 };
 use sft::Admitted;
+pub(crate) use views::supervised;
 
 use super::{stage_error, Factory, RunError};
 use crate::ops::{

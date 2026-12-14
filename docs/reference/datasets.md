@@ -198,7 +198,8 @@ there. A log that cannot be read leaves its session out as `request_log_unreadab
   again; corrections that follow one another answer one request, and only the last is written. A session with no such
   correction is counted as `no_correction_that_worked`, and the admission is `observed-correction`. A correction
   written as it happened, in the conversation that holds it, teaches the corrected behaviour only with the correction
-  in view; this form teaches it unasked.
+  in view; this form teaches it unasked. Each correction is one record supervising every action that followed it,
+  not one record an action: learned apart, the first action is taken without the ones that finish the work.
 - `development_percent`, `exam_percent`, `development_from` and `exam_from` place the sessions on their sides; give
   every stage of a recipe the same values, so that its sides are one partition.
 - `max_block`: the longest record in the target's tokens. A longer conversation is cut into windows that each keep

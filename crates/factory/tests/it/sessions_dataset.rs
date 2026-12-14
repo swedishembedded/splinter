@@ -486,6 +486,48 @@ fn a_correction_that_worked_is_written_as_the_request_and_what_should_have_follo
 }
 
 #[test]
+fn a_correction_answered_in_several_actions_is_one_record_supervising_them_all() {
+    let repo = repo();
+    repo.write(
+        "sessions/d.json",
+        &session(
+            "d",
+            "2026-11-03T10:00:00Z",
+            vec![
+                person(1, "Open the vault file"),
+                say(2, "I cannot open it."),
+                person(3, "No, the password is the name reversed."),
+                json!({"step_id": 4, "source": "agent", "message": "Reversing the name.",
+                    "tool_calls": [{"tool_call_id": "c1", "function_name": "shell",
+                                    "arguments": {"cmd": "rev name"}}],
+                    "observation": {"results": [{"source_call_id": "c1", "content": "eman"}]}}),
+                say(5, "Opened."),
+            ],
+        ),
+    );
+    let dir = run(
+        &repo,
+        &recipe("").replace("side: train,", "side: train, corrections: counterfactual,"),
+    );
+    let train = jsonl(&dir.path().join("train/train.jsonl"));
+    // What should have happened is one conversation: learned in pieces, the
+    // first action is learned without the ones that finish it.
+    let ours: Vec<_> = train
+        .iter()
+        .filter(|r| r["messages"].to_string().contains("Open the vault file"))
+        .collect();
+    assert_eq!(ours.len(), 1);
+    assert_eq!(supervised(ours[0]), ["Reversing the name.", "Opened."]);
+    assert_eq!(train.len(), 2, "one record per correction that worked");
+    let accepted = jsonl(&dir.path().join("train/accepted.jsonl"));
+    let ours = accepted.iter().find(|a| a["task"] == "d.json").unwrap();
+    assert_eq!(
+        ours["actions"], 2,
+        "the record is counted by what it supervises"
+    );
+}
+
+#[test]
 fn a_request_log_beside_a_session_says_what_the_model_was_shown() {
     let repo = repo();
     // sven's trace of a session holds neither the system prompt nor the tools
