@@ -55,14 +55,15 @@ on.
 
 In order; each is usable on its own and ends in its acceptance.
 
-- **IL-1 Project and task authoring.** `splinter init DIR` without a
-  template makes an empty project; capabilities (`splinter.capability/v1`)
-  with status computed from evaluations; a Tasks view and a task editor in
-  the existing task format; task revisions by content identifier and
-  collection snapshots; `splinter tasks validate` (environment, files,
-  verifier runs, reference passes, doing nothing fails); running selected
-  tasks from a form that generates and keeps the recipe. Acceptance: create
-  and run a task from an empty project without writing a recipe.
+- **IL-1 Project and task authoring.** Built (see Status); what remains:
+  validation's adversarial probes on project tasks (the knowledge
+  factory's attacks run generated environments on the host, not a Harbor
+  task in its sandbox, so they need a worker-side form first); capability
+  references to datasets and releases and their comparison across
+  releases; the acceptance run with a real model (create and run a task
+  from an empty project without writing a recipe: `tasks run` has been
+  planned and started against the worker, its attempts not made on a
+  served model yet).
 - **IL-2 Live attempts and intervention through Sven.** Live attempt events
   in an Attempts view; attaching to a running attempt's session, correcting
   and detaching through Sven (one session, a durable identifier, recovery);
