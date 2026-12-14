@@ -34,9 +34,15 @@ use crate::ops::{Continued, Control, Supervise};
 use crate::plan::PlannedStage;
 use crate::view::{read_trials, DATASET_FILE};
 
-/// A trial's record, the actions it supervises, their tools and the calls
-/// answered with an error.
-type Projection = (Record, usize, Vec<String>, BTreeSet<String>);
+/// A trial's record, the actions it supervises, their tools, the calls
+/// answered with an error, and its trace's agent steps.
+type Projection = (
+    Record,
+    usize,
+    Vec<String>,
+    BTreeSet<String>,
+    provenance::StepIndex,
+);
 
 /// An admitted trial projected as its record.
 pub(super) struct Admitted {
@@ -50,6 +56,9 @@ pub(super) struct Admitted {
     pub(super) taken: usize,
     /// The tools the supervised actions call, in order.
     pub(super) tools: Vec<String>,
+    /// The agent steps of the trial's trace, which name the step each
+    /// supervised message renders.
+    pub(super) steps: provenance::StepIndex,
 }
 
 /// The record of one admitted trial under `projection`, or why it has none.
@@ -82,6 +91,7 @@ fn project(
         native.actions,
         native.tools,
         native.failed_calls,
+        provenance::StepIndex::of(&trajectory),
     ))
 }
 
@@ -234,17 +244,17 @@ pub(super) fn produce(
                 }
                 Ok(found)
             });
-            let learned = learned.and_then(|(record, taken, tools, failed)| {
+            let learned = learned.and_then(|(record, taken, tools, failed, steps)| {
                 if dataset.supervise == Supervise::All {
-                    return Ok((record, taken, taken, tools));
+                    return Ok((record, taken, taken, tools, steps));
                 }
                 let (record, actions, masked) = supervision::productive(record, taken, &failed)?;
                 failed_masked += masked as u64;
                 let tools = supervision::supervised_tools(&record);
-                Ok((record, actions, taken, tools))
+                Ok((record, actions, taken, tools, steps))
             });
             match learned {
-                Ok((mut record, actions, taken, tools)) => {
+                Ok((mut record, actions, taken, tools, steps)) => {
                     record.metadata.trial = Some(TrialSource {
                         pass: source.clone(),
                         slot: trial.slot.to_string(),
@@ -262,6 +272,7 @@ pub(super) fn produce(
                         actions,
                         taken,
                         tools,
+                        steps,
                     })
                 }
                 Err((reason, detail)) => excluded.push(exclude(reason, detail)),
@@ -352,6 +363,7 @@ pub(super) fn produce(
             record,
             actions,
             tools,
+            steps,
             ..
         },
     ) in projected.iter().enumerate()
@@ -379,9 +391,15 @@ pub(super) fn produce(
                 .collect(),
             _ => Vec::new(),
         };
+        let rendered = steps.steps_of(&record.body);
+        let supervised_steps: Vec<Option<u64>> = supervised
+            .iter()
+            .map(|&i| rendered.get(i).copied().flatten())
+            .collect();
         let mut line = json!({
             "split": split, "line": index, "pass": source, "slot": trial.slot.to_string(), "task": trial.task,
             "trace": trial.trace.as_ref().map(|t| &t.path), "supervised_messages": supervised,
+            "supervised_steps": supervised_steps,
             "withheld": provenance::withheld(factory, source),
         });
         if let Some(request_of) = &request_of {

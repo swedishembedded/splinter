@@ -238,8 +238,9 @@ trials (each opening its task's trials, slot filtered), and records by page
 (`]`/`[`, `v` for the split) with their provenance, a record opening the
 trials it came from; a trial's conversation names the records it became and
 their supervised messages (`crates/app/tests/spec/datasets.rs`). Open from
-it: a supervised message is named by its index in the record, not mapped to
-the trajectory step it renders.
+it: the workbench names a supervised message by its index in the record;
+the data layer now records the step it renders (below), which the
+conversation view does not show yet.
 
 Built: **TW-7 rendering budget.** `crates/tui/tests/budget.rs` reduces and
 draws every view of a synthetic project far larger than a screen (hundreds
@@ -303,6 +304,16 @@ N]`): every release of the state root with its lineage walked up as
 `splinter lineage --up` walks it (`crates/pipelines/tests/it/lineage.rs`,
 `crates/splinter/tests/it/json_output.rs`). Open from it: the workbench
 does not list them beside a run's factory candidates yet.
+
+Built: **TW-8 data layer, a supervised message mapped to its step.** The
+`sft` projection records in `supervision.jsonl`, for each supervised
+message, the trace step it renders (`supervised_steps`: the agent step whose
+calls, scoped as the record names them by `splinter_data::scoped_call_id`,
+are the message's, or the last that said the same answer); `query::records`
+returns it, absent for a product made before
+(`crates/factory/tests/it/record_steps.rs`). Datasets imported or extended
+from records (`dataset.import`, `dataset.extend`) have no trace and record
+none.
 
 Built: **TW-9, control.** Every action is a request
 (`splinter_app::control::Request`) the reducer emits and the event loop

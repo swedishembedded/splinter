@@ -102,7 +102,9 @@ a harness: such a dataset is projected only from attempts made as the target wil
 
 The product holds `train.jsonl` and `validation.jsonl`, `accepted.jsonl` and `excluded.jsonl` (one line per
 trial, with the reason for each exclusion), and the manifest. An `sft` dataset also holds `supervision.jsonl` (each record's
-trial, split and supervised messages) and `composition.json`, which the manifest names (`composition`) and
+trial, split and supervised messages, and for each supervised message the id of the step of the trial's trace it
+renders, `supervised_steps`: the agent step that made the same calls, or the last that said the same answer and made
+none; `null` where none did) and `composition.json`, which the manifest names (`composition`) and
 `report.md` shows: the records (train and validation), the distinct trials and tasks they are of, the distinct
 action sequences (each record's supervised tool calls in order, by tool name and arguments with sorted keys and no
 spacing), the supervised and the masked (`train: false`) assistant messages, the characters of the supervised

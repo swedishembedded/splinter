@@ -51,7 +51,10 @@ splinter --json query probe runs/vim-g1-epochs
   calls with their arguments and the results that answered them, timestamps, usage, and whether a step was copied
   from another trajectory. `--page` pages the steps. A trace that does not read is reported as `trace_unreadable`.
 - `records RUN --dataset NAME [--validation]`: a dataset stage's records by page. Each record comes with the
-  provenance the dataset recorded: pass, slot, task, trace and the messages it supervises.
+  provenance the dataset recorded: pass, slot, task, trace, the messages it supervises and, for each, the id of the
+  trace step it renders (`supervised_steps`, `null` where none matched). A dataset made before its projection
+  recorded steps has no `supervised_steps`; `query trial` on the record's pass and slot shows the steps to match
+  by hand.
 - `progress RUN --stage STAGE`: the steps brain reported while a training stage (`model.train` or `train.online`)
   trained. They come from its product when committed and from its working directory otherwise. A loss brain could not represent is absent, and a job
   restarted after a crash starts a new `segment`. Once the stage is committed, `checkpoints` holds the checkpoints its

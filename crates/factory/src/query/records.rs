@@ -54,6 +54,11 @@ pub struct RecordProvenance {
     pub trace: Option<String>,
     /// The indexes of the record's messages that are supervised.
     pub supervised_messages: Vec<u64>,
+    /// For each supervised message, in the same order, the id of the step of
+    /// its trial's trace it renders (`null` where none matched); absent when
+    /// the dataset did not record it, as a dataset made before the
+    /// projection recorded it did not.
+    pub supervised_steps: Option<Vec<Option<u64>>>,
     /// Everything else the dataset recorded for it (the trials of a merged
     /// record, the request it answers, what was withheld).
     pub other: BTreeMap<String, Value>,
@@ -82,6 +87,9 @@ fn provenance(mut row: serde_json::Map<String, Value>) -> RecordProvenance {
         .iter()
         .filter_map(Value::as_u64)
         .collect();
+    let supervised_steps = row
+        .remove("supervised_steps")
+        .and_then(|v| serde_json::from_value(v).ok());
     row.remove("split");
     row.remove("line");
     RecordProvenance {
@@ -90,6 +98,7 @@ fn provenance(mut row: serde_json::Map<String, Value>) -> RecordProvenance {
         task,
         trace,
         supervised_messages,
+        supervised_steps,
         other: row.into_iter().collect(),
     }
 }

@@ -7,9 +7,13 @@
 // procure our services by sending an email to info@swedishembedded.com.
 
 //! What an attempt stage showed its targets beside the task (a hint, a
-//! fork's guidance), which a record of them leaves out and names.
+//! fork's guidance), which a record of them leaves out and names; and which
+//! step of a trial's trace each message of its record renders.
 
+use std::collections::BTreeSet;
 use std::path::PathBuf;
+
+use splinter_data::RecordBody;
 
 use super::Factory;
 use crate::ops::{AttemptParams, Hint};
@@ -53,4 +57,78 @@ pub(super) fn hint_of(factory: &Factory<'_>, source: &str) -> Option<(Hint, Opti
     let stage = factory.resolved.plan.stage(source)?;
     let hint = stage.params::<AttemptParams>().ok()?.hint?;
     Some((hint, stage.source("briefs").map(|b| factory.view(b))))
+}
+
+/// What each agent step of a trace did, to find the step a record's
+/// assistant message renders: its id, the ids of the calls it made as a
+/// record names them (scoped to the step), and what it said.
+#[derive(Clone, Debug, Default)]
+pub(super) struct StepIndex(Vec<(u64, BTreeSet<String>, String)>);
+
+impl StepIndex {
+    /// The agent steps of `trajectory`.
+    pub(super) fn of(trajectory: &atif::Trajectory) -> Self {
+        Self(
+            trajectory
+                .steps
+                .iter()
+                .filter(|s| matches!(s.source, atif::StepOrigin::Agent))
+                .map(|s| {
+                    let calls = s
+                        .tool_calls
+                        .iter()
+                        .flatten()
+                        .map(|c| splinter_data::scoped_call_id(s.step_id, &c.tool_call_id))
+                        .collect();
+                    let said = match &s.message {
+                        atif::MessageBody::Text(text) => text.trim().to_owned(),
+                        atif::MessageBody::Segments(parts) => parts
+                            .iter()
+                            .filter_map(|p| match p {
+                                atif::ContentSegment::Text { text } => Some(text.as_str()),
+                                atif::ContentSegment::Image { .. } => None,
+                            })
+                            .collect::<Vec<_>>()
+                            .join("\n")
+                            .trim()
+                            .to_owned(),
+                    };
+                    (s.step_id, calls, said)
+                })
+                .collect(),
+        )
+    }
+
+    /// For each message of `body`, the step it renders: an assistant message
+    /// that makes calls, the agent step that made exactly those calls; one
+    /// that makes none, the last agent step that said the same and made
+    /// none. `None` for every other message and where nothing matches.
+    pub(super) fn steps_of(&self, body: &RecordBody) -> Vec<Option<u64>> {
+        let RecordBody::Chat { messages, .. } = body else {
+            return Vec::new();
+        };
+        messages
+            .iter()
+            .map(|m| {
+                if m.role != "assistant" {
+                    return None;
+                }
+                let calls: BTreeSet<String> =
+                    m.tool_calls.iter().filter_map(|c| c.id.clone()).collect();
+                if calls.is_empty() && !m.tool_calls.is_empty() {
+                    return None;
+                }
+                let said = m.content.trim();
+                let found = if calls.is_empty() {
+                    self.0
+                        .iter()
+                        .rev()
+                        .find(|(_, made, text)| made.is_empty() && text == said)
+                } else {
+                    self.0.iter().find(|(_, made, _)| *made == calls)
+                };
+                found.map(|(id, _, _)| *id)
+            })
+            .collect()
+    }
 }

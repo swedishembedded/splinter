@@ -72,6 +72,7 @@ mod promotion;
 mod qualify;
 mod queries;
 mod recompute;
+mod record_steps;
 mod registry;
 mod repo;
 mod resolve;

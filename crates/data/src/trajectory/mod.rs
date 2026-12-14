@@ -368,7 +368,15 @@ fn calls_asked(step: &TraceStep, calls: &[WireToolCall]) -> Vec<(String, String,
 /// trajectory; results are paired to calls within their step, and the record
 /// must name every call uniquely (brain refuses a conversation that does not).
 fn scoped_id(step: &TraceStep, id: &str) -> String {
-    format!("s{}-{id}", step.step_id)
+    scoped_call_id(step.step_id, id)
+}
+
+/// The id a record gives the call `id` its trajectory's step `step` made:
+/// scoped to the step, so a reader of the record can name the step each
+/// call came from.
+#[must_use]
+pub fn scoped_call_id(step: u64, id: &str) -> String {
+    format!("s{step}-{id}")
 }
 
 fn scoped(step: &TraceStep, mut call: WireToolCall) -> WireToolCall {

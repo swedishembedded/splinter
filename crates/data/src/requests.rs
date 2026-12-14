@@ -472,7 +472,7 @@ pub(crate) fn scope_calls(
                     if !ids.insert(id.clone()) {
                         return Err(Unprojectable::DuplicateCallId { step });
                     }
-                    let scoped = format!("s{step}-{id}");
+                    let scoped = crate::trajectory::scoped_call_id(step, &id);
                     names.insert(id, scoped.clone());
                     call.id = Some(scoped);
                 }

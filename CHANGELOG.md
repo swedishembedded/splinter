@@ -12,6 +12,9 @@ What is versioned: the `splinter` command line and its machine configuration fil
 
 ## [Unreleased]
 
+### Added (a supervised message names the trace step it renders)
+- An `sft` dataset's `supervision.jsonl` names, for each supervised message of a record, the step of the trial's trace it renders (`supervised_steps`), so a record leads to the step, its tool calls and the grade it came from; `splinter query records` returns it. A dataset committed before has none and is not recomputed for it: its stage identity is unchanged.
+
 ### Added (releases listed with their lineage)
 - `splinter release list --lineage [--depth N]` (and `splinter_sdk::lineage::releases`) lists every release of the state root with its lineage walked up, as `splinter lineage ID --up` walks it: the candidate, dataset, training and sources it came from.
 
