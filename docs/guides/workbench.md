@@ -109,7 +109,7 @@ fails when a view changes.
  splinter │ 0 Overview │ 1 Runs │ 2 Trials │ 3 Conversation │ 4 Events │ 5 Training │ 6 Evaluations
 ┌ Candidates and releases of runs/vim (2) ─────────────────────────────────────────────────────────┐
 │gen kind      stage            summary                                                            │
-│1   candidate lora-r8          step 30 selected, 6.00 epochs at the selected step, validation los~│
+│1   candidate lora-r8          step 30 selected, 40 of 40 steps, 6.00 epochs at the selected step~│
 │1   release   release          promoted lora-r8                                                   │
 │                                                                                                  │
 │                                                                                                  │

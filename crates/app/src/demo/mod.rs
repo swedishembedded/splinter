@@ -91,7 +91,7 @@ stages:
   - id: lora-r8
     uses: model.train
     inputs: { dataset: $stages.sft.dataset }
-    with: { base: student, method: lora, params: { rank: 8 }, seed: 1 }
+    with: { base: student, method: lora, params: { rank: 8, steps: 40 }, seed: 1 }
   - id: eval-lora-r8
     uses: evaluation
     inputs: { candidate: $stages.lora-r8.model }
