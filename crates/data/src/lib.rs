@@ -91,6 +91,7 @@ pub mod pii;
 pub mod process;
 mod projection;
 mod record;
+pub mod refine;
 mod render;
 mod replay;
 pub mod request_log;
@@ -141,7 +142,7 @@ pub use sampled::{decode_ids, ProxyReason, SampledTurn, SampledTurns, TokenRepor
 pub use store::{DatasetStore, StoredDataset};
 pub use strip::{Fraction, Strip};
 pub use tool_errors::mask_failed_actions;
-pub use trajectory::{portable_record, scoped_call_id, NativeRecord};
+pub use trajectory::{call_step, portable_record, scoped_call_id, NativeRecord};
 pub use trajectory::{projection_refusal, session_dialogue};
 pub use unprojectable::Unprojectable;
 pub use views::{

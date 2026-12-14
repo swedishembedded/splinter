@@ -379,6 +379,14 @@ pub fn scoped_call_id(step: u64, id: &str) -> String {
     format!("s{step}-{id}")
 }
 
+/// The step a call id [`scoped_call_id`] wrote names; `None` for an id it
+/// did not write.
+#[must_use]
+pub fn call_step(id: &str) -> Option<u64> {
+    let (step, _) = id.strip_prefix('s')?.split_once('-')?;
+    step.parse().ok()
+}
+
 fn scoped(step: &TraceStep, mut call: WireToolCall) -> WireToolCall {
     call.id = call.id.as_deref().map(|id| scoped_id(step, id));
     call
