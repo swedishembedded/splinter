@@ -75,10 +75,42 @@ fn a_dataset_reads_as_its_waterfall_exclusions_and_records_with_provenance() {
         "{found:?}"
     );
     let mut model = splinter_app::Model::default();
-    model.apply(Update::TrialRecords(trial.key.clone(), Ok(found)));
+    model.apply(Update::TrialRecords(trial.key.clone(), Ok(found.clone())));
     assert!(became(&model, &trial.key)
         .unwrap()
         .starts_with("became sft train#"));
+
+    // The steps of its conversation that became supervision are marked.
+    let steps: Vec<u64> = found.records.iter().flat_map(|r| r.steps.clone()).collect();
+    assert!(
+        !steps.is_empty(),
+        "the projection names its supervised steps"
+    );
+    let page = source.conversation(&trial.key, 0, 10_000).unwrap();
+    model.apply(Update::ConversationPart {
+        key: trial.key.clone(),
+        from: 0,
+        steps: page.steps.clone(),
+        total: page.total,
+    });
+    let mut state = splinter_app::State::new(true);
+    state.size = (160, 60);
+    state.location.view = View::Conversation;
+    state.location.trial = Some(trial.key.clone());
+    let lines = splinter_app::project::conversation_view(&state, &model);
+    let marked: Vec<usize> = lines
+        .iter()
+        .filter(|l| l.text.contains("supervised in sft"))
+        .map(|l| l.step)
+        .collect();
+    let want: Vec<usize> = page
+        .steps
+        .iter()
+        .filter(|s| steps.iter().any(|id| id.to_string() == s.id))
+        .map(|s| s.index)
+        .collect();
+    assert!(!want.is_empty());
+    assert_eq!(marked, want);
 }
 
 fn dataset() -> DatasetSummary {

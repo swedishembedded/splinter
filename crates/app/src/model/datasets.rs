@@ -141,6 +141,9 @@ pub struct RecordLink {
     pub line: u64,
     /// The indexes of its supervised messages.
     pub supervised: Vec<u64>,
+    /// The ids of the steps of the trial's trace its supervised messages
+    /// render, where the dataset recorded them.
+    pub steps: Vec<u64>,
 }
 
 /// The records one trial became, in every dataset of its run.

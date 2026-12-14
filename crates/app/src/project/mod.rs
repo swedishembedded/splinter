@@ -629,10 +629,16 @@ pub fn conversation_view(state: &State, model: &Model) -> Vec<conversation::Line
         .trial
         .as_ref()
         .and_then(|key| model.conversations.get(key));
-    conversation::lines(
+    let mut lines = conversation::lines(
         conv,
         state.raw,
         &state.pane(Pane::Conversation).unfolded,
         width,
-    )
+    );
+    if let (Some(key), Some(conv)) = (&state.location.trial, conv) {
+        if let Some(found) = model.trial_records.get(key).and_then(Slot::value) {
+            conversation::mark_supervised(&mut lines, &conv.steps, &found.records);
+        }
+    }
+    lines
 }

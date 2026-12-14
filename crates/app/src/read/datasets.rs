@@ -201,6 +201,12 @@ pub(super) fn trial_records(run: &Path, stages: &[Stage], trial: &TrialKey) -> T
                             split: which,
                             line: record.line,
                             supervised: p.supervised_messages,
+                            steps: p
+                                .supervised_steps
+                                .unwrap_or_default()
+                                .into_iter()
+                                .flatten()
+                                .collect(),
                         });
                     }
                 }

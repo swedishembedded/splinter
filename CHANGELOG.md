@@ -27,6 +27,9 @@ What is versioned: the `splinter` command line and its machine configuration fil
 ### Added (releases listed with their lineage)
 - `splinter release list --lineage [--depth N]` (and `splinter_sdk::lineage::releases`) lists every release of the state root with its lineage walked up, as `splinter lineage ID --up` walks it: the candidate, dataset, training and sources it came from.
 
+### Added (supervised steps in the workbench's conversation)
+- A trial's conversation marks each step that a dataset record's supervised message renders, `supervised in DATASET SPLIT#LINE` beside the step's heading, from the step each record now names.
+
 ### Fixed (a trial rejected in the workbench is excluded from datasets)
 - Rejecting a trial in the workbench wrote a rejection without the trial's trace digest, so a dataset reading the review file excluded nothing. It now records it as `splinter derive exclude` does (`splinter_sdk::factory::derive::exclude`); decisions on a task or a record still go through the shared review writer.
 

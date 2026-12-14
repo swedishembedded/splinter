@@ -98,7 +98,9 @@ excluded, and `Enter` on one shows its task's trials in the attempt stage
 it was recorded in, the slot picked out; `Enter` on a record does the same
 for the trial it was made from. `]` and `[` page through the records, `v`
 switches between training and validation records. A trial's conversation
-names the records it became and which of their messages are supervised.
+names the records it became and which of their messages are supervised,
+and marks each step a supervised message renders (`supervised in DATASET
+SPLIT#LINE` beside its heading).
 
 ## Acting on the project
 

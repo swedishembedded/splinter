@@ -17,7 +17,7 @@ use std::collections::BTreeSet;
 use unicode_width::{UnicodeWidthChar, UnicodeWidthStr};
 
 use super::cells::{Tone, PENDING};
-use crate::model::{Conversation, Role, Step};
+use crate::model::{Conversation, RecordLink, Role, Step};
 use crate::state::RawMode;
 
 /// What a line is.
@@ -63,6 +63,30 @@ pub struct Line {
 
 const TEXT_INDENT: u16 = 2;
 const BODY_INDENT: u16 = 6;
+
+/// Marks the heading of each step a record's supervised message renders:
+/// `supervised in DATASET SPLIT#LINE`, drawn as a success.
+pub fn mark_supervised(lines: &mut [Line], steps: &[Step], records: &[RecordLink]) {
+    let mut marked = BTreeSet::new();
+    for line in lines.iter_mut().filter(|l| l.kind == LineKind::Header) {
+        // A heading wrapped over lines is marked on its first.
+        if !marked.insert(line.step) {
+            continue;
+        }
+        let Some(step) = steps.iter().find(|s| s.index == line.step) else {
+            continue;
+        };
+        let became: Vec<String> = records
+            .iter()
+            .filter(|r| r.steps.iter().any(|id| id.to_string() == step.id))
+            .map(|r| format!("{} {}#{}", r.dataset, r.split.as_str(), r.line))
+            .collect();
+        if !became.is_empty() {
+            line.text = format!("{}  supervised in {}", line.text, became.join(", "));
+            line.tone = Tone::Good;
+        }
+    }
+}
 
 /// The lines of `conversation` at `width` cells.
 #[must_use]

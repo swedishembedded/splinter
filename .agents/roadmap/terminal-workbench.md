@@ -237,10 +237,9 @@ filtering waterfall with each exclusion reason unfolding into its excluded
 trials (each opening its task's trials, slot filtered), and records by page
 (`]`/`[`, `v` for the split) with their provenance, a record opening the
 trials it came from; a trial's conversation names the records it became and
-their supervised messages (`crates/app/tests/spec/datasets.rs`). Open from
-it: the workbench names a supervised message by its index in the record;
-the data layer now records the step it renders (below), which the
-conversation view does not show yet.
+their supervised messages, and marks each step a supervised message renders
+(`supervised in DATASET SPLIT#LINE` on its heading, from the data layer's
+`supervised_steps` below) (`crates/app/tests/spec/datasets.rs`).
 
 Built: **TW-7 rendering budget.** `crates/tui/tests/budget.rs` reduces and
 draws every view of a synthetic project far larger than a screen (hundreds
@@ -488,8 +487,7 @@ In order; each is usable on its own.
 - **TW-7 (rest).** Screenshots of the demo project for the manual: the
   repository has no mechanism that renders and checks images of a page, so
   one would come with it.
-- **TW-8 Read-only workbench (rest).** The conversation's timeline with
-  each supervised record message mapped to its step, the evaluation arms'
+- **TW-8 Read-only workbench (rest).** The evaluation arms'
   trials (read from the product store), the state root's releases with
   their store lineage, compute. Acceptance: from a release, reach the dataset
   record, the trace step, the tool call and the grade it came from.
