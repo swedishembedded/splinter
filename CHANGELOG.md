@@ -12,6 +12,9 @@ What is versioned: the `splinter` command line and its machine configuration fil
 
 ## [Unreleased]
 
+### Changed (corrections locate only the chosen trials)
+- `attempts.failures` takes `tasks: [ID, ...]`, collecting only those tasks' failures; a stage without it collects every failure and keeps its identity. `splinter derive corrections` names the chosen trials' tasks there, so the teacher that locates fork points runs over the chosen trials alone instead of every failure of the stage.
+
 ### Added (chosen failed trials corrected in a fork of their run)
 - `splinter derive corrections RUN --stage STAGE --slot SLOT --teacher ROLE --instruction FILE --output-schema FILE --out DIR` (and `splinter_sdk::factory::derive::corrections`) forks a run with the fork-correction stages added for the chosen trials' tasks and carries the fork out, every stage the run holds reused; `--solved-alone STAGE` adds a dataset that writes the continuations as what should have happened. The derived run names what it came from in `derivation.json`.
 

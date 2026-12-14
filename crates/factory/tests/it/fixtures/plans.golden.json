@@ -583,6 +583,13 @@
               "description": "Also the tasks another attempt solved: a task with a failed attempt is a failure, so a policy\nthat solves a task one time in two is continued from its other failures as well.",
               "type": "boolean"
             },
+            "tasks": {
+              "description": "Only these task ids; every failure when empty. Corrections chosen\nfrom a few trials name their tasks, so the teacher over the\ncollection locates nothing else.",
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
             "transcript_bytes": {
               "default": 24576,
               "description": "The longest condensed attempt, in bytes.",

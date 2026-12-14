@@ -1894,7 +1894,8 @@ material (knowledge-backed), a numbered plan of checkable subgoals
 
 `attempts.failures` with `include_solved: true` also collects a task that another attempt solved but one failed:
 a policy that solves a task one time in two is then continued from its failed attempts too (a fork correction takes
-such a task when its brief gave a fork point).
+such a task when its brief gave a fork point). With `tasks: [ID, ...]` it collects only the failures of those tasks,
+so the teacher over its collection is asked about nothing else; a task not among the stage's tasks is an error.
 
 A fork correction continues each failed attempt instead of starting the task
 afresh. A teacher stage over `attempts.failures` names, per task, the last step
@@ -1943,7 +1944,8 @@ only the tasks the oracle solved.
 
 A fork correction of chosen trials of a finished run need not be written into its recipe. `splinter derive
 corrections` forks the run with those stages added for the chosen trials' tasks (named `STAGE-corrected-failures`,
-`STAGE-corrected-located` and `STAGE-corrected`) and carries the fork out, every stage the run holds reused. Each
+`STAGE-corrected-located` and `STAGE-corrected`) and carries the fork out, every stage the run holds reused; the
+failures stage names the chosen trials' tasks, so the teacher locates fork points in those trials alone. Each
 trial named must be the last failed attempt of its task in the stage, which is the attempt a fork correction
 continues. With `--solved-alone STAGE` (an attempt stage of the recipe that ran the tasks' later steps alone) a
 `STAGE-corrected-sft` dataset writes the continuations with `continued: counterfactual`. The derived run names the

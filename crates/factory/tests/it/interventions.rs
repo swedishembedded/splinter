@@ -15,6 +15,7 @@
 //! decomposition are this, with the teacher asked for passages or a plan.
 
 use std::path::Path;
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 
 use splinter_agent::solve::Model;
@@ -284,8 +285,8 @@ stages:
 }
 
 /// A teacher that locates where each failed attempt went wrong: after its
-/// first step, with a word of guidance.
-struct Locator;
+/// first step, with a word of guidance; it counts what it was asked.
+struct Locator(Arc<AtomicUsize>);
 
 #[async_trait::async_trait]
 impl ModelProvider for Locator {
@@ -296,6 +297,7 @@ impl ModelProvider for Locator {
         "locator-1"
     }
     async fn complete(&self, _: CompletionRequest) -> anyhow::Result<ResponseStream> {
+        self.0.fetch_add(1, Ordering::SeqCst);
         let reply = serde_json::json!({
             "keep_through": 1,
             "guidance": "Check the file before you finish the job"
@@ -308,11 +310,16 @@ impl ModelProvider for Locator {
     }
 }
 
-struct Locators;
+/// The locating teacher; `.0` counts the failures it was asked to locate.
+#[derive(Default)]
+struct Locators(Arc<AtomicUsize>);
 
 impl Models for Locators {
     fn model(&self, _: &ModelBinding, _thinking: Thinking) -> Result<Model, String> {
-        Ok(Model::new(Arc::new(Locator), "scripted/locator-1"))
+        Ok(Model::new(
+            Arc::new(Locator(self.0.clone())),
+            "scripted/locator-1",
+        ))
     }
 }
 
@@ -364,10 +371,11 @@ fn a_fork_correction_continues_each_failed_attempt_from_its_located_step() {
     }
     let dir = tempfile::tempdir().unwrap();
     let trainer = FakeTrainer::default();
+    let locators = Locators::default();
     let services = Services {
         backend: &backend,
         trainer: Some(&trainer),
-        models: Some(&Locators),
+        models: Some(&locators),
         variables: None,
         online: None,
         build: splinter_core::build::BuildInfo::this_executable(),
@@ -441,10 +449,11 @@ fn a_chosen_failed_trial_is_continued_in_a_fork_of_its_run_by_the_fork_correctio
         backend.script(task, &[Outcome::Fail, Outcome::Pass]);
     }
     let trainer = FakeTrainer::default();
+    let locators = Locators::default();
     let services = || Services {
         backend: &backend,
         trainer: Some(&trainer),
-        models: Some(&Locators),
+        models: Some(&locators),
         variables: None,
         online: None,
         build: splinter_core::build::BuildInfo::this_executable(),
@@ -491,6 +500,16 @@ fn a_chosen_failed_trial_is_continued_in_a_fork_of_its_run_by_the_fork_correctio
     assert_eq!(made.trials.len(), 1);
     assert_eq!(made.trials[0].slot, "local/train/001-first/0");
     assert_eq!(made.stage, "local-corrected");
+    // Both tasks failed; the teacher locates the fork point of the chosen
+    // trial's task alone.
+    let failures: ItemIndex = serde_json::from_str(
+        &std::fs::read_to_string(derived.join("local-corrected-failures").join(ITEMS_FILE))
+            .unwrap(),
+    )
+    .unwrap();
+    let located: Vec<&str> = failures.items.iter().map(|i| i.id.as_str()).collect();
+    assert_eq!(located, ["train--001-first"]);
+    assert_eq!(locators.0.load(Ordering::SeqCst), 1);
     // The chosen trial alone is continued, from its located step.
     let forked: Vec<_> = backend
         .executed()
@@ -589,10 +608,11 @@ fn a_task_solved_by_another_attempt_is_a_failure_when_the_stage_includes_solved(
         backend.script("train/001-first", &[Outcome::Fail, Outcome::Pass]);
         let dir = tempfile::tempdir().unwrap();
         let trainer = FakeTrainer::default();
+        let locators = Locators::default();
         let services = Services {
             backend: &backend,
             trainer: Some(&trainer),
-            models: Some(&Locators),
+            models: Some(&locators),
             variables: None,
             online: None,
             build: splinter_core::build::BuildInfo::this_executable(),

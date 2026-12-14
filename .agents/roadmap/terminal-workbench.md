@@ -298,9 +298,10 @@ and carried out; `--solved-alone` adds `STAGE-corrected-sft` with
 `continued: counterfactual`. A chosen slot must be its task's last failed
 attempt (the one `continue_from` continues); the derived run's
 `derivation.json` names the source run and trials
-(`crates/factory/tests/it/interventions.rs`). The locating teacher runs over
-every failure of the stage, not only the chosen ones: `attempts.failures`
-takes no task filter.
+(`crates/factory/tests/it/interventions.rs`). The failures stage names the
+chosen trials' tasks (`attempts.failures`' `tasks`, absent by default so a
+recipe without it keeps its identity), so the locating teacher runs over the
+chosen trials alone (the same test counts its calls).
 
 Built: **TW-10 trial exclusion through the review file.** The review
 format (`splinter.review/v1`, its writer and readers) is

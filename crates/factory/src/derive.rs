@@ -323,20 +323,20 @@ fn corrected(
     continued.insert("model".into(), model.into());
     continued.insert("attempts".into(), 1.into());
     continued.insert("seed".into(), request.seed.into());
-    continued.insert(
-        "tasks".into(),
-        Yaml::Sequence(tasks.iter().map(|t| Yaml::from(t.as_str())).collect()),
-    );
+    let chosen_tasks = Yaml::Sequence(tasks.iter().map(|t| Yaml::from(t.as_str())).collect());
+    continued.insert("tasks".into(), chosen_tasks.clone());
     let attempts = format!("$stages.{}.attempts", request.stage);
     let mut added = vec![
-        yaml(&format!(
-            "{{ id: {failures}, uses: attempts.failures, with: {{ include_solved: true }} }}"
-        )),
+        yaml(&format!("{{ id: {failures}, uses: attempts.failures }}")),
         yaml(&format!(
             "{{ id: {located}, uses: agent, foreach: $stages.{failures}.failures, inputs: {{ input: $item }} }}"
         )),
         yaml(&format!("{{ id: {forked}, uses: attempt.collect }}")),
     ];
+    let mut find = Mapping::new();
+    find.insert("include_solved".into(), true.into());
+    find.insert("tasks".into(), chosen_tasks.clone());
+    added[0]["with"] = Yaml::Mapping(find);
     added[0]["inputs"] = yaml("{}");
     added[0]["inputs"]["tasks"] = task_binding.clone();
     added[0]["inputs"]["attempts"] = Yaml::Sequence(vec![attempts.clone().into()]);

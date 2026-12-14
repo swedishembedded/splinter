@@ -10,7 +10,8 @@
 //! collection a teacher can work over.
 //!
 //! A task is a failure when some given stage attempted it and none solved
-//! it (with `include_solved`, when an attempt of it failed). Each failure is an item named by its task ([`brief_item`]) holding
+//! it (with `include_solved`, when an attempt of it failed), among the
+//! `tasks` named when the stage names any. Each failure is an item named by its task ([`brief_item`]) holding
 //! the task's `instruction.md` and `attempt.md`, the last failed attempt's
 //! conversation condensed to what a reader needs: every turn's words under
 //! its step id (what a fork point names), each tool call and what it
@@ -57,6 +58,11 @@ pub struct FailuresParams {
     /// that solves a task one time in two is continued from its other failures as well.
     #[serde(default)]
     pub include_solved: bool,
+    /// Only these task ids; every failure when empty. Corrections chosen
+    /// from a few trials name their tasks, so the teacher over the
+    /// collection locates nothing else.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub tasks: Vec<String>,
 }
 
 /// The `attempts.failures` operation.
@@ -101,6 +107,12 @@ impl Execute for Failures {
         let p = params::<FailuresParams>(call.params)?;
         let tasks = call.inputs["tasks"].first().ok_or("no tasks are bound")?;
         let collection = tasks_of(tasks).map_err(|e| e.to_string())?;
+        if let Some(unknown) = p.tasks.iter().find(|t| collection.task(t).is_none()) {
+            return Err(format!(
+                "tasks names {unknown}, which is not among the tasks"
+            ));
+        }
+        let chosen: BTreeSet<&str> = p.tasks.iter().map(String::as_str).collect();
         let mut solved = BTreeSet::new();
         // The last failed attempt of every task attempted, with the view it is in.
         let mut failed: BTreeMap<String, (TrialResult, &Path)> = BTreeMap::new();
@@ -118,6 +130,7 @@ impl Execute for Failures {
         for (task, (trial, view)) in failed
             .iter()
             .filter(|(t, _)| p.include_solved || !solved.contains(*t))
+            .filter(|(t, _)| chosen.is_empty() || chosen.contains(t.as_str()))
         {
             if collection.task(task).is_none() {
                 return Err(format!(
