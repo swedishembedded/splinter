@@ -509,4 +509,14 @@ fn a_reason_that_is_not_the_agents_own_knowledge_of_what_it_saw_is_refused() {
         ReasonRefused::RepeatsTheAction
     );
     assert_eq!(refused(3, &"word ".repeat(61)), ReasonRefused::TooLong);
+    // What decides the action is something the agent saw and had not been
+    // given: a reason that names only what the request already said states
+    // the rule without its condition.
+    assert_eq!(
+        refused(
+            3,
+            "I see the vault in the listing, so the name goes in upper case."
+        ),
+        ReasonRefused::NamesNothingSeen
+    );
 }

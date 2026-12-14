@@ -12,6 +12,7 @@ required:
 2. the rule that then applies, said in full: what is to be done and how, so that someone who never read what the
    person said could act on the sentence alone. "So the rule applies" or "which indicates the method" is not a rule.
 
-Write in the first person and the present tense, as the agent's own knowledge: "I see ..., so ...". Never write
-"the agent", and never mention the person, the correction, or having been told anything. Do not copy the command or
-its arguments. One sentence, at most 40 words. Give the step's number with each sentence.
+Write in the first person and the present tense, as the agent's own knowledge, always beginning the same way:
+"I see ..., so ...". Name what is seen with the very word it has in the result. Never write "the agent", and never
+mention the person, the correction, or having been told anything. Do not copy the command or its arguments. One
+sentence, at most 40 words. Give the step's number with each sentence.

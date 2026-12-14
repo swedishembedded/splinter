@@ -281,8 +281,13 @@ pub enum ReasonRefused {
     NamesTheCorrection,
     /// It holds an argument of the action it explains, word for word.
     RepeatsTheAction,
+    /// It names nothing the agent saw in the results before the step that
+    /// the request had not already said.
+    NamesNothingSeen,
 }
 
+/// A word of a result at least this long can be what a reason names.
+const SEEN_WORD_CHARS: usize = 3;
 /// The most words a stated reason has.
 pub const REASON_WORDS: usize = 60;
 /// An argument of the action at least this long, found in a reason, is the
@@ -312,8 +317,9 @@ const LEANS_ON_THE_PERSON: [&str; 10] = [
 ///
 /// # Errors
 /// The reason is refused and the conversation is unchanged
-/// ([`ReasonRefused`]). The checks are of form only: whether a reason is
-/// true of the session is not decided here.
+/// ([`ReasonRefused`]). The checks do not decide whether a reason is true of
+/// the session, only that it has the form of one and names something the
+/// agent saw.
 pub fn state_reason(
     conversation: &mut Trajectory,
     step: u64,
@@ -333,6 +339,12 @@ pub fn state_reason(
     if LEANS_ON_THE_PERSON.iter().any(|w| lowered.contains(w)) {
         return Err(ReasonRefused::NamesTheCorrection);
     }
+    if !seen_before(conversation, step)
+        .iter()
+        .any(|word| reason.contains(word.as_str()))
+    {
+        return Err(ReasonRefused::NamesNothingSeen);
+    }
     let Some(target) = conversation.steps.iter_mut().find(|s| s.step_id == step) else {
         return Err(ReasonRefused::NotADecidedStep);
     };
@@ -348,6 +360,42 @@ pub fn state_reason(
     }
     target.message = reason.to_owned().into();
     Ok(())
+}
+
+/// The words of the results the agent saw before `step` in the corrected
+/// answer of `conversation` that its request does not hold: what an action
+/// can be decided by. A word is cut at blanks, the punctuation around it
+/// dropped, and holds a letter.
+fn seen_before(conversation: &Trajectory, step: u64) -> Vec<String> {
+    let answer = || {
+        conversation
+            .steps
+            .iter()
+            .filter(|s| !s.is_excluded_from_sft())
+    };
+    let request: String = answer()
+        .filter(|s| s.source == StepOrigin::User)
+        .filter_map(|s| s.message.as_text())
+        .collect::<Vec<_>>()
+        .join("\n");
+    let mut words = Vec::new();
+    for earlier in answer().take_while(|s| s.step_id != step) {
+        for result in earlier.observation.iter().flat_map(|o| &o.results) {
+            let Some(text) = result.content.as_ref().and_then(|c| c.as_text()) else {
+                continue;
+            };
+            for word in text.split_whitespace() {
+                let word = word.trim_matches(|c: char| !c.is_alphanumeric());
+                if word.chars().count() >= SEEN_WORD_CHARS
+                    && word.chars().any(char::is_alphabetic)
+                    && !request.contains(word)
+                {
+                    words.push(word.to_owned());
+                }
+            }
+        }
+    }
+    words
 }
 
 /// Every string in `value`.

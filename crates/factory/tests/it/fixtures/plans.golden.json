@@ -1683,7 +1683,7 @@
           "type": "object"
         },
         "reproducibility": "seeded",
-        "revision": 5,
+        "revision": 6,
         "schema": "splinter.operation/1",
         "summary": "a developer's recorded sven sessions as supervised records of the agent's good actions, one side of them"
       },

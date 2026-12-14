@@ -236,9 +236,11 @@ there. A log that cannot be read leaves its session out as `request_log_unreadab
   step; and `dataset.sessions` given that stage's product makes each sentence the words of its action, supervised with
   it. A reason is refused, and its action left as it happened, when it is empty (`reason_empty`), longer than 60 words
   (`reason_too_long`), leans on the person or on having been told (`reason_names_the_correction`), holds an argument of
-  its action word for word (`reason_repeats_the_action`) or names a step that has none
-  (`reason_not_a_decided_step`); each is listed among the exclusions. The checks are of form: whether a reason is true
-  of its session is not decided, so the candidate trained on it is measured like any other.
+  its action word for word (`reason_repeats_the_action`), names a step that has none
+  (`reason_not_a_decided_step`), or names no word of the results the agent saw before the step that the request had not
+  already said (`reason_names_nothing_seen`: a reason that says only "I see the file" states the rule without its
+  condition); each is listed among the exclusions. Whether a reason is true of its session is not decided, so the
+  candidate trained on it is measured like any other.
 
   ```yaml
   - { id: corrected, uses: sessions.corrections, inputs: { sessions: $inputs.sessions } }
