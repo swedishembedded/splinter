@@ -19,8 +19,8 @@ use std::path::Path;
 
 use serde_json::Value;
 use splinter_sdk::endpoint::{
-    serve_run, Authority, Bind, Client, EndpointRecord, ServerTls, Token, AUTHORITY_FILE,
-    TOKEN_FILE,
+    publish_authority, serve_run, Authority, Bind, Client, EndpointRecord, ServerTls, Token,
+    AUTHORITY_FILE, TOKEN_FILE,
 };
 
 /// A run directory with a lock and nothing else.
@@ -117,4 +117,21 @@ fn a_record_that_says_tls_is_never_read_in_plaintext() {
     let refused = Client::of_run(dir.path()).unwrap_err();
     assert!(refused.contains("endpoint.ca.pem"), "{refused}");
     drop(served);
+}
+
+#[test]
+fn an_endpoint_served_without_tls_leaves_no_authority_to_trust() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("endpoint.ca.pem");
+    let tls = ServerTls::for_bind(&beyond_loopback(false), "localhost")
+        .unwrap()
+        .expect("beyond loopback serves TLS");
+    publish_authority(Some(&tls), &path).unwrap();
+    assert!(path.is_file());
+
+    // A later plaintext endpoint at the same place removes what an earlier
+    // TLS one published, and finding nothing to remove is no error.
+    publish_authority(None, &path).unwrap();
+    assert!(!path.exists());
+    publish_authority(None, &path).unwrap();
 }

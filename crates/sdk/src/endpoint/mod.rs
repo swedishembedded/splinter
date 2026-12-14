@@ -48,7 +48,9 @@ pub use client::{Client, MAX_ANSWER_BYTES};
 pub use http::{decode, encode, serve_until, Answer, Handler, Limits, Request, Server};
 pub use record::{Bind, EndpointRecord, Serving, AUTHORITY_FILE, ENDPOINT_FILE, TOKEN_FILE};
 pub use routes::{PlanOf, ProjectSnapshot, Routes, RunsOf, API, ROUTES};
-pub use serve::{forget, request, serve_run, start, RunEndpoint, ALLOW_PLAINTEXT_STATUS};
+pub use serve::{
+    forget, publish_authority, request, serve_run, start, RunEndpoint, ALLOW_PLAINTEXT_STATUS,
+};
 pub use tls::{Authority, ServerTls};
 pub use token::Token;
 

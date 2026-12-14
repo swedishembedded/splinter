@@ -35,7 +35,8 @@ server's key is held in memory only. The authority's certificate, which holds no
 the token: `state/endpoint.ca.pem` in a run, `project-endpoint.ca.pem` beside a project's token. A reader
 verifies the endpoint against that certificate and nothing else; the workbench and `Client::of_run` refuse to
 read an endpoint whose record says TLS without it, never falling back to plaintext. A restarted controller
-makes a new authority and token, so a reader reads both again from the files.
+makes a new authority and token, so a reader reads both again from the files; an endpoint served in plaintext
+removes the authority an earlier one left, so there is never a certificate to trust for an endpoint that has none.
 
 ```bash
 curl --cacert runs/learn/state/endpoint.ca.pem \

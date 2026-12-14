@@ -234,9 +234,7 @@ fn serve(
     };
     let tls = ServerTls::for_bind(&bind, &config.jobs.owner).map_err(Error::Refused)?;
     let authority_path = config.state_root.path().join(PROJECT_AUTHORITY_FILE);
-    if let Some(tls) = &tls {
-        tls.publish(&authority_path).map_err(Error::Refused)?;
-    }
+    endpoint::publish_authority(tls.as_ref(), &authority_path).map_err(Error::Refused)?;
     let token = Token::generate().map_err(|e| Error::Refused(format!("a token: {e}")))?;
     let token_path = config.state_root.path().join(PROJECT_TOKEN_FILE);
     token

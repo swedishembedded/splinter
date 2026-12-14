@@ -107,10 +107,7 @@ pub fn serve_run(
         .map_err(|e| refused(format!("{}: {e}", token_path.display())))?;
     let tls = ServerTls::for_bind(&record.requested, host).map_err(refused)?;
     let authority = run.join(AUTHORITY_FILE);
-    match &tls {
-        Some(tls) => tls.publish(&authority).map_err(refused)?,
-        None => remove_stale(&authority).map_err(refused)?,
-    }
+    publish_authority(tls.as_ref(), &authority).map_err(refused)?;
     let served_tls = tls.is_some();
     let server = start(
         record.requested,
@@ -133,9 +130,17 @@ pub fn serve_run(
     }))
 }
 
-/// Removes an authority an earlier, TLS-serving controller published: a
-/// reader of a plaintext endpoint has nothing to trust.
-fn remove_stale(path: &Path) -> Result<(), String> {
+/// Publishes the certificate of the authority an endpoint serves TLS under
+/// at `path`, or, for an endpoint served without TLS, removes one an
+/// earlier endpoint published there: a reader of a plaintext endpoint has
+/// nothing to trust.
+///
+/// # Errors
+/// The certificate cannot be written, or a stale one cannot be removed.
+pub fn publish_authority(tls: Option<&ServerTls>, path: &Path) -> Result<(), String> {
+    if let Some(tls) = tls {
+        return tls.publish(path);
+    }
     match std::fs::remove_file(path) {
         Ok(()) => Ok(()),
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(()),
