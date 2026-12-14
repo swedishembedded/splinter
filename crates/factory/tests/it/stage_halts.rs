@@ -196,6 +196,48 @@ stages:
     );
 }
 
+/// A workflow file a recipe's subrecipe stage loads is one of the run's
+/// inputs: changed after the run began, the lock names it, so the run is
+/// refused rather than continued on a graph it did not start with.
+#[test]
+fn a_changed_workflow_is_a_changed_input_of_the_run() {
+    let repo = Repo::new();
+    repo.write("seed/seed.txt", "seed");
+    let fragment = |second: &str| {
+        format!(
+            "schema: splinter.recipe/v2
+name: fragment
+inputs: {{ text: {{ kind: files, path: unused }} }}
+stages:
+  - {{ id: first, uses: test.silent, inputs: {{ text: $inputs.text }} }}
+  - {{ id: {second}, uses: test.silent, inputs: {{ text: $inputs.text }} }}
+outputs: {{ out: $stages.{second}.out }}
+"
+        )
+    };
+    repo.write("fragment.yaml", &fragment("second"));
+    let recipe = "schema: splinter.recipe/v2
+name: after_subrecipe
+inputs: { seed: { kind: files, path: seed } }
+stages:
+  - { id: made, uses: test.silent, inputs: { text: $inputs.seed } }
+  - { id: book, uses: recipe, inputs: { text: $stages.made.out }, with: { recipe: fragment.yaml } }
+";
+    let before = resolved(&repo, recipe).lock;
+    repo.write("fragment.yaml", &fragment("renamed"));
+    let after = resolved(&repo, recipe).lock;
+    assert_eq!(
+        after.changes(&before),
+        ["the workflow fragment.yaml changed"]
+    );
+
+    // A lock made before workflows were kept is compared without them, so a
+    // run started then still continues.
+    let mut older = before.clone();
+    older.workflows = None;
+    assert!(after.changes(&older).is_empty());
+}
+
 /// A trainer below its `min_records` ends the run at its datasets on its own,
 /// not through a `dataset.floor` stage: the stage waiting `after` it is blocked
 /// and the run reports the halt.

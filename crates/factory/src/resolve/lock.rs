@@ -38,6 +38,12 @@ pub struct Lock {
     /// with is refused saying so. Empty in a lock made before it was kept.
     #[serde(default)]
     pub thinking: BTreeMap<String, bool>,
+    /// Every workflow file a subrecipe stage loaded, by repository-relative
+    /// path: the graph the run carries out is compiled from their text.
+    /// Absent in a lock made before they were kept, which is then compared
+    /// without them.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub workflows: Option<BTreeMap<String, Digest>>,
 }
 
 impl Lock {
@@ -64,6 +70,18 @@ impl Lock {
         }
         for path in now.files.keys().filter(|p| !self.files.contains_key(*p)) {
             out.push(format!("{path} is newly named"));
+        }
+        if let (Some(was), Some(is)) = (&self.workflows, &now.workflows) {
+            for (path, digest) in was {
+                match is.get(path) {
+                    Some(d) if d == digest => {}
+                    Some(_) => out.push(format!("the workflow {path} changed")),
+                    None => out.push(format!("the workflow {path} is no longer loaded")),
+                }
+            }
+            for path in is.keys().filter(|p| !was.contains_key(*p)) {
+                out.push(format!("the workflow {path} is newly loaded"));
+            }
         }
         out
     }

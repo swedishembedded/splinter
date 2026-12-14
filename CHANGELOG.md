@@ -12,6 +12,9 @@ What is versioned: the `splinter` command line and its machine configuration fil
 
 ## [Unreleased]
 
+### Fixed (a changed workflow is a changed input)
+- A run's lock (`recipe.lock.json`) keeps every workflow file its subrecipe stages loaded, as `workflows`, and a run whose workflow changed since it began is refused like any changed input (`the workflow PATH changed`), with a fork to carry the change; before, it was continued on a graph compiled from the new text. A lock made before `workflows` was kept is compared without them.
+
 ### Added (where a run ran, read back)
 - `splinter query compute RUN` (and `splinter_sdk::compute::of`, over `splinter_sdk::query::compute::recorded`) reads what a run records of where it ran: the jobs that ran its controller with their launcher, nodes, ranks and every attempt's state; each training stage's devices as brain accounted for them; the brain servers its stages reached with their build, backend and device report; and its `baseline-v1` record when the run keeps one as `baseline.json`. A kind the run recorded nothing of says so, and nothing is sampled live.
 

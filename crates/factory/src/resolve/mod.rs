@@ -273,9 +273,19 @@ pub(super) fn resolve_scheduled(
     mounts: &BTreeMap<String, crate::machine_config::MountGrant>,
     bound: &BoundInputs,
 ) -> Result<Resolved, RecipeError> {
-    let load = |path: &str| workflow_text(repository, path);
+    // Every workflow a subrecipe stage loads is pinned like a file the recipe
+    // names: the graph a run carries out depends on its text.
+    let workflows = std::cell::RefCell::new(BTreeMap::new());
+    let load = |path: &str| {
+        let text = workflow_text(repository, path)?;
+        workflows
+            .borrow_mut()
+            .insert(path.to_owned(), Digest::of(text.as_bytes()));
+        Ok(text)
+    };
     // What compiled is checked further, so every problem is reported at once.
     let (compiled, problems) = graph::compile_partly(recipe_text, &registry, &load)?;
+    let workflows = workflows.into_inner();
     let mut reader = Reader {
         repository,
         bound,
@@ -383,6 +393,7 @@ pub(super) fn resolve_scheduled(
             .into_iter()
             .map(|(name, connection)| (name.to_owned(), connection.thinking.unwrap_or(false)))
             .collect(),
+        workflows: Some(workflows),
     };
     Ok(Resolved {
         repository: repository.to_path_buf(),
