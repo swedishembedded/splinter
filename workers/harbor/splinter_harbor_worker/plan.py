@@ -300,6 +300,7 @@ def _agent_config(spec: ExecutionSpec, files_root: Path, gateway: GatewayAddress
         "model": spec.model.model if spec.model else None,
         "live": {"on": spec.agent.live, "slot": spec.slot.as_json(), "attempt": spec.attempt,
                  "socket_dir": str(socket_dir) if socket_dir else None,
+                 "refused_by_sandbox": live_refused_by_sandbox(spec),
                  "identity": {"agent": spec.agent.name, "model": model_name, "sandbox": spec.sandbox.provider,
                               "image": spec.sandbox.image}},
     }
@@ -326,10 +327,20 @@ def _mounts(spec: ExecutionSpec, files_root: Path, out: Path) -> list[dict]:
     return mounts
 
 
+def live_refused_by_sandbox(spec: ExecutionSpec) -> str | None:
+    """Why the attempt's sandbox cannot let its agent serve a control socket, or ``None`` when it can: the confined
+    provider without an open network refuses every Unix socket (its socket filter keeps the host's daemons out of
+    reach, and no Landlock right governs their ``connect``)."""
+    if spec.sandbox.provider == "confined" and spec.sandbox.network != "open":
+        return "the confined sandbox refuses the agent every Unix socket while its network is confined"
+    return None
+
+
 def live_socket_dir(spec: ExecutionSpec, out: Path) -> Path | None:
     """The host directory bound for the attempt's control socket (``live.py``): for a live specification of an agent
-    that can serve its session (Sven's conversation; a harness serves none), else ``None``."""
-    if spec.agent.live and spec.agent.name in LIVE_AGENTS and spec.agent.harness is None:
+    that can serve its session (Sven's conversation; a harness serves none) in a sandbox that lets it, else ``None``."""
+    if (spec.agent.live and spec.agent.name in LIVE_AGENTS and spec.agent.harness is None
+            and live_refused_by_sandbox(spec) is None):
         return live.socket_dir(out / "harbor" / JOB_NAME / trial_name(spec))
     return None
 

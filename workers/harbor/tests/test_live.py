@@ -176,6 +176,23 @@ def test_an_attempt_that_cannot_serve_a_live_session_says_why_and_runs_as_before
     assert argv[argv.index("--output-trace") + 1] == "/logs/agent/trajectory.json"
 
 
+def test_a_confined_attempt_without_an_open_network_runs_its_agent_without_a_live_session_and_says_why(
+        tmp_path, local_images, confine):
+    # The confined sandbox's socket filter refuses the agent every Unix socket, so a control socket would end the run
+    # before it started: the agent runs without one, and the attempt says why.
+    sven = live_sven()
+    spec = mock_spec()
+    spec["sandbox"] = {"provider": "confined", "network": "none"}
+    worker, codes, out = start(tmp_path, spec, local_images, {"sven": sven, "confine": confine})
+    worker.join(timeout=120)
+    assert codes == [0]
+    report = load_report(out)
+    assert "socket" not in report["live"] and "confined" in report["live"]["unavailable"], report["live"]
+    trajectory = json.loads((out / report["native_dir"] / "agent" / "trajectory.json").read_text())
+    assert "startup_error" not in json.dumps(trajectory.get("final_metrics", {})), trajectory
+    assert any(step.get("tool_calls") for step in trajectory["steps"]), "the agent worked"
+
+
 def test_a_specification_that_turns_live_off_serves_no_session(tmp_path, local_images):
     binary = tmp_path / "bin" / "sven"
     binary.parent.mkdir()

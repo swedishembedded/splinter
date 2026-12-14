@@ -181,8 +181,8 @@ class SplinterAgent(BaseInstalledAgent):
         if not asked.get("on"):
             reason = "the specification turned it off"
         else:
-            reason = self.live_unavailable() or (live.too_long(directory) if directory
-                                                 else "the worker bound no directory for its socket")
+            reason = asked.get("refused_by_sandbox") or self.live_unavailable() or (
+                live.too_long(directory) if directory else "the worker bound no directory for its socket")
         session = live.new_session_id() if reason is None else None
         socket = directory / live.SOCKET_NAME if directory else None
         entry = live.record(asked["slot"], asked["attempt"], socket=socket, session_id=session, unavailable=reason,
