@@ -27,7 +27,7 @@ mod built_in;
 mod commit;
 mod compute;
 pub use item_retry::ItemRetry;
-pub(crate) use json::{read_json, read_lines, write_json, write_lines};
+pub(crate) use json::{read_json, read_lines, replace_lines, write_json, write_lines};
 pub mod corpus;
 pub mod dataset;
 pub mod dataset_extend;

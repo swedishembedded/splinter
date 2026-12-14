@@ -537,17 +537,6 @@ pub(super) fn attempt_number(
     u32::try_from(index).map_err(|e| stage_error(&attempt.slot.pass, e))
 }
 
-fn append_entries(work: &Path, entries: &[AttemptEntry]) -> Result<(), RunError> {
-    let path = work.join(ATTEMPTS_FILE);
-    let mut all: Vec<AttemptEntry> = if path.exists() {
-        read_lines(&path)?
-    } else {
-        Vec::new()
-    };
-    all.extend_from_slice(entries);
-    write_lines(&path, &all)
-}
-
 /// Run `arm` to completion and write its product into `staging`.
 pub(crate) fn run_arm(
     factory: &Factory<'_>,
@@ -596,8 +585,7 @@ pub(crate) fn run_arm(
     }
     for (batch, attempts) in &unfinished {
         let reports = factory.services.backend.reconcile(&run.batch_dir(*batch))?;
-        let entries = record(factory, &run, *batch, attempts, &reports, Lost::Interrupted)?;
-        append_entries(&run.work, &entries)?;
+        record(factory, &run, *batch, attempts, &reports, Lost::Interrupted)?;
     }
 
     let mut batch = next_batch(&run.work);
@@ -642,8 +630,7 @@ pub(crate) fn run_arm(
                 BackendError::Cancelled => RunError::Cancelled,
                 other => other.into(),
             })?;
-        let entries = record(factory, &run, batch, &claimed, &reports, Lost::Unreported)?;
-        append_entries(&run.work, &entries)?;
+        record(factory, &run, batch, &claimed, &reports, Lost::Unreported)?;
         batch += 1;
     }
     publish_into(factory, &run, staging)
@@ -724,18 +711,6 @@ fn publish_into(
     run: &Running<'_, '_>,
     staging: &Staging,
 ) -> Result<(), RunError> {
-    let path = run.work.join(ATTEMPTS_FILE);
-    let entries: Vec<AttemptEntry> = if path.exists() {
-        read_lines(&path)?
-    } else {
-        Vec::new()
-    };
-    let mut trials: Vec<TrialResult> = entries
-        .iter()
-        .filter(|e| e.finished_slot)
-        .map(|e| e.trial.clone())
-        .collect();
-    trials.sort_by(|a, b| a.slot.cmp(&b.slot));
     let slots = factory.state.list_slots(&run.arm.name)?;
     let unfinished: Vec<String> = slots
         .iter()
@@ -748,6 +723,27 @@ fn publish_into(
             format!("slots without a trial: {}", unfinished.join(", ")),
         ));
     }
+    let path = run.work.join(ATTEMPTS_FILE);
+    let mut entries: Vec<AttemptEntry> = if path.exists() {
+        read_lines(&path)?
+    } else {
+        Vec::new()
+    };
+    // A trial is written down before the run state records its attempt, so
+    // the log can hold one whose record a stop cut off and whose attempt was
+    // then lost: a finishing trial counts only as its slot's committed one.
+    let committed: BTreeMap<&SlotKey, &Digest> = slots
+        .iter()
+        .filter_map(|s| s.trial.as_ref().map(|t| (&s.key, t)))
+        .collect();
+    entries
+        .retain(|e| !e.finished_slot || committed.get(&e.trial.slot) == Some(&&e.trial.digest()));
+    let mut trials: Vec<TrialResult> = entries
+        .iter()
+        .filter(|e| e.finished_slot)
+        .map(|e| e.trial.clone())
+        .collect();
+    trials.sort_by(|a, b| a.slot.cmp(&b.slot));
     if trials.len() != slots.len() {
         return Err(stage_error(
             &run.arm.key,
