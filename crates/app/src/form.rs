@@ -21,6 +21,7 @@ pub use splinter_sdk::factory::binding_form::{BindingField, FieldKind};
 use splinter_sdk::factory::plan::ExpandedStage;
 
 use crate::control::RecipeEntry;
+use crate::editor::TextEditor;
 use crate::model::RunId;
 use crate::value::Slot;
 
@@ -97,10 +98,8 @@ pub struct RunForm {
     pub field: usize,
     /// The value being typed into the selected field.
     pub editing: Option<String>,
-    /// The bindings document, by line.
-    pub document: Vec<String>,
-    /// The cursor in the document: line and character.
-    pub cursor: (usize, usize),
+    /// The bindings document, as it is edited.
+    pub editor: TextEditor,
     /// The new run's directory, relative to the project.
     pub out: String,
     /// Whether the directory was typed (it no longer follows the recipe).
@@ -127,8 +126,7 @@ impl RunForm {
             fields: Slot::Pending,
             field: 0,
             editing: None,
-            document: Vec::new(),
-            cursor: (0, 0),
+            editor: TextEditor::default(),
             out,
             out_typed: false,
             save: false,
@@ -147,18 +145,31 @@ impl RunForm {
     /// The document as one text.
     #[must_use]
     pub fn text(&self) -> String {
-        let mut text = self.document.join("\n");
-        text.push('\n');
-        text
+        self.editor.text()
     }
 
-    /// Replaces the document with `text`, the cursor at its start.
+    /// The document's lines.
+    #[must_use]
+    pub fn document(&self) -> &[String] {
+        self.editor.lines()
+    }
+
+    /// The text selected in the document.
+    #[must_use]
+    pub fn selected_text(&self) -> Option<String> {
+        self.editor.selected_text()
+    }
+
+    /// Whether the document holds nothing yet.
+    #[must_use]
+    pub fn is_blank(&self) -> bool {
+        self.editor.lines() == [""]
+    }
+
+    /// Replaces the document with `text`, the cursor at its start and no
+    /// edit to take back.
     pub fn set_text(&mut self, text: &str) {
-        self.document = text.lines().map(str::to_owned).collect();
-        if self.document.is_empty() {
-            self.document.push(String::new());
-        }
-        self.cursor = (0, 0);
+        self.editor = TextEditor::new(text);
     }
 
     /// Where the bindings are written when they are kept:
@@ -237,73 +248,8 @@ impl RunForm {
             doc.remove(field.kind.section());
         }
         let written = serde_yaml::to_string(&doc).map_err(|e| e.to_string())?;
-        let cursor = self.cursor;
-        self.set_text(&written);
-        self.cursor = cursor;
-        self.clamp();
+        self.editor.replace(&written);
         Ok(())
-    }
-
-    fn clamp(&mut self) {
-        if self.document.is_empty() {
-            self.document.push(String::new());
-        }
-        self.cursor.0 = self.cursor.0.min(self.document.len() - 1);
-        let len = self.document[self.cursor.0].chars().count();
-        self.cursor.1 = self.cursor.1.min(len);
-    }
-
-    fn byte_at(&self) -> usize {
-        let line = &self.document[self.cursor.0];
-        line.char_indices()
-            .nth(self.cursor.1)
-            .map_or(line.len(), |(i, _)| i)
-    }
-
-    /// Types `c` at the cursor.
-    pub fn insert(&mut self, c: char) {
-        self.clamp();
-        let at = self.byte_at();
-        self.document[self.cursor.0].insert(at, c);
-        self.cursor.1 += 1;
-    }
-
-    /// Breaks the line at the cursor, keeping its indentation.
-    pub fn newline(&mut self) {
-        self.clamp();
-        let at = self.byte_at();
-        let line = &mut self.document[self.cursor.0];
-        let rest = line.split_off(at);
-        let indent: String = line.chars().take_while(|c| *c == ' ').collect();
-        let width = indent.chars().count();
-        self.document
-            .insert(self.cursor.0 + 1, format!("{indent}{rest}"));
-        self.cursor = (self.cursor.0 + 1, width);
-    }
-
-    /// Deletes the character before the cursor, joining lines at a line's
-    /// start.
-    pub fn backspace(&mut self) {
-        self.clamp();
-        if self.cursor.1 > 0 {
-            self.cursor.1 -= 1;
-            let at = self.byte_at();
-            self.document[self.cursor.0].remove(at);
-        } else if self.cursor.0 > 0 {
-            let line = self.document.remove(self.cursor.0);
-            self.cursor.0 -= 1;
-            self.cursor.1 = self.document[self.cursor.0].chars().count();
-            self.document[self.cursor.0].push_str(&line);
-        }
-    }
-
-    /// Moves the cursor by `lines` and `chars`, staying in the document.
-    pub fn move_cursor(&mut self, lines: isize, chars: isize) {
-        self.clamp();
-        let line = (self.cursor.0 as isize + lines).clamp(0, self.document.len() as isize - 1);
-        self.cursor.0 = line as usize;
-        let len = self.document[self.cursor.0].chars().count() as isize;
-        self.cursor.1 = (self.cursor.1 as isize + chars).clamp(0, len) as usize;
     }
 }
 
@@ -359,14 +305,12 @@ mod tests {
 
         // Typed as text, the field reads it.
         form.set_text("schema: splinter.bindings/v1");
-        form.cursor = (0, form.document[0].len());
-        form.newline();
-        for c in "params: { attempts: 9 }".chars() {
-            form.insert(c);
-        }
+        form.editor.place((0, usize::MAX), false);
+        form.editor.newline();
+        form.editor.paste("params: { attempts: 9 }");
         assert_eq!(form.value_of(&attempts).as_deref(), Some("9"));
-        form.backspace();
-        form.backspace();
+        form.editor.backspace();
+        form.editor.backspace();
         assert_eq!(form.value_of(&attempts), None, "{}", form.text());
     }
 }

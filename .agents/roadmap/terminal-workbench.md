@@ -391,9 +391,14 @@ session; the terminal is handed over and taken back, the run is resumed
 detached and lists the new session (`crates/splinter/tests/it/tui_journey.rs`).
 The worker of a played session keeps the terminal's foreground process group
 (`crates/factory/tests/it/worker_play.rs`).
-
-Open from it: the bindings document is edited with a minimal editor (no
-undo, no selection).
+The bindings document is edited in `editor::TextEditor`, reducer state with
+no I/O: undo and redo of whole edits (a word typed, a paste, a field's edit;
+bounded), a selection by shifted keys, `Ctrl+A` or a mouse drag (`Hit::Text`
+per drawn character, `MouseAction::Drag`), cut, copy and paste through the
+workbench's own clipboard (`crates/app/tests/spec/editor.rs`, the form's hit
+regions in `crates/tui/tests/render.rs`). Nothing reaches the system
+clipboard: the terminal layer writes no OSC 52 sequence, and the workbench
+spawns no program to copy.
 
 Decisions:
 

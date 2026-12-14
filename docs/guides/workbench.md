@@ -148,7 +148,11 @@ runner (inputs without a path, model roles, parameters, each with its type,
 its default, what it means and the values its operation allows) is the
 `splinter.bindings/v1` document that binds them, which starts as the
 project's default bindings: editing a field rewrites the document, and the
-document can be typed directly. Every edit is checked as `splinter validate`
+document can be typed directly. In the document, shifted arrows, `Home` and
+`End` (or a drag of the mouse) select, `Ctrl+A` selects everything,
+`Ctrl+X`, `Ctrl+C` and `Ctrl+V` cut, copy and paste (within the workbench;
+`Ctrl+C` with nothing selected still quits), and `Ctrl+Z` and `Ctrl+Y` undo
+and redo an edit, a field's edit included; a word typed is undone whole. Every edit is checked as `splinter validate`
 checks it, every problem shown at once, and once it is valid the plan
 `splinter plan --expanded` prints is shown below it. `Tab` moves between the
 recipe, the fields, the document, the run's directory, whether the bindings

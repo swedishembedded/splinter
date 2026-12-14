@@ -11,6 +11,7 @@ use ratatui::widgets::{Clear, Paragraph};
 use ratatui::Frame;
 use splinter_app::form::{default_of, Check, FormFocus, Purpose, RunForm};
 use splinter_app::geometry::Area;
+use splinter_app::input::Hit;
 use splinter_app::project::cells::Tone;
 use splinter_app::state::{Confirm, Report};
 use splinter_app::value::Slot;
@@ -76,7 +77,7 @@ pub(super) fn form(frame: &mut Frame<'_>, form: &RunForm, size: (u16, u16), hits
         ..inner
     };
     fields(frame, form, left);
-    document(frame, form, right);
+    document(frame, form, right, hits);
     let footer = Area {
         y: inner.y + top,
         height: 3,
@@ -191,37 +192,101 @@ fn fields(frame: &mut Frame<'_>, form: &RunForm, area: Area) {
     }
 }
 
-fn document(frame: &mut Frame<'_>, form: &RunForm, area: Area) {
+fn document(frame: &mut Frame<'_>, form: &RunForm, area: Area, hits: &mut HitMap) {
     let focused = form.focus == FormFocus::Document;
-    let (text, tone) = heading("Bindings (splinter.bindings/v1, typed here)", focused);
+    let (text, tone) = heading(
+        "Bindings (typed here; S-arrows select, C-x C-c C-v, C-z undo, C-y redo)",
+        focused,
+    );
     line(frame, area, area.y, &text, tone, false);
     let body = Area {
         y: area.y + 1,
         height: area.height.saturating_sub(1),
         ..area
     };
-    let skip = form
-        .cursor
+    let editor = &form.editor;
+    let cursor = editor.cursor();
+    let selection = editor.selection();
+    let skip = cursor
         .0
         .saturating_sub(usize::from(body.height).saturating_sub(1));
-    for (i, text) in form
-        .document
+    // The text starts two cells in, past the margin.
+    let left = body.x + 2;
+    let width = usize::from(body.width.saturating_sub(2));
+    for (i, text) in editor
+        .lines()
         .iter()
         .enumerate()
         .skip(skip)
         .take(usize::from(body.height))
     {
         let y = body.y + (i - skip) as u16;
-        line(frame, body, y, &format!("  {text}"), Tone::Plain, false);
-        if focused && i == form.cursor.0 {
-            let column: usize = text
-                .chars()
-                .take(form.cursor.1)
-                .map(|c| unicode_width::UnicodeWidthChar::width(c).unwrap_or(0))
+        let chars: Vec<char> = text.chars().collect();
+        let selected = |c: usize| selection.is_some_and(|(from, to)| (i, c) >= from && (i, c) < to);
+        let mut spans = vec![Span::raw("  ")];
+        let mut drawn = 0;
+        let mut x = left;
+        for (c, ch) in chars.iter().enumerate() {
+            let w = unicode_width::UnicodeWidthChar::width(*ch).unwrap_or(0);
+            if drawn + w > width {
+                break;
+            }
+            let style = if selected(c) {
+                theme::selected(true)
+            } else {
+                theme::tone(Tone::Plain)
+            };
+            spans.push(Span::styled(ch.to_string(), style));
+            // Each cell a character takes is a place to click or drag to.
+            for _ in 0..w {
+                hits.push(
+                    Area {
+                        x,
+                        y,
+                        width: 1,
+                        height: 1,
+                    },
+                    Hit::Text { line: i, column: c },
+                );
+                x += 1;
+            }
+            drawn += w;
+        }
+        // A line ended inside the selection shows its end selected.
+        if selected(chars.len()) && drawn < width {
+            spans.push(Span::styled(" ", theme::selected(true)));
+        }
+        frame.render_widget(
+            Paragraph::new(Line::from(spans)),
+            rect(Area {
+                y,
+                height: 1,
+                ..body
+            }),
+        );
+        // Past its end, a press lands at the end of the line.
+        let rest = (body.x + body.width).saturating_sub(x);
+        hits.push(
+            Area {
+                x,
+                y,
+                width: rest,
+                height: 1,
+            },
+            Hit::Text {
+                line: i,
+                column: chars.len(),
+            },
+        );
+        if focused && i == cursor.0 {
+            let column: usize = chars
+                .iter()
+                .take(cursor.1)
+                .map(|c| unicode_width::UnicodeWidthChar::width(*c).unwrap_or(0))
                 .sum();
-            let x = body.x + 2 + column as u16;
-            if x < body.x + body.width {
-                frame.set_cursor_position((x, y));
+            let at = left + column as u16;
+            if at < body.x + body.width {
+                frame.set_cursor_position((at, y));
             }
         }
     }

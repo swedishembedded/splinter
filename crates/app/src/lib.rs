@@ -31,7 +31,8 @@
 //!
 //! - the **control** ([`control`]): every action the workbench takes on the
 //!   project, as a request performed by the SDK operation its CLI verb
-//!   calls, and the form a run is started from ([`form`]).
+//!   calls, and the form a run is started from ([`form`]), its bindings
+//!   document typed in a small editor ([`editor`]).
 //!
 //! It depends on the SDK and on plain libraries only: no terminal crate.
 //! Every string read from a run passes [`sanitize`] before it is projected.
@@ -42,6 +43,7 @@ pub mod bindings;
 pub mod command;
 pub mod control;
 pub mod demo;
+pub mod editor;
 pub mod event;
 pub mod filter;
 pub mod form;

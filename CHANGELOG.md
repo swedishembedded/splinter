@@ -24,6 +24,9 @@ What is versioned: the `splinter` command line and its machine configuration fil
 ### Added (releases listed with their lineage)
 - `splinter release list --lineage [--depth N]` (and `splinter_sdk::lineage::releases`) lists every release of the state root with its lineage walked up, as `splinter lineage ID --up` walks it: the candidate, dataset, training and sources it came from.
 
+### Added (the bindings document edited with undo and a selection)
+- The new-run form's bindings document takes back an edit with `Ctrl+Z` (a word typed, a paste, a field's edit) and does it again with `Ctrl+Y`; text is selected with shifted arrows, `Home`, `End`, `Ctrl+A` or a drag of the mouse, and cut, copied and pasted with `Ctrl+X`, `Ctrl+C` and `Ctrl+V` within the workbench. A press in the document puts the cursor where it lands.
+
 ### Fixed (a session played from the terminal)
 - `splinter play` started the execution worker in a process group of its own, as a batch is, so the terminal stopped it as soon as it read the person's keys and the session hung; a played session's worker now runs in the terminal's foreground group. The workbench's trials view also reads its run's stages, so Play (and review on a sealed stage) is enabled by the stage it is on; before, Play said its stage was not listed. The demo project gains `runs/played`, a run of an interactive stage with one session played, so Play is tried end to end: the terminal is handed to the session, taken back, and the run resumed detached lists the new session.
 

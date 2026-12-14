@@ -535,6 +535,19 @@ fn the_new_run_form_draws_its_fields_beside_the_document_and_the_check_below() {
         assert!(text.contains(shown), "{shown:?} in\n{text}");
     }
     assert!(s.hits.modal.is_some());
+    // Each character of the document is where a press puts the cursor, and
+    // past a line's end its end.
+    let (x, y) = s.find("schema: splinter").unwrap();
+    assert_eq!(s.hits.at(x, y), Some(&Hit::Text { line: 0, column: 0 }));
+    assert_eq!(s.hits.at(x + 3, y), Some(&Hit::Text { line: 0, column: 3 }));
+    let end = "schema: splinter.bindings/v1".len();
+    assert_eq!(
+        s.hits.at(x + end as u16 + 4, y),
+        Some(&Hit::Text {
+            line: 0,
+            column: end
+        })
+    );
 }
 
 #[test]

@@ -234,6 +234,9 @@ pub struct State {
     pub awaiting: Option<RunId>,
     /// Something changed since the last frame.
     pub dirty: bool,
+    /// The text last cut or copied in an editor of the workbench, what a
+    /// paste puts in; it never leaves the process.
+    pub clipboard: String,
 }
 
 impl State {
@@ -259,6 +262,7 @@ impl State {
             read_only,
             awaiting: None,
             dirty: true,
+            clipboard: String::new(),
         }
     }
 

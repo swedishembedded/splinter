@@ -58,6 +58,9 @@ pub struct Key {
     pub ctrl: bool,
     /// Alt was held.
     pub alt: bool,
+    /// Shift was held with a key that is not a character (a character
+    /// carries its own case).
+    pub shift: bool,
 }
 
 impl Key {
@@ -68,6 +71,18 @@ impl Key {
             code,
             ctrl: false,
             alt: false,
+            shift: false,
+        }
+    }
+
+    /// Shift and a key that is not a character.
+    #[must_use]
+    pub const fn shift(code: KeyCode) -> Self {
+        Self {
+            code,
+            ctrl: false,
+            alt: false,
+            shift: true,
         }
     }
 
@@ -84,6 +99,7 @@ impl Key {
             code: KeyCode::Char(c),
             ctrl: true,
             alt: false,
+            shift: false,
         }
     }
 
@@ -109,9 +125,10 @@ impl Key {
             KeyCode::Delete => "Del".to_owned(),
             KeyCode::F(n) => format!("F{n}"),
         };
-        match (self.ctrl, self.alt) {
-            (true, _) => format!("C-{base}"),
-            (_, true) => format!("M-{base}"),
+        match (self.ctrl, self.alt, self.shift) {
+            (true, ..) => format!("C-{base}"),
+            (_, true, _) => format!("M-{base}"),
+            (.., true) => format!("S-{base}"),
             _ => base,
         }
     }
@@ -147,6 +164,13 @@ pub enum Hit {
         /// The call within it.
         call: usize,
     },
+    /// A place in the text of the form's bindings document.
+    Text {
+        /// The line.
+        line: usize,
+        /// The character within it (its end, past the last).
+        column: usize,
+    },
 }
 
 /// What the mouse did, resolved against the frame it acted on.
@@ -174,6 +198,8 @@ pub enum MouseAction {
     },
     /// A splitter double-clicked: back to where it sits by default.
     ResetSplit(SplitId),
+    /// The left button moved while held over what is not a splitter.
+    Drag(Hit),
     /// A press outside the open overlay.
     Dismiss,
 }

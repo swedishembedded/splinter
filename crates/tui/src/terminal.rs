@@ -81,7 +81,14 @@ pub fn key(event: KeyEvent) -> Option<Key> {
         RawKey::F(n) => KeyCode::F(n),
         _ => return None,
     };
-    Some(Key { code, ctrl, alt })
+    let shift = event.modifiers.contains(KeyModifiers::SHIFT)
+        && !matches!(code, KeyCode::Char(_) | KeyCode::BackTab);
+    Some(Key {
+        code,
+        ctrl,
+        alt,
+        shift,
+    })
 }
 
 /// How the input thread is held while another program reads the terminal.
@@ -393,5 +400,21 @@ impl Drop for Term {
     fn drop(&mut self) {
         self.drain();
         restore();
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn shift_is_kept_on_keys_that_are_not_characters() {
+        let shifted = |code| KeyEvent::new(code, KeyModifiers::SHIFT);
+        assert_eq!(key(shifted(RawKey::End)), Some(Key::shift(KeyCode::End)));
+        assert_eq!(key(shifted(RawKey::Char('A'))), Some(Key::ch('A')));
+        assert_eq!(
+            key(KeyEvent::new(RawKey::Char('Z'), KeyModifiers::CONTROL)),
+            Some(Key::ctrl('z'))
+        );
     }
 }

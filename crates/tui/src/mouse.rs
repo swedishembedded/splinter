@@ -8,7 +8,8 @@
 
 //! Raw mouse events made into actions on what the last frame drew: a click,
 //! a double click on the same thing, a right click, the wheel over a pane,
-//! and a splitter dragged (a second press soon after resets it).
+//! a splitter dragged (a second press soon after resets it), and a drag
+//! over anything else (what it passes over).
 
 use std::time::{Duration, Instant};
 
@@ -94,7 +95,10 @@ impl MouseTracker {
                     Some(MouseAction::Click(hit))
                 }
             }
-            MouseEventKind::Drag(MouseButton::Left) => self.drag.as_mut().map(|d| d.resize(x, y)),
+            MouseEventKind::Drag(MouseButton::Left) => match self.drag.as_mut() {
+                Some(drag) => Some(drag.resize(x, y)),
+                None => Some(MouseAction::Drag(hits.at(x, y)?.clone())),
+            },
             MouseEventKind::Up(MouseButton::Left) => {
                 let mut drag = self.drag.take()?;
                 drag.moved.then(|| drag.resize(x, y))
@@ -195,6 +199,44 @@ mod tests {
         assert_eq!(
             mouse.translate(press(), &hits, now + Duration::from_secs(2)),
             Some(MouseAction::Click(row))
+        );
+    }
+
+    #[test]
+    fn a_drag_over_anything_but_a_splitter_names_what_it_passes_over() {
+        let mut hits = HitMap::default();
+        let text = Hit::Text { line: 2, column: 5 };
+        hits.push(
+            Area {
+                x: 0,
+                y: 0,
+                width: 10,
+                height: 1,
+            },
+            text.clone(),
+        );
+        let mut mouse = MouseTracker::default();
+        let now = Instant::now();
+        mouse.translate(
+            event(MouseEventKind::Down(MouseButton::Left), 1, 0),
+            &hits,
+            now,
+        );
+        assert_eq!(
+            mouse.translate(
+                event(MouseEventKind::Drag(MouseButton::Left), 4, 0),
+                &hits,
+                now
+            ),
+            Some(MouseAction::Drag(text))
+        );
+        assert_eq!(
+            mouse.translate(
+                event(MouseEventKind::Drag(MouseButton::Left), 40, 9),
+                &hits,
+                now
+            ),
+            None
         );
     }
 

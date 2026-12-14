@@ -54,9 +54,14 @@ pub(super) fn mouse(
             normal(state);
             return;
         }
-        // A form or a question is answered with keys; a stray click loses
-        // nothing typed.
-        (Mode::Form(_) | Mode::Confirm(_) | Mode::Note(_), _) => return,
+        // The form's document takes the cursor and a selection from the
+        // mouse; anything else in a form, or a question, is answered with
+        // keys, so a stray click loses nothing typed.
+        (Mode::Form(_), _) => {
+            super::form::mouse(state, action);
+            return;
+        }
+        (Mode::Confirm(_) | Mode::Note(_), _) => return,
         (Mode::Normal, _) => {}
     }
     match action {
@@ -84,7 +89,7 @@ pub(super) fn mouse(
         MouseAction::ResetSplit(split) => {
             state.splits.remove(&split);
         }
-        MouseAction::Dismiss => {}
+        MouseAction::Drag(_) | MouseAction::Dismiss => {}
     }
 }
 
@@ -109,7 +114,7 @@ fn click(state: &mut State, model: &Model, hit: Hit, now: Instant, effects: &mut
                 commands::toggle_call(state, step, call);
             }
         }
-        Hit::MenuItem(_) => {}
+        Hit::MenuItem(_) | Hit::Text { .. } => {}
     }
 }
 

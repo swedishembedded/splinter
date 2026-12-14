@@ -16,6 +16,7 @@ mod control;
 mod conversation;
 mod cross_host;
 mod datasets;
+mod editor;
 mod filter;
 mod fixture;
 mod mouse;

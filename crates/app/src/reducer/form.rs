@@ -10,7 +10,7 @@ use std::time::Instant;
 use super::{control, normal, NOTICE_FOR};
 use crate::control::{Launch, Outcome, Request};
 use crate::form::{Check, FormFocus, Purpose, RunForm};
-use crate::input::{Key, KeyCode};
+use crate::input::{Hit, Key, KeyCode, MouseAction};
 use crate::model::Model;
 use crate::state::{Mode, State};
 use crate::value::Slot;
@@ -89,7 +89,7 @@ pub(super) fn outcome(
         } => {
             if form.chosen().is_some_and(|r| r.path == recipe) {
                 form.fields = Slot::Pending.after(fields);
-                if form.document.is_empty() {
+                if form.is_blank() {
                     form.set_text(&bindings);
                 }
                 check(form, effects);
@@ -154,13 +154,22 @@ pub(super) fn key(
     now: Instant,
     effects: &mut Vec<Effect>,
 ) {
-    if key.ctrl && key.code == KeyCode::Char('c') {
-        effects.push(Effect::Quit);
-        return;
-    }
-    let Mode::Form(form) = &mut state.mode else {
+    let State {
+        mode, clipboard, ..
+    } = state;
+    let Mode::Form(form) = mode else {
         return;
     };
+    // Ctrl+C copies what the document has selected, and quits otherwise.
+    if key.ctrl && key.code == KeyCode::Char('c') {
+        match form.selected_text() {
+            Some(text) if form.focus == FormFocus::Document && form.editing.is_none() => {
+                *clipboard = text;
+            }
+            _ => effects.push(Effect::Quit),
+        }
+        return;
+    }
     // A field being typed into takes every key until it is put or dropped.
     if let Some(text) = &mut form.editing {
         match key.code {
@@ -224,35 +233,7 @@ pub(super) fn key(
             }
         }
         FormFocus::Document => {
-            let moved = match key.code {
-                KeyCode::Up => Some((-1, 0)),
-                KeyCode::Down => Some((1, 0)),
-                KeyCode::Left => Some((0, -1)),
-                KeyCode::Right => Some((0, 1)),
-                KeyCode::Home => Some((0, isize::MIN / 2)),
-                KeyCode::End => Some((0, isize::MAX / 2)),
-                _ => None,
-            };
-            let changed = match (moved, key.code) {
-                (Some((lines, chars)), _) => {
-                    form.move_cursor(lines, chars);
-                    false
-                }
-                (None, KeyCode::Enter) => {
-                    form.newline();
-                    true
-                }
-                (None, KeyCode::Backspace) => {
-                    form.backspace();
-                    true
-                }
-                (None, KeyCode::Char(c)) if !key.ctrl && !key.alt => {
-                    form.insert(c);
-                    true
-                }
-                _ => false,
-            };
-            if changed {
+            if document_key(form, clipboard, key) {
                 check(form, effects);
             }
         }
@@ -272,6 +253,73 @@ pub(super) fn key(
             form.save = !form.save;
         }
         FormFocus::Start if key.code == KeyCode::Enter => start(state, now, effects),
+        _ => {}
+    }
+}
+
+/// One key typed into the bindings document; whether it changed the text.
+fn document_key(form: &mut RunForm, clipboard: &mut String, key: Key) -> bool {
+    let editor = &mut form.editor;
+    let before = editor.text();
+    if key.ctrl {
+        match key.code {
+            KeyCode::Char('z') => {
+                editor.undo();
+            }
+            KeyCode::Char('y') => {
+                editor.redo();
+            }
+            KeyCode::Char('a') => editor.select_all(),
+            KeyCode::Char('x') => {
+                if let Some(text) = editor.cut() {
+                    *clipboard = text;
+                }
+            }
+            KeyCode::Char('v') => editor.paste(clipboard),
+            _ => {}
+        }
+        return editor.text() != before;
+    }
+    let far = isize::MAX / 2;
+    let moved = match key.code {
+        KeyCode::Up => Some((-1, 0)),
+        KeyCode::Down => Some((1, 0)),
+        KeyCode::Left => Some((0, -1)),
+        KeyCode::Right => Some((0, 1)),
+        KeyCode::Home => Some((0, -far)),
+        KeyCode::End => Some((0, far)),
+        _ => None,
+    };
+    match (moved, key.code) {
+        (Some((lines, characters)), _) => editor.move_by(lines, characters, key.shift),
+        (None, KeyCode::Enter) => editor.newline(),
+        (None, KeyCode::Backspace) => editor.backspace(),
+        (None, KeyCode::Delete) => editor.delete(),
+        (None, KeyCode::Char(c)) if !key.alt => editor.insert(c),
+        _ => {}
+    }
+    editor.text() != before
+}
+
+/// The mouse while the form is open: a press in the document puts the
+/// cursor there and gives the document the keys, a drag selects from the
+/// press to the pointer.
+pub(super) fn mouse(state: &mut State, action: MouseAction) {
+    let Mode::Form(form) = &mut state.mode else {
+        return;
+    };
+    if form.editing.is_some() {
+        return;
+    }
+    match action {
+        MouseAction::Click(Hit::Text { line, column })
+        | MouseAction::DoubleClick(Hit::Text { line, column }) => {
+            form.focus = FormFocus::Document;
+            form.editor.place((line, column), false);
+        }
+        MouseAction::Drag(Hit::Text { line, column }) if form.focus == FormFocus::Document => {
+            form.editor.place((line, column), true);
+        }
         _ => {}
     }
 }
