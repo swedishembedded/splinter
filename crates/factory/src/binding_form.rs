@@ -19,6 +19,7 @@
 use serde::Serialize;
 use serde_json::Value;
 
+use crate::bindings::is_seed;
 use crate::graph;
 use crate::recipe::RecipeError;
 use crate::registry::Registry;
@@ -115,13 +116,19 @@ pub fn form(recipe_text: &str, registry: &Registry) -> Result<Vec<BindingField>,
         });
     }
     for (name, spec) in &recipe.params {
+        // A seed left unstated is drawn when the run starts
+        // ([`crate::bindings::Bindings::draw_seeds`]), never required.
+        let drawn = is_seed(name, spec.kind) && spec.default.is_none();
         let mut field = BindingField {
             kind: FieldKind::Param,
             name: name.clone(),
             type_name: spec.kind.name().to_owned(),
             default: spec.default.clone().filter(|v| !v.is_null()),
-            required: spec.default.is_none(),
-            description: spec.description.clone(),
+            required: spec.default.is_none() && !drawn,
+            description: spec
+                .description
+                .clone()
+                .or_else(|| drawn.then(|| "drawn and recorded when not given".to_owned())),
             allowed: Vec::new(),
             used_by: Vec::new(),
         };
@@ -208,7 +215,7 @@ stages:
             attempts.description.is_some(),
             "the operation's schema describes it"
         );
-        assert!(fields[3].required);
+        assert!(!fields[3].required, "a seed left unstated is drawn");
         assert_eq!(fields[3].description.as_deref(), Some("drawn when absent"));
         assert!(fields[0].required);
     }

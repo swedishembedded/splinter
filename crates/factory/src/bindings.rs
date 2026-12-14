@@ -78,6 +78,15 @@ struct BindingsFile {
     params: BTreeMap<String, Value>,
 }
 
+/// Whether a parameter named `name` of type `kind` is a seed: an integer
+/// named `seed` or ending in `_seed`. A seed left unstated is drawn
+/// ([`Bindings::draw_seeds`]) and a replicate draws every one again
+/// ([`reseed`]).
+#[must_use]
+pub fn is_seed(name: &str, kind: graph::ParamType) -> bool {
+    (name == "seed" || name.ends_with("_seed")) && kind == graph::ParamType::Integer
+}
+
 /// `NAME` and `VALUE` of a `NAME=VALUE` flag.
 fn split<'a>(what: &str, spec: &'a str) -> Result<(&'a str, &'a str), String> {
     match spec.split_once('=') {
@@ -180,11 +189,7 @@ impl Bindings {
         let recipe = graph::parse(recipe_text)?;
         let mut drawn = Vec::new();
         for (name, spec) in &recipe.params {
-            let is_seed = name == "seed" || name.ends_with("_seed");
-            if is_seed
-                && spec.kind == graph::ParamType::Integer
-                && spec.default.is_none()
-                && !self.params.contains_key(name)
+            if is_seed(name, spec.kind) && spec.default.is_none() && !self.params.contains_key(name)
             {
                 let seed = draw();
                 self.params.insert(name.clone(), Value::from(seed));
@@ -269,8 +274,7 @@ pub fn reseed(
     let mut text: serde_yaml::Value = serde_yaml::from_str(recipe_text).map_err(fail)?;
     let mut drawn = Vec::new();
     for (name, spec) in &recipe.params {
-        let is_seed = name == "seed" || name.ends_with("_seed");
-        if !is_seed || spec.kind != graph::ParamType::Integer {
+        if !is_seed(name, spec.kind) {
             continue;
         }
         if let Some(declared) = text
