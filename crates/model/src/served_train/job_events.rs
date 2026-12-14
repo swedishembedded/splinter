@@ -7,8 +7,11 @@
 // services by sending an email to info@swedishembedded.com.
 
 //! What a brain job sends back, read: its server-sent events assembled from
-//! the bytes of the stream, and brain's error bodies as the bounded reasons a
-//! failure carries (the text is the server's, untrusted).
+//! the bytes of the stream and what each means for the job, and brain's error
+//! bodies as the bounded reasons a failure carries (the text is the
+//! server's, untrusted).
+
+use std::sync::mpsc::Sender;
 
 use serde_json::Value;
 
@@ -97,4 +100,31 @@ fn bounded(text: &str) -> String {
     let mut cut: String = clean.chars().take(REASON_CHARS).collect();
     cut.push_str("...");
     cut
+}
+
+/// How a job ended.
+#[derive(Debug, PartialEq, Eq)]
+pub(super) enum Ended {
+    Succeeded,
+    Cancelled,
+    /// With the reason brain gave.
+    Failed(String),
+}
+
+/// What one event means: `None` while the job goes on.
+pub(super) fn handle(event: &Event, frames: &Sender<Value>) -> Option<Ended> {
+    let data: Value = serde_json::from_str(&event.data).unwrap_or(Value::Null);
+    match event.name.as_str() {
+        "frame" => {
+            let _ = frames.send(data);
+            None
+        }
+        "done" => Some(match data["status"].as_str() {
+            Some("succeeded") => Ended::Succeeded,
+            Some("cancelled") => Ended::Cancelled,
+            Some("failed") => Ended::Failed(brain_reason(&data["error"])),
+            other => Ended::Failed(format!("it ended with the unknown status {other:?}")),
+        }),
+        _ => None,
+    }
 }

@@ -38,9 +38,9 @@ mod events;
 #[path = "job_servers.rs"]
 mod servers;
 
-use events::brain_reason;
 pub(super) use events::message_of;
-pub use events::{Event, EventParser};
+pub use events::EventParser;
+use events::{handle, Ended};
 
 use super::job_record::JobRecord;
 use super::target::JobTarget;
@@ -722,15 +722,6 @@ impl Cursor {
     }
 }
 
-/// How a job ended.
-#[derive(Debug, PartialEq, Eq)]
-enum Ended {
-    Succeeded,
-    Cancelled,
-    /// With the reason brain gave.
-    Failed(String),
-}
-
 /// What reading the event stream came to.
 enum Step {
     Ended(Ended),
@@ -738,24 +729,6 @@ enum Step {
     Forgotten,
     /// The connection broke or ended early, for this reason: open it again.
     Reopen(String),
-}
-
-/// What one event means: `None` while the job goes on.
-fn handle(event: &Event, frames: &Sender<Value>) -> Option<Ended> {
-    let data: Value = serde_json::from_str(&event.data).unwrap_or(Value::Null);
-    match event.name.as_str() {
-        "frame" => {
-            let _ = frames.send(data);
-            None
-        }
-        "done" => Some(match data["status"].as_str() {
-            Some("succeeded") => Ended::Succeeded,
-            Some("cancelled") => Ended::Cancelled,
-            Some("failed") => Ended::Failed(brain_reason(&data["error"])),
-            other => Ended::Failed(format!("it ended with the unknown status {other:?}")),
-        }),
-        _ => None,
-    }
 }
 
 /// Why a job ended without a result, in words.
