@@ -31,6 +31,11 @@ pub(crate) fn exported(script: &JobScript, params: &Value) -> Value {
         "status": "completed", "objective": "export", "format": "gguf", "tier": tier,
         "architecture": params["arch"].as_str().unwrap_or("qwen3"),
         "artifact_digest": digest.hex(), "bytes": bytes.len(), "tensors": 3, "quantized": 2,
-        "kept": 1, "quantized_params": 4096, "source": source,
+        "kept": 1, "quantized_params": 4096,
+        "source": if params["base"].is_string() {
+            json!({"base": source})
+        } else {
+            json!({"checkpoint_digest": source})
+        },
     })
 }

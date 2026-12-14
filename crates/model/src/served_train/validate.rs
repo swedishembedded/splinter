@@ -102,9 +102,9 @@ fn checked(
             reason: "a training request is an object".into(),
         });
     };
+    // The run's own request, resume key and all: brain answers a check before
+    // it reads a run record, and holds the settings that need a key to it.
     map.insert("validate_only".into(), Value::Bool(true));
-    // A check opens no run: brain answers it before it reads a run record.
-    map.remove("resume_key");
     let answer = super::run_action(
         brain,
         dir,

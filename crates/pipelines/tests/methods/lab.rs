@@ -110,6 +110,11 @@ impl Lab {
         right as f64 / prompts.len() as f64
     }
 
+    /// The endpoints of the brain server the lab started.
+    pub fn endpoints(&self) -> &splinter_model::endpoint::BrainEndpoints {
+        self.brain.endpoints()
+    }
+
     /// Runs `future` to completion on the lab's runtime.
     pub fn block_on<T>(&self, future: impl std::future::Future<Output = T>) -> T {
         self.runtime.block_on(future)

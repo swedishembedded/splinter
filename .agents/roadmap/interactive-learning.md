@@ -187,7 +187,9 @@ In order; each is usable on its own and ends in its acceptance.
   a brain, or from one that renders nothing, the per-message mask with why
   (`Trainer::render_lines`; `splinter-factory/it/trajectory_refinement`,
   `brain_trainer`, the app's refinement spec, `splinter/it/trajectories_cli`
-  against the stand-in brain).
+  against the stand-in brain; a started brain renders the toy base's
+  records with runs that expand to its counts,
+  `splinter-pipelines/methods/brain_api`).
   Counterfactual trajectories (requirements section 10, with branching and
   generated corrections from section 7), domain built
   (`splinter_factory::refine::counterfactual`, `::transformation`,
@@ -342,9 +344,12 @@ In order; each is usable on its own and ends in its acceptance.
   stand-in brain). The `full` method is refused at that check: `model.train`
   trains adapters (`BrainTrainer::resolve`), so a full fine-tune from the
   form waits on a full-weight candidate in the factory (train, install,
-  serve). Remaining: a pseudo-terminal journey of the training form against
-  a started brain on the CPU toy base (verified so far with the stand-in
-  brain speaking the contract and the check). Evaluation collections by kind are built: a
+  serve). A started brain on the CPU toy base answers the check
+  (`splinter-pipelines/methods/brain_api`: plan, footprint, the dataset's
+  counts; brain refuses `checkpoint_every` without the run's `resume_key`,
+  so the check sends the run's own key). Remaining: a pseudo-terminal
+  journey of the training form against a started brain (the form verified
+  with the stand-in brain speaking the contract and the check). Evaluation collections by kind are built: a
   capability's `collections:` (baseline, transfer, negative control,
   efficiency) beside `evaluations` and `retention`, and `final:` a
   collection that says `sealed: true` with the protected plan examining
@@ -409,10 +414,11 @@ In order; each is usable on its own and ends in its acceptance.
   planned by `hub::plan_model_publication` and confirmed against the
   drawn identity) and rollback (confirmed against the alias's release)
   on `RUN#STAGE` or a stored id (`splinter-app` spec `releases`, the
-  `tui_journey` export journey on the demo). What remains: a GGUF export
-  against a started brain on the toy base, beside the store's release in
-  `splinter-pipelines/methods/release` (verified with the stand-in brain);
-  serving an
+  `tui_journey` export journey on the demo). Against a started brain on the CPU toy
+  base (`splinter-pipelines/methods/brain_api`): a merge exported as a Q8_0
+  GGUF, fetched and checked by digest. What remains: `release export
+  --gguf` end to end on a started brain (its merge and export are each
+  shown there, the command on the stand-in brain); serving an
   exported factory-run adapter on brain in a test (the store's release is
   shown serving in `splinter-pipelines/methods/release`; a factory run on
   the CPU toy base is not in the test kit). The Models view's candidate

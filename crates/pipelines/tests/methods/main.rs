@@ -18,6 +18,7 @@ mod lab;
 mod report;
 mod world;
 
+mod brain_api;
 mod cpt;
 mod distill;
 mod dpo;

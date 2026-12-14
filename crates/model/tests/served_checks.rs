@@ -61,9 +61,9 @@ fn a_fine_tune_is_checked_by_brain_as_the_run_would_be_without_queuing_it() {
         asked["checkpoint_every"], 10,
         "the run's own settings: {asked}"
     );
-    assert!(
-        asked.get("resume_key").is_none(),
-        "a check opens no run: {asked}"
+    assert_eq!(
+        asked["resume_key"], "lora-r4-abc",
+        "the run's own request: {asked}"
     );
     // The datasets went to the artifact store first, named by digest, as a run's do.
     let data = data_of(asked);

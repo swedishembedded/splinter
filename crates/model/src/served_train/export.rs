@@ -120,7 +120,7 @@ pub struct ExportedGguf {
     /// The parameters written at the tier.
     pub quantized_params: u64,
     /// What it was exported from, as brain names it.
-    pub source: String,
+    pub source: ExportSource,
 }
 
 /// brain's answer to an export, as its result names the fields.
@@ -135,7 +135,26 @@ struct Answer {
     quantized: u64,
     kept: u64,
     quantized_params: u64,
-    source: String,
+    source: AnsweredSource,
+}
+
+/// The checkpoint brain says it exported: exactly one of its fields.
+#[derive(Deserialize)]
+struct AnsweredSource {
+    base: Option<String>,
+    checkpoint_digest: Option<String>,
+}
+
+impl AnsweredSource {
+    fn source(self) -> Result<ExportSource, String> {
+        match (self.base, self.checkpoint_digest) {
+            (Some(base), None) => Ok(ExportSource::Model(base)),
+            (None, Some(hex)) => Digest::from_content_hex(&hex)
+                .map(ExportSource::Checkpoint)
+                .map_err(|e| format!("the exported checkpoint's digest {hex}: {e}")),
+            _ => Err("brain's export named no single checkpoint it exported".into()),
+        }
+    }
 }
 
 /// Exports `request.source` as a quantized GGUF through brain's `export`
@@ -204,6 +223,6 @@ pub fn export_served(
         quantized: answer.quantized,
         kept: answer.kept,
         quantized_params: answer.quantized_params,
-        source: answer.source,
+        source: answer.source.source().map_err(failed)?,
     })
 }

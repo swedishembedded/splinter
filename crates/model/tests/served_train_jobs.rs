@@ -271,6 +271,10 @@ fn a_checkpoint_exports_as_a_gguf_fetched_by_digest_and_an_interrupted_export_is
         asked[0].get("checkpoint_digest").is_none(),
         "exactly one source"
     );
+    assert_eq!(
+        exported.source,
+        ExportSource::Model("local/merged-1".into())
+    );
 
     // Asked again in the same directory: answered from what brain made, the file verified.
     std::fs::remove_file(&out).unwrap();

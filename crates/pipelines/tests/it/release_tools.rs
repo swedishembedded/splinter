@@ -395,7 +395,7 @@ impl Trainer for Merging {
             quantized: 2,
             kept: 1,
             quantized_params: 4096,
-            source: source.clone(),
+            source: request.source.clone(),
         })
     }
 }
