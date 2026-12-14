@@ -247,7 +247,13 @@ impl Session {
             Ok(done) => return done,
             Err(other) => *other,
         };
-        let command = match crate::authoring_session::route(ctx.config(), format, command) {
+        let command = match crate::authoring_session::route(
+            &self.splinter,
+            ctx.config(),
+            format,
+            self.controller.as_ref(),
+            command,
+        ) {
             Ok(done) => return done,
             Err(other) => *other,
         };

@@ -17,7 +17,7 @@
 //!   the collection snapshots each change makes, kept in the project's
 //!   append-only [`project_records`]; [`task_validation`] checks a task
 //!   from its files and from attempts of doing nothing and of its reference
-//!   solution.
+//!   solution; [`task_run`] is the recipe of a run of chosen tasks.
 //! * [`machine_config`] - the one file of this machine's settings:
 //!   connections and operator grants, edited by `splinter config`.
 //! * [`resolve`] - a recipe with every file it names read, checked and
@@ -100,6 +100,7 @@ pub mod stdlib;
 pub mod study;
 pub mod task_manifest;
 pub mod task_ops;
+pub mod task_run;
 pub mod task_validation;
 pub mod templates;
 pub mod training;

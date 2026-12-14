@@ -21,11 +21,20 @@
 //! - [`validate_tasks`] checks tasks from their files and from attempts of
 //!   doing nothing and of their reference solution on the execution worker,
 //!   appending each result to the project's records.
+//! - [`plan_tasks_run`] generates the recipe of a run of chosen tasks (one
+//!   `attempt.collect` over a pin of exactly them) and plans it, running
+//!   nothing; [`start_tasks_run`] starts it, as a detached job or in this
+//!   process, the run keeping the recipe as its own.
 
+mod run;
 mod validate;
 
 use std::path::{Path, PathBuf};
 
+pub use run::{
+    plan_tasks_run, start_tasks_run, Launch, PlannedRun, RunPlan, RunRequest, Started,
+    DEFAULT_ATTEMPTS, PROFILES_DIR,
+};
 pub use splinter_factory::task_validation::{Check, Outcome as CheckOutcome};
 pub use validate::{validate_tasks, validations, ValidateRequest, Validated, Validation};
 

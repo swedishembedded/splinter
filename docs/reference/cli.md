@@ -178,6 +178,7 @@ Every command takes these.
 - [splinter tasks](#splinter-tasks) - Generate and inspect task sets
   - [splinter tasks new](#splinter-tasks-new) - Write a new task of the project, without a recipe
   - [splinter tasks validate](#splinter-tasks-validate) - Check a project's tasks before an agent attempts them
+  - [splinter tasks run](#splinter-tasks-run) - Run chosen tasks of the project without writing a recipe
   - [splinter tasks history](#splinter-tasks-history) - Read tasks from a repository's history
   - [splinter tasks variants](#splinter-tasks-variants) - Write differently worded questions about each task of a task set, into a task set of their own
   - [splinter tasks combine](#splinter-tasks-combine) - Make harder tasks of the admitted single-fault tasks of a task set
@@ -1703,6 +1704,7 @@ Subcommands:
 
 - [`new`](#splinter-tasks-new) - Write a new task of the project, without a recipe
 - [`validate`](#splinter-tasks-validate) - Check a project's tasks before an agent attempts them
+- [`run`](#splinter-tasks-run) - Run chosen tasks of the project without writing a recipe
 - [`history`](#splinter-tasks-history) - Read tasks from a repository's history
 - [`variants`](#splinter-tasks-variants) - Write differently worded questions about each task of a task set, into a task set of their own
 - [`combine`](#splinter-tasks-combine) - Make harder tasks of the admitted single-fault tasks of a task set
@@ -1759,6 +1761,30 @@ Options:
 - `--environment <FILE>`: The environment file the attempts run in, relative to the project.
 - `--seed <N>`: The seed the attempts are drawn by (drawn and printed when not given)
 - `--out <DIR>`: The directory the attempts' runs are made under, one per collection (default: runs/validate-HEX, named by what is run)
+
+#### splinter tasks run
+
+Run chosen tasks of the project without writing a recipe: an attempt.collect stage over a pin of exactly those tasks is generated, planned and shown (--plan stops there), kept by the run as its recipe.yaml, and carried out as a detached job (or in this process with --wait). A task added to the collection later changes nothing the run pinned
+
+```text
+splinter tasks run [OPTIONS] --agent <PROFILE> <TASK>...
+```
+
+Arguments:
+
+- `<TASK>...` (required): The tasks, as `ID` (held by one collection of the project) or `COLLECTION:ID`, all of one collection.
+
+Options:
+
+- `--model <ROLE=REF>`: The model the agent is given, by the role the run names it with and its reference (`policy=brain:Qwen/Qwen3-4B`); left out for an agent that brings its own.
+- `--agent <PROFILE>` (required): The agent: a profile of the project (`profiles/NAME.yaml`, as a recipe's `agents:` section states one) or an agent the execution worker runs by name (`sven`, `claude-code`)
+- `--environment <FILE>`: The environment file the attempts run in, relative to the project.
+- `--attempts <N>`: Attempts per task. Default: `1`.
+- `--seed <N>`: The seed the attempts are drawn by (drawn and printed when not given)
+- `--out <DIR>`: The run directory (default: runs/tasks-HEX, named by the generated recipe)
+- `--plan`: Print the generated recipe and its plan, and run nothing.
+- `--detach`: Carry the run out as a detached job and return once it is launched (what happens without --wait); `splinter project status` follows it.
+- `--wait`: Carry the run out in this process, to its end.
 
 #### splinter tasks history
 

@@ -80,6 +80,25 @@ splinter tasks validate
 splinter tasks validate train/001-hello
 ```
 
+### Running chosen tasks
+
+`tasks run TASK...` attempts chosen tasks of one collection without a recipe written by hand. It generates one: a
+`tasks.pin` of exactly those tasks (`ids`) and one `attempt.collect` stage over them, with the agent `--agent` names, the
+model `--model ROLE=REF` gives it (left out for an agent that brings its own), the environment `--environment FILE`
+(default `environments/default.yaml`), `--attempts N` per task (default 1) and `--seed N` (drawn and printed when not
+given). The agent is a profile of the project, `profiles/NAME.yaml` (a profile as a recipe's `agents:` section states
+one: `agent`, `args`, `files`, `system_prompt`, `thinking`, `budget`, `sampling`), or an agent the execution worker runs
+by name (`sven`, `claude-code`). The plan is shown first; `--plan` prints it with the recipe and runs nothing. The run
+(`runs/tasks-HEX`, named by the recipe, or `--out DIR`) keeps the generated recipe as its `recipe.yaml`, and is carried out
+as a detached job, followed by `splinter project status` and continued after a crash by `splinter project recover`
+(`--detach`, the default), or in this process to its end (`--wait`). Its lock pins the chosen tasks and no other, so a
+task added to the collection later changes nothing the run reads.
+
+```bash
+splinter tasks run train/001-hello --model policy=brain:Qwen/Qwen3-4B --agent sven --attempts 4 --plan
+splinter tasks run train/001-hello --model policy=brain:Qwen/Qwen3-4B --agent sven --attempts 4
+```
+
 ## Task kinds
 
 

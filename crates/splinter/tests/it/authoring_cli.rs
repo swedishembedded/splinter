@@ -298,3 +298,93 @@ fn a_task_is_validated_from_its_files_and_never_passed_without_its_attempts() {
     let records = std::fs::read_to_string(project.join("records/task-validations.jsonl")).unwrap();
     assert_eq!(records.lines().count(), 2, "{records}");
 }
+
+#[test]
+fn chosen_tasks_run_without_a_recipe_and_the_run_keeps_the_one_generated() {
+    let home = Home::new("run");
+    let project = empty_project(&home);
+    std::fs::write(
+        project.join("connections.yaml"),
+        "connections:\n  hosted: { protocol: openai, url: \"https://example.invalid/v1\" }\n",
+    )
+    .unwrap();
+    std::fs::write(home.0.join("expected.txt"), "hello\n").unwrap();
+    let expected = format!("hello.txt={}", home.0.join("expected.txt").display());
+    for id in ["train/001-hello", "train/002-again"] {
+        let (code, text) = home.run_in(
+            &project,
+            &[
+                "tasks",
+                "new",
+                id,
+                "--instruction",
+                "Write hello into hello.txt.",
+                "--expect",
+                &expected,
+            ],
+        );
+        assert_eq!(code, 0, "{text}");
+    }
+    // seed: no worker runs here, so nothing draws from it.
+    let run = [
+        "tasks",
+        "run",
+        "train/001-hello",
+        "--model",
+        "policy=hosted:org/model",
+        "--agent",
+        "sven",
+        "--attempts",
+        "2",
+        "--seed",
+        "9",
+    ];
+    let mut planned = run.to_vec();
+    planned.push("--plan");
+    let (code, plan) = home.json_in(&project, &planned);
+    assert_eq!(code, 0, "{plan}");
+    let recipe = plan["plan"]["recipe"].as_str().unwrap();
+    assert!(
+        recipe.contains("train/001-hello") && !recipe.contains("002-again"),
+        "{recipe}"
+    );
+    assert!(
+        recipe.contains("attempt.collect") && recipe.contains("seed: 9"),
+        "{recipe}"
+    );
+    assert_eq!(
+        plan["plan"]["stages"].as_array().unwrap().len(),
+        2,
+        "{plan}"
+    );
+    let dir = PathBuf::from(plan["plan"]["run"].as_str().unwrap());
+    assert!(!dir.exists(), "a plan runs nothing and writes nothing");
+    assert!(plan.get("started").is_none(), "{plan}");
+
+    // Carried out here, with no worker on the machine: the run starts,
+    // keeps its recipe, and stops saying why.
+    let mut waited = run.to_vec();
+    waited.push("--wait");
+    let (code, out) = home.json_in(&project, &waited);
+    assert_eq!(code, 1, "{out}");
+    assert_eq!(out["started"]["started"], "stopped", "{out}");
+    assert!(
+        out["started"]["why"]
+            .as_str()
+            .unwrap()
+            .contains("no execution worker"),
+        "{out}"
+    );
+    assert_eq!(
+        std::fs::read_to_string(dir.join("recipe.yaml")).unwrap(),
+        recipe
+    );
+
+    // Tasks of two collections, or one the project lacks, are refused.
+    let (code, text) = home.run_in(
+        &project,
+        &["tasks", "run", "train/404", "--agent", "sven", "--plan"],
+    );
+    assert_ne!(code, 0, "{text}");
+    assert!(text.contains("train/404"), "{text}");
+}

@@ -6,8 +6,8 @@
 // needs expertise in authoring tasks for agent training and evaluation, you
 // can procure our services by sending an email to info@swedishembedded.com.
 
-//! `tasks new` and `tasks validate`: a project's own tasks, written and
-//! checked without a recipe.
+//! `tasks new`, `tasks validate` and `tasks run`: a project's own tasks,
+//! written, checked and run without a recipe.
 
 use std::path::PathBuf;
 
@@ -96,6 +96,59 @@ pub struct ValidateTasksArgs {
     /// (default: runs/validate-HEX, named by what is run).
     #[arg(long, value_name = "DIR")]
     pub out: Option<PathBuf>,
+}
+
+/// `tasks run`.
+#[derive(Debug, Args)]
+pub struct RunTasksArgs {
+    /// The tasks, as `ID` (held by one collection of the project) or
+    /// `COLLECTION:ID`, all of one collection.
+    #[arg(value_name = "TASK", required = true)]
+    pub tasks: Vec<String>,
+    /// The model the agent is given, by the role the run names it with and
+    /// its reference (`policy=brain:Qwen/Qwen3-4B`); left out for an agent
+    /// that brings its own.
+    #[arg(long, value_name = "ROLE=REF", value_parser = role_model)]
+    pub model: Option<(String, String)>,
+    /// The agent: a profile of the project (`profiles/NAME.yaml`, as a
+    /// recipe's `agents:` section states one) or an agent the execution
+    /// worker runs by name (`sven`, `claude-code`).
+    #[arg(long, value_name = "PROFILE")]
+    pub agent: String,
+    /// The environment file the attempts run in, relative to the project.
+    #[arg(long, value_name = "FILE")]
+    pub environment: Option<String>,
+    /// Attempts per task.
+    #[arg(long, value_name = "N", default_value_t = splinter_sdk::authoring::DEFAULT_ATTEMPTS)]
+    pub attempts: u32,
+    /// The seed the attempts are drawn by (drawn and printed when not
+    /// given).
+    #[arg(long, value_name = "N")]
+    pub seed: Option<u64>,
+    /// The run directory (default: runs/tasks-HEX, named by the generated
+    /// recipe).
+    #[arg(long, value_name = "DIR")]
+    pub out: Option<PathBuf>,
+    /// Print the generated recipe and its plan, and run nothing.
+    #[arg(long)]
+    pub plan: bool,
+    /// Carry the run out as a detached job and return once it is launched
+    /// (what happens without --wait); `splinter project status` follows
+    /// it.
+    #[arg(long, conflicts_with = "wait")]
+    pub detach: bool,
+    /// Carry the run out in this process, to its end.
+    #[arg(long)]
+    pub wait: bool,
+}
+
+fn role_model(text: &str) -> Result<(String, String), String> {
+    match text.split_once('=') {
+        Some((role, model)) if !role.trim().is_empty() && !model.trim().is_empty() => {
+            Ok((role.trim().to_owned(), model.trim().to_owned()))
+        }
+        _ => Err(format!("{text:?} is not ROLE=REF")),
+    }
 }
 
 fn file_pair(text: &str) -> Result<(String, PathBuf), String> {

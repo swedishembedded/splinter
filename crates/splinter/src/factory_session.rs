@@ -129,6 +129,7 @@ impl Report for Initialised {
                 "{}: an empty project ({} files). From there:\n  \
                  splinter tasks new train/001-first --instruction TEXT ...   add a task\n  \
                  splinter tasks validate                                    check it\n  \
+                 splinter tasks run TASK --agent sven --model ROLE=REF      run it\n  \
                  splinter                                                   open the workbench\n",
                 self.dir.display(),
                 self.files.len()

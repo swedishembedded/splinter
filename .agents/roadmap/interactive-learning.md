@@ -30,7 +30,13 @@ each collection change as a content-addressed snapshot in `records/`
 files (image, instruction, verifier, nothing hidden within reach) and runs
 `nop` and `oracle` attempts through `attempt.collect` on the worker
 (verifier runs, doing nothing fails, reference passes), each result
-appended to `records/task-validations.jsonl`; `tasks.pin` takes `ids`. In the workbench: the project's configuration as a
+appended to `records/task-validations.jsonl`; `tasks.pin` takes `ids`;
+`splinter tasks run` generates an `attempt.collect` over a pin of exactly
+the chosen tasks (agent by name or `profiles/NAME.yaml` profile), shows the
+plan (`--plan`), keeps the recipe as the run's own and starts it detached
+(`plan_tasks_run`, `start_tasks_run`). Validated on the real worker: a
+manifest task with a solution is valid; one whose start already matches
+its expected files fails `nothing-fails`. In the workbench: the project's configuration as a
 form beside its YAML (`p`, `:config`), every problem shown, saved atomically
 (`Project::save`); the Tasks view (`t`) over the project's collections, each
 task's attempts and passes across runs and its attempts listed, played in

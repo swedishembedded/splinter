@@ -20,7 +20,7 @@ use splinter_sdk::seed::Seed;
 use splinter_sdk::variants::DEFAULT_VARIANTS_PER_TASK;
 use splinter_sdk::vocabulary::model_ref::ModelRef;
 
-use super::authoring::{NewTaskArgs, ValidateTasksArgs};
+use super::authoring::{NewTaskArgs, RunTasksArgs, ValidateTasksArgs};
 use super::harbor::HarborCommand;
 use super::{fraction, model_ref, positive_count};
 
@@ -43,6 +43,13 @@ pub enum TasksCommand {
     /// why. Each result is appended to the project's
     /// records/task-validations.jsonl; exits 1 when a task is not valid.
     Validate(ValidateTasksArgs),
+    /// Run chosen tasks of the project without writing a recipe: an
+    /// attempt.collect stage over a pin of exactly those tasks is generated,
+    /// planned and shown (--plan stops there), kept by the run as its
+    /// recipe.yaml, and carried out as a detached job (or in this process
+    /// with --wait). A task added to the collection later changes nothing
+    /// the run pinned.
+    Run(Box<RunTasksArgs>),
     /// Read tasks from a repository's history: a commit that changes source
     /// and tests together is a task when its parent tree fails the commit's
     /// own tests and the commit's tree passes them. Formatting-only,

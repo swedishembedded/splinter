@@ -44,6 +44,7 @@ use splinter_core::factory::trial::TrialStatus;
 use crate::collection::TaskSource;
 use crate::environment::Environment;
 use crate::project_records::{self, RecordError};
+use crate::task_run::{map, pin_stage, stage, value, yaml};
 use crate::tree::tree_digest;
 
 /// The record file of task validations.
@@ -349,23 +350,32 @@ pub fn recipe(
     environment: &str,
     seed: u64,
 ) -> String {
-    let list = |ids: &[String]| serde_json::to_string(ids).unwrap_or_else(|_| "[]".into());
-    let mut text = format!(
-        "schema: splinter.recipe/v2\nname: tasks-validate\n\
-         inputs:\n  tasks: {{ kind: files, path: {collection} }}\nstages:\n\
-         \x20 - {{ id: tasks, uses: tasks.pin, inputs: {{ collection: $inputs.tasks }}, with: {{ ids: {} }} }}\n\
-         \x20 - id: {NOTHING_STAGE}\n    uses: attempt.collect\n    inputs: {{ tasks: $stages.tasks.tasks }}\n\
-         \x20   with: {{ agent: nop, environment: {environment}, attempts: 1, seed: {seed} }}\n",
-        list(ids)
-    );
+    let attempt = |id: &str, agent: &str, tasks: Option<&[String]>| {
+        let mut with = vec![("agent", value(agent))];
+        if let Some(tasks) = tasks {
+            with.push(("tasks", value(tasks)));
+        }
+        with.push(("environment", value(environment)));
+        with.push(("attempts", value(1)));
+        with.push(("seed", value(seed)));
+        stage(id, "attempt.collect", map(with))
+    };
+    let mut stages = vec![pin_stage(ids), attempt(NOTHING_STAGE, "nop", None)];
     if !with_reference.is_empty() {
-        text.push_str(&format!(
-            "  - id: {REFERENCE_STAGE}\n    uses: attempt.collect\n    inputs: {{ tasks: $stages.tasks.tasks }}\n\
-             \x20   with: {{ agent: oracle, environment: {environment}, tasks: {}, attempts: 1, seed: {seed} }}\n",
-            list(with_reference)
-        ));
+        stages.push(attempt(REFERENCE_STAGE, "oracle", Some(with_reference)));
     }
-    text
+    yaml(&map(vec![
+        ("schema", value("splinter.recipe/v2")),
+        ("name", value("tasks-validate")),
+        (
+            "inputs",
+            map(vec![(
+                "tasks",
+                map(vec![("kind", value("files")), ("path", value(collection))]),
+            )]),
+        ),
+        ("stages", serde_yaml::Value::Sequence(stages)),
+    ]))
 }
 
 /// The executed checks of each task of `tasks` (by id, whether it holds a

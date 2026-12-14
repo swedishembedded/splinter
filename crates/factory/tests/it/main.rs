@@ -93,6 +93,7 @@ mod study;
 mod task_authoring;
 mod task_checks;
 mod task_manifests;
+mod task_runs;
 mod task_validation;
 mod teacher_judge;
 mod template_runs;
