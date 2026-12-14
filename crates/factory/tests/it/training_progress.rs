@@ -191,3 +191,80 @@ fn a_training_stage_commits_its_progress_and_one_that_died_is_read_from_its_work
     assert!(progress_of(dir.path(), "sft").unwrap().points.is_empty());
     assert!(progress_of(dir.path(), "../elsewhere").is_err());
 }
+
+#[test]
+fn a_cursor_reads_what_was_appended_since_it_last_read_and_holds_a_line_being_written() {
+    use splinter_factory::observe::progress::ProgressCursor;
+    let dir = tempfile::tempdir().unwrap();
+    let log = dir.path().join(PROGRESS_FILE);
+    let [stage, first, second] = <[Value; 3]>::try_from(frames()).unwrap();
+    std::fs::write(&log, format!("{stage}\n{first}\n")).unwrap();
+    let mut cursor = ProgressCursor::default();
+    let read = cursor.read_new(&log).unwrap();
+    assert!(!read.restarted);
+    assert_eq!(read.points.len(), 1);
+    assert_eq!(read.points[0].step, 1);
+
+    // Half a line: the writer has not finished it, so it is not a frame yet.
+    let line = second.to_string();
+    let (head, tail) = line.split_at(line.len() / 2);
+    std::fs::write(&log, format!("{stage}\n{first}\n{head}")).unwrap();
+    assert!(cursor.read_new(&log).unwrap().points.is_empty());
+    assert_eq!((cursor.frames(), cursor.unreadable()), (2, 0));
+    std::fs::write(&log, format!("{stage}\n{first}\n{head}{tail}\n")).unwrap();
+    let read = cursor.read_new(&log).unwrap();
+    assert_eq!(read.points.len(), 1);
+    assert_eq!((read.points[0].step, read.points[0].loss), (2, None));
+
+    // A file replaced by a shorter one is read again from its start.
+    std::fs::write(&log, format!("{first}\n")).unwrap();
+    let read = cursor.read_new(&log).unwrap();
+    assert!(read.restarted);
+    assert_eq!(read.points.len(), 1);
+    assert_eq!(read.points[0].segment, 0);
+
+    // Read whole, a torn last line is counted, never guessed at.
+    std::fs::write(&log, format!("{first}\n{head}")).unwrap();
+    let whole = read_progress(&log).unwrap();
+    assert_eq!(
+        (whole.frames, whole.unreadable, whole.points.len()),
+        (2, 1, 1)
+    );
+}
+
+#[test]
+fn a_committed_training_stage_names_its_evaluated_checkpoints_and_the_one_selected() {
+    use splinter_factory::observe::progress::checkpoints_of;
+    let repo = Repo::new();
+    decisive(&repo);
+    let resolved = resolved(&repo, RECIPE);
+    let backend = FakeBackend {
+        candidate: Some(Outcome::Pass),
+        ..FakeBackend::with(Outcome::Fail)
+    };
+    backend.script("train/001-first", &[Outcome::Pass, Outcome::Pass]);
+    let dir = tempfile::tempdir().unwrap();
+    let trainer = FakeTrainer {
+        progress: frames(),
+        curve: Some(json!({
+            "points": [
+                {"step": 1, "train_loss": 2.5, "monitor_loss": 2.0},
+                {"step": 2, "train_loss": 1.5, "monitor_loss": 2.25}
+            ],
+            "selected_step": 1, "steps_completed": 2, "stopped_early": false
+        })),
+        ..FakeTrainer::default()
+    };
+    run(&resolved, dir.path(), &backend, &trainer).unwrap();
+    let marks = checkpoints_of(dir.path(), "lora-r8").unwrap().unwrap();
+    assert_eq!(marks.selected_step, Some(1));
+    let evaluated: Vec<(u64, Option<f64>)> = marks
+        .evaluated
+        .iter()
+        .map(|c| (c.step, c.monitor_loss))
+        .collect();
+    assert_eq!(evaluated, [(1, Some(2.0)), (2, Some(2.25))]);
+    // A stage that trained nothing records none; one outside the run is refused.
+    assert_eq!(checkpoints_of(dir.path(), "sft").unwrap(), None);
+    assert!(checkpoints_of(dir.path(), "../elsewhere").is_err());
+}
