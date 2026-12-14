@@ -81,8 +81,10 @@ pub fn target_via(sven: &Path, attempt: &LiveAttempt) -> Result<LiveTarget, Live
     if attempt.finished {
         return Err(Gone::Ended.into());
     }
-    match (&attempt.session_id, &attempt.socket) {
-        (Some(session_id), Some(socket)) => Ok(LiveTarget {
+    // A worker that found the host cannot follow the session it recorded
+    // says why; that is no live view, whatever the socket answers.
+    match (&attempt.session_id, &attempt.socket, &attempt.unavailable) {
+        (Some(session_id), Some(socket), None) => Ok(LiveTarget {
             sven: sven.to_path_buf(),
             socket: socket.clone(),
             session_id: session_id.clone(),
@@ -225,4 +227,39 @@ pub fn attach(
     attempt: &LiveAttempt,
 ) -> Result<std::process::ExitStatus, LiveError> {
     live::attach(&target(config, attempt)?)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use splinter_core::factory::execution::SlotKey;
+
+    /// An attempt whose worker recorded its session and socket and then
+    /// found the host cannot connect (the agent runs as another user).
+    fn refused_attempt() -> LiveAttempt {
+        LiveAttempt {
+            slot: SlotKey::new("attempts", "a", 0),
+            attempt: 0,
+            trial: PathBuf::from("trial"),
+            started_at: None,
+            identity: LiveIdentity::default(),
+            session_id: Some("s-1".to_owned()),
+            socket: Some(PathBuf::from("/nonexistent/control.sock")),
+            unavailable: Some("the agent's socket refuses the worker's user".to_owned()),
+            finished: false,
+        }
+    }
+
+    #[test]
+    fn an_attempt_the_worker_found_unreachable_is_without_a_live_view_never_gone() {
+        let attempt = refused_attempt();
+        let why = target_via(Path::new("sven"), &attempt)
+            .unwrap_err()
+            .to_string();
+        assert!(why.contains("refuses the worker's user"), "{why}");
+        assert!(
+            matches!(status_via(Path::new("sven"), &attempt), LiveStatus::Unavailable(why)
+                if why.contains("refuses the worker's user"))
+        );
+    }
 }

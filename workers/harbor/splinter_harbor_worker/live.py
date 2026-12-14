@@ -138,12 +138,15 @@ def finish_trace(logs_dir: Path, session_id: str, trace_name: str = "trajectory.
 
 
 async def _hello(socket: Path) -> dict:
-    """The first line the socket sends."""
+    """The first line the socket sends. An agent that serves another user than the connecting one closes the connection
+    without a word (Sven's same-user check), which is a refusal, as the operating system's is."""
     reader, writer = await asyncio.open_unix_connection(str(socket))
     try:
         line = await asyncio.wait_for(reader.readline(), _HELLO_TIMEOUT_SEC)
     finally:
         writer.close()
+    if not line:
+        raise PermissionError(f"{socket} closed the connection without a word")
     return json.loads(line)
 
 

@@ -99,6 +99,14 @@ that does not answer is said), and the overview counts the running attempts
 (live, gone and without a live view, each with why) and opens the Attempts
 view. Verified with a stand-in sven and control socket (sdk endpoint tests, app
 specs); not with a controller on a second machine.
+An agent running as another container user than the worker, whose socket the
+host cannot connect to (a connection closed without a word, or refused by the
+system), is recorded `unavailable` with the reason and the session id kept,
+shown as no live view and never as gone or a failure; verified on the
+decision itself in the worker's suite (`test_live_user.py`) against a socket
+that behaves so, and in the SDK on a recorded attempt; by hand with real
+sven run as another user (its socket is `0600` to that user, a root host
+connects and is closed on without a word).
 
 ## Not started (outside this release)
 
@@ -122,8 +130,8 @@ In order; each is usable on its own and ends in its acceptance.
   `attempt.collect` on the worker, corrected through `splinter attempts`, the
   correction found by `query trial` on the committed stage) automated, which
   the test kit cannot do offline (the worker builds the task's image from a
-  registry); a docker sandbox's socket checked under a container user other
-  than the worker's.
+  registry); the docker case itself (the real sandbox with an image that sets
+  another user) not run here, as no daemon is.
 - **IL-3 Trajectory refinement.** A project-wide Trajectories view; stable
   message identifiers; message dispositions (supervise, context only,
   omit) as append-only annotations; derived trajectories by content
