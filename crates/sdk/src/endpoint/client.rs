@@ -30,7 +30,9 @@ pub const MAX_ANSWER_BYTES: u64 = 64 * 1024 * 1024;
 /// How long connecting, sending and each read may take.
 const TIMEOUT: Duration = Duration::from_secs(30);
 
-/// A reader of one endpoint.
+/// A reader of one endpoint. Two readers are equal when they reach the same
+/// address with the same token the same way: a restarted endpoint has a new
+/// token, so a reader of it is never mistaken for one of the endpoint before.
 #[derive(Clone, Debug)]
 pub struct Client {
     reach: String,
@@ -201,6 +203,16 @@ impl Client {
         })
     }
 }
+
+impl PartialEq for Client {
+    fn eq(&self, other: &Self) -> bool {
+        self.reach == other.reach
+            && self.token == other.token
+            && self.authority.is_some() == other.authority.is_some()
+    }
+}
+
+impl Eq for Client {}
 
 /// A connection's byte stream, plain or TLS.
 trait ReadWrite: Read + Write {}

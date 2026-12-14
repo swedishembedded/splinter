@@ -166,8 +166,10 @@ pub struct RunDirectories {
     /// runs on another host and serves a status endpoint is read through
     /// it; empty, no run's database is ever read.
     host: String,
-    /// The runs read through their endpoints, by identity.
-    remote: Mutex<BTreeMap<RunId, Arc<EndpointRun>>>,
+    /// The runs read through their endpoints, by identity, with the reader
+    /// each was made with: a restarted controller serves with a new token
+    /// (and maybe at the same address), so it is read anew.
+    remote: Mutex<BTreeMap<RunId, (Client, Arc<EndpointRun>)>>,
 }
 
 /// The length and modification time of a run's event trail.
@@ -214,10 +216,10 @@ impl RunDirectories {
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner);
         match held.get(id) {
-            Some(known) if known.reach() == client.reach() => Some(Arc::clone(known)),
+            Some((known, run)) if *known == client => Some(Arc::clone(run)),
             _ => {
-                let fresh = Arc::new(EndpointRun::new(id.clone(), client));
-                held.insert(id.clone(), Arc::clone(&fresh));
+                let fresh = Arc::new(EndpointRun::new(id.clone(), client.clone()));
+                held.insert(id.clone(), (client, Arc::clone(&fresh)));
                 Some(fresh)
             }
         }
@@ -412,9 +414,12 @@ impl ProjectSource for RunDirectories {
         Ok(self
             .listed()?
             .into_iter()
-            .map(|(id, dir)| match self.endpoint(&id, &dir) {
-                Some(remote) => remote.summary(),
-                None => self.summary(id, &dir),
+            .map(|(id, dir)| {
+                match self.endpoint(&id, &dir).map(|remote| remote.summary()) {
+                    Some(Ok(summary)) => summary,
+                    // Nothing answers there: the run's files are read.
+                    Some(Err(_)) | None => self.summary(id, &dir),
+                }
             })
             .collect())
     }

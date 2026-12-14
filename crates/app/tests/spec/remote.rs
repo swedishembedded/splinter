@@ -213,3 +213,61 @@ fn a_conversation_read_through_an_endpoint_looks_its_trial_up_once() {
         "{asked:?}"
     );
 }
+
+#[test]
+fn a_run_whose_endpoint_stopped_answering_is_listed_from_its_files() {
+    use splinter_app::model::ReadSource;
+    use splinter_app::value::Reading;
+
+    let dir = tempfile::tempdir().unwrap();
+    let project = demo::build(dir.path()).unwrap();
+    let run = project.root.join(demo::RUN);
+    let id = splinter_app::model::RunId(demo::RUN.to_owned());
+    let source = RunDirectories::discover(&project.root).on_host("reader-host");
+    let listed = |source: &RunDirectories| {
+        source
+            .runs()
+            .unwrap()
+            .into_iter()
+            .find(|r| r.id == id)
+            .unwrap()
+    };
+
+    // A controller killed while it served leaves its record saying so.
+    let served = serve_run(&run, "controller-host", None, Some(Bind::loopback()))
+        .unwrap()
+        .expect("asked, so served");
+    let left = std::fs::read(run.join(ENDPOINT_FILE)).unwrap();
+    let address = served.serving().unwrap().address;
+    assert!(matches!(
+        listed(&source).source,
+        Reading::Measured(ReadSource::Endpoint(_))
+    ));
+    drop(served);
+    std::fs::write(run.join(ENDPOINT_FILE), &left).unwrap();
+    let summary = listed(&source);
+    assert_eq!(summary.source, Reading::Measured(ReadSource::Files));
+    assert_eq!(
+        summary.stages.completed, summary.stages.total,
+        "{summary:?}"
+    );
+
+    // Its next controller serves at the same address with a new token: the
+    // reader follows it there.
+    let again = serve_run(
+        &run,
+        "controller-host",
+        None,
+        Some(Bind {
+            address,
+            allow_plaintext: false,
+        }),
+    )
+    .unwrap()
+    .expect("asked, so served");
+    assert_eq!(again.serving().unwrap().address, address);
+    assert_eq!(
+        listed(&source).source,
+        Reading::Measured(ReadSource::Endpoint(address.to_string()))
+    );
+}

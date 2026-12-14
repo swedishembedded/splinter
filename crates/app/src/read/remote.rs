@@ -129,41 +129,34 @@ impl EndpointRun {
     }
 
     /// The run's summary.
-    pub fn summary(&self) -> RunSummary {
-        match self.client.get::<QueryRun>("/v1/run", &[]) {
-            Ok(run) => {
-                let counts = StageCounts {
-                    total: to_usize(run.stages.total),
-                    completed: to_usize(run.stages.completed),
-                    running: to_usize(run.stages.running),
-                    failed: to_usize(run.stages.failed),
-                    waiting: to_usize(run.stages.pending),
-                };
-                let progress = if counts.failed > 0 {
-                    RunProgress::Failed
-                } else if run.finished {
-                    RunProgress::Finished
-                } else {
-                    RunProgress::Unfinished
-                };
-                RunSummary {
-                    id: self.id.clone(),
-                    recipe: run
-                        .recipe
-                        .map_or(Reading::Unmeasured, |r| Reading::Measured(clean_line(&r))),
-                    progress,
-                    stages: counts,
-                    source: Reading::Measured(ReadSource::Endpoint(clean_line(self.reach()))),
-                }
-            }
-            Err(e) => RunSummary {
-                id: self.id.clone(),
-                recipe: Reading::Unmeasured,
-                progress: RunProgress::Unknown(clean_line(&e)),
-                stages: StageCounts::default(),
-                source: Reading::Unknown(clean_line(&e)),
-            },
-        }
+    ///
+    /// # Errors
+    /// The endpoint does not answer.
+    pub fn summary(&self) -> Result<RunSummary, String> {
+        let run = self.client.get::<QueryRun>("/v1/run", &[])?;
+        let counts = StageCounts {
+            total: to_usize(run.stages.total),
+            completed: to_usize(run.stages.completed),
+            running: to_usize(run.stages.running),
+            failed: to_usize(run.stages.failed),
+            waiting: to_usize(run.stages.pending),
+        };
+        let progress = if counts.failed > 0 {
+            RunProgress::Failed
+        } else if run.finished {
+            RunProgress::Finished
+        } else {
+            RunProgress::Unfinished
+        };
+        Ok(RunSummary {
+            id: self.id.clone(),
+            recipe: run
+                .recipe
+                .map_or(Reading::Unmeasured, |r| Reading::Measured(clean_line(&r))),
+            progress,
+            stages: counts,
+            source: Reading::Measured(ReadSource::Endpoint(clean_line(self.reach()))),
+        })
     }
 }
 
