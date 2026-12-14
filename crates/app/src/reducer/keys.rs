@@ -11,10 +11,11 @@ use splinter_sdk::review::Decision;
 use super::{commands, control, form, menu, normal, NOTICE_FOR};
 use crate::bindings::{resolve, Cmd, Resolution};
 use crate::command::{self, Command};
-use crate::control::{saved, Request, ViewToSave};
+use crate::control::{saved, CorrectionAsk, Request, ViewToSave};
 use crate::filter;
-use crate::ids::Pane;
+use crate::ids::{Pane, RowId};
 use crate::input::{Key, KeyCode};
+use crate::model::RunId;
 use crate::project;
 use crate::state::{Mode, State};
 use crate::{Effect, Model};
@@ -226,6 +227,25 @@ fn execute(state: &mut State, model: &Model, c: Command, now: Instant, effects: 
         Command::Saved(None) => effects.push(Effect::Control(Request::ListViews)),
         Command::Saved(Some(name)) => effects.push(Effect::Control(Request::RunView { name })),
         Command::Campaign(read) => effects.push(Effect::Control(Request::Campaign(read))),
+        Command::Correct {
+            teacher,
+            instruction,
+            output_schema,
+        } => correct(
+            state,
+            model,
+            CorrectionAsk {
+                run: RunId(String::new()),
+                stage: String::new(),
+                trials: Vec::new(),
+                teacher,
+                instruction,
+                output_schema,
+                out: String::new(),
+            },
+            now,
+            effects,
+        ),
     }
 }
 
@@ -255,4 +275,52 @@ fn save_view(state: &mut State, name: String, now: Instant, effects: &mut Vec<Ef
         filter,
         sort: saved::sort(trials.sort.map(|s| (s.column, s.descending))),
     }))));
+}
+
+/// Asks for the marked trials of the stage in focus (else the selected
+/// trial) to be corrected in a fork of their run, as `ask` (its teacher,
+/// instruction and schema) says.
+fn correct(
+    state: &mut State,
+    model: &Model,
+    mut ask: CorrectionAsk,
+    now: Instant,
+    effects: &mut Vec<Effect>,
+) {
+    if state.read_only {
+        state.notify(
+            "read-only session; `splinter derive corrections` corrects trials",
+            true,
+            now + NOTICE_FOR,
+        );
+        return;
+    }
+    let (Some(run), Some(stage)) = (state.location.run.clone(), state.location.stage.clone())
+    else {
+        state.notify(
+            "choose an attempt stage's trials to correct",
+            true,
+            now + NOTICE_FOR,
+        );
+        return;
+    };
+    let mut trials: Vec<_> = state
+        .marked_trials
+        .iter()
+        .filter(|t| t.run == run && t.stage == stage)
+        .cloned()
+        .collect();
+    if let (true, Some(RowId::Trial(key))) = (trials.is_empty(), state.pane(Pane::Trials).selected)
+    {
+        trials.push(key);
+    }
+    if trials.is_empty() {
+        state.notify("mark the trials to correct with c", true, now + NOTICE_FOR);
+        return;
+    }
+    ask.out = control::free_name(model, &format!("{}-corrected", run.0));
+    ask.run = run;
+    ask.stage = stage;
+    ask.trials = trials;
+    effects.push(Effect::Control(Request::Correct(Box::new(ask))));
 }

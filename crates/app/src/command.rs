@@ -33,12 +33,22 @@ pub enum Command {
     Save(String),
     /// List the project's saved views, or run the one named.
     Saved(Option<String>),
+    /// Correct the marked trials (else the selected one): the teacher role,
+    /// the locating instruction and the fork point's schema.
+    Correct {
+        /// The teacher role.
+        teacher: String,
+        /// The instruction file.
+        instruction: String,
+        /// The schema file.
+        output_schema: String,
+    },
     /// Read what a loop, a study or a probe left behind.
     Campaign(crate::control::CampaignRead),
 }
 
 /// What every command is called, for the error that lists them.
-const NAMES: &str = "q, quit, help, new, view NAME, a view's name, sort COLUMN [asc|desc], filter [EXPR], search TEXT, save NAME, saved [NAME], loop DIR, study STUDY DIR, probe RUN, back, forward, raw, axis";
+const NAMES: &str = "q, quit, help, new, view NAME, a view's name, sort COLUMN [asc|desc], filter [EXPR], search TEXT, save NAME, saved [NAME], loop DIR, study STUDY DIR, probe RUN, correct TEACHER INSTRUCTION SCHEMA, back, forward, raw, axis";
 
 /// `line` (without the `:`) as a command.
 ///
@@ -89,6 +99,21 @@ pub fn parse(line: &str) -> Result<Command, String> {
         "probe" if !rest.is_empty() => Command::Campaign(CampaignRead::Probe {
             run: rest.to_owned(),
         }),
+        "correct" => {
+            let words: Vec<&str> = rest.split_whitespace().collect();
+            match words.as_slice() {
+                [teacher, instruction, schema] => Command::Correct {
+                    teacher: (*teacher).to_owned(),
+                    instruction: (*instruction).to_owned(),
+                    output_schema: (*schema).to_owned(),
+                },
+                _ => return Err(
+                    "correct needs the teacher role, the instruction and the fork point's schema: \
+                         :correct ROLE INSTRUCTION SCHEMA"
+                        .into(),
+                ),
+            }
+        }
         "study" => {
             let mut words = rest.split_whitespace();
             match (words.next(), words.next(), words.next()) {

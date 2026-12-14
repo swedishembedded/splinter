@@ -314,7 +314,7 @@ pub const BINDINGS: &[Binding] = &[
         &[Key::ch('c')],
         Cmd::Mark,
         "Act",
-        "Runs: mark or unmark the run for a comparison",
+        "Mark or unmark the run (to compare) or the trial (to correct)",
     ),
     b(
         &[Key::ch('C')],

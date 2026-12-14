@@ -313,7 +313,10 @@ attempt (the one `continue_from` continues); the derived run's
 (`crates/factory/tests/it/interventions.rs`). The failures stage names the
 chosen trials' tasks (`attempts.failures`' `tasks`, absent by default so a
 recipe without it keeps its identity), so the locating teacher runs over the
-chosen trials alone (the same test counts its calls).
+chosen trials alone (the same test counts its calls). The workbench marks
+trials (`c`) and asks for their correction (`:correct ROLE INSTRUCTION
+SCHEMA`), the derived run handed to `project::detach` as a run is
+(`crates/app/tests/spec/corrections.rs`).
 
 Built: **TW-10 trial exclusion through the review file.** The review
 format (`splinter.review/v1`, its writer and readers) is
@@ -519,5 +522,3 @@ In order; each is usable on its own.
   above). Acceptance: from a release, reach the dataset record, the trace
   step, the tool call and the grade it came from (a stored release lists
   its lineage, which names no factory record yet).
-- **TW-10 Workbench operations (rest).** Corrections of chosen trials
-  (`derive::corrections`) as a workbench action.

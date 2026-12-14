@@ -105,15 +105,11 @@ pub(super) fn run(
         }
         Cmd::Menu => menu::open(state, model, now),
         Cmd::NewRun => control::open_form(state, model, Purpose::New, now, effects),
-        Cmd::Mark => {
-            if let (Pane::Runs, Some(RowId::Run(run))) =
-                (state.focus, state.pane(Pane::Runs).selected)
-            {
-                if !state.marked.remove(&run) {
-                    state.marked.insert(run);
-                }
-            }
-        }
+        Cmd::Mark => match (state.focus, state.pane(state.focus).selected) {
+            (Pane::Runs, Some(RowId::Run(run))) => toggle(&mut state.marked, run),
+            (Pane::Trials, Some(RowId::Trial(trial))) => toggle(&mut state.marked_trials, trial),
+            _ => {}
+        },
         Cmd::Compare => {
             if state.marked.len() < 2 {
                 state.notify(
@@ -688,5 +684,12 @@ pub(super) fn find(
             ps.selected = Some(rows[i].clone());
         }
         None => state.notify(format!("no match for `{text}`"), false, now + NOTICE_FOR),
+    }
+}
+
+/// Puts `item` in `set`, or takes it out when it was there.
+fn toggle<T: Ord>(set: &mut std::collections::BTreeSet<T>, item: T) {
+    if !set.remove(&item) {
+        set.insert(item);
     }
 }

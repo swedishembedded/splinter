@@ -36,6 +36,9 @@ What is versioned: the `splinter` command line and its machine configuration fil
 ### Added (releases listed with their lineage)
 - `splinter release list --lineage [--depth N]` (and `splinter_sdk::lineage::releases`) lists every release of the state root with its lineage walked up, as `splinter lineage ID --up` walks it: the candidate, dataset, training and sources it came from.
 
+### Added (failed trials corrected from the workbench)
+- `c` marks trials in the workbench and `:correct ROLE INSTRUCTION SCHEMA` corrects them as `splinter derive corrections` does: a fork of their run continues each from where the teacher role locates its mistake, carried out as a detached job.
+
 ### Added (loops, studies and probes in the workbench)
 - `:loop DIR`, `:study STUDY DIR` and `:probe RUN` show in the workbench what a loop, a study and a probe left behind (`splinter_sdk::query::campaign`).
 

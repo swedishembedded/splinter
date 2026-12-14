@@ -20,6 +20,7 @@
 
 pub mod campaign;
 pub mod compare;
+mod derived;
 pub mod saved;
 mod sdk;
 
@@ -128,6 +129,9 @@ pub enum Request {
     Retry,
     /// Trials saved as one of the project's views.
     SaveView(Box<ViewToSave>),
+    /// Chosen trials corrected in a fork of their run, carried out as a
+    /// detached job (`splinter derive corrections`).
+    Correct(Box<CorrectionAsk>),
     /// What a loop, a study or a probe left behind; it changes nothing.
     Campaign(CampaignRead),
     /// The project's saved views; it changes nothing.
@@ -187,6 +191,9 @@ impl Request {
             Request::SaveView(view) => format!("saving the view {}", view.name),
             Request::ListViews => "listing the saved views".into(),
             Request::Campaign(read) => format!("reading {}", read.what()),
+            Request::Correct(ask) => {
+                format!("correcting {} trials of {}", ask.trials.len(), ask.run.0)
+            }
             Request::RunView { name } => format!("running the view {name}"),
         }
     }
@@ -206,6 +213,28 @@ pub struct ViewToSave {
     pub filter: Option<String>,
     /// The sort columns, `-` first for descending.
     pub sort: Vec<String>,
+}
+
+/// Trials of one attempt stage to correct: the teacher role locates where
+/// each went wrong (an instruction and the JSON Schema of a fork point,
+/// both files of the project), and a fork of the run continues each from
+/// there.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct CorrectionAsk {
+    /// The run.
+    pub run: RunId,
+    /// The attempt stage.
+    pub stage: String,
+    /// The trials, each its task's last failed attempt.
+    pub trials: Vec<TrialKey>,
+    /// The model role that locates the mistakes.
+    pub teacher: String,
+    /// The locating instruction.
+    pub instruction: String,
+    /// The JSON Schema of a fork point.
+    pub output_schema: String,
+    /// The derived run's directory, relative to the project.
+    pub out: String,
 }
 
 /// A campaign's record to read, by its paths in the project.

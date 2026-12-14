@@ -228,7 +228,15 @@ pub(super) fn trials(
         columns: TRIAL_COLUMNS,
         rows: &rows,
         id: &|t: &&TrialRow| RowId::Trial(t.key.clone()),
-        cell: &|t: &&TrialRow, c, _| cells::trial_cell(t, c),
+        cell: &|t: &&TrialRow, c, _| {
+            let cell = cells::trial_cell(t, c);
+            // A trial marked for a derivation says so before its task.
+            if c == "task" && state.marked_trials.contains(&t.key) {
+                Cell::new(format!("+ {}", cell.text), Tone::Accent)
+            } else {
+                cell
+            }
+        },
         empty,
     };
     let title = title(format!("Trials of {stage}"), rows.len(), slot, &ps);

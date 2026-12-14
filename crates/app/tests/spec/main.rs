@@ -16,6 +16,7 @@ mod campaign;
 mod compare;
 mod control;
 mod conversation;
+mod corrections;
 mod cross_host;
 mod datasets;
 mod editor;

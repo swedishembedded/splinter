@@ -351,20 +351,7 @@ impl SdkControl {
     /// the project's review file leaves it out.
     fn exclude(&self, trial: &TrialKey, reason: &str) -> Result<Outcome, String> {
         let dir = self.dir(&trial.run);
-        // The slot as the run names it holds the pass, which the key does
-        // not: the trial is found among its task's.
-        let filter: query::TrialFilter = format!("task={}", trial.task)
-            .parse()
-            .map_err(|e: query::FilterError| e.to_string())?;
-        let page = query::Page::new(0, query::MAX_PAGE_SIZE).map_err(|e| e.to_string())?;
-        let slot = query::trials(&dir, &trial.stage, page, &filter)
-            .map_err(|e| e.to_string())?
-            .items
-            .into_iter()
-            .map(|t| t.trial)
-            .find(|t| t.slot.slot == trial.slot && t.attempt == trial.attempt)
-            .map(|t| t.slot.to_string())
-            .ok_or_else(|| format!("no trial {} in {}", trial.label(), trial.stage))?;
+        let slot = super::derived::slot_of(&dir, trial)?;
         let excluded = derive::exclude(
             self.root(),
             &dir,
@@ -502,6 +489,24 @@ impl SdkControl {
                 ))
             }
             Request::Campaign(read) => self.campaign(read)?,
+            Request::Correct(ask) => {
+                let controller = self.controller()?;
+                let out = self.inside(&ask.out)?;
+                let seed = splinter_sdk::model::seed::draw().value();
+                let detached = super::derived::correct(
+                    &self.splinter,
+                    controller,
+                    &self.dir(&ask.run),
+                    &out,
+                    ask,
+                    seed,
+                )?;
+                self.launched(
+                    &detached,
+                    &[("the continuations' seed".to_owned(), seed)],
+                    None,
+                )
+            }
             Request::ListViews => Outcome::Report {
                 title: format!("the views of {}", views::VIEWS_DIR),
                 lines: super::saved::listing(&views::list(self.root()).map_err(|e| e.to_string())?),

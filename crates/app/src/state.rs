@@ -239,6 +239,8 @@ pub struct State {
     pub clipboard: String,
     /// The runs marked for a comparison.
     pub marked: BTreeSet<RunId>,
+    /// The trials marked for a derivation.
+    pub marked_trials: BTreeSet<TrialKey>,
 }
 
 impl State {
@@ -266,6 +268,7 @@ impl State {
             dirty: true,
             clipboard: String::new(),
             marked: BTreeSet::new(),
+            marked_trials: BTreeSet::new(),
         }
     }
 
