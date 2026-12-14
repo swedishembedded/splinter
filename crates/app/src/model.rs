@@ -42,8 +42,9 @@ pub use datasets::{
     TrialRecords,
 };
 pub use project::{
-    Arm, EvaluationRow, Evidence, Finding, JobRow, ModelKind, ModelRow, Observation, Overview,
-    RunStatus, RunningStage, Severity, Share, StageProgress, TrainedLink, Verdict,
+    Arm, CandidateDetail, EvaluationRow, Evidence, Finding, JobRow, Judgement, ModelKind, ModelRow,
+    Observation, Overview, Parent, ReleaseDecision, Requirement, RunStatus, RunningStage, Severity,
+    Share, StageProgress, TrainedLink, TrainingConfiguration, Verdict,
 };
 pub use refinement::{
     disposition_word, marking_word, Disposition, HistoryLine, Marking, MessageId, ProjectedMessage,

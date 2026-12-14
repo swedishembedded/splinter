@@ -64,35 +64,50 @@ pub(super) fn menu(state: &State, model: &Model) -> Option<Menu> {
         disabled: why,
     };
     let stored = matches!(&named, Ok(n) if !n.contains('#'));
+    let candidate = project::observation(state, model)
+        .and_then(|o| o.models.iter().find(|m| m.stage == stage))
+        .filter(|m| m.kind == ModelKind::Candidate);
+    let mut items = vec![item("Show what trained it", MenuAction::Open, None)];
+    if let Some(m) = candidate {
+        let trained_on = m
+            .candidate
+            .as_ref()
+            .and_then(|c| c.datasets.first())
+            .is_some();
+        items.push(item(
+            "Show the dataset it trained on",
+            MenuAction::ShowDataset,
+            (!trained_on).then(|| "its training recorded no dataset".to_owned()),
+        ));
+    }
+    items.extend([
+        item(
+            "Export its adapter, served by brain alone (:release-export DIR)",
+            MenuAction::ReleaseExport,
+            why.clone(),
+        ),
+        item(
+            "Merge it into its base through brain (:release-merge DIR)",
+            MenuAction::ReleaseMerge,
+            why.clone(),
+        ),
+        item(
+            "Publish it to a model repository, private (:publish REPO)",
+            MenuAction::ReleasePublish,
+            why.clone(),
+        ),
+        item(
+            "Roll an alias back to it (:rollback ALIAS)",
+            MenuAction::ReleaseRollback,
+            why.or_else(|| {
+                (!stored)
+                    .then(|| "an alias of the release store moves; a run's release has none".into())
+            }),
+        ),
+    ]);
     Some(Menu {
         title: format!("model {stage}"),
-        items: vec![
-            item("Show what trained it", MenuAction::Open, None),
-            item(
-                "Export its adapter, served by brain alone (:release-export DIR)",
-                MenuAction::ReleaseExport,
-                why.clone(),
-            ),
-            item(
-                "Merge it into its base through brain (:release-merge DIR)",
-                MenuAction::ReleaseMerge,
-                why.clone(),
-            ),
-            item(
-                "Publish it to a model repository, private (:publish REPO)",
-                MenuAction::ReleasePublish,
-                why.clone(),
-            ),
-            item(
-                "Roll an alias back to it (:rollback ALIAS)",
-                MenuAction::ReleaseRollback,
-                why.or_else(|| {
-                    (!stored).then(|| {
-                        "an alias of the release store moves; a run's release has none".into()
-                    })
-                }),
-            ),
-        ],
+        items,
         selected: 0,
     })
 }

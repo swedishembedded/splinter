@@ -29,6 +29,8 @@ use splinter_app::read::{ProjectSource, RefinementSource, RunDirectories};
 use splinter_app::{Event, Model, Update};
 use splinter_tui::{glyphs, render, HitMap};
 
+#[path = "render/candidates.rs"]
+mod candidates;
 #[path = "render/curation.rs"]
 mod curation;
 #[path = "render/snapshots.rs"]
@@ -695,7 +697,7 @@ const GUIDE_SCREENS: [(&str, &[Key]); 9] = [
     ("trajectories", &[Key::ch('y')]),
     ("refinement", REFINED),
     ("projected", PROJECTED),
-    ("models", &[Key::ch('G'), Key::ch('7'), Key::ch('j')]),
+    ("models", &[Key::ch('G'), Key::ch('7')]),
     ("datasets", &[Key::ch('G'), Key::ch('9')]),
     ("snapshots", &[Key::ch('G'), Key::ch('9'), Key::ch('j')]),
     ("curation", &[Key::ch('u'), Key::ch('l')]),

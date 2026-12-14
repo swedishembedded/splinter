@@ -719,6 +719,7 @@ impl RunDirectories {
                 summary: format!("cannot be read: {why}"),
                 lineage: Vec::new(),
                 trained: None,
+                candidate: None,
             }),
         }
         observed

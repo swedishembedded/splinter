@@ -18,7 +18,7 @@ use splinter_app::ids::{Pane, RowId};
 use splinter_app::model::Model;
 use splinter_app::project::cells::{self, Cell, Tone};
 use splinter_app::project::tables::{self, Spec};
-use splinter_app::project::{self, datasets, views};
+use splinter_app::project::{self, candidates, datasets, views};
 use splinter_app::state::State;
 use splinter_app::value::Slot;
 
@@ -279,18 +279,18 @@ pub(super) fn models(
 }
 
 pub(super) fn lineage(frame: &mut Frame<'_>, state: &State, model: &Model, area: Area) {
-    let lines: Vec<Cell> = project::observation(state, model)
-        .and_then(|o| project::selected_in(state, Pane::Models, &views::MODELS, &o.models))
-        .map(|m| {
-            let mut out = vec![Cell::new(
-                format!("{}: {}", m.stage, m.summary),
-                Tone::Accent,
-            )];
-            out.extend(m.lineage.iter().map(|l| Cell::new(l.clone(), Tone::Plain)));
-            out
-        })
+    let observed = project::observation(state, model);
+    let chosen =
+        observed.and_then(|o| project::selected_in(state, Pane::Models, &views::MODELS, &o.models));
+    let lines = chosen
+        .zip(observed)
+        .map(|(m, o)| candidates::detail(m, &o.evaluations))
         .unwrap_or_default();
-    detail(frame, "Lineage", &lines, area);
+    let title = match chosen {
+        Some(m) if m.candidate.is_some() => "Candidate",
+        _ => "Lineage",
+    };
+    detail(frame, title, &lines, area);
 }
 
 pub(super) fn jobs(

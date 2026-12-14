@@ -367,8 +367,17 @@ In order; each is usable on its own and ends in its acceptance.
   `tui_journey` export journey on the demo). What remains: serving an
   exported factory-run adapter on brain in a test (the store's release is
   shown serving in `splinter-pipelines/methods/release`; a factory run on
-  the CPU toy base is not in the test kit); the Models view's candidate
-  detail (parent, training configuration) beyond the lineage it shows.
+  the CPU toy base is not in the test kit). The Models view's candidate
+  detail is built (`splinter_factory::observe`: a candidate's resolved
+  training configuration, its parent and each release's decision with the
+  capability requirements judged): the parent (the base, a candidate of
+  the run or a champion's adapter), the configuration with an unstated
+  setting absent, the datasets it trained on (`m` shows the dataset in the
+  Datasets view), its evaluations and its release decision
+  (`splinter-app` spec `candidates`, `splinter-factory/it/observe`,
+  `capability_acceptance`). A champion's adapter is named by its digest and
+  the run's own release when that made it the champion; a release of
+  another run or of the state root's store is not named.
 - **IL-8 Qualification.** The end-to-end procedure of the requirements,
   the fault tests they list, the research series, and the product
   measurements taken before the work as the reference; carried out with

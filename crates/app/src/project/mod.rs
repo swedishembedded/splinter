@@ -11,6 +11,7 @@
 //! reducer navigates over the same rows the renderer draws.
 
 pub mod attempts;
+pub mod candidates;
 pub mod capabilities;
 pub mod cells;
 pub mod conversation;

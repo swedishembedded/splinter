@@ -46,6 +46,7 @@ fn with_capabilities() -> Model {
         summary: "promoted lora".into(),
         lineage: Vec::new(),
         trained: None,
+        candidate: None,
     });
     model
         .observations

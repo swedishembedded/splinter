@@ -276,6 +276,112 @@ pub struct ModelRow {
     /// stage, the dataset and its product, as the release names them), or
     /// why that is not known; `None` for a candidate.
     pub trained: Option<Result<TrainedLink, String>>,
+    /// For a candidate a run trained, how it was trained and what decided
+    /// it; `None` for a release and for a candidate whose training was not
+    /// recorded.
+    pub candidate: Option<CandidateDetail>,
+}
+
+/// What a candidate's training started from.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Parent {
+    /// A fresh adapter on the base.
+    Base,
+    /// The adapter of another candidate of the run, continued.
+    Candidate(String),
+    /// The adapter of a champion, continued: its digest, shortened, and the
+    /// release stage of this run that made it the champion when its own
+    /// did.
+    Champion {
+        /// The adapter's digest, shortened.
+        adapter: String,
+        /// The run's release that made it the champion.
+        release: Option<String>,
+    },
+}
+
+/// A candidate's training configuration as its stage resolved it; a
+/// setting it neither stated nor resolved is absent.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct TrainingConfiguration {
+    /// The base model, as its reference resolved.
+    pub base: Option<String>,
+    /// The method (`lora`, `full`).
+    pub method: Option<String>,
+    /// The adapter's rank.
+    pub rank: Option<u64>,
+    /// The steps the trainer was given.
+    pub steps: Option<u64>,
+    /// The passes over the data the budget asked for.
+    pub epochs: Option<f64>,
+    /// The peak learning rate.
+    pub learning_rate: Option<f64>,
+    /// What the base is held in while it trains.
+    pub precision: Option<String>,
+    /// The longest training row, in tokens.
+    pub max_block: Option<u64>,
+    /// Records averaged into one optimiser step.
+    pub grad_accum: Option<u64>,
+    /// The training seed.
+    pub seed: Option<u64>,
+}
+
+/// Whether a capability requirement holds.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Requirement {
+    /// Every evaluation it reads meets it.
+    Met,
+    /// An evaluation it reads does not meet it.
+    Failed,
+    /// No evaluation measured it.
+    Unmeasured,
+}
+
+/// One requirement of a capability, judged on a candidate's evaluations.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Judgement {
+    /// The requirement, as its capability file spells it.
+    pub requirement: String,
+    /// The limit the capability states.
+    pub limit: f64,
+    /// Whether it holds.
+    pub state: Requirement,
+    /// The value that decided; absent when none was measured.
+    pub measured: Option<f64>,
+    /// The evaluation stage that measured it.
+    pub evaluation: Option<String>,
+    /// Why, in words.
+    pub why: String,
+}
+
+/// What a release decided about a candidate.
+#[derive(Clone, Debug, PartialEq)]
+pub struct ReleaseDecision {
+    /// The release stage.
+    pub release: String,
+    /// Whether it promoted this candidate.
+    pub promoted: bool,
+    /// Whether the candidate could be promoted at all.
+    pub eligible: Option<bool>,
+    /// The gate each purpose reached, by purpose.
+    pub gates: Vec<(String, String)>,
+    /// The capability whose requirements were judged, when one was named.
+    pub capability: Option<String>,
+    /// Its requirements, each judged on the candidate's evaluations.
+    pub requirements: Vec<Judgement>,
+}
+
+/// How a candidate was trained and what the run decided about it.
+#[derive(Clone, Debug, PartialEq)]
+pub struct CandidateDetail {
+    /// What it started from.
+    pub parent: Parent,
+    /// Its training configuration as resolved.
+    pub configuration: TrainingConfiguration,
+    /// The dataset stage it trained on, then the stages it replayed.
+    pub datasets: Vec<String>,
+    /// What its release decided about it, when a release read it.
+    pub decision: Option<ReleaseDecision>,
 }
 
 /// What trained a release's promoted candidate, as the release names it.

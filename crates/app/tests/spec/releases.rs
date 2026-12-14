@@ -34,6 +34,7 @@ fn row(kind: ModelKind, stage: &str) -> ModelRow {
         summary: String::new(),
         lineage: Vec::new(),
         trained: None,
+        candidate: None,
     }
 }
 

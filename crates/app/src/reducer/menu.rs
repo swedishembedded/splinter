@@ -308,6 +308,18 @@ pub(super) fn activate(
                 );
             }
         }
+        MenuAction::ShowDataset => {
+            let dataset = match state.pane(Pane::Models).selected {
+                Some(RowId::Model(stage)) => project::observation(state, model)
+                    .and_then(|o| o.models.iter().find(|m| m.stage == stage))
+                    .and_then(|m| m.candidate.as_ref())
+                    .and_then(|c| c.datasets.first().cloned()),
+                _ => None,
+            };
+            if let Some(dataset) = dataset {
+                super::datasets::show_dataset(state, dataset);
+            }
+        }
         MenuAction::SnapshotExport => {
             if let Some(RowId::Snapshot(id)) = state.pane(Pane::Datasets).selected {
                 let short: String = id

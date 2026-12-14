@@ -15,8 +15,9 @@
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
+use splinter_sdk::capabilities::RequirementState;
 use splinter_sdk::factory::observe::findings::{self, Evidence as FoundIn, Severity as Found};
-use splinter_sdk::factory::observe::{self, capability, RunObservation};
+use splinter_sdk::factory::observe::{self, capability, training, RunObservation};
 use splinter_sdk::project::{self as sdk_project, Project, ProjectStatus, Verdict as SdkVerdict};
 use splinter_sdk::query::{self, compute::Recorded};
 use splinter_sdk::store::jobs::JobRecord;
@@ -25,8 +26,9 @@ use splinter_sdk::vocabulary::job::JobSpec;
 use splinter_sdk::{attempts, capabilities, dataset_specs, lineage, trajectories, Splinter};
 
 use crate::model::{
-    Arm, CapabilityRow, EvaluationRow, Evidence, Finding, JobRow, ModelKind, ModelRow, Observation,
-    Refinement, RunId, Severity, Share, Stage, TrainedLink, Verdict,
+    Arm, CandidateDetail, CapabilityRow, EvaluationRow, Evidence, Finding, JobRow, Judgement,
+    ModelKind, ModelRow, Observation, Parent, Refinement, ReleaseDecision, Requirement, RunId,
+    Severity, Share, Stage, TrainedLink, TrainingConfiguration, Verdict,
 };
 use crate::sanitize::clean_line;
 
@@ -287,6 +289,7 @@ pub fn stored_release(
             .map(|n| format!("{}: {}", n.kind.as_str(), clean_line(&n.label)))
             .collect(),
         trained: Some(Err(STORED_NAMES_NO_RUN.to_owned())),
+        candidate: None,
     }
 }
 
@@ -480,6 +483,74 @@ fn evaluations(observed: &RunObservation, stages: &[Stage]) -> Vec<EvaluationRow
         .collect()
 }
 
+/// How `candidate` was trained and what `release` decided about it; absent
+/// when its training was not recorded.
+fn candidate_detail(
+    candidate: &observe::Candidate,
+    release: &observe::Release,
+) -> Option<CandidateDetail> {
+    let training = candidate.training.as_ref()?;
+    let c = &training.configuration;
+    let text = |v: &Option<String>| v.as_deref().map(clean_line);
+    let decided = release
+        .decisions
+        .iter()
+        .find(|d| d.candidate == candidate.stage);
+    Some(CandidateDetail {
+        parent: match &training.parent {
+            training::Parent::Base => Parent::Base,
+            training::Parent::Candidate(stage) => Parent::Candidate(clean_line(stage)),
+            training::Parent::Champion { adapter, release } => Parent::Champion {
+                adapter: short(&clean_line(adapter)),
+                release: release.as_deref().map(clean_line),
+            },
+        },
+        configuration: TrainingConfiguration {
+            base: text(&c.base),
+            method: text(&c.method),
+            rank: c.rank,
+            steps: training.steps,
+            epochs: training.epochs_asked,
+            learning_rate: c.learning_rate,
+            precision: text(&c.precision),
+            max_block: c.max_block,
+            grad_accum: c.grad_accum,
+            seed: c.seed,
+        },
+        datasets: std::iter::once(&training.dataset)
+            .chain(&training.replay)
+            .map(|d| clean_line(d))
+            .collect(),
+        decision: decided.map(|d| ReleaseDecision {
+            release: clean_line(&release.stage),
+            promoted: release.promoted.as_deref() == Some(candidate.stage.as_str()),
+            eligible: d.eligible,
+            gates: d
+                .gates
+                .iter()
+                .map(|(purpose, state)| (clean_line(purpose), clean_line(state)))
+                .collect(),
+            capability: d.capability.as_deref().map(clean_line),
+            requirements: d
+                .requirements
+                .iter()
+                .map(|r| Judgement {
+                    requirement: clean_line(&r.requirement),
+                    limit: r.limit,
+                    state: match r.state {
+                        RequirementState::Met => Requirement::Met,
+                        RequirementState::Failed => Requirement::Failed,
+                        RequirementState::Unmeasured => Requirement::Unmeasured,
+                    },
+                    measured: r.measured,
+                    evaluation: r.evaluation.as_deref().map(clean_line),
+                    why: clean_line(&r.why),
+                })
+                .collect(),
+        }),
+    })
+}
+
 fn models(observed: &RunObservation) -> Vec<ModelRow> {
     let mut out = Vec::new();
     for generation in &observed.generations {
@@ -547,6 +618,7 @@ fn models(observed: &RunObservation) -> Vec<ModelRow> {
                 }),
                 lineage,
                 trained: None,
+                candidate: candidate_detail(candidate, &generation.release),
             });
         }
         let release = &generation.release;
@@ -572,6 +644,7 @@ fn models(observed: &RunObservation) -> Vec<ModelRow> {
             summary: clean_line(&summary),
             lineage,
             trained: None,
+            candidate: None,
         });
     }
     out

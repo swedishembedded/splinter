@@ -56,7 +56,7 @@ listed disabled, with why and the command that performs it.
 | `4` | Events | the run's event trail, newest last |
 | `5` | Training | a training stage's curves: every numeric series brain sent (the loss first, then the learning rate and the rest), each with its last value, range, gaps and trend; the selected series plotted below |
 | `6` | Evaluations | the run's evaluations: candidate, purpose, decision, difference, the interval of the per-task difference and the paired wins and losses; below, both arms' pass rates with their intervals and the candidate's pass rate by task |
-| `7` | Models | the run's candidates (the step selected, the steps run, the passes over the data, the validation loss beside the base's) and releases (what was promoted and why), then the state root's stored releases (`stored`: when, from which candidate, under which aliases); below, the chain each came from: the training, the dataset and the attempt stages it drew records from, or for a stored release the lineage `splinter release list --lineage` walks |
+| `7` | Models | the run's candidates (the step selected, the steps run, the passes over the data, the validation loss beside the base's) and releases (what was promoted and why), then the state root's stored releases (`stored`: when, from which candidate, under which aliases); below, a candidate's parent, training configuration, datasets, evaluations and release decision [as below](#what-a-candidate-was-trained-with), or for a release the chain it came from: the training, the dataset and the attempt stages it drew records from, or for a stored release the lineage `splinter release list --lineage` walks |
 | `8` | Jobs | the state root's jobs (`splinter jobs list`): state, attempts, launcher, last change and command; below, the selected job's launch, exit and what happened |
 | `9` | Datasets | the run's datasets (objective, records, excluded) beside the project's dataset snapshots (name, digest, objective, records, when it was committed, how many attempt stages it learned from); below, the selected dataset's filtering waterfall, each exclusion reason unfolding into the trials it excluded, or the selected snapshot's provenance, and its records by page with the task, pass and supervised messages each came from |
 | `u` | Curation | the project's grading and curation policies (`policies/NAME.yaml`), each valid or with its problems and a curation policy's calibration; beside them the selected curation policy's review queue (needs a person, conflicting, unreviewed, needs replay, approved, rejected, the counts in its title); below, the selected proposal beside its trajectory, or the selected policy's problems, calibrations and released decision model |
@@ -203,16 +203,16 @@ view changes.
 │                                                                                                  │
 │                                                                                                  │
 └──────────────────────────────────────────────────────────────────────────────────────────────────┘
-┌ Lineage ─────────────────────────────────────────────────────────────────────────────────────────┐
-│release: promoted lora-r8                                                                         │
-│trained by lora-r8 on sft (product feec990ce852)                                                  │
-│lora-r8 (target): improved, difference +0.7500; gates retention missing, target improved, transfe~│
-│the champion in use is lora-r8                                                                    │
-│lora-r8 trained on sft                                                                            │
+┌ Candidate ───────────────────────────────────────────────────────────────────────────────────────┐
+│lora-r8: step 30 selected, 40 of 40 steps, 6.00 epochs at the selected step, validation loss 0.90~│
+│parent: the base, a fresh adapter (nothing continued)                                             │
+│training: lora on brain:Qwen/Qwen3-4B, rank 8, 40 steps, seed 1                                   │
+│trained on sft                                                                                    │
 │sft holds 5 training and 0 validation records for brain:Qwen/Qwen3-4B                             │
 │sft drew 4 records from local (the target's own: brain:Qwen/Qwen3-4B)                             │
 │sft drew 1 records from remote (another model's: hosted:deepseek/deepseek-v4.1-flash)             │
-│                                                                                                  │
+│evaluation eval-lora-r8 (target): improved, difference +0.7500                                    │
+│release release promoted it, eligible; gates retention missing, target improved, transfer missing │
 │                                                                                                  │
 │                                                                                                  │
 │                                                                                                  │
@@ -226,7 +226,7 @@ view changes.
 ┌ Datasets of runs/vim and the project's snapshots (2) ────────────────────────────────────────────┐
 │dataset               kind     objective  train   valid   excluded digest       created    sources│
 │sft                   stage    sft        5       0       6        n/m          n/m        n/m    │
-│vim-sft               snapshot sft        1       0       n/m      d1cfbf3bb697 2026-12-14 1      │
+│vim-sft               snapshot sft        1       0       n/m      2da78c1ac975 2026-12-14 1      │
 │                                                                                                  │
 │                                                                                                  │
 │                                                                                                  │
@@ -378,7 +378,7 @@ to export it (`:snapshot-export`), and `m` on a record only the trial.
 ┌ Datasets of runs/vim and the project's snapshots (2) ────────────────────────────────────────────┐
 │dataset               kind     objective  train   valid   excluded digest       created    sources│
 │sft                   stage    sft        5       0       6        n/m          n/m        n/m    │
-│vim-sft               snapshot sft        1       0       n/m      d1cfbf3bb697 2026-12-14 1      │
+│vim-sft               snapshot sft        1       0       n/m      2da78c1ac975 2026-12-14 1      │
 │                                                                                                  │
 │                                                                                                  │
 │                                                                                                  │
@@ -386,7 +386,7 @@ to export it (`:snapshot-export`), and `m` on a record only the trial.
 ┌ Snapshot (20) Enter on a record opens┐┌ Records (1) train 0-1 of 1 ([ ] page, v split) ──────────┐
 │what                          count   ││line   task               supervised   review   request   │
 │an immutable snapshot                 ││0      train/001-first    msgs 2,4,6,~ none     # Replace~│
-│snapshot d1cfbf3bb697 (vim-s~         ││                                                          │
+│snapshot 2da78c1ac975 (vim-s~         ││                                                          │
 │sft by native-sft for brain:~         ││                                                          │
 │1 training and 0 validation ~         ││                                                          │
 │source runs/vim/local (produ~         ││                                                          │
@@ -430,6 +430,25 @@ annotation and review digests, the curation policy, the groups held out, the che
 with each record and the trial it was made from, and `:record ID SPLIT LINE` goes to that trial in its own run,
 its task's trials in its attempt stage with the slot picked out. `:snapshot-export ID DIR` exports one as `splinter
 dataset snapshot export` does, after brain read every record.
+
+## What a candidate was trained with
+
+A candidate of the Models view (`7`) says in the pane below it how it was made, from the run's own records:
+
+- its **parent**: the base (a fresh adapter, nothing continued), another candidate of the run it continued, or the
+  adapter of a champion it continued, with the release of this run that made it the champion when this run's own
+  release did;
+- its **training configuration** as its stage resolved it, with every default the trainer applied written in: the
+  method and base, the rank, steps or epochs, learning rate, precision, row length, accumulation and seed. A setting
+  nobody stated or resolved is left out, never shown as a default;
+- the **datasets** it trained on (the dataset first, then those it replayed) and what the first is made of;
+- its **evaluations**, each with its purpose, decision and difference;
+- its **release decision**: whether the release promoted it, whether it could have been, the gate each purpose reached
+  and, for a release that promotes by a capability, each of the capability's requirements judged (met, failed or
+  unmeasured, with the limit, what was measured, the evaluation that measured it and why).
+
+`m` on a candidate offers *Show the dataset it trained on*, which opens that dataset of the run in the Datasets view
+with its records in focus; `Enter` opens its training curves.
 
 ## Releasing from the Models view
 

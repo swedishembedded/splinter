@@ -73,6 +73,8 @@ pub enum MenuAction {
     /// Build a dataset across runs from the run, or the trials marked or
     /// selected, in the dataset builder.
     BuildDataset,
+    /// Show the dataset the selected candidate trained on.
+    ShowDataset,
     /// Export the selected snapshot for brain (the command line, on its
     /// command).
     SnapshotExport,

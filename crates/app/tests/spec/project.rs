@@ -189,6 +189,7 @@ pub(crate) fn observed() -> Observation {
             summary: "step 3 selected".into(),
             lineage: Vec::new(),
             trained: None,
+            candidate: None,
         }],
         findings: Vec::new(),
     }
