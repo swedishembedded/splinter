@@ -11,8 +11,9 @@ use splinter_sdk::review::Decision;
 use super::{commands, control, form, menu, normal, NOTICE_FOR};
 use crate::bindings::{resolve, Cmd, Resolution};
 use crate::command::{self, Command};
-use crate::control::Request;
+use crate::control::{saved, Request, ViewToSave};
 use crate::filter;
+use crate::ids::Pane;
 use crate::input::{Key, KeyCode};
 use crate::project;
 use crate::state::{Mode, State};
@@ -221,5 +222,36 @@ fn execute(state: &mut State, model: &Model, c: Command, now: Instant, effects: 
             commands::find(state, model, &text, true, false, now);
             state.search = Some(text);
         }
+        Command::Save(name) => save_view(state, name, now, effects),
+        Command::Saved(None) => effects.push(Effect::Control(Request::ListViews)),
+        Command::Saved(Some(name)) => effects.push(Effect::Control(Request::RunView { name })),
     }
+}
+
+/// Saves the trials filter and sort in force as the project's view `name`.
+fn save_view(state: &mut State, name: String, now: Instant, effects: &mut Vec<Effect>) {
+    let (Some(run), Some(stage)) = (state.location.run.clone(), state.location.stage.clone())
+    else {
+        state.notify(
+            "choose an attempt stage's trials to save",
+            true,
+            now + NOTICE_FOR,
+        );
+        return;
+    };
+    let trials = state.pane(Pane::Trials);
+    let filter = match trials.filter.as_deref().map(saved::filter).transpose() {
+        Ok(filter) => filter,
+        Err(why) => {
+            state.notify(why, true, now + NOTICE_FOR);
+            return;
+        }
+    };
+    effects.push(Effect::Control(Request::SaveView(Box::new(ViewToSave {
+        name,
+        run,
+        stage,
+        filter,
+        sort: saved::sort(trials.sort.map(|s| (s.column, s.descending))),
+    }))));
 }

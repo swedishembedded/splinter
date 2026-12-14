@@ -19,7 +19,7 @@ use splinter_sdk::factory::{
 };
 use splinter_sdk::factory::{plan::ExpandedStage, SetupError};
 use splinter_sdk::project::{self, ControllerCommand, Detached, Project};
-use splinter_sdk::query;
+use splinter_sdk::query::{self, views};
 use splinter_sdk::review::{self, Review, PROJECT_REVIEWS};
 use splinter_sdk::{Config, Error, Splinter};
 
@@ -440,6 +440,57 @@ impl SdkControl {
                 note,
             } => self.review(run, target, *decision, note)?,
             Request::Exclude { trial, reason } => self.exclude(trial, reason)?,
+            Request::SaveView(to_save) => {
+                let super::ViewToSave {
+                    name,
+                    run,
+                    stage,
+                    filter,
+                    sort,
+                } = to_save.as_ref();
+                let view = views::SavedView {
+                    schema: views::VIEW_SCHEMA.to_owned(),
+                    name: name.clone(),
+                    kind: views::ViewKind::Trials,
+                    runs: vec![run.0.clone()],
+                    recipe: None,
+                    stage: Some(stage.clone()),
+                    dataset: None,
+                    validation: false,
+                    filter: filter.clone(),
+                    sort: sort.clone(),
+                    columns: Vec::new(),
+                };
+                let path = views::save(self.root(), &view).map_err(|e| e.to_string())?;
+                Outcome::Done(format!(
+                    "saved the view {} ({})",
+                    clean_line(name),
+                    clean_line(&path.display().to_string())
+                ))
+            }
+            Request::ListViews => Outcome::Report {
+                title: format!("the views of {}", views::VIEWS_DIR),
+                lines: super::saved::listing(&views::list(self.root()).map_err(|e| e.to_string())?),
+                failed: false,
+            },
+            Request::RunView { name } => {
+                let view = views::load(self.root(), name).map_err(|e| e.to_string())?;
+                let roots: Vec<PathBuf> = Project::load(self.root())
+                    .map_err(|e| e.to_string())?
+                    .runs
+                    .into_iter()
+                    .filter(|root| root.is_dir())
+                    .collect();
+                let page = query::Page::new(0, query::MAX_PAGE_SIZE).map_err(|e| e.to_string())?;
+                let result =
+                    views::run(&view, self.root(), &roots, &self.config().jobs.owner, page)
+                        .map_err(|e| e.to_string())?;
+                Outcome::Report {
+                    title: format!("the view {}", clean_line(name)),
+                    lines: super::saved::rows(&result),
+                    failed: false,
+                }
+            }
             Request::Compare { runs } => {
                 let dirs: Vec<PathBuf> = runs.iter().map(|r| self.dir(r)).collect();
                 let compared = query::compare::runs(&dirs, self.seed).map_err(|e| e.to_string())?;

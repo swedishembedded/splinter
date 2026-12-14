@@ -236,6 +236,15 @@ vim`, `:new` (the new-run form), a view's name (`:runs`, `:trials`, `:conversati
 `:training`, `:overview`, `:evaluations`, `:models`, `:jobs`, `:datasets`), `:back`,
 `:forward`, `:raw`, `:axis`, `:help`, `:q`.
 
+`:save NAME` keeps the trials of the stage in focus, under the filter and
+sort in force, as the project's saved view `views/NAME.yaml`
+(`splinter.view/v1`, as `splinter query view save` writes it). A view
+filters in the trial filter grammar of `splinter query trials`, so a filter
+term without a form there (a bare word, a reward, a quoted value) is refused
+by name. `:saved` lists the project's views (and the files that do not
+load), and `:saved NAME` runs one across the runs it names, as `splinter
+query view run` does; neither changes anything.
+
 ## Terminals
 
 The workbench needs a terminal of at least 40 columns and 10 rows, and says

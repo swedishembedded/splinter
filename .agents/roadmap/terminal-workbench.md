@@ -277,6 +277,10 @@ under its run roots, by recipe; the trial filter; sort; columns), checked
 whole and written by rename, listed with the files that do not load, run
 through `query::trials`, `records` and `stages`, `null` sorting last
 (`crates/factory/tests/it/saved_views.rs`, the CLI query spec).
+The workbench saves the trials filter and sort in force (`:save NAME`,
+translated to the trial filter grammar, a term without a form refused by
+name), lists the views (`:saved`) and runs one (`:saved NAME`) into a report
+(`crates/app/tests/spec/saved_views.rs`).
 
 Built: **TW-10 loop, study and probe readers.** `query::campaign`
 (`splinter query loop|study|probe`): a loop directory's `gN` runs with

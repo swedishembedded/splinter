@@ -19,6 +19,7 @@
 //! event loop performs them off its thread and hands each [`Outcome`] back.
 
 pub mod compare;
+pub mod saved;
 mod sdk;
 
 pub use sdk::SdkControl;
@@ -124,6 +125,15 @@ pub enum Request {
     /// `jobs retry`: every failed or lost job its retry policy allows
     /// another attempt.
     Retry,
+    /// Trials saved as one of the project's views.
+    SaveView(Box<ViewToSave>),
+    /// The project's saved views; it changes nothing.
+    ListViews,
+    /// The rows of the project's view `name`; it changes nothing.
+    RunView {
+        /// The view.
+        name: String,
+    },
     /// Runs compared evaluation by evaluation (`splinter query compare`);
     /// it changes nothing.
     Compare {
@@ -171,8 +181,27 @@ impl Request {
             Request::Review { target, .. } => format!("recording a decision on {target}"),
             Request::Exclude { trial, .. } => format!("excluding {}", trial.label()),
             Request::Compare { runs } => format!("comparing {} runs", runs.len()),
+            Request::SaveView(view) => format!("saving the view {}", view.name),
+            Request::ListViews => "listing the saved views".into(),
+            Request::RunView { name } => format!("running the view {name}"),
         }
     }
+}
+
+/// The trials of `stage` of `run` under `filter` (the trial filter
+/// grammar) and `sort`, as the project's view `name` keeps them.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ViewToSave {
+    /// The view's name.
+    pub name: String,
+    /// The run.
+    pub run: RunId,
+    /// The attempt stage.
+    pub stage: String,
+    /// The filter, when one is in force.
+    pub filter: Option<String>,
+    /// The sort columns, `-` first for descending.
+    pub sort: Vec<String>,
 }
 
 /// A recipe a run can start from.

@@ -36,6 +36,9 @@ What is versioned: the `splinter` command line and its machine configuration fil
 ### Added (releases listed with their lineage)
 - `splinter release list --lineage [--depth N]` (and `splinter_sdk::lineage::releases`) lists every release of the state root with its lineage walked up, as `splinter lineage ID --up` walks it: the candidate, dataset, training and sources it came from.
 
+### Added (saved views in the workbench)
+- `:save NAME` saves the workbench's trials filter and sort as the project's view `views/NAME.yaml` in the trial filter grammar (a term with no form there is refused by name); `:saved` lists the project's views and `:saved NAME` runs one (`splinter_sdk::query::views`).
+
 ### Added (runs compared in the workbench)
 - `c` marks runs in the workbench's runs list and `C` compares them evaluation by evaluation (`splinter_sdk::query::compare::runs`): a comparable pair shows its candidates' pass rates and the interval of their per-task difference, an incomparable one every aspect that differs and no number side by side.
 

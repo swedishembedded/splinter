@@ -28,10 +28,14 @@ pub enum Command {
     Filter(Option<String>),
     /// Search the pane.
     Search(String),
+    /// Save the trials filter and sort in force as the project's view.
+    Save(String),
+    /// List the project's saved views, or run the one named.
+    Saved(Option<String>),
 }
 
 /// What every command is called, for the error that lists them.
-const NAMES: &str = "q, quit, help, new, view NAME, a view's name, sort COLUMN [asc|desc], filter [EXPR], search TEXT, back, forward, raw, axis";
+const NAMES: &str = "q, quit, help, new, view NAME, a view's name, sort COLUMN [asc|desc], filter [EXPR], search TEXT, save NAME, saved [NAME], back, forward, raw, axis";
 
 /// `line` (without the `:`) as a command.
 ///
@@ -74,6 +78,8 @@ pub fn parse(line: &str) -> Result<Command, String> {
         }
         "filter" => Command::Filter((!rest.is_empty()).then(|| rest.to_owned())),
         "search" if !rest.is_empty() => Command::Search(rest.to_owned()),
+        "save" if !rest.is_empty() => Command::Save(rest.to_owned()),
+        "saved" => Command::Saved((!rest.is_empty()).then(|| rest.to_owned())),
         "" => return Err("type a command (:help lists the keys)".into()),
         other => match view(other) {
             Some(v) => Command::Run(Cmd::View(v)),

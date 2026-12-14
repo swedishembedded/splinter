@@ -26,5 +26,6 @@ mod project;
 mod readers;
 mod remote;
 mod reviews;
+mod saved_views;
 mod selection;
 mod training;
