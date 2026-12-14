@@ -4,6 +4,7 @@
 //! The job client's specifications: events assembled across chunks, how a
 //! `done` event ends a job, and brain's reason reaching the caller bounded.
 
+use super::events::REASON_CHARS;
 use super::*;
 
 #[test]
