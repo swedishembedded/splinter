@@ -112,6 +112,7 @@ Every command takes these.
 - [splinter inspect](#splinter-inspect) - Show a factory run's products and reports, or open its trials
 - [splinter view](#splinter-view) - Open a factory run in the browser
 - [splinter tui](#splinter-tui) - Open the terminal workbench on the project's runs (the run directories below the working directory), or on one run
+- [splinter repl](#splinter-repl) - Read sentences until the input ends, each handled as `splinter "<sentence>"`
 - [splinter fork](#splinter-fork) - Start a factory run on a changed recipe, reusing the products of one or more earlier runs that the change leaves unchanged
 - [splinter observe](#splinter-observe) - Read a factory run's generational state from its records alone
 - [splinter probe](#splinter-probe) - Turn one knob a factory run's recipe declares (`knobs:`) to another value, run the recipe so changed as a fork of the run, and report whether the state variable the knob says it moves did, and whether held-out capability followed, with intervals
@@ -283,6 +284,7 @@ Subcommands:
 - [`inspect`](#splinter-inspect) - Show a factory run's products and reports, or open its trials
 - [`view`](#splinter-view) - Open a factory run in the browser
 - [`tui`](#splinter-tui) - Open the terminal workbench on the project's runs (the run directories below the working directory), or on one run
+- [`repl`](#splinter-repl) - Read sentences until the input ends, each handled as `splinter "<sentence>"`
 - [`fork`](#splinter-fork) - Start a factory run on a changed recipe, reusing the products of one or more earlier runs that the change leaves unchanged
 - [`observe`](#splinter-observe) - Read a factory run's generational state from its records alone
 - [`probe`](#splinter-probe) - Turn one knob a factory run's recipe declares (`knobs:`) to another value, run the recipe so changed as a fork of the run, and report whether the state variable the knob says it moves did, and whether held-out capability followed, with intervals
@@ -659,7 +661,7 @@ Options:
 
 ### splinter tui
 
-Open the terminal workbench on the project's runs (the run directories below the working directory), or on one run: the runs, each run's stages, an attempt stage's trials, a trial's conversation and a run's events, by keyboard and mouse
+Open the terminal workbench on the project's runs (the run directories below the working directory), or on one run: the runs, each run's stages, an attempt stage's trials, a trial's conversation and a run's events, by keyboard and mouse. Bare `splinter` opens it on a terminal inside a task repository
 
 ```text
 splinter tui [OPTIONS]
@@ -672,6 +674,14 @@ Options:
 - `--read-only`: Refuse every action that changes the project.
 - `--demo`: Open a demo project instead: real runs of a real recipe made on a scripted worker and trainer in a temporary directory, removed on exit.
 - `--seed <N>`: The seed of the evaluations' bootstrap intervals; one is drawn and printed when none is given.
+
+### splinter repl
+
+Read sentences until the input ends, each handled as `splinter "<sentence>"`: what bare `splinter` does without a terminal or outside a task repository
+
+```text
+splinter repl [OPTIONS]
+```
 
 ### splinter fork
 

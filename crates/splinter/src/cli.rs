@@ -105,8 +105,13 @@ pub enum Command {
     /// Open the terminal workbench on the project's runs (the run
     /// directories below the working directory), or on one run: the runs,
     /// each run's stages, an attempt stage's trials, a trial's conversation
-    /// and a run's events, by keyboard and mouse.
+    /// and a run's events, by keyboard and mouse. Bare `splinter` opens it on
+    /// a terminal inside a task repository.
     Tui(TuiArgs),
+    /// Read sentences until the input ends, each handled as `splinter
+    /// "<sentence>"`: what bare `splinter` does without a terminal or outside
+    /// a task repository.
+    Repl,
     /// Start a factory run on a changed recipe, reusing the products of one
     /// or more earlier runs that the change leaves unchanged.
     Fork(ForkArgs),

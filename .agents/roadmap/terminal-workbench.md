@@ -159,6 +159,15 @@ remade only when a run's event trail changes. The demo recipe ends in a
 release (`crates/app/tests/spec/project.rs`, `crates/tui/tests/render.rs`,
 the journey).
 
+Built: **TW-11, bare `splinter` opens the workbench** per decision 0002:
+on a terminal (standard input and output both) inside a task repository
+(`splinter_sdk::project::is_task_repository`: a `splinter.yaml` or a
+`recipes/` directory) it opens the workbench, anywhere else the REPL;
+`splinter repl` starts the REPL everywhere (`crates/splinter/src/entry.rs`,
+its unit test and the journey's three bare cases). Open from it: the
+workbench's own `:` line does not take sentences yet, so the REPL is the
+sentence path inside a project.
+
 Open from it: an evaluation's arms keep their trials in the product store,
 not in a view `RunDirectories` reads, so `Enter` on an evaluation lists the
 candidate's per-task rates instead of opening the arm's trials; the state
@@ -266,8 +275,6 @@ In order; each is usable on its own.
   (corrections, counterfactual continuations, exclusions), comparison of
   runs that states when task sets, plans, seeds or models differ, `loop`
   generations, `study` arms and `probe` results as their own views.
-- **TW-11 Bare `splinter` opens the workbench** per decision 0002, with the
-  manual and the generated CLI reference updated.
 - **TW-12 Remote project.** The status endpoint of TW-6 widened, with
   authorisation, into the surface a web platform drives; no business logic
   outside Splinter.

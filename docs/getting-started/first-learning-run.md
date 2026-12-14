@@ -131,6 +131,15 @@ splinter inspect runs/learned --stage learn.tasks.flat
 splinter verify runs/learned
 ```
 
+In a terminal, `splinter` with no command opens the [terminal workbench](../guides/workbench.md) over the repository's
+runs: the same stages, their trials and traces, the training curve and the findings, by keyboard and mouse. Without a
+terminal, or outside a task repository, it reads sentences instead, as `splinter repl` always does.
+
+```bash
+splinter
+splinter repl
+```
+
 `status` shows the run's stages and their slots; `report` prints what each stage reported (the tasks admitted and refused
 by reason, the answers graded, the records made, the candidate trained); `inspect` shows a stage's product; `verify` checks
 every product against its blobs and its view. [Experience](../concepts/experience.md) and

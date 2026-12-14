@@ -114,6 +114,22 @@ impl Session {
         self.front_door(sentence, None)
     }
 
+    /// What bare `splinter` opens: the workbench on a terminal inside a task
+    /// repository, the REPL otherwise.
+    pub fn bare(&self) -> Exit {
+        let dir = &self.splinter.runtime().config().working_dir;
+        let terminals = (
+            std::io::stdin().is_terminal(),
+            std::io::stdout().is_terminal(),
+        );
+        match crate::entry::bare(terminals.0, terminals.1, dir) {
+            crate::entry::Bare::Workbench => {
+                self.command(Command::Tui(crate::cli::TuiArgs::default()))
+            }
+            crate::entry::Bare::Repl => self.repl(),
+        }
+    }
+
     /// Reads sentences until the input ends, each handled like
     /// `splinter "<line>"`; at a terminal, a question back is answered
     /// there. Ends with the worst exit of any line.
@@ -265,6 +281,7 @@ impl Session {
             | Command::Inspect(_)
             | Command::View(_)
             | Command::Tui(_)
+            | Command::Repl
             | Command::Fork(_)
             | Command::Observe(_)
             | Command::Probe(_)
@@ -273,7 +290,7 @@ impl Session {
             | Command::Export(_)
             | Command::Verify(_)
             | Command::Play(_) => {
-                unreachable!("the factory's commands are routed before this match")
+                unreachable!("the factory's commands and `repl` are routed before this match")
             }
             Command::Serve => {
                 let serving = splinter_sdk::serving::start(ctx)?;

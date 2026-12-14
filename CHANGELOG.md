@@ -12,6 +12,12 @@ What is versioned: the `splinter` command line and its machine configuration fil
 
 ## [Unreleased]
 
+### Changed (bare `splinter` opens the workbench in a task repository)
+- `splinter` with neither a command nor a sentence opens the terminal workbench when standard input and output are both terminals and the working directory is a task repository (it holds a `splinter.yaml` or a `recipes/` directory); anywhere else, and whenever either is not a terminal, it starts the REPL as before, so a script or an agent runtime is never put into raw terminal mode. `splinter repl` starts the REPL everywhere; `splinter "<sentence>"` is unchanged.
+
+### Added (the workbench's overview, training curves, evaluations, models and jobs)
+- The workbench opens a project's overview (`0`): each run's verdict, why and how far its running stages got, as `splinter project status` says, and the findings `splinter observe` makes by fixed rules, each leading to its evidence. A training stage's curves (`5`) show every numeric series brain sent, a loss brain could not represent as a gap, the checkpoints and the selected step, by step or wall clock, followed while it trains. A run's evaluations (`6`) show both arms' intervals and the paired outcome, its candidates and releases (`7`) the chain they came from, and the jobs (`8`) the state root's records. `splinter tui --seed N` draws the evaluations' intervals again as printed.
+
 ### Added (a run read from another host)
 - A reader on another host than a run's controller (a login node watching a controller inside a cluster job, over a network file system) no longer opens the run's database, which SQLite in WAL mode supports only where it is written. The controller rewrites `state/status.json` after its commits, a derived view of its stages, slot counts and lease, and such a reader reads it with the event log and the committed product manifests; on the controller's own host the database is read as before. `splinter project status` (`read_from` in its JSON) and `splinter status RUN` say when they read a run's files, and a stage whose product is being committed is marked `committing`.
 

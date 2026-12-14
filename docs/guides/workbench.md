@@ -10,8 +10,14 @@ training stage's curves, a run's evaluations, its candidates and releases,
 and the jobs. It reads what the runs recorded and changes nothing; keyboard and
 mouse do the same things.
 
+In a terminal inside a task repository (a directory with a `splinter.yaml`
+or a `recipes/` directory), `splinter` alone opens it too; without a
+terminal, or anywhere else, `splinter` reads sentences as `splinter repl`
+does.
+
 ```sh
 cd bench                          # a task repository with runs below it
+splinter
 splinter tui
 splinter tui --run runs/vim-hosted-sft
 splinter tui --demo               # a demo project, removed on exit

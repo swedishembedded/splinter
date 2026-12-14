@@ -13,7 +13,9 @@
 //! alternate screen left, the cursor shown, the mouse released) and the
 //! demo project is removed. The mouse does the same by clicks the terminal
 //! reports, Ctrl+Z hands the terminal back and takes it again, and
-//! `--no-mouse` leaves the mouse to the terminal.
+//! `--no-mouse` leaves the mouse to the terminal. Bare `splinter` opens the
+//! workbench on a terminal inside a task repository and the REPL anywhere
+//! else, and `splinter repl` the REPL everywhere.
 
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 
@@ -68,11 +70,27 @@ struct Session {
 
 impl Session {
     fn launch(args: &[&str]) -> Self {
-        let (master, slave) = open_pty();
-        let fd = slave.as_raw_fd();
+        let mut command = Command::new(env!("CARGO_BIN_EXE_splinter"));
+        command.args(args);
+        Self::spawn(command)
+    }
+
+    /// `splinter ARGS` in `dir`, its home and state there too.
+    fn launch_in(dir: &std::path::Path, args: &[&str]) -> Self {
         let mut command = Command::new(env!("CARGO_BIN_EXE_splinter"));
         command
-            .args(args)
+            .current_dir(dir)
+            .env("HOME", dir.join(".home"))
+            .arg("--state")
+            .arg(dir.join(".state"))
+            .args(args);
+        Self::spawn(command)
+    }
+
+    fn spawn(mut command: Command) -> Self {
+        let (master, slave) = open_pty();
+        let fd = slave.as_raw_fd();
+        command
             .env("TERM", "xterm-256color")
             .stdin(Stdio::from(slave.try_clone().unwrap()))
             .stdout(Stdio::from(slave.try_clone().unwrap()))
@@ -296,5 +314,65 @@ fn without_the_mouse_the_terminal_keeps_it() {
     assert!(
         !raw.contains("\x1b[?1000h"),
         "the mouse was never asked for"
+    );
+}
+
+/// A task repository: a project file, or a `recipes/` directory.
+fn repository(marker: &str) -> tempfile::TempDir {
+    let dir = tempfile::tempdir().unwrap();
+    if marker == "recipes" {
+        std::fs::create_dir(dir.path().join("recipes")).unwrap();
+    } else {
+        std::fs::write(
+            dir.path().join("splinter.yaml"),
+            "schema: splinter.project/v1\n",
+        )
+        .unwrap();
+    }
+    dir
+}
+
+#[test]
+fn bare_splinter_on_a_terminal_in_a_task_repository_opens_the_workbench() {
+    for marker in ["recipes", "project file"] {
+        let project = repository(marker);
+        let mut s = Session::launch_in(project.path(), &[]);
+        s.wait_for("no runs under the project", Duration::from_secs(30));
+        s.press(b"q");
+        assert!(s.exit(Duration::from_secs(20)).success(), "{marker}");
+    }
+}
+
+#[test]
+fn bare_splinter_on_a_terminal_elsewhere_and_splinter_repl_start_the_repl() {
+    let elsewhere = tempfile::tempdir().unwrap();
+    let mut s = Session::launch_in(elsewhere.path(), &[]);
+    s.wait_for("splinter> ", Duration::from_secs(30));
+    s.press(b"\x04");
+    assert!(s.exit(Duration::from_secs(20)).success());
+
+    let project = repository("recipes");
+    let mut s = Session::launch_in(project.path(), &["repl"]);
+    s.wait_for("splinter> ", Duration::from_secs(30));
+    s.press(b"\x04");
+    assert!(s.exit(Duration::from_secs(20)).success());
+}
+
+#[test]
+fn bare_splinter_without_a_terminal_starts_the_repl_even_in_a_task_repository() {
+    let project = repository("project file");
+    let output = Command::new(env!("CARGO_BIN_EXE_splinter"))
+        .current_dir(project.path())
+        .env("HOME", project.path().join(".home"))
+        .arg("--state")
+        .arg(project.path().join(".state"))
+        .stdin(Stdio::null())
+        .output()
+        .unwrap();
+    assert!(output.status.success(), "{output:?}");
+    let shown = String::from_utf8_lossy(&output.stdout);
+    assert!(
+        !shown.contains("\x1b[?1049h"),
+        "no terminal is taken over: {shown}"
     );
 }

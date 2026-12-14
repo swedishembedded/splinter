@@ -145,6 +145,13 @@ pub fn snapshot(
     })
 }
 
+/// Whether `dir` is a task repository: it holds a project file or a
+/// `recipes/` directory.
+#[must_use]
+pub fn is_task_repository(dir: &Path) -> bool {
+    dir.join(PROJECT_FILE).is_file() || dir.join("recipes").is_dir()
+}
+
 /// Every run directory under the project's run roots: a root that is a run
 /// itself, and the runs among its subdirectories and theirs (hidden ones
 /// passed over); a run's own subdirectories are not searched. A run

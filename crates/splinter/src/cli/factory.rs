@@ -255,7 +255,7 @@ pub struct ViewArgs {
 }
 
 /// `tui`.
-#[derive(Debug, Args)]
+#[derive(Debug, Default, Args)]
 pub struct TuiArgs {
     /// Open this run directory alone instead of the project's runs.
     #[arg(long, value_name = "DIR", conflicts_with = "demo")]

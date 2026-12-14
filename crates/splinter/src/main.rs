@@ -36,6 +36,7 @@ mod dataset_output;
 mod decision_fixtures_dataset;
 mod diagnosis_output;
 mod doctor_output;
+mod entry;
 mod env_output;
 mod episodes_output;
 mod eval_session;
@@ -358,9 +359,10 @@ fn main() -> ExitCode {
     let format = cli.global.format();
     let ran = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
         match (cli.command, cli.sentence) {
+            (Some(Command::Repl), _) => session.repl(),
             (Some(command), _) => session.command(command),
             (None, Some(sentence)) => session.sentence(&sentence),
-            (None, None) => session.repl(),
+            (None, None) => session.bare(),
         }
     }));
     match ran {
