@@ -156,8 +156,18 @@ pub(crate) fn read_index(view: &Path) -> Result<ItemIndex, String> {
     serde_json::from_str(&text).map_err(|e| format!("{}: {e}", path.display()))
 }
 
-/// Every answered item of an agent product: its id and its `output.json`.
+/// Every answered item of an agent product: its id and its `output.json`;
+/// the product of an agent stage run once (no `foreach`) is one item,
+/// `output`.
 pub(crate) fn answers(view: &Path) -> Result<Vec<(String, Value)>, String> {
+    let single = view.join("output.json");
+    if !view.join(ITEMS_FILE).exists() && single.is_file() {
+        let text =
+            std::fs::read_to_string(&single).map_err(|e| format!("{}: {e}", single.display()))?;
+        let value =
+            serde_json::from_str(&text).map_err(|e| format!("{}: {e}", single.display()))?;
+        return Ok(vec![("output".to_owned(), value)]);
+    }
     let mut found = Vec::new();
     for item in read_index(view)?.items {
         let path = view.join(&item.path).join("output.json");

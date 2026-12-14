@@ -25,7 +25,11 @@
 //!   `attempt.collect` over a pin of exactly them) and plans it, running
 //!   nothing; [`start_tasks_run`] starts it, as a detached job or in this
 //!   process, the run keeping the recipe as its own.
+//! - [`proposals`]: tasks imported from Harbor task directories or a
+//!   generator stage's product, and variants of a task, proposed, inspected
+//!   and admitted to a collection or rejected.
 
+pub mod proposals;
 mod run;
 mod validate;
 

@@ -65,7 +65,10 @@ worker, appends each `Validation` to the project's records and returns them with
 them back. `plan_tasks_run` generates the recipe of a run of chosen tasks (`RunRequest`: tasks, model, agent,
 environment, attempts, seed) and plans it without running anything (`RunPlan`: the run directory, the recipe, its
 stages, the seed); `start_tasks_run` starts it as a detached job or in this process (`Launch`), the run keeping the
-recipe as its own. See [Tasks](tasks.md#project-tasks). `splinter_sdk::capabilities` lists, shows and judges a
+recipe as its own. `splinter_sdk::authoring::proposals` proposes tasks imported from directories or a generator stage's
+product (`import_tasks` with an `ImportSource`), lists them (`proposals`), and admits or rejects one (`admit_task`,
+`reject_task`); `plan_variants` and `start_variants` generate the variants of a task (`VariantsRequest`), proposed from
+the run's `variants` stage once it ends. See [Tasks](tasks.md#project-tasks). `splinter_sdk::capabilities` lists, shows and judges a
 project's capabilities (`list`, `show`, `status`, returning a `CapabilityStatus` with its evidence), as
 `splinter capability` does; see [Capabilities](evaluation.md#capabilities).
 

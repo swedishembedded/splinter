@@ -60,6 +60,7 @@ mod observe_output;
 mod output;
 mod panic_report;
 mod project_session;
+mod proposals_session;
 mod query_session;
 mod release_output;
 mod saved_view_session;

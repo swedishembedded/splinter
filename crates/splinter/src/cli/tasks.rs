@@ -22,6 +22,7 @@ use splinter_sdk::vocabulary::model_ref::ModelRef;
 
 use super::authoring::{NewTaskArgs, RunTasksArgs, ValidateTasksArgs};
 use super::harbor::HarborCommand;
+use super::proposals::{AdmitArgs, ImportTasksArgs, ProposalsArgs, RejectArgs, VaryArgs};
 use super::{fraction, model_ref, positive_count};
 
 /// `tasks ...`.
@@ -50,6 +51,34 @@ pub enum TasksCommand {
     /// with --wait). A task added to the collection later changes nothing
     /// the run pinned.
     Run(Box<RunTasksArgs>),
+    /// Propose tasks to the project from Harbor task folders, task
+    /// manifests or directories holding them, or from the committed product
+    /// of a run's generator stage (a repository's history made into tasks,
+    /// practice written from documents or sessions, variants of a task).
+    /// Each is kept as a copy under records/proposals/, named by the digest
+    /// a collection would pin, and joins no collection until it is
+    /// admitted; one that does not compile, or is a task already, is refused
+    /// with why.
+    Import(ImportTasksArgs),
+    /// List the tasks proposed to the project and waiting for a decision
+    /// (with --all, also those admitted or rejected), each with its copy to
+    /// inspect.
+    Proposals(ProposalsArgs),
+    /// Admit a proposed task into a collection: copied there under its id,
+    /// never over a task, its revision and the collection's new snapshot
+    /// recorded as for a task written with `tasks new`.
+    Admit(AdmitArgs),
+    /// Reject a proposed task, with the reason, recorded in the project's
+    /// records/task-proposal-decisions.jsonl; it may still be admitted later.
+    Reject(RejectArgs),
+    /// Generate variants of a task: the author model is shown the task and
+    /// writes variants that practise the same procedure with other
+    /// instructions and other values; each that passes its shape checks and
+    /// does not quote its answer is a task graded by its expected files.
+    /// The run is a generated recipe, planned and shown (--plan stops
+    /// there); its variants are proposed, never added to a collection
+    /// directly.
+    Vary(Box<VaryArgs>),
     /// Read tasks from a repository's history: a commit that changes source
     /// and tests together is a task when its parent tree fails the commit's
     /// own tests and the commit's tree passes them. Formatting-only,

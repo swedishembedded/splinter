@@ -192,6 +192,11 @@ Every command takes these.
   - [splinter tasks new](#splinter-tasks-new) - Write a new task of the project, without a recipe
   - [splinter tasks validate](#splinter-tasks-validate) - Check a project's tasks before an agent attempts them
   - [splinter tasks run](#splinter-tasks-run) - Run chosen tasks of the project without writing a recipe
+  - [splinter tasks import](#splinter-tasks-import) - Propose tasks to the project from Harbor task folders, task manifests or directories holding them, or from the committed product of a run's generator stage (a repository's history made into tasks, practice written from documents or sessions, variants of a task)
+  - [splinter tasks proposals](#splinter-tasks-proposals) - List the tasks proposed to the project and waiting for a decision (with --all, also those admitted or rejected), each with its copy to inspect
+  - [splinter tasks admit](#splinter-tasks-admit) - Admit a proposed task into a collection
+  - [splinter tasks reject](#splinter-tasks-reject) - Reject a proposed task, with the reason, recorded in the project's records/task-proposal-decisions.jsonl
+  - [splinter tasks vary](#splinter-tasks-vary) - Generate variants of a task
   - [splinter tasks history](#splinter-tasks-history) - Read tasks from a repository's history
   - [splinter tasks variants](#splinter-tasks-variants) - Write differently worded questions about each task of a task set, into a task set of their own
   - [splinter tasks combine](#splinter-tasks-combine) - Make harder tasks of the admitted single-fault tasks of a task set
@@ -1951,6 +1956,11 @@ Subcommands:
 - [`new`](#splinter-tasks-new) - Write a new task of the project, without a recipe
 - [`validate`](#splinter-tasks-validate) - Check a project's tasks before an agent attempts them
 - [`run`](#splinter-tasks-run) - Run chosen tasks of the project without writing a recipe
+- [`import`](#splinter-tasks-import) - Propose tasks to the project from Harbor task folders, task manifests or directories holding them, or from the committed product of a run's generator stage (a repository's history made into tasks, practice written from documents or sessions, variants of a task)
+- [`proposals`](#splinter-tasks-proposals) - List the tasks proposed to the project and waiting for a decision (with --all, also those admitted or rejected), each with its copy to inspect
+- [`admit`](#splinter-tasks-admit) - Admit a proposed task into a collection
+- [`reject`](#splinter-tasks-reject) - Reject a proposed task, with the reason, recorded in the project's records/task-proposal-decisions.jsonl
+- [`vary`](#splinter-tasks-vary) - Generate variants of a task
 - [`history`](#splinter-tasks-history) - Read tasks from a repository's history
 - [`variants`](#splinter-tasks-variants) - Write differently worded questions about each task of a task set, into a task set of their own
 - [`combine`](#splinter-tasks-combine) - Make harder tasks of the admitted single-fault tasks of a task set
@@ -2031,6 +2041,88 @@ Options:
 - `--plan`: Print the generated recipe and its plan, and run nothing.
 - `--detach`: Carry the run out as a detached job and return once it is launched (what happens without --wait); `splinter project status` follows it.
 - `--wait`: Carry the run out in this process, to its end.
+
+#### splinter tasks import
+
+Propose tasks to the project from Harbor task folders, task manifests or directories holding them, or from the committed product of a run's generator stage (a repository's history made into tasks, practice written from documents or sessions, variants of a task). Each is kept as a copy under records/proposals/, named by the digest a collection would pin, and joins no collection until it is admitted; one that does not compile, or is a task already, is refused with why
+
+```text
+splinter tasks import [OPTIONS] [DIR]...
+```
+
+Arguments:
+
+- `<DIR>...`: Harbor task folders, task manifests (`splinter.task/v1`), or directories holding them.
+
+Options:
+
+- `--run <RUN>`: A run whose generator stage made the tasks (a repository's history made into tasks, practice written from documents or sessions, variants of a task), with --stage.
+- `--stage <STAGE>`: The stage of --run whose committed product holds the tasks.
+
+#### splinter tasks proposals
+
+List the tasks proposed to the project and waiting for a decision (with --all, also those admitted or rejected), each with its copy to inspect
+
+```text
+splinter tasks proposals [OPTIONS]
+```
+
+Options:
+
+- `--all`: Also list the proposals admitted or rejected already.
+
+#### splinter tasks admit
+
+Admit a proposed task into a collection: copied there under its id, never over a task, its revision and the collection's new snapshot recorded as for a task written with `tasks new`
+
+```text
+splinter tasks admit [OPTIONS] <PROPOSAL>
+```
+
+Arguments:
+
+- `<PROPOSAL>` (required): The proposal, by its digest or a unique prefix of it.
+
+Options:
+
+- `--as <TASK>`: The task it becomes: `ID` of collections/tasks.yaml or `COLLECTION:ID` (default: its proposed id in collections/tasks.yaml)
+
+#### splinter tasks reject
+
+Reject a proposed task, with the reason, recorded in the project's records/task-proposal-decisions.jsonl; it may still be admitted later
+
+```text
+splinter tasks reject [OPTIONS] --reason <TEXT> <PROPOSAL>
+```
+
+Arguments:
+
+- `<PROPOSAL>` (required): The proposal, by its digest or a unique prefix of it.
+
+Options:
+
+- `--reason <TEXT>` (required): Why it is turned down.
+
+#### splinter tasks vary
+
+Generate variants of a task: the author model is shown the task and writes variants that practise the same procedure with other instructions and other values; each that passes its shape checks and does not quote its answer is a task graded by its expected files. The run is a generated recipe, planned and shown (--plan stops there); its variants are proposed, never added to a collection directly
+
+```text
+splinter tasks vary [OPTIONS] --author <REF> <TASK>
+```
+
+Arguments:
+
+- `<TASK>` (required): The task, as `ID` (held by one collection of the project) or `COLLECTION:ID`.
+
+Options:
+
+- `--author <REF>` (required): The model that writes the variants (`brain:Qwen/Qwen3-8B`)
+- `--environment <FILE>`: The environment file the variants run in, relative to the project (default: the task's own)
+- `--prompt <FILE>`: The instruction file the author is given, relative to the project (default: std:prompts/vary-task@1.md)
+- `--out <DIR>`: The run directory (default: runs/vary-HEX, named by the generated recipe)
+- `--plan`: Print the generated recipe and its plan, and run nothing.
+- `--wait`: Carry the run out in this process, to its end, and propose its variants; without it the run is a detached job, whose variants `tasks import --run RUN --stage variants` proposes once it ends.
 
 #### splinter tasks history
 

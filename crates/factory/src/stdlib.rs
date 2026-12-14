@@ -151,6 +151,14 @@ pub const FILES: &[(&str, &str)] = &[
         "schemas/request@1.json",
         include_str!("../stdlib/schemas/request@1.json"),
     ),
+    (
+        "prompts/vary-task@1.md",
+        include_str!("../stdlib/prompts/vary-task@1.md"),
+    ),
+    (
+        "schemas/variants@1.json",
+        include_str!("../stdlib/schemas/variants@1.json"),
+    ),
 ];
 
 /// The text of the file `path` names: a standard file (`std:PATH`), or the

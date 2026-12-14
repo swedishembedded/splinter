@@ -156,12 +156,8 @@ pub fn create(
     id: &str,
     manifest: &TaskManifest,
 ) -> Result<Authored, AuthoringError> {
-    let (manifest_path, folder) = places(project, collection, id)?;
-    for there in [&manifest_path, &folder] {
-        if there.exists() {
-            return Err(AuthoringError::Exists(there.display().to_string()));
-        }
-    }
+    let (manifest_path, _) = places(project, collection, id)?;
+    folder_place(project, collection, id)?;
     let text = compiled_text(project, id, manifest, &manifest_path)?;
     write_file(&manifest_path, &text, false)?;
     let revision = recorded(project, collection, id, None)?;
@@ -384,6 +380,31 @@ pub fn locate(project: &Path, reference: &str) -> Result<(String, String), Autho
             many.join(" and ")
         ))),
     }
+}
+
+/// The folder a new Harbor task `id` of `collection` is written to, once
+/// it is checked as [`create`] checks a new task's place: a plain id, and
+/// no task, manifest or folder of the id there.
+///
+/// # Errors
+/// The id is not one a collection can hold, or a task of it is there.
+pub fn folder_place(project: &Path, collection: &str, id: &str) -> Result<PathBuf, AuthoringError> {
+    let (manifest_path, folder) = places(project, collection, id)?;
+    for there in [&manifest_path, &folder] {
+        if there.exists() {
+            return Err(AuthoringError::Exists(there.display().to_string()));
+        }
+    }
+    Ok(folder)
+}
+
+/// Records the task `id` of `collection`, written there just now, as a new
+/// task's first revision.
+///
+/// # Errors
+/// No task of the id is there, or the records cannot be written.
+pub fn record_new(project: &Path, collection: &str, id: &str) -> Result<Revision, AuthoringError> {
+    recorded(project, collection, id, None)
 }
 
 /// The manifest file and the folder a task `id` of `collection` would be.

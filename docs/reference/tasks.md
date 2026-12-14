@@ -99,6 +99,42 @@ splinter tasks run train/001-hello --model policy=brain:Qwen/Qwen3-4B --agent sv
 splinter tasks run train/001-hello --model policy=brain:Qwen/Qwen3-4B --agent sven --attempts 4
 ```
 
+### Importing and generating tasks
+
+`tasks import DIR...` proposes tasks to the project from Harbor task folders, task manifests or directories holding
+them; `tasks import --run RUN --stage STAGE` proposes the tasks the committed product of a run's generator stage holds: a
+repository's history made into tasks (`task.mutate`), practice written from documents or recorded sessions
+(`std:practice.forward@1`, `std:practice.outcome-first@1`), compiled environments (`environment.build`) or variants of a
+task. A proposal joins no collection: it is a copy under `records/proposals/HEX/`, named by the digest a collection
+would pin for the task, recorded with where it came from in `records/task-proposals.jsonl`. The same task proposed twice
+is one proposal; a task that does not compile, or is a task of a collection already, is refused with why.
+
+`tasks proposals` lists the proposals waiting for a decision (`--all` also the decided ones), each with its copy to
+inspect. `tasks admit PROPOSAL` copies one into a collection, never over a task: `--as ID` (or `--as COLLECTION:ID`)
+names it, its proposed id in `collections/tasks.yaml` otherwise; its revision and the collection's new snapshot are
+recorded as for a task written with `tasks new`, so no earlier snapshot, and no attempt made from one, changes.
+`tasks reject PROPOSAL --reason TEXT` records why a proposal is turned down; a rejected proposal may be admitted later,
+an admitted one is a task of its collection and stays decided. Decisions are appended to
+`records/task-proposal-decisions.jsonl`. A proposal is named by its digest or a unique prefix of it.
+
+`tasks vary TASK --author REF` generates variants of a task: a recipe of one `agent` stage, where the author model is
+shown the task (its manifest, or its Harbor folder's files) and asked for variants that practise the same procedure with
+other instructions and other values (`std:prompts/vary-task@1.md`, or `--prompt FILE`), and one `practice.propose`
+stage that keeps each variant that passes its shape checks and does not quote its answer, as a manifest graded by its
+expected files whose reference writes them. The variants keep the task's family and environment (`--environment FILE`
+names another). The plan is shown first (`--plan` stops there); the run (`runs/vary-HEX`, or `--out DIR`) is a detached
+job whose `variants` stage `tasks import --run RUN --stage variants` proposes once it ends, or with `--wait` it is
+carried out in this process and its variants proposed at once.
+
+```bash
+splinter tasks import ../harbor-tasks
+splinter tasks proposals
+splinter tasks admit 3f2a9c1b07de --as train/002-sort
+splinter tasks reject 9be1d0c4aa31 --reason "the same as train/001-sort"
+splinter tasks vary train/001-hello --author brain:Qwen/Qwen3-8B --plan
+splinter tasks import --run runs/vary-0123456789ab --stage variants
+```
+
 ## Task kinds
 
 

@@ -279,7 +279,14 @@ pub fn tasks(ctx: &Context, format: Format, command: TasksCommand) -> Result<Exi
         }
         TasksCommand::List => emit(format, &tasks::list(ctx)?),
         TasksCommand::Show { id } => emit(format, &tasks::show(ctx, &id)?),
-        TasksCommand::New(_) | TasksCommand::Validate(_) | TasksCommand::Run(_) => {
+        TasksCommand::New(_)
+        | TasksCommand::Validate(_)
+        | TasksCommand::Run(_)
+        | TasksCommand::Import(_)
+        | TasksCommand::Proposals(_)
+        | TasksCommand::Admit(_)
+        | TasksCommand::Reject(_)
+        | TasksCommand::Vary(_) => {
             unreachable!("a project's own tasks are routed before the task sets")
         }
     }

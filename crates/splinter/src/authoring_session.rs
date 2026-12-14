@@ -6,8 +6,9 @@
 // needs expertise in authoring tasks for agent training and evaluation, you
 // can procure our services by sending an email to info@swedishembedded.com.
 
-//! `tasks new`, `tasks validate`, `tasks run` and `capability`: argument
-//! handling and output only; the work is `splinter_sdk::authoring`'s and
+//! `tasks new`, `tasks validate`, `tasks run` and `capability` (and the
+//! proposal verbs of [`crate::proposals_session`]): argument handling and
+//! output only; the work is `splinter_sdk::authoring`'s and
 //! `splinter_sdk::capabilities`'.
 
 use serde::Serialize;
@@ -38,6 +39,21 @@ pub fn route(
         Command::Tasks(TasksCommand::Run(args)) => run(splinter, config, format, controller, *args),
         Command::Tasks(TasksCommand::New(args)) => new_task(config, format, &args),
         Command::Tasks(TasksCommand::Validate(args)) => validate(config, format, args),
+        Command::Tasks(TasksCommand::Import(args)) => {
+            crate::proposals_session::import(config, format, args)
+        }
+        Command::Tasks(TasksCommand::Proposals(args)) => {
+            crate::proposals_session::list(config, format, &args)
+        }
+        Command::Tasks(TasksCommand::Admit(args)) => {
+            crate::proposals_session::admit(config, format, &args)
+        }
+        Command::Tasks(TasksCommand::Reject(args)) => {
+            crate::proposals_session::reject(config, format, &args)
+        }
+        Command::Tasks(TasksCommand::Vary(args)) => {
+            crate::proposals_session::vary(splinter, config, format, controller, *args)
+        }
         other => return Err(Box::new(other)),
     })
 }

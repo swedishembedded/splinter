@@ -12,6 +12,10 @@ What is versioned: the `splinter` command line and its machine configuration fil
 
 ## [Unreleased]
 
+### Added (tasks imported, generated and admitted)
+- `splinter tasks import DIR...` (or `--run RUN --stage STAGE`, a generator stage's product) proposes tasks to the project from Harbor task folders, task manifests, or what a repository, documents, sessions or a task's variants were made into; each is kept as a copy named by the digest a collection would pin and joins no collection until `splinter tasks admit` copies it in (its revision and the collection's new snapshot recorded); `splinter tasks reject` records why one is turned down, and `splinter tasks proposals` lists them. `splinter_sdk::authoring::proposals` is the API.
+- `splinter tasks vary TASK --author REF` generates variants of a task from a generated recipe (an author model shown the task, `practice.propose` keeping each sound variant as a manifest graded by its expected files); its variants are proposed, never added to a collection directly. `std:prompts/vary-task@1.md` and `std:schemas/variants@1.json` are new standard files; an `agent` stage run once (without `foreach`) is a proposals input of `practice.propose`.
+
 ### Added (trajectory refinement)
 - Every message of a recorded trajectory has a stable identifier, `DIGEST#STEP` (the trace's digest and the step id), which `query trial` shows as each step's `message_id`; the trace carries its `digest`.
 - Dispositions of messages (`supervise`, `context-only`, `omit`, `restore`) and notes, each an append-only `splinter.annotation/v1` event with its reason and author in the project's `annotations/messages.jsonl`; a later one supersedes an earlier one, which stays. Supervision or omission of anything but an agent's action is refused with the reason.

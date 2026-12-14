@@ -11,7 +11,7 @@
 //! run as its `recipe.yaml`, and carried out like any recipe, as a detached
 //! job or in this process.
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use serde::Serialize;
 use splinter_factory::external_input::BoundInputs;
@@ -205,19 +205,27 @@ pub fn start_tasks_run(
     planned: &PlannedRun,
     launch: Launch<'_>,
 ) -> Result<Started, Error> {
-    let run = planned.plan.run.clone();
+    start(config, &planned.resolved, &planned.plan.run, launch)
+}
+
+/// Starts the generated recipe `resolved` in the run directory `run` as
+/// `launch` says.
+pub(super) fn start(
+    config: &Config,
+    resolved: &Resolved,
+    run: &Path,
+    launch: Launch<'_>,
+) -> Result<Started, Error> {
+    let run = run.to_path_buf();
     if let Launch::Detached { jobs, controller } = launch {
-        let detached =
-            crate::project::detach(config, jobs, controller, &planned.resolved, &run, None)?;
+        let detached = crate::project::detach(config, jobs, controller, resolved, &run, None)?;
         return Ok(Started::Detached(detached));
     }
-    Ok(
-        match crate::factory::carry_out(config, &planned.resolved, &run)? {
-            Ok(manifest) => Started::Finished { run, manifest },
-            Err(e) => Started::Stopped {
-                run,
-                why: e.to_string(),
-            },
+    Ok(match crate::factory::carry_out(config, resolved, &run)? {
+        Ok(manifest) => Started::Finished { run, manifest },
+        Err(e) => Started::Stopped {
+            run,
+            why: e.to_string(),
         },
-    )
+    })
 }

@@ -267,10 +267,22 @@ pub struct TaskSource {
 pub fn task_sources(repository: &Path, relative: &str) -> Result<Vec<TaskSource>, LoadError> {
     let file = read_file(repository, relative)?;
     let root = repository.join(&file.root);
-    let mut found = Vec::new();
-    if root.is_dir() {
-        find_tasks(&root, &root, &mut found)?;
+    if !root.is_dir() {
+        return Ok(Vec::new());
     }
+    sources_under(&root, &file.include)
+}
+
+/// Every task under the directory `root` (a directory holding a
+/// `task.toml`, or a task manifest), by its id relative to `root`, with
+/// where it is written, none of them read; with `include`, only those at or
+/// below those prefixes.
+///
+/// # Errors
+/// A directory under `root` cannot be read.
+pub fn sources_under(root: &Path, include: &[String]) -> Result<Vec<TaskSource>, LoadError> {
+    let mut found = Vec::new();
+    find_tasks(root, root, &mut found)?;
     Ok(found
         .into_iter()
         .filter_map(|path| {
@@ -281,18 +293,43 @@ pub fn task_sources(repository: &Path, relative: &str) -> Result<Vec<TaskSource>
                 path.clone()
             };
             let id = relative
-                .strip_prefix(&root)
+                .strip_prefix(root)
                 .ok()?
                 .to_string_lossy()
                 .replace('\\', "/");
-            let wanted = file.include.is_empty()
-                || file
-                    .include
+            let wanted = include.is_empty()
+                || include
                     .iter()
                     .any(|prefix| id == *prefix || id.starts_with(&format!("{prefix}/")));
             wanted.then_some(TaskSource { id, path, manifest })
         })
         .collect())
+}
+
+/// The pinned form of the task `source` (its digest, name, family and
+/// split) and the Harbor task directory it is: its folder, or its manifest
+/// compiled into `compiled/ID` with its environment read from `repository`.
+///
+/// # Errors
+/// The task cannot be read or compiled.
+pub fn read_task(
+    repository: &Path,
+    source: &TaskSource,
+    compiled: &Path,
+) -> Result<(TaskRef, PathBuf), LoadError> {
+    let dir = if source.manifest {
+        let dir = compiled.join(&source.id);
+        crate::task_manifest::compile(&source.path, &source.id, repository, &dir).map_err(
+            |message| LoadError::Task {
+                path: source.path.clone(),
+                message,
+            },
+        )?;
+        dir
+    } else {
+        source.path.clone()
+    };
+    Ok((task_ref(&dir, source.id.clone())?, dir))
 }
 
 fn find_tasks(root: &Path, dir: &Path, found: &mut Vec<PathBuf>) -> Result<(), LoadError> {

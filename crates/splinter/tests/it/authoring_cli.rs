@@ -430,3 +430,117 @@ fn capabilities_are_listed_shown_and_unmeasured_until_evaluated() {
     let (code, text) = home.run_in(&project, &["capability", "status", "odd"]);
     assert_ne!(code, 0, "{text}");
 }
+
+#[test]
+fn tasks_are_imported_as_proposals_then_admitted_or_rejected_and_variants_planned() {
+    let home = Home::new("import");
+    let project = empty_project(&home);
+    let source = home.0.join("harbor");
+    for name in ["sort", "count"] {
+        let dir = source.join(name);
+        std::fs::create_dir_all(dir.join("tests")).unwrap();
+        std::fs::write(
+            dir.join("task.toml"),
+            format!("[task]\nname = \"{name}\"\n"),
+        )
+        .unwrap();
+        std::fs::write(dir.join("instruction.md"), format!("Do {name}.\n")).unwrap();
+        std::fs::write(
+            dir.join("tests/test.sh"),
+            "echo 1 > /logs/verifier/reward.txt\n",
+        )
+        .unwrap();
+    }
+    let (code, proposed) = home.json_in(&project, &["tasks", "import", source.to_str().unwrap()]);
+    assert_eq!(code, 0, "{proposed}");
+    let proposed = proposed["proposed"].as_array().unwrap().clone();
+    assert_eq!(proposed.len(), 2);
+    let digest = |id: &str| {
+        proposed.iter().find(|p| p["id"] == id).unwrap()["proposal"]
+            .as_str()
+            .unwrap()
+            .split_once(':')
+            .unwrap()
+            .1[..12]
+            .to_owned()
+    };
+    let (code, listed) = home.run_in(&project, &["tasks", "proposals"]);
+    assert_eq!(code, 0, "{listed}");
+    assert!(
+        listed.contains("proposed") && listed.contains("records/proposals/"),
+        "{listed}"
+    );
+
+    let (code, admitted) = home.json_in(
+        &project,
+        &["tasks", "admit", &digest("sort"), "--as", "train/001-sort"],
+    );
+    assert_eq!(code, 0, "{admitted}");
+    assert_eq!(admitted["snapshot"]["tasks"], 1);
+    assert!(project.join("tasks/train/001-sort/task.toml").is_file());
+    let (code, text) = home.run_in(
+        &project,
+        &["tasks", "reject", &digest("count"), "--reason", "too easy"],
+    );
+    assert_eq!(code, 0, "{text}");
+    let (code, text) = home.run_in(
+        &project,
+        &["tasks", "reject", &digest("sort"), "--reason", "late"],
+    );
+    assert_ne!(code, 0, "an admission stands: {text}");
+    let (_, waiting) = home.json_in(&project, &["tasks", "proposals"]);
+    assert!(
+        waiting["proposals"].as_array().unwrap().is_empty(),
+        "{waiting}"
+    );
+    let (_, all) = home.json_in(&project, &["tasks", "proposals", "--all"]);
+    assert_eq!(all["proposals"].as_array().unwrap().len(), 2);
+
+    // Variants of a task written as one file: planned from a generated
+    // recipe whose variants stage is proposed once it ends.
+    std::fs::write(
+        project.join("connections.yaml"),
+        "connections:\n  hosted: { protocol: openai, url: \"https://example.invalid/v1\" }\n",
+    )
+    .unwrap();
+    std::fs::write(home.0.join("expected.txt"), "hello\n").unwrap();
+    let expected = format!("hello.txt={}", home.0.join("expected.txt").display());
+    let (code, text) = home.run_in(
+        &project,
+        &[
+            "tasks",
+            "new",
+            "train/002-hello",
+            "--instruction",
+            "Write hello into hello.txt.",
+            "--expect",
+            &expected,
+            "--family",
+            "greetings",
+        ],
+    );
+    assert_eq!(code, 0, "{text}");
+    let (code, plan) = home.json_in(
+        &project,
+        &[
+            "tasks",
+            "vary",
+            "train/002-hello",
+            "--author",
+            "hosted:org/author",
+            "--plan",
+        ],
+    );
+    assert_eq!(code, 0, "{plan}");
+    let plan = &plan["plan"];
+    assert_eq!(plan["stage"], "variants");
+    let recipe = plan["recipe"].as_str().unwrap();
+    assert!(
+        recipe.contains("tasks/train/002-hello.yaml") && recipe.contains("family: greetings"),
+        "{recipe}"
+    );
+    assert!(
+        !PathBuf::from(plan["run"].as_str().unwrap()).exists(),
+        "nothing ran"
+    );
+}
