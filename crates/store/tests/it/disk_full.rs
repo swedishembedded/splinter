@@ -220,6 +220,35 @@ fn a_run_state_commit_that_fails_for_space_rolls_back_and_the_same_change_succee
     assert_eq!(running.state, StageState::Running);
 }
 
+/// SQLite's own full-database path, not an injected refusal: with the
+/// database capped at its size, a change that needs new pages fails inside
+/// SQLite as on a full disk, leaves nothing of itself, and succeeds once
+/// there is room again.
+#[test]
+fn a_change_sqlite_finds_no_room_for_leaves_the_run_state_as_it_was() {
+    let dir = tempfile::tempdir().unwrap();
+    let state = RunState::open(dir.path()).unwrap();
+    let fence = state.acquire("alpha", 10, 100).unwrap();
+    let tasks: Vec<String> = (0..2000).map(|i| format!("task-{i:04}")).collect();
+
+    state.limit_pages(true).unwrap();
+    let refused = state.ensure_slots(&fence, &stage("s"), "pass", &tasks, 2, 101);
+    full_disk_refusal("the slots", refused);
+    assert!(
+        state.list_slots("pass").unwrap().is_empty(),
+        "no slot of the refused change"
+    );
+    let lease = state.lease().unwrap().unwrap();
+    assert_eq!((lease.owner.as_str(), lease.token), ("alpha", fence.token));
+
+    state.limit_pages(false).unwrap();
+    let made = state
+        .ensure_slots(&fence, &stage("s"), "pass", &tasks, 2, 102)
+        .unwrap();
+    assert_eq!(made, 4000);
+    assert_eq!(state.list_slots("pass").unwrap().len(), 4000);
+}
+
 fn full_disk_refusal<T: std::fmt::Debug>(what: &str, result: Result<T, RunStateError>) {
     match result {
         Err(RunStateError::Sqlite(rusqlite::Error::SqliteFailure(e, _)))

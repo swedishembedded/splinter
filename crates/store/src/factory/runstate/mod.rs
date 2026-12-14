@@ -319,6 +319,23 @@ impl RunState {
         }))
     }
 
+    /// Caps this connection's database at the pages it holds now (`true`),
+    /// or lifts the cap (`false`), so that a change needing more room fails
+    /// inside SQLite with the error of a full disk. Built only with the
+    /// `fault-injection` feature, for the store's tests.
+    ///
+    /// # Errors
+    /// The database refused the pragma.
+    #[cfg(feature = "fault-injection")]
+    pub fn limit_pages(&self, limited: bool) -> Result<(), RunStateError> {
+        let conn = self.conn();
+        // SQLite never sets the cap below the pages in use, so asking for
+        // one page leaves exactly the current size; its own default lifts it.
+        let pages: i64 = if limited { 1 } else { 1_073_741_823 };
+        conn.query_row(&format!("PRAGMA max_page_count = {pages}"), [], |_| Ok(()))?;
+        Ok(())
+    }
+
     /// The controller lease as it stands, whether live or lapsed; `None`
     /// when no controller ever took it.
     ///

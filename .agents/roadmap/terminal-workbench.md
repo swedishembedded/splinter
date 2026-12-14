@@ -202,9 +202,12 @@ repeats no committed stage (`crates/factory/tests/it/crash_points.rs`).
 Fixed on the way: an attempt's success and its slot's trial were two
 commits (`RunState::succeed_attempt`), and a trial reached the arm's attempt
 log after the run state recorded it, so a stop between lost it (now written
-first, atomically). Left for a mounted small file system: SQLite's own
-handling of a short write inside its WAL, and a write that fills the disk
-partway rather than before its first byte.
+first, atomically). SQLite's own full-database path is exercised too: with
+the database capped at its size (`RunState::limit_pages`, `max_page_count`),
+a change that needs new pages fails inside SQLite as on a full disk, leaves
+nothing of itself, keeps the lease, and succeeds once there is room. Left
+for a mounted small file system: a write that the operating system cuts off
+partway (inside SQLite's WAL or a blob) rather than before its first byte.
 
 Decisions made while building TW-1:
 
