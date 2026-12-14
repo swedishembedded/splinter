@@ -11,7 +11,7 @@
 //! real binary on a pseudo-terminal. `splinter init DIR` makes the project
 //! and bare `splinter` opens it on what can be done next; a task is written
 //! from the new-task form (its id, its instruction and its expected files
-//! typed into fields, every edit checked), found in the Tasks view,
+//! typed into fields, every edit checked), selected in the Tasks view,
 //! validated with the result shown whole, and run from the run form, whose
 //! plan is shown, as a detached job the workbench goes to.
 
@@ -62,8 +62,7 @@ fn an_empty_project_gets_a_task_that_is_validated_and_run_without_a_recipe() {
     s.press(b"\t\t\r");
     s.wait_for("wrote the task train/001-hello", Duration::from_secs(30));
 
-    // The Tasks view lists it with its revision.
-    s.press(b"t");
+    // The Tasks view opens on it, listed with its revision.
     s.wait_for_line("train/001-hello", "none", Duration::from_secs(30));
 
     // Validated: read from its files, attempted on the worker, the result

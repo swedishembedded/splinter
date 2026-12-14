@@ -14,6 +14,8 @@
 
 use std::time::Instant;
 
+use splinter_sdk::authoring::DEFAULT_COLLECTION;
+
 use super::{commands, control, NOTICE_FOR};
 use crate::control::Request;
 use crate::document::DocumentKind;
@@ -254,6 +256,39 @@ pub(super) fn edit_task(state: &mut State, model: &Model, effects: &mut Vec<Effe
             manifest: manifest.clone(),
         };
         super::document::open(state, kind, effects);
+    }
+}
+
+/// Shows the Tasks view with the task `reference` (`ID` of the default
+/// collection, or `COLLECTION:ID`) just written, selected once the
+/// inventory lists it.
+pub(super) fn show_written(state: &mut State, reference: &str) {
+    let (collection, id) = reference
+        .trim()
+        .split_once(':')
+        .unwrap_or((DEFAULT_COLLECTION, reference.trim()));
+    state.awaiting_task = Some((collection.to_owned(), id.to_owned()));
+    let to = Location {
+        view: View::Tasks,
+        ..state.location.clone()
+    };
+    commands::navigate(state, to);
+    state.focus = Pane::Tasks;
+}
+
+/// Selects the task just written once the inventory lists it.
+pub(super) fn select_awaited(state: &mut State, model: &Model) {
+    let Some((collection, id)) = &state.awaiting_task else {
+        return;
+    };
+    let written = tasks::inventory(model).and_then(|i| {
+        i.tasks.iter().find(|t| {
+            &t.id == id && (&t.collection_file == collection || &t.collection == collection)
+        })
+    });
+    if let Some(task) = written {
+        state.pane_mut(Pane::Tasks).selected = Some(tasks::task_id(task));
+        state.awaiting_task = None;
     }
 }
 

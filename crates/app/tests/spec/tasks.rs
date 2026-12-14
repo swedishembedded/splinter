@@ -26,7 +26,7 @@ use splinter_app::{Effect, Subscription};
 
 use crate::fixture::{self, Session, BACK, ENTER, RUN, STAGE};
 
-fn task(id: &str, family: Option<&str>, attempts: u64, passes: u64) -> TaskRow {
+pub fn task(id: &str, family: Option<&str>, attempts: u64, passes: u64) -> TaskRow {
     TaskRow {
         collection: "vim".into(),
         collection_file: "collections/vim.yaml".into(),

@@ -160,6 +160,7 @@ pub fn subscriptions(state: &State, model: &Model) -> BTreeSet<Subscription> {
 /// its selection.
 fn settle(state: &mut State, model: &Model) {
     control::select_awaited(state, model);
+    tasks::select_awaited(state, model);
     open_on_next_steps(state, model);
     default_run(state, model);
     default_stage(state, model);

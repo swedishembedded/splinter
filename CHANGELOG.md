@@ -26,7 +26,7 @@ What is versioned: the `splinter` command line and its machine configuration fil
 - `V` (or Validate on a task) validates the marked tasks, else the selected one, as `splinter tasks validate` does, beside the workbench's other requests; the result is shown whole, and the Tasks view's `valid` column shows each task's last validation (`stale` once the task changed since). `splinter_sdk::report::validated` is the text both print.
 
 ### Added (tasks written in the workbench)
-- `T` (or `:task`, or New task on a task) opens a new task's `splinter.task/v1` document as a form beside its YAML with its id above; every edit is checked as the task it would write and every problem shown, and it is written as `splinter tasks new` writes it. Edit on a task written as one file writes its new revision the same way.
+- `T` (or `:task`, or New task on a task) opens a new task's `splinter.task/v1` document as a form beside its YAML with its id above; every edit is checked as the task it would write and every problem shown, and it is written as `splinter tasks new` writes it; the Tasks view then opens with it selected, as soon as its collection lists it. Edit on a task written as one file writes its new revision the same way.
 - `splinter_sdk::authoring::problems` names every problem of a task document before it is written (the id, a task already there, its parse, each field, its compile), and `task_manifest::problems` every problem of a manifest's fields.
 
 ### Added (the workbench's Tasks view)

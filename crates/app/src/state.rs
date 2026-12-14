@@ -237,6 +237,9 @@ pub struct State {
     pub read_only: bool,
     /// A run just started, selected once the run list holds it.
     pub awaiting: Option<RunId>,
+    /// A task just written, as its collection (file or name) and id,
+    /// selected in the Tasks view once the inventory lists it.
+    pub awaiting_task: Option<(String, String)>,
     /// Something changed since the last frame.
     pub dirty: bool,
     /// The text last cut or copied in an editor of the workbench, what a
@@ -272,6 +275,7 @@ impl State {
             subscriptions: BTreeSet::new(),
             read_only,
             awaiting: None,
+            awaiting_task: None,
             dirty: true,
             clipboard: String::new(),
             marked: BTreeSet::new(),

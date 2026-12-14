@@ -15,6 +15,7 @@
 
 use splinter_app::control::{Outcome, Request};
 use splinter_app::document::{DocCheck, DocField, DocFocus, DocumentForm, DocumentKind};
+use splinter_app::ids::{Pane, RowId, View};
 use splinter_app::input::{Key, KeyCode};
 use splinter_app::menu::{Menu, MenuAction};
 use splinter_app::model::Inventory;
@@ -23,7 +24,7 @@ use splinter_app::value::Slot;
 use splinter_app::{Effect, Event};
 
 use crate::fixture::{Session, ENTER};
-use crate::tasks::with_tasks;
+use crate::tasks::{task, with_tasks};
 
 const TAB: Key = Key::plain(KeyCode::Tab);
 const STARTER: &str =
@@ -212,4 +213,34 @@ fn a_read_only_session_writes_no_task() {
     assert!(why(&menu, MenuAction::NewTask)
         .unwrap()
         .starts_with("read-only session; `splinter tasks new"));
+}
+
+#[test]
+fn a_task_just_written_is_selected_in_the_tasks_view_once_it_is_listed() {
+    let mut s = writable();
+    s.keys(&[Key::ch('1')]);
+    assert_ne!(s.state.location.view, View::Tasks);
+    let kind = DocumentKind::NewTask("vim:train/d".into());
+    s.event(Event::Controlled(Outcome::DocumentSaved {
+        kind,
+        notice: "wrote the task train/d".into(),
+    }));
+    assert_eq!(s.state.location.view, View::Tasks);
+    assert_eq!(s.state.focus, Pane::Tasks);
+    // Not listed yet: the selection waits for it.
+    if let Slot::Ready(Inventory { tasks, .. }) = &mut s.model.inventory {
+        tasks.push(task("train/d", None, 0, 0));
+    }
+    s.event(Event::Data);
+    assert_eq!(
+        s.selected(Pane::Tasks),
+        Some(RowId::Task("vim".into(), "train/d".into()))
+    );
+    // Once selected, it is the person's to move.
+    s.keys(&[Key::ch('k')]);
+    s.event(Event::Data);
+    assert_eq!(
+        s.selected(Pane::Tasks),
+        Some(RowId::Task("vim".into(), "train/c".into()))
+    );
 }

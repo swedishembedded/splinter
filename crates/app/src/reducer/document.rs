@@ -61,6 +61,9 @@ pub(super) fn outcome(
             normal(state);
         }
         state.notify(notice, false, now + NOTICE_FOR);
+        if let DocumentKind::NewTask(reference) = &kind {
+            super::tasks::show_written(state, reference);
+        }
         return;
     }
     let Mode::Document(form) = &mut state.mode else {

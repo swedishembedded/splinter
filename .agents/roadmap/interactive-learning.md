@@ -45,7 +45,7 @@ form beside its YAML (`p`, `:config`), every problem shown, saved atomically
 (`Project::save`); the Tasks view (`t`) over the project's collections, each
 task's attempts and passes across runs and its attempts listed, played in
 Sven where an interactive stage holds it; a new task written from a form
-beside its YAML (`T`) and a task's new revision (Edit), each edit checked by
+beside its YAML (`T`), the Tasks view then opening on it selected, and a task's new revision (Edit), each edit checked by
 `authoring::problems`; tasks validated (`V`), the last validation shown;
 chosen tasks run from a form whose plan is shown (`R`), detached; the
 Capabilities view (`a`) with each status and its evidence; the
