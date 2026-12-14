@@ -273,8 +273,20 @@ pub fn parse(text: &str) -> Result<TaskManifest, String> {
 /// of them.
 ///
 /// # Errors
-/// Each problem, joined.
+/// Each problem ([`problems`]), joined.
 pub fn check(manifest: TaskManifest) -> Result<TaskManifest, String> {
+    let found = problems(&manifest);
+    if found.is_empty() {
+        Ok(manifest)
+    } else {
+        Err(found.join("; "))
+    }
+}
+
+/// Every problem with the fields of `manifest`, each its own line; empty
+/// when every field holds.
+#[must_use]
+pub fn problems(manifest: &TaskManifest) -> Vec<String> {
     let mut problems = Vec::new();
     if manifest.schema != TASK_SCHEMA {
         problems.push(format!(
@@ -336,11 +348,7 @@ pub fn check(manifest: TaskManifest) -> Result<TaskManifest, String> {
             problems.push(format!("tool {:?} needs a name and a command", tool.name));
         }
     }
-    if problems.is_empty() {
-        Ok(manifest)
-    } else {
-        Err(problems.join("; "))
-    }
+    problems
 }
 
 /// A path a task may write in its workspace: relative, plain, no `..`.

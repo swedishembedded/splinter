@@ -91,6 +91,7 @@ mod stage_halts;
 mod staged_text;
 mod study;
 mod task_authoring;
+mod task_checks;
 mod task_manifests;
 mod teacher_judge;
 mod template_runs;

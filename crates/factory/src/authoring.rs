@@ -403,6 +403,56 @@ fn places(
     Ok((root.join(format!("{id}.yaml")), root.join(id)))
 }
 
+/// Every problem with writing the `splinter.task/v1` document `text` as the
+/// task `id` of the collection file `collection`: as a new task, or with
+/// `replacing` as a revision of the manifest of the id; empty when
+/// [`create`] (or [`revise`]) would write it. What a form checks each edit
+/// against before it writes.
+#[must_use]
+pub fn problems(
+    project: &Path,
+    collection: &str,
+    id: &str,
+    text: &str,
+    replacing: bool,
+) -> Vec<String> {
+    let mut found = Vec::new();
+    let place = match places(project, collection, id) {
+        Ok((manifest_path, folder)) => {
+            if replacing && !manifest_path.is_file() {
+                found.push(format!("{collection} has no task {id} written as one file"));
+            }
+            if !replacing {
+                for there in [&manifest_path, &folder] {
+                    if there.exists() {
+                        found.push(format!("{} is already there", there.display()));
+                    }
+                }
+            }
+            Some(manifest_path)
+        }
+        Err(e) => {
+            found.push(e.to_string());
+            None
+        }
+    };
+    match serde_yaml::from_str::<TaskManifest>(text) {
+        Err(e) => found.push(format!("the task does not parse: {e}")),
+        Ok(manifest) => {
+            let fields = task_manifest::problems(&manifest);
+            if fields.is_empty() {
+                if let Some(path) = place.filter(|_| found.is_empty()) {
+                    if let Err(e) = compiled_text(project, id, &manifest, &path) {
+                        found.push(e.to_string());
+                    }
+                }
+            }
+            found.extend(fields);
+        }
+    }
+    found
+}
+
 /// The text of `manifest` as written at `path`, once it is checked and
 /// compiles into a Harbor task of the id.
 fn compiled_text(

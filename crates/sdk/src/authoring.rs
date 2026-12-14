@@ -22,7 +22,7 @@
 use std::path::{Path, PathBuf};
 
 pub use splinter_factory::authoring::{
-    collection_files, revisions, snapshot_path, snapshot_tasks, snapshots, Authored,
+    collection_files, problems, revisions, snapshot_path, snapshot_tasks, snapshots, Authored,
     AuthoringError, Revision, Snapshot, DEFAULT_COLLECTION,
 };
 pub use splinter_factory::environment::Tool;
