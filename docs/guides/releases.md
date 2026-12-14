@@ -22,6 +22,7 @@ and `rollback` work on that store. The checks themselves are in the
 ```bash
 splinter report runs/knowledge   # a factory run's evaluations and its release decision
 splinter release list            # the release store: every release with its parent and aliases
+splinter release list --lineage  # each release with what it came from, as lineage --up walks it
 splinter rollback default        # move an alias back (below)
 ```
 

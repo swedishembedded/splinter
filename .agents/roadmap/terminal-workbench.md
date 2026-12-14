@@ -295,9 +295,14 @@ names, through the same file source an attempt stage's view is read
 through (`query::trials::Source`), paged, filtered, sealed refused
 (`crates/factory/tests/it/arm_trials.rs`). Open from it: the workbench's
 `Enter` on an evaluation still lists the candidate's per-task rates; it can
-now open the arm's trials through these reads. The state root's releases
-and their store lineage (`splinter lineage`) are not listed beside a run's
-factory candidates.
+now open the arm's trials through these reads.
+
+Built: **TW-8 data layer, releases with their lineage.**
+`lineage::releases` (`splinter release list --lineage [--depth
+N]`): every release of the state root with its lineage walked up as
+`splinter lineage --up` walks it (`crates/pipelines/tests/it/lineage.rs`,
+`crates/splinter/tests/it/json_output.rs`). Open from it: the workbench
+does not list them beside a run's factory candidates yet.
 
 Built: **TW-9, control.** Every action is a request
 (`splinter_app::control::Request`) the reducer emits and the event loop

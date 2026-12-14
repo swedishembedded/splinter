@@ -235,6 +235,9 @@ fn releases_rollback_and_the_anchor_suite_speak_json() {
     assert_eq!(code, 0, "{list}");
     assert_eq!(keys(&list), ["releases"]);
     assert_eq!(list["releases"], serde_json::json!([]));
+    let (code, chains) = splinter(&state, &["release", "list", "--lineage"]);
+    assert_eq!(code, 0, "{chains}");
+    assert_eq!(chains["releases"], serde_json::json!([]));
 
     let (code, refused) = splinter(&state, &["rollback", "default"]);
     assert_eq!(code, 2, "{refused}");

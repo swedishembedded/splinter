@@ -6,6 +6,7 @@
 
 use std::fmt::Write as _;
 
+use splinter_sdk::lineage::ReleaseChains;
 use splinter_sdk::measure::gate::{AgenticProbe, Agreement, Check, GateReport};
 use splinter_sdk::measure::power::PowerAssessment;
 use splinter_sdk::release::{ReleaseList, RolledBack};
@@ -323,6 +324,30 @@ impl Report for ReleaseList {
                         .map_or("none".to_string(), ToString::to_string),
                     aliases
                 )
+            })
+            .collect()
+    }
+}
+
+impl Report for ReleaseChains {
+    fn human(&self) -> String {
+        if self.releases.is_empty() {
+            return "no releases\n".into();
+        }
+        self.releases
+            .iter()
+            .map(|chain| {
+                let line = ReleaseList {
+                    releases: vec![chain.release.clone()],
+                }
+                .human();
+                let walk: String = chain
+                    .lineage
+                    .human()
+                    .lines()
+                    .map(|l| format!("    {l}\n"))
+                    .collect();
+                line + &walk
             })
             .collect()
     }

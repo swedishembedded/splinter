@@ -17,7 +17,7 @@ use splinter_sdk::exam::{examine, ExamineRequest};
 use splinter_sdk::experiences::{self, resolve_set};
 use splinter_sdk::experiment;
 use splinter_sdk::judge::{calibrate_judge, measure_judge};
-use splinter_sdk::lineage::{lineage, LineageRequest};
+use splinter_sdk::lineage::{self as lineages, lineage, LineageRequest};
 use splinter_sdk::project::ControllerCommand;
 use splinter_sdk::release;
 use splinter_sdk::retrieval::{candidates_for, library_of, Rerank, Retrieval};
@@ -512,7 +512,13 @@ impl Session {
                     return Ok(Exit::Refused);
                 }
             }
-            Command::Release(ReleaseCommand::List) => emit(format, &release::list(ctx)?),
+            Command::Release(ReleaseCommand::List { lineage: false, .. }) => {
+                emit(format, &release::list(ctx)?)
+            }
+            Command::Release(ReleaseCommand::List {
+                lineage: true,
+                depth,
+            }) => emit(format, &lineages::releases(ctx, depth)?),
             Command::Rollback { alias } => {
                 let arguments = json!({ "alias": alias });
                 emit(

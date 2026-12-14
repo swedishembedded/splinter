@@ -52,6 +52,9 @@
 
 mod graph;
 mod load;
+mod releases;
+
+pub use releases::{releases, ReleaseChain, ReleaseChains};
 
 use std::collections::BTreeSet;
 

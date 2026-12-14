@@ -20,7 +20,17 @@ use super::model_ref;
 #[derive(Debug, Subcommand)]
 pub enum ReleaseCommand {
     /// List the releases and the aliases pointing at them.
-    List,
+    List {
+        /// Each release with its lineage walked up, as `splinter lineage ID
+        /// --up` walks it: the candidate, dataset, training and sources it
+        /// came from.
+        #[arg(long)]
+        lineage: bool,
+        /// With --lineage: the most edges walked from each release (to the
+        /// end by default).
+        #[arg(long, value_name = "N", requires = "lineage")]
+        depth: Option<usize>,
+    },
 }
 
 /// `eval`.

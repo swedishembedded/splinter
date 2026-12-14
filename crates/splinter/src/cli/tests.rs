@@ -145,8 +145,22 @@ fn each_verb_takes_what_it_acts_on_as_positionals() {
 
     assert!(matches!(
         command(&["release", "list"]),
-        Command::Release(ReleaseCommand::List)
+        Command::Release(ReleaseCommand::List {
+            lineage: false,
+            depth: None
+        })
     ));
+    assert!(matches!(
+        command(&["release", "list", "--lineage", "--depth", "2"]),
+        Command::Release(ReleaseCommand::List {
+            lineage: true,
+            depth: Some(2)
+        })
+    ));
+    assert!(
+        parse(&["release", "list", "--depth", "2"]).is_err(),
+        "--depth walks a lineage"
+    );
     assert!(matches!(
         command(&["rollback", "default"]),
         Command::Rollback { alias } if alias == "default"

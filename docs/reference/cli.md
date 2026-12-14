@@ -2283,6 +2283,11 @@ List the releases and the aliases pointing at them
 splinter release list [OPTIONS]
 ```
 
+Options:
+
+- `--lineage`: Each release with its lineage walked up, as `splinter lineage ID --up` walks it: the candidate, dataset, training and sources it came from.
+- `--depth <N>`: With --lineage: the most edges walked from each release (to the end by default)
+
 ### splinter rollback
 
 Point an alias back at the release its current one was trained from

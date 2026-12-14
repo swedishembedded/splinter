@@ -382,6 +382,24 @@ fn from_a_release_up_to_the_source_bytes_and_from_the_source_down_to_the_release
 }
 
 #[test]
+fn every_release_is_listed_with_the_lineage_it_came_by() {
+    let (_scratch, ctx, fixture) = learned("lineage-releases");
+    let release = fixture.release.to_string();
+    let listed = splinter_pipelines::lineage::releases(&ctx, None).unwrap();
+    assert_eq!(listed.releases.len(), 1);
+    let chain = &listed.releases[0];
+    assert_eq!(chain.release.id, fixture.release);
+    assert_eq!(chain.release.aliases, ["default"]);
+    assert_eq!(
+        chain.lineage,
+        walk(&ctx, &release, Direction::Up, None),
+        "the walk `splinter lineage --up` prints"
+    );
+    let shallow = splinter_pipelines::lineage::releases(&ctx, Some(1)).unwrap();
+    assert!(shallow.releases[0].lineage.nodes.len() < chain.lineage.nodes.len());
+}
+
+#[test]
 fn an_answer_walks_up_to_the_release_it_was_answered_with_and_on_to_the_sources() {
     let (_scratch, ctx, fixture) = learned("lineage-answer");
     // A fresh command: `default` is resolved to the release now.
