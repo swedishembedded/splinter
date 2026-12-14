@@ -16,7 +16,6 @@ splinter tui
 splinter tui --run runs/vim-hosted-sft
 splinter tui --demo               # a demo project, removed on exit
 splinter tui --no-mouse           # leave selection and scrolling to the terminal
-splinter tui --seed "$SEED"       # the evaluations' intervals drawn again as printed
 ```
 
 Runs are looked for where `splinter project status` looks: under the run
