@@ -318,6 +318,29 @@ impl HarborWorker {
         self.run_until(command, &|| false)
     }
 
+    /// Runs the worker of a played session in this process's group, the
+    /// terminal's foreground one: a worker in a group of its own is stopped
+    /// by the terminal as soon as it reads the person's keys or puts the
+    /// terminal in raw mode. The person ends the session; nothing cancels it.
+    fn run_on_terminal(&self, command: &mut Command) -> Result<(), BackendError> {
+        let status = command
+            .status()
+            .map_err(|e| BackendError::Worker(format!("{}: {e}", self.program.display())))?;
+        self.ended(status)
+    }
+
+    /// Whether the worker that ended with `status` succeeded.
+    fn ended(&self, status: std::process::ExitStatus) -> Result<(), BackendError> {
+        if status.success() {
+            Ok(())
+        } else {
+            Err(BackendError::Worker(format!(
+                "{} exited with {status}",
+                self.program.display()
+            )))
+        }
+    }
+
     /// Runs the worker until it exits, or kills it (its process group and
     /// every descendant: the sandboxes of its attempts) once `cancelled`.
     fn run_until(
@@ -340,14 +363,7 @@ impl HarborWorker {
             }
             std::thread::sleep(CANCEL_POLL);
         };
-        if status.success() {
-            Ok(())
-        } else {
-            Err(BackendError::Worker(format!(
-                "{} exited with {status}",
-                self.program.display()
-            )))
-        }
+        self.ended(status)
     }
 }
 
@@ -437,7 +453,7 @@ impl ExecutionBackend for HarborWorker {
         if let Some(trial) = continue_from {
             command.arg("--continue").arg(trial);
         }
-        self.run(&mut command)?;
+        self.run_on_terminal(&mut command)?;
         read_reports(batch.out)?
             .into_iter()
             .next()

@@ -98,3 +98,4 @@ mod training_progress;
 mod trial_exclusion;
 mod window_refusals;
 mod worker_credentials;
+mod worker_play;
