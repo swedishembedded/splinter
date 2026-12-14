@@ -234,6 +234,14 @@ Every command takes these.
   - [splinter dataset check](#splinter-dataset-check) - Have the trainer read a stored dataset before any device is claimed
   - [splinter dataset train](#splinter-dataset-train) - Train a candidate on a dataset stage of a run, without writing a recipe
   - [splinter dataset verify-speech](#splinter-dataset-verify-speech) - Hear every recording of an audio dataset (a Hugging Face audio folder's metadata.jsonl) through a recogniser and check it says its transcript
+  - [splinter dataset spec](#splinter-dataset-spec) - Dataset specifications
+    - [splinter dataset spec check](#splinter-dataset-spec-check) - Check a specification on its own
+    - [splinter dataset spec preview](#splinter-dataset-spec-preview) - Show what a build would make, through the dataset projection
+    - [splinter dataset spec build](#splinter-dataset-spec-build) - Build an immutable snapshot under datasets/snapshots/
+  - [splinter dataset snapshot](#splinter-dataset-snapshot) - The project's dataset snapshots
+    - [splinter dataset snapshot list](#splinter-dataset-snapshot-list) - Every snapshot, oldest first, each verified against its files
+    - [splinter dataset snapshot show](#splinter-dataset-snapshot-show) - One snapshot
+    - [splinter dataset snapshot export](#splinter-dataset-snapshot-export) - Write a snapshot into a new or empty directory
   - [splinter dataset export](#splinter-dataset-export) - Copy a dataset and its manifest into a directory
 - [splinter goal](#splinter-goal) - Goal-directed learning
   - [splinter goal admit](#splinter-goal-admit) - Admit documents into a selection of learning material
@@ -2635,6 +2643,8 @@ Subcommands:
 - [`check`](#splinter-dataset-check) - Have the trainer read a stored dataset before any device is claimed
 - [`train`](#splinter-dataset-train) - Train a candidate on a dataset stage of a run, without writing a recipe
 - [`verify-speech`](#splinter-dataset-verify-speech) - Hear every recording of an audio dataset (a Hugging Face audio folder's metadata.jsonl) through a recogniser and check it says its transcript
+- [`spec`](#splinter-dataset-spec) - Dataset specifications
+- [`snapshot`](#splinter-dataset-snapshot) - The project's dataset snapshots
 - [`export`](#splinter-dataset-export) - Copy a dataset and its manifest into a directory
 
 #### splinter dataset conversations
@@ -2743,6 +2753,110 @@ Options:
 - `--min-length-ratio <F>`: The shortest hearing, over the transcript's length, that passes: a take cut short is below it. Default: `0.8`.
 - `--max-length-ratio <F>`: The longest hearing, over the transcript's length, that passes: a take read twice is above it. Default: `1.25`.
 - `--rehear`: Hear every recording again, even one unchanged since this recogniser last heard it.
+
+#### splinter dataset spec
+
+Dataset specifications: check one, preview what it would build, or build it into an immutable, checked snapshot
+
+```text
+splinter dataset spec [OPTIONS] <COMMAND>
+```
+
+Subcommands:
+
+- [`check`](#splinter-dataset-spec-check) - Check a specification on its own
+- [`preview`](#splinter-dataset-spec-preview) - Show what a build would make, through the dataset projection
+- [`build`](#splinter-dataset-spec-build) - Build an immutable snapshot under datasets/snapshots/
+
+##### splinter dataset spec check
+
+Check a specification on its own: its schema, name, target, sources, split and sampling, and whether its objective and projection go together. Exits 1 when it has a problem
+
+```text
+splinter dataset spec check [OPTIONS] <SPEC>
+```
+
+Arguments:
+
+- `<SPEC>` (required): The specification file.
+
+##### splinter dataset spec preview
+
+Show what a build would make, through the dataset projection: every admitted and excluded trial with its reason, the records of each task and family, the tokens brain counted, sample records and the mandatory checks. Nothing is kept. Exits 1 when a check fails
+
+```text
+splinter dataset spec preview [OPTIONS] <SPEC>
+```
+
+Arguments:
+
+- `<SPEC>` (required): The specification file.
+
+Options:
+
+- `--samples <N>`: How many records to show. Default: `3`.
+
+##### splinter dataset spec build
+
+Build an immutable snapshot under datasets/snapshots/: committed only when every mandatory check passes (otherwise every problem is named and nothing is kept); the same inputs give the snapshot already there
+
+```text
+splinter dataset spec build [OPTIONS] <SPEC>
+```
+
+Arguments:
+
+- `<SPEC>` (required): The specification file.
+
+#### splinter dataset snapshot
+
+The project's dataset snapshots: list, show, export
+
+```text
+splinter dataset snapshot [OPTIONS] <COMMAND>
+```
+
+Subcommands:
+
+- [`list`](#splinter-dataset-snapshot-list) - Every snapshot, oldest first, each verified against its files
+- [`show`](#splinter-dataset-snapshot-show) - One snapshot
+- [`export`](#splinter-dataset-snapshot-export) - Write a snapshot into a new or empty directory
+
+##### splinter dataset snapshot list
+
+Every snapshot, oldest first, each verified against its files
+
+```text
+splinter dataset snapshot list [OPTIONS]
+```
+
+##### splinter dataset snapshot show
+
+One snapshot: what it was built from, its split and its checks
+
+```text
+splinter dataset snapshot show [OPTIONS] <SNAPSHOT>
+```
+
+Arguments:
+
+- `<SNAPSHOT>` (required): The snapshot's id or identity, or a unique prefix of its digits.
+
+##### splinter dataset snapshot export
+
+Write a snapshot into a new or empty directory: the records as brain trains them, the manifest, supervision, admissions and exclusions, and the portable formats under portable/; brain's dataset check reads every record first, and a record it refuses fails the export
+
+```text
+splinter dataset snapshot export [OPTIONS] --out <DIR> <SNAPSHOT>
+```
+
+Arguments:
+
+- `<SNAPSHOT>` (required): The snapshot's id or identity, or a unique prefix of its digits.
+
+Options:
+
+- `--out <DIR>` (required): The directory to write into.
 
 #### splinter dataset export
 

@@ -32,66 +32,17 @@ use splinter_model::LocalWeights;
 use crate::recipe::ModelRef;
 
 mod measure;
+mod monitoring;
 mod params;
 
 pub use measure::TokenCount;
+use monitoring::Monitoring;
+pub use monitoring::MIN_VALIDATION_FOR_PATIENCE;
 use params::policy_gradient_options;
 
 /// How long a new online run may take to serve its first version: brain loads the base (minutes for a large one
 /// read from a network disk) before it publishes the policy rollouts are drawn from.
 const POLICY_SERVED_WAIT: std::time::Duration = std::time::Duration::from_secs(900);
-
-/// The fewest validation records a run stops early on. A loss over fewer moves
-/// by more between evaluations than the improvement a patience waits for, so
-/// the run would stop on noise; below it the validation records are watched
-/// and the curve kept, and the run trains its whole budget.
-pub const MIN_VALIDATION_FOR_PATIENCE: usize = 20;
-
-/// What a supervised run watches of its validation records, as brain's job
-/// is asked for it.
-struct Monitoring {
-    /// Steps between evaluations; 0 with no validation records, which
-    /// brain evaluates nothing without.
-    eval_every: u32,
-    /// Evaluations without improvement before the run stops; 0 where there
-    /// is nothing to evaluate (brain refuses a patience then) or too little
-    /// to stop on ([`MIN_VALIDATION_FOR_PATIENCE`]).
-    patience: u32,
-    /// Why monitoring was asked for and not done in full.
-    skipped: Option<String>,
-}
-
-impl Monitoring {
-    fn of(params: &LoraParams, validation_records: usize) -> Self {
-        if validation_records == 0 {
-            return Self {
-                eval_every: 0,
-                patience: 0,
-                skipped: (params.eval_every > 0 || params.patience > 0).then(|| {
-                    "no validation records: nothing was evaluated during training and the \
-                     last step is exported"
-                        .to_owned()
-                }),
-            };
-        }
-        if params.patience > 0 && validation_records < MIN_VALIDATION_FOR_PATIENCE {
-            return Self {
-                eval_every: params.eval_every,
-                patience: 0,
-                skipped: Some(format!(
-                    "early stopping is off: {validation_records} validation records are fewer \
-                     than the {MIN_VALIDATION_FOR_PATIENCE} a patience stops on; the run \
-                     trains its whole budget and exports its best evaluation"
-                )),
-            };
-        }
-        Self {
-            eval_every: params.eval_every,
-            patience: params.patience,
-            skipped: None,
-        }
-    }
-}
 
 /// Why a trainer refused or failed.
 #[derive(Debug, thiserror::Error)]
@@ -200,6 +151,22 @@ pub trait Trainer: Send + Sync {
         lines: &[String],
     ) -> Result<Vec<TokenCount>, TrainError> {
         self.measure(target, lines).map(TokenCount::totals)
+    }
+
+    /// Each of `lines`, a chat record, as the trainer reads it for
+    /// `target`, its tokenizer and chat template: its token counts, or why
+    /// the trainer refused it. A trainer that cannot tell the records it
+    /// refuses apart refuses them all with one reason.
+    ///
+    /// # Errors
+    /// The check itself fails, or (for such a trainer) a record is refused.
+    fn check_lines(
+        &self,
+        target: &ModelRef,
+        lines: &[String],
+    ) -> Result<Vec<Result<TokenCount, String>>, TrainError> {
+        self.measure_tokens(target, lines)
+            .map(|counts| counts.into_iter().map(Ok).collect())
     }
 
     /// Train one variant.
@@ -593,6 +560,14 @@ impl Trainer for BrainTrainer {
         lines: &[String],
     ) -> Result<Vec<TokenCount>, TrainError> {
         measure::token_counts(&self.endpoints, target, lines)
+    }
+
+    fn check_lines(
+        &self,
+        target: &ModelRef,
+        lines: &[String],
+    ) -> Result<Vec<Result<TokenCount, String>>, TrainError> {
+        measure::checked_lines(&self.endpoints, target, lines)
     }
 
     fn train(&self, request: &TrainRequest<'_>) -> Result<Trained, TrainError> {

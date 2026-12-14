@@ -86,6 +86,47 @@ pub const ADMISSIONS: &[&str] = &["verified-success"];
 /// The agent's ATIF trajectory in a trial directory.
 pub const TRAJECTORY: &str = "agent/trajectory.json";
 
+/// The projections each objective is made by: an `sft` dataset by one of
+/// `dataset.project`'s SFT projections, every other objective by its own
+/// view, named after it.
+#[must_use]
+pub fn projections_of(objective: &str) -> Vec<String> {
+    if objective == "sft" {
+        PROJECTIONS.iter().map(|p| (*p).to_owned()).collect()
+    } else {
+        vec![objective.to_owned()]
+    }
+}
+
+/// The projection `objective` is made by under `projection` (its own when
+/// `None`).
+///
+/// # Errors
+/// The objective is unknown, or the projection is not one it is made by,
+/// with why.
+pub fn compatible(objective: &str, projection: Option<&str>) -> Result<String, String> {
+    if !crate::ops::OBJECTIVES.contains(&objective) {
+        return Err(format!(
+            "objective {objective} is not one of {:?}",
+            crate::ops::OBJECTIVES
+        ));
+    }
+    let made_by = projections_of(objective);
+    match projection {
+        None => Ok(made_by[0].clone()),
+        Some(p) if made_by.iter().any(|m| m == p) => Ok(p.to_owned()),
+        Some(p) => Err(format!(
+            "a {objective} dataset is made by {}, not {p}: {}",
+            made_by.join(" or "),
+            if objective == "sft" {
+                "an sft record is a trial's own conversation".to_owned()
+            } else {
+                format!("{p} writes another objective's records, which a {objective} trainer cannot read")
+            }
+        )),
+    }
+}
+
 /// One trial the dataset admitted.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Accepted {
@@ -240,14 +281,9 @@ pub(crate) fn identity(
 ) -> Result<StageIdentity, RunError> {
     let dataset = section(factory, stage)?;
     let sft = dataset.objective == "sft";
-    if sft && !PROJECTIONS.contains(&dataset.projection.as_str()) {
-        return Err(stage_error(
-            &stage.key,
-            format!(
-                "projection {} is not one of {PROJECTIONS:?}",
-                dataset.projection
-            ),
-        ));
+    if sft {
+        compatible(&dataset.objective, Some(&dataset.projection))
+            .map_err(|why| stage_error(&stage.key, why))?;
     }
     if sft && !ADMISSIONS.contains(&dataset.admission.as_str()) {
         return Err(stage_error(

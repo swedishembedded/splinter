@@ -605,6 +605,13 @@ pub enum DatasetCommand {
     /// imperfect hearing is for review. The verdict and its evidence are
     /// written into each row; exits 1 unless every recording passes.
     VerifySpeech(VerifySpeechArgs),
+    /// Dataset specifications: check one, preview what it would build, or
+    /// build it into an immutable, checked snapshot.
+    #[command(subcommand)]
+    Spec(SpecCommand),
+    /// The project's dataset snapshots: list, show, export.
+    #[command(subcommand)]
+    Snapshot(SnapshotCommand),
     /// Copy a dataset and its manifest into a directory.
     Export {
         /// The dataset, by id or unique prefix.
@@ -669,7 +676,10 @@ pub use carried::controller_flags;
 pub use config::ConfigCommand;
 pub use consolidate::ConsolidateArgs;
 pub use corrections::CorrectionsArgs;
-pub use dataset::{CheckArgs, ConversationsArgs, DecisionFixturesArgs, VerifySpeechArgs};
+pub use dataset::{
+    CheckArgs, ConversationsArgs, DecisionFixturesArgs, SnapshotCommand, SpecCommand,
+    VerifySpeechArgs,
+};
 pub use derive::{CorrectionsArgs as DeriveCorrectionsArgs, DeriveCommand};
 pub use env::{EnvCommand, ObjectiveArgs};
 pub use eval::{EvalArgs, EvalCommand, ExperimentCommand, LineageArgs, ReleaseCommand};

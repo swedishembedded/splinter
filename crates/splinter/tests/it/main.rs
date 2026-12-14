@@ -10,6 +10,7 @@
 mod absorb_json;
 mod archived_revision;
 mod authoring_cli;
+mod dataset_spec_cli;
 mod derive_cli;
 mod documents_cli;
 mod documents_thinking;

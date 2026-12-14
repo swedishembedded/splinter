@@ -117,3 +117,62 @@ pub struct VerifySpeechArgs {
     #[arg(long)]
     pub rehear: bool,
 }
+
+/// `dataset spec ...`: a dataset specification (`splinter.dataset-spec/v1`,
+/// YAML in the project's `datasets/`), checked, previewed or built.
+#[derive(Debug, clap::Subcommand)]
+pub enum SpecCommand {
+    /// Check a specification on its own: its schema, name, target, sources,
+    /// split and sampling, and whether its objective and projection go
+    /// together. Exits 1 when it has a problem.
+    Check {
+        /// The specification file.
+        #[arg(value_name = "SPEC")]
+        spec: std::path::PathBuf,
+    },
+    /// Show what a build would make, through the dataset projection: every
+    /// admitted and excluded trial with its reason, the records of each task
+    /// and family, the tokens brain counted, sample records and the mandatory
+    /// checks. Nothing is kept. Exits 1 when a check fails.
+    Preview {
+        /// The specification file.
+        #[arg(value_name = "SPEC")]
+        spec: std::path::PathBuf,
+        /// How many records to show.
+        #[arg(long, default_value_t = splinter_sdk::dataset_specs::DEFAULT_SAMPLES, value_name = "N")]
+        samples: usize,
+    },
+    /// Build an immutable snapshot under datasets/snapshots/: committed only
+    /// when every mandatory check passes (otherwise every problem is named
+    /// and nothing is kept); the same inputs give the snapshot already there.
+    Build {
+        /// The specification file.
+        #[arg(value_name = "SPEC")]
+        spec: std::path::PathBuf,
+    },
+}
+
+/// `dataset snapshot ...`: the project's dataset snapshots.
+#[derive(Debug, clap::Subcommand)]
+pub enum SnapshotCommand {
+    /// Every snapshot, oldest first, each verified against its files.
+    List,
+    /// One snapshot: what it was built from, its split and its checks.
+    Show {
+        /// The snapshot's id or identity, or a unique prefix of its digits.
+        #[arg(value_name = "SNAPSHOT")]
+        id: String,
+    },
+    /// Write a snapshot into a new or empty directory: the records as brain
+    /// trains them, the manifest, supervision, admissions and exclusions,
+    /// and the portable formats under portable/; brain's dataset check reads
+    /// every record first, and a record it refuses fails the export.
+    Export {
+        /// The snapshot's id or identity, or a unique prefix of its digits.
+        #[arg(value_name = "SNAPSHOT")]
+        id: String,
+        /// The directory to write into.
+        #[arg(long, required = true, value_name = "DIR")]
+        out: std::path::PathBuf,
+    },
+}

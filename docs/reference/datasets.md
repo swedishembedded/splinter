@@ -398,9 +398,96 @@ then reads the annotations:
     with: { target: student, seed: 13, annotations: annotations/messages.jsonl }
 ```
 
+## Dataset specifications and snapshots
+
+A dataset specification defines a supervised dataset once, over the trials of several runs, and builds it into an
+immutable snapshot. It is a YAML file in the project's `datasets/`; `splinter dataset spec` and the workbench's
+dataset builder read it through `splinter_sdk::dataset_specs`.
+
+```yaml
+schema: splinter.dataset-spec/v1
+name: vim-sft
+target: "brain:Qwen/Qwen3-8B"
+sources:
+  - run: runs/vim                 # every committed attempt stage of the run
+  - run: runs/vim-corrected
+    stages: [local]               # only these attempt stages
+    slots: [local/train/001-first/0]  # only these trials
+collections: [collections/tasks.yaml]  # only trials of these tasks (others: not_in_tasks)
+annotations: annotations/messages.jsonl
+reviews: reviews/decisions.jsonl
+admit: [original, verified-derived]
+max_seq_len: 8192
+validation: { group_by: task_family, percent: 20 }
+per_task: 2
+prefer: fewest-actions
+transfer: [eval/transfer.yaml]
+seed: 13
+```
+
+- `name`, `target` (a model reference: its tokenizer and chat template check the records), `sources` and `seed`
+  are required. `objective` is `sft` when unset and `projection` the objective's own (`native-sft` for `sft`).
+- `annotations`, `reviews`, `admit`, `supervise`, `thinking`, `per_task` and `prefer` mean what they mean on
+  `dataset.project`; `max_seq_len` is its `max_block`. The annotation and review files are read as they are when
+  the build runs, and the snapshot records their digests.
+- `transfer` names evaluation plans of the project that measure transfer: no task family they examine may be in
+  the training records.
+- Each objective is made by its own projection: an `sft` dataset by `native-sft` or `portable-sft`, every other
+  objective by its own view. A specification that names an objective with a projection it is not made by is refused
+  with why. A specification builds `sft` datasets, one record per trial, across runs; a `preference`, `feedback`,
+  `policy-gradient`, `distill` or `retrieval` dataset pairs or weighs the attempts of one run's stage as they were
+  made, and is refused with a pointer to a recipe's `dataset.project` stage.
+
+The records are made by `dataset.project`'s own SFT projection, the function a run's dataset stage calls: each
+record is the line the stage writes for its trial, except that its `metadata.trial.pass` names the run and the
+stage (`RUN/STAGE`), so records of several runs are told apart. Each source run is resolved again from the recipe
+and repository it started with, and each attempt product is verified against its files before it is read.
+
+**Mandatory checks.** Before a snapshot is committed, the records exactly as written are checked:
+
+| Check | Fails when |
+|---|---|
+| `schema` | a line is not a `generic-messages-v2` chat record |
+| `template` | brain's dataset check refuses a record for the target's tokenizer and chat template |
+| `length` | a record is longer than `max_seq_len` target tokens |
+| `loss_mask` | a record supervises no assistant message |
+| `duplicates` | two records hold the same conversation |
+| `sensitive` | a record holds a recognised secret (a private key, a credential, a bearer or shaped token), named by kind and never repeated |
+| `evaluation_leakage` | a record is of a task on the `eval` split, or of the same task or a near copy of one an evaluation plan of a source run examines, or of a task in no collection the run pinned |
+| `family_separation` | a family is in both splits of a split by family, or a training family is one a `transfer` plan examines |
+
+A failing check stops the build with every problem of every check, and nothing is committed. The template check
+needs a brain service (`--brain-endpoint`, or brain on `PATH`); without one a preview and a build are refused.
+
+**Snapshots.** A snapshot is a product of the store under `datasets/snapshots/`: its records (`train.jsonl`,
+`validation.jsonl`), `accepted.jsonl`, `excluded.jsonl`, `supervision.jsonl`, `composition.json`, `dataset.json` and
+`report.md` as `dataset.project` writes them, and `snapshot.json` (`splinter.dataset-snapshot/v1`): the
+specification, every source stage with its product digest, the collections, annotation and review digests, the
+transfer plans, the trainer that checked it, the seed, the split and the groups held out, and every check. Its
+identity is the digest of all of those inputs and of the build's version; its id is its content address. The same
+inputs give the snapshot already there, a changed input (an annotation added, a decision recorded, a run continued)
+gives a new one, and a committed snapshot never changes: it is verified against its files whenever it is read.
+
+```bash
+splinter dataset spec check datasets/vim-sft.yaml
+splinter dataset spec preview datasets/vim-sft.yaml --samples 2
+splinter dataset spec build datasets/vim-sft.yaml
+splinter dataset snapshot list
+splinter dataset snapshot show 3f9a1c
+splinter dataset snapshot export 3f9a1c --out exports/vim-sft
+```
+
+`preview` shows what a build would make and keeps nothing: the sources, the waterfall of trials, every admitted and
+excluded trial with its reason, the records of each task and family, the groups held out, the tokens brain counted
+(total, context and supervised; absent when not counted), sample records and every check; it exits 1 when a check
+fails. `snapshot export` writes into a new or empty directory the snapshot's files (the records as brain trains
+them, the manifest, supervision, admissions and exclusions), the portable formats under `portable/` as
+`dataset.export` writes them, and `snapshot-export.json`; brain's dataset check reads every record for the target
+first, and a record it refuses fails the export with each one named.
+
 ## The `dataset` command
 
-`splinter dataset` has four subcommands:
+`splinter dataset` has these subcommands:
 
 - `dataset conversations GRADED.JSONL --system-prompt TEXT [--advantage KIND]` builds a policy-gradient
   dataset from graded conversations with a counterpart (a client, a student). Each input line names the
@@ -414,6 +501,7 @@ then reads the annotations:
   output is a JSON-lines file, not a stored dataset.
 - `dataset check DATASET-ID`, below.
 - `dataset export DATASET-ID --out DIR` copies a dataset and its manifest into a directory.
+- `dataset spec check|preview|build SPEC` and `dataset snapshot list|show|export`, [above](#dataset-specifications-and-snapshots).
 
 Run `splinter dataset SUBCOMMAND --help` for every flag.
 

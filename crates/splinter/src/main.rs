@@ -36,6 +36,7 @@ mod conversation_dataset;
 mod corrections_session;
 mod curriculum_output;
 mod dataset_output;
+mod dataset_spec_session;
 mod decision_fixtures_dataset;
 mod derive_session;
 mod diagnosis_output;

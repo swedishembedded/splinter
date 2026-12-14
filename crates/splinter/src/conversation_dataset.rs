@@ -100,6 +100,12 @@ pub fn dispatch(ctx: &Context, format: Format, command: DatasetCommand) -> Resul
         DatasetCommand::Train(_) => {
             unreachable!("training on a run's dataset is routed with the project's tasks")
         }
+        DatasetCommand::Spec(command) => {
+            return crate::dataset_spec_session::spec(ctx.config(), format, command)
+        }
+        DatasetCommand::Snapshot(command) => {
+            return crate::dataset_spec_session::snapshot(ctx.config(), format, command)
+        }
     }
     Ok(true)
 }

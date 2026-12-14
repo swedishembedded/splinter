@@ -45,6 +45,8 @@
 //!   shown, learned without it.
 //! * [`tree`] - the digest of a directory tree.
 //! * [`view`] - reading a committed stage's view: its trials, tasks, dataset.
+//! * [`dataset_spec`] - datasets defined once and built across runs into
+//!   immutable, checked snapshots.
 
 #![warn(missing_docs)]
 
@@ -67,6 +69,7 @@ pub mod curate;
 pub mod curation;
 pub mod curation_ops;
 pub mod curriculum_op;
+pub mod dataset_spec;
 pub mod derive;
 mod describe;
 pub mod env_ops;

@@ -1,0 +1,397 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright (c) 2026 Martin Schröder <info@swedishembedded.com>
+//
+// Swedish Embedded AB implements reproducible training datasets curated
+// across many agent runs, each snapshot immutable and checked before it is
+// trusted, for its clients. If your team needs expertise in building
+// auditable fine-tuning data from agent trajectories, you can procure our
+// services by sending an email to info@swedishembedded.com.
+
+//! Spec: a dataset is defined once and built across runs.
+//!
+//! * One specification builds one dataset from the trials of several runs,
+//!   each record the line `dataset.project` writes for its trial.
+//! * A preview shows what a build would make (admitted and excluded with
+//!   each reason, tasks and families, tokens, samples, checks) and keeps
+//!   nothing.
+//! * A snapshot is immutable and found by its inputs: the same inputs are
+//!   the same snapshot, a changed annotation is a new one, and the first is
+//!   left as it was.
+//! * An objective and a projection that do not go together are refused
+//!   with why.
+//! * A failing check stops the build with every problem, and nothing is
+//!   committed.
+//! * An export holds brain's records, the manifest, supervision and every
+//!   admission and exclusion, and the portable formats, and brain read it.
+
+use std::path::{Path, PathBuf};
+
+use splinter_factory::dataset_spec::{
+    self, build, preview, snapshots, BuildContext, DatasetSpec, SpecError,
+};
+use splinter_factory::query::{self, Page};
+use splinter_factory::refine::{Marking, MessageId};
+use splinter_factory::resolve::{resolve, Resolved};
+use splinter_factory::run::{fork, started_with, verify};
+use splinter_factory::trajectories::{annotate, commit, AnnotateRequest, CommitRequest, TrialName};
+
+use crate::factory_run::{resolved, run};
+use crate::fakes::{FakeBackend, FakeTrainer, Outcome};
+use crate::repo::{connections, Repo, DATASET, RECIPE};
+
+/// The reference recipe's attempts, over the training tasks `ids`.
+fn attempts_of(ids: &str) -> String {
+    let attempts = RECIPE[..RECIPE.find(DATASET).unwrap()].to_owned();
+    attempts.replace(
+        "    with: { split: train }\n",
+        &format!("    with: {{ split: train, ids: [{ids}] }}\n"),
+    )
+}
+
+struct Project {
+    repo: Repo,
+    trainer: FakeTrainer,
+    backend: FakeBackend,
+    runs: tempfile::TempDir,
+}
+
+impl Project {
+    fn new() -> Self {
+        Self {
+            repo: Repo::new(),
+            trainer: FakeTrainer::default(),
+            backend: FakeBackend {
+                echo_instruction: true,
+                ..FakeBackend::with(Outcome::Pass)
+            },
+            runs: tempfile::tempdir().unwrap(),
+        }
+    }
+
+    /// A run of `recipe` in the run directory `name`.
+    fn run(&self, name: &str, recipe: &str) -> PathBuf {
+        let dir = self.runs.path().join(name);
+        run(
+            &resolved(&self.repo, recipe),
+            &dir,
+            &self.backend,
+            &self.trainer,
+        )
+        .unwrap();
+        dir
+    }
+
+    fn context<'a>(
+        &'a self,
+        resolve_run: &'a dyn Fn(&Path) -> Result<Resolved, String>,
+    ) -> BuildContext<'a> {
+        BuildContext {
+            project: &self.repo.root,
+            resolve: resolve_run,
+            trainer: Some(&self.trainer),
+        }
+    }
+
+    fn spec(&self, runs: &[&Path], extra: &str) -> DatasetSpec {
+        let sources: String = runs
+            .iter()
+            .map(|r| format!("  - run: {}\n", r.display()))
+            .collect();
+        // seed: a specification states its seed; the split it draws is not what these tests check.
+        DatasetSpec::parse(&format!(
+            "schema: splinter.dataset-spec/v1\nname: both\ntarget: \"brain:Qwen/Qwen3-4B\"\n\
+             sources:\n{sources}per_task: 1\nseed: 13\n{extra}"
+        ))
+        .unwrap()
+    }
+}
+
+/// A run resolved again from the repository and recipe it started with.
+fn resolve_run(run: &Path) -> Result<Resolved, String> {
+    let started = started_with(run).map_err(|e| e.to_string())?;
+    resolve(&started.repository, &started.recipe, connections()).map_err(|e| e.to_string())
+}
+
+fn lines(dir: &Path) -> Vec<serde_json::Value> {
+    ["train.jsonl", "validation.jsonl"]
+        .iter()
+        .flat_map(|f| {
+            std::fs::read_to_string(dir.join(f))
+                .unwrap()
+                .lines()
+                .map(|l| serde_json::from_str(l).unwrap())
+                .collect::<Vec<serde_json::Value>>()
+        })
+        .collect()
+}
+
+#[test]
+fn one_spec_builds_one_dataset_from_several_runs_through_the_dataset_projection() {
+    let p = Project::new();
+    let first = p.run("first", &attempts_of("train/001-first"));
+    let second = p.run("second", &attempts_of("train/002-second"));
+    let resolve_run = resolve_run;
+    let ctx = p.context(&resolve_run);
+    let built = build(&ctx, &p.spec(&[&first, &second], "")).unwrap();
+    assert!(!built.reused);
+    let snapshot = built.snapshot;
+    let records = lines(&snapshot.dir);
+    assert_eq!(records.len(), 2, "one trial of each run's task");
+    let passes: Vec<&str> = records
+        .iter()
+        .map(|r| r["metadata"]["trial"]["pass"].as_str().unwrap())
+        .collect();
+    assert!(
+        passes.contains(&format!("{}/local", first.display()).as_str()),
+        "{passes:?}"
+    );
+    assert!(
+        passes.contains(&format!("{}/local", second.display()).as_str()),
+        "{passes:?}"
+    );
+    let record = &snapshot.record;
+    assert!(record
+        .sources
+        .iter()
+        .any(|s| s.run == first.display().to_string()));
+    assert!(record
+        .sources
+        .iter()
+        .any(|s| s.run == second.display().to_string()));
+    assert_eq!(record.seed, 13);
+    assert!(
+        record.checks.iter().all(|c| c.passed),
+        "{:?}",
+        record.checks
+    );
+
+    // The record of the first run's task is the line the run's own dataset
+    // stage writes for it, but for the pass that names the run (and the
+    // attempt kept of two alike, which the seed draws by its name).
+    let own = p.runs.path().join("own");
+    fork(&first, &own).unwrap();
+    // seed: the run's own dataset must draw as the specification's does to write the same record.
+    let recipe = format!(
+        "{}  - id: sft\n    uses: dataset.project\n    inputs: {{ attempts: [$stages.local.attempts] }}\n    \
+         with: {{ target: student, seed: 13, per_task: 1 }}\n",
+        attempts_of("train/001-first")
+    );
+    run(&resolved(&p.repo, &recipe), &own, &p.backend, &p.trainer).unwrap();
+    let mut written = lines(&own.join("sft")).remove(0);
+    written["metadata"]["trial"]["pass"] = format!("{}/local", first.display()).into();
+    let ours = records
+        .iter()
+        .find(|r| r["metadata"]["trial"]["pass"] == written["metadata"]["trial"]["pass"])
+        .unwrap();
+    written["metadata"]["trial"]["slot"] = ours["metadata"]["trial"]["slot"].clone();
+    assert_eq!(ours, &written);
+}
+
+#[test]
+fn a_preview_shows_what_a_build_would_make_and_keeps_nothing() {
+    let p = Project::new();
+    let first = p.run("first", &attempts_of("train/001-first"));
+    let second = p.run("second", &attempts_of("train/002-second"));
+    let resolve_run = resolve_run;
+    let ctx = p.context(&resolve_run);
+    let shown = preview(&ctx, &p.spec(&[&first, &second], ""), 1).unwrap();
+    assert_eq!(shown.train_records + shown.validation_records, 2);
+    assert_eq!(shown.accepted.len(), 2);
+    // Two attempts of each task, one kept: the other excluded with why.
+    assert_eq!(shown.exclusions.get("per_task_limit"), Some(&2));
+    assert!(shown.excluded.iter().all(|e| !e.detail.is_empty()));
+    assert_eq!(shown.tasks.len(), 2);
+    assert_eq!(shown.families.get("course"), Some(&2));
+    assert!(shown.tokens.unwrap().total > 0);
+    // The fake trainer counts no supervised tokens apart: absent, never 0.
+    assert_eq!(shown.tokens.unwrap().supervised, None);
+    assert_eq!(shown.samples.len(), 1);
+    assert_eq!(shown.checks.len(), dataset_spec::CHECKS.len());
+    assert!(shown.problems().is_empty(), "{:?}", shown.problems());
+    assert_eq!(shown.built, None);
+    assert!(
+        snapshots(&p.repo.root).unwrap().is_empty(),
+        "a preview keeps nothing"
+    );
+}
+
+/// The first message of the agent step `step` of `slot` in `run`.
+fn message(run: &Path, slot: &str, step: u64) -> MessageId {
+    query::trial(run, "local", slot, None, Page::default())
+        .unwrap()
+        .trace
+        .unwrap()
+        .steps
+        .items
+        .iter()
+        .find(|s| s.step_id == step)
+        .unwrap()
+        .message_id
+        .clone()
+}
+
+fn refine(p: &Project, run: &Path, step: u64) {
+    let trial = TrialName {
+        run: run.to_path_buf(),
+        stage: "local".into(),
+        slot: "local/train/001-first/0".into(),
+    };
+    annotate(
+        &p.repo.root,
+        &AnnotateRequest {
+            trial: trial.clone(),
+            messages: vec![message(run, &trial.slot, step)],
+            disposition: Marking::ContextOnly,
+            reason: "spec".into(),
+            author: "reviewer".into(),
+        },
+    )
+    .unwrap();
+    commit(
+        &p.repo.root,
+        &CommitRequest {
+            trial,
+            edits: Vec::new(),
+            author: "reviewer".into(),
+        },
+    )
+    .unwrap();
+}
+
+#[test]
+fn a_changed_annotation_makes_a_new_snapshot_and_leaves_the_first_unchanged() {
+    let p = Project::new();
+    let first = p.run("first", &attempts_of("train/001-first"));
+    let resolve_run = resolve_run;
+    let ctx = p.context(&resolve_run);
+    refine(&p, &first, 4);
+    let spec = p.spec(&[&first], "annotations: annotations/messages.jsonl\n");
+    let one = build(&ctx, &spec).unwrap().snapshot;
+    let before = std::fs::read(one.dir.join("train.jsonl")).unwrap();
+    assert!(one.record.annotations.is_some());
+
+    // The same inputs are the same snapshot, built once.
+    let again = build(&ctx, &spec).unwrap();
+    assert!(again.reused);
+    assert_eq!(again.snapshot.id, one.id);
+
+    refine(&p, &first, 2);
+    let two = build(&ctx, &spec).unwrap();
+    assert!(!two.reused);
+    assert_ne!(two.snapshot.id, one.id);
+    assert_ne!(two.snapshot.record.annotations, one.record.annotations);
+    assert_eq!(std::fs::read(one.dir.join("train.jsonl")).unwrap(), before);
+    assert_eq!(
+        dataset_spec::snapshot(&p.repo.root, &one.id.to_string()).unwrap(),
+        one
+    );
+    assert_eq!(snapshots(&p.repo.root).unwrap().len(), 2);
+    assert!(verify(&first).unwrap().is_empty());
+}
+
+#[test]
+fn an_objective_and_a_projection_that_do_not_go_together_are_refused_with_why() {
+    let p = Project::new();
+    let first = p.run("first", &attempts_of("train/001-first"));
+    let resolve_run = resolve_run;
+    let ctx = p.context(&resolve_run);
+    let refused = |extra: &str| -> String {
+        let SpecError(problems) = build(&ctx, &p.spec(&[&first], extra)).unwrap_err();
+        problems.join("; ")
+    };
+    let mixed = refused("objective: preference\nprojection: native-sft\n");
+    assert!(
+        mixed.contains("preference") && mixed.contains("native-sft"),
+        "{mixed}"
+    );
+    let sft = refused("projection: preference\n");
+    assert!(sft.contains("native-sft or portable-sft"), "{sft}");
+    let other = refused("objective: preference\n");
+    assert!(other.contains("dataset.project"), "{other}");
+    assert!(snapshots(&p.repo.root).unwrap().is_empty());
+}
+
+#[test]
+fn a_failing_check_stops_the_build_with_every_problem() {
+    let p = Project::new();
+    p.repo.write(
+        "tasks/vim/train/002-second/instruction.md",
+        "Log in with password=hunter2-correct-horse and do it.\n",
+    );
+    // No split: the held-out task is attempted too.
+    let unsplit =
+        RECIPE[..RECIPE.find(DATASET).unwrap()].replace("    with: { split: train }\n", "");
+    let all = p.run("all", &unsplit);
+    let resolve_run = resolve_run;
+    let ctx = p.context(&resolve_run);
+    let SpecError(problems) = build(&ctx, &p.spec(&[&all], "")).unwrap_err();
+    let text = problems.join("\n");
+    assert!(
+        text.contains("evaluation_leakage") && text.contains("eval/001-held"),
+        "{text}"
+    );
+    assert!(
+        text.contains("sensitive")
+            && text.contains("train/002-second")
+            && text.contains("credential"),
+        "{text}"
+    );
+    assert!(
+        !text.contains("hunter2"),
+        "a secret is named, never repeated: {text}"
+    );
+    assert!(
+        snapshots(&p.repo.root).unwrap().is_empty(),
+        "nothing is committed"
+    );
+}
+
+#[test]
+fn an_export_holds_brain_records_manifest_and_admissions_and_brain_read_it() {
+    let p = Project::new();
+    let first = p.run("first", &attempts_of("train/001-first"));
+    let resolve_run = resolve_run;
+    let ctx = p.context(&resolve_run);
+    let snapshot = build(&ctx, &p.spec(&[&first], "")).unwrap().snapshot;
+    let out = p.runs.path().join("export");
+    let measured_before = p.trainer.measured.lock().unwrap().len();
+    let export = dataset_spec::export(
+        &p.repo.root,
+        &snapshot.id.hex()[..12],
+        &out,
+        Some(&p.trainer),
+    )
+    .unwrap();
+    for file in [
+        "train.jsonl",
+        "validation.jsonl",
+        "dataset.json",
+        "snapshot.json",
+        "supervision.jsonl",
+        "accepted.jsonl",
+        "excluded.jsonl",
+        "portable/messages-jsonl/train.jsonl",
+        "portable/export.json",
+        dataset_spec::EXPORT_FILE,
+    ] {
+        assert!(out.join(file).is_file(), "{file}");
+    }
+    assert_eq!(export.records, 1);
+    let measured = p.trainer.measured.lock().unwrap();
+    let train = std::fs::read_to_string(out.join("train.jsonl")).unwrap();
+    assert!(
+        measured[measured_before..]
+            .iter()
+            .any(|l| train.contains(l.as_str())),
+        "brain read the exported records"
+    );
+    drop(measured);
+    // Into a directory that holds files, nothing is written.
+    let refused = dataset_spec::export(
+        &p.repo.root,
+        &snapshot.id.to_string(),
+        &out,
+        Some(&p.trainer),
+    );
+    assert!(refused.is_err());
+}

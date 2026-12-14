@@ -58,6 +58,25 @@ pub(super) fn token_counts(
     target: &ModelRef,
     lines: &[String],
 ) -> Result<Vec<TokenCount>, TrainError> {
+    checked_lines(endpoints, target, lines)?
+        .into_iter()
+        .enumerate()
+        .map(|(record, checked)| {
+            checked.map_err(|why| TrainError(format!("brain refused record {record}: {why}")))
+        })
+        .collect()
+}
+
+/// Each of `lines`, a chat record, as brain's dataset check reads it for
+/// `target`: its token counts, or why brain refused it.
+///
+/// # Errors
+/// The check itself fails.
+pub(super) fn checked_lines(
+    endpoints: &BrainEndpoints,
+    target: &ModelRef,
+    lines: &[String],
+) -> Result<Vec<Result<TokenCount, String>>, TrainError> {
     let dir = tempfile::tempdir().map_err(error)?;
     let path = dir.path().join("measure.jsonl");
     std::fs::write(&path, lines.join("\n")).map_err(error)?;
@@ -68,7 +87,7 @@ pub(super) fn token_counts(
     )
     .map_err(error)?;
     // Brain numbers the file's lines from 1; record `i` is line `i + 1`.
-    (0..lines.len())
+    Ok((0..lines.len())
         .map(|record| {
             let line = record + 1;
             report
@@ -83,14 +102,10 @@ pub(super) fn token_counts(
                         supervised: Some(length.trained as u64),
                     }
                 })
-                .ok_or_else(|| {
-                    TrainError(match report.refused.iter().find(|r| r.line == line) {
-                        Some(refusal) => {
-                            format!("brain refused record {record}: {}", refusal.error)
-                        }
-                        None => format!("brain gave no length for record {record}"),
-                    })
+                .ok_or_else(|| match report.refused.iter().find(|r| r.line == line) {
+                    Some(refusal) => refusal.error.clone(),
+                    None => "brain gave no length for it".to_owned(),
                 })
         })
-        .collect()
+        .collect())
 }

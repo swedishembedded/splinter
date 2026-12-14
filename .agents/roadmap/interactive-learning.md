@@ -141,6 +141,22 @@ In order; each is usable on its own and ends in its acceptance.
   checked by brain. Acceptance: build, inspect and export a dataset from
   reviewed trajectories of several runs; a changed annotation makes a new
   revision and leaves the first unchanged.
+  Domain built (`splinter_factory::dataset_spec`): `splinter.dataset-spec/v1`
+  specifications over the trials of several runs, projected by
+  `dataset.project`'s own SFT projection (`run::dataset::sft::project`, the
+  stage's engine taking its sources as a value); objective and projection
+  compatibility from one table (`run::dataset::compatible`); the eight
+  mandatory checks, the template one through brain's dataset check
+  (`Trainer::check_lines`); immutable snapshots in a product store under
+  `datasets/snapshots/` keyed by every input's digest; preview; export with
+  the portable formats, read by brain first; `splinter dataset spec` and
+  `splinter dataset snapshot` over `splinter_sdk::dataset_specs`. Verified
+  with the scripted worker and trainer (`splinter-factory/it/dataset_builder`,
+  `splinter/it/dataset_spec_cli`). What remains: the workbench's dataset
+  builder form and record inspection; curation policies as sources (IL-4);
+  objectives other than `sft` across runs (preference pairs and policy
+  gradient read one stage's attempts); the acceptance run on a served model
+  with brain's real dataset check.
 - **IL-6 Training and capability evaluation.** Built: a training
   configuration over `model.train` as a form beside its YAML (the Datasets
   view's Train a candidate on it) and `splinter dataset train`, a fork of

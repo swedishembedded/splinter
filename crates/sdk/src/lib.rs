@@ -40,7 +40,9 @@
 //!   validated and run without a recipe ([`authoring`]), what a model
 //!   should learn and where that stands ([`capabilities`]), the decisions
 //!   a person records about what its runs hold ([`review`]), and its
-//!   recorded trajectories refined message by message ([`trajectories`]).
+//!   recorded trajectories refined message by message ([`trajectories`]),
+//!   and datasets defined once and built across its runs into immutable,
+//!   checked snapshots ([`dataset_specs`]).
 //! * The commands, one module each - [`ask`],
 //!   [`sources`], [`sessions`], [`claims`], [`absorb`], [`tasks`], [`timeline`],
 //!   [`solving`], [`verify`], [`critique`], [`datasets`],
@@ -66,6 +68,7 @@
 pub mod authoring;
 pub mod capabilities;
 pub mod compute;
+pub mod dataset_specs;
 pub mod device;
 pub mod endpoint;
 pub mod factory;

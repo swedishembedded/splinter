@@ -1,0 +1,263 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright (c) 2026 Martin Schröder <info@swedishembedded.com>
+//
+// Swedish Embedded AB implements reproducible training datasets curated
+// across many agent runs, each snapshot immutable and checked before it is
+// trusted, for its clients. If your team needs expertise in building
+// auditable fine-tuning data from agent trajectories, you can procure our
+// services by sending an email to info@swedishembedded.com.
+
+//! Datasets defined once and built across runs: a dataset specification
+//! (`splinter.dataset-spec/v1`, YAML in the project's `datasets/`) names
+//! the runs and trials it learns from, the annotations and review
+//! decisions it honours, the evidence it admits, its objective, target,
+//! longest record, validation split, sampling and seed.
+//!
+//! - [`DatasetSpec::problems`] checks a specification on its own,
+//!   including whether its objective and projection go together
+//!   ([`compatible`]).
+//! - [`preview`] projects it through `dataset.project`'s own SFT
+//!   projection (the function a run's dataset stage calls) and reports
+//!   what a build would make: every admitted and excluded trial with its
+//!   reason, the distribution over tasks and families, the supervised
+//!   tokens, sample records and the mandatory checks; nothing is kept.
+//! - [`build`] does the same and, when every check passes, commits an
+//!   immutable, content-addressed snapshot under `datasets/snapshots/`
+//!   recording every source, the projection, the annotation and review
+//!   revisions, the seed and the split. The snapshot's identity is every
+//!   input's digest: a changed input is a new snapshot, the same inputs
+//!   are the snapshot already there, and a committed snapshot never
+//!   changes. A failing check commits nothing and names every problem.
+//! - [`snapshots`] and [`snapshot`] read them back; [`export`] writes one
+//!   for brain and other readers, checked by brain.
+
+mod build;
+mod checks;
+mod export;
+mod gather;
+mod store;
+
+use std::path::{Path, PathBuf};
+
+use serde::{Deserialize, Serialize};
+
+pub use build::{build, preview, BuildContext, Built, DatasetPreview, SourceSummary, TokenTotals};
+pub use checks::{CheckResult, CHECKS};
+pub use export::{export, SnapshotExport, EXPORT_FILE, PORTABLE_DIR};
+pub use gather::PinnedFile;
+pub use store::{snapshot, snapshots, Snapshot, SnapshotRecord, SnapshotSource, SNAPSHOT_FILE};
+
+pub use crate::run::dataset::{compatible, projections_of};
+
+use crate::ops::{Prefer, Supervise, ValidationSplit};
+use crate::refine::EvidenceClass;
+
+/// The schema tag of a dataset specification.
+pub const SPEC_SCHEMA: &str = "splinter.dataset-spec/v1";
+/// Where a project keeps its dataset specifications.
+pub const SPECS_DIR: &str = "datasets";
+/// Where a project keeps its dataset snapshots.
+pub const SNAPSHOTS_DIR: &str = "datasets/snapshots";
+
+/// Why a dataset specification cannot be previewed, built or exported.
+#[derive(Debug, thiserror::Error)]
+#[error("{}", .0.join("; "))]
+pub struct SpecError(pub Vec<String>);
+
+impl SpecError {
+    pub(crate) fn one(why: impl Into<String>) -> Self {
+        Self(vec![why.into()])
+    }
+}
+
+/// A run a dataset learns from, and which of its trials.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct SpecSource {
+    /// The run directory, relative to the project or absolute.
+    pub run: PathBuf,
+    /// Its attempt stages whose trials are sources; every committed attempt
+    /// stage of the run when empty.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub stages: Vec<String>,
+    /// The trials (slots, `pass/task/index`) that are sources; every trial
+    /// of the stages when empty.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub slots: Vec<String>,
+}
+
+/// A dataset specification: what a dataset is built from and how.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct DatasetSpec {
+    /// Always [`SPEC_SCHEMA`].
+    pub schema: String,
+    /// The dataset's name: a letter or digit, then letters, digits, `-`,
+    /// `_` or `.`.
+    pub name: String,
+    /// The training objective; `sft` when unset.
+    #[serde(default = "sft")]
+    pub objective: String,
+    /// The projection; the objective's own when unset (`native-sft` for
+    /// `sft`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub projection: Option<String>,
+    /// The model reference the records are for, whose tokenizer and chat
+    /// template check them.
+    pub target: String,
+    /// The runs, stages and trials it learns from.
+    pub sources: Vec<SpecSource>,
+    /// Collection files of the project: only trials of their tasks are
+    /// admitted (others are excluded as `not_in_tasks`). Every task when
+    /// empty.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub collections: Vec<String>,
+    /// The project's annotation file whose committed derived trajectories
+    /// are projected; read at its current revision, which the snapshot
+    /// records.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub annotations: Option<String>,
+    /// The project's review file whose rejections are excluded.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub reviews: Option<String>,
+    /// The evidence classes a record may have; `original` and
+    /// `verified-derived` when unset.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub admit: Option<Vec<EvidenceClass>>,
+    /// Which actions are supervised.
+    #[serde(default)]
+    pub supervise: Supervise,
+    /// Whether the records keep the target's reasoning.
+    #[serde(default)]
+    pub thinking: bool,
+    /// The longest record, in the target's tokens; longer ones are excluded.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub max_seq_len: Option<u64>,
+    /// The validation split, grouped by task or task family.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub validation: Option<ValidationSplit>,
+    /// The most trials kept per task.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub per_task: Option<usize>,
+    /// Which trials `per_task` keeps.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub prefer: Option<Prefer>,
+    /// Evaluation plans of the project that measure transfer: no task family
+    /// they examine may be in the training records.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub transfer: Vec<String>,
+    /// The seed of the split and of every draw.
+    pub seed: u64,
+}
+
+fn sft() -> String {
+    "sft".into()
+}
+
+impl DatasetSpec {
+    /// The specification in `text`.
+    ///
+    /// # Errors
+    /// It is not YAML of this shape.
+    pub fn parse(text: &str) -> Result<Self, SpecError> {
+        serde_yaml::from_str(text).map_err(|e| SpecError::one(format!("dataset spec: {e}")))
+    }
+
+    /// The specification in the file `path` (relative to `project` or
+    /// absolute).
+    ///
+    /// # Errors
+    /// It cannot be read or parsed.
+    pub fn load(project: &Path, path: &Path) -> Result<Self, SpecError> {
+        let file = project.join(path);
+        let text = std::fs::read_to_string(&file)
+            .map_err(|e| SpecError::one(format!("{}: {e}", file.display())))?;
+        Self::parse(&text).map_err(|e| SpecError::one(format!("{}: {e}", file.display())))
+    }
+
+    /// The projection it is built by.
+    ///
+    /// # Errors
+    /// Its objective and projection do not go together.
+    pub fn projection(&self) -> Result<String, String> {
+        compatible(&self.objective, self.projection.as_deref())
+    }
+
+    /// Everything wrong with it on its own; empty when it may be built.
+    #[must_use]
+    pub fn problems(&self) -> Vec<String> {
+        let mut out = Vec::new();
+        if self.schema != SPEC_SCHEMA {
+            out.push(format!("schema is {}, not {SPEC_SCHEMA}", self.schema));
+        }
+        let named = self
+            .name
+            .chars()
+            .next()
+            .is_some_and(|c| c.is_ascii_alphanumeric())
+            && self
+                .name
+                .chars()
+                .all(|c| c.is_ascii_alphanumeric() || matches!(c, '-' | '_' | '.'));
+        if !named {
+            out.push(format!(
+                "name {:?} is not a letter or digit followed by letters, digits, -, _ or .",
+                self.name
+            ));
+        }
+        match self.projection() {
+            Err(why) => out.push(why),
+            Ok(_) if self.objective != "sft" => out.push(format!(
+                "a {} dataset pairs or weighs the attempts of one run's stage as they were made; \
+                 build it with a recipe's dataset.project stage. A dataset specification builds \
+                 sft datasets, one record per trial, across runs",
+                self.objective
+            )),
+            Ok(_) => {}
+        }
+        if self.target.parse::<crate::recipe::ModelRef>().is_err() {
+            out.push(format!("target {} is not a model reference", self.target));
+        }
+        if self.sources.is_empty() {
+            out.push("names no source run".into());
+        }
+        if self.validation.as_ref().is_some_and(|v| v.percent >= 100) {
+            out.push("holds out every record for validation".into());
+        }
+        if let Some(v) = &self.validation {
+            if v.group_by != "task" && v.group_by != "task_family" {
+                out.push(format!(
+                    "validation groups by {}, not task or task_family",
+                    v.group_by
+                ));
+            }
+        }
+        if self.prefer.is_some() && self.per_task.is_none() {
+            out.push("prefer chooses the trials a per_task limit keeps; name per_task".into());
+        }
+        if self.per_task == Some(0) {
+            out.push("per_task: 0 keeps no trial; name at least 1".into());
+        }
+        if self.max_seq_len == Some(0) {
+            out.push("max_seq_len: 0 keeps no record".into());
+        }
+        if let Some(admit) = &self.admit {
+            if admit.is_empty() {
+                out.push("admit names no evidence class: the dataset would admit nothing".into());
+            }
+            if admit.contains(&EvidenceClass::Invalid) {
+                out.push("admit names invalid: a structurally unsound record never trains".into());
+            }
+        }
+        if self.supervise == Supervise::Productive
+            && self.projection().is_ok_and(|p| p != "native-sft")
+        {
+            out.push(
+                "supervise: productive needs projection: native-sft: only the requests the model \
+                 was sent show which results were errors"
+                    .into(),
+            );
+        }
+        out
+    }
+}
