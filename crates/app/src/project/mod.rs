@@ -16,6 +16,7 @@ pub mod conversation;
 use std::cmp::Ordering;
 
 use crate::filter::{self, Field, FieldKind, Filter, Filterable, Unit};
+use crate::geometry;
 use crate::ids::{ColumnId, Pane, RowId};
 use crate::model::{EventRow, Model, RunId, RunSummary, Stage, TrialRow};
 use crate::state::{PaneState, Sort, State};
@@ -494,4 +495,27 @@ pub fn selected_trial<'a>(state: &State, model: &'a Model) -> Option<&'a TrialRo
         .and_then(Slot::value)?
         .iter()
         .find(|t| t.key == key)
+}
+
+/// The conversation on screen as the lines its pane draws, wrapped to the
+/// pane's width.
+#[must_use]
+pub fn conversation_view(state: &State, model: &Model) -> Vec<conversation::Line> {
+    let width = geometry::pane_area(state.view(), Pane::Conversation, state.size, |id| {
+        state.split(id)
+    })
+    .map_or(1, |area| {
+        geometry::rows_area(Pane::Conversation, area).width
+    });
+    let conv = state
+        .location
+        .trial
+        .as_ref()
+        .and_then(|key| model.conversations.get(key));
+    conversation::lines(
+        conv,
+        state.raw,
+        &state.pane(Pane::Conversation).unfolded,
+        width,
+    )
 }

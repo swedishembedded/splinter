@@ -5,7 +5,7 @@
 
 use std::time::Instant;
 
-use super::{conversation_lines, focusable, menu, page, NOTICE_FOR};
+use super::{focusable, menu, page, NOTICE_FOR};
 use crate::bindings::Cmd;
 use crate::ids::{Pane, RowId, View};
 use crate::model::Model;
@@ -216,7 +216,7 @@ fn step(state: &mut State, model: &Model, pane: Pane, by: isize) {
 pub(super) fn scroll(state: &mut State, model: &Model, pane: Pane, lines: i32) {
     let page = page(state, pane);
     if pane == Pane::Conversation {
-        let drawn = conversation_lines(state, model);
+        let drawn = project::conversation_view(state, model);
         let ps = state.pane_mut(pane);
         let max = drawn.len().saturating_sub(page);
         ps.offset = (ps.offset as i64 + i64::from(lines)).clamp(0, max as i64) as usize;

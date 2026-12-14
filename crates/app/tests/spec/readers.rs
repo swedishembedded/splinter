@@ -6,7 +6,8 @@
 //! with their recipe and progress, stages with state and reuse origin (one
 //! run forked from another), trials with grades and the unmeasured left
 //! unmeasured, a passing trial's conversation with its tool calls and
-//! results, the event trail; nothing outside a run is read.
+//! results, the event trail with what would drive a terminal removed;
+//! nothing outside a run is read.
 
 use splinter_app::demo;
 use splinter_app::model::{Origin, Role, RunProgress, StageState, TrialKey};
@@ -78,6 +79,13 @@ fn the_demo_project_reads_as_runs_stages_trials_conversations_and_events() {
 
     let events = source.events(&first.id, 50).unwrap();
     assert!(!events.is_empty() && events.len() <= 50);
+    // A line that would drive the terminal is read as plain text.
+    let trail = project.root.join(demo::RUN).join("state/events.jsonl");
+    let mut text = std::fs::read_to_string(&trail).unwrap();
+    text.push_str("{\"at\":1,\"kind\":\"x\\u001b[2J\",\"subject\":\"\\u001b]0;title\\u0007s\",\"detail\":{}}\n");
+    std::fs::write(&trail, text).unwrap();
+    let last = source.events(&first.id, 1).unwrap().remove(0);
+    assert_eq!((last.kind.as_str(), last.subject.as_str()), ("x", "s"));
 
     // Nothing outside the run is read.
     let escape = TrialKey {

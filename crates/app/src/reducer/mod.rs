@@ -154,34 +154,12 @@ pub(crate) fn page(state: &State, pane: Pane) -> usize {
     })
 }
 
-/// The width `pane`'s lines are wrapped to.
-pub(crate) fn line_width(state: &State, pane: Pane) -> u16 {
-    geometry::pane_area(state.view(), pane, state.size, |id| state.split(id))
-        .map_or(1, |area| geometry::rows_area(pane, area).width)
-}
-
-/// The conversation on screen as lines.
-pub(crate) fn conversation_lines(state: &State, model: &Model) -> Vec<conversation::Line> {
-    let ps = state.pane(Pane::Conversation);
-    let conv = state
-        .location
-        .trial
-        .as_ref()
-        .and_then(|key| model.conversations.get(key));
-    conversation::lines(
-        conv,
-        state.raw,
-        &ps.unfolded,
-        line_width(state, Pane::Conversation),
-    )
-}
-
 /// The selection of `pane` found among its rows by identity, or kept at its
 /// position when its row is gone; then kept on screen.
 fn resolve(state: &mut State, model: &Model, pane: Pane) {
     let rows = project::row_ids(state, model, pane);
     let page = page(state, pane);
-    let lines = (pane == Pane::Conversation).then(|| conversation_lines(state, model));
+    let lines = (pane == Pane::Conversation).then(|| project::conversation_view(state, model));
     let ps = state.pane_mut(pane);
     match ps
         .selected

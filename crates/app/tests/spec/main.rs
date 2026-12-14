@@ -13,6 +13,7 @@
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 
 mod conversation;
+mod filter;
 mod fixture;
 mod mouse;
 mod navigation;

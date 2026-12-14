@@ -153,7 +153,7 @@ impl RunDirectories {
 
     fn summary(&self, id: RunId, dir: &Path) -> RunSummary {
         let recipe = recipe_name(dir).map_or(Reading::Unmeasured, Reading::Measured);
-        match stage_list(dir) {
+        match stage_list(dir, &self.root) {
             Ok((stages, manifest)) => {
                 let mut counts = StageCounts {
                     total: stages.len(),
@@ -250,7 +250,7 @@ impl ProjectSource for RunDirectories {
     }
 
     fn stages(&self, run: &RunId) -> Result<Vec<Stage>, String> {
-        stage_list(&self.dir(run)?).map(|(stages, _)| stages)
+        stage_list(&self.dir(run)?, &self.root).map(|(stages, _)| stages)
     }
 
     fn trials(&self, run: &RunId, stage: &str) -> Result<Vec<TrialRow>, String> {
@@ -352,6 +352,15 @@ fn inside(base: &Path, run: &Path, relative: &str) -> Result<PathBuf, String> {
     }
 }
 
+/// A run directory as the project names it: relative to the project root
+/// when it is below it, as recorded otherwise.
+fn named(run: &Path, root: &Path) -> String {
+    let root = root.canonicalize().unwrap_or_else(|_| root.to_path_buf());
+    let run = run.canonicalize().unwrap_or_else(|_| run.to_path_buf());
+    run.strip_prefix(&root)
+        .map_or_else(|_| run.display().to_string(), |r| r.display().to_string())
+}
+
 /// The recipe's name, from the run's manifest or its recipe.
 fn recipe_name(dir: &Path) -> Option<String> {
     if let Some(manifest) = manifest(dir) {
@@ -394,9 +403,10 @@ fn planned(dir: &Path) -> Vec<(String, String)> {
         .unwrap_or_default()
 }
 
-/// Every stage the run knows, recorded or planned, with its origin; and the
+/// Every stage the run knows, recorded or planned, with its origin (a run a
+/// product was forked from named as the project names it); and the
 /// manifest when the run has one.
-fn stage_list(dir: &Path) -> Result<(Vec<Stage>, Option<RunManifest>), String> {
+fn stage_list(dir: &Path, root: &Path) -> Result<(Vec<Stage>, Option<RunManifest>), String> {
     let status = run::status(dir).map_err(|e| e.to_string())?;
     let manifest = manifest(dir);
     let forked: Option<ForkOrigin> = std::fs::read(dir.join(FORK_FILE))
@@ -423,7 +433,7 @@ fn stage_list(dir: &Path) -> Result<(Vec<Stage>, Option<RunManifest>), String> {
                         entry.is_some_and(|e| e.stage == p.stage)
                             || (entry.is_none() && p.name == s.key)
                     })
-                    .map(|p| p.source.display().to_string())
+                    .map(|p| named(&p.source, root))
             });
             let origin = match (&s.product, halted, fork_source, entry) {
                 (_, Some(h), _, _) => Origin::Halted(clean_line(&h.reason)),
