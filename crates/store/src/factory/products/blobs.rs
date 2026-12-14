@@ -46,9 +46,13 @@ impl ProductStore {
         }
         let incoming = self.new_incoming()?;
         let mut file = create_new(&incoming)?;
-        crate::faults::space("blob: bytes written")
-            .and_then(|()| file.write_all(bytes))
-            .map_err(io_error(format!("write {}", incoming.display())))?;
+        let written =
+            crate::faults::space("blob: bytes written").and_then(|()| file.write_all(bytes));
+        if let Err(error) = written {
+            // A full disk is when the partial copy's space matters most.
+            let _ = fs::remove_file(&incoming);
+            return Err(io_error(format!("write {}", incoming.display()))(error));
+        }
         self.seal_blob(file, &incoming, &target, DirectorySync::Now)?;
         Ok(digest)
     }

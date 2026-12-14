@@ -267,3 +267,17 @@ fn an_attempt_that_succeeds_finishes_its_slot_in_the_same_commit() {
     assert_eq!(attempts[0].state, AttemptState::Succeeded);
     assert!(state.unfinished_attempts().unwrap().is_empty());
 }
+
+#[test]
+fn a_blob_whose_bytes_find_the_disk_full_leaves_no_temporary_file_behind() {
+    let dir = tempfile::tempdir().unwrap();
+    let store = store(dir.path());
+    injection::fill_disk(0);
+    let refused = store.put_bytes(b"bytes");
+    injection::free_disk();
+    match &refused {
+        Err(ProductError::Io { source, .. }) if is_full(source) => {}
+        other => panic!("the blob did not fail for space: {other:?}"),
+    }
+    assert_eq!(temporary_blobs(dir.path()), Vec::<String>::new());
+}
