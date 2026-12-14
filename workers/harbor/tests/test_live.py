@@ -7,11 +7,14 @@
 # sending an email to info@swedishembedded.com.
 """Live attempts: Sven serves its session on a control socket the host reaches, recorded with the attempt before the
 agent works, so a person follows it and corrects it through ``sven attach`` while it runs; the correction is in the
-trajectory as the person's intervention. An attempt that cannot serve one says why. Sven runs on its mock model."""
+trajectory as the person's intervention. An attempt that cannot serve one says why, and an agent killed mid-attempt
+leaves a report that says so (its exit code), never a success. Sven runs on its mock model."""
 
 from __future__ import annotations
 
 import hashlib
+import os
+import signal
 import json
 import shutil
 import subprocess
@@ -185,3 +188,57 @@ def test_a_specification_that_turns_live_off_serves_no_session(tmp_path, local_i
     assert report["live"] == {"unavailable": "the specification turned it off"}
     argv = (out / report["native_dir"] / "agent" / "argv.txt").read_text().splitlines()
     assert "--control-socket" not in argv
+
+
+def descendants(root: int) -> set[int]:
+    """The processes below `root` (this test's own), by their parents in /proc."""
+    parents: dict[int, int] = {}
+    for proc in Path("/proc").iterdir():
+        if proc.name.isdigit():
+            try:
+                parents[int(proc.name)] = int((proc / "stat").read_text().rsplit(")", 1)[1].split()[1])
+            except (OSError, IndexError, ValueError):
+                continue
+    found: set[int] = set()
+    frontier = {root}
+    while frontier:
+        frontier = {pid for pid, parent in parents.items() if parent in frontier and pid not in found}
+        found |= frontier
+    return found
+
+
+def own_agents() -> list[int]:
+    """This test's agents serving a live session: sven started with a control socket, not a client attached to one."""
+    agents = []
+    for pid in descendants(os.getpid()):
+        try:
+            argv = Path(f"/proc/{pid}/cmdline").read_bytes().split(b"\0")
+        except OSError:
+            continue
+        sven = any(a.endswith(b"/sven") or a == b"sven" for a in argv)
+        if sven and b"--control-socket" in argv and b"attach" not in argv:
+            agents.append(pid)
+    return agents
+
+
+def test_an_agent_killed_mid_attempt_is_a_failed_attempt_with_why_never_a_success(tmp_path, local_images):
+    sven = live_sven()
+    worker, codes, out = start(tmp_path, mock_spec(), local_images, {"sven": sven})
+    try:
+        def serving():
+            for record in (out / "harbor").rglob("agent/live.json"):
+                entry = json.loads(record.read_text())
+                if "socket" in entry and Path(entry["socket"]).exists() and (agents := own_agents()):
+                    return entry, agents
+            return None
+        entry, agents = wait_for(serving, "the attempt's agent serving its session")
+        for pid in agents:
+            os.kill(pid, signal.SIGKILL)
+    finally:
+        worker.join(timeout=120)
+    assert codes == [0], "the killed attempt still has its report"
+    report = load_report(out)
+    evidence = report["evidence"]
+    assert evidence["agent_exit_code"] == 128 + signal.SIGKILL, "why the agent ended is reported"
+    assert evidence["result"]["verifier_result"]["rewards"]["reward"] != 1, "never a success"
+    assert report["live"]["session_id"] == entry["session_id"], "the attempt it served is the one reported"

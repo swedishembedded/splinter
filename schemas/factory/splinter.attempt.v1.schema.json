@@ -254,6 +254,14 @@
           "type": "boolean",
           "default": false
         },
+        "agent_exit_code": {
+          "description": "The agent process's exit code, when it recorded one: above 128 a\nsignal ended it (128 plus the signal's number).",
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "int32"
+        },
         "agent_reasoning_loop": {
           "description": "The agent reported that a reasoning loop ended the run.",
           "type": "boolean",

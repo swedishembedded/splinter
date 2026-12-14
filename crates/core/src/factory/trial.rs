@@ -39,8 +39,12 @@
 //!    rewarded the work.
 //! 8. A time limit the agent reported is a timeout (an infrastructure
 //!    timeout under a run budget, whose own bounds are the measure).
-//! 9. A malformed or missing reward is a verifier error; anything else is
-//!    graded.
+//! 9. An agent a signal ended before it finished (an exit code above 128
+//!    other than a time limit's 124: killed, or its process lost) is an
+//!    agent error (`agent_killed`), whatever the verifier then found: the
+//!    attempt says nothing of the model, and a fresh one may.
+//! 10. A malformed or missing reward is a verifier error; anything else is
+//!     graded.
 //!
 //! This module performs no I/O; the caller reads the files.
 
@@ -232,6 +236,10 @@ pub struct TrialEvidence {
     /// The agent reported that a reasoning loop ended the run.
     #[serde(default)]
     pub agent_reasoning_loop: bool,
+    /// The agent process's exit code, when it recorded one: above 128 a
+    /// signal ended it (128 plus the signal's number).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub agent_exit_code: Option<i32>,
     /// What the leak audit found, one line each.
     #[serde(default)]
     pub leaks: Vec<String>,
@@ -455,6 +463,25 @@ fn wall_clock_end(evidence: &TrialEvidence, what: &str) -> (TrialStatus, Option<
     )
 }
 
+/// The exit code `timeout(1)` and sven give when a time limit ended the run.
+const TIMEOUT_EXIT_CODE: i32 = 124;
+
+/// Why the agent that exited with `code` did not finish, when a signal
+/// ended it (a code above 128 other than a time limit's): killed, or its
+/// process lost with its sandbox. Whatever the verifier then found says
+/// nothing of the model.
+fn killed_by_signal(code: Option<i32>) -> Option<Cause> {
+    let code = code.filter(|c| *c > 128 && *c != TIMEOUT_EXIT_CODE)?;
+    Some(Cause::new(
+        "agent_killed",
+        format!(
+            "signal {} ended the agent before it finished (exit code {code}): it was killed or its \
+             process was lost, so the attempt says nothing of the model",
+            code - 128
+        ),
+    ))
+}
+
 /// How a trial ended, by the rules of the module documentation.
 #[must_use]
 pub fn classify(
@@ -648,6 +675,9 @@ pub fn classify(
                 "an agent step or run time limit ended the agent",
             )),
         );
+    }
+    if let Some(killed) = killed_by_signal(evidence.agent_exit_code) {
+        return (TrialStatus::AgentError, Some(killed));
     }
     match usable_reward(result) {
         (_, Some(problem)) => (

@@ -310,3 +310,37 @@ fn an_agent_that_never_asked_its_model_is_not_graded_a_failure() {
     evidence.turns = Some(1);
     assert_eq!(grade(&evidence, &policy).status, TrialStatus::Graded);
 }
+
+/// An agent a signal ended before it finished (killed, its process gone)
+/// says nothing of the model: the trial is the infrastructure's, with why,
+/// never graded and never a pass, and a fresh attempt may change it. A time
+/// limit's exit is a timeout, and an agent that exited by itself is graded.
+#[test]
+fn an_agent_killed_before_it_finished_is_the_infrastructures_with_why_never_graded() {
+    let cases = cases();
+    let failed = cases
+        .iter()
+        .find(|c| c["name"] == "quit_after_one_turn")
+        .expect("the case");
+    let (mut evidence, policy) = evidence(failed);
+    evidence.agent_exit_code = Some(137);
+    let graded = grade(&evidence, &policy);
+    assert_eq!(
+        (graded.status, graded.counted, graded.passed),
+        (TrialStatus::AgentError, false, None)
+    );
+    assert!(graded.status.is_retryable());
+    let cause = graded.cause.expect("a cause");
+    assert_eq!(cause.code, "agent_killed");
+    assert!(
+        cause.message.contains("signal 9") && cause.message.contains("137"),
+        "{}",
+        cause.message
+    );
+    evidence.agent_exit_code = Some(124);
+    evidence.agent_timed_out = true;
+    assert_eq!(grade(&evidence, &policy).status, TrialStatus::Timeout);
+    evidence.agent_timed_out = false;
+    evidence.agent_exit_code = Some(1);
+    assert_eq!(grade(&evidence, &policy).status, TrialStatus::Graded);
+}

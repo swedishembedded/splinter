@@ -396,6 +396,15 @@ In order; each is usable on its own and ends in its acceptance.
     workbench keeps what it read before as stale with why, and the
     endpoint is read again once the network is back. Fixed on the way: a
     cut answer was reported as one that is not JSON, blaming the server.
+  - Agent termination during an attempt (worker suite
+    `test_live.py::test_an_agent_killed_mid_attempt...`, real sven on its
+    mock model SIGKILLed while it serves its live session;
+    `splinter-core/it/factory/classify`): the attempt still has its
+    report, carrying the agent's exit code, never a reward of 1, and the
+    classifier makes it an agent error (`agent_killed`, the signal named),
+    never graded and retried as an infrastructure failure. Fixed on the
+    way: the kill was invisible in the report, so the attempt was graded a
+    model's 0.
   Remaining: container loss on a persistent volume (hardware).
 
 ## Needs a GPU run or hardware

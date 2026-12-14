@@ -167,7 +167,8 @@ def build_report(out: Path, trial: Path, slot: dict, attempt: int, task_dir: Pat
         warnings.append("verifier/verification.json has no verdict")
         verification = None
     stderr = _agent_stderr(trial)
-    timed_out_exit = _exit_code(trial) == TIMEOUT_EXIT_CODE
+    exit_code = _exit_code(trial)
+    timed_out_exit = exit_code == TIMEOUT_EXIT_CODE
     packages = reference_packages(task_dir) if task_dir is not None else ()
     turns, leaks = _trajectory(trial, packages, warnings)
     responses, response_errors = _agent_responses(trial, warnings)
@@ -183,6 +184,8 @@ def build_report(out: Path, trial: Path, slot: dict, attempt: int, task_dir: Pat
             "agent_timed_out": bool(_AGENT_TIMEOUT.search(stderr)) or timed_out_exit,
             "agent_budget_exhausted": bool(_AGENT_BUDGET.search(stderr)),
             "agent_reasoning_loop": bool(_AGENT_REASONING_LOOP.search(stderr)),
+            # Above 128 a signal ended the agent (killed, or its process lost): the classifier's to judge.
+            "agent_exit_code": exit_code,
             "leaks": leaks,
             "turns": turns,
             "model_responses": responses,
