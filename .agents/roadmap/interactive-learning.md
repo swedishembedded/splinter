@@ -384,6 +384,11 @@ In order; each is usable on its own and ends in its acceptance.
     asked for twice. Fixed on the way: an interrupted merge's directory
     refused every retry, its record was written in place, and brain's
     merge job was not recorded, so a retry would have asked for a second.
+    A merge whose brain job ended and was forgotten before `merged.json`
+    was written adopts the checkpoint installed under its name, its weights
+    verified against brain's digest (`splinter-model/served_train_jobs`):
+    what a merge job answered is kept in its working directory before brain
+    forgets the job, and the same request there is answered from it.
   - Interrupted curation (`splinter-factory/it/curation_faults`, the batch
     in a child ended after five answers, and at the first, middle and last
     record it stores into the project): run again it asks only about the

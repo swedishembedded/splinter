@@ -171,8 +171,11 @@ pub fn full_fine_tune_served(
 /// and installs the result as `install` says. The job is recorded in the
 /// merge's working directory `work_dir` while it runs, so a merge carried on
 /// there after its process died follows the job brain still holds instead
-/// of asking for a second. Cancelled, the job stops at its next tensor and
-/// installs nothing.
+/// of asking for a second; what the job answered is kept there before brain
+/// forgets it, so a merge whose job ended and was forgotten before its
+/// caller recorded the result adopts the checkpoint installed under its
+/// name, its weights checked against the digest brain reported. Cancelled,
+/// the job stops at its next tensor and installs nothing.
 ///
 /// # Errors
 /// No artifact store is configured, the job was refused, failed or
@@ -198,16 +201,38 @@ pub fn merge_served(
         brain.artifact_store()?.publish(adapter)?.hex(),
     );
     set(&mut params, "install_as", install.name);
-    let report = super::run_logged_action(
-        brain,
-        work_dir,
-        0,
-        super::JobTarget::train("merge"),
-        &Value::Object(params),
-        cancel,
-        &mut |_| {},
-    )?;
-    received(brain, work_dir, &report, install)
+    let params = Value::Object(params);
+    let target = super::JobTarget::train("merge");
+    let adopted = super::kept_answer(work_dir, target, &params);
+    let report = super::run_kept_action(brain, work_dir, target, &params, cancel)?;
+    let checkpoint = received(brain, work_dir, &report, install)?;
+    if adopted {
+        verify_weights(&checkpoint, work_dir)?;
+    }
+    Ok(checkpoint)
+}
+
+/// `checkpoint`'s weights checked against the digest brain reported for
+/// them: a checkpoint adopted after its job was forgotten is the one brain
+/// made only when they still hash to it.
+fn verify_weights(checkpoint: &Checkpoint, work_dir: &Path) -> Result<(), PolicyError> {
+    let io = |source| PolicyError::Io {
+        path: checkpoint.weights.clone(),
+        source,
+    };
+    let file = std::fs::File::open(&checkpoint.weights).map_err(io)?;
+    let actual = splinter_core::digest::Digest::sha256_of_reader(file).map_err(io)?;
+    if actual.as_str() == checkpoint.weights_digest {
+        return Ok(());
+    }
+    Err(PolicyError::Train {
+        dir: work_dir.to_path_buf(),
+        reason: format!(
+            "the checkpoint installed as {} hashes to {actual}, not the {} brain reported for              the merge; it was changed since, so it is not adopted",
+            checkpoint.dir.display(),
+            checkpoint.weights_digest
+        ),
+    })
 }
 
 /// The checkpoint a job reported, read from where it was installed; its

@@ -22,7 +22,12 @@
 //! for again under the run's resume key, as before the record existed.
 //!
 //! The record is written (atomically) as soon as a job is created and removed
-//! once the job has been followed to its end, whatever the end. A job whose
+//! once the job has been followed to its end, whatever the end. A record that
+//! keeps outcomes ([`JobRecord::keeping_outcome`], for a job that makes
+//! something once, a merge or an export) also writes what a job that
+//! succeeded answered ([`OUTCOME_FILE`]) before the job is forgotten, so the
+//! same request carried on after its process died is answered from it,
+//! never asked of brain again. A job whose
 //! end is unknown, because its brain could not be reached for longer than
 //! the stream is reopened, keeps its record: its state is unknown, so it is
 //! followed again, never replaced by a second job.
@@ -33,6 +38,19 @@ use serde::{Deserialize, Serialize};
 
 /// The file the record is kept in, in the attempt directory.
 pub const JOB_RECORD_FILE: &str = "brain-job.json";
+
+/// The file a record that keeps outcomes writes a succeeded job's answer
+/// to, in the attempt directory.
+pub const OUTCOME_FILE: &str = "brain-job-outcome.json";
+
+/// A succeeded job's answer, as written in [`OUTCOME_FILE`].
+#[derive(Debug, Serialize, Deserialize)]
+struct Outcome {
+    /// The request it answered (its model, action and params), by digest.
+    request: String,
+    /// What it answered.
+    outputs: serde_json::Value,
+}
 
 /// The job a controller follows, as written in [`JOB_RECORD_FILE`].
 #[derive(Debug, Serialize, Deserialize)]
@@ -59,6 +77,8 @@ pub(super) struct Prior {
 pub(crate) struct JobRecord {
     path: PathBuf,
     logged: u64,
+    /// Where a succeeded job's answer is kept, for a record that keeps one.
+    outcome: Option<PathBuf>,
 }
 
 impl JobRecord {
@@ -68,6 +88,47 @@ impl JobRecord {
         Self {
             path: attempt_dir.join(JOB_RECORD_FILE),
             logged,
+            outcome: None,
+        }
+    }
+
+    /// The record in `attempt_dir` as [`Self::of`], also keeping what a job
+    /// that succeeded answered.
+    pub(crate) fn keeping_outcome(attempt_dir: &Path, logged: u64) -> Self {
+        Self {
+            outcome: Some(attempt_dir.join(OUTCOME_FILE)),
+            ..Self::of(attempt_dir, logged)
+        }
+    }
+
+    /// What a job asked with `request` (its identity, [`request_identity`])
+    /// answered when it succeeded, if this record keeps outcomes and kept
+    /// one for that request.
+    pub(super) fn kept(&self, request: &str) -> Option<serde_json::Value> {
+        let text = std::fs::read_to_string(self.outcome.as_ref()?).ok()?;
+        let kept: Outcome = serde_json::from_str(&text).ok()?;
+        (kept.request == request).then_some(kept.outputs)
+    }
+
+    /// Keeps `outputs`, what the job asked with `request` answered, when this
+    /// record keeps outcomes. One that cannot be written is reported: a later
+    /// controller asks brain again.
+    pub(super) fn keep(&self, request: &str, outputs: &serde_json::Value) {
+        let Some(path) = &self.outcome else { return };
+        let kept = Outcome {
+            request: request.to_owned(),
+            outputs: outputs.clone(),
+        };
+        let partial = path.with_extension("json.partial");
+        let written = serde_json::to_vec(&kept)
+            .map_err(std::io::Error::other)
+            .and_then(|bytes| std::fs::write(&partial, bytes))
+            .and_then(|()| std::fs::rename(&partial, path));
+        if let Err(e) = written {
+            eprintln!(
+                "brain: the answer of a finished job could not be kept in {}: {e}",
+                path.display()
+            );
         }
     }
 
@@ -119,6 +180,11 @@ impl JobRecord {
         }
     }
 
+    /// The attempt directory the record is kept in.
+    pub(super) fn dir(&self) -> &Path {
+        self.path.parent().unwrap_or(&self.path)
+    }
+
     /// The frames the progress file held when this controller began.
     pub(super) fn logged(&self) -> u64 {
         self.logged
@@ -135,6 +201,14 @@ impl JobRecord {
             ),
         }
     }
+}
+
+/// The identity of a job's request: its model, action and params, by digest.
+pub(super) fn request_identity(model: &str, action: &str, params: &serde_json::Value) -> String {
+    let call = serde_json::json!({"model": model, "action": action, "params": params});
+    splinter_core::digest::Digest::of(call.to_string().as_bytes())
+        .hex()
+        .to_owned()
 }
 
 #[cfg(test)]

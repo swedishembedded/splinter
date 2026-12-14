@@ -317,6 +317,11 @@ fn drive(
             key: service.key,
             cancel,
         };
+        let request = super::job_record::request_identity(target.model, target.action, params);
+        // A job that made its result already answers the same request again.
+        if let Some(kept) = record.and_then(|r| r.kept(&request)) {
+            return Ok(kept);
+        }
         // The frames logged before the job this controller creates.
         let mut logged = record.map_or(0, JobRecord::logged);
         if let Some(prior) = record.and_then(|r| r.prior(service.urls)) {
@@ -328,7 +333,7 @@ fn drive(
             match followed {
                 Ok(()) => {
                     let outcome = api.outcome(&prior.url, &prior.id).await;
-                    return settle(&api, record, (&prior.url, &prior.id), outcome).await;
+                    return settle(&api, record, &request, (&prior.url, &prior.id), outcome).await;
                 }
                 Err(JobError::Cancelled(_)) if cancel.is_some_and(Cancel::cancelled) => {
                     return Err(JobError::Cancelled(Some(
@@ -336,7 +341,7 @@ fn drive(
                     )));
                 }
                 Err(unknown @ JobError::Transport(..)) => {
-                    return settle(&api, record, (&prior.url, &prior.id), Err(unknown)).await;
+                    return settle(&api, record, &request, (&prior.url, &prior.id), Err(unknown)).await;
                 }
                 Err(e) => {
                     eprintln!(
@@ -362,7 +367,7 @@ fn drive(
             }
             Err(other) => Err(other),
         };
-        settle(&api, record, (&url, &id), outcome).await
+        settle(&api, record, &request, (&url, &id), outcome).await
     })
 }
 
@@ -370,10 +375,13 @@ fn drive(
 /// (succeeded, failed, cancelled or forgotten by brain) is forgotten and its
 /// record removed; a recorded one whose end is unknown because brain could
 /// not be reached stays recorded and held, so the next controller of the
-/// attempt follows it instead of asking for the run again beside it.
+/// attempt follows it instead of asking for the run again beside it. What a
+/// job asked with `request` answered is kept first when the record keeps
+/// outcomes, so it is never lost with the job.
 async fn settle(
     api: &Api<'_>,
     record: Option<&JobRecord>,
+    request: &str,
     (url, id): (&str, &str),
     outcome: Result<Value, JobError>,
 ) -> Result<Value, JobError> {
@@ -383,6 +391,9 @@ async fn settle(
              recorded, and the next run of this attempt follows it instead of asking again"
         );
         return outcome;
+    }
+    if let (Ok(outputs), Some(record)) = (&outcome, record) {
+        record.keep(request, outputs);
     }
     api.forget(url, id).await;
     if let Some(record) = record {

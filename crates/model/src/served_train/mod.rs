@@ -58,7 +58,7 @@ pub use check::{
 };
 pub use checkpoint::{full_fine_tune_served, merge_served, Install};
 pub use feedback::train_feedback_served;
-pub use job_record::JOB_RECORD_FILE;
+pub use job_record::{JOB_RECORD_FILE, OUTCOME_FILE};
 pub use preference::train_preference_served;
 pub use progress_log::{ProgressLog, PROGRESS_FILE};
 pub use score::{score_chat, score_tokens};
@@ -411,8 +411,67 @@ pub fn run_logged_action(
     cancel: Option<&sven_sdk::CancelToken>,
     on_frame: &mut dyn FnMut(&Value),
 ) -> Result<Value, PolicyError> {
-    let mut log = progress_log::ProgressLog::open(attempt_dir)?;
+    let log = progress_log::ProgressLog::open(attempt_dir)?;
     let record = job_record::JobRecord::of(attempt_dir, log.frames());
+    logged(
+        brain,
+        (log, &record),
+        seed,
+        (target, params),
+        cancel,
+        on_frame,
+    )
+}
+
+/// [`run_logged_action`] for a job that makes something once (a merge, an
+/// export): what it answered when it succeeded is kept in `attempt_dir`
+/// before brain forgets the job, and the same request asked there again is
+/// answered from it without asking brain.
+///
+/// # Errors
+/// As [`run_logged_action`].
+pub(crate) fn run_kept_action(
+    brain: &BrainEndpoints,
+    attempt_dir: &Path,
+    target: JobTarget<'_>,
+    params: &Value,
+    cancel: Option<&sven_sdk::CancelToken>,
+) -> Result<Value, PolicyError> {
+    let log = progress_log::ProgressLog::open(attempt_dir)?;
+    let record = job_record::JobRecord::keeping_outcome(attempt_dir, log.frames());
+    logged(
+        brain,
+        (log, &record),
+        0,
+        (target, params),
+        cancel,
+        &mut |_| {},
+    )
+}
+
+/// Whether `attempt_dir` keeps what a job asked as `target` with `params`
+/// answered ([`run_kept_action`]): carried on there, it is not asked again.
+pub(crate) fn kept_answer(attempt_dir: &Path, target: JobTarget<'_>, params: &Value) -> bool {
+    job_record::JobRecord::keeping_outcome(attempt_dir, 0)
+        .kept(&job_record::request_identity(
+            target.model,
+            target.action,
+            params,
+        ))
+        .is_some()
+}
+
+/// The job `target` with `params`, followed under the attempt's `record`,
+/// every frame appended to its progress `log` before `on_frame` sees it.
+fn logged(
+    brain: &BrainEndpoints,
+    (mut log, record): (progress_log::ProgressLog, &job_record::JobRecord),
+    seed: u64,
+    (target, params): (JobTarget<'_>, &Value),
+    cancel: Option<&sven_sdk::CancelToken>,
+    on_frame: &mut dyn FnMut(&Value),
+) -> Result<Value, PolicyError> {
+    let attempt_dir = record.dir().to_path_buf();
     let service = job::Service {
         urls: brain.urls(),
         key: brain.key(),
@@ -423,13 +482,13 @@ pub fn run_logged_action(
         brain.pin(&seed.to_le_bytes()),
         (target, params),
         cancel.map(|c| c as &dyn job::Cancel),
-        Some(&record),
+        Some(record),
         &mut |frame| {
             log.append(frame);
             on_frame(frame);
         },
     )
-    .map_err(|e| job_error(e, attempt_dir))
+    .map_err(|e| job_error(e, &attempt_dir))
 }
 
 /// [`run_action`] for a job that draws nothing: `pin` (the model or the name

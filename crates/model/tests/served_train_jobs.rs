@@ -9,7 +9,9 @@
 //! A training client against a service that holds few jobs and one that never
 //! places a run: every ended job is forgotten, and refusals are bounded. A
 //! merge whose process died while brain merged is followed on from its job
-//! record, never asked for again.
+//! record, never asked for again, and one whose job ended and was forgotten
+//! before its caller recorded it is answered from the installed checkpoint,
+//! verified by name and digest.
 
 // Helpers outside a #[test] fn unwrap too: a panic is the failure report.
 #![allow(clippy::unwrap_used)]
@@ -189,4 +191,44 @@ fn a_merge_whose_process_died_while_brain_merged_is_followed_on_and_never_asked_
     assert_eq!(merged.dir, models.join("local/merged-2"));
     assert!(merged.weights.is_file());
     assert!(!record.exists(), "the followed job's record is removed");
+}
+
+#[test]
+fn a_merge_whose_job_ended_before_it_was_recorded_adopts_the_installed_checkpoint() {
+    // The merge's job finished and brain forgot it, and the process died
+    // before its caller wrote down what it made: carried on, the merge is
+    // answered from the checkpoint installed under its name, its weights
+    // checked against the digest brain reported, never merged again.
+    let rig = rig();
+    let models = rig.dir.path().join("models");
+    let mut script = JobScript::over(rig.store.clone());
+    script.models = Some(models.clone());
+    let service = ScriptedEndpoint::start(vec![]).with_training(script);
+    let brain = endpoints(&service, &rig);
+    let adapter = rig.dir.path().join("adapter.safetensors");
+    std::fs::write(&adapter, b"lora").unwrap();
+    let work = rig.dir.path().join("merge-3");
+    let install = Install {
+        models_dir: &models,
+        name: "merged-3",
+    };
+    let first = merge_served(&brain, &rig.model_dir, &adapter, &install, &work, None).unwrap();
+    let again = merge_served(&brain, &rig.model_dir, &adapter, &install, &work, None).unwrap();
+    assert_eq!(
+        service.jobs().actions(),
+        vec!["merge"],
+        "no second merge job"
+    );
+    assert_eq!(
+        (again.dir, again.weights_digest),
+        (first.dir, first.weights_digest.clone())
+    );
+
+    // Installed weights that no longer hash to brain's digest are refused.
+    std::fs::write(&first.weights, b"changed").unwrap();
+    let error = merge_served(&brain, &rig.model_dir, &adapter, &install, &work, None)
+        .unwrap_err()
+        .to_string();
+    assert!(error.contains(&first.weights_digest), "{error}");
+    assert_eq!(service.jobs().actions(), vec!["merge"]);
 }
