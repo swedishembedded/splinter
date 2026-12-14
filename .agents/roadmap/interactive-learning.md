@@ -472,7 +472,13 @@ In order; each is usable on its own and ends in its acceptance.
     and the release's digest), the retry completes, a whole export is not
     written again and a changed one is refused. Fixed on the way: a killed
     export left a partial directory that a retry refused as holding files
-    (now written beside it and renamed into place whole).
+    (now written beside it and renamed into place whole). A GGUF export
+    (`release export --gguf`) killed at each of its crash points and its
+    merge's: `exported.json` is whole and its file hashes to its digest, a
+    retry completes, merging again only when no merge was recorded and
+    exporting again only when no export was (`release_faults`); brain's
+    export job is adopted from its record or answered from what it made
+    (`splinter-model/served_train_jobs`).
   - Interrupted merge (`release_faults`, a child killed at each crash
     point of `release merge`; `splinter-model/served_train_jobs`, a merge whose
     process died while brain merged): the retry completes, a recorded

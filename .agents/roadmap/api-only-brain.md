@@ -14,11 +14,12 @@ Done: generation, training (`sft`, `policy_gradient`, `dpo`, `full_train`,
 dataset checks (`check_dataset` with per-record counts, and each record
 rendered by its chat template with the per-token loss mask), a checkpoint
 exported as a quantized GGUF (`export`, `splinter release export --gguf`),
-scoring
-(`/v1/run`), embeddings, speech (`/v1/audio/*`), the device inventory
-(`/v1/devices`) and toy checkpoints all go through a served brain, either
-given (`--brain-endpoint`) or started and owned by Splinter (`ManagedBrain`).
-Verified against a real server on 2026-11-18. The timeline (survival)
+scoring (`/v1/run`), embeddings, speech (`/v1/audio/*`), the device
+inventory (`/v1/devices`) and toy checkpoints all go through a served brain,
+either given (`--brain-endpoint`) or started and owned by Splinter
+(`ManagedBrain`). Verified against a real server on 2026-11-18; the run
+check, the rendered records and the export on 2026-12-14
+(`splinter-pipelines/methods/brain_api`, CPU toy base). The timeline (survival)
 model follows the same rule: it is trained (`timeline_train`, every encoder
 size and training choice), calibrated (`timeline_calibrate`), installed
 (`install_checkpoint`) and asked (`predict`, `eval` with a per-subject
@@ -37,3 +38,7 @@ Nothing is open for the release.
 - `/v1/audio/speech` `seed` and reference voice (a speaker profile's voice);
   defaults of the `policy_gradient` params in `GET /v1/capabilities`; which
   stored chat model fits which card at which context (brain gaps).
+- A full fine-tune from the training form: brain checks and trains
+  `full_train`, but `model.train` makes adapter candidates only, so a
+  full-weight candidate (trained, installed, served by name) is Splinter's
+  to build before the form can offer the method.
