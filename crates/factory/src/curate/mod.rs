@@ -21,6 +21,8 @@
 //!   trajectory, each stored as it completes; an interrupted batch
 //!   continues without asking again about a trajectory whose input did not
 //!   change.
+//! - [`batch_progress`]: where each batch run stands, read from its run
+//!   state alone.
 //! - [`calibrate`]: the decision model measured on a labelled collection
 //!   none of its examples come from.
 //! - [`queue`] and [`decide`]: where each trajectory stands, and a person's
@@ -41,6 +43,7 @@ mod calibrate;
 mod dataset;
 mod decision_model;
 mod grade;
+mod progress;
 mod review;
 
 use std::path::{Path, PathBuf};
@@ -63,6 +66,10 @@ pub use decision_model::{
     DECISION_RUNS_DIR,
 };
 pub use grade::{disagreements, grade_by_code, grade_by_person, grades, PersonGrade};
+pub use progress::{
+    batch_progress, BatchProgress, BatchState, FailedItem, MAX_BATCHES, MAX_FAILURES,
+    MAX_REASON_CHARS,
+};
 pub use review::{
     accept_routine, check_decision, decide, examples, queue, record_example, ExampleRequest, Queue,
     QueueEntry, Verdict,

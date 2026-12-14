@@ -66,7 +66,7 @@ pub enum BatchKind {
 }
 
 impl BatchKind {
-    fn stage(self) -> &'static str {
+    pub(super) fn stage(self) -> &'static str {
         match self {
             Self::Grade => "grade",
             Self::Propose => "propose",

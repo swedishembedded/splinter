@@ -20,6 +20,8 @@
 //! - Curation examples: [`record_example`], [`examples`].
 //! - Proposals: [`run_batch`] (`BatchKind::Propose`), one factory item per
 //!   trajectory, stored as each completes and resumed without asking twice.
+//! - Progress: [`batch_progress`] reads where each batch run stands from its
+//!   run state alone, without writing.
 //! - Calibration: [`calibrate`], on a labelled collection disjoint by trace
 //!   from the policy's examples.
 //! - The review queue: [`queue`], [`decide`] (accept, reject or change a
@@ -43,16 +45,17 @@ use std::path::Path;
 use serde::Serialize;
 
 pub use splinter_factory::curate::{
-    accept_routine, calibrations, check_decision, compare_decision_models, curation_policy, decide,
-    decision_dataset, decision_models, decision_training, disagreements, examples, grade_by_code,
-    grade_by_person, grades, grading_policy, import_batch, import_batches, in_project, item_of,
-    labels, plan_batch, plan_decision_training, policy_files, policy_problems,
-    policy_text_problems, preview_batch, queue, record_example, released_decision_model, select,
-    BatchKind, BatchPlan, BatchReport, BatchRequest, CalibrateRequest, CurateError, DatasetRequest,
+    accept_routine, batch_progress as batch_progress_at, calibrations, check_decision,
+    compare_decision_models, curation_policy, decide, decision_dataset, decision_models,
+    decision_training, disagreements, examples, grade_by_code, grade_by_person, grades,
+    grading_policy, import_batch, import_batches, in_project, item_of, labels, plan_batch,
+    plan_decision_training, policy_files, policy_problems, policy_text_problems, preview_batch,
+    queue, record_example, released_decision_model, select, BatchKind, BatchPlan, BatchProgress,
+    BatchReport, BatchRequest, BatchState, CalibrateRequest, CurateError, DatasetRequest,
     DecisionDataset, DecisionModelOutcome, DecisionModelRelease, DecisionReleaseRequest,
-    DecisionTraining, DecisionTrainingRequest, ExampleRequest, ModelComparison, PersonGrade,
-    PolicyFile, PolicyKind, Queue, QueueEntry, Verdict, DECISION_MODELS_DIR, DECISION_RUNS_DIR,
-    DEFAULT_CONCURRENCY, DEFAULT_VALIDATION_SHARE,
+    DecisionTraining, DecisionTrainingRequest, ExampleRequest, FailedItem, ModelComparison,
+    PersonGrade, PolicyFile, PolicyKind, Queue, QueueEntry, Verdict, DECISION_MODELS_DIR,
+    DECISION_RUNS_DIR, DEFAULT_CONCURRENCY, DEFAULT_VALIDATION_SHARE, MAX_BATCHES, MAX_FAILURES,
 };
 pub use splinter_factory::curation::calibration::{
     CalibrationRecord, Label, Measured, CALIBRATION_SCHEMA,
@@ -272,4 +275,13 @@ pub fn start_batch(
             .map_err(refused)?;
     let started = crate::authoring::start_run(config, &resolved, &plan.run, launch)?;
     Ok((plan, started))
+}
+
+/// Where each batch run of the project in `project` stands (items done,
+/// failed with why, a batch nobody holds any more as stalled), the newest
+/// first and bounded, read by a reader on the host `host` as a run is read
+/// and without writing.
+#[must_use]
+pub fn batch_progress(project: &Path, host: &str) -> Vec<BatchProgress> {
+    batch_progress_at(project, host, splinter_core::clock::unix_now())
 }

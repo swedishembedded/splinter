@@ -285,6 +285,7 @@ fn curation(run: &RunId) -> Curation {
             disagreements: Vec::new(),
         }],
         queues: [("vim-sft".to_owned(), queued)].into_iter().collect(),
+        batches: Vec::new(),
         imported: 0,
         problems: Vec::new(),
     }

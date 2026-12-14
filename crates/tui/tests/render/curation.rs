@@ -86,6 +86,7 @@ pub(super) fn of(model: &Model) -> Curation {
         )]
         .into_iter()
         .collect(),
+        batches: Vec::new(),
         imported: 0,
         problems: Vec::new(),
     }

@@ -85,6 +85,9 @@ pub(super) fn queue(
             notes.push(note(problem.clone(), Tone::Bad));
         }
     }
+    for line in curation::batch_lines(model) {
+        notes.push(note(line.text, line.tone));
+    }
     let rows = curation::queue(state, model);
     draw(
         frame,

@@ -87,6 +87,8 @@ pub enum MenuAction {
     Grade,
     /// The selected trajectory's conversation.
     ShowConversation,
+    /// The run of the newest curation batch, in the Runs view.
+    ShowBatchRun,
 }
 
 /// One line of a menu.

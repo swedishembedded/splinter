@@ -240,6 +240,11 @@ pub(super) fn activate(
         MenuAction::CurationBatch => batch(state, model, now, effects),
         MenuAction::Grade => grade(state, model, now, effects),
         MenuAction::ShowConversation => conversation(state, model, None),
+        MenuAction::ShowBatchRun => {
+            if let Some(batch) = curation::newest_batch(model) {
+                commands::show_run(state, batch.run.clone());
+            }
+        }
         _ => {}
     }
 }
@@ -274,12 +279,29 @@ pub(super) fn menu(state: &State, model: &Model) -> Option<Menu> {
                         .then(|| "no proposal may be accepted without a person".to_owned()),
                 ));
             }
+            let newest = curation::newest_batch(model);
             items.push(item(
                 state,
                 "Run a batch of proposals or grades",
                 MenuAction::CurationBatch,
                 &format!("splinter curation propose --policy {name} --run RUN --stage STAGE"),
                 None,
+            ));
+            items.push(item(
+                state,
+                &newest.map_or_else(
+                    || "Show the run of the newest batch".to_owned(),
+                    |b| {
+                        format!(
+                            "Show the run of batch {} ({})",
+                            b.id,
+                            curation::state_word(b)
+                        )
+                    },
+                ),
+                MenuAction::ShowBatchRun,
+                "splinter query stages RUN",
+                newest.is_none().then(|| "no batch was started".to_owned()),
             ));
             Some(Menu {
                 title: format!("policy {name}"),

@@ -20,8 +20,10 @@ use super::tables::Spec;
 use super::{col, flex};
 use crate::filter::{Field, FieldKind, Unit};
 use crate::ids::{Pane, RowId};
+use splinter_sdk::curation::BatchState;
+
 use crate::model::{
-    CalibrationRow, Curation, MeasuredShare, Model, PolicyKind, PolicyRow, QueueRow, Role,
+    BatchRow, CalibrationRow, Curation, MeasuredShare, Model, PolicyKind, PolicyRow, QueueRow, Role,
 };
 use crate::state::State;
 use crate::value::Slot;
@@ -287,6 +289,81 @@ pub fn counts(policy: &PolicyRow, all: bool) -> String {
     } else {
         shown.join("  ")
     }
+}
+
+/// The newest batch run, whatever its state: the one the menu opens in the
+/// Runs view.
+#[must_use]
+pub fn newest_batch(model: &Model) -> Option<&BatchRow> {
+    curation(model).and_then(|c| c.batches.first())
+}
+
+/// Where a batch stands, in a word.
+#[must_use]
+pub fn state_word(batch: &BatchRow) -> &'static str {
+    match batch.state {
+        BatchState::Starting => "starting",
+        BatchState::Running => "running",
+        BatchState::Stalled => "stalled",
+        BatchState::Finished => "finished",
+        BatchState::Failed => "failed",
+    }
+}
+
+/// How many failed items of a batch are named under it.
+const FAILURES_SHOWN: usize = 3;
+
+/// One line of the batches in progress.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct BatchLine {
+    /// What it says.
+    pub text: String,
+    /// How it is drawn.
+    pub tone: Tone,
+}
+
+/// The batches not finished, each as one line of its items done, total and
+/// failed and where it stands, then the first of its failed items with why.
+/// A finished batch has stored its results and is not listed; a total the
+/// batch's inputs do not give is said to be unknown, never `0`.
+#[must_use]
+pub fn batch_lines(model: &Model) -> Vec<BatchLine> {
+    let Some(c) = curation(model) else {
+        return Vec::new();
+    };
+    let mut lines = Vec::new();
+    for b in c.batches.iter().filter(|b| b.state != BatchState::Finished) {
+        let progress = b.total.map_or_else(
+            || format!("{} done, total unknown", b.done),
+            |total| format!("{} of {total} done", b.done),
+        );
+        let (tone, state) = match b.state {
+            BatchState::Starting | BatchState::Running => (Tone::Accent, state_word(b).to_owned()),
+            BatchState::Stalled => (
+                Tone::Bad,
+                "stalled: nobody holds its run; start it again to continue".to_owned(),
+            ),
+            BatchState::Failed => (
+                Tone::Bad,
+                "failed: start it again to ask about the rest".to_owned(),
+            ),
+            BatchState::Finished => continue,
+        };
+        lines.push(BatchLine {
+            text: format!(
+                "batch {} ({}): {progress}, {} failed, {state}",
+                b.id, b.kind, b.failed
+            ),
+            tone,
+        });
+        for why in b.failures.iter().take(FAILURES_SHOWN) {
+            lines.push(BatchLine {
+                text: format!("  failed {why}"),
+                tone: Tone::Bad,
+            });
+        }
+    }
+    lines
 }
 
 /// The lines below the queue: the selected proposal beside its

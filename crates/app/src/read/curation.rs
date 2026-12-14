@@ -24,8 +24,8 @@ use splinter_sdk::curation::{
 
 use super::RunDirectories;
 use crate::model::{
-    CalibrationRow, Curation, GradeLine, MeasuredShare, PolicyKind, PolicyRow, ProposalView,
-    ProposedMessage, QueueRow, RunId, TrialKey,
+    BatchRow, CalibrationRow, Curation, GradeLine, MeasuredShare, PolicyKind, PolicyRow,
+    ProposalView, ProposedMessage, QueueRow, RunId, TrialKey,
 };
 use crate::sanitize::{clean, clean_line};
 
@@ -41,7 +41,7 @@ pub trait CurationSource {
 
 impl CurationSource for RunDirectories {
     fn curation(&self) -> Result<Curation, String> {
-        read(&self.root)
+        read(&self.root, &self.host)
     }
 }
 
@@ -49,14 +49,19 @@ fn line(e: impl ToString) -> String {
     clean_line(&e.to_string())
 }
 
-/// The curation of the project in `root`.
+/// The curation of the project in `root`, its batch runs read as a reader
+/// on the host `host` reads a run.
 ///
 /// # Errors
 /// A record file cannot be read.
-pub fn read(root: &Path) -> Result<Curation, String> {
+pub fn read(root: &Path, host: &str) -> Result<Curation, String> {
     let imported = curation::import_batches(root).map_err(line)?;
     let mut out = Curation {
         imported,
+        batches: curation::batch_progress(root, host)
+            .iter()
+            .map(|b| batch_row(root, b))
+            .collect(),
         ..Curation::default()
     };
     let mut grades: BTreeMap<String, Vec<Grade>> = BTreeMap::new();
@@ -149,6 +154,28 @@ fn share(s: Option<&splinter_sdk::measure::pilot::Share>) -> Option<MeasuredShar
         successes: s.successes as u64,
         total: s.total as u64,
     })
+}
+
+fn batch_row(root: &Path, b: &curation::BatchProgress) -> BatchRow {
+    let run = b.run.strip_prefix(root).unwrap_or(&b.run);
+    BatchRow {
+        id: clean_line(&b.id),
+        kind: match b.kind {
+            curation::BatchKind::Propose => "propose",
+            curation::BatchKind::Grade => "grade",
+        },
+        run: RunId(clean_line(&run.display().to_string())),
+        state: b.state,
+        total: b.total,
+        done: b.done,
+        running: b.running,
+        failed: b.failed,
+        failures: b
+            .failures
+            .iter()
+            .map(|f| clean_line(&format!("{}: {}", f.item, f.why)))
+            .collect(),
+    }
 }
 
 fn calibration_row(c: &CalibrationRecord) -> CalibrationRow {

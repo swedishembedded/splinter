@@ -460,7 +460,7 @@ fn open(state: &mut State, model: &Model, now: Instant, effects: &mut Vec<Effect
 }
 
 /// Shows the runs view with `run` selected.
-fn show_run(state: &mut State, run: RunId) {
+pub(super) fn show_run(state: &mut State, run: RunId) {
     state
         .panes
         .entry((Pane::Runs, Subject::Project))

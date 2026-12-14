@@ -586,6 +586,14 @@ view stores what the batch has committed each time it reads, so its
 proposals are queued as they are made; a batch that stops continues when it
 is started again, asking about no trajectory twice.
 
+A batch not finished is listed under the review queue from its run's state
+alone, which the view only reads: how many of its trajectories are done, how
+many failed (the first of them named, with why), and where it stands:
+`running` while a controller holds its run, `stalled` when none does (start
+it again to continue), `failed` when its stage ended with failed items. A
+total its inputs no longer give is shown as unknown, never `0`. The policies'
+menu (`m`) shows the newest batch's run in the Runs view.
+
 ## Training curves
 
 `Enter` on a training stage of the stage tree, or `5`, shows its curves; `5`

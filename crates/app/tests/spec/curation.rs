@@ -30,13 +30,14 @@ use splinter_app::ids::{Pane, RowId, View};
 use splinter_app::input::Key;
 use splinter_app::menu::MenuAction;
 use splinter_app::model::{
-    CalibrationRow, Curation, GradeLine, MeasuredShare, Model, PolicyKind, PolicyRow, ProposalView,
-    ProposedMessage, QueueRow,
+    BatchRow, CalibrationRow, Curation, GradeLine, MeasuredShare, Model, PolicyKind, PolicyRow,
+    ProposalView, ProposedMessage, QueueRow,
 };
 use splinter_app::project::curation;
 use splinter_app::state::Mode;
 use splinter_app::value::Slot;
 use splinter_app::{Effect, Subscription};
+use splinter_sdk::curation::BatchState;
 
 use crate::fixture::{self, Session, ENTER};
 
@@ -137,6 +138,7 @@ fn with_curation() -> Model {
                 entry("train/c", 1, "needs-person", Some(no_decision)),
             ],
         )]),
+        batches: Vec::new(),
         imported: 0,
         problems: Vec::new(),
     });
@@ -437,4 +439,95 @@ fn a_batch_is_opened_on_the_trajectory_selected_in_the_trajectories_view() {
             })
         ))]
     );
+}
+
+fn batch(id: &str, state: BatchState, total: Option<u64>, done: u64, failed: u64) -> BatchRow {
+    BatchRow {
+        id: id.into(),
+        kind: "propose",
+        run: splinter_app::model::RunId(format!("runs/curation/{id}")),
+        state,
+        total,
+        done,
+        running: 0,
+        failed,
+        failures: (0..failed)
+            .map(|i| format!("item{i}: the model server refused"))
+            .collect(),
+    }
+}
+
+fn with_batches(batches: Vec<BatchRow>) -> Session {
+    let mut model = with_curation();
+    if let Slot::Ready(c) = &mut model.curation {
+        c.batches = batches;
+    }
+    let mut s = Session::new(model);
+    s.state.read_only = false;
+    s.keys(&[Key::ch('u')]);
+    s
+}
+
+#[test]
+fn a_batch_in_progress_shows_its_items_done_failed_with_why_and_stalled() {
+    let s = with_batches(vec![
+        batch("aa11", BatchState::Running, Some(100), 37, 2),
+        batch("bb22", BatchState::Stalled, Some(10), 4, 0),
+        batch("cc33", BatchState::Finished, Some(5), 5, 0),
+        batch("dd44", BatchState::Running, None, 3, 0),
+    ]);
+    let lines: Vec<String> = curation::batch_lines(&s.model)
+        .into_iter()
+        .map(|l| l.text)
+        .collect();
+    assert_eq!(
+        lines[0],
+        "batch aa11 (propose): 37 of 100 done, 2 failed, running"
+    );
+    assert_eq!(lines[1], "  failed item0: the model server refused");
+    assert_eq!(lines[2], "  failed item1: the model server refused");
+    assert!(
+        lines[3].starts_with("batch bb22 (propose): 4 of 10 done, 0 failed, stalled"),
+        "{lines:?}"
+    );
+    assert!(lines[3].contains("start it again to continue"), "{lines:?}");
+    // A batch whose inputs are gone has no total, never a zero one; a
+    // finished batch has stored its results and is not listed.
+    assert_eq!(
+        lines[4],
+        "batch dd44 (propose): 3 done, total unknown, 0 failed, running"
+    );
+    assert_eq!(lines.len(), 5, "{lines:?}");
+}
+
+#[test]
+fn a_batch_run_is_opened_in_the_runs_view_from_the_policies_menu() {
+    // The run the Runs view lists.
+    let mut newest = batch("aa11", BatchState::Running, Some(100), 37, 0);
+    newest.run = splinter_app::model::RunId("runs/beta".into());
+    let mut s = with_batches(vec![
+        newest,
+        batch("cc33", BatchState::Finished, Some(5), 5, 0),
+    ]);
+    s.state.focus = Pane::Policies;
+    choose(&mut s, MenuAction::ShowBatchRun);
+    assert_eq!(s.state.location.view, View::Runs);
+    assert_eq!(
+        s.state.location.run,
+        Some(splinter_app::model::RunId("runs/beta".into()))
+    );
+
+    // Without a batch the menu says there is none.
+    let mut s = with_batches(Vec::new());
+    s.state.focus = Pane::Policies;
+    s.keys(&[Key::ch('m')]);
+    let Mode::Menu(menu) = &s.state.mode else {
+        panic!("no menu");
+    };
+    let item = menu
+        .items
+        .iter()
+        .find(|i| i.action == MenuAction::ShowBatchRun)
+        .unwrap();
+    assert!(item.disabled.is_some(), "{item:?}");
 }

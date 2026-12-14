@@ -286,7 +286,8 @@ pub(super) fn activate(
         | MenuAction::AcceptRoutine
         | MenuAction::CurationBatch
         | MenuAction::Grade
-        | MenuAction::ShowConversation => {
+        | MenuAction::ShowConversation
+        | MenuAction::ShowBatchRun => {
             super::curation::activate(state, model, chosen.action, now, effects);
         }
         MenuAction::Resume

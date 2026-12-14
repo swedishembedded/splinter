@@ -32,8 +32,8 @@ pub use authoring::{
     ProposalStanding, TaskAttempt, TaskRow, ValidationMark, MAX_TASK_ATTEMPTS,
 };
 pub use curation::{
-    CalibrationRow, Curation, GradeLine, MeasuredShare, PolicyKind, PolicyRow, ProposalView,
-    ProposedMessage, QueueRow,
+    BatchRow, CalibrationRow, Curation, GradeLine, MeasuredShare, PolicyKind, PolicyRow,
+    ProposalView, ProposedMessage, QueueRow,
 };
 pub use datasets::{
     DatasetSummary, ExcludedTrial, RecordLink, RecordPage, RecordRow, RecordSplit, RecordsAt,

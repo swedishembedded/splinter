@@ -135,6 +135,12 @@ committed; run the same command again and it continues, asking about no trajecto
 runs as a detached job; what it has committed is stored when the project's curation is next read
 (`splinter_sdk::curation::import_batches`).
 
+`splinter_sdk::curation::batch_progress` reads where each batch run stands from its run state alone, without writing:
+the items done, running and failed (the first ten failed items with the first line of why, each cut to 200
+characters), the total its inputs hold (absent when they are gone), and whether the run is `starting`, `running`,
+`stalled` (no controller holds it and its stage is not committed), `finished` or `failed`. It reports the newest twenty
+batch runs; the workbench's Curation view lists the unfinished ones.
+
 ## Calibration
 
 ```bash

@@ -14,7 +14,7 @@
 
 use std::collections::BTreeMap;
 
-use super::TrialKey;
+use super::{RunId, TrialKey};
 
 /// What a policy file is.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -178,6 +178,30 @@ pub struct QueueRow {
     pub grades: Vec<GradeLine>,
 }
 
+/// A batch run's progress, as its run state records it.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct BatchRow {
+    /// The batch's identity (its run's directory name).
+    pub id: String,
+    /// `propose` or `grade`.
+    pub kind: &'static str,
+    /// Its run, as the Runs view names it.
+    pub run: RunId,
+    /// Where it stands.
+    pub state: splinter_sdk::curation::BatchState,
+    /// How many trajectories it asks about; absent when its inputs are not
+    /// in the project.
+    pub total: Option<u64>,
+    /// Items committed.
+    pub done: u64,
+    /// Items being asked now.
+    pub running: u64,
+    /// Items that failed.
+    pub failed: u64,
+    /// The first failed items, each `id: why`.
+    pub failures: Vec<String>,
+}
+
 /// The project's curation, as the Curation view shows it.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Curation {
@@ -185,6 +209,8 @@ pub struct Curation {
     pub policies: Vec<PolicyRow>,
     /// Each curation policy's queue, in group order, by the policy's name.
     pub queues: BTreeMap<String, Vec<QueueRow>>,
+    /// The batch runs, newest first.
+    pub batches: Vec<BatchRow>,
     /// Records a detached batch had committed that this read stored.
     pub imported: usize,
     /// Why a part could not be read (a policy whose queue is refused).
