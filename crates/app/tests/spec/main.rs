@@ -12,6 +12,7 @@
 
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 
+mod acceptance;
 mod campaign;
 mod compare;
 mod control;

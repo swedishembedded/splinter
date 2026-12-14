@@ -22,6 +22,10 @@
 //!   same way;
 //! - [`records`]: a dataset's records by page, each with the provenance the
 //!   dataset recorded for it;
+//! - [`release`] and [`supervised_step`]: from a release to the dataset
+//!   that trained what it promoted, and from a dataset record to the trace
+//!   step a supervised message renders, with its tool calls and its
+//!   trial's grade;
 //! - [`progress`], [`evaluations`] and [`events`]: a training stage's
 //!   progress, a run's evaluations, and its event log after a line;
 //! - [`compare::runs`]: two or more runs' evaluations side by side, paired
@@ -58,6 +62,7 @@ pub mod campaign;
 pub mod compute;
 mod events;
 mod records;
+mod release;
 mod runs;
 mod sealed;
 mod stages;
@@ -77,6 +82,7 @@ pub use crate::observe::progress::{
 pub use arms::{arm_trial, arm_trials, ArmSide, ArmTrials};
 pub use events::{events, Event, Events};
 pub use records::{records, Record, RecordProvenance, Split};
+pub use release::{release, supervised_step, ReleaseOrigin, SupervisedStep, TrainedFrom};
 pub use runs::{runs, Lease, RunSummary, StageCounts, MAX_RUN_DEPTH};
 pub use stages::{interactive_stages, stages, StageOrigin, StageRow};
 pub use trace::{Trace, TraceStep, TraceToolCall, TraceUsage, MAX_TRACE_BYTES};

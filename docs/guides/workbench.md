@@ -106,10 +106,20 @@ session compares too.
 
 ## Datasets and where a record came from
 
+`Enter` on a release in the models view (`7`) opens the dataset that
+trained the candidate it promoted, as the release names it (the training
+stage, the dataset stage and its product, which the run's dataset must
+still be), with its records in focus. A release that promoted nothing, one
+made before releases named their training, one whose dataset is no longer
+that product, and a stored release of the state root (made outside a
+factory run, by absorb, consolidation or predictive release) say so
+instead, beside their lineage.
+
 `Enter` on an exclusion reason of the waterfall lists the trials it
 excluded, and `Enter` on one shows its task's trials in the attempt stage
 it was recorded in, the slot picked out; `Enter` on a record does the same
-for the trial it was made from. `]` and `[` page through the records, `v`
+for the trial it was made from, down to the attempt whose trace it names,
+whose grade is in its row. `]` and `[` page through the records, `v`
 switches between training and validation records. A trial's conversation
 names the records it became and which of their messages are supervised,
 and marks each step a supervised message renders (`supervised in DATASET

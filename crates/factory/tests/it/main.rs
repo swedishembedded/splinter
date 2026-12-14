@@ -75,6 +75,7 @@ mod queries;
 mod recompute;
 mod record_steps;
 mod registry;
+mod release_path;
 mod repo;
 mod resolve;
 mod reuse;

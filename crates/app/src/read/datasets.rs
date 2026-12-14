@@ -138,21 +138,27 @@ fn request(record: &Value) -> String {
     clean_line(&text.chars().take(REQUEST_CHARS).collect::<String>())
 }
 
-/// A page of the records of `dataset` of the run in `run`.
+/// The attempt of the trial of an attempt stage (`pass`) whose trace is
+/// `trace`, when it is found.
+pub(super) type AttemptOf<'a> = dyn Fn(&str, &str) -> Option<u32> + 'a;
+
+/// A page of the records of `dataset` of the run in `run`, each record's
+/// trial's attempt found by `attempt_of`.
 pub(super) fn records(
     run: &Path,
     dataset: &str,
     which: RecordSplit,
     offset: u64,
+    attempt_of: &AttemptOf<'_>,
 ) -> Result<RecordPage, String> {
     let page = Page::new(offset, RECORD_PAGE).map_err(|e| e.to_string())?;
     let paged = query::records(run, dataset, split(which), page).map_err(|e| e.to_string())?;
-    Ok(record_page(paged))
+    Ok(record_page(paged, attempt_of))
 }
 
 /// A page of records as the query verbs return it, as the datasets view
-/// shows it.
-pub(super) fn record_page(paged: Paged<Record>) -> RecordPage {
+/// shows it, each record's trial's attempt found by `attempt_of`.
+pub(super) fn record_page(paged: Paged<Record>, attempt_of: &AttemptOf<'_>) -> RecordPage {
     RecordPage {
         offset: paged.offset,
         total: paged.total,
@@ -167,6 +173,11 @@ pub(super) fn record_page(paged: Paged<Record>) -> RecordPage {
                     slot: provenance.slot.as_deref().map(clean_line),
                     task: provenance.task.as_deref().map(clean_line),
                     messages: r.record["messages"].as_array().map_or(0, Vec::len),
+                    attempt: provenance
+                        .pass
+                        .as_deref()
+                        .zip(provenance.trace.as_deref())
+                        .and_then(|(pass, trace)| attempt_of(pass, trace)),
                     supervised: provenance.supervised_messages,
                     request: request(&r.record),
                     reviews: Vec::new(),

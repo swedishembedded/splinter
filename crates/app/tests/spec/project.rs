@@ -188,6 +188,7 @@ fn observed() -> Observation {
             generation: 1,
             summary: "step 3 selected".into(),
             lineage: Vec::new(),
+            trained: None,
         }],
         findings: Vec::new(),
     }

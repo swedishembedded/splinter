@@ -272,6 +272,21 @@ pub struct ModelRow {
     pub summary: String,
     /// The chain it came from, nearest first, one line each.
     pub lineage: Vec<String>,
+    /// For a release, what trained the candidate it promoted (the training
+    /// stage, the dataset and its product, as the release names them), or
+    /// why that is not known; `None` for a candidate.
+    pub trained: Option<Result<TrainedLink, String>>,
+}
+
+/// What trained a release's promoted candidate, as the release names it.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct TrainedLink {
+    /// The training stage: the candidate.
+    pub training: String,
+    /// The dataset stage it trained on.
+    pub dataset: String,
+    /// That dataset's product digest, which the run's dataset still is.
+    pub product: String,
 }
 
 /// One run's observation: its evaluations, candidates, releases and

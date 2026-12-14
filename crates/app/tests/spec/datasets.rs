@@ -154,6 +154,7 @@ fn page(offset: u64) -> RecordPage {
                 task: Some("train/a".into()),
                 messages: 3,
                 supervised: vec![2],
+                attempt: None,
                 request: "edit the file".into(),
                 reviews: Vec::new(),
             })

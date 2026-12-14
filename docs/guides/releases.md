@@ -11,7 +11,12 @@ stages measure each candidate, and its `promotion` stage records every decision 
 candidate met and, with `promote: true`, promotes the best candidate that meets them all. The
 decision is the run's release product (`release.json`, with the champion's adapter copied beside
 it); a later recipe trains from it by naming `champion:RUN`
-([learning factory](learning-factory.md)). It is not written to the release store below.
+([learning factory](learning-factory.md)). It is not written to the release store below. A release
+that promoted a candidate names what trained it in `trained_from`: the candidate's training stage,
+the dataset stage it read and that dataset's product digest, so `splinter_sdk::query::release` (and
+the workbench's models view) leads from the release to the dataset's records, and
+`query::supervised_step` from a record to the trace step, tool calls and grade of the trial it came
+from. A release made before releases recorded `trained_from` reads as naming none.
 
 [Knowledge absorption](../reference/cli.md#splinter-absorb) (`absorb`, `consolidate`) releases through the release
 store of the state root: its gate writes a release manifest and moves an alias, and `release list`

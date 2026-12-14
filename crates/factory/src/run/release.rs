@@ -34,25 +34,27 @@
 
 use std::path::PathBuf;
 
-use serde::{Deserialize, Serialize};
 use serde_json::json;
 use splinter_core::digest::Digest;
 use splinter_core::factory::identity::StageIdentity;
 use splinter_core::factory::product::Decision;
-use splinter_core::verifiability::VerifierClass;
-use splinter_knowledge::factory::alarm::{DivergenceAlarm, DivergencePolicy, Observation, Signal};
+use splinter_knowledge::factory::alarm::Signal;
 use splinter_store::factory::products::Staging;
 
 use super::eval::result_of;
 use super::training::candidate_of;
 use super::{io, stage_error, write_json, Factory, RunError};
-use crate::champion::{Champion, ChampionRecord, ADAPTER_FILE, RELEASE_SCHEMA};
+use crate::champion::{Champion, ChampionRecord, TrainedFrom, ADAPTER_FILE, RELEASE_SCHEMA};
 use crate::ops::{EvaluationParams, PromotionParams, Purpose};
 use crate::plan::PlannedStage;
 use crate::recipe::ModelRef;
 
 pub use crate::champion::RELEASE_FILE;
+pub(crate) use divergence::divergence;
+pub use divergence::Point;
+use divergence::{lineage_of, point_of, signal_name};
 
+mod divergence;
 mod plan;
 mod reasons;
 mod report;
@@ -207,100 +209,39 @@ pub(crate) fn produce(
             (base, None) => champion_record(staging, base, None, None)?,
         },
     };
+    let trained_from = promoted
+        .as_deref()
+        .map(|name| trained_from(factory, name))
+        .transpose()?;
     let release = json!({
         "schema": RELEASE_SCHEMA, "promote": promote, "promoted": promoted,
         "candidates": candidates, "champion": champion, "lineage": left,
+        "trained_from": trained_from,
     });
     write_json(&staging.path().join(RELEASE_FILE), &release)?;
     let text = report::report(&release);
     std::fs::write(staging.path().join("report.md"), text).map_err(io(staging.path()))
 }
 
-/// One generation's point of the divergence alarm: its champion's pass rate
-/// on what it was trained for (the reward a training run can push up) and
-/// on tasks it was not trained on (what it cannot be trained to please).
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
-pub struct Point {
-    /// The generation, from 0.
-    pub generation: u64,
-    /// The candidate that became the champion.
-    pub candidate: String,
-    /// Its target evaluations' candidate pass rate, averaged.
-    pub target: f64,
-    /// Its transfer evaluations' candidate pass rate, averaged; `None`
-    /// without one.
-    pub transfer: Option<f64>,
-}
-
-/// The lineage the release of the run's champion recorded; empty for a
-/// base model. The champion's digest covers its release record, so the
-/// stage depends on it.
-fn lineage_of(champion: Option<&Champion>) -> Result<Vec<Point>, RunError> {
-    let Some(champion) = champion else {
-        return Ok(Vec::new());
-    };
-    #[derive(Deserialize)]
-    struct Recorded {
-        #[serde(default)]
-        lineage: Vec<Point>,
-    }
-    let path = champion.release.join(RELEASE_FILE);
-    let bytes = std::fs::read(&path).map_err(io(&path))?;
-    let recorded: Recorded = serde_json::from_slice(&bytes)
-        .map_err(|e| stage_error("release", format!("{}: {e}", path.display())))?;
-    Ok(recorded.lineage)
-}
-
-/// The point `candidate` adds at `generation`: the mean of its target and
-/// of its transfer arms' pass rates; `None` without a target pass rate.
-fn point_of(
-    candidate: &str,
-    evaluated: &[(Purpose, splinter_core::factory::product::EvalResult)],
-    generation: u64,
-) -> Option<Point> {
-    let rate = |purpose: Purpose| {
-        let rates: Vec<f64> = evaluated
-            .iter()
-            .filter(|(p, r)| *p == purpose && r.name == candidate)
-            .filter_map(|(_, r)| r.candidate.as_ref().and_then(|a| a.pass_rate))
-            .collect();
-        (!rates.is_empty()).then(|| rates.iter().sum::<f64>() / rates.len() as f64)
-    };
-    Some(Point {
-        generation,
-        candidate: candidate.to_owned(),
-        target: rate(Purpose::Target)?,
-        transfer: rate(Purpose::Transfer),
+/// What the promoted candidate `name` (its training stage) was trained
+/// on: the dataset stage its training read and that dataset's product, so
+/// a reader walks from the release to the records that trained it and
+/// knows when the run's dataset is no longer that product. It names no
+/// directory: the run is the one that holds the release.
+fn trained_from(factory: &Factory<'_>, name: &str) -> Result<TrainedFrom, RunError> {
+    let dataset = factory
+        .resolved
+        .plan
+        .stage(name)
+        .and_then(|s| s.source("dataset"))
+        .ok_or_else(|| stage_error(name, "trains on no dataset stage"))?
+        .to_owned();
+    let dataset_product = factory.product(&dataset)?.1.digest().to_string();
+    Ok(TrainedFrom {
+        training: name.to_owned(),
+        dataset,
+        dataset_product,
     })
-}
-
-/// What the divergence alarm says of `point` after `lineage`, over the
-/// last `window` generations.
-pub(crate) fn divergence(lineage: &[Point], point: &Point, window: usize) -> Signal {
-    let mut alarm = DivergenceAlarm::new(
-        DivergencePolicy {
-            window,
-            ..DivergencePolicy::default()
-        },
-        VerifierClass::Objective,
-    );
-    let mut signal = Signal::Steady;
-    for p in lineage.iter().chain(std::iter::once(point)) {
-        signal = alarm.observe(Observation {
-            step: p.generation,
-            reward: p.target,
-            heldout: p.transfer,
-        });
-    }
-    signal
-}
-
-fn signal_name(signal: &Signal) -> &'static str {
-    match signal {
-        Signal::Steady => "steady",
-        Signal::Diverging(_) => "diverging",
-        Signal::Unconfirmed { .. } => "unconfirmed",
-    }
 }
 
 /// Whether an evaluation met its purpose's gate, worst first.
@@ -578,41 +519,6 @@ fn champion_record(
         adapter_digest,
         candidate,
     })
-}
-
-#[cfg(test)]
-mod divergence_spec {
-    use super::*;
-
-    fn point(generation: u64, target: f64, transfer: Option<f64>) -> Point {
-        Point {
-            generation,
-            candidate: format!("g{generation}"),
-            target,
-            transfer,
-        }
-    }
-
-    /// A target that climbs while transfer stays flat is the alarm; one that
-    /// transfer follows is not; and a single generation reads no trend.
-    #[test]
-    fn a_target_climbing_alone_over_the_window_diverges() {
-        let flat = [point(0, 0.4, Some(0.5)), point(1, 0.6, Some(0.5))];
-        let next = point(2, 0.8, Some(0.5));
-        assert!(matches!(divergence(&flat, &next, 3), Signal::Diverging(_)));
-        let following = [point(0, 0.4, Some(0.4)), point(1, 0.6, Some(0.6))];
-        let next = point(2, 0.8, Some(0.8));
-        assert_eq!(divergence(&following, &next, 3), Signal::Steady);
-        assert_eq!(
-            divergence(&[], &point(0, 0.9, Some(0.1)), 3),
-            Signal::Steady
-        );
-        let unmeasured = [point(0, 0.4, None), point(1, 0.6, None)];
-        assert!(matches!(
-            divergence(&unmeasured, &point(2, 0.8, None), 3),
-            Signal::Unconfirmed { .. }
-        ));
-    }
 }
 
 #[cfg(test)]

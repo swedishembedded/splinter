@@ -24,7 +24,7 @@ use crate::repo::{connections, Repo, EVALUATION, RECIPE};
 const PLAN: &str = "schema: splinter.evalplan/v1\nenvironment: environments/vim.yaml\n\
                     attempts: 8\nseed: 5\ndecision: { alpha: 0.05 }\n";
 
-fn repo() -> Repo {
+pub(crate) fn repo() -> Repo {
     let repo = Repo::new();
     for (id, family) in [
         ("transfer/001-other", "other"),
@@ -46,7 +46,7 @@ fn repo() -> Repo {
 
 /// The recipe with one candidate evaluated for `purposes`, and a promotion
 /// with `with`.
-fn recipe(purposes: &[&str], with: &str) -> String {
+pub(crate) fn recipe(purposes: &[&str], with: &str) -> String {
     let head = &RECIPE[..RECIPE.find(EVALUATION).unwrap()];
     let mut out = head.replace(
         "  - id: lora-r16\n    uses: model.train\n    inputs: { dataset: $stages.sft.dataset }\n    with: { base: student, method: lora, params: { rank: 16 }, seed: 1 }\n",

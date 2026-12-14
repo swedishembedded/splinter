@@ -92,6 +92,9 @@ pub struct RecordRow {
     pub messages: usize,
     /// The indexes of its supervised messages.
     pub supervised: Vec<u64>,
+    /// The attempt of the trial it was made from, when the trial whose
+    /// trace it names is found.
+    pub attempt: Option<u32>,
     /// Its first message from the person or task, cut short.
     pub request: String,
     /// The decisions about it, in the order written.

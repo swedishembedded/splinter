@@ -32,6 +32,7 @@ use stages::{named, recipe_name, stage_list};
 pub use datasets::{MAX_EXCLUDED, MAX_SEARCHED, RECORD_PAGE};
 pub use project::{
     job_row, stored_release, verdict, ProjectServices, SdkServices, RELEASE_LINEAGE_DEPTH,
+    STORED_NAMES_NO_RUN,
 };
 pub use remote::EndpointRun;
 pub use training::{LOSS, MAX_SERIES};
@@ -597,7 +598,7 @@ impl ProjectSource for RunDirectories {
             }
         }
         let (stages, ..) = stage_list(&dir, &self.root, &self.host)?;
-        let observed = project::observation(run, &dir, &stages, self.seed)?;
+        let observed = project::observation(run, &dir, &stages, self.seed, &self.host)?;
         if let Ok(mut held) = self.observed.lock() {
             held.insert(run.clone(), (mark, observed.clone()));
         }
@@ -613,7 +614,12 @@ impl ProjectSource for RunDirectories {
     fn records(&self, at: &RecordsAt) -> Result<RecordPage, String> {
         let mut page = match self.endpoint_of(&at.run).map(|r| r.records(at)) {
             Some(Ok(page)) => page,
-            _ => datasets::records(&self.dir(&at.run)?, &at.dataset, at.split, at.offset)?,
+            _ => {
+                let dir = self.dir(&at.run)?;
+                datasets::records(&dir, &at.dataset, at.split, at.offset, &|pass, trace| {
+                    self.attempt_of(&at.run, pass, trace)
+                })?
+            }
         };
         ProjectReviews::of_project(&self.root).on_records(
             &at.run,
@@ -657,6 +663,17 @@ impl ProjectSource for RunDirectories {
 }
 
 impl RunDirectories {
+    /// The attempt of the trial of the attempt stage `pass` of `run` whose
+    /// trace is `trace`, when one is.
+    fn attempt_of(&self, run: &RunId, pass: &str, trace: &str) -> Option<u32> {
+        let view = self.stage_dir(run, pass).ok()?;
+        view::trials_of(&view)
+            .ok()?
+            .into_iter()
+            .find(|t| t.trace.as_ref().is_some_and(|f| f.path == trace))
+            .map(|t| t.attempt)
+    }
+
     /// `observed` with the state root's releases listed after the run's
     /// candidates and releases; a store that cannot be read says so in a row.
     fn with_stored_releases(&self, mut observed: Observation) -> Observation {
@@ -671,6 +688,7 @@ impl RunDirectories {
                 generation: 0,
                 summary: format!("cannot be read: {why}"),
                 lineage: Vec::new(),
+                trained: None,
             }),
         }
         observed

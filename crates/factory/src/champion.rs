@@ -61,6 +61,19 @@ pub struct ChampionRecord {
     pub candidate: Option<String>,
 }
 
+/// What a release's promoted candidate was trained on, as the release
+/// recorded it at promotion (`trained_from` in its `release.json`).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct TrainedFrom {
+    /// The training stage: the candidate promoted.
+    pub training: String,
+    /// The dataset stage its training read.
+    pub dataset: String,
+    /// That dataset's product digest when the release was made.
+    pub dataset_product: String,
+}
+
 /// A champion resolved for use.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Champion {

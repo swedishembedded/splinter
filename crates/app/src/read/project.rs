@@ -18,6 +18,7 @@ use std::sync::Arc;
 use splinter_sdk::factory::observe::findings::{self, Evidence as FoundIn, Severity as Found};
 use splinter_sdk::factory::observe::{self, capability, RunObservation};
 use splinter_sdk::project::{self as sdk_project, Project, ProjectStatus, Verdict as SdkVerdict};
+use splinter_sdk::query::{self, compute::Recorded};
 use splinter_sdk::store::jobs::JobRecord;
 use splinter_sdk::vocabulary::clock::parse_utc;
 use splinter_sdk::vocabulary::job::JobSpec;
@@ -25,7 +26,7 @@ use splinter_sdk::{lineage, Splinter};
 
 use crate::model::{
     Arm, EvaluationRow, Evidence, Finding, JobRow, ModelKind, ModelRow, Observation, RunId,
-    Severity, Share, Stage, Verdict,
+    Severity, Share, Stage, TrainedLink, Verdict,
 };
 use crate::sanitize::clean_line;
 
@@ -147,7 +148,34 @@ pub fn stored_release(
             .filter(|n| n.id != id)
             .map(|n| format!("{}: {}", n.kind.as_str(), clean_line(&n.label)))
             .collect(),
+        trained: Some(Err(STORED_NAMES_NO_RUN.to_owned())),
     }
+}
+
+/// Why a release of the state root's store leads to no factory record.
+pub const STORED_NAMES_NO_RUN: &str = "a release of the state root's store names no factory run, \
+     training stage or dataset product: it was made outside a factory run (absorb, consolidation \
+     or predictive release); its lineage is listed below it";
+
+/// What trained the candidate the release stage `stage` of the run in `dir`
+/// promoted, as the release names it (`query::release`), or why that is not
+/// known.
+fn trained_by(dir: &std::path::Path, stage: &str, host: &str) -> Result<TrainedLink, String> {
+    let origin = query::release(dir, stage, host).map_err(|e| clean_line(&e.to_string()))?;
+    match origin.trained {
+        Recorded::Recorded(t) => Ok(TrainedLink {
+            training: clean_line(&t.training),
+            dataset: clean_line(&t.dataset),
+            product: clean_line(&t.dataset_product),
+        }),
+        Recorded::Absent(why) => Err(clean_line(&why)),
+    }
+}
+
+/// A digest's first twelve hexadecimal digits.
+fn short(digest: &str) -> String {
+    let hex = digest.split_once(':').map_or(digest, |(_, hex)| hex);
+    hex.chars().take(12).collect()
 }
 
 /// A verdict of the SDK, in the read model's words.
@@ -204,6 +232,7 @@ pub fn observation(
     dir: &std::path::Path,
     stages: &[Stage],
     seed: u64,
+    host: &str,
 ) -> Result<Observation, String> {
     let observed = observe::observe(
         dir,
@@ -213,10 +242,27 @@ pub fn observation(
         },
     )
     .map_err(|e| clean_line(&e.to_string()))?;
+    let mut models = models(&observed);
+    for row in models.iter_mut().filter(|m| m.kind == ModelKind::Release) {
+        let trained = trained_by(dir, &row.stage, host);
+        row.lineage.insert(
+            0,
+            match &trained {
+                Ok(link) => format!(
+                    "trained by {} on {} (product {})",
+                    link.training,
+                    link.dataset,
+                    short(&link.product)
+                ),
+                Err(why) => format!("names no training: {why}"),
+            },
+        );
+        row.trained = Some(trained);
+    }
     Ok(Observation {
         seed,
         evaluations: evaluations(&observed, stages),
-        models: models(&observed),
+        models,
         findings: findings::findings(&observed)
             .into_iter()
             .map(|f| Finding {
@@ -356,6 +402,7 @@ fn models(observed: &RunObservation) -> Vec<ModelRow> {
                     summary.join(", ")
                 }),
                 lineage,
+                trained: None,
             });
         }
         let release = &generation.release;
@@ -380,6 +427,7 @@ fn models(observed: &RunObservation) -> Vec<ModelRow> {
             generation: generation.number,
             summary: clean_line(&summary),
             lineage,
+            trained: None,
         });
     }
     out

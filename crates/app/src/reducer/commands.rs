@@ -375,10 +375,16 @@ fn open(state: &mut State, model: &Model, now: Instant) {
                 .and_then(Slot::value)
                 .and_then(|p| p.records.iter().find(|r| r.line == line))
                 .cloned();
-            match record.and_then(|r| Some((r.pass?, r.task?, r.slot))) {
-                Some((pass, task, slot)) => {
+            match record.and_then(|r| Some((r.pass?, r.task?, r.slot, r.attempt))) {
+                Some((pass, task, slot, attempt)) => {
                     let index = slot.as_deref().and_then(|s| s.rsplit('/').next());
                     show_task_trials(state, pass, &task, index);
+                    // The attempt whose trace the record was made from.
+                    if let (Some(attempt), Some(filter)) =
+                        (attempt, state.pane_mut(Pane::Trials).filter.as_mut())
+                    {
+                        filter.push_str(&format!(" attempt={attempt}"));
+                    }
                 }
                 None => state.notify(
                     "the dataset recorded no trial for this record",
@@ -388,17 +394,20 @@ fn open(state: &mut State, model: &Model, now: Instant) {
             }
         }
         (Pane::Models, Some(RowId::Model(stage))) => {
-            let kind = project::observation(state, model)
+            let row = project::observation(state, model)
                 .and_then(|o| o.models.iter().find(|m| m.stage == stage))
-                .map(|m| m.kind);
-            if kind == Some(ModelKind::Candidate) {
-                open_training(state, &stage);
-            } else {
-                state.notify(
+                .cloned();
+            match row.map(|m| (m.kind, m.trained)) {
+                Some((ModelKind::Candidate, _)) => open_training(state, &stage),
+                // The dataset the release names, by the stage whose product
+                // the run's dataset still is.
+                Some((_, Some(Ok(trained)))) => show_dataset(state, trained.dataset),
+                Some((_, Some(Err(why)))) => state.notify(why, false, now + NOTICE_FOR),
+                _ => state.notify(
                     "a release's lineage is shown below it",
                     false,
                     now + NOTICE_FOR,
-                );
+                ),
             }
         }
         _ => {}
@@ -420,6 +429,29 @@ fn show_run(state: &mut State, run: RunId) {
         training: None,
     };
     navigate(state, to);
+}
+
+/// Shows the datasets of the run in focus with the dataset stage `dataset`
+/// selected and its records in focus.
+fn show_dataset(state: &mut State, dataset: String) {
+    let Some(run) = state.location.run.clone() else {
+        return;
+    };
+    state
+        .panes
+        .entry((Pane::Datasets, Subject::Run(run.clone())))
+        .or_default()
+        .selected = Some(RowId::Dataset(dataset));
+    state.record_split = RecordSplit::Train;
+    let to = Location {
+        view: View::Datasets,
+        run: Some(run),
+        stage: None,
+        trial: None,
+        training: None,
+    };
+    navigate(state, to);
+    state.focus = Pane::Records;
 }
 
 /// Shows the trials of the stage `stage` of the run in focus.

@@ -351,6 +351,28 @@ N]`): every release of the state root with its lineage walked up as
 lists them after a run's candidates and releases (`stored`, the lineage
 below each; `ProjectServices::releases`, `crates/app/tests/spec/project.rs`).
 
+Built: **TW-8 release acceptance path.** A promotion that promotes a
+candidate names what trained it in `release.json` (`trained_from`: the
+training stage, the dataset stage and its product digest, no directory: the
+run is the one holding the release); `query::release` reads it back checked
+against the run's dataset product, and `query::supervised_step` goes from a
+record (split, line, supervised message) to the trace step it renders (by
+id) with its tool calls and its trial (pass, slot, the attempt whose trace
+it names) with its grade (`crates/factory/tests/it/release_path.rs`). The
+workbench's `Enter` on a release opens that dataset's records, a record its
+attempt, whose conversation marks the step; a release that promoted
+nothing, one made before `trained_from`, one whose dataset changed and a
+stored release say so (`crates/app/tests/spec/acceptance.rs`, over the
+demo).
+
+Decisions:
+
+- **The release store's releases name no factory record.** They are made
+  by absorb, consolidation and predictive release over the experience
+  database; no factory run writes one, so their lineage
+  (`release list --lineage`) is the walk they have and the workbench says
+  they name no factory run.
+
 Built: **TW-8 data layer, compute.** `splinter_sdk::compute::of`
 (`splinter query compute RUN`): the state root's jobs that ran the run's
 controller (launcher, the workers asked for, every attempt's last record
@@ -530,6 +552,3 @@ In order; each is usable on its own.
   docs/screenshots` draws the demo's views at two sizes as HTML pages in
   `target/screenshots` (an ignored render test, each page checked to show
   its view), but the manual embeds none, and no binary image is committed.
-- **TW-8 Read-only workbench (rest).** Acceptance: from a release, reach the dataset record, the trace
-  step, the tool call and the grade it came from (a stored release lists
-  its lineage, which names no factory record yet).

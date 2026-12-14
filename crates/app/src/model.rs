@@ -28,7 +28,7 @@ pub use datasets::{
 };
 pub use project::{
     Arm, EvaluationRow, Evidence, Finding, JobRow, ModelKind, ModelRow, Observation, Overview,
-    RunStatus, RunningStage, Severity, Share, StageProgress, Verdict,
+    RunStatus, RunningStage, Severity, Share, StageProgress, TrainedLink, Verdict,
 };
 pub use reviews::{standing, standing_word, Decision, ReviewMark, Reviewed};
 

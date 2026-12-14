@@ -361,11 +361,25 @@ impl EndpointRun {
     pub fn records(&self, at: &RecordsAt) -> Result<RecordPage, String> {
         self.mine(&at.run)?;
         let page = Page::new(at.offset, RECORD_PAGE).map_err(|e| e.to_string())?;
-        Ok(super::datasets::record_page(self.record_page(
-            &at.dataset,
-            at.split,
-            page,
-        )?))
+        // Each pass's trials are read once, to find the attempt whose trace
+        // a record names.
+        let passes: std::cell::RefCell<BTreeMap<String, Vec<TrialRow>>> = Default::default();
+        let attempt_of = |pass: &str, trace: &str| {
+            let mut passes = passes.borrow_mut();
+            if !passes.contains_key(pass) {
+                let trials = self.trials(&at.run, pass).unwrap_or_default();
+                passes.insert(pass.to_owned(), trials);
+            }
+            let file = clean_line(&format!("{pass}/{trace}"));
+            passes[pass]
+                .iter()
+                .find(|t| t.files.contains(&file))
+                .map(|t| t.key.attempt)
+        };
+        Ok(super::datasets::record_page(
+            self.record_page(&at.dataset, at.split, page)?,
+            &attempt_of,
+        ))
     }
 }
 

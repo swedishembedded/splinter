@@ -12,6 +12,11 @@ What is versioned: the `splinter` command line and its machine configuration fil
 
 ## [Unreleased]
 
+### Added (a release's acceptance path)
+- A `promotion` stage that promotes a candidate names what trained it in its `release.json`, as `trained_from`: the candidate's training stage, the dataset stage it read and that dataset's product digest. A release product made before has no `trained_from` and still reads (`champion:RUN` and the release's other fields are unchanged); it reads as naming no training.
+- `splinter_sdk::query::release` reads a release stage with what trained its promoted candidate, checked against the run's dataset product (absent with why when it promoted nothing, was made before `trained_from`, or the dataset is no longer that product), and `query::supervised_step` reads a dataset record's supervised message with the trace step it renders, that step's tool calls and the trial it belongs to with its grade.
+- The workbench's `Enter` on a release opens the dataset that trained it with its records in focus, and `Enter` on a record opens the attempt whose trace it names; a stored release of the state root says it names no factory run.
+
 ### Added (dataset records and compute over the status endpoint)
 - The status endpoint answers `/v1/run/records` (a dataset's records by page with their provenance, as `query records`; a sealed stage refused with `403`) and `/v1/run/compute` (what the run records of where it ran, as `query compute`, its `jobs` absent: they are the reader's state root's records). The workbench reads a remote run's records through it, and `:compute` the run's own record (`splinter_sdk::compute::of_reader`).
 
