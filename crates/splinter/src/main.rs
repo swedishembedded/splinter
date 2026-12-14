@@ -54,6 +54,7 @@ mod objects_output;
 mod observe_output;
 mod output;
 mod panic_report;
+mod project_session;
 mod release_output;
 mod session;
 mod stage_output;
@@ -65,7 +66,7 @@ mod view_session;
 
 use std::process::ExitCode;
 
-use clap::{CommandFactory, Parser};
+use clap::{CommandFactory, FromArgMatches};
 use splinter_sdk::store::StateRoot;
 use splinter_sdk::vocabulary::factory::worker::WorkerTools;
 use splinter_sdk::Config;
@@ -199,6 +200,27 @@ fn apply_brain_flags(config: &mut Config, global: &cli::Global) -> Result<(), St
     Ok(())
 }
 
+/// How this invocation starts a run's controller as a detached job: this
+/// executable with the global flags the command line gave and the state and
+/// attempt roots the configuration settled on (a project may pin them).
+/// `None` when the executable cannot be named.
+fn controller_command(
+    config: &Config,
+    matches: &clap::ArgMatches,
+) -> Option<splinter_sdk::project::ControllerCommand> {
+    let program = std::env::current_exe().ok()?;
+    let mut flags = cli::controller_flags(matches, &config.working_dir);
+    // The job's working directory is its attempt directory: a root given
+    // relative to this one is named absolutely.
+    let state = config.working_dir.join(config.state_root.path());
+    let attempts = config
+        .working_dir
+        .join(config.jobs.attempt_root(&config.state_root));
+    flags.push(format!("--state={}", state.display()));
+    flags.push(format!("--job-attempt-root={}", attempts.display()));
+    Some(splinter_sdk::project::ControllerCommand { program, flags })
+}
+
 /// Ctrl-C and SIGTERM cancel the runs in progress and their brain jobs, or,
 /// with `detach`, leave the jobs running; each says what it did on stderr.
 fn handle_interrupts(detach: bool) {
@@ -235,7 +257,8 @@ fn main() -> ExitCode {
     if let Some(code) = splinter_sdk::sandbox::job::supervise(std::env::args_os().skip(1)) {
         return ExitCode::from(u8::try_from(code).unwrap_or(1));
     }
-    let mut cli = Cli::parse();
+    let matches = Cli::command().get_matches();
+    let mut cli = Cli::from_arg_matches(&matches).unwrap_or_else(|e| e.exit());
     if cli.sentence.is_some() && cli.command.is_some() {
         Cli::command()
             .error(
@@ -312,7 +335,8 @@ fn main() -> ExitCode {
         .clone_from(&cli.global.runtime_dir);
     config.build = build_info::current(cli.global.gpu_contexts);
     handle_interrupts(cli.global.detach_on_interrupt);
-    let session = match Session::new(config, cli.global.clone()) {
+    let controller = controller_command(&config, &matches);
+    let session = match Session::new(config, cli.global.clone(), controller) {
         Ok(session) => session,
         Err(e) => {
             // A configuration the command cannot run with is a refusal: it

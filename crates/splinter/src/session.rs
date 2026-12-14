@@ -18,6 +18,7 @@ use splinter_sdk::experiences::{self, resolve_set};
 use splinter_sdk::experiment;
 use splinter_sdk::judge::{calibrate_judge, measure_judge};
 use splinter_sdk::lineage::{lineage, LineageRequest};
+use splinter_sdk::project::ControllerCommand;
 use splinter_sdk::release;
 use splinter_sdk::retrieval::{candidates_for, library_of, Rerank, Retrieval};
 use splinter_sdk::router::{interpret, Routed};
@@ -50,11 +51,19 @@ pub struct Session {
     global: Global,
     /// What this binary was built from, for `baseline`.
     build: BuildInfo,
+    /// How a run's controller is started as a detached job, when this
+    /// executable can be named.
+    controller: Option<ControllerCommand>,
 }
 
 impl Session {
-    /// A session over `config` with the command line's global flags.
-    pub fn new(config: Config, global: Global) -> Result<Self, Error> {
+    /// A session over `config` with the command line's global flags,
+    /// starting a detached controller as `controller` says.
+    pub fn new(
+        config: Config,
+        global: Global,
+        controller: Option<ControllerCommand>,
+    ) -> Result<Self, Error> {
         let verbose = global.verbose > 0;
         let build = config.build.clone();
         let splinter = Splinter::builder(config)
@@ -74,6 +83,7 @@ impl Session {
             splinter,
             global,
             build,
+            controller,
         })
     }
 
@@ -204,6 +214,16 @@ impl Session {
         let context = self.context();
         let ctx = &context;
         let format = self.global.format();
+        let command = match crate::project_session::route(
+            &self.splinter,
+            ctx.config(),
+            format,
+            self.controller.as_ref(),
+            command,
+        ) {
+            Ok(done) => return done,
+            Err(other) => *other,
+        };
         let command = match crate::factory_session::route(ctx.config(), format, command) {
             Ok(done) => return done,
             Err(other) => *other,
@@ -578,6 +598,7 @@ impl Session {
                 command: Some(crate::cli::JobsCommand::RunServed(args)),
             }) => return crate::jobs_session::run_served(ctx, format, *args),
             Command::Jobs(args) => return crate::jobs_session::jobs(&self.splinter, format, args),
+            Command::Project(_) => unreachable!("`splinter project` is routed before this match"),
             // Runs in `main` before a session is built: it needs none.
             Command::Config(_) => unreachable!("`splinter config` runs before a session"),
             Command::CliReference(args) => return Ok(crate::cli::reference::run(&args)),

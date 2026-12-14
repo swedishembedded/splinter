@@ -2061,6 +2061,41 @@ host and pid namespace, its process no longer running), and otherwise when the
 lease lapses (ten minutes). `splinter export RUN --out run.tar.zst` writes
 a bundle that `splinter verify` checks on another machine.
 
+## A project that restarts where it stopped
+
+`splinter run RECIPE --out RUN --detach` checks the run here exactly as `run` does (the recipe resolved, a
+run already in `RUN` compared with the repository, the trainer and its servers asked), then carries it out
+as a detached job, `splinter resume RUN` with the command's own global flags, and returns once the job is
+launched, printing the run and the job. `splinter resume RUN --detach` does the same for a run that exists.
+The job outlives the terminal; detaching a run whose controller job is running already starts nothing, and
+the run's lease keeps any second controller from advancing it.
+
+The task repository is the project (with what its `splinter.yaml` pins, see
+[Configuration](../getting-started/configuration.md#a-projects-own-settings)). `splinter project status`
+reads every run under its run roots without writing to it and says what each needs:
+
+| Verdict | Means |
+|---|---|
+| `complete` | every stage is committed |
+| `running` | a controller holds the run's lease, or its controller job is starting or running |
+| `resumable` | unfinished, no controller runs it, and the repository still matches its lock |
+| `changed` | the repository no longer matches the lock: it is never resumed, a fork carries the change |
+| `cancelled` | stopped on request (`splinter cancel`, or its controller job cancelled) |
+| `attention` | its state cannot be read, a stage failed, its recipe does not resolve here, or its controller job's fate is unknown |
+
+Each run lists its stages, its lease and the job that runs its controller, and every verdict but the first
+two says why and what to do. `splinter project recover` reconciles the jobs, then restarts the controller of
+every `resumable` run once: the job that ran it is launched again as its next attempt, with its own command,
+and a run no job ran gets a new one. It is a dry run that changes nothing until `--apply` is given, a
+second recover finds the restarted controller running and starts nothing, and a controller job on a
+scheduler whose fate is unknown is listed, never submitted again.
+
+```bash
+splinter run recipes/learn.yaml --out runs/learn --detach
+splinter project status
+splinter project recover --apply
+```
+
 ## Observing a loop
 
 A generational loop is a control system: each generation's state is decided by its

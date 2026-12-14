@@ -32,6 +32,34 @@ Open: an online training stage keeps its own per-step health (`observe::online`)
 and writes no `progress.jsonl`; the in-process `brain/train` scratch jobs
 (`splinter-model::scratch`) keep none either.
 
+Built: **TW-1, a project that restarts where it stopped.** `splinter.yaml`
+(`splinter_orchestrator::project`) pins the state root, the attempt root and
+default bindings under the flags (`crates/splinter/tests/it/project_cli.rs`).
+`run --detach` and `resume --detach` check the run as `run` does
+(`splinter_sdk::factory::prepare`) and submit `splinter resume RUN` with the
+command's global flags, carried as given with paths made absolute
+(`crates/splinter/src/cli/carried.rs`). `project status` reads every run
+without writing (`RunState::open_read_only`, `run::lease_status`) and gives a
+verdict; `project recover --apply` reconciles, then relaunches each
+resumable run's controller job as its next attempt (`JobController::relaunch`)
+or submits one for a run no job ran (`splinter_sdk::project`,
+`crates/splinter/tests/it/project_recovery.rs`). Documented in the learning
+factory guide and the configuration page.
+
+Decisions made while building it:
+
+- A sixth verdict, `cancelled`: a run a person stopped (`splinter cancel`,
+  or its controller job cancelled) is never restarted by `recover`.
+- A run whose controller recorded a stage failure needs `attention`, not a
+  restart: restarting is safe only for a controller that died without
+  saying why.
+- A lost controller job on the local launcher is provably gone (its
+  processes are asked of the operating system) and is restarted; on any
+  other launcher its fate is unknown and it needs a person.
+- `recover` restarts a dead controller with the stored command of the job
+  that ran it, not the flags of the invocation that recovers, so a run keeps
+  the machine settings it was started with.
+
 Decisions:
 
 - **The project is the task repository**, the working directory `init`
@@ -95,14 +123,6 @@ system with its local and Slurm launchers (`splinter-sandbox::job`),
 
 In order; each is usable on its own.
 
-- **TW-1 Restartable project, no interface yet.** `splinter.project/v1`
-  (parse, validate, discover runs); the project pins `--state` and
-  `--job-attempt-root` on its own volume, because job records live in the
-  state root and a container's home directory does not survive it;
-  `splinter run --detach` submits the run's controller as a job;
-  `splinter project status --yaml` and `splinter project recover` (dry run
-  by default) restart every dead controller of an unfinished, unchanged run
-  and list what needs a person. Acceptance: the fault matrix of TW-2 passes.
 - **TW-2 Fault-injection suite at the persistence and submission
   boundaries.** Kill the controller before a stage commit, after it, between
   the database commit and the event line, and between a scheduler accepting

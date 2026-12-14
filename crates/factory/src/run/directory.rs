@@ -18,7 +18,8 @@ use splinter_core::digest::Digest;
 use splinter_store::factory::products::{ProductManifest, ProductStore};
 use splinter_store::factory::runstate::RunState;
 
-use super::{io, read_json, require_run, write_json, RunError, RunManifest};
+use super::{io, read_json, require_run, write_json, RunError, RunManifest, LOCK_FILE};
+use crate::resolve::{Lock, Resolved};
 
 /// The file of a forked run that names, for every product a fork brought
 /// in, the run it came from.
@@ -246,4 +247,31 @@ pub fn report_of(run: &Path, manifest: &RunManifest) -> String {
         }
     }
     out
+}
+
+/// What changed in the repository since the run in `run` started, as
+/// `resolved` (the run resolved again here) finds it: one line per changed
+/// input, empty when the run may continue. A run whose inputs changed is
+/// refused by its controller; a fork is how the change is made.
+///
+/// # Errors
+/// The run's lock cannot be read.
+pub fn lock_changes(run: &Path, resolved: &Resolved) -> Result<Vec<String>, RunError> {
+    require_run(run)?;
+    let path = run.join(LOCK_FILE);
+    let text = std::fs::read_to_string(&path).map_err(io(&path))?;
+    changes_from(&path, &text, resolved)
+}
+
+/// The changes between the lock `text` read from `path` and `resolved`'s.
+pub(super) fn changes_from(
+    path: &Path,
+    text: &str,
+    resolved: &Resolved,
+) -> Result<Vec<String>, RunError> {
+    let started: Lock = serde_json::from_str(text).map_err(|e| RunError::Io {
+        path: path.to_path_buf(),
+        message: e.to_string(),
+    })?;
+    Ok(started.changes(&resolved.lock))
 }

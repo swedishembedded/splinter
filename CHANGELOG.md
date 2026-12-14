@@ -12,6 +12,9 @@ What is versioned: the `splinter` command line and its machine configuration fil
 
 ## [Unreleased]
 
+### Added (a run carried out as a detached job, and a project that restarts it)
+- `splinter run --detach` and `splinter resume --detach` check a run as `run` does, then carry it out as a detached job (`splinter resume RUN` with the command's global flags) and return once it is launched; a run whose controller job is running is not started twice. `splinter project status` reads every run of the project without writing to it and says what each needs (`complete`, `running`, `resumable`, `changed`, `cancelled`, `attention`), and `splinter project recover --apply` restarts the controller of every resumable run once and lists the rest with why; without `--apply` it changes nothing. `splinter status RUN` no longer creates a run state in a run that has none.
+
 ### Added (a project pins its state root, job attempts and bindings)
 - A task repository's `splinter.yaml` (`splinter.project/v1`) pins the state root, the job attempt root and a default bindings file on the project's own volume, so job records and runs survive a container whose home directory does not. An explicit `--state`, `--job-attempt-root` or `--bindings` wins over the file; a repository without it works as before.
 

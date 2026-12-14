@@ -51,6 +51,18 @@ is the candidate the preference pass started from, and `candidate` the one it
 made. `claims ledger` adds `"stance"`: per release that absorbed a claim, the
 `rates` its gate measured.
 
+`run --detach` and `resume --detach`: `{"run", "launched", "job"}`, the run
+directory, whether a controller was started (false when its controller job
+was running already) and the controller job. `project status`: `{"project",
+"file", "state", "runs": [...]}`, each run `{"run", "verdict", "reason",
+"action", "stages", "lease", "job"}`: a verdict of `complete`, `running`,
+`resumable`, `changed`, `cancelled` or `attention`, why, what a person can do
+(when the verdict asks for one), the stages as `status RUN` gives them, the
+lease (`{"owner", "token", "expires_at", "live"}`) and the latest controller
+job (`{"record", "live"}`, `record` a job as below). `project recover`:
+`{"applied", "reconciled", "restarted": [{"run", "how", "launched", "job"}],
+"runs"}`, `how` being `relaunch` or `submit`.
+
 `jobs submit`: `{"launched", "job"}`, where `launched` is false when the same
 specification was already submitted; `jobs list`, `jobs reconcile` and `jobs
 retry`: `{"jobs": [...]}`, the last two holding only the records they changed;

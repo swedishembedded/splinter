@@ -91,9 +91,10 @@ pub(crate) use commit::Begun;
 use commit::Producing;
 pub use schedule::DEFAULT_CONCURRENT_STAGES;
 
+use directory::changes_from;
 pub use directory::{
-    fork, fork_from, report_of, status, verify, ForkOrigin, Forked, ForkedProduct, StageStatus,
-    FORK_FILE,
+    fork, fork_from, lock_changes, report_of, status, verify, ForkOrigin, Forked, ForkedProduct,
+    StageStatus, FORK_FILE,
 };
 
 /// The file a run's lock is kept in.
@@ -500,11 +501,7 @@ impl<'a> Factory<'a> {
         let lock_path = run.join(LOCK_FILE);
         match std::fs::read_to_string(&lock_path) {
             Ok(text) => {
-                let started: Lock = serde_json::from_str(&text).map_err(|e| RunError::Io {
-                    path: lock_path.clone(),
-                    message: e.to_string(),
-                })?;
-                let changes = started.changes(&resolved.lock);
+                let changes = changes_from(&lock_path, &text, resolved)?;
                 if !changes.is_empty() {
                     return Err(RunError::InputsChanged(changes));
                 }

@@ -231,7 +231,11 @@ pub(crate) fn bound(config: &Config, args: &BindingArgs) -> Result<Bindings, Err
 
 /// `recipe` resolved for a run that is about to start: the seeds it drew are
 /// the run's, and are said so that passing them back reproduces it.
-fn resolve_seeded(config: &Config, recipe: &Path, bindings: &Bindings) -> Result<Resolved, Error> {
+pub(crate) fn resolve_seeded(
+    config: &Config,
+    recipe: &Path,
+    bindings: &Bindings,
+) -> Result<Resolved, Error> {
     let resolution = resolve_recipe(config, recipe, bindings).map_err(refused)?;
     for (name, seed) in &resolution.drawn_seeds {
         eprintln!(

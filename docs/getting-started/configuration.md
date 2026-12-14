@@ -98,8 +98,10 @@ bindings: bindings/default.yaml   # the default --bindings of run, validate, pla
 
 Every field but `schema` is optional and every path is relative to the project directory (or
 absolute); an unknown field is refused. A flag given on the command line wins over the file, and the
-file over the defaults. A directory without the file is a project too: its runs are found in it, and
-nothing is pinned.
+file over the defaults. A directory without the file is a project too: its runs are found in it (and in
+its subdirectories and theirs), and nothing is pinned. `splinter project status` and
+`splinter project recover` work on these runs (see
+[the learning factory](../guides/learning-factory.md#a-project-that-restarts-where-it-stopped)).
 
 ## Jobs
 

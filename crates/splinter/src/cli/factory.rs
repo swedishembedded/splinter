@@ -196,9 +196,28 @@ pub struct RunArgs {
     /// (`resume` needs no bindings: the run keeps the recipe as bound).
     #[arg(long, value_name = "DIR")]
     pub out: PathBuf,
+    /// Check the run here, then carry it out as a detached job
+    /// (`splinter resume RUN` with this command's global flags) and return
+    /// once it is launched; `splinter project status` follows it, and
+    /// `splinter project recover` restarts it if it dies.
+    #[arg(long)]
+    pub detach: bool,
 }
 
-/// `resume`, `cancel`, `report`.
+/// `resume`.
+#[derive(Debug, Args)]
+pub struct ResumeArgs {
+    /// The run directory.
+    #[arg(value_name = "RUN")]
+    pub run: PathBuf,
+    /// Check the run here, then continue it as a detached job and return
+    /// once it is launched; a controller job of the run that is running
+    /// already is left to run.
+    #[arg(long)]
+    pub detach: bool,
+}
+
+/// `cancel`, `report`, `index`.
 #[derive(Debug, Args)]
 pub struct RunDirArgs {
     /// The run directory.

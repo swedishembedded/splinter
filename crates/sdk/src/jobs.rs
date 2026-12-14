@@ -146,6 +146,24 @@ impl<'a> Jobs<'a> {
         Ok(JobSubmission { launched, job })
     }
 
+    /// Launch the next attempt of the job `spec` names once none of its
+    /// workers can still run, whatever its retry policy says: the caller has
+    /// decided its work must run again. A job that may still run, or one
+    /// whose next attempt another controller is launching, launches nothing.
+    pub fn relaunch(&self, spec: &Digest) -> Result<JobSubmission, Error> {
+        let (launched, job) = match self.controller().relaunch(spec)? {
+            Submission::Launched(job) => (true, job),
+            Submission::Existing(job) => (false, job),
+        };
+        Ok(JobSubmission { launched, job })
+    }
+
+    /// The specification of the job `spec` names, when its document is
+    /// stored.
+    pub fn spec(&self, spec: &Digest) -> Result<Option<JobSpec>, Error> {
+        Ok(self.workspace.job_spec(spec)?)
+    }
+
     /// Every submitted job's current record, in specification order.
     pub fn list(&self) -> Result<Vec<JobRecord>, Error> {
         Ok(self.workspace.jobs()?)

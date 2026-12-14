@@ -94,7 +94,7 @@ pub enum Command {
     /// product is already committed.
     Run(RunArgs),
     /// Continue a factory run from what it recorded.
-    Resume(RunDirArgs),
+    Resume(ResumeArgs),
     /// Ask a running factory run to stop, killing the attempts it runs.
     Cancel(RunDirArgs),
     /// Show a factory run's products and reports, or open its trials.
@@ -234,6 +234,11 @@ pub enum Command {
     /// after a restart, retry a failed attempt, show one job or cancel one;
     /// plain `jobs` lists the subcommands.
     Jobs(JobsArgs),
+    /// The project in the working directory (a task repository, with what
+    /// its `splinter.yaml` pins): its runs and what each needs, and every
+    /// dead controller of an unfinished, unchanged run restarted.
+    #[command(subcommand)]
+    Project(ProjectCommand),
     /// Show, maintain, verify, repair, archive and restore the state: the
     /// experience database and the files it tracks.
     #[command(subcommand)]
@@ -578,6 +583,7 @@ pub struct RunStatusArgs {
 mod absorb;
 mod baseline;
 mod bench;
+mod carried;
 pub mod config;
 mod consolidate;
 mod corrections;
@@ -595,6 +601,7 @@ mod improve;
 mod invocations;
 mod jobs;
 mod objects;
+mod project;
 pub mod reference;
 mod review;
 mod state;
@@ -603,6 +610,7 @@ mod train;
 pub use absorb::{AbsorbArgs, ClaimsCommand, SessionCommand};
 pub use baseline::BaselineArgs;
 pub use bench::BenchSplit;
+pub use carried::controller_flags;
 pub use config::ConfigCommand;
 pub use consolidate::ConsolidateArgs;
 pub use corrections::CorrectionsArgs;
@@ -613,8 +621,8 @@ pub use exam::{ExamArgs, ExamReportCommand, ExamSetArgs, ExamSetCommand, PowerAr
 pub use experiences::{CapabilitiesArgs, CompareArmsArgs, DiagnoseArgs, ImportArgs, StrataArgs};
 pub use factory::{
     BindingArgs, ExportArgs, ForkArgs, GenerateArgs, InitArgs, InspectArgs, LoopCommand,
-    ObserveArgs, OperatorSdkArgs, PlanArgs, PlayArgs, ProbeArgs, RecipeArgs, RunArgs, RunDirArgs,
-    StudyCommand, ViewArgs, WorkflowsArgs,
+    ObserveArgs, OperatorSdkArgs, PlanArgs, PlayArgs, ProbeArgs, RecipeArgs, ResumeArgs, RunArgs,
+    RunDirArgs, StudyCommand, ViewArgs, WorkflowsArgs,
 };
 pub use global::Global;
 pub use goal::GoalCommand;
@@ -623,6 +631,7 @@ pub use hub::{HubArgs, IngestHfArgs, PublishArgs};
 pub use improve::ImproveArgs;
 pub use jobs::{help as jobs_help, JobsArgs, JobsCommand, RunServedArgs};
 pub use objects::ObjectsCommand;
+pub use project::ProjectCommand;
 pub use reference::CliReferenceArgs;
 pub use review::{CritiqueArgs, VerifyArgs};
 pub use state::{RunsCommand, StateCommand};

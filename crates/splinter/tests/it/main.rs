@@ -19,3 +19,4 @@ mod jobs_distributed_cli;
 mod jobs_slurm_cli;
 mod json_output;
 mod project_cli;
+mod project_recovery;

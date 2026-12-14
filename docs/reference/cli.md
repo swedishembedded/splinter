@@ -217,6 +217,9 @@ Every command takes these.
   - [splinter jobs show](#splinter-jobs-show) - Show one job, its state and the specification it runs
   - [splinter jobs run-served](#splinter-jobs-run-served) - Run one `brain/train` action (`speech_sft`, `full_train`, `train`, ...) on the brain servers as one job
   - [splinter jobs cancel](#splinter-jobs-cancel) - Stop a job's workers and record it cancelled
+- [splinter project](#splinter-project) - The project in the working directory (a task repository, with what its `splinter.yaml` pins)
+  - [splinter project status](#splinter-project-status) - Every run under the project's run roots, read without writing to it
+  - [splinter project recover](#splinter-project-recover) - Reconcile the jobs, then restart the controller of every `resumable` run once, and list every run that needs a person
 - [splinter state](#splinter-state) - Show, maintain, verify, repair, archive and restore the state
   - [splinter state status](#splinter-state-status) - What the experience database holds, as files
   - [splinter state maintain](#splinter-state-maintain) - Merge small files, index what is not indexed and retire finished writers
@@ -303,6 +306,7 @@ Subcommands:
 - [`exam-set`](#splinter-exam-set) - Make and show frozen exams
 - [`runs`](#splinter-runs) - List, inspect and cancel runs
 - [`jobs`](#splinter-jobs) - Submit work that runs outside this process, list it, reconcile it after a restart, retry a failed attempt, show one job or cancel one
+- [`project`](#splinter-project) - The project in the working directory (a task repository, with what its `splinter.yaml` pins)
 - [`state`](#splinter-state) - Show, maintain, verify, repair, archive and restore the state
 - [`lineage`](#splinter-lineage) - Trace any artifact up to where it came from (down to source bytes) and down to everything that came from it
 - [`publish`](#splinter-publish) - Publish experience sets, datasets, candidates and signed aggregate verdicts as one tagged, immutable revision of a private Hugging Face dataset repository
@@ -576,6 +580,7 @@ Options:
 - `--param <NAME=VALUE>...`: Set a recipe parameter, NAME=VALUE, the value read as YAML and checked against the parameter's declared type (`train=false`)
 - `--bindings <FILE>`: A `splinter.bindings/v1` file (YAML or JSON) with `inputs`, `models` and `params`, relative to the task repository; the flags win over it (default: the `bindings` file the project's `splinter.yaml` names)
 - `--out <DIR>` (required): The run directory; an existing run of the same recipe is continued (`resume` needs no bindings: the run keeps the recipe as bound)
+- `--detach`: Check the run here, then carry it out as a detached job (`splinter resume RUN` with this command's global flags) and return once it is launched; `splinter project status` follows it, and `splinter project recover` restarts it if it dies.
 
 ### splinter resume
 
@@ -588,6 +593,10 @@ splinter resume [OPTIONS] <RUN>
 Arguments:
 
 - `<RUN>` (required): The run directory.
+
+Options:
+
+- `--detach`: Check the run here, then continue it as a detached job and return once it is launched; a controller job of the run that is running already is left to run.
 
 ### splinter cancel
 
@@ -2282,6 +2291,39 @@ splinter jobs cancel [OPTIONS] <JOB>
 Arguments:
 
 - `<JOB>` (required): The job's digest, or a unique prefix of its hex.
+
+### splinter project
+
+The project in the working directory (a task repository, with what its `splinter.yaml` pins): its runs and what each needs, and every dead controller of an unfinished, unchanged run restarted
+
+```text
+splinter project [OPTIONS] <COMMAND>
+```
+
+Subcommands:
+
+- [`status`](#splinter-project-status) - Every run under the project's run roots, read without writing to it
+- [`recover`](#splinter-project-recover) - Reconcile the jobs, then restart the controller of every `resumable` run once, and list every run that needs a person
+
+#### splinter project status
+
+Every run under the project's run roots, read without writing to it: its stages, its lease, the job that runs its controller, and what it needs (`complete`, `running`, `resumable`, `changed`, `cancelled` or `attention`, with why and what a person can do)
+
+```text
+splinter project status [OPTIONS]
+```
+
+#### splinter project recover
+
+Reconcile the jobs, then restart the controller of every `resumable` run once, and list every run that needs a person; a dry run that changes nothing unless --apply is given. An external job whose fate is unknown is never submitted again
+
+```text
+splinter project recover [OPTIONS]
+```
+
+Options:
+
+- `--apply`: Act: reconcile the jobs and restart the controllers.
 
 ### splinter state
 

@@ -47,6 +47,35 @@ pub fn carry_out(
     resolved: &Resolved,
     dir: &Path,
 ) -> Result<Result<RunManifest, RunError>, crate::Error> {
+    opened(config, resolved, dir, |factory| {
+        let _in_progress = crate::interrupt::InProgress::enter();
+        let mut factory = factory.with_cancel(crate::interrupt::interrupted);
+        factory.run()
+    })
+}
+
+/// Prepares the run directory `dir` for `resolved` exactly as
+/// [`carry_out`] does before its first stage (the recipe, its lock and
+/// origin written, or a run already there checked against the repository;
+/// the build pinned; the trainer and servers checked; the lease taken and
+/// any publish in flight recovered), then gives the lease back without
+/// running a stage: what a run started as a detached job is checked with,
+/// so a refusal is said here and not in the job's output.
+///
+/// # Errors
+/// As [`carry_out`]'s outer error.
+pub fn prepare(config: &Config, resolved: &Resolved, dir: &Path) -> Result<(), crate::Error> {
+    opened(config, resolved, dir, |factory| drop(factory))
+}
+
+/// `then` given the controller of `dir` for `resolved`, opened with this
+/// machine's worker, trainer and models.
+fn opened<T>(
+    config: &Config,
+    resolved: &Resolved,
+    dir: &Path,
+    then: impl for<'f> FnOnce(Factory<'f>) -> T,
+) -> Result<T, crate::Error> {
     let refused = |why: String| crate::Error::Refused(why);
     // Training, evaluating, a served model's own jobs and serving a champion
     // go through brain.
@@ -129,7 +158,5 @@ pub fn carry_out(
     if let Some(servers) = &evaluation {
         factory = factory.with_evaluation_servers(servers);
     }
-    let _in_progress = crate::interrupt::InProgress::enter();
-    let mut factory = factory.with_cancel(crate::interrupt::interrupted);
-    Ok(factory.run())
+    Ok(then(factory))
 }
