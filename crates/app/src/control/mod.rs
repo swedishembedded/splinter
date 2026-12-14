@@ -18,6 +18,7 @@
 //! the workbench never stops work. The reducer only emits requests; the
 //! event loop performs them off its thread and hands each [`Outcome`] back.
 
+pub mod campaign;
 pub mod compare;
 pub mod saved;
 mod sdk;
@@ -127,6 +128,8 @@ pub enum Request {
     Retry,
     /// Trials saved as one of the project's views.
     SaveView(Box<ViewToSave>),
+    /// What a loop, a study or a probe left behind; it changes nothing.
+    Campaign(CampaignRead),
     /// The project's saved views; it changes nothing.
     ListViews,
     /// The rows of the project's view `name`; it changes nothing.
@@ -183,6 +186,7 @@ impl Request {
             Request::Compare { runs } => format!("comparing {} runs", runs.len()),
             Request::SaveView(view) => format!("saving the view {}", view.name),
             Request::ListViews => "listing the saved views".into(),
+            Request::Campaign(read) => format!("reading {}", read.what()),
             Request::RunView { name } => format!("running the view {name}"),
         }
     }
@@ -202,6 +206,40 @@ pub struct ViewToSave {
     pub filter: Option<String>,
     /// The sort columns, `-` first for descending.
     pub sort: Vec<String>,
+}
+
+/// A campaign's record to read, by its paths in the project.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum CampaignRead {
+    /// A loop's directory of `gN` runs (`splinter loop run --out DIR`).
+    Loop {
+        /// The directory.
+        dir: String,
+    },
+    /// A study's arms (`splinter study run STUDY --out DIR`).
+    Study {
+        /// The study file.
+        study: String,
+        /// The directory its cells ran into.
+        out: String,
+    },
+    /// A probe run (`splinter probe`), against the run it forked.
+    Probe {
+        /// The probe's run.
+        run: String,
+    },
+}
+
+impl CampaignRead {
+    /// What it reads, in words.
+    #[must_use]
+    pub fn what(&self) -> String {
+        match self {
+            Self::Loop { dir } => format!("the loop {dir}"),
+            Self::Study { study, out } => format!("the study {study} in {out}"),
+            Self::Probe { run } => format!("the probe {run}"),
+        }
+    }
 }
 
 /// A recipe a run can start from.

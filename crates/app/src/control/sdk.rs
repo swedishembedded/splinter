@@ -23,7 +23,7 @@ use splinter_sdk::query::{self, views};
 use splinter_sdk::review::{self, Review, PROJECT_REVIEWS};
 use splinter_sdk::{Config, Error, Splinter};
 
-use super::{Launch, Outcome, ProjectControl, RecipeEntry, Request};
+use super::{CampaignRead, Launch, Outcome, ProjectControl, RecipeEntry, Request};
 use crate::model::{RunId, TrialKey};
 use crate::sanitize::{clean, clean_line};
 
@@ -380,6 +380,39 @@ impl SdkControl {
         )))
     }
 
+    /// What a loop, a study or a probe left behind, as a report.
+    fn campaign(&self, read: &CampaignRead) -> Result<Outcome, String> {
+        let text = |e: query::QueryError| e.to_string();
+        let lines = match read {
+            CampaignRead::Loop { dir } => super::campaign::generations(
+                &query::campaign::loop_generations(&self.inside(dir)?, self.seed).map_err(text)?,
+            ),
+            CampaignRead::Study { study, out } => {
+                let file = self.inside(study)?;
+                let written = std::fs::read_to_string(&file)
+                    .map_err(|e| format!("{}: {e}", file.display()))?;
+                let parsed = splinter_sdk::factory::study::Study::parse(&written)
+                    .map_err(|e| e.to_string())?;
+                super::campaign::arms(
+                    &query::campaign::study_arms(&self.inside(out)?, &parsed, self.seed)
+                        .map_err(text)?,
+                )
+            }
+            CampaignRead::Probe { run } => super::campaign::probe(
+                &query::campaign::probe_result(&self.inside(run)?, self.seed).map_err(text)?,
+            ),
+        };
+        Ok(Outcome::Report {
+            title: format!(
+                "{} (intervals drawn with seed {})",
+                clean_line(&read.what()),
+                self.seed
+            ),
+            lines,
+            failed: false,
+        })
+    }
+
     fn act(&self, request: &Request) -> Result<Outcome, String> {
         let text = |e: Error| e.to_string();
         Ok(match request {
@@ -468,6 +501,7 @@ impl SdkControl {
                     clean_line(&path.display().to_string())
                 ))
             }
+            Request::Campaign(read) => self.campaign(read)?,
             Request::ListViews => Outcome::Report {
                 title: format!("the views of {}", views::VIEWS_DIR),
                 lines: super::saved::listing(&views::list(self.root()).map_err(|e| e.to_string())?),

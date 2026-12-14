@@ -225,6 +225,7 @@ fn execute(state: &mut State, model: &Model, c: Command, now: Instant, effects: 
         Command::Save(name) => save_view(state, name, now, effects),
         Command::Saved(None) => effects.push(Effect::Control(Request::ListViews)),
         Command::Saved(Some(name)) => effects.push(Effect::Control(Request::RunView { name })),
+        Command::Campaign(read) => effects.push(Effect::Control(Request::Campaign(read))),
     }
 }
 

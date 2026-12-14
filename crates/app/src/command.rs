@@ -10,6 +10,7 @@
 //! take an argument.
 
 use crate::bindings::Cmd;
+use crate::control::CampaignRead;
 use crate::ids::View;
 
 /// A command typed on the command line.
@@ -32,10 +33,12 @@ pub enum Command {
     Save(String),
     /// List the project's saved views, or run the one named.
     Saved(Option<String>),
+    /// Read what a loop, a study or a probe left behind.
+    Campaign(crate::control::CampaignRead),
 }
 
 /// What every command is called, for the error that lists them.
-const NAMES: &str = "q, quit, help, new, view NAME, a view's name, sort COLUMN [asc|desc], filter [EXPR], search TEXT, save NAME, saved [NAME], back, forward, raw, axis";
+const NAMES: &str = "q, quit, help, new, view NAME, a view's name, sort COLUMN [asc|desc], filter [EXPR], search TEXT, save NAME, saved [NAME], loop DIR, study STUDY DIR, probe RUN, back, forward, raw, axis";
 
 /// `line` (without the `:`) as a command.
 ///
@@ -80,6 +83,26 @@ pub fn parse(line: &str) -> Result<Command, String> {
         "search" if !rest.is_empty() => Command::Search(rest.to_owned()),
         "save" if !rest.is_empty() => Command::Save(rest.to_owned()),
         "saved" => Command::Saved((!rest.is_empty()).then(|| rest.to_owned())),
+        "loop" if !rest.is_empty() => Command::Campaign(CampaignRead::Loop {
+            dir: rest.to_owned(),
+        }),
+        "probe" if !rest.is_empty() => Command::Campaign(CampaignRead::Probe {
+            run: rest.to_owned(),
+        }),
+        "study" => {
+            let mut words = rest.split_whitespace();
+            match (words.next(), words.next(), words.next()) {
+                (Some(study), Some(out), None) => Command::Campaign(CampaignRead::Study {
+                    study: study.to_owned(),
+                    out: out.to_owned(),
+                }),
+                _ => {
+                    return Err(
+                        "study needs the study file and its directory: :study STUDY DIR".into(),
+                    )
+                }
+            }
+        }
         "" => return Err("type a command (:help lists the keys)".into()),
         other => match view(other) {
             Some(v) => Command::Run(Cmd::View(v)),

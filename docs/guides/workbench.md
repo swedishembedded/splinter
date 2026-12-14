@@ -245,6 +245,12 @@ by name. `:saved` lists the project's views (and the files that do not
 load), and `:saved NAME` runs one across the runs it names, as `splinter
 query view run` does; neither changes anything.
 
+`:loop DIR`, `:study STUDY DIR` and `:probe RUN` show what a loop, a study
+and a probe left behind, as `splinter query loop`, `query study` and `query
+probe` read them: each generation with its release, champion and readings;
+each study arm with its axis values and evaluations; a probe's knob against
+the run it forked, with each evaluation's change. Paths are the project's.
+
 ## Terminals
 
 The workbench needs a terminal of at least 40 columns and 10 rows, and says

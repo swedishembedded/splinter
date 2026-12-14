@@ -296,6 +296,9 @@ workflow (a lineage generation's own `gN.measured`) is observed under its
 expanded key, compared and listed, and the loop reader carries it as the
 generation's `measurement` in place of its release's reading
 (`crates/factory/tests/it/lineage.rs`).
+The workbench reads them with `:loop DIR`, `:study STUDY DIR` and `:probe
+RUN` into a report, paths confined to the project
+(`crates/app/tests/spec/campaign.rs`).
 
 Built: **TW-10 corrected and counterfactual continuations.**
 `derive::corrections` (`splinter derive corrections`): a fork correction
@@ -516,6 +519,5 @@ In order; each is usable on its own.
   above). Acceptance: from a release, reach the dataset record, the trace
   step, the tool call and the grade it came from (a stored release lists
   its lineage, which names no factory record yet).
-- **TW-10 Workbench operations (rest).** The domain operations are built
-  (saved views, comparison, derivatives, loop, study and probe readers,
-  above); the workbench shows none of them as views or actions yet.
+- **TW-10 Workbench operations (rest).** Corrections of chosen trials
+  (`derive::corrections`) as a workbench action.
