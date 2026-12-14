@@ -49,7 +49,7 @@ mod provenance;
 mod records;
 mod report;
 mod selection;
-mod sft;
+pub(crate) mod sft;
 mod supervision;
 pub(crate) mod trial_record;
 mod views;
@@ -123,43 +123,43 @@ pub struct Excluded {
 }
 
 /// A `dataset.project` stage with its target resolved and its sources named.
-struct Dataset {
-    name: String,
-    sources: Vec<String>,
+pub(crate) struct Dataset {
+    pub(crate) name: String,
+    pub(crate) sources: Vec<String>,
     /// `answer.collect` products, projected by a view's objective.
-    answers: Vec<String>,
+    pub(crate) answers: Vec<String>,
     /// The `tasks.pin` stage whose tasks alone are admitted, when bound.
-    tasks: Option<String>,
-    objective: String,
-    admission: String,
-    projection: String,
-    preference: Option<PreferenceOptions>,
-    reward: Option<RewardOptions>,
-    target: ModelRef,
-    max_block: Option<u64>,
-    thinking: bool,
-    validation: Option<ValidationSplit>,
-    supervise: Supervise,
+    pub(crate) tasks: Option<String>,
+    pub(crate) objective: String,
+    pub(crate) admission: String,
+    pub(crate) projection: String,
+    pub(crate) preference: Option<PreferenceOptions>,
+    pub(crate) reward: Option<RewardOptions>,
+    pub(crate) target: ModelRef,
+    pub(crate) max_block: Option<u64>,
+    pub(crate) thinking: bool,
+    pub(crate) validation: Option<ValidationSplit>,
+    pub(crate) supervise: Supervise,
     /// The most trials kept per task, and which.
-    per_task: Option<(usize, Prefer)>,
-    control: Option<Control>,
+    pub(crate) per_task: Option<(usize, Prefer)>,
+    pub(crate) control: Option<Control>,
     /// How a policy-gradient dataset writes a session.
-    sessions: Sessions,
+    pub(crate) sessions: Sessions,
     /// The weakest verdict of answers a record rests on.
-    min_strength: MinStrength,
+    pub(crate) min_strength: MinStrength,
     /// An empty projection is an empty product, not a failure.
-    allow_empty: bool,
+    pub(crate) allow_empty: bool,
     /// How a continued attempt is written.
-    continued: Continued,
+    pub(crate) continued: Continued,
     /// The attempt stages that ran each continued task's later steps alone.
-    solved_alone: Vec<String>,
+    pub(crate) solved_alone: Vec<String>,
     /// The review file it reads, with its pinned digest.
-    reviews: Option<(String, Digest)>,
+    pub(crate) reviews: Option<(String, Digest)>,
     /// The annotation file it reads, with its pinned digest.
-    annotations: Option<(String, Digest)>,
+    pub(crate) annotations: Option<(String, Digest)>,
     /// The evidence classes it admits.
-    admit: Vec<crate::refine::EvidenceClass>,
-    seed: u64,
+    pub(crate) admit: Vec<crate::refine::EvidenceClass>,
+    pub(crate) seed: u64,
 }
 
 fn section(factory: &Factory<'_>, stage: &PlannedStage) -> Result<Dataset, RunError> {
@@ -361,7 +361,7 @@ pub(crate) fn produce(
     if dataset.objective != "sft" || !dataset.answers.is_empty() {
         return views::produce(factory, stage, staging, &dataset);
     }
-    sft::produce(factory, stage, staging, &dataset)
+    sft::produce(factory, staging, &dataset)
 }
 
 /// Takes the reasoning out of every turn of `records`, and says how many

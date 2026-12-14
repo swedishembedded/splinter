@@ -44,6 +44,23 @@ pub(crate) struct Settings<'a> {
     pub(crate) thinking: bool,
 }
 
+/// The attempt stage a trial was made by: the run it is in, its key there,
+/// and the pass name its record gives it (the key itself for a dataset of
+/// the run's own stages; the run and the key for one built across runs).
+#[derive(Clone, Copy)]
+pub(crate) struct Attempted<'a> {
+    pub(crate) plan: RunPlan<'a>,
+    pub(crate) stage: &'a str,
+    pub(crate) pass: &'a str,
+}
+
+impl Attempted<'_> {
+    /// The readable view of the stage.
+    pub(crate) fn view(&self) -> std::path::PathBuf {
+        self.plan.run.join(self.stage)
+    }
+}
+
 /// A refinement to apply to a trial's record, and whether a replay of it
 /// was verified.
 #[derive(Clone, Copy, Debug)]
@@ -150,23 +167,23 @@ fn supervised_actions(body: &RecordBody) -> usize {
     }
 }
 
-/// The record of the trial `trial` of the attempt stage `source` (viewed
-/// at `view`) of the run `plan`, under `settings`, refined by `refining`;
+/// The record of the trial `trial` of the attempt stage `source`, under
+/// `settings`, refined by `refining`;
 /// `solved_alone` says whether the trial's task was solved by its later
 /// steps alone (what a counterfactual continuation needs).
 ///
 /// # Errors
 /// `(reason, detail)`: why the trial makes no record.
 pub(crate) fn project_trial(
-    plan: RunPlan<'_>,
-    view: &Path,
-    source: &str,
+    attempted: &Attempted<'_>,
     trial: &TrialResult,
     settings: &Settings<'_>,
     solved_alone: bool,
     refining: Option<Refining<'_>>,
 ) -> Result<ProjectedTrial, (String, String)> {
-    let (mut record, taken, tools, failed, trajectory) = native(view, trial, settings.projection)?;
+    let (plan, source) = (attempted.plan, attempted.stage);
+    let (mut record, taken, tools, failed, trajectory) =
+        native(&attempted.view(), trial, settings.projection)?;
     if let Some(at) = unreadable_call(&record.body) {
         // The trainer reads every call's arguments as JSON and refuses a dataset
         // that holds one it cannot read: the record is left out, not the dataset.
@@ -233,7 +250,7 @@ pub(crate) fn project_trial(
         }
     };
     let source_of = TrialSource {
-        pass: source.to_owned(),
+        pass: attempted.pass.to_owned(),
         slot: trial.slot.to_string(),
         agent: trial.agent.name.clone(),
         model: trial.model.clone(),

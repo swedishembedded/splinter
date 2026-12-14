@@ -213,96 +213,107 @@ impl Execute for Export {
             .get("dataset")
             .and_then(|v| v.first())
             .ok_or("dataset is not bound")?;
-        let raw = read(&view.join(DATASET_FILE))?;
-        let dataset = Digest::of(raw.as_bytes());
-        let product: DatasetProduct =
-            serde_json::from_str(&raw).map_err(|e| format!("{DATASET_FILE}: {e}"))?;
+        export_portable(view, &call.out, &formats)?;
+        Ok(Outcome::Produced)
+    }
+}
 
-        let mut reports: BTreeMap<String, FormatReport> = formats
-            .iter()
-            .map(|f| (f.name().to_owned(), FormatReport::default()))
-            .collect();
-        let mut sources: BTreeSet<Digest> = product.sources.iter().cloned().collect();
-        let mut dataset_records: BTreeMap<String, u64> = BTreeMap::new();
-        for split in SPLITS {
-            let file = if split == "train" {
-                &product.train
-            } else {
-                &product.validation
-            };
-            let lines = read(&view.join(&file.path))?;
-            let mut written: BTreeMap<ExportFormat, Vec<String>> =
-                formats.iter().map(|f| (*f, Vec::new())).collect();
-            for line in lines.lines().filter(|l| !l.trim().is_empty()) {
-                *dataset_records.entry(split.to_owned()).or_default() += 1;
-                let value: Value =
-                    serde_json::from_str(line).map_err(|e| format!("{}: {e}", file.path))?;
-                for source in value["metadata"]["sources"]
-                    .as_array()
-                    .into_iter()
-                    .flatten()
-                {
-                    sources.insert(
-                        serde_json::from_value(source.clone())
-                            .map_err(|e| format!("{}: a source digest: {e}", file.path))?,
-                    );
-                }
-                for format in &formats {
-                    let report = reports.entry(format.name().to_owned()).or_default();
-                    match export_dataset_line(line, *format) {
-                        Ok(text) => written.entry(*format).or_default().push(text),
-                        Err(reason) => {
-                            *report.left_out.entry(reason.name()).or_default() += 1;
-                        }
+/// Writes the dataset product at `view` into `out` in each of `formats`,
+/// with `export.json` and the card `README.md`: what `dataset.export`
+/// makes.
+///
+/// # Errors
+/// The product cannot be read, a file cannot be written, or no format holds
+/// any record.
+pub fn export_portable(view: &Path, out: &Path, formats: &[ExportFormat]) -> Result<(), String> {
+    let raw = read(&view.join(DATASET_FILE))?;
+    let dataset = Digest::of(raw.as_bytes());
+    let product: DatasetProduct =
+        serde_json::from_str(&raw).map_err(|e| format!("{DATASET_FILE}: {e}"))?;
+
+    let mut reports: BTreeMap<String, FormatReport> = formats
+        .iter()
+        .map(|f| (f.name().to_owned(), FormatReport::default()))
+        .collect();
+    let mut sources: BTreeSet<Digest> = product.sources.iter().cloned().collect();
+    let mut dataset_records: BTreeMap<String, u64> = BTreeMap::new();
+    for split in SPLITS {
+        let file = if split == "train" {
+            &product.train
+        } else {
+            &product.validation
+        };
+        let lines = read(&view.join(&file.path))?;
+        let mut written: BTreeMap<ExportFormat, Vec<String>> =
+            formats.iter().map(|f| (*f, Vec::new())).collect();
+        for line in lines.lines().filter(|l| !l.trim().is_empty()) {
+            *dataset_records.entry(split.to_owned()).or_default() += 1;
+            let value: Value =
+                serde_json::from_str(line).map_err(|e| format!("{}: {e}", file.path))?;
+            for source in value["metadata"]["sources"]
+                .as_array()
+                .into_iter()
+                .flatten()
+            {
+                sources.insert(
+                    serde_json::from_value(source.clone())
+                        .map_err(|e| format!("{}: a source digest: {e}", file.path))?,
+                );
+            }
+            for format in formats {
+                let report = reports.entry(format.name().to_owned()).or_default();
+                match export_dataset_line(line, *format) {
+                    Ok(text) => written.entry(*format).or_default().push(text),
+                    Err(reason) => {
+                        *report.left_out.entry(reason.name()).or_default() += 1;
                     }
                 }
             }
-            for (format, lines) in written {
-                let dir = call.out.join(format.name());
-                std::fs::create_dir_all(&dir).map_err(|e| format!("{}: {e}", dir.display()))?;
-                let name = format!("{split}.jsonl");
-                let mut text = lines.join("\n");
-                if !text.is_empty() {
-                    text.push('\n');
-                }
-                std::fs::write(dir.join(&name), &text)
-                    .map_err(|e| format!("{}: {e}", dir.join(&name).display()))?;
-                let report = reports.entry(format.name().to_owned()).or_default();
-                report.records += lines.len() as u64;
-                report.splits.insert(split.to_owned(), lines.len() as u64);
-                report.files.insert(
-                    format!("{}/{name}", format.name()),
-                    Digest::of(text.as_bytes()),
-                );
+        }
+        for (format, lines) in written {
+            let dir = out.join(format.name());
+            std::fs::create_dir_all(&dir).map_err(|e| format!("{}: {e}", dir.display()))?;
+            let name = format!("{split}.jsonl");
+            let mut text = lines.join("\n");
+            if !text.is_empty() {
+                text.push('\n');
             }
+            std::fs::write(dir.join(&name), &text)
+                .map_err(|e| format!("{}: {e}", dir.join(&name).display()))?;
+            let report = reports.entry(format.name().to_owned()).or_default();
+            report.records += lines.len() as u64;
+            report.splits.insert(split.to_owned(), lines.len() as u64);
+            report.files.insert(
+                format!("{}/{name}", format.name()),
+                Digest::of(text.as_bytes()),
+            );
         }
-        if reports.values().all(|r| r.records == 0) {
-            let reasons: BTreeMap<&str, &BTreeMap<String, u64>> = reports
-                .iter()
-                .map(|(f, r)| (f.as_str(), &r.left_out))
-                .collect();
-            return Err(format!(
-                "no format holds any record of the dataset; left out {reasons:?}"
-            ));
-        }
-        let supervision = read(&view.join(&product.supervision.path))?;
-        let manifest = Manifest {
-            schema: EXPORT_SCHEMA,
-            dataset,
-            objective: product.objective.clone(),
-            projection: product.projection.clone(),
-            admission: product.admission.clone(),
-            dataset_records,
-            formats: reports,
-            sources: sources.into_iter().collect(),
-            strengths: strengths(&product.admission, &supervision)?,
-            terms: product.terms.clone(),
-        };
-        write_json(&call.out.join(MANIFEST_FILE), &manifest)?;
-        std::fs::write(call.out.join(CARD_FILE), card(&manifest, &product))
-            .map_err(|e| format!("{CARD_FILE}: {e}"))?;
-        Ok(Outcome::Produced)
     }
+    if reports.values().all(|r| r.records == 0) {
+        let reasons: BTreeMap<&str, &BTreeMap<String, u64>> = reports
+            .iter()
+            .map(|(f, r)| (f.as_str(), &r.left_out))
+            .collect();
+        return Err(format!(
+            "no format holds any record of the dataset; left out {reasons:?}"
+        ));
+    }
+    let supervision = read(&view.join(&product.supervision.path))?;
+    let manifest = Manifest {
+        schema: EXPORT_SCHEMA,
+        dataset,
+        objective: product.objective.clone(),
+        projection: product.projection.clone(),
+        admission: product.admission.clone(),
+        dataset_records,
+        formats: reports,
+        sources: sources.into_iter().collect(),
+        strengths: strengths(&product.admission, &supervision)?,
+        terms: product.terms.clone(),
+    };
+    write_json(&out.join(MANIFEST_FILE), &manifest)?;
+    std::fs::write(out.join(CARD_FILE), card(&manifest, &product))
+        .map_err(|e| format!("{CARD_FILE}: {e}"))
 }
 
 fn permission(p: Permission) -> &'static str {

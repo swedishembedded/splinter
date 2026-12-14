@@ -20,13 +20,13 @@ use crate::ops::Prefer;
 /// `admitted` with at most `limit` trials of each task, chosen by `prefer`
 /// and `seed` ([`kept_per_task`]); every other one is added to `excluded` as
 /// `per_task_limit`.
-pub(super) fn limit_per_task(
-    admitted: Vec<Admitted>,
+pub(super) fn limit_per_task<'a>(
+    admitted: Vec<Admitted<'a>>,
     limit: usize,
     prefer: Prefer,
     seed: u64,
     excluded: &mut Vec<Excluded>,
-) -> Vec<Admitted> {
+) -> Vec<Admitted<'a>> {
     let candidates: Vec<Candidate<'_>> = admitted
         .iter()
         .map(|a| Candidate {

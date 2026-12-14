@@ -112,7 +112,7 @@ pub fn measure(messages: &[WireMessage]) -> RecordMeasure {
 }
 
 /// The composition of the records of `admitted`, built as `build` says.
-pub(super) fn composition(admitted: &[Admitted], build: &Build<'_>) -> Composition {
+pub(super) fn composition(admitted: &[Admitted<'_>], build: &Build<'_>) -> Composition {
     let mut trials = BTreeSet::new();
     let mut tasks = BTreeSet::new();
     let mut sequences: BTreeSet<Digest> = BTreeSet::new();

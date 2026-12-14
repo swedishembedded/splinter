@@ -37,7 +37,7 @@ use crate::refine::{
     replay, CausalReport, DerivedTrajectory, Disposition, EvidenceClass, MessageId, Refinement,
 };
 use crate::resolve::Resolved;
-use crate::run::dataset::trial_record::{project_trial, Refining, Settings};
+use crate::run::dataset::trial_record::{project_trial, Attempted, Refining, Settings};
 use crate::run::dataset::RunPlan;
 use crate::training::Trainer;
 
@@ -298,7 +298,6 @@ pub fn preview(
         }
     };
     let settings = &request.settings;
-    let view = name.run.join(&name.stage);
     let solved_alone = settings.solved_alone.iter().any(|stage| {
         crate::view::read_trials(&name.run.join(stage)).is_ok_and(|trials| {
             trials
@@ -311,9 +310,11 @@ pub fn preview(
         run: &name.run,
     };
     let projected = project_trial(
-        plan,
-        &view,
-        &name.stage,
+        &Attempted {
+            plan,
+            stage: &name.stage,
+            pass: &name.stage,
+        },
         &found.trial,
         &Settings {
             projection: &settings.projection,

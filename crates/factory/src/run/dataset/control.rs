@@ -40,7 +40,7 @@ pub(super) fn derangement(n: usize, seed: u64) -> Vec<usize> {
 /// # Errors
 /// Fewer than two tasks, or a record with no user message.
 pub(super) fn shuffle_requests(
-    admitted: &mut [Admitted],
+    admitted: &mut [Admitted<'_>],
     seed: u64,
 ) -> Result<Vec<String>, String> {
     let mut requests: BTreeMap<String, splinter_core::chat::WireMessage> = BTreeMap::new();
