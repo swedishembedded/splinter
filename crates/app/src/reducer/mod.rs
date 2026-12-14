@@ -16,6 +16,7 @@
 //! screen, and the reads the views on screen need are asked for when they
 //! change.
 
+mod capabilities;
 mod commands;
 mod control;
 mod document;
@@ -90,6 +91,10 @@ pub fn subscriptions(state: &State, model: &Model) -> BTreeSet<Subscription> {
         View::Overview => {
             wanted.insert(Subscription::Overview);
             wanted.insert(Subscription::Inventory);
+            wanted.insert(Subscription::Capabilities);
+        }
+        View::Capabilities => {
+            wanted.insert(Subscription::Capabilities);
         }
         // A session that may act enables a run's actions by what the
         // project's status says of it.

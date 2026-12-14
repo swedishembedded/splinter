@@ -338,6 +338,7 @@ fn open(state: &mut State, model: &Model, now: Instant, effects: &mut Vec<Effect
         }
         (Pane::Conversation, Some(_)) => toggle_fold(state, model, now),
         (Pane::Next, Some(RowId::Next(_))) => super::next::open(state, model, now, effects),
+        (Pane::Capabilities | Pane::Evidence, _) => super::capabilities::open(state, model, now),
         (Pane::Tasks | Pane::TaskAttempts, _) => {
             super::tasks::open(state, model, now);
         }
@@ -528,7 +529,7 @@ fn page_records(state: &mut State, model: &Model, forward: bool, now: Instant) {
 }
 
 /// Shows where the evidence of a finding of `run` is.
-fn follow(state: &mut State, run: RunId, evidence: &Evidence) {
+pub(super) fn follow(state: &mut State, run: RunId, evidence: &Evidence) {
     let at = Location {
         run: Some(run.clone()),
         stage: None,

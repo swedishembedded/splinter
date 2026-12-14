@@ -194,6 +194,12 @@ pub fn panes(view: View, size: (u16, u16), split: impl Fn(SplitId) -> u16) -> Ve
         View::Models => stacked(body, split(SplitId::Models), Pane::Models, Pane::Lineage),
         View::Jobs => stacked(body, split(SplitId::Jobs), Pane::Jobs, Pane::Job),
         View::Tasks => stacked(body, split(SplitId::Tasks), Pane::Tasks, Pane::TaskAttempts),
+        View::Capabilities => stacked(
+            body,
+            split(SplitId::Capabilities),
+            Pane::Capabilities,
+            Pane::Evidence,
+        ),
         View::Datasets => {
             let mut panes = stacked(
                 body,
@@ -225,10 +231,10 @@ pub fn panes(view: View, size: (u16, u16), split: impl Fn(SplitId) -> u16) -> Ve
     }
 }
 
-/// The overview's project pane (its seven lines, header and border, at
+/// The overview's project pane (its eight lines, header and border, at
 /// most half the body) and what is left below it for the runs and findings.
 fn overview_top(body: Area) -> (Area, Area) {
-    let height = (body.height / 2).clamp(MIN_PANE.min(body.height), 10);
+    let height = (body.height / 2).clamp(MIN_PANE.min(body.height), 11);
     (
         Area { height, ..body },
         Area {
@@ -288,6 +294,8 @@ pub fn has_header(pane: Pane) -> bool {
             | Pane::Tasks
             | Pane::TaskAttempts
             | Pane::Next
+            | Pane::Capabilities
+            | Pane::Evidence
     )
 }
 
@@ -334,6 +342,7 @@ pub fn splitter(view: View, size: (u16, u16), split: impl Fn(SplitId) -> u16) ->
         | View::Models
         | View::Jobs
         | View::Tasks
+        | View::Capabilities
         | View::Datasets => {
             // The overview's border divides what its project pane leaves.
             let (bottom, layout) = match view {
@@ -349,6 +358,7 @@ pub fn splitter(view: View, size: (u16, u16), split: impl Fn(SplitId) -> u16) ->
                     View::Models => SplitId::Models,
                     View::Datasets => SplitId::Datasets,
                     View::Tasks => SplitId::Tasks,
+                    View::Capabilities => SplitId::Capabilities,
                     _ => SplitId::Jobs,
                 },
                 axis: Axis::Vertical,

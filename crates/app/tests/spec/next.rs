@@ -30,6 +30,7 @@ fn empty_project() -> Model {
     Model {
         runs: Slot::Ready(Vec::new()),
         overview: Slot::Ready(Overview::default()),
+        capabilities: Slot::Ready(Vec::new()),
         inventory: Slot::Ready(Inventory {
             awaiting_review: Reading::Measured(0),
             ..Inventory::default()
@@ -70,6 +71,7 @@ fn an_empty_project_opens_on_what_can_be_done_next() {
     assert_eq!(
         rows,
         [
+            "capabilities",
             "tasks",
             "review",
             "configuration",
@@ -81,7 +83,7 @@ fn an_empty_project_opens_on_what_can_be_done_next() {
         .map(RowId::Next)
     );
     let shown = splinter_app::project::next::rows(&s.state, &s.model);
-    assert!(shown[0].state.contains("no task yet"), "{shown:?}");
+    assert!(shown[1].state.contains("no task yet"), "{shown:?}");
     let import = shown.iter().find(|r| r.id == "import-tasks").unwrap();
     assert!(import.disabled.is_some(), "{import:?}");
 
@@ -135,10 +137,10 @@ fn the_overview_leads_to_the_tasks_and_a_read_only_session_takes_no_next_step() 
     s.keys(&[Key::ch('0')]);
     let shown = splinter_app::project::next::rows(&s.state, &s.model);
     assert!(
-        shown[0].state.contains("3 tasks in 1 collection"),
+        shown[1].state.contains("3 tasks in 1 collection"),
         "{shown:?}"
     );
-    assert!(shown[1].state.contains("3 trajectories"), "{shown:?}");
+    assert!(shown[2].state.contains("3 trajectories"), "{shown:?}");
     let create = shown.iter().find(|r| r.id == "create-task").unwrap();
     assert!(
         create

@@ -16,6 +16,7 @@
 //! implementing the same trait.
 
 mod arms;
+mod capabilities;
 mod datasets;
 mod events;
 mod inventory;
@@ -54,9 +55,9 @@ use splinter_sdk::store::factory::runstate::EVENTS_FILE;
 use splinter_sdk::vocabulary::factory::product::TrialResult;
 
 use crate::model::{
-    DatasetSummary, EventRow, Inventory, JobRow, Observation, Overview, ReadSource, RecordPage,
-    RecordsAt, RunId, RunProgress, RunStatus, RunSummary, RunningStage, Stage, StageCounts,
-    StageProgress, StageState, Step, TrainingCurves, TrialKey, TrialRecords, TrialRow,
+    CapabilityRow, DatasetSummary, EventRow, Inventory, JobRow, Observation, Overview, ReadSource,
+    RecordPage, RecordsAt, RunId, RunProgress, RunStatus, RunSummary, RunningStage, Stage,
+    StageCounts, StageProgress, StageState, Step, TrainingCurves, TrialKey, TrialRecords, TrialRow,
 };
 use crate::sanitize::clean_line;
 use crate::value::Reading;
@@ -152,6 +153,12 @@ pub trait ProjectSource: Send + Sync {
     /// # Errors
     /// The project cannot be listed.
     fn inventory(&self) -> Result<Inventory, String>;
+    /// The project's capabilities, each judged by the project's evaluations.
+    ///
+    /// # Errors
+    /// No machine configuration is at hand to judge them, or the project
+    /// cannot be read.
+    fn capabilities(&self) -> Result<Vec<CapabilityRow>, String>;
 }
 
 /// The run directories of a project.
@@ -660,6 +667,13 @@ impl ProjectSource for RunDirectories {
 
     fn inventory(&self) -> Result<Inventory, String> {
         inventory::inventory(self)
+    }
+
+    fn capabilities(&self) -> Result<Vec<CapabilityRow>, String> {
+        match &self.services {
+            Some(services) => services.capabilities(self.seed),
+            None => Err("no machine configuration is at hand to judge the capabilities".into()),
+        }
     }
 
     fn jobs(&self) -> Result<Vec<JobRow>, String> {

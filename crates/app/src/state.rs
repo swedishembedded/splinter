@@ -183,8 +183,8 @@ pub enum Subject {
     Trial(TrialKey),
     /// A training stage of a run.
     Training(RunId, String),
-    /// A task of the project, by its row.
-    Task(RowId),
+    /// An object a detail pane follows (a task, a capability), by its row.
+    Object(RowId),
     /// Nothing chosen yet.
     Nothing,
 }
@@ -297,13 +297,12 @@ impl State {
             | Pane::Jobs
             | Pane::Job
             | Pane::Tasks
+            | Pane::Capabilities
             | Pane::Next => Subject::Project,
-            // The selected task's: each keeps its own selection and scroll.
-            Pane::TaskAttempts => self
-                .panes
-                .get(&(Pane::Tasks, Subject::Project))
-                .and_then(|p| p.selected.clone())
-                .map_or(Subject::Nothing, Subject::Task),
+            // The selected task's or capability's: each keeps its own
+            // selection and scroll.
+            Pane::TaskAttempts => self.object(Pane::Tasks),
+            Pane::Evidence => self.object(Pane::Capabilities),
             Pane::Evaluations
             | Pane::Evaluation
             | Pane::Models
@@ -326,6 +325,14 @@ impl State {
                 _ => Subject::Nothing,
             },
         }
+    }
+
+    /// The object selected in the project-wide table `pane`.
+    fn object(&self, pane: Pane) -> Subject {
+        self.panes
+            .get(&(pane, Subject::Project))
+            .and_then(|p| p.selected.clone())
+            .map_or(Subject::Nothing, Subject::Object)
     }
 
     /// The dataset selected in the datasets table of the run in focus.

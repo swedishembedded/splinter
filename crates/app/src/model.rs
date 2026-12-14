@@ -24,7 +24,8 @@ use crate::history::Tiered;
 use crate::value::{Reading, Slot};
 
 pub use authoring::{
-    CollectionRow, Inventory, TaskAttempt, TaskRow, ValidationMark, MAX_TASK_ATTEMPTS,
+    CapabilityEvidence, CapabilityRow, CollectionRow, EvidenceKind, Inventory, TaskAttempt,
+    TaskRow, ValidationMark, MAX_TASK_ATTEMPTS,
 };
 pub use datasets::{
     DatasetSummary, ExcludedTrial, RecordLink, RecordPage, RecordRow, RecordSplit, RecordsAt,
@@ -421,6 +422,8 @@ pub enum Subscription {
     /// The project's inventory: its tasks, their attempts across runs, the
     /// trajectories awaiting review.
     Inventory,
+    /// The project's capabilities, each judged by its evaluations.
+    Capabilities,
 }
 
 /// What a reader delivers.
@@ -463,6 +466,8 @@ pub enum Update {
     TrialRecords(TrialKey, Result<TrialRecords, String>),
     /// The project's inventory.
     Inventory(Result<Inventory, String>),
+    /// The project's capabilities.
+    Capabilities(Result<Vec<CapabilityRow>, String>),
 }
 
 /// Everything delivered, by what it was delivered for.
@@ -494,6 +499,8 @@ pub struct Model {
     pub trial_records: BTreeMap<TrialKey, Slot<TrialRecords>>,
     /// The project's inventory.
     pub inventory: Slot<Inventory>,
+    /// The project's capabilities.
+    pub capabilities: Slot<Vec<CapabilityRow>>,
 }
 
 impl Model {
@@ -563,12 +570,15 @@ impl Model {
             Update::Inventory(result) => {
                 self.inventory = std::mem::take(&mut self.inventory).after(result);
             }
+            Update::Capabilities(result) => {
+                self.capabilities = std::mem::take(&mut self.capabilities).after(result);
+            }
         }
     }
 
     /// Drops what no subscription in `kept` reads any more, so memory is
-    /// bounded by what is on screen. The run list, the overview, the jobs
-    /// and the inventory stay.
+    /// bounded by what is on screen. The run list, the overview, the jobs,
+    /// the inventory and the capabilities stay.
     pub fn retain(&mut self, kept: &BTreeSet<Subscription>) {
         self.stages
             .retain(|run, _| kept.contains(&Subscription::Stages(run.clone())));

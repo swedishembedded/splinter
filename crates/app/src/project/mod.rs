@@ -10,6 +10,7 @@
 //! and sort, by stable identity, and the columns that fit a width. The
 //! reducer navigates over the same rows the renderer draws.
 
+pub mod capabilities;
 pub mod cells;
 pub mod conversation;
 pub mod datasets;
@@ -504,6 +505,16 @@ pub fn row_ids(state: &State, model: &Model, pane: Pane) -> Vec<RowId> {
             .map_or_else(Vec::new, |i| tables::ids(&tasks::TASKS, &i.tasks, &ps)),
         Pane::TaskAttempts => tables::ids(&tasks::ATTEMPTS, tasks::attempts(state, model), &ps),
         Pane::Next => tables::ids(&next::NEXT, &next::rows(state, model), &ps),
+        Pane::Capabilities => tables::ids(
+            &capabilities::CAPABILITIES,
+            capabilities::capabilities(model),
+            &ps,
+        ),
+        Pane::Evidence => tables::ids(
+            &capabilities::EVIDENCE,
+            &capabilities::evidence(state, model),
+            &ps,
+        ),
     }
 }
 
@@ -528,6 +539,16 @@ pub fn row_text(model: &Model, state: &State, row: &RowId) -> String {
             tables::text_of(&tasks::ATTEMPTS, tasks::attempts(state, model), row)
         }
         RowId::Next(_) => tables::text_of(&next::NEXT, &next::rows(state, model), row),
+        RowId::Capability(_) => tables::text_of(
+            &capabilities::CAPABILITIES,
+            capabilities::capabilities(model),
+            row,
+        ),
+        RowId::Evidence(_) => tables::text_of(
+            &capabilities::EVIDENCE,
+            &capabilities::evidence(state, model),
+            row,
+        ),
         RowId::Task(..) => tasks::inventory(model).map_or_else(String::new, |i| {
             tables::text_of(&tasks::TASKS, &i.tasks, row)
         }),

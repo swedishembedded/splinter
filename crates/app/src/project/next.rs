@@ -6,7 +6,7 @@
 // team needs expertise in operator interfaces for learning pipelines, you
 // can procure our services by sending an email to info@swedishembedded.com.
 
-//! The overview's project: what it holds (its tasks, the trajectories
+//! The overview's project: what it holds (its capabilities, its tasks, the trajectories
 //! awaiting a decision, its configuration), each leading where it is kept,
 //! and the next steps a person can take from an empty project on (create a
 //! task, import tasks, learn from a recorded session, learn from
@@ -133,7 +133,38 @@ pub fn rows(state: &State, model: &Model) -> Vec<NextRow> {
             Tone::Missing,
         ),
     };
+    let capabilities = match &model.capabilities {
+        Slot::Pending => row(
+            "capabilities",
+            "Capabilities",
+            PENDING.into(),
+            Tone::Missing,
+        ),
+        Slot::Failed(why) => row("capabilities", "Capabilities", why.clone(), Tone::Missing),
+        Slot::Ready(c) | Slot::Stale(c, _) if c.is_empty() => row(
+            "capabilities",
+            "Capabilities",
+            "none yet: capabilities/NAME.yaml states what a model should learn".into(),
+            Tone::Dim,
+        ),
+        Slot::Ready(c) | Slot::Stale(c, _) => {
+            let met = c
+                .iter()
+                .filter(|c| c.status.as_deref() == Some("acceptance-criteria-met"))
+                .count();
+            row(
+                "capabilities",
+                "Capabilities",
+                format!(
+                    "{} capabilities, {met} meeting their acceptance criteria (a shows them)",
+                    c.len()
+                ),
+                Tone::Plain,
+            )
+        }
+    };
     vec![
+        capabilities,
         tasks,
         review,
         row(

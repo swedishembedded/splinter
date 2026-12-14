@@ -7,8 +7,9 @@
 // can procure our services by sending an email to info@swedishembedded.com.
 
 //! The project's inventory, independent of any one run: its task
-//! collections and their tasks, each task's attempts across every run, and
-//! the trajectories still awaiting a person's decision. Every value is as
+//! collections and their tasks, each task's attempts across every run, the
+//! trajectories still awaiting a person's decision, and its capabilities
+//! with where each stands and the evidence for it. Every value is as
 //! the SDK reported it; what nothing measured is absent.
 
 use std::collections::BTreeMap;
@@ -126,4 +127,68 @@ impl Inventory {
     pub fn attempts_of(&self, id: &str) -> &[TaskAttempt] {
         self.attempts.get(id).map_or(&[], Vec::as_slice)
     }
+}
+
+/// One capability of the project (`capabilities/NAME.yaml`) and where it
+/// stands, judged by the project's evaluations.
+#[derive(Clone, Debug, PartialEq)]
+pub struct CapabilityRow {
+    /// Its name.
+    pub name: String,
+    /// What a model should be able to do; absent when the file is refused.
+    pub description: Option<String>,
+    /// The collection files it is measured on.
+    pub evaluations: Vec<String>,
+    /// Where it stands (`not-measured`, `baseline-measured`,
+    /// `in-development`, `improvement-measured`, `acceptance-criteria-met`,
+    /// `regression-found`); absent when it could not be judged.
+    pub status: Option<String>,
+    /// Why, in words: the status's reason, or why the file is refused or
+    /// could not be judged.
+    pub why: String,
+    /// The evidence its status rests on.
+    pub evidence: Vec<CapabilityEvidence>,
+}
+
+/// What a piece of a capability's evidence is.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum EvidenceKind {
+    /// A candidate evaluated on it, and its verdict.
+    Candidate,
+    /// One evaluation of a candidate on it (or on a retention collection).
+    Evaluation,
+    /// A model measured on its evaluation collections by an attempt stage.
+    Baseline,
+    /// A candidate trained for it and not evaluated yet.
+    Training,
+    /// A run that could not be read.
+    Unread,
+}
+
+impl EvidenceKind {
+    /// Its name.
+    #[must_use]
+    pub fn as_str(self) -> &'static str {
+        match self {
+            EvidenceKind::Candidate => "candidate",
+            EvidenceKind::Evaluation => "evaluation",
+            EvidenceKind::Baseline => "baseline",
+            EvidenceKind::Training => "training",
+            EvidenceKind::Unread => "unread",
+        }
+    }
+}
+
+/// One piece of a capability's evidence, with the run and stage it is in.
+#[derive(Clone, Debug, PartialEq)]
+pub struct CapabilityEvidence {
+    /// What it is.
+    pub kind: EvidenceKind,
+    /// Its run, as the project names it; absent for a run that could not be
+    /// read.
+    pub run: Option<RunId>,
+    /// Its stage in the run.
+    pub stage: String,
+    /// What it shows, in words.
+    pub text: String,
 }

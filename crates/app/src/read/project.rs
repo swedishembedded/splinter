@@ -22,11 +22,11 @@ use splinter_sdk::query::{self, compute::Recorded};
 use splinter_sdk::store::jobs::JobRecord;
 use splinter_sdk::vocabulary::clock::parse_utc;
 use splinter_sdk::vocabulary::job::JobSpec;
-use splinter_sdk::{lineage, Splinter};
+use splinter_sdk::{capabilities, lineage, Splinter};
 
 use crate::model::{
-    Arm, EvaluationRow, Evidence, Finding, JobRow, ModelKind, ModelRow, Observation, RunId,
-    Severity, Share, Stage, TrainedLink, Verdict,
+    Arm, CapabilityRow, EvaluationRow, Evidence, Finding, JobRow, ModelKind, ModelRow, Observation,
+    RunId, Severity, Share, Stage, TrainedLink, Verdict,
 };
 use crate::sanitize::clean_line;
 
@@ -49,6 +49,13 @@ pub trait ProjectServices: Send + Sync {
     /// # Errors
     /// The release store cannot be read.
     fn releases(&self) -> Result<Vec<ModelRow>, String>;
+    /// The project's capabilities, each judged by the project's evaluations
+    /// (`splinter capability status`) with `seed` drawing their intervals;
+    /// one whose file is refused is listed with why.
+    ///
+    /// # Errors
+    /// The project file cannot be read.
+    fn capabilities(&self, seed: u64) -> Result<Vec<CapabilityRow>, String>;
 }
 
 /// The services of a [`Splinter`] handle, over the project in `project`.
@@ -86,6 +93,21 @@ impl ProjectServices for SdkServices {
                 // A record whose specification is not stored is still listed.
                 let spec = jobs.spec(&record.spec).ok().flatten();
                 (record, spec)
+            })
+            .collect())
+    }
+
+    fn capabilities(&self, seed: u64) -> Result<Vec<CapabilityRow>, String> {
+        let project = Project::load(&self.project).map_err(|e| clean_line(&e.to_string()))?;
+        let config = self.splinter.runtime().config();
+        Ok(capabilities::list(&self.project)
+            .iter()
+            .map(|listed| {
+                let judged = listed
+                    .capability
+                    .as_ref()
+                    .and_then(|_| capabilities::status(config, &project, &listed.name, seed).ok());
+                super::capabilities::row(&self.project, listed, judged.as_ref())
             })
             .collect())
     }

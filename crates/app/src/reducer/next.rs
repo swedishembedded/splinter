@@ -45,6 +45,7 @@ pub(super) fn open(state: &mut State, model: &Model, now: Instant, effects: &mut
     let workflow = |name: &str| format!("{}{name}", stdlib::PREFIX);
     match row.id {
         "tasks" | "review" => commands::run(state, model, Cmd::View(View::Tasks), now, effects),
+        "capabilities" => commands::run(state, model, Cmd::View(View::Capabilities), now, effects),
         "configuration" => super::document::open(state, DocumentKind::ProjectConfig, effects),
         "create-task" => super::tasks::new_task(state, now, effects),
         "learn-sessions" => start(state, model, workflow(SESSIONS_WORKFLOW), now, effects),

@@ -12,6 +12,10 @@ What is versioned: the `splinter` command line and its machine configuration fil
 
 ## [Unreleased]
 
+### Added (the workbench's Capabilities view)
+- `a` (or `:capabilities`) shows each capability with where it stands and why, judged by the project's evaluations as `splinter capability status` judges it; the selected one's evidence (candidates and their evaluations, baselines, candidates not evaluated yet) is listed below, each opening the stage it is in. The overview counts the capabilities.
+- The header names the views not shown by their keys alone when the terminal is too narrow for every title and for where the person is.
+
 ### Added (tasks run from the workbench)
 - `R` (or Run on a task) runs the marked tasks, else the selected one, from a form over the run's request beside its YAML (agent, model, environment, attempts, seed, directory): each edit is planned and the plan and generated recipe shown, and once valid the run starts as a detached job, as `splinter tasks run --detach` starts it, and the workbench goes to it.
 

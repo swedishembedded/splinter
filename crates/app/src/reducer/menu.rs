@@ -138,6 +138,9 @@ fn build(state: &State, model: &Model) -> Option<Menu> {
         }
         (Pane::Tasks, RowId::Task(..)) => super::tasks::menu(state, model),
         (Pane::Next, RowId::Next(_)) => super::next::menu(state, model),
+        (Pane::Capabilities, RowId::Capability(_)) | (Pane::Evidence, RowId::Evidence(_)) => {
+            super::capabilities::menu(state, model)
+        }
         (Pane::TaskAttempts, RowId::Trial(key)) => Some(Menu {
             title: format!("attempt {} of {}", key.label(), key.run.0),
             items: vec![item("Open its conversation", MenuAction::Open)],

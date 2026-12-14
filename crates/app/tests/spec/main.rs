@@ -14,6 +14,7 @@
 
 mod acceptance;
 mod campaign;
+mod capabilities;
 mod compare;
 mod configuration;
 mod control;

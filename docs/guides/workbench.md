@@ -46,6 +46,7 @@ listed disabled, with why and the command that performs it.
 | Key | View | What it shows |
 |---|---|---|
 | `0` | Overview | the project and what can be done next: its tasks, the trajectories awaiting review and its configuration, each opening where it is kept, then the next steps (create a task, import tasks, learn from a recorded session, learn from documents), each taken by `Enter` or saying why it cannot be; below, each run's verdict as `splinter project status` gives it (complete, running, resumable, changed, cancelled, attention) with why, its committed stages and how far its running stages got; below, the findings of every run, problems first |
+| `a` | Capabilities | the project's capabilities (`capabilities/NAME.yaml`): where each stands (not measured, baseline measured, in development, improvement measured, acceptance criteria met, regression found), judged by the project's evaluations as `splinter capability status` judges it, and why; below, the selected one's evidence (each candidate with its verdict, each of its evaluations, each baseline measurement, each candidate not evaluated yet), each opening the stage it is in |
 | `t` | Tasks | the project's tasks independently of runs: each collection's tasks with family, split, revision (the digest of its content), its last validation, and its attempts and passes across every run; below, the selected task's attempts, run by run, each opening its conversation |
 | `1` | Runs | the runs, and the selected run's stages: done, running, failed or waiting, and whether each was computed, reused, forked from another run (named) or halted; a stage marked `*` holds trials |
 | `2` | Trials | the attempt stage's trials: task, slot, status, passed, reward, time, tokens, model, start; the selected trial's summary below |
@@ -56,6 +57,10 @@ listed disabled, with why and the command that performs it.
 | `7` | Models | the run's candidates (the step selected, the steps run, the passes over the data, the validation loss beside the base's) and releases (what was promoted and why), then the state root's stored releases (`stored`: when, from which candidate, under which aliases); below, the chain each came from: the training, the dataset and the attempt stages it drew records from, or for a stored release the lineage `splinter release list --lineage` walks |
 | `8` | Jobs | the state root's jobs (`splinter jobs list`): state, attempts, launcher, last change and command; below, the selected job's launch, exit and what happened |
 | `9` | Datasets | the run's datasets (objective, records, excluded); below, the selected one's filtering waterfall, each exclusion reason unfolding into the trials it excluded, and its records by page with the task, pass and supervised messages each came from |
+
+The header names every view; when the terminal is too narrow for every
+title and for where the person is, the views not shown are named by their
+keys alone, each still a tab a click shows.
 
 `Enter` opens the selection (a run's stages, a stage's trials, a trial's
 conversation), `Ctrl+o` or `Esc` goes back (`Esc` first closes an overlay or
@@ -75,7 +80,7 @@ fails when a view changes.
 
 <!-- screen: runs -->
 ```text
- splinter │ 0 Overview │ t Tasks │ 1 Runs │ 2 Trials │ 3 Conversation │ 4 Events │ 5 Training
+ splinter │ 0 │ a │ t │ 1 Runs │ 2 │ 3 │ 4 │ 5 │ 6 │ 7 │ 8 │ 9       run runs/fork-r16 (from files)
 ┌ Runs (4) ─────────────────────────────────┐┌ Stages of runs/fork-r16 ────────────────────────────┐
 │run               state      stages  failed││  tasks                    done     forked from runs~│
 │runs/fork-r16     finished   10/10   0     ││  local *                  done     forked from runs~│
@@ -109,7 +114,7 @@ fails when a view changes.
 
 <!-- screen: tasks -->
 ```text
- splinter │ 0 Overview │ t Tasks │ 1 Runs │ 2 Trials │ 3 Conversation │ 4 Events │ 5 Training
+ splinter │ 0 │ a │ t Tasks │ 1 │ 2 │ 3 │ 4 │ 5 │ 6 │ 7 │ 8 │ 9      run runs/fork-r16 (from files)
 ┌ Tasks (5) ───────────────────────────────────────────────────────────────────────────────────────┐
 │task                                 family     split  collection revision     valid tries  passed│
 │eval/001-held                        editing    eval   vim        146edc9ccc0a none  16     10    │
@@ -143,7 +148,7 @@ fails when a view changes.
 
 <!-- screen: models -->
 ```text
- splinter │ 0 Overview │ t Tasks │ 1 Runs │ 2 Trials │ 3 Conversation │ 4 Events │ 5 Training
+ splinter │ 0 │ a │ t │ 1 │ 2 │ 3 │ 4 │ 5 │ 6 │ 7 Models │ 8 │ 9          run runs/vim (from files)
 ┌ Candidates and releases of runs/vim (2) ─────────────────────────────────────────────────────────┐
 │gen kind      stage            summary                                                            │
 │1   candidate lora-r8          step 30 selected, 40 of 40 steps, 6.00 epochs at the selected step~│
@@ -177,7 +182,7 @@ fails when a view changes.
 
 <!-- screen: datasets -->
 ```text
- splinter │ 0 Overview │ t Tasks │ 1 Runs │ 2 Trials │ 3 Conversation │ 4 Events │ 5 Training
+ splinter │ 0 │ a │ t │ 1 │ 2 │ 3 │ 4 │ 5 │ 6 │ 7 │ 8 │ 9 Datasets        run runs/vim (from files)
 ┌ Datasets of runs/vim (1) ────────────────────────────────────────────────────────────────────────┐
 │dataset                                   objective  train   valid   excluded target              │
 │sft                                       sft        5       0       6        brain:Qwen/Qwen3-4B │
@@ -364,6 +369,17 @@ rather than partial. `c` marks a task (a second `c` unmarks it). Play in Sven
 (`m` on a task) plays the task where a run's interactive stage holds it, as
 Play on a trial does, and says why it cannot otherwise.
 
+## Capabilities
+
+`a` shows the project's capabilities, each judged as `splinter capability
+status` judges it: from the evaluations and attempts of the project's runs,
+never from a training loss. A capability whose file is refused says why.
+`Enter` on a capability lists its evidence below it; `Enter` on an
+evaluation shows it among its run's evaluations, on a candidate (or one not
+evaluated yet) its training curves, and on a baseline measurement its
+trials. The overview counts the capabilities and those meeting their
+acceptance criteria.
+
 ## Training curves
 
 `Enter` on a training stage of the stage tree, or `5`, shows its curves; `5`
@@ -420,7 +436,7 @@ moved since. `--no-mouse` leaves the mouse to the terminal.
 ## Commands
 
 `:` takes a command: `:sort reward desc`, `:filter passed:yes`, `:search
-vim`, `:new` (the new-run form), `:task` (the new-task form), `:config` (the project's configuration), a view's name (`:tasks`, `:runs`, `:trials`, `:conversation`, `:events`,
+vim`, `:new` (the new-run form), `:task` (the new-task form), `:config` (the project's configuration), a view's name (`:capabilities`, `:tasks`, `:runs`, `:trials`, `:conversation`, `:events`,
 `:training`, `:overview`, `:evaluations`, `:models`, `:jobs`, `:datasets`), `:back`,
 `:forward`, `:raw`, `:axis`, `:help`, `:q`.
 

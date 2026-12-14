@@ -324,3 +324,56 @@ fn an_empty_project_opens_on_its_overview_and_what_can_be_done_next() {
         assert_eq!(s.hits.splitters().count(), 1);
     }
 }
+
+#[test]
+fn the_capabilities_view_shows_each_status_and_the_selected_ones_evidence() {
+    use splinter_app::model::{CapabilityEvidence, CapabilityRow, EvidenceKind, RunId};
+    for (width, height) in [(60, 20), (100, 30), (180, 45)] {
+        let model = Model {
+            runs: Slot::Ready(Vec::new()),
+            capabilities: Slot::Ready(vec![CapabilityRow {
+                name: "greet".into(),
+                description: Some("Greet as asked.".into()),
+                evaluations: vec!["collections/held.yaml".into()],
+                status: Some("improvement-measured".into()),
+                why: "lora improved on its evaluation collections".into(),
+                evidence: vec![CapabilityEvidence {
+                    kind: EvidenceKind::Evaluation,
+                    run: Some(RunId("runs/vim".into())),
+                    stage: "eval-lora".into(),
+                    text: "evaluation on 4 tasks: improved, 75% against 25%".into(),
+                }],
+            }]),
+            ..Model::default()
+        };
+        let mut s = Screen::new(model, width, height);
+        s.event(Event::Key(Key::ch('a')));
+        assert_eq!(s.state.view(), View::Capabilities);
+        let text = s.text();
+        for shown in [
+            "Capabilities (1)",
+            "greet",
+            "improvement-measured",
+            "Evidence for greet",
+            "evaluation",
+        ] {
+            assert!(text.contains(shown), "{width}x{height}: {shown}\n{text}");
+        }
+        let (x, y) = s.find("improvement-measured").unwrap();
+        assert_eq!(
+            s.hits.at(x, y),
+            Some(&Hit::Row {
+                pane: Pane::Capabilities,
+                row: RowId::Capability("greet".into()),
+            })
+        );
+        let (x, y) = s.find("runs/vim").unwrap();
+        assert_eq!(
+            s.hits.at(x, y),
+            Some(&Hit::Row {
+                pane: Pane::Evidence,
+                row: RowId::Evidence(0),
+            })
+        );
+    }
+}

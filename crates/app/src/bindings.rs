@@ -161,6 +161,12 @@ pub const BINDINGS: &[Binding] = &[
         "Overview: what each run needs, and the findings",
     ),
     b(
+        &[Key::ch('a')],
+        Cmd::View(View::Capabilities),
+        "Views",
+        "Capabilities of the project: where each stands, and the evidence",
+    ),
+    b(
         &[Key::ch('t')],
         Cmd::View(View::Tasks),
         "Views",

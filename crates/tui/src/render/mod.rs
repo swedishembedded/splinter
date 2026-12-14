@@ -11,6 +11,7 @@
 //! the rows in its viewport, from the same projections the reducer pages
 //! over.
 
+mod capabilities;
 mod dialogs;
 mod document;
 mod overlay;
@@ -76,6 +77,10 @@ pub fn render(frame: &mut Frame<'_>, state: &State, model: &Model, hits: &mut Hi
             Pane::Tasks => tasks::tasks(frame, state, model, area, focused, hits),
             Pane::TaskAttempts => tasks::attempts(frame, state, model, area, focused, hits),
             Pane::Next => tasks::next(frame, state, model, area, focused, hits),
+            Pane::Capabilities => {
+                capabilities::capabilities(frame, state, model, area, focused, hits);
+            }
+            Pane::Evidence => capabilities::evidence(frame, state, model, area, focused, hits),
         }
     }
     if let Some(splitter) = geometry::splitter(state.view(), size, split) {
@@ -142,10 +147,27 @@ fn header(
     hits: &mut HitMap,
 ) {
     let area = geometry::header(size);
+    let place = place(state, model);
+    // Every tab by key and title when they leave room for where the person
+    // is; otherwise every tab but the current one by its key alone.
+    let label = |view: View, full: bool| {
+        if full || view == state.view() {
+            format!(" {} {} ", view.key(), view.title())
+        } else {
+            format!(" {} ", view.key())
+        }
+    };
+    let needed: usize = " splinter ".width()
+        + View::ALL
+            .iter()
+            .map(|v| label(*v, true).width() + 1)
+            .sum::<usize>()
+        + place.as_ref().map_or(0, |p| p.width() + 3);
+    let full = needed <= usize::from(area.width);
     let mut spans = vec![Span::styled(" splinter ", theme::header())];
     let mut x = " splinter ".width() as u16;
     for view in &View::ALL {
-        let label = format!(" {} {} ", view.key(), view.title());
+        let label = label(*view, full);
         let width = label.width() as u16;
         if x + width + 1 > area.width {
             break;
@@ -164,6 +186,22 @@ fn header(
         spans.push(Span::styled(label, theme::tab(state.view() == *view)));
         x += width;
     }
+    let room = usize::from(area.width.saturating_sub(x + 2));
+    if let Some(place) = place.filter(|_| room > 8) {
+        let text = fit(&place, room);
+        let gap = room.saturating_sub(text.width());
+        spans.push(Span::raw(" ".repeat(gap + 1)));
+        spans.push(Span::styled(
+            text,
+            theme::tone(splinter_app::project::cells::Tone::Dim),
+        ));
+    }
+    frame.render_widget(Paragraph::new(Line::from(spans)), rect(area));
+}
+
+/// Where the person is, for the header: the run in focus (and where it is
+/// read from), the stage, the trial, the training stage.
+fn place(state: &State, model: &Model) -> Option<String> {
     let loc = &state.location;
     let mut place = Vec::new();
     if let Some(run) = &loc.run {
@@ -188,17 +226,7 @@ fn header(
     if let (View::Training, Some(stage)) = (loc.view, &loc.training) {
         place.push(format!("stage {stage}"));
     }
-    let room = usize::from(area.width.saturating_sub(x + 2));
-    if room > 8 && !place.is_empty() {
-        let text = fit(&place.join(" > "), room);
-        let gap = room.saturating_sub(text.width());
-        spans.push(Span::raw(" ".repeat(gap + 1)));
-        spans.push(Span::styled(
-            text,
-            theme::tone(splinter_app::project::cells::Tone::Dim),
-        ));
-    }
-    frame.render_widget(Paragraph::new(Line::from(spans)), rect(area));
+    (!place.is_empty()).then(|| place.join(" > "))
 }
 
 fn status(frame: &mut Frame<'_>, state: &State, size: (u16, u16)) {

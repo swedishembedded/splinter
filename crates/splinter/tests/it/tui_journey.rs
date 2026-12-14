@@ -250,8 +250,9 @@ fn the_mouse_opens_what_it_clicks_and_ctrl_z_hands_the_terminal_back() {
     s.click(stage);
     s.wait_for("Trials of local", Duration::from_secs(10));
     // A click on a tab.
-    let tab = s.cell_of("4 Events");
-    s.click(tab);
+    // The header names the views not shown by their keys alone.
+    let (column, row) = s.cell_of("\u{2502} 4 \u{2502}");
+    s.click((column + 2, row));
     s.wait_for("Events of runs/vim", Duration::from_secs(10));
 
     // Ctrl+Z gives the terminal back, stops, and takes the terminal again

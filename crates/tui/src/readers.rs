@@ -143,7 +143,10 @@ fn pause(stop: &AtomicBool, for_: Duration) -> bool {
 /// How often `sub` is read again.
 fn refresh(sub: &Subscription) -> Duration {
     match sub {
-        Subscription::Overview | Subscription::Jobs | Subscription::Inventory => PROJECT_REFRESH,
+        Subscription::Overview
+        | Subscription::Jobs
+        | Subscription::Inventory
+        | Subscription::Capabilities => PROJECT_REFRESH,
         _ => REFRESH,
     }
 }
@@ -205,6 +208,7 @@ fn read(
                 Update::TrialRecords(key.clone(), source.trial_records(key))
             }
             Subscription::Inventory => Update::Inventory(source.inventory()),
+            Subscription::Capabilities => Update::Capabilities(source.capabilities()),
             Subscription::Conversation(_) => return,
         };
         if last.as_ref() != Some(&update) {

@@ -157,7 +157,7 @@ fn arm() -> Arm {
     }
 }
 
-fn observed() -> Observation {
+pub(crate) fn observed() -> Observation {
     Observation {
         // seed: a value the fixture carries; nothing here draws from it.
         seed: 1,
