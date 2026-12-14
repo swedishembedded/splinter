@@ -76,6 +76,36 @@ first, with the candidate it promoted and what that candidate's evaluations on t
 each evaluation); a release that promoted nothing, or whose candidate no evaluation measured on the capability, says
 so and has no verdict. `--seed N` is the seed of the evaluations' bootstrap intervals (drawn and printed when not given).
 
+Each evaluated candidate is judged against every requirement its capability states, each with the evaluation that
+decided it and the value it measured:
+
+| Requirement | Measured on | Met when |
+|---|---|---|
+| `acceptance.min_pass_rate` | every evaluation on its evaluation collections | the candidate's pass rate is at least the limit on each |
+| `acceptance.min_difference` | the same evaluations | the candidate's pass rate minus its baseline's is at least the limit on each |
+| `retention.max_drop` | every evaluation on its retention collections | the pass rate fell below the baseline's by no more than the limit on each |
+
+A requirement no evaluation measured is `unmeasured`, never met. Only evaluations count: a training stage's accuracy on
+what it trained on is never read, so it is never evidence of transfer. A requirement not met names the learning
+operation that answers it: `evaluate` (measure it), `teach` (curate more attempts at its task collections, build a new
+dataset revision and train again) or `retain` (add retention material, or train less far). `capability status` lists
+each requirement under its candidate; the workbench's Capabilities view lists them with the candidate's evidence, and
+opening one not met goes to the run's datasets, where the next revision is built and trained.
+
+A `promotion` stage that names the capability (`capability: NAME`) holds every candidate to the same requirements at
+the release, beside its purpose gates: a candidate failing an acceptance criterion or a retention limit, or with one
+unmeasured, is not promoted. The release records the judgement of every requirement under each candidate
+(`requirements` in `release.json`, a table in its report). A capability whose acceptance criteria no target
+evaluation of the recipe measures, or whose retention limit no retention evaluation measures, is refused when the
+recipe resolves.
+
+```yaml
+- id: release
+  uses: promotion
+  inputs: { evaluations: [$stages.eval.evaluation, $stages.eval-kept.evaluation] }
+  with: { promote: true, capability: sed }
+```
+
 ## Training warnings
 
 The warnings a training run reports about its curve (a large generalisation gap at the step

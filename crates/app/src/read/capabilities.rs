@@ -71,6 +71,23 @@ fn evidence(root: &Path, status: &CapabilityStatus) -> Vec<CapabilityEvidence> {
                     .unwrap_or_default()
             )),
         }));
+        found.extend(candidate.requirements.iter().map(|r| CapabilityEvidence {
+            kind: EvidenceKind::Requirement { met: r.met() },
+            run: Some(run.clone()),
+            stage: clean_line(&candidate.candidate),
+            text: clean_line(&format!(
+                "{} {}: {}{}",
+                r.requirement,
+                serde_json::to_value(r.state)
+                    .ok()
+                    .and_then(|v| v.as_str().map(str::to_owned))
+                    .unwrap_or_default(),
+                r.why,
+                r.next
+                    .map(|n| format!("; next: {}", n.describe()))
+                    .unwrap_or_default()
+            )),
+        }));
     }
     found.extend(status.baselines.iter().map(|b| CapabilityEvidence {
         kind: EvidenceKind::Baseline,

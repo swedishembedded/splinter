@@ -12,6 +12,7 @@ mod brain_trainer;
 mod calibration;
 mod cancellation;
 mod capabilities;
+mod capability_acceptance;
 mod catalogue;
 mod champion_release;
 mod closed_book;

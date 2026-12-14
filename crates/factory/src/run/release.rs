@@ -44,6 +44,7 @@ use splinter_store::factory::products::Staging;
 use super::eval::result_of;
 use super::training::candidate_of;
 use super::{io, stage_error, write_json, Factory, RunError};
+use crate::capability::RequirementEvidence;
 use crate::champion::{Champion, ChampionRecord, TrainedFrom, ADAPTER_FILE, RELEASE_SCHEMA};
 use crate::ops::{EvaluationParams, PromotionParams, Purpose};
 use crate::plan::PlannedStage;
@@ -58,6 +59,7 @@ mod divergence;
 mod plan;
 mod reasons;
 mod report;
+mod requirements;
 #[cfg(test)]
 mod tests;
 
@@ -111,6 +113,14 @@ pub(crate) fn produce(
             .to_owned();
         evaluated.push((purpose_of(factory, key)?, result));
     }
+    // The capability's requirements, judged on each candidate's evaluations.
+    let capability = requirements::capability_of(factory, stage, &params)?;
+    let staged: Vec<(String, Purpose, _)> = stage
+        .sources("evaluations")
+        .into_iter()
+        .zip(&evaluated)
+        .map(|(key, (purpose, result))| (key.to_owned(), *purpose, result.clone()))
+        .collect();
     // Each candidate's gates, by purpose, with why: the weakest evaluation decides.
     let mut gates: std::collections::BTreeMap<
         String,
@@ -142,9 +152,13 @@ pub(crate) fn produce(
             .as_ref()
             .map(|p| divergence(&lineage, p, params.divergence_window));
         let diverging = matches!(alarm, Some(Signal::Diverging(_)));
+        let judged = capability
+            .as_ref()
+            .map(|c| requirements::judged(c, &name, &staged));
         let eligible = held.values().all(|(g, _)| g.met())
             && params.required().iter().all(|p| held.contains_key(p))
-            && !diverging;
+            && !diverging
+            && judged.iter().flatten().all(RequirementEvidence::met);
         if eligible && *purpose == Purpose::Target {
             let gain = difference.unwrap_or(0.0);
             if best.as_ref().is_none_or(|(b, _)| gain > *b) {
@@ -174,6 +188,7 @@ pub(crate) fn produce(
             "difference": difference, "gates": shown, "gate_reasons": why, "eligible": eligible,
             "divergence": alarm.as_ref().map(signal_name), "point": point,
             "served_as": candidate.served_as, "artifacts": candidate.artifacts,
+            "capability": params.capability, "requirements": judged,
         }));
     }
     let promoted = if promote {
@@ -441,6 +456,14 @@ fn gates_of(
         }
         parameters["divergence_window"] = json!(params.divergence_window);
         parameters["purposes"] = json!(purposes);
+    }
+    let params: PromotionParams = stage.params().map_err(|e| stage_error(&stage.key, e))?;
+    if let Some(capability) = requirements::capability_of(factory, stage, &params)? {
+        parameters["capability"] = json!({
+            "name": capability.name,
+            "acceptance": capability.file.acceptance,
+            "retention": capability.file.retention,
+        });
     }
     Ok(parameters)
 }

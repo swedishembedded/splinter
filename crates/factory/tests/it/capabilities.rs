@@ -9,18 +9,19 @@
 
 use std::path::Path;
 
-use splinter_factory::capability::{self, Status};
+use splinter_factory::capability;
+use splinter_factory::capability_status::{self, Status};
 use splinter_factory::task_run::{AgentChoice, TaskRun};
 
 use crate::fakes::Outcome;
 use crate::template_runs::{run_text, written, Fakes};
 
-fn write(path: &Path, text: &str) {
+pub(crate) fn write(path: &Path, text: &str) {
     std::fs::create_dir_all(path.parent().unwrap()).unwrap();
     std::fs::write(path, text).unwrap();
 }
 
-const CAPABILITY: &str = "schema: splinter.capability/v1
+pub(crate) const CAPABILITY: &str = "schema: splinter.capability/v1
 description: Greet as asked.
 tasks: [collections/train.yaml]
 objectives: [sft]
@@ -31,7 +32,7 @@ acceptance: { min_pass_rate: 0.9 }
 /// The agent-sft template, its task collection divided into the
 /// capability's training, evaluation and retention collections, with a
 /// retention task of its own.
-fn project() -> tempfile::TempDir {
+pub(crate) fn project() -> tempfile::TempDir {
     let dir = written("agent-sft");
     let root = dir.path();
     for (name, include) in [("train", "train"), ("held", "eval"), ("kept", "retention")] {
@@ -56,7 +57,7 @@ fn project() -> tempfile::TempDir {
     dir
 }
 
-fn status_of(root: &Path) -> capability::CapabilityStatus {
+fn status_of(root: &Path) -> capability_status::CapabilityStatus {
     let greeting = capability::load(root, "greeting").unwrap();
     let mut runs: Vec<_> = std::fs::read_dir(root.join("runs"))
         .map(|entries| entries.flatten().map(|e| e.path()).collect())
@@ -64,7 +65,7 @@ fn status_of(root: &Path) -> capability::CapabilityStatus {
     runs.sort();
     // seed: the bootstrap intervals' seed; the verdicts read no interval
     // that a seed could move across zero here.
-    capability::status(root, &greeting, &runs, "test-host", 3)
+    capability_status::status(root, &greeting, &runs, "test-host", 3)
 }
 
 /// The agent-sft recipe with the candidate also evaluated on the retention

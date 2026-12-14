@@ -398,6 +398,16 @@ impl Report for Statuses {
                         rate(e.difference)
                     ));
                 }
+                for r in &c.requirements {
+                    let state = serde_json::to_value(r.state)
+                        .ok()
+                        .and_then(|v| v.as_str().map(str::to_owned))
+                        .unwrap_or_default();
+                    out.push_str(&format!("    {} {state}: {}\n", r.requirement, r.why));
+                    if let Some(next) = r.next {
+                        out.push_str(&format!("      next: {}\n", next.describe()));
+                    }
+                }
             }
             for t in &s.in_development {
                 out.push_str(&format!(

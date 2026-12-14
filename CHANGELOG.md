@@ -12,6 +12,10 @@ What is versioned: the `splinter` command line and its machine configuration fil
 
 ## [Unreleased]
 
+### Added (capability acceptance in the promotion gate)
+- A `promotion` stage that names a project capability (`capability: NAME`) holds every candidate to its acceptance criteria and retention limits beside the purpose gates; a candidate failing one, or with one unmeasured, is not promoted, and `release.json` records each requirement with the evaluation and value that decided it (`requirements`), a table in the run's report. A capability whose limits no evaluation of the recipe measures is refused when it resolves.
+- `splinter capability status` judges each evaluated candidate against every requirement (`acceptance.min_pass_rate`, `acceptance.min_difference`, `retention.max_drop`: met, failed or unmeasured, never met without an evaluation) and names the learning operation that answers one not met (`evaluate`, `teach`, `retain`); the workbench's Capabilities view lists them, and opening one not met goes to the run's datasets. `splinter_sdk::capabilities::RequirementEvidence` is the API.
+
 ### Added (live attempts)
 - An attempt in which sven works on its own serves its session on a control socket the host reaches (`--control-socket`); the execution worker records the session's durable id, its socket, the slot, start and identities in the trial's `agent/live.json` before the agent starts, and the attempt's report and graded trial carry it as `live` with the number of interventions its trajectory records. An attempt that cannot serve one (another agent, a harness, a played session, a sven without `sven attach`, `live: false`, a socket the host cannot reach) says why. `attempt.collect` takes `live` (on by default); an evaluation's arms never serve one.
 - A person's correction is an intervention in the trajectory: `query trial` shows `intervention` on its step and `after_intervention` on every later one, and the trial filter takes `interventions` (`interventions>0`).

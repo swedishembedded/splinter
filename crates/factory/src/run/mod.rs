@@ -100,8 +100,7 @@ pub use directory::{
     fork, fork_from, lock_changes, report_of, verify, ForkOrigin, Forked, ForkedProduct, FORK_FILE,
 };
 
-/// The file a run's lock is kept in.
-pub const LOCK_FILE: &str = "recipe.lock.json";
+pub use crate::view::LOCK_FILE;
 /// The file a run's recipe is kept in.
 pub const RECIPE_FILE: &str = "recipe.yaml";
 /// The run's report for a person.
@@ -267,11 +266,7 @@ fn not_a_run_message(dir: &Path) -> String {
     }
 }
 
-/// Whether `dir` is a factory run directory.
-#[must_use]
-pub fn is_run(dir: &Path) -> bool {
-    dir.join(LOCK_FILE).is_file()
-}
+pub use crate::view::is_run;
 
 /// `Ok` when `dir` is a factory run; never creates anything in it.
 ///

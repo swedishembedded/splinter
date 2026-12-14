@@ -214,13 +214,19 @@ In order; each is usable on its own and ends in its acceptance.
   held out, transfer, retention, negative control, efficiency) with the
   final one sealed (the sealed machinery today is the protected plan's
   examiner, `query::sealed`; a project collection has no sealed form
-  yet, so dataset builds and saved views cannot refuse one); capability
-  acceptance with evidence per requirement, wired into the promotion
-  gate (`promotion` already refuses a candidate without the evaluations
-  its `requires` names: target, transfer, retention; a capability's
-  `acceptance` and `retention.max_drop` are judged in
-  `capability status` but are not gate checks yet). Acceptance: train a
-  candidate and measure its improvement on unseen tasks and its retention.
+  yet, so dataset builds and saved views cannot refuse one). Capability
+  acceptance is built: `splinter_factory::capability::acceptance::judge`
+  judges each requirement (`acceptance.min_pass_rate`,
+  `acceptance.min_difference`, `retention.max_drop`; met, failed or
+  unmeasured) on a candidate's evaluations with the next learning step,
+  used by `capability status` and by `promotion`'s `capability: NAME`
+  (a failed or unmeasured requirement is not promoted, each judgement
+  recorded in `release.json` and the report; limits no evaluation of the
+  recipe measures refused at resolve); the Capabilities view lists them
+  and opens the run's datasets from one not met. Verified with the
+  scripted worker and trainer (`splinter-factory/it/capability_acceptance`).
+  Acceptance: train a candidate and measure its improvement on unseen
+  tasks and its retention.
 - **IL-7 Release.** The Models view with parentage and decisions;
   standalone adapter export shown to serve on brain; merge and export
   through brain; publication to a Hugging Face model repository (private by

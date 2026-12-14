@@ -39,7 +39,10 @@ use std::path::{Path, PathBuf};
 use serde::Serialize;
 use splinter_model::stats::Interval;
 
-use super::Capability;
+use crate::capability::acceptance::{
+    self, Measured, RequirementEvidence, RequirementState, ON_EVALUATION,
+};
+use crate::capability::Capability;
 use crate::collection;
 use crate::ops::names;
 use crate::query::{self, Evaluation};
@@ -88,6 +91,19 @@ pub struct EvaluationEvidence {
     pub interval: Option<Interval>,
 }
 
+impl EvaluationEvidence {
+    /// What a requirement reads of it.
+    #[must_use]
+    pub fn measured(&self) -> Measured {
+        Measured {
+            stage: self.stage.clone(),
+            purpose: self.purpose,
+            candidate_pass_rate: self.candidate_pass_rate,
+            difference: self.difference,
+        }
+    }
+}
+
 /// A candidate evaluated on the capability, and what that shows.
 #[derive(Clone, Debug, PartialEq, Serialize)]
 pub struct CandidateEvidence {
@@ -104,6 +120,8 @@ pub struct CandidateEvidence {
     pub finished_at: Option<u64>,
     /// Its evaluations on the capability.
     pub evaluations: Vec<EvaluationEvidence>,
+    /// Each requirement of the capability, judged on those evaluations.
+    pub requirements: Vec<RequirementEvidence>,
 }
 
 /// A model measured on the capability's evaluation collections by an
@@ -222,7 +240,7 @@ pub fn status(
     let named: BTreeSet<(PathBuf, String)> = file
         .releases
         .iter()
-        .filter_map(|r| super::stage_reference(r))
+        .filter_map(|r| crate::capability::stage_reference(r))
         .map(|(run, stage)| (project.join(run), stage.to_owned()))
         .collect();
     for (run, _) in &named {
@@ -276,9 +294,9 @@ pub fn status(
                 .and_then(|stage| pins.get(stage).cloned())
                 .unwrap_or_else(|| evaluation.candidate_tasks.keys().cloned().collect());
             let purpose = if !ids.is_empty() && ids.is_subset(&evaluation_ids) {
-                "evaluation"
+                ON_EVALUATION
             } else if !ids.is_empty() && ids.is_subset(&retention_ids) {
-                "retention"
+                acceptance::ON_RETENTION
             } else {
                 continue;
             };
@@ -291,6 +309,7 @@ pub fn status(
                     why: String::new(),
                     finished_at: None,
                     evaluations: Vec::new(),
+                    requirements: Vec::new(),
                 });
             let at = finished.get(evaluation.stage.as_str()).copied().flatten();
             entry.finished_at = entry.finished_at.max(at);
@@ -327,7 +346,7 @@ pub fn status(
     let mut candidates: Vec<CandidateEvidence> = candidates
         .into_values()
         .map(|mut c| {
-            (c.verdict, c.why) = verdict(capability, &c.evaluations);
+            (c.verdict, c.why, c.requirements) = verdict(capability, &c.evaluations);
             c
         })
         .collect();
@@ -429,84 +448,71 @@ fn baseline(run: &Path, stage: &str, ids: &BTreeSet<String>) -> Option<BaselineE
     })
 }
 
-/// What a candidate's evaluations on the capability show.
-fn verdict(capability: &Capability, evaluations: &[EvaluationEvidence]) -> (Status, String) {
-    let file = &capability.file;
-    let max_drop = file.retention.as_ref().map_or(0.0, |r| r.max_drop);
+/// What a candidate's evaluations on the capability show, and each of its
+/// requirements judged.
+fn verdict(
+    capability: &Capability,
+    evaluations: &[EvaluationEvidence],
+) -> (Status, String, Vec<RequirementEvidence>) {
+    let measured: Vec<Measured> = evaluations
+        .iter()
+        .map(EvaluationEvidence::measured)
+        .collect();
+    let requirements = acceptance::judge(&capability.file, &measured);
     let below_zero = |e: &EvaluationEvidence| e.interval.as_ref().is_some_and(|i| i.high < 0.0);
     if let Some(e) = evaluations.iter().find(|e| below_zero(e)) {
-        return (
-            Status::RegressionFound,
-            format!(
-                "{}: the per-task difference lies wholly below zero",
-                e.stage
-            ),
+        let why = format!(
+            "{}: the per-task difference lies wholly below zero",
+            e.stage
         );
+        return (Status::RegressionFound, why, requirements);
     }
-    if let Some(e) = evaluations
-        .iter()
-        .find(|e| e.purpose == "retention" && e.difference.is_some_and(|d| d < -max_drop))
-    {
-        return (
-            Status::RegressionFound,
-            format!(
-                "{}: the pass rate on a retention collection fell by {:.3}, more than {max_drop}",
-                e.stage,
-                -e.difference.unwrap_or_default()
-            ),
-        );
-    }
-    let improved: Vec<&EvaluationEvidence> = evaluations
-        .iter()
-        .filter(|e| e.purpose == "evaluation" && e.decision.as_deref() == Some("improved"))
-        .collect();
-    if improved.is_empty() {
-        return (
-            Status::BaselineMeasured,
-            "evaluated on its collections, and not improved".into(),
-        );
-    }
-    let meets = |e: &&&EvaluationEvidence| {
-        let rate = file
-            .acceptance
-            .min_pass_rate
-            .is_none_or(|min| e.candidate_pass_rate.is_some_and(|r| r >= min));
-        let difference = file
-            .acceptance
-            .min_difference
-            .is_none_or(|min| e.difference.is_some_and(|d| d >= min));
-        rate && difference
+    let failed = |prefix: &str| {
+        requirements
+            .iter()
+            .find(|r| r.requirement.starts_with(prefix) && r.state == RequirementState::Failed)
     };
-    let Some(accepted) = improved.iter().find(meets) else {
-        return (
-            Status::ImprovementMeasured,
-            format!(
-                "{} improved, below the acceptance criteria",
-                improved[0].stage
-            ),
-        );
-    };
-    if file.retention.is_some() && !evaluations.iter().any(|e| e.purpose == "retention") {
-        return (
-            Status::ImprovementMeasured,
-            format!(
-                "{} meets the acceptance criteria; retention is not measured",
-                accepted.stage
-            ),
-        );
+    if let Some(lost) = failed("retention.") {
+        let why = lost.why.clone();
+        return (Status::RegressionFound, why, requirements);
     }
-    (
-        Status::AcceptanceCriteriaMet,
-        format!(
-            "{} improved and meets the acceptance criteria{}",
-            accepted.stage,
-            if file.retention.is_some() {
-                ", and retention holds"
-            } else {
-                ""
-            }
-        ),
-    )
+    let improved = evaluations
+        .iter()
+        .find(|e| e.purpose == ON_EVALUATION && e.decision.as_deref() == Some("improved"));
+    let Some(improved) = improved else {
+        let why = "evaluated on its collections, and not improved".to_owned();
+        return (Status::BaselineMeasured, why, requirements);
+    };
+    let short = requirements
+        .iter()
+        .find(|r| r.requirement.starts_with("acceptance.") && !r.met());
+    if let Some(short) = short {
+        let why = format!(
+            "{} improved, below the acceptance criteria: {} {}",
+            improved.stage, short.requirement, short.why
+        );
+        return (Status::ImprovementMeasured, why, requirements);
+    }
+    let retention = requirements
+        .iter()
+        .find(|r| r.requirement.starts_with("retention."));
+    if retention.is_some_and(|r| !r.met()) {
+        let why = format!(
+            "{} meets the acceptance criteria; retention is not measured",
+            improved.stage
+        );
+        return (Status::ImprovementMeasured, why, requirements);
+    }
+    let why = format!(
+        "{} improved and meets the acceptance criteria{}",
+        improved.stage,
+        if retention.is_some() {
+            ", and retention holds"
+        } else {
+            ""
+        }
+    );
+    (Status::AcceptanceCriteriaMet, why, requirements)
 }
 
 /// Where the capability stands from its newest candidate, a newer training

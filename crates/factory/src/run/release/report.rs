@@ -63,6 +63,22 @@ pub(super) fn report(release: &Value) -> String {
                 cell(reason)
             ));
         }
+        if let (Some(capability), Some(judged)) = (
+            candidate["capability"].as_str(),
+            candidate["requirements"].as_array(),
+        ) {
+            out.push_str(&format!(
+                "\nCapability {capability}:\n\n| requirement | state | reason |\n|---|---|---|\n"
+            ));
+            for requirement in judged {
+                out.push_str(&format!(
+                    "| {} | {} | {} |\n",
+                    cell(requirement["requirement"].as_str().unwrap_or_default()),
+                    cell(requirement["state"].as_str().unwrap_or_default()),
+                    cell(requirement["why"].as_str().unwrap_or_default())
+                ));
+            }
+        }
     }
     out
 }

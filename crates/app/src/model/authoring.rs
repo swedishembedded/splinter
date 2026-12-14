@@ -203,6 +203,12 @@ pub enum EvidenceKind {
     Release,
     /// A dataset it refers to.
     Dataset,
+    /// One of its requirements, judged on a candidate's evaluations; one
+    /// not met names the learning operation that answers it.
+    Requirement {
+        /// Whether the requirement holds.
+        met: bool,
+    },
     /// A run that could not be read.
     Unread,
 }
@@ -218,6 +224,7 @@ impl EvidenceKind {
             EvidenceKind::Training => "training",
             EvidenceKind::Release => "release",
             EvidenceKind::Dataset => "dataset",
+            EvidenceKind::Requirement { .. } => "requirement",
             EvidenceKind::Unread => "unread",
         }
     }

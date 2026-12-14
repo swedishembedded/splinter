@@ -17,12 +17,13 @@ use std::path::Path;
 
 use serde::Serialize;
 
-pub use splinter_factory::capability::status::{
-    BaselineEvidence, CandidateEvidence, EvaluationEvidence, ReleaseEvidence, TrainingEvidence,
-};
 pub use splinter_factory::capability::{
-    stage_reference, Acceptance, Capability, CapabilityError, CapabilityFile, CapabilityStatus,
-    Retention, Status, CAPABILITIES_DIR, CAPABILITY_SCHEMA,
+    stage_reference, Acceptance, Capability, CapabilityError, CapabilityFile, NextStep,
+    RequirementEvidence, RequirementState, Retention, CAPABILITIES_DIR, CAPABILITY_SCHEMA,
+};
+pub use splinter_factory::capability_status::{
+    BaselineEvidence, CandidateEvidence, CapabilityStatus, EvaluationEvidence, ReleaseEvidence,
+    Status, TrainingEvidence,
 };
 
 use crate::project::{discover, Project};
@@ -86,7 +87,7 @@ pub fn status(
     seed: u64,
 ) -> Result<CapabilityStatus, Error> {
     let capability = show(&project.dir, name)?;
-    Ok(splinter_factory::capability::status(
+    Ok(splinter_factory::capability_status::status(
         &project.dir,
         &capability,
         &discover(project),

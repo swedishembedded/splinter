@@ -11,7 +11,7 @@
 
 use crate::describe::Describing;
 use crate::graph::CompiledPlan;
-use crate::ops::PromotionParams;
+use crate::ops::{PromotionParams, Purpose};
 use crate::plan::PlannedStage;
 use crate::resolve::StageCheck;
 
@@ -24,6 +24,60 @@ pub(crate) fn check(c: &mut StageCheck<'_, '_>) {
     for text in promotion_problems(stage, &params, compiled) {
         c.problem(&text);
     }
+    let Some(name) = &params.capability else {
+        return;
+    };
+    // Read through the check so that the capability's file is pinned in the
+    // lock: a changed requirement is a changed release.
+    let file = format!("{}/{name}.yaml", crate::capability::CAPABILITIES_DIR);
+    if c.read(&file).is_none() {
+        return;
+    }
+    match crate::capability::load(c.repository(), name) {
+        Ok(capability) => {
+            for text in capability_problems(stage, &capability, compiled) {
+                c.problem(&text);
+            }
+        }
+        Err(e) => c.problem(&format!("capability: {e}")),
+    }
+}
+
+/// The evaluations a capability's requirements read that the promotion is
+/// not given: a mandatory limit nothing measures could never be met.
+fn capability_problems(
+    stage: &PlannedStage,
+    capability: &crate::capability::Capability,
+    compiled: &CompiledPlan,
+) -> Vec<String> {
+    let purposes = purposes_of(stage, compiled);
+    let acceptance = &capability.file.acceptance;
+    let mut out = Vec::new();
+    if (acceptance.min_pass_rate.is_some() || acceptance.min_difference.is_some())
+        && !purposes.contains(&Purpose::Target)
+    {
+        out.push(format!(
+            "capability {} states acceptance criteria, and no target evaluation measures them",
+            capability.name
+        ));
+    }
+    if capability.file.retention.is_some() && !purposes.contains(&Purpose::Retention) {
+        out.push(format!(
+            "capability {} states a retention limit (retention.max_drop), and no retention evaluation measures it",
+            capability.name
+        ));
+    }
+    out
+}
+
+/// The purposes of the evaluations the promotion is given.
+fn purposes_of(stage: &PlannedStage, compiled: &CompiledPlan) -> Vec<Purpose> {
+    stage
+        .sources("evaluations")
+        .iter()
+        .filter_map(|source| compiled.stages.iter().find(|s| s.id == *source))
+        .filter_map(|s| crate::ops::purpose_of(&s.operation, &s.params))
+        .collect()
 }
 
 /// Whether it promotes, and on which evaluations.
@@ -65,11 +119,7 @@ pub(crate) fn promotion_problems(
     if !(0.0..=1.0).contains(&params.retention_margin) {
         out.push("retention_margin is a share of the tasks, between 0 and 1".to_owned());
     }
-    let purposes: Vec<crate::ops::Purpose> = evaluations
-        .iter()
-        .filter_map(|source| compiled.stages.iter().find(|s| s.id == *source))
-        .filter_map(|s| crate::ops::purpose_of(&s.operation, &s.params))
-        .collect();
+    let purposes = purposes_of(stage, compiled);
     for purpose in params.required() {
         if !purposes.contains(&purpose) {
             out.push(format!(

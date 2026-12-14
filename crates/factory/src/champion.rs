@@ -38,8 +38,7 @@ use splinter_core::digest::Digest;
 use crate::recipe::ModelRef;
 use crate::registry::Registry;
 
-/// Where in a release product its champion is recorded.
-pub const RELEASE_FILE: &str = "release.json";
+pub use crate::view::RELEASE_FILE;
 /// The schema of a release product's record.
 pub const RELEASE_SCHEMA: &str = "splinter.release/1";
 /// Where in a release product the champion's adapter is kept.

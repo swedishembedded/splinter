@@ -58,6 +58,29 @@ pub(super) fn open(state: &mut State, model: &Model, now: Instant) {
                     state.notify(found.text, false, now + NOTICE_FOR);
                     return;
                 }
+                // A requirement not met leads to where its next learning
+                // operation starts: the run's datasets, where a new
+                // revision is built and a candidate trained on it.
+                EvidenceKind::Requirement { met } => {
+                    let Some(run) = found.run else {
+                        return;
+                    };
+                    if !met {
+                        let to = Location {
+                            view: View::Datasets,
+                            run: Some(run),
+                            stage: None,
+                            trial: None,
+                            training: None,
+                        };
+                        commands::navigate(state, to);
+                        state.focus = Pane::Datasets;
+                        state.notify(found.text, false, now + NOTICE_FOR);
+                    } else {
+                        commands::follow(state, run, &Evidence::Training(stage));
+                    }
+                    return;
+                }
             };
             if let Some(run) = found.run {
                 commands::follow(state, run, &evidence);

@@ -62,6 +62,7 @@ pub mod bindings;
 pub mod budget;
 pub mod builtins;
 pub mod capability;
+pub mod capability_status;
 pub mod champion;
 pub mod collection;
 pub mod collection_ops;

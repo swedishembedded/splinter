@@ -3167,6 +3167,13 @@
           "additionalProperties": false,
           "description": "`promotion`: what the run decides about its candidates.",
           "properties": {
+            "capability": {
+              "description": "The project capability (`capabilities/NAME.yaml`) whose acceptance\ncriteria and retention limits a promoted candidate must also meet,\neach judged on its evaluations and recorded with its evidence.",
+              "type": [
+                "string",
+                "null"
+              ]
+            },
             "divergence_window": {
               "default": 3,
               "description": "The generations the divergence alarm reads a trend over: a candidate\nwhose target pass rate rises across them while its transfer pass\nrate stays flat is not promoted.",

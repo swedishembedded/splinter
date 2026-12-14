@@ -194,3 +194,26 @@ fn the_demo_projects_capability_is_judged_by_its_evaluations() {
         .unwrap_err()
         .contains("no machine configuration"));
 }
+
+/// A candidate's failed requirement is listed with the learning operation
+/// that answers it, and opening it goes where that operation starts: the
+/// run's datasets, a new revision built and a candidate trained on it.
+#[test]
+fn a_requirement_not_met_leads_to_its_next_learning_operation() {
+    let mut model = with_capabilities();
+    if let Slot::Ready(rows) = &mut model.capabilities {
+        rows[0].evidence = vec![CapabilityEvidence {
+            kind: EvidenceKind::Requirement { met: false },
+            run: Some(fixture::run_id()),
+            stage: "sft".into(),
+            text: "acceptance.min_pass_rate failed: eval: 0.750, below 0.9; next: curate more"
+                .into(),
+        }];
+    }
+    let mut s = Session::new(model);
+    s.keys(&[Key::ch('a'), ENTER, ENTER]);
+    assert_eq!(s.state.view(), View::Datasets);
+    assert_eq!(s.state.location.run, Some(fixture::run_id()));
+    let notice = &s.state.notice.as_ref().unwrap().text;
+    assert!(notice.contains("next: curate more"), "{notice}");
+}

@@ -27,17 +27,20 @@
 //! paths in the project (a dataset or a release as the committed stage
 //! `RUN#STAGE` that made it); it copies none. [`load`] reads one and checks every reference;
 //! [`list`] reads every capability of a project. Its status comes from the
-//! project's evaluations ([`status`]), never from a training loss.
+//! project's evaluations (`crate::capability_status`), never from a
+//! training loss; [`acceptance`] judges a candidate against its
+//! requirements, for that status and for the release gate.
 
-pub mod status;
+pub mod acceptance;
 
 use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
 
 use crate::collection;
+use crate::view::{is_run, DATASET_FILE, RELEASE_FILE};
 
-pub use status::{status, CapabilityStatus, Status};
+pub use acceptance::{judge, NextStep, RequirementEvidence, RequirementState};
 
 /// The schema every capability file names.
 pub const CAPABILITY_SCHEMA: &str = "splinter.capability/v1";
@@ -97,9 +100,6 @@ pub fn stage_reference(reference: &str) -> Option<(&str, &str)> {
         .filter(|(run, stage)| !run.is_empty() && !stage.is_empty())
 }
 
-/// The file a committed dataset stage's product holds.
-const DATASET_FILE: &str = "dataset.json";
-
 /// Why the reference `reference` of `field` is not a committed stage of a
 /// run of `project` whose product holds `file`; none when it is.
 fn reference_problem(project: &Path, field: &str, reference: &str, file: &str) -> Option<String> {
@@ -112,7 +112,7 @@ fn reference_problem(project: &Path, field: &str, reference: &str, file: &str) -
         None => Some(format!(
             "{field}: {reference} is not RUN#STAGE, the committed {what} stage of a run"
         )),
-        Some((run, _)) if !crate::run::is_run(&project.join(run)) => Some(format!(
+        Some((run, _)) if !is_run(&project.join(run)) => Some(format!(
             "{field}: {reference} names {run}, which is not a run directory"
         )),
         Some((run, stage)) if !project.join(run).join(stage).join(file).is_file() => Some(format!(
@@ -295,7 +295,7 @@ pub fn parse(project: &Path, text: &str) -> Result<CapabilityFile, Vec<String>> 
         }
     }
     for run in &file.experiments {
-        if !crate::run::is_run(&project.join(run)) {
+        if !is_run(&project.join(run)) {
             problems.push(format!("experiments: {run} is not a run directory"));
         }
     }
@@ -312,7 +312,7 @@ pub fn parse(project: &Path, text: &str) -> Result<CapabilityFile, Vec<String>> 
             project,
             "releases",
             release,
-            crate::champion::RELEASE_FILE,
+            RELEASE_FILE,
         ));
     }
     let fraction = |name: &str, value: Option<f64>, low: f64| {

@@ -121,6 +121,11 @@ pub struct PromotionParams {
     /// arms counted.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub max_unpaired_share: Option<f64>,
+    /// The project capability (`capabilities/NAME.yaml`) whose acceptance
+    /// criteria and retention limits a promoted candidate must also meet,
+    /// each judged on its evaluations and recorded with its evidence.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub capability: Option<String>,
 }
 
 fn divergence_window() -> usize {

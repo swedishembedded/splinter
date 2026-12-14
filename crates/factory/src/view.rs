@@ -25,6 +25,17 @@ pub const TRIALS_FILE: &str = "trials.jsonl";
 pub const COLLECTION_FILE: &str = "collection.json";
 /// A dataset product's own description.
 pub const DATASET_FILE: &str = "dataset.json";
+/// The decision a `promotion` stage made.
+pub const RELEASE_FILE: &str = "release.json";
+/// The file a run's lock is kept in: what makes a directory a run.
+pub const LOCK_FILE: &str = "recipe.lock.json";
+
+/// Whether `dir` is a factory run (it holds its lock).
+#[must_use]
+pub fn is_run(dir: &Path) -> bool {
+    dir.join(LOCK_FILE).is_file()
+}
+
 /// The product of a stage that ended the run where it stood (a training
 /// below its record floor): the stages that wait for it do not run.
 pub const HALTED_FILE: &str = "halted.json";
