@@ -134,7 +134,8 @@ pub struct TrainerArgs {
     /// The base model (`brain:Qwen/Qwen3-4B`).
     #[arg(long, value_name = "REF")]
     pub base: String,
-    /// The method: `lora` or `full`.
+    /// The method: `lora` (an adapter; `model.train` trains no other, and
+    /// brain's check refuses another before anything is queued).
     #[arg(long, value_name = "METHOD", default_value = "lora")]
     pub method: String,
     /// The adapter's rank.
@@ -161,6 +162,10 @@ pub struct TrainerArgs {
     /// Optimiser steps between evaluations of the monitoring records.
     #[arg(long, value_name = "N")]
     pub eval_every: Option<u32>,
+    /// Optimiser steps between the saved states an interrupted run continues
+    /// from (brain's interval when not given).
+    #[arg(long, value_name = "N")]
+    pub checkpoint_every: Option<u32>,
     /// The training seed (drawn and printed when not given).
     #[arg(long, value_name = "N")]
     pub seed: Option<u64>,
@@ -185,6 +190,7 @@ impl TrainerArgs {
             max_block: self.max_block,
             grad_accum: self.grad_accum,
             eval_every: self.eval_every,
+            checkpoint_every: self.checkpoint_every,
             seed,
         }
     }

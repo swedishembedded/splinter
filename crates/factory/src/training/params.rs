@@ -76,6 +76,10 @@ pub struct LoraParams {
     /// whole budget (the best evaluation is exported either way).
     #[serde(default, skip_serializing_if = "is_zero")]
     pub patience: u32,
+    /// Optimiser steps between the saved states an interrupted supervised
+    /// run continues from (brain's interval when absent).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub checkpoint_every: Option<u32>,
 }
 
 fn one() -> u32 {

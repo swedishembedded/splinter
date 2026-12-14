@@ -16,11 +16,13 @@
 //! value outside its range or values, is refused with brain's words.
 //! [`start_training`] forks the run as a detached job.
 //!
-//! What brain checks only when a job is submitted (the base and its
-//! architecture's trainer: whether the method trains that architecture, the
-//! precision, the memory the run needs) is said in the plan, not guessed:
-//! brain's LoRA `train` action takes no `validate_only`, so no request can
-//! ask it without queuing a job.
+//! Then brain is asked about the very request the added stage would send,
+//! with `validate_only` (`TrainingForm::validate`): the dataset's files are
+//! published to the artifact store as a run's are, and brain checks the base
+//! and its architecture's trainer, the precision and the memory the run needs
+//! on a card, and reads every dataset with the trainer's reader, answering
+//! the run's footprint, its cards and each dataset's counts, or refusing a
+//! record by its dataset and line. Nothing is queued.
 
 use std::path::{Path, PathBuf};
 
@@ -30,7 +32,10 @@ use splinter_factory::plan::PlannedStage;
 use splinter_factory::resolve::Resolved;
 use splinter_factory::run::RECIPE_FILE;
 
-pub use splinter_factory::train_form::{TrainingForm, BASE_ROLE, TRAIN_STAGE};
+pub use splinter_factory::train_form::{Records, TrainingForm, BASE_ROLE, TRAIN_STAGE};
+use splinter_factory::training::BrainTrainer;
+pub use splinter_factory::training::{DatasetCounts, TrainCheck};
+use splinter_model::endpoint::BrainEndpoints;
 use splinter_model::served_train::{check_against_brain, TRAIN_MODEL};
 
 use crate::jobs::Jobs;
@@ -63,8 +68,10 @@ pub struct TrainingPlan {
     pub stages: Vec<PlannedStage>,
     /// The brain action the request goes to.
     pub action: String,
-    /// What brain checked, and what it checks only when the job is sent.
+    /// What brain checked, in lines.
     pub brain: Vec<String>,
+    /// brain's answer to the run checked as it would be sent.
+    pub validation: TrainCheck,
 }
 
 /// A planned training run: what [`plan_training`] shows and
@@ -77,14 +84,15 @@ pub struct PlannedTraining {
 }
 
 /// The training run `request` asks for in the project of `config`: the
-/// fork's recipe resolved, and its settings held to brain's published
-/// contract (on the endpoint `config` names, else on a brain started for the
-/// check); nothing runs.
+/// fork's recipe resolved, its settings held to brain's published contract,
+/// and the run checked by brain as it would be sent (on the endpoint
+/// `config` names, else on a brain started for the check); nothing runs.
 ///
 /// # Errors
 /// The run has no recipe or no such dataset stage, the fork does not resolve
-/// (a setting the trainer refuses), brain cannot be reached, or brain's
-/// contract refuses a setting (every refusal, in brain's words).
+/// (a setting the trainer refuses), brain cannot be reached, brain's
+/// contract refuses a setting (every refusal, in brain's words), or brain
+/// refuses the run (a setting, the memory, or a record by dataset and line).
 pub fn plan_training(config: &Config, request: &TrainingRequest) -> Result<PlannedTraining, Error> {
     let project = config.working_dir.as_path();
     let from = project.join(&request.run);
@@ -102,7 +110,12 @@ pub fn plan_training(config: &Config, request: &TrainingRequest) -> Result<Plann
     let resolved =
         crate::factory::resolve_text(config, &started.repository, &recipe, &started.bound)
             .map_err(|e| Error::Refused(e.to_string()))?;
-    let brain = brain_check(config, form)?;
+    let connection = connect(config)?;
+    let mut brain = contract_check(connection.endpoints(), form)?;
+    let validation = form
+        .validate(&trainer_over(config, connection.endpoints()), &from)
+        .map_err(|e| Error::Refused(format!("brain refused the run: {e}")))?;
+    brain.extend(validation_lines(&validation));
     let run = match &request.out {
         Some(out) => project.join(out),
         None => sibling(&from, "trained"),
@@ -116,21 +129,36 @@ pub fn plan_training(config: &Config, request: &TrainingRequest) -> Result<Plann
             action: form.brain_action().to_owned(),
             brain,
             recipe,
+            validation,
         },
         resolved,
     })
 }
 
-/// Holds `form`'s settings to brain's contract for its action: what was
-/// checked, in lines.
+/// A brain to check against: the endpoint `config` names, else one started
+/// for the check.
+fn connect(config: &Config) -> Result<splinter_model::BrainConnection, Error> {
+    crate::brain_service::start_brain(config, &CancelToken::new())
+        .map_err(|e| Error::Refused(format!("brain cannot be reached to check the request: {e}")))
+}
+
+/// The trainer a run of `config` trains with, over `endpoints`.
+fn trainer_over(config: &Config, endpoints: &BrainEndpoints) -> BrainTrainer {
+    BrainTrainer::new(endpoints.clone(), config.model_store.clone())
+}
+
+/// Holds `form`'s settings to brain's contract for its action (on a brain
+/// `config` reaches): what was checked, in lines.
 pub(crate) fn brain_check(config: &Config, form: &TrainingForm) -> Result<Vec<String>, Error> {
-    let connection =
-        crate::brain_service::start_brain(config, &CancelToken::new()).map_err(|e| {
-            Error::Refused(format!("brain cannot be reached to check the request: {e}"))
-        })?;
+    contract_check(connect(config)?.endpoints(), form)
+}
+
+/// Holds `form`'s settings to the contract `endpoints` publish for its
+/// action: what was checked, in lines.
+fn contract_check(endpoints: &BrainEndpoints, form: &TrainingForm) -> Result<Vec<String>, Error> {
     let action = form.brain_action();
     let problems = check_against_brain(
-        connection.endpoints(),
+        endpoints,
         TRAIN_MODEL,
         action,
         &form.brain_params(),
@@ -140,12 +168,73 @@ pub(crate) fn brain_check(config: &Config, form: &TrainingForm) -> Result<Vec<St
     if !problems.is_empty() {
         return Err(Error::Refused(problems.join("; ")));
     }
-    Ok(vec![
-        format!("brain's {TRAIN_MODEL} {action} takes every setting as given"),
-        "brain checks the base and its architecture's trainer (the method, the precision, the \
-         memory the run needs) when the job is sent: its train action takes no validate_only"
-            .to_owned(),
-    ])
+    Ok(vec![format!(
+        "brain's {TRAIN_MODEL} {action} takes every setting as given"
+    )])
+}
+
+/// `form`'s training over `records` checked by the brain `config` reaches,
+/// as [`plan_training`] checks a run's dataset: brain's answer, or its
+/// refusal.
+///
+/// # Errors
+/// brain cannot be reached, or refuses the run.
+pub(crate) fn validate_records(
+    config: &Config,
+    form: &TrainingForm,
+    records: &Records<'_>,
+) -> Result<TrainCheck, Error> {
+    let connection = connect(config)?;
+    form.validate_records(&trainer_over(config, connection.endpoints()), records)
+        .map_err(|e| Error::Refused(format!("brain refused the run: {e}")))
+}
+
+/// What brain answered for a checked run, in lines: the memory and cards it
+/// would take, and each dataset as the trainer read it. A figure brain did
+/// not state is left out.
+#[must_use]
+pub fn validation_lines(check: &TrainCheck) -> Vec<String> {
+    let mut plan = vec![format!("{} of {}", check.objective, check.base)];
+    let mut put = |what: String| plan.push(what);
+    if let Some(steps) = check.steps {
+        put(format!("{steps} steps"));
+    }
+    if let Some(block) = check.max_block {
+        put(format!("rows of {block} tokens"));
+    }
+    if let Some(rank) = check.rank {
+        put(format!("rank {rank}"));
+    }
+    if let Some(cards) = check.cards {
+        put(format!("{cards} card(s)"));
+    }
+    if let Some(tier) = &check.base_tier {
+        put(format!("the base held as {tier}"));
+    }
+    if let Some(bytes) = check.device_bytes {
+        put(format!("{bytes} bytes a card"));
+    }
+    let mut lines = vec![format!(
+        "brain checked the run as it would be sent: {}",
+        plan.join(", ")
+    )];
+    if let Some(footprint) = &check.footprint {
+        lines.push(format!("brain's footprint: {footprint}"));
+    }
+    for (name, counts) in &check.datasets {
+        let mut line = format!(
+            "brain read {name}: {} records, {} examples, the longest {} tokens, {} supervised tokens",
+            counts.records, counts.examples, counts.max_tokens, counts.supervised_tokens
+        );
+        if counts.examples_without_supervision > 0 {
+            line.push_str(&format!(
+                ", {} examples that supervise nothing",
+                counts.examples_without_supervision
+            ));
+        }
+        lines.push(line);
+    }
+    lines
 }
 
 /// A directory beside `run` named `RUN-suffix`, the first of `-2`, `-3`, ...

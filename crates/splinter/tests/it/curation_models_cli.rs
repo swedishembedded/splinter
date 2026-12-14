@@ -28,6 +28,7 @@ use std::process::Command;
 use serde_json::{json, Value};
 use splinter_app::demo;
 use splinter_model::scripted::endpoint::{Card, ScriptedEndpoint, SCRIPTED_KEY};
+use splinter_model::scripted::jobs::JobScript;
 
 const CURATION: &str = "schema: splinter.curation-policy/v1
 name: vim-sft
@@ -42,6 +43,7 @@ struct Cli {
     home: PathBuf,
     endpoint: ScriptedEndpoint,
     key: PathBuf,
+    store: PathBuf,
     _dir: tempfile::TempDir,
 }
 
@@ -54,7 +56,10 @@ impl Cli {
         std::fs::write(root.join("policies/vim-sft.yaml"), CURATION).unwrap();
         let key = dir.path().join("brain.key");
         std::fs::write(&key, SCRIPTED_KEY).unwrap();
+        let store = dir.path().join("artifacts");
+        std::fs::create_dir_all(&store).unwrap();
         let endpoint = ScriptedEndpoint::start(vec![Card::base("Qwen/Qwen3-4B")])
+            .with_training(JobScript::over(store.clone()))
             .with_reply(|_| {
                 json!({
                     "admission": {"decision": "reject", "objectives": []},
@@ -85,6 +90,7 @@ impl Cli {
             root,
             endpoint,
             key,
+            store,
             _dir: dir,
         }
     }
@@ -97,6 +103,8 @@ impl Cli {
                 &self.endpoint.url(),
                 "--brain-key-file",
                 self.key.to_str().unwrap(),
+                "--brain-artifact-store",
+                self.store.to_str().unwrap(),
             ])
             .args(args)
             .env_clear()
@@ -238,6 +246,18 @@ fn a_decision_model_is_planned_and_started_without_a_recipe_written_by_hand() {
     let (code, started) = cli.json(&train);
     assert_eq!(code, 0, "{started}");
     assert_eq!(started["started"]["dataset"]["train"], 1, "{started}");
+    // brain checked the run over the records it trains on before it started.
+    assert_eq!(
+        started["started"]["validation"]["datasets"]["train"]["records"], 1,
+        "{started}"
+    );
+    let checked = cli.endpoint.jobs().created();
+    assert!(
+        checked
+            .iter()
+            .any(|job| job["validate_only"] == true && job["seed"] == 3),
+        "{checked:?}"
+    );
     assert_eq!(started["plan"]["dir"], dir.as_str());
     let run = cli.root().join(started["plan"]["run"].as_str().unwrap());
     assert!(

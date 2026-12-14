@@ -13,16 +13,39 @@
 //! so everything the run computed is reused and only the training runs
 //! ([`TrainingForm::forked_recipe`]). [`TrainingForm::brain_params`] are the
 //! same settings as brain's `brain/train` action names them, for a check
-//! against the contract brain publishes before anything is sent.
+//! against the contract brain publishes before anything is sent;
+//! [`TrainingForm::validate`] asks the trainer about the very request the
+//! added stage would send, over the run's dataset, before it is queued.
+
+use std::path::Path;
 
 use serde_json::{json, Map, Value};
 use serde_yaml::Value as Yaml;
+
+use crate::budget::Draws;
+use crate::recipe::ModelRef;
+use crate::training::{TrainCheck, TrainRequest, Trainer};
+use crate::view::{dataset_of, records_in};
 
 /// The stage the form adds to the run's recipe.
 pub const TRAIN_STAGE: &str = "trained";
 
 /// The model role the added stage trains from.
 pub const BASE_ROLE: &str = "trained-base";
+
+/// The records a form's training is checked over: a dataset's files, as
+/// its stage wrote them.
+#[derive(Clone, Copy, Debug)]
+pub struct Records<'a> {
+    /// The training records.
+    pub train: &'a Path,
+    /// The validation records (may be empty).
+    pub validation: &'a Path,
+    /// The dataset's objective (`sft`, `preference`, ...).
+    pub objective: &'a str,
+    /// Whether the records keep reasoning.
+    pub thinking: bool,
+}
 
 /// A training configuration.
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -53,6 +76,9 @@ pub struct TrainingForm {
     pub grad_accum: Option<u32>,
     /// Optimiser steps between evaluations of the monitoring records.
     pub eval_every: Option<u32>,
+    /// Optimiser steps between the saved states an interrupted run
+    /// continues from; brain's interval when not given.
+    pub checkpoint_every: Option<u32>,
     /// The training seed.
     pub seed: u64,
 }
@@ -75,7 +101,110 @@ impl TrainingForm {
         put("max_block", self.max_block.map(Value::from));
         put("base_precision", self.precision.clone().map(Value::from));
         put("eval_every", self.eval_every.map(Value::from));
+        put("checkpoint_every", self.checkpoint_every.map(Value::from));
         params
+    }
+
+    /// The form's training as its added stage would send it, over the
+    /// dataset stage of the run in `run` (and the stages it replays), asked of
+    /// `trainer` before anything is queued: the same files, objective,
+    /// reasoning mode and settings (an epoch budget resolved into steps over
+    /// the records, as the stage resolves it).
+    ///
+    /// # Errors
+    /// A dataset stage is not a committed dataset of the run, the base is not
+    /// a model reference, the budget cannot be resolved, or the trainer
+    /// refuses the request (in its words).
+    pub fn validate(&self, trainer: &dyn Trainer, run: &Path) -> Result<TrainCheck, String> {
+        let dataset_at = |stage: &str| {
+            let view = run.join(stage);
+            dataset_of(&view)
+                .map(|dataset| (view, dataset))
+                .map_err(|e| format!("{stage} is not a committed dataset of the run: {e}"))
+        };
+        let (view, dataset) = dataset_at(&self.dataset)?;
+        let train = view.join(&dataset.train.path);
+        let (mut replay, mut replay_records) = (Vec::new(), 0);
+        for stage in &self.replay {
+            let (at, replayed) = dataset_at(stage)?;
+            let records = at.join(replayed.train.path);
+            let count = records_in(&records).map_err(|e| e.to_string())?;
+            replay_records += count;
+            // A dataset without a record rehearses nothing, as in the stage.
+            if count > 0 {
+                replay.push(records);
+            }
+        }
+        self.ask(
+            trainer,
+            &Records {
+                train: &train,
+                validation: &view.join(&dataset.validation.path),
+                objective: &dataset.objective,
+                thinking: dataset.thinking,
+            },
+            &replay,
+            replay_records,
+        )
+    }
+
+    /// The form's training over the records `records` alone (no replay),
+    /// asked of `trainer` before anything is queued, as [`Self::validate`]
+    /// asks it over a run's dataset.
+    ///
+    /// # Errors
+    /// As [`Self::validate`].
+    pub fn validate_records(
+        &self,
+        trainer: &dyn Trainer,
+        records: &Records<'_>,
+    ) -> Result<TrainCheck, String> {
+        self.ask(trainer, records, &[], 0)
+    }
+
+    /// The request the added stage would send over `records`, rehearsing
+    /// `replay` (of `replay_records` records in all), asked of `trainer`.
+    fn ask(
+        &self,
+        trainer: &dyn Trainer,
+        records: &Records<'_>,
+        replay: &[std::path::PathBuf],
+        replay_records: u64,
+    ) -> Result<TrainCheck, String> {
+        let share = self.replay_share.filter(|_| replay_records > 0);
+        let draws = Draws {
+            dataset: records_in(records.train).map_err(|e| e.to_string())?,
+            replay: replay_records,
+            replay_share: share,
+        };
+        let (params, _) =
+            crate::budget::resolve(&Value::Object(self.trainer_params()), draws, |p| {
+                trainer
+                    .records_per_step(&self.method, p)
+                    .map_err(|e| e.to_string())
+            })?;
+        let base: ModelRef = self
+            .base
+            .parse()
+            .map_err(|e| format!("the base {}: {e}", self.base))?;
+        let scratch = tempfile::tempdir().map_err(|e| format!("a directory for the check: {e}"))?;
+        trainer
+            .validate(&TrainRequest {
+                base: &base,
+                method: &self.method,
+                params: &params,
+                objective: records.objective,
+                train: records.train,
+                validation: records.validation,
+                replay,
+                replay_share: share.map(|s| s as f32),
+                seed: self.seed,
+                thinking: records.thinking,
+                resume_key: TRAIN_STAGE,
+                out: scratch.path(),
+                start: None,
+            })
+            .map_err(|e| e.to_string())
     }
 
     /// The recipe `recipe` (the run's own) with the form's `model.train`
@@ -175,6 +304,7 @@ impl TrainingForm {
         put("max_block", self.max_block.map(Value::from));
         put("base_format", self.precision.clone().map(Value::from));
         put("eval_every", self.eval_every.map(Value::from));
+        put("checkpoint_every", self.checkpoint_every.map(Value::from));
         put("replay_share", self.replay_share.map(Value::from));
         put("seed", Some(self.seed.into()));
         params

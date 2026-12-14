@@ -172,8 +172,8 @@ pub fn decision_model_of(
 pub struct PlannedDecisionTraining {
     /// Its directory, run and recipe.
     pub plan: DecisionTraining,
-    /// What brain checked of the training settings, and what it checks
-    /// only when the job is sent.
+    /// What brain checked of the training settings; the run itself is
+    /// checked by brain once its records are written, before it starts.
     pub brain: Vec<String>,
 }
 
@@ -198,6 +198,8 @@ pub fn plan_decision_model(
 pub struct StartedDecisionTraining {
     /// The records its run trains on.
     pub dataset: DecisionDataset,
+    /// brain's answer to its run checked over those records.
+    pub validation: crate::training_form::TrainCheck,
     /// Its run.
     pub started: Started,
 }
@@ -220,11 +222,28 @@ pub fn start_decision_training(
     let plan = &planned.plan;
     let dataset = splinter_factory::curate::write_decision_dataset(project, plan, request)
         .map_err(refused)?;
+    // brain checks the run as it will be sent, over the records just written,
+    // before anything is started.
+    let records = project.join(&dataset.dir);
+    let validation = crate::training_form::validate_records(
+        config,
+        &request.form,
+        &crate::training_form::Records {
+            train: &records.join("train.jsonl"),
+            validation: &records.join("validation.jsonl"),
+            objective: "sft",
+            thinking: false,
+        },
+    )?;
     let resolved =
         crate::factory::resolve_text(config, project, &plan.recipe, &BoundInputs::default())
             .map_err(refused)?;
     let started = crate::authoring::start_run(config, &resolved, &project.join(&plan.run), launch)?;
-    Ok(StartedDecisionTraining { dataset, started })
+    Ok(StartedDecisionTraining {
+        dataset,
+        validation,
+        started,
+    })
 }
 
 /// Releases the decision model `request` names in the project of `config`

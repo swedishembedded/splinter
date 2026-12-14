@@ -11,7 +11,7 @@
 
 use serde::{Deserialize, Serialize};
 use splinter_model::endpoint::BrainEndpoints;
-use splinter_model::served_train::{check_dataset, CheckSpec};
+use splinter_model::served_train::{check_dataset, CheckSpec, DatasetReport};
 
 use super::{error, TrainError};
 use crate::recipe::ModelRef;
@@ -77,35 +77,46 @@ pub(super) fn checked_lines(
     target: &ModelRef,
     lines: &[String],
 ) -> Result<Vec<Result<TokenCount, String>>, TrainError> {
+    let report = checked(
+        endpoints,
+        lines,
+        &CheckSpec::chat(&target.model, false, true),
+    )?;
+    Ok((0..lines.len())
+        .map(|record| counted(&report, record))
+        .collect())
+}
+
+/// `lines` written as one dataset and checked by brain as `spec` says.
+fn checked(
+    endpoints: &BrainEndpoints,
+    lines: &[String],
+    spec: &CheckSpec<'_>,
+) -> Result<DatasetReport, TrainError> {
     let dir = tempfile::tempdir().map_err(error)?;
     let path = dir.path().join("measure.jsonl");
     std::fs::write(&path, lines.join("\n")).map_err(error)?;
-    let report = check_dataset(
-        endpoints,
-        &path,
-        &CheckSpec::chat(&target.model, false, true),
-    )
-    .map_err(error)?;
-    // Brain numbers the file's lines from 1; record `i` is line `i + 1`.
-    Ok((0..lines.len())
-        .map(|record| {
-            let line = record + 1;
-            report
-                .per_record
-                .binary_search_by_key(&line, |r| r.line)
-                .ok()
-                .map(|i| {
-                    let length = &report.per_record[i];
-                    TokenCount {
-                        total: length.tokens as u64,
-                        context: Some(length.prompt as u64),
-                        supervised: Some(length.trained as u64),
-                    }
-                })
-                .ok_or_else(|| match report.refused.iter().find(|r| r.line == line) {
-                    Some(refusal) => refusal.error.clone(),
-                    None => "brain gave no length for it".to_owned(),
-                })
+    check_dataset(endpoints, &path, spec).map_err(error)
+}
+
+/// The counts of record `record` (its 0-based index) in `report`, or why
+/// brain refused it. Brain numbers the file's lines from 1.
+fn counted(report: &DatasetReport, record: usize) -> Result<TokenCount, String> {
+    let line = record + 1;
+    report
+        .per_record
+        .binary_search_by_key(&line, |r| r.line)
+        .ok()
+        .map(|i| {
+            let length = &report.per_record[i];
+            TokenCount {
+                total: length.tokens as u64,
+                context: Some(length.prompt as u64),
+                supervised: Some(length.trained as u64),
+            }
         })
-        .collect())
+        .ok_or_else(|| match report.refused.iter().find(|r| r.line == line) {
+            Some(refusal) => refusal.error.clone(),
+            None => "brain gave no length for it".to_owned(),
+        })
 }

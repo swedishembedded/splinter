@@ -23,6 +23,8 @@ unicode-width = { workspace = true }
 
 [dev-dependencies]
 proptest = { workspace = true }
+# The stand-in brain (its contract and training jobs) the training form is checked against.
+splinter-sdk = { workspace = true, features = ["scripted"] }
 tempfile = { workspace = true }
 
 [lints]

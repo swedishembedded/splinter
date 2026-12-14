@@ -21,24 +21,24 @@ use std::path::{Path, PathBuf};
 use serde_json::Value;
 use splinter_core::digest::Digest;
 use splinter_model::endpoint::BrainEndpoints;
-use splinter_model::policy_gradient::PolicyGradientTune;
 use splinter_model::served_train::{
     fine_tune_served, train_feedback_served, train_policy_gradient_served, train_preference_served,
-    DEFAULT_DPO_BETA,
+    validate_feedback, validate_fine_tune, validate_policy_gradient, validate_preference,
 };
-use splinter_model::train::{BasePrecision, FeedbackTune, FineTune, PairLoss, PreferenceTune};
-use splinter_model::LocalWeights;
+pub use splinter_model::served_train::{DatasetCounts, TrainCheck};
+use splinter_model::train::BasePrecision;
+use splinter_model::{LocalWeights, PolicyError};
 
 use crate::recipe::ModelRef;
 
 mod measure;
 mod monitoring;
 mod params;
+mod regimes;
 
 pub use measure::TokenCount;
-use monitoring::Monitoring;
 pub use monitoring::MIN_VALIDATION_FOR_PATIENCE;
-use params::policy_gradient_options;
+use regimes::Regime;
 
 /// How long a new online run may take to serve its first version: brain loads the base (minutes for a large one
 /// read from a network disk) before it publishes the policy rollouts are drawn from.
@@ -169,6 +169,21 @@ pub trait Trainer: Send + Sync {
             .map(|counts| counts.into_iter().map(Ok).collect())
     }
 
+    /// What the trainer says of `request` before it is queued: every check
+    /// its run makes before the first step, its datasets read as the run
+    /// reads them, and nothing trained.
+    ///
+    /// # Errors
+    /// The trainer checks no run before it is sent, or it refuses this one
+    /// (a setting, or a record named by its dataset and line).
+    fn validate(&self, request: &TrainRequest<'_>) -> Result<TrainCheck, TrainError> {
+        let _ = request;
+        Err(TrainError(format!(
+            "{} checks no run before it is queued",
+            self.identity()
+        )))
+    }
+
     /// Train one variant.
     ///
     /// # Errors
@@ -281,28 +296,6 @@ impl BrainTrainer {
         self.models.join(&base.model)
     }
 
-    /// The held-out records of `request`: its validation file, else its
-    /// training file when it held none out.
-    fn held_out<'r>(request: &TrainRequest<'r>) -> &'r Path {
-        let empty = std::fs::metadata(request.validation)
-            .map(|m| m.len() == 0)
-            .unwrap_or(true);
-        if empty {
-            request.train
-        } else {
-            request.validation
-        }
-    }
-
-    fn precision(params: &LoraParams) -> Result<BasePrecision, TrainError> {
-        match &params.base_precision {
-            Some(text) => text
-                .parse::<BasePrecision>()
-                .map_err(|e| TrainError(format!("lora params: base_precision: {e}"))),
-            None => Ok(BasePrecision::default()),
-        }
-    }
-
     fn trained(
         params: &LoraParams,
         adapter: PathBuf,
@@ -318,144 +311,24 @@ impl BrainTrainer {
         })
     }
 
-    /// Direct preference optimisation on the dataset's pairs, against the
-    /// base as the frozen reference.
-    fn preference(
-        &self,
-        request: &TrainRequest<'_>,
-        params: &LoraParams,
-    ) -> Result<Trained, TrainError> {
-        let loss = params
-            .loss
-            .as_deref()
-            .map(str::parse::<PairLoss>)
-            .transpose()
-            .map_err(TrainError)?
-            .unwrap_or_default();
-        let model_dir = self.base_dir(request.base);
-        let trained = train_preference_served(
-            &self.endpoints,
-            &PreferenceTune {
-                model_dir: &model_dir,
-                train: request.train,
-                held_out: Self::held_out(request),
-                attempt_dir: request.out,
-                steps: params.steps,
-                rank: params.rank,
-                alpha: params.alpha.unwrap_or(2.0 * params.rank as f32),
-                beta: params.beta.unwrap_or(DEFAULT_DPO_BETA),
-                nll_weight: params.nll_weight.unwrap_or(0.0),
-                loss,
-                gamma: params.gamma,
-                grad_accum: params.grad_accum,
-                learning_rate: params.learning_rate,
-                seed: request.seed,
-                continue_from: request.start,
-                cancel: None,
-            },
-        )
-        .map_err(error)?;
-        let report = serde_json::json!({
-            "regime": "preference", "records": trained.records, "block": trained.block,
-            "beta": trained.beta, "adapter_sha256": trained.adapter_digest,
-            "base_digest": trained.base_digest,
-        });
-        Self::trained(params, trained.adapter, trained.training_record, report)
-    }
-
-    /// KTO on the dataset's judged completions, the smaller class weighed
-    /// up so both weigh the same in all.
-    fn feedback(
-        &self,
-        request: &TrainRequest<'_>,
-        params: &LoraParams,
-    ) -> Result<Trained, TrainError> {
-        let text = std::fs::read_to_string(request.train).map_err(error)?;
-        let (mut desirable, mut undesirable) = (0usize, 0usize);
-        for line in text.lines().filter(|l| !l.trim().is_empty()) {
-            let record: Value = serde_json::from_str(line).map_err(error)?;
-            match record.get("desirable").and_then(Value::as_bool) {
-                Some(true) => desirable += 1,
-                Some(false) => undesirable += 1,
-                None => {
-                    return Err(TrainError(
-                        "a feedback record says not whether it is desirable".into(),
-                    ))
-                }
-            }
-        }
-        let balance = splinter_data::FeedbackBalance::of(desirable, undesirable);
-        let model_dir = self.base_dir(request.base);
-        let trained = train_feedback_served(
-            &self.endpoints,
-            &FeedbackTune {
-                model_dir: &model_dir,
-                train: request.train,
-                attempt_dir: request.out,
-                steps: params.steps,
-                rank: params.rank,
-                alpha: params.alpha.unwrap_or(2.0 * params.rank as f32),
-                beta: None,
-                desirable_weight: balance.desirable_weight as f32,
-                undesirable_weight: balance.undesirable_weight as f32,
-                grad_accum: params.grad_accum,
-                learning_rate: params.learning_rate,
-                seed: request.seed,
-                continue_from: request.start,
-                cancel: None,
-            },
-        )
-        .map_err(error)?;
-        let report = serde_json::json!({
-            "regime": "feedback", "records": trained.records, "summary": trained.summary,
-            "desirable": desirable, "undesirable": undesirable,
-            "adapter_sha256": trained.adapter_digest, "base_digest": trained.base_digest,
-        });
-        Self::trained(params, trained.adapter, trained.training_record, report)
-    }
-
-    /// The clipped policy gradient on the dataset's rollout records, on the
-    /// advantages brain computes from each group's rewards.
-    fn policy_gradient(
-        &self,
-        request: &TrainRequest<'_>,
-        params: &LoraParams,
-    ) -> Result<Trained, TrainError> {
-        let model_dir = self.base_dir(request.base);
-        let trained = train_policy_gradient_served(
-            &self.endpoints,
-            &PolicyGradientTune {
-                model_dir: &model_dir,
-                train: request.train,
-                attempt_dir: request.out,
-                steps: params.steps,
-                rank: params.rank,
-                alpha: params.alpha.unwrap_or(2.0 * params.rank as f32),
-                weight_decay: params.weight_decay,
-                grad_accum: params.grad_accum,
-                continue_from: request.start,
-                cancel: None,
-                base: Self::precision(params)?,
-                learning_rate: params.learning_rate,
-                seed: request.seed,
-                max_block: params.max_block,
-                thinking: request.thinking,
-                pack_answers: true,
-                options: policy_gradient_options(params)?,
-            },
-        )
-        .map_err(error)?;
-        let report = serde_json::json!({
-            "regime": "policy-gradient", "records": trained.records, "block": trained.block,
-            "statistics": trained.statistics, "adapter_sha256": trained.adapter_digest,
-            "base_digest": trained.base_digest,
-        });
-        Self::trained(params, trained.adapter, trained.training_record, report)
+    /// The parameters of `request` as this trainer trains them.
+    fn lora(&self, request: &TrainRequest<'_>) -> Result<LoraParams, TrainError> {
+        let resolved = self.resolve(request.method, request.params)?;
+        serde_json::from_value(resolved).map_err(|e| TrainError(format!("lora params: {e}")))
     }
 }
 
 fn error(e: impl ToString) -> TrainError {
     TrainError(e.to_string())
+}
+
+/// brain's refusal of a checked run in its own words: a check runs in a
+/// directory of its own, which names nothing the caller knows.
+fn refusal(e: PolicyError) -> TrainError {
+    match e {
+        PolicyError::Train { reason, .. } => TrainError(reason),
+        other => TrainError(other.to_string()),
+    }
 }
 
 impl Trainer for BrainTrainer {
@@ -570,106 +443,74 @@ impl Trainer for BrainTrainer {
         measure::checked_lines(&self.endpoints, target, lines)
     }
 
-    fn train(&self, request: &TrainRequest<'_>) -> Result<Trained, TrainError> {
-        let resolved = self.resolve(request.method, request.params)?;
-        let params: LoraParams = serde_json::from_value(resolved)
-            .map_err(|e| TrainError(format!("lora params: {e}")))?;
-        if !request.replay.is_empty() && request.objective != "sft" {
-            return Err(TrainError(format!(
-                "brain trainer: replay rehearses chat records; a {} dataset trains without it{}",
-                request.objective,
-                if request.objective == "cpt" {
-                    " (a run trains one kind of record, and a text is not a conversation)"
-                } else {
-                    ""
-                }
-            )));
-        }
-        match request.objective {
-            // Continued pretraining trains by the supervised regime: brain's
-            // trainer reads a dataset of raw-text records as it reads chat.
-            "sft" | "cpt" => {}
-            "preference" => return self.preference(request, &params),
-            "feedback" => return self.feedback(request, &params),
-            // Self-distillation records are rollout records with a teacher
-            // context, trained by the same objective.
-            "policy-gradient" | "distill" => return self.policy_gradient(request, &params),
-            other => {
-                return Err(TrainError(format!(
-                    "brain trainer: a {other} dataset has no LoRA regime here"
-                )))
-            }
-        }
-        let validation_records = std::fs::read_to_string(request.validation)
-            .map(|text| text.lines().filter(|line| !line.trim().is_empty()).count())
-            .map_err(|e| {
-                TrainError(format!(
-                    "brain trainer: cannot read the validation records {}: {e}",
-                    request.validation.display()
-                ))
-            })?;
-        let validation_empty = validation_records == 0;
-        let held_out = if validation_empty {
-            request.train
-        } else {
-            request.validation
-        };
-        let monitoring = Monitoring::of(&params, validation_records);
+    fn validate(&self, request: &TrainRequest<'_>) -> Result<TrainCheck, TrainError> {
+        let params = self.lora(request)?;
         let model_dir = self.base_dir(request.base);
-        let tune = FineTune {
-            model_dir: &model_dir,
-            train: request.train,
-            held_out,
-            held_out_text: None,
-            // The validation records are what the best step is chosen on
-            // (and what the held-out scores are read over).
-            monitor: (params.eval_every > 0 && !validation_empty).then_some(request.validation),
-            eval_every: monitoring.eval_every,
-            patience: monitoring.patience,
-            attempt_dir: request.out,
-            steps: params.steps,
-            rank: params.rank,
-            alpha: params.alpha.unwrap_or(2.0 * params.rank as f32),
-            replay: request.replay,
-            replay_share: request.replay_share,
-            weighted_replay: &[],
-            grad_accum: params.grad_accum,
-            // A named start is continued here as in every other regime: the
-            // stage's identity already names it.
-            continue_from: request.start,
-            cancel: None,
-            base: match &params.base_precision {
-                Some(text) => text
-                    .parse::<BasePrecision>()
-                    .map_err(|e| TrainError(format!("lora params: base_precision: {e}")))?,
-                None => BasePrecision::default(),
-            },
-            learning_rate: params.learning_rate,
-            weight_decay: params.weight_decay,
-            seed: request.seed,
-            max_block: params.max_block,
-            thinking: request.thinking,
-            pack_answers: true,
-            on_step: None,
-            keep_evaluations: None,
-            resume_key: Some(request.resume_key),
-            checkpoint_every: None,
+        let brain = &self.endpoints;
+        match regimes::regime(request, &params, &model_dir)? {
+            Regime::Supervised { tune, .. } => validate_fine_tune(brain, &tune),
+            Regime::Preference(tune) => validate_preference(brain, &tune),
+            Regime::Feedback { tune, .. } => validate_feedback(brain, &tune),
+            Regime::PolicyGradient(tune) => validate_policy_gradient(brain, &tune),
+        }
+        .map_err(refusal)
+    }
+
+    fn train(&self, request: &TrainRequest<'_>) -> Result<Trained, TrainError> {
+        let params = self.lora(request)?;
+        let model_dir = self.base_dir(request.base);
+        let brain = &self.endpoints;
+        let (adapter, record, report) = match regimes::regime(request, &params, &model_dir)? {
+            Regime::Supervised {
+                tune,
+                monitoring_skipped,
+                held_out_is_train,
+            } => {
+                let mut trained = fine_tune_served(brain, &tune).map_err(error)?;
+                trained.curve.monitoring_skipped = monitoring_skipped;
+                let report = serde_json::json!({
+                    "records": trained.records, "block": trained.block,
+                    "base_score": trained.base, "tuned_score": trained.tuned, "curve": trained.curve,
+                    "held_out": if held_out_is_train { "train" } else { "validation" },
+                    "adapter_sha256": trained.adapter_digest, "base_digest": trained.base_digest,
+                });
+                (trained.adapter, trained.training_record, report)
+            }
+            // Direct preference optimisation against the base as the frozen reference.
+            Regime::Preference(tune) => {
+                let trained = train_preference_served(brain, &tune).map_err(error)?;
+                let report = serde_json::json!({
+                    "regime": "preference", "records": trained.records, "block": trained.block,
+                    "beta": trained.beta, "adapter_sha256": trained.adapter_digest,
+                    "base_digest": trained.base_digest,
+                });
+                (trained.adapter, trained.training_record, report)
+            }
+            Regime::Feedback {
+                tune,
+                desirable,
+                undesirable,
+            } => {
+                let trained = train_feedback_served(brain, &tune).map_err(error)?;
+                let report = serde_json::json!({
+                    "regime": "feedback", "records": trained.records, "summary": trained.summary,
+                    "desirable": desirable, "undesirable": undesirable,
+                    "adapter_sha256": trained.adapter_digest, "base_digest": trained.base_digest,
+                });
+                (trained.adapter, trained.training_record, report)
+            }
+            // On the advantages brain computes from each group's rewards.
+            Regime::PolicyGradient(tune) => {
+                let trained = train_policy_gradient_served(brain, &tune).map_err(error)?;
+                let report = serde_json::json!({
+                    "regime": "policy-gradient", "records": trained.records, "block": trained.block,
+                    "statistics": trained.statistics, "adapter_sha256": trained.adapter_digest,
+                    "base_digest": trained.base_digest,
+                });
+                (trained.adapter, trained.training_record, report)
+            }
         };
-        let mut trained = fine_tune_served(&self.endpoints, &tune).map_err(error)?;
-        trained.curve.monitoring_skipped = monitoring.skipped;
-        let report = serde_json::json!({
-            "records": trained.records, "block": trained.block,
-            "base_score": trained.base, "tuned_score": trained.tuned, "curve": trained.curve,
-            "held_out": if validation_empty { "train" } else { "validation" },
-            "adapter_sha256": trained.adapter_digest, "base_digest": trained.base_digest,
-        });
-        Ok(Trained {
-            files: vec![trained.adapter.clone(), trained.training_record.clone()],
-            adapter: Some(trained.adapter),
-            params: serde_json::to_value(&params).map_err(error)?,
-            report,
-            record: Some(trained.training_record),
-        })
+        Self::trained(&params, adapter, record, report)
     }
 
     fn published_adapter(&self, digest: &str, to: &Path) -> Result<(), TrainError> {

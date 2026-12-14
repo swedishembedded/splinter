@@ -451,3 +451,65 @@ fn a_handful_of_validation_records_is_watched_but_never_stops_the_run() {
     assert_eq!(job["patience"], 2, "{job}");
     assert!(report["curve"]["monitoring_skipped"].is_null(), "{report}");
 }
+
+/// A variant is checked by brain before it is queued: the request its run
+/// would send (every setting, the datasets published by digest, the
+/// checkpoint interval) with `validate_only`, answered with brain's plan and
+/// each dataset's counts, and nothing trained; a pair dataset is checked as
+/// pairs, and a method no regime trains is refused before brain is asked.
+#[test]
+fn a_variant_is_checked_by_brain_as_its_run_would_be_sent_and_nothing_trains() {
+    let dir = tempfile::tempdir().unwrap();
+    let store = dir.path().join("artifacts");
+    std::fs::create_dir_all(&store).unwrap();
+    let service = ScriptedEndpoint::start(vec![Card::base("Qwen/Toy")])
+        .with_training(JobScript::over(store.clone()));
+    let endpoints = BrainEndpoints::new(vec![service.url()], SCRIPTED_KEY)
+        .unwrap()
+        .with_artifact_store(ArtifactStore::open(&store).unwrap());
+    let trainer = BrainTrainer::new(endpoints, dir.path().join("models"));
+    let base: ModelRef = "brain:Qwen/Toy".parse().unwrap();
+    let (train, validation) = (
+        dir.path().join("train.jsonl"),
+        dir.path().join("validation.jsonl"),
+    );
+    records_of(&train, 3);
+    std::fs::write(&validation, "").unwrap();
+    let out = dir.path().join("check");
+    let params = json!({"rank": 4, "steps": 3, "checkpoint_every": 5});
+    let request = TrainRequest {
+        base: &base,
+        method: "lora",
+        params: &params,
+        objective: "sft",
+        train: &train,
+        validation: &validation,
+        replay: &[],
+        replay_share: None,
+        seed: std::process::id().into(),
+        thinking: false,
+        resume_key: "check",
+        out: &out,
+        start: None,
+    };
+    let checked = trainer.validate(&request).unwrap();
+    assert_eq!(checked.datasets["train"].records, 3, "{checked:?}");
+    assert_eq!(checked.rank, Some(4));
+    let asked = service.jobs().created().last().unwrap().clone();
+    assert_eq!(
+        (
+            asked["validate_only"].as_bool(),
+            asked["checkpoint_every"].as_u64()
+        ),
+        (Some(true), Some(5)),
+        "{asked}"
+    );
+    assert_eq!(service.jobs().trained(), 0, "a check trains nothing");
+
+    let full = TrainRequest {
+        method: "full",
+        ..request.clone()
+    };
+    let refused = trainer.validate(&full).unwrap_err().to_string();
+    assert!(refused.contains("full"), "{refused}");
+}

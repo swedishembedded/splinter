@@ -53,6 +53,9 @@ A `model.train` stage names its `base` role, its `method` (`lora`), its `seed` a
   nothing and sends no patience (the training stage's report says that monitoring was skipped), and a
   run with fewer than 20 of them is evaluated but never stopped early, since a loss over so few records
   moves by more than the improvement a patience waits for.
+- `checkpoint_every` is the optimiser steps between the saved states an interrupted supervised run
+  continues from (brain's interval when absent); a stage that names it is another stage than one that
+  does not.
 - For preference datasets: `loss` (`dpo`, `ipo`, `simpo` or `orpo`; `dpo` when absent), `beta`,
   `nll_weight` (the weight of the chosen answer's likelihood beside the pair loss, 0 when absent) and
   `gamma` (SimPO's target margin).
@@ -69,15 +72,23 @@ defaults.
 `splinter dataset train RUN STAGE --base REF` trains a candidate on the dataset stage `STAGE` of `RUN` as a fork of
 that run: its recipe is the run's own with one more `model.train` stage (`trained`, over `$stages.STAGE.dataset`, the
 base as the model role `trained-base`), so nothing the run computed is computed again. The settings are the stage's:
-`--method` (`lora` or `full`), `--rank`, `--learning-rate`, `--steps` or `--epochs`, `--precision`, `--max-block`,
-`--grad-accum`, `--replay STAGE` (repeat) with `--replay-share`, `--eval-every` and `--seed` (drawn and printed when not
+`--method` (`lora`: `model.train` trains adapters, and any other method is refused when the run is checked),
+`--rank`, `--learning-rate`, `--steps` or `--epochs`, `--precision`, `--max-block`, `--grad-accum`, `--replay STAGE`
+(repeat) with `--replay-share`, `--eval-every`, `--checkpoint-every` (optimiser steps between the saved states an
+interrupted supervised run continues from; brain's interval when not given) and `--seed` (drawn and printed when not
 given). The fork is resolved as a run resolves, so a setting the trainer's rules refuse is refused, and the settings are
 held to the contract brain publishes for its training action (`GET /v1/capabilities` on `--brain-endpoint`, or on a
 brain started for the check): a param it does not take, or a value outside its range or values, is refused with brain's
-words. What brain checks only when the job is sent (whether the method trains the base's architecture, the precision,
-the memory the run needs) is said in the plan: its LoRA `train` action takes no `validate_only`. `--plan` prints the
-forked recipe and what brain checked; otherwise the fork (`RUN-trained`, or `--out DIR`) runs as a detached job. The
-devices a run trains on are the brain server's (`--brain-device`), not a setting of the stage.
+words. Then brain checks the run as the added stage would send it (its `train` action with `validate_only`): the
+dataset's files are published to the artifact store as a run's are, and brain checks the base and its architecture's
+trainer, the precision and the memory the run needs on a card of the server, and reads every dataset with the
+trainer's reader. The plan shows its answer (the steps, the row, the rank, the cards, what the base is held in, the
+bytes a card would be charged, its footprint, and each dataset's records, examples, longest example and supervised
+tokens), or the run is refused with brain's words, a refused record named by its dataset and line. Nothing is queued
+by the check. `--plan` prints the forked recipe and what brain checked; otherwise the fork (`RUN-trained`, or
+`--out DIR`) runs as a detached job. The devices a run trains on are the brain server's (`--brain-device`), not a
+setting of the stage. `curation train-decision-model` checks its run the same way, over the records it writes, before
+it starts.
 
 ```bash
 splinter dataset train runs/vim sft --base brain:Qwen/Qwen3-4B --rank 16 --steps 200 --plan

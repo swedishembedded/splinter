@@ -10,7 +10,8 @@ Scope: retiring every in-process use of brain from Splinter, so that Splinter re
 Decision (2026-11-13): brain's main job is serving many processes at once;
 Splinter has no in-process fallback, and a concurrency gap is fixed in brain.
 Done: generation, training (`sft`, `policy_gradient`, `dpo`, `full_train`,
-`merge`), dataset checks (`check_dataset` with per-record counts), scoring
+`merge`), a run checked before it is queued (`train` with `validate_only`),
+dataset checks (`check_dataset` with per-record counts), scoring
 (`/v1/run`), embeddings, speech (`/v1/audio/*`), the device inventory
 (`/v1/devices`) and toy checkpoints all go through a served brain, either
 given (`--brain-endpoint`) or started and owned by Splinter (`ManagedBrain`).

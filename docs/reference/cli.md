@@ -1405,7 +1405,7 @@ Options:
 
 - `--policy <POLICY>` (required): The curation policy, by name or path.
 - `--base <REF>` (required): The base model (`brain:Qwen/Qwen3-4B`)
-- `--method <METHOD>`: The method: `lora` or `full`. Default: `lora`.
+- `--method <METHOD>`: The method: `lora` (an adapter; `model.train` trains no other, and brain's check refuses another before anything is queued) Default: `lora`.
 - `--rank <N>`: The adapter's rank.
 - `--learning-rate <LR>`: The peak learning rate.
 - `--steps <N>`: The budget in optimiser steps.
@@ -1414,6 +1414,7 @@ Options:
 - `--max-block <TOKENS>`: The longest training row, in tokens.
 - `--grad-accum <N>`: Records averaged into one optimiser step.
 - `--eval-every <N>`: Optimiser steps between evaluations of the monitoring records.
+- `--checkpoint-every <N>`: Optimiser steps between the saved states an interrupted run continues from (brain's interval when not given)
 - `--seed <N>`: The training seed (drawn and printed when not given)
 - `--validation-share <SHARE>`: The share of examples held for validation. Default: `0.1`.
 - `--split-seed <N>`: The seed of the split into training and validation records (drawn and printed when not given)
@@ -3154,7 +3155,7 @@ Arguments:
 Options:
 
 - `--base <REF>` (required): The base model (`brain:Qwen/Qwen3-4B`)
-- `--method <METHOD>`: The method: `lora` or `full`. Default: `lora`.
+- `--method <METHOD>`: The method: `lora` (an adapter; `model.train` trains no other, and brain's check refuses another before anything is queued) Default: `lora`.
 - `--rank <N>`: The adapter's rank.
 - `--learning-rate <LR>`: The peak learning rate.
 - `--steps <N>`: The budget in optimiser steps.
@@ -3163,6 +3164,7 @@ Options:
 - `--max-block <TOKENS>`: The longest training row, in tokens.
 - `--grad-accum <N>`: Records averaged into one optimiser step.
 - `--eval-every <N>`: Optimiser steps between evaluations of the monitoring records.
+- `--checkpoint-every <N>`: Optimiser steps between the saved states an interrupted run continues from (brain's interval when not given)
 - `--seed <N>`: The training seed (drawn and printed when not given)
 - `--replay <STAGE>...`: A dataset stage of the run whose records are replayed beside it; repeat for more.
 - `--replay-share <F>`: The share of the draws that come from the replayed datasets.

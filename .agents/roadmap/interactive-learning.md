@@ -285,16 +285,20 @@ In order; each is usable on its own and ends in its acceptance.
   view's Train a candidate on it) and `splinter dataset train`, a fork of
   the dataset's run with one more training stage, resolved and held to the
   contract brain publishes for its training action
-  (`GET /v1/capabilities`), started detached. brain's `train` action now
-  answers `validate_only` for every regime, and `splinter-model` asks it
-  for a run (`served_train::validate_fine_tune` and its siblings: the
-  datasets published to the artifact store first, the run's own request
-  sent). Remaining: the training form asking it, which needs the
-  factory's training stage to build its trainer request (variant,
-  budgeted params, the dataset product's files) outside a run, through
-  the `Trainer` seam; a pseudo-terminal journey of the training form
-  against a started brain on the CPU toy base (verified so far with a
-  stand-in brain publishing the contract). Evaluation collections by kind are built: a
+  (`GET /v1/capabilities`), and checked by brain as its stage would send it
+  (`train` with `validate_only`, the datasets published to the artifact
+  store first: brain's footprint, cards and per-dataset counts, or its
+  refusal naming dataset and line; `Trainer::validate`,
+  `TrainingForm::validate`), with `checkpoint_every`, started detached;
+  `curation train-decision-model` checks its run the same way over the
+  records it writes (`splinter-factory/it/brain_trainer`, the app's
+  training spec and `splinter/it/curation_models_cli` against the
+  stand-in brain). The `full` method is refused at that check: `model.train`
+  trains adapters (`BrainTrainer::resolve`), so a full fine-tune from the
+  form waits on a full-weight candidate in the factory (train, install,
+  serve). Remaining: a pseudo-terminal journey of the training form against
+  a started brain on the CPU toy base (verified so far with the stand-in
+  brain speaking the contract and the check). Evaluation collections by kind are built: a
   capability's `collections:` (baseline, transfer, negative control,
   efficiency) beside `evaluations` and `retention`, and `final:` a
   collection that says `sealed: true` with the protected plan examining

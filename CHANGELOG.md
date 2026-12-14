@@ -12,6 +12,13 @@ What is versioned: the `splinter` command line and its machine configuration fil
 
 ## [Unreleased]
 
+### Added (brain checks a training run before it is queued)
+- `splinter dataset train`, the workbench's training form and `curation train-decision-model` ask brain about the run as its training stage would send it (`train` with `validate_only`, the datasets published to the artifact store first): brain's answer (steps, row, rank, cards, what the base is held in, the bytes a card would be charged, its footprint, each dataset's records, examples, longest example and supervised tokens) is in the plan (`validation` in `--json`), and a refusal is shown in brain's words, a record named by its dataset and line. A method other than `lora` is refused there: `model.train` trains adapters. `splinter_factory::training::Trainer::validate` is the seam; `splinter_model::served_train::validate_fine_tune` (and the preference, feedback and policy-gradient forms) send the check.
+- `--checkpoint-every N` on `dataset train` (`checkpoint_every` in the training form and in `model.train` params): the optimiser steps between the saved states an interrupted supervised run continues from.
+
+### Fixed (a merge carried on after its job was forgotten)
+- A merge whose brain job ended and was forgotten before `merged.json` was written is answered, when carried on in the same directory, from what the job made: the checkpoint installed under its name, its weights checked against the digest brain reported, never merged a second time. What a merge (or export) job answers is kept in its working directory (`brain-job-outcome.json`) before brain forgets it.
+
 ### Added (the final collection's verdict in capability status)
 - `splinter capability status` labels the final collection's signed examination `final`: a protected evaluation names no tasks, so it is matched by the content of the capability's final plan; an observed evaluation carries its plan's digest (`plan` in `query evaluations` and the observation).
 

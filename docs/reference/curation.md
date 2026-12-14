@@ -201,8 +201,10 @@ model is named by what it is made from (the policy, its examples, the base and t
 projects them, and a generated recipe (a `dataset.import` of those records, then the `model.train` stage `dataset train`
 adds) started as a detached job in `runs/curation/decision-models/ID`. The training settings are the flags of
 `splinter dataset train` (`--base`, `--method`, `--rank`, `--steps`, `--seed`, ...), held to the contract brain publishes
-for its training action before anything starts; `--split-seed` and `--validation-share` split the records. `--plan` prints
-the recipe and what brain checked, and writes nothing.
+for its training action before anything starts; `--split-seed` and `--validation-share` split the records. Once the
+records are written, brain checks the run over them as it would be sent (`validate_only`, as `dataset train` does), and
+nothing starts when it refuses; its answer is `started.validation` in `--json`. `--plan` prints the recipe and what brain
+checked of the settings, and writes nothing.
 
 `release-decision-model --model curation/decision-models/ID` takes the candidate once its run has ended (before, it is
 refused) and serves it as the policy's decision role: its base and adapter are kept as a champion record under the
