@@ -11,6 +11,28 @@ Designed 2026-12-13 from a cross-project plan, a critique of it against the
 sources, and a study of a terminal monitor whose interaction model this one
 follows.
 
+Verified 2026-12-14 against a real brain (`brain serve --training`, one
+card, CUDA) with Qwen3-0.6B, in an `agent-sft` task repository with a
+`splinter.yaml` (two tasks, sven attempts in the `confined` sandbox, an
+imported dataset, a 600-step LoRA): `run --detach --serve-status`,
+`project status` and `query progress` (frames growing) while it trained;
+the controller killed with SIGKILL mid-training, `project recover --apply`
+(a second recover started nothing), the run completed with its committed
+stages' products unchanged and brain training the candidate once.
+`--job-owner` of another host read stages and progress from the files
+(no database opened, checked by tracing the reader), and the endpoint
+answered with its token and refused without it. The kill found two
+defects, both fixed: a restarted controller lost the frames its job sent
+while none listened (now followed through `brain-job.json`, the curve whole
+and each frame once, `crates/model/src/served_train/job_record_tests.rs`),
+and the command line could not detach a correction as the workbench does
+(`derive corrections --detach`, `crates/splinter/tests/it/derive_cli.rs`;
+the demo recipe now states the step budget a real trainer requires).
+`derive corrections --detach` on a finished run's failed trials, the same
+model as teacher, launched the fork as a job: the teacher located each fork
+point, the continuations ran against brain, `derivation.json` named the
+source run and trials, and the source run's files were unchanged.
+
 Built: **TW-6, reading a run across hosts.** A reader on another host
 than the run's controller never opens its database: the controller
 rewrites `state/status.json` after its commits (a derived view of the
@@ -561,5 +583,6 @@ system with its local and Slurm launchers (`splinter-sandbox::job`),
 
 - The TW-2 matrix on a real Slurm cluster (allocation expiry, a node lost
   mid-training) and in a container restarted on a persistent volume.
-- A long training run watched, left and reattached from another host
-  (TW-4, TW-6).
+- A long training run watched from a second machine that shares the run's
+  files over a network file system (TW-4, TW-6): the reader on another host
+  is verified with `--job-owner` on the controller's machine only.
