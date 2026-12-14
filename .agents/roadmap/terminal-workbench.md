@@ -263,9 +263,12 @@ on a terminal (standard input and output both) inside a task repository
 (`splinter_sdk::project::is_task_repository`: a `splinter.yaml` or a
 `recipes/` directory) it opens the workbench, anywhere else the REPL;
 `splinter repl` starts the REPL everywhere (`crates/splinter/src/entry.rs`,
-its unit test and the journey's three bare cases). Open from it: the
-workbench's own `:` line does not take sentences yet, so the REPL is the
-sentence path inside a project.
+its unit test and the journey's three bare cases). The workbench's `:`
+line takes a sentence too (several words whose first is no command),
+routed as `splinter "SENTENCE"` routes it: a settled command runs as a
+detached job, an unsure reading is asked back with each candidate's
+command, a read-only session routes nothing
+(`crates/app/tests/spec/sentences.rs`, a scripted classifier).
 
 Built: **TW-10 run comparison.** `observe::compare::runs` (the SDK's
 `query::compare`, `splinter query compare RUN RUN... [--seed N]`) matches

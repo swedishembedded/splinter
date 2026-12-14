@@ -12,6 +12,9 @@ What is versioned: the `splinter` command line and its machine configuration fil
 
 ## [Unreleased]
 
+### Added (sentences on the workbench's command line)
+- The workbench's `:` line takes a sentence, as `splinter "SENTENCE"` does: a line of several words whose first is no command is routed by the model playing the router role, a command it settles on runs as a detached job of the state root, and a reading it is unsure of is asked back with each candidate's command. A read-only session routes none.
+
 ### Added (a release's acceptance path)
 - A `promotion` stage that promotes a candidate names what trained it in its `release.json`, as `trained_from`: the candidate's training stage, the dataset stage it read and that dataset's product digest. A release product made before has no `trained_from` and still reads (`champion:RUN` and the release's other fields are unchanged); it reads as naming no training.
 - `splinter_sdk::query::release` reads a release stage with what trained its promoted candidate, checked against the run's dataset product (absent with why when it promoted nothing, was made before `trained_from`, or the dataset is no longer that product), and `query::supervised_step` reads a dataset record's supervised message with the trace step it renders, that step's tool calls and the trial it belongs to with its grade.

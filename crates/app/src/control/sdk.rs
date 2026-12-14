@@ -21,6 +21,7 @@ use splinter_sdk::factory::{plan::ExpandedStage, SetupError};
 use splinter_sdk::project::{self, ControllerCommand, Detached, Project};
 use splinter_sdk::query::{self, views};
 use splinter_sdk::review::{self, Review, PROJECT_REVIEWS};
+use splinter_sdk::router::{GenerativeClassifier, IntentClassifier};
 use splinter_sdk::{Config, Error, Splinter};
 
 use super::{CampaignRead, Launch, Outcome, ProjectControl, RecipeEntry, Request};
@@ -38,6 +39,8 @@ pub struct SdkControl {
     controller: Option<ControllerCommand>,
     /// The seed comparisons draw their intervals with.
     seed: u64,
+    /// What reads a sentence typed on the `:` line.
+    classifier: Arc<dyn IntentClassifier + Send + Sync>,
 }
 
 impl SdkControl {
@@ -50,7 +53,16 @@ impl SdkControl {
             splinter,
             controller,
             seed: splinter_sdk::model::seed::draw().value(),
+            classifier: Arc::new(GenerativeClassifier),
         }
+    }
+
+    /// This control, reading sentences with `classifier` instead of the
+    /// model playing the router role.
+    #[must_use]
+    pub fn with_classifier(mut self, classifier: Arc<dyn IntentClassifier + Send + Sync>) -> Self {
+        self.classifier = classifier;
+        self
     }
 
     /// This control, drawing comparisons' intervals with `seed` (the seed
@@ -526,6 +538,12 @@ impl SdkControl {
                     None,
                 )
             }
+            Request::Sentence { text } => super::sentence::route(
+                &self.splinter,
+                self.classifier.as_ref(),
+                self.controller(),
+                text,
+            )?,
             Request::ListViews => Outcome::Report {
                 title: format!("the views of {}", views::VIEWS_DIR),
                 lines: super::saved::listing(&views::list(self.root()).map_err(|e| e.to_string())?),

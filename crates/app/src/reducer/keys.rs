@@ -227,6 +227,14 @@ fn execute(state: &mut State, model: &Model, c: Command, now: Instant, effects: 
         Command::Saved(None) => effects.push(Effect::Control(Request::ListViews)),
         Command::Saved(Some(name)) => effects.push(Effect::Control(Request::RunView { name })),
         Command::Campaign(read) => effects.push(Effect::Control(Request::Campaign(read))),
+        // What a routed command does is not known before it is routed, so a
+        // read-only session routes nothing.
+        Command::Sentence(text) if state.read_only => state.notify(
+            format!("read-only session; `splinter \"{text}\"` routes it"),
+            false,
+            now + NOTICE_FOR,
+        ),
+        Command::Sentence(text) => effects.push(Effect::Control(Request::Sentence { text })),
         Command::Compute => match state.location.run.clone() {
             Some(run) => effects.push(Effect::Control(Request::Compute { run })),
             None => state.notify("choose a run to read its compute", true, now + NOTICE_FOR),

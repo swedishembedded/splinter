@@ -21,6 +21,7 @@
 mod derived;
 pub mod saved;
 mod sdk;
+mod sentence;
 
 pub use sdk::SdkControl;
 
@@ -160,6 +161,13 @@ pub enum Request {
         /// Why; may be empty.
         reason: String,
     },
+    /// A sentence routed as `splinter "SENTENCE"` routes it: a command the
+    /// router settles on runs as a detached job, a reading it is unsure of
+    /// is asked back.
+    Sentence {
+        /// The sentence.
+        text: String,
+    },
     /// A decision appended to the project's review file.
     Review {
         /// The run it concerns.
@@ -200,6 +208,7 @@ impl Request {
                 format!("correcting {} trials of {}", ask.trials.len(), ask.run.0)
             }
             Request::RunView { name } => format!("running the view {name}"),
+            Request::Sentence { text } => format!("routing \"{text}\""),
         }
     }
 }

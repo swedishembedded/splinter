@@ -47,6 +47,9 @@ pub enum Command {
     Compute,
     /// Read what a loop, a study or a probe left behind.
     Campaign(crate::control::CampaignRead),
+    /// A sentence, routed as `splinter "SENTENCE"` routes it: a line of
+    /// several words whose first names no command.
+    Sentence(String),
 }
 
 /// What every command is called, for the error that lists them.
@@ -134,7 +137,8 @@ pub fn parse(line: &str) -> Result<Command, String> {
         "" => return Err("type a command (:help lists the keys)".into()),
         other => match view(other) {
             Some(v) => Command::Run(Cmd::View(v)),
-            None => return Err(format!("no command `{other}` ({NAMES})")),
+            None if !rest.is_empty() => Command::Sentence(line.to_owned()),
+            None => return Err(format!("no command `{other}` ({NAMES}), or a sentence")),
         },
     })
 }

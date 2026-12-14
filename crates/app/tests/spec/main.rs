@@ -31,4 +31,5 @@ mod remote;
 mod reviews;
 mod saved_views;
 mod selection;
+mod sentences;
 mod training;

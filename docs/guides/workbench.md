@@ -357,6 +357,14 @@ vim`, `:new` (the new-run form), a view's name (`:runs`, `:trials`, `:conversati
 `:training`, `:overview`, `:evaluations`, `:models`, `:jobs`, `:datasets`), `:back`,
 `:forward`, `:raw`, `:axis`, `:help`, `:q`.
 
+A line of several words whose first is no command is a sentence, read as
+`splinter "SENTENCE"` reads it (the model playing the router role):
+`:what has the vim run learned` or `:add the manual as a source`. A command
+the router settles on runs as a detached job of the state root, which the
+jobs view (`8`) follows; a reading it is unsure of, or one that cancels a
+run or needs the network, is asked back with each candidate's command, and
+nothing runs. A read-only session routes no sentence.
+
 `:save NAME` keeps the trials of the stage in focus, under the filter and
 sort in force, as the project's saved view `views/NAME.yaml`
 (`splinter.view/v1`, as `splinter query view save` writes it). A view
