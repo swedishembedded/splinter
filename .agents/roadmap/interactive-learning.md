@@ -208,16 +208,20 @@ In order; each is usable on its own and ends in its acceptance.
   trajectory (dispositions and reasons per message, routing, grades),
   verdicts through `decide` from a form (accept, reject, change prefilled),
   `accept_routine` with its calibration, a person's grade, policies edited
-  beside YAML, batches over marked trials or a stage started detached
-  (`start_batch`) and stored as the view reads (`import_batches`)
+  beside YAML, batches over marked trials, the trajectory selected in the
+  Trajectories view or a stage started detached (`start_batch`), each trial
+  named by the slot its own pass recorded (`trajectories::slot_of`), stored
+  as the view reads (`import_batches`), and each unfinished batch's progress
+  (items done, failed with why, running or stalled) read from its run state
+  (`batch_progress`) and listed under the queue, its run opened from the
+  policies' menu
   (`splinter-app/spec/curation`, `curation_control`, the tui render and
   budget specs, the `splinter/it/tui_curation` pseudo-terminal journey).
   What remains: the acceptance run on a served model and the worker; a run
   of `release-decision-model` after a detached training job on a started
   brain (verified in process with the stub trainer); changing a proposal's
-  dispositions in the Trajectories view's message editor once it exists
-  (today the verdict's YAML form edits them); a batch's progress inside the
-  Curation view (today its run's, in the Runs view).
+  dispositions in the Trajectories view's message editor, which is being
+  built (today the verdict's YAML form edits them).
 - **IL-5 Interactive datasets.** A builder over sources, revisions,
   annotations, policies and objective with a preview; mandatory checks
   (schema, template, length, mask, duplicates, sensitive data, evaluation
