@@ -287,11 +287,17 @@ an evaluation inside a workflow stage (a lineage generation's own
 reading instead. Reading it needs the expanded plan's port bindings, which
 a run keeps only by resolving its recipe again.
 
-Open from it: an evaluation's arms keep their trials in the product store,
-not in a view `RunDirectories` reads, so `Enter` on an evaluation lists the
-candidate's per-task rates instead of opening the arm's trials; the state
-root's releases and their store lineage (`splinter lineage`) are not listed
-beside a run's factory candidates.
+Built: **TW-8 data layer, an evaluation's arm trials.** An arm is
+committed to the run's product store and never viewed in the run;
+`query::arm_trials` and `arm_trial` (`splinter query trials|trial --stage
+EVAL --arm baseline|candidate`) read it by the digest the evaluation's result
+names, through the same file source an attempt stage's view is read
+through (`query::trials::Source`), paged, filtered, sealed refused
+(`crates/factory/tests/it/arm_trials.rs`). Open from it: the workbench's
+`Enter` on an evaluation still lists the candidate's per-task rates; it can
+now open the arm's trials through these reads. The state root's releases
+and their store lineage (`splinter lineage`) are not listed beside a run's
+factory candidates.
 
 Decisions:
 

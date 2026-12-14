@@ -832,7 +832,8 @@ Arguments:
 
 Options:
 
-- `--stage <STAGE>` (required): The attempt stage (or evaluation arm, `eval-x/_arms/candidate`)
+- `--stage <STAGE>` (required): The attempt stage, or with --arm the evaluation stage.
+- `--arm <ARM>`: The evaluation arm whose trials to read, from the product the evaluation's result names. Values: `baseline`, `candidate`.
 - `--filter <EXPR>`: Which trials.
 - `--page <N>`: The page, from 1. Default: `1`.
 - `--page-size <K>`: Items per page. Default: `50`.
@@ -851,7 +852,8 @@ Arguments:
 
 Options:
 
-- `--stage <STAGE>` (required): The attempt stage.
+- `--stage <STAGE>` (required): The attempt stage, or with --arm the evaluation stage.
+- `--arm <ARM>`: The evaluation arm the trial is of. Values: `baseline`, `candidate`.
 - `--slot <SLOT>` (required): The slot, as a trial names it (`pass/task/index`)
 - `--attempt <N>`: An earlier attempt at the slot (default: the one that finished it)
 - `--page <N>`: The page, from 1. Default: `1`.

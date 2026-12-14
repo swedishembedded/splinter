@@ -41,9 +41,11 @@ splinter --json query probe runs/vim-g1-epochs
   state. `origin` says where the product came from: `ran` here, `reused` (already committed under its identity),
   `imported_by_fork` (with the `source` run), or `halted` (with the `reason`). A stage without a product is
   `waiting`, `running` or `failed`.
-- `trials RUN --stage STAGE`: an attempt stage's trials (or an evaluation arm's, `eval-x/_arms/candidate`), by page,
-  under `--filter`. Each item is the trial as committed, with its `seconds` and `tokens`.
-- `trial RUN --stage STAGE --slot SLOT [--attempt N]`: one trial (the attempt that finished its slot, or an earlier
+- `trials RUN --stage STAGE [--arm baseline|candidate]`: an attempt stage's trials, by page, under `--filter`. Each
+  item is the trial as committed, with its `seconds` and `tokens`. With `--arm`, `STAGE` is an evaluation and the
+  trials are its arm's, read from the run's product store by the digest the evaluation's result names (an arm is not
+  viewed in the run).
+- `trial RUN --stage STAGE [--arm baseline|candidate] --slot SLOT [--attempt N]`: one trial (the attempt that finished its slot, or an earlier
   one), with every attempt number kept for the slot and its trace read into steps: role, content, reasoning, tool
   calls with their arguments and the results that answered them, timestamps, usage, and whether a step was copied
   from another trajectory. `--page` pages the steps. A trace that does not read is reported as `trace_unreadable`.

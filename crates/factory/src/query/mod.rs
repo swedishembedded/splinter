@@ -17,6 +17,9 @@
 //!   product came from ([`StageOrigin`]), timings and product digest;
 //! - [`trials`] and [`trial`]: an attempt stage's trials by page, filtered
 //!   ([`TrialFilter`]), and one trial with its trace parsed into steps;
+//! - [`arm_trials`] and [`arm_trial`]: an evaluation arm's trials, from
+//!   the product its result names, filtered and paged, and one opened, the
+//!   same way;
 //! - [`records`]: a dataset's records by page, each with the provenance the
 //!   dataset recorded for it;
 //! - [`progress`], [`evaluations`] and [`events`]: a training stage's
@@ -47,6 +50,7 @@
 //! results come back as strings and values exactly as recorded; nothing is
 //! interpreted, and a reader that draws them sanitises them itself.
 
+mod arms;
 pub mod campaign;
 mod events;
 mod records;
@@ -66,6 +70,7 @@ pub use crate::observe::compare;
 pub use crate::observe::progress::{
     Checkpoint, Checkpoints, Progress, ProgressPoint, ProgressSource,
 };
+pub use arms::{arm_trial, arm_trials, ArmSide, ArmTrials};
 pub use events::{events, Event, Events};
 pub use records::{records, Record, RecordProvenance, Split};
 pub use runs::{runs, Lease, RunSummary, StageCounts, MAX_RUN_DEPTH};

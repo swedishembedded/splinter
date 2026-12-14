@@ -19,12 +19,12 @@ use serde::Serialize;
 use splinter_sdk::factory::run::ReadFrom;
 use splinter_sdk::project::{self, Project, ProjectSnapshot};
 use splinter_sdk::query::{
-    self, Events, Page, Paged, QueryError, Record, RunSummary, Split, StageOrigin, StageRow,
-    TrialDetail, TrialFilter, TrialRow,
+    self, ArmSide, Events, Page, Paged, QueryError, Record, RunSummary, Split, StageOrigin,
+    StageRow, TrialDetail, TrialFilter, TrialRow,
 };
 use splinter_sdk::{Config, Error, Splinter};
 
-use crate::cli::{PageArgs, QueryCommand};
+use crate::cli::{ArmArg, PageArgs, QueryCommand};
 use crate::exit::Exit;
 use crate::output::{emit, Format, Report};
 
@@ -38,6 +38,13 @@ fn page(args: PageArgs) -> Result<Page, Error> {
 
 fn queried(e: QueryError) -> Error {
     refused(e)
+}
+
+fn side(arm: ArmArg) -> ArmSide {
+    match arm {
+        ArmArg::Baseline => ArmSide::Baseline,
+        ArmArg::Candidate => ArmSide::Candidate,
+    }
 }
 
 /// The project `dir` names (default: the working directory), as a snapshot.
@@ -99,6 +106,7 @@ pub fn query(
         QueryCommand::Trials {
             run,
             stage,
+            arm,
             filter,
             page: at,
         } => {
@@ -107,17 +115,27 @@ pub fn query(
                 .unwrap_or_default()
                 .parse()
                 .map_err(refused)?;
-            let trials = query::trials(&run, &stage, page(at)?, &filter).map_err(queried)?;
+            let trials = match arm {
+                None => query::trials(&run, &stage, page(at)?, &filter),
+                Some(arm) => query::arm_trials(&run, &stage, side(arm), page(at)?, &filter)
+                    .map(|arm| arm.trials),
+            }
+            .map_err(queried)?;
             emit(format, &Trials(trials));
         }
         QueryCommand::Trial {
             run,
             stage,
+            arm,
             slot,
             attempt,
             page: at,
         } => {
-            let trial = query::trial(&run, &stage, &slot, attempt, page(at)?).map_err(queried)?;
+            let trial = match arm {
+                None => query::trial(&run, &stage, &slot, attempt, page(at)?),
+                Some(arm) => query::arm_trial(&run, &stage, side(arm), &slot, attempt, page(at)?),
+            }
+            .map_err(queried)?;
             emit(format, &Trial(trial));
         }
         QueryCommand::Records {

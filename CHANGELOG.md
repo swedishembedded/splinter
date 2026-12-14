@@ -12,6 +12,9 @@ What is versioned: the `splinter` command line and its machine configuration fil
 
 ## [Unreleased]
 
+### Fixed (an evaluation's arm trials read from the product store)
+- `splinter query trials --stage eval-x/_arms/candidate` was documented as reading an evaluation arm's trials, but an arm is committed to the run's product store and never viewed in the run, so it found nothing. `splinter query trials RUN --stage EVAL --arm baseline|candidate` and `query trial ... --arm` (and `splinter_sdk::query::arm_trials`, `arm_trial`) read the arm's trials from the product the evaluation's result names, paged and filtered, a trial opened with its trace; a protected evaluation is refused as before.
+
 ### Added (loops, studies and probes read back)
 - `splinter query loop DIR`, `splinter query study STUDY --out DIR` and `splinter query probe RUN` (and `splinter_sdk::query::campaign`) read what `loop run`, `study run` and `probe` left behind: each generation's run, release and what the release decided on its held-out tasks and on retention; each study cell with its axis values, run and evaluations; a probe's report, compared again from its run and the run it forked.
 

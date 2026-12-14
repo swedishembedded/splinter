@@ -63,9 +63,13 @@ pub enum QueryCommand {
         /// The run directory.
         #[arg(value_name = "RUN")]
         run: PathBuf,
-        /// The attempt stage (or evaluation arm, `eval-x/_arms/candidate`).
+        /// The attempt stage, or with --arm the evaluation stage.
         #[arg(long, value_name = "STAGE")]
         stage: String,
+        /// The evaluation arm whose trials to read, from the product the
+        /// evaluation's result names.
+        #[arg(long, value_enum, value_name = "ARM")]
+        arm: Option<ArmArg>,
         /// Which trials.
         #[arg(long, value_name = "EXPR")]
         filter: Option<String>,
@@ -79,9 +83,12 @@ pub enum QueryCommand {
         /// The run directory.
         #[arg(value_name = "RUN")]
         run: PathBuf,
-        /// The attempt stage.
+        /// The attempt stage, or with --arm the evaluation stage.
         #[arg(long, value_name = "STAGE")]
         stage: String,
+        /// The evaluation arm the trial is of.
+        #[arg(long, value_enum, value_name = "ARM")]
+        arm: Option<ArmArg>,
         /// The slot, as a trial names it (`pass/task/index`).
         #[arg(long, value_name = "SLOT")]
         slot: String,
@@ -207,6 +214,15 @@ pub enum QueryCommand {
             value_parser = clap::value_parser!(u64).range(1..=MAX_PAGE_SIZE))]
         limit: u64,
     },
+}
+
+/// An evaluation's arm.
+#[derive(Clone, Copy, Debug, clap::ValueEnum)]
+pub enum ArmArg {
+    /// The model the candidate is measured against.
+    Baseline,
+    /// The candidate.
+    Candidate,
 }
 
 /// What a saved view lists.

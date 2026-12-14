@@ -31,6 +31,7 @@ use std::path::Path;
 use serde::{Deserialize, Serialize};
 use splinter_core::clock::parse_utc;
 use splinter_core::factory::product::TrialResult;
+use splinter_store::factory::products::{ProductManifest, ProductStore};
 
 use super::trace::{self, Trace};
 use super::{sealed, Page, Paged, Pager, QueryError};
@@ -48,7 +49,7 @@ pub struct TrialRow {
 }
 
 impl TrialRow {
-    fn of(trial: TrialResult) -> Self {
+    pub(super) fn of(trial: TrialResult) -> Self {
         let seconds = trial
             .started_at
             .as_deref()
@@ -273,33 +274,100 @@ impl TrialFilter {
     }
 }
 
-/// The view of the attempt stage `stage` of `run`, refused when sealed.
-fn attempt_view(run: &Path, stage: &str) -> Result<std::path::PathBuf, QueryError> {
-    sealed::refuse(run, stage)?;
-    let view = super::stage_dir(run, stage)?;
-    if !view.join(crate::view::TRIALS_FILE).is_file() {
-        return Err(QueryError::NotFound(format!(
-            "{stage} holds no trials (not a committed attempt stage)"
-        )));
-    }
-    Ok(view)
+/// Where an attempt stage's files are read from: its view in the run, or
+/// a product in the run's store (an evaluation arm, viewed nowhere).
+pub(super) enum Source<'a> {
+    /// The view of the stage `stage` of the run `run`.
+    View {
+        /// The run.
+        run: &'a Path,
+        /// The stage key.
+        stage: &'a str,
+    },
+    /// The product `manifest` of `store`, shown as `shown`.
+    Product {
+        /// The run's store.
+        store: &'a ProductStore,
+        /// The product.
+        manifest: ProductManifest,
+        /// How its paths are shown.
+        shown: String,
+    },
 }
 
-/// The trials of the attempt stage `stage` of `run` that `filter` matches,
-/// by `page`, in the stage's slot order.
-///
-/// # Errors
-/// The stage is sealed, outside the run or holds no trials, or a line is not
-/// a trial.
-pub fn trials(
-    run: &Path,
-    stage: &str,
+impl Source<'_> {
+    /// How the file `path` of the source is named in a message.
+    fn shown(&self, path: &str) -> String {
+        match self {
+            Self::View { stage, .. } => format!("{stage}/{path}"),
+            Self::Product { shown, .. } => format!("{shown}/{path}"),
+        }
+    }
+
+    /// The file `path` of the source, `None` when it has none. A view's
+    /// path is confined to the run.
+    fn open(&self, path: &str) -> Result<Option<Box<dyn std::io::Read>>, QueryError> {
+        let shown = self.shown(path);
+        match self {
+            Self::View { run, .. } => {
+                let file = crate::view::confined(run, &shown)
+                    .map_err(|e| QueryError::Refused(e.to_string()))?;
+                match std::fs::File::open(&file) {
+                    Ok(f) => Ok(Some(Box::new(f))),
+                    Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(None),
+                    Err(e) => Err(QueryError::read(&file, e)),
+                }
+            }
+            Self::Product {
+                store, manifest, ..
+            } => {
+                let Some(entry) = manifest.files.iter().find(|f| f.path == path) else {
+                    return Ok(None);
+                };
+                store
+                    .open(&entry.digest)
+                    .map(|f| Some(Box::new(f) as Box<dyn std::io::Read>))
+                    .map_err(|e| QueryError::read(Path::new(&shown), e))
+            }
+        }
+    }
+
+    /// The lines of the file `path` that are not blank, each parsed.
+    fn lines<T: serde::de::DeserializeOwned>(
+        &self,
+        path: &str,
+    ) -> Result<Option<impl Iterator<Item = Result<T, QueryError>>>, QueryError> {
+        let shown = self.shown(path);
+        Ok(self.open(path)?.map(move |file| {
+            std::io::BufReader::new(file)
+                .lines()
+                .filter(|line| !line.as_ref().is_ok_and(|l| l.trim().is_empty()))
+                .map(move |line| {
+                    let line = line.map_err(|e| QueryError::read(Path::new(&shown), e))?;
+                    serde_json::from_str(&line).map_err(|e| QueryError::read(Path::new(&shown), e))
+                })
+        }))
+    }
+
+    /// The source's trials, refused when it holds none.
+    fn trials(&self) -> Result<impl Iterator<Item = Result<TrialResult, QueryError>>, QueryError> {
+        self.lines(crate::view::TRIALS_FILE)?.ok_or_else(|| {
+            QueryError::NotFound(format!(
+                "{} holds no trials (not a committed attempt stage)",
+                self.shown("").trim_end_matches('/')
+            ))
+        })
+    }
+}
+
+/// The trials of `source` that `filter` matches, by `page`, in slot order.
+pub(super) fn trials_in(
+    source: &Source<'_>,
     page: Page,
     filter: &TrialFilter,
 ) -> Result<Paged<TrialRow>, QueryError> {
-    let view = attempt_view(run, stage)?;
     let mut pager = Pager::new(page);
-    for trial in crate::view::read_trials(&view)? {
+    for trial in source.trials()? {
         let row = TrialRow::of(trial?);
         if filter.matches(&row) {
             pager.push_with(|| Ok(row))?;
@@ -308,42 +376,31 @@ pub fn trials(
     Ok(pager.finish())
 }
 
-/// The trial of the slot `slot` (`pass/task/index`, as a trial names its
-/// slot) of the attempt stage `stage` of `run`: its final attempt, or the
+/// The trial of the slot `slot` of `source`: its final attempt, or the
 /// attempt `attempt` when given, with its trace's steps by `steps`.
-///
-/// # Errors
-/// The stage is sealed, outside the run or holds no trials; the slot or the
-/// attempt is not there; the trace path leads outside the run.
-pub fn trial(
-    run: &Path,
-    stage: &str,
+pub(super) fn trial_in(
+    source: &Source<'_>,
     slot: &str,
     attempt: Option<u32>,
     steps: Page,
 ) -> Result<TrialDetail, QueryError> {
-    let view = attempt_view(run, stage)?;
     let mut finished = None;
-    for trial in crate::view::read_trials(&view)? {
+    for trial in source.trials()? {
         let trial = trial?;
         if trial.slot.to_string() == slot {
             finished = Some(trial);
             break;
         }
     }
+    let label = source.shown("");
+    let label = label.trim_end_matches('/');
     let finished =
-        finished.ok_or_else(|| QueryError::NotFound(format!("{stage} has no slot {slot}")))?;
+        finished.ok_or_else(|| QueryError::NotFound(format!("{label} has no slot {slot}")))?;
     let mut attempts = Vec::new();
     let mut chosen = None;
-    let log = view.join(ATTEMPTS_FILE);
-    if let Ok(file) = std::fs::File::open(&log) {
-        for line in std::io::BufReader::new(file).lines() {
-            let line = line.map_err(|e| QueryError::read(&log, e))?;
-            if line.trim().is_empty() {
-                continue;
-            }
-            let entry: AttemptEntry =
-                serde_json::from_str(&line).map_err(|e| QueryError::read(&log, e))?;
+    if let Some(entries) = source.lines::<AttemptEntry>(ATTEMPTS_FILE)? {
+        for entry in entries {
+            let entry = entry?;
             if entry.trial.slot.to_string() != slot {
                 continue;
             }
@@ -360,21 +417,24 @@ pub fn trial(
         None => finished,
         Some(n) if n == finished.attempt => finished,
         Some(n) => chosen.ok_or_else(|| {
-            QueryError::NotFound(format!("{stage} kept no attempt {n} of slot {slot}"))
+            QueryError::NotFound(format!("{label} kept no attempt {n} of slot {slot}"))
         })?,
     };
     let (trace, trace_unreadable) = match &trial.trace {
         None => (None, None),
-        Some(file) => {
-            let shown = format!("{stage}/{}", file.path);
-            let path = crate::view::confined(run, &shown)
-                .map_err(|e| QueryError::Refused(e.to_string()))?;
-            match trace::read(&path, shown, steps) {
+        Some(file) => match source.open(&file.path) {
+            Err(QueryError::Refused(why)) => return Err(QueryError::Refused(why)),
+            Ok(Some(reader)) => match trace::read(reader, source.shown(&file.path), steps) {
                 Ok(trace) => (Some(trace), None),
                 Err(QueryError::Refused(why)) => return Err(QueryError::Refused(why)),
                 Err(unreadable) => (None, Some(unreadable.to_string())),
-            }
-        }
+            },
+            Ok(None) => (
+                None,
+                Some(format!("{} is missing", source.shown(&file.path))),
+            ),
+            Err(unreadable) => (None, Some(unreadable.to_string())),
+        },
     };
     Ok(TrialDetail {
         row: TrialRow::of(trial),
@@ -382,4 +442,43 @@ pub fn trial(
         trace,
         trace_unreadable,
     })
+}
+
+/// The attempt stage `stage` of `run` as a source, refused when sealed.
+fn attempt_view<'a>(run: &'a Path, stage: &'a str) -> Result<Source<'a>, QueryError> {
+    sealed::refuse(run, stage)?;
+    super::stage_dir(run, stage)?;
+    Ok(Source::View { run, stage })
+}
+
+/// The trials of the attempt stage `stage` of `run` that `filter` matches,
+/// by `page`, in the stage's slot order.
+///
+/// # Errors
+/// The stage is sealed, outside the run or holds no trials, or a line is not
+/// a trial.
+pub fn trials(
+    run: &Path,
+    stage: &str,
+    page: Page,
+    filter: &TrialFilter,
+) -> Result<Paged<TrialRow>, QueryError> {
+    trials_in(&attempt_view(run, stage)?, page, filter)
+}
+
+/// The trial of the slot `slot` (`pass/task/index`, as a trial names its
+/// slot) of the attempt stage `stage` of `run`: its final attempt, or the
+/// attempt `attempt` when given, with its trace's steps by `steps`.
+///
+/// # Errors
+/// The stage is sealed, outside the run or holds no trials; the slot or the
+/// attempt is not there; the trace path leads outside the run.
+pub fn trial(
+    run: &Path,
+    stage: &str,
+    slot: &str,
+    attempt: Option<u32>,
+    steps: Page,
+) -> Result<TrialDetail, QueryError> {
+    trial_in(&attempt_view(run, stage)?, slot, attempt, steps)
 }

@@ -177,22 +177,29 @@ fn step(
     }
 }
 
-/// The trace at `path` (shown as `file`), its steps by `page`.
+/// The trace read from `reader` (shown as `file`), its steps by `page`.
 ///
 /// # Errors
-/// The file is too large, cannot be read, or is not an ATIF trajectory.
-pub(super) fn read(path: &Path, file: String, page: Page) -> Result<Trace, QueryError> {
-    let size = std::fs::metadata(path)
-        .map_err(|e| QueryError::read(path, e))?
-        .len();
-    if size > MAX_TRACE_BYTES {
+/// It holds more than [`MAX_TRACE_BYTES`], cannot be read, or is not an
+/// ATIF trajectory.
+pub(super) fn read(
+    reader: impl std::io::Read,
+    file: String,
+    page: Page,
+) -> Result<Trace, QueryError> {
+    use std::io::Read as _;
+    let mut bytes = Vec::new();
+    reader
+        .take(MAX_TRACE_BYTES + 1)
+        .read_to_end(&mut bytes)
+        .map_err(|e| QueryError::read(Path::new(&file), e))?;
+    if bytes.len() as u64 > MAX_TRACE_BYTES {
         return Err(QueryError::Refused(format!(
-            "{file} holds {size} bytes, over the {MAX_TRACE_BYTES} a trace is read whole up to"
+            "{file} holds over the {MAX_TRACE_BYTES} bytes a trace is read whole up to"
         )));
     }
-    let bytes = std::fs::read(path).map_err(|e| QueryError::read(path, e))?;
     let trajectory: atif::Trajectory = serde_json::from_slice(&bytes)
-        .map_err(|e| QueryError::read(path, format!("not an ATIF trajectory: {e}")))?;
+        .map_err(|e| QueryError::read(Path::new(&file), format!("not an ATIF trajectory: {e}")))?;
     let answers = answers(&trajectory);
     let called: BTreeSet<String> = trajectory
         .steps
