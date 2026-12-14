@@ -123,6 +123,7 @@ pub fn fine_tune_request<'a>(
         on_step: None,
         keep_evaluations: None,
         resume_key: None,
+        checkpoint_every: None,
     }
 }
 

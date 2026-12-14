@@ -127,6 +127,9 @@ pub struct FineTune<'a> {
     /// nothing. One key is one run: brain refuses it for other settings.
     /// `None` keeps no run record.
     pub resume_key: Option<&'a str>,
+    /// Optimiser steps between the saved states a run under `resume_key`
+    /// continues from; `None` is brain's interval.
+    pub checkpoint_every: Option<u32>,
 }
 
 /// A caller's function told of each optimizer step.

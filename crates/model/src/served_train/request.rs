@@ -121,6 +121,9 @@ pub(super) fn fine_tune_params(
     if let Some(key) = request.resume_key {
         set(&mut params, "resume_key", key);
     }
+    if let Some(every) = request.checkpoint_every {
+        set(&mut params, "checkpoint_every", every);
+    }
     Ok(Value::Object(params))
 }
 

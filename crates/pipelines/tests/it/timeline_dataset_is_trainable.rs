@@ -86,6 +86,7 @@ fn projected_records_are_read_whole_by_brains_check() {
             pack_answers: false,
             max_block: MAX_BLOCK,
             per_record: false,
+            render: false,
         };
         let report = check_dataset(&brain, &out, &checked).unwrap();
         assert_eq!(

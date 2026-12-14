@@ -6,8 +6,10 @@
 // expertise in testing training clients against a scripted service, you can
 // procure our services by sending an email to info@swedishembedded.com.
 
-//! What a scripted `check_dataset` job reports: each record's length, and
-//! the records it refuses.
+//! What a scripted `check_dataset` job reports: each record's length, the
+//! records it refuses and, with `render`, each record rendered as runs of
+//! one loss-mask value (a message's text, its characters as its tokens),
+//! a page closing before it carries more than the script's rendering bytes.
 
 use serde_json::{json, Value};
 
@@ -21,6 +23,7 @@ pub(crate) fn check(script: &JobScript, params: &Value) -> Value {
     let max_block = params["max_block"].as_u64().unwrap_or(8192) as usize;
     let chars = |m: &Value| m["content"].as_str().map_or(0, |c| c.chars().count());
     let (mut lengths, mut invalid, mut over) = (Vec::new(), Vec::new(), Vec::new());
+    let mut renderings = Vec::new();
     let mut records = 0usize;
     for (index, line) in text
         .lines()
@@ -70,6 +73,7 @@ pub(crate) fn check(script: &JobScript, params: &Value) -> Value {
                     over.push(line_no);
                 }
                 lengths.push((line_no, prompt + trained, prompt, trained, examples));
+                renderings.push(segments(&record));
             }
             None => invalid.push(json!({"line": line_no, "error": format!("not a {kind} record"), "rule": null, "field": null})),
         }
@@ -100,13 +104,32 @@ pub(crate) fn check(script: &JobScript, params: &Value) -> Value {
     if params["per_record"] == true {
         let offset = params["offset"].as_u64().unwrap_or(0) as usize;
         let limit = params["limit"].as_u64().unwrap_or(50_000) as usize;
-        let page: Vec<Value> = lengths
-            .iter()
-            .skip(offset)
-            .take(limit)
-            .map(|l| json!([l.0, l.1, l.2, l.3, l.4]))
-            .collect();
-        let next = (offset + limit < lengths.len()).then_some(offset + limit);
+        let render = params["render"] == true;
+        let cap = script.render_bytes_at_most.unwrap_or(4 << 20);
+        let (mut page, mut rendered, mut bytes) = (Vec::new(), Vec::new(), 0usize);
+        for (l, segments) in lengths.iter().zip(&renderings).skip(offset).take(limit) {
+            if render {
+                let size: usize = segments
+                    .iter()
+                    .map(|s| s["text"].as_str().map_or(0, str::len) + 48)
+                    .sum();
+                if !page.is_empty() && bytes + size > cap {
+                    break;
+                }
+                bytes += size;
+                rendered.push(if size > cap {
+                    json!({"line": l.0, "examples": [], "omitted_bytes": size})
+                } else {
+                    json!({"line": l.0, "examples": [{"segments": segments}]})
+                });
+            }
+            page.push(json!([l.0, l.1, l.2, l.3, l.4]));
+            // A record larger than the cap fills its page alone.
+            if render && bytes > cap {
+                break;
+            }
+        }
+        let next = (offset + page.len() < lengths.len()).then_some(offset + page.len());
         report["per_record"] = json!(page);
         // The refusals are listed once, on the first page.
         report["per_record_refused"] = if offset == 0 {
@@ -115,6 +138,31 @@ pub(crate) fn check(script: &JobScript, params: &Value) -> Value {
             json!([])
         };
         report["per_record_next"] = json!(next);
+        if render {
+            report["per_record_rendered"] = json!(rendered);
+            report["render_bytes_at_most"] = json!(cap);
+        }
     }
     report
+}
+
+/// A chat record's messages as runs of one loss-mask value: each run's text,
+/// its characters as its tokens, and whether they are supervised.
+fn segments(record: &Value) -> Vec<Value> {
+    let mut runs: Vec<Value> = Vec::new();
+    for message in record["messages"].as_array().into_iter().flatten() {
+        let text = message["content"].as_str().unwrap_or_default();
+        let trained = message["train"] == true;
+        match runs.last_mut() {
+            Some(run) if run["trained"] == trained => {
+                let joined = format!("{}{text}", run["text"].as_str().unwrap_or_default());
+                run["tokens"] = json!(joined.chars().count());
+                run["text"] = json!(joined);
+            }
+            _ => {
+                runs.push(json!({"text": text, "tokens": text.chars().count(), "trained": trained}))
+            }
+        }
+    }
+    runs
 }

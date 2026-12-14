@@ -12,7 +12,8 @@
 //! A fine-tune ([`fine_tune_served`]), a policy-gradient run
 //! ([`train_policy_gradient_served`]), a preference run
 //! ([`train_preference_served`]), a full-parameter run
-//! ([`full_fine_tune_served`]) and an adapter merge ([`merge_served`]) are
+//! ([`full_fine_tune_served`]), an adapter merge ([`merge_served`]) and a
+//! checkpoint's quantized GGUF ([`export_served`]) are
 //! jobs of the service (`brain serve --training --artifact-store DIR`), not a model loaded
 //! in this process: the service owns the cards, takes them from idle serving
 //! replicas for the run and gives them back.
@@ -35,6 +36,7 @@
 mod check;
 mod checkpoint;
 mod checks;
+mod export;
 mod feedback;
 mod job;
 mod job_record;
@@ -48,15 +50,17 @@ mod served_job;
 mod spec_check;
 mod stream;
 mod target;
+mod validate;
 
 pub use crate::artifacts::{ArtifactStore, Fetched, ListedFile};
 pub use crate::endpoint::REFUSED_WAIT;
 pub use crate::train::DEFAULT_DPO_BETA;
 pub use check::{
     check_dataset, check_published, CheckSpec, DatasetKind, DatasetReport, Distribution,
-    RecordLength, Refusal, MAX_BLOCK,
+    RecordLength, Refusal, RenderedExample, RenderedRecord, RenderedSegment, MAX_BLOCK,
 };
 pub use checkpoint::{full_fine_tune_served, merge_served, Install};
+pub use export::{export_served, ExportSource, ExportedGguf, GgufExport, DEFAULT_GGUF_TIER};
 pub use feedback::train_feedback_served;
 pub use job_record::{JOB_RECORD_FILE, OUTCOME_FILE};
 pub use preference::train_preference_served;
@@ -72,6 +76,10 @@ pub use stream::{
     JobPlace, Offered, Publish, StreamDoc, StreamError, StreamEvent, StreamJob, StreamSpec,
 };
 pub use target::{JobTarget, TRAIN_MODEL};
+pub use validate::{
+    validate_feedback, validate_fine_tune, validate_policy_gradient, validate_preference,
+    DatasetCounts, TrainCheck,
+};
 
 use std::path::Path;
 

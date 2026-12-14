@@ -716,6 +716,7 @@ impl Lineage<'_> {
             on_step: None,
             keep_evaluations: None,
             resume_key: None,
+            checkpoint_every: None,
         };
         let trained = fine_tune_served(&endpoints, &request)
             .map_err(|e| anyhow::anyhow!("training {tag}: {e}"))?;

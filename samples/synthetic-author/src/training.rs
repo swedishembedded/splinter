@@ -214,6 +214,7 @@ pub fn fine_tune(
         patience: 0,
         keep_evaluations: None,
         resume_key: None,
+        checkpoint_every: None,
         attempt_dir: job.attempt,
         steps: settings.steps,
         rank: settings.rank,

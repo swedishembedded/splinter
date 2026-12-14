@@ -43,6 +43,54 @@ pub fn train_feedback_served(
         dir: request.attempt_dir.to_path_buf(),
         reason,
     };
+    let params = feedback_request(brain, request)?;
+    let mut log = super::progress_log::ProgressLog::open(request.attempt_dir)?;
+    let report = super::run_action(
+        brain,
+        request.attempt_dir,
+        request.seed,
+        super::JobTarget::train("train"),
+        &params,
+        request.cancel,
+        &mut |frame| {
+            log.append(frame);
+            if frame["type"] == "step" {
+                eprintln!("{}", super::step_line(frame));
+            }
+        },
+    )?;
+    let delivered = super::deliver(brain, request.attempt_dir, &report)?;
+    let number = |name: &str| report[name].as_f64().map(|v| v as f32);
+    let count =
+        |name: &str| -> Result<usize, PolicyError> { super::field(&report, name).map_err(failed) };
+    let summary = FeedbackSummary {
+        beta: super::field(&report, "beta").map_err(failed)?,
+        desirable_weight: super::field(&report, "desirable_weight").map_err(failed)?,
+        undesirable_weight: super::field(&report, "undesirable_weight").map_err(failed)?,
+        desirable_examples: count("desirable_examples")?,
+        undesirable_examples: count("undesirable_examples")?,
+        initial_loss: number("initial_loss"),
+        final_loss: number("final_loss"),
+        desirable_logratio: number("desirable_logratio"),
+        undesirable_logratio: number("undesirable_logratio"),
+    };
+    Ok(TrainedFeedback {
+        adapter: delivered.adapter,
+        adapter_digest: delivered.adapter_digest,
+        base_digest: delivered.base_digest,
+        training_record: delivered.record,
+        records: summary.desirable_examples + summary.undesirable_examples,
+        summary,
+    })
+}
+
+/// The `train` request of a KTO run over `request`, its completions read by
+/// the service first (a refused one named by its line) and published to the
+/// artifact store.
+pub(super) fn feedback_request(
+    brain: &BrainEndpoints,
+    request: &FeedbackTune<'_>,
+) -> Result<Value, PolicyError> {
     let base = local_model_name(request.model_dir);
     let reasoning = opens_think_block(request.model_dir);
     let train = prepared(request.train, reasoning, request.attempt_dir, "feedback")?;
@@ -53,6 +101,7 @@ pub fn train_feedback_served(
         pack_answers: false,
         max_block: MAX_BLOCK,
         per_record: false,
+        render: false,
     };
     let report = check_dataset(brain, &train, &spec)?;
     report.refuse_invalid(&train)?;
@@ -94,42 +143,5 @@ pub fn train_feedback_served(
     if let Some(lr) = request.learning_rate {
         set(&mut params, "lr", lr);
     }
-    let mut log = super::progress_log::ProgressLog::open(request.attempt_dir)?;
-    let report = super::run_action(
-        brain,
-        request.attempt_dir,
-        request.seed,
-        super::JobTarget::train("train"),
-        &Value::Object(params),
-        request.cancel,
-        &mut |frame| {
-            log.append(frame);
-            if frame["type"] == "step" {
-                eprintln!("{}", super::step_line(frame));
-            }
-        },
-    )?;
-    let delivered = super::deliver(brain, request.attempt_dir, &report)?;
-    let number = |name: &str| report[name].as_f64().map(|v| v as f32);
-    let count =
-        |name: &str| -> Result<usize, PolicyError> { super::field(&report, name).map_err(failed) };
-    let summary = FeedbackSummary {
-        beta: super::field(&report, "beta").map_err(failed)?,
-        desirable_weight: super::field(&report, "desirable_weight").map_err(failed)?,
-        undesirable_weight: super::field(&report, "undesirable_weight").map_err(failed)?,
-        desirable_examples: count("desirable_examples")?,
-        undesirable_examples: count("undesirable_examples")?,
-        initial_loss: number("initial_loss"),
-        final_loss: number("final_loss"),
-        desirable_logratio: number("desirable_logratio"),
-        undesirable_logratio: number("undesirable_logratio"),
-    };
-    Ok(TrainedFeedback {
-        adapter: delivered.adapter,
-        adapter_digest: delivered.adapter_digest,
-        base_digest: delivered.base_digest,
-        training_record: delivered.record,
-        records: summary.desirable_examples + summary.undesirable_examples,
-        summary,
-    })
+    Ok(Value::Object(params))
 }

@@ -111,6 +111,7 @@ pub fn train(
             on_step: Some(StepHook(narrate)),
             keep_evaluations: None,
             resume_key: None,
+            checkpoint_every: None,
         },
     )?;
 

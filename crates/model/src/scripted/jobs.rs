@@ -10,7 +10,9 @@
 //! `GET /v1/jobs/{id}/events`, `GET /v1/jobs/{id}/result` and
 //! `DELETE /v1/jobs/{id}`, answering as brain's `brain/train` does without a
 //! model or a device: the actions `train` (objectives `sft`,
-//! `policy_gradient`, `dpo`), `check_dataset`, `full_train` and `merge`.
+//! `policy_gradient`, `dpo`; with `validate_only`, the plan a run would
+//! train with and each dataset's counts, nothing trained), `check_dataset`,
+//! `full_train`, `merge` and `export` (a GGUF published to the store).
 //!
 //! A job reads its datasets from the artifact store by digest and refuses a
 //! digest the store does not hold or whose file does not hash to its name; it
@@ -92,6 +94,12 @@ pub struct JobScript {
     /// `(model, action)` pairs it trains beyond `brain/train`'s actions, as a
     /// brain serving a model with its own trainer (`brain/textrec` `train`) does.
     pub other_trainers: Vec<(String, String)>,
+    /// A `train` with `validate_only` is refused with this, as brain refuses
+    /// a dataset record its trainer would refuse (naming dataset and line).
+    pub validate_refusal: Option<String>,
+    /// The most bytes of renderings one page of a rendered `check_dataset`
+    /// carries; `None` is brain's 4 MiB.
+    pub render_bytes_at_most: Option<usize>,
 }
 
 impl JobScript {
@@ -115,6 +123,8 @@ impl JobScript {
             reads_text: true,
             validation_losses: Vec::new(),
             other_trainers: Vec::new(),
+            validate_refusal: None,
+            render_bytes_at_most: None,
         }
     }
 }
@@ -126,9 +136,11 @@ pub struct Jobs {
     created: Mutex<Vec<Value>>,
     checks: Mutex<Vec<Value>>,
     actions: Mutex<Vec<String>>,
-    /// The job being followed is a dataset check, which the script's
-    /// refusals, breaks, failures and hangs leave alone.
+    /// The job being followed is a dataset check or a validation, which the
+    /// script's refusals, breaks, failures and hangs leave alone.
     checking: AtomicBool,
+    /// Why the check being followed fails, when it does.
+    check_failure: Mutex<Option<String>>,
     refused: AtomicUsize,
     streams: Mutex<Vec<Option<u64>>>,
     events: Mutex<Option<Vec<(u64, String, Value)>>>,
@@ -346,6 +358,7 @@ fn create(stream: &mut TcpStream, jobs: &Jobs, script: &JobScript, body: &[u8]) 
             "full_train",
             "merge",
             "speech_sft",
+            "export",
         ]
         .contains(&action.as_str());
     let other = script
@@ -357,6 +370,7 @@ fn create(stream: &mut TcpStream, jobs: &Jobs, script: &JobScript, body: &[u8]) 
         return;
     }
     let checking = action == "check_dataset";
+    let validating = action == "train" && call["params"]["validate_only"] == true;
     if script
         .max_held
         .is_some_and(|max| jobs.held.load(Ordering::SeqCst) >= max)
@@ -368,7 +382,7 @@ fn create(stream: &mut TcpStream, jobs: &Jobs, script: &JobScript, body: &[u8]) 
         );
         return;
     }
-    if !checking && jobs.refused.load(Ordering::SeqCst) < script.refuse_first {
+    if !checking && !validating && jobs.refused.load(Ordering::SeqCst) < script.refuse_first {
         jobs.refused.fetch_add(1, Ordering::SeqCst);
         error(
             stream,
@@ -447,13 +461,18 @@ fn create(stream: &mut TcpStream, jobs: &Jobs, script: &JobScript, body: &[u8]) 
     } else {
         jobs.created.lock().unwrap().push(params.clone());
     }
-    jobs.checking.store(checking, Ordering::SeqCst);
+    jobs.checking
+        .store(checking || validating, Ordering::SeqCst);
+    *jobs.check_failure.lock().unwrap() = script.validate_refusal.clone().filter(|_| validating);
     jobs.held.fetch_add(1, Ordering::SeqCst);
     jobs.finished.store(false, Ordering::SeqCst);
     jobs.actions.lock().unwrap().push(action.clone());
     *jobs.events.lock().unwrap() = None;
     jobs.cancelled.store(false, Ordering::SeqCst);
-    let resume = params["resume_key"].as_str().map(str::to_string);
+    let resume = params["resume_key"]
+        .as_str()
+        .filter(|_| !validating)
+        .map(str::to_string);
     let identity = run_identity(&action, &params);
     let recorded = resume
         .as_ref()
@@ -476,6 +495,11 @@ fn create(stream: &mut TcpStream, jobs: &Jobs, script: &JobScript, body: &[u8]) 
             return;
         }
         (None, "check_dataset") => (Vec::new(), crate::scripted::check::check(script, &params)),
+        (None, _) if validating => (Vec::new(), validated(script, &params, &data)),
+        (None, "export") => (
+            Vec::new(),
+            crate::scripted::export::exported(script, &params),
+        ),
         (None, "full_train" | "merge" | "speech_sft") => checkpoint(script, &action, &params),
         (None, _) => {
             jobs.trained.fetch_add(1, Ordering::SeqCst);
@@ -658,12 +682,54 @@ fn checkpoint(
     (frames, report)
 }
 
+/// What a `train` with `validate_only` answers: the plan the run would
+/// train with, and each dataset of `data` counted as `check_dataset` counts
+/// it.
+fn validated(script: &JobScript, params: &Value, data: &Value) -> Value {
+    let mut datasets = serde_json::Map::new();
+    let mut named: Vec<(String, &Value)> = ["train", "held_out", "monitor"]
+        .iter()
+        .filter(|name| data[**name].is_object())
+        .map(|name| ((*name).to_string(), &data[*name]))
+        .collect();
+    for (i, entry) in data["replay"].as_array().into_iter().flatten().enumerate() {
+        named.push((format!("replay[{i}]"), entry));
+    }
+    for (name, source) in named {
+        let check = json!({"dataset_digest": source["digest"], "kind": "chat",
+                           "max_block": params["max_block"]});
+        let counted = crate::scripted::check::check(script, &check);
+        datasets.insert(
+            name,
+            json!({"records": counted["records"], "examples": counted["examples"],
+                   "max_tokens": counted["tokens"]["max"],
+                   "supervised_tokens": counted["supervised_tokens"]["total"],
+                   "examples_without_supervision": counted["examples_without_supervision"]}),
+        );
+    }
+    let fresh = data["start_adapter"].is_null();
+    json!({
+        "status": "valid",
+        "objective": params["objective"].as_str().unwrap_or("sft"),
+        "algorithm": params["algorithm"],
+        "base": params["base"], "steps": params["steps"], "grad_accum": params["grad_accum"],
+        "max_block": params["max_block"],
+        "rank": if fresh { params["rank"].clone() } else { Value::Null },
+        "cards": 1, "base_tier": "bf16", "device_bytes": 1u64 << 30,
+        "footprint": "fits one card: base 512 MiB, adapter and optimiser 512 MiB",
+        "datasets": datasets,
+    })
+}
+
 fn events(stream: &mut TcpStream, jobs: &Jobs, script: &JobScript, last_event_id: Option<u64>) {
     if jobs.checking.load(Ordering::SeqCst) {
         // A check answers at once, whatever the script makes a run do.
         let frames = jobs.events.lock().unwrap().clone().unwrap_or_default();
         let last = frames.last().map_or(0, |(id, _, _)| *id) + 1;
-        let done = json!({"status": "succeeded"});
+        let done = match jobs.check_failure.lock().unwrap().clone() {
+            Some(reason) => json!({"status": "failed", "error": {"message": reason, "code": 422}}),
+            None => json!({"status": "succeeded"}),
+        };
         jobs.finished.store(true, Ordering::SeqCst);
         let _ = respond(
             stream,

@@ -131,6 +131,7 @@ pub fn train_command(brain: &splinter_sdk::model::BrainEndpoints, t: &Train) -> 
         patience: 0,
         keep_evaluations: None,
         resume_key: None,
+        checkpoint_every: None,
         attempt_dir: &t.attempt,
         steps: t.steps,
         rank: t.rank,

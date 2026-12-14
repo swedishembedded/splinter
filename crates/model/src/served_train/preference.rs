@@ -47,6 +47,48 @@ pub fn train_preference_served(
         dir: request.attempt_dir.to_path_buf(),
         reason,
     };
+    let (params, pairs) = preference_request(brain, request)?;
+    // brain trains a preference run as ranks (a loss per pair): spread like a supervised one.
+    let report = super::run_spread_action(
+        brain,
+        request.attempt_dir,
+        request.seed,
+        super::JobTarget::train("train"),
+        &params,
+        request.cancel,
+        &mut |frame| {
+            if frame["type"] == "step" {
+                eprintln!("{}", super::step_line(frame));
+            }
+        },
+    )?;
+    let delivered = super::deliver(brain, request.attempt_dir, &report)?;
+    let score = |name: &str| -> Result<Option<PreferenceScore>, PolicyError> {
+        serde_json::from_value(report[name].clone())
+            .map_err(|e| failed(format!("the service's {name}: {e}")))
+    };
+    Ok(TrainedPreference {
+        adapter: delivered.adapter,
+        adapter_digest: delivered.adapter_digest,
+        base_digest: delivered.base_digest,
+        training_record: delivered.record,
+        records: pairs,
+        block: super::field(&report, "block").map_err(failed)?,
+        beta: super::field(&report, "beta").map_err(failed)?,
+        loss: request.loss,
+        reference_adapter: report["trained_from"].as_str().map(str::to_string),
+        train_score: score("train_score")?,
+        held_out_score: score("held_out_score")?,
+    })
+}
+
+/// The `train` request of a preference run over `request`, its pairs read
+/// by the service first (a refused pair named by its line) and published to
+/// the artifact store; and how many pairs it trains on.
+pub(super) fn preference_request(
+    brain: &BrainEndpoints,
+    request: &PreferenceTune<'_>,
+) -> Result<(Value, usize), PolicyError> {
     let base = local_model_name(request.model_dir);
     let reasoning = opens_think_block(request.model_dir);
     let train = prepared(request.train, reasoning, request.attempt_dir, "pairs")?;
@@ -63,6 +105,7 @@ pub fn train_preference_served(
         pack_answers: false,
         max_block: MAX_BLOCK,
         per_record: false,
+        render: false,
     };
     let mut block = MIN_BLOCK;
     let mut pairs = 0usize;
@@ -107,38 +150,7 @@ pub fn train_preference_served(
     if let Some(lr) = request.learning_rate {
         set(&mut params, "lr", lr);
     }
-    // brain trains a preference run as ranks (a loss per pair): spread like a supervised one.
-    let report = super::run_spread_action(
-        brain,
-        request.attempt_dir,
-        request.seed,
-        super::JobTarget::train("train"),
-        &Value::Object(params),
-        request.cancel,
-        &mut |frame| {
-            if frame["type"] == "step" {
-                eprintln!("{}", super::step_line(frame));
-            }
-        },
-    )?;
-    let delivered = super::deliver(brain, request.attempt_dir, &report)?;
-    let score = |name: &str| -> Result<Option<PreferenceScore>, PolicyError> {
-        serde_json::from_value(report[name].clone())
-            .map_err(|e| failed(format!("the service's {name}: {e}")))
-    };
-    Ok(TrainedPreference {
-        adapter: delivered.adapter,
-        adapter_digest: delivered.adapter_digest,
-        base_digest: delivered.base_digest,
-        training_record: delivered.record,
-        records: pairs,
-        block: super::field(&report, "block").map_err(failed)?,
-        beta: super::field(&report, "beta").map_err(failed)?,
-        loss: request.loss,
-        reference_adapter: report["trained_from"].as_str().map(str::to_string),
-        train_score: score("train_score")?,
-        held_out_score: score("held_out_score")?,
-    })
+    Ok((Value::Object(params), pairs))
 }
 
 /// `path` as the run trains it: unchanged, or, for a base that opens a

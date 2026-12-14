@@ -16,7 +16,11 @@
 //! broke), the examples and their lengths in the base's tokens, and the
 //! examples longer than the training row. With [`CheckSpec::per_record`] it
 //! also lists every record's own length, a page at a time; [`check_dataset`]
-//! reads every page, so the report holds every record.
+//! reads every page, so the report holds every record. With
+//! [`CheckSpec::render`] each valid record also comes back as the trainer
+//! trains on it: per example, its tokens in order cut into runs of one
+//! loss-mask value, each run's decoded text and token count
+//! ([`RenderedRecord`]), so the runs expand to the per-token loss mask.
 //!
 //! Nothing here tokenizes: a length is the service's count, the one the
 //! trainer refuses a record by.
@@ -101,6 +105,10 @@ pub struct CheckSpec<'a> {
     pub max_block: u32,
     /// Also list every record's own length.
     pub per_record: bool,
+    /// Also return every valid record rendered by the base's chat template
+    /// and tokenizer with its per-token loss mask (with `per_record`; not
+    /// for a timeline).
+    pub render: bool,
 }
 
 impl<'a> CheckSpec<'a> {
@@ -129,6 +137,7 @@ impl<'a> CheckSpec<'a> {
             pack_answers,
             max_block: MAX_BLOCK,
             per_record: true,
+            render: false,
         }
     }
 }
@@ -191,6 +200,53 @@ pub struct RecordLength {
     pub examples: usize,
 }
 
+/// A run of tokens of one loss-mask value in a rendered example.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct RenderedSegment {
+    /// The run's tokens decoded.
+    pub text: String,
+    /// How many tokens it holds.
+    pub tokens: usize,
+    /// Whether they are supervised.
+    pub trained: bool,
+    /// The run's loss weight, where the record sets `loss_weight`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub weight: Option<f64>,
+}
+
+/// One example of a record as the trainer trains on it.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct RenderedExample {
+    /// Its tokens in order, cut into maximal runs of one loss-mask value.
+    pub segments: Vec<RenderedSegment>,
+}
+
+impl RenderedExample {
+    /// The per-token loss mask the segments expand to: one entry per token,
+    /// `true` where it is supervised.
+    #[must_use]
+    pub fn loss_mask(&self) -> Vec<bool> {
+        self.segments
+            .iter()
+            .flat_map(|s| std::iter::repeat_n(s.trained, s.tokens))
+            .collect()
+    }
+}
+
+/// A valid record rendered by the base's chat template and tokenizer.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct RenderedRecord {
+    /// Its 1-based line in the file.
+    pub line: usize,
+    /// One entry per example it trains as (a preference pair's chosen
+    /// candidate, then its rejected one); empty when its rendering was too
+    /// large to return.
+    pub examples: Vec<RenderedExample>,
+    /// The bytes its rendering would take, when it was too large to return.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub omitted_bytes: Option<u64>,
+}
+
 /// What the service found in a dataset.
 #[derive(Clone, Debug, PartialEq)]
 pub struct DatasetReport {
@@ -220,6 +276,9 @@ pub struct DatasetReport {
     /// With [`CheckSpec::per_record`]: every refused record, in file order
     /// (`invalid` lists the first of them only).
     pub refused: Vec<Refusal>,
+    /// With [`CheckSpec::render`]: every valid record rendered, in file
+    /// order.
+    pub rendered: Vec<RenderedRecord>,
 }
 
 impl DatasetReport {
@@ -274,6 +333,8 @@ struct Page {
     per_record_refused: Vec<Refusal>,
     #[serde(default)]
     per_record_next: Option<usize>,
+    #[serde(default)]
+    per_record_rendered: Vec<RenderedRecord>,
 }
 
 /// Checks `dataset` as `spec` says against the service `brain`. The dataset
@@ -341,6 +402,10 @@ pub fn check_published(
     // A timeline dataset counts no tokens, so it has no lengths to list.
     let listed = spec.per_record && spec.kind != DatasetKind::Timeline;
     params.insert("per_record".into(), json!(listed));
+    let rendering = listed && spec.render;
+    if rendering {
+        params.insert("render".into(), json!(true));
+    }
     let mut report: Option<DatasetReport> = None;
     let mut offset = 0usize;
     loop {
@@ -380,6 +445,7 @@ pub fn check_published(
             Some(kept) => {
                 kept.per_record.extend(lengths);
                 kept.refused.extend(page.per_record_refused);
+                kept.rendered.extend(page.per_record_rendered);
             }
             None => {
                 report = Some(DatasetReport {
@@ -395,6 +461,7 @@ pub fn check_published(
                     invalid: page.invalid,
                     per_record: lengths.collect(),
                     refused: page.per_record_refused,
+                    rendered: page.per_record_rendered,
                 });
             }
         }
@@ -495,6 +562,7 @@ mod tests {
                 },
             ],
             refused: vec![],
+            rendered: vec![],
         };
         assert_eq!(report.tokens_at(3), Some(9));
         assert_eq!(report.tokens_at(2), None);

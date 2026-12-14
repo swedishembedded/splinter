@@ -653,6 +653,7 @@ impl Trainer for BrainTrainer {
             on_step: None,
             keep_evaluations: None,
             resume_key: Some(request.resume_key),
+            checkpoint_every: None,
         };
         let mut trained = fine_tune_served(&self.endpoints, &tune).map_err(error)?;
         trained.curve.monitoring_skipped = monitoring.skipped;

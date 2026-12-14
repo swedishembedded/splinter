@@ -11,7 +11,9 @@
 //! merge whose process died while brain merged is followed on from its job
 //! record, never asked for again, and one whose job ended and was forgotten
 //! before its caller recorded it is answered from the installed checkpoint,
-//! verified by name and digest.
+//! verified by name and digest. A checkpoint exported as a GGUF is fetched
+//! from the artifact store verified by digest, and an interrupted export is
+//! followed on the same way.
 
 // Helpers outside a #[test] fn unwrap too: a panic is the failure report.
 #![allow(clippy::unwrap_used)]
@@ -19,7 +21,10 @@
 use splinter_core::digest::Digest;
 use splinter_model::scripted::endpoint::{ScriptedEndpoint, SCRIPTED_KEY};
 use splinter_model::scripted::jobs::{JobScript, JOB_ID};
-use splinter_model::served_train::{fine_tune_served, merge_served, Install, JOB_RECORD_FILE};
+use splinter_model::served_train::{
+    export_served, fine_tune_served, merge_served, ExportSource, GgufExport, Install,
+    JOB_RECORD_FILE,
+};
 use splinter_model::PolicyError;
 
 // The served-training helpers this binary shares with `served_train`; it uses only some of them.
@@ -231,4 +236,81 @@ fn a_merge_whose_job_ended_before_it_was_recorded_adopts_the_installed_checkpoin
         .to_string();
     assert!(error.contains(&first.weights_digest), "{error}");
     assert_eq!(service.jobs().actions(), vec!["merge"]);
+}
+
+#[test]
+fn a_checkpoint_exports_as_a_gguf_fetched_by_digest_and_an_interrupted_export_is_adopted() {
+    let rig = rig();
+    let service = ScriptedEndpoint::start(vec![]).with_training(JobScript::over(rig.store.clone()));
+    let brain = endpoints(&service, &rig);
+    let work = rig.dir.path().join("export-1");
+    let out = rig.dir.path().join("model-Q4_K.gguf");
+    let mut request = GgufExport::of(ExportSource::Model("local/merged-1".into()));
+    request.tier = Some("Q4_K".into());
+    request.name = Some("toy-merged".into());
+
+    let exported = export_served(&brain, &request, &work, &out, None).unwrap();
+
+    let bytes = std::fs::read(&out).unwrap();
+    assert_eq!(Digest::of(&bytes), exported.artifact_digest);
+    assert_eq!(exported.bytes, bytes.len() as u64);
+    assert_eq!(
+        (exported.tier.as_str(), exported.format.as_str()),
+        ("Q4_K", "gguf")
+    );
+    let asked = service.jobs().created();
+    assert_eq!(
+        (
+            asked[0]["base"].as_str(),
+            asked[0]["tier"].as_str(),
+            asked[0]["name"].as_str()
+        ),
+        (Some("local/merged-1"), Some("Q4_K"), Some("toy-merged"))
+    );
+    assert!(
+        asked[0].get("checkpoint_digest").is_none(),
+        "exactly one source"
+    );
+
+    // Asked again in the same directory: answered from what brain made, the file verified.
+    std::fs::remove_file(&out).unwrap();
+    let again = export_served(&brain, &request, &work, &out, None).unwrap();
+    assert_eq!(again.artifact_digest, exported.artifact_digest);
+    assert_eq!(
+        service.jobs().actions(),
+        vec!["export"],
+        "no second export job"
+    );
+
+    // An export whose process died while brain exported is followed on.
+    let apart = ScriptedEndpoint::start(vec![]).with_training(JobScript::over(rig.store.clone()));
+    let brain = endpoints(&apart, &rig);
+    let digest = Digest::of(b"checkpoint manifest");
+    create_job(
+        &brain.urls()[0],
+        &serde_json::json!({"model": "brain/train", "action": "export",
+            "params": {"checkpoint_digest": digest.hex()}}),
+    );
+    let work = rig.dir.path().join("export-2");
+    std::fs::create_dir_all(&work).unwrap();
+    std::fs::write(
+        work.join(JOB_RECORD_FILE),
+        serde_json::json!({"url": brain.urls()[0], "id": JOB_ID, "frames_before": 0}).to_string(),
+    )
+    .unwrap();
+    let out = rig.dir.path().join("model-Q8_0.gguf");
+    let followed = export_served(
+        &brain,
+        &GgufExport::of(ExportSource::Checkpoint(digest)),
+        &work,
+        &out,
+        None,
+    )
+    .unwrap();
+    assert_eq!(
+        apart.jobs().actions(),
+        vec!["export"],
+        "no second export job"
+    );
+    assert!(out.is_file() && followed.tier == "Q8_0");
 }
