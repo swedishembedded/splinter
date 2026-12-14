@@ -23,6 +23,19 @@ use serde_json::Value;
 
 use crate::graph::Source;
 
+impl Source {
+    /// The source as a recipe writes a reference to it (`$inputs.docs`,
+    /// `$stages.tasks.tasks`, `$item`).
+    #[must_use]
+    pub fn reference(&self) -> String {
+        match self {
+            Source::Input(name) => format!("$inputs.{name}"),
+            Source::Stage { stage, port } => format!("$stages.{stage}.{port}"),
+            Source::Item => "$item".into(),
+        }
+    }
+}
+
 /// One planned stage.
 #[derive(Clone, Debug, PartialEq, Serialize)]
 pub struct PlannedStage {
@@ -112,6 +125,63 @@ impl PlannedStage {
     }
 }
 
+/// One planned stage in full, as `splinter plan --expanded` shows it: its
+/// sources written as a recipe writes references, its resolved parameters,
+/// its fan-out and its ordering.
+#[derive(Clone, Debug, PartialEq, Serialize)]
+pub struct ExpandedStage {
+    /// Its key in the run.
+    pub key: String,
+    /// The operation it runs.
+    pub operation: String,
+    /// The operation's revision.
+    pub revision: u32,
+    /// Each input port's sources, as references.
+    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
+    pub inputs: BTreeMap<String, Vec<String>>,
+    /// The collection it runs once per item of, as a reference.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub foreach: Option<String>,
+    /// How many of its items run at once.
+    pub concurrency: u32,
+    /// How many of its items may fail and be recorded as absent.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub tolerate_failed_items: Option<Value>,
+    /// The stages it waits for and binds nothing of (the recipe's `after`).
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub after: Vec<String>,
+    /// Its parameters, resolved.
+    pub params: Value,
+}
+
+impl From<&PlannedStage> for ExpandedStage {
+    fn from(stage: &PlannedStage) -> Self {
+        Self {
+            key: stage.key.clone(),
+            operation: stage.operation.clone(),
+            revision: stage.revision,
+            inputs: stage
+                .inputs
+                .iter()
+                .map(|(port, sources)| {
+                    (
+                        port.clone(),
+                        sources.iter().map(Source::reference).collect(),
+                    )
+                })
+                .collect(),
+            foreach: stage.foreach.as_ref().map(Source::reference),
+            concurrency: stage.concurrency,
+            tolerate_failed_items: stage
+                .tolerate_failed_items
+                .as_ref()
+                .and_then(|f| serde_json::to_value(f).ok()),
+            after: stage.after.clone(),
+            params: stage.params.clone(),
+        }
+    }
+}
+
 /// The planned graph, in dependency order.
 #[derive(Clone, Debug, PartialEq, Serialize)]
 pub struct Plan {
@@ -143,6 +213,12 @@ impl Plan {
                 .map(|stage| (stage.key.as_str(), stage.depends_on.as_slice())),
         )
         .is_empty()
+    }
+
+    /// Every stage in full, in plan order.
+    #[must_use]
+    pub fn expanded(&self) -> Vec<ExpandedStage> {
+        self.stages.iter().map(ExpandedStage::from).collect()
     }
 
     /// Every stage that depends on `key`, directly or not.

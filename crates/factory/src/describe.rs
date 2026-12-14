@@ -12,7 +12,7 @@
 use std::collections::BTreeMap;
 
 use crate::collection::LoadedCollection;
-use crate::graph::{self, CompiledPlan};
+use crate::graph::CompiledPlan;
 use crate::plan::PlannedStage;
 
 /// What a stage's wording may name: the recipe's models and inputs, and the
@@ -63,19 +63,10 @@ pub(crate) fn work(
         Some(collection) => format!(
             "{} once per item of {}, {} at a time",
             stage.operation,
-            source_name(collection),
+            collection.reference(),
             stage.concurrency
         ),
         None => format!("{} once", stage.operation),
-    }
-}
-
-/// A source as the recipe names it.
-fn source_name(source: &graph::Source) -> String {
-    match source {
-        graph::Source::Input(name) => format!("$inputs.{name}"),
-        graph::Source::Stage { stage, port } => format!("$stages.{stage}.{port}"),
-        graph::Source::Item => "$item".into(),
     }
 }
 

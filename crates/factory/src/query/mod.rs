@@ -111,6 +111,15 @@ impl From<crate::view::ReadError> for QueryError {
     }
 }
 
+/// Whether `stage` of the run in `run`, or a stage it is nested under, is
+/// a protected evaluation: its material is sealed, so nothing reads,
+/// reviews or replays it item by item. A key that leads outside the run is
+/// sealed too.
+#[must_use]
+pub fn is_sealed(run: &Path, stage: &str) -> bool {
+    sealed::refuse(run, stage).is_err()
+}
+
 /// Which items of a listing to return: `limit` items from the `offset`th.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Page {

@@ -397,3 +397,54 @@ fn a_seed_left_unstated_is_drawn_reported_and_recorded_in_the_bound_recipe() {
     assert_eq!(recipe.params["seed"].default, Some(Value::from(101)));
     assert_eq!(recipe.params["fixed_seed"].default, Some(Value::from(3)));
 }
+
+#[test]
+fn bindings_written_as_a_document_read_back_as_the_same_bindings() {
+    let docs = documents();
+    let mut bound = bindings(docs.path());
+    bound.bind_input("docs=/archive/other").unwrap();
+    bound.bind_param("passages=7").unwrap();
+    let text = bound.to_document();
+    assert!(text.starts_with("schema: splinter.bindings/v1"), "{text}");
+    assert_eq!(Bindings::from_file(&text).unwrap(), bound, "{text}");
+    assert_eq!(
+        Bindings::default().to_document().trim(),
+        "schema: splinter.bindings/v1",
+        "an empty section is left out"
+    );
+}
+
+#[test]
+fn a_reseeded_recipe_draws_every_seed_it_states_and_nothing_else() {
+    // seed: the recipe states seeds so that reseeding has something to change.
+    let recipe = r"schema: splinter.recipe/v2
+name: r
+params:
+  seed: { type: integer, default: 3 }
+  passages: { type: integer, default: 2 }
+stages:
+  - { id: a, uses: tasks.pin, with: { split: train } }
+  - { id: b, uses: attempt.collect, with: { attempts: 1, seed: 11 } }
+";
+    let mut next = 100;
+    let (text, drawn) = splinter_factory::bindings::reseed(recipe, || {
+        next += 1;
+        next
+    })
+    .unwrap();
+    assert_eq!(
+        drawn,
+        [
+            ("params.seed".to_owned(), 101),
+            ("stages.b.seed".to_owned(), 102)
+        ]
+    );
+    let parsed = graph::parse(&text).unwrap();
+    assert_eq!(parsed.params["seed"].default, Some(Value::from(101)));
+    assert_eq!(parsed.params["passages"].default, Some(Value::from(2)));
+    assert_eq!(parsed.stages[1].params["seed"], Value::from(102));
+    assert_eq!(parsed.stages[1].params["attempts"], Value::from(1));
+    let unseeded = "schema: splinter.recipe/v2\nname: r\nstages:\n  - { id: a, uses: tasks.pin, with: { split: train } }\n";
+    let refused = splinter_factory::bindings::reseed(unseeded, || 1).unwrap_err();
+    assert!(refused.to_string().contains("no seed"), "{refused}");
+}

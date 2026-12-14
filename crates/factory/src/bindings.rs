@@ -194,6 +194,53 @@ impl Bindings {
         Ok(drawn)
     }
 
+    /// These bindings as a `splinter.bindings/v1` document in YAML, as
+    /// [`Bindings::from_file`] reads it; an empty section is left out.
+    #[must_use]
+    pub fn to_document(&self) -> String {
+        use serde_yaml::{Mapping, Value as Yaml};
+        let mut doc = Mapping::new();
+        doc.insert("schema".into(), BINDINGS_SCHEMA.into());
+        if !self.inputs.is_empty() {
+            let inputs: Mapping = self
+                .inputs
+                .iter()
+                .map(|(name, paths)| {
+                    let paths: Vec<Yaml> = paths
+                        .iter()
+                        .map(|p| Yaml::String(p.to_string_lossy().into_owned()))
+                        .collect();
+                    let value = match <[Yaml; 1]>::try_from(paths) {
+                        Ok([one]) => one,
+                        Err(many) => Yaml::Sequence(many),
+                    };
+                    (Yaml::String(name.clone()), value)
+                })
+                .collect();
+            doc.insert("inputs".into(), Yaml::Mapping(inputs));
+        }
+        if !self.models.is_empty() {
+            let models: Mapping = self
+                .models
+                .iter()
+                .map(|(role, model)| (Yaml::String(role.clone()), model.to_string().into()))
+                .collect();
+            doc.insert("models".into(), Yaml::Mapping(models));
+        }
+        if !self.params.is_empty() {
+            let params: Mapping = self
+                .params
+                .iter()
+                .map(|(name, value)| {
+                    let value = serde_yaml::to_value(value).unwrap_or(Yaml::Null);
+                    (Yaml::String(name.clone()), value)
+                })
+                .collect();
+            doc.insert("params".into(), Yaml::Mapping(params));
+        }
+        serde_yaml::to_string(&Yaml::Mapping(doc)).unwrap_or_default()
+    }
+
     /// The host paths bound to inputs, as a run captures them.
     #[must_use]
     pub fn bound_inputs(&self) -> BoundInputs {
@@ -202,6 +249,70 @@ impl Bindings {
             pinned: BTreeMap::new(),
         }
     }
+}
+
+/// `recipe_text` with every seed it states drawn again by `draw`: the value
+/// of each seed parameter (an integer parameter named `seed` or ending in
+/// `_seed`) and each stage's own integer `seed:`. What changes is named
+/// (`params.seed`, `stages.local.seed`) with its new value. A replicate of a
+/// run is its recipe reseeded: every stage a seed reaches is new work.
+///
+/// # Errors
+/// The text is not a v2 recipe, or it states no seed (a replicate would
+/// repeat the run).
+pub fn reseed(
+    recipe_text: &str,
+    mut draw: impl FnMut() -> u64,
+) -> Result<(String, Vec<(String, u64)>), RecipeError> {
+    let recipe = graph::parse(recipe_text)?;
+    let fail = |e: serde_yaml::Error| RecipeError(vec![e.to_string()]);
+    let mut text: serde_yaml::Value = serde_yaml::from_str(recipe_text).map_err(fail)?;
+    let mut drawn = Vec::new();
+    for (name, spec) in &recipe.params {
+        let is_seed = name == "seed" || name.ends_with("_seed");
+        if !is_seed || spec.kind != graph::ParamType::Integer {
+            continue;
+        }
+        if let Some(declared) = text
+            .get_mut("params")
+            .and_then(|params| params.get_mut(name.as_str()))
+            .and_then(serde_yaml::Value::as_mapping_mut)
+        {
+            let seed = draw();
+            declared.insert("default".into(), seed.into());
+            drawn.push((format!("params.{name}"), seed));
+        }
+    }
+    if let Some(stages) = text
+        .get_mut("stages")
+        .and_then(serde_yaml::Value::as_sequence_mut)
+    {
+        for stage in stages {
+            let id = stage
+                .get("id")
+                .and_then(serde_yaml::Value::as_str)
+                .unwrap_or_default()
+                .to_owned();
+            if let Some(with) = stage
+                .get_mut("with")
+                .and_then(serde_yaml::Value::as_mapping_mut)
+            {
+                if with.get("seed").is_some_and(serde_yaml::Value::is_u64) {
+                    let seed = draw();
+                    with.insert("seed".into(), seed.into());
+                    drawn.push((format!("stages.{id}.seed"), seed));
+                }
+            }
+        }
+    }
+    if drawn.is_empty() {
+        return Err(RecipeError(vec![
+            "the recipe states no seed (no seed parameter, no stage seed): a replicate would repeat the run"
+                .to_owned(),
+        ]));
+    }
+    let text = serde_yaml::to_string(&text).map_err(fail)?;
+    Ok((text, drawn))
 }
 
 /// `recipe_text` with `bindings` applied: each bound parameter as its

@@ -10,10 +10,8 @@
 //! stages it runs shown, in outline or in full (`--expanded`); `workflows`:
 //! the standard workflows a recipe may instantiate, listed or printed.
 
-use std::collections::BTreeMap;
-
 use serde::Serialize;
-use splinter_sdk::factory::graph::Source;
+use splinter_sdk::factory::plan::ExpandedStage;
 use splinter_sdk::factory::resolution::Resolved;
 use splinter_sdk::factory::{resolve_recipe, stdlib};
 use splinter_sdk::{Config, Error};
@@ -114,35 +112,6 @@ struct ExpandedPlan {
     stages: Vec<ExpandedStage>,
 }
 
-/// One compiled stage as `plan --expanded` shows it: its sources written as
-/// a recipe writes references.
-#[derive(Serialize)]
-struct ExpandedStage {
-    key: String,
-    operation: String,
-    revision: u32,
-    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
-    inputs: BTreeMap<String, Vec<String>>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    foreach: Option<String>,
-    concurrency: u32,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    tolerate_failed_items: Option<serde_json::Value>,
-    /// The stages it waits for and binds nothing of (the recipe's `after`).
-    #[serde(skip_serializing_if = "Vec::is_empty")]
-    after: Vec<String>,
-    params: serde_json::Value,
-}
-
-/// `source` written as a recipe writes the reference to it.
-fn reference(source: &Source) -> String {
-    match source {
-        Source::Input(name) => format!("$inputs.{name}"),
-        Source::Stage { stage, port } => format!("$stages.{stage}.{port}"),
-        Source::Item => "$item".to_owned(),
-    }
-}
-
 impl Report for ExpandedPlan {
     fn human(&self) -> String {
         serde_json::to_string_pretty(self)
@@ -159,34 +128,11 @@ pub fn plan_expanded(config: &Config, format: Format, args: &RecipeArgs) -> Resu
 
 /// Every compiled stage of `resolved` in full, as `plan --expanded` shows it.
 pub fn emit_expanded(format: Format, resolved: &Resolved) {
-    let stages = resolved
-        .plan
-        .stages
-        .iter()
-        .map(|stage| ExpandedStage {
-            key: stage.key.clone(),
-            operation: stage.operation.clone(),
-            revision: stage.revision,
-            inputs: stage
-                .inputs
-                .iter()
-                .map(|(port, sources)| (port.clone(), sources.iter().map(reference).collect()))
-                .collect(),
-            foreach: stage.foreach.as_ref().map(reference),
-            concurrency: stage.concurrency,
-            tolerate_failed_items: stage
-                .tolerate_failed_items
-                .as_ref()
-                .and_then(|f| serde_json::to_value(f).ok()),
-            after: stage.after.clone(),
-            params: stage.params.clone(),
-        })
-        .collect();
     emit(
         format,
         &ExpandedPlan {
             recipe: resolved.name().to_owned(),
-            stages,
+            stages: resolved.plan.expanded(),
         },
     );
 }

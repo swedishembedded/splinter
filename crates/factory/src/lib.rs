@@ -42,6 +42,7 @@ pub mod agent_config;
 pub mod agent_op;
 mod anchor_sizing;
 pub mod backend;
+pub mod binding_form;
 pub mod bindings;
 pub mod budget;
 pub mod builtins;
