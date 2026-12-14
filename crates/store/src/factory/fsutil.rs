@@ -77,7 +77,7 @@ pub(super) fn write_new(path: &Path, bytes: &[u8]) -> io::Result<bool> {
 /// Writes `bytes` to `path` atomically: a temporary sibling is written and
 /// synced, renamed into place, and the directory synced. Readers see the old
 /// file or the whole new one, never a torn one.
-pub(super) fn write_atomic(path: &Path, bytes: &[u8]) -> io::Result<()> {
+pub fn write_atomic(path: &Path, bytes: &[u8]) -> io::Result<()> {
     let dir = path.parent().unwrap_or_else(|| Path::new("."));
     fs::create_dir_all(dir)?;
     let temp = temp_sibling(path);

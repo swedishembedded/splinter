@@ -34,7 +34,10 @@ pub use controller::{
 };
 pub use fork::{fork, replicate, replicated, ForkedRun};
 pub use recover::{recover, Recovery, Restart};
-pub use splinter_orchestrator::project::{Project, ProjectError, PROJECT_FILE, PROJECT_SCHEMA};
+pub use splinter_orchestrator::project::{
+    problems, Project, ProjectError, ProjectField, PROJECT_FIELDS, PROJECT_FILE, PROJECT_SCHEMA,
+    PROJECT_STARTER,
+};
 
 use crate::jobs::Jobs;
 use crate::{Config, Error};

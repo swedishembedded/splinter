@@ -44,3 +44,5 @@ pub mod products;
 pub mod runstate;
 
 mod fsutil;
+
+pub use fsutil::write_atomic;

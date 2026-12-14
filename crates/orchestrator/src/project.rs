@@ -31,6 +31,45 @@ pub const PROJECT_FILE: &str = "splinter.yaml";
 /// The schema a project file states.
 pub const PROJECT_SCHEMA: &str = "splinter.project/v1";
 
+/// The document a project without a file starts from: the schema alone,
+/// which pins nothing.
+pub const PROJECT_STARTER: &str = "schema: splinter.project/v1\n";
+
+/// One setting a project file may make, besides its `schema`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct ProjectField {
+    /// Its name in the file.
+    pub name: &'static str,
+    /// Whether it is a list of paths (else one path).
+    pub list: bool,
+    /// What it means.
+    pub about: &'static str,
+}
+
+/// Every setting a project file may make, in the order a form shows them.
+pub const PROJECT_FIELDS: &[ProjectField] = &[
+    ProjectField {
+        name: "runs",
+        list: true,
+        about: "the roots run directories are discovered under (default: the project directory)",
+    },
+    ProjectField {
+        name: "state",
+        list: false,
+        about: "the state root the project pins (job records, releases, the experience store)",
+    },
+    ProjectField {
+        name: "job_attempt_root",
+        list: false,
+        about: "where job attempts keep their files (a container's home does not outlive it)",
+    },
+    ProjectField {
+        name: "bindings",
+        list: false,
+        about: "the default splinter.bindings/v1 file of a run started in the project",
+    },
+];
+
 /// Why a project file is refused.
 #[derive(Debug, thiserror::Error)]
 pub enum ProjectError {
@@ -57,7 +96,9 @@ pub enum ProjectError {
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 struct ProjectFile {
-    schema: String,
+    /// Checked by [`problems`] before the file is read.
+    #[serde(rename = "schema")]
+    _schema: serde::de::IgnoredAny,
     #[serde(default)]
     runs: Option<Vec<PathBuf>>,
     #[serde(default)]
@@ -132,42 +173,109 @@ impl Project {
             path: path.to_path_buf(),
             message,
         };
-        let file: ProjectFile = serde_yaml::from_str(text).map_err(|e| invalid(e.to_string()))?;
-        if file.schema != PROJECT_SCHEMA {
-            return Err(invalid(format!(
-                "schema is {:?}, not {PROJECT_SCHEMA}",
-                file.schema
-            )));
+        let found = problems(text);
+        if !found.is_empty() {
+            return Err(invalid(found.join("; ")));
         }
-        let resolve = |field: &str, path: PathBuf| -> Result<PathBuf, ProjectError> {
-            if path.as_os_str().is_empty() {
-                return Err(invalid(format!("{field} names an empty path")));
-            }
-            Ok(dir.join(path))
-        };
+        let file: ProjectFile = serde_yaml::from_str(text).map_err(|e| invalid(e.to_string()))?;
         let runs = match file.runs {
             None => vec![dir.to_path_buf()],
-            Some(runs) if runs.is_empty() => return Err(invalid(
-                "runs names no run root (leave it out to discover runs in the project directory)"
-                    .into(),
-            )),
-            Some(runs) => runs
-                .into_iter()
-                .map(|root| resolve("runs", root))
-                .collect::<Result<Vec<_>, _>>()?,
+            Some(runs) => runs.into_iter().map(|root| dir.join(root)).collect(),
         };
         Ok(Project {
             dir: dir.to_path_buf(),
             file: Some(path.to_path_buf()),
             runs,
-            state: file.state.map(|p| resolve("state", p)).transpose()?,
-            job_attempt_root: file
-                .job_attempt_root
-                .map(|p| resolve("job_attempt_root", p))
-                .transpose()?,
-            bindings: file.bindings.map(|p| resolve("bindings", p)).transpose()?,
+            state: file.state.map(|p| dir.join(p)),
+            job_attempt_root: file.job_attempt_root.map(|p| dir.join(p)),
+            bindings: file.bindings.map(|p| dir.join(p)),
         })
     }
+
+    /// Writes `text` as the project file of the directory `dir` once it is
+    /// a valid `splinter.project/v1` document: whole or not at all (a
+    /// temporary sibling synced, renamed into place, the directory synced),
+    /// so a reader never sees a torn file. The project it describes.
+    ///
+    /// # Errors
+    /// Every problem of the document ([`problems`]), or why the file could
+    /// not be written; nothing is written then.
+    pub fn save(dir: &Path, text: &str) -> Result<Project, Vec<String>> {
+        let found = problems(text);
+        if !found.is_empty() {
+            return Err(found);
+        }
+        let path = dir.join(PROJECT_FILE);
+        let project = Project::parse(dir, &path, text).map_err(|e| vec![e.to_string()])?;
+        splinter_store::factory::write_atomic(&path, text.as_bytes())
+            .map_err(|e| vec![format!("{}: {e}", path.display())])?;
+        Ok(project)
+    }
+}
+
+/// Every problem of `text` as a `splinter.project/v1` document, each naming
+/// the setting it concerns; empty when the document is valid. A document
+/// that is no YAML mapping has that one problem.
+#[must_use]
+pub fn problems(text: &str) -> Vec<String> {
+    use serde_yaml::Value;
+    let doc: Value = match serde_yaml::from_str(text) {
+        Ok(doc) => doc,
+        Err(e) => return vec![format!("the document does not parse as YAML: {e}")],
+    };
+    let Some(settings) = doc.as_mapping() else {
+        return vec!["the document is not a mapping of settings".into()];
+    };
+    let mut found = Vec::new();
+    match settings.get("schema") {
+        Some(Value::String(schema)) if schema == PROJECT_SCHEMA => {}
+        None => found.push(format!("schema is missing; it is {PROJECT_SCHEMA}")),
+        Some(other) => found.push(format!(
+            "schema is {}, not {PROJECT_SCHEMA}",
+            serde_json::to_string(other).unwrap_or_default()
+        )),
+    }
+    let path = |name: &str, value: &Value| match value {
+        Value::Null => None,
+        Value::String(p) if p.is_empty() => Some(format!("{name} names an empty path")),
+        Value::String(_) => None,
+        _ => Some(format!("{name} is not a path")),
+    };
+    for (key, value) in settings {
+        let name = key.as_str().unwrap_or_default();
+        if name == "schema" {
+            continue;
+        }
+        match PROJECT_FIELDS.iter().find(|f| f.name == name) {
+            None => found.push(format!(
+                "unknown field {} (the settings are schema, {})",
+                serde_json::to_string(key)
+                    .unwrap_or_default()
+                    .trim_matches('"'),
+                PROJECT_FIELDS
+                    .iter()
+                    .map(|f| f.name)
+                    .collect::<Vec<_>>()
+                    .join(", ")
+            )),
+            Some(field) if field.list => match value {
+                Value::Null => {}
+                Value::Sequence(items) if items.is_empty() => found.push(format!(
+                    "{name} names no run root (leave it out to discover runs in the project \
+                     directory)"
+                )),
+                Value::Sequence(items) => found.extend(
+                    items
+                        .iter()
+                        .enumerate()
+                        .filter_map(|(i, item)| path(&format!("{name}[{i}]"), item)),
+                ),
+                _ => found.push(format!("{name} is not a list of paths")),
+            },
+            Some(_) => found.extend(path(name, value)),
+        }
+    }
+    found
 }
 
 #[cfg(test)]
@@ -226,6 +334,50 @@ mod tests {
                 "{text:?}: {error}"
             );
         }
+    }
+
+    #[test]
+    fn every_problem_of_a_document_is_named_at_once() {
+        let found = problems(
+            "schema: splinter.bindings/v1\nruns: [runs, '']\nstate: 3\nmodels: {}\nbindings: ''\n",
+        );
+        for named in [
+            "schema",
+            "runs[1] names an empty path",
+            "state is not a path",
+            "unknown field models",
+            "bindings names an empty path",
+        ] {
+            assert!(
+                found.iter().any(|p| p.contains(named)),
+                "{named} in {found:?}"
+            );
+        }
+        assert_eq!(found.len(), 5, "{found:?}");
+        assert!(problems(PROJECT_STARTER).is_empty());
+        assert_eq!(problems("- a\n- b\n").len(), 1);
+        assert_eq!(problems("schema: [\n").len(), 1);
+    }
+
+    #[test]
+    fn a_document_is_saved_whole_only_when_valid() {
+        let dir = tempfile::tempdir().unwrap();
+        let refused = Project::save(dir.path(), "schema: splinter.project/v1\nruns: []\n");
+        assert!(refused.unwrap_err()[0].contains("runs"));
+        assert!(!dir.path().join(PROJECT_FILE).exists(), "nothing written");
+        let text = "schema: splinter.project/v1\nstate: .state\n";
+        let saved = Project::save(dir.path(), text).unwrap();
+        assert_eq!(saved.state, Some(dir.path().join(".state")));
+        assert_eq!(
+            std::fs::read_to_string(dir.path().join(PROJECT_FILE)).unwrap(),
+            text
+        );
+        let leftovers: Vec<_> = std::fs::read_dir(dir.path())
+            .unwrap()
+            .map(|e| e.unwrap().file_name())
+            .filter(|n| n != PROJECT_FILE)
+            .collect();
+        assert!(leftovers.is_empty(), "{leftovers:?}");
     }
 
     #[test]
