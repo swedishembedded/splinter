@@ -322,10 +322,7 @@ fn open(state: &mut State, model: &Model, now: Instant) {
             match arm {
                 Some(arm) => show_trials(state, arm.clone()),
                 None => state.notify(
-                    format!(
-                        "{stage} keeps its arms' trials in its product, which the trials view \
-                         does not read; its tasks are listed below it"
-                    ),
+                    format!("{stage} names no arm whose trials could be read"),
                     false,
                     now + NOTICE_FOR,
                 ),

@@ -32,7 +32,7 @@ use crate::sanitize::{clean, clean_line};
 use crate::value::Reading;
 
 /// The most pages of a listing read for one view.
-const MAX_PAGES: u64 = 20;
+pub(super) const MAX_PAGES: u64 = 20;
 
 /// How many of a run's events are kept between reads.
 const KEPT_EVENTS: usize = 10_000;
@@ -371,7 +371,7 @@ fn stage(row: StageRow) -> Stage {
     }
 }
 
-fn step(index: usize, s: TraceStep) -> Step {
+pub(super) fn step(index: usize, s: TraceStep) -> Step {
     let role = match s.role.as_str() {
         "user" => Role::User,
         "agent" => Role::Agent,
@@ -412,8 +412,8 @@ fn step(index: usize, s: TraceStep) -> Step {
 
 fn event(e: Event) -> EventRow {
     let mut detail = clean_line(&e.detail.to_string());
-    if detail.chars().count() > super::DETAIL_CHARS {
-        detail = detail.chars().take(super::DETAIL_CHARS).collect();
+    if detail.chars().count() > super::events::DETAIL_CHARS {
+        detail = detail.chars().take(super::events::DETAIL_CHARS).collect();
     }
     EventRow {
         at: e.at.map_or(Reading::Unmeasured, Reading::Measured),

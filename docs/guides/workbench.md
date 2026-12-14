@@ -87,9 +87,10 @@ measurement, never an estimate, and names the stage its evidence is in:
 `Enter` on it shows that stage's trials, curves, evaluation or release. The
 intervals are bootstrap intervals; the seed they are drawn with is printed
 when the workbench opens and shown with each interval, and `--seed` draws
-them again the same way. An evaluation keeps its arms' trials in its
-product, not in a view the trials table reads; the candidate's pass rate by
-task is listed below it.
+them again the same way. `Enter` on an evaluation shows its candidate arm's
+trials, read from the product the evaluation's result names (as `splinter
+query trials --arm` reads them), each opening its conversation; the
+candidate's pass rate by task is listed below it.
 
 ## Datasets and where a record came from
 

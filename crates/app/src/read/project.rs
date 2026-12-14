@@ -219,9 +219,11 @@ fn evaluations(observed: &RunObservation, stages: &[Stage]) -> Vec<EvaluationRow
                 .iter()
                 .map(|(task, rate)| (clean_line(task), *rate))
                 .collect(),
+            // Its arms, whose trials are read from the products its result
+            // names.
             arms: stages
                 .iter()
-                .filter(|s| s.has_trials && s.key.starts_with(&format!("{}/", e.stage)))
+                .filter(|s| super::arm_of(&s.key).is_some_and(|(eval, _)| eval == e.stage))
                 .map(|s| s.key.clone())
                 .collect(),
         })

@@ -310,8 +310,7 @@ appends a rejection naming the trial's target and trace digest
 (`review::append_trial`), and `dataset.project` with `reviews: FILE` (pinned
 like any input, `sft` only) leaves such a trial out as `rejected_in_review`
 until a later approval of the target (`crates/factory/tests/it/trial_exclusion.rs`,
-the review unit tests). The workbench's own review action writes no trace
-digest, so its rejections exclude nothing until it calls `derive::exclude`.
+the review unit tests). The workbench's reject of a trial calls it.
 
 Built: **TW-8 data layer, an evaluation's arm trials.** An arm is
 committed to the run's product store and never viewed in the run;
@@ -319,9 +318,10 @@ committed to the run's product store and never viewed in the run;
 EVAL --arm baseline|candidate`) read it by the digest the evaluation's result
 names, through the same file source an attempt stage's view is read
 through (`query::trials::Source`), paged, filtered, sealed refused
-(`crates/factory/tests/it/arm_trials.rs`). Open from it: the workbench's
-`Enter` on an evaluation still lists the candidate's per-task rates; it can
-now open the arm's trials through these reads.
+(`crates/factory/tests/it/arm_trials.rs`). The workbench's `Enter` on an
+evaluation opens its candidate arm's trials through these reads (a stage key
+`EVAL/_arms/SIDE` is read from the product), and each trial's conversation
+with `arm_trial` (`crates/app/tests/spec/project.rs`).
 
 Built: **TW-8 data layer, releases with their lineage.**
 `lineage::releases` (`splinter release list --lineage [--depth
@@ -487,8 +487,7 @@ In order; each is usable on its own.
 - **TW-7 (rest).** Screenshots of the demo project for the manual: the
   repository has no mechanism that renders and checks images of a page, so
   one would come with it.
-- **TW-8 Read-only workbench (rest).** The evaluation arms'
-  trials (read from the product store), the state root's releases with
+- **TW-8 Read-only workbench (rest).** The state root's releases with
   their store lineage, compute. Acceptance: from a release, reach the dataset
   record, the trace step, the tool call and the grade it came from.
 - **TW-10 Workbench operations (rest).** The domain operations are built

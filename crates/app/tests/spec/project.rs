@@ -82,6 +82,25 @@ fn the_demo_project_reads_as_verdicts_findings_evaluations_and_lineage() {
         !evaluation.task_rates.is_empty(),
         "the candidate's pass rate by task, as the product keeps it"
     );
+    // Its arms' trials, read from the products its result names.
+    assert_eq!(
+        evaluation.arms,
+        [
+            "eval-lora-r8/_arms/baseline",
+            "eval-lora-r8/_arms/candidate"
+        ]
+    );
+    for arm in &evaluation.arms {
+        let trials = source.trials(&run, arm).unwrap();
+        assert!(!trials.is_empty(), "{arm}");
+        assert!(trials.iter().all(|t| &t.key.stage == arm));
+        let traced = trials.iter().find(|t| t.has_trace).expect("a traced trial");
+        let part = source.conversation(&traced.key, 0, 3).unwrap();
+        assert!(
+            !part.steps.is_empty() && part.total >= part.steps.len(),
+            "{arm}"
+        );
+    }
     let kinds: Vec<(ModelKind, &str)> = observed
         .models
         .iter()

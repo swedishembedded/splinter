@@ -15,7 +15,9 @@
 //! file it reads whole is bounded. A paged query interface replaces it by
 //! implementing the same trait.
 
+mod arms;
 mod datasets;
+mod events;
 mod project;
 mod remote;
 mod reviews;
@@ -23,6 +25,7 @@ mod stages;
 mod training;
 mod trajectory;
 
+use arms::arm_of;
 use reviews::ProjectReviews;
 use stages::{named, recipe_name, stage_list};
 
@@ -32,7 +35,6 @@ pub use remote::EndpointRun;
 pub use training::{LOSS, MAX_SERIES};
 
 use std::collections::BTreeMap;
-use std::io::{Read, Seek, SeekFrom};
 use std::path::{Component, Path, PathBuf};
 use std::sync::{Arc, Mutex};
 
@@ -59,10 +61,6 @@ pub const MAX_TRAJECTORY_BYTES: u64 = 64 * 1024 * 1024;
 /// How many training stages are followed at once; the one looked at least
 /// recently is let go first.
 const FOLLOWED: usize = 8;
-/// How much of the end of an event trail is read.
-const EVENT_TAIL_BYTES: u64 = 1024 * 1024;
-/// The longest event detail kept.
-const DETAIL_CHARS: usize = 240;
 
 /// Part of a conversation.
 #[derive(Clone, Debug, PartialEq)]
@@ -441,14 +439,19 @@ impl ProjectSource for RunDirectories {
     fn trials(&self, run: &RunId, stage: &str) -> Result<Vec<TrialRow>, String> {
         let mut trials = match self.endpoint_of(run).map(|r| r.trials(run, stage)) {
             Some(Ok(trials)) => trials,
-            _ => {
-                let view = self.stage_dir(run, stage)?;
-                view::trials_of(&view)
-                    .map_err(|e| e.to_string())?
-                    .into_iter()
-                    .map(|t| trial_row(run, stage, t))
-                    .collect()
-            }
+            _ => match arm_of(stage) {
+                Some((evaluation, side)) => {
+                    arms::trials(&self.dir(run)?, run, stage, evaluation, side)?
+                }
+                None => {
+                    let view = self.stage_dir(run, stage)?;
+                    view::trials_of(&view)
+                        .map_err(|e| e.to_string())?
+                        .into_iter()
+                        .map(|t| trial_row(run, stage, t))
+                        .collect()
+                }
+            },
         };
         ProjectReviews::of_project(&self.root).on_trials(run, &mut trials);
         Ok(trials)
@@ -466,6 +469,9 @@ impl ProjectSource for RunDirectories {
         {
             return Ok(page);
         }
+        if let Some((evaluation, side)) = arm_of(&key.stage) {
+            return arms::conversation(&self.dir(&key.run)?, key, evaluation, side, from, limit);
+        }
         let steps = self.steps(key)?;
         Ok(ConversationPage {
             steps: steps.iter().skip(from).take(limit).cloned().collect(),
@@ -477,19 +483,7 @@ impl ProjectSource for RunDirectories {
         if let Some(Ok(events)) = self.endpoint_of(run).map(|r| r.events(run, limit)) {
             return Ok(events);
         }
-        let path = self.dir(run)?.join(EVENTS_FILE);
-        let text = match tail(&path, EVENT_TAIL_BYTES) {
-            Ok(text) => text,
-            Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(Vec::new()),
-            Err(e) => return Err(format!("{}: {e}", path.display())),
-        };
-        let mut rows: Vec<EventRow> = text
-            .lines()
-            .filter(|l| !l.trim().is_empty())
-            .map(event_row)
-            .collect();
-        let skip = rows.len().saturating_sub(limit);
-        Ok(rows.split_off(skip))
+        events::from_files(&self.dir(run)?, limit)
     }
 
     fn training(&self, run: &RunId, stage: &str) -> Result<TrainingCurves, String> {
@@ -746,47 +740,5 @@ fn trial_row(run: &RunId, stage: &str, t: TrialResult) -> TrialRow {
         .collect(),
         has_trace: t.trace.is_some(),
         reviews: Vec::new(),
-    }
-}
-
-/// The last `bytes` of a file, from its first whole line.
-fn tail(path: &Path, bytes: u64) -> std::io::Result<String> {
-    let mut file = std::fs::File::open(path)?;
-    let len = file.metadata()?.len();
-    let start = len.saturating_sub(bytes);
-    file.seek(SeekFrom::Start(start))?;
-    let mut buf = Vec::new();
-    file.take(bytes).read_to_end(&mut buf)?;
-    let text = String::from_utf8_lossy(&buf).into_owned();
-    Ok(match (start > 0, text.find('\n')) {
-        (true, Some(at)) => text[at + 1..].to_owned(),
-        _ => text,
-    })
-}
-
-fn event_row(line: &str) -> EventRow {
-    match serde_json::from_str::<Value>(line) {
-        Ok(v) => {
-            let detail = v.get("detail").map(Value::to_string).unwrap_or_default();
-            let mut detail = clean_line(&detail);
-            if detail.chars().count() > DETAIL_CHARS {
-                detail = detail.chars().take(DETAIL_CHARS).collect();
-            }
-            EventRow {
-                at: v
-                    .get("at")
-                    .and_then(Value::as_u64)
-                    .map_or(Reading::Unmeasured, Reading::Measured),
-                kind: clean_line(v.get("kind").and_then(Value::as_str).unwrap_or("")),
-                subject: clean_line(v.get("subject").and_then(Value::as_str).unwrap_or("")),
-                detail,
-            }
-        }
-        Err(e) => EventRow {
-            at: Reading::Unknown("an unreadable line".into()),
-            kind: "unreadable".into(),
-            subject: String::new(),
-            detail: clean_line(&e.to_string()),
-        },
     }
 }
